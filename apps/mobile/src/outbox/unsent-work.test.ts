@@ -53,14 +53,18 @@ test('every kind of work counts the same way, for its person and by organization
   expect(await work.count({ ...anna, userId: JOB })).toEqual([]);
 });
 
-test('no send takes time along that the server refused', async () => {
-  const { server, signIn, press, outbox, operationsOf, work } = app();
+test('no send takes time along that the server refused, nor the report of a visit behind it', async () => {
+  const { server, signIn, press, outbox, operationsOf, outcomeStore, work } = app();
   server.reply = () => ({ outcome: 'rejected', code: 'forbidden' });
   await signIn('anna');
   await outbox.save(press('switch', BREAK));
   await quiet();
+  const time = await operationsOf();
+  const outcome = { capturedAt: new Date(0).toISOString(), report: { outcome: 'done', jobId: JOB } } as const;
+  await outcomeStore.save({ owner: anna, operationId: REPORT, ...outcome }, null);
   expect(await work.count(anna)).toEqual([
-    { kind: 'time', ids: await operationsOf(), here: 1, elsewhere: 0, sendable: 0 },
+    { kind: 'time', ids: time, here: 1, elsewhere: 0, sendable: 0 },
+    { kind: 'outcomes', ids: [REPORT], here: 1, elsewhere: 0, sendable: 0 },
   ]);
 });
 

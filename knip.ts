@@ -56,6 +56,8 @@ const TOOLING = [
   'apps/mobile/src/clock/fixtures.ts',
   // The server's answer to a read of own time, for the tests of the app's own time.
   'apps/mobile/src/own-time/fixtures.ts',
+  // The unit tests' visit reports.
+  'apps/mobile/src/visit-outcome/fixtures.ts',
 ];
 
 const config: KnipConfig = {

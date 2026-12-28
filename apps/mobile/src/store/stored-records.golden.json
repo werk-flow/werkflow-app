@@ -128,6 +128,44 @@
           "sql": "CREATE TABLE material_recent (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    saved_at INTEGER NOT NULL,\n    articles TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id)\n  ) STRICT"
         }
       ]
+    },
+    {
+      "user_version": 7,
+      "structure": [
+        {
+          "sql": "CREATE TABLE day_snapshots (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    valid_until INTEGER NOT NULL,\n    snapshot TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE time_events (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    operation_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    captured_at TEXT NOT NULL,\n    record TEXT NOT NULL\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE time_clocks (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    record TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE work_packs (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    valid_until INTEGER NOT NULL,\n    saved_at INTEGER NOT NULL,\n    day_version TEXT NOT NULL,\n    pack TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id, job_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE operations (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    operation_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    kind TEXT NOT NULL,\n    captured_at TEXT NOT NULL,\n    payload TEXT NOT NULL,\n    state TEXT NOT NULL,\n    answer TEXT\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE photo_cleanup (source TEXT PRIMARY KEY) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE photos (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    document_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    file_name TEXT NOT NULL,\n    content_type TEXT NOT NULL,\n    size_bytes INTEGER NOT NULL,\n    taken_at TEXT NOT NULL,\n    state TEXT NOT NULL,\n    reason TEXT\n  , report_id TEXT, link_id TEXT) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE reports (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    report_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    form TEXT NOT NULL,\n    state TEXT NOT NULL,\n    reason TEXT,\n    since TEXT NOT NULL,\n    changed_at TEXT NOT NULL\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE material_bookings (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    operation_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    line_id TEXT NOT NULL,\n    booking TEXT NOT NULL,\n    state TEXT NOT NULL,\n    reason TEXT\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE material_recent (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    saved_at INTEGER NOT NULL,\n    articles TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE visit_outcomes (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    operation_id TEXT NOT NULL UNIQUE,\n    captured_at TEXT NOT NULL,\n    payload TEXT NOT NULL,\n    state TEXT NOT NULL,\n    reason TEXT,\n    gates TEXT,\n    since TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id, job_id)\n  ) STRICT"
+        }
+      ]
     }
   ],
   "records": [
@@ -3492,6 +3530,246 @@
               "stockByLocation": []
             }
           ]
+        }
+      ]
+    },
+    {
+      "day_snapshots": [
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "valid_until": 1798066800000,
+          "snapshot": {
+            "version": "1",
+            "berlinDate": "2026-12-23",
+            "validUntil": "2026-12-23T23:00:00.000Z",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "assignments": [
+              {
+                "jobId": "c0000000-0000-4000-8000-000000000001",
+                "jobNumber": null,
+                "title": "Heizung warten",
+                "requestedOutcome": null,
+                "plannedWorkingMinutes": null,
+                "visits": [
+                  {
+                    "startAt": null,
+                    "endAt": null
+                  }
+                ],
+                "customerName": null,
+                "customerPhone": null,
+                "siteName": null,
+                "siteAddress": null,
+                "accessNotes": null,
+                "contactName": null,
+                "contactRole": null,
+                "contactPhone": null,
+                "project": {
+                  "name": "Neubau",
+                  "projectNumber": "PRJ-1"
+                },
+                "instructions": [
+                  {
+                    "id": "d0000000-0000-4000-8000-000000000001",
+                    "content": "Filter wechseln",
+                    "groupLabel": null,
+                    "notes": null,
+                    "required": true,
+                    "done": false
+                  }
+                ]
+              }
+            ],
+            "confirmedAt": "2026-12-23T07:30:00.000Z",
+            "refusedJobs": []
+          }
+        }
+      ],
+      "time_events": [],
+      "time_clocks": [],
+      "work_packs": [],
+      "operations": [
+        {
+          "position": 4,
+          "operation_id": "e6000000-0000-4000-8000-000000000009",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "kind": "job.visit_outcome",
+          "captured_at": "2026-12-23T11:14:00.000Z",
+          "payload": {
+            "outcome": "done",
+            "jobId": "e5000000-0000-4000-8000-000000000009"
+          },
+          "state": "waiting",
+          "answer": null
+        }
+      ],
+      "photo_cleanup": [],
+      "photos": [],
+      "reports": [],
+      "material_bookings": [],
+      "material_recent": [],
+      "visit_outcomes": [
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "e5000000-0000-4000-8000-000000000001",
+          "operation_id": "e6000000-0000-4000-8000-000000000001",
+          "captured_at": "2026-12-23T11:06:00.000Z",
+          "payload": {
+            "outcome": "partial",
+            "jobId": "e5000000-0000-4000-8000-000000000001",
+            "openPoint": "Dichtung fehlt noch"
+          },
+          "state": "saved",
+          "reason": null,
+          "gates": null,
+          "since": "2026-12-23T11:06:00.000Z"
+        },
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "e5000000-0000-4000-8000-000000000002",
+          "operation_id": "e6000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-23T11:07:00.000Z",
+          "payload": {
+            "outcome": "not_possible",
+            "jobId": "e5000000-0000-4000-8000-000000000002",
+            "reason": "customer_absent",
+            "note": null
+          },
+          "state": "saved",
+          "reason": null,
+          "gates": null,
+          "since": "2026-12-23T11:07:00.000Z"
+        },
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "e5000000-0000-4000-8000-000000000003",
+          "operation_id": "e6000000-0000-4000-8000-000000000003",
+          "captured_at": "2026-12-23T11:08:00.000Z",
+          "payload": {
+            "outcome": "not_possible",
+            "jobId": "e5000000-0000-4000-8000-000000000003",
+            "reason": "no_access",
+            "note": null
+          },
+          "state": "saved",
+          "reason": null,
+          "gates": null,
+          "since": "2026-12-23T11:08:00.000Z"
+        },
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "e5000000-0000-4000-8000-000000000004",
+          "operation_id": "e6000000-0000-4000-8000-000000000004",
+          "captured_at": "2026-12-23T11:09:00.000Z",
+          "payload": {
+            "outcome": "not_possible",
+            "jobId": "e5000000-0000-4000-8000-000000000004",
+            "reason": "customer_declined",
+            "note": null
+          },
+          "state": "saved",
+          "reason": null,
+          "gates": null,
+          "since": "2026-12-23T11:09:00.000Z"
+        },
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "e5000000-0000-4000-8000-000000000005",
+          "operation_id": "e6000000-0000-4000-8000-000000000005",
+          "captured_at": "2026-12-23T11:10:00.000Z",
+          "payload": {
+            "outcome": "not_possible",
+            "jobId": "e5000000-0000-4000-8000-000000000005",
+            "reason": "other",
+            "note": "Der Keller steht unter Wasser"
+          },
+          "state": "saved",
+          "reason": null,
+          "gates": null,
+          "since": "2026-12-23T11:10:00.000Z"
+        },
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "e5000000-0000-4000-8000-000000000006",
+          "operation_id": "e6000000-0000-4000-8000-000000000006",
+          "captured_at": "2026-12-23T11:11:00.000Z",
+          "payload": {
+            "outcome": "done",
+            "jobId": "e5000000-0000-4000-8000-000000000006"
+          },
+          "state": "recorded",
+          "reason": null,
+          "gates": null,
+          "since": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "e5000000-0000-4000-8000-000000000007",
+          "operation_id": "e6000000-0000-4000-8000-000000000007",
+          "captured_at": "2026-12-23T11:12:00.000Z",
+          "payload": {
+            "outcome": "done",
+            "jobId": "e5000000-0000-4000-8000-000000000007"
+          },
+          "state": "stopped",
+          "reason": "completion_blocked",
+          "gates": ["running_clock", "missing_evidence"],
+          "since": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "e5000000-0000-4000-8000-000000000008",
+          "operation_id": "e6000000-0000-4000-8000-000000000008",
+          "captured_at": "2026-12-23T11:13:00.000Z",
+          "payload": {
+            "outcome": "done",
+            "jobId": "e5000000-0000-4000-8000-000000000008"
+          },
+          "state": "stopped",
+          "reason": "forbidden",
+          "gates": [],
+          "since": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "e5000000-0000-4000-8000-000000000009",
+          "operation_id": "e6000000-0000-4000-8000-000000000009",
+          "captured_at": "2026-12-23T11:14:00.000Z",
+          "payload": {
+            "outcome": "done",
+            "jobId": "e5000000-0000-4000-8000-000000000009"
+          },
+          "state": "sent",
+          "reason": null,
+          "gates": null,
+          "since": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "user_id": "b0000000-0000-4000-8000-000000000002",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "e5000000-0000-4000-8000-000000000010",
+          "operation_id": "e6000000-0000-4000-8000-000000000010",
+          "captured_at": "2026-12-23T11:15:00.000Z",
+          "payload": {
+            "outcome": "done",
+            "jobId": "e5000000-0000-4000-8000-000000000010"
+          },
+          "state": "saved",
+          "reason": null,
+          "gates": null,
+          "since": "2026-12-23T11:15:00.000Z"
         }
       ]
     }

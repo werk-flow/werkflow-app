@@ -29,6 +29,8 @@ type FieldSyncRequest = {
   body?: string;
   /** Starts only while the app is open, also when the app is left during the wait for a new token. */
   onlyOpen?: boolean;
+  /** Recheck after each token wait, including a retry. False leaves this request for a later pass. */
+  mayDispatch?: () => Promise<boolean>;
   /** Invalidate object access immediately, even when the subsequent membership check stalls. */
   onForbidden?: () => void;
 };
@@ -91,6 +93,7 @@ export function createFieldSyncClient({
     asked: FieldSyncRequest,
   ) {
     const { path, method = 'GET', body, onlyOpen = false } = asked;
+    if (asked.mayDispatch && !(await asked.mayDispatch())) return 'held' as const;
     // The session may have ended, or the app been left, since the token was handed out.
     if (!session.isLive(binding) || (onlyOpen && session.visit() === null) || isHeld(asked)) return null;
     const stopped = new AbortController();
@@ -142,10 +145,12 @@ export function createFieldSyncClient({
     let access = await tokenOf(binding, asked);
     if (access.kind !== 'token') return access;
     let answer = await call(access.token, binding, organizationId, asked);
+    if (answer === 'held') return { kind: 'failed' };
     if (refusedWith(answer, 401, UNAUTHENTICATED)) {
       access = await tokenOf(binding, asked, access.token);
       if (access.kind !== 'token') return access;
       answer = await call(access.token, binding, organizationId, asked);
+      if (answer === 'held') return { kind: 'failed' };
       if (refusedWith(answer, 401, UNAUTHENTICATED)) session.end(binding, 'expired');
     }
     if (!session.isLive(binding)) return { kind: 'ended' };

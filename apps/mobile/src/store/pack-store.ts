@@ -61,7 +61,8 @@ export function createPackStore(device: DeviceStore, onCounted?: (ids: ReadonlyS
     device.use(async (database) =>
       operationIds.parse(
         await database.all(
-          "SELECT operation_id FROM material_bookings WHERE user_id = ? AND organization_id = ? AND state = 'recorded'",
+          `SELECT operation_id FROM material_bookings WHERE user_id = ?1 AND organization_id = ?2 AND state = 'recorded'
+           UNION ALL SELECT operation_id FROM visit_outcomes WHERE user_id = ?1 AND organization_id = ?2 AND state = 'recorded'`,
           [userId, organizationId],
         ),
       ),
@@ -71,17 +72,24 @@ export function createPackStore(device: DeviceStore, onCounted?: (ids: ReadonlyS
   async function discard(
     database: Database,
     remove: () => Promise<void>,
-    condition: string,
+    condition: (job: string) => string,
     values: (string | number)[],
   ) {
     let ids = new Set<string>();
     await inTransaction(database, async () => {
       ids = operationIds.parse(
         await database.all(
-          `DELETE FROM material_bookings WHERE state = 'recorded' AND (${condition}) RETURNING operation_id`,
+          `DELETE FROM material_bookings WHERE state = 'recorded' AND (${condition("json_extract(booking, '$.jobId')")}) RETURNING operation_id`,
           values,
         ),
       );
+      const outcomes = operationIds.parse(
+        await database.all(
+          `DELETE FROM visit_outcomes WHERE state = 'recorded' AND (${condition('job_id')}) RETURNING operation_id`,
+          values,
+        ),
+      );
+      for (const id of outcomes) ids.add(id);
       await remove();
     });
     if (ids.size) onCounted?.(ids);
@@ -100,6 +108,12 @@ export function createPackStore(device: DeviceStore, onCounted?: (ids: ReadonlyS
       );
       const prior = bookings.length ? (shown ?? (await readPack(database, fresh, fresh.job.id))) : null;
       const { pack, counted } = reconcileBookings(fresh, prior, bookings, before);
+      const recordedVisit = await database.first(
+        "SELECT operation_id FROM visit_outcomes WHERE user_id=? AND organization_id=? AND job_id=? AND state='recorded'",
+        [fresh.userId, fresh.organizationId, fresh.job.id],
+      );
+      const visitId = z.object({ operation_id: z.string() }).nullable().parse(recordedVisit)?.operation_id;
+      const retireVisit = visitId && before.has(visitId);
       // Outside today's cache there is no pack to supplement, even for an omitted line.
       if (dayVersion === null) {
         for (const { operationId, lineId, itemId } of bookings)
@@ -108,12 +122,17 @@ export function createPackStore(device: DeviceStore, onCounted?: (ids: ReadonlyS
             !fresh.materialLines.items.some((line) => line.id === lineId && line.itemId === itemId)
           )
             counted.add(operationId);
-        if (!counted.size) return { pack, notStored: false };
+        if (!counted.size && !retireVisit) return { pack, notStored: false };
       }
       try {
         await inTransaction(database, async () => {
           if (dayVersion !== null) await writePack(database, pack, dayVersion);
           else await dropPack(database, pack, pack.job.id);
+          if (retireVisit)
+            await database.run(
+              "DELETE FROM visit_outcomes WHERE operation_id=? AND user_id=? AND organization_id=? AND state='recorded'",
+              [visitId, pack.userId, pack.organizationId],
+            );
           for (const id of counted)
             await database.run(
               "DELETE FROM material_bookings WHERE operation_id = ? AND user_id = ? AND organization_id = ? AND state = 'recorded'",
@@ -124,6 +143,7 @@ export function createPackStore(device: DeviceStore, onCounted?: (ids: ReadonlyS
         // The previous quantities and the local adjustments still stand together.
         return { pack: reconcileBookings(fresh, prior, bookings, new Set()).pack, notStored: true };
       }
+      if (retireVisit) counted.add(visitId);
       if (counted.size) onCounted?.(counted);
       return { pack, notStored: false };
     });
@@ -142,7 +162,7 @@ export function createPackStore(device: DeviceStore, onCounted?: (ids: ReadonlyS
             'DELETE FROM work_packs WHERE valid_until <= ? OR user_id <> ? OR organization_id <> ?',
             [now, userId, organizationId],
           ),
-        `user_id <> ? OR organization_id <> ? OR json_extract(booking, '$.jobId') IN
+        (job) => `user_id <> ? OR organization_id <> ? OR ${job} IN
         (SELECT job_id FROM work_packs WHERE user_id = ? AND organization_id = ? AND valid_until <= ?)`,
         [userId, organizationId, userId, organizationId, now],
       );
@@ -169,7 +189,7 @@ export function createPackStore(device: DeviceStore, onCounted?: (ids: ReadonlyS
         async () => {
           for (const jobId of jobIds) await dropPack(database, owner, jobId);
         },
-        `user_id = ? AND organization_id = ? AND json_extract(booking, '$.jobId') IN (SELECT value FROM json_each(?))`,
+        (job) => `user_id = ? AND organization_id = ? AND ${job} IN (SELECT value FROM json_each(?))`,
         [owner.userId, owner.organizationId, JSON.stringify(jobIds)],
       ),
     );

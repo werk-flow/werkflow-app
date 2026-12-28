@@ -12,6 +12,11 @@ import type { ReportForm } from '../reports/report-form';
 import { createReportStore, reportAnswered } from '../reports/report-store';
 import { createRecentStore, type Article } from '../material/articles';
 import { createBookingStore, type NewBooking } from '../material/booking-store';
+import { createOutcomeStore, outcomeAnswered } from '../visit-outcome/outcome-store';
+import {
+  JOB_VISIT_NOT_POSSIBLE_REASONS,
+  type JobVisitOutcomePayload,
+} from '@werkflow/contracts/visit-outcome';
 import { createDayStore, type Owner } from './day-store';
 import type { DeviceStore } from './device-store';
 import { keptOf } from './fixtures';
@@ -243,7 +248,50 @@ async function writeMaterial(device: DeviceStore) {
   await createRecentStore(device).save(anna, { articles: ARTICLES, savedAt: Date.parse(takenAt) });
 }
 
-export const workWriters = [writePhotos, writeReports, writeMaterial];
+/** Every way a visit can end, and a report in every state a phone can stop in. */
+async function writeOutcomes(device: DeviceStore) {
+  await createDayStore(device).save(keptOf(anna.userId));
+  const outcomes = createOutcomeStore(device);
+  const operations = createOperationStore(device);
+  let index = 0;
+  const jobId = () => idOf('e5')(index);
+  async function save(owner: Owner, report: (jobId: string) => JobVisitOutcomePayload) {
+    const operationId = idOf('e6')(++index);
+    const capturedAt = new Date(Date.parse(takenAt) + index * 60_000).toISOString();
+    if (!(await outcomes.save({ owner, operationId, capturedAt, report: report(jobId()) }, null)))
+      throw new Error('The phone must keep the report.');
+    return operationId;
+  }
+  const done = (id: string): JobVisitOutcomePayload => ({ outcome: 'done', jobId: id });
+  async function send(answer?: OperationAnswer) {
+    if (!(await outcomes.attach(anna, await save(anna, done), () => true)))
+      throw new Error('The report must lie in the box.');
+    const operation = (await operations.read(anna)).at(-1);
+    if (answer && operation)
+      await operations.settle(anna, operation, answer, outcomeAnswered, () => undefined);
+  }
+
+  await save(anna, (id) => ({ outcome: 'partial', jobId: id, openPoint: 'Dichtung fehlt noch' }));
+  for (const reason of JOB_VISIT_NOT_POSSIBLE_REASONS)
+    await save(anna, (id) => ({
+      outcome: 'not_possible',
+      jobId: id,
+      reason,
+      note: reason === 'other' ? 'Der Keller steht unter Wasser' : null,
+    }));
+  await send({ outcome: 'accepted', code: 'accepted', means: 'done' });
+  await send({
+    outcome: 'conflict',
+    code: 'completion_blocked',
+    means: 'refused',
+    gates: ['running_clock', 'missing_evidence'],
+  });
+  await send({ outcome: 'rejected', code: 'forbidden', means: 'refused' });
+  await send();
+  await save(ben, done);
+}
+
+export const workWriters = [writePhotos, writeReports, writeMaterial, writeOutcomes];
 
 const reportOf = (photo: object): unknown => ('report_id' in photo ? photo.report_id : null);
 
@@ -253,6 +301,7 @@ export async function expectWork(device: DeviceStore, records: Records, version:
   // A file from before the reports holds none, and names none at a photo.
   const reports = version >= 5 ? (records.reports ?? []) : [];
   const bookings = version >= 6 ? (records.material_bookings ?? []) : [];
+  const outcomes = version >= 7 ? (records.visit_outcomes ?? []) : [];
   const [recent] = version >= 6 ? (records.material_recent ?? []) : [];
   for (const { userId, organizationId } of [anna, ben]) {
     const own = (row: { user_id: string; organization_id: string }) =>
@@ -299,6 +348,19 @@ export async function expectWork(device: DeviceStore, records: Records, version:
         lineId: row.line_id,
         state: row.state,
         reason: row.reason,
+      })),
+    );
+    expect(await createOutcomeStore(device).read({ userId, organizationId })).toEqual<unknown>(
+      outcomes.filter(own).map((row) => ({
+        jobId: row.job_id,
+        operationId: row.operation_id,
+        capturedAt: row.captured_at,
+        report: row.payload,
+        state: row.state,
+        reason: row.reason,
+        gates: row.gates ?? [],
+        since: row.since,
+        ahead: [],
       })),
     );
     expect(await createOperationStore(device).read({ userId, organizationId })).toEqual(

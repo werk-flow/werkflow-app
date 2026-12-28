@@ -79,22 +79,16 @@ export function createMaterial({
   }
 
   /** Shows what the phone holds for the signed-in person. */
-  async function load(): Promise<void> {
+  async function refresh(): Promise<void> {
     const binding = session.binding();
     const owner = binding && ownerOf(binding);
     if (!owner) return;
-    const bookings = await store.read(owner);
-    if (session.isLive(binding)) set({ bookings });
-  }
-
-  async function refresh(): Promise<void> {
-    const binding = session.binding();
-    if (!binding?.organizationId) return;
     try {
-      await load();
-      if (binding && session.isLive(binding) && state.read !== 'ready') set({ read: 'ready' });
+      const bookings = await store.read(owner);
+      if (session.isLive(binding)) set({ bookings, read: 'ready' });
     } catch (error) {
-      if (binding && session.isLive(binding)) set({ read: 'failed' });
+      // The write may already have committed. Other lists must read their own view of it.
+      if (session.isLive(binding)) set({ read: 'failed' });
       throw error;
     }
   }
@@ -238,10 +232,11 @@ export function createMaterial({
     if (!owner) return false;
     try {
       await store.remove(owner, operationId);
-      await refresh();
     } catch {
       return false;
     }
+    // A committed deletion can release other bookings even if the list still shows the old one.
+    await refresh().catch(() => undefined);
     void sendOperations();
     return true;
   }

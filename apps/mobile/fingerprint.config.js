@@ -46,6 +46,8 @@ const config = {
     { type: 'contents', id: 'reportPhotoStore', contents: '1', reasons: ['storeCompatibility'] },
     // The older sender drops an accepted take without releasing the use or return it holds.
     { type: 'contents', id: 'materialBookingStore', contents: '1', reasons: ['storeCompatibility'] },
+    // Older senders cannot settle an outcome or recover its refusal.
+    { type: 'contents', id: 'visitOutcomeStore', contents: '1', reasons: ['storeCompatibility'] },
     ...builders.map((file) => ({
       type: /** @type {const} */ ('dir'),
       filePath: relative(__dirname, dirname(file)).split(sep).join('/'),

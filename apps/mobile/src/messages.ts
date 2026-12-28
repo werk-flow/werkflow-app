@@ -6,7 +6,6 @@ import {
   RETURN_TO_SETTLE,
   TAP_NOT_SAVED,
   TIME_STOPPED,
-  WORK_MAY_BE_LOST,
 } from '@/clock-messages';
 import type { ClockState } from '@/clock/clock';
 import type { LeavingQuestion, RunningQuestion, UnsavedQuestion } from '@/outbox/leaving';
@@ -61,10 +60,6 @@ export const NO_DAY: Record<NoAnswer, string> = {
   offline: 'Du bist offline, und dein Gerät hat den heutigen Tag noch nicht gespeichert.',
   failed: 'Deine Einsätze von heute konnten noch nicht auf dein Gerät geladen werden.',
 };
-/** New words (werk-flow/werkflow-planning#700): the web has no store that a person starts anew. */
-const NOT_READABLE = 'Was auf diesem Gerät gespeichert ist, kann nicht mehr gelesen werden.';
-/** New words, for the notice and for the question before a sign-out (werk-flow/werkflow-planning#700). */
-export const STORE_UNREADABLE = `${NOT_READABLE} ${WORK_MAY_BE_LOST}`;
 export const START_NEW_STORE = 'Löschen und neu anfangen';
 
 // Unsent time. „Noch nicht übertragen“, „Abbrechen“, „Jetzt senden“, the advice after a send that left something and
@@ -247,11 +242,12 @@ const WORK: Record<
       alone: 'Auf diesem Gerät liegen noch Materialbuchungen, die nicht übertragen wurden.',
     },
   },
+  outcomes: { name: 'Meldungen zu Einsätzen', goesByItself: false },
 };
 /** „Zeiten, Fotos und …“. The phone's JavaScript engine has no `Intl.ListFormat`. */
-const namesOf = (kinds: readonly WorkKind[]): string =>
-  kinds
-    .map((kind) => WORK[kind].name)
+const namesOf = (kinds?: readonly WorkKind[]): string =>
+  (kinds ? kinds.map((kind) => WORK[kind]) : Object.values(WORK))
+    .map(({ name }) => name)
     .join(', ')
     .replace(/, (?=[^,]*$)/, ' und ');
 
@@ -325,8 +321,14 @@ export function unsentWorkNotice(kinds: readonly WorkKind[], outdated: boolean):
   if (kinds.length === 1 && kinds[0] === 'time') return outdated ? TIME_KEPT : UNSENT_TIME_WAITS;
   return `Auf diesem Gerät liegen noch nicht gesendete ${namesOf(kinds)}. ${outdated ? 'Sie bleiben auch nach dem Update gespeichert.' : 'Melde dich an, um sie zu prüfen.'}`;
 }
+
+const ALL_WORK = namesOf();
+const NOT_READABLE = 'Was auf diesem Gerät gespeichert ist, kann nicht mehr gelesen werden.';
+/** The notice and the question before a sign-out (werk-flow/werkflow-planning#700). */
+export const STORE_UNREADABLE = `${NOT_READABLE} ${ALL_WORK}, die noch nicht übertragen sind, können verloren gehen.`;
+
 /** New words: what „Löschen und neu anfangen“ also costs. */
 export const NEW_STORE_QUESTION = {
   title: 'Gespeichertes löschen?',
-  message: `Noch nicht übertragene ${namesOf(['time', 'reports', 'photos', 'material'])} gehen verloren, auch die anderer Personen. Wie viele es sind, kann das Gerät nicht mehr lesen.`,
+  message: `Noch nicht übertragene ${ALL_WORK} gehen verloren, auch die anderer Personen. Wie viele es sind, kann das Gerät nicht mehr lesen.`,
 };
