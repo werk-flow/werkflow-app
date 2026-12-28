@@ -163,6 +163,35 @@ begin
   $person$) as found_person(id uuid);
   with_person := format(edit_team, '{b1da0000-0000-4000-8000-000000000001}');
 
+  -- Pause a work start at its first lock. The visit move must wait for the
+  -- job without holding a second lock the start needs to refresh reviews.
+  perform dblink_exec('plan_first', 'begin');
+  perform * from dblink('plan_first', $hold$
+    select id from public.jobs where id = 'b1da0000-0000-4000-8000-000000000030' for no key update
+  $hold$) as job(id uuid);
+  perform dblink_exec('plan_second', 'begin');
+  perform pg_temp.send_and_wait('plan_second', 'plan_first', format(save_visit, '{}'));
+  if dblink_is_busy('plan_second') = 0 then
+    raise exception 'the move did not wait for the job held by the work start: %', pg_temp.answer('plan_second');
+  end if;
+  select result.execution_state into state from dblink('plan_first', $start$
+    select execution_state from public.transition_work_execution('b1da0000-0000-4000-8000-000000000010',
+      'b1da0000-0000-4000-8000-000000000001', 'job', 'b1da0000-0000-4000-8000-000000000030', 0, 'in_progress')
+  $start$) as result(execution_state text);
+  if state is distinct from 'in_progress' then
+    raise exception 'work did not start while the visit move waited: %', state;
+  end if;
+  perform dblink_exec('plan_first', 'rollback');
+  message := pg_temp.answer('plan_second');
+  if message is distinct from 'OK' then
+    raise exception 'the visit move failed alongside a work start: %', message;
+  end if;
+  select value into state from dblink('plan_second', read_state) as result(value text);
+  if state is distinct from 'visit 0, team 0, day 32' then
+    raise exception 'the visit did not move after the work start released the job: %', state;
+  end if;
+  perform dblink_exec('plan_second', 'rollback');
+
   -- The person joins, not committed: the save that read nobody waits and is refused.
   perform dblink_exec('plan_first', 'begin');
   perform * from dblink('plan_first', with_person) as result(value text);
