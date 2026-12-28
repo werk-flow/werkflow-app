@@ -225,22 +225,27 @@ test('on the phone the recent chats stand in the conversation, never in an aside
   expect(layoutProblems(undocked)).toContain('375 px: composer is docked');
 });
 
-/** The parts the registry marks: each `data-slot` its components in components/ui and components/shared set. */
+/** The parts the registry marks: each `data-slot` its components in components/ui and components/shared set, as an
+ * attribute or in props that several elements share. */
 function registrySlots(): Set<string> {
   const root = resolve(import.meta.dir, '../../..');
   const files = [...new Glob('components/{ui,shared}/**/*.tsx').scanSync(root)];
   return new Set(
     files.flatMap((file) =>
-      [...readFileSync(resolve(root, file), 'utf8').matchAll(/data-slot="([a-z][a-z0-9-]*)"/g)].map(
-        ([, slot]) => slot ?? '',
-      ),
+      [
+        ...readFileSync(resolve(root, file), 'utf8').matchAll(
+          /data-slot(?:=|':\s*)["']([a-z][a-z0-9-]*)["']/g,
+        ),
+      ].map(([, slot]) => slot ?? ''),
     ),
   );
 }
 
 test('every part a layout names for a region is a registry part', () => {
   const slots = registrySlots();
+  // One is an attribute, one stands in shared props.
   expect(slots.has('section-error')).toBe(true);
+  expect(slots.has('separator')).toBe(true);
   const strays = Object.entries(LAYOUTS).flatMap(([id, layout]) =>
     layout ? namedComponents(layout).flatMap((slot) => (slots.has(slot) ? [] : [`${id}: ${slot}`])) : [],
   );
