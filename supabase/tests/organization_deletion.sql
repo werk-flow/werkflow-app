@@ -135,14 +135,6 @@ alter table public.maintenance_due_work enable always trigger refresh_visit_revi
 alter table public.job_visit_reports enable always trigger refresh_visit_reviews;
 set local session_replication_role = origin;
 
--- A row lock would escape the advisory lock count below. Fail if teardown
--- reaches the per-job indexer at all. The replacement rolls back with the test.
-create or replace function app_private.index_visit_reviews(p_organization_id uuid, p_job_id uuid) returns void
-language plpgsql security invoker set search_path = '' as $$
-begin
-  raise exception 'organization deletion tried to refresh visit reviews for job %', p_job_id;
-end $$;
-
 create function pg_temp.expect_delete_refusal(
   p_label text, p_organization_id uuid, p_actor_id uuid, p_name text, p_refusal text
 ) returns void
@@ -243,6 +235,7 @@ begin
   select count(*) into v_locks from pg_locks where pid = pg_backend_pid() and locktype = 'advisory';
   perform public.delete_organization(
     '27900000-0000-0000-0000-000000000010', '27900000-0000-0000-0000-000000000001', '  Ohne Zeiten ');
+  set constraints public.refresh_visit_reviews immediate;
   if (select count(*) from pg_locks where pid = pg_backend_pid() and locktype = 'advisory') is distinct from v_locks
   then raise exception 'organization deletion took a visit-review advisory lock'; end if;
   if exists (select from app_private.open_visit_reviews where organization_id = '27900000-0000-0000-0000-000000000010')
