@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mock } from 'bun:test';
+import { mock, spyOn } from 'bun:test';
 import { extractText, getDocumentProxy } from 'unpdf';
 import { installActionWorld, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
 import { photoCaseProgressRow, photoCaseRow } from './photo-case-rows';
@@ -95,6 +95,12 @@ await refused();
 signInAs(world, 'employee');
 await refused();
 signInAs(world, 'admin');
+const cached = await import('@/lib/data/cached');
+for (const read of ['getUserWithMemberships', 'getCachedMemberships'] as const) {
+  const unavailable = spyOn(cached, read).mockRejectedValueOnce(new Error('read_failed'));
+  await refused(id(1), 500);
+  unavailable.mockRestore();
+}
 for (const key of [id(2), id(4), id(9), 'bad']) await refused(key);
 world.failingTables.add('automation_releases');
 await refused(id(1), 500);

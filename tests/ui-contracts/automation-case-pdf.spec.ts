@@ -33,8 +33,10 @@ async function capture(page: Page, width: number, state: string) {
 
 async function preparePdf(page: Page) {
   let calls = 0;
+  const replacement = Promise.withResolvers<void>();
   await page.route('**/api/automationen/12790000-0000-4000-8000-000000000001/pdf', async (route) => {
     calls++;
+    if (calls === 2) await replacement.promise;
     await route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.6' });
   });
   const link = page.getByRole('link', { name: 'PDF öffnen', exact: true });
@@ -50,7 +52,10 @@ async function preparePdf(page: Page) {
       expect(calls).toBe(1);
     },
     async expectReplaced() {
-      await expect(link).not.toHaveAttribute('href', first);
+      await expect.poll(() => calls).toBe(2);
+      await expect(link).toHaveCount(0);
+      await expect(download).toHaveCount(0);
+      replacement.resolve();
       await expect(link).toHaveAttribute('href', /^blob:/);
       const latest = expectDefined(await link.getAttribute('href'), 'the replacement PDF URL');
       expect(latest).not.toBe(first);
