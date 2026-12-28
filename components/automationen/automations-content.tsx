@@ -18,7 +18,8 @@ import { NEW_PHOTO_LINK, PhotoCasesFrame } from './automations-frame';
 import { DeletePhotoCaseDialog } from './delete-photo-case-dialog';
 import { PHOTO_CASE_LIVE_TABLES } from './live-tables';
 import { PhotoCaseRows } from './photo-case-rows';
-import { NewPhotoLinkDialog, PhotoLinkDialog, usePhotoLinkDialog } from './photo-link-dialog';
+import { PhotoLinkDialog } from './case-request-dialogs';
+import { NewPhotoLinkDialog, usePhotoLinkDialog } from './photo-link-dialog';
 import { StageChart } from './stage-chart';
 import { useLastGoodData } from './use-last-good-data';
 
@@ -124,7 +125,8 @@ function UnsentCaseDeletion({
       organizationId={organizationId}
       photoCase={entry}
       sent={null}
-      onClose={onClose}
+      open
+      onOpenChange={(open) => !open && onClose()}
       onDeleted={() => {
         showBanner({ variant: 'success', message: `Der Link für „${entry.customerName}“ wurde gelöscht.` });
       }}
@@ -144,6 +146,7 @@ function LoadedAutomations({
   const [chosen, setChosen] = useState(query.stage);
   const [deleting, setDeleting] = useState<PhotoCaseListEntry | null>(null);
   const dialog = usePhotoLinkDialog(organizationId);
+  const { step } = dialog;
   const { counts } = data;
   const customers = customerCount(counts);
 
@@ -189,7 +192,7 @@ function LoadedAutomations({
           }
         />
       </LastGoodCases>
-      {dialog.step?.kind === 'form' ? (
+      {step?.kind === 'form' ? (
         <NewPhotoLinkDialog
           organizationId={organizationId}
           onClose={dialog.close}
@@ -200,9 +203,7 @@ function LoadedAutomations({
           }}
         />
       ) : (
-        dialog.step && (
-          <PhotoLinkDialog step={dialog.step} onClose={dialog.close} onRetry={dialog.issueFurther} />
-        )
+        step && <PhotoLinkDialog open step={step} onOpenChange={dialog.close} onRetry={dialog.issueFurther} />
       )}
       {deleting && (
         <UnsentCaseDeletion

@@ -3,6 +3,11 @@ import type { PendingTime } from '@/lib/time-corrections/provisional-summary';
 import type { TimeCorrectionSnapshot } from '@/lib/time-corrections/types';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 
+export const fullWindow = {
+  fromMs: Number.NEGATIVE_INFINITY,
+  toMs: Number.POSITIVE_INFINITY,
+};
+
 export type Waiting = { beforeSnapshot: TimeCorrectionSnapshot; proposedSnapshot: TimeCorrectionSnapshot };
 
 /** An entry by hand or an accepted one, as `recordedEntry` takes it. */
@@ -32,6 +37,7 @@ export function pendingTime(
   }));
   return {
     organizationId: 'org',
+    window: fullWindow,
     userId,
     corrections: changed.map(({ sources, beforeSnapshot, proposedSnapshot }, index) => ({
       id: `request-${index}`,

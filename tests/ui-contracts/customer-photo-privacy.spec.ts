@@ -196,6 +196,42 @@ test('the business takes the place that was kept for it, and what it did not sav
   await answer(opened('ready', { ...BUSINESS, address: [], phone: null }));
   await expect(visibleText(page, BUSINESS.name)).toBeVisible();
   await expect(page.getByRole('link', { name: /^Telefon/ })).toHaveCount(0);
+  expect(await placeOf(page)).toBe(place);
+});
+
+test('a long note after the phone number wraps inside the privacy page', async ({ page }) => {
+  const answer = await holdBusiness(page);
+  await openLink(page, null);
+  await openPrivacy(page);
+  const phone = '0221 5550100 (Zentrale, Montag bis Freitag von 8 bis 18 Uhr)';
+  await answer(opened('ready', { ...BUSINESS, phone }));
+  const call = page.getByRole('link', { name: `Telefon ${phone}` });
+  await expect(call).toBeVisible();
+  expect(await call.evaluate((link) => link.scrollWidth)).toBeLessThanOrEqual(375);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});
+
+test('returning from privacy keeps the words and notices when the office took the request back', async ({
+  page,
+}) => {
+  const answer = await holdBusiness(page);
+  await openLink(page, 'asked');
+  const words = page.getByRole('textbox', { name: 'Möchten Sie etwas dazu schreiben?' });
+  await words.fill('Es tropft unten.');
+  await openPrivacy(page);
+  await answer(opened('ready'));
+  await button(page, 'Zurück').click();
+  await expectHeldWrite(page, 'open', 'open');
+  await answerHeldWrite(page, 'asked');
+  await expect(words).toHaveValue('Es tropft unten.');
+  await openPrivacy(page);
+  await answer(opened('withdrawn'));
+  await button(page, 'Zurück').click();
+  await expectHeldWrite(page, 'open', 'open', 'open');
+  await answerHeldWrite(page, 'withdrawn');
+  await expect(heading(page, 'Sie müssen nichts mehr schicken')).toBeVisible();
+  await expect(visibleText(page, 'Es tropft unten.')).toBeVisible();
+  await expect(button(page, 'Absenden')).toHaveCount(0);
 });
 
 for (const [state, title] of [

@@ -36,7 +36,7 @@ async function ensureUploadTargetFolder(
   folderCache: Map<string, string | null>,
   relativePath?: string,
 ): Promise<string | null> {
-  if (!allowFolderCreation) return target.folderId ?? null;
+  if (!allowFolderCreation || target.kind !== 'library') return target.folderId ?? null;
 
   const segments = getFolderSegments(relativePath);
   if (segments.length === 0) return target.folderId ?? null;
@@ -53,11 +53,12 @@ async function ensureUploadTargetFolder(
 
     const result = await createDocumentFolder({
       name: segment,
+      expectedOrganizationId: target.expectedOrganizationId,
       parentFolderId,
     });
 
     if (!result.success) {
-      throw new Error('folder_failed');
+      throw new Error(result.error);
     }
 
     parentFolderId = result.folder.id;
@@ -98,18 +99,23 @@ export function DocumentUploadDialog({
   onCancel,
   onClose,
 }: DocumentUploadDialogProps): ReactElement {
-  const [cancelRequested, setCancelRequested] = useState(false);
-  // A cancel request belongs to the run it interrupted; a later run asks again.
-  if (cancelRequested && !isRunning) setCancelRequested(false);
-  const confirmingCancel = cancelRequested && isRunning;
+  const needsDecision = rows.some((row) => row.status === 'decision');
+  const unfinished = isRunning ? (needsDecision ? 'mixed' : 'upload') : needsDecision ? 'decision' : null;
+  const [confirming, setConfirming] = useState<typeof unfinished>(null);
+  // An answer to the upload warning must never also discard a newly arrived decision.
+  if (confirming && confirming !== unfinished) setConfirming(null);
+  function requestClose() {
+    if (unfinished) setConfirming(unfinished);
+    else onClose();
+  }
   const { completedCount, progressPercentage } = summarizeUploadProgress(rows);
-  useLeavePageWarning(open && isRunning);
+  useLeavePageWarning(open && !!unfinished);
 
   return (
     <Dialog
       open={open}
       onOpenChange={(nextOpen) => {
-        if (!nextOpen) onClose();
+        if (!nextOpen) requestClose();
       }}
       pending={isRunning}
     >
@@ -127,25 +133,27 @@ export function DocumentUploadDialog({
           />
           {notice}
           <DocumentUploadRowList rows={rows} />
-          {confirmingCancel && (
+          {confirming && (
             <ErrorText className="rounded-md border border-destructive-line bg-destructive-soft px-3 py-2">
-              Dateien, die noch nicht hochgeladen sind, gehen verloren.
+              {isRunning && 'Dateien, die noch nicht hochgeladen sind, gehen verloren. '}
+              {needsDecision &&
+                'Rechnungen, über die du noch nicht entschieden hast, musst du erneut hochladen.'}
             </ErrorText>
           )}
         </div>
 
         <DocumentUploadFooter
           isRunning={isRunning}
-          confirmingCancel={confirmingCancel}
+          confirmingCancel={!!confirming}
           canRetry={rows.some(isRetryableUploadRow)}
-          onConfirmCancel={() => setCancelRequested(true)}
-          onKeepUploading={() => setCancelRequested(false)}
+          onContinue={() => setConfirming(null)}
           onCancel={() => {
-            setCancelRequested(false);
-            onCancel();
+            setConfirming(null);
+            if (isRunning) onCancel();
+            else onClose();
           }}
           onRetry={onRetry}
-          onClose={onClose}
+          onClose={requestClose}
         />
       </DialogContent>
     </Dialog>
@@ -184,7 +192,24 @@ async function uploadQueuedRows(
   { allowFolderCreation, target, folderCache, signal, updateRow }: UploadQueueOptions,
 ) {
   let failures = 0;
+  let organizationChanged = false;
   const uploadedDocuments: OrganizationDocument[] = [];
+
+  function failRow(
+    row: DocumentUploadRow,
+    reason: NonNullable<DocumentUploadRow['failure']>,
+    transferred = row.transferred,
+  ) {
+    failures++;
+    organizationChanged = reason === 'organization_changed';
+    const update = failedUploadRow(reason, transferred);
+    // A previous registration may have committed even though its answer never arrived.
+    if (organizationChanged && row.transferred) {
+      update.failureText =
+        'Die Organisation hat gewechselt. Prüfe in der ursprünglichen Organisation, ob die Datei schon gespeichert ist.';
+    }
+    updateRow(row.id, update);
+  }
 
   for (const row of queuedRows) {
     if (row.status === 'error' || signal.aborted) {
@@ -192,14 +217,22 @@ async function uploadQueuedRows(
       continue;
     }
 
+    if (organizationChanged) {
+      failRow(row, 'organization_changed');
+      continue;
+    }
     updateRow(row.id, { status: 'uploading', progress: 0 });
 
     let folderId: string | null;
     try {
       folderId = await ensureUploadTargetFolder(allowFolderCreation, target, folderCache, row.relativePath);
-    } catch {
-      failures++;
-      updateRow(row.id, failedUploadRow('folder_failed', row.transferred));
+    } catch (error) {
+      failRow(
+        row,
+        error instanceof Error && error.message === 'organization_changed'
+          ? 'organization_changed'
+          : 'folder_failed',
+      );
       continue;
     }
     const outcome = await uploadDocumentDirect({
@@ -211,8 +244,7 @@ async function uploadQueuedRows(
       signal,
     });
     if (outcome.status === 'failed') {
-      failures++;
-      updateRow(row.id, failedUploadRow(outcome.reason, outcome.transferred));
+      failRow(row, outcome.reason, outcome.transferred);
       continue;
     }
 
@@ -279,9 +311,10 @@ function useDocumentUploadQueue(
   const { open, onOpenChange, items, target, allowFolderCreation, onComplete } = input;
   const { run: runUploadTask, isPending } = usePendingTask();
   const [rows, setRows] = useState<DocumentUploadRow[]>([]);
-  const [hasStarted, setHasStarted] = useState(false);
   const successClose = useSuccessClose();
-  const startedItemsKeyRef = useRef<string | null>(null);
+  // The page can refresh under the open dialog. A retry belongs to the original batch.
+  const [batch, setBatch] = useState<{ key: string; target: DocumentUploadTarget } | null>(null);
+  const hasStarted = batch !== null;
   const abortRef = useRef<AbortController | null>(null);
   // Folders a dropped folder created, kept for a retry of the same batch.
   const folderCacheRef = useRef(new Map<string, string | null>());
@@ -300,7 +333,7 @@ function useDocumentUploadQueue(
     void runUploadTask(async () => {
       const { failures, uploadedDocuments } = await uploadQueuedRows(queuedRows, {
         allowFolderCreation,
-        target,
+        target: batch?.target ?? target,
         folderCache: folderCacheRef.current,
         signal: controller.signal,
         updateRow,
@@ -317,8 +350,7 @@ function useDocumentUploadQueue(
     const initialRows = initialUploadRows(items);
 
     setRows(initialRows);
-    setHasStarted(true);
-    startedItemsKeyRef.current = itemsKey;
+    setBatch({ key: itemsKey, target });
     folderCacheRef.current = new Map();
     runQueue(initialRows, 0);
   }
@@ -339,19 +371,18 @@ function useDocumentUploadQueue(
   const clearSuccessClose = successClose.clear;
   useEffect(() => {
     if (!open || isPending || items.length === 0) return;
-    if (!hasStarted || startedItemsKeyRef.current === itemsKey) return;
+    if (!batch || batch.key === itemsKey) return;
 
     setRows([]);
-    setHasStarted(false);
+    setBatch(null);
     clearSuccessClose();
-  }, [clearSuccessClose, hasStarted, isPending, items.length, itemsKey, open]);
+  }, [clearSuccessClose, batch, isPending, items.length, itemsKey, open]);
 
   function handleOpenChange(nextOpen: boolean) {
     if (!nextOpen) {
       successClose.clear();
       setRows([]);
-      setHasStarted(false);
-      startedItemsKeyRef.current = null;
+      setBatch(null);
     }
     onOpenChange(nextOpen);
   }

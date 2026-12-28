@@ -79,6 +79,18 @@ export async function checkMidnightBlock(world: MidnightFixture): Promise<void> 
     assert.equal(calls(), 0);
   }
 
+  // The office cannot turn a future end into a start by changing only its type.
+  const { entries, startId, endId } = monthEnd(world, evening, '2999-07-31T14:00:00.000Z', '08');
+  tables.time_entries = (tables.time_entries ?? []).filter(({ id }) => id !== startId);
+  const original = structuredClone(tables.time_entries);
+  const result = await save({
+    entries: entries.filter(({ id }) => id === endId),
+    changes: [{ id: endId, entryType: 'clock_in' }],
+  });
+  assert.deepEqual(result, { success: false, error: 'invalid_input' });
+  assert.equal(calls(), 0);
+  assert.deepEqual(tables.time_entries, original);
+
   await checkFinalBreak(world);
 }
 

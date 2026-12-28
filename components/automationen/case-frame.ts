@@ -9,3 +9,4 @@ export const ASK_CUSTOMER = { label: 'Noch etwas anfordern', icon: MessageSquare
 /** Under „Fotos“ of a case with a checked photo, which most of them are. */
 export const PHOTO_CHECK_NOTE =
   'Die Hinweise und Angaben unter den Fotos kommen von der KI und können falsch sein.';
+export const CASE_PHOTOS_GRID = 'grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4';

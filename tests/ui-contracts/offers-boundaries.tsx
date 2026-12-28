@@ -206,7 +206,11 @@ export function OffersContractFixture(): React.JSX.Element {
             <AcceptOfferButton
               offer={{ ...OFFER, status, version }}
               revision={{ revision: 1, sentOn: '2026-01-02', validUntil: '2099-12-31' }}
-              sent={movedOn ? null : { content: SENT_CONTENT, skontoTiers }}
+              sent={
+                movedOn
+                  ? null
+                  : { content: SENT_CONTENT, skontoTiers, organizationId: 'contract-organization' }
+              }
             />
           </>
         ) : (

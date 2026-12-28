@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import {
   CALLER_ID,
   ORGANIZATION_A,
+  ORGANIZATION_B,
   installActionWorld,
   listProfileReferencesInWorld,
   signInAs,
@@ -81,6 +82,7 @@ const upload = { body: 'original', contentType: 'application/pdf' };
 async function transferDocument(stored = upload) {
   const result = await createDocumentUploadTicket({
     kind: 'library',
+    expectedOrganizationId: ORGANIZATION_A,
     fileName: 'aufmass.pdf',
     fileSizeBytes: 8,
     mimeType: 'application/pdf',
@@ -94,7 +96,13 @@ async function transferDocument(stored = upload) {
     documentId,
     storagePath,
     stagingPath,
-    finalize: () => finalizeDocumentUpload({ kind: 'library', documentId, fileName: 'aufmass.pdf' }),
+    finalize: () =>
+      finalizeDocumentUpload({
+        kind: 'library',
+        expectedOrganizationId: ORGANIZATION_A,
+        documentId,
+        fileName: 'aufmass.pdf',
+      }),
     registered: () => tableRows(world, 'documents').filter((row) => row.id === documentId),
   };
 }
@@ -135,6 +143,17 @@ const committedPath = String(committed.registered()[0]?.storage_path);
 assert.deepEqual(await committed.finalize(), { success: false, error: 'already_finalized' });
 assert.equal(committed.registered().length, 1, 'the retry registered the upload twice');
 assert.deepEqual([...bucket.keys()], [committedPath], 'a registered upload left another object');
+
+// Cleanup on a switched retry removes only staging, even if the first registration committed.
+const switched = await transferDocument();
+nextRegistration = 'lost_after_commit';
+assert.deepEqual(await switched.finalize(), { success: false, error: 'create_failed' });
+world.memberships.push({ orgId: ORGANIZATION_B, role: 'buero' });
+world.activeOrganizationCookie = ORGANIZATION_B;
+assert.deepEqual(await switched.finalize(), { success: false, error: 'organization_changed' });
+assert.deepEqual([...bucket.keys()], [switched.registered()[0]?.storage_path]);
+assert.equal(switched.registered().length, 1);
+signInAs(world, 'buero');
 
 // A confirmed refusal of the database, and a file the check refuses, leave nothing.
 const refused = await transferDocument();
