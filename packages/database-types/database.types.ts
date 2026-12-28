@@ -13613,6 +13613,7 @@ export type Database = {
           organization_id: string;
           photos_at: string | null;
           wanted: string;
+          withdrawn_at: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -13629,6 +13630,7 @@ export type Database = {
           organization_id: string;
           photos_at?: string | null;
           wanted: string;
+          withdrawn_at?: string | null;
         };
         Update: {
           answer?: string | null;
@@ -13644,6 +13646,7 @@ export type Database = {
           organization_id?: string;
           photos_at?: string | null;
           wanted?: string;
+          withdrawn_at?: string | null;
         };
         Relationships: [
           {
@@ -31534,6 +31537,15 @@ export type Database = {
           p_organization_id: string;
         };
         Returns: number;
+      };
+      withdraw_photo_case_round: {
+        Args: {
+          p_actor_id: string;
+          p_case_id: string;
+          p_organization_id: string;
+          p_round_id: string;
+        };
+        Returns: undefined;
       };
       withdraw_problem_report_copy: {
         Args: {

@@ -19,10 +19,7 @@ type DialogAudit = {
   tabs?: readonly string[];
 };
 
-/**
- * Why a dialog cannot be opened in the audit world. One that needs a server warning or special data is
- * opened with that data; it is never skipped for being hard to reach.
- */
+// Skip only dialogs the audit world cannot open. Supply any data or server warning needed to reach the others.
 type DialogSkipReason =
   /** It renders only on a page outside the app shell and the route inventory. */
   | 'outside-inventoried-pages'
@@ -122,8 +119,14 @@ export const DIALOG_INVENTORY = {
   'components/automationen/photo-link-dialog.tsx#NewPhotoLinkDialog|Neuer Link': {
     audits: [{ route: '/automationen', role: 'admin', opener: 'settings.photo-link' }],
   },
-  'components/automationen/photo-link-dialog.tsx#PhotoLinkDialog|{`Link für ${name}`}': {
+  'components/automationen/case-request-dialogs.tsx#PhotoLinkDialog|{`Link für ${name}`}': {
     audits: [{ route: '/automationen', role: 'admin', opener: 'settings.photo-link-reminder' }],
+  },
+  'components/automationen/case-request-dialogs.tsx#AskCustomerDialog|Noch etwas anfordern': {
+    audits: [{ route: '/automationen/[caseId]', role: 'admin', opener: 'settings.photo-case-ask' }],
+  },
+  'components/automationen/case-request-dialogs.tsx#WithdrawRequestDialog|Anforderung zurücknehmen?': {
+    audits: [{ route: '/automationen/[caseId]', role: 'admin', opener: 'settings.photo-case-withdraw' }],
   },
   "components/automationen/delete-photo-case-dialog.tsx#DeletePhotoCaseDialog|{`${sent ? 'Anfrage von' : 'Link für'} „${photoCase.customerName}“ löschen?`}":
     {

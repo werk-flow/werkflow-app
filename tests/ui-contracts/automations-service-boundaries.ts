@@ -34,6 +34,11 @@ export async function deletePhotoCase(input: PhotoCaseDeletionInput): Promise<Ac
   return error ? { success: false, error } : { success: true };
 }
 
+export async function withdrawPhotoRequest(input: unknown): Promise<ActionResult> {
+  const error = await holdWrite('withdraw', input);
+  return error ? { success: false, error } : { success: true };
+}
+
 /** The next address of a photo that failed: one colored pixel. */
 export const readInBackground = async () => ({
   success: true,
