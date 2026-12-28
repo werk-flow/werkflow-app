@@ -1614,7 +1614,6 @@ export async function createAndPublishWorkTemplate(
 // P1-13: the work template list and editor.
 const TEMPLATE_COPY = {
   search: 'Arbeitsvorlagen suchen',
-  open: 'Öffnen',
   create: 'Vorlage',
   createDialog: 'Arbeitsvorlage erstellen',
   /** The create dialog's required field. */
@@ -1643,9 +1642,8 @@ export function workTemplateSearch(page: Page): Locator {
   return page.getByRole('textbox', { name: TEMPLATE_COPY.search });
 }
 
-/** The list's open button; the spec searches first so that exactly one template is listed. */
-export function workTemplateOpenButton(page: Page): Locator {
-  return page.getByRole('button', { name: TEMPLATE_COPY.open, exact: true });
+export function workTemplateOpenButton(page: Page, name: string): Locator {
+  return page.getByRole('button', { name, exact: true });
 }
 
 /** The list's create button (not the empty state's „Erste Vorlage erstellen“). */

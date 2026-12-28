@@ -53,8 +53,10 @@ test('template counts overlap for a published draft and follow the target, descr
   await expect(tab('Aktive Vorlagen 2')).toHaveAttribute('aria-selected', 'true');
   await expect(tab('Veröffentlicht 2')).toBeVisible();
   await expect(tab('Archiv 1')).toBeVisible();
-  await page.getByRole('combobox', { name: 'Ziel filtern' }).click();
-  await page.getByRole('option', { name: 'Nur Projekte' }).click();
+  await page.getByRole('button', { name: 'Ziel: Alle', exact: true }).click();
+  await page.getByRole('radio', { name: 'Nur Projekte' }).check();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Ziel: Nur Projekte', exact: true })).toBeFocused();
   await expect(tab('Veröffentlicht 1')).toBeVisible();
   await expect(tab('Archiv 0')).toBeVisible();
   await search.fill('  RÄUME ');
@@ -68,6 +70,28 @@ test('template counts overlap for a published draft and follow the target, descr
   await expect(tab('Aktive Vorlagen 2')).toHaveAttribute('aria-selected', 'true');
 });
 
+test('the phone target sheet sits beside search, applies the choice and returns focus after clearing', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 900 });
+  await openTemplates(page);
+  await page.evaluate(() => window.showTemplateRows());
+  const trigger = page.getByRole('button', { name: 'Filter', exact: true });
+  const search = page.getByRole('textbox', { name: 'Arbeitsvorlagen suchen' });
+  await expect(trigger).toBeVisible();
+  expect((await trigger.boundingBox())?.y).toBe((await search.boundingBox())?.y);
+  await trigger.click();
+  const sheet = page.getByRole('dialog', { name: 'Filter', exact: true });
+  await sheet.getByRole('radio', { name: 'Nur Projekte' }).check();
+  await sheet.getByRole('button', { name: 'Ergebnisse anzeigen' }).click();
+  await expect(page.getByRole('button', { name: 'Ausbau', exact: true })).toBeVisible();
+  const job = page.getByRole('button', { name: 'Wartung', exact: true });
+  await expect(job).toHaveCount(0);
+  await page.getByRole('button', { name: 'Ziel: Nur Projekte entfernen' }).click();
+  await expect(trigger).toBeFocused();
+  await expect(job).toBeVisible();
+});
+
 for (const width of [375, 1280]) {
   test(`template actions stay separate and a failed refresh keeps the rows until retry at ${width} px`, async ({
     page,
@@ -78,8 +102,18 @@ for (const width of [375, 1280]) {
     await page.getByRole('textbox', { name: 'Arbeitsvorlagen suchen' }).fill('Wartung');
     const name = page.getByRole('button', { name: 'Wartung', exact: true });
     await name.press('Enter');
-    await page.getByRole('button', { name: 'Öffnen', exact: true }).click();
-    await page.getByRole('button', { name: 'Arbeitsvorlage archivieren' }).click();
+    await expect(page.getByRole('button', { name: 'Öffnen', exact: true })).toHaveCount(0);
+    await page
+      .getByRole('main')
+      .getByText('Keine Beschreibung', { exact: true })
+      .filter({ visible: true })
+      .click();
+    const archive = page.getByRole('button', { name: 'Arbeitsvorlage archivieren' });
+    if (width === 375) {
+      await expect(archive).toHaveCSS('width', '44px');
+      await expect(archive).toHaveCSS('height', '44px');
+    }
+    await archive.click();
     expect(await page.evaluate(() => [window.templateOpens, window.templateArchives])).toEqual([
       ['job', 'job'],
       [['job', true]],

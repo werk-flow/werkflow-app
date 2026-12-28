@@ -14,7 +14,7 @@ export const TEMPLATE_AUDIT_COPY = {
     templates: 'Arbeitsvorlagen',
     empty: 'Noch keine Arbeitsvorlagen',
     noMatch: 'Zu Suche und Filtern passt keine Arbeitsvorlage.',
-    targetFilter: 'Ziel filtern',
+    targetFilter: 'Ziel: Alle',
     statusFilter: 'Status filtern',
     archive: 'Arbeitsvorlage archivieren',
     reactivate: 'Arbeitsvorlage reaktivieren',

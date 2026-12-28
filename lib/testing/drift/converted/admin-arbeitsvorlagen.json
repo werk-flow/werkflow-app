@@ -10,7 +10,7 @@
   "layout": {
     "pattern": "list-page",
     "375": {
-      "rows": ["header", "tools", "tabs", "filters", "results", "primary"],
+      "rows": ["header", "tools", "tabs", "results", "primary"],
       "docked": ["primary"],
       "components": {
         "tabs": ["tabs-list", "tabs-trigger"],
@@ -26,6 +26,7 @@
         "tabs": ["tabs-list", "tabs-trigger"],
         "tools": ["input", "button"],
         "primary": ["button"],
+        "filters": ["button"],
         "results": ["badge", "button"]
       }
     },
@@ -36,6 +37,7 @@
         "tabs": ["tabs-list", "tabs-trigger"],
         "tools": ["input", "button"],
         "primary": ["button"],
+        "filters": ["button"],
         "results": ["badge", "button"]
       }
     }

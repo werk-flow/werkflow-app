@@ -156,8 +156,9 @@ test.describe('P1-13 exhaustive work-template flows @AUDIT-W2-P1-13 @AUDIT-W2', 
     await expect(visibleExactText(bueroPage, templateName)).toBeVisible();
     await workTemplateSearch(bueroPage).fill(`Wiederkehrende Projektarbeit ${world.runId}`);
     await expect(visibleExactText(bueroPage, templateName)).toBeVisible();
-    await bueroPage.getByRole('combobox', { name: list.targetFilter }).click();
-    await bueroPage.getByRole('option', { name: filterOption.onlyProjects }).click();
+    await bueroPage.getByRole('button', { name: list.targetFilter, exact: true }).click();
+    await bueroPage.getByRole('radio', { name: filterOption.onlyProjects }).check();
+    await pressKey(bueroPage, 'Escape');
     await bueroPage
       .getByRole('tablist', { name: list.statusFilter })
       .getByRole('tab', { name: filterOption.drafts })
@@ -182,11 +183,11 @@ test.describe('P1-13 exhaustive work-template flows @AUDIT-W2-P1-13 @AUDIT-W2', 
     });
     await adminPage.goto('/arbeitsvorlagen');
     await workTemplateSearch(adminPage).fill(name);
-    await workTemplateOpenButton(adminPage).click();
+    await workTemplateOpenButton(adminPage, name).click();
     let editor = workTemplateEditor(adminPage, name, 1);
     await workTemplateEditorAction(editor, 'newVersion').click();
     await expect(editor).toHaveCount(0);
-    await workTemplateOpenButton(adminPage).click();
+    await workTemplateOpenButton(adminPage, name).click();
     editor = workTemplateDraftEditor(adminPage, 2);
 
     const safetyCard = await templateItemCard(editor, 'Sicherheitsprüfung');
@@ -454,7 +455,7 @@ test.describe('P1-13 exhaustive work-template flows @AUDIT-W2-P1-13 @AUDIT-W2', 
       .getByRole('tablist', { name: list.statusFilter })
       .getByRole('tab', { name: filterOption.active })
       .click();
-    await workTemplateOpenButton(adminPage).click();
+    await workTemplateOpenButton(adminPage, name).click();
     await expect(
       adminPage.getByRole('dialog').getByText(`${jobNumber} · ${jobTitle}`, {
         exact: true,

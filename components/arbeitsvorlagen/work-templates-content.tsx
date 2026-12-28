@@ -10,13 +10,14 @@ import {
   PageActionButton,
   PageActionUnavailable,
   usePageAction,
-  PageHeaderActions,
   usePageActionLoader,
 } from '@/components/shared/page-action';
 import { Badge, StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
+import { RadioGroup } from '@/components/ui/radio-group';
+import { RefreshButton } from '@/components/ui/refresh-button';
 import { useBanner } from '@/components/ui/banner';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
@@ -31,17 +32,18 @@ import { ListPageContent } from '@/components/shared/list-page';
 
 import { Field } from '@/components/ui/field';
 import {
+  TemplateCount,
   TemplateResultRow,
   TEMPLATE_LOAD_FAILURE,
   TemplateResults,
   TemplateRows,
-  TEMPLATE_OPEN,
+  TEMPLATE_REFRESH,
   TEMPLATE_TARGET,
   type TemplateStatus,
 } from './template-list-frame';
 import { createWorkTemplate, setWorkTemplateArchived } from '@/lib/work-templates/actions';
 import {
-  WORK_TEMPLATE_TARGET_TYPES,
+  type WorkTemplateTargetType,
   type WorkTemplateDetail,
   type WorkTemplateSummary,
 } from '@/lib/work-templates/types';
@@ -55,8 +57,12 @@ type Props = {
   capabilities: CapabilityDefinition[];
 };
 
-const TARGET_FILTERS = ['all', ...WORK_TEMPLATE_TARGET_TYPES] as const;
-type TargetFilter = (typeof TARGET_FILTERS)[number];
+type TargetFilter = 'all' | WorkTemplateTargetType;
+const TARGET_FILTERS: readonly { value: TargetFilter; label: string }[] = [
+  { value: 'all', label: TEMPLATE_TARGET.value },
+  { value: 'job', label: 'Nur Aufträge' },
+  { value: 'project', label: 'Nur Projekte' },
+];
 
 const createDialog = lazyDialog(() =>
   import('./create-work-template-dialog').then((m) => m.CreateTemplateDialog),
@@ -111,33 +117,22 @@ function optimisticTemplate(tempId: string, input: CreateTemplateInput): WorkTem
   };
 }
 
-function TargetFilterField({
-  target,
-  onChange,
-}: {
-  target: TargetFilter;
-  onChange: (target: TargetFilter) => void;
-}) {
-  return (
-    <Field label="Ziel filtern" hideLabel density="form" htmlFor="template-target">
-      <Select
-        value={target}
-        onValueChange={(value) => {
-          const filter = TARGET_FILTERS.find((candidate) => candidate === value);
-          if (filter) onChange(filter);
-        }}
-      >
-        <SelectTrigger aria-label="Ziel filtern">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">{TEMPLATE_TARGET}</SelectItem>
-          <SelectItem value="job">Nur Aufträge</SelectItem>
-          <SelectItem value="project">Nur Projekte</SelectItem>
-        </SelectContent>
-      </Select>
-    </Field>
-  );
+function targetFilters(
+  target: TargetFilter,
+  onChange: (value: TargetFilter) => void,
+): ComponentProps<typeof ListFilters>['filters'] {
+  return [
+    {
+      ...TEMPLATE_TARGET,
+      value: TARGET_FILTERS.find((option) => option.value === target)?.label ?? TEMPLATE_TARGET.value,
+      fields: (id) => (
+        <Field label={TEMPLATE_TARGET.label} density="form" htmlFor={id}>
+          <RadioGroup options={TARGET_FILTERS} value={target} onChange={onChange} stacked="phone" />
+        </Field>
+      ),
+      ...(target !== 'all' && { clear: () => onChange('all') }),
+    },
+  ];
 }
 
 export function WorkTemplatesContent({ read }: { read: Props | null }) {
@@ -174,22 +169,21 @@ function LoadedTemplates({
     [list.items, search, targetFilter],
   );
   const filtered = views[statusFilter];
+  const filters = targetFilters(targetFilter, setTargetFilter);
   const retry = server.stale ? server.onRetry : view.replace;
   const stale = server.stale || view.isStale;
   return (
     <>
       {stale && <PageActionUnavailable />}
-      <PageHeaderActions>
+      <TemplateCount refresh={<RefreshButton label={TEMPLATE_REFRESH} onRefresh={retry} />}>
         {filtered.length} {filtered.length === 1 ? 'Arbeitsvorlage' : 'Arbeitsvorlagen'}
-      </PageHeaderActions>
+      </TemplateCount>
       <TemplateResults
-        tabs={{
-          value: statusFilter,
-          onChange: setStatusFilter,
-          counts,
-        }}
+        tabs={{ value: statusFilter, onChange: setStatusFilter, counts }}
         search={{ value: search, onChange: setSearch, onRefresh: retry }}
-        filters={<TargetFilterField target={targetFilter} onChange={setTargetFilter} />}
+        filters={<ListFilters filters={filters} />}
+        phoneFilter={<ListFilterSheet filters={filters} />}
+        chips={<ListFilterChips filters={filters} />}
         results={{
           kind: 'ready',
           content: (
@@ -371,19 +365,6 @@ function templateRow(
   const actions = (
     <>
       <InlinePending active={pending} label={isOptimistic ? 'Wird erstellt' : 'Wird bearbeitet'} />
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={open}
-        disabled={pending}
-        className={
-          phone
-            ? ''
-            : 'sm:[@media(hover:hover)_and_(pointer:fine)]:opacity-0 sm:group-hover:opacity-100 group-focus-within:opacity-100'
-        }
-      >
-        {TEMPLATE_OPEN}
-      </Button>
       <Button
         variant="ghost"
         size="icon"
