@@ -46,7 +46,7 @@ export async function preparePeriodMonth(page: Page, month: string): Promise<voi
 
 /** The findings heading of a period detail. */
 export function periodFindingsHeading(page: Page): Locator {
-  return page.getByRole('heading', { name: PERIOD_DETAIL_COPY.findings });
+  return page.getByRole('heading', { name: PERIOD_DETAIL_COPY.findings, exact: true });
 }
 
 /** The close action of a period detail. */
@@ -67,16 +67,28 @@ export function createPayrollExportButton(page: Page): Locator {
   return page.getByRole('button', { name: PERIOD_DETAIL_COPY.createExport });
 }
 
+export function reopenDialog(page: Page): Locator {
+  return page.getByRole('dialog', { name: PERIOD_DETAIL_COPY.reopenForm, exact: true });
+}
+export async function reopenPeriodItem(page: Page): Promise<Locator> {
+  await page.getByRole('main').getByRole('button', { name: 'Weitere Aktionen', exact: true }).click();
+  return page.getByRole('menuitem', { name: PERIOD_DETAIL_COPY.reopen, exact: true });
+}
+
 /** Reopens a closed period with a reason. */
 export async function reopenPeriod(page: Page, reason: string): Promise<void> {
-  const form = page.getByRole('form', { name: PERIOD_DETAIL_COPY.reopenForm });
+  const item = await reopenPeriodItem(page);
+  await item.click();
+  const form = reopenDialog(page);
   await form.getByRole('textbox').fill(reason);
   await form.getByRole('button', { name: PERIOD_DETAIL_COPY.reopen }).click();
 }
 
 /** The monthly results section of a period detail. */
 export function monthlyResults(page: Page): Locator {
-  return page.getByRole('region', { name: PERIOD_COPY.monthlyResults, exact: true });
+  return page
+    .getByRole('region', { name: PERIOD_COPY.monthlyResults, exact: true })
+    .filter({ has: page.getByRole('heading', { name: PERIOD_COPY.monthlyResults, exact: true }) });
 }
 
 /** One person's monthly result in the narrow (list) layout. */

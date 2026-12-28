@@ -1,3 +1,5 @@
+import { reopenPeriodItem, reopenDialog } from '../../../golden/support/steps/time-periods';
+import { prepareClosedMonth } from '../company/month';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { addLocalDays } from '@werkflow/domain/berlin';
@@ -324,6 +326,17 @@ export const TIME_OPENERS = {
       return enabled(employeeRuleButton(settings, employeeName(world)));
     },
     layer: (page) => page.getByRole('dialog', { name: 'Regel ändern', exact: true }),
+  },
+  'time.period-reopen': {
+    trigger: async ({ page, world }) => {
+      const address = await surfaceFixture(world, 'time.period-reopen', async () => {
+        await prepareClosedMonth(page, world);
+        return new URL(page.url()).pathname;
+      });
+      if (new URL(page.url()).pathname !== address) await page.goto(address);
+      return enabled(await reopenPeriodItem(page));
+    },
+    layer: reopenDialog,
   },
   'time.period-prepare': {
     trigger: ({ page }) => enabled(periodPreparationButton(page)),

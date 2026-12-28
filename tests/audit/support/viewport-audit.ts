@@ -261,6 +261,11 @@ export async function expectNoControlUnderClock(page: Page, label: string): Prom
 }
 
 export async function expectAreaHeader(page: Page, route: string): Promise<void> {
+  if (route.startsWith('/zeiterfassung/perioden/')) {
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+    await expect(page.getByRole('link', { name: 'Perioden', exact: true })).toBeVisible();
+    return;
+  }
   const isTimeArea = route.startsWith('/zeiterfassung');
   const isServiceArea = route.startsWith('/service/');
   if (!isTimeArea && !isServiceArea) return;

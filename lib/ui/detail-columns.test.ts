@@ -82,6 +82,11 @@ const DETAIL_PAGES: readonly DetailPage[] = [
     skeleton: 'components/rechnungen/invoices-skeleton.tsx',
   },
   {
+    route: '/zeiterfassung/perioden/[periodId]',
+    pages: ['components/zeiterfassung/time-period-record.tsx'],
+    skeleton: 'components/zeiterfassung/time-period-record-frame.tsx',
+  },
+  {
     route: '/inventar/bestellungen/[orderId]',
     pages: [
       'components/inventar/order-detail-view.tsx',
@@ -128,7 +133,6 @@ const SINGLE_COLUMN_DETAILS: Readonly<Partial<Record<(typeof DYNAMIC_PHONE_ROUTE
   '/auftraege/projekt/[projectNumber]/[jobNumber]': 'the job detail page of /auftraege/[jobNumber]',
   '/auftraege/projekt/[projectNumber]/[jobNumber]/uebergabe': 'the handover workspace is one column',
   '/auftraege/uebergaben/[targetType]/[targetId]': 'the handover workspace is one column',
-  '/zeiterfassung/perioden/[periodId]': 'the period result is one column of cards and lists',
   '/inventar/warenkoerbe/[basketId]': 'a basket is its facts above one list of lines to decide',
 };
 

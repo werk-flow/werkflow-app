@@ -1,11 +1,11 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { LockKeyhole } from 'lucide-react';
+import { useState } from 'react';
 
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
+import { RecordNextStep } from '@/components/shared/record-groups';
 import { ErrorText } from '@/components/ui/error-text';
-import { InlinePending } from '@/components/ui/inline-pending';
 import { useServerAction } from '@/hooks/use-server-action';
 import { closeTimePeriod } from '@/lib/time-accounts/actions';
 import { getClosePeriodFailureMessage } from '@/lib/time-accounts/messages';
@@ -31,8 +31,7 @@ export function TimePeriodCloseForm({
   const { run, isPending } = useServerAction(closeTimePeriod);
   const blockerText = blockers.join(' ');
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const handleSubmit = async () => {
     setError(null);
     if (blockers.length > 0) {
       setPressedWhileBlocked(true);
@@ -53,18 +52,19 @@ export function TimePeriodCloseForm({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-2">
-      <Button type="submit" disabled={isPending} aria-busy={isPending || undefined}>
-        <InlinePending active={isPending} label="Monat wird abgeschlossen" />
-        Monat abschließen
-      </Button>
-      {blockerText && pressedWhileBlocked ? <ErrorText>{blockerText}</ErrorText> : null}
-      {blockerText && !pressedWhileBlocked ? (
-        <p className="text-sm text-muted-foreground" role="status">
-          {blockerText}
-        </p>
-      ) : null}
-      <ErrorText>{error}</ErrorText>
-    </form>
+    <RecordNextStep
+      step={{
+        title: 'Nächster Schritt: Monat abschließen',
+        action: {
+          id: 'close',
+          label: 'Monat abschließen',
+          icon: LockKeyhole,
+          onClick: handleSubmit,
+          pending: isPending,
+        },
+        detail: blockerText && !pressedWhileBlocked ? <span role="status">{blockerText}</span> : null,
+        feedback: <ErrorText>{pressedWhileBlocked && blockerText ? blockerText : error}</ErrorText>,
+      }}
+    />
   );
 }

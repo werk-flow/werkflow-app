@@ -7,7 +7,7 @@ import { TimeListAction } from './time-list-frame';
 import { PREPARE_PERIOD } from '@/lib/time-accounts/presentation';
 
 const { Dialog, preload, useWaiting } = lazyDialog(() =>
-  import('./time-period-prepare-form').then((mod) => mod.TimePeriodPrepareForm),
+  import('./time-period-prepare-dialog').then((mod) => mod.TimePeriodPrepareDialog),
 );
 
 export function TimePeriodAction({

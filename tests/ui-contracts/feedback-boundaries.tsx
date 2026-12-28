@@ -1,3 +1,4 @@
+import { PeriodRecordFixture } from './time-period-record-fixture';
 import { TimeOverviewFixture, TimePeriodsFixture } from './time-overview-fixture';
 // Hosts of the immediate-feedback contracts: each renders one real product
 // surface over the isolated server state in the matching boundary module. A
@@ -94,6 +95,12 @@ const FEEDBACK_FIXTURES = [
   'on-call-dialogs',
   'on-call-week',
   'equipment-actions',
+  'period-record',
+  'period-record-loading',
+  'period-record-admin',
+  'period-record-office',
+  'period-record-approver',
+  'period-record-ready',
   'period-list',
   'period-list-loading',
   'own-account',
@@ -750,6 +757,13 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
           />
         </RealtimeProvider>
       );
+    case 'period-record':
+    case 'period-record-loading':
+    case 'period-record-admin':
+    case 'period-record-office':
+    case 'period-record-approver':
+    case 'period-record-ready':
+      return <PeriodRecordFixture name={name} />;
     case 'period-list':
     case 'period-list-loading':
       return (
