@@ -1111,6 +1111,10 @@
     "pending": "dialog",
     "reason": "money"
   },
+  "components/rechnungen/incoming/next-step.tsx::decideIncomingInvoice": {
+    "pending": "dialog",
+    "reason": "money"
+  },
   "components/rechnungen/invoice-cancel.tsx::cancelInvoice": {
     "pending": "dialog",
     "reason": "money"

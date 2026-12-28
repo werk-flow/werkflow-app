@@ -39,7 +39,7 @@ begin
 end $$;
 create function pg_temp.today() returns date language sql as $$ select (now() at time zone 'Europe/Berlin')::date $$;
 create function pg_temp.decide(invoice uuid, decision text) returns void language sql as $$
-  select app_private.decide_supplier_invoice('13331000-0000-4000-8000-000000000002',
+  select public.decide_supplier_invoice('13331000-0000-4000-8000-000000000002',
     '13331000-0000-4000-8000-000000000010', invoice, (select version from public.supplier_invoices where id = invoice),
     gen_random_uuid(), decision, 'Prüfung');
 $$;

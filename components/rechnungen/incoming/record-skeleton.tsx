@@ -39,6 +39,7 @@ export function IncomingRecordSkeleton() {
     'Netto',
     'USt.',
     'Fällig am',
+    'Skonto bis',
     'Leistung',
     'Bestell\u00adnummer',
     'USt-IdNr.',
@@ -52,6 +53,7 @@ export function IncomingRecordSkeleton() {
       state={{
         kind: 'loading',
         badges: true,
+        menu: true,
         main: [{ id: 'pruefung', title: 'Prüfung', state: { ...state, skeleton: <>{checks}</> } }],
         facts: [
           {

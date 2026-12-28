@@ -1,3 +1,4 @@
+import { holdWrite } from './held-write-boundary';
 import { useEffect, useState } from 'react';
 import { IncomingRecord } from '@/components/rechnungen/incoming/record';
 import { IncomingRecordSkeleton } from '@/components/rechnungen/incoming/record-skeleton';
@@ -8,7 +9,12 @@ import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 
 declare global {
   interface Window {
+    invoiceRevision?: number;
+    invoiceState?: InvoiceRecord['state'];
+    invoiceDay?: string | null;
     recordMode:
+      | 'skonto'
+      | 'disputed'
       | 'filled'
       | 'scan'
       | 'failed'
@@ -112,6 +118,26 @@ export async function readInBackground() {
 }
 export const getDocumentSignedUrl = () => readInBackground();
 export const getDocumentViewSignedUrl = () => readInBackground();
+const states = { approve: 'approved', reject: 'rejected', dispute: 'disputed', reopen: 'to_check' } as const;
+async function write(kind: keyof typeof states | 'day', input: { day?: string | null; version: number }) {
+  const error = await holdWrite(kind, input);
+  if (error === 'lost') throw new Error('answer lost');
+  if (!error || error === 'stale_version') {
+    window.invoiceRevision = (window.invoiceRevision ?? input.version) + 1;
+    if (!error) {
+      if (kind === 'day') window.invoiceDay = input.day ?? null;
+      else window.invoiceState = states[kind];
+    }
+    window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
+  }
+  return error ? { success: false, error } : { success: true, version: input.version + 1 };
+}
+export function decideIncomingInvoice(input: { decision: keyof typeof states; version: number }) {
+  return write(input.decision, input);
+}
+export function saveSkontoDay(input: { day: string | null; version: number }) {
+  return write('day', input);
+}
 export function IncomingRecordFixture() {
   const [, refresh] = useState(0);
   useEffect(() => {
@@ -185,6 +211,32 @@ export function IncomingRecordFixture() {
       invoice.reading = { rule_check: 'no_data', findings: [{ kind: 'format', code: 'no_structured_data' }] };
     invoice.history = [{ ...event, value_source: null }];
   }
+  if (mode === 'skonto' && invoice.values) {
+    invoice.values = { ...invoice.values, skonto_until: window.invoiceDay ?? null };
+    if (!window.invoiceDay)
+      invoice.reading = { rule_check: 'passed', findings: [{ kind: 'not_kept', code: 'skonto_terms' }] };
+    invoice.history = [event];
+  }
+  invoice.version = window.invoiceRevision ?? invoice.version;
+  invoice.state = window.invoiceState ?? (mode === 'disputed' ? mode : 'to_check');
+  if (mode === 'clean' || mode === 'disputed') {
+    invoice.other_to_check_count = mode === 'disputed' ? 1 : 8;
+    invoice.next_to_check_id = other;
+  }
+  if (invoice.state === 'disputed') {
+    invoice.history = [
+      ...invoice.history,
+      {
+        ...event,
+        state: 'disputed',
+        event_type: 'disputed',
+        reason: 'Falsche Menge',
+        version: invoice.version,
+      },
+    ];
+  }
+  if (!invoice.values || invoice.state === 'approved' || invoice.state === 'rejected')
+    invoice.approval_refusal = 'decision_not_allowed';
   return (
     <BannerProvider>
       <ContractPathname value={'/rechnungen/eingang/' + id}>

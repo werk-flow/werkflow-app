@@ -1,6 +1,6 @@
 import { tradeUnitOf } from '@/lib/inventory/trade-unit-codes';
 import { ListResultRow } from '@/components/shared/list-rows';
-import { MetadataSection } from '@/components/shared/metadata-section';
+import { MetadataSection, type MetadataField } from '@/components/shared/metadata-section';
 import { formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
 import type { SupplierInvoiceValues, SupplierInvoiceLine } from '@/lib/incoming-invoices/model';
 import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
@@ -18,7 +18,9 @@ function invoiceTaxLabel({
 
 export function IncomingValues({
   values: v,
+  skontoField,
 }: {
+  skontoField?: MetadataField;
   values: SupplierInvoiceValues | NonNullable<InvoiceRecord['values']>;
 }) {
   const saved = 'supplier_name' in v;
@@ -50,7 +52,7 @@ export function IncomingValues({
     }),
     { label: 'Bereits bezahlt', value: v.prepaid_cents === null ? null : incomingCents(v.prepaid_cents) },
     { label: 'Fällig am', value: day(v.due_date) },
-    { label: 'Skonto bis', value: saved ? day(v.skonto_until) : null },
+    skontoField ?? { label: 'Skonto bis', value: saved ? day(v.skonto_until) : null },
     {
       label: 'Leistung',
       value:
@@ -62,7 +64,7 @@ export function IncomingValues({
     { label: 'USt-IdNr.', value: v.seller_vat_id },
     { label: 'Steuernummer', shortLabel: 'Steuer\u00adnummer', value: v.seller_tax_number },
   ].filter((field) => field.value !== null);
-  return <MetadataSection variant="compact" isEditable={false} fields={fields} />;
+  return <MetadataSection variant="compact" isEditable={!!skontoField} fields={fields} />;
 }
 
 // A printed price can contain fractions of a cent. Move the decimal point without rounding.

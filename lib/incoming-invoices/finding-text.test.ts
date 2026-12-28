@@ -22,7 +22,8 @@ test('all 32 fixed codes parse and give distinct German guidance, only passed co
     if (finding.code === 'syntax_not_accepted') expect(text).toBe('WerkFlow kennt dieses Dateiformat nicht.');
     else expect(text).toMatch(/\w+.*\. .+\./);
     expect(text).not.toContain(finding.code);
-    expect(text).not.toMatch(/übertrag|trage |Weitere Angaben/i);
+    if (finding.code === 'skonto_terms') expect(text).toContain('Trage den letzten Tag ein');
+    else expect(text).not.toMatch(/übertrag|trage |Weitere Angaben/i);
     texts.add(text ?? '');
   }
   for (const rule_check of checks) {

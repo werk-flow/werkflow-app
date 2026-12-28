@@ -1,5 +1,5 @@
 import { pressKey } from '../../../golden/support/steps/interaction';
-import { offerDuplicate, uploadLayer } from '../invoice-steps';
+import { nextSupplierRegistration, offerDuplicate, uploadInvoices, uploadLayer } from '../invoice-steps';
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { DialogOpenerId } from '../../../../lib/testing/selection/dialog-inventory';
 import { randomUUID } from 'node:crypto';
@@ -51,6 +51,43 @@ import { setInvoiceReleaseRequiredDirectly } from '../../../golden/support/db/in
 import { seedRevisedOffer } from '../../../golden/support/db/offer-revisions';
 import { seedDecidedOffer, type OfferDecisionStage } from '../../../golden/support/db/offer-decisions';
 import type { TestWorld } from '../../../golden/support/world';
+
+const invoiceMenu = ({ page }: SurfaceContext) =>
+  page.getByRole('main').getByRole('button', { name: 'Weitere Aktionen', exact: true });
+
+function incomingReasonOpener(label: string, title: string, reopen = false): DialogOpener {
+  return {
+    trigger: async (context) => {
+      const { page, world } = context;
+      if (reopen) {
+        // A separate refused scan keeps the company's shared structured invoice untouched.
+        const id = await surfaceFixture(world, 'commercial.incoming-rejected', async () => {
+          await page.goto('/rechnungen/eingang');
+          const [registered] = await Promise.all([
+            nextSupplierRegistration(page, world.orgId),
+            uploadInvoices(page, ['Abgelehnt.xml']),
+          ]);
+          const invoice = registered.supplier_invoice_id;
+          const { error } = await createAdminClient().rpc('decide_supplier_invoice', {
+            p_actor_id: world.users.admin.id,
+            p_organization_id: world.orgId,
+            p_supplier_invoice_id: invoice,
+            p_expected_version: 1,
+            p_attempt_key: randomUUID(),
+            p_decision: 'reject',
+            p_reason: 'Nicht bestellt',
+          });
+          if (error) throw error;
+          return invoice;
+        });
+        await page.goto('/rechnungen/eingang/' + id);
+      }
+      return openMenuItem(invoiceMenu(context), page.getByRole('menuitem', { name: label, exact: true }));
+    },
+    returnFocus: invoiceMenu,
+    layer: (page) => page.getByRole('dialog', { name: title, exact: true }),
+  };
+}
 
 type ItemDialogPicker = Parameters<typeof itemDialogPicker>[1];
 
@@ -562,6 +599,12 @@ export const COMMERCIAL_OPENERS = {
     trigger: (context) => offerDecisionButton(context, 'angenommen', 'In Arbeit übernehmen'),
     layer: (page) => page.getByRole('dialog', { name: 'In Arbeit übernehmen', exact: true }),
   },
+  'commercial.incoming-dispute': incomingReasonOpener(
+    'Als strittig markieren',
+    'Rechnung als strittig markieren',
+  ),
+  'commercial.incoming-reject': incomingReasonOpener('Ablehnen', 'Rechnung ablehnen'),
+  'commercial.incoming-reopen': incomingReasonOpener('Wieder öffnen', 'Rechnung wieder öffnen', true),
   'commercial.incoming-duplicate': {
     trigger: ({ page }) => offerDuplicate(page),
     layer: (page) => page.getByRole('dialog', { name: 'Rechnung trotzdem aufnehmen?' }),

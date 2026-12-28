@@ -165,7 +165,7 @@ create function pg_temp.register(n integer, net bigint, changed jsonb default '{
     'typed', pg_temp.supplier_values(n, net, changed));
 $$;
 create function pg_temp.decide(invoice uuid, decision text) returns void language sql as $$
-  select app_private.decide_supplier_invoice('10670000-0000-4000-8000-000000000002',
+  select public.decide_supplier_invoice('10670000-0000-4000-8000-000000000002',
     '10670000-0000-4000-8000-000000000010', invoice, (select version from public.supplier_invoices where id = invoice),
     gen_random_uuid(), decision, 'Prüfung');
 $$;

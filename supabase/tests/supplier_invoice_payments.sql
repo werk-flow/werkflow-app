@@ -52,7 +52,7 @@ create function pg_temp.register(n integer, supplier integer, changed jsonb defa
     encode(sha256(n::text::bytea), 'hex'), 'structured', pg_temp.values_of(n, supplier, changed));
 $$;
 create function pg_temp.decide(invoice uuid, decision text) returns void language sql as $$
-  select app_private.decide_supplier_invoice('10650000-0000-4000-8000-000000000001',
+  select public.decide_supplier_invoice('10650000-0000-4000-8000-000000000001',
     '10650000-0000-4000-8000-000000000010', invoice, (select version from public.supplier_invoices where id = invoice),
     gen_random_uuid(), decision, 'Prüfung');
 $$;
