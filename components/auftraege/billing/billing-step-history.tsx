@@ -1,5 +1,5 @@
 import { InvoiceFromStepButton } from '@/components/rechnungen/invoice-from-step-button';
-import { InvoiceStatusBadge } from '@/components/rechnungen/invoices-list';
+import { InvoiceStatusBadge } from '@/components/rechnungen/invoice-status-badge';
 import { RecordRow } from '@/components/shared/record-rows';
 import { Button } from '@/components/ui/button';
 import { formatEuroCents } from '@/lib/document-rendering/format';

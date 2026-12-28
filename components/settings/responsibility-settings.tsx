@@ -219,7 +219,6 @@ function ResponsibilityCard({
 
       {configurationOpen === undefined ? null : (
         <ConfigurationDialog
-          key={`configuration-${effective.configurationId ?? 'default'}`}
           data={data}
           responsibility={responsibility}
           open={configurationOpen}
@@ -227,7 +226,6 @@ function ResponsibilityCard({
         />
       )}
       <lazyDelegationDialog.Dialog
-        key={`delegation-${effective.configurationId ?? 'default'}`}
         data={data}
         responsibility={responsibility}
         open={delegationOpen}

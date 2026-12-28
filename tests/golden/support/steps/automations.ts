@@ -79,10 +79,12 @@ export async function viewCasePhoto(page: Page, title: string): Promise<void> {
 export const photoCaseKeptForWork = (page: Page): Locator =>
   visibleText(page, 'weil daraus schon Arbeit entstanden ist');
 
-/** A stage of the chart with its number of customers. */
-export const photoCaseStage = (page: Page, stage: string, count: number): Locator =>
+/** A stage of the chart, with its number of customers when the test owns all of them. */
+export const photoCaseStage = (page: Page, stage: string, count?: number): Locator =>
   page
-    .getByRole('button', { name: `${stage} ${count} ${count === 1 ? 'Kunde' : 'Kunden'}` })
+    .getByRole('button', {
+      name: count === undefined ? stage : `${stage} ${count} ${count === 1 ? 'Kunde' : 'Kunden'}`,
+    })
     .filter({ visible: true });
 
 /** How the row says that one photo came which the customer has not sent yet. */
