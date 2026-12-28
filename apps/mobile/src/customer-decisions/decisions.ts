@@ -17,6 +17,7 @@ export function createDecisions(
   createId: () => string,
   busy: (report: OpenReport) => boolean,
   refresh: () => Promise<void>,
+  send: () => Promise<void>,
 ) {
   function scope() {
     const binding = session.binding();
@@ -31,6 +32,7 @@ export function createDecisions(
       () => false,
     );
     await refresh();
+    if (saved && current()) void send();
     return saved ? ('on_device' as const) : ('not_saved' as const);
   }
   return {

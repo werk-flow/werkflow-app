@@ -1,7 +1,11 @@
 import { isUuid } from '@werkflow/contracts/uuid';
-import type { WorkArtifactDraftInput } from '@werkflow/contracts/work-artifact-draft';
+import {
+  workArtifactDraftSchema,
+  type WorkArtifactDraftInput,
+} from '@werkflow/contracts/work-artifact-draft';
 import { z } from '@werkflow/contracts/zod';
 import { isPastUnsentLimit, noAccessTimeOver } from '@werkflow/domain/draft-limits';
+import { DECISION_SINCE, READY_DECISIONS } from '@/customer-decisions/delivery-store';
 import { decisionEdit, draftProgress, signableDraft, type decisionPayload } from '@/customer-decisions/rules';
 import type { OperationAnswer } from '@/operations/operation-store';
 import type { StoredReport } from '@/reports/report-store';
@@ -26,29 +30,39 @@ const key = (owner: Owner, id: string) => [owner.userId, owner.organizationId, i
 const status = z.object({
   operation_id: z.string(),
   revision_id: z.string(),
-  captured_at: z.string(),
+  since: z.string(),
+  deliverable: z.number(),
   progress: z.string(),
   lost_at: z.string().nullable(),
 });
 
 async function pending(database: Database, owner: Owner, id: string) {
-  const row = status
-    .nullable()
-    .parse(
-      await database.first(
-        `SELECT operation_id, revision_id, captured_at, progress, lost_at FROM customer_decisions WHERE ${MINE}`,
-        key(owner, id),
-      ),
-    );
-  return (
-    row && {
-      operationId: row.operation_id,
-      revisionId: row.revision_id,
-      progress: row.progress,
-      edit: decisionEdit(row.progress, row.lost_at !== null),
-      expired: isPastUnsentLimit({ updatedAt: row.captured_at }),
-    }
+  const row = status.nullable().parse(
+    await database.first(
+      `SELECT operation_id, revision_id, ${DECISION_SINCE} AS since, progress, lost_at,
+         (${READY_DECISIONS}) AS deliverable FROM customer_decisions WHERE ${MINE}`,
+      key(owner, id),
+    ),
   );
+  if (!row) return null;
+  const expired = isPastUnsentLimit({ updatedAt: row.since });
+  return {
+    operationId: row.operation_id,
+    revisionId: row.revision_id,
+    progress: row.progress,
+    edit: decisionEdit(row.progress, row.lost_at !== null),
+    expired,
+    canResend: expired && row.deliverable === 1,
+  };
+}
+
+/** The report already arrived. Only its recorder's explicit resend restarts the delivery window. */
+export async function renewDecision(db: Database, owner: Owner, id: string) {
+  if (!(await pending(db, owner, id))?.canResend) throw new Error('Decision unavailable');
+  await db.run(`UPDATE customer_decisions SET resent_at=? WHERE ${MINE} AND ${READY_DECISIONS}`, [
+    new Date().toISOString(),
+    ...key(owner, id),
+  ]);
 }
 
 async function freeze(database: Database, owner: Owner, capture: Capture) {
@@ -134,13 +148,8 @@ export function createDecisionStore(
 const sealed = z.object({ draft_operation_id: z.string(), draft: z.string(), changed_at: z.string() });
 
 /** In the report attachment transaction. Never substitute a newly normalized draft for the preview. */
-export async function sealDecisionDraft(
-  db: Database,
-  owner: Owner,
-  draft: WorkArtifactDraftInput,
-  changedAt: string,
-) {
-  const mine = key(owner, draft.artifactId);
+export async function sealDecisionDraft(db: Database, owner: Owner, report: StoredReport) {
+  const mine = key(owner, report.reportId);
   const row = sealed
     .nullable()
     .parse(
@@ -149,15 +158,25 @@ export async function sealDecisionDraft(
         mine,
       ),
     );
-  if (!row) return null;
-  if (row.changed_at !== changedAt || row.draft !== JSON.stringify(draft))
+  if (!row) throw new Error('Missing decision');
+  const draft = workArtifactDraftSchema.parse(JSON.parse(row.draft));
+  const links = report.photos.map(({ linkId, documentId }) => ({ linkId, documentId }));
+  if (
+    row.changed_at !== report.changedAt ||
+    draft.artifactId !== report.reportId ||
+    draft.jobId !== report.jobId ||
+    draft.authorId !== owner.userId ||
+    draft.revisionId !== report.form?.revisionId ||
+    row.draft !== JSON.stringify(draft) ||
+    JSON.stringify(links) !== JSON.stringify(draft.photos)
+  )
     throw new Error('Frozen report changed');
   await db.run(
     `UPDATE customer_decisions SET progress='draft_sealed' WHERE ${MINE} AND progress='local' AND lost_at IS NULL`,
     mine,
   );
   if (!(await db.first('SELECT 1 WHERE changes()=1'))) throw new Error('Decision unavailable');
-  return row.draft_operation_id;
+  return { operationId: row.draft_operation_id, payload: draft };
 }
 
 export async function settleDecisionDraft(
@@ -167,10 +186,12 @@ export async function settleDecisionDraft(
   operationId: string,
   answer: OperationAnswer,
 ) {
-  await db.run(
-    `UPDATE customer_decisions SET progress=? WHERE ${MINE} AND draft_operation_id=? AND progress='draft_sealed'`,
+  const updated = await db.first(
+    `UPDATE customer_decisions SET progress=? WHERE ${MINE} AND draft_operation_id=? AND progress='draft_sealed'
+     RETURNING operation_id`,
     [draftProgress(answer), ...key(owner, reportId), operationId],
   );
+  return z.object({ operation_id: z.string() }).nullable().parse(updated)?.operation_id;
 }
 
 /** Also covers decisions whose report has already left the phone. */

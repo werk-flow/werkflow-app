@@ -1,6 +1,7 @@
 import { isPastUnsentLimit } from '@werkflow/domain/draft-limits';
 import { z } from '@werkflow/contracts/zod';
 import type { createClock } from '@/clock/clock';
+import { DECISION_SINCE, READY_DECISIONS } from '@/customer-decisions/delivery-store';
 import type { WorkKind } from '@/outbox/unsent-work';
 import { canSendReport } from '@/reports/report-send';
 import type { Owner } from '@/store/day-store';
@@ -28,7 +29,7 @@ const PLACES: Record<Exclude<WorkKind, 'outcomes'>, { from: string; stopped: str
   },
   decisions: {
     from: 'customer_decisions WHERE lower(job_id) = ?3',
-    stopped: "lost_at IS NOT NULL OR progress NOT IN ('local', 'draft_sealed', 'draft_accepted')",
+    stopped: `lost_at IS NOT NULL OR (progress NOT IN ('local', 'draft_sealed') AND NOT (${READY_DECISIONS}))`,
   },
   material: {
     from: "material_bookings WHERE lower(json_extract(booking, '$.jobId')) = ?3 AND state <> 'recorded'",
@@ -69,14 +70,14 @@ export async function readAhead(
   const decisions = ahead.find((item) => item.what === 'decisions');
   if (decisions && !decisions.stopped) {
     const oldest = z
-      .object({ captured_at: z.string() })
+      .object({ since: z.string() })
       .parse(
         await database.first(
-          `SELECT min(captured_at) AS captured_at FROM ${PLACES.decisions.from} AND user_id=?1 AND organization_id=?2`,
+          `SELECT min(${DECISION_SINCE}) AS since FROM ${PLACES.decisions.from} AND user_id=?1 AND organization_id=?2`,
           values,
         ),
       );
-    decisions.stopped = isPastUnsentLimit({ updatedAt: oldest.captured_at });
+    decisions.stopped = isPastUnsentLimit({ updatedAt: oldest.since });
   }
   // A tap SQLite did not take needs its person, even when earlier time is already in the outbox.
   if (

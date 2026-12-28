@@ -7,7 +7,7 @@ import { anna, quiet } from '../photos/fixtures';
 import { createDeviceStore, type DeviceStore } from '../store/device-store';
 import { deletionQuestion, reportView } from '../report-messages';
 import { app } from '../visit-outcome/fixtures';
-import { ANSWER, PNG, previewing, WORDING } from './fixtures';
+import { ANSWER, PNG, previewing, waitingDecision, WORDING } from './fixtures';
 
 const NOW = new Date('2026-12-27T09:30:01.123Z');
 beforeEach(() => void setSystemTime(NOW));
@@ -245,13 +245,13 @@ test('a lost report reply seals the exact preview, replay drops only the draft a
   ]);
   expect(await decisions.status(id)).toMatchObject({ progress: 'draft_sealed', edit: 'reconcile' });
   expect(await decisions.reopen(id, capture.operationId)).toBe(false);
-  phone.server.reply = () => undefined;
+  phone.server.reply = (what) => (what === 'POST uploads' ? 'cut' : undefined);
   await reports.send();
   await quiet();
   expect(reports.state().reports).toEqual([]);
   expect(phone.server.drafts.size).toBe(1);
   expect(phone.server.documents).toHaveLength(1);
-  expect(await evidence(device)).toEqual([{ ...before, progress: 'draft_accepted' }]);
+  expect(await evidence(device)).toEqual([{ ...before, progress: 'ticket' }]);
   expect(await decisions.reopen(id, capture.operationId)).toBe(false);
   expect(await box.read(anna)).toEqual([]);
 });
@@ -352,3 +352,42 @@ test('a failed access-refusal write survives restart and never resends the signe
   expect(await restarted.reports.remove(id, capture.operationId)).toBe(true);
   expect(await restarted.unsent.held()).toEqual([]);
 });
+
+for (const sealed of [false, true])
+  test(`resending an expired ${sealed ? 'sealed' : 'local'} report renews delivery for its original decision`, async () => {
+    const { phone, session, reports, id, wire, capture, report, office } = await waitingDecision();
+    if (sealed) {
+      wire.intercept = () => new Response(null, { status: 503 });
+      await reports.send();
+      expect(await reports.decisions.status(id)).toMatchObject({ progress: 'draft_sealed' });
+    }
+    phone.server.away = true;
+    const visit = await report();
+    session.signOutHere();
+    await quiet();
+    setSystemTime(new Date('2027-01-03T09:30:01.124Z'));
+    phone.server.away = false;
+    const next = app(phone);
+    await next.signIn('anna');
+    expect(await next.reports.decisions.status(id)).toMatchObject({ expired: true });
+    wire.intercept = ({ step }) => (step === 'ticket' ? new Response(null, { status: 503 }) : undefined);
+    expect(await next.reports.resend(id)).toBe(true);
+    await quiet();
+    expect(await next.reports.decisions.status(id)).toMatchObject({ expired: false, progress: 'ticket' });
+    expect((await next.outcomeStore.read(anna))[0]?.ahead).toEqual([{ what: 'decisions', stopped: false }]);
+    expect(await next.unsent.count(anna)).toContainEqual({
+      kind: 'decisions',
+      ids: [capture.operationId],
+      here: 1,
+      elsewhere: 0,
+      sendable: 1,
+    });
+    delete wire.intercept;
+    await next.comeBack();
+    expect(wire.requests.find(({ step }) => step === 'decision')?.operation).toMatchObject({
+      operationId: capture.operationId,
+      capturedAt: NOW.toISOString(),
+    });
+    expect(office.arrived()).toMatchObject({ signatures: 1, decisions: 1 });
+    expect(next.reported()).toEqual([[visit, 'done']]);
+  });

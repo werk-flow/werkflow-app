@@ -1,9 +1,11 @@
+import { isPastUnsentLimit } from '@werkflow/domain/draft-limits';
+import { DECISION_SINCE, READY_DECISIONS } from '@/customer-decisions/delivery-store';
 import { canSendReport } from '@/reports/report-send';
 import { z } from '@werkflow/contracts/zod';
 import type { OutboxStore } from '@/outbox/outbox-store';
 import type { Owner } from '@/store/day-store';
 import type { DeviceStore } from '@/store/device-store';
-import { stopBefore, createOutcomeStore, type StoredOutcome } from '@/visit-outcome/outcome-store';
+import { stopBefore, createOutcomeStore } from '@/visit-outcome/outcome-store';
 
 /** Every kind of work the phone holds until a server has it, in the order a question names them. */
 const KINDS = ['time', 'reports', 'photos', 'decisions', 'material', 'outcomes'] as const;
@@ -16,7 +18,7 @@ const PLACES: Record<WorkKind, { id: string; from: string; sendable: string }> =
   // A photo goes with its report.
   photos: { id: 'document_id', from: "photos WHERE state <> 'registered'", sendable: 'FALSE' },
   // The signature never travels as an ordinary photo.
-  decisions: { id: 'operation_id', from: 'customer_decisions WHERE TRUE', sendable: 'FALSE' },
+  decisions: { id: 'operation_id', from: 'customer_decisions WHERE TRUE', sendable: READY_DECISIONS },
   // One that stands on a refused take waits with it for its person.
   material: {
     id: 'operation_id',
@@ -26,10 +28,6 @@ const PLACES: Record<WorkKind, { id: string; from: string; sendable: string }> =
   // Which of them can go depends on what stands before them, so `count` looks at each.
   outcomes: { id: 'operation_id', from: "visit_outcomes WHERE state <> 'recorded'", sendable: 'FALSE' },
 };
-// Handover and the visit card offer a send only when the phone can send the decision too.
-export const waitsForDecisionSender = (ahead: StoredOutcome['ahead']) =>
-  PLACES.decisions.sendable === 'FALSE' && ahead.some(({ what }) => what === 'decisions');
-
 const placeOfEach = (query: (kind: WorkKind, place: (typeof PLACES)[WorkKind]) => string): string =>
   KINDS.map((kind) => query(kind, PLACES[kind])).join(' UNION ALL ');
 
@@ -88,10 +86,7 @@ export function createUnsentWork(
       const visits = await outcomes.read({ userId, organizationId: id });
       sendable += visits.filter(
         (visit) =>
-          (visit.state === 'sent' || visit.state === 'saved') &&
-          visit.report &&
-          !stopBefore(visit, stopped) &&
-          !waitsForDecisionSender(visit.ahead),
+          (visit.state === 'sent' || visit.state === 'saved') && visit.report && !stopBefore(visit, stopped),
       ).length;
     }
     return sendable;
@@ -110,6 +105,17 @@ export function createUnsentWork(
         device.useAfterRefusals(async (database) => {
           const values = [owner.userId, owner.organizationId];
           const counts = z.array(countSchema).parse(await database.all(COUNT, [...values, scope]));
+          const decisions = counts.find(({ kind }) => kind === 'decisions');
+          if (decisions?.sendable) {
+            const rows = z.array(z.object({ since: z.string() })).parse(
+              await database.all(
+                `SELECT ${DECISION_SINCE} AS since FROM customer_decisions WHERE user_id=?1 AND (?2='' OR organization_id=?2)
+                AND ${PLACES.decisions.sendable}`,
+                values,
+              ),
+            );
+            decisions.sendable = rows.filter((row) => !isPastUnsentLimit({ updatedAt: row.since })).length;
+          }
           const reports = counts.find(({ kind }) => kind === 'reports');
           if (reports?.sendable) {
             // A sealed operation may now need its author. Its stored state alone cannot tell.

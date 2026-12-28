@@ -1,3 +1,4 @@
+import { deliverDecision } from '@/customer-decisions/send';
 import { createDecisions } from '@/customer-decisions/decisions';
 import type { FieldWorkPack } from '@werkflow/contracts/work-pack';
 import { visitWindow } from '@/reports/visit-window';
@@ -5,7 +6,7 @@ import { z } from '@werkflow/contracts/zod';
 import { isPastUnsentLimit } from '@werkflow/domain/draft-limits';
 import type { createFieldSyncClient } from '@/api/field-sync-client';
 import type { AnswerRule } from '@/operations/operation-store';
-import { createPasses, ownerOf } from '@/operations/passes';
+import { coalesce, createPasses, ownerOf } from '@/operations/passes';
 import type { createPhotos, PhotoSaveResult, TakenPhoto } from '@/photos/photos';
 import { newReportForm, reportFormSchema, type ReportForm } from '@/reports/report-form';
 import {
@@ -15,7 +16,7 @@ import {
   type ReportStore,
   type StoredReport,
 } from '@/reports/report-store';
-import type { AppSession } from '@/session/session';
+import type { AppSession, Binding } from '@/session/session';
 import type { Owner } from '@/store/day-store';
 
 /** A report as the form holds it. It names its person, so a late write never lands with somebody else. */
@@ -76,7 +77,7 @@ export function createReports({
   onArrived,
 }: {
   session: AppSession;
-  client: Pick<ReturnType<typeof createFieldSyncClient>, 'checkAccess'>;
+  client: Pick<ReturnType<typeof createFieldSyncClient>, 'checkAccess' | 'request' | 'putSignature'>;
   store: ReportStore;
   photos: ReturnType<typeof createPhotos>;
   sendOperations: () => Promise<void>;
@@ -154,7 +155,10 @@ export function createReports({
     return expired.length > 0 || decisions;
   }
 
-  const send = createPasses(session, async (binding, owner) => {
+  const sendDrafts = coalesce(async () => {
+    const binding = session.binding();
+    const owner = binding && ownerOf(binding);
+    if (!owner || session.isOutdated() || session.visit() === null) return;
     if ((await stopOverdue(owner)).length === 0) return refresh();
     set({ sending: true });
     try {
@@ -179,7 +183,7 @@ export function createReports({
           );
         };
         if (!current()) break;
-        await store.attach(owner, report.reportId, createId(), current);
+        await store.attach(owner, report.reportId, createId, current);
       }
       await sendOperations();
     } finally {
@@ -187,6 +191,41 @@ export function createReports({
       await refresh();
     }
   });
+
+  // A draft can arrive through any operations pass. Join live attempts and remember
+  // finished ones only for the report pass that would otherwise repeat them.
+  const inFlight = new Map<string, Promise<void>>();
+  const tried = new Set<string>();
+  function deliver(binding: Binding, owner: Owner, id: string) {
+    const key = `${binding.generation} ${id}`;
+    if (tried.has(key)) return;
+    const running = inFlight.get(key);
+    if (running) return running;
+    const attempt = deliverDecision(store.deliveries, session, client, binding, owner, id, refresh).finally(
+      () => {
+        inFlight.delete(key);
+        const pass = passes.settled();
+        if (!pass) return;
+        tried.add(key);
+        void pass.then(() => tried.delete(key));
+      },
+    );
+    inFlight.set(key, attempt);
+    return attempt;
+  }
+
+  const passes = createPasses(session, async (binding, owner, pending) => {
+    await sendDrafts();
+    // The draft's access check may have queued another pass. Attempt the decision only once.
+    if (pending() || !session.isLive(binding) || session.isOutdated()) return;
+    for (const { operation_id } of await store.deliveries.list(owner))
+      await deliver(binding, owner, operation_id);
+  });
+
+  function send() {
+    tried.clear();
+    return passes();
+  }
 
   const isListed = (id: string): boolean => state.reports?.some(({ reportId }) => reportId === id) ?? false;
 
@@ -397,6 +436,8 @@ export function createReports({
     refresh,
     forgetLost,
     send,
+    settled: () => (inFlight.size ? Promise.all(inFlight.values()) : null),
+    sendDrafts,
     start,
     decisions: createDecisions(
       session,
@@ -405,6 +446,7 @@ export function createReports({
       createId,
       (report) => !!writing || !!importOf(report) || deleted.has(report.reportId),
       refresh,
+      send,
     ),
     /**
      * What a job's screen opens with: the report its person was writing, else an empty one. Null while the
@@ -498,7 +540,7 @@ export function createReports({
     resend(reportId: string): Promise<boolean> {
       const owner = ownerNow();
       if (!owner || imports.has(importKey(owner, reportId))) return Promise.resolve(false);
-      return change((current) => store.release(current, reportId));
+      return change((current) => store.release(current, reportId, session.bindQuestion()));
     },
     async remove(reportId: string, decisionId?: string): Promise<boolean> {
       const binding = session.binding();
@@ -550,7 +592,7 @@ export function createReports({
     /** What the server's answer to a report changes here (`rules` of operations/operations.ts). */
     answered: (async (database, owner, operation, answer) => {
       const wish = await reportAnswered(database, owner, operation, answer);
-      if (answer.means !== 'done') return wish;
+      if (typeof wish === 'string') return wish;
       const report = arrivedSchema.parse(operation.payload);
       const binding = session.binding();
       return () => {
@@ -559,6 +601,7 @@ export function createReports({
         failedEdits.delete(report.reportId);
         if (!binding || !session.isLive(binding) || keyOf(owner) !== state.person) return;
         set({ arrived: [...state.arrived, report] });
+        if (wish.decisionId) void deliver(binding, owner, wish.decisionId);
         onArrived(report.jobId);
       };
     }) satisfies AnswerRule,

@@ -11,7 +11,6 @@ import {
   SENDING,
   UNREADABLE,
 } from '@/sending-messages';
-import { waitsForDecisionSender } from '@/outbox/unsent-work';
 import type { OutcomeProblem } from '@/visit-outcome/outcome-form';
 import { NO_ACCESS } from '@/store/refusals';
 import { stopBefore, type StoredOutcome } from '@/visit-outcome/outcome-store';
@@ -196,7 +195,7 @@ function pendingView({ ahead, state }: StoredOutcome, sending: boolean, timeStop
     label: state === 'sent' ? NO_ANSWER_YET : SAVED_HERE,
     hint: waits,
     gates,
-    steps: { ...steps, send: sending || waitsForDecisionSender(ahead) ? null : 'now' },
+    steps: { ...steps, send: sending ? null : 'now' },
   };
 }
 

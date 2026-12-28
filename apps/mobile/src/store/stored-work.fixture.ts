@@ -1,6 +1,6 @@
-import { expect } from 'bun:test';
+import { expect, setSystemTime } from 'bun:test';
 import type golden from './stored-records.golden.json';
-import { createOperationStore, type OperationAnswer } from '../operations/operation-store';
+import { createOperationStore, type AnswerRule, type OperationAnswer } from '../operations/operation-store';
 import { createPhotoStore, registrationAnswered } from '../photos/photo-store';
 import { anna, ben, JOB } from '../photos/fixtures';
 import {
@@ -18,6 +18,7 @@ import {
   type JobVisitOutcomePayload,
 } from '@werkflow/contracts/visit-outcome';
 import { CUSTOMER_DECISION_TYPES } from '@werkflow/contracts/customer-decision-types';
+import type { Delivery } from '../customer-decisions/delivery-store';
 import { PNG } from '../customer-decisions/fixtures';
 import { decisionEdit, decisionPayload, signableDraft } from '../customer-decisions/rules';
 import { createDayStore, type Owner } from './day-store';
@@ -120,6 +121,11 @@ const fullForm = (kind: ReportForm['kind'], index: number): ReportForm => ({
 });
 
 /** A report of every kind, and one in every state a phone can stop in, some with a photo. */
+const reportSettled: AnswerRule = async (...answer) => {
+  const settled = await reportAnswered(...answer);
+  return typeof settled === 'string' ? settled : 'drop';
+};
+
 async function writeReports(device: DeviceStore) {
   await createDayStore(device).save(keptOf(anna.userId));
   const reports = createReportStore(device);
@@ -155,11 +161,17 @@ async function writeReports(device: DeviceStore) {
   async function send(answer?: OperationAnswer) {
     const { id, documentId } = await withPhoto(anna);
     await photos.registered(anna, documentId);
-    if (!(await reports.attach(anna, id, idOf('f6')(index), () => true)))
+    if (
+      !(await reports.attach(
+        anna,
+        id,
+        () => idOf('f6')(index),
+        () => true,
+      ))
+    )
       throw new Error('The report must lie in the box.');
     const operation = (await operations.read(anna)).at(-1);
-    if (answer && operation)
-      await operations.settle(anna, operation, answer, reportAnswered, () => undefined);
+    if (answer && operation) await operations.settle(anna, operation, answer, reportSettled, () => undefined);
   }
 
   for (const kind of WORK_ARTIFACT_KINDS) await write(anna, fullForm(kind, index + 1));
@@ -294,6 +306,9 @@ async function writeOutcomes(device: DeviceStore) {
   await save(ben, done);
 }
 
+const UPLOAD_STEPS = ['ticket', 'uploading', 'registering', 'deciding'] as const;
+const EIGHT_DAYS = 8 * 24 * 60 * 60 * 1000;
+
 /** Every answer a customer gives, with and without a signature, and one in every step on its way to the server. */
 async function writeDecisions(device: DeviceStore) {
   await createDayStore(device).save(keptOf(anna.userId));
@@ -348,16 +363,31 @@ async function writeDecisions(device: DeviceStore) {
       () => true,
       async () => true,
     );
-    return { id, photo };
+    return { id, photo, operationId: ids.operationId };
   }
-  async function send(answer?: OperationAnswer) {
-    const { id, photo } = await sign(anna);
+  async function send(answer?: OperationAnswer, change?: Partial<Answer>) {
+    const { id, photo, operationId } = await sign(anna, change);
     await photos.registered(anna, photo);
-    if (!(await reports.attach(anna, id, idOf('d8')(index), () => true)))
+    if (
+      !(await reports.attach(
+        anna,
+        id,
+        () => idOf('d8')(index),
+        () => true,
+      ))
+    )
       throw new Error('The report must lie in the box.');
     const operation = (await operations.read(anna)).at(-1);
-    if (answer && operation)
-      await operations.settle(anna, operation, answer, reportAnswered, () => undefined);
+    if (answer && operation) await operations.settle(anna, operation, answer, reportSettled, () => undefined);
+    return { id, operationId };
+  }
+  /** The report arrived, and its decision went as far as the last of these steps. */
+  async function deliver(steps: readonly Parameters<Delivery['advance']>[0][], change?: Partial<Answer>) {
+    const sent = await send({ outcome: 'accepted', code: 'accepted', means: 'done' }, change);
+    const delivery = await reports.deliveries.read(anna, sent.operationId, () => true);
+    if (!delivery) throw new Error('The decision must be ready to go.');
+    for (const step of steps) await delivery.advance(step);
+    return { ...sent, delivery };
   }
 
   for (const decision of CUSTOMER_DECISION_TYPES) await sign(anna, { decision });
@@ -369,10 +399,20 @@ async function writeDecisions(device: DeviceStore) {
   await send({ outcome: 'conflict', code: 'version_conflict', means: 'refused' });
   await photos.stop(anna, (await sign(anna)).photo, 'forbidden');
   await sign(ben);
+  for (const [index] of UPLOAD_STEPS.entries()) await deliver(UPLOAD_STEPS.slice(0, index + 1));
+  await deliver(['deciding'], { isSigned: false });
+  await (await deliver(UPLOAD_STEPS)).delivery.stop('office_changed');
+  await (await deliver(UPLOAD_STEPS)).delivery.stop('forbidden');
+  const { id } = await deliver(UPLOAD_STEPS);
+  const now = Date.now();
+  setSystemTime(now + EIGHT_DAYS);
+  await reports.release(anna, id, () => true);
+  setSystemTime(now);
 }
 
 export const workWriters = [writePhotos, writeReports, writeMaterial, writeOutcomes, writeDecisions];
 
+const isReady = (progress: string) => ['draft_accepted', ...UPLOAD_STEPS].includes(progress);
 const reportOf = (photo: object): unknown => ('report_id' in photo ? photo.report_id : null);
 
 /** Every reader returns each stored row to its owner, in the stored order. */
@@ -440,6 +480,20 @@ export async function expectWork(device: DeviceStore, records: Records, version:
         progress: row.progress,
         edit: decisionEdit(row.progress, row.lost_at !== null),
         expired: false,
+        canResend: false,
+      });
+    const { deliveries } = createReportStore(device);
+    const ready = decisions.filter((row) => own(row) && row.lost_at === null && isReady(row.progress));
+    expect(await deliveries.list({ userId, organizationId })).toEqual(
+      ready.map(({ operation_id }) => ({ operation_id })),
+    );
+    for (const row of ready)
+      expect(await deliveries.read({ userId, organizationId }, row.operation_id, () => true)).toMatchObject({
+        jobId: row.job_id,
+        capturedAt: row.captured_at,
+        payload: row.payload,
+        png: row.png && Uint8Array.fromBase64(row.png),
+        progress: row.progress,
       });
     expect(await createBookingStore(device).read({ userId, organizationId })).toEqual<unknown>(
       bookings.filter(own).map((row) => ({
