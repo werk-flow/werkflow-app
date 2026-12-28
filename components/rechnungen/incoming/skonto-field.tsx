@@ -1,5 +1,6 @@
 import { useMemo, useRef } from 'react';
 import { MetadataSaveError, type MetadataField } from '@/components/shared/metadata-section';
+import { useBanner } from '@/components/ui/banner';
 import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
@@ -14,6 +15,8 @@ export function useSkontoDay(record: InvoiceRecord, organizationId: string) {
   const saved = values?.skonto_until ?? null;
   const items = useMemo(() => [{ id, day: saved }], [id, saved]);
   const dates = useOptimisticList({ items, getId: (item) => item.id, placement: { strategy: 'no-inserts' } });
+  const { showBanner } = useBanner();
+  const dismissConflict = useRef<() => void>(null);
   const attempt = usePayloadAttemptKey();
   const settle = useSettleOnChange(version);
   const [entry] = dates.items;
@@ -39,6 +42,7 @@ export function useSkontoDay(record: InvoiceRecord, organizationId: string) {
       currentValue: saved ?? '',
       nullable: !!saved,
       onSave: async (value) => {
+        dismissConflict.current?.();
         const since = settle.markChange();
         const payload = { invoiceId: id, organizationId, version: displayed.current, day: value || null };
         dates.update(id, { id, day: payload.day });
@@ -48,6 +52,15 @@ export function useSkontoDay(record: InvoiceRecord, organizationId: string) {
         }).catch(() => null);
         if (!result?.success) {
           dates.revert(id, invoiceRefusalText(result?.error ?? 'unconfirmed'), (message) => {
+            // The refresh can remove both the finding and its inline error.
+            if (result?.error === 'stale_version') {
+              dismissConflict.current = showBanner({
+                variant: 'error',
+                message: payload.day
+                  ? 'Die Skontofrist bis zum ' + formatGermanDate(payload.day) + ' wurde nicht gespeichert.'
+                  : 'Die Skontofrist wurde nicht gelöscht.',
+              });
+            }
             throw new MetadataSaveError(message);
           });
           return;

@@ -88,16 +88,34 @@ test('a dispute keeps its reason through a conflict and requires another look at
   await answerHeldWrite(page, null);
   await expect(nextStepPanel(page)).toContainText('Noch 8 Rechnungen');
   await expect(button(page, 'Freigeben')).toHaveCount(0);
-  const show = (hidden: boolean) =>
-    page.evaluate((value) => {
-      window.invoiceHidden = value;
-      window.dispatchEvent(new Event('ui-contract:route-refresh'));
-    }, hidden);
-  await show(true);
+  await hideInvoice(page, true);
   await expect(nextStepPanel(page)).toBeHidden();
-  await show(false);
+  await hideInvoice(page, false);
   await expect(button(page, 'Freigeben')).toBeVisible();
   await expect(nextStepPanel(page)).toContainText('Falsche Menge');
+});
+
+async function hideInvoice(page: Page, hidden: boolean) {
+  await page.evaluate((value) => {
+    window.invoiceHidden = value;
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  }, hidden);
+}
+
+test('a dispute confirmed after leaving does not replace the reason on return', async ({ page }) => {
+  await open(page);
+  const label = 'Als strittig markieren';
+  await button(page, label).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox').fill('Falsche Menge');
+  await dialog.getByRole('button', { name: label }).click();
+  await expectHeldWrite(page, 'dispute');
+  await hideInvoice(page, true);
+  await expect(nextStepPanel(page)).toBeHidden();
+  await answerHeldWrite(page, null);
+  await hideInvoice(page, false);
+  await expect(nextStepPanel(page)).toContainText('Falsche Menge');
+  await expect(button(page, 'Freigeben')).toBeEnabled();
 });
 
 test('a disputed revisit offers approval, rejection and reopening without a second dispute', async ({
@@ -125,6 +143,10 @@ test('a disputed revisit offers approval, rejection and reopening without a seco
   await expect(dialog).toContainText('Diese Gutschrift ist einer Rechnung zugeordnet.');
   await reopen.click();
   await expectHeldWrite(page, 'reject', 'reopen', 'reopen');
+  await answerHeldWrite(page, 'credit_still_expected');
+  await expect(dialog).toContainText('oder es wurde bereits eine zugeordnet.');
+  await reopen.click();
+  await expectHeldWrite(page, 'reject', 'reopen', 'reopen', 'reopen');
   await answerHeldWrite(page, null);
   await expect(button(page, 'Freigeben')).toBeVisible();
 });
@@ -205,4 +227,21 @@ test('an open Skonto editor never overwrites a newer deadline on refresh', async
   await expect(page.getByRole('main')).toContainText('Jemand hat die Rechnung geändert');
   await button(page, 'Abbrechen').click();
   await expect(page.getByRole('main').locator('[data-pattern-region="facts"]')).toContainText('08.01.2027');
+});
+
+test('a Skonto refusal stays visible after the competing date removes its finding', async ({ page }) => {
+  await open(page, 'skonto');
+  await button(page, 'Skonto bis bearbeiten').click();
+  await expect(button(page, 'Speichern')).toBeVisible();
+  await page.keyboard.type('05012027');
+  await button(page, 'Speichern').click();
+  await expectHeldWrite(page, 'day');
+  await page.evaluate(() => {
+    window.invoiceDay = '2027-01-08';
+  });
+  await answerHeldWrite(page, 'stale_version');
+  await expect(nextStepPanel(page)).toContainText('08.01.2027');
+  await expect(page.getByRole('main').getByText(/Auf der Rechnung steht Skonto/)).toHaveCount(0);
+  await expect(page.getByRole('alert')).toContainText('05.01.2027');
+  await expect(page.getByRole('alert')).toContainText('nicht gespeichert');
 });

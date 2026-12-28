@@ -4,6 +4,7 @@ import unlockedStateReads from './unlocked-state-reads.json';
 import {
   committedMigrations,
   type DatabaseFunction,
+  insideParentheses,
   latestDatabaseFunctions,
   type Migration,
   openBlocks,
@@ -17,10 +18,11 @@ import unclaimedRetryKeys from './unclaimed-retry-keys.json';
 // lock first or compare the expected version, and take an expected-version or retry key (JSON versions
 // count). A trigger already acts on its statement's row and needs no key. Clock writes first lock the
 // employee record for update. Job-project copies hold for share or stronger against project moves. Retry
-// claims follow a raising actor guard, precede every return and run on every path as a standalone perform or
-// assignment. They bind the operation, actor and request to the key. State decisions hold a share-or-stronger
-// row lock or compare that same state on write. unlocked-state-reads.json lists the reviewed reads, each with the
-// reason it needs no lock; it only shrinks. Reviewed-set action rules: reviewed-set-actions.test.ts.
+// claims follow a raising actor guard, precede every return and run on every path as a standalone perform,
+// assignment or the whole replay condition. They bind the operation, actor and request to the key.
+// State decisions hold a share-or-stronger row lock or compare that same state on write.
+// unlocked-state-reads.json lists why each reviewed read needs no lock. It only shrinks.
+// Reviewed-set action rules: reviewed-set-actions.test.ts.
 
 /** Reviewed version bumps, keyed `function::table`, with the reason the rule does not fit. Shrink only. */
 const VERSION_BUMP_EXEMPTIONS: Readonly<Record<string, string>> = {
@@ -143,6 +145,17 @@ const CALLEE = String.raw`(?:app_private|public)\.`;
 // What may precede the claim in its statement: it runs whenever the statement does.
 const STANDALONE_CLAIM = /^\s*(?:begin\s+)?(?:perform\s+|[a-z_][a-z_0-9]*\s*:=\s*)$/;
 
+function claimAlwaysRuns(code: string, index: number): boolean {
+  const start = code.lastIndexOf(';', index) + 1;
+  if (openBlocks(code.slice(0, start)) !== 0) return false;
+  const prefix = code.slice(start, index);
+  if (STANDALONE_CLAIM.test(prefix)) return true;
+  // IF NOT claim(...) THEN always evaluates the call. A compound condition need not.
+  if (!/^\s*if\s+not\s+$/.test(prefix)) return false;
+  const args = code.indexOf('(', index) + 1;
+  return /^\)\s*then\b/.test(code.slice(args + insideParentheses(code, args).length));
+}
+
 /** Whether a statement before `index`, on every path, guards `actor`: a raising guard, or a predicate whose false raises. */
 function actorCheckedBefore(code: string, index: number, actor: string): boolean {
   const call = String.raw`\s*\([^;]*\b${actor}\b`;
@@ -184,10 +197,7 @@ function unclaimedAttempts(functions: readonly DatabaseFunction[]): Map<string, 
       problems.set(fn.signature, `${fn.file}: claims its attempt before it checks ${actor}`);
     } else if (/\breturn\b/.test(code.slice(0, claim.index))) {
       problems.set(fn.signature, `${fn.file}: returns before it claims its attempt`);
-    } else if (
-      openBlocks(code.slice(0, claim.index)) !== 0 ||
-      !STANDALONE_CLAIM.test(code.slice(code.lastIndexOf(';', claim.index) + 1, claim.index))
-    ) {
+    } else if (!claimAlwaysRuns(code, claim.index)) {
       problems.set(fn.signature, `${fn.file}: claims its attempt on one branch only`);
     }
   }
@@ -672,9 +682,8 @@ describe('the probes catch the flagged code', () => {
 
     expect(problem({})).toBe('planted.sql: takes p_attempt_key and claims no attempt');
     expect(problem({ afterCheck: claim() })).toBeUndefined();
-    expect(problem({ beforeCheck: claim() })).toBe(
-      'planted.sql: claims its attempt before it checks p_actor_id',
-    );
+    const unguarded = 'planted.sql: claims its attempt before it checks p_actor_id';
+    expect(problem({ beforeCheck: claim() })).toBe(unguarded);
     // A member read or a predicate whose answer decides nothing is no actor check.
     for (const check of [
       '  perform 1 from public.organization_members member where member.user_id = p_actor_id;',
@@ -683,9 +692,7 @@ describe('the probes catch the flagged code', () => {
       '  perform app_private.get_user_admin_or_manager_org_ids(p_actor_id);',
       '  if p_material_discount_tenths = 0 then perform app_private.lock_office_actor(p_organization_id, p_actor_id); end if;',
     ]) {
-      expect(problem({ check, afterCheck: claim() }), check).toBe(
-        'planted.sql: claims its attempt before it checks p_actor_id',
-      );
+      expect(problem({ check, afterCheck: claim() }), check).toBe(unguarded);
     }
     expect(
       problem({
@@ -701,33 +708,24 @@ describe('the probes catch the flagged code', () => {
           "  if not app_private.is_org_admin(p_organization_id, p_actor_id) and p_material_discount_tenths = 0 then raise exception 'not_authorized'",
         afterCheck: `; end if;\n${claim()}`,
       }),
-    ).toBe('planted.sql: claims its attempt before it checks p_actor_id');
-    // A claim on one branch leaves the other one unclaimed.
-    expect(problem({ afterCheck: `  if p_material_discount_tenths = 0 then\n${claim()}\n  end if;` })).toBe(
-      'planted.sql: claims its attempt on one branch only',
-    );
-    // A claim inside a `case` statement branch runs on that branch only; one after `end case` always runs.
-    const guarded = '  perform app_private.lock_office_actor(p_organization_id, p_actor_id);';
-    expect(
-      problem({
-        check: guarded,
-        afterCheck: `  case when p_material_discount_tenths = 0 then null; else perform 1;\n${claim()}\n  end case;`,
-      }),
-    ).toBe('planted.sql: claims its attempt on one branch only');
-    expect(
-      problem({
-        check: guarded,
-        afterCheck: `  case when p_material_discount_tenths = 0 then null; else perform 1; end case;\n${claim()}`,
-      }),
-    ).toBeUndefined();
-    // A claim inside an expression may be skipped as well.
-    expect(
-      problem({
-        afterCheck: claim()
-          .replace('perform ', 'v_earlier := case when p_material_discount_tenths = 0 then ')
-          .replace(/;$/, ' else null end;'),
-      }),
-    ).toBe('planted.sql: claims its attempt on one branch only');
+    ).toBe(unguarded);
+    // The claim itself can decide whether to return the first answer. A second term can skip it.
+    const replay = claim().replace('perform ', 'if not ').replace(/;$/, ' then return null; end if;');
+    expect(problem({ afterCheck: replay })).toBeUndefined();
+    const branch = 'case when p_material_discount_tenths = 0 then null; else perform 1;';
+    expect(problem({ afterCheck: `${branch} end case; ${claim()}` })).toBeUndefined();
+    for (const afterCheck of [
+      replay.replace(' then', ' and p_material_discount_tenths = 0 then'),
+      replay.replace('if not', 'if p_material_discount_tenths = 0 or not'),
+      `if found then perform 1; ${replay} end if;`,
+      `if p_material_discount_tenths = 0 then ${claim()} end if;`,
+      `${branch} ${claim()} end case;`,
+      claim()
+        .replace('perform ', 'v_earlier := case when p_material_discount_tenths = 0 then ')
+        .replace(/;$/, ' else null end;'),
+    ]) {
+      expect(problem({ afterCheck }), afterCheck).toBe('planted.sql: claims its attempt on one branch only');
+    }
     // A repeat answered before the claim compares nothing.
     expect(problem({ afterReplay: claim() })).toBe('planted.sql: returns before it claims its attempt');
     expect(problem({ afterCheck: claim('save_offer_content') })).toBe(

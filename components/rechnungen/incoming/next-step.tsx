@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { Check, ChevronRight, MessageCircleQuestion, RotateCcw, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import type { RecordAction } from '@/components/shared/record-actions';
@@ -88,12 +88,20 @@ function useInvoiceWrite(record: InvoiceRecord, organizationId: string, savingDa
   const [draft, setDraft] = useState<OpenReason | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);
-  // Back can reveal the same mounted record after Next hid it.
-  useEffect(() => () => setSaved(null), []);
+  // A hidden Activity can receive the answer before or after Back reveals it.
+  const visit = useRef(0);
+  useLayoutEffect(
+    () => () => {
+      visit.current++;
+      setSaved(null);
+    },
+    [],
+  );
   const locked = isPending || savingDay;
   function decide(decision: keyof typeof outcomes, snapshot: InvoiceRecord, reason?: string) {
     if (locked) return;
     void run(async () => {
+      const started = visit.current;
       setError(null);
       const payload = { organizationId, invoiceId: snapshot.id, version: snapshot.version, decision, reason };
       const since = settle.markChange();
@@ -108,9 +116,10 @@ function useInvoiceWrite(record: InvoiceRecord, organizationId: string, savingDa
         return;
       }
       attempt.settle();
-      setSaved({ decision, version: result.version, at: performance.now() });
       setOpened(null);
       setDraft(null);
+      if (started !== visit.current) return;
+      setSaved({ decision, version: result.version, at: performance.now() });
       const number = snapshot.values?.invoice_number;
       if (record.version >= result.version || (await settle.confirmChange(since)))
         showBanner({
