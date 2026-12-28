@@ -61,7 +61,7 @@ const takenContractLine: JobMaterialLine = {
   availableQuantity: materialContractItem.availableQuantity,
   reservations: [],
   reservationShortened: false,
-  stockByPlace: [],
+  stockByPlace: [{ locationId: materialContractLocation.id, onHand: 20, reservedByOthers: 0 }],
 };
 
 window.uiContractMaterial = {
@@ -110,7 +110,7 @@ export async function createJobMaterialLineContract(input: {
       availableQuantity: materialContractItem.availableQuantity,
       reservations: [],
       reservationShortened: false,
-      stockByPlace: [],
+      stockByPlace: [{ locationId: materialContractLocation.id, onHand: 20, reservedByOthers: 0 }],
     },
   ];
   window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));

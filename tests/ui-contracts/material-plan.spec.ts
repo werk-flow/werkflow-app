@@ -31,3 +31,28 @@ test('a refused material plan removes its line and reopens the dialog with the r
   await expect(dialog.getByRole('textbox', { name: 'Menge', exact: true })).toHaveValue('1');
   expect(await page.evaluate(() => window.uiContractMaterial.lines)).toEqual([]);
 });
+
+test('a planned line offers a take, keeps reservation in its menu and has no booked actions yet', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'material-plan', { stylesheet: true });
+  const main = page.getByRole('main');
+  await main.getByRole('button', { name: 'Material planen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Material planen', exact: true });
+  await dialog.getByRole('button', { name: /^Kupferrohr 15 mm/ }).click();
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  const line = main.getByTestId('job-material-line');
+  await expectHeldWrite(page, 'create-job-material-line');
+  const menu = line.getByRole('button', { name: 'Aktionen für Kupferrohr 15 mm', exact: true });
+  await expect(menu).toBeDisabled();
+  await answerHeldWrite(page, null);
+  await expect(menu).toBeEnabled();
+  await expect(line.getByRole('button')).toHaveCount(2);
+  await expect(line.getByRole('button', { name: 'Entnahme buchen', exact: true })).toBeEnabled();
+  await menu.click();
+  await expect(page.getByRole('menuitem', { name: /Verbraucht|Zurücklegen/ })).toHaveCount(0);
+  await page.getByRole('menuitem', { name: 'Reservieren', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Material reservieren', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeFocused();
+});

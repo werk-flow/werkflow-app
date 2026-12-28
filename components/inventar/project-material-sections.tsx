@@ -2,10 +2,12 @@
 
 import { useId } from 'react';
 
+import { RecordRow } from '@/components/shared/record-rows';
+import { formatInventoryQuantity } from '@/lib/inventory/types';
 import { Badge } from '@/components/ui/badge';
 import type { InventoryLocation, ProjectMaterialSummary } from '@/lib/inventory/types';
 import { materialLineRow } from './job-material-line-row';
-import { materialQuantityPills } from './material-movement-pill';
+import { officeBookedQuantities, materialQuantityPills } from './material-movement-pill';
 
 /** The read-only material lines a project inherits from its jobs. */
 export function InheritedJobMaterialGroups({
@@ -35,16 +37,10 @@ export function InheritedJobMaterialGroups({
             {group.lines.map((line) =>
               materialLineRow({
                 line,
-                isAdminOrManager: false,
-                showBillableData: isAdminOrManager,
+                isAdminOrManager,
                 pending: null,
                 locations,
                 readOnly: true,
-                onTake: () => undefined,
-                onUse: () => undefined,
-                onReturn: () => undefined,
-                onEdit: () => undefined,
-                onDelete: () => undefined,
               }),
             )}
           </div>
@@ -69,23 +65,29 @@ export function ProjectMaterialTotals({
         Projekt gesamt
       </h4>
       <div className="divide-y">
-        {totals.map((total) => (
-          <div
-            key={`${total.itemId}-${total.unit}`}
-            data-row-id={total.itemId}
-            className="py-2 wrap-anywhere"
-          >
-            <p className="text-sm font-medium">{total.itemName}</p>
-            {materialQuantityPills({
-              unit: total.unit,
-              plannedQuantity: total.plannedQuantity,
-              takenQuantity: total.takenQuantity,
-              usedQuantity: total.usedQuantity,
-              returnedQuantity: total.returnedQuantity,
-              billableQuantity: isAdminOrManager ? total.billableQuantity : null,
-            })}
-          </div>
-        ))}
+        {totals.map((total) =>
+          isAdminOrManager ? (
+            <div key={`${total.itemId}-${total.unit}`} data-row-id={total.itemId}>
+              <RecordRow
+                kind="line"
+                title={total.itemName}
+                {...(total.plannedQuantity > 0 && {
+                  amount: 'Bedarf ' + formatInventoryQuantity(total.plannedQuantity, total.unit),
+                })}
+                details={[officeBookedQuantities(total) || null]}
+              />
+            </div>
+          ) : (
+            <div
+              key={`${total.itemId}-${total.unit}`}
+              data-row-id={total.itemId}
+              className="py-2 wrap-anywhere"
+            >
+              <p className="text-sm font-medium">{total.itemName}</p>
+              {materialQuantityPills(total)}
+            </div>
+          ),
+        )}
       </div>
     </div>
   );

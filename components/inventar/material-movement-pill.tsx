@@ -8,22 +8,15 @@ import { openMaterialQuantity } from './job-material-dialog-model';
  * 2 m zurück“), never as a shortage. Once something was used or returned,
  * what is still neither reads „noch offen“.
  */
-export function materialQuantityPills({
-  unit,
-  plannedQuantity,
-  takenQuantity,
-  usedQuantity,
-  returnedQuantity,
-  billableQuantity,
-}: {
+type MaterialAmounts = {
   unit: string;
   plannedQuantity: number;
   takenQuantity: number;
   usedQuantity: number;
   returnedQuantity: number;
-  /** Null for a reader who must not see the billable quantity. */
-  billableQuantity: number | null;
-}) {
+};
+
+function bookedMaterialFacts({ unit, takenQuantity, usedQuantity, returnedQuantity }: MaterialAmounts) {
   const openQuantity = openMaterialQuantity({ takenQuantity, usedQuantity, returnedQuantity });
   const facts = [
     takenQuantity > 0 && `${formatInventoryQuantity(takenQuantity, unit)} entnommen`,
@@ -33,6 +26,20 @@ export function materialQuantityPills({
       openQuantity > 0 &&
       `${formatInventoryQuantity(openQuantity, unit)} noch offen`,
   ].filter((fact) => typeof fact === 'string');
+  return facts.join(' · ');
+}
+
+export function officeBookedQuantities(amounts: MaterialAmounts & { billableQuantity: number }) {
+  const booked = bookedMaterialFacts(amounts);
+  const billable =
+    amounts.billableQuantity > 0 &&
+    'Abrechenbar ' + formatInventoryQuantity(amounts.billableQuantity, amounts.unit);
+  return [booked, billable].filter(Boolean).join(' · ');
+}
+
+export function materialQuantityPills(amounts: MaterialAmounts) {
+  const { unit, plannedQuantity } = amounts;
+  const facts = bookedMaterialFacts(amounts);
   return (
     <div className="mt-2 flex flex-wrap gap-2">
       {plannedQuantity > 0 && (
@@ -42,12 +49,7 @@ export function materialQuantityPills({
       )}
       {facts.length > 0 && (
         <StatusPill domain="materialQuantity" state="booked" size="sm" wrap>
-          <span className="tabular-nums">{facts.join(' · ')}</span>
-        </StatusPill>
-      )}
-      {billableQuantity !== null && billableQuantity > 0 && (
-        <StatusPill domain="materialQuantity" state="billable" size="sm">
-          <span className="tabular-nums">Abrechenbar {formatInventoryQuantity(billableQuantity, unit)}</span>
+          <span className="tabular-nums">{facts}</span>
         </StatusPill>
       )}
     </div>

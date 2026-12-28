@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { isUuid } from '@/lib/validation/uuid';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
@@ -110,7 +111,67 @@ test('a take after a use on an article off the loaded page still offers its Lage
   await answerHeldWrite(page, null);
   await expect(line.getByRole('status', { name: 'Wird gespeichert', exact: true })).toHaveCount(0);
 
-  await line.getByRole('button', { name: 'Entnahme buchen', exact: true }).click();
+  await line.getByRole('button', { name: 'Aktionen für Kupferrohr 15 mm', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: 'Plan entfernen' })).toHaveCount(0);
+  await page.getByRole('menuitem', { name: 'Entnahme buchen', exact: true }).click();
   const takeDialog = page.getByRole('dialog', { name: 'Entnahme buchen', exact: true });
   await expect(takeDialog.locator('button[id$="-location"]')).toContainText('Hauptlager · 20 Stück');
+});
+
+test('the office can put back an open take and edit its plan from the row menu', async ({ page }) => {
+  await openContractFixture(page, 'material-use', { stylesheet: true });
+  const line = page.getByTestId('job-material-line');
+  for (const width of [320, 375, 768, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await line.evaluate((row) => row.scrollWidth <= row.clientWidth), String(width)).toBe(true);
+  }
+  await page.setViewportSize({ width: 375, height: 844 });
+  const menu = line.getByRole('button', { name: 'Aktionen für Kupferrohr 15 mm', exact: true });
+  await expect(line.getByRole('button')).toHaveCount(2);
+  await expect(line.getByRole('button', { name: 'Verbraucht', exact: true })).toBeEnabled();
+  await menu.click();
+  await expect(page.getByRole('menuitem', { name: 'Reservieren' })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'Plan entfernen' })).toBeEnabled();
+  await page.getByRole('menuitem', { name: 'Zurücklegen', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Material zurücklegen', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeFocused();
+  await menu.click();
+  await page.getByRole('menuitem', { name: 'Position bearbeiten', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Materialposition bearbeiten', exact: true })).toBeVisible();
+});
+
+test('only stock on hand allows a take, while reserving needs free stock', async ({ page }) => {
+  await openContractFixture(page, 'material-use');
+  const line = page.getByTestId('job-material-line');
+  await expect(line.getByRole('button', { name: 'Verbraucht', exact: true })).toBeVisible();
+  for (const onHand of [0, 2]) {
+    await page.evaluate(
+      ({ event, onHand }) => {
+        window.uiContractMaterial.lines = window.uiContractMaterial.lines.map((item) => ({
+          ...item,
+          status: 'planned',
+          takenQuantity: 0,
+          billableQuantity: 0,
+          availableQuantity: 0,
+          stockByPlace: item.stockByPlace.map((stock) => ({ ...stock, onHand, reservedByOthers: onHand })),
+        }));
+        window.dispatchEvent(new Event(event));
+      },
+      { event: ROUTE_REFRESH_EVENT, onHand },
+    );
+    await expect(line.getByRole('button', { name: 'Entnahme buchen', exact: true })).toHaveCount(
+      onHand ? 1 : 0,
+    );
+    await expect(line.getByRole('button')).toHaveCount(onHand ? 2 : 1);
+    await line.getByRole('button', { name: 'Aktionen für Kupferrohr 15 mm', exact: true }).click();
+    await expect(
+      page.getByRole('menuitem', { name: 'Reservieren – kein freier Bestand', exact: true }),
+    ).toBeDisabled();
+    await expect(page.getByRole('menuitem', { name: /Zurücklegen|Verbraucht|Entnahme buchen/ })).toHaveCount(
+      0,
+    );
+    await expect(page.getByRole('menuitem', { name: 'Position bearbeiten', exact: true })).toBeEnabled();
+    await page.keyboard.press('Escape');
+  }
 });
