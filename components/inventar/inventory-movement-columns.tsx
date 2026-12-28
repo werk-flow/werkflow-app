@@ -4,7 +4,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { Table, TableBody, TableCell } from '@/components/ui/table';
-import { ArrowRightLeft, UserRound, CalendarRange } from 'lucide-react';
+import { ArrowRightLeft, UserRound, CalendarDays } from 'lucide-react';
 import { LinkNumber } from './link-number';
 import { ITEM_FILTERS, InventoryPhoneList } from './inventory-parts';
 
@@ -13,7 +13,7 @@ export const MOVEMENT_FILTERS = {
   location: ITEM_FILTERS.location,
   kind: { label: 'Bewegung', icon: ArrowRightLeft, ...ANY },
   person: { label: 'Person', icon: UserRound, ...ANY },
-  period: { label: 'Zeitraum', icon: CalendarRange, ...ANY },
+  period: { label: 'Zeitraum', icon: CalendarDays, ...ANY },
 };
 
 const MOVEMENT_QUANTITY_CELL = <Skeleton className="ml-auto h-4 w-8" />;
