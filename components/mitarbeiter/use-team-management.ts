@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import type { QualificationWorkspace, Team } from '@/lib/qualifications/types';
 import { useBusyIds } from '@/hooks/use-busy-id';
-import { useBusinessDayRefresh } from '@/hooks/use-business-day-refresh';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { MEMBERSHIP_PLACEMENT, TEAM_PLACEMENT } from './list-placements';
 import { useTeamManagementDissolve } from './use-team-management-dissolve';
@@ -46,7 +45,6 @@ export function useTeamManagement({ teams, teamMemberships, employees }: TeamMan
   const refresh = useCallback(() => {
     router.refresh();
   }, [router]);
-  useBusinessDayRefresh(refresh);
   const membershipRows = membershipList.items;
   const activeMembershipsByTeam = useMemo(() => {
     const membershipsByTeam = new Map<string, typeof membershipRows>();
