@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import Link from 'next/link';
+import type { ConfirmationClick } from '@/components/shared/use-confirmation-click';
 import { Button } from '@/components/ui/button';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { cn } from '@/lib/utils';
@@ -17,6 +18,7 @@ export type RecordAction = RecordLabel & {
 export type StepAction = (RecordAction | (RecordLabel & Busy & { form: string; href?: never })) & {
   /** Not filled, on a page whose one filled button stands elsewhere. */
   outline?: true;
+  confirmation?: ReturnType<ConfirmationClick>;
 };
 export type RecordTools = {
   action?: RecordAction;
@@ -79,6 +81,7 @@ export function RecordButton({ item, place }: { item: StepAction; place: Place }
   return (
     <Button
       {...props}
+      {...item.confirmation}
       pending={item.pending ?? false}
       disabled={item.disabled}
       {...('form' in item

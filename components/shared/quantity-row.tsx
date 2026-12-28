@@ -53,9 +53,7 @@ export function QuantityRow({
                 {...input}
               />
               {/* Short units take the same room, so the quantities stand under each other. */}
-              <span className="shrink-0 text-sm text-muted-foreground" style={{ minWidth: 48 }}>
-                {unit}
-              </span>
+              <span className="min-w-12 shrink-0 text-sm text-muted-foreground">{unit}</span>
               {saving !== undefined && <InlinePending active={saving} keepSpace />}
             </div>
           </Field>

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
 
 test('a count reveals invalid drafts and focuses its first rendered field, regardless of edit order', async ({
@@ -71,3 +71,44 @@ test('a refused quantity stays typed through a new stock level, and the one subm
   await expect(unsaved.filter({ visible: true })).toHaveCount(1);
   await expect(quantity).toHaveValue('7,5');
 });
+
+// A real review can finish between two releases. Replay their times independently of the test runner.
+for (const [pointerType, clicks] of [
+  ['touch', 1],
+  ['mouse', 2],
+  ['mouse', 1],
+] as const) {
+  test(`a double ${pointerType} press on review cannot also book the count (click detail ${clicks})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 900 });
+    await openContractFixture(page, 'inventory-stock-count', { stylesheet: true });
+    const review = page.getByRole('button', { name: 'Differenzen prüfen', exact: true });
+    const book = page.getByRole('button', { name: 'Zählung buchen', exact: true });
+    const bookings = () => page.evaluate(() => window.uiContractCountBookings ?? []);
+    const press = (button: Locator, at: number, detail = 1) =>
+      button.evaluate(
+        (node, input) => {
+          const up = new PointerEvent('pointerup', { bubbles: true, pointerType: input.pointerType });
+          Object.defineProperty(up, 'timeStamp', { value: input.at });
+          node.dispatchEvent(up);
+          node.dispatchEvent(
+            new MouseEvent('click', { bubbles: true, cancelable: true, detail: input.detail }),
+          );
+        },
+        { pointerType, at, detail },
+      );
+    await page.evaluate(() => {
+      window.uiContractCountBookings = [];
+    });
+    await press(review, 1000);
+    await expect.poll(() => page.evaluate(() => !!window.uiContractFinishCountReview)).toBe(true);
+    await page.evaluate(() => window.uiContractFinishCountReview?.());
+    await page.getByRole('button', { name: 'Neuen Stand laden', exact: true }).click();
+    await expect(book).toBeEnabled();
+    await press(book, 1185, clicks);
+    expect(await bookings()).toEqual([]);
+    await press(book, 2000);
+    await expect.poll(bookings).toEqual([1]);
+  });
+}

@@ -10,6 +10,7 @@ import { FormPair } from '@/components/shared/form-layout';
 import { QuantityRow } from '@/components/shared/quantity-row';
 import type { RecordStep } from '@/components/shared/record-groups';
 import { RecordBody } from '@/components/shared/record-rows';
+import { useConfirmationClick, type ConfirmationClick } from '@/components/shared/use-confirmation-click';
 import { useBanner } from '@/components/ui/banner';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
@@ -44,6 +45,7 @@ const COUNT_FORM_ID = 'stock-count-form';
  */
 export function StockCountView({ count }: { count: StockCount }) {
   useRealtimeRouterRefresh({ tables: ['inventory_stock_counts', 'inventory_stock_levels'] });
+  const guard = useConfirmationClick({ replacesButton: true });
   const [step, setStep] = useState<'count' | 'review'>('count');
   const [changedItemIds, setChangedItemIds] = useState<readonly string[]>([]);
   // The revision this screen reviewed: a booking names it, and another one in the props asks for a new review.
@@ -52,6 +54,7 @@ export function StockCountView({ count }: { count: StockCount }) {
   if (count.status === 'booked') return <BookedCount count={count} />;
   return step === 'review' ? (
     <CountReview
+      guard={guard}
       count={count}
       reviewedRevision={reviewedRevision}
       onReviewed={setReviewedRevision}
@@ -61,6 +64,7 @@ export function StockCountView({ count }: { count: StockCount }) {
     />
   ) : (
     <CountEntry
+      guard={guard}
       count={count}
       onReviewed={(revision) => {
         setReviewedRevision(revision);
@@ -137,6 +141,7 @@ function entryStep(
   count: StockCount,
   review: { error: string | null; isPending: boolean },
   onDiscard: () => void,
+  guard: ConfirmationClick,
 ): RecordStep {
   const complete = count.lines.length > 0 && count.lines.every((line) => line.counted !== null);
   return {
@@ -144,6 +149,7 @@ function entryStep(
     detail: COUNT_ENTRY.detail,
     action: {
       form: COUNT_FORM_ID,
+      confirmation: guard(false),
       label: 'Differenzen prüfen',
       icon: ClipboardCheck,
       pending: review.isPending,
@@ -154,7 +160,15 @@ function entryStep(
   };
 }
 
-function CountEntry({ count, onReviewed }: { count: StockCount; onReviewed: (revision: number) => void }) {
+function CountEntry({
+  count,
+  onReviewed,
+  guard,
+}: {
+  guard: ConfirmationClick;
+  count: StockCount;
+  onReviewed: (revision: number) => void;
+}) {
   const settle = useSettleOnChange(count);
   const busy = useBusyIds();
   const [search, setSearch] = useState('');
@@ -169,7 +183,7 @@ function CountEntry({ count, onReviewed }: { count: StockCount; onReviewed: (rev
     <>
       <CountRecord
         count={count}
-        next={entryStep(count, review, () => setDiscarding(true))}
+        next={entryStep(count, review, () => setDiscarding(true), guard)}
         section={{
           title: 'Artikel',
           count: lines.length,

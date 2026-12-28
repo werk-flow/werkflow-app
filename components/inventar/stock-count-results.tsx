@@ -3,9 +3,10 @@
 import { useState } from 'react';
 import { ArrowLeft, ClipboardCheck, RotateCw } from 'lucide-react';
 
-import type { RecordAction } from '@/components/shared/record-actions';
+import type { RecordAction, StepAction } from '@/components/shared/record-actions';
 import type { RecordStep } from '@/components/shared/record-groups';
 import { RecordBody, RecordRow } from '@/components/shared/record-rows';
+import type { ConfirmationClick } from '@/components/shared/use-confirmation-click';
 import { useBanner } from '@/components/ui/banner';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
@@ -162,7 +163,7 @@ function useReviewAgain(count: StockCount, onReviewed: (revision: number) => voi
 function reviewStep(
   count: StockCount,
   state: { stale: boolean; listed: number; differences: number; error: string | null },
-  action: RecordAction,
+  action: StepAction,
   back: RecordAction,
 ): RecordStep {
   const { stale, listed, differences } = state;
@@ -197,21 +198,25 @@ function reviewStep(
   };
 }
 
+type CountReviewProps = {
+  count: StockCount;
+  reviewedRevision: number | null;
+  onReviewed: (revision: number) => void;
+  changedItemIds: readonly string[];
+  onChanged: (itemIds: readonly string[]) => void;
+  guard: ConfirmationClick;
+  onBack: () => void;
+};
+
 export function CountReview({
+  guard,
   count,
   reviewedRevision,
   onReviewed,
   changedItemIds,
   onChanged,
   onBack,
-}: {
-  count: StockCount;
-  reviewedRevision: number | null;
-  onReviewed: (revision: number) => void;
-  changedItemIds: readonly string[];
-  onChanged: (itemIds: readonly string[]) => void;
-  onBack: () => void;
-}) {
+}: CountReviewProps) {
   const { differences } = reviewStockCount(count.lines);
   // An article whose stock changed stays listed with its mark, also when it now matches.
   const listed = count.lines.filter(
@@ -233,6 +238,7 @@ export function CountReview({
     stale
       ? {
           id: 'erneut-pruefen',
+          confirmation: guard(false),
           label: 'Erneut prüfen',
           icon: RotateCw,
           onClick: again.run,
@@ -240,6 +246,7 @@ export function CountReview({
         }
       : {
           id: 'zaehlung-buchen',
+          confirmation: guard(true),
           label: 'Zählung buchen',
           icon: ClipboardCheck,
           onClick: () => void confirm(),
