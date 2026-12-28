@@ -25615,6 +25615,15 @@ export type Database = {
         Args: { p_organization_id: string };
         Returns: Json;
       };
+      get_invoice_payments: {
+        Args: {
+          p_actor_id: string;
+          p_invoice_id: string;
+          p_organization_id: string;
+          p_today?: string;
+        };
+        Returns: Json;
+      };
       get_invoice_release: {
         Args: { p_invoice_id?: string; p_organization_id: string };
         Returns: Json;
@@ -27578,6 +27587,19 @@ export type Database = {
           quantity_before: number;
         }[];
       };
+      record_invoice_payment: {
+        Args: {
+          p_actor_id: string;
+          p_amount_cents: number;
+          p_attempt_key: string;
+          p_invoice_id: string;
+          p_kind: string;
+          p_note?: string;
+          p_organization_id: string;
+          p_payment_date: string;
+        };
+        Returns: string;
+      };
       record_job_material_use: {
         Args: {
           p_actor_id: string;
@@ -27680,6 +27702,21 @@ export type Database = {
         };
         Returns: Json;
       };
+      record_payment_with_rest: {
+        Args: {
+          p_actor_id: string;
+          p_amount_cents: number;
+          p_attempt_key: string;
+          p_expected_open_cents: number;
+          p_invoice_id: string;
+          p_organization_id: string;
+          p_payment_date: string;
+          p_rest_kind: string;
+          p_rest_note?: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: string;
+      };
       record_problem_report_opening: {
         Args: {
           p_actor_id: string;
@@ -27719,6 +27756,19 @@ export type Database = {
           p_svix_id: string;
         };
         Returns: boolean;
+      };
+      record_supplier_invoice_payment: {
+        Args: {
+          p_actor_id: string;
+          p_amount_cents: number;
+          p_attempt_key: string;
+          p_kind: string;
+          p_note?: string;
+          p_organization_id: string;
+          p_payment_date: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: string;
       };
       record_werkflow_billing_mail_attempt: {
         Args: { p_mail_id: string; p_organization_id: string };
@@ -28580,6 +28630,17 @@ export type Database = {
         };
         Returns: Json;
       };
+      reverse_invoice_payment: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_organization_id: string;
+          p_payment_date: string;
+          p_payment_id: string;
+          p_reason: string;
+        };
+        Returns: string;
+      };
       reverse_maintenance_billing_decision: {
         Args: {
           p_actor_id: string;
@@ -29234,6 +29295,7 @@ export type Database = {
       search_project_options: {
         Args: {
           p_client_id?: string;
+          p_exclude_cancelled?: boolean;
           p_offset?: number;
           p_open_only?: boolean;
           p_organization_id: string;

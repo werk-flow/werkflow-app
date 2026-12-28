@@ -17,10 +17,12 @@ import {
   openItemListParams,
   openItemSummary,
   type OpenItemFigures,
+  type OpenItem,
   type OpenItemListQuery,
   type OpenItemPage,
 } from '@/lib/invoices/open-items';
 import { OPEN_ITEMS_HEAD } from './invoice-area';
+import { PaymentDialog } from './open-item-payment';
 import { OpenItemRows } from './open-items-list';
 import {
   OpenItemFigureCells,
@@ -114,11 +116,12 @@ function resultsOf(
   { shown: page, stale }: ReturnType<typeof useGroupRead<OpenItemPage>>,
   query: OpenItemListQuery,
   change: OpenItemsChange,
+  onOpen: (item: OpenItem) => void,
 ): RegionState {
   if (!page) return { kind: 'failed', message: 'Offene Posten konnten nicht geladen werden' };
   const results: RegionState =
     page.items.length > 0
-      ? { kind: 'ready', content: <OpenItemRows page={page} /> }
+      ? { kind: 'ready', content: <OpenItemRows page={page} onOpen={onOpen} /> }
       : { kind: 'empty', empty: emptyStateOf(page, query, change) };
   if (!stale.stale) return results;
   return {
@@ -141,19 +144,8 @@ export function OpenItemsContent({
   figures: OpenItemFigures | null;
   query: OpenItemListQuery;
 }): ReactElement {
-  useRealtimeRouterRefresh({
-    tables: [
-      'invoices',
-      'clients',
-      'inventory_suppliers',
-      // A payment, a set-off, and a supplier invoice's decision or expected credit.
-      'open_item_signals',
-      'organization_members',
-      'employee_records',
-      'personnel_access_lifecycles',
-      'personnel_onboarding_requirements',
-    ],
-  });
+  useOpenItemsRefresh();
+  const [payment, setPayment] = useState<OpenItem | null>(null);
   const queryKey = `${query.side}:${query.overdueOnly}:${query.page}:${query.search}`;
   const rows = useGroupRead(pageRead, queryKey);
   const page = rows.shown;
@@ -198,7 +190,7 @@ export function OpenItemsContent({
         results={
           otherSide
             ? { kind: 'loading', skeleton: <OpenItemRowsSkeleton side={shown.side} /> }
-            : resultsOf(rows, query, change)
+            : resultsOf(rows, query, change, setPayment)
         }
         pagination={
           page &&
@@ -213,6 +205,23 @@ export function OpenItemsContent({
           )
         }
       />
+      {payment && <PaymentDialog item={payment} onClose={() => setPayment(null)} />}
     </ListPage>
   );
+}
+
+function useOpenItemsRefresh() {
+  useRealtimeRouterRefresh({
+    tables: [
+      'invoices',
+      'clients',
+      'inventory_suppliers',
+      // A payment, a set-off, and a supplier invoice's decision or expected credit.
+      'open_item_signals',
+      'organization_members',
+      'employee_records',
+      'personnel_access_lifecycles',
+      'personnel_onboarding_requirements',
+    ],
+  });
 }

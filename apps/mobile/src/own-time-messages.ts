@@ -35,12 +35,12 @@ export const openedOn = (date: string): string => `Eröffnet am ${formatBerlin(d
 export const NO_ACCOUNT = {
   title: 'Noch kein Zeitkonto',
   reason: 'Dein Zeitkonto wurde noch nicht eröffnet. Deine Zeiten werden trotzdem erfasst.',
-  nextStep: 'Ein Admin eröffnet es unter „Zeitregeln & Lohnexport“.',
+  nextStep: 'Ein Admin eröffnet es unter „Regeln & Export“.',
 };
 
-export const MONTHS_TITLE = 'Monatsabschlüsse';
+export const MONTHS_TITLE = 'Monatswerte';
 export const NO_MONTHS = {
-  title: 'Noch keine Monatsabschlüsse',
+  title: 'Noch keine Monatswerte',
   reason: 'Das Büro hat noch keinen Monat für dich vorbereitet.',
   nextStep: 'Danach stehen hier deine Monatswerte.',
 };

@@ -1,0 +1,28 @@
+{
+  "screens": ["admin-perioden"],
+  "files": [
+    "app/(app)/zeiterfassung/perioden/(page)/page.tsx",
+    "app/(app)/zeiterfassung/perioden/(page)/loading.tsx",
+    "components/zeiterfassung/time-period-action.tsx",
+    "components/zeiterfassung/time-period-list.tsx",
+    "components/zeiterfassung/time-period-prepare-form.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "results", "primary"],
+      "docked": ["primary"],
+      "components": { "primary": ["button"], "results": ["list-row"] }
+    },
+    "1280": {
+      "rows": ["header", "results"],
+      "inside": { "header": ["primary"] },
+      "components": { "primary": ["button"] }
+    },
+    "1920": {
+      "rows": ["header", "results"],
+      "inside": { "header": ["primary"] },
+      "components": { "primary": ["button"] }
+    }
+  }
+}

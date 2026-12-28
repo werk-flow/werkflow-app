@@ -442,6 +442,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               },
             );
             builder.onResolve({ filter: /^(next\/navigation|@\/lib\/org\/actions)$/ }, (args) => {
+              if (args.importer.endsWith('time-period-prepare-form.tsx'))
+                return { path: join(import.meta.dir, 'time-account-boundaries.ts') };
               if (args.importer.endsWith('organization-context.tsx'))
                 return { path: join(import.meta.dir, 'organization-service-boundaries.ts') };
             });
@@ -462,6 +464,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('area-nav.tsx') ||
                 args.importer.endsWith('settings-nav.tsx') ||
                 args.importer.endsWith('time-settings-parts.tsx') ||
+                args.importer.endsWith('time-account-overview-lists.tsx') ||
+                args.importer.endsWith('time-list-frame.tsx') ||
                 args.importer.endsWith('list-figures.tsx') ||
                 args.importer.endsWith('list-rows.tsx') ||
                 args.importer.endsWith('list-page-frame.tsx') ||
@@ -502,7 +506,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 return { path: join(import.meta.dir, 'day-view-link-boundary.tsx') };
             });
             builder.onResolve({ filter: /^@\/lib\/ui\/module-download$/ }, (args) => {
-              if (args.importer.endsWith('metadata-section.tsx'))
+              if (
+                args.importer.endsWith('metadata-section.tsx') ||
+                args.importer.endsWith('use-job-list-filters.tsx')
+              )
                 return { path: join(import.meta.dir, 'field-editor-boundary.ts') };
             });
             // The job list's phone rows keep their real markup; their row menus open dialogs outside the contract.
@@ -540,6 +547,12 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               )
                 return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
             });
+            builder.onResolve(
+              { filter: /^@\/lib\/invoices\/(?:open-item-actions|reverse-payment-action)$/ },
+              () => ({
+                path: join(import.meta.dir, 'open-item-service-boundaries.ts'),
+              }),
+            );
             // „Offene Posten“ runs its real list on the address; the spec plays the other session's writes.
             builder.onResolve(
               { filter: /^(?:next\/navigation|next\/link|@\/hooks\/use-realtime-router-refresh)$/ },
