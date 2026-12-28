@@ -178,6 +178,19 @@ select pg_temp.expect_refusal('a further request on an unsent case',
   $sql$select pg_temp.ask('rita', 'zu-frueh', 'Typenschild')$sql$, 'photo_case_not_open');
 select pg_temp.store_photo('rita', 'rita', 1, 'geraet', 'heizung');
 select pg_temp.send_first('rita');
+-- A tab answered B without the photo uploaded through A. A late retry through A must not replace C's photo.
+savepoint discarded_photo;
+select pg_temp.ask('rita', 'a', 'A');
+select pg_temp.ask('rita', 'b', 'B', 'A');
+select pg_temp.store_photo('rita', 'a', 2, 'eins');
+select pg_temp.answer('b', 'B', 'Text aus dem anderen Tab');
+select pg_temp.ask('rita', 'c', 'C');
+select pg_temp.store_photo('rita', 'c', 3, 'eins');
+select pg_temp.expect_refusal('a late registration of the photo discarded by B',
+  $sql$select pg_temp.store_photo('rita', 'a', 2, 'eins')$sql$, 'photo_missing');
+select pg_temp.expect('C keeps its own photo', pg_temp.photos('rita'), 'Foto 01, Foto 03 offen');
+rollback to savepoint discarded_photo;
+
 update public.photo_cases set link_opened_at = now() - interval '3 days', photos_at = now() - interval '3 days',
   received_at = now() - interval '3 days'
 where organization_id = '12810000-0000-4000-8000-000000000010' and id = pg_temp.case_of('rita');
