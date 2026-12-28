@@ -13,16 +13,22 @@ import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { formatBerlinDateTime } from '@/lib/utils';
 import { incomingLabels } from '@/lib/incoming-invoices/list';
 import type { IncomingSnapshot } from '@/lib/incoming-invoices/record-read';
+import { InvoiceComparison, type ComparisonRead } from './comparison';
 import { InvoiceChecks } from './checks';
 import { InvoiceHistory } from './history';
 import { IncomingOriginal } from './original';
 import { IncomingValues, IncomingLines } from './values';
 
-type Props = { invoiceId: string; organizationId: string; read: IncomingSnapshot | 'missing' | null };
+type Props = {
+  invoiceId: string;
+  organizationId: string;
+  read: (IncomingSnapshot & { comparison?: ComparisonRead }) | 'missing' | null;
+};
 export function IncomingRecord({ invoiceId, organizationId, read }: Props) {
   useRealtimeRouterRefresh({
     tables: [
       'open_item_signals',
+      'inventory_page_signals',
       'inventory_suppliers',
       'documents',
       'document_links',
@@ -83,7 +89,17 @@ function invoiceRecordState(
         {incomingLabels[state]}
       </StatusPill>
     ),
-    main: [group('pruefung', 'Prüfung', <InvoiceChecks record={record} />)],
+    main: [
+      group('pruefung', 'Prüfung', <InvoiceChecks record={record} />),
+      ...(shown.comparison
+        ? [
+            {
+              id: 'vergleich',
+              region: <InvoiceComparison record={record} read={stale.stale ? null : shown.comparison} />,
+            },
+          ]
+        : []),
+    ],
     facts: [group('daten', '', values ? <IncomingValues values={values} /> : 'Werte fehlen')],
     compareFacts: {
       mode: 'read',

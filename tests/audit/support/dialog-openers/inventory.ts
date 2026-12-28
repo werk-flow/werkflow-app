@@ -2,7 +2,11 @@ import { pressKey } from '../../../golden/support/steps/interaction';
 import { offerDuplicate, uploadLayer } from '../invoice-steps';
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { DialogOpenerId } from '../../../../lib/testing/selection/dialog-inventory';
-import { randomUUID } from 'node:crypto';
+import { ublDocument } from '../../../../lib/testing/fixtures/supplier-ubl';
+import { readInvoiceXml } from '../../../../lib/incoming-invoices/read-invoice';
+import { buildDocumentStoragePath } from '../../../../lib/documents/storage-path';
+import { putStorageObject } from '../../../../lib/storage/r2';
+import { createHash, randomUUID } from 'node:crypto';
 import { seedArticleWithTerms, seedBookedImportBatch } from '../../../golden/support/db/inventory';
 import {
   createItemButton,
@@ -561,6 +565,44 @@ export const COMMERCIAL_OPENERS = {
   'commercial.offer-conversion': {
     trigger: (context) => offerDecisionButton(context, 'angenommen', 'In Arbeit übernehmen'),
     layer: (page) => page.getByRole('dialog', { name: 'In Arbeit übernehmen', exact: true }),
+  },
+  'commercial.invoice-order': {
+    trigger: async ({ page, world }) => {
+      const id = await surfaceFixture(world, 'commercial.invoice-order', async () => {
+        const admin = createAdminClient();
+        const organizationId = world.orgId;
+        const documentId = randomUUID();
+        const fileName = 'Rechnung.xml';
+        const path = buildDocumentStoragePath({ organizationId, documentId, fileName });
+        const body = Buffer.from(ublDocument('Invoice').replace('R 2001', documentId));
+        const contentType = 'application/xml';
+        const supplier = await admin
+          .from('inventory_suppliers')
+          .insert({ organization_id: organizationId, name: worldName('Rohrlieferant', world.runId) })
+          .select('id')
+          .single()
+          .throwOnError();
+        await putStorageObject({ organizationId, path, body, contentType });
+        const { data } = await admin
+          .rpc('register_supplier_invoice', {
+            p_actor_id: world.users.admin.id,
+            p_organization_id: organizationId,
+            p_attempt_key: randomUUID(),
+            p_document_id: documentId,
+            p_storage_path: path,
+            p_content_hash: createHash('sha256').update(body).digest('hex'),
+            p_value_source: 'structured',
+            p_values: { ...readInvoiceXml(body).values, supplier_id: supplier.data.id },
+            p_upload: { original_file_name: fileName, mime_type: contentType, size_bytes: body.byteLength },
+            p_reading: { rule_check: 'not_checked_ubl', findings: [] },
+          })
+          .throwOnError();
+        return data;
+      });
+      await page.goto('/rechnungen/eingang/' + id);
+      return page.getByRole('main').getByRole('button', { name: 'Bestellung zuordnen' });
+    },
+    layer: (page) => page.getByRole('dialog', { name: 'Bestellung zuordnen' }),
   },
   'commercial.incoming-duplicate': {
     trigger: ({ page }) => offerDuplicate(page),

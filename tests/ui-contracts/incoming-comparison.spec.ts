@@ -1,0 +1,107 @@
+import { expect, test, type Page } from '@playwright/test';
+import { appFonts } from './app-fonts';
+import { openContractFixture } from './open-fixture';
+
+async function mountComparison(page: Page, width: number, mode: NonNullable<Window['comparisonMode']>) {
+  await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
+  await page.addInitScript((value) => {
+    window.recordMode = 'clean';
+    window.comparisonMode = value;
+  }, mode);
+  await openContractFixture(page, 'incoming-record', {
+    stylesheet: true,
+    extraCss: appFonts(),
+    heading: 'Handel Nord',
+  });
+  return page.getByRole('region', { name: 'Bestellung und Lieferung', exact: true });
+}
+async function receipt(page: Page, mode: NonNullable<Window['comparisonMode']>) {
+  await page.evaluate((value) => {
+    window.comparisonMode = value;
+    window.dispatchEvent(new CustomEvent('ui-contract:realtime', { detail: 'inventory_page_signals' }));
+  }, mode);
+}
+for (const width of [375, 1280]) {
+  test(
+    'one position counts once, retains contributing invoices and refreshes with deliveries at ' + width,
+    async ({ page }) => {
+      const region = await mountComparison(page, width, 'many');
+      await expect(region.getByText('1 von 2 Positionen weicht ab')).toBeVisible();
+      await expect(region).toContainText('1 Stück mehr berechnet als geliefert, zusammen mit NL-204102');
+      await expect(region.getByRole('link', { name: 'NL-204102' })).toHaveAttribute('href', /eingang\/.*2$/);
+      await expect(region).toContainText('12,50 € je Stück teurer');
+      await expect(region.getByRole('link', { name: /Bestellung B-71 öffnen/ })).toHaveAttribute(
+        'href',
+        /bestellungen\/.*2$/,
+      );
+      await expect(region.getByRole('link', { name: /Bestellung B-72 öffnen/ })).toBeVisible();
+      await expect(region.getByRole('table')).toHaveCount(width === 375 ? 0 : 1);
+      await receipt(page, 'filled');
+      await expect(region.getByRole('link', { name: 'Bestellung B-2026-0214 öffnen' })).toHaveText('Öffnen');
+      await expect(region).toContainText('3 von 4 Positionen weichen ab');
+      await expect(region).toContainText('1 weitere Position stimmt');
+      await expect(region).toContainText(width === 375 ? '284,00 € statt 271,50 €' : 'bestellt 271,50 €');
+      await expect(region).toContainText('pauschal');
+      await receipt(page, 'unknown');
+      await expect(region).toContainText('Kein Preis zum Vergleichen');
+      await expect(region).not.toContainText('stimmt');
+      await expect(region).not.toContainText('0,00 €');
+      await receipt(page, 'fits');
+      await expect(region).toContainText('Die Position stimmt mit Bestellung und Lieferung überein.');
+      await receipt(page, 'failed');
+      await expect(page.getByRole('status').getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+      await expect(region).toContainText('Die Position stimmt');
+      await receipt(page, 'credit');
+      await expect(region).toHaveCount(0);
+    },
+  );
+}
+test('checks stay visible while the comparison loads and retries independently', async ({ page }) => {
+  const region = await mountComparison(page, 1280, 'loading');
+  await expect(
+    page.getByRole('region', { name: 'Prüfung', exact: true }).getByText(/Beträge passen/),
+  ).toBeVisible();
+  await expect(region.getByRole('status')).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('comparison-failed')));
+  await expect(region).toContainText('Der Vergleich konnte nicht geladen werden');
+  await page.evaluate(() => {
+    window.comparisonMode = 'fits';
+  });
+  await region.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(region).toContainText('Die Position stimmt');
+  await receipt(page, 'supplier');
+  await expect(region).toContainText('Lieferanten');
+  await expect(region.getByRole('button', { name: 'Bestellung zuordnen' })).toHaveCount(0);
+});
+test('a later page is selectable and a lost assignment answer reuses the dialog key', async ({ page }) => {
+  const region = await mountComparison(page, 375, 'missing');
+  await region.getByRole('button', { name: 'Bestellung zuordnen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Bestellung zuordnen' });
+  await dialog.getByRole('combobox').click();
+  await expect
+    .poll(() => page.evaluate(() => window.optionContract.requests[0]?.supplierInvoiceId))
+    .toBeTruthy();
+  await page.evaluate(() =>
+    window.optionContract.resolve(0, [{ value: 'cart', label: 'Warenkorb' }], [], true),
+  );
+  await page.getByRole('button', { name: 'Weitere Ergebnisse laden' }).click();
+  await expect.poll(() => page.evaluate(() => window.optionContract.requests[1]?.offset)).toBe(50);
+  await page.evaluate(() =>
+    window.optionContract.resolve(1, [{ value: 'second', label: 'B-71 · Storniert' }]),
+  );
+  await page.getByRole('option', { name: /Storniert/ }).click();
+  const submit = dialog.getByRole('button', { name: 'Zuordnen', exact: true });
+  await submit.click();
+  await expect(submit).toHaveAttribute('aria-busy', 'true');
+  await expect(
+    page.getByRole('region', { name: 'Bestellung und Lieferung', includeHidden: true }),
+  ).toContainText('keine Bestellnummer');
+  await page.evaluate(() => window.dispatchEvent(new Event('lost-answer')));
+  await expect(dialog).toContainText('Versuche es erneut');
+  await submit.click();
+  await expect(dialog).toBeHidden();
+  await expect(region).toContainText('Die Position stimmt');
+  const keys = await page.evaluate(() => window.linkKeys);
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toBe(keys[1]);
+});

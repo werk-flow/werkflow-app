@@ -11,7 +11,7 @@ import { z } from '@/lib/zod';
 
 type Request = Pick<
   JobOptionRequest,
-  'kind' | 'purpose' | 'clientId' | 'projectId' | 'siteId' | 'subjectUserId'
+  'kind' | 'purpose' | 'clientId' | 'projectId' | 'siteId' | 'subjectUserId' | 'supplierInvoiceId'
 >;
 export type JobEntityOptionsState = {
   options: JobEntityOption[];
@@ -44,6 +44,7 @@ function entityOptionsInput(
     organizationId,
     kind: request.kind,
     purpose: request.purpose ?? 'filter',
+    ...(request.supplierInvoiceId ? { supplierInvoiceId: request.supplierInvoiceId } : {}),
     ...(request.clientId ? { clientId: request.clientId } : {}),
     ...(request.projectId ? { projectId: request.projectId } : {}),
     ...(request.siteId ? { siteId: request.siteId } : {}),
@@ -156,7 +157,7 @@ export function useJobEntityOptions(
 ): JobEntityOptionsState {
   const { activeOrgId, activeOrg } = useOrganization();
   const { profile } = useUserProfile();
-  const scope = `${activeOrgId}:${profile?.id}:${activeOrg?.role}:${request.kind}:${request.purpose}:${request.clientId}:${request.projectId}:${request.siteId}:${request.subjectUserId}`;
+  const scope = `${activeOrgId}:${profile?.id}:${activeOrg?.role}:${request.kind}:${request.purpose}:${request.clientId}:${request.projectId}:${request.siteId}:${request.subjectUserId}:${request.supplierInvoiceId}`;
   const selectedKey = JSON.stringify(selectedIds);
   const [cursor, setCursor] = useState<Cursor>({ scope, query: null, offset: 0, revision: 0 });
   const query = cursor.scope === scope ? cursor.query : null;

@@ -432,7 +432,8 @@ reset role;
 do $$
 begin
   if exists (select 1 from pg_proc p, unnest(array['anon', 'authenticated']) client
-    where p.pronamespace = 'app_private'::regnamespace and p.proname in ('assign_supplier_credit_note',
+    where p.pronamespace in ('app_private'::regnamespace, 'public'::regnamespace)
+      and p.proname in ('link_supplier_invoice_order', 'assign_supplier_credit_note',
       'write_supplier_credit_assignment', 'supplier_credit_fits', 'get_expected_credits_for_note',
       'get_credit_notes_for_expected_credit', 'get_supplier_invoice_comparison', 'list_orders_for_supplier_invoice')
       and has_function_privilege(client, p.oid, 'execute')) then

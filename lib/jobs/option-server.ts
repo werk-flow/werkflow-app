@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { invoiceOrderOptions } from '@/lib/incoming-invoices/comparison-server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database as DatabaseSchema } from '@werkflow/database-types';
 
@@ -86,6 +87,8 @@ export async function loadJobEntityOptions(context: AuthContext, input: Request)
   // entries keep database RLS; a verified identity alone grants no admin read.
   if (!context.isManagerOrAbove && !employeeMayRead(input))
     return { success: false, error: 'not_authorized' };
+  if (input.kind === 'supplier-invoice-orders') return invoiceOrderOptions(context, input, PAGE_SIZE);
+  if (input.supplierInvoiceId) return { success: false, error: 'invalid_input' };
   if (input.subjectUserId && input.purpose !== 'time-correction')
     return { success: false, error: 'invalid_input' };
   if (input.kind === 'jobs' && input.purpose === 'time-correction') {

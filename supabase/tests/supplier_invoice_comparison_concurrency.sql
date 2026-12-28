@@ -132,7 +132,8 @@ create function pg_temp.entry(n integer) returns text language sql as $$
 $$;
 -- A call of `name` by the Admin, or by the Büro member whose role another session changes.
 create function pg_temp.call(name text, arguments text, person text default '1') returns text language sql as $$
-  select format('select app_private.%I(%L, %L, gen_random_uuid(), %s)::text', name,
+  select format('select %I.%I(%L, %L, gen_random_uuid(), %s)::text',
+    case when name = 'link_supplier_invoice_order' then 'public' else 'app_private' end, name,
     '10662000-0000-4000-8000-00000000000' || person, '10662000-0000-4000-8000-000000000010', arguments);
 $$;
 create function pg_temp.settle(credit integer, note integer) returns text language sql as $$
