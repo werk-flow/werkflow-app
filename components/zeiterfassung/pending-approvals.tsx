@@ -215,15 +215,17 @@ function PendingApprovalsActionError({ message, onDismiss }: { message: string; 
   );
 }
 
-function EmptyApprovals({ onRefresh }: { onRefresh: () => Promise<void> }) {
+function EmptyApprovals({ allClear, onRefresh }: { allClear: boolean; onRefresh: () => Promise<void> }) {
   return (
     <div className="flex items-start justify-between gap-2">
-      <EmptyState
-        title="Keine ausstehenden Anträge"
-        reason="Alle Anträge sind bearbeitet; neue erscheinen hier sofort."
-        done
-      />
-      <RefreshButton onRefresh={onRefresh} label="Anträge aktualisieren" />
+      {allClear && (
+        <EmptyState
+          title="Keine ausstehenden Anträge"
+          reason="Alle Anträge sind bearbeitet; neue erscheinen hier sofort."
+          done
+        />
+      )}
+      <RefreshButton className="ml-auto" onRefresh={onRefresh} label="Anträge aktualisieren" />
     </div>
   );
 }
@@ -276,7 +278,6 @@ export function PendingApprovals({
 
   // A row disappears on the click. Only the read after the decision can confirm that the queue is empty.
   const empty =
-    otherQueuesEmpty &&
     !actionError &&
     !view.isStale &&
     view.data?.sessions.length === 0 &&
@@ -310,7 +311,7 @@ export function PendingApprovals({
               currentUserId={currentUserId}
             />
           )}
-          {empty && <EmptyApprovals onRefresh={view.replace} />}
+          {empty && <EmptyApprovals allClear={otherQueuesEmpty} onRefresh={view.replace} />}
         </StaleRegion>
       )}
     </div>

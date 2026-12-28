@@ -47,12 +47,24 @@ async function checkApprovalOrder() {
   const { VacationApprovals } = await import('@/components/zeiterfassung/vacation-approvals');
   const { PendingApprovals } = await import('@/components/zeiterfassung/pending-approvals');
   const { SectionPlaceholder } = await import('@/components/zeiterfassung/zeiterfassung-lazy-sections');
+  const { ApprovalSections } = await import('@/components/zeiterfassung/approval-sections');
+  const leaveOnly = renderToStaticMarkup(
+    <ApprovalSections
+      organizationId="organization"
+      userId="employee"
+      canApproveLeave
+      canApproveTime={false}
+      isAdmin={false}
+      currentUserRole="employee"
+    />,
+  );
+  assert.match(leaveOnly, /Genehmigter Urlaub/);
+  assert.equal(leaveOnly.match(/data-slot="list-row"/g)?.length, 6);
   mock.module('@/components/zeiterfassung/zeiterfassung-lazy-sections', () => ({
     SectionPlaceholder,
     VacationApprovals,
     PendingApprovals,
   }));
-  const { ApprovalSections } = await import('@/components/zeiterfassung/approval-sections');
   const screen = renderToStaticMarkup(
     <BannerProvider>
       <ApprovalSections

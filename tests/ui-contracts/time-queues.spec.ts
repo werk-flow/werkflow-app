@@ -32,6 +32,9 @@ for (const leave of ['pending', 'empty', 'failed']) {
         main.getByRole('button', { name: 'Urlaubsantrag von Bruno Beispiel genehmigen' }),
       ).toBeVisible();
       await expect(empty).toHaveCount(0);
+      await main.getByRole('button', { name: 'Anträge aktualisieren', exact: true }).click();
+      await expect.poll(() => page.evaluate(() => window.uiContractTimeApprovals.sessionReads)).toBe(2);
+      await expect(empty).toHaveCount(0);
       return;
     }
     if (leave === 'failed') {
@@ -47,6 +50,28 @@ for (const leave of ['pending', 'empty', 'failed']) {
     expect(await page.evaluate(() => window.uiContractTimeApprovals.sessionReads)).toBe(1);
   });
 }
+
+test('a submission and a paired deletion show the year and explain what approval confirms', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.holdApprovalDownloads = [];
+  });
+  await openContractFixture(page, 'approvals', { stylesheet: true });
+  const main = page.getByRole('main');
+  await expect(main.getByText('Zeiteinträge', { exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    const { sessions, changeRequests } = window.uiContractTimeApprovals;
+    const change = changeRequests[0];
+    const end = sessions[0]?.clockOut;
+    if (!change || !end) throw new Error('Missing fixture entries');
+    changeRequests[0] = { ...change, changeType: 'delete', pairedEntry: end, pairedEntryId: end.id };
+    for (const release of window.holdApprovalDownloads ?? []) release();
+  });
+  const panel = main.getByTestId('pending-approvals-panel');
+  await expect(panel.getByText(/^Do\., 01\.10\.2026 ·/)).toHaveCount(2);
+  await expect(panel.getByText(/„Genehmigen“.*die Löschung/)).toBeVisible();
+});
 
 for (const width of [320, 375, 768, 1280, 1920])
   test(`the submission header and explanation reserve the loaded height at ${width} px`, async ({ page }) => {

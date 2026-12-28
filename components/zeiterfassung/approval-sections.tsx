@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import type { OrgRole } from '@/lib/roles';
 import { PendingApprovalsSkeleton } from './pending-approvals-layout';
-import { ApprovalListSkeleton } from './vacation-approvals-layout';
+import { ApprovalListSkeleton, VacationApprovalsSkeleton } from './vacation-approvals-layout';
 import { TimeCorrectionRequests } from './time-correction-requests';
 import { PendingApprovals, SectionPlaceholder, VacationApprovals } from './zeiterfassung-lazy-sections';
 
@@ -33,6 +33,7 @@ export function ApprovalSections({
   const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null);
   const [approvedSlot, setApprovedSlot] = useState<HTMLDivElement | null>(null);
   const [approvedContent, setApprovedContent] = useState<HTMLDivElement | null>(null);
+  const plansWork = canDoOfficeWork(currentUserRole);
 
   // The slot mounts before the download finishes. Keep its placeholder until the portal
   // commits, even when the loaded section has no approved rows to show.
@@ -50,11 +51,17 @@ export function ApprovalSections({
     <div className="flex flex-col gap-6 md:gap-7">
       {canApproveLeave && (
         <SectionPlaceholder
-          value={<ApprovalListSkeleton pending plansWork={canDoOfficeWork(currentUserRole)} />}
+          value={
+            canApproveTime ? (
+              <ApprovalListSkeleton pending plansWork={plansWork} />
+            ) : (
+              <VacationApprovalsSkeleton plansWork={plansWork} />
+            )
+          }
         >
           <VacationApprovals
             onEmptyChange={setLeaveEmpty}
-            plansWork={canDoOfficeWork(currentUserRole)}
+            plansWork={plansWork}
             placeApproved={canApproveTime ? placeApproved : undefined}
           />
         </SectionPlaceholder>

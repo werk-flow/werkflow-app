@@ -8,7 +8,7 @@ export const APPROVE_ALL = 'Alle genehmigen';
 export const DECISIONS = { approve: 'Genehmigen', reject: 'Ablehnen' };
 const NOTES = [
   'Anträge sind bereits in den Kalendern und Arbeitszeiten der Mitarbeiter sichtbar (als „ausstehend“ markiert).',
-  'Genehmigen = Eintrag wird bestätigt und bleibt erhalten. Ablehnen = Eintrag wird entfernt und rückgängig gemacht.',
+  'Mit „Genehmigen“ bestätigst du den neuen Eintrag, die Änderung oder die Löschung. Mit „Ablehnen“ machst du den Antrag rückgängig.',
 ];
 
 export function SubmissionHeading({ count, children }: { count: number | null; children: ReactNode }) {

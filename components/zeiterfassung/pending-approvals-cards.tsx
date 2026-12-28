@@ -128,7 +128,7 @@ function SubmittedTime({ session }: { session: PendingSession }) {
         <span className="text-sm font-semibold text-foreground">{displayName}</span> · Neuer Eintrag
       </p>
       <p>
-        {formatBerlin(session.date, 'weekdayDayMonth')} ·{' '}
+        {formatBerlin(session.date, 'weekdayDate')} ·{' '}
         {session.clockIn && session.clockOut ? (
           <ClockedSpan start={session.clockIn.timestamp} end={session.clockOut.timestamp} />
         ) : session.clockIn ? (
@@ -245,7 +245,7 @@ export function ChangeRequestRow({
         </>
       ) : isPairedDelete && clockInEntry && clockOutEntry ? (
         <p>
-          {formatBerlin(dateStr, 'weekdayDayMonth')} ·{' '}
+          {formatBerlin(dateStr, 'weekdayDate')} ·{' '}
           <ClockedSpan start={clockInEntry.timestamp} end={clockOutEntry.timestamp} />
         </p>
       ) : (
