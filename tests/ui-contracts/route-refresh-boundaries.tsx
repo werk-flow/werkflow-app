@@ -1,4 +1,4 @@
-import { Suspense, use, useEffect, useState } from 'react';
+import { type ReactNode, Suspense, use, useEffect, useState } from 'react';
 import { BannerProvider } from '@/components/ui/banner';
 import { JobInstructionItemsCard } from '@/components/auftraege/instructions/job-instruction-items-card';
 import { instructionSteps } from './instruction-service-boundaries';
@@ -97,11 +97,12 @@ export function RouteRefreshFixture(): React.JSX.Element {
 }
 
 const OFFICE_JOB = { clientId: 'client-1', siteId: 'site-1', contactId: 'contact-1' };
-function OfficeJob(): React.JSX.Element {
+function OfficeJob({ children }: { children?: ReactNode }): React.JSX.Element {
   useJobDetailRefreshGate(OFFICE_JOB, true);
   return (
     <BannerProvider>
       <h1>Auftrag im Büro</h1>
+      {children}
       <JobInstructionItemsCard
         jobId="job-1"
         initialItems={instructionSteps}
@@ -112,11 +113,11 @@ function OfficeJob(): React.JSX.Element {
     </BannerProvider>
   );
 }
-export function OfficeJobRefreshFixture(): React.JSX.Element {
+export function OfficeJobRefreshFixture({ children }: { children?: ReactNode }): React.JSX.Element {
   return (
     <OpenDialogProvider>
       <RealtimeProvider>
-        <OfficeJob />
+        <OfficeJob>{children}</OfficeJob>
       </RealtimeProvider>
     </OpenDialogProvider>
   );
