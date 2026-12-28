@@ -85,7 +85,8 @@ export default function MitarbeiterDetailLoading() {
       state={{
         kind: 'loading',
         badges: true,
-        customer: true,
+        customer: 'own-line',
+        shortTitle: true,
         menu: true,
         next: { detail: true },
         facts: FACTS,
