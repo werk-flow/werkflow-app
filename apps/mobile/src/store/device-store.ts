@@ -1,3 +1,5 @@
+import { createReportAccess } from '@/reports/report-access';
+import type { Binding } from '@/session/session';
 import { createQueue } from '@/store/queue';
 import { z } from '@werkflow/contracts/zod';
 
@@ -13,6 +15,8 @@ export type Database = {
 
 /** The parts of the phone the store uses. `phone-database.ts` fills them with the real ones. */
 export type DatabaseParts = {
+  readRefusals: () => Promise<string | null>;
+  writeRefusals: (value: string | null) => Promise<void>;
   readKey: () => Promise<string | null>;
   writeKey: (key: string) => Promise<void>;
   deleteKey: () => Promise<void>;
@@ -102,6 +106,22 @@ const MIGRATIONS: readonly string[] = [
     state TEXT NOT NULL,
     reason TEXT
   ) STRICT`,
+  // The Arbeitsnachweise a person writes (src/reports), and to which one a photo belongs. `since` is when
+  // the report came into its state, `changed_at` when its person last changed it.
+  `CREATE TABLE reports (
+    position INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_id TEXT NOT NULL UNIQUE,
+    user_id TEXT NOT NULL,
+    organization_id TEXT NOT NULL,
+    job_id TEXT NOT NULL,
+    form TEXT NOT NULL,
+    state TEXT NOT NULL,
+    reason TEXT,
+    since TEXT NOT NULL,
+    changed_at TEXT NOT NULL
+  ) STRICT;
+  ALTER TABLE photos ADD COLUMN report_id TEXT;
+  ALTER TABLE photos ADD COLUMN link_id TEXT`,
 ];
 
 /** Stands before a key whose database is not finished yet: it holds nothing that could be lost. */
@@ -160,8 +180,10 @@ async function migrate(database: Database, from: number, migrations: readonly st
  */
 export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS) {
   let opened: Database | null = null;
+  const reports = createReportAccess(parts, inTransaction);
   let damaged = false;
   const listeners = new Set<() => void>();
+  const discarded = new Set<() => void>();
   /** Everything runs one after the other: the connection is shared, so a transaction would take in others' writes. */
   const inTurn = createQueue();
 
@@ -226,12 +248,29 @@ export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS)
    */
   async function discard(): Promise<void> {
     await parts.deleteFile();
+    for (const listener of discarded) listener();
     await parts.deleteKey();
   }
 
   return {
+    revokeReports: (binding: Pick<Binding, 'userId' | 'organizationId'>, documentId?: string) =>
+      inTurn(async () => {
+        // A locked secure store still leaves the in-memory refusal for this process.
+        await reports.revoke(binding, documentId).catch(() => undefined);
+        await run(reports.apply);
+      }),
+    useReports: <T>(work: (database: Database) => Promise<T>) =>
+      inTurn(() =>
+        run(async (database) => {
+          await reports.apply(database);
+          return work(database);
+        }),
+      ),
     /** A day read can succeed even when a page of the outbox is damaged. */
     damaged: () => damaged,
+    onDiscard(listener: () => void): void {
+      discarded.add(listener);
+    },
     onDamage(listener: () => void): void {
       listeners.add(listener);
     },

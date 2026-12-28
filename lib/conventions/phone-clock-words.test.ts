@@ -1,4 +1,4 @@
-// check:changed scans apps/mobile/src/{clock-messages,messages}.ts
+// check:changed scans apps/mobile/src/{clock-messages,messages,photos/photo-messages}.ts
 // check:changed scans components/{clock-*,job-picker-modal*,time-activity-status-notice}.tsx
 import { expect, test } from 'bun:test';
 import { germanSourceWords, sourceWords } from './source-words';
@@ -19,6 +19,17 @@ const WEB = [
 
 /** The phone's own sentences: the start of each, up to where it is unmistakable. */
 const PHONES_OWN = [
+  'Zugehöriger Arbeitsschritt nicht verfügbar',
+  'wurde nicht angenommen. Wenn du den Entwurf speicherst,',
+  'wurde nicht angenommen. Sende den Entwurf erneut',
+  'Nicht gespeicherte Fotos entfernen',
+  'Diese Fotos werden nicht an den Entwurf angehängt.',
+  'Wenn das Foto schon übertragen wurde,',
+  'Diese Version der App kann den Entwurf nicht öffnen.',
+  'Seit über 7 Tagen fehlt die Antwort.',
+  'Der Entwurf und noch nicht übertragene Fotos gehen beim Löschen verloren.',
+  'Die Standortdaten konnten nicht entfernt werden. Wähle ein anderes Foto.',
+  'Zeiten, Arbeitsnachweise und Fotos, die noch nicht übertragen sind, können verloren gehen.',
   'Wähle nach der nächsten Anmeldung wieder diese Organisation aus',
   'wenn du dich hier wieder anmeldest und diese Organisation auswählst',
   'Für eine Organisation, auf die du keinen Zugriff mehr hast',
@@ -27,6 +38,7 @@ const PHONES_OWN = [
   'Diese Erfassung kannst du nur im Browser prüfen',
   'Im Browser öffnen',
   'Du kannst die Zeiterfassung gerade nicht im Browser öffnen.',
+  'Du kannst die Seite gerade nicht im Browser öffnen.',
   'Auf diesem Gerät liegen noch Zeiten, die nicht erfasst wurden.',
   'Die Erfassung konnte nicht beendet werden. Aktualisiere zuerst die App und beende dann die Erfassung.',
   'Zeitkorrektur im Browser beantragen',
@@ -49,10 +61,13 @@ const WRITTEN_APART: Record<string, string[]> = {
 };
 
 const web = new Set(WEB.flatMap((file) => [...sourceWords(file)]));
-const phone = germanSourceWords('apps/mobile/src/clock-messages.ts');
+const phone = [
+  ...germanSourceWords('apps/mobile/src/clock-messages.ts'),
+  ...germanSourceWords('apps/mobile/src/photos/photo-messages.ts'),
+];
 const isOwn = (words: string): boolean => PHONES_OWN.some((start) => words.startsWith(start));
 
-test('every sentence of the phone’s clock is the web’s, or named as the phone’s own', () => {
+test('every sentence of the phone’s clock and photo refusal is the web’s, or named as the phone’s own', () => {
   expect(phone.length).toBeGreaterThan(30);
   const unknown = phone.filter(
     (words) => !isOwn(words) && !(WRITTEN_APART[words] ?? [words]).every((part) => web.has(part)),

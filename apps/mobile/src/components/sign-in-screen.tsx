@@ -1,3 +1,4 @@
+import { STORAGE_FAILED } from '@/clock-messages';
 import { AccessibilityInfo, Linking, StyleSheet, View } from 'react-native';
 import { LegalLinks } from '@/components/legal-links';
 import { RetryBanner } from '@/components/retry-banner';
@@ -8,8 +9,8 @@ import { Button } from '@/components/ui/button';
 import { Heading, Text } from '@/components/ui/text';
 import { TextField } from '@/components/ui/text-field';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
-import { END_REASONS, unsentTimeNotice, WIPE_FAILED } from '@/messages';
-import { signIn, useOutdated, useUnsentTimeWaits, wipe } from '@/session/phone-session';
+import { END_REASONS, unsentWorkNotice, WIPE_FAILED } from '@/messages';
+import { signIn, useHeldWork, useOutdated, wipe } from '@/session/phone-session';
 import type { EndReason } from '@/session/session';
 import { APP_VARIANTS } from '@/variant';
 
@@ -26,7 +27,7 @@ export function SignInScreen({
   reason?: EndReason | null;
   wipeFailed?: boolean;
 }) {
-  const unsentTimeWaits = useUnsentTimeWaits();
+  const { held, failed, retry } = useHeldWork();
   const outdated = useOutdated();
   const { email, password, bind, busy, tried, failure, submit } = useSignInForm({
     signIn,
@@ -44,7 +45,8 @@ export function SignInScreen({
           </Text>
         </View>
         {wipeFailed && <RetryBanner tone="error" message={WIPE_FAILED} retry={wipe} />}
-        {unsentTimeWaits && <Banner tone="info" message={unsentTimeNotice(outdated)} />}
+        {failed && <RetryBanner tone="error" message={STORAGE_FAILED} retry={retry} />}
+        {held.length > 0 && <Banner tone="info" message={unsentWorkNotice(held, outdated)} />}
         <View style={styles.form}>
           <TextField
             ref={email}

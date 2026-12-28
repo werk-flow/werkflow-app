@@ -441,5 +441,12 @@ export function createPacks({
       const held = holder();
       if (held) await Promise.all([ask(jobId, held), readKept(jobId, held)]);
     },
+    /** Reads the pack anew after the server recorded something: an answer already on its way may be from before. */
+    async renew(jobId: string): Promise<Outcome> {
+      const held = holder();
+      if (!held) return 'ended';
+      await asking.get(jobId)?.done;
+      return session.isLive(held.binding) ? ask(jobId, held) : 'ended';
+    },
   };
 }

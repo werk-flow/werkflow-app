@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
 import { FIELD_SYNC_ME_PATH } from '@werkflow/contracts/me';
 import { FIELD_SYNC_TODAY_PATH, fieldSyncTodaySchema } from '@werkflow/contracts/today';
 import { createOutboxStore } from '../outbox/outbox-store';
+import { createUnsentWork } from '../outbox/unsent-work';
 import { createFieldSyncClient } from '../api/field-sync-client';
 import {
   ANNA,
@@ -410,7 +411,7 @@ describe('the day on „Heute“', () => {
     await running.day.startNewStore();
     expect(disk.file).not.toBe(original);
     expect(running.day.state().storage).toBe('ok');
-    expect(await outbox.holdsAny()).toBe(false);
+    expect(await createUnsentWork(running.device, outbox).held()).toEqual([]);
   });
 
   test('a wipe that fails shows as a failed sign-out, and the return to the app repeats it', async () => {
