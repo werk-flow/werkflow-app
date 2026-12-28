@@ -1,0 +1,455 @@
+import { Database } from 'bun:sqlite';
+import { afterEach, beforeEach, expect, setSystemTime, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
+import { deriveClockActions, selectionForPickedJob } from '@werkflow/copy/clock-actions';
+import { createActivitySelection } from '@werkflow/domain/activity-selection';
+import type { LiveClockState } from '@werkflow/domain/clock-state';
+import { CLOCKED_OUT } from '@werkflow/domain/fixtures/clock-state';
+import {
+  type HeadAnswer,
+  outboxAfterAnswer,
+  outboxWithClock,
+  outboxWithEvent,
+} from '@werkflow/domain/time-outbox';
+import { todayHolderKey } from '@werkflow/domain/time-outbox-record';
+import { anna, annaElsewhere, ben, BREAK, clock, CONFIRMED } from '../outbox/fixtures';
+import { NO_WIPE_SIGNAL } from '../outbox/outbox';
+import { createOutboxStore } from '../outbox/outbox-store';
+import { createDayStore, type Owner } from './day-store';
+import { createDeviceStore, type DeviceStore } from './device-store';
+import { memoryDatabase, todayOf } from './fixtures';
+import golden from './stored-records.golden.json';
+
+// Append a sample for a new format. Never refresh an old one: a phone can still hold it.
+beforeEach(() => void setSystemTime(CONFIRMED));
+afterEach(() => void setSystemTime());
+
+const job = { allocationKind: 'job', jobId: '30000000-0000-4000-8000-000000000001' } as const;
+const unallocated = { allocationKind: 'unallocated', jobId: null } as const;
+const selections = {
+  work: [
+    { kind: 'work', ...job },
+    { kind: 'work', ...unallocated },
+  ],
+  travel: [
+    { kind: 'travel', ...job, travelRoute: 'company_to_site', travelRole: 'driver' },
+    { kind: 'travel', ...unallocated, travelRoute: 'other', travelRole: 'passenger' },
+  ],
+  break: [BREAK],
+  standby: [{ kind: 'standby', allocationKind: 'none', standbyContext: 'remote' }],
+  callout: [
+    { kind: 'callout', ...job },
+    { kind: 'callout', ...unallocated },
+  ],
+  internal_activity: [
+    { kind: 'internal_activity', allocationKind: 'internal_activity', internalType: 'meeting' },
+  ],
+} satisfies Record<TimeActivitySelection['kind'], TimeActivitySelection[]>;
+
+const start = '2026-12-23T06:00:00.000Z';
+const working = {
+  ...clock.state,
+  clockInTime: start,
+  statusStartedAt: start,
+  fetchedAt: CONFIRMED.toISOString(),
+};
+const idle = { ...CLOCKED_OUT, organizationId: anna.organizationId, fetchedAt: CONFIRMED.toISOString() };
+
+function outboxWriters(device: DeviceStore) {
+  const store = createOutboxStore(device);
+  const at = (minute: number) => new Date(CONFIRMED.getTime() + minute * 60_000);
+  const keep = (owner: Owner, state: LiveClockState) =>
+    store.change(owner, (current) =>
+      outboxWithClock(current, owner, { state, readAt: CONFIRMED }, NO_WIPE_SIGNAL),
+    );
+  const answer = (owner: Owner, id: string, result: HeadAnswer, minute: number) =>
+    store.change(owner, (current) => outboxAfterAnswer(current, owner, id, result, at(minute)));
+  let sequence = 0;
+  async function tap(
+    owner: Owner,
+    selection: TimeActivitySelection | null,
+    base: LiveClockState | null = null,
+  ) {
+    const operationId = `50000000-0000-4000-8000-${String(++sequence).padStart(12, '0')}`;
+    await store.change(owner, (current) =>
+      outboxWithEvent(current, owner, {
+        command: {
+          operationId,
+          action: !selection
+            ? 'end'
+            : base || (current.events.length && current.events.at(-1)?.action !== 'end')
+              ? 'switch'
+              : 'start',
+          selection,
+          expectedSessionId: base?.sessionId ?? null,
+          expectedVersion: base?.sessionVersion ?? null,
+        },
+        base,
+        readAt: CONFIRMED,
+        capturedAt: at(sequence),
+        triedOnline: false,
+        wipeGeneration: NO_WIPE_SIGNAL,
+      }),
+    );
+    return operationId;
+  }
+  return { tap, answer, keep };
+}
+
+async function writeRows(device: DeviceStore) {
+  await createDayStore(device).save(todayOf(anna.userId));
+  const { tap, answer, keep } = outboxWriters(device);
+  await keep(anna, idle);
+  for (const selection of Object.values(selections).flat()) await tap(anna, selection);
+  await tap(anna, null);
+
+  // The clock remembers an accepted tap even while the next one is stopped.
+  const recorded = await tap(ben, BREAK, working);
+  const stopped = await tap(ben, null, working);
+  await answer(
+    ben,
+    recorded,
+    { kind: 'recorded', state: { sessionId: working.sessionId, segmentId: null, version: 4 } },
+    15,
+  );
+  await answer(
+    ben,
+    stopped,
+    { kind: 'stopped', verdict: { outcome: 'conflict', code: 'version_conflict' } },
+    16,
+  );
+
+  // With no confirmed clock the answer leaves a null base, still needed by the next tap.
+  const started = await tap(annaElsewhere, { kind: 'work', ...unallocated });
+  const rejected = await tap(annaElsewhere, null);
+  await answer(
+    annaElsewhere,
+    started,
+    {
+      kind: 'recorded',
+      state: { sessionId: '40000000-0000-4000-8000-000000000002', segmentId: null, version: 1 },
+    },
+    17,
+  );
+  await answer(
+    annaElsewhere,
+    rejected,
+    { kind: 'stopped', verdict: { outcome: 'rejected', code: 'invalid' } },
+    18,
+  );
+}
+
+function dayWithTimes() {
+  const day = todayOf(ben.userId);
+  const [assignment] = day.assignments;
+  if (!assignment) throw new Error('The day needs an assignment.');
+  return {
+    ...day,
+    version: '2',
+    assignments: [
+      {
+        ...assignment,
+        jobNumber: 'AUF-42',
+        requestedOutcome: 'Filter erneuern',
+        plannedWorkingMinutes: 75,
+        visits: [{ startAt: '2026-12-23T08:00:00.000Z', endAt: '2026-12-23T09:15:00.000Z' }],
+        customerName: 'Musterbetrieb',
+        customerPhone: '00000 123',
+        siteName: 'Werkstatt',
+        siteAddress: 'Testweg 4, 00000 Musterstadt',
+        accessNotes: 'Eingang am Hof',
+        contactName: 'Alex Beispiel',
+        contactRole: 'Hausmeister',
+        contactPhone: '00000 456',
+        instructions: assignment.instructions.map((instruction) => ({
+          ...instruction,
+          groupLabel: 'Wartung',
+          notes: 'Ersatz liegt bereit',
+          required: false,
+          done: true,
+        })),
+      },
+      { ...assignment, jobId: 'c0000000-0000-4000-8000-000000000002', project: null, instructions: [] },
+    ],
+  };
+}
+
+// A tap uses the phone's defaults. A resumed activity can carry the other qualifiers from the server.
+function transitions(state: LiveClockState | null) {
+  return deriveClockActions(state).flatMap((action) =>
+    action.kind === 'transition' ? [action.selection] : [],
+  );
+}
+
+function clockSamples() {
+  const automatic = {
+    breakMode: 'automatic',
+    autoBreakThresholdMinutes: 330,
+    autoBreakDurationMinutes: 25,
+    secondStep: { thresholdMinutes: 540, durationMinutes: 45 },
+  } as const;
+  const legacy: LiveClockState = {
+    ...working,
+    captureModel: 'legacy',
+    legacyOpen: true,
+    sessionId: null,
+    sessionVersion: null,
+    currentActivity: null,
+    resumeActivity: null,
+    activeJobId: null,
+    recoveryReason: 'unusually_long',
+  };
+  const travel = createActivitySelection('travel', job.jobId);
+  const active: LiveClockState = {
+    ...working,
+    breakPolicy: automatic,
+    currentActivity: travel,
+    resumeActivity: travel,
+    currentSegmentId: '60000000-0000-4000-8000-000000000001',
+    statusStartedAt: '2026-12-23T10:00:00.000Z',
+    todayMinutes: 240,
+    workMinutes: 201,
+    breakMinutes: 25,
+    trackedBreakMinutes: 16,
+    standbyMinutes: 37,
+    uncountedStandbyMinutes: 14,
+    standbyCountsAsWorkingTime: false,
+    travelMinutes: 29,
+    calloutMinutes: 11,
+    internalMinutes: 8,
+    timelineSegments: [
+      { type: 'work', minutes: 100 },
+      { type: 'break', minutes: 16 },
+      { type: 'work', minutes: 124 },
+    ],
+  };
+  return { legacy, active, automatic, travel };
+}
+
+async function writeOtherRows(device: DeviceStore) {
+  await createDayStore(device).save(dayWithTimes());
+  const { keep, tap, answer } = outboxWriters(device);
+  const { legacy, active, automatic, travel } = clockSamples();
+  const other = { userId: ben.userId, organizationId: annaElsewhere.organizationId };
+  // Only this legacy clock has no waiting tap. Read it first, before another owner's read clears it.
+  await keep(ben, legacy);
+  const extra: TimeActivitySelection[] = [
+    ...transitions(working),
+    ...transitions({ ...working, currentActivity: travel }),
+    ...transitions({ ...working, currentActivity: BREAK, resumeActivity: travel }),
+    selectionForPickedJob(working, job.jobId),
+    { kind: 'travel', ...job, travelRoute: 'home_to_site', travelRole: 'passenger' },
+    { kind: 'travel', ...job, travelRoute: 'site_to_site', travelRole: 'driver' },
+    { kind: 'travel', ...unallocated, travelRoute: 'site_to_company', travelRole: 'driver' },
+    createActivitySelection('standby'),
+    { kind: 'standby', allocationKind: 'none', standbyContext: 'on_site' },
+    createActivitySelection('internal_activity'),
+    { kind: 'internal_activity', allocationKind: 'internal_activity', internalType: 'training' },
+    { kind: 'internal_activity', allocationKind: 'internal_activity', internalType: 'other' },
+  ];
+  const distinct = new Map(extra.map((selection) => [JSON.stringify(selection), selection]));
+  for (const selection of distinct.values()) await tap(anna, selection, active);
+  await keep(other, { ...idle, organizationId: other.organizationId, dayBreakPolicy: automatic });
+  for (const selection of transitions(null)) await tap(other, selection);
+  // A tap without a confirmed clock stands alone. A recorded end resets both expectations.
+  const firstTrip = transitions(null).find((selection) => selection.kind === 'travel');
+  if (!firstTrip) throw new Error('The phone must offer travel before clock-in.');
+  await tap(annaElsewhere, firstTrip);
+  const previous = { ...anna, userId: 'e0000000-0000-4000-8000-000000000003' };
+  const ended = await tap(previous, null, working);
+  await tap(previous, createActivitySelection('work'));
+  await answer(
+    previous,
+    ended,
+    { kind: 'recorded', state: { sessionId: null, segmentId: null, version: null } },
+    30,
+  );
+}
+
+// A server read replaces the clock after a recorded end. It keeps what the end left, and where recovery starts.
+async function writeRereadRows(device: DeviceStore) {
+  await createDayStore(device).save(todayOf(anna.userId));
+  const { keep, tap, answer } = outboxWriters(device);
+  const ended = await tap(anna, null, working);
+  await answer(
+    anna,
+    ended,
+    { kind: 'recorded', state: { sessionId: null, segmentId: null, version: null } },
+    -1,
+  );
+  await keep(anna, {
+    ...working,
+    recoveryMeasuredFrom: '2026-12-22T17:00:00.000Z',
+    recoveryReason: 'unusually_long',
+  });
+  await tap(anna, BREAK);
+}
+
+function schema(sqlite: Database) {
+  return sqlite
+    .query("SELECT sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' AND sql IS NOT NULL ORDER BY rowid")
+    .all();
+}
+
+function column(field: string, value: string | number): unknown {
+  if ((field === 'snapshot' || field === 'record') && typeof value === 'string') return JSON.parse(value);
+  return value;
+}
+
+function rows(sqlite: Database, table: string) {
+  return sqlite
+    .query<Record<string, string | number>, []>(`SELECT * FROM ${table} ORDER BY rowid`)
+    .all()
+    .map((row) =>
+      Object.fromEntries(Object.entries(row).map(([field, value]) => [field, column(field, value)])),
+    );
+}
+
+// A reader can ignore an added field, and a writer can move on. Keep even those old fields pinned.
+test('earlier phone records and schemas are immutable: append new samples and their digests', () => {
+  const digest = (entry: unknown) => Bun.CryptoHasher.hash('sha256', JSON.stringify(entry), 'hex');
+  expect(golden.schemas.map(digest)).toEqual([
+    'f3427b2374ff11bb21b1e211ae7a1d7f165641ade7a2cff42c1199bf9f7b154a',
+    'd0d62ebf74227b090295ace7524dbc5a08103fcb429bbae8f3b1f26a0154a277',
+  ]);
+  expect(golden.records.map(digest)).toEqual([
+    'dff799047b77f4dc60c2cb12ca31e3330dcae26e56508b541e65839343411ab6',
+    'd9641c13cd02314483150b9d7dbc5dccde38d3e90fae9247f351d553b7215f8a',
+    'e00b1700926ad756288eef0fc68b0e3e71cf655d9aacd229954af825fe33fdb0',
+  ]);
+  expect([...golden.sessions.legacy, ...golden.sessions.current].map(digest)).toEqual([
+    '4a4d669d2242fdbfb920a84adfd12f24a6921bbe0896236d97fb36db7253154f',
+    '1ed164abc9d751e6abbb2c1afabb2d6f8abf2232faa5fc9576d389e7816f35da',
+    '50044d291cd3c50a5a46b9f823a7ca89f25084b95a8b8097d50dbf7e83474ae4',
+    '08de0c5189cc6a399691b7a8d6d3607f9acf05e2d0e1cb48dc35f75f743146a5',
+    '12f5ed565411d9c7d56a8f7baf790db5b06a18138e735d8b56c083def8ec48dc',
+    '3f1dbab1e1bbded2ec282175fd20bdf95005ce4bab6e520ba80709117b9aa65b',
+  ]);
+  expect(digest(golden.storage)).toBe('f468d0bafb2f2525f8008aaa6adc912af5346d76099c6b29a12bd1b94c0668f9');
+});
+
+const latest = { user_version: golden.schemas.length };
+test('a fresh installation matches the latest golden schema and user_version', async () => {
+  const { phone, parts } = memoryDatabase();
+  const version = await createDeviceStore(parts).use((db) => db.first('PRAGMA user_version'));
+  expect(version, 'Append a schema for the new user_version.').toEqual(latest);
+  const sqlite = phone.file?.sqlite;
+  if (!sqlite) throw new Error('No database was created.');
+  expect(schema(sqlite)).toEqual<unknown>(golden.schemas.at(-1)?.structure);
+});
+
+async function writtenBy(write: typeof writeRows) {
+  const { phone, parts } = memoryDatabase();
+  await write(createDeviceStore(parts));
+  const sqlite = phone.file?.sqlite;
+  if (!sqlite) throw new Error('No database was written.');
+  const query = "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT GLOB 'sqlite_*'";
+  const tables = sqlite.query<{ name: string }, []>(query).all();
+  const written: unknown = Object.fromEntries(
+    tables.map(({ name }) => {
+      const samples = rows(sqlite, name);
+      expect(samples.length, `Exercise the writer for ${name}.`).toBeGreaterThan(0);
+      return [name, samples];
+    }),
+  );
+  return written;
+}
+
+test('every table and every row written today has a matching golden record', async () => {
+  const written = await Promise.all([writeRows, writeOtherRows, writeRereadRows].map(writtenBy));
+  expect(written, 'Append a new sample and its digest. Keep earlier records and their readers.').toEqual(
+    golden.records,
+  );
+});
+
+type Records = (typeof golden.records)[number];
+
+function restoreRows(sqlite: Database, records: Records) {
+  for (const [table, entries] of Object.entries(records)) {
+    if (!sqlite.query('SELECT 1 FROM sqlite_schema WHERE name = ?').get(table)) continue;
+    for (const entry of entries) {
+      const fields = Object.keys(entry);
+      const values = Object.values(entry).map((value) =>
+        typeof value === 'string' || typeof value === 'number' ? value : JSON.stringify(value),
+      );
+      sqlite
+        .query(`INSERT INTO ${table} (${fields.join(',')}) VALUES (${fields.map(() => '?').join(',')})`)
+        .run(...values);
+    }
+  }
+}
+
+async function expectTime(device: DeviceStore, records: Records) {
+  const store = createOutboxStore(device);
+  const owners = new Map(
+    [...records.time_clocks, ...records.time_events].map(({ record }) => [todayHolderKey(record), record]),
+  );
+  for (const { userId, organizationId } of owners.values()) {
+    const matches = (row: { user_id: string; organization_id: string }) =>
+      row.user_id === userId && row.organization_id === organizationId;
+    const record = records.time_clocks.find(matches)?.record;
+    const base = record?.base;
+    const taps = records.time_events.filter(matches);
+    const events = taps.map((row) => row.record);
+    const kept = await store.read({ userId, organizationId });
+    expect(kept).toEqual<unknown>({
+      readable: true,
+      unreadable: [],
+      next: events[0],
+      outbox: {
+        events,
+        clock: record
+          ? { ...record, base: base && { ...base, activeJobInfo: null, resumeJobInfo: null } }
+          : null,
+      },
+    });
+
+    // A newer event still identifies its time and operation through the columns outside the JSON.
+    await device.use((db) =>
+      db.run("UPDATE time_events SET record = '{}' WHERE user_id = ? AND organization_id = ?", [
+        userId,
+        organizationId,
+      ]),
+    );
+    expect((await store.read({ userId, organizationId })).unreadable).toEqual(
+      taps.map((row, index) => ({
+        operationId: row.operation_id,
+        capturedAt: row.captured_at,
+        first: index === 0,
+      })),
+    );
+  }
+}
+
+for (const { user_version, structure } of golden.schemas)
+  for (const [index, records] of golden.records.entries())
+    test(`today's readers recover sample ${index + 1} from a user_version ${user_version} file`, async () => {
+      const directory = mkdtempSync(join(tmpdir(), 'werkflow-records-'));
+      try {
+        const path = join(directory, golden.storage.database);
+        {
+          using sqlite = new Database(path);
+          for (const { sql } of structure) sqlite.run(sql);
+          sqlite.run(`PRAGMA user_version = ${user_version}`);
+          restoreRows(sqlite, records);
+        }
+        using sqlite = new Database(path, { readonly: false, create: false });
+        const { phone, parts } = memoryDatabase();
+        phone.key = golden.storage.keys['store-key'];
+        phone.file = { sqlite, key: phone.key };
+        const device = createDeviceStore(parts);
+        const day = records.day_snapshots[0]?.snapshot;
+        if (!day) throw new Error('Missing golden day.');
+        expect(await createDayStore(device).read(day)).toEqual<unknown>(day);
+        expect(sqlite.query('PRAGMA user_version').get()).toEqual(latest);
+        expect(golden.schemas.at(-1)?.structure).toEqual<unknown>(schema(sqlite));
+        if (user_version >= 2) await expectTime(device, records);
+        setSystemTime(new Date(day.validUntil));
+        expect(await createDayStore(device).read(day)).toBeNull();
+      } finally {
+        rmSync(directory, { recursive: true });
+      }
+    });

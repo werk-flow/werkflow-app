@@ -71,13 +71,20 @@ export async function seedPhotoCases(world: TestWorld): Promise<void> {
     .throwOnError();
 }
 
-/** Dates the reminded customer's latest link three days back: a reminder issued a new one. */
+/** Gives the reminded customer a link of three days ago that still opens: a reminder or a reused world changed the last one. */
 export async function makeReminderDue(world: TestWorld): Promise<void> {
-  await createAdminClient()
+  const admin = createAdminClient();
+  const { data } = await admin
     .from('photo_cases')
     .update({ link_issued_at: new Date(Date.now() - 3 * DAY_MS).toISOString() })
     .eq('organization_id', world.orgId)
     .eq('customer_name', REMINDED_CUSTOMER)
+    .select('id')
+    .single()
+    .throwOnError();
+  await admin
+    .from('photo_case_tokens')
+    .insert(linkRow(world.orgId, data.id, randomBytes(20).toString('hex')))
     .throwOnError();
 }
 

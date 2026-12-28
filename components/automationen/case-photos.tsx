@@ -170,20 +170,26 @@ export function CasePhotos({
   );
 }
 
+/** Two photos, which fill a row on a phone, and the motifs without one. */
 export function CasePhotosSkeleton() {
   return (
-    <div className={GRID_CLASS}>
-      {[1, 2, 3].map((photo) => (
-        <div key={photo}>
-          <Skeleton className="aspect-square w-full rounded-lg" />
-          <div className="mt-2 flex h-5 items-center">
-            <Skeleton className="h-3.5 w-2/3" />
+    <>
+      <div className={GRID_CLASS}>
+        {[1, 2].map((photo) => (
+          <div key={photo}>
+            <Skeleton className="aspect-square w-full rounded-lg" />
+            <div className="mt-2 flex h-5 items-center">
+              <Skeleton className="h-3.5 w-2/3" />
+            </div>
+            <div className="mt-0.5 flex h-5 items-center">
+              <Skeleton className="h-3 w-1/2" />
+            </div>
           </div>
-          <div className="mt-0.5 flex h-5 items-center">
-            <Skeleton className="h-3 w-1/2" />
-          </div>
-        </div>
-      ))}
-    </div>
+        ))}
+      </div>
+      <div className="mt-4 flex h-5 items-center">
+        <Skeleton className="h-3 w-1/2" />
+      </div>
+    </>
   );
 }

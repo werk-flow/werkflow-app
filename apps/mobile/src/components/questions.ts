@@ -32,7 +32,7 @@ export function questionsBefore(way: LeavingWay): LeavingQuestions {
   return {
     askRunning: (question) => choose(runningWords(question), 'end'),
     askUnsaved: (question) => choose(unsavedWords(way, question), 'save'),
-    ask: (question) => choose(leavingWords(way, question), 'send'),
+    ask: (question, multiple) => choose(leavingWords(way, question, multiple), 'send'),
   };
 }
 
