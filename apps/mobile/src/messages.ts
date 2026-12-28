@@ -1,11 +1,12 @@
 import type { WorkKind, UnsentCount } from '@/outbox/unsent-work';
 import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import {
-  LOST_ACCESS,
+  lostAccessMessage,
   RETURN_TO_ORGANIZATION,
   RETURN_TO_SETTLE,
   TAP_NOT_SAVED,
   TIME_STOPPED,
+  UPDATE_FIRST,
 } from '@/clock-messages';
 import type { ClockState } from '@/clock/clock';
 import type { LeavingQuestion, RunningQuestion, UnsavedQuestion } from '@/outbox/leaving';
@@ -137,16 +138,6 @@ function timeWords(
       propose: 'Erneut versuchen',
     };
   const title = 'Noch nicht übertragen';
-  if (counts.lostAccess) {
-    const { here, elsewhere } = counts;
-    if (!here && !elsewhere) return { title, message: LOST_ACCESS, propose: null };
-    const rest = timeWords(
-      way,
-      { counts: { here, elsewhere }, stopped, outdated, tried },
-      multipleOrganizations,
-    );
-    return { ...rest, message: `${rest.message} ${LOST_ACCESS}` };
-  }
   const returnHere = multipleOrganizations && way !== 'changeOrganization';
   const whenSent = returnHere ? RETURN_TO_ORGANIZATION : SENT_LATER[way];
   const waiting = `${NOT_AT_OFFICE} Sie werden erst gesendet, ${whenSent}.`;
@@ -162,7 +153,7 @@ function timeWords(
   // Those stay behind also when everything of this organization goes out.
   const others = counts.elsewhere > 0 ? ' Auch für eine andere Organisation warten noch Zeiten.' : '';
   if (stopped && returnHere) {
-    const update = outdated ? ' Aktualisiere zuerst die App.' : '';
+    const update = outdated ? ` ${UPDATE_FIRST}` : '';
     const next = others && `${others} Wechsle dorthin und öffne die Uhr.`;
     return { title, message: `${TIME_STOPPED}${update} ${RETURN_TO_SETTLE}${next}`, propose: null };
   }
@@ -257,28 +248,35 @@ export function leavingWords(
   question: LeavingQuestion,
   multipleOrganizations = false,
 ): LeavingWords {
-  const { counts, work: other, outdated, tried, stopped } = question;
-  if (!other?.length || !counts || counts === 'unreadable')
-    return timeWords(way, question, multipleOrganizations);
-  if (counts.lostAccess) {
-    const { here, elsewhere } = counts;
-    const rest = leavingWords(way, { ...question, counts: { here, elsewhere } }, multipleOrganizations);
-    return { ...rest, message: `${rest.message} ${LOST_ACCESS}` };
-  }
+  const { counts, work: other = [], stopped } = question;
+  if (!counts || counts === 'unreadable') return timeWords(way, question, multipleOrganizations);
+  const all: UnsentCount[] = [{ ...counts, kind: 'time', sendable: stopped ? 0 : counts.here }, ...other];
+  const lost = all.filter((row) => row.lostAccess).map(({ kind }) => kind);
+  const office = lost.length ? lostAccessMessage(namesOf(lost)) : '';
+  const work = all.filter(({ here, elsewhere }) => here + elsewhere > 0);
+  if (!work.length && office) return { title: 'Noch nicht übertragen', message: office, propose: null };
+  const rest = work.some(({ kind }) => kind !== 'time')
+    ? workWords(way, work, question, multipleOrganizations)
+    : timeWords(way, question, multipleOrganizations);
+  return office ? { ...rest, message: `${rest.message} ${office}` } : rest;
+}
+
+function workWords(
+  way: LeavingWay,
+  work: UnsentCount[],
+  { outdated, tried }: LeavingQuestion,
+  multipleOrganizations: boolean,
+): LeavingWords {
   const returnHere = multipleOrganizations && way !== 'changeOrganization';
   const title = 'Noch nicht übertragen';
-  const work: UnsentCount[] =
-    counts.here + counts.elsewhere > 0
-      ? [{ ...counts, kind: 'time', sendable: stopped ? 0 : counts.here }, ...other]
-      : other;
   const here = work.filter((count) => count.here > 0);
-  const named = here.length > 0 ? here : work;
-  const what = namesOf(named.map(({ kind }) => kind));
+  const elsewhere = work.filter((row) => row.elsewhere > 0).map(({ kind }) => kind);
+  const what = namesOf((here.length ? here : work).map(({ kind }) => kind));
   // An app that is too old changes no organization either.
-  if (here.length === 0 && !outdated)
+  if (here.length === 0)
     return {
       title,
-      message: `Auf diesem Gerät warten noch ${what} für eine andere Organisation. Wechsle dorthin, um sie zu senden.`,
+      message: `Auf diesem Gerät warten noch ${what} für eine andere Organisation. ${outdated ? UPDATE_FIRST : 'Wechsle dorthin, um sie zu senden.'}`,
       propose: null,
     };
   const stuck = here.flatMap(({ kind, sendable }) => {
@@ -286,7 +284,7 @@ export function leavingWords(
     return sendable === 0 && where ? [{ name, ...where }] : [];
   });
   const [first] = stuck;
-  if (first && work.length === 1 && !work[0]?.elsewhere)
+  if (first && work.length === 1 && !elsewhere.length)
     return {
       title,
       message: outdated ? first.alone : `${first.alone} Öffne ${first.open}, um sie zu klären.`,
@@ -298,14 +296,10 @@ export function leavingWords(
     message: [
       ...(tried && helps ? ['Noch nicht alles ist übertragen. Prüfe dein Netz und versuche es erneut.'] : []),
       `Auf diesem Gerät warten noch ${what}, die das Büro nicht erreicht haben.`,
-      stuck.length === 0 && named.every(({ kind }) => WORK[kind].goesByItself)
+      stuck.length === 0 && here.every(({ kind }) => WORK[kind].goesByItself)
         ? `Sie werden erst gesendet, ${returnHere ? RETURN_TO_ORGANIZATION : SENT_LATER[way]}.`
         : `Sie bleiben auf diesem Gerät gespeichert und werden nicht gesendet, ${KEPT_WHILE[way]}.`,
-      ...(here.length && work.some((row) => row.elsewhere > 0)
-        ? [
-            `Auch für eine andere Organisation warten noch ${namesOf(work.filter((row) => row.elsewhere > 0).map((row) => row.kind))}.`,
-          ]
-        : []),
+      ...(elsewhere.length ? [`Auch für eine andere Organisation warten noch ${namesOf(elsewhere)}.`] : []),
       ...(outdated
         ? ['Aktualisiere vorher die App.']
         : stuck.map(({ name, open }) =>

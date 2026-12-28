@@ -1855,6 +1855,35 @@ test('sign-out asks again when a new photo replaces a registered one at the same
   expect(session.state().status).toBe('signedIn');
 });
 
+test('a replacement in a lost organization needs fresh consent even at the same count', async () => {
+  const { signIn, reportStore, leaving, session, server } = app();
+  const me = meOf(ANNA);
+  server.me = () => Response.json({ ...me, memberships: me.memberships.slice(0, 1) });
+  await signIn('anna');
+  const write = (reportId: string) =>
+    reportStore.write(annaElsewhere, {
+      reportId,
+      jobId: REPORT,
+      form: newReportForm(reportId, 'Auftrag 1', new Date(0), null),
+    });
+  await write(REPORT);
+  const asked: LeavingQuestion['work'][] = [];
+  const ask = async ({ work }: LeavingQuestion): Promise<LeavingChoice> => {
+    asked.push(work);
+    if (asked.length > 1) return 'stay';
+    await reportStore.remove(annaElsewhere, REPORT);
+    await write(ORGANIZATION);
+    return 'leave';
+  };
+  expect(await leaving({ scope: 'person', ask, askRunning, askUnsaved, leave: session.signOutHere })).toBe(
+    false,
+  );
+  const lost: LeavingQuestion['work'] = [
+    { kind: 'reports', here: 0, elsewhere: 0, lostAccess: 1, sendable: 0 },
+  ];
+  expect(asked).toEqual([lost, lost]);
+});
+
 test('sign-out and handover ask again once for a photo saved while the report question was open', async () => {
   const { signIn, reportStore, photoStore, leaving, session } = app();
   await signIn('anna');

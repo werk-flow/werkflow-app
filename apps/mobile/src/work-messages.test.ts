@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { LOST_ACCESS, RETURN_TO_SETTLE } from './clock-messages';
+import { RETURN_TO_SETTLE } from './clock-messages';
 import { leavingWords, NEW_STORE_QUESTION, unsentWorkNotice } from './messages';
 import type { UnsentCount, WorkKind } from './outbox/unsent-work';
 
@@ -21,6 +21,9 @@ const words = (work: UnsentCount[], state: { outdated?: boolean; tried?: boolean
     ...state,
   });
 };
+const lost = (kind: WorkKind): UnsentCount => ({ ...waits(kind, 0), lostAccess: 1 });
+const office = (what: string) =>
+  `Für eine Organisation, auf die du keinen Zugriff mehr hast, warten noch ${what}. Kläre sie mit dem Büro dieser Organisation.`;
 const LATER = 'Sie werden erst gesendet, wenn du dich hier wieder anmeldest.';
 const STAY =
   'Sie bleiben auf diesem Gerät gespeichert und werden nicht gesendet, solange du abgemeldet bist.';
@@ -132,8 +135,70 @@ test('beside other work, time names the way back to this organization and the on
   };
   const { message } = leavingWords('signOut', question, true);
   expect(message).toContain('warten noch Zeiten und Arbeitsnachweise');
-  expect(message).toEndWith(`${RETURN_TO_SETTLE} ${LOST_ACCESS}`);
+  expect(message).toEndWith(`${RETURN_TO_SETTLE} ${office('Zeiten')}`);
   expect(
     leavingWords('changeOrganization', { ...question, counts: { here: 1, elsewhere: 0 } }, true).message,
   ).toEndWith('Öffne die Uhr, um die Zeiten zu klären.');
+});
+
+for (const state of [{}, { outdated: true }, { tried: true }]) {
+  test(`only the office can help with work in a lost organization (${JSON.stringify(state)})`, () => {
+    const work = [lost('reports'), lost('photos'), lost('decisions'), lost('material'), lost('outcomes')];
+    const what =
+      'Arbeitsnachweise, Fotos, Kundenentscheidungen und Unterschriften, Materialbuchungen und Meldungen zu Einsätzen';
+    expect(words(work, state)).toMatchObject({ message: office(what), propose: null });
+    expect(words([lost('time'), ...work], state)).toMatchObject({
+      message: office(`Zeiten, ${what}`),
+      propose: null,
+    });
+  });
+
+  test(`lost work leaves the next step for reachable work intact (${JSON.stringify(state)})`, () => {
+    for (const reachable of [
+      [waits('reports', 1)],
+      [away('material')],
+      [waits('time', 1, 0)],
+      [away('time')],
+      [waits('time', 1), away('reports')],
+      [waits('reports', 1, 1, 1)],
+    ]) {
+      const expected = words(reachable, state);
+      expect(words([...reachable, lost('photos')], state)).toEqual({
+        ...expected,
+        message: `${expected.message} ${office('Fotos')}`,
+      });
+    }
+  });
+}
+
+test('the same kind can wait in all three places before handover', () => {
+  const { message, propose } = leavingWords('handOver', {
+    counts: { here: 0, elsewhere: 0 },
+    work: [{ ...waits('reports', 1, 1, 1), lostAccess: 1 }],
+    stopped: false,
+    outdated: false,
+    tried: true,
+  });
+  expect(message).toContain('Prüfe dein Netz');
+  expect(message).toContain('Arbeitsnachweise, die das Büro nicht erreicht haben');
+  expect(message).toEndWith(
+    `Auch für eine andere Organisation warten noch Arbeitsnachweise. ${office('Arbeitsnachweise')}`,
+  );
+  expect(propose).toBe('Jetzt senden');
+});
+
+test('an update only helps work the person can still reach', () => {
+  expect(words([away('reports'), lost('photos')], { outdated: true })).toMatchObject({
+    message: `Auf diesem Gerät warten noch Arbeitsnachweise für eine andere Organisation. Aktualisiere zuerst die App. ${office('Fotos')}`,
+    propose: null,
+  });
+});
+
+test('a stopped booking here does not hide bookings elsewhere or without access', () => {
+  const { message, propose } = words([{ ...waits('material', 1, 0, 1), lostAccess: 1 }]);
+  expect(message).toContain('Auch für eine andere Organisation warten noch Materialbuchungen.');
+  expect(message).toEndWith(
+    `Öffne den Einsatz, um die Materialbuchungen zu klären. ${office('Materialbuchungen')}`,
+  );
+  expect(propose).toBeNull();
 });

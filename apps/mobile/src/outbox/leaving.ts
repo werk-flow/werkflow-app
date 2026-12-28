@@ -240,7 +240,7 @@ export function createLeaving({
             Promise.all([
               store.count(owner, ids),
               store.isStopped(userId, organizationId),
-              work.count(owner, scope),
+              work.count(owner, scope, ids),
             ]),
             STORE_WAIT_MS,
           );
@@ -263,7 +263,13 @@ export function createLeaving({
         if (mustAskFirst()) continue;
         const other = pending
           .filter(({ kind }) => kind !== 'time')
-          .map(({ kind, here, elsewhere, sendable }) => ({ kind, here, elsewhere, sendable }));
+          .map(({ kind, here, elsewhere, sendable, lostAccess }) => ({
+            kind,
+            here,
+            elsewhere,
+            sendable,
+            ...(lostAccess ? { lostAccess } : {}),
+          }));
         if (
           !other.length &&
           counts &&
