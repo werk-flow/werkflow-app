@@ -2,6 +2,8 @@
 
 import { ArrowDown, ArrowUp, Settings2, Trash2 } from 'lucide-react';
 
+import { useContext } from 'react';
+import { FieldHistorySlot } from '@/components/shared/field-record-slots';
 import { ChecklistRow } from '@/components/shared/checklist-row';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -19,6 +21,19 @@ function getActorName(actor: JobInstructionItemWithDetails['creator'] | null | u
 
   const fullName = [actor.firstName, actor.lastName].filter(Boolean).join(' ').trim();
   return fullName || actor.email || 'Unbekannt';
+}
+
+export function instructionHistory(item: JobInstructionItemWithDetails) {
+  return (
+    <span className="flex min-w-0 flex-1 basis-48 flex-wrap gap-x-3">
+      <span>{`Erstellt von ${getActorName(item.creator)} · ${formatBerlinDateTime(item.createdAt)}`}</span>
+      {item.lastStatusChangedAt && (
+        <span>
+          {`Zuletzt ${item.isCompleted ? 'erledigt' : 'offen'} von ${getActorName(item.lastStatusChangedByProfile)} · ${formatBerlinDateTime(item.lastStatusChangedAt)}`}
+        </span>
+      )}
+    </span>
+  );
 }
 
 type JobInstructionItemRowProps = {
@@ -45,16 +60,7 @@ export function JobInstructionItemRow({
   setDetailsItem,
 }: JobInstructionItemRowProps) {
   const isRowBusy = isBusy(item.id);
-  const history = (
-    <span className="flex min-w-0 flex-1 basis-48 flex-wrap gap-x-3">
-      <span>{`Erstellt von ${getActorName(item.creator)} · ${formatBerlinDateTime(item.createdAt)}`}</span>
-      {item.lastStatusChangedAt && (
-        <span>
-          {`Zuletzt ${item.isCompleted ? 'erledigt' : 'offen'} von ${getActorName(item.lastStatusChangedByProfile)} · ${formatBerlinDateTime(item.lastStatusChangedAt)}`}
-        </span>
-      )}
-    </span>
-  );
+  const history = useContext(FieldHistorySlot) === undefined && instructionHistory(item);
 
   return (
     <ChecklistRow
@@ -72,7 +78,7 @@ export function JobInstructionItemRow({
         isAdminOrManager && <JobInstructionItemEditor item={item} editing={editing} focusDraft={focusDraft} />
       }
     >
-      <JobInstructionItemDetails item={item} />
+      {jobInstructionItemDetails({ item })}
       {isAdminOrManager ? (
         <span className="flex flex-wrap items-end gap-x-3">
           {history}
@@ -138,7 +144,7 @@ function JobInstructionItemEditor({
 }
 
 /** Notes, group, kind, requirement, prerequisites and expected evidence of one row; a plain step has none. */
-function JobInstructionItemDetails({ item }: Pick<JobInstructionItemRowProps, 'item'>) {
+function jobInstructionItemDetails({ item }: Pick<JobInstructionItemRowProps, 'item'>) {
   const isPlain =
     !item.groupLabel &&
     item.requirementState === 'required' &&

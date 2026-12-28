@@ -1,21 +1,33 @@
 'use client';
 
-import { ANGEBOTE_SUBPAGES } from '@/components/angebote/angebote-subpages';
-import { ListSubpageSkeleton } from '@/components/shared/list-subpage';
-import { SearchableListSkeleton } from '@/components/shared/searchable-list-skeleton';
+import { ANGEBOTE_CATALOGS } from '@/components/angebote/angebote-subpages';
+import { CatalogPageSkeleton, type CatalogSkeletonProps } from '@/components/angebote/catalog-skeleton';
+import { ListPageRows } from '@/components/shared/list-page-frame';
+import { ListResultSkeleton } from '@/components/shared/list-result-frame';
+import { ListTableFrame, SkeletonRows } from '@/components/ui/skeleton-table';
 import { LEISTUNG_COLUMNS } from './leistungen-columns';
 
-// Content-only skeletons: the Angebote layout keeps the h1 and the area nav
-// on screen. Client module because the columns live in the client table.
+const ROWS = 5;
 
-export function LeistungenListSkeleton() {
-  return <SearchableListSkeleton label="Leistungen werden geladen." columns={LEISTUNG_COLUMNS} />;
-}
+const rows = (
+  <>
+    <ListPageRows composed>
+      {Array.from({ length: ROWS }, (_, index) => (
+        <ListResultSkeleton
+          key={index}
+          subtitle=" "
+          // Under the name: number, kind and tax, then the price.
+          meta={<p className="text-sm">{'\u00a0'}</p>}
+          actions
+        />
+      ))}
+    </ListPageRows>
+    <ListTableFrame columns={LEISTUNG_COLUMNS}>
+      <SkeletonRows columns={LEISTUNG_COLUMNS} rows={ROWS} interactive />
+    </ListTableFrame>
+  </>
+);
 
-export function LeistungenPageSkeleton() {
-  return (
-    <ListSubpageSkeleton copy={ANGEBOTE_SUBPAGES.leistungen}>
-      <LeistungenListSkeleton />
-    </ListSubpageSkeleton>
-  );
+export function LeistungenPageSkeleton({ nav }: CatalogSkeletonProps) {
+  return <CatalogPageSkeleton copy={ANGEBOTE_CATALOGS.leistungen} rows={rows} nav={nav} />;
 }

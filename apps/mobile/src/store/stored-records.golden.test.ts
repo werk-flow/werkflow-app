@@ -22,6 +22,7 @@ import { createDayStore, type Owner } from './day-store';
 import { createDeviceStore, type DeviceStore } from './device-store';
 import { keptOf, memoryDatabase, packOf, todayOf } from './fixtures';
 import { createPackStore } from './pack-store';
+import { expectWork, workWriters } from './stored-work.fixture';
 import golden from './stored-records.golden.json';
 
 // Append a sample for a new format. Never refresh an old one: a phone can still hold it.
@@ -395,14 +396,15 @@ function schema(sqlite: Database) {
     .all();
 }
 
-function column(field: string, value: string | number): unknown {
-  if (['snapshot', 'record', 'pack'].includes(field) && typeof value === 'string') return JSON.parse(value);
+function column(field: string, value: string | number | null): unknown {
+  if (['snapshot', 'record', 'pack', 'payload', 'answer'].includes(field) && typeof value === 'string')
+    return JSON.parse(value);
   return value;
 }
 
 function rows(sqlite: Database, table: string) {
   return sqlite
-    .query<Record<string, string | number>, []>(`SELECT * FROM ${table} ORDER BY rowid`)
+    .query<Record<string, string | number | null>, []>(`SELECT * FROM ${table} ORDER BY rowid`)
     .all()
     .map((row) =>
       Object.fromEntries(Object.entries(row).map(([field, value]) => [field, column(field, value)])),
@@ -416,6 +418,7 @@ test('earlier phone records and schemas are immutable: append new samples and th
     'f3427b2374ff11bb21b1e211ae7a1d7f165641ade7a2cff42c1199bf9f7b154a',
     'd0d62ebf74227b090295ace7524dbc5a08103fcb429bbae8f3b1f26a0154a277',
     '12de9bd983bbe2f5a89a0091764ebe841583a45dc7631c0047a3d2751f61c005',
+    '3b712cf5bafa0d56c8f5c63dcd3a00dfe43b7f9dfe6eb195519ade028bcb3b10',
   ]);
   expect(golden.records.map(digest)).toEqual([
     'dff799047b77f4dc60c2cb12ca31e3330dcae26e56508b541e65839343411ab6',
@@ -427,6 +430,7 @@ test('earlier phone records and schemas are immutable: append new samples and th
     '25695c8e5167f0ec1371a620ca9c39ff5c2cf595631097fda92110dd3fb55dca',
     'e97d6074b8715a7af68c029fb9d82742026c3844128452d246702d4046a1e485',
     '3333f22a9dc9f673e94370232cb3109aa529b55c5d4de16568a074a3293c3d74',
+    '0e3a3a55b4f743d6bded4162f05d5bb1617ce14639de2ebdde2587558750fd30',
   ]);
   expect([...golden.sessions.legacy, ...golden.sessions.current].map(digest)).toEqual([
     '4a4d669d2242fdbfb920a84adfd12f24a6921bbe0896236d97fb36db7253154f',
@@ -462,9 +466,15 @@ async function writtenBy(write: typeof writeRows) {
 test('every table and every row written today has a matching golden record', async () => {
   const written = (
     await Promise.all(
-      [writeRows, writeOtherRows, writeRereadRows, writePacks, writeRefusal, writeRefusalWithoutDay].map(
-        writtenBy,
-      ),
+      [
+        writeRows,
+        writeOtherRows,
+        writeRereadRows,
+        writePacks,
+        writeRefusal,
+        writeRefusalWithoutDay,
+        ...workWriters,
+      ].map(writtenBy),
     )
   ).flat();
   for (const { table } of written)
@@ -489,8 +499,11 @@ function restoreRows(sqlite: Database, records: Records) {
     if (!sqlite.query('SELECT 1 FROM sqlite_schema WHERE name = ?').get(table)) continue;
     for (const entry of entries) {
       const fields = Object.keys(entry);
-      const values = Object.values(entry).map((value) =>
-        typeof value === 'string' || typeof value === 'number' ? value : JSON.stringify(value),
+      // A redacted pack is the text "null". Every other null is an empty column.
+      const values = Object.entries(entry).map(([field, value]) =>
+        typeof value === 'string' || typeof value === 'number' || (value === null && field !== 'pack')
+          ? value
+          : JSON.stringify(value),
       );
       sqlite
         .query(`INSERT INTO ${table} (${fields.join(',')}) VALUES (${fields.map(() => '?').join(',')})`)
@@ -592,6 +605,7 @@ for (const { user_version, structure } of golden.schemas)
         expect(golden.schemas.at(-1)?.structure).toEqual<unknown>(schema(sqlite));
         if (user_version >= 2) await expectTime(device, records);
         if (user_version >= 3) await expectPacks(device, records);
+        if (user_version >= 4) await expectWork(device, records);
         setSystemTime(row.valid_until);
         expect(await days.read(owner)).toBeNull();
         expect(await days.refusals(owner)).toEqual([]);

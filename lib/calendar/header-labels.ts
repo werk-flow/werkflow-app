@@ -50,6 +50,21 @@ function getISOWeekNumber(date: Date): number {
   return Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
 }
 
+export function calendarWeekPeriod(
+  date: Date,
+  horizonWeeks: number,
+): { startOfWeek: Date; endOfWeek: Date; label: string } {
+  const startOfWeek = getStartOfWeek(date);
+  const endOfWeek = new Date(startOfWeek);
+  endOfWeek.setDate(startOfWeek.getDate() + 7 * horizonWeeks - 1);
+
+  const firstWeek = getISOWeekNumber(startOfWeek);
+  const lastWeek = getISOWeekNumber(endOfWeek);
+  const label = firstWeek === lastWeek ? `KW ${firstWeek}` : `KW ${firstWeek}–${lastWeek}`;
+
+  return { startOfWeek, endOfWeek, label };
+}
+
 /** The period the calendar's header names. */
 export function formatDateDisplay(
   date: Date,
@@ -68,14 +83,7 @@ export function formatDateDisplay(
   }
 
   if (view === 'week') {
-    const startOfWeek = getStartOfWeek(date);
-    const endOfWeek = new Date(startOfWeek);
-    endOfWeek.setDate(startOfWeek.getDate() + 7 * horizonWeeks - 1);
-
-    const firstWeek = getISOWeekNumber(startOfWeek);
-    const lastWeek = getISOWeekNumber(endOfWeek);
-    const kw = firstWeek === lastWeek ? `KW ${firstWeek}` : `KW ${firstWeek}–${lastWeek}`;
-
+    const { startOfWeek, endOfWeek, label: kw } = calendarWeekPeriod(date, horizonWeeks);
     if (compact) return `${formatCompactCalendarRange(startOfWeek, endOfWeek)} · ${kw}`;
     const range = formatDayRange(
       { day: startOfWeek.getDate(), month: MONTH_NAMES[startOfWeek.getMonth()] ?? '' },

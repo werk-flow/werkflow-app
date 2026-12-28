@@ -29,6 +29,7 @@ const NOT_ON_THE_PAGE: Readonly<Record<string, string>> = {
   'shared/embedded-auftraege-lists': 'it is a feature list built from the rows the page shows',
   'shared/embedded-auftraege-section': 'it is a feature section built from the parts the page shows',
   'shared/choice-buttons': 'the page shows it through form-body',
+  'shared/field-record-frame': 'the field-record-page example shows its frame with the live tab strip',
   'shared/form-pair': 'the page shows it through form-body',
   'shared/lazy-dialog': `${DRAWS_NOTHING} it downloads a dialog`,
   'shared/list-selection': 'ListPage uses it to swap the phone action with BulkBar in the selection example',
