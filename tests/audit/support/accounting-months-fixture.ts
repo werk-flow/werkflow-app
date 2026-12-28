@@ -1,23 +1,21 @@
 import { execFileSync } from 'node:child_process';
 import { uuidSchema } from '../../../lib/validation/uuid';
 import { requireEnv } from '../../golden/support/env';
-import type { TestWorld } from '../../golden/support/world';
 
 /**
- * Half a year of months the accountant has accepted, for the loading view of the month list. A company without
- * accounts sees one sentence there instead of its table. No role may write a handover directly, and the world
- * has no document of an ended month, so the local database's owner stores them. Only that list's own check
- * imports this file, so a change here selects no other audit group.
+ * Half a year of months the accountant has accepted, for the loading view of the month list and for the demo
+ * company. A company without accounts sees one sentence there instead of its table. No role may write a handover
+ * directly, and neither company has a document of an ended month, so the local database's owner stores them.
  */
-export function prepareAccountingMonths(world: TestWorld): void {
+export function prepareAccountingMonths(organizationId: string, actorId: string): void {
   const host = new URL(requireEnv('NEXT_PUBLIC_SUPABASE_URL')).hostname;
   if (host !== '127.0.0.1' && host !== 'localhost')
     throw new Error('The accounting months fixture needs the local stack.');
   const psql = ['exec', '-i', 'supabase_db_werkflow-app', 'psql', '-U', 'postgres', '-d', 'postgres'];
   const variables = [
     '--set=ON_ERROR_STOP=1',
-    `--set=org=${uuidSchema.parse(world.orgId)}`,
-    `--set=actor=${uuidSchema.parse(world.users.admin.id)}`,
+    `--set=org=${uuidSchema.parse(organizationId)}`,
+    `--set=actor=${uuidSchema.parse(actorId)}`,
   ];
   execFileSync('docker', [...psql, ...variables], {
     input: `

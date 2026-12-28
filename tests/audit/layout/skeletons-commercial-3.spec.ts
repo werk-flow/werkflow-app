@@ -22,7 +22,8 @@ for (const capture of skeletonGeometryRoundCases('commercial', 2)) {
     // An empty release list is one sentence. Its groups, rows and button need waiting invoices.
     if (capture.route === '/rechnungen/freigabe') await prepareReleaseQueue(world);
     // Without accounts the month list is one sentence too.
-    if (capture.route === '/rechnungen/buchhaltung') prepareAccountingMonths(world);
+    if (capture.route === '/rechnungen/buchhaltung')
+      prepareAccountingMonths(world.orgId, world.users.admin.id);
     const page = await rolePage(capture.role);
     const issued = issuedInvoiceSeed(world);
     const destination =

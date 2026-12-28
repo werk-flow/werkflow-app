@@ -1,3 +1,4 @@
+import { prepareAccountingMonths } from '../accounting-months-fixture';
 import { uploadInvoices, uploadLayer } from '../invoice-steps';
 import { dismissDialog } from '../../../golden/support/steps/interaction';
 import { WORK_OPENERS } from '../dialog-openers/work';
@@ -75,6 +76,12 @@ async function withIncomingInvoice(page: Page, world: TestWorld): Promise<void> 
 
 const withMonth = async (page: Page, world: TestWorld): Promise<void> => {
   await prepareMonth(page, world);
+  await page.reload();
+};
+
+const withAccountingMonths = async (page: Page, world: TestWorld): Promise<void> => {
+  const { organizationId, users } = await kiOrganizationFor(world);
+  prepareAccountingMonths(organizationId, users.admin.id);
   await page.reload();
 };
 
@@ -281,7 +288,8 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     id: 'admin-buchhaltung',
     role: 'admin',
     route: '/rechnungen/buchhaltung',
-    empty: ['Noch keine Konten eingetragen'],
+    prepare: withAccountingMonths,
+    shows: ['Oktober 2025'],
   },
   {
     id: 'admin-eingang',
@@ -307,7 +315,8 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     id: 'buero-buchhaltung',
     role: 'buero',
     route: '/rechnungen/buchhaltung',
-    empty: ['Noch keine Konten eingetragen'],
+    prepare: withAccountingMonths,
+    shows: ['Oktober 2025'],
   },
   {
     id: 'buero-offene-posten',
@@ -798,7 +807,7 @@ export const SCREENS_WITHOUT_DATA: Readonly<Partial<Record<CompanyRoute, string>
   '/einstellungen/kalender': NO_OPTIONS,
   '/einstellungen/kunden': NO_OPTIONS,
   '/einstellungen/buchhaltung':
-    'The company has no accountant mapping. The accounting settings contract supplies a version with accounts.',
+    'The accountant mapping of the company stands for its month list and holds no accounts. The accounting settings contract supplies a version with accounts.',
   '/einstellungen/grosshaendler':
     'It lists the wholesalers the deployment offers, and the test deployment offers none.',
   '/einstellungen/abonnement-abrechnung':
