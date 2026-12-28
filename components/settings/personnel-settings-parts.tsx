@@ -12,6 +12,7 @@ import { sectionTitleProps } from '@/components/shared/section-title';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow } from '@/components/ui/list-row';
+import { decorativeSeparator } from '@/components/ui/separator';
 import { skeletonProps } from '@/components/ui/skeleton';
 import {
   RESPONSIBILITY_DESCRIPTIONS,
@@ -89,13 +90,13 @@ export function PersonnelPage({
 
 type PersonnelGroup = { id: string; testId?: string; content: ReactElement };
 
+const GROUP_DIVIDER = decorativeSeparator('not-first:mt-7.5');
+
 /** A single decorative line between groups, with the same space on both sides. */
 export function personnelGroups(groups: readonly PersonnelGroup[]) {
   return groups.map(({ id, testId, content }, index) => (
     <Fragment key={id}>
-      {index > 0 && (
-        <div data-slot="separator" role="none" className="border-t border-border not-first:mt-7.5" />
-      )}
+      {index > 0 && GROUP_DIVIDER}
       <div data-testid={testId} className="min-w-0 not-first:mt-7.5">
         {content}
       </div>
