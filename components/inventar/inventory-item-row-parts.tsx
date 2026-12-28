@@ -184,7 +184,7 @@ export function InventoryItemCells({ item, busy, onEdit, onAdjust, locations }: 
       <TableCell>
         <StockStatusPill item={item} />
       </TableCell>
-      <TableActionsCell className="sm:[@media(hover:hover)_and_(pointer:fine)]:opacity-0 sm:group-hover:opacity-100 group-focus-within:opacity-100">
+      <TableActionsCell className={ITEM_COLUMN_CLASS.actions}>
         <ItemActionsMenu item={item} onEdit={onEdit} onAdjust={onAdjust} />
       </TableActionsCell>
     </>

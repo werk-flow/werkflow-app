@@ -11,8 +11,12 @@ import { TextLink } from '@/components/ui/text-link';
 import type { InventoryMovementHistoryEntry, InventoryMovementPage } from '@/lib/inventory/types';
 import { INVENTORY_HISTORY_KIND_LABELS, formatInventoryQuantity } from '@/lib/inventory/types';
 import { formatBerlinDateTime, parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
-import { LinkNumber } from './link-number';
-import { MovementTable, MovementTextCell, StockChange } from './inventory-movement-columns';
+import {
+  MovementTable,
+  MovementTextCell,
+  MovementWorkLabel,
+  StockChange,
+} from './inventory-movement-columns';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { formatMovementTarget, movesStock, type MovementEnd } from './inventory-row-format';
@@ -109,13 +113,17 @@ function MovementsEmptyState({ hasAny, onReset }: { hasAny: boolean; onReset: ()
   );
 }
 
-function MovementEndLabel({ end }: { end: MovementEnd }) {
+function MovementEndLabel({ end, phone = false }: { end: MovementEnd; phone?: boolean }) {
   if (end.href)
     return (
       <TextLink href={end.href}>
-        {end.label
-          .split(/(\s+)/)
-          .map((part, index) => (part.includes('-') ? <LinkNumber key={index}>{part}</LinkNumber> : part))}
+        <MovementWorkLabel label={end.label} dot={phone && !!end.projectLabel} />
+        {end.projectLabel && (
+          <>
+            {phone ? ' ' : <br />}
+            <MovementWorkLabel label={end.projectLabel} />
+          </>
+        )}
       </TextLink>
     );
   const slash = end.label.indexOf('/');
@@ -132,7 +140,7 @@ function MovementEndLabel({ end }: { end: MovementEnd }) {
 /** A stock movement's signed change, or a use's quantity, which moves no stock and has no plus. */
 function movementQuantity(entry: InventoryMovementHistoryEntry): string {
   const sign = movesStock(entry) && entry.quantity > 0 ? '+' : '';
-  return `${sign}${formatInventoryQuantity(entry.quantity, entry.unit, 3)}`;
+  return `${sign}${formatInventoryQuantity(entry.quantity, entry.unit, 3).replace(/^-/, '−')}`;
 }
 
 const formatStockQuantity = (quantity: number | null): string =>
@@ -150,7 +158,7 @@ function MovementPhoneRow({ entry }: { entry: InventoryMovementHistoryEntry }): 
             {INVENTORY_HISTORY_KIND_LABELS[entry.kind]} · {formatBerlinDateTime(entry.createdAt)}
           </p>
           <p>
-            <MovementEndLabel end={from} /> → <MovementEndLabel end={to} />
+            <MovementEndLabel end={from} phone /> → <MovementEndLabel end={to} phone />
           </p>
           {movesStock(entry) && (
             <p>
