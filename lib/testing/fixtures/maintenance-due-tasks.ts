@@ -74,7 +74,7 @@ async function derivedForCaller() {
   const auth = await resolveActionContext();
   assert.ok(auth.success, JSON.stringify(auth));
   const first = await readAttentionFirstSets(auth.context, '2026-11-26');
-  if (!first) return { tasks: [], failed: true };
+  if (!first || first.missingSets.includes('configured_due_maintenance')) return { tasks: [], failed: true };
   return { tasks: deriveMaintenanceDueTasks(first, '2026-11-26'), failed: false };
 }
 

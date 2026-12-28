@@ -7,6 +7,7 @@ import {
   inspectDependencyAudit,
   runBunAudit,
 } from '../lib/testing/publication/dependency-audit';
+import { carriedDependencyPaths } from '../lib/testing/selection/dependency-change';
 import { withWorkspaceTestLock } from '../lib/testing/runner/workspace-test-lock';
 
 const root = process.cwd();
@@ -58,16 +59,32 @@ await withWorkspaceTestLock({ operation: 'dependency security audit' }, async ()
       block(`The registry gave no answer in ${AUDIT_ATTEMPTS} attempts, so the advisories are unverified.`);
       return;
     }
+    const lockfile = readFileSync(resolve(root, 'bun.lock'), 'utf8');
+    const release = process.argv[2] === '--release-lock';
     const result = inspectDependencyAudit({
+      ...(release
+        ? { carriedPaths: carriedDependencyPaths(lockfile, readFileSync(process.argv[3] ?? '', 'utf8')) }
+        : {}),
       stdout: answer.stdout,
       exitCode: answer.exitCode,
       manifest: readFileSync(resolve(root, 'package.json'), 'utf8'),
-      lockfile: readFileSync(resolve(root, 'bun.lock'), 'utf8'),
+      lockfile,
       policy: JSON.parse(readFileSync(resolve(root, 'lib/security/dependency-exceptions.json'), 'utf8')),
       today: startedAt.slice(0, 10),
     });
     const blocked = result.findings.filter((finding) => finding.disposition === 'blocked');
+    const carried = result.findings.filter((finding) => finding.disposition === 'carried');
     const { passed, ...evidence } = result;
+    if (release && passed) {
+      for (const finding of carried) {
+        const warning = `${finding.package}@${finding.version} ${finding.advisory} ships because production already has it.`;
+        console.log(`::warning::${warning}`);
+        if (process.env.GITHUB_STEP_SUMMARY)
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${warning}\n`);
+      }
+      if (process.env.GITHUB_OUTPUT)
+        appendFileSync(process.env.GITHUB_OUTPUT, `carried=${carried.length > 0}\n`);
+    }
     writeFileSync(
       reportPath,
       JSON.stringify(
@@ -82,7 +99,7 @@ await withWorkspaceTestLock({ operation: 'dependency security audit' }, async ()
       ),
     );
     console.log(
-      `[security:dependencies] ${passed ? 'passed' : 'failed'}; ${blocked.length} unreviewed affected installations; ${result.findings.length - blocked.length} reviewed exceptions; ${result.notes.length} cleanup notes; report ${reportPath}`,
+      `[security:dependencies] ${passed ? 'passed' : 'failed'}; ${blocked.length} unreviewed affected installations; ${result.findings.length - blocked.length - carried.length} reviewed exceptions; ${result.notes.length} cleanup notes; report ${reportPath}`,
     );
     for (const finding of blocked) console.log(`${finding.package}@${finding.version}: ${finding.advisory}`);
     for (const problem of result.problems) console.log(problem);

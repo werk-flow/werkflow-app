@@ -8,6 +8,7 @@ import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { useOrganization } from '@/components/organization/organization-context';
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
 import { ListPageContent, ListPageRows } from '@/components/shared/list-page';
+import { useRowPreview } from '@/components/shared/list-preview';
 import { RegionContent, type RegionState } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { UsableContent } from '@/components/shared/usable-content';
@@ -39,7 +40,7 @@ import {
 } from './equipment-list-rows';
 import { CustomerSite, EQUIPMENT_LIST, ServiceListCount, ServiceTable } from './service-list-frame';
 import { createSubmissionChannel } from './submission-channel';
-import { useRowPreview, type RowPreview } from './use-row-preview';
+import type { ServiceRowPreview } from './service-list-rows';
 import { useServiceList, usePendingCreates } from './use-service-list';
 
 const { Dialog: EquipmentFormDialog } = lazyDialog(() =>
@@ -56,7 +57,7 @@ function EquipmentRows({
 }: {
   equipment: EquipmentListItem[];
   pending: EquipmentPendingDraft[];
-  preview: RowPreview<EquipmentListItem>;
+  preview: ServiceRowPreview<EquipmentListItem>;
 }): ReactElement {
   return (
     <>
@@ -202,7 +203,7 @@ export function EquipmentListContent({ initialPage, query }: EquipmentListConten
     query,
     'Anlagen',
   );
-  const preview = useRowPreview(page?.equipment ?? [], key);
+  const preview = useRowPreview(page && page.equipment, (item) => item.id, key);
 
   function changeFilters(changes: Partial<EquipmentListFilters>): void {
     setFilters({ ...filters, ...changes });
@@ -317,7 +318,7 @@ function EquipmentEmptyState({
 type EquipmentListResultsProps = {
   page: EquipmentPage;
   query: EquipmentListQuery;
-  preview: RowPreview<EquipmentListItem>;
+  preview: ServiceRowPreview<EquipmentListItem>;
   onCommit: (page: EquipmentPage | null) => void;
   stale: boolean;
   pastEnd: RegionState | null;

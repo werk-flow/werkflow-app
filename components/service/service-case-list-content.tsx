@@ -7,6 +7,7 @@ import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { useOrganization } from '@/components/organization/organization-context';
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
 import { ListPageContent, ListPageRows } from '@/components/shared/list-page';
+import { useRowPreview } from '@/components/shared/list-preview';
 import { ListResultRow } from '@/components/shared/list-rows';
 import { RegionContent, type RegionState } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
@@ -39,7 +40,7 @@ import {
 } from './service-case-list-rows';
 import { CustomerSite, SERVICE_CASE_LIST, ServiceListCount, ServiceTable } from './service-list-frame';
 import { createSubmissionChannel } from './submission-channel';
-import { useRowPreview, type RowPreview } from './use-row-preview';
+import type { ServiceRowPreview } from './service-list-rows';
 import { useServiceList, usePendingCreates } from './use-service-list';
 
 const { Dialog: ServiceCaseFormDialog } = lazyDialog(() =>
@@ -62,7 +63,7 @@ function ServiceCaseRows({
 }: {
   pending: ServiceCasePendingDraft[];
   cases: ServiceCaseListItem[];
-  preview: RowPreview<ServiceCaseListItem>;
+  preview: ServiceRowPreview<ServiceCaseListItem>;
 }): ReactElement {
   return (
     <>
@@ -104,7 +105,10 @@ function ServiceCaseRows({
 }
 
 /** The status: beside the search from `md`, in the phone's sheet, and as a chip while it is set. */
-function statusFilter(status: ServiceCaseStatusFilter, onChange: (status: ServiceCaseStatusFilter) => void) {
+function caseStatusFilter(
+  status: ServiceCaseStatusFilter,
+  onChange: (status: ServiceCaseStatusFilter) => void,
+) {
   const statusSelect = (
     <SearchableSelect
       ariaLabel="Servicefälle nach Status filtern"
@@ -161,7 +165,7 @@ export function ServiceCaseListContent({
     query,
     'Servicefälle',
   );
-  const preview = useRowPreview(page?.cases ?? [], key);
+  const preview = useRowPreview(page && page.cases, (item) => item.id, key);
 
   function changeStatus(next: ServiceCaseStatusFilter): void {
     setFilters({ ...filters, status: next });
@@ -178,7 +182,7 @@ export function ServiceCaseListContent({
           navigate({ q: value, page: 1 }, 250);
         },
       }}
-      {...statusFilter(filters.status, changeStatus)}
+      {...caseStatusFilter(filters.status, changeStatus)}
       count={
         page && page.total > 0 ? (
           <ServiceListCount total={page.total} noun={page.total === 1 ? 'Servicefall' : 'Servicefälle'} />
@@ -259,7 +263,7 @@ function ServiceCaseListResults({
 }: {
   page: ServiceCasePage;
   query: ServiceCaseListQuery;
-  preview: RowPreview<ServiceCaseListItem>;
+  preview: ServiceRowPreview<ServiceCaseListItem>;
   onCommit: (page: ServiceCasePage | null) => void;
   stale: boolean;
   pastEnd: RegionState | null;

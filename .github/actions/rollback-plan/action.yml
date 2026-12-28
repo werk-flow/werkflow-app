@@ -38,9 +38,6 @@ runs:
     - name: Find the newest commit whose migrations reached PROD
       id: applied
       shell: bash
-      env:
-        GH_TOKEN: ${{ github.token }}
-        GH_REPO: ${{ github.repository }}
       run: bash .github/scripts/prod-migrations-commit.sh
 
     - name: Decide the target

@@ -13,8 +13,7 @@ import {
 } from '@/lib/service-cases/types';
 import { formatBerlinDateTime } from '@/lib/utils';
 import { hasLongState, PreviewFacts, PreviewSite } from './service-list-frame';
-import { ServiceTableRow } from './service-list-rows';
-import type { RowPreview } from './use-row-preview';
+import { ServiceTableRow, type ServiceRowPreview } from './service-list-rows';
 
 function serviceCaseHref(caseNumber: string): string {
   return `/service/faelle/${encodeURIComponent(caseNumber)}`;
@@ -62,7 +61,7 @@ export function ServiceCaseTableRow({
   preview,
 }: {
   item: ServiceCaseListItem;
-  preview: RowPreview<ServiceCaseListItem>;
+  preview: ServiceRowPreview<ServiceCaseListItem>;
 }): ReactElement {
   return (
     <ServiceTableRow

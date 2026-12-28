@@ -1,12 +1,14 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
+import type { useRowPreview } from '@/components/shared/list-preview';
 import { useRecordNavigation } from '@/components/shared/record-title';
 import { PlainButton } from '@/components/ui/plain-button';
 import { TableCell, TableRow } from '@/components/ui/table';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { CustomerSite } from './service-list-frame';
-import { NARROW_SERVICE_LIST, type RowPreview } from './use-row-preview';
+
+export type ServiceRowPreview<T> = ReturnType<typeof useRowPreview<T>>;
 
 /** The title always opens the record. A wide screen also offers a keyboard preview on the number. */
 export function ServiceTableRow({
@@ -21,7 +23,7 @@ export function ServiceTableRow({
   href: string;
   title: string;
   identity: string;
-  preview: RowPreview<{ id: string }>;
+  preview: ServiceRowPreview<{ id: string }>;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -33,7 +35,7 @@ export function ServiceTableRow({
       interactive
       open={shown}
       onClick={() => {
-        if (preview && !window.matchMedia(NARROW_SERVICE_LIST).matches) return preview(item.id);
+        if (preview?.(item.id)) return;
         onNavigate();
         router.push(href);
       }}

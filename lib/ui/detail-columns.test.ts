@@ -72,7 +72,7 @@ const DETAIL_PAGES: readonly DetailPage[] = [
   {
     route: '/service/anlagen/[equipmentNumber]',
     pages: ['components/service/equipment-detail-content.tsx'],
-    skeleton: 'components/loading-states/equipment-page-skeleton.tsx',
+    skeleton: 'components/loading-states/equipment-detail-skeleton.tsx',
   },
   {
     // The status is known only once the invoice is read, so the skeleton mirrors an issued one. A draft's
@@ -80,6 +80,19 @@ const DETAIL_PAGES: readonly DetailPage[] = [
     route: '/rechnungen/[invoiceId]',
     pages: ['components/rechnungen/invoice-record.tsx'],
     skeleton: 'components/rechnungen/invoices-skeleton.tsx',
+  },
+  {
+    route: '/inventar/bestellungen/[orderId]',
+    pages: [
+      'components/inventar/order-detail-view.tsx',
+      'app/(app)/inventar/bestellungen/[orderId]/page.tsx',
+    ],
+    skeleton: 'components/loading-states/purchase-order-page-skeleton.tsx',
+  },
+  {
+    route: '/inventar/zaehlung/[countId]',
+    pages: ['components/inventar/stock-count-record.tsx', 'app/(app)/inventar/zaehlung/[countId]/page.tsx'],
+    skeleton: 'components/loading-states/stock-count-page-skeleton.tsx',
   },
 ];
 
@@ -93,12 +106,16 @@ const OUTSIDE_SHELL_DETAIL_PAGES: readonly (Omit<DetailPage, 'route'> & { route:
 ];
 const ALL_DETAIL_PAGES = [...DETAIL_PAGES, ...OUTSIDE_SHELL_DETAIL_PAGES];
 
+// The static time overviews use the same frame for their page and loading state.
+const TIME_OVERVIEWS = [
+  'components/zeiterfassung/zeiterfassung-dashboard-layout.tsx',
+  'components/zeiterfassung/time-list-frame.tsx',
+];
+
 /** Pages that render columns but share a route whose skeleton mirrors another variant, with the reason. */
 const VARIANT_PAGES: Readonly<Record<string, string>> = {
   'components/mitarbeiter/personnel-record-detail-content.tsx':
     'the record without a login at /mitarbeiter/[userId]; the skeleton mirrors the member detail',
-  'components/zeiterfassung/zeiterfassung-dashboard-layout.tsx':
-    'the overview at /zeiterfassung, no detail route; the page and its skeleton both render this frame',
 };
 
 /** Detail routes without page columns, with the reason. */
@@ -112,8 +129,6 @@ const SINGLE_COLUMN_DETAILS: Readonly<Partial<Record<(typeof DYNAMIC_PHONE_ROUTE
   '/auftraege/projekt/[projectNumber]/[jobNumber]/uebergabe': 'the handover workspace is one column',
   '/auftraege/uebergaben/[targetType]/[targetId]': 'the handover workspace is one column',
   '/zeiterfassung/perioden/[periodId]': 'the period result is one column of cards and lists',
-  '/inventar/zaehlung/[countId]': 'a count is one list of articles, built for a phone at the shelf',
-  '/inventar/bestellungen/[orderId]': 'an order is its facts above one list of lines',
   '/inventar/warenkoerbe/[basketId]': 'a basket is its facts above one list of lines to decide',
 };
 
@@ -181,11 +196,16 @@ test('a detail page and its skeleton name the same column layouts', () => {
   }
 });
 
+test('both time overviews keep the main column and its aside in their shared frame', () => {
+  for (const frame of TIME_OVERVIEWS) expect(layoutsOf(read(frame)), frame).toEqual(['main-and-aside']);
+});
+
 test('every file that renders DetailColumns is a paired page, its skeleton or a named variant', () => {
   const known = new Set([
     HOME,
     ...RECORDS,
     ...ALL_DETAIL_PAGES.flatMap((entry) => [...entry.pages, entry.skeleton]),
+    ...TIME_OVERVIEWS,
     ...Object.keys(VARIANT_PAGES),
   ]);
   const unpaired = sourceFiles().filter((file) => !known.has(file) && read(file).includes('<DetailColumns'));
@@ -201,6 +221,7 @@ test('the detail container and the screen-width page columns have no other home'
   expect(offenders).toEqual([]);
   for (const file of [
     ...ALL_DETAIL_PAGES.flatMap((entry) => [...entry.pages, entry.skeleton]),
+    ...TIME_OVERVIEWS,
     ...Object.keys(VARIANT_PAGES),
   ])
     expect(read(file), file).not.toMatch(/(^|[\s"'`])(md|lg|xl|2xl):grid-cols-/);

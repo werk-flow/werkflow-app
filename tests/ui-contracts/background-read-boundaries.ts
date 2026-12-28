@@ -44,6 +44,7 @@ import { readServiceListContract } from './service-list-boundaries';
 import { readServiceReportDeliveryContract } from './service-report-delivery-boundaries';
 import { getInvoiceDeliveryDefaults } from './invoice-editor-service-boundaries';
 import { readOfferRevisionDeliveryContract } from './offer-delivery-boundaries';
+import { readOfferPreviewContract } from './offer-list-boundaries';
 import {
   readCaseBillingContract,
   readSiteBillingRecipientContract,
@@ -167,13 +168,15 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'service-report-delivery') return readServiceReportDeliveryContract();
   if (kind === 'invoice-delivery-defaults' && input && typeof input === 'object' && 'invoiceId' in input)
     return getInvoiceDeliveryDefaults(String(input.invoiceId));
-  if (kind === 'equipment-detail' || kind === 'equipment-sources') return readEquipmentContract(kind, input);
+  if (kind === 'equipment-detail' || kind === 'equipment-sources' || kind === 'equipment-open-findings')
+    return readEquipmentContract(kind, input);
   if (kind === 'offer-revision-delivery') return readOfferRevisionDeliveryContract(input);
   if (kind === 'attachable-documents' && window.uiContractFixture === 'office-files')
     return { success: true, documents: [contractDocument('plan', 'Plan.pdf')], hasMore: false };
   if (kind === 'work-billing-parties' && window.uiContractFixture === 'billing-parties')
     return readCaseBillingContract();
   if (kind === 'responsibility-substitute-absences') return readSubstituteAbsencesContract();
+  if (kind === 'offer-preview') return readOfferPreviewContract(input);
   if (kind === 'site-billing-recipient') return readSiteBillingRecipientContract();
   if (kind === 'personnel-lifecycle' && input && typeof input === 'object' && 'employeeRecordId' in input)
     return getPersonnelLifecycle(String(input.employeeRecordId));

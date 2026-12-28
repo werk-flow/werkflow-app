@@ -6,10 +6,9 @@ import type { ActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { getOwnEmployeeRecordId } from '@/lib/data/cached';
 import { readOrganizationSettings } from './organization-settings-read';
-import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import type { LiveClockState } from '@werkflow/domain/clock-state';
-import { toTimeEntries } from './types';
-import { deriveCurrentClockState } from './helpers';
+import { toTimeEntries, type TimeEntry } from './types';
+import { enteredTimeThatCounts, type EnteredClock } from '@/lib/time-corrections/entered-time';
 import { loadPersonCorrections } from '@/lib/time-corrections/person-corrections';
 import { correctedEntriesInWindow, correctionsReadFrom } from '@/lib/time-corrections/projection';
 import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
@@ -23,21 +22,13 @@ import {
 } from './canonical-clock-state';
 import { createActivitySelection } from './segments';
 import { getDayBounds, getUserEntriesForDay } from './action-access';
-import { isInEntryWindow } from './work-sessions';
+import { isInEntryWindow, runsWithoutGapSince } from './work-sessions';
 
 // The one read of a person's clock state. It checks no access: the caller
 // passes the context it established (the clock's Server Action, the phone's clock read).
 
-type LegacyClockState = ReturnType<typeof deriveCurrentClockState>;
-
-/** The activity a legacy event stream is in: a break, work on its job, or unallocated work. */
-function getLegacyCurrentActivity(currentState: LegacyClockState): TimeActivitySelection | null {
-  if (!currentState.isClockedIn) return null;
-  if (currentState.isOnBreak) return { kind: 'break', allocationKind: 'none' };
-  return currentState.activeJobId
-    ? { kind: 'work', allocationKind: 'job', jobId: currentState.activeJobId }
-    : { kind: 'work', allocationKind: 'unallocated', jobId: null };
-}
+const selection = (entry?: TimeEntry) =>
+  entry?.activitySelection ?? createActivitySelection(entry?.activityKind ?? 'work', entry?.jobId);
 
 /**
  * The clock state without an open canonical session: a running legacy event
@@ -48,18 +39,31 @@ async function buildLegacyClockState(
   admin: AdminClient,
   input: {
     caller: ActionContext;
-    currentState: LegacyClockState;
+    legacy: EnteredClock;
     totals: ClockTotalsState;
     now: Date;
   },
 ): Promise<ActionResult<{ state: LiveClockState }>> {
-  const { caller, currentState } = input;
-  // Legacy events know only work and breaks, so the resumable activity is
-  // work on the job the break interrupted (or unallocated work).
-  const goesOn: TimeActivitySelection | null = currentState.isClockedIn
-    ? createActivitySelection('work', currentState.resumeJobId)
-    : null;
-  const jobs = await readClockJobs(admin, caller, currentState.activeJobId, goesOn);
+  const { caller, legacy } = input;
+  const { legacyOpen, currentState, entries, running } = legacy;
+  const clockInTime = running ? runsWithoutGapSince(entries, running.timestamp) : null;
+  const activity = currentState.isOnBreak
+    ? createActivitySelection('break')
+    : running
+      ? selection(running)
+      : null;
+  const interrupted =
+    currentState.isOnBreak && clockInTime
+      ? entries.findLast(
+          ({ timestamp, entryType, activityKind }) =>
+            Date.parse(timestamp) >= Date.parse(clockInTime) &&
+            (entryType === 'clock_in' || entryType === 'break_end') &&
+            activityKind !== 'break',
+        )
+      : undefined;
+  const goesOn = currentState.isOnBreak ? selection(interrupted) : activity;
+  const activeJobId = activity?.jobId ?? null;
+  const jobs = await readClockJobs(admin, caller, activeJobId, goesOn);
   if (!jobs.success) return jobs;
   return {
     success: true,
@@ -69,20 +73,20 @@ async function buildLegacyClockState(
       status: currentState.status,
       isClockedIn: currentState.isClockedIn,
       isOnBreak: currentState.isOnBreak,
-      clockInTime: currentState.clockInTime,
+      clockInTime,
       statusStartedAt: currentState.statusStartedAt,
       breakStartTime: currentState.breakStartTime,
-      activeJobId: currentState.activeJobId,
+      activeJobId,
       activeJobInfo: jobs.activeJobInfo,
-      captureModel: currentState.isClockedIn ? 'legacy' : 'none',
+      captureModel: legacyOpen ? 'legacy' : 'none',
       sessionId: null,
       sessionVersion: null,
       currentSegmentId: null,
-      currentActivity: getLegacyCurrentActivity(currentState),
+      currentActivity: activity,
       resumeActivity: jobs.resumeActivity,
       resumeJobInfo: jobs.resumeJobInfo,
       recoveryReason: null,
-      legacyOpen: currentState.isClockedIn,
+      legacyOpen,
       fetchedAt: input.now.toISOString(),
     },
   };
@@ -137,7 +141,8 @@ export async function readCurrentClockState(
   const { day: canonicalDay, applications } = capture;
 
   const legacyEntries = toTimeEntries(todayRows);
-  const legacyState = deriveCurrentClockState(legacyEntries);
+  const entered = enteredTimeThatCounts({ organizationId, userId }, [{ applications }]);
+  const legacy = entered.clock(legacyEntries, now);
   // The records the week reads, the caller's own only: a reassignment's facts
   // name the person who now holds the time.
   const entries = correctedEntriesInWindow(
@@ -150,7 +155,7 @@ export async function readCurrentClockState(
   const dayEntries = entries.filter((entry) =>
     isInEntryWindow(entry, { fromMs: dayStart.getTime(), toMs: dayEnd.getTime() }),
   );
-  const running = canonicalDay.openSession !== null || legacyState.isClockedIn;
+  const running = canonicalDay.openSession !== null || legacy.currentState.isClockedIn;
   const totals = clockTotalsState(dayEntries, settings, running, now);
   const result = canonicalDay.openSession
     ? await buildCanonicalClockState(admin, {
@@ -163,6 +168,6 @@ export async function readCurrentClockState(
         readSince,
         now,
       })
-    : await buildLegacyClockState(admin, { caller, currentState: legacyState, totals, now });
+    : await buildLegacyClockState(admin, { caller, legacy, totals, now });
   return result.success ? { success: true, state: result.state } : result;
 }

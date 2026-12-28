@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 
+import * as businessDay from '@/hooks/use-business-day-refresh';
 import * as liveView from '@/hooks/use-live-view';
 import { useMemberStatus } from '@/hooks/use-member-status';
 import * as background from '@/lib/data/background-read-client';
@@ -162,6 +163,7 @@ describe('the shift start on a member’s detail page', () => {
         if (entry.entryType === 'clock_in' && entry.timestamp === noon) entry.status = 'pending';
       }
       const read = spyOn(background, 'readInBackground').mockResolvedValue({ success: true, entries });
+      const rollover = spyOn(businessDay, 'useBusinessDayRefresh').mockImplementation(() => {});
       const view = spyOn(liveView, 'useLiveView').mockReturnValue({
         data: undefined,
         isLoading: true,
@@ -206,6 +208,7 @@ describe('the shift start on a member’s detail page', () => {
         ]);
         expect(list).toMatchObject({ ok: true, data: { user: { status: 'working', clockInTime: null } } });
       } finally {
+        rollover.mockRestore();
         view.mockRestore();
         read.mockRestore();
       }

@@ -8,6 +8,7 @@ import type { ArticlePriceState } from '@/lib/inventory/article-terms-format';
 import type { PurchaseOrderState } from '@/lib/inventory/order-schemas';
 import type { InventoryStockStatus, JobMaterialStatus } from '@/lib/inventory/types';
 import type { InvoiceStatus } from '@/lib/invoices/types';
+import type { IncomingState } from '@/lib/incoming-invoices/list';
 import type { OfferStatus } from '@/lib/offers/types';
 import type { ShiftPhase } from '@/lib/on-call/rules';
 import type { PartState } from '@/lib/org-export/view';
@@ -110,6 +111,7 @@ export type StatusStates = {
   archive: 'archived';
   workTemplate: 'draft' | 'published' | 'archived';
   invoice: InvoiceStatus | 'submitted';
+  incomingInvoice: IncomingState;
   invoiceSource: 'archived';
   invoiceSeries: 'inactive';
   delivery: DeliveryState;
@@ -253,6 +255,7 @@ const STATUS_FAMILIES: { readonly [D in StatusDomain]: Readonly<Record<StatusSta
   archive: { archived: 'quiet' },
   workTemplate: { draft: 'open', published: 'quiet', archived: 'quiet' },
   invoice: { entwurf: 'open', submitted: 'waiting', ausgestellt: 'done', storniert: 'problem' },
+  incomingInvoice: { to_check: 'waiting', approved: 'done', disputed: 'problem', rejected: 'problem' },
   invoiceSource: { archived: 'quiet' },
   invoiceSeries: { inactive: 'quiet' },
   delivery: { sending: 'running', sent: 'done', failed: 'problem' },

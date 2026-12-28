@@ -13,8 +13,7 @@ import {
 } from '@/lib/installed-equipment/types';
 import type { EquipmentPendingDraft } from './equipment-form-dialog';
 import { hasLongState, PreviewFacts, PreviewSite } from './service-list-frame';
-import { ServiceTableRow } from './service-list-rows';
-import type { RowPreview } from './use-row-preview';
+import { ServiceTableRow, type ServiceRowPreview } from './service-list-rows';
 
 export function equipmentHref(equipmentNumber: string): string {
   return `/service/anlagen/${encodeURIComponent(equipmentNumber)}`;
@@ -90,7 +89,7 @@ export function EquipmentTableRow({
   preview,
 }: {
   item: EquipmentListItem;
-  preview: RowPreview<EquipmentListItem>;
+  preview: ServiceRowPreview<EquipmentListItem>;
 }): ReactElement {
   return (
     <ServiceTableRow
