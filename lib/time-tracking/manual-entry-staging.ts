@@ -7,7 +7,7 @@ import { countsAsTime } from '@werkflow/domain/time-entries';
 import type { z } from '@/lib/zod';
 import { verifyCurrentMembership } from './action-access';
 import type { addManualEntryInputSchema } from './action-schemas';
-import { deriveCurrentClockState, determineApprovalStatus } from './helpers';
+import { deriveCurrentClockState, determineApprovalStatus, hasOpenSession } from './helpers';
 import { getOpenSessionOrgsForUserOnDay } from './open-session-orgs';
 import { faultOfNewEntries, readRecordedDay } from './recorded-days';
 import type { AddManualEntryResult, ManualEntryInput, TimeEntry, TimeEntryType } from './types';
@@ -173,7 +173,8 @@ export async function stageManualEntries(
   const otherOrgRefusal = await refuseOpenSessionElsewhere(
     admin,
     { userId: targetUserId, organizationId, day: targetDay },
-    openStart !== null,
+    // An end later today closes the day but leaves the clock running now.
+    openStart !== null || hasOpenSession(dayEntries),
   );
   if (otherOrgRefusal) return { refusal: otherOrgRefusal };
   return { entries: normalizedEntries, status };
