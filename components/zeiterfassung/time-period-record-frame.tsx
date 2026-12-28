@@ -1,4 +1,4 @@
-import { LockKeyhole, RefreshCw } from 'lucide-react';
+import { Lock, RefreshCw } from 'lucide-react';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -57,7 +57,7 @@ export function TimePeriodDetailSkeleton() {
         // The placeholder uses the text face. This shorter label wraps like the heading face.
         next: {
           title: 'Nächster Schritt: Monat schließen',
-          action: { label: 'Monat abschließen', icon: LockKeyhole },
+          action: { label: 'Monat abschließen', icon: Lock },
           detail: closeBlockerSentences({
             hasCalculation: true,
             blockedCount: 1,

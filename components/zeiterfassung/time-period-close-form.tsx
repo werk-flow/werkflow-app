@@ -1,6 +1,6 @@
 'use client';
 
-import { LockKeyhole } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { useState } from 'react';
 
 import { useBanner } from '@/components/ui/banner';
@@ -58,7 +58,7 @@ export function TimePeriodCloseForm({
         action: {
           id: 'close',
           label: 'Monat abschließen',
-          icon: LockKeyhole,
+          icon: Lock,
           onClick: handleSubmit,
           pending: isPending,
         },

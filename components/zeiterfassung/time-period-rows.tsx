@@ -1,5 +1,6 @@
 import { AlertTriangle, Info } from 'lucide-react';
 import { ListRow } from '@/components/ui/list-row';
+import { Marker } from '@/components/ui/marker';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import {
   PERIOD_FINDING_FIXES,
@@ -69,7 +70,7 @@ export function FindingGroup({
           {instruction}
         </div>
       </div>
-      <div className="md:pl-7">{children}</div>
+      <div className="md:pl-8.5">{children}</div>
     </article>
   );
 }
@@ -87,7 +88,7 @@ function findingPlaceholderLine(text: string) {
   );
 }
 export function FindingPlaceholders() {
-  const icon = <Skeleton className="size-4 shrink-0" />;
+  const icon = <Skeleton className="size-5.5 shrink-0 rounded-full" />;
   return (
     <FindingList>
       <FindingGroup
@@ -191,9 +192,15 @@ export function EntryList({
   );
 }
 export function FindingIcon({ severity }: { severity: string }) {
-  if (severity === 'close_blocked')
-    return <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />;
-  if (severity === 'approval_required')
-    return <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning-text" />;
-  return <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />;
+  if (severity === 'close_blocked' || severity === 'approval_required')
+    return (
+      <Marker family={severity === 'close_blocked' ? 'problem' : 'waiting'} glyph={AlertTriangle}>
+        {null}
+      </Marker>
+    );
+  return (
+    <span className="flex w-5.5 shrink-0 justify-center">
+      <Info aria-hidden="true" className="mt-0.5 size-4 text-muted-foreground" />
+    </span>
+  );
 }

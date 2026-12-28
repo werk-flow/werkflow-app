@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import { Check } from 'lucide-react';
 
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
@@ -80,7 +80,7 @@ export function TimePeriodFindingDecisionForm({
           pending={isPending && decisionPending === 'approved'}
           data-testid={`approve-finding-${findingId}`}
         >
-          <CheckCircle2 aria-hidden />
+          <Check aria-hidden />
           Freigeben
         </Button>
         <Button
