@@ -207,14 +207,18 @@ function CustomerSteps({
 }
 
 function OpenedLink({ token, actions }: { token: string; actions: CustomerActions }) {
-  // The way back from „Datenschutz“ runs this read again. It answers from memory, so the step stays as it was left; the
-  // server decides again on every photo and on sending.
-  const opened = useRef<Awaited<ReturnType<CustomerActions['open']>> | null>(null);
+  // Keep the first sending's step on return from „Datenschutz“. A further request can be taken back meanwhile.
+  const opened = useRef<(Awaited<ReturnType<CustomerActions['open']>> & { draft: CustomerDraft }) | null>(
+    null,
+  );
   const { data, failure } = useClientRead({
     read: async (signal) => {
-      const answer = opened.current ?? (await actions.open(token, signal));
-      if (answer.success) opened.current = answer;
-      return answer;
+      if (opened.current) return opened.current;
+      const answer = await actions.open(token, signal);
+      if (!answer.success) return answer;
+      const result = { ...answer, draft: readCustomerDraft(token) };
+      if (answer.link.state !== 'asked') opened.current = result;
+      return result;
     },
     deps: [token],
     failureMessage: describeOpenFailure,
@@ -222,9 +226,10 @@ function OpenedLink({ token, actions }: { token: string; actions: CustomerAction
   const link = data?.link;
   // Everything was sent, perhaps from another tab: what this one still holds goes too, and the page says so. An entry
   // begins with its topic, and going back to the first screen keeps it; a further sending has a text or a photo.
-  const [draft] = useState(() => readCustomerDraft(token));
+  const draft = data?.draft;
   const held =
-    draft.topic !== null || draft.text !== '' || draft.hasFurtherPhoto || draft.unsettled.length > 0;
+    !!draft &&
+    (draft.topic !== null || draft.text !== '' || draft.hasFurtherPhoto || draft.unsettled.length > 0);
   const received = link?.state === 'received';
   useEffect(() => {
     if (received) writeCustomerDraft(token, null);
@@ -247,15 +252,20 @@ function OpenedLink({ token, actions }: { token: string; actions: CustomerAction
       </GuestFrame>
     );
   if (link.state === 'received') return <Received business={link.business} repeated={held} />;
-  if (link.state === 'withdrawn') return <NothingMissing business={link.business} unsent={draft.text} />;
+  if (link.state === 'withdrawn')
+    return <NothingMissing business={link.business} unsent={draft?.text ?? ''} />;
   return link.state === 'asked' ? (
-    <FurtherRequest
-      token={token}
-      business={link.business}
-      request={link.request}
-      stored={link.photos}
-      actions={actions}
-    />
+    <>
+      {failure && <SectionError failure={failure} />}
+      <FurtherRequest
+        key={link.request.id}
+        token={token}
+        business={link.business}
+        request={link.request}
+        stored={link.photos}
+        actions={actions}
+      />
+    </>
   ) : (
     <CustomerSteps token={token} business={link.business} stored={link.photos} actions={actions} />
   );

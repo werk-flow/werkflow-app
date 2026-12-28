@@ -34,13 +34,13 @@ const UNKNOWN_BUSINESS = <p>Der Handwerksbetrieb, der Ihnen den Link oder den Co
 
 function Business({ name, address, phone }: CustomerBusiness) {
   return (
-    <div>
+    <div className="min-h-26">
       <p>{name}</p>
       {address.map((line) => (
         <p key={line}>{line}</p>
       ))}
       {phone && (
-        <Button variant="link" size="touch" className="px-0" asChild>
+        <Button variant="link" size="choice" className="px-0" asChild>
           <a href={phoneHref(phone)}>Telefon {phone}</a>
         </Button>
       )}
