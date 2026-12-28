@@ -16,7 +16,7 @@
 -- unanswered one it had replaced.
 alter table public.photo_case_rounds add column withdrawn_at timestamptz;
 
--- As in 20271222120054_ask_a_customer_for_what_is_missing.sql. A link of a request that was replaced follows to the
+-- As in 20271222120117_ask_a_customer_for_what_is_missing.sql. A link of a request that was replaced follows to the
 -- newest one, but never past a request that was taken back.
 create or replace function app_private.photo_link_state(
   p_case public.photo_cases, p_link_hash text, out state text, out round_id uuid
@@ -49,7 +49,7 @@ begin
 end;
 $$;
 
--- As in 20271222120054_ask_a_customer_for_what_is_missing.sql. A withdrawn link also answers no later request.
+-- As in 20271222120117_ask_a_customer_for_what_is_missing.sql. A withdrawn link also answers no later request.
 -- Refusals: photo_link_invalid, photo_case_received, photo_case_withdrawn, photo_missing.
 create or replace function public.send_photo_case_round(
   p_organization_id uuid, p_link_hash text, p_round_id uuid, p_answer text, p_photo_ids uuid[]
