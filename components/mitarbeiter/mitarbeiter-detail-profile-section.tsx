@@ -58,5 +58,5 @@ export function MitarbeiterDetailProfileSection({
     },
   ];
 
-  return <MetadataSection title="Profil" fields={metadataFields} isEditable={canManage} />;
+  return <MetadataSection variant="compact" title="Profil" fields={metadataFields} isEditable={canManage} />;
 }

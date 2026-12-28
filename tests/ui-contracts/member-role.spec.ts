@@ -185,7 +185,7 @@ test('an escalation from the detail header menu waits for the confirmation', asy
   await openContractFixture(page, 'member-role');
   const trigger = page
     .getByRole('region', { name: 'Detailkopf', exact: true })
-    .getByRole('button', { name: 'Aktionen', exact: true });
+    .getByRole('button', { name: 'Weitere Aktionen', exact: true });
   await chooseRole(page, trigger, 'Büro');
   const confirmation = page.getByRole('alertdialog', { name: ESCALATION_TITLE, exact: true });
   await expect(confirmation).toContainText(ESCALATION_EFFECT);

@@ -93,9 +93,12 @@ export function PersonalienSection({ record, canEdit }: PersonalienSectionProps)
   const { textField, dateField } = masterDataFieldBuilders(canEdit, saveField);
 
   const fields: MetadataField[] = [
-    textField('Personalnummer', 'employeeNumber', record.employeeNumber, {
-      placeholder: 'z. B. MA-001',
-    }),
+    {
+      shortLabel: 'Personalnr.',
+      ...textField('Personalnummer', 'employeeNumber', record.employeeNumber, {
+        placeholder: 'z. B. MA-001',
+      }),
+    },
   ];
 
   // For linked records the profile name is authoritative; only records without
@@ -115,11 +118,11 @@ export function PersonalienSection({ record, canEdit }: PersonalienSectionProps)
     textField('Ort', 'city', record.city),
     textField('Notfallkontakt', 'emergencyContactName', record.emergencyContactName, { placeholder: 'Name' }),
     textField('Notfallkontakt Telefon', 'emergencyContactPhone', record.emergencyContactPhone),
-    dateField('Eintrittsdatum', 'entryDate', record.entryDate),
-    dateField('Austrittsdatum', 'exitDate', record.exitDate),
+    { shortLabel: 'Eintritt', ...dateField('Eintrittsdatum', 'entryDate', record.entryDate) },
+    { shortLabel: 'Austritt', ...dateField('Austrittsdatum', 'exitDate', record.exitDate) },
     {
       label: 'Notizen',
-      value: record.notes || '—',
+      value: <span className="whitespace-pre-wrap">{record.notes || '—'}</span>,
       editableConfig: canEdit
         ? {
             type: 'textarea',
@@ -133,7 +136,7 @@ export function PersonalienSection({ record, canEdit }: PersonalienSectionProps)
 
   return (
     <div className="grid gap-2">
-      <MetadataSection title="Personalien" fields={fields} isEditable={canEdit} />
+      <MetadataSection variant="compact" title="Personalien" fields={fields} isEditable={canEdit} />
       <ErrorText>{saveError}</ErrorText>
     </div>
   );

@@ -3,7 +3,7 @@ import { Award, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { ListRow } from '@/components/ui/list-row';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import type { PersonnelQualificationSummary } from '@/lib/qualifications/types';
 import { SectionTitle } from '@/components/shared/section-title';
@@ -20,14 +20,13 @@ export function PersonnelQualificationSummary({ data }: { data: PersonnelQualifi
     );
   }
   return (
-    <Card className="gap-4 p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <SectionTitle as="h2">Teams & Qualifikationen</SectionTitle>
-          <p className="text-xs text-muted-foreground">Operative Angaben für die Planung.</p>
-        </div>
+    <section className="min-w-0 space-y-4 wrap-anywhere">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SectionTitle as="h2" className="text-foreground">
+          Teams & Qualifikationen
+        </SectionTitle>
         <Button variant="outline" size="sm" asChild>
-          <Link href="/mitarbeiter">Verwalten</Link>
+          <Link href="/mitarbeiter?tab=qualifications">Verwalten</Link>
         </Button>
       </div>
       <div className="space-y-2">
@@ -38,7 +37,7 @@ export function PersonnelQualificationSummary({ data }: { data: PersonnelQualifi
         {data.teamNames.length > 0 ? (
           <div className="flex flex-wrap gap-1.5">
             {data.teamNames.map((name) => (
-              <Badge key={name} variant="secondary">
+              <Badge key={name} variant="secondary" className="whitespace-normal wrap-anywhere">
                 {name}
               </Badge>
             ))}
@@ -58,9 +57,9 @@ export function PersonnelQualificationSummary({ data }: { data: PersonnelQualifi
           Einträge
         </p>
         {data.entries.length > 0 ? (
-          <div className="space-y-2">
+          <div className="divide-y">
             {data.entries.map(({ definition, record }) => (
-              <div key={record.id} className="rounded-md bg-panel px-3 py-2">
+              <ListRow key={record.id} variant="record">
                 <p className="text-sm font-medium">{definition.name}</p>
                 <p className="text-xs text-muted-foreground">
                   {formatGermanDate(record.validFrom)}
@@ -70,7 +69,7 @@ export function PersonnelQualificationSummary({ data }: { data: PersonnelQualifi
                       (record.confirmationStatus === 'confirmed' ? 'intern bestätigt' : 'nicht bestätigt')
                     : ''}
                 </p>
-              </div>
+              </ListRow>
             ))}
           </div>
         ) : (
@@ -82,6 +81,6 @@ export function PersonnelQualificationSummary({ data }: { data: PersonnelQualifi
           />
         )}
       </div>
-    </Card>
+    </section>
   );
 }

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
+import { PRESENCE_LABELS } from '@/components/mitarbeiter/status-badge';
 import { HoursDisplay } from '@/components/mitarbeiter/hours-display';
 import { MitarbeiterDetailTimeCards } from '@/components/mitarbeiter/mitarbeiter-detail-time-cards';
 import type { MitarbeiterDetailLiveTime } from '@/components/mitarbeiter/use-mitarbeiter-detail-live-time';
@@ -31,6 +32,7 @@ function liveTimeWith(
   return {
     now: new Date('2026-09-07T12:00:00.000Z'),
     status: undefined,
+    statusLoading: false,
     statusError: null,
     statusStale: false,
     refetchStatus: async () => {},
@@ -61,6 +63,13 @@ function renderCard(
 }
 
 describe('the personnel detail status card', () => {
+  test('a pending first status read shows neither a clock-out nor invented progress', () => {
+    const loading = renderCard(todayTarget, { statusLoading: true });
+    expect(loading).not.toContain(PRESENCE_LABELS.clocked_out);
+    expect(loading).not.toContain('Tagesfortschritt');
+    expect(renderCard(todayTarget)).toContain(PRESENCE_LABELS.clocked_out);
+  });
+
   test('names yesterday only once the shift crosses Berlin midnight', () => {
     const clockInTime = '2026-09-06T20:00:00.000Z';
     const status: MemberStatus = {

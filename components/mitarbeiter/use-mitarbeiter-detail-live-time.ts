@@ -56,6 +56,7 @@ export function useMitarbeiterDetailLiveTime({
 
   const {
     statusMap,
+    isLoading: statusLoading,
     isStale: statusStale,
     error: statusError,
     refetch: refetchStatus,
@@ -105,6 +106,7 @@ export function useMitarbeiterDetailLiveTime({
   return {
     now: new Date(nowMs),
     status,
+    statusLoading,
     statusError,
     statusStale,
     refetchStatus,

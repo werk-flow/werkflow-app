@@ -28,10 +28,15 @@ export function ResponsibilitySummarySection({
   );
 
   return (
-    <section className="rounded-lg border bg-card p-3 sm:p-4" aria-labelledby="responsibility-summary-title">
+    <section className="min-w-0 wrap-anywhere" aria-labelledby="responsibility-summary-title">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <SectionTitle id="responsibility-summary-title" icon={<ShieldCheck className="size-4" />}>
+          <SectionTitle
+            as="h2"
+            className="text-foreground"
+            id="responsibility-summary-title"
+            icon={<ShieldCheck className="size-4" />}
+          >
             Verantwortlichkeiten & Vertretung
           </SectionTitle>
           <p className="mt-1 text-xs text-muted-foreground">
@@ -40,7 +45,10 @@ export function ResponsibilitySummarySection({
         </div>
         <Link
           href="/einstellungen/mitarbeiter"
-          className={cn('text-sm font-medium text-primary-text hover:underline', PRESS_FEEDBACK_CLASS)}
+          className={cn(
+            'press-link text-sm font-medium text-primary-text hover:underline',
+            PRESS_FEEDBACK_CLASS,
+          )}
         >
           Einstellungen öffnen
         </Link>
