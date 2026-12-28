@@ -23,24 +23,23 @@ import { PasswordStrengthMeter } from './PasswordStrengthMeter';
 
 type NewPasswordFieldsFormProps = {
   formError?: string | null;
-  isSubmitting: boolean;
-  submitLabel: string;
-  submittingLabel: string;
   onSubmit: (values: PasswordWithConfirmationValues) => Promise<void> | void;
-  onBack?: () => void;
-  backLabel?: string;
-  className?: string;
-};
+} & (
+  | { footer: React.ReactElement }
+  | { isSubmitting: boolean; submitLabel: string; submittingLabel: string }
+);
 
 function NewPasswordField({
   form,
   strengthLevel,
   requirements,
+  inSettings,
   clearValidationError,
 }: {
   form: UseFormReturn<PasswordWithConfirmationValues>;
   strengthLevel: number;
   requirements: PasswordRequirementFlags;
+  inSettings: boolean;
   clearValidationError: () => void;
 }) {
   return (
@@ -50,6 +49,7 @@ function NewPasswordField({
       render={({ field, fieldState }) => (
         // The checklist shows each unmet requirement while typing; a submit marks the field too.
         <Field
+          {...(inSettings && { density: 'form' })}
           label="Neues Passwort"
           required
           error={form.formState.isSubmitted ? fieldState.error?.message : undefined}
@@ -73,9 +73,11 @@ function NewPasswordField({
 
 function ConfirmPasswordField({
   control,
+  inSettings,
   clearValidationError,
 }: {
   control: Control<PasswordWithConfirmationValues>;
+  inSettings: boolean;
   clearValidationError: () => void;
 }) {
   return (
@@ -83,7 +85,12 @@ function ConfirmPasswordField({
       control={control}
       name="confirmPassword"
       render={({ field, fieldState }) => (
-        <Field label="Passwort bestätigen" required error={fieldState.error?.message}>
+        <Field
+          {...(inSettings && { density: 'form' })}
+          label="Passwort bestätigen"
+          required
+          error={fieldState.error?.message}
+        >
           <PasswordInput
             {...field}
             autoComplete="new-password"
@@ -99,16 +106,8 @@ function ConfirmPasswordField({
   );
 }
 
-export function NewPasswordFieldsForm({
-  formError,
-  isSubmitting,
-  submitLabel,
-  submittingLabel,
-  onSubmit,
-  onBack,
-  backLabel = 'Zurück',
-  className = 'grid gap-4',
-}: NewPasswordFieldsFormProps) {
+export function NewPasswordFieldsForm(props: NewPasswordFieldsFormProps) {
+  const { formError, onSubmit } = props;
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const form = useForm<PasswordWithConfirmationValues>({
@@ -149,28 +148,32 @@ export function NewPasswordFieldsForm({
 
   return (
     <Form {...form}>
-      <form className={className} method="post" onSubmit={handleSubmit}>
+      <form className="grid gap-4" method="post" onSubmit={handleSubmit}>
         <NewPasswordField
           form={form}
           strengthLevel={strengthLevel}
           requirements={requirements}
+          inSettings={'footer' in props}
           clearValidationError={clearValidationError}
         />
 
-        <ConfirmPasswordField control={form.control} clearValidationError={clearValidationError} />
+        <ConfirmPasswordField
+          control={form.control}
+          inSettings={'footer' in props}
+          clearValidationError={clearValidationError}
+        />
 
         <ErrorText>{displayError}</ErrorText>
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:justify-between">
-          {onBack ? (
-            <Button type="button" variant="outline" onClick={onBack} disabled={isSubmitting}>
-              {backLabel}
+        {'footer' in props ? (
+          props.footer
+        ) : (
+          <div className="flex flex-col gap-3 sm:flex-row sm:justify-between">
+            <Button className="w-full" type="submit" pending={props.isSubmitting}>
+              {props.isSubmitting ? props.submittingLabel : props.submitLabel}
             </Button>
-          ) : null}
-          <Button className={onBack ? undefined : 'w-full'} type="submit" pending={isSubmitting}>
-            {isSubmitting ? submittingLabel : submitLabel}
-          </Button>
-        </div>
+          </div>
+        )}
       </form>
     </Form>
   );
