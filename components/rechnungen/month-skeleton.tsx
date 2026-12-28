@@ -77,7 +77,7 @@ export function MonthPageSkeleton({ title }: { title?: string }) {
                 action: { icon: Pencil, label: 'Nummern vergeben' },
                 title: '2 Kunden haben noch keine Debitorennummer',
                 detail:
-                  'Bäckerei Möhring und Familie Cramer. Betrifft RE-2026-0133 und RE-2026-0132. Danach sind noch 2 Punkte zu klären.',
+                  'Kunden ohne Debitorennummer. Betrifft mehrere Rechnungen aus diesem Monat. Danach sind noch 2 Punkte zu klären.',
               }}
             />
           ),
