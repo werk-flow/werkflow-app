@@ -1,9 +1,9 @@
 'use client';
 
-import { CalendarPlus, ClipboardCheck, UserPlus } from 'lucide-react';
+import { CalendarPlus, ClipboardCheck } from 'lucide-react';
 import { formatGermanDate } from '@/lib/utils';
 import { jobFormEditsSchedule } from '@/lib/jobs/visit-schedule';
-import { lazyAssignJobDialog, lazyEditJobDialog } from './job-detail-content-dialogs';
+import { lazyEditJobDialog } from './job-detail-content-dialogs';
 import { getSessionPersonName } from './job-detail-person';
 import type { JobSteps } from '../lifecycle/work-lifecycle-office';
 import type { JobWithDetails, Project } from '@/lib/jobs/types';
@@ -20,10 +20,8 @@ type JobDetailOverviewProps = {
   liveJob: JobWithDetails;
   parentProject: Pick<Project, 'id' | 'name' | 'projectNumber'> | undefined;
   displayTitle: string;
-  openAssignDialog: () => void;
   openEditDialog: () => void;
   editing: boolean;
-  assigning: boolean;
   isAdminOrManager: boolean;
   lifecycleSnapshot: WorkLifecycleSnapshot | null;
   // Null: the read failed. 'not_reviewer': the user does not hold the handover review.
@@ -38,12 +36,9 @@ function useJobSteps({
   parentProject,
   handoverWorkspace,
   editing,
-  assigning,
   openEditDialog,
-  openAssignDialog,
 }: JobDetailOverviewProps): JobSteps {
   const editWaiting = lazyEditJobDialog.useWaiting(editing);
-  const assignWaiting = lazyAssignJobDialog.useWaiting(assigning);
   const multiple = !jobFormEditsSchedule(liveJob.scheduledVisitCount ?? 0);
   const schedule = multiple
     ? 'Mehrere Termine'
@@ -67,25 +62,24 @@ function useJobSteps({
         }
       : null;
   const plan = { id: 'plan', icon: CalendarPlus };
-  // The job's team editor cannot staff individual calendar visits.
-  const board = multiple ? { ...plan, label: 'In der Plantafel planen', href: '/kalender' } : null;
+  // The job team only staffs an unstarted legacy visit. The job date alone cannot identify one.
+  const board = {
+    ...plan,
+    label: 'In der Plantafel planen',
+    href: !multiple && liveJob.plannedDate ? `/kalender?date=${liveJob.plannedDate}` : '/kalender',
+  };
   return {
     details: multiple ? schedule : [schedule, people || 'Niemand zugewiesen'].join(' · '),
-    plan: board ?? {
-      ...plan,
-      label: 'Einsatz planen',
-      onClick: openEditDialog,
-      preload: lazyEditJobDialog.preload,
-      pending: editWaiting,
-    },
-    assign: board ?? {
-      id: 'assign',
-      icon: UserPlus,
-      label: 'Mitarbeiter zuweisen',
-      onClick: openAssignDialog,
-      preload: lazyAssignJobDialog.preload,
-      pending: assignWaiting,
-    },
+    plan: multiple
+      ? board
+      : {
+          ...plan,
+          label: 'Einsatz planen',
+          onClick: openEditDialog,
+          preload: lazyEditJobDialog.preload,
+          pending: editWaiting,
+        },
+    assign: board,
     ...(handover && {
       handover: {
         ...handover,
