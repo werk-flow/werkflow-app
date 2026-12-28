@@ -240,15 +240,37 @@ const uncheckedAddresses = (source: string): string[] =>
     next.trim() === `- assertVisible: (?-i:${address})` ? [] : [address],
   );
 
-test('every address a flow types is checked before the next step', () => {
+const flowSources = (): string[] => {
   const folder = join(repositoryRoot, 'apps/mobile/e2e');
-  const sources = ['flows', 'steps'].flatMap((name) =>
+  return ['flows', 'steps'].flatMap((name) =>
     readdirSync(join(folder, name)).map((file) => readFileSync(join(folder, name, file), 'utf8')),
   );
+};
+
+test('every address a flow types is checked before the next step', () => {
+  const sources = flowSources();
   expect(sources.flatMap(uncheckedAddresses)).toEqual([]);
   expect(sources.join('').match(TYPES_ADDRESS)?.length).toBeGreaterThan(1);
   for (const typed of ['a@example.com', '"a@example.com\\n"', 'a@example.com # typed'])
     expect(uncheckedAddresses(`- inputText: ${typed}\n- pressKey: Enter\n`)).toEqual(['a@example.com']);
+});
+
+// Maestro's Enter closes an Android keyboard. Letters typed while it opens again arrive in another order
+// (steps/to-password.yaml).
+const typesAfterEnter = (source: string): boolean =>
+  source
+    .split('- pressKey: Enter')
+    .slice(1)
+    .some((rest) => {
+      const [before = '', ...typed] = rest.split('- inputText:');
+      return typed.length > 0 && !before.includes('- tapOn:');
+    });
+
+test('no flow types behind Enter without a tap in between', () => {
+  expect(flowSources().filter(typesAfterEnter)).toEqual([]);
+  const enter = '- pressKey: Enter\n- runFlow: password-focused.yaml\n';
+  expect(typesAfterEnter(`${enter}- inputText: a\n`)).toBe(true);
+  expect(typesAfterEnter(`${enter}- tapOn: b\n- inputText: a\n`)).toBe(false);
 });
 
 // "CI ran it on both platforms" needs no report: the parts cover the folder (flow-parts.test.ts), and
