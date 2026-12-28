@@ -13,9 +13,10 @@ const MACHINE_TTL_SECONDS = 3 * 3_600;
 /**
  * A plan's time on a Boat machine after the overhead below, as a multiple of its groups' recorded
  * times on a CI runner together (group-durations.json). Both are a lead's estimates, not an owner's
- * values. With `BOAT_MACHINE_JOBS` groups at once, 214 runs from 2026-12-24 to 27 needed 0.24 in the
- * median, and every plan of more than an hour's recorded time at most 1.1. With fewer at once, a
- * 55-group run on 2026-12-18 needed at least 1.62 and was cut off by the machine's end.
+ * values. With `BOAT_MACHINE_JOBS` groups at once, the runs from 2026-12-24 to 27 with more than 20
+ * recorded minutes needed 0.24 in the median (144 runs), and those with more than an hour at most 1.1.
+ * With fewer at once, a 55-group run on 2026-12-18 needed at least 1.62 and was cut off by the
+ * machine's end.
  */
 const BOAT_PACE = 1.2;
 const BOAT_PACE_WITH_FEWER_JOBS = 1.7;
