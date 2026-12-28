@@ -5,6 +5,7 @@ import type { ReactElement } from 'react';
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import type { OrganizationDocument } from '@/lib/documents/types';
 import { getDeleteDescription } from './contextual-documents-context';
+import { useStaleRecordGuard, type RetryStale } from './stale-record-guard';
 
 type ContextualDocumentsDeleteDialogProps = {
   /** The document to move to the trash; null while the dialog is closed. */
@@ -13,6 +14,7 @@ type ContextualDocumentsDeleteDialogProps = {
   onOpenChange: (open: boolean) => void;
   /** Moves the document to the trash; its row shows the running step and a failure, so the confirmation closes at once. */
   onConfirm: (target: OrganizationDocument) => void;
+  retryStale: RetryStale;
 };
 
 /** Confirmation before a document leaves every linked record for the trash. */
@@ -21,7 +23,11 @@ export function ContextualDocumentsDeleteDialog({
   open,
   onOpenChange,
   onConfirm,
+  retryStale,
 }: ContextualDocumentsDeleteDialogProps): ReactElement {
+  const guard = useStaleRecordGuard(retryStale, () => {
+    if (target) onConfirm(target);
+  });
   return (
     <ConfirmActionDialog
       open={open}
@@ -31,9 +37,10 @@ export function ContextualDocumentsDeleteDialog({
       confirmLabel="In Papierkorb verschieben"
       variant="destructive"
       closesAtOnce
-      onConfirm={() => {
-        if (target) onConfirm(target);
-      }}
-    />
+      confirmDisabled={Boolean(retryStale)}
+      onConfirm={guard.onWrite}
+    >
+      {guard.feedback}
+    </ConfirmActionDialog>
   );
 }

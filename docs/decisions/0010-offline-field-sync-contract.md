@@ -725,3 +725,11 @@ Decided for werk-flow/werkflow-planning#1134. It adds to [a correction request n
 Even without signal, the phone asks for recovery at the same moment as the server. Recovery is due only after the open session has run for more than 24 hours. Legacy time and a stopped clock have no session to recover.
 
 An approved correction can move `clockInTime` in either direction. Only then do the web clock, `GET /api/field-sync/v1/clock` and the clock the phone keeps carry the recorded start as `recoveryMeasuredFrom`. When the field is absent, the phone counts from `clockInTime`.
+
+## Amendment 2026-12-26: the own-time read names the employee record and the jobs
+
+Decided for werk-flow/werkflow-planning#1243. It adds two fields to [reading the caller's own time](#amendment-2026-12-04-reading-the-callers-own-time), so the phone can file a Zeitkorrektur and say which job an entry was for.
+
+- **`employeeRecordId`** is the caller's own employee record in the organization, or `null` for a member without one. The server still decides whose time a correction request may name.
+- **`jobs`** follows the rule of the employee's Verlauf, through the same function (`readSelectedJobs` in `lib/jobs/option-server.ts`). An open job of the organization is named. For an employee, a finished job is named only when their own recorded time names it, so a job that only an approved correction names stays unnamed. It carries no description, for no role.
+- **Freshness.** Both fields count for the content version, so a renamed job is new content. When the jobs cannot be read, the request answers `retry`, never entries with missing names.

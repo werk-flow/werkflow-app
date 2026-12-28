@@ -1,4 +1,5 @@
 import type { FieldSyncMe } from '@werkflow/contracts/me';
+import type { LiveClockState } from '@werkflow/domain/clock-state';
 import { randomUUID } from 'expo-crypto';
 import { addNetworkStateListener } from 'expo-network';
 import { useEffect, useState, useSyncExternalStore } from 'react';
@@ -6,10 +7,12 @@ import { AppState } from 'react-native';
 import { createFieldSyncClient, type ChoiceResult } from '@/api/field-sync-client';
 import { createClock, type ClockState } from '@/clock/clock';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
+import { endAfterQuestion } from '@/heute/time-card';
 import { createLeaving, type LeavingQuestions } from '@/outbox/leaving';
 import { createOutbox } from '@/outbox/outbox';
 import { createOutboxStore } from '@/outbox/outbox-store';
 import { createUnsentTime, type UnsentTimeState } from '@/outbox/unsent-time';
+import { createOwnTime, type OwnTimeState } from '@/own-time/own-time-store';
 import { RUNNING_APP } from '@/running-app';
 import { createAuth } from '@/session/auth';
 import { onNetworkReturn } from '@/session/network-return';
@@ -43,7 +46,14 @@ const client = createFieldSyncClient({
   onOffline: () => clock.reached(false),
 });
 const day = createDay({ session, request: client.request, store: dayStore });
-const outbox = createOutbox({ session, client, store: outboxStore, createId: randomUUID });
+const ownTime = createOwnTime({ session, client });
+const outbox = createOutbox({
+  session,
+  client,
+  onRecorded: ownTime.recorded,
+  store: outboxStore,
+  createId: randomUUID,
+});
 const unsentTime = createUnsentTime({
   session,
   store: outboxStore,
@@ -77,9 +87,18 @@ export const chooseOrganization = (
 ): Promise<ChoiceResult> =>
   client.chooseOrganization(to, (leave) => leaving({ scope: 'organization', to, ask, askUnsaved, leave }));
 
-export const { wipe } = session;
+export const { wipe, isOutdated } = session;
 export const { checkAccess } = client;
 export const { reload: reloadDay } = day;
+/** Asks the server for the person, the day and the clock again. Ends once the day's answer is there. */
+export const refreshToday = (): Promise<void> => client.checkAccess().then(day.answered);
+export const {
+  reload: reloadOwnTime,
+  refresh: refreshOwnTime,
+  show: showOwnTime,
+  isCurrent: isCurrentCorrection,
+  correct: correctOwnTime,
+} = ownTime;
 /** Deletes a store nobody can read. The day and the unsent time then read the new one. */
 export const startNewStore = (): Promise<void> => day.startNewStore().then(unsentTime.refresh);
 export const { send: sendUnsentTime } = outbox;
@@ -91,6 +110,12 @@ export const {
   retry: retryClock,
   watch: watchClock,
 } = clock;
+/** A confirmation belongs to the sign-in and organization that opened the question. */
+export function prepareEnd(asked: LiveClockState) {
+  const binding = session.binding();
+  return () =>
+    binding && session.isLive(binding) ? endAfterQuestion(clock, asked) : Promise.resolve('refused' as const);
+}
 
 /** Signs in and asks the server for the person's access. Returns why it failed, or null. */
 export async function signIn(email: string, password: string): Promise<SignInFailure | null> {
@@ -104,6 +129,7 @@ export const useSessionState = (): SessionState => useSyncExternalStore(session.
 /** Whether the server refused this version of the app, also while nobody is signed in. */
 export const useOutdated = (): boolean => useSyncExternalStore(session.subscribe, session.isOutdated);
 export const useDay = (): DayState => useSyncExternalStore(day.subscribe, day.state);
+export const useOwnTime = (): OwnTimeState => useSyncExternalStore(ownTime.subscribe, ownTime.state);
 export const useClock = (): ClockState => useSyncExternalStore(clock.subscribe, clock.state);
 /** What the signed-in person's clock holds unsent in their organization. */
 export const useUnsentTime = (): UnsentTimeState =>

@@ -1,11 +1,18 @@
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
+import { AccountSecuritySettings } from '@/components/settings/account-security-settings';
+import { AccountSecuritySkeleton } from '@/components/loading-states/account-security-skeleton';
+import type { EmailChangeWizardState } from '@/lib/settings/email-change.types';
+import { emailChangeState } from './email-change-service-boundaries';
 import { AccountingSettings } from '@/components/settings/accounting-settings';
 import { AccountingSettingsSkeleton } from '@/components/loading-states/accounting-settings-skeleton';
 import { accountingForm, invoiceCases } from '@/lib/settings/accounting';
 import { Activity, useEffect, useReducer, useState, type ReactElement } from 'react';
+import { TimeSettings } from '@/components/settings/time-settings';
+import { TimeSettingsSkeleton } from '@/components/loading-states/time-settings-skeleton';
 import { InvoiceSettingsPage } from '@/components/settings/invoice-settings';
 import { InvoiceSettingsSkeleton } from '@/components/loading-states/invoice-settings-skeleton';
 import { JobPreferences } from '@/components/settings/job-preferences';
+import { DocumentSettings } from '@/components/settings/document-settings';
 import { OrganizationSettings } from '@/components/settings/organization-settings-form';
 import { ProfileSettings } from '@/components/settings/profile-settings-form';
 import { SettingsFrame } from '@/components/settings/settings-frame';
@@ -21,6 +28,7 @@ import {
   EinstellungenPageSkeleton,
 } from '@/components/loading-states/einstellungen-page-skeleton';
 import { JobPreferencesSkeleton } from '@/components/loading-states/job-preferences-skeleton';
+import { DocumentSettingsSkeleton } from '@/components/loading-states/document-settings-skeleton';
 import { OrganizationSettingsSkeleton } from '@/components/loading-states/organization-settings-skeleton';
 import { ProfileSettingsSkeleton } from '@/components/loading-states/profile-settings-skeleton';
 import { aiNavEntry } from '@/components/sidebar/ai-nav-entry';
@@ -30,6 +38,7 @@ import { AppShellSkeleton } from '@/components/sidebar/app-shell-skeleton';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
+import { EMPTY_COMPANY_PROFILE_DETAILS } from '@/lib/company-profile/profile';
 import type { OrganizationDeletionScope } from '@/lib/org/types';
 import type { OrgRole } from '@/lib/roles';
 import { ContractPathname, usePathname } from './service-boundaries';
@@ -38,6 +47,8 @@ declare global {
   interface Window {
     /** The role whose sidebar the fit contract renders. */
     sidebarFitRole: OrgRole;
+    accountMail?: 'verify_current' | 'verify_new' | 'failed';
+    readAccountMail?: (result: Partial<EmailChangeWizardState> | null) => void;
     refreshAccounting: (result?: 'failed') => void;
     accountingState?: 'saved' | 'failed' | 'empty' | 'loading';
     sidebarTasksOpen?: boolean;
@@ -239,17 +250,83 @@ const INVOICES = (
   />
 );
 
+function TimeRoute(): ReactElement {
+  return (
+    <TimeSettings
+      organizationId={ORGANIZATION}
+      role={window.sidebarFitRole}
+      breakRule={{
+        breakMode: 'manual',
+        autoBreakThresholdMinutes: 360,
+        autoBreakDurationMinutes: 30,
+        secondStepEnabled: false,
+        secondStepThresholdMinutes: 540,
+        secondStepDurationMinutes: 45,
+      }}
+      standbyRule={null}
+      standbyAllowance={null}
+      holidayRegion="NW"
+      closureDays={[]}
+    />
+  );
+}
+const DOCUMENTS = (
+  <DocumentSettings
+    organizationId={ORGANIZATION}
+    profile={{
+      version: 0,
+      updatedAt: null,
+      details: EMPTY_COMPANY_PROFILE_DETAILS,
+      files: { logo: null, stationery_first: null, stationery_following: null },
+    }}
+  />
+);
+
+function AccountRoute() {
+  const [failed, fail] = useState(window.accountMail === 'failed');
+  const [mail, setMail] = useState(() =>
+    emailChangeState(window.accountMail === 'failed' ? 'idle' : (window.accountMail ?? 'idle')),
+  );
+  useEffect(() => {
+    window.readAccountMail = (result) => {
+      fail(result === null);
+      if (result)
+        setMail((previous) =>
+          result.step === 'idle' ? emailChangeState('idle') : { ...previous, ...result },
+        );
+    };
+  }, []);
+  return (
+    <AccountSecuritySettings
+      initialEmailChangeState={failed ? null : mail}
+      accountDeletion={{
+        organizationId: ORGANIZATION,
+        organizationName: 'Musterbetrieb Haustechnik GmbH',
+        state:
+          window.sidebarFitRole === 'admin'
+            ? { kind: 'admin', organizationDeletable: true }
+            : { kind: 'member', requestedAt: null },
+      }}
+    />
+  );
+}
+
 /** What the router puts into the area's layout: the route's loading file, then its page. */
 function SettingsRoute({ path, loading }: { path: string; loading: boolean }): ReactElement {
   const { section, ownsFrame } = getSettingsRoute(path);
   if (path === '/einstellungen') return <EinstellungenContentSkeleton />;
   if (window.sidebarSettingsFailed) return <SettingsLoadError />;
+  if (ownsFrame && section.slug === 'konto-sicherheit')
+    return loading ? <AccountSecuritySkeleton /> : <AccountRoute />;
   if (section.slug === 'buchhaltung') return loading ? <AccountingSettingsSkeleton /> : <AccountingFixture />;
   if (ownsFrame && section.slug === 'organisation')
     return loading ? <OrganizationSettingsSkeleton /> : <OrganizationRoute />;
   if (ownsFrame && section.slug === 'profil')
     return loading ? <ProfileSettingsSkeleton /> : <ProfileSettings />;
   if (ownsFrame && section.slug === 'rechnungen') return loading ? <InvoiceSettingsSkeleton /> : INVOICES;
+  if (ownsFrame && section.slug === 'zeiterfassung')
+    return loading ? <TimeSettingsSkeleton /> : <TimeRoute />;
+  if (ownsFrame && section.slug === 'dokumente') return loading ? <DocumentSettingsSkeleton /> : DOCUMENTS;
   if (ownsFrame && loading) return <JobPreferencesSkeleton />;
   if (section.slug === 'auftraege-projekte')
     return (

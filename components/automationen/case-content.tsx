@@ -164,7 +164,7 @@ function openSections(data: PhotoCaseDetail, disabled: boolean, onFurtherLink: (
 }
 
 /** Under the header: a saved change on its way back, and a refresh that failed. */
-function CaseFeedback({ settling, refreshFailed }: { settling: boolean; refreshFailed: boolean }) {
+function PhotoCaseFeedback({ settling, refreshFailed }: { settling: boolean; refreshFailed: boolean }) {
   const { refresh } = useRouterRefresh();
   return (
     <>
@@ -314,7 +314,7 @@ function LoadedCase({
           ...(sent && { badges: <RequestStatusBadge status={sent.request.status} /> }),
           customer: `${sent ? 'Abgeschickt am' : PHOTO_CASE_STAGE_DATE_WORDS[data.stage]} ${formatGermanDate(data.stageDate)}`,
           address,
-          feedback: <CaseFeedback settling={settling} refreshFailed={refreshFailed} />,
+          feedback: <PhotoCaseFeedback settling={settling} refreshFailed={refreshFailed} />,
           quick: contactActions({
             person: data.customerName,
             callHref: callHref(sent ? sent.request.callerPhone : data.customerPhone),

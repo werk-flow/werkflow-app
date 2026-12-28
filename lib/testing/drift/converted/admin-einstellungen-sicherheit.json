@@ -1,0 +1,25 @@
+{
+  "screens": ["admin-einstellungen-sicherheit"],
+  "files": [
+    "app/(app)/einstellungen/konto-sicherheit/page.tsx",
+    "app/(app)/einstellungen/konto-sicherheit/loading.tsx",
+    "components/loading-states/account-security-skeleton.tsx",
+    "components/settings/account-security-settings.tsx",
+    "components/settings/account-security-parts.tsx",
+    "components/settings/account-deletion-card.tsx",
+    "components/settings/account-deletion-parts.tsx",
+    "components/settings/email-change-card.tsx",
+    "components/settings/email-change-status-panels.tsx",
+    "components/settings/email-change-step-indicator.tsx",
+    "components/settings/email-change-steps.tsx",
+    "components/settings/password-change-card.tsx",
+    "components/settings/password-step-indicator.tsx",
+    "components/settings/verify-current-password-step.tsx"
+  ],
+  "layout": {
+    "pattern": "form",
+    "375": { "rows": ["header", "fields"], "components": { "fields": ["form-group", "button"] } },
+    "1280": { "rows": ["header", "fields"], "components": { "fields": ["form-group", "button"] } },
+    "1920": { "rows": ["header", "fields"], "components": { "fields": ["form-group", "button"] } }
+  }
+}

@@ -33,7 +33,7 @@ test('the Admin’s save is pending at once, sends the switch and confirms it', 
   await chooseCountsFromJanuary(page);
   await save(page).click();
 
-  await expect(page.getByRole('status', { name: 'Bereitschaftsregel wird gespeichert' })).toBeVisible();
+  await expect(save(page)).toHaveText('Speichert…');
   await expect(save(page)).toBeDisabled();
   await expectHeldWrite(page, 'save-standby-rule');
   expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toEqual({

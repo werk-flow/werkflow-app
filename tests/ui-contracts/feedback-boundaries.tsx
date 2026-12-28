@@ -15,7 +15,8 @@ import { MonthCellEntry } from '@/components/kalender/month-view/month-cell-entr
 import { useClientRelationSections } from '@/components/kunden/client-relation-sections';
 import { AccountDeletionCard } from '@/components/settings/account-deletion-card';
 import { AiSettings } from '@/components/settings/ai-settings-card';
-import { StandbyRuleCard } from '@/components/settings/standby-rule-card';
+import { standbyRuleGroup } from '@/components/settings/standby-rule-card';
+import { FormGroupBody } from '@/components/shared/form-body';
 import { OwnQualificationOverview } from '@/components/mitarbeiter/own-qualification-overview';
 import {
   OwnQualificationRows,
@@ -32,6 +33,7 @@ import { PendingApprovals } from '@/components/zeiterfassung/pending-approvals';
 import { TimeAccountList } from '@/components/zeiterfassung/time-account-list';
 import { MissingTimeAccountsCard } from '@/components/zeiterfassung/time-account-opening-form';
 import { AreaForm } from '@/components/shared/area-form';
+import { PageBody } from '@/components/shared/page-shell';
 import { TimeAccountSettingsPlaceholder } from '@/components/loading-states/time-account-settings-skeleton';
 import { SETTINGS_DESCRIPTION } from '@/components/zeiterfassung/time-account-settings-copy';
 import { describePolicyVersions } from '@/lib/time-accounts/policy-versions';
@@ -634,16 +636,20 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
     case 'correction-history':
       return <TimeCorrectionRequests organizationId="contract-organization" mode="history" />;
     case 'time-approvals':
+      // The page scrolls inside its column, which anchors the selection's bar. On a bare body the bar
+      // moves out of view as soon as its menu locks the scroll.
       return (
-        <>
-          <PendingApprovals
-            organizationId="contract-organization"
-            isAdmin
-            currentUserRole="admin"
-            currentUserId="contract-admin"
-          />
-          <TimeCorrectionRequests organizationId="contract-organization" mode="approvals" />
-        </>
+        <div className="flex h-dvh flex-col">
+          <PageBody>
+            <PendingApprovals
+              organizationId="contract-organization"
+              isAdmin
+              currentUserRole="admin"
+              currentUserId="contract-admin"
+            />
+            <TimeCorrectionRequests organizationId="contract-organization" mode="approvals" />
+          </PageBody>
+        </div>
       );
     case 'time-approval-echo':
       // The live list with Realtime: the spec emits through the fake channel (calendar-service-boundaries.tsx).
@@ -762,10 +768,16 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
     case 'ki-memory':
       return <KiMemoryHost />;
     case 'time-standby-rule-admin':
-      return <StandbyRuleCard settings={STANDBY_RULE} organizationId={STANDBY_RULE_ORGANIZATION} canEdit />;
     case 'time-standby-rule-buero':
       return (
-        <StandbyRuleCard settings={STANDBY_RULE} organizationId={STANDBY_RULE_ORGANIZATION} canEdit={false} />
+        <FormGroupBody
+          {...standbyRuleGroup({
+            settings: STANDBY_RULE,
+            organizationId: STANDBY_RULE_ORGANIZATION,
+            canEdit: name === 'time-standby-rule-admin',
+          })}
+          primary={false}
+        />
       );
   }
 }
