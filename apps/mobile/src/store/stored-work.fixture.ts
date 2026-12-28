@@ -17,6 +17,9 @@ import {
   JOB_VISIT_NOT_POSSIBLE_REASONS,
   type JobVisitOutcomePayload,
 } from '@werkflow/contracts/visit-outcome';
+import { CUSTOMER_DECISION_TYPES } from '@werkflow/contracts/customer-decision-types';
+import { PNG } from '../customer-decisions/fixtures';
+import { decisionEdit, decisionPayload, signableDraft } from '../customer-decisions/rules';
 import { createDayStore, type Owner } from './day-store';
 import type { DeviceStore } from './device-store';
 import { keptOf } from './fixtures';
@@ -291,7 +294,84 @@ async function writeOutcomes(device: DeviceStore) {
   await save(ben, done);
 }
 
-export const workWriters = [writePhotos, writeReports, writeMaterial, writeOutcomes];
+/** Every answer a customer gives, with and without a signature, and one in every step on its way to the server. */
+async function writeDecisions(device: DeviceStore) {
+  await createDayStore(device).save(keptOf(anna.userId));
+  const reports = createReportStore(device);
+  const photos = createPhotoStore(device);
+  const operations = createOperationStore(device);
+  let index = 0;
+  type Answer = { decision: (typeof CUSTOMER_DECISION_TYPES)[number]; isSigned: boolean; full: boolean };
+  async function sign(owner: Owner, change: Partial<Answer> = {}) {
+    const { decision = 'customer_acknowledged', isSigned = true, full = true } = change;
+    const id = idOf('d0')(++index);
+    const form: ReportForm = { ...fullForm('work_report', index), revisionId: idOf('d1')(index) };
+    await reports.write(owner, { reportId: id, jobId: JOB, form });
+    const photo = idOf('d2')(index);
+    await photos.add(
+      owner,
+      {
+        documentId: photo,
+        reportId: id,
+        linkId: idOf('d3')(index),
+        jobId: JOB,
+        fileName: `IMG_${index}.jpg`,
+        contentType: 'image/jpeg',
+        sizeBytes: 2_000_000 + index,
+        takenAt,
+      },
+      `file:///cache/${index}.heic`,
+    );
+    const report = (await reports.read(owner)).find(({ reportId }) => reportId === id);
+    const draft = report && signableDraft(report, owner.userId, false);
+    const ids = { operationId: idOf('d4')(index), draftOperationId: idOf('d5')(index) };
+    const ink = { png: PNG, signature: { actionId: idOf('d6')(index), documentId: idOf('d7')(index) } };
+    const answer = {
+      decision,
+      signer: { name: 'Erika Muster', relationship: 'Mieterin', ...(full && { role: 'Ansprechpartnerin' }) },
+      ...(full && { reason: 'Die Dichtung tropft noch' }),
+    };
+    const payload = draft && decisionPayload(draft, answer, ids, isSigned ? ink : null);
+    if (!report || !payload) throw new Error('The customer must be able to answer.');
+    const { changedAt } = report;
+    await reports.decisions.save(
+      owner,
+      {
+        ...ids,
+        draft,
+        changedAt,
+        payload,
+        wording: 'Die Arbeiten wurden ausgeführt.',
+        capturedAt: takenAt,
+        png: isSigned ? PNG : null,
+      },
+      () => true,
+      async () => true,
+    );
+    return { id, photo };
+  }
+  async function send(answer?: OperationAnswer) {
+    const { id, photo } = await sign(anna);
+    await photos.registered(anna, photo);
+    if (!(await reports.attach(anna, id, idOf('d8')(index), () => true)))
+      throw new Error('The report must lie in the box.');
+    const operation = (await operations.read(anna)).at(-1);
+    if (answer && operation)
+      await operations.settle(anna, operation, answer, reportAnswered, () => undefined);
+  }
+
+  for (const decision of CUSTOMER_DECISION_TYPES) await sign(anna, { decision });
+  await sign(anna, { full: false });
+  await sign(anna, { isSigned: false });
+  await send();
+  await send({ outcome: 'accepted', code: 'accepted', means: 'done' });
+  await send({ outcome: 'rejected', code: 'invalid', means: 'refused' });
+  await send({ outcome: 'conflict', code: 'version_conflict', means: 'refused' });
+  await photos.stop(anna, (await sign(anna)).photo, 'forbidden');
+  await sign(ben);
+}
+
+export const workWriters = [writePhotos, writeReports, writeMaterial, writeOutcomes, writeDecisions];
 
 const reportOf = (photo: object): unknown => ('report_id' in photo ? photo.report_id : null);
 
@@ -302,6 +382,7 @@ export async function expectWork(device: DeviceStore, records: Records, version:
   const reports = version >= 5 ? (records.reports ?? []) : [];
   const bookings = version >= 6 ? (records.material_bookings ?? []) : [];
   const outcomes = version >= 7 ? (records.visit_outcomes ?? []) : [];
+  const decisions = version >= 8 ? (records.customer_decisions ?? []) : [];
   const [recent] = version >= 6 ? (records.material_recent ?? []) : [];
   for (const { userId, organizationId } of [anna, ben]) {
     const own = (row: { user_id: string; organization_id: string }) =>
@@ -328,6 +409,14 @@ export async function expectWork(device: DeviceStore, records: Records, version:
         reason: row.reason,
         since: row.since,
         changedAt: row.changed_at,
+        decision:
+          decisions
+            .filter((decision) => decision.report_id === row.report_id)
+            .map(({ operation_id: operationId, progress, lost_at: lostAt }) => ({
+              operationId,
+              edit: decisionEdit(progress, lostAt !== null),
+              canResend: progress === 'local' && lostAt === null,
+            }))[0] ?? null,
         photos: photos
           .filter((photo) => reportOf(photo) === row.report_id)
           .map((photo) => ({
@@ -335,11 +424,23 @@ export async function expectWork(device: DeviceStore, records: Records, version:
             documentId: photo.document_id,
             linkId: 'link_id' in photo ? photo.link_id : null,
             fileName: photo.file_name,
+            sizeBytes: photo.size_bytes,
             state: photo.state,
             reason: photo.reason,
           })),
       })),
     );
+    // A decision outlives its report until its own answer.
+    for (const row of decisions.filter(own))
+      expect(
+        await createReportStore(device).decisions.status({ userId, organizationId }, row.report_id),
+      ).toEqual({
+        operationId: row.operation_id,
+        revisionId: row.revision_id,
+        progress: row.progress,
+        edit: decisionEdit(row.progress, row.lost_at !== null),
+        expired: false,
+      });
     expect(await createBookingStore(device).read({ userId, organizationId })).toEqual<unknown>(
       bookings.filter(own).map((row) => ({
         ...row.booking,

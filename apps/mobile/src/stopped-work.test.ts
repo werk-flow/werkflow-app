@@ -11,6 +11,7 @@ const report = {
   reason: 'invalid',
   since: new Date(0).toISOString(),
   changedAt: new Date(0).toISOString(),
+  decision: null,
   photos: [],
 };
 const booking = {

@@ -20,10 +20,12 @@ const report = (state: string, reason: string | null = null, photos: string[] = 
   reason,
   since: NOW,
   changedAt: NOW,
+  decision: null,
   photos: photos.map((at, index) => ({
     documentId: String(index),
     linkId: String(index),
     fileName: 'Foto.jpg',
+    sizeBytes: 1,
     state: at,
     reason: null,
   })),

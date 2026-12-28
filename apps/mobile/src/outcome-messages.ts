@@ -11,6 +11,7 @@ import {
   SENDING,
   UNREADABLE,
 } from '@/sending-messages';
+import { waitsForDecisionSender } from '@/outbox/unsent-work';
 import type { OutcomeProblem } from '@/visit-outcome/outcome-form';
 import { NO_ACCESS } from '@/store/refusals';
 import { stopBefore, type StoredOutcome } from '@/visit-outcome/outcome-store';
@@ -164,6 +165,10 @@ const WAITS_FOR: Record<StoredOutcome['ahead'][number]['what'], [waits: string, 
     'Deine Meldung wartet, bis die Fotos zu diesem Auftrag übertragen sind.',
     'Deine Meldung wartet auf ein Foto zu diesem Auftrag, das nicht übertragen wurde. Kläre zuerst das Foto.',
   ],
+  decisions: [
+    'Deine Meldung wartet, bis die Kundenentscheidungen zu diesem Auftrag übertragen sind.',
+    'Deine Meldung wartet auf eine Kundenentscheidung, die nicht übertragen wurde. Prüfe zuerst den Arbeitsnachweis.',
+  ],
   material: [
     'Deine Meldung wartet, bis deine Materialbuchungen zu diesem Auftrag übertragen sind.',
     'Deine Meldung wartet auf eine Materialbuchung zu diesem Auftrag, die nicht übertragen wurde. Kläre zuerst die Buchung.',
@@ -191,7 +196,7 @@ function pendingView({ ahead, state }: StoredOutcome, sending: boolean, timeStop
     label: state === 'sent' ? NO_ANSWER_YET : SAVED_HERE,
     hint: waits,
     gates,
-    steps: { ...steps, send: sending ? null : 'now' },
+    steps: { ...steps, send: sending || waitsForDecisionSender(ahead) ? null : 'now' },
   };
 }
 
