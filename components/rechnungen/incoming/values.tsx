@@ -24,6 +24,10 @@ export function IncomingValues({
   const saved = 'supplier_name' in v;
   const fields = [
     { label: 'Lieferant', value: saved ? (v.supplier_id ? null : 'Noch nicht zugeordnet') : v.seller_name },
+    {
+      label: 'Auf der Rechnung',
+      value: saved && v.supplier_name && v.supplier_name !== v.seller_name ? v.seller_name : null,
+    },
     { label: 'Art', value: v.kind === 'credit_note' ? 'Gutschrift' : null },
     { label: 'Nummer', value: v.invoice_number },
     { label: 'Datum', value: day(v.issue_date) },

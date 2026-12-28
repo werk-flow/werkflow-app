@@ -120,6 +120,7 @@ test('a proposed supplier stays a proposal and matching tax rates show separate 
   const main = page.getByRole('main');
   await expect(main.getByText('Lieferant vorgeschlagen', { exact: true })).toBeVisible();
   await expect(main.getByText('Lieferant vorgeschlagen nach Zuordnung durch Kim Meyer')).toBeVisible();
+  await expect(main.getByText('Handel Nord GmbH')).toBeVisible();
   await expect(main.getByText('123/456/78901')).toBeVisible();
   await expect(main.getByText(/Bestellnummer AB-31.*USt. Z 0 %/)).toBeVisible();
   await expect(main.getByText('Netto Z 0 %')).toBeVisible();
@@ -127,4 +128,14 @@ test('a proposed supplier stays a proposal and matching tax rates show separate 
   await expect(main.getByText('1.000,00 €')).toBeVisible();
   await expect(main.getByRole('button', { name: 'Herunterladen' })).toBeVisible();
   await expect(main.locator('iframe')).toHaveCount(0);
+});
+
+test('a failed image transfer after signing can be retried', async ({ page }) => {
+  const url = 'http://localhost/contract.pdf';
+  await page.route(url, (route) => route.fulfill({ path: 'public/icons/icon-192.png' }));
+  await page.route(url, (route) => route.abort(), { times: 1 });
+  await mountRecord(page, 1280, 'photo');
+  const main = page.getByRole('main');
+  await main.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(main.getByRole('img', { name: 'Beleg.jpg' })).toHaveJSProperty('naturalWidth', 192);
 });

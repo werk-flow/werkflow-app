@@ -16,6 +16,7 @@ declare global {
       | 'missing'
       | 'expired'
       | 'waiting'
+      | 'photo'
       | 'unsupported'
       | 'clean'
       | 'proposal'
@@ -120,11 +121,13 @@ export function IncomingRecordFixture() {
   }, []);
   const mode = window.recordMode;
   const invoice = { ...record };
+  if (mode === 'photo') invoice.document = { id, name: 'Beleg.jpg', mime_type: 'image/jpeg' };
   if (mode === 'proposal' && invoice.values) {
     invoice.document = { id, name: 'Scan.pdf', mime_type: 'application/octet-stream' };
     invoice.values = {
       ...invoice.values,
       supplier_proposed: true,
+      seller_name: 'Handel Nord GmbH',
       seller_tax_number: '123/456/78901',
       lines: invoice.values.lines.map((line) => ({
         ...line,

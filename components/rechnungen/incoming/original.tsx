@@ -18,6 +18,8 @@ import { inlineSafeDisposition } from '@/lib/documents/types';
 import type { IncomingSnapshot } from '@/lib/incoming-invoices/record-read';
 import { IncomingValues, IncomingLines } from './values';
 
+const incomingPreviewError = 'Die Vorschau konnte nicht geladen werden.';
+
 type IncomingOriginalProps = {
   snapshot: IncomingSnapshot;
   stale: Pick<ComponentProps<typeof StaleRegion>, 'stale' | 'onRetry'>;
@@ -41,8 +43,10 @@ export function IncomingOriginal({ snapshot, stale, organizationId }: IncomingOr
     deps: [organizationId, document.id],
     read: (signal) =>
       readInBackground('document-view-url', { organizationId, documentId: document.id }, signal),
-    failureMessage: 'Die Vorschau konnte nicht geladen werden.',
+    failureMessage: incomingPreviewError,
   });
+  const [broken, setBroken] = useState<typeof preview.data>();
+  const url = preview.data && preview.data !== broken ? preview.data.signedUrl : null;
   const { error, open } = useIncomingFile(document.id, canShow);
   return (
     <StaleRegion {...(previous.stale.stale ? previous.stale : stale)}>
@@ -68,19 +72,19 @@ export function IncomingOriginal({ snapshot, stale, organizationId }: IncomingOr
               )}
               <ErrorText>{error}</ErrorText>
               {preview.failure && <SectionError failure={preview.failure} />}
-              {wide && canShow && (!preview.failure || preview.data) && (
-                <div className="h-[70dvh] bg-black">
+              {wide && canShow && (!preview.failure || url) && (
+                <div className="h-[70dvh] bg-black" onErrorCapture={() => setBroken(preview.data)}>
                   <DocumentPreviewPane
                     document={file}
-                    error={null}
-                    signedUrl={preview.data?.signedUrl ?? null}
+                    error={preview.data && !url && !preview.loading ? incomingPreviewError : null}
+                    signedUrl={url}
                     onRetry={preview.reload}
                     onClose={preview.reload}
                   />
                 </div>
               )}
               {!original ? (
-                <RegionLoadError title="Die Vorschau konnte nicht geladen werden." />
+                <RegionLoadError title={incomingPreviewError} />
               ) : (
                 typeof original !== 'string' && (
                   <>
