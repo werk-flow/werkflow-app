@@ -28,8 +28,11 @@ export function useCasePdf(data: PhotoCaseDetail, disabled: boolean) {
     enabled,
     deps: enabled
       ? [
-          sent.request.updatedAt,
-          sent.siteAddress,
+          data.customerName,
+          sent.siteAddress ?? sent.request.callerAddress,
+          sent.request.callerPhone,
+          sent.request.requestNumber,
+          sent.concern,
           sent.missing?.id ?? null,
           JSON.stringify([
             sent.checked,

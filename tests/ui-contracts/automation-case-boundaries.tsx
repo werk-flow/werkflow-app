@@ -93,6 +93,11 @@ const sentCase: PhotoCaseDetail = {
   stageDate: '2026-12-24T08:00:00.000Z',
   sent,
 };
+const closedRequest: SentPhotoCase['request'] = {
+  ...sent.request,
+  status: 'geschlossen',
+  updatedAt: '2026-12-25T09:00:00.000Z',
+};
 /** The office asked for something further, and the customer has not answered. */
 const asked: PhotoCaseDetail = {
   ...sentCase,
@@ -154,6 +159,11 @@ const READS: Readonly<Record<string, PhotoCaseDetail | null>> = {
   due: { ...open, unsentPhotos: 0, stage: 'gesendet', reminderDue: true },
   expired: { ...open, unsentPhotos: 1, reminderDue: true, linkExpired: true },
   sent: sentCase,
+  closed: { ...sentCase, sent: { ...sent, request: closedRequest } },
+  'corrected-phone': {
+    ...sentCase,
+    sent: { ...sent, request: { ...closedRequest, callerPhone: '0170 5550110' } },
+  },
   checked: {
     ...sentCase,
     sent: {
