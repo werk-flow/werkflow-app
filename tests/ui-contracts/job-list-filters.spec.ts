@@ -87,6 +87,22 @@ for (const width of [1280, 375]) {
   });
 }
 
+test('a retry started by hovering another filter keeps focus in the open popover', async ({ page }) => {
+  await openContractFixture(page, 'job-list-filters', { stylesheet: true });
+  await holdFieldEditor(page);
+  await filter(list(page), 'Monteur').click();
+  const layer = page.getByRole('dialog', { name: 'Monteur' });
+  await expect(layer).toBeFocused();
+  await answerFieldEditor(page, false);
+  await expect(layer.getByRole('button', { name: 'Erneut versuchen' })).toBeFocused();
+
+  await filter(list(page), 'Termin').hover();
+  expect(await fieldEditorLoads(page)).toBe(2);
+  await expect(layer).toBeFocused();
+  await answerFieldEditor(page, true);
+  await expect(layer.getByRole('combobox', { name: 'Monteur' })).toBeFocused();
+});
+
 test('typing shows at once, asks once after 250 ms and keeps a trailing space', async ({ page }) => {
   await openContractFixture(page, 'job-list-filters');
   await page.clock.pauseAt(new Date('2026-12-26T10:01:00Z'));

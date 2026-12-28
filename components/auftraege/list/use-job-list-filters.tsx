@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useRef, type ComponentProps } from 'react';
+import { useLayoutEffect, type ComponentProps } from 'react';
 
 import type { ListFilters } from '@/components/shared/list-filters';
 import { SectionError } from '@/components/ui/section-error';
@@ -63,25 +63,32 @@ function FieldPlaceholder({ type }: { type?: boolean }) {
   );
 }
 
+const OPEN_LAYER = '[role="dialog"][data-state="open"]';
+
+/** Hovering another filter can also restart the shared download and remove this button. */
+function focusFilterRetry(button: HTMLButtonElement | null) {
+  if (!button) return;
+  const layer = button.closest<HTMLElement>(OPEN_LAYER);
+  if (layer && document.activeElement === layer) button.focus();
+  return () => {
+    if (document.activeElement === button && layer?.matches(OPEN_LAYER)) layer.focus();
+  };
+}
+
 function LazyFields({ first, ...props }: JobFilterFieldsProps & { first: boolean }) {
   const { id, kind, undatedLabel } = props;
   const download = fields.useDownload();
-  const retry = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
-    if (!first || !document.activeElement?.matches('[role="dialog"][data-state="open"]')) return;
-    if (download.status === 'loaded') focusLateArrival(document.getElementById(id));
-    if (download.status === 'failed') focusLateArrival(retry.current);
+    if (first && download.status === 'loaded' && document.activeElement?.matches(OPEN_LAYER))
+      focusLateArrival(document.getElementById(id));
   }, [download.status, first, id]);
 
   if (download.status === 'failed') {
     return first ? (
       <SectionError
         title="Filter konnten nicht geladen werden"
-        retryRef={retry}
-        onRetry={() => {
-          retry.current?.closest<HTMLElement>('[role="dialog"]')?.focus();
-          fields.preload();
-        }}
+        retryRef={focusFilterRetry}
+        onRetry={fields.preload}
       />
     ) : null;
   }
