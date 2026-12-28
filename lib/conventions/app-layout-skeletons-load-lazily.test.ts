@@ -119,13 +119,27 @@ function staticallyReachedSkeletons(
   );
 }
 
-test('opening settings loads no list toolbar or search controls through its loading and error views', () => {
+// Personnel settings is a list page, so its own loading view brings the list frame into the settings layout.
+test('the knowledge settings loading and error views load no list toolbar or search controls', () => {
   const listModules = new Set([
     'components/shared/list-page-frame.tsx',
     'components/shared/list-toolbar.tsx',
     'components/ui/search-input.tsx',
   ]);
-  const edges = staticEdges('app/(app)/einstellungen/layout.tsx', repositorySources);
+  const views = [
+    'components/loading-states/ki-memory-skeleton.tsx',
+    'components/settings/settings-load-error.tsx',
+  ];
+  const edges = views.flatMap((view) => staticEdges(view, repositorySources));
+  // Both edges prove that the walk read the files.
+  expect(edges).toContainEqual([
+    'components/loading-states/ki-memory-skeleton.tsx',
+    'components/settings/ki-organization-memory-frame.tsx',
+  ]);
+  expect(edges).toContainEqual([
+    'components/settings/settings-load-error.tsx',
+    'components/settings/ki-organization-memory-frame.tsx',
+  ]);
   expect(edges.filter(([, target]) => listModules.has(target))).toEqual([]);
 });
 
