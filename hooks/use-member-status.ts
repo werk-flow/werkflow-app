@@ -116,7 +116,7 @@ export function useMemberStatus({
     resetKey: `${organizationId}:${userId ? 'detail' : 'list'}:${[...memberIds].sort().join(',')}:${breakPolicyKey(breakPolicy)}`,
   });
 
-  useBusinessDayRefresh(view.refresh);
+  useBusinessDayRefresh(view.refresh, 'afterFirstMinute');
 
   return {
     statusMap: view.data ?? EMPTY_STATUS_MAP,

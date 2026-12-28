@@ -256,7 +256,7 @@ export function MitarbeiterTabs({
   });
 
   const scheduleRefresh = useRealtimeRouterRefresh({ tables: MITARBEITER_TABS_REFRESH_TABLES });
-  useBusinessDayRefresh(scheduleRefresh);
+  useBusinessDayRefresh(scheduleRefresh, 'afterFirstMinute');
 
   const deadlineMs = nextHolderAccessChangeAt === null ? null : Date.parse(nextHolderAccessChangeAt);
   useDeadlineRefresh(deadlineMs === null ? [] : [deadlineMs], scheduleRefresh);

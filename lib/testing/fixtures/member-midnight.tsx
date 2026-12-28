@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { act, createRef, useImperativeHandle, type ComponentProps, type ReactNode } from 'react';
 import { ORGANIZATION_A as organizationId } from './action-boundary-world';
 import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
@@ -50,11 +51,7 @@ mock.module('@/components/ui/tabs', () => ({
     props.value === 'members' && !teamsOpen ? props.children : null,
 }));
 mock.module('@/components/mitarbeiter/quick-stats', () => ({ QuickStats: () => null }));
-mock.module('@/components/mitarbeiter/join-requests-section', () => ({ JoinRequestsSection: () => null }));
 mock.module('@/components/mitarbeiter/mitarbeiter-tabs-bar', () => ({ MitarbeiterTabsBar: () => null }));
-mock.module('@/components/mitarbeiter/personnel-records-section', () => ({
-  PersonnelRecordsSection: () => null,
-}));
 const { useTeamManagement } = await import('@/components/mitarbeiter/use-team-management');
 const teams = { teams: [], teamMemberships: [], employees: [] };
 function Teams() {
@@ -65,14 +62,10 @@ mock.module('@/components/mitarbeiter/mitarbeiter-tabs-qualification-panels', ()
   MitarbeiterTabsQualificationPanels: () => (teamsOpen ? <Teams /> : null),
 }));
 type Table = ComponentProps<typeof import('@/components/mitarbeiter/members-table').MembersTable>;
-const table = createRef<Table>();
-mock.module('@/components/mitarbeiter/members-table', () => ({
-  MembersTable: function TableProbe(props: Table) {
-    useImperativeHandle(table, () => props);
-    return null;
-  },
-}));
+const MembersTable = mock<(props: Table) => null>(() => null);
+mock.module('@/components/mitarbeiter/members-table', () => ({ MembersTable }));
 const { MitarbeiterTabs } = await import('@/components/mitarbeiter/mitarbeiter-tabs');
+const { useBusinessDayRefresh } = await import('@/hooks/use-business-day-refresh');
 const { useMitarbeiterDetailLiveTime } = await import(
   '@/components/mitarbeiter/use-mitarbeiter-detail-live-time'
 );
@@ -97,7 +90,9 @@ Object.assign(globalThis, {
 });
 const root = createRoot(window.document.body);
 const time = createRef<ReturnType<typeof useMitarbeiterDetailLiveTime>>();
+const immediate = mock(() => {});
 function Detail() {
+  useBusinessDayRefresh(immediate);
   const live = useMitarbeiterDetailLiveTime({ organizationId, userId: workerId, breakPolicy, initialWeek });
   useImperativeHandle(time, () => live);
   return null;
@@ -133,37 +128,45 @@ async function tick(time: string) {
   await act(async () => {
     const previous = route;
     for (const fire of ticks) fire();
+    // The browser runs 30 seconds ahead of the server in the break case.
+    if (onBreak) goTo(new Date(Date.parse(time) - 30_000).toISOString());
     if (route !== previous) await renderRoute();
   });
+  goTo(time);
 }
 
-function checkDay(minutes: number, target: number, monday: string) {
+function checkDay(minutes: number, target: number) {
   const detail = time.current;
   assert.ok(detail);
-  const row = table.current?.statusMap?.[workerId];
-  const goal = table.current?.targetsByUserId?.[workerId];
+  const table = MembersTable.mock.lastCall?.[0];
+  const row = table?.statusMap?.[workerId];
+  const goal = table?.targetsByUserId?.[workerId];
+  assert.equal(detail.status?.status, onBreak ? 'on_break' : 'working');
+  assert.equal(row?.status, detail.status?.status);
+  assert.equal(detail.todayTarget?.date, getBusinessTodayIso());
+  assert.equal(goal?.date, getBusinessTodayIso());
   const { breakMinutes, workMinutes, overtimeMinutes } = detail.memberBreakdown;
   assert.equal(onBreak ? breakMinutes : workMinutes + overtimeMinutes, minutes);
   assert.equal(detail.todayTargetMinutes, target);
-  assert.equal(detail.weekTargets?.[0]?.date, monday);
   assert.equal(goal?.targetMinutes, target);
-  const day = memberLiveDay(row, goal?.targetMinutes, detail.now.getTime());
-  assert.deepEqual(day.breakdown, detail.memberBreakdown);
+  assert.deepEqual(memberLiveDay(row, target, detail.now.getTime()).breakdown, detail.memberBreakdown);
 }
 
 await act(renderRoute);
 await tick(sunday('23:59'));
-checkDay(onBreak ? 59 : 119, 0, '2026-11-02');
+checkDay(onBreak ? 59 : 119, 0);
 assert.deepEqual(reads, ['time-entries', 'time-entries']);
 // The Teams tab used to request its own route refresh. Open it across midnight in the break case.
 teamsOpen = onBreak;
 if (onBreak) await act(renderRoute);
+await tick('2026-11-09T00:00:00+01:00');
+assert.equal(immediate.mock.calls.length, 1);
 await tick('2026-11-09T00:01:00+01:00');
 teamsOpen = false;
 if (onBreak) await act(renderRoute);
-checkDay(1, 390, '2026-11-09');
+checkDay(1, 390);
 await tick('2026-11-09T00:02:00+01:00');
-checkDay(2, 390, '2026-11-09');
+checkDay(2, 390);
 const entries = Array<string>(5).fill('time-entries');
 assert.deepEqual(reads.sort(), ['break-policy', 'route', ...entries, 'weekly-targets']);
 await act(async () => root.unmount());

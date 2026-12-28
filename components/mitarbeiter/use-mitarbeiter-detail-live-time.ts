@@ -83,7 +83,7 @@ export function useMitarbeiterDetailLiveTime({
     breakPolicy,
     ...initialWeekOptions(initialWeek),
   });
-  useBusinessDayRefresh(refetchWeek);
+  useBusinessDayRefresh(refetchWeek, 'afterFirstMinute');
 
   // This member's resolved target for today (P1-04). Until it is known the
   // card shows the worked minutes only, never a progress against 8h.
