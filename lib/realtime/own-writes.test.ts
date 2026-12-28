@@ -215,8 +215,31 @@ test('a plan waits only for inserts of this job and item, and covers only its ow
     expect(released).toEqual(['other-job', 'other-article', 'colleague']);
     expect(ownWrites.covers(event('planned'))).toBe(true);
     expect(ownWrites.covers({ ...event('planned'), eventType: 'UPDATE' })).toBe(false);
+    // A second booking in the dialog cannot renew its hold on unrelated rows.
+    const second = ownWrites.track(Promise.resolve({ success: false }), target);
+    expect(ownWrites.heldForSave(jobEvent(saved), () => undefined)).toBe(false);
+    await second;
   } finally {
     await dialog.leave();
+    jest.useRealTimers();
+  }
+});
+
+test('a refused save releases an unrelated update even while an older tick still holds its own row', async () => {
+  jest.useFakeTimers();
+  const answer = Promise.withResolvers<void>();
+  const tick = ownWrites.track(answer.promise, { table: 'job_instruction_items', id: 'item' });
+  try {
+    jest.advanceTimersByTime(900);
+    const second = ownWrites.track(Promise.resolve({ success: false }));
+    const released: string[] = [];
+    expect(ownWrites.heldForSave(jobEvent(saved), () => released.push('job'))).toBe(true);
+    jest.advanceTimersByTime(150);
+    await second;
+    expect(released).toEqual(['job']);
+  } finally {
+    answer.resolve();
+    await tick;
     jest.useRealTimers();
   }
 });

@@ -149,6 +149,13 @@ for (const [size, visits] of [
   );
   assert.ok(waits.rounds.length <= 6 && calls.length <= 38, JSON.stringify(waits.rounds));
 }
+// A warm office read cannot bypass the assignment check.
+await withReadRequest(new Request('https://example.test/'), async () => {
+  assert.ok((await getJobMaterialLines(jobId)).success);
+  signInAs(world, 'employee');
+  assert.deepEqual(await getJobMaterialLines(jobId), { success: false, error: 'not_authorized' });
+});
+signInAs(world, 'admin');
 // A Server Action has no read scope. A read after a write must see the new data.
 for (const quantity of [2, 3]) {
   const first = world.tables.job_material_lines?.[0];

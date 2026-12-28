@@ -115,7 +115,7 @@ function createSaveHolds() {
     event: RealtimeChangeEvent;
     then: () => void;
     deadline: number;
-    waitingFor: RunningSave[];
+    waitingFor: Map<RunningSave, number>;
   }> = [];
   // An event waits once. Every listener's copy of one event waits together; once released, the
   // event is judged and never held again for a newer save.
@@ -144,12 +144,10 @@ function createSaveHolds() {
   const release = (finished: RunningSave): void => {
     runningSaves.delete(finished);
     const now = Date.now();
-    for (const save of runningSaves) {
-      if (now >= save.deadline + (save.target ? OWN_SAVE_HOLD_MS : 0)) runningSaves.delete(save);
-    }
     const ready: typeof held = [];
     held = held.filter((entry) => {
-      if (entry.waitingFor.some((save) => runningSaves.has(save))) return true;
+      if (entry.waitingFor.delete(finished)) entry.deadline = Math.max(...entry.waitingFor.values());
+      if (entry.deadline > now) return true;
       ready.push(entry);
       return false;
     });
@@ -159,19 +157,21 @@ function createSaveHolds() {
   const heldForSave: OwnWriteRegistry['heldForSave'] = (event, then) => {
     if (!event.new || !STAMPED_TABLES.has(event.table) || released.has(event)) return false;
     const now = Date.now();
-    const recent: RunningSave[] = [];
-    const matching: RunningSave[] = [];
+    const recent = new Map<RunningSave, number>();
+    const matching = new Map<RunningSave, number>();
     for (const save of runningSaves) {
-      if (now < save.deadline + OWN_SAVE_HOLD_MS && matchesTarget(event, save.target)) matching.push(save);
-      else if (now < save.deadline) recent.push(save);
+      const expires = save.deadline + (save.target ? OWN_SAVE_HOLD_MS : 0);
+      if (now >= expires) runningSaves.delete(save);
+      else if (matchesTarget(event, save.target)) {
+        matching.set(save, Math.min(expires, now + OWN_SAVE_HOLD_MS));
+      } else if (now < save.deadline && save.target?.table !== 'job_material_lines') {
+        // Only the outer dialog holds unrelated events, never each booking in it.
+        recent.set(save, save.deadline);
+      }
     }
-    const waitingFor = matching.length ? matching : recent;
-    if (!waitingFor.length) return false;
-    const newest = Math.max(...waitingFor.map((save) => save.deadline));
-    // A hung save stops holding even its own row after the last possible
-    // deadline of an echo that arrived in the first hold.
-    const deadline = matching.length ? Math.min(newest, now) + OWN_SAVE_HOLD_MS : newest;
-    held.push({ event, then, deadline, waitingFor });
+    const waitingFor = matching.size ? matching : recent;
+    if (!waitingFor.size) return false;
+    held.push({ event, then, waitingFor, deadline: Math.max(...waitingFor.values()) });
     schedule();
     return true;
   };
