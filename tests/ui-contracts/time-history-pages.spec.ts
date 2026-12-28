@@ -1,0 +1,82 @@
+import { expect, test } from '@playwright/test';
+import { appFonts } from './app-fonts';
+import { openContractFixture } from './open-fixture';
+
+for (const role of ['admin', 'employee'] as const) {
+  test(`${role} pages the complete history without splitting an activity or losing its day`, async ({
+    page,
+  }) => {
+    const office = role === 'admin';
+    await page.setViewportSize({ width: office ? 1280 : 375, height: 800 });
+    await page.addInitScript(() => {
+      window.longHistory = true;
+    });
+    await openContractFixture(page, `entry-history-${role}`, { stylesheet: true });
+    const history = page.getByRole('region', { name: 'Zeiteinträge', exact: true });
+    const pages = history.getByRole('navigation', { name: 'Zeiteinträge' });
+    const rows = history.locator('[data-time-entry]:visible');
+    await expect(pages).toContainText(office ? '1–50 von 102' : '1–50 von 51');
+    await expect(rows).toHaveCount(50);
+    const day = history.getByRole('heading', { level: 3 });
+    if (!office) await expect(day).toHaveCount(1);
+    const heading = office ? '' : await day.innerText();
+    await pages.getByRole('button', { name: 'Weiter' }).click();
+    if (office) await pages.getByRole('button', { name: 'Weiter' }).click();
+    await expect(pages).toContainText(office ? '101–102 von 102' : '51–51 von 51');
+    await expect(rows).toHaveCount(office ? 2 : 1);
+    if (!office) await expect(day).toHaveText(heading);
+    for (const row of await rows.all()) {
+      await expect(row.getByRole('button', { name: 'Korrigieren', exact: true })).toBeEnabled();
+    }
+    await pages.getByRole('button', { name: 'Zurück' }).click();
+    await expect(rows).toHaveCount(50);
+  });
+}
+
+test('the phone shows the active status after the sheet closes and clears it from the chip', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await openContractFixture(page, 'entry-history-employee', { stylesheet: true });
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Filter' });
+  await sheet.getByRole('combobox', { name: 'Status' }).click();
+  await page.getByRole('option', { name: 'Abgelehnt' }).click();
+  await sheet.getByRole('button', { name: 'Ergebnisse anzeigen' }).click();
+  await expect(page.getByRole('main').getByText('Keine Einträge gefunden', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Status: Abgelehnt entfernen' }).click();
+  await expect(page.getByRole('button', { name: 'Filter', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3 })).toBeVisible();
+});
+
+for (const width of [320, 375, 768, 1280, 1920]) {
+  test(`the history holds its heading, toolbar and first result at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.addInitScript(() => {
+      window.holdHistory = true;
+    });
+    await openContractFixture(page, 'entry-history-admin', { stylesheet: true, extraCss: appFonts() });
+    const history = page.getByRole('region', { name: 'Zeiteinträge', exact: true });
+    const results =
+      width >= 768 ? history.getByRole('table') : history.locator('[data-slot="list-row"]:visible');
+    await expect(results).not.toHaveCount(0);
+    await page.evaluate(() => document.fonts.ready);
+    const positions = () =>
+      Promise.all([
+        history
+          .getByRole('heading', { name: 'Zeiteinträge', exact: true })
+          .evaluate((node) => node.getBoundingClientRect().top),
+        history
+          .getByRole('button', { name: 'Einträge aktualisieren' })
+          .evaluate((node) => node.getBoundingClientRect().top),
+        results.evaluateAll((nodes) => Math.min(...nodes.map((node) => node.getBoundingClientRect().top))),
+      ]);
+    const waiting = await positions();
+    await page.evaluate(() => window.releaseHistory());
+    await expect(history.getByText('6 Einträge gefunden')).toBeVisible();
+    const ready = await positions();
+    expect(
+      Math.max(...ready.map((y, index) => Math.abs(y - (waiting[index] ?? Infinity)))),
+    ).toBeLessThanOrEqual(8);
+  });
+}

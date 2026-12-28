@@ -50,31 +50,34 @@ export function DirectEntryChanges({ events }: { events: readonly TimeEntryAudit
   return (
     <section className="space-y-3" aria-labelledby="direct-entry-changes-heading">
       <div className="space-y-1">
-        <SectionTitle id="direct-entry-changes-heading">Direkte Änderungen an erfassten Zeiten</SectionTitle>
-        <p className="text-sm text-muted-foreground">
+        <SectionTitle id="direct-entry-changes-heading" className="text-foreground">
+          Direkte Änderungen an erfassten Zeiten
+        </SectionTitle>
+        <p className="text-action text-muted-foreground">
           Admin und Büro können erfasste Zeiten direkt ändern oder löschen. Jede Änderung steht hier mit dem
           Stand davor und danach.
         </p>
       </div>
       <div className="space-y-2">
-        <div className="space-y-2 md:hidden">
+        <div className="divide-y md:hidden">
           {changes.map((event) => (
             <ListRow
               key={event.id}
-              className="block space-y-1 wrap-anywhere"
+              variant="result"
+              className="space-y-1 text-action wrap-anywhere"
               data-time-entry-audit-event={event.id}
             >
-              <p className="text-sm font-medium">{event.personName}</p>
-              <p className="text-sm">Vorher: {event.before}</p>
-              <p className="text-sm">Nachher: {event.after}</p>
-              <p className="text-sm text-muted-foreground">
+              <p className="text-sm font-semibold">{event.personName}</p>
+              <p>Vorher: {event.before}</p>
+              <p>Nachher: {event.after}</p>
+              <p className="text-action text-muted-foreground">
                 Geändert von {event.actorName} am {formatBerlinDateTime(event.createdAt)}
               </p>
             </ListRow>
           ))}
         </div>
         <div className="hidden md:block">
-          <Table scrollLabel="Direkte Änderungen">
+          <Table list scrollLabel="Direkte Änderungen">
             <TableHeader>
               <TableRow>
                 <TableHead>Mitarbeiter</TableHead>
@@ -87,12 +90,16 @@ export function DirectEntryChanges({ events }: { events: readonly TimeEntryAudit
             <TableBody>
               {changes.map((event) => (
                 <TableRow key={event.id} data-time-entry-audit-event={event.id}>
-                  <TableCell className="font-medium wrap-anywhere">{event.personName}</TableCell>
+                  <TableCell className="max-w-[200px] font-semibold wrap-anywhere">
+                    {event.personName}
+                  </TableCell>
                   <TableCell>{event.before}</TableCell>
                   <TableCell>{event.after}</TableCell>
-                  <TableCell className="wrap-anywhere">{event.actorName}</TableCell>
+                  <TableCell className="max-w-[200px] wrap-anywhere">{event.actorName}</TableCell>
                   <TableCell className="text-muted-foreground">
-                    {formatBerlinDateTime(event.createdAt)}
+                    <span className="whitespace-nowrap tabular-nums">
+                      {formatBerlinDateTime(event.createdAt)}
+                    </span>
                   </TableCell>
                 </TableRow>
               ))}

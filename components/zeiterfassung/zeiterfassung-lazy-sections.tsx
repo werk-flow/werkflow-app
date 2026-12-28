@@ -30,12 +30,7 @@ export const PendingApprovals = lazySection((failed) =>
 
 export const EntryHistory = lazySection((failed) =>
   dynamic(() => import('./entry-history').then((mod) => mod.EntryHistory).catch(failed), {
-    loading: () => (
-      <div className="space-y-4">
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-64 w-full" />
-      </div>
-    ),
+    loading: LoadingSection,
   }),
 );
 
