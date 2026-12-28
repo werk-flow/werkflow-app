@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { DialogBody, DialogFooter } from '@/components/ui/dialog';
@@ -11,6 +11,8 @@ type ContextualDocumentsRenameFormProps = {
   value: string;
   error: string | null;
   isPending: boolean;
+  /** Why the name cannot be saved yet, with its way on. */
+  feedback: ReactNode;
   onValueChange: (value: string) => void;
   onCancel: () => void;
   onSubmit: () => void;
@@ -21,6 +23,7 @@ export function ContextualDocumentsRenameForm({
   value,
   error,
   isPending,
+  feedback,
   onValueChange,
   onCancel,
   onSubmit,
@@ -44,6 +47,7 @@ export function ContextualDocumentsRenameForm({
             placeholder="Dateiname"
           />
         </Field>
+        {feedback}
       </DialogBody>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel} disabled={isPending}>

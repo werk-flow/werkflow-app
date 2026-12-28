@@ -75,8 +75,8 @@ function useRereadAfterRefusal(onReread: () => Promise<void>, stale: boolean) {
 
 type Reread = ReturnType<typeof useRereadAfterRefusal>;
 
-/** The reread's state after a refused save: running, or failed with its retry. */
-function RereadFeedback({ reread }: { reread: Reread }) {
+/** Finish the parties' reread before offering the parent work's retry. */
+function rereadFeedback(reread: Reread, workStale: WorkBillingPartiesDialogProps['workStale']) {
   if (reread.failed)
     return (
       <SectionError
@@ -86,6 +86,12 @@ function RereadFeedback({ reread }: { reread: Reread }) {
         retryRef={reread.retryRef}
       />
     );
+  if (!reread.reading)
+    return workStale ? (
+      <SectionError {...workStale} retryRef={reread.retryRef}>
+        Deine Auswahl bleibt erhalten. Versuche es vor dem Speichern erneut.
+      </SectionError>
+    ) : null;
   return (
     <p role="status" className="text-sm text-muted-foreground">
       {REREAD_PENDING}
@@ -146,6 +152,7 @@ function useBillingPartiesForm({
   onSaved,
   onReread,
   stale,
+  workStale,
 }: WorkBillingPartiesFormProps) {
   const { showBanner } = useBanner();
   const task = usePendingTask();
@@ -157,7 +164,7 @@ function useBillingPartiesForm({
   const submit = async () => {
     // The submit stays enabled; over a failed reread it sends nothing and
     // points to „Erneut versuchen“, whose error stays.
-    if (reread.failed) {
+    if (reread.failed || workStale) {
       reread.pointToRetry();
       return;
     }
@@ -223,6 +230,8 @@ export type WorkBillingPartiesDialogProps = {
   onReread: () => Promise<void>;
   /** The live view's last read failed. */
   stale: boolean;
+  /** A failed refresh of the parent work must also stop an already open form. */
+  workStale?: { title: string; onRetry: () => Promise<void> } | undefined;
 };
 
 type WorkBillingPartiesFormProps = Omit<WorkBillingPartiesDialogProps, 'open'>;
@@ -254,7 +263,7 @@ function WorkBillingPartiesForm(props: WorkBillingPartiesFormProps) {
           kind: 'ready',
           onSubmit: () => void form.submit(),
           submit: { label: 'Speichern', pending: isPending },
-          feedback: (form.reread.failed || form.reread.reading) && <RereadFeedback reread={form.reread} />,
+          feedback: rereadFeedback(form.reread, props.workStale),
           // The pair counts as current only once the reread landed.
           error: form.reread.landed ? REREAD_LANDED : form.error,
           sections: [

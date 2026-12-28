@@ -50,6 +50,9 @@ declare global {
     uiContractDocumentUpload: DocumentUploadBoundaryState;
     /** The names of the files a record holds when its section opens. */
     uiContractFiles?: string[];
+    uiContractFailFileContext: () => void;
+    uiContractAttached: string[];
+    uiContractRenamed: string[];
     /** Another person deletes a file, and the page's next read arrives without it. */
     uiContractLoseFile: (name: string) => void;
     /** The library saves a file in another folder, and the page's next read arrives without it. */
@@ -193,7 +196,10 @@ export async function finalizeDocumentVersionUpload(
 }
 
 export const unlinkDocument: DocumentActions['unlinkDocument'] = unexpectedDocumentAction;
-export const linkDocumentsToTarget: DocumentActions['linkDocumentsToTarget'] = unexpectedDocumentAction;
+export const linkDocumentsToTarget: DocumentActions['linkDocumentsToTarget'] = async ({ documentIds }) => {
+  window.uiContractAttached.push(...documentIds);
+  return { success: true, linkedCount: documentIds.length };
+};
 export const deleteDocument: LibraryActions['deleteDocument'] = async (documentId) => {
   window.uiContractLoseFile(documentId);
   return { success: true };
@@ -205,7 +211,10 @@ export const moveDocument: LibraryActions['moveDocument'] = async ({ documentId,
     document: { ...contractDocument(documentId, documentId), folderId: folderId ?? null },
   };
 };
-export const renameDocument: LibraryActions['renameDocument'] = unexpectedDocumentAction;
+export const renameDocument: LibraryActions['renameDocument'] = async ({ documentId, displayName }) => {
+  window.uiContractRenamed.push(displayName);
+  return { success: true, document: { ...contractDocument(documentId, documentId), displayName } };
+};
 export const restoreDocument: LibraryActions['restoreDocument'] = unexpectedDocumentAction;
 export const createDocumentFolder: FolderActions['createDocumentFolder'] = unexpectedDocumentAction;
 export const moveDocumentFolder: FolderActions['moveDocumentFolder'] = unexpectedDocumentAction;
@@ -322,12 +331,20 @@ export function JobFilesContractFixture(): React.JSX.Element {
 /** The files of a job as the office manages them, or of a project that also links its job's last file directly. */
 export function OfficeFilesContractFixture({ project = false }: { project?: boolean }): React.JSX.Element {
   const files = useContractFiles();
+  const [stale, setStale] = useState(false);
+  useEffect(() => {
+    window.uiContractFailFileContext = () => setStale(true);
+    window.uiContractAttached = [];
+    window.uiContractRenamed = [];
+  }, []);
   return (
     <BannerProvider>
       <main>
         <ContextualDocumentsSection
           title="Dokumente & Bilder"
           description="Dateien zu diesem Auftrag."
+          showCount={!project}
+          keepUploadedDocumentsVisible={!project}
           documents={project ? files.slice(-1) : files}
           jobDocumentGroups={
             project
@@ -341,6 +358,7 @@ export function OfficeFilesContractFixture({ project = false }: { project?: bool
           }
           canUpload
           canManage
+          retryStale={stale ? async () => setStale(false) : undefined}
         />
       </main>
     </BannerProvider>

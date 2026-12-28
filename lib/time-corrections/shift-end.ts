@@ -3,6 +3,7 @@ import { UNUSUALLY_LONG_SESSION_MS } from '@/lib/time-tracking/segments';
 import { isMomentary } from '@werkflow/domain/activity-intervals';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
+import { atMidnight } from '@werkflow/domain/time-entries';
 import type { TimeCorrectionFact } from './types';
 
 // The shape of a shift, how long its time may stay open and where a deletion may end it: the server
@@ -10,9 +11,7 @@ import type { TimeCorrectionFact } from './types';
 
 type Boundary = Pick<TimeCorrectionFact, 'entryType' | 'timestamp'>;
 
-/** Whether a boundary lies at a Berlin midnight. */
-export const atMidnight = ({ timestamp }: Pick<Boundary, 'timestamp'>): boolean =>
-  Date.parse(timestamp) === getLocalDayStart(new Date(timestamp)).getTime();
+export { atMidnight };
 
 /**
  * Whether proposed time from `open` to `close` is too long to stay open: more than 24 hours. Time

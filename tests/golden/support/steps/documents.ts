@@ -135,9 +135,12 @@ type DocumentLinkTarget = keyof typeof LINK_TARGETS;
 /** The folder the audit folder-upload fixture creates (tests/audit/fixtures/folder-upload). */
 export const FOLDER_UPLOAD_FIXTURE_NAME = 'folder-upload';
 
+/** The heading of the contextual frame, which a service case follows with its number of files. */
+const DOCUMENTS_REGION_NAME = new RegExp(`^${SHARED_COPY.region.documents}(?: \\(\\d+\\))?$`);
+
 /** The contextual „Dokumente & Bilder“ frame; its loading skeleton is a status, not this region. */
 export function documentsRegion(scope: Page | Locator): Locator {
-  return scope.getByRole('region', { name: SHARED_COPY.region.documents, exact: true });
+  return scope.getByRole('region', { name: DOCUMENTS_REGION_NAME });
 }
 
 /** The file input of the contextual frame's upload toolbar. */
