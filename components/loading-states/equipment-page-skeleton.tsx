@@ -1,6 +1,11 @@
 'use client';
 
-import { EQUIPMENT_LIST, ServiceListSkeleton } from '@/components/service/service-list-frame';
+import { EQUIPMENT_ACTION } from '@/components/service/service-navigation';
+import {
+  EQUIPMENT_LIST,
+  ServiceListSkeleton,
+  serviceSwitchSkeleton,
+} from '@/components/service/service-list-frame';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 
 export function EquipmentPageSkeleton() {
@@ -12,3 +17,5 @@ export function EquipmentPageSkeleton() {
     />
   );
 }
+
+export const EquipmentSwitchSkeleton = serviceSwitchSkeleton(EQUIPMENT_ACTION, EquipmentPageSkeleton);

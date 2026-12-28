@@ -131,7 +131,7 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
     service(),
     () =>
       import('@/components/loading-states/equipment-page-skeleton').then((m) =>
-        service(m.EquipmentPageSkeleton),
+        page(m.EquipmentSwitchSkeleton),
       ),
   ],
   [
@@ -139,7 +139,7 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
     service(),
     () =>
       import('@/components/loading-states/service-cases-page-skeleton').then((m) =>
-        service(m.ServiceCasesPageSkeleton),
+        page(m.ServiceCasesSwitchSkeleton),
       ),
   ],
   [

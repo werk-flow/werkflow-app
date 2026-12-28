@@ -65,9 +65,13 @@ export function PageActionProvider({
     () => ({ open, setOpen, setLoader, unavailable, setUnavailable }),
     [open, setOpen, setLoader, unavailable, setUnavailable],
   );
+  // A scoped list accepts a click before its content can register the dialog loader.
+  const queued = createScope !== undefined && open && !loader;
   return (
     <PageActionContext.Provider value={value}>
-      <PageActionLoaderContext.Provider value={loader}>{children}</PageActionLoaderContext.Provider>
+      <PageActionLoaderContext.Provider value={queued ? queuedLoader : loader}>
+        {children}
+      </PageActionLoaderContext.Provider>
     </PageActionContext.Provider>
   );
 }
@@ -93,9 +97,9 @@ export function usePageActionLoader(preload: (() => void) | null, waiting: boole
 }
 
 /** Keep the slot occupied and the trigger busy until the dialog's data arrives. */
-const alreadyLoading = () => undefined;
+const queuedLoader = { preload: () => undefined, waiting: true };
 export function PageActionLoading(): null {
-  usePageActionLoader(alreadyLoading, true);
+  usePageActionLoader(queuedLoader.preload, true);
   return null;
 }
 

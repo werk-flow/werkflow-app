@@ -1,8 +1,8 @@
 import { CircleDashed, Layers, MapPin } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 
 import { PageHeaderActions } from '@/components/shared/page-action';
-import { ListContentFrame, ListPageRows } from '@/components/shared/list-page-frame';
+import { ListContentFrame, ListPageRows, ListPageSkeleton } from '@/components/shared/list-page-frame';
 import {
   ListFilterSheetSkeleton,
   ListFiltersSkeleton,
@@ -13,6 +13,8 @@ import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skele
 import { Skeleton } from '@/components/ui/skeleton';
 import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { Table, TableBody } from '@/components/ui/table';
+import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
+import { SERVICE_NAV_ITEMS } from './service-navigation';
 
 // What the lists „Servicefälle“ and „Anlagen“ share with their loading pages. The organization
 // switch loads this file without the lists' dialogs.
@@ -89,6 +91,22 @@ export function ServiceTable({
       </Table>
     </div>
   );
+}
+
+/** The organization switch replaces the whole page, including the list layout. */
+export function serviceSwitchSkeleton(action: string, List: ComponentType) {
+  return function ServiceSwitchSkeleton() {
+    return (
+      <ListPageSkeleton
+        title="Service"
+        nav={<TabStripSkeleton count={SERVICE_NAV_ITEMS.length} />}
+        summary={null}
+        primary={{ label: action, docked: true }}
+      >
+        <List />
+      </ListPageSkeleton>
+    );
+  };
 }
 
 export function ServiceListSkeleton({

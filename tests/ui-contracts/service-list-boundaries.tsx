@@ -1,5 +1,11 @@
-import { ServiceCasesPageSkeleton } from '@/components/loading-states/service-cases-page-skeleton';
-import { EquipmentPageSkeleton } from '@/components/loading-states/equipment-page-skeleton';
+import {
+  ServiceCasesPageSkeleton,
+  ServiceCasesSwitchSkeleton,
+} from '@/components/loading-states/service-cases-page-skeleton';
+import {
+  EquipmentPageSkeleton,
+  EquipmentSwitchSkeleton,
+} from '@/components/loading-states/equipment-page-skeleton';
 import ServiceListsLayout from '@/app/(app)/service/(lists)/layout';
 import { ContractPathname } from './service-boundaries';
 // The lists „Servicefälle“ and „Anlagen“ on their real navigation, live read and rows. The spec answers each
@@ -26,7 +32,7 @@ type ServiceListContract = {
   reads: string[];
   /** Whether the server answers the next reads, the page's own included. */
   failing: boolean;
-  loading: boolean;
+  loading: 'route' | 'switch' | false;
   cases: ServiceCaseListItem[];
   equipment: EquipmentListItem[];
   /** Ends the running create. It joins the server's rows when it succeeds. */
@@ -230,27 +236,31 @@ export function ServiceListContractFixture({ list }: { list: 'cases' | 'equipmen
     window.addEventListener(ROUTE_REFRESH_EVENT, readAgain);
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, readAgain);
   }, []);
-  const failed = window.serviceListContract.failing;
+  const { loading, failing: failed } = window.serviceListContract;
   const area = input.area ?? (list === 'cases' ? 'faelle' : 'anlagen');
   const cases = area === 'faelle';
   const Loading = cases ? ServiceCasesPageSkeleton : EquipmentPageSkeleton;
-  const content = (
-    <ServiceListsLayout>
-      {!cases && area !== 'anlagen' ? null : window.serviceListContract.loading ? (
-        <Loading />
-      ) : cases ? (
-        <ServiceCaseListContent
-          initialPage={failed ? null : casePage(input)}
-          query={parseServiceCaseListQuery(input)}
-        />
-      ) : (
-        <EquipmentListContent
-          initialPage={failed ? null : equipmentPage(input)}
-          query={parseEquipmentListQuery(input)}
-        />
-      )}
-    </ServiceListsLayout>
-  );
+  const Switch = cases ? ServiceCasesSwitchSkeleton : EquipmentSwitchSkeleton;
+  const content =
+    loading === 'switch' ? (
+      <Switch />
+    ) : (
+      <ServiceListsLayout>
+        {!cases && area !== 'anlagen' ? null : loading ? (
+          <Loading />
+        ) : cases ? (
+          <ServiceCaseListContent
+            initialPage={failed ? null : casePage(input)}
+            query={parseServiceCaseListQuery(input)}
+          />
+        ) : (
+          <EquipmentListContent
+            initialPage={failed ? null : equipmentPage(input)}
+            query={parseEquipmentListQuery(input)}
+          />
+        )}
+      </ServiceListsLayout>
+    );
   return (
     <ContractPathname.Provider value={'/service/' + area}>
       <RealtimeProvider>

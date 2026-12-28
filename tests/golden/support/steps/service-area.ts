@@ -31,6 +31,13 @@ export const SERVICE_AREA_HEADER = {
   navigation: 'Servicebereiche',
 } as const;
 
+export function equipmentListSearch(page: Page): Locator {
+  return page.getByRole('textbox', {
+    name: 'Anlagen nach Nummer, Name, Hersteller, Modell, Kunde oder Kennung durchsuchen',
+    exact: true,
+  });
+}
+
 /** A create dialog of the service area, its first input and its submit. */
 type ServiceDialogForm = {
   open: string;

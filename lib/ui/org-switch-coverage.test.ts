@@ -54,7 +54,9 @@ test('each Service switch skeleton draws the four links of the layout navigation
     'Bereitschaft',
   ]);
   expect(overlaySource).toContain("inArea('Service', SERVICE_NAV_ITEMS.length, Content)");
-  // `service()` is the plain shape and `service(m.…)` the loaded one of the same area.
   expect(overlaySource.match(/\n    service\(\),/g)).toHaveLength(SERVICE_NAV_ITEMS.length);
-  expect(overlaySource.match(/service\(m\./g)).toHaveLength(SERVICE_NAV_ITEMS.length);
+  expect(overlaySource).toContain('service(m.MaintenancePageSkeleton)');
+  expect(overlaySource).toContain('service(m.OnCallWeekSkeleton)');
+  expect(overlaySource).toContain('page(m.EquipmentSwitchSkeleton)');
+  expect(overlaySource).toContain('page(m.ServiceCasesSwitchSkeleton)');
 });
