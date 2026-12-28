@@ -2,7 +2,6 @@
 
 import { RecordRow } from '@/components/shared/record-rows';
 import { SectionTitle } from '@/components/shared/section-title';
-import { TextLink } from '@/components/ui/text-link';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { formatBerlinDateTime, formatBerlinTime, formatGermanDate } from '@/lib/utils';
@@ -115,10 +114,9 @@ export function workLifecycleGatesAndHistory({
       )}
     </div>
   );
-  const label = 'Abschlussprüfungen und Verlauf';
   if (!office)
     return (
-      <FormDisclosure label={label}>
+      <FormDisclosure label="Abschlussprüfungen und Verlauf">
         <div className="grid gap-4 pt-3 md:grid-cols-2">
           {checks.rest}
           {history}
@@ -137,10 +135,7 @@ export function workLifecycleGatesAndHistory({
           {checks.open}
         </section>
       )}
-      <FormDisclosure label={label}>
-        {checks.rest}
-        <TextLink href="#arbeitsverlauf">Zum Verlauf</TextLink>
-      </FormDisclosure>
+      <FormDisclosure label="Abschlussprüfungen">{checks.rest}</FormDisclosure>
       <section id="arbeitsverlauf" tabIndex={-1} className="scroll-mt-28 space-y-2">
         <SectionTitle as="h2" className="text-foreground">
           Verlauf
