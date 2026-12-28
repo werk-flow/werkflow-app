@@ -14,6 +14,7 @@ function prepareQueue({
   stack = null,
   results = [],
   frontBuildStartedAt,
+  queued = 0,
 }: {
   position?: number;
   reason?: string;
@@ -23,6 +24,8 @@ function prepareQueue({
   /** GitHub's answers for a stacked entry: first to the request, then to each read of its result. */
   results?: unknown[];
   frontBuildStartedAt?: string;
+  /** How many entries the queue holds. */
+  queued?: number;
 } = {}) {
   const stub = temporaryDirectory('queue-pr-');
   const pullRequest = {
@@ -36,7 +39,7 @@ function prepareQueue({
     mergeQueueEntry: position ? { position } : null,
   };
   const headCommit = frontBuildStartedAt && { checkSuites: { nodes: [{ createdAt: frontBuildStartedAt }] } };
-  const mergeQueue = { entries: { nodes: headCommit ? [{ headCommit }] : [] } };
+  const mergeQueue = { entries: { totalCount: queued, nodes: headCommit ? [{ headCommit }] : [] } };
   const writes = join(stub, 'writes');
   writeFileSync(writes, '');
   const answers = join(stub, 'answers');
@@ -125,11 +128,17 @@ test('a stacked PR that GitHub cannot queue fails with the reason', () => {
 });
 
 test('text waiting behind another PR moves to the front without a comment', () => {
-  const result = runQueue({ position: 2, filename: 'docs/README.md' });
+  const result = runQueue({ position: 7, filename: 'docs/README.md' });
   expect(result.status).toBe(0);
   expect(result.writes).toMatch(/dequeuePullRequest[^]*enqueuePullRequest[^]*jump: true/);
   expect(result.writes).not.toContain('pr comment');
   expect(result.stdout.trim()).toBe('#442 text only, front.');
+});
+
+test('text enters a long queue at the front and a short one at its end', () => {
+  const filename = 'docs/README.md';
+  expect(runQueue({ queued: 6, filename }).writes).toContain('jump: true');
+  expect(runQueue({ queued: 5, filename }).writes).toMatch(/^pr merge 442 --squash --auto/);
 });
 
 test('queued code keeps its place without any write', () => {
