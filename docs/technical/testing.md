@@ -108,7 +108,7 @@ After a failed release run, pass every failed group with `--group` before the ne
 - **Full run and release gate.** A full run (`ci.yml` with `full`) runs [nightly](recovery-and-incidents.md#monitoring), at release, and by day when `bun scripts/ci/full-run.ts due` finds work. `release.yml` ships a commit only after its newest `Full run / Check` passed, or runs one.
 - **Date look-ahead:** [cadence](recovery-and-incidents.md#monitoring).
 - **Caps.** `lib/testing/ci-caps.test.ts` checks PR cancelling, `max-parallel`, nightly skips, timeouts.
-- **Queue, Fast.** `health.yml`'s weekly `CI queue` job caps runner waits, `Fast`'s median and browser shards (`.github/scripts/ci-queue.sh`).
+- **CI queue.** Weekly, `health.yml` checks runner waits, time from first queue entry to merge into `main`, `Fast`'s median and the longest browser and component jobs (`.github/scripts/ci-queue.sh`).
 - **Not in CI.** Timing ([only the steps run](performance.md#what-each-instrument-proves)) and the [full](security.md#verify-your-work) cloud canary stay local release checks. [Staging journeys](../../.claude/skills/staging-journey/SKILL.md) gate nothing.
 - **Evidence.** A failed job uploads `.agent-logs/` as `evidence-<job>`: `gh run download <run-id> -n evidence-<job>`.
 
