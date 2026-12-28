@@ -58,7 +58,13 @@ import {
   resolveVacationDecisionFacts,
   sortNotificationsNewestFirst,
 } from './resolution';
-import type { AttentionCounts, AttentionNotification, AttentionOverview, OwnAttentionRequest } from './types';
+import type {
+  AttentionCounts,
+  AttentionNotification,
+  AttentionOverview,
+  AttentionTask,
+  OwnAttentionRequest,
+} from './types';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 // ============================================
@@ -237,6 +243,7 @@ async function readAttentionSection<T extends { failed: boolean; missingSets?: s
   }
 }
 
+/** Every notice the viewer may see, by kind. */
 function deriveNotifications(context: ActionContext, first: AttentionFirstSets, businessDate: string) {
   return Promise.all([
     readAttentionSection(
@@ -251,10 +258,21 @@ function deriveNotifications(context: ActionContext, first: AttentionFirstSets, 
   ]);
 }
 
-type DerivedAttention = Omit<AttentionOverview, 'ownRequests'> & { missingSets: string[] };
+// ============================================
+// Overview and counts
+// ============================================
+
+type DerivedAttention = {
+  /** The Berlin day the due maintenance was classified on, which the overview reports. */
+  businessDate: string;
+  tasks: AttentionTask[];
+  notifications: AttentionNotification[];
+  missingSets: string[];
+};
 
 async function deriveAttention(context: ActionContext): Promise<DerivedAttention | null> {
   const businessDate = getBusinessTodayIso();
+  // One read answers what waits for the caller. The derivations below read on only for what does.
   const first = await readAttentionFirstSets(context, businessDate);
   if (!first) return null;
   const [taskParts, notificationParts] = await Promise.all([
