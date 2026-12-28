@@ -281,7 +281,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     id: 'admin-buchhaltung',
     role: 'admin',
     route: '/rechnungen/buchhaltung',
-    shows: ['Noch keine Konten eingetragen'],
+    empty: ['Noch keine Konten eingetragen'],
   },
   {
     id: 'admin-eingang',
@@ -307,7 +307,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     id: 'buero-buchhaltung',
     role: 'buero',
     route: '/rechnungen/buchhaltung',
-    shows: ['Noch keine Konten eingetragen'],
+    empty: ['Noch keine Konten eingetragen'],
   },
   {
     id: 'buero-offene-posten',
