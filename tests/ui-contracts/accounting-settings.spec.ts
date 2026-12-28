@@ -126,7 +126,9 @@ async function refresh(page: Page) {
   await expect(page.getByRole('main').getByText(/von Jan Muster/)).toBeVisible();
 }
 
-test('a failed refresh hides the form but keeps newer edits through retry', async ({ page }) => {
+test('a failed refresh keeps the expanded form and newer edits but blocks saving until retry', async ({
+  page,
+}) => {
   await open(page, 'saved');
   const save = page.getByRole('button', { name: 'Speichern' });
   const client = page.getByLabel('Mandantennummer');
@@ -134,11 +136,20 @@ test('a failed refresh hides the form but keeps newer edits through retry', asyn
   await save.click();
   await expectHeldWrite(page, 'mapping');
   await client.fill('12345');
+  const fold = page.getByRole('button', { name: /3 Fälle/ });
+  await fold.click();
   await answerHeldWrite(page, null);
   await page.evaluate(() => window.refreshAccounting('failed'));
   await expect(page.getByRole('button', { name: /erneut versuchen/i })).toBeVisible();
-  await expect(page.getByRole('form')).toHaveCount(0);
+  const retained = page.locator('form').filter({ hasText: /Konten/ });
+  await expect(retained).toBeVisible();
+  await expect(retained.getByLabel('Mandantennummer')).toHaveValue('12345');
+  await expect(retained.getByText(/3 Fälle/)).toHaveAttribute('aria-expanded', 'true');
+  await expect(retained.getByText('Speichern', { exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: /erneut versuchen/i }).click();
   await refresh(page);
+  await expect(fold).toHaveAttribute('aria-expanded', 'true');
+  await expect(save).toBeEnabled();
   await expect(client).toHaveValue('12345');
   await save.click();
   await expectHeldWrite(page, 'mapping', 'mapping');
