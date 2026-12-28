@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { isUuid } from '@werkflow/contracts/uuid';
 import { androidUpdate, multipartUpdate } from '../e2e/updates/protocol';
 import { clockEvidence } from '../e2e/updates/taps';
@@ -71,36 +72,45 @@ test('the unsigned multipart response carries a manifest or a timed rollback dir
   }
 });
 
-test('a missing tap, a replay and reordered sends fail even if the recorded count looks right', () => {
-  const taps = ['travel', 'work', 'break'].map((activity, index) => ({
-    operationId: crypto.randomUUID(),
-    action: index === 0 ? 'start' : 'switch',
-    activity,
-    capturedAt: at,
-  }));
-  const report = { build: '1', bundle: 'embedded', embedded: true, emergency: false, next: 'none', taps };
-  const operations = taps.map(({ operationId, action, activity }) => ({
+const unallocated = { allocationKind: 'unallocated', jobId: null } as const;
+const selections: TimeActivitySelection[] = [
+  { kind: 'travel', ...unallocated, travelRoute: 'unspecified', travelRole: 'unspecified' },
+  { kind: 'work', ...unallocated },
+  { kind: 'break', allocationKind: 'none' },
+];
+const taps = selections.map((selection, index) => ({
+  operationId: crypto.randomUUID(),
+  action: index === 0 ? 'start' : 'switch',
+  selection,
+  capturedAt: at,
+}));
+const report = { build: '1', bundle: 'embedded', embedded: true, emergency: false, next: 'none', taps };
+function batch(events: typeof taps) {
+  return events.map(({ operationId, action, selection }) => ({
     operationId,
     kind: 'time.transition',
     capturedAt: at,
     sentAt: at,
     organizationId: crypto.randomUUID(),
-    payload: {
-      action,
-      expectedSessionId: null,
-      expectedVersion: null,
-      acknowledgeLong: false,
-      selection:
-        activity === 'break'
-          ? { kind: activity, allocationKind: 'none' }
-          : {
-              kind: activity,
-              allocationKind: 'unallocated',
-              jobId: null,
-              ...(activity === 'travel' ? { travelRoute: 'unspecified', travelRole: 'unspecified' } : {}),
-            },
-    },
+    payload: { action, expectedSessionId: null, expectedVersion: null, acknowledgeLong: false, selection },
   }));
+}
+
+test('assigning unallocated time to a job fails at both restart and delivery', () => {
+  const job: TimeActivitySelection = { kind: 'work', allocationKind: 'job', jobId: crypto.randomUUID() };
+  const reassigned = taps.map((tap) => (tap.selection.kind === 'work' ? { ...tap, selection: job } : tap));
+  const clock = clockEvidence();
+  clock.observe(report);
+  expect(() => clock.observe({ ...report, build: '2', taps: reassigned })).toThrow(
+    'lost or changed unsent taps',
+  );
+  clock.reconnect();
+  clock.receive({ operations: batch(reassigned) });
+  expect(() => clock.verify(3)).toThrow('once each in order');
+});
+
+test('a missing tap, a replay and reordered sends fail even if the recorded count looks right', () => {
+  const operations = batch(taps);
   const clock = clockEvidence();
   clock.observe(report);
   expect(() => clock.observe({ ...report, build: '2', taps: [] })).toThrow('lost or changed unsent taps');

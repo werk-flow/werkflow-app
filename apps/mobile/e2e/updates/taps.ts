@@ -1,4 +1,5 @@
 import { deepStrictEqual, equal } from 'node:assert/strict';
+import { timeActivitySelectionSchema } from '@werkflow/contracts/activity-selection-schema';
 import {
   fieldSyncBatchSchema,
   fieldSyncEnvelopeSchema,
@@ -12,7 +13,7 @@ const tap = z.object({
   operationId: uuidSchema,
   capturedAt: z.iso.datetime(),
   action: z.string(),
-  activity: z.string(),
+  selection: timeActivitySelectionSchema,
 });
 type Tap = z.infer<typeof tap>;
 const report = z.object({
@@ -35,7 +36,7 @@ export function clockEvidence() {
       const name = `proof-${build}-${bundle}-${next}-${taps.length}`;
       if (build === '1' && taps.length === 3 && !original.length) {
         deepStrictEqual(
-          taps.map(({ action, activity }) => `${action} ${activity}`),
+          taps.map(({ action, selection }) => `${action} ${selection.kind}`),
           ['start travel', 'switch work', 'switch break'],
         );
         equal(new Set(taps.map(({ operationId }) => operationId)).size, 3);
@@ -57,7 +58,7 @@ export function clockEvidence() {
         const { operationId, capturedAt, kind, payload } = fieldSyncEnvelopeSchema.parse(raw);
         equal(kind, TIME_TRANSITION_KIND);
         const { action, selection } = timeTransitionPayloadSchema.parse(payload);
-        received.push(tap.parse({ operationId, capturedAt, action, activity: selection?.kind }));
+        received.push(tap.parse({ operationId, capturedAt, action, selection }));
       }
     },
     verify(recorded: number) {

@@ -28,13 +28,13 @@ export default function UpdateProof() {
       view?.events.map(({ operationId, action, selection, capturedAt }) => ({
         operationId,
         action,
-        activity: selection?.kind,
+        selection,
         capturedAt,
       })) ?? [],
   });
   // Wait for Expo's startup procedure, including its background download, and the phone's own read.
   useEffect(() => {
-    if (isStartupProcedureRunning || (answeredAt === null && !failed)) return;
+    if (isStartupProcedureRunning || answeredAt === null || failed) return;
     let active = true;
     void fetch(`${APP_VARIANTS.test.backendUrl}/proof`, { method: 'POST', body: report })
       .then((response) => response.text())
