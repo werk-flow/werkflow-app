@@ -57,6 +57,7 @@ async function submitAll(page: Page): Promise<void> {
 }
 
 test('„Alle eröffnen“ is busy in its first frame and sends every person in one write', async ({ page }) => {
+  await expect(textInDom(page, 'Eröffne die ersten im Bereich darüber.')).toBeVisible();
   await submitAll(page);
   expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toEqual({
     openedOn: '2026-09-01',

@@ -366,6 +366,7 @@ export function MissingTimeAccountsCard({
         )}
         <TimeAccountList
           accounts={settings.accounts}
+          hasEmployees={settings.employeeCount > 0}
           today={today}
           suggestedStartDate={settings.suggestedStartDate}
           isAdmin
