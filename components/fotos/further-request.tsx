@@ -340,7 +340,7 @@ export function FurtherRequest({ token, business, request, stored, actions }: Fu
             <SendNotice
               isPending={isPending}
               uploading={chosen.some(({ state }) => state === 'uploading')}
-              error={error}
+              error={error === NOTHING_ENTERED && (text.trim() || hasFurtherPhoto) ? null : error}
             />
           )}
         </div>

@@ -18,7 +18,7 @@ async function openLink(admin: AdminClient, link: CustomerLink) {
       .single();
   const { data: isSent, error } = await admin.rpc('open_photo_case', { p_link_hash: link.hash });
   if (error) return { data: null, error };
-  return { data: { state: isSent ? 'received' : 'ready', round_id: null, wanted: null }, error };
+  return { data: { state: isSent ? 'received' : 'ready' }, error };
 }
 
 /**
@@ -35,6 +35,13 @@ export async function POST(request: Request): Promise<Response> {
       return refuseCall({ message: 'sender_unavailable' }, 'photoOpenRoute: business read failed');
     const { state } = opened;
     if (state === 'received' || state === 'withdrawn') return answerCustomer({ state, business });
+    if ('round_id' in opened)
+      return answerCustomer({
+        state,
+        business,
+        photos: opened.photos,
+        request: { id: opened.round_id, text: opened.wanted },
+      });
     // After a reload the page ticks these off. It never gets a photo back.
     const { data: photos, error: photosError } = await admin
       .from('photo_case_files')
@@ -49,9 +56,8 @@ export async function POST(request: Request): Promise<Response> {
       state,
       business,
       photos: photos
-        .filter(({ topic }) => (topic === FURTHER_TOPIC) === (state === 'asked'))
+        .filter(({ topic }) => topic !== FURTHER_TOPIC)
         .map(({ id, topic, slot }) => ({ id, topic, slot })),
-      ...(state === 'asked' && { request: { id: opened.round_id, text: opened.wanted } }),
     });
   });
 }

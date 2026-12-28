@@ -220,7 +220,7 @@ $$;
 -- it asks. Notes the first opening. open_photo_case stays as it is for the links of the first round, so a page of the
 -- build before this one reads the same answer. Refusal: photo_link_invalid, also for a link of the first round.
 create function public.open_photo_case_round(p_organization_id uuid, p_link_hash text)
-returns table (state text, round_id uuid, wanted text)
+returns table (state text, round_id uuid, wanted text, photos jsonb)
 language plpgsql security invoker set search_path = '' as $$
 declare
   v_case public.photo_cases := app_private.lock_photo_case_by_link(p_link_hash);
@@ -235,9 +235,16 @@ begin
     where round.organization_id = p_organization_id and round.id = v_link.round_id and round.opened_at is null;
     if found then perform app_private.note_photo_case_files(p_organization_id, v_case.id); end if;
   end if;
+  -- A replacement or an answer between two reads must never pair one request with another's uploads.
   return query select v_link.state, v_link.round_id, (
     select round.wanted from public.photo_case_rounds round
     where v_link.state = 'asked' and round.organization_id = p_organization_id and round.id = v_link.round_id
+  ), (
+    select coalesce(jsonb_agg(jsonb_build_object('id', file.id, 'topic', file.topic, 'slot', file.slot)
+      order by file.slot), '[]'::jsonb)
+    from public.photo_case_files file
+    where v_link.state = 'asked' and file.organization_id = p_organization_id and file.case_id = v_case.id
+      and file.document_id is null and file.topic = 'nachgereicht'
   );
 end;
 $$;
@@ -364,7 +371,9 @@ begin
         ) values (
           v_document_id, p_case.organization_id, v_file.storage_path, v_name, v_name, 'photo',
           'image/jpeg', v_file.size_bytes, v_member_id,
-          jsonb_build_object('photoCaseId', p_case.id, 'documentId', v_document_id)
+          -- The organization export includes documents and rounds, but no unsent photo rows.
+          jsonb_strip_nulls(jsonb_build_object('photoCaseId', p_case.id, 'documentId', v_document_id,
+            'roundId', v_file.round_id))
         );
         exit;
       exception when unique_violation then

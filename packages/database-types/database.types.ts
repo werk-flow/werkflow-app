@@ -26817,6 +26817,7 @@ export type Database = {
       open_photo_case_round: {
         Args: { p_link_hash: string; p_organization_id: string };
         Returns: {
+          photos: Json;
           round_id: string;
           state: string;
           wanted: string;

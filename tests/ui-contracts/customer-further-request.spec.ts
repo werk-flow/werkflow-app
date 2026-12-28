@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { settleTransitions } from '@/lib/testing/scheme';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { appFonts } from './app-fonts';
 import { choosePhoto } from './customer-photo-steps';
@@ -15,10 +16,12 @@ const lastWrite = (page: Page) => page.evaluate(() => window.uiContractWrites.ca
 const draftOf = (page: Page) => page.evaluate((key) => window.sessionStorage.getItem(key), DRAFT_KEY);
 
 /** How far „Absenden“ stands below the text field: the notice between them must not move it. */
-const sendOffset = (page: Page) =>
-  Promise.all([button(page, 'Absenden').boundingBox(), text(page).boundingBox()]).then(
-    ([send, field]) => (send?.y ?? NaN) - (field?.y ?? NaN),
-  );
+async function sendOffset(page: Page) {
+  // Measure after the button has sprung back from its press.
+  await settleTransitions(page);
+  const [send, field] = await Promise.all([button(page, 'Absenden').boundingBox(), text(page).boundingBox()]);
+  return (send?.y ?? NaN) - (field?.y ?? NaN);
+}
 
 async function openLink(page: Page, answer: string, draft?: object): Promise<void> {
   await page.setViewportSize({ width: 375, height: 800 });
@@ -54,6 +57,15 @@ test('the request stands as text, and an answer without a photo or a word is ask
   );
   expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await text(page).fill('Unten.');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await text(page).fill(' ');
+  await button(page, 'Absenden').click();
+  await expect(page.getByRole('alert')).toContainText('Bitte fügen Sie');
+  await choosePhoto(page, 200);
+  await expectHeldWrite(page, 'open', 'storePhoto');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await answerHeldWrite(page, null);
 });
 
 test('„Absenden“ waits for a photo on its way, and a failed sending keeps photo and words', async ({
