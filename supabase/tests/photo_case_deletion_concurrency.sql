@@ -1,6 +1,6 @@
 -- One person makes an Auftrag of a sent case, or notes a follow-up to its Anfrage, while another one deletes the case
 -- (werk-flow/werkflow-planning#1279). Each locks the Anfrage, so the first one wins whole and the other one is refused
--- with the reason.
+-- with the reason. Two people who delete a photo for good and its case take the locks in one order, so both succeed.
 --
 -- The sessions need committed rows, so this file writes one synthetic organization through dblink connections and
 -- deletes it at the start (a run that broke off) and at the end. The main session only orchestrates and rolls back.
@@ -41,7 +41,8 @@ begin
   insert into public.automation_releases (organization_id) values ('12790000-0000-4000-8000-000000000010');
   insert into public.clients (id, organization_id, name) values
   ('12790000-0000-4000-8000-000000000020', '12790000-0000-4000-8000-000000000010', 'Rita Sommer');
-  -- 40: the Auftrag comes first; 42: the follow-up comes first; 41 and 43: the deletion comes first.
+  -- 40: the Auftrag comes first; 42: the follow-up comes first; 41 and 43: the deletion comes first;
+  -- 44: its photo leaves the trash for good first.
   insert into public.client_requests (id, organization_id, summary, client_id) values
   ('12790000-0000-4000-8000-000000000040', '12790000-0000-4000-8000-000000000010', 'Heizung bleibt kalt',
    '12790000-0000-4000-8000-000000000020'),
@@ -50,6 +51,8 @@ begin
   ('12790000-0000-4000-8000-000000000042', '12790000-0000-4000-8000-000000000010', 'Bad wird nicht warm',
    '12790000-0000-4000-8000-000000000020'),
   ('12790000-0000-4000-8000-000000000043', '12790000-0000-4000-8000-000000000010', 'Heizkörper gluckert',
+   '12790000-0000-4000-8000-000000000020'),
+  ('12790000-0000-4000-8000-000000000044', '12790000-0000-4000-8000-000000000010', 'Abfluss verstopft',
    '12790000-0000-4000-8000-000000000020');
   insert into public.photo_cases (id, organization_id, customer_name, attempt_key, received_at, request_id) values
   ('12790000-0000-4000-8000-000000000050', '12790000-0000-4000-8000-000000000010', 'Rita Sommer',
@@ -59,7 +62,18 @@ begin
   ('12790000-0000-4000-8000-000000000052', '12790000-0000-4000-8000-000000000010', 'Rita Sommer',
    gen_random_uuid(), now(), '12790000-0000-4000-8000-000000000042'),
   ('12790000-0000-4000-8000-000000000053', '12790000-0000-4000-8000-000000000010', 'Rita Sommer',
-   gen_random_uuid(), now(), '12790000-0000-4000-8000-000000000043');
+   gen_random_uuid(), now(), '12790000-0000-4000-8000-000000000043'),
+  ('12790000-0000-4000-8000-000000000054', '12790000-0000-4000-8000-000000000010', 'Rita Sommer',
+   gen_random_uuid(), now(), '12790000-0000-4000-8000-000000000044');
+  insert into public.documents (id, organization_id, storage_path, original_file_name, display_name, size_bytes,
+    uploaded_by, deleted_at, deleted_by, delete_reason) values
+  ('12790000-0000-4000-8000-000000000064', '12790000-0000-4000-8000-000000000010',
+   '12790000-0000-4000-8000-000000000010/abfluss.jpg', 'Abfluss.jpg', 'Abfluss.jpg', 1000,
+   '12790000-0000-4000-8000-000000000001', now(), '12790000-0000-4000-8000-000000000001', 'user_deleted');
+  insert into public.photo_case_files (id, organization_id, case_id, topic, slot, title, document_id, size_bytes) values
+  ('12790000-0000-4000-8000-000000000074', '12790000-0000-4000-8000-000000000010',
+   '12790000-0000-4000-8000-000000000054', 'wasser', 'stelle', 'Betroffene Stelle',
+   '12790000-0000-4000-8000-000000000064', 1000);
 end $$
 $setup$);
 select dblink_exec(session, 'set role service_role') from unnest(array['case_race_first', 'case_race_second']) session;
@@ -84,8 +98,11 @@ create function pg_temp.deletion(p_case text) returns text language sql as $$
     '12790000-0000-4000-8000-000000000010', %L, true)::text$call$, p_case);
 $$;
 
--- Runs `p_first` and keeps it open until `p_second` waits for it; then `p_second` must be refused with `p_refusal`.
-create function pg_temp.expect_first_wins(p_label text, p_first text, p_second text, p_refusal text) returns void
+-- Runs `p_first` and keeps it open until `p_second` waits for it. Then the first one goes on with `p_then`, if given, and
+-- commits, and `p_second` must answer `p_answer`: the reason of its refusal, or 'OK'.
+create function pg_temp.expect_first_wins(
+  p_label text, p_first text, p_second text, p_answer text, p_then text default null
+) returns void
 language plpgsql as $$
 declare
   v_second_pid integer := (select pid from case_race_second_pid);
@@ -100,11 +117,12 @@ begin
   if cardinality(pg_blocking_pids(v_second_pid)) = 0 then
     raise exception '%: the second call never waited', p_label;
   end if;
+  if p_then is not null then perform * from dblink('case_race_first', p_then) as answer(value text); end if;
   perform dblink_exec('case_race_first', 'commit');
   perform * from dblink_get_result('case_race_second', false) as answer(value text);
   v_error := dblink_error_message('case_race_second');
   perform * from dblink_get_result('case_race_second', false) as answer(value text);
-  if v_error not like '%' || p_refusal || '%' then raise exception '%: the second call answered %', p_label, v_error; end if;
+  if v_error not like '%' || p_answer || '%' then raise exception '%: the second call answered %', p_label, v_error; end if;
 end;
 $$;
 select pg_temp.expect_first_wins('the Auftrag first', pg_temp.conversion('12790000-0000-4000-8000-000000000040'),
@@ -115,6 +133,13 @@ select pg_temp.expect_first_wins('the follow-up first', pg_temp.follow_up('12790
   pg_temp.deletion('12790000-0000-4000-8000-000000000052'), 'photo_case_in_use');
 select pg_temp.expect_first_wins('the deletion before a follow-up', pg_temp.deletion('12790000-0000-4000-8000-000000000053'),
   pg_temp.follow_up('12790000-0000-4000-8000-000000000043'), 'follow-up request source mismatch');
+-- The permanent deletion in its two steps, the id's lock and then the row. A case deletion that held the row while it
+-- waited for the id would end one of the two as a deadlock.
+select pg_temp.expect_first_wins('the photo for good first',
+  $call$select pg_advisory_xact_lock(hashtextextended('document_id:12790000-0000-4000-8000-000000000064', 0))::text$call$,
+  pg_temp.deletion('12790000-0000-4000-8000-000000000054'), 'OK',
+  $call$select public.permanently_delete_document('12790000-0000-4000-8000-000000000001',
+    '12790000-0000-4000-8000-000000000010', '12790000-0000-4000-8000-000000000064')::text$call$);
 
 do $$
 declare

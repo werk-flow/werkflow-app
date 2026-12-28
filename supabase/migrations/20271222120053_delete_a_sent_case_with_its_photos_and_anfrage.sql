@@ -89,6 +89,14 @@ begin
   perform 1 from public.client_requests request
   where request.organization_id = p_organization_id and request.id = v_request_id
   for update;
+  -- An id first, then its row, as in permanently_delete_document. This is the lock of app_private.lock_document_id,
+  -- which no role may execute, because definer functions reach it (security_boundaries.sql).
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('document_id:' || photo.document_id::text, 0))
+  from (
+    select file.document_id from public.photo_case_files file
+    where file.organization_id = p_organization_id and file.case_id = p_case_id and file.document_id is not null
+    order by file.document_id
+  ) photo;
   v_document_ids := array(
     select document.id from public.documents document
     join public.photo_case_files file
