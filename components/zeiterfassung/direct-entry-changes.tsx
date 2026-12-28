@@ -90,12 +90,10 @@ export function DirectEntryChanges({ events }: { events: readonly TimeEntryAudit
             <TableBody>
               {changes.map((event) => (
                 <TableRow key={event.id} data-time-entry-audit-event={event.id}>
-                  <TableCell className="max-w-[200px] font-semibold wrap-anywhere">
-                    {event.personName}
-                  </TableCell>
+                  <TableCell className="max-w-50 font-semibold wrap-anywhere">{event.personName}</TableCell>
                   <TableCell>{event.before}</TableCell>
                   <TableCell>{event.after}</TableCell>
-                  <TableCell className="max-w-[200px] wrap-anywhere">{event.actorName}</TableCell>
+                  <TableCell className="max-w-50 wrap-anywhere">{event.actorName}</TableCell>
                   <TableCell className="text-muted-foreground">
                     <span className="whitespace-nowrap tabular-nums">
                       {formatBerlinDateTime(event.createdAt)}

@@ -214,7 +214,7 @@ function EntryHistoryTable({ entries, intervals, ...actionProps }: OfficeRowsPro
         <TableBody>
           {entries.map((entry) => (
             <TableRow key={entry.id} data-time-entry={entry.id} data-time-entry-status={entry.status}>
-              <TableCell className="max-w-[200px] font-semibold wrap-anywhere">
+              <TableCell className="max-w-50 font-semibold wrap-anywhere">
                 {getEntryHistoryDisplayName(entry)}
               </TableCell>
               <TableCell>{getEntryTypeLabel(entry)}</TableCell>
@@ -284,6 +284,8 @@ function EntryHistoryFound({ layout, data, onResetFilters, ...actionProps }: Ent
   const { entries, intervals, days, jobLabels } = data;
   const office = layout === 'entries';
   const total = office ? entries.length : days.reduce((sum, day) => sum + day.intervals.length, 0);
+  const page = Math.min(selected, lastListPage(total));
+  if (page !== selected) setPage(page);
   if (!total)
     return (
       <EmptyState
@@ -292,7 +294,6 @@ function EntryHistoryFound({ layout, data, onResetFilters, ...actionProps }: Ent
         onReset={onResetFilters}
       />
     );
-  const page = Math.min(selected, lastListPage(total));
   const offset = (page - 1) * LIST_PAGE_SIZE;
   const inClosedMonth = office
     ? entries.some((entry) => isEntryInClosedPeriod(entry, actionProps.closedPeriods))

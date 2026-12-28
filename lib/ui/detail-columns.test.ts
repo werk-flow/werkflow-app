@@ -112,6 +112,8 @@ const VARIANT_PAGES: Readonly<Record<string, string>> = {
     'the record without a login at /mitarbeiter/[userId]; the skeleton mirrors the member detail',
   'components/zeiterfassung/zeiterfassung-dashboard-layout.tsx':
     'the overview at /zeiterfassung, no detail route; the page and its skeleton both render this frame',
+  'components/zeiterfassung/entry-history-skeleton.tsx':
+    'the history tab at /zeiterfassung shares HistoryColumns with its loading view',
 };
 
 /** Detail routes without page columns, with the reason. */
