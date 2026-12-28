@@ -149,39 +149,41 @@ export function IncomingContent({ page: read, query, organizationId }: IncomingC
     </Button>
   );
   return (
-    <ListPage
-      title={INCOMING_HEAD.title}
-      nav={INCOMING_HEAD.nav}
-      phoneRefresh={INCOMING_HEAD.phoneRefresh}
-      summary={summaryOf(page)}
-      icon="upload"
-      primary={{ ...INCOMING_HEAD.primary, kind: 'action', onClick: choose }}
-    >
-      <ListDropSurface
-        over={files.isDragActive}
-        onDragOver={files.handleDragOver}
-        onDragLeave={files.handleDragLeave}
-        onDrop={files.handleDrop}
+    <>
+      <ListPage
+        title={INCOMING_HEAD.title}
+        nav={INCOMING_HEAD.nav}
+        phoneRefresh={INCOMING_HEAD.phoneRefresh}
+        summary={summaryOf(page)}
+        icon="upload"
+        primary={{ ...INCOMING_HEAD.primary, kind: 'action', onClick: choose }}
       >
-        <ListPageContent
-          search={{ ...incomingSearch, value: shown.search, onChange: (search) => change({ search }, 250) }}
-          phoneFilter={<ListFilterSheet filters={filters} />}
-          filters={<ListFilters filters={filters} />}
-          resetKey={queryKey}
-          results={
-            shown.status !== query.status
-              ? { kind: 'loading', skeleton: <IncomingRowsSkeleton /> }
-              : results(rows, query, change, upload)
-          }
-          pagination={{
-            label: 'Eingangsrechnungen',
-            total: page?.total ?? 0,
-            page: page?.page ?? 1,
-            busy,
-            onPageChange: (page: number) => change({ page }),
-          }}
-        />
-      </ListDropSurface>
+        <ListDropSurface
+          over={files.isDragActive}
+          onDragOver={files.handleDragOver}
+          onDragLeave={files.handleDragLeave}
+          onDrop={files.handleDrop}
+        >
+          <ListPageContent
+            search={{ ...incomingSearch, value: shown.search, onChange: (search) => change({ search }, 250) }}
+            phoneFilter={<ListFilterSheet filters={filters} />}
+            filters={<ListFilters filters={filters} />}
+            resetKey={queryKey}
+            results={
+              shown.status !== query.status
+                ? { kind: 'loading', skeleton: <IncomingRowsSkeleton /> }
+                : results(rows, query, change, upload)
+            }
+            pagination={{
+              label: 'Eingangsrechnungen',
+              total: page?.total ?? 0,
+              page: page?.page ?? 1,
+              busy,
+              onPageChange: (page: number) => change({ page }),
+            }}
+          />
+        </ListDropSurface>
+      </ListPage>
       <input
         type="file"
         hidden
@@ -199,6 +201,6 @@ export function IncomingContent({ page: read, query, organizationId }: IncomingC
           onClose={() => setUploadDialogOpen(false)}
         />
       )}
-    </ListPage>
+    </>
   );
 }
