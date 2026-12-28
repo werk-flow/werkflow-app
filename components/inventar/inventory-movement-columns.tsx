@@ -5,6 +5,7 @@ import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/compone
 import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { Table, TableBody, TableCell } from '@/components/ui/table';
 import { ArrowRightLeft, UserRound, CalendarRange } from 'lucide-react';
+import { LinkNumber } from './link-number';
 import { ITEM_FILTERS, InventoryPhoneList } from './inventory-parts';
 
 const ANY = { value: 'Alle', fields: () => null };
@@ -58,7 +59,7 @@ export function MovementTextCell({
 }) {
   const styles = {
     item: 'sticky left-0 max-w-56 bg-background font-semibold break-words',
-    place: 'max-w-40 text-muted-foreground break-words',
+    place: 'text-muted-foreground break-words',
     person: 'max-w-40 break-words',
     reason: 'max-w-56 break-words',
   };
@@ -66,6 +67,19 @@ export function MovementTextCell({
     <TableCell identity={column === 'item'} className={styles[column]}>
       {children}
     </TableCell>
+  );
+}
+
+/** A work number stays intact. A title in its place can wrap at spaces. */
+export function MovementWorkLabel({ label, dot = false }: { label: string; dot?: boolean }) {
+  const suffix = dot ? '\u00a0·' : '';
+  return (
+    <span className="inline-block md:w-44">
+      {label
+        .split(/(\s+)/)
+        .map((part, index) => (part.includes('-') ? <LinkNumber key={index}>{part}</LinkNumber> : part))}
+      {suffix}
+    </span>
   );
 }
 
