@@ -1,5 +1,8 @@
 import { Button } from '@/components/ui/button';
 import type { ComponentProps, FormEventHandler, ReactNode } from 'react';
+import type { LucideIcon } from 'lucide-react';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
+import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 
 /** A short sequence above its form. Each label keeps its description when the steps stack. */
 export function FormSteps({
@@ -64,5 +67,52 @@ export function FormStepLink(
         {...props}
       />
     </div>
+  );
+}
+
+/** The value a change starts from, with the action beside it until the step opens. */
+export function FormSummary({
+  icon: Icon,
+  label,
+  value,
+  hint,
+  action,
+}: {
+  icon: LucideIcon;
+  label: string;
+  value: string;
+  hint: string;
+  action: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+      <div className="min-w-0 wrap-anywhere">
+        <p className="flex items-center gap-1.5 text-action font-medium">
+          <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
+          {label}
+        </p>
+        <p className="mt-1.5 font-medium">{value}</p>
+        <p className="mt-1.5 text-xs text-muted-foreground">{hint}</p>
+      </div>
+      {action}
+    </div>
+  );
+}
+
+/** Keep an optimistic answer and the control it changes under the same confirmation marker. */
+export function FormStepResult({ children, unconfirmed }: { children: ReactNode; unconfirmed: boolean }) {
+  return (
+    <div className="grid grid-cols-1 gap-3" {...unconfirmedMarker(unconfirmed)}>
+      {children}
+    </div>
+  );
+}
+
+/** The button in a summary or an action row fills the phone column. */
+export function FormStepPlaceholder({ children }: { children: string }) {
+  return (
+    <ButtonSkeleton variant="outline" className="max-md:w-full">
+      {children}
+    </ButtonSkeleton>
   );
 }

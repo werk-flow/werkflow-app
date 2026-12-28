@@ -1,5 +1,32 @@
+import type { ResolvedBillingVersion } from '@/lib/billing-parties/resolve';
+import type { BillingWorkKind } from '@/lib/billing-parties/types';
+
+const weg = {
+  id: 'contract-client-weg',
+  name: 'WEG Lindenstraße 5',
+  address: 'Lindenstraße 5, 10115 Berlin',
+};
+// The Auftraggeber receives the invoice until the office chooses another recipient.
+export const initialParties: ResolvedBillingVersion = {
+  version: 1,
+  source: 'auftraggeber',
+  setAt: '2026-11-12T08:00:00Z',
+  auftraggeber: weg,
+  recipient: weg,
+};
+
+let caseBillingReads = 0;
+export function readCaseBillingContract() {
+  if (++caseBillingReads === 1) return { success: false, error: 'background_read_failed' };
+  const site = { id: 'contract-site', name: 'Werk', street: null, city: null, postalCode: null };
+  return {
+    success: true,
+    parties: { hasClient: true, versions: [initialParties], site, accessContacts: [] },
+  };
+}
+
 // The billing parties dialog's Server Action and its Einsatzort read in the
-// contract fixture: a save from version 1 finds that another save landed
+// contract fixture: a job's save from version 1 finds that another save landed
 // first, as set_work_billing_parties refuses it; any other save succeeds.
 // Every save the dialog sends is counted with its recipient, so a contract can
 // prove a press sent none or which recipient it sent. The Einsatzort records
@@ -15,12 +42,15 @@ window.uiContractBillingSaves = 0;
 window.uiContractBillingRecipients = [];
 
 export async function setWorkBillingParties(input: {
+  kind: BillingWorkKind;
   expectedVersion: number;
   recipientClientId: string;
 }): Promise<{ success: true } | { success: false; error: string }> {
   window.uiContractBillingSaves += 1;
   window.uiContractBillingRecipients.push(input.recipientClientId);
-  return input.expectedVersion === 1 ? { success: false, error: 'parties_changed' } : { success: true };
+  return input.kind === 'job' && input.expectedVersion === 1
+    ? { success: false, error: 'parties_changed' }
+    : { success: true };
 }
 
 export async function readSiteBillingRecipientContract(): Promise<{
