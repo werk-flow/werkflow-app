@@ -13,21 +13,11 @@ import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
 import { ContractPathname } from './service-boundaries';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 
+type ComparisonState = 'loading' | 'failed' | 'missing' | 'fits' | 'supplier' | 'credit';
+type ComparisonCase = 'unknown' | 'shared' | 'incompatible' | 'reference' | 'many' | 'filled';
 declare global {
   interface Window {
-    comparisonMode?:
-      | 'loading'
-      | 'failed'
-      | 'unknown'
-      | 'shared'
-      | 'incompatible'
-      | 'reference'
-      | 'many'
-      | 'missing'
-      | 'fits'
-      | 'supplier'
-      | 'credit'
-      | 'filled';
+    comparisonMode?: ComparisonState | ComparisonCase;
     invoiceHidden?: boolean;
     invoiceRevision?: number;
     invoiceState?: InvoiceRecord['state'];
@@ -198,39 +188,30 @@ function comparisonAnswer(invoice: InvoiceRecord): Promise<SupplierInvoiceCompar
       unit_price_cents: '6000',
       findings: ['article_not_on_order'],
     });
-    answer.lines = [
-      pipe,
-      pump,
-      freight,
-      comparedLine({ order_number, line_position: 4, line_id: '41270000-0000-4000-8000-000000000004' }),
-    ];
+    const line_id = '41270000-0000-4000-8000-000000000004';
+    const fourth = comparedLine({ order_number, line_position: 4, line_id });
+    answer.lines = [pipe, pump, freight, fourth];
     invoice.values = { ...invoice.values, order_number };
   }
-  if (mode === 'unknown')
-    answer.lines = [
-      comparedLine({ unit_price_cents: null, order_price_cents: null, findings: ['price_unknown'] }),
-    ];
+  if (mode === 'unknown') {
+    const prices = { unit_price_cents: null, order_price_cents: null };
+    answer.lines = [comparedLine({ ...prices, findings: ['price_unknown'] })];
+  }
   if (mode === 'reference') {
-    invoice.values = {
-      ...invoice.values,
-      lines: invoice.values.lines.map((line) => ({ ...line, order_number: 'AB 999' })),
-    };
+    const lines = invoice.values.lines.map((line) => ({ ...line, order_number: 'AB 999' }));
+    invoice.values = { ...invoice.values, lines };
     answer.lines = [unmatchedLine];
   }
   if (mode === 'incompatible') {
     answer.other_invoices = [{ id: other, invoice_number: 'R-517' }];
+    const dozen = { stated_unit: 'DZN', counted_in: null, invoiced_quantity: null };
     answer.lines = [
-      comparedLine({
-        stated_unit: 'DZN',
-        counted_in: null,
-        invoiced_quantity: null,
-        other_invoice_ids: [other],
-        findings: ['unit_not_convertible'],
-      }),
+      comparedLine({ ...dozen, other_invoice_ids: [other], findings: ['unit_not_convertible'] }),
     ];
   }
-  if (mode === 'shared') {
+  if (mode === 'shared' || mode === 'many')
     answer.other_invoices = [{ id: other, invoice_number: 'NL-204102' }];
+  if (mode === 'shared') {
     const shared = { stated_quantity: '1', other_invoice_ids: [other] };
     answer.lines = [
       comparedLine({ ...shared, unit_price_cents: '28400', findings: ['price_higher'] }),
@@ -238,7 +219,6 @@ function comparisonAnswer(invoice: InvoiceRecord): Promise<SupplierInvoiceCompar
     ];
   }
   if (mode === 'many') {
-    answer.other_invoices = [{ id: other, invoice_number: 'NL-204102' }];
     answer.lines = [
       comparedLine({
         unit_price_cents: '28400',

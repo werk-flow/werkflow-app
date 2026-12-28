@@ -8,11 +8,8 @@ async function mountComparison(page: Page, width: number, mode: NonNullable<Wind
     window.recordMode = 'clean';
     window.comparisonMode = value;
   }, mode);
-  await openContractFixture(page, 'incoming-record', {
-    stylesheet: true,
-    extraCss: appFonts(),
-    heading: 'Handel Nord',
-  });
+  const options = { stylesheet: true, extraCss: appFonts(), heading: 'Handel Nord' };
+  await openContractFixture(page, 'incoming-record', options);
   return page.getByRole('region', { name: 'Bestellung und Lieferung', exact: true });
 }
 const behindDialog = (page: Page) =>
@@ -95,14 +92,10 @@ test('a later page is selectable and a lost assignment answer reuses the dialog 
   await dialog.getByRole('combobox').click();
   const invoice = () => page.evaluate(() => window.optionContract.requests[0]?.supplierInvoiceId);
   await expect.poll(invoice).toBeTruthy();
-  await page.evaluate(() =>
-    window.optionContract.resolve(0, [{ value: 'cart', label: 'Warenkorb' }], [], true),
-  );
+  await page.evaluate(() => window.optionContract.resolve(0, [{ value: 'a', label: 'Warenkorb' }], [], true));
   await page.getByRole('button', { name: 'Weitere Ergebnisse laden' }).click();
   await expect.poll(() => page.evaluate(() => window.optionContract.requests[1]?.offset)).toBe(50);
-  await page.evaluate(() =>
-    window.optionContract.resolve(1, [{ value: 'second', label: 'B-71 · Storniert' }]),
-  );
+  await page.evaluate(() => window.optionContract.resolve(1, [{ value: 'b', label: 'B-71 · Storniert' }]));
   await page.getByRole('option', { name: /Storniert/ }).click();
   const submit = dialog.getByRole('button', { name: 'Zuordnen', exact: true });
   const approve = page.getByRole('button', { name: 'Freigeben', includeHidden: true });
@@ -117,7 +110,7 @@ test('a later page is selectable and a lost assignment answer reuses the dialog 
   await submit.click();
   await expectHeldWrite(page, 'link', 'link');
   const [first, retry] = await page.evaluate(() => window.uiContractWrites.calls);
-  expect(first?.input).toMatchObject({ attemptKey: expect.any(String), orderId: 'second' });
+  expect(first?.input).toMatchObject({ attemptKey: expect.any(String), orderId: 'b' });
   expect(retry).toEqual(first);
   await answerHeldWrite(page, null);
   await expect(dialog).toBeHidden();
@@ -171,8 +164,25 @@ test('decisions and corrections lock assignment until the new comparison', async
   await page.keyboard.press('Escape');
   await expect(approve).toBeEnabled();
   await expect(link).toHaveCount(0);
+  await dispute.click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Grund').fill('Falsche Menge');
+  const submit = dialog.getByRole('button', { name: 'Als strittig markieren' });
+  for (const result of ['lost', 'not_authorized']) {
+    await submit.click();
+    await expect(submit).toHaveAttribute('aria-busy', 'true');
+    await answerHeldWrite(page, result);
+    await expect(submit).toBeEnabled();
+  }
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(link).toHaveCount(0);
   await approve.click();
-  await expectHeldWrite(page, 'approve', 'approve');
+  const decisions = ['approve', 'dispute', 'dispute', 'approve'] as const;
+  await expectHeldWrite(page, ...decisions);
+  const [first, second, retry, last] = await page.evaluate(() => window.uiContractWrites.calls);
+  expect(retry).toEqual(second);
+  expect(last).toEqual(first);
   await answerHeldWrite(page, 'save_failed');
   await expect(link).toBeEnabled();
   await page.getByRole('button', { name: 'Weitere Aktionen' }).click();
@@ -180,12 +190,12 @@ test('decisions and corrections lock assignment until the new comparison', async
   await expect(link).toHaveCount(0);
   await page.getByLabel('Rechnungsnummer').fill('E-2');
   await page.getByRole('button', { name: 'Werte speichern' }).click();
-  await expectHeldWrite(page, 'approve', 'approve', 'review');
+  await expectHeldWrite(page, ...decisions, 'review');
   await expect(link).toHaveCount(0);
   await answerHeldWrite(page, 'save_failed');
   await expect(link).toHaveCount(0);
   await page.getByRole('button', { name: 'Werte speichern' }).click();
-  await expectHeldWrite(page, 'approve', 'approve', 'review', 'review');
+  await expectHeldWrite(page, ...decisions, 'review', 'review');
   await answerHeldWrite(page, null);
   await expect(region).toContainText('Die Position stimmt');
   await expect(link).toHaveCount(0);
