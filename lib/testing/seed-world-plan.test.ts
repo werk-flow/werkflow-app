@@ -24,9 +24,9 @@ describe('owned seed initialization', () => {
     expect(new Set(identities).size).toBe(identities.length);
   });
 
-  test('no run id starts like a phone number, which the report scrubber would replace', () => {
+  test('no run id starts like a phone number or an IBAN, which the report scrubber would replace', () => {
     const runIds = Array.from({ length: 200 }, () => planTestWorld().runId);
-    expect(runIds.filter((runId) => !/^[a-f]/.test(runId))).toEqual([]);
+    expect(runIds.filter((runId) => !/^[a-f]\d/.test(runId))).toEqual([]);
   });
 
   test('every world name ends in the same worst-case unbroken part and its own run id', () => {

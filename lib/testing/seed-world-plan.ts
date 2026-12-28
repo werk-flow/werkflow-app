@@ -17,11 +17,11 @@ export function worldName(label: string, runId: string): string {
 }
 
 /**
- * A run id of 32 hex characters that starts with a letter. An id such as `05463246…` reads as a
- * phone number at the start of a word, and the problem report's scrubber then rightly replaces it.
+ * A run id of 32 hex characters that starts with `a0`. An id such as `05463246…` can read as a phone
+ * number and one such as `ab12…` as an IBAN, and the problem report's scrubber then rightly replaces it.
  */
 function newWorldRunId(): string {
-  return `a${randomUUID().replaceAll('-', '').slice(1)}`;
+  return `a0${randomUUID().replaceAll('-', '').slice(2)}`;
 }
 
 /** Reserve every cleanup identity before the first external write, including requests with uncertain responses. */
