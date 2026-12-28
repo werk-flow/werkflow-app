@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
+import { createAdminClient } from '../../golden/support/db/shared';
 import {
   invoiceFixtureField,
   seedInvoiceChain,
@@ -12,19 +15,31 @@ import type { TestWorld } from '../../golden/support/world';
  */
 export function invoiceChainSeed(
   world: TestWorld,
-  state: 'issued' | 'cancelled',
+  state: 'issued' | 'cancelled' | 'paid',
 ): { name: `commercial.${string}`; create: () => Promise<string> } {
   return {
     name: `commercial.invoice-chain-${state}`,
-    create: async () =>
-      JSON.stringify(
-        await seedInvoiceChain({
-          orgId: world.orgId,
-          actorId: world.users.buero.id,
-          customerName: `Hausverwaltung Lindenhof GmbH ${state} ${world.runId}`,
-          state,
-        }),
-      ),
+    create: async () => {
+      const chain = await seedInvoiceChain({
+        orgId: world.orgId,
+        actorId: world.users.buero.id,
+        customerName: `Hausverwaltung Lindenhof GmbH ${state} ${world.runId}`,
+        state: state === 'paid' ? 'issued' : state,
+      });
+      if (state === 'paid')
+        await createAdminClient()
+          .rpc('record_invoice_payment', {
+            p_actor_id: world.users.buero.id,
+            p_organization_id: world.orgId,
+            p_invoice_id: chain.originalId,
+            p_kind: 'payment',
+            p_amount_cents: 12852,
+            p_payment_date: getBusinessTodayIso(),
+            p_attempt_key: randomUUID(),
+          })
+          .throwOnError();
+      return JSON.stringify(chain);
+    },
   };
 }
 
