@@ -380,7 +380,11 @@ const MATERIAL_ITEMS = [materialContractItem];
 const MATERIAL_LOCATIONS = [materialContractLocation];
 
 /** The material section; `items` is the loaded catalog page, which may lack a line's article. */
-function MaterialPlanHost({ items = MATERIAL_ITEMS }: { items?: typeof MATERIAL_ITEMS }): React.JSX.Element {
+export function MaterialPlanHost({
+  items = MATERIAL_ITEMS,
+}: {
+  items?: typeof MATERIAL_ITEMS;
+}): React.JSX.Element {
   const lines = useRouteProps(readMaterialLines);
   return (
     <JobMaterialsSection

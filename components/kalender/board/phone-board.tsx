@@ -1,10 +1,12 @@
 'use client';
 
+import { Marker } from '@/components/ui/marker';
 import { EmptyState } from '@/components/ui/empty-state';
 import { cn } from '@/lib/utils';
 import { WEEKDAY_SHORT, type BoardColumn } from '@/lib/calendar/board-layout';
 import {
   absenceItems,
+  occurrenceSpan,
   type BoardAbsenceItem,
   type BoardRowModel,
   type SchoolCalendarEntry,
@@ -15,15 +17,21 @@ import type { SicknessCalendarEntry } from '@/lib/sickness/actions';
 import type { VacationCalendarEntry } from '@/lib/vacation/calendar-actions';
 import { useBoardAbsences } from '../board-absences-context';
 import { BarSegment } from '../surface/bar-segment';
-import { CalendarCard, unavailableAssigneeWarnings } from '../surface/calendar-card';
+import { CalendarCard, visitDetails, unavailableAssigneeWarnings } from '../surface/calendar-card';
 import { PHONE_DAY_CLASS } from './board-parts';
-import { boardCardChips } from './board-row-card';
-import type { CalendarSurfaceActions } from './types';
 
-type DispatchByRecipient = ReadonlyMap<
-  string,
-  'ausstehend' | 'bestaetigt' | 'uebernommen' | 'rueckfrage' | 'nicht_moeglich'
->;
+import type { RowOverlaps } from '@/lib/calendar/visit-overlaps';
+import { dispatchStateFor, isStartedOccurrence } from '@/lib/calendar/board';
+import type { DispatchRecipientDerivedState } from '@/lib/dispatch/types';
+import type { CalendarSurfaceActions } from './types';
+type Signals = {
+  overlaps: ReadonlyMap<string, RowOverlaps>;
+  running: ReadonlyMap<string, string>;
+  nowMs: number;
+  compact: boolean;
+};
+
+type DispatchByRecipient = ReadonlyMap<string, DispatchRecipientDerivedState>;
 
 /** The Plantafel at phone width: one list per day instead of a cropped grid. */
 export function PhoneBoard({
@@ -34,10 +42,14 @@ export function PhoneBoard({
   sickness,
   school,
   dispatch,
+  overlaps,
+  running,
+  nowMs,
+  compact,
   materialDemandJobIds,
   actions,
   headerLabels,
-}: {
+}: Signals & {
   columns: BoardColumn[];
   rowModels: BoardRowModel[];
   jobsByRow: ReadonlyMap<string, CalendarJob[]>;
@@ -67,16 +79,18 @@ export function PhoneBoard({
           )}
           visits={rowModels.flatMap((model) =>
             (jobsByRow.get(model.key) ?? [])
-              .filter(
-                (job) =>
-                  job.plannedDate &&
-                  column.date >= job.plannedDate &&
-                  column.date < (job.endDateExclusive ?? `${job.plannedDate}!`),
-              )
+              .filter((job) => {
+                const span = occurrenceSpan(job);
+                return span && span.startDate <= column.date && column.date < span.endDateExclusive;
+              })
               .map((job) => ({ job, model })),
           )}
           // A manager's phone list carries the person's name on each card.
           showNames={rowModels.length > 1}
+          overlaps={overlaps}
+          running={running}
+          nowMs={nowMs}
+          compact={compact}
           dispatch={dispatch}
           materialDemandJobIds={materialDemandJobIds}
           actions={actions}
@@ -88,17 +102,7 @@ export function PhoneBoard({
 
 const NO_VISITS = <EmptyState size="compact" title="Keine Termine." reason="Der Tag ist frei." done />;
 
-/** One day of the phone list: its absences, then every row's visits in time order. */
-function PhoneBoardDay({
-  column,
-  label,
-  absences,
-  visits,
-  showNames,
-  dispatch,
-  materialDemandJobIds,
-  actions,
-}: {
+type PhoneBoardDayProps = Signals & {
   column: BoardColumn;
   label: string | undefined;
   absences: BoardAbsenceItem[];
@@ -107,7 +111,23 @@ function PhoneBoardDay({
   dispatch: DispatchByRecipient;
   materialDemandJobIds: ReadonlySet<string>;
   actions: CalendarSurfaceActions;
-}): React.JSX.Element {
+};
+
+/** One day of the phone list: its absences, then every row's visits in time order. */
+function PhoneBoardDay({
+  column,
+  label,
+  absences,
+  visits,
+  showNames,
+  dispatch,
+  overlaps,
+  running,
+  nowMs,
+  compact,
+  materialDemandJobIds,
+  actions,
+}: PhoneBoardDayProps): React.JSX.Element {
   const { people } = useBoardAbsences();
   return (
     <section
@@ -122,45 +142,60 @@ function PhoneBoardDay({
         </span>
         {label && <span className="text-xs text-muted-foreground">{label}</span>}
       </h2>
-      {absences.map((absence) => (
-        <BarSegment
-          key={absence.key}
-          tone={absence.pending ? 'absence-pending' : 'absence'}
-          edge="single"
-          label={absence.label}
-          startDate={absence.startDate}
-          className="h-6"
-        />
-      ))}
+      {absences.map(phoneAbsence)}
       {visits.length === 0
         ? NO_VISITS
         : visits.map(({ job, model }) => {
-            const recordId = model.kind === 'person' ? model.row.employeeRecordId : null;
-            const warnings = unavailableAssigneeWarnings(job, people);
+            const conflict = overlaps.get(model.key)?.visits.get(job.id)?.has(column.date) ?? false;
+            const recordId = model.row?.employeeRecordId ?? null;
+            const details = visitDetails(
+              job,
+              dispatchStateFor(dispatch, job.occurrenceId, recordId),
+              materialDemandJobIds.has(job.jobId ?? ''),
+            );
             return (
               <CalendarCard
                 key={`${model.key}:${job.id}`}
                 job={job}
                 size="board"
-                chips={boardCardChips(job, {
-                  unavailable: warnings.chips,
-                  dispatchState: dispatch.get(`${job.occurrenceId}:${recordId}`) ?? 'nicht_gesendet',
-                  materialDemand: materialDemandJobIds.has(job.jobId ?? ''),
-                })}
-                alert={warnings.alert}
+                compact={compact}
+                locked={isStartedOccurrence(job, nowMs)}
+                {...unavailableAssigneeWarnings(job, people)}
+                details={details}
+                running={running.get(model.key) === job.id && column.isToday}
+                conflict={conflict}
                 className="min-h-11 w-full"
-                onOpen={(element) =>
-                  actions.onOpenCard(job, element, model.kind === 'person' ? model.row : null)
-                }
+                onOpen={(element) => actions.onOpenCard(job, element, model.row, details)}
               >
+                {conflict && (
+                  <span className="self-end">
+                    <Marker name="conflict" secondary>
+                      Konflikt
+                    </Marker>
+                  </span>
+                )}
                 {showNames && (
                   <span className="block truncate text-xs text-muted-foreground">
-                    {model.kind === 'person' ? model.row.displayName : 'Ohne Zuweisung'}
+                    {model.row?.displayName ?? 'Ohne Zuweisung'}
                   </span>
                 )}
               </CalendarCard>
             );
           })}
     </section>
+  );
+}
+
+function phoneAbsence(absence: BoardAbsenceItem) {
+  return (
+    <BarSegment
+      key={absence.key}
+      tone={absence.pending ? 'absence-pending' : 'absence'}
+      edge="single"
+      school={absence.kind === 'school'}
+      label={absence.label}
+      startDate={absence.startDate}
+      className={absence.kind === 'school' ? 'h-11' : 'h-6'}
+    />
   );
 }

@@ -50,6 +50,12 @@ export type OfferListEntry = {
   validUntil: string;
 };
 
+/** What the list's preview shows beyond its row; null where the offer names none. */
+export type OfferPreview = {
+  site: { name: string; address: string } | null;
+  ownerName: string | null;
+};
+
 type OfferParty = { id: string; name: string };
 
 /**

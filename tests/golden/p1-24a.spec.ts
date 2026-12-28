@@ -19,6 +19,7 @@ import {
   calendarViewReady,
   calendarViewTab,
   cardDispatchChip,
+  chooseBoardDensity,
   chooseBoardHorizon,
   closeBanners,
   dragCardTo,
@@ -66,6 +67,7 @@ test.describe('P1-24a independent Plantafel scenarios @P1-24a', () => {
     await expect(calendarViewTab(adminPage, 'board')).toHaveAttribute('data-state', 'active');
     const card = boardCard(adminPage, employeeRecord.id, title);
     await expect(card).toBeVisible();
+    await chooseBoardDensity(adminPage, 'comfortable');
     await expect(cardDispatchChip(card, 'nicht_gesendet')).toBeVisible();
 
     // Reassign to the Büro member: the card is in the target row before the
@@ -128,6 +130,7 @@ test.describe('P1-24a independent Plantafel scenarios @P1-24a', () => {
     await openDispatchPanel(adminPage, movedDate);
     await issueDispatchForOccurrence(adminPage, title);
     await openPlantafel(adminPage, visitDate);
+    await chooseBoardDensity(adminPage, 'comfortable');
     await expect(
       cardDispatchChip(boardCard(adminPage, employeeRecord.id, title), 'ausstehend'),
     ).toBeVisible();
