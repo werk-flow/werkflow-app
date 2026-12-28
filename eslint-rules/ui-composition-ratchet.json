@@ -104,16 +104,9 @@
     "components/settings/responsibility-delegation-dialog.tsx:82c99dea36bb124c:1",
     "components/time-activity-fields.tsx:82c99dea36bb124c:1",
     "components/zeiterfassung/pending-approvals-list.tsx:79d2974230edab13:1",
-    "components/zeiterfassung/time-correction-dialog-timeline.tsx:5d830fa8e4c19d15:1",
-    "components/zeiterfassung/time-period-findings.tsx:6c733d370e0bdfb0:1"
+    "components/zeiterfassung/time-correction-dialog-timeline.tsx:5d830fa8e4c19d15:1"
   ],
   "headings": [
-    "app/(app)/zeiterfassung/perioden/[periodId]/page.tsx:757071a1d1c4a86b:1",
-    "app/(app)/zeiterfassung/perioden/[periodId]/page.tsx:757071a1d1c4a86b:2",
-    "app/(app)/zeiterfassung/perioden/[periodId]/page.tsx:87e86ce38eafb01f:1",
-    "app/(app)/zeiterfassung/perioden/[periodId]/page.tsx:c74ab393b96d79c0:1",
-    "app/(app)/zeiterfassung/perioden/[periodId]/page.tsx:c74ab393b96d79c0:2",
-    "app/(app)/zeiterfassung/perioden/[periodId]/page.tsx:c74ab393b96d79c0:3",
     "components/angebote/offer-skonto-tier-fields.tsx:0de689f68bec35cf:1",
     "components/arbeitsvorlagen/work-template-capabilities-editor.tsx:87e86ce38eafb01f:1",
     "components/arbeitsvorlagen/work-template-editor-dialog.tsx:87e86ce38eafb01f:1",
@@ -155,8 +148,7 @@
     "components/settings/settings-shell.tsx:b94e17bef48cc857:1",
     "components/zeiterfassung/entry-history-activities.tsx:5b74312de4e4f715:1",
     "components/zeiterfassung/entry-history.tsx:87e86ce38eafb01f:1",
-    "components/zeiterfassung/time-correction-dialog-timeline.tsx:5b74312de4e4f715:1",
-    "components/zeiterfassung/time-period-findings.tsx:87e86ce38eafb01f:1"
+    "components/zeiterfassung/time-correction-dialog-timeline.tsx:5b74312de4e4f715:1"
   ],
   "nestedCards": []
 }
