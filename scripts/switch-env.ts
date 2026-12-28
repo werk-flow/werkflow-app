@@ -1,16 +1,7 @@
-// Swap .env.local between the local-stack, dev, and live (prod) backends.
-// Run via: bun run env:local  |  bun run env:dev  |  bun run env:prod
-//
-// Copies the respective gitignored backup file over .env.local. The backups
-// (.env.local-stack-backup, .env.dev-backup, .env.live-backup) are outside
-// Next.js's env loading chain and never committed.
-//
-// The local target also pins the stack's address to the loopback origin the
-// Supabase CLI publishes, so a backup that carries another address is
-// corrected in place. The local and dev targets point NEXT_PUBLIC_SITE_URL at
-// this checkout's test server, whose port a worktree derives from its path, so
-// invite and password links reach the server that sent them.
-// See docs/technical/environments.md.
+// Copy the local, staging or production backup to .env.local (docs/technical/environments.md).
+// Git ignores the backups and Next.js never loads them directly.
+// Local rewrites the backup to the CLI's loopback address. Local and staging
+// send invite and password links back to this worktree's test server.
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { workspaceAppOrigin } from '../lib/testing/runner/app-port';
@@ -97,9 +88,7 @@ await withWorkspaceTestLock(
         ].join('\n'),
       );
     } else if (target === 'dev') {
-      console.log(
-        '.env.local now points at the cloud DEV backend (mbkkzuqjbdvzelqvuzcn, werkflow-documents-dev).',
-      );
+      console.log('.env.local now points at staging (mbkkzuqjbdvzelqvuzcn, werkflow-documents-dev).');
     }
   },
 );

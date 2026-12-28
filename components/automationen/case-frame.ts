@@ -7,3 +7,4 @@ export const CASE_PDF = { label: 'Als PDF', icon: FileText } as const;
 export const CONVERT_CASE = { label: 'Umwandeln', icon: ArrowRightLeft } as const;
 export const CLOSE_CASE = { label: 'Ohne Auftrag schließen', icon: XCircle } as const;
 export const ASK_CUSTOMER = { label: 'Noch etwas anfordern', icon: MessageSquarePlus } as const;
+export const CASE_PHOTOS_GRID = 'grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4';

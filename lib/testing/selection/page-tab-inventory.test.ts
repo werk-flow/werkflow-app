@@ -64,12 +64,12 @@ function scanTabTriggers(files: ReadonlyMap<string, string>): {
       }
       return undefined;
     }
-    /** The array behind `TABS.map(…)`, which adds what the page has read, such as a count, to each named tab. */
+    /** Count every possible tab, including those a filter leaves out for one role or read. */
     function unmapped(node: ts.Expression | undefined): ts.Expression | undefined {
       return node &&
         ts.isCallExpression(node) &&
         ts.isPropertyAccessExpression(node.expression) &&
-        node.expression.name.text === 'map' &&
+        ['map', 'filter'].includes(node.expression.name.text) &&
         // A callback that sets `value` itself shows other tabs than the array names.
         !/\bvalue:/.test(node.arguments[0]?.getText() ?? '')
         ? node.expression.expression
@@ -228,7 +228,11 @@ test('a changing tab count leaves its literal value visible to the inventory', (
 
 test('page tabs expose every item to the same inventory, including an unknown source', () => {
   const file = 'components/example.tsx';
-  for (const items of ['T', 'T.map((tab) => ({...tab, count: 1}))']) {
+  for (const items of [
+    'T',
+    'T.map((tab) => ({...tab, count: 1}))',
+    'T.filter((tab) => available.has(tab.value))',
+  ]) {
     const { values, unresolved } = scanTabTriggers(
       new Map([
         [

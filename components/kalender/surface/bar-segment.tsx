@@ -1,14 +1,14 @@
 'use client';
 
+import { ABSENCE_FILL, SchoolMark } from '@/components/shared/calendar-visit';
 import { cn } from '@/lib/utils';
 import type { BarEdge } from '@/lib/calendar/board-layout';
 
 export type BarTone = 'absence' | 'absence-pending' | 'holiday' | 'closure' | 'note';
 
 const TONE_CLASS: Record<BarTone, string> = {
-  absence: 'bg-calendar-absence text-calendar-absence-foreground',
-  'absence-pending':
-    'border border-dashed border-calendar-absence-pending-border bg-calendar-cell-off text-calendar-absence-foreground',
+  absence: ABSENCE_FILL,
+  'absence-pending': cn(ABSENCE_FILL, 'border border-dashed border-calendar-absence-pending-border'),
   holiday: 'bg-calendar-holiday text-calendar-holiday-foreground',
   closure: 'bg-calendar-holiday text-calendar-holiday-foreground',
   note: 'border border-dashed border-calendar-note-border bg-calendar-note text-calendar-note-foreground',
@@ -30,6 +30,7 @@ export function BarSegment({
   tone,
   edge,
   label,
+  school,
   showLabel = true,
   className,
   title,
@@ -39,6 +40,7 @@ export function BarSegment({
   edge: BarEdge;
   label: string;
   /** Only the first visible segment carries the label by default. */
+  school?: boolean;
   showLabel?: boolean;
   className?: string;
   title?: string;
@@ -57,7 +59,16 @@ export function BarSegment({
       data-calendar-bar={tone}
       data-bar-start={startDate}
     >
-      {showLabel && <span className="truncate">{label}</span>}
+      {school && showLabel && <SchoolMark />}
+      {showLabel &&
+        (school ? (
+          <span className="flex min-w-0 flex-col gap-1">
+            <span className="truncate">{label}</span>
+            <span>ganztags</span>
+          </span>
+        ) : (
+          <span className="truncate">{label}</span>
+        ))}
     </div>
   );
 }

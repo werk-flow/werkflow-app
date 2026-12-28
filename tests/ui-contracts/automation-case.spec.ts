@@ -345,9 +345,10 @@ for (const width of [375, 1280])
     page,
   }) => {
     await open(page, 'asked', width);
-    expect(await sectionTitles(page)).toEqual(
-      expect.arrayContaining(['Noch angefordert', 'Anliegen', 'Fotos']),
-    );
+    const titles = await sectionTitles(page);
+    expect(titles).toEqual(expect.arrayContaining(['Noch angefordert', 'Anliegen', 'Fotos']));
+    expect(titles.indexOf('Noch angefordert')).toBeLessThan(titles.indexOf('Anliegen'));
+    expect(titles.indexOf('Noch angefordert')).toBeLessThan(titles.indexOf('Fotos'));
     await expect(
       visibleText(page, 'Das <b>Typenschild</b>: https://boese.example.test/schild'),
     ).toBeVisible();
@@ -376,6 +377,7 @@ test('a request that is taken back leaves at once, keeps the focus on the page, 
     await expect(confirmation).toContainText(WITHDRAWAL_WARNING);
     await confirmation.getByRole('button', { name: 'Zurücknehmen', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Noch angefordert' })).toHaveCount(0);
+    await expect(page.getByRole('status', { name: 'Anfrage wird gespeichert' })).toBeVisible();
     await expect(pressed(page, 'Noch etwas anfordern')).toBeDisabled();
     // The pressed button left with its section; the focus stays on the page.
     await expect
@@ -417,6 +419,7 @@ test('a photo that came later never stands beside „kein Foto“', async ({ pag
   await open(page, 'answered-only');
   await expect(page.getByRole('button', { name: 'Nachgereicht 1 groß ansehen', exact: true })).toBeVisible();
   await expect(visibleText(page, 'Von der ersten Sendung gibt es kein Foto.')).toBeVisible();
+  await expect(visibleText(page, 'Ohne Foto: Anzeige oder nasse Stelle.')).toBeVisible();
   await expect(textInDom(page, 'Zu diesem Fall gibt es kein Foto.')).toHaveCount(0);
 });
 

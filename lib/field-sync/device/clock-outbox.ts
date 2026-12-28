@@ -86,7 +86,7 @@ export async function resendRefusedTimeEvent(holder: OutboxHolder): Promise<void
 
 /**
  * Deletes the unsent events `operationIds` names: the ones the person confirmed deleting, or the
- * ones their filed correction covers. What stays goes on from `resume`, the server's current clock.
+ * ones their filed correction covers. `readAt` is the start of the read behind `resume`.
  * Answers `sending` when notes stayed because a tap behind them may still be on its way to the server.
  */
 export async function deleteUnsentTimeEvents(
@@ -94,8 +94,9 @@ export async function deleteUnsentTimeEvents(
   operationIds: readonly string[],
   resume: LiveClockState | null,
   reason: RemovalReason,
+  readAt: Date | null,
 ): Promise<'done' | 'sending'> {
-  const { left, notesWaitFor } = await removeShownTimeEvents(holder, operationIds, resume, reason);
+  const { left, notesWaitFor } = await removeShownTimeEvents(holder, operationIds, resume, reason, readAt);
   await outboxChanged();
   // What stays is the person's next work to send, also a tap kept behind a stop the person just deleted.
   if (left > 0 || keptActionsWait()) void sendUnsentNow();

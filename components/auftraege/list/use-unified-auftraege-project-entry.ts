@@ -1,7 +1,12 @@
 'use client';
 
 import { useActiveJobs } from '@/hooks/use-active-jobs';
-import { calculateTrafficLightFromCounts, type Job, type ProjectWithDetails } from '@/lib/jobs/types';
+import {
+  calculateTrafficLightFromCounts,
+  progressJobCount,
+  type Job,
+  type ProjectWithDetails,
+} from '@/lib/jobs/types';
 import { useProjectJobPage } from './use-project-job-page';
 
 type UnifiedAuftraegeProjectEntryOptions = {
@@ -31,7 +36,11 @@ export function useUnifiedAuftraegeProjectEntry({
   const childJobs = childPage.jobs;
   const clientMap = { ...initialClientMap, ...childPage.clientMap };
   const jobAssignmentMap = { ...initialAssignmentMap, ...childPage.assignmentMap };
-  const trafficLight = calculateTrafficLightFromCounts(project, project.jobCount, project.completedJobCount);
+  const trafficLight = calculateTrafficLightFromCounts(
+    project,
+    progressJobCount(project),
+    project.completedJobCount,
+  );
 
   // A paged child list is one page, never the project's assignee universe.
   const allProjectUserIds =

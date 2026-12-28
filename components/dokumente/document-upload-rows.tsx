@@ -2,7 +2,7 @@
 
 import { cn } from '@/lib/utils';
 import { statusMarkColor } from '@/components/auftraege/status-classes';
-import { useEffect, useRef, type ReactElement } from 'react';
+import { useEffect, useRef, type ReactElement, type ReactNode } from 'react';
 import { CheckCircle, FileText, XCircle } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -28,11 +28,16 @@ type DocumentUploadFailure = UploadFailureReason | 'folder_failed';
 
 /** One listed file. A failed row keeps its reason and the bytes an earlier try already stored. */
 export type DocumentUploadRow = DocumentUploadItem & {
-  status: 'queued' | 'uploading' | 'done' | 'error';
+  status: 'queued' | 'uploading' | 'done' | 'error' | 'decision';
+  decision?: ReactNode;
+  failureText?: string;
   progress?: number;
   failure?: DocumentUploadFailure | undefined;
   transferred: TransferredUpload | null;
 };
+
+export const UPLOAD_ORGANIZATION_CHANGED =
+  'Die Organisation hat gewechselt. Lade die Datei in der ursprünglichen Organisation erneut hoch.';
 
 const FAILURE_TEXT: Record<DocumentUploadFailure, string> = {
   interrupted: 'Die Übertragung wurde unterbrochen.',
@@ -45,6 +50,7 @@ const FAILURE_TEXT: Record<DocumentUploadFailure, string> = {
   version_conflict: 'Inzwischen wurde eine neuere Version gespeichert. Prüfe die Versionen.',
   document_filed: 'Die Datei wurde inzwischen festgeschrieben und nimmt keine neue Version mehr an.',
   folder_failed: 'Der Zielordner konnte nicht angelegt werden.',
+  organization_changed: UPLOAD_ORGANIZATION_CHANGED,
   uploader_changed: 'Inzwischen ist eine andere Person angemeldet. Die Datei wurde nicht gespeichert.',
 };
 
@@ -54,6 +60,7 @@ const FINAL_FAILURES: ReadonlySet<DocumentUploadFailure> = new Set([
   'empty',
   'version_conflict',
   'document_filed',
+  'organization_changed',
 ]);
 
 /** A failed row the retry sends again. */
@@ -124,7 +131,13 @@ export function DocumentUploadRowList({ rows }: { rows: DocumentUploadRow[] }): 
                 {row.status === 'uploading' ? (
                   <Spinner className="shrink-0" />
                 ) : (
-                  <StatusIcon className={cn('size-4 shrink-0', statusMarkColor('upload', row.status))} />
+                  <StatusIcon
+                    className={cn(
+                      'size-4 shrink-0',
+                      row.status === 'decision' && 'mt-0.5 self-start',
+                      statusMarkColor('upload', row.status === 'decision' ? 'queued' : row.status),
+                    )}
+                  />
                 )}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{row.file.name}</p>
@@ -137,8 +150,11 @@ export function DocumentUploadRowList({ rows }: { rows: DocumentUploadRow[] }): 
                       : ''}
                     {row.status === 'done' ? ' · Gespeichert' : ''}
                   </p>
+                  {row.status === 'decision' && row.decision}
                   <ErrorText className="mt-0.5 text-xs">
-                    {row.status === 'error' && row.failure ? FAILURE_TEXT[row.failure] : null}
+                    {row.status === 'error'
+                      ? (row.failureText ?? (row.failure && FAILURE_TEXT[row.failure]))
+                      : null}
                   </ErrorText>
                 </div>
               </li>
@@ -182,8 +198,7 @@ export function DocumentUploadFooter({
   isRunning,
   confirmingCancel,
   canRetry,
-  onConfirmCancel,
-  onKeepUploading,
+  onContinue,
   onCancel,
   onRetry,
   onClose,
@@ -191,25 +206,24 @@ export function DocumentUploadFooter({
   isRunning: boolean;
   confirmingCancel: boolean;
   canRetry: boolean;
-  onConfirmCancel: () => void;
-  onKeepUploading: () => void;
+  onContinue: () => void;
   onCancel: () => void;
   onRetry: () => void;
   onClose: () => void;
 }): ReactElement {
-  const keepUploadingRef = useRef<HTMLButtonElement>(null);
+  const continueRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (confirmingCancel) keepUploadingRef.current?.focus();
+    if (confirmingCancel) continueRef.current?.focus();
   }, [confirmingCancel]);
 
-  if (isRunning && confirmingCancel) {
+  if (confirmingCancel) {
     return (
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
-          Trotzdem abbrechen
+          {isRunning ? 'Trotzdem abbrechen' : 'Trotzdem schließen'}
         </Button>
-        <Button ref={keepUploadingRef} type="button" onClick={onKeepUploading}>
-          Weiter hochladen
+        <Button ref={continueRef} type="button" onClick={onContinue}>
+          {isRunning ? 'Weiter hochladen' : 'Zurück zu den Dateien'}
         </Button>
       </DialogFooter>
     );
@@ -217,7 +231,7 @@ export function DocumentUploadFooter({
   if (isRunning) {
     return (
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={onConfirmCancel}>
+        <Button type="button" variant="outline" onClick={onClose}>
           Abbrechen
         </Button>
       </DialogFooter>

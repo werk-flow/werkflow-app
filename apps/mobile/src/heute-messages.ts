@@ -26,16 +26,20 @@ export const dateLine = (now: Date): string => DATE.format(now);
 export const greetingLine = (now: Date, name: string | null): string =>
   greeting(now, name?.trim().split(/\s+/)[0] ?? null);
 
-/** What runs since when: „Arbeit seit 07:12 Uhr“. A start on an earlier day names it, so it never reads as today's. */
+/** „07:12“. An earlier day is named, so its time never reads as today's. */
+const timeSince = (instant: string, now: Date): string =>
+  formatBerlinLocalDate(instant) < formatBerlinLocalDate(now)
+    ? recentTimeLabel(instant, now)
+    : timeOf(instant);
+
+/** What runs since when: „Arbeit seit 07:12 Uhr“. */
 export function activityLine(
   { isClockedIn, currentActivity, statusStartedAt }: LiveClockState,
   now: Date,
 ): string {
   if (!isClockedIn) return 'Nicht eingestempelt';
   const activity = currentActivity ? TIME_ACTIVITY_LABELS[currentActivity.kind] : 'Laufende Erfassung';
-  if (!statusStartedAt) return activity;
-  const earlier = formatBerlinLocalDate(statusStartedAt) < formatBerlinLocalDate(now);
-  return `${activity} seit ${earlier ? recentTimeLabel(statusStartedAt, now) : timeOf(statusStartedAt)} Uhr`;
+  return statusStartedAt ? `${activity} seit ${timeSince(statusStartedAt, now)} Uhr` : activity;
 }
 /** The job the running time counts for; null without one, and while a break runs. */
 export const jobLine = ({ currentActivity, activeJobInfo }: LiveClockState): string | null =>
@@ -83,6 +87,12 @@ export function asOf({
 }: Pick<DayState, 'loading' | 'noAnswer' | 'confirmedAt'>): string | null {
   if (!confirmedAt || (!loading && !noAnswer)) return null;
   return noAnswer === 'offline' ? `Offline · Stand ${timeOf(confirmedAt)}` : `Stand ${timeOf(confirmedAt)}`;
+}
+
+/** When the server confirmed what is shown. New: „Stand“ alone, with signal. */
+export function packAge(noAnswer: NoAnswer | null, confirmedAt: string, now = new Date()): string {
+  const time = timeSince(confirmedAt, now);
+  return noAnswer === 'offline' ? `Offline · Stand ${time}` : `Stand ${time}`;
 }
 
 export const FREE_DAY = {

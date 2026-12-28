@@ -3,7 +3,8 @@ import { getDocumentProxy, getResolvedPDFJS } from 'unpdf';
 import { readPages, stationeryPng } from '@/lib/testing/fixtures/rendered-pages';
 import * as picture from '@/lib/testing/fixtures/synthetic-jpeg';
 import { PHOTO_MAX_BYTES } from '@/lib/photo-cases/customer-motifs';
-import { PHOTO_CHECK_NOTE, type CasePhoto } from '@/lib/photo-cases/case-page';
+import type { CasePhoto } from '@/lib/photo-cases/case-page';
+import { PHOTO_CHECK_NOTE } from '@/lib/photo-cases/messages';
 import { photoCaseDocument } from '@/lib/photo-cases/case-pdf';
 import { renderBusinessDocument } from './render';
 

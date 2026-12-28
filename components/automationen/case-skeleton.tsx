@@ -5,9 +5,8 @@ import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RecordPage } from '@/components/shared/record-page';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useShownServerNavEntries } from '@/components/sidebar/server-nav-entry';
-import { PHOTO_CHECK_NOTE } from '@/lib/photo-cases/case-page';
-import { ASK_CUSTOMER, caseBack, CASE_PDF, CLOSE_CASE, CONVERT_CASE } from './case-frame';
-import { CasePhotosSkeleton } from './case-photos';
+import { PHOTO_CHECK_NOTE } from '@/lib/photo-cases/messages';
+import { ASK_CUSTOMER, caseBack, CASE_PDF, CASE_PHOTOS_GRID, CLOSE_CASE, CONVERT_CASE } from './case-frame';
 
 /** The topic, the customer's own words and, after an empty line, an answer: how most cases are sent. */
 function ConcernSkeleton() {
@@ -25,6 +24,30 @@ function ConcernSkeleton() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** Two photos, which fill a row on a phone, and the motifs without one. */
+function CasePhotosSkeleton() {
+  return (
+    <>
+      <div className={CASE_PHOTOS_GRID}>
+        {[1, 2].map((photo) => (
+          <div key={photo}>
+            <Skeleton className="aspect-square w-full rounded-lg" />
+            <div className="mt-2 flex h-5 items-center">
+              <Skeleton className="h-3.5 w-2/3" />
+            </div>
+            <div className="mt-0.5 flex h-5 items-center">
+              <Skeleton className="h-3 w-1/2" />
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="mt-4 flex h-5 items-center">
+        <Skeleton className="h-3 w-1/2" />
+      </div>
+    </>
   );
 }
 
