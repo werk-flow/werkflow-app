@@ -1,5 +1,7 @@
 import {
   createDecisionStore,
+  decisionAnswer,
+  waitingDecisions,
   forgetLostDecisions,
   renewDecision,
   sealDecisionDraft,
@@ -50,7 +52,12 @@ export type StoredReport = {
   since: string;
   changedAt: string;
   photos: readonly ReportPhoto[];
-  decision: { operationId: string; edit: ReturnType<typeof decisionEdit>; canResend: boolean } | null;
+  decision: {
+    answer: z.infer<typeof decisionAnswer>;
+    operationId: string;
+    edit: ReturnType<typeof decisionEdit>;
+    canResend: boolean;
+  } | null;
 };
 
 export const canRemoveReport = ({ state, form, decision, reason }: StoredReport) =>
@@ -66,6 +73,7 @@ const reportRows = z.array(
     since: z.string(),
     changed_at: z.string(),
     operation_id: z.string().nullable(),
+    answer: decisionAnswer,
     progress: z.string().nullable(),
     lost_at: z.string().nullable(),
   }),
@@ -108,7 +116,8 @@ async function readReports(database: Database, { userId, organizationId }: Owner
   );
   const rows = reportRows.parse(
     await database.all(
-      `SELECT report_id, job_id, form, state, reason, since, reports.changed_at, operation_id, progress, lost_at
+      `SELECT report_id, job_id, form, state, reason, since, reports.changed_at, operation_id, progress, lost_at,
+              CASE WHEN lost_at IS NULL AND json_valid(payload) THEN json_extract(payload, '$.decision') END AS answer
        FROM reports LEFT JOIN customer_decisions USING (user_id, organization_id, report_id, job_id)
        WHERE user_id = ? AND organization_id = ? ORDER BY position`,
       mine,
@@ -127,6 +136,7 @@ async function readReports(database: Database, { userId, organizationId }: Owner
         row.operation_id === null
           ? null
           : {
+              answer: row.answer,
               operationId: row.operation_id,
               edit: decisionEdit(row.progress ?? '', row.lost_at !== null),
               canResend: row.progress === 'local' && row.lost_at === null,
@@ -201,6 +211,12 @@ export function createReportStore(device: DeviceStore) {
   return {
     decisions: createDecisionStore(device, readReports),
     deliveries: deliveryStore(device),
+    // After draft acceptance only the decision remains. The report receipt cannot speak for it.
+    list: (owner: Owner) =>
+      device.useAfterRefusals(async (db) => ({
+        reports: await readReports(db, owner),
+        waiting: await waitingDecisions(db, owner),
+      })),
     read: (owner: Owner): Promise<StoredReport[]> =>
       device.useAfterRefusals((database) => readReports(database, owner)),
     /** An older app may have left more than one claim on Android's single pending result. */

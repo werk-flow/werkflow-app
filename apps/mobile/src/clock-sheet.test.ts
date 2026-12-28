@@ -25,6 +25,7 @@ if (process.env.PHONE_CLOCK_SHEET !== '1') {
   mock.module('./components/standalone-screen', () => ({ StandaloneScreen: content }));
   mock.module('react-native', () => ({
     View: content,
+    AccessibilityInfo: {},
     BackHandler: {},
     Alert: {},
     ScrollView: content,

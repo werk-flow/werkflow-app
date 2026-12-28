@@ -12,13 +12,17 @@ import type { StoredReport } from '@/reports/report-store';
 import { NO_ACCESS } from '@/store/refusals';
 
 // Reject text the server cannot store while the recorder can still correct it.
-const storableDecision = customerDecisionPayloadSchema.refine(holdsStorableText);
+export const storableDecision = customerDecisionPayloadSchema.refine(holdsStorableText);
 type Payload = z.output<typeof storableDecision>;
 export type CustomerAnswer = Pick<Payload, 'decision' | 'reason' | 'signer'>;
 type Signature = NonNullable<Payload['signature']>;
 
 // A fresh upload can fix a rejected transfer, but cannot restore a file, job, access or document id.
 const permanentPhotoFailures = new Set(['file_missing', NO_ACCESS, 'not_found', 'idempotency_conflict']);
+
+export function blocksReview({ reason }: StoredReport['photos'][number]) {
+  return reason !== null && permanentPhotoFailures.has(reason);
+}
 
 /** Preview exactly the payload the report operation will use, including its default capture time. */
 export function signableDraft(report: StoredReport, authorId: string, writing: boolean) {
@@ -28,7 +32,7 @@ export function signableDraft(report: StoredReport, authorId: string, writing: b
     report.state !== 'draft' ||
     form?.visibility !== 'customer_facing' ||
     form.picking ||
-    photos.some(({ reason }) => reason && permanentPhotoFailures.has(reason))
+    photos.some(blocksReview)
   )
     return null;
   return reportDraft(

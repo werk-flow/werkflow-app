@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { WaitingDecision } from '@/components/waiting-decision';
 import { OPEN_ON_WEB } from '@/clock-messages';
 import { JobOnWeb } from '@/components/job-on-web';
 import { ReportCard } from '@/components/report-card';
@@ -28,11 +29,22 @@ import { takesWork } from '@/visit-states';
 const UNKNOWN_JOB = { gone: NOT_YOURS.title, offline: NOT_ON_PHONE } as const;
 
 /** What the server took of this job since the app started. */
-function Arrived({ jobId, jobNumber }: { jobId: string; jobNumber: string | null }) {
-  const arrived = useReports().arrived.filter((report) => report.jobId === jobId);
-  if (arrived.length === 0) return null;
+function Arrived({ jobId, jobNumber, gone }: { jobId: string; jobNumber: string | null; gone: boolean }) {
+  const reports = useReports();
+  const waiting = reports.waiting.filter((row) => row.jobId === jobId);
+  const arrived = reports.arrived.filter(
+    (report) =>
+      report.jobId === jobId &&
+      !reports.reports?.some((row) => row.reportId === report.reportId && row.decision) &&
+      !waiting.some((row) => row.reportId === report.reportId),
+  );
+  if (!arrived.length && !waiting.length) return null;
+  const isLost = gone || waiting.some((item) => item.refusal === 'forbidden');
   return (
     <View className="rounded-lg border border-border bg-card" style={styles.card}>
+      {waiting.map((decision) => (
+        <WaitingDecision key={decision.reportId} decision={decision} gone={gone} />
+      ))}
       {arrived.map(({ reportId, title }) => (
         <View key={reportId} style={styles.line}>
           <View style={styles.words}>
@@ -41,8 +53,8 @@ function Arrived({ jobId, jobNumber }: { jobId: string; jobNumber: string | null
           <StatusPill state="done" label={ARRIVED} />
         </View>
       ))}
-      <Text tone="quiet">{ARRIVED_HINT}</Text>
-      <JobOnWeb label={OPEN_ON_WEB} jobNumber={jobNumber} />
+      {!isLost && arrived.length > 0 && <Text tone="quiet">{ARRIVED_HINT}</Text>}
+      {!isLost && <JobOnWeb label={OPEN_ON_WEB} jobNumber={jobNumber} />}
     </View>
   );
 }
@@ -88,7 +100,7 @@ export function ReportPage({
       ))}
     </View>
   );
-  const arrived = <Arrived jobId={jobId} jobNumber={job?.jobNumber ?? null} />;
+  const arrived = <Arrived gone={noAnswer === 'gone'} jobId={jobId} jobNumber={job?.jobNumber ?? null} />;
   return written ? (
     <>
       <ReportEditor
@@ -96,7 +108,10 @@ export function ReportPage({
         report={written}
         stored={reports.find(({ reportId }) => reportId === written.reportId) ?? null}
         instructions={pack?.instructions.items ?? jobOf(written.jobId)?.instructions ?? []}
-        close={() => setWritten(null)}
+        close={() => {
+          setWritten(null);
+          setJobId(initialJobId);
+        }}
       />
       {arrived}
       {list}

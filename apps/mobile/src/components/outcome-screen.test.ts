@@ -1,10 +1,12 @@
-import { beforeEach, expect, mock, test } from 'bun:test';
+import { afterEach, beforeEach, expect, mock, setSystemTime, test } from 'bun:test';
 import { act, createElement, Fragment, useRef, type ReactNode } from 'react';
-import { createRoot } from 'react-dom/client';
+import { previewing, waitingDecision } from '../customer-decisions/fixtures';
+import { textHost, buttons, confirm, tap, tell, words } from './fixtures';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { settled } from '../session/fixtures';
 import { packOf } from '../store/fixtures';
 import { quiet } from '../photos/fixtures';
+import type { OpenReport, ReportsState } from '../reports/reports';
 import { app, DONE, NOT_POSSIBLE, PARTIAL } from '../visit-outcome/fixtures';
 import type { NewOutcome, StoredOutcome } from '../visit-outcome/outcome-store';
 
@@ -25,23 +27,26 @@ let packState: 'open' | 'cached' | 'stale' | 'handed_over' | 'offline' | 'failed
 let row: StoredOutcome | null = held;
 let readFailed = false;
 const reload = mock<(id: string) => Promise<void>>(async () => undefined);
-const confirm = mock(async () => true);
+const reopen = mock<(id: string, operation: string) => Promise<boolean>>(async () => false);
 const remove = mock<(id: string) => Promise<boolean | 'sealed'>>(async () => 'sealed');
 let arrived = false;
 let awaitingPack = true;
 let person = 'anna';
 const refresh = mock(async () => undefined);
 let assigned = false;
+const openReport = mock<(id: string) => Promise<OpenReport | null>>(async () => null);
+const resend = mock<(id: string) => Promise<boolean>>(async () => false);
+let reportState: ReportsState | undefined;
 let failedAttachment: StoredOutcome | null = null;
 const retry = mock(async () => undefined);
-const tell = mock<(notice: { message: string }) => void>();
 const navigation = mock<(path: string) => void>();
 const press = mock((report: NewOutcome['report']) => ({ report }));
 const save = mock<(entry: NewOutcome, replaces: string | null) => Promise<string>>(async () => 'not_saved');
 const end = mock(async () => 'ended');
-const buttons = new Map<string, () => void>();
 type Field = { initial: string; onChange: (value: string) => void };
 let field: (Field & { instance: object }) | undefined;
+
+afterEach(() => void setSystemTime());
 
 beforeEach(() => {
   packState = 'offline';
@@ -50,18 +55,19 @@ beforeEach(() => {
   awaitingPack = true;
   refresh.mockClear();
   readFailed = arrived = assigned = false;
+  reportState = undefined;
   failedAttachment = null;
   buttons.clear();
+  reopen.mockClear();
+  resend.mockClear();
   field = undefined;
   for (const action of [navigation, press, save, end, retry, tell, reload, confirm, remove])
     action.mockClear();
 });
 
 // Draw real routes and their outcome controls. Stand in only for the phone and unrelated sections.
-const words = (props: { children?: ReactNode; label?: string; message?: string }) =>
-  props.children ?? props.label ?? props.message ?? null;
-mock.module('react-native', () => ({ StyleSheet: { create: Object }, View: words }));
 mock.module('expo-router', () => ({
+  useIsFocused: () => true,
   useRouter: () => ({ navigate: navigation, dismissTo: navigation }),
   useLocalSearchParams: () => ({ jobId }),
 }));
@@ -70,6 +76,13 @@ mock.module('@/session/phone-session', () => ({
     const owner = person;
     return () => person === owner;
   },
+  reportDecisions: { reopen },
+  openingReport: () => null,
+  startReport: mock(),
+  openReport,
+  sendReports: mock(),
+  resendReport: resend,
+  deleteReport: mock(),
   deleteOutcome: remove,
   refreshOutcomes: refresh,
   resendOutcome: mock(),
@@ -94,7 +107,7 @@ mock.module('@/session/phone-session', () => ({
   useDay: () => ({ day: { assignments: assigned ? [{ jobId }] : [] } }),
   useMe: () => null,
   useSessionState: () => ({ status: 'signedIn', check: 'confirmed' }),
-  useReports: () => ({ reports: [] }),
+  useReports: () => reportState ?? { reports: [], waiting: [] },
   useUnsentTime: () => ({}),
   useVisitOutcomes: () => ({
     outcomes: [...(arrived || !row ? [] : [row]), ...(failedAttachment ? [failedAttachment] : [])],
@@ -119,7 +132,12 @@ mock.module('@/session/phone-session', () => ({
   saveOutcome: save,
   prepareEnd: () => end,
 }));
-mock.module('@/components/questions', () => ({ confirmDeletion: confirm, tell }));
+mock.module('@/components/report-editor', () => ({
+  ReportEditor: ({ report, close }: { report: OpenReport; close: () => void }) => {
+    buttons.set('close editor', close);
+    return report.jobId;
+  },
+}));
 mock.module('@/components/retry-banner', () => ({
   RetryBanner: ({ message, retry }: { message: string; retry: () => void }) => {
     buttons.set(message, retry);
@@ -130,12 +148,6 @@ mock.module('@/components/ui/screen', () => ({
   Screen: ({ children, footer }: { children: ReactNode; footer?: ReactNode }) =>
     createElement(Fragment, null, children, footer),
   useShowPart: () => () => undefined,
-}));
-mock.module('@/components/ui/button', () => ({
-  Button: ({ label, onPress }: { label: string; onPress: () => void }) => {
-    buttons.set(label, onPress);
-    return label;
-  },
 }));
 mock.module('@/components/ui/text-field', () => ({
   TextField: (props: Field) => {
@@ -165,7 +177,6 @@ for (const [file, names] of Object.entries({
   'ui/skeleton': 'SkeletonLine',
   'ui/banner': 'Banner',
   'ui/status-pill': 'StatusPill',
-  'ui/text': 'Text Heading',
   'ui/list-row': 'ChoiceRow',
   'ui/empty-state': 'EmptyState',
   'visit-head': 'VisitHead',
@@ -184,12 +195,6 @@ for (const [file, names] of Object.entries({
 const { default: Visit } = await import('../app/(app)/(heute)/einsatz/[jobId]');
 const { default: Editor } = await import('../app/(app)/(heute)/einsatz/abschluss/[jobId]');
 const { default: Today } = await import('../app/(app)/(heute)/index');
-
-function tap(label: string) {
-  const button = buttons.get(label);
-  if (!button) throw new Error('Missing button: ' + label);
-  button();
-}
 
 test('the clock gate accepts only one end request while the question is open', async () => {
   const { OutcomeGates } = await import('./outcome-gates');
@@ -291,6 +296,238 @@ test('Heute links to the earlier outcome only when today has no visit for its jo
   expect(links()).toHaveLength(0);
 });
 
+test('Heute still opens an earlier job’s pending decision after the server takes its draft', async () => {
+  const { capture, reports, phone, comeBack } = await previewing();
+  expect(await capture.save()).toBe('on_device');
+  const home = () => {
+    buttons.clear();
+    reportState = reports.state();
+    renderToStaticMarkup(createElement(Today));
+    return [...buttons.keys()].filter((label) => label.startsWith('Test,'));
+  };
+  expect(home()).toHaveLength(1);
+  phone.server.away = false;
+  await comeBack();
+  expect(reports.state().reports).toEqual([]);
+  const links = home();
+  expect(links).toHaveLength(1);
+  expect(links[0]).toContain('Die Kundenentscheidung wartet auf diesem Gerät.');
+  tap(links[0] ?? '');
+  expect(navigation).toHaveBeenCalledWith(`/einsatz/arbeitsnachweis/${jobId}`);
+  assigned = true;
+  expect(home()).toEqual([]);
+});
+
+test('the waiting visit can replay its expired decision without the draft and clears the summary on receipt', async () => {
+  setSystemTime(new Date('2026-12-27T09:00:00Z'));
+  const { reports, wire, report, visitOutcomes, reported, capture, id, preview, office, signIn, session } =
+    await waitingDecision();
+  wire.intercept = ({ step }, deliver) => {
+    if (step !== 'decision') return;
+    deliver();
+    throw new Error('lost receipt');
+  };
+  await reports.send();
+  const visit = await report();
+  expect(reports.state().reports).toEqual([]);
+  expect(office.arrived().decisions).toBe(1);
+  const label = 'Kundenentscheidung erneut senden';
+  const draw = () => {
+    reportState = reports.state();
+    row = visitOutcomes.state().outcomes?.[0] ?? null;
+    return renderToStaticMarkup(createElement(Visit));
+  };
+  expect(draw()).not.toContain(label);
+  session.signOutHere();
+  await quiet();
+  setSystemTime(new Date('2027-01-03T09:00:01Z'));
+  await signIn('anna');
+  expect(reported()).toEqual([]);
+  const stopped = draw();
+  expect(stopped).toContain('Deine Meldung wartet auf eine Kundenentscheidung');
+  expect(stopped).toContain(label);
+  expect(stopped).toContain('Eine Kundenentscheidung wurde nicht übertragen.');
+  expect(renderToStaticMarkup(createElement(Today))).toContain(
+    'Eine Kundenentscheidung wurde nicht übertragen.',
+  );
+  expect(stopped).toContain('Mit Vorbehalt bestätigt');
+  packState = 'gone';
+  expect(draw()).not.toContain(label);
+  packState = 'offline';
+  const before = wire.requests.length;
+  const original = wire.requests.at(-1)?.operation;
+  if (!original) throw new Error('Missing decision request');
+  delete wire.intercept;
+  resend.mockImplementationOnce(reports.resend);
+  draw();
+  tap(label);
+  await quiet();
+  expect(resend).toHaveBeenCalledWith(id);
+  expect(wire.requests.slice(before).map(({ step }) => step)).toEqual(['decision']);
+  expect(wire.requests.at(-1)?.operation).toEqual({ ...original, sentAt: new Date().toISOString() });
+  expect(wire.requests.at(-1)?.operation).toMatchObject({
+    operationId: capture.operationId,
+    payload: { artifactId: id, revisionId: preview.draft.revisionId },
+  });
+  expect(office.arrived()).toMatchObject({ signatures: 1, decisions: 1 });
+  expect(reported()).toEqual([[visit, 'done']]);
+  expect(reports.state().waiting).toEqual([]);
+  expect(draw()).not.toContain('Eine Kundenentscheidung wurde nicht übertragen.');
+  expect(draw()).not.toContain('Die Kundenentscheidung wartet');
+});
+
+test('renewing offline on the report page keeps the answer but removes the action until it expires again', async () => {
+  setSystemTime(new Date('2026-12-27T09:00:00Z'));
+  const { ReportPage } = await import('./report-page');
+  const { reports, phone, wire, signIn, session, id } = await waitingDecision(false, false);
+  wire.intercept = ({ step }) => (step === 'decision' ? new Response(null, { status: 503 }) : undefined);
+  await reports.send();
+  session.signOutHere();
+  await quiet();
+  setSystemTime(new Date('2027-01-03T09:00:01Z'));
+  await signIn('anna');
+  phone.server.away = true;
+  const draw = () => {
+    reportState = reports.state();
+    return renderToStaticMarkup(createElement(ReportPage, { jobId, reports: [] }));
+  };
+  const label = 'Kundenentscheidung erneut senden';
+  packState = 'gone';
+  const lost = draw();
+  expect(lost).toContain('Du hast keinen Zugriff mehr auf diesen Auftrag.');
+  for (const hidden of [label, 'Abgelehnt', 'Test']) expect(lost).not.toContain(hidden);
+  packState = 'offline';
+  expect(draw()).toContain(label);
+  resend.mockImplementationOnce(reports.resend);
+  tap(label);
+  await quiet();
+  expect(resend).toHaveBeenCalledWith(id);
+  const renewed = draw();
+  expect(renewed).toContain('Abgelehnt');
+  expect(renewed).toContain('Die Kundenentscheidung wartet auf diesem Gerät.');
+  expect(renewed).not.toContain(label);
+  delete wire.intercept;
+  phone.server.away = false;
+  await reports.send();
+  expect(draw()).not.toContain('Abgelehnt');
+});
+
+test('closing another job’s editor restores the route’s expired decision and its resend button', async () => {
+  const { ReportPage } = await import('./report-page');
+  setSystemTime(new Date('2026-12-27T09:00:00Z'));
+  const { reports, phone, wire, signIn, session, draft } = await waitingDecision();
+  wire.intercept = ({ step }) => (step === 'ticket' ? new Response(null, { status: 503 }) : undefined);
+  await reports.send();
+  session.signOutHere();
+  await quiet();
+  setSystemTime(new Date('2027-01-03T09:00:01Z'));
+  await signIn('anna');
+  phone.server.away = true;
+  const other = await draft(crypto.randomUUID());
+  openReport.mockImplementationOnce(reports.open);
+  reportState = reports.state();
+  const host = textHost();
+  const label = 'Kundenentscheidung erneut senden';
+  try {
+    act(() => host.root.render(createElement(ReportPage, { jobId, reports: reports.state().reports ?? [] })));
+    expect(host.text()).toContain(label);
+    await act(async () => {
+      tap('Bearbeiten');
+      await quiet();
+    });
+    expect(host.text()).toContain(other.jobId);
+    buttons.delete(label);
+    act(() => tap('close editor'));
+    expect(host.text()).not.toContain(other.jobId);
+    expect(host.text()).toContain(label);
+    expect(buttons.has(label)).toBe(true);
+  } finally {
+    host.close();
+  }
+});
+
+for (const code of [
+  'office_changed',
+  'version_conflict',
+  'idempotency_conflict',
+  'invalid',
+  'not_found',
+  'future_code',
+  'forbidden',
+])
+  test(`a detached decision refused with ${code} shows a stop without renewal on every worker surface`, async () => {
+    const { ReportPage } = await import('./report-page');
+    const { wire, reports } = await waitingDecision();
+    wire.intercept = ({ step, operation }) =>
+      step === 'decision'
+        ? Response.json({
+            results: [
+              {
+                operationId: operation?.operationId,
+                outcome: code === 'office_changed' || code === 'version_conflict' ? 'conflict' : 'rejected',
+                code,
+              },
+            ],
+          })
+        : undefined;
+    await reports.send();
+    await quiet();
+    row = null;
+    reportState = reports.state();
+    expect(reportState.reports).toEqual([]);
+    const page = renderToStaticMarkup(createElement(ReportPage, { jobId, reports: [] }));
+    const home = renderToStaticMarkup(createElement(Today));
+    const visit = renderToStaticMarkup(createElement(Visit));
+    for (const screen of [page, home, visit]) {
+      expect(screen).toContain('Eine Kundenentscheidung wurde nicht übertragen.');
+      expect(screen).not.toContain('Die Kundenentscheidung wartet');
+      expect(screen).not.toContain('Kundenentscheidung erneut senden');
+      if (code === 'forbidden') {
+        expect(screen).toContain('Du hast keinen Zugriff mehr auf diesen Auftrag.');
+        expect(screen).not.toContain('Mit Vorbehalt bestätigt');
+        expect(screen).not.toContain('Test');
+      }
+    }
+    expect(page).not.toContain('Der Entwurf liegt jetzt beim Auftrag.');
+    if (code === 'forbidden') {
+      expect(page).not.toContain('Im Browser öffnen');
+      // Another report of the job arrived before access went: it brings the way to the job back no more.
+      reportState = { ...reportState, arrived: [{ reportId: 'earlier', jobId, title: 'Früher' }] };
+      const both = renderToStaticMarkup(createElement(ReportPage, { jobId, reports: [] }));
+      expect(both).toContain('Früher');
+      expect(both).not.toContain('Im Browser öffnen');
+    } else expect(page).toContain('Mit Vorbehalt bestätigt');
+  });
+
+for (const code of ['invalid', 'forbidden'])
+  test(`a draft refused with ${code} also marks its attached decision as stopped`, async () => {
+    const { ReportPage } = await import('./report-page');
+    const { wire, reports } = await waitingDecision();
+    wire.intercept = ({ step, operation }) =>
+      step === 'draft'
+        ? Response.json({
+            results: [
+              {
+                operationId: operation?.operationId,
+                outcome: 'rejected',
+                code,
+              },
+            ],
+          })
+        : undefined;
+    await reports.send();
+    reportState = reports.state();
+    const page = renderToStaticMarkup(
+      createElement(ReportPage, { jobId, reports: reportState.reports ?? [] }),
+    );
+    expect(page).toContain('Eine Kundenentscheidung wurde nicht übertragen.');
+    expect(page).not.toContain('Die Kundenentscheidung wartet');
+    if (code === 'forbidden') {
+      expect(page).not.toContain('Mit Vorbehalt bestätigt');
+      expect(reportState.reports?.[0]?.decision?.answer).toBeNull();
+    }
+  });
+
 const saved = { ...held, state: 'saved', reason: null, gates: [] };
 const states = {
   none: null,
@@ -372,25 +609,7 @@ async function editing(
   check: (draw: () => string) => void | Promise<void>,
   opening: StoredOutcome = { ...saved, report: PARTIAL },
 ) {
-  const messages = new Set<Text>();
-  const add = (node: Text) => messages.add(node);
-  const noop = () => undefined;
-  const ownerDocument = {
-    addEventListener: noop,
-    defaultView: { HTMLIFrameElement: class {} },
-    createTextNode: (text: string) => ({ nodeValue: text }),
-  };
-  const body = {
-    nodeType: 1,
-    tagName: 'DIV',
-    ownerDocument,
-    addEventListener: noop,
-    appendChild: add,
-    insertBefore: add,
-    removeChild: (node: Text) => messages.delete(node),
-  };
-  Object.assign(globalThis, { window: { document: { body } }, IS_REACT_ACT_ENVIRONMENT: true });
-  const root = createRoot(window.document.body);
+  const { root, text, close } = textHost();
   const draw = () => {
     field = undefined;
     buttons.clear();
@@ -407,7 +626,7 @@ async function editing(
       draw();
       expect(field?.instance).toBe(instance);
       expect(field?.initial).toBe('Noch offen: der Heizkörper');
-      return Array.from(messages, (message) => message.nodeValue).join(' ');
+      return text();
     });
     person = 'other organization';
     row = null;
@@ -415,9 +634,7 @@ async function editing(
     draw();
     expect(field).toBeUndefined();
   } finally {
-    act(() => root.unmount());
-    Reflect.deleteProperty(globalThis, 'window');
-    Reflect.deleteProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT');
+    close();
   }
 }
 
@@ -515,4 +732,40 @@ test('confirmation after a pack retired the accepted row still announces the rec
   await quiet();
   expect(remove).toHaveBeenCalledWith(id);
   expect(tell.mock.calls[0]?.[0].message).toContain('nicht mehr löschen');
+});
+
+test('a refused picture requires confirmation for the displayed decision, and a sealed report has no edit', async () => {
+  const { ReportCard } = await import('./report-card');
+  const { capture, reports, id } = await previewing(true);
+  await capture.save();
+  const report = reports.state().reports?.[0];
+  if (!report?.decision) throw new Error('Missing decision');
+  const decision = report.decision;
+  const card = (edit: 'discard_and_renew' | 'reconcile') =>
+    renderToStaticMarkup(
+      createElement(ReportCard, {
+        report: {
+          ...report,
+          photos: report.photos.map((photo) => ({ ...photo, state: 'stopped', reason: 'file_missing' })),
+          decision: {
+            ...decision,
+            edit,
+          },
+        },
+        edit: mock(),
+        otherJob: false,
+      }),
+    );
+  expect(card('reconcile')).not.toContain('Entwurf ändern');
+  const text = card('discard_and_renew');
+  expect(text).toContain('Mit Vorbehalt bestätigt');
+  expect(text).toContain('entferne oder ersetze das Foto');
+  expect(text).toContain('wartet auf diesem Gerät');
+  confirm.mockResolvedValueOnce(false);
+  tap('Entwurf ändern');
+  await quiet();
+  expect(reopen).not.toHaveBeenCalled();
+  tap('Entwurf ändern');
+  await quiet();
+  expect(reopen).toHaveBeenCalledWith(id, capture.operationId);
 });

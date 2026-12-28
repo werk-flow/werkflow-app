@@ -12,11 +12,7 @@ export const CUSTOMER_DECISION_TYPES = CONTRACT_DECISION_TYPES;
  */
 export type CustomerDecisionType = (typeof CUSTOMER_DECISION_TYPES)[number];
 
-export const CUSTOMER_DECISION_LABELS: Readonly<Record<CustomerDecisionType, string>> = {
-  customer_acknowledged: 'Bestätigt',
-  customer_reserved: 'Mit Vorbehalt bestätigt',
-  customer_refused: 'Abgelehnt',
-};
+export { CUSTOMER_DECISION_LABELS } from '@werkflow/copy/work-artifacts';
 
 export function isCustomerDecisionType(value: string): value is CustomerDecisionType {
   return CUSTOMER_DECISION_TYPES.some((type) => type === value);

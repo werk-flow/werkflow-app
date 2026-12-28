@@ -1,5 +1,6 @@
 import { STORAGE_FAILED } from '@/clock-messages';
-import { AccessibilityInfo, Linking, StyleSheet, View } from 'react-native';
+import { announceToWorker } from '@/components/worker-feedback';
+import { Linking, StyleSheet, View } from 'react-native';
 import { LegalLinks } from '@/components/legal-links';
 import { RetryBanner } from '@/components/retry-banner';
 import { useSignInForm } from '@/components/sign-in-form';
@@ -31,7 +32,7 @@ export function SignInScreen({
   const outdated = useOutdated();
   const { email, password, bind, busy, tried, failure, submit } = useSignInForm({
     signIn,
-    announce: AccessibilityInfo.announceForAccessibility,
+    announce: announceToWorker,
   });
   const notice = failure ?? (reason && !busy && !tried ? END_REASONS[reason] : null);
   return (

@@ -1,3 +1,4 @@
+import { customerDecisionFieldsSchema } from '@werkflow/contracts/customer-decision';
 import { isUuid } from '@werkflow/contracts/uuid';
 import {
   workArtifactDraftSchema,
@@ -5,11 +6,12 @@ import {
 } from '@werkflow/contracts/work-artifact-draft';
 import { z } from '@werkflow/contracts/zod';
 import { isPastUnsentLimit, noAccessTimeOver } from '@werkflow/domain/draft-limits';
-import { DECISION_SINCE, READY_DECISIONS } from '@/customer-decisions/delivery-store';
+import { DECISION_SINCE, READY_DECISIONS, decisionRefusal } from '@/customer-decisions/delivery-store';
 import { decisionEdit, draftProgress, signableDraft, type decisionPayload } from '@/customer-decisions/rules';
 import type { OperationAnswer } from '@/operations/operation-store';
 import type { StoredReport } from '@/reports/report-store';
 import type { Owner } from '@/store/day-store';
+import { NO_ACCESS } from '@/store/refusals';
 import { inTransaction, type Database, type DeviceStore } from '@/store/device-store';
 
 export type HasPhotoFiles = (photos: StoredReport['photos']) => Promise<boolean>;
@@ -27,6 +29,7 @@ export type Capture = {
 
 const MINE = 'user_id=? AND organization_id=? AND report_id=?';
 const key = (owner: Owner, id: string) => [owner.userId, owner.organizationId, id];
+const WINDOW_FIELDS = `${DECISION_SINCE} AS since, (${READY_DECISIONS}) AS deliverable`;
 const status = z.object({
   operation_id: z.string(),
   revision_id: z.string(),
@@ -36,23 +39,56 @@ const status = z.object({
   lost_at: z.string().nullable(),
 });
 
-async function pending(database: Database, owner: Owner, id: string) {
-  const row = status.nullable().parse(
-    await database.first(
-      `SELECT operation_id, revision_id, ${DECISION_SINCE} AS since, progress, lost_at,
-         (${READY_DECISIONS}) AS deliverable FROM customer_decisions WHERE ${MINE}`,
-      key(owner, id),
+function deliveryWindow(row: Pick<z.infer<typeof status>, 'since' | 'deliverable'>) {
+  const expired = isPastUnsentLimit({ updatedAt: row.since });
+  return { expired, canResend: expired && row.deliverable === 1 };
+}
+
+export const decisionAnswer = customerDecisionFieldsSchema.shape.decision.nullable().catch(null);
+const waiting = status.pick({ since: true, deliverable: true, progress: true, lost_at: true }).extend({
+  reportId: z.string(),
+  jobId: z.string(),
+  title: z.string().catch(''),
+  answer: decisionAnswer,
+});
+
+/** One read for the list, with the same renewal rule that the write checks again. */
+export async function waitingDecisions(db: Database, owner: Owner) {
+  const rows = z.array(waiting).parse(
+    await db.all(
+      `SELECT report_id AS reportId, job_id AS jobId, ${WINDOW_FIELDS}, progress, lost_at,
+              CASE WHEN lost_at IS NULL AND json_valid(draft) AND json_type(draft, '$.title') = 'text'
+                   THEN json_extract(draft, '$.title') END AS title,
+              CASE WHEN lost_at IS NULL AND json_valid(payload) THEN json_extract(payload, '$.decision') END AS answer
+       FROM customer_decisions WHERE user_id = ? AND organization_id = ?
+       AND NOT EXISTS (SELECT 1 FROM reports WHERE reports.report_id = customer_decisions.report_id)`,
+      [owner.userId, owner.organizationId],
     ),
   );
+  return rows.map(({ since, deliverable, progress, lost_at, ...summary }) => ({
+    ...summary,
+    // Losing membership stamps lost_at without changing the last delivery step.
+    refusal: lost_at !== null ? NO_ACCESS : deliverable ? null : decisionRefusal.parse(progress),
+    canResend: deliveryWindow({ since, deliverable }).canResend,
+  }));
+}
+
+async function pending(database: Database, owner: Owner, id: string) {
+  const row = status
+    .nullable()
+    .parse(
+      await database.first(
+        `SELECT operation_id, revision_id, ${WINDOW_FIELDS}, progress, lost_at FROM customer_decisions WHERE ${MINE}`,
+        key(owner, id),
+      ),
+    );
   if (!row) return null;
-  const expired = isPastUnsentLimit({ updatedAt: row.since });
   return {
     operationId: row.operation_id,
     revisionId: row.revision_id,
     progress: row.progress,
     edit: decisionEdit(row.progress, row.lost_at !== null),
-    expired,
-    canResend: expired && row.deliverable === 1,
+    ...deliveryWindow(row),
   };
 }
 

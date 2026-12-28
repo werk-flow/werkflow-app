@@ -2,10 +2,11 @@ import { expect, test } from 'bun:test';
 import { DOCUMENT_MAX_FILE_SIZE_BYTES } from '@werkflow/contracts/document-limits';
 import { CUSTOMER_DECISION_TYPES } from '@werkflow/contracts/customer-decision-types';
 import { anna, JOB } from '../photos/fixtures';
+import { REOPEN_QUESTION } from '../decision-messages';
 import { newReportForm } from '../reports/report-form';
 import type { StoredReport } from '../reports/report-store';
 import { decisionEdit, decisionPayload, signableDraft } from './rules';
-import { ANSWER, PNG, SIGNER } from './fixtures';
+import { ANSWER, PNG, SIGNER, previewing } from './fixtures';
 
 const changedAt = '2026-12-27T09:30:01.123Z';
 const form = newReportForm(crypto.randomUUID(), 'Auftrag', new Date(changedAt), null);
@@ -24,6 +25,15 @@ const draft = signableDraft(report, anna.userId, false);
 if (!draft) throw new Error('Expected a signable draft');
 const ids = { operationId: crypto.randomUUID(), draftOperationId: crypto.randomUUID() };
 const signature = { actionId: crypto.randomUUID(), documentId: crypto.randomUUID() };
+
+test('reopening an unsigned answer asks for a new decision and makes the signature optional', async () => {
+  const { preview, decisions, id } = await previewing();
+  expect(await preview.capture(ANSWER, null)?.save()).toBe('on_device');
+  expect((await decisions.status(id))?.edit).toBe('discard_and_renew');
+  expect(REOPEN_QUESTION.message).toBe(
+    'Du löschst die Kundenentscheidung und eine eventuell vorhandene Unterschrift. Für die neue Version ist eine neue Kundenentscheidung nötig.',
+  );
+});
 
 test('a valid unsubmitted customer draft uses the last change for an empty capture time', () => {
   expect(draft).toMatchObject({

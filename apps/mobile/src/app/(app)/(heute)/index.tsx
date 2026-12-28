@@ -17,6 +17,7 @@ import { ReportRow } from '@/components/visit-reports';
 import { VisitList, VisitSection } from '@/components/visit-section';
 import { draftsElsewhere } from '@/heute/drafts-elsewhere';
 import { timeOf } from '@/heute/visits';
+import { DECISION, decisionStop, decisionLine, WAITING_HERE } from '@/decision-messages';
 import { asOf, dateLine, FREE_DAY, greetingLine, NO_DAY_STEP, NO_DAY_TITLE } from '@/heute-messages';
 import {
   DAY_LOADING,
@@ -135,10 +136,23 @@ function KeptList({ title, items }: { title: string; items: Kept[] }) {
 function Drafts() {
   const router = useRouter();
   const day = useDay();
-  const { reports, sending, failed } = useReports();
+  const { reports, waiting, sending, failed } = useReports();
   const visits = useVisitOutcomes();
   const timeStopped = useUnsentTime().view?.status === 'stopped';
-  const drafts = draftsElsewhere(reports, day).map((report) => {
+  const drafts = draftsElsewhere([...(reports ?? []), ...waiting], day).map((report): Kept => {
+    const open = () => router.navigate(`/einsatz/arbeitsnachweis/${report.jobId}`);
+    if (!('form' in report)) {
+      const stopped = decisionStop(report);
+      const lost = report.refusal === 'forbidden';
+      return {
+        id: report.reportId,
+        title: lost ? DECISION : titleOf(report.title),
+        about: lost ? null : decisionLine(report.answer),
+        state: stopped ? 'problem' : 'waiting',
+        status: stopped ?? WAITING_HERE,
+        open,
+      };
+    }
     const { state, label } = reportView(report, sending);
     return {
       id: report.reportId,
@@ -146,7 +160,7 @@ function Drafts() {
       about: report.form?.jobLabel ?? null,
       state,
       status: label,
-      open: () => router.navigate(`/einsatz/arbeitsnachweis/${report.jobId}`),
+      open,
     };
   });
   const outcomes = draftsElsewhere(visits.outcomes, day).map((outcome) => {

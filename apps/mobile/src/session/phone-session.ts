@@ -142,6 +142,7 @@ export const startNewStore = async (): Promise<void> => {
 export const { send: sendUnsentTime } = outbox;
 export const { resend: resendUnsentTime, remove: deleteUnsentTime } = unsentTime;
 export const {
+  decisions: reportDecisions,
   start: startReport,
   opening: openingReport,
   write: writeReport,

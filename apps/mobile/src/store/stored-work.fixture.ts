@@ -452,7 +452,8 @@ export async function expectWork(device: DeviceStore, records: Records, version:
         decision:
           decisions
             .filter((decision) => decision.report_id === row.report_id)
-            .map(({ operation_id: operationId, progress, lost_at: lostAt }) => ({
+            .map(({ operation_id: operationId, progress, lost_at: lostAt, payload }) => ({
+              answer: lostAt === null ? payload.decision : null,
               operationId,
               edit: decisionEdit(progress, lostAt !== null),
               canResend: progress === 'local' && lostAt === null,
@@ -482,7 +483,19 @@ export async function expectWork(device: DeviceStore, records: Records, version:
         expired: false,
         canResend: false,
       });
-    const { deliveries } = createReportStore(device);
+    const { deliveries, list } = createReportStore(device);
+    expect((await list({ userId, organizationId })).waiting).toEqual<unknown>(
+      decisions
+        .filter((row) => own(row) && !reports.some(({ report_id }) => report_id === row.report_id))
+        .map((row) => ({
+          reportId: row.report_id,
+          jobId: row.job_id,
+          title: row.lost_at === null ? row.draft.title : '',
+          answer: row.lost_at === null ? row.payload.decision : null,
+          refusal: row.lost_at !== null ? 'forbidden' : isReady(row.progress) ? null : row.progress,
+          canResend: false,
+        })),
+    );
     const ready = decisions.filter((row) => own(row) && row.lost_at === null && isReady(row.progress));
     expect(await deliveries.list({ userId, organizationId })).toEqual(
       ready.map(({ operation_id }) => ({ operation_id })),
