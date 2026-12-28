@@ -69,6 +69,7 @@ test('without a stored login Büro learns who sets it up, with no link', async (
     ),
   ).toBeVisible();
   await expect(dialog.getByRole('link')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: /^(Im Shop bestellen|Shop öffnen)$/ })).toHaveCount(0);
 });
 
 test('the choices show a skeleton while they load and a retry when they fail', async ({ page }) => {
