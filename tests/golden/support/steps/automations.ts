@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { expectDefined } from '../../../../lib/testing/spec-support/expect-defined';
-import { confirmed } from './shared';
+import { confirmed, visibleText } from './shared';
 
 /** „Neuer Link“ in the header on a computer and at the bottom of a phone. */
 export const newPhotoLinkButton = (page: Page): Locator =>
@@ -33,6 +33,9 @@ export const photoCaseStage = (page: Page, stage: string, count: number): Locato
   page
     .getByRole('button', { name: `${stage} ${count} ${count === 1 ? 'Kunde' : 'Kunden'}` })
     .filter({ visible: true });
+
+/** How the row says that one photo came which the customer has not sent yet. */
+export const onePhotoArrived = (page: Page): Locator => visibleText(page, 'Ein Foto angekommen');
 
 /** Creates a link for the customer; the dialog with the finished message stays open. */
 export async function createPhotoLink(page: Page, customer: string): Promise<void> {

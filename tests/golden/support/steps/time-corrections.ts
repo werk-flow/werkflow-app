@@ -36,6 +36,7 @@ export const TIME_CORRECTION_COPY = {
   proposed: 'Vorgeschlagen',
   approve: 'Freigeben',
   askQuestion: 'Rückfrage',
+  sendQuestion: 'Rückfrage stellen',
   comment: 'Kommentar',
   answer: 'Antwort',
   resubmit: 'Erneut einreichen',
@@ -189,8 +190,10 @@ export function withdrawCorrectionButton(card: Locator): Locator {
 
 /** Asks the employee a question about one correction. */
 export async function askCorrectionQuestion(card: Locator, comment: string): Promise<void> {
-  await card.getByLabel(TIME_CORRECTION_COPY.comment).fill(comment);
   await card.getByRole('button', { name: TIME_CORRECTION_COPY.askQuestion }).click();
+  const dialog = dialogWithHeading(card.page(), TIME_CORRECTION_COPY.sendQuestion);
+  await dialog.getByLabel(TIME_CORRECTION_COPY.comment).fill(comment);
+  await dialog.getByRole('button', { name: TIME_CORRECTION_COPY.sendQuestion }).click();
 }
 
 /** Answers a question about one correction and resubmits it. */

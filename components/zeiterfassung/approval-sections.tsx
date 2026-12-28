@@ -27,6 +27,7 @@ export function ApprovalSections({
 }: ApprovalSectionsProps) {
   // Start the three reads independently. The single vacation view places its approved rows
   // after the time decisions in the DOM, so keyboard and reading order match the screen.
+  const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null);
   const [approvedSlot, setApprovedSlot] = useState<HTMLDivElement | null>(null);
   const [approvedContent, setApprovedContent] = useState<HTMLDivElement | null>(null);
 
@@ -52,7 +53,7 @@ export function ApprovalSections({
       )}
       {canApproveTime && (
         <>
-          <TimeCorrectionRequests organizationId={organizationId} mode="approvals" />
+          <TimeCorrectionRequests organizationId={organizationId} mode="approvals" barSlot={barSlot} />
           <PendingApprovals
             organizationId={organizationId}
             isAdmin={isAdmin}
@@ -66,6 +67,8 @@ export function ApprovalSections({
           {!approvedContent && <ApprovalListSkeleton pending={false} />}
         </div>
       )}
+      {/* The selection bar reserves space after the last section, even when leave follows the corrections. */}
+      {canApproveTime && <div className="contents" ref={setBarSlot} />}
     </div>
   );
 }

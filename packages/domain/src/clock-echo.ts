@@ -66,6 +66,8 @@ export function applyTransitionEcho(
     legacyOpen: false,
     fetchedAt: now,
   };
+  if (result.outcome === 'ended' || !previous.isClockedIn || previous.sessionId !== result.sessionId)
+    delete closed.recoveryMeasuredFrom;
   if (result.outcome === 'ended') {
     return {
       ...closed,

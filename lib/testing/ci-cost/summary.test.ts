@@ -385,6 +385,31 @@ test('the script reads folders of results, one per run or nested, and refuses an
   }
 });
 
+test('before Android split, its one receipt covers the job and a failed Check counts on its own', () => {
+  const outputs = { ...OUTPUTS, selected_devices: 'step:android-app' };
+  const receipts = receiptsOf({ runUrl: run(1), event: 'integration', tree: tree('a') }, [
+    { job: 'plan', from: 0, to: 1, extra: planned(['plan', 'android', 'check'], { outputs }) },
+    { job: 'android', from: 1, to: 10 },
+    { job: 'check', from: 10, to: 11, status: 'failed', endOnly: true },
+  ]);
+  expect(summarizeCost(receipts)).toMatchObject({ neverStarted: 0, firstAttemptFailures: 1 });
+});
+
+test('a later change in the Android part count cannot change how many parts never started', () => {
+  const outputs = {
+    ...OUTPUTS,
+    selected_devices: 'step:android-app',
+    android_shards: JSON.stringify([1, 2, 3].map((shard) => ({ shard, groups: 'step:android-app' }))),
+  };
+  const receipts = receiptsOf({ runUrl: run(1), event: 'integration', tree: tree('a') }, [
+    { job: 'plan', from: 0, to: 1, extra: planned(['plan', 'android', 'check'], { outputs }) },
+    { job: 'android', shard: 1, from: 1, to: 10 },
+    { job: 'android', shard: 2, from: 1, to: 10 },
+    { job: 'check', from: 10, to: 11, status: 'failed', endOnly: true },
+  ]);
+  expect(summarizeCost(receipts)).toMatchObject({ neverStarted: 1, firstAttemptFailures: 0 });
+});
+
 test('a first-attempt Check that fails while every job passed counts as a failure of its own', () => {
   const receipts = receiptsOf({ runUrl: run(1), event: 'pr', tree: tree('a'), prs: [12] }, [
     { job: 'plan', from: 0, to: 1, extra: planned(['plan', 'fast', 'check']) },

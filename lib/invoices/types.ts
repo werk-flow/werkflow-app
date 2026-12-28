@@ -10,6 +10,9 @@ import type { PrepaymentSkonto } from './prepayment-skonto';
 export const INVOICE_CHECK_UNAVAILABLE_MESSAGE =
   'Die E-Rechnung konnte gerade nicht geprüft werden. Versuch es gleich noch einmal.';
 
+/** Where every invoice's page leads back to. */
+export const INVOICES_CRUMB = { label: 'Rechnungen', href: '/rechnungen' };
+
 /** Every status the database check allows. `storniert`: an issued invoice a Stornorechnung cancels. */
 export const INVOICE_STATUSES = ['entwurf', 'ausgestellt', 'storniert'] as const;
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
@@ -48,6 +51,13 @@ export const INVOICE_WORK_LABELS: Record<InvoiceWorkKind, string> = {
   project: 'Projekt',
   service_case: 'Servicefall',
 };
+
+/** The table each kind of work stands in, whose changes an invoice page follows. */
+export const INVOICE_WORK_TABLES = {
+  job: 'jobs',
+  project: 'projects',
+  service_case: 'service_cases',
+} as const satisfies Record<InvoiceWorkKind, string>;
 
 /**
  * What an invoice bills: a plain Rechnung, an Anzahlungsrechnung before the

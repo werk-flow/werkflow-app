@@ -14,7 +14,9 @@ Expo sends updates to installed apps without a store release. The owner chose it
 
 ## The staging address for the app
 
-`https://werkflow-staging-app.vercel.app` serves `main`, like staging in the browser. Vercel Authentication guards all of staging, and an installed app cannot sign in to Vercel. A bypass secret inside the app could be read by anyone who has the app. So this one address is open, and only for the phone's own routes:
+`https://werkflow-staging-app.vercel.app` serves `main`, like staging in the browser. The staging app uses this address for data and the browser's staging address for web links such as **Passwort vergessen**. `apps/mobile/src/variant.ts` sets both addresses.
+
+Vercel Authentication guards the browser address, and an installed app cannot sign in to Vercel. A bypass secret inside the app could be read by anyone who has the app. So Vercel allows only the phone's own routes on the app address.
 
 - A Deployment Protection Exception takes the address out of Vercel Authentication.
 - The project's firewall rule "Staging app" denies each path on this address that does not start with `/api/field-sync/v1/`. The routes behind it check the person's session themselves.

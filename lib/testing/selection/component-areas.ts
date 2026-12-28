@@ -51,10 +51,12 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'article-terms',
       'inventory-',
       'invoice-editor',
+      'invoice-settings',
       'leistungen',
       'offer-delivery',
       'offer-work-link',
       'offers',
+      'open-items',
       'supplier-catalog',
       'textbausteine',
       'wholesaler-import',
@@ -94,7 +96,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
   // Its browser-side import of the redraw bundle has no resolvable path, so it runs for every code
   // change (fast-tier.ts); alone, that costs seconds.
   ['report-redraw', ['problem-report-redraw'], ['*']],
-  // How the shared parts look and measure; `shell` holds how they behave.
+  // How the shared parts look and measure; `fields` and `shell` hold how they behave.
   [
     'design',
     [
@@ -111,31 +113,30 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
     ],
     ['*'],
   ],
+  // Fields, dialogs and where the focus goes.
+  [
+    'fields',
+    ['controls', 'focus', 'return-focus', 'return-focus-month', 'forgiving-field', 'lazy-dialog', 'options'],
+    ['*'],
+  ],
   [
     'shell',
     [
       'browser-observation',
       'busy-elements',
       'wait-line',
-      'controls',
-      'focus',
-      'return-focus',
-      'return-focus-month',
       'font-arrival',
-      'forgiving-field',
       'global-search',
       'hydration-settle',
       'interaction',
       'interaction-audit',
       'journey-clicks',
-      'lazy-dialog',
       'list-navigation',
       'locator-observation',
       'markers',
       'office-start',
       'offline-retry',
       'offline-today',
-      'options',
       'owner-start',
       'photo-viewer',
       'receiver-navigation',

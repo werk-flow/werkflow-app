@@ -1,13 +1,38 @@
 import { afterEach, beforeEach, describe, expect, jest, setSystemTime, test } from 'bun:test';
 import { FORBIDDEN } from '@werkflow/contracts/outcomes';
-import { ORGANIZATION, OTHER_ORGANIZATION } from '../session/fixtures';
+import { deletionScope } from '@werkflow/domain/time-outbox';
+import { leavingWords } from '../messages';
+import { ANNA, meOf, ORGANIZATION, OTHER_ORGANIZATION } from '../session/fixtures';
 import { createSessionStore } from '../session/session-store';
 import { DAMAGES, failureOf } from '../store/fixtures';
-import { accepted, app, ben, BREAK, CONFIRMED, quiet, type Reply } from './fixtures';
-import { createLeaving, type LeavingQuestion, type LeavingQuestions, type UnsavedQuestion } from './leaving';
+import {
+  accepted,
+  anna,
+  annaElsewhere,
+  app,
+  ben,
+  BREAK,
+  CLOCKED_OUT,
+  clockOf,
+  CONFIRMED,
+  quiet,
+  tooOld,
+  type Reply,
+} from './fixtures';
+import {
+  createLeaving,
+  type LeavingQuestion,
+  type LeavingQuestions,
+  type RunningQuestion,
+  type UnsavedQuestion,
+} from './leaving';
 
 type LeavingChoice = Awaited<ReturnType<LeavingQuestions['ask']>>;
+type RunningChoice = Awaited<ReturnType<LeavingQuestions['askRunning']>>;
 type UnsavedChoice = Awaited<ReturnType<LeavingQuestions['askUnsaved']>>;
+
+/** For the questions about unsent time: the person lets their clock run on. */
+const askRunning = async (): Promise<RunningChoice> => 'leave';
 const nothingToAsk = () => Promise.reject(new Error('Nothing to ask.'));
 const askUnsaved = nothingToAsk;
 
@@ -28,7 +53,8 @@ async function leavingPhone(...choices: (LeavingChoice | (() => LeavingChoice | 
     if (!choice) throw new Error('One question too many.');
     return typeof choice === 'string' ? choice : choice();
   };
-  const leaves = () => phone.leaving({ scope: 'person', ask, askUnsaved, leave: phone.session.signOutHere });
+  const leaves = () =>
+    phone.leaving({ scope: 'person', ask, askUnsaved, askRunning, leave: phone.session.signOutHere });
   const signedIn = () => phone.session.state().status === 'signedIn';
   return { ...phone, questions, ask, leaves, signedIn };
 }
@@ -38,10 +64,17 @@ const here = (count: number) => ({ here: count, elsewhere: 0 });
 describe('the sign-out', () => {
   test('asks nothing when nothing waits', async () => {
     const { server, signIn, session, leaving } = app();
+    server.clock = (...asked) => clockOf(...asked, 3, CLOCKED_OUT);
     await signIn('anna');
-    expect(
-      await leaving({ scope: 'person', ask: nothingToAsk, askUnsaved, leave: session.signOutHere }),
-    ).toBe(true);
+    await quiet();
+    const left = leaving({
+      scope: 'person',
+      ask: nothingToAsk,
+      askUnsaved,
+      askRunning: nothingToAsk,
+      leave: session.signOutHere,
+    });
+    expect(await left).toBe(true);
     expect(session.state().status).toBe('signedOut');
     expect(server.sent).toEqual([]);
   });
@@ -50,7 +83,7 @@ describe('the sign-out', () => {
     const { leaves, signedIn, questions, operationsOf } = await leavingPhone('stay');
     expect(await leaves()).toBe(false);
     expect(signedIn()).toBe(true);
-    expect(questions).toEqual([{ counts: here(1), stopped: false, tried: false }]);
+    expect(questions).toEqual([{ counts: here(1), stopped: false, outdated: false, tried: false }]);
     expect(await operationsOf()).toHaveLength(1);
   });
 
@@ -81,6 +114,68 @@ describe('the sign-out', () => {
     expect(await operationsOf()).toEqual([]);
   });
 
+  test('says that a send cannot help once the server finds the app too old, and still signs out', async () => {
+    const { leaves, signedIn, server, questions, operationsOf } = await leavingPhone('send', 'leave');
+    server.reply = tooOld;
+    server.me = tooOld;
+    expect(await leaves()).toBe(true);
+    expect(questions.map(({ outdated }) => outdated)).toEqual([false, true]);
+    expect(signedIn()).toBe(false);
+    expect(await operationsOf()).toHaveLength(1);
+  });
+
+  test('asks again when the version of the app was refused, or accepted again, behind the open question', async () => {
+    const running = await leavingPhone(
+      async (): Promise<LeavingChoice> => {
+        running.server.me = tooOld;
+        await running.client.checkAccess();
+        return 'leave';
+      },
+      async (): Promise<LeavingChoice> => {
+        running.server.me = me;
+        await running.client.checkAccess();
+        return 'leave';
+      },
+      'stay',
+    );
+    const { me } = running.server;
+    expect(await running.leaves()).toBe(false);
+    expect(running.questions.map(({ outdated }) => outdated)).toEqual([false, true, false]);
+    expect(running.signedIn()).toBe(true);
+  });
+
+  test('asks again when the server refused the time behind the open question, which promised a later send', async () => {
+    const answered = Promise.withResolvers<Reply>();
+    const { leaves, server, signedIn, questions } = await leavingPhone(async (): Promise<LeavingChoice> => {
+      answered.resolve({ outcome: 'rejected', code: 'closed_period' });
+      await quiet();
+      return 'leave';
+    }, 'stay');
+    server.reply = () => answered.promise;
+    expect(await leaves()).toBe(false);
+    expect(questions.map(({ stopped }) => stopped)).toEqual([false, true]);
+    expect(signedIn()).toBe(true);
+  });
+
+  test('asks again when the store does not say whether the server refused the time behind the open question', async () => {
+    const answered = Promise.withResolvers<Reply>();
+    const { leaves, server, signedIn, questions, phone } = await leavingPhone(
+      async (): Promise<LeavingChoice> => {
+        answered.resolve({ outcome: 'rejected', code: 'closed_period' });
+        await quiet();
+        phone.database.phone.meddle = () => {
+          throw new Error('database is locked');
+        };
+        return 'leave';
+      },
+      'stay',
+    );
+    server.reply = () => answered.promise;
+    expect(await leaves()).toBe(false);
+    expect(questions.map(({ counts }) => counts)).toEqual([here(1), null]);
+    expect(signedIn()).toBe(true);
+  });
+
   test('the question opens while a send hangs', async () => {
     const { leaves, server, signedIn } = await leavingPhone('stay');
     server.reply = () => new Promise<Reply>(() => undefined);
@@ -93,7 +188,7 @@ describe('the sign-out', () => {
     refused.server.reply = () => ({ outcome: 'rejected', code: 'invalid_transition' });
     await refused.outbox.send();
     await refused.leaves();
-    expect(refused.questions).toEqual([{ counts: here(1), stopped: true, tried: false }]);
+    expect(refused.questions).toEqual([{ counts: here(1), stopped: true, outdated: false, tried: false }]);
 
     // Behind the clock's record alone nothing is sent either.
     for (const table of ['time_events', 'time_clocks']) {
@@ -102,7 +197,39 @@ describe('the sign-out', () => {
         `UPDATE ${table} SET record = json_set(record, '$.version', 2)`,
       );
       await newer.leaves();
-      expect(newer.questions, table).toEqual([{ counts: here(1), stopped: true, tried: false }]);
+      expect(newer.questions, table).toEqual([
+        { counts: here(1), stopped: true, outdated: false, tried: false },
+      ]);
+    }
+  });
+
+  test('sign-out and handover name the return to this organization only for multiple memberships', async () => {
+    for (const multiple of [false, true]) {
+      const { server, client, leaving, session } = await leavingPhone();
+      const me = meOf(ANNA);
+      server.me = () =>
+        Response.json({ ...me, memberships: multiple ? me.memberships : me.memberships.slice(0, 1) });
+      await client.checkAccess();
+      for (const way of ['signOut', 'handOver'] as const) {
+        const messages: string[] = [];
+        await leaving({
+          scope: 'person',
+          askRunning,
+          askUnsaved,
+          leave: session.signOutHere,
+          ask: async (question, several) => {
+            messages.push(leavingWords(way, question, several).message);
+            return question.tried ? 'stay' : 'send';
+          },
+        });
+        expect(messages).toHaveLength(2);
+        for (const message of messages)
+          expect(message).toEndWith(
+            multiple
+              ? 'wenn du dich hier wieder anmeldest und diese Organisation auswählst.'
+              : 'wenn du dich hier wieder anmeldest.',
+          );
+      }
     }
   });
 
@@ -110,7 +237,9 @@ describe('the sign-out', () => {
     const { leaves, client, questions } = await leavingPhone('stay');
     expect(await client.chooseOrganization(OTHER_ORGANIZATION)).toBe('chosen');
     await leaves();
-    expect(questions).toEqual([{ counts: { here: 0, elsewhere: 1 }, stopped: false, tried: false }]);
+    expect(questions).toEqual([
+      { counts: { here: 0, elsewhere: 1 }, stopped: false, outdated: false, tried: false },
+    ]);
   });
 
   test('a store that does not answer is asked about, never taken for an empty one', async () => {
@@ -120,7 +249,7 @@ describe('the sign-out', () => {
     };
     expect(await leaves()).toBe(false);
     expect(signedIn()).toBe(true);
-    expect(questions).toEqual([{ counts: null, stopped: false, tried: false }]);
+    expect(questions).toEqual([{ counts: null, stopped: false, outdated: false, tried: false }]);
   });
 
   test('a store that never answers holds nobody: the question opens after three seconds', async () => {
@@ -131,7 +260,7 @@ describe('the sign-out', () => {
     const leaving = createLeaving({ session, store: silent, checkAccess, send, clock });
     jest.useFakeTimers();
     try {
-      const left = leaving({ scope: 'person', ask, askUnsaved, leave: session.signOutHere });
+      const left = leaving({ scope: 'person', ask, askUnsaved, askRunning, leave: session.signOutHere });
       for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
       jest.advanceTimersByTime(2999);
       expect(questions).toEqual([]);
@@ -140,7 +269,7 @@ describe('the sign-out', () => {
     } finally {
       jest.useRealTimers();
     }
-    expect(questions).toEqual([{ counts: null, stopped: false, tried: false }]);
+    expect(questions).toEqual([{ counts: null, stopped: false, outdated: false, tried: false }]);
     expect(signedIn()).toBe(false);
   });
 
@@ -151,7 +280,7 @@ describe('the sign-out', () => {
     const leaving = createLeaving({ session, store, checkAccess, send, clock });
     jest.useFakeTimers();
     try {
-      const left = leaving({ scope: 'person', ask, askUnsaved, leave: session.signOutHere });
+      const left = leaving({ scope: 'person', ask, askUnsaved, askRunning, leave: session.signOutHere });
       while (questions.length === 0) await Promise.resolve();
       for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
       jest.advanceTimersByTime(15_000);
@@ -183,12 +312,17 @@ describe('the sign-out', () => {
     server.reply = () => 'cut';
     session.signOutHere();
     await quiet();
+    const { me } = server;
+    server.me = () => Promise.reject(new Error('no connection'));
     await session.signIn('anna@example.test', 'x');
     const ask = async (): Promise<LeavingChoice> => {
+      server.me = me;
       await client.checkAccess();
       return 'leave';
     };
-    expect(await leaving({ scope: 'person', ask, askUnsaved, leave: session.signOutHere })).toBe(true);
+    expect(await leaving({ scope: 'person', ask, askUnsaved, askRunning, leave: session.signOutHere })).toBe(
+      true,
+    );
     expect(session.state().status).toBe('signedOut');
   });
 
@@ -209,7 +343,7 @@ describe('the sign-out', () => {
       return Promise.resolve('send');
     };
     let left: boolean | undefined;
-    void leaving({ scope: 'person', ask, askUnsaved, leave: session.signOutHere }).then(
+    void leaving({ scope: 'person', ask, askUnsaved, askRunning, leave: session.signOutHere }).then(
       (answer) => (left = answer),
     );
     await quiet();
@@ -232,7 +366,7 @@ describe('the sign-out', () => {
         send: () => ((sends += 1), sent.promise),
         clock,
       });
-      const left = leaving({ scope: 'person', ask, askUnsaved, leave: session.signOutHere });
+      const left = leaving({ scope: 'person', ask, askUnsaved, askRunning, leave: session.signOutHere });
       await quiet();
       // One behind the question, one for the answer.
       expect(sends).toBe(2);
@@ -263,11 +397,32 @@ describe('the sign-out', () => {
     expect(session.binding()?.organizationId).toBeNull();
     expect(await leaves()).toBe(true);
     expect(questions).toEqual([
-      { counts: here(1), stopped: false, tried: false },
-      { counts: here(1), stopped: false, tried: true },
+      { counts: here(1), stopped: false, outdated: false, tried: false },
+      { counts: here(1), stopped: false, outdated: false, tried: true },
     ]);
     expect(server.sent.at(-1)?.organization).toBe(ORGANIZATION);
     expect(signedIn()).toBe(false);
+  });
+
+  test('without an answer about the organization a stopped time is still named as one', async () => {
+    for (const outdated of [true, false]) {
+      const phone = await leavingPhone('stay', 'stay');
+      phone.server.reply = () => ({ outcome: 'rejected', code: 'closed_period' });
+      await phone.outbox.send();
+      phone.session.signOutHere();
+      phone.server.me = outdated ? tooOld : () => Promise.reject(new Error('no connection'));
+      await phone.signIn('anna');
+      await quiet();
+      expect(phone.session.binding()?.organizationId).toBeNull();
+      await phone.leaves();
+      // A version that cannot read the record sends nothing either.
+      phone.phone.database.phone.file?.sqlite.run(
+        `UPDATE time_events SET record = json_set(record, '$.version', 2)`,
+      );
+      await phone.leaves();
+      const stopped = { counts: here(1), stopped: true, outdated, tried: false };
+      expect(phone.questions).toEqual([stopped, stopped]);
+    }
   });
 
   test('a build without SQLCipher could not check, and says so', async () => {
@@ -275,8 +430,10 @@ describe('the sign-out', () => {
     phone.database.phone.cipher = false;
     const { session, leaving } = app(phone);
     await session.restore();
-    expect(await leaving({ scope: 'person', ask, askUnsaved, leave: session.signOutHere })).toBe(false);
-    expect(questions).toEqual([{ counts: null, stopped: false, tried: false }]);
+    expect(await leaving({ scope: 'person', ask, askUnsaved, askRunning, leave: session.signOutHere })).toBe(
+      false,
+    );
+    expect(questions).toEqual([{ counts: null, stopped: false, outdated: false, tried: false }]);
   });
 });
 
@@ -303,7 +460,7 @@ describe('the newest tap wins while „Jetzt senden“ still waits', () => {
       accept();
       return 'send';
     };
-    const left = leaving({ scope: 'person', ask, askUnsaved, leave: session.signOutHere });
+    const left = leaving({ scope: 'person', ask, askUnsaved, askRunning, leave: session.signOutHere });
     expect(await Promise.all([changed, left])).toEqual([false, true]);
     expect(asked).toHaveLength(1);
     expect(signedIn()).toBe(false);
@@ -315,6 +472,674 @@ describe('the newest tap wins while „Jetzt senden“ still waits', () => {
     accept();
     expect(await changed).toBe(false);
     expect(questions).toHaveLength(1);
+  });
+});
+
+describe('the running clock at the sign-out', () => {
+  /** Anna with signal and a running clock, who answers the clock's questions by `choices` in turn. */
+  async function clockedIn(...choices: (RunningChoice | (() => RunningChoice | Promise<RunningChoice>))[]) {
+    const phone = app();
+    await phone.signIn('anna');
+    await quiet();
+    phone.server.reply = () => {
+      phone.server.clock = (...asked) => clockOf(...asked, 4, CLOCKED_OUT);
+      return accepted(4);
+    };
+    const running: RunningQuestion[] = [];
+    const unsentTime: LeavingQuestion[] = [];
+    const leaves = () =>
+      phone.leaving({
+        scope: 'person',
+        ask: async (question) => {
+          unsentTime.push(question);
+          return 'leave';
+        },
+        askUnsaved,
+        askRunning: async (question) => {
+          running.push(question);
+          const choice = choices.shift();
+          if (!choice) throw new Error('One question too many.');
+          return typeof choice === 'string' ? choice : choice();
+        },
+        leave: phone.session.signOutHere,
+      });
+    return { ...phone, running, unsentTime, leaves, status: () => phone.session.state().status };
+  }
+  const first = { canEnd: true, failed: false };
+
+  test('„Erfassung beenden“ ends it at the server, then signs out', async () => {
+    const { leaves, server, running, unsentTime, status } = await clockedIn('end');
+    expect(await leaves()).toBe(true);
+    expect(server.sent.map(({ payload }) => payload.action)).toEqual(['end']);
+    expect([running, unsentTime, status()]).toEqual([[first], [], 'signedOut']);
+  });
+
+  test('the app never ends it by itself: it runs on after „Trotzdem abmelden“, and „Abbrechen“ stays', async () => {
+    const left = await clockedIn('leave');
+    expect(await left.leaves()).toBe(true);
+    expect([left.server.sent, left.status()]).toEqual([[], 'signedOut']);
+    const stayed = await clockedIn('stay');
+    expect(await stayed.leaves()).toBe(false);
+    expect([stayed.server.sent, stayed.status()]).toEqual([[], 'signedIn']);
+  });
+
+  test('an end without signal is kept, and the next question names it', async () => {
+    const { leaves, server, unsentTime, operationsOf } = await clockedIn('end');
+    server.reply = () => 'cut';
+    expect(await leaves()).toBe(true);
+    expect(unsentTime).toEqual([{ counts: here(1), stopped: false, outdated: false, tried: false }]);
+    expect(await operationsOf()).toHaveLength(1);
+  });
+
+  test('saving a switch at sign-out still reports a failed end and retries only that end at its original time', async () => {
+    const { leaves, phone, clock, running, server, store } = await clockedIn('end', 'stay', 'end');
+    server.reply = () => 'cut';
+    const disk = phone.database.phone;
+    let writes = 0;
+    disk.meddle = (sql) => {
+      if (sql.includes('INSERT INTO time_events') && ++writes !== 2) throw new Error('disk full');
+    };
+    expect(await clock.act(BREAK)).toBe(false);
+    const change = clock.state().unsaved;
+    if (change?.action !== 'switch') throw new Error('The unsaved switch is missing.');
+    expect(await leaves()).toBe(false);
+    expect(running).toEqual([first, { canEnd: true, failed: true }]);
+    const end = clock.state().unsaved;
+    if (end?.action !== 'end') throw new Error('The unsaved end is missing.');
+    disk.meddle = () => undefined;
+    setSystemTime(new Date(CONFIRMED.getTime() + 60_000));
+    expect(await leaves()).toBe(true);
+    const { outbox } = await store.read(end.owner);
+    expect(outbox.events.map(({ operationId, capturedAt }) => [operationId, capturedAt])).toEqual([
+      [change.operationId, change.capturedAt.toISOString()],
+      [end.operationId, end.capturedAt.toISOString()],
+    ]);
+  });
+
+  test('an end the phone could not save is asked about again and keeps its time', async () => {
+    const { leaves, phone, clock, server, running } = await clockedIn(
+      () => {
+        phone.database.phone.meddle = (sql) => {
+          if (sql.includes('INSERT INTO time_events')) throw new Error('disk full');
+        };
+        return 'end';
+      },
+      () => {
+        phone.database.phone.meddle = () => undefined;
+        pressedAt = clock.state().unsaved?.capturedAt.toISOString();
+        return 'end';
+      },
+    );
+    let pressedAt: string | undefined;
+    expect(await leaves()).toBe(true);
+    expect(running).toEqual([first, { canEnd: true, failed: true }]);
+    expect(pressedAt).toBeDefined();
+    expect(server.sent.map(({ capturedAt }) => capturedAt)).toEqual([String(pressedAt)]);
+  });
+
+  test('the question about it waits for the return to the app', async () => {
+    const { leaves, session, running } = await clockedIn('stay');
+    session.setForeground(false);
+    const left = leaves();
+    await quiet();
+    expect(running).toEqual([]);
+    session.setForeground(true);
+    expect(await left).toBe(false);
+    expect(running).toEqual([first]);
+  });
+
+  test('a session the phone cannot end offers no end', async () => {
+    const { leaves, server, client, clock, running } = await clockedIn('leave');
+    server.clock = (...asked) => clockOf(...asked, 3, { recoveryReason: 'stale_session' });
+    await client.checkAccess();
+    await clock.refresh();
+    expect(await leaves()).toBe(true);
+    expect(running).toEqual([{ canEnd: false, failed: false }]);
+  });
+
+  test('an end that becomes possible behind the question is offered before the person goes', async () => {
+    const phone = await clockedIn(async (): Promise<RunningChoice> => {
+      phone.server.me = me;
+      await phone.client.checkAccess();
+      return 'leave';
+    }, 'stay');
+    const { me } = phone.server;
+    phone.server.me = tooOld;
+    await phone.client.checkAccess();
+    expect(await phone.leaves()).toBe(false);
+    expect(phone.running.map(({ canEnd }) => canEnd)).toEqual([false, true]);
+    expect(phone.status()).toBe('signedIn');
+  });
+
+  test('an end the server would refuse for the phone’s clock is not offered', async () => {
+    const { leaves, server, client, running } = await clockedIn('leave');
+    server.phoneAhead = 60 * 60_000;
+    await client.checkAccess();
+    expect(await leaves()).toBe(true);
+    expect(running).toEqual([{ canEnd: false, failed: false }]);
+    expect(server.sent).toEqual([]);
+  });
+
+  test('an answer given after the session ended does not end the next person’s', async () => {
+    const { leaves, session, signIn, server, status } = await clockedIn(async (): Promise<RunningChoice> => {
+      session.signOutHere();
+      await quiet();
+      await signIn('ben');
+      return 'end';
+    });
+    expect(await leaves()).toBe(false);
+    expect([server.sent, status()]).toEqual([[], 'signedIn']);
+  });
+
+  describe('is asked about one clock, while a change of organization lands behind the question', () => {
+    /** The other organization's clock runs, or not, and the person answers `choice` once they are in it. */
+    async function movedTo(running: boolean, choice: RunningChoice, ...later: RunningChoice[]) {
+      const phone = await clockedIn(
+        async () => {
+          phone.server.clock = async (...asked) => {
+            await quiet();
+            return clockOf(...asked, 7, running ? {} : CLOCKED_OUT);
+          };
+          expect(await phone.client.chooseOrganization(OTHER_ORGANIZATION)).toBe('chosen');
+          return choice;
+        },
+        ...later,
+      );
+      return phone;
+    }
+
+    test.each([true, false])('an end is never the other clock’s, which runs: %p', async (running) => {
+      const { leaves, server, status } = await movedTo(running, 'end');
+      expect(await leaves()).toBe(false);
+      expect([server.sent, status()]).toEqual([[], 'signedIn']);
+    });
+
+    test('„Trotzdem abmelden“ asks again about the other clock', async () => {
+      const { leaves, running, status, server } = await movedTo(true, 'leave', 'leave');
+      expect(await leaves()).toBe(true);
+      expect(running).toEqual([first, first]);
+      expect([server.sent, status()]).toEqual([[], 'signedOut']);
+    });
+  });
+
+  test('a session that is replaced while an unsaved tap is saved again keeps its own clock', async () => {
+    const replaced = await clockedIn('end');
+    const { leaves, phone, clock, session, signIn, server, status } = replaced;
+    phone.database.phone.meddle = (sql) => {
+      if (sql.includes('INSERT INTO time_events')) throw new Error('disk full');
+    };
+    expect(await clock.act(BREAK)).toBe(false);
+    phone.database.phone.meddle = () => undefined;
+    const { saveAgain } = clock;
+    clock.saveAgain = async () => {
+      const saved = await saveAgain();
+      session.signOutHere();
+      await signIn('ben');
+      await quiet();
+      return saved;
+    };
+    server.reply = () => 'cut';
+    expect(await leaves()).toBe(false);
+    await quiet();
+    expect(server.sent.filter(({ payload }) => payload.action === 'end')).toEqual([]);
+    expect(status()).toBe('signedIn');
+  });
+
+  test('a start that is saved only at the sign-out is asked about too', async () => {
+    const phone = app();
+    phone.server.clock = (...asked) => clockOf(...asked, 3, CLOCKED_OUT);
+    phone.server.reply = () => 'cut';
+    await phone.signIn('anna');
+    await quiet();
+    const { phone: disk } = phone.phone.database;
+    disk.meddle = (sql) => {
+      if (sql.includes('INSERT INTO time_events')) throw new Error('disk full');
+    };
+    expect(await phone.clock.act({ kind: 'work', allocationKind: 'unallocated', jobId: null })).toBe(false);
+    disk.meddle = () => undefined;
+    const asked: string[] = [];
+    const left = phone.leaving({
+      scope: 'person',
+      ask: nothingToAsk,
+      askUnsaved: async () => (asked.push('unsaved'), 'save'),
+      askRunning: async () => (asked.push('running'), 'stay'),
+      leave: phone.session.signOutHere,
+    });
+    expect(await left).toBe(false);
+    expect(asked).toEqual(['unsaved', 'running']);
+  });
+
+  test('a clock that starts behind the last question is asked about before the person goes', async () => {
+    const phone = app();
+    phone.server.clock = (...asked) => clockOf(...asked, 3, CLOCKED_OUT);
+    await phone.signIn('anna');
+    await quiet();
+    phone.store.count = async () => ({ here: 0, latest: 0, elsewhere: 1 });
+    const asked: string[] = [];
+    const left = phone.leaving({
+      scope: 'person',
+      ask: async () => {
+        asked.push('unsent');
+        phone.server.clock = (...person) => clockOf(...person, 4);
+        await phone.clock.refresh();
+        return 'leave';
+      },
+      askUnsaved,
+      askRunning: async () => (asked.push('running'), 'stay'),
+      leave: phone.session.signOutHere,
+    });
+    expect(await left).toBe(false);
+    expect(asked).toEqual(['unsent', 'running']);
+  });
+
+  test('„Erfassung beenden“ reads a clock that failed again, and ends it once the server is well', async () => {
+    const { leaves, server, client, clock, running, status } = await clockedIn('end');
+    const { clock: well } = server;
+    server.clock = () => new Response('', { status: 503 });
+    await client.checkAccess();
+    await clock.refresh();
+    expect(clock.state()).toMatchObject({ failed: true, ready: false });
+    server.clock = well;
+    expect(await leaves()).toBe(true);
+    expect(server.sent.map(({ payload }) => payload.action)).toEqual(['end']);
+    expect([running, status()]).toEqual([[first], 'signedOut']);
+  });
+
+  test('„Erfassung beenden“ waits for the read behind a sent switch, and then ends the clock', async () => {
+    const { leaves, server, clock, running, status } = await clockedIn(async (): Promise<RunningChoice> => {
+      expect(await clock.act(BREAK)).toBe(true);
+      await quiet();
+      expect(clock.state()).toMatchObject({ failed: false, ready: false });
+      setTimeout(() => read.resolve(), 0);
+      return 'end';
+    });
+    const read = Promise.withResolvers<void>();
+    server.reply = () => accepted(4);
+    server.clock = async (...asked) => {
+      await read.promise;
+      return clockOf(...asked, 4, server.sent.length > 1 ? CLOCKED_OUT : {});
+    };
+    expect(await leaves()).toBe(true);
+    expect(server.sent.map(({ payload }) => payload.action)).toEqual(['switch', 'end']);
+    expect([running, status()]).toEqual([[first], 'signedOut']);
+  });
+
+  /** The reads of the clock stay open until the test answers them, in the order they began. */
+  function heldReads({ server }: Pick<ReturnType<typeof app>, 'server'>) {
+    const reads: PromiseWithResolvers<Response>[] = [];
+    server.clock = () => {
+      const read = Promise.withResolvers<Response>();
+      reads.push(read);
+      return read.promise;
+    };
+    return async (index: number, ...answer: Parameters<typeof clockOf>) => {
+      reads[index]?.resolve(clockOf(...answer));
+      await quiet();
+    };
+  }
+
+  test.each(['takes a while', 'fails'])(
+    'an end the server refuses is asked about once more without one, also while the next read %s',
+    async (read) => {
+      const { leaves, server, running, unsentTime, status } = await clockedIn('end', 'leave');
+      server.reply = () => ({ outcome: 'rejected', code: 'closed_period' });
+      server.clock = () =>
+        read === 'fails' ? new Response('', { status: 503 }) : new Promise<Response>(() => undefined);
+      expect(await leaves()).toBe(true);
+      expect(running).toEqual([first, { canEnd: false, failed: false }]);
+      expect(unsentTime).toEqual([{ counts: here(1), stopped: true, outdated: false, tried: false }]);
+      expect(server.sent.map(({ payload }) => payload.action)).toEqual(['end']);
+      expect(status()).toBe('signedOut');
+    },
+  );
+
+  test('an end refused because another device was first waits for the read, and the clock is not asked about again', async () => {
+    const { leaves, server, running, unsentTime, status } = await clockedIn('end');
+    server.reply = () => ({ outcome: 'conflict', code: 'version_conflict' });
+    server.clock = async (...asked) => (await quiet(), clockOf(...asked, 4, CLOCKED_OUT));
+    expect(await leaves()).toBe(true);
+    expect(running).toEqual([first]);
+    expect(unsentTime).toEqual([{ counts: here(1), stopped: true, outdated: false, tried: false }]);
+    expect(status()).toBe('signedOut');
+  });
+
+  describe.each(['cut', '503'])(
+    'while the read behind a sent tap fails (%s), the clock the server confirmed counts',
+    (read) => {
+      const failing = () => (read === 'cut' ? 'cut' : new Response('', { status: 503 }));
+
+      test.each([true, false])('once a refused tap is deleted, and it runs: %p', async (runs) => {
+        const { leaves, server, clock, unsent, running, status } = await clockedIn('stay');
+        if (!runs) {
+          server.clock = (...asked) => clockOf(...asked, 3, CLOCKED_OUT);
+          await clock.refresh();
+        }
+        server.reply = () => ({ outcome: 'rejected', code: 'closed_period' });
+        server.clock = failing;
+        const start = { kind: 'work', allocationKind: 'unallocated', jobId: null } as const;
+        expect(await clock.act(runs ? null : start)).toBe(true);
+        await quiet();
+        const { view } = unsent.state();
+        if (!view) throw new Error('Nothing stopped.');
+        expect(await unsent.remove(deletionScope(view))).toBe(true);
+        await quiet();
+        expect(clock.state().shown.state?.isClockedIn).toBe(!runs);
+        expect(await leaves()).toBe(!runs);
+        expect(running).toEqual(runs ? [first] : []);
+        expect(status()).toBe(runs ? 'signedIn' : 'signedOut');
+      });
+
+      test('and an end the server recorded is asked about no more', async () => {
+        const { leaves, server, running, status } = await clockedIn('end');
+        setSystemTime(new Date(CONFIRMED.getTime() + 60_000));
+        server.reply = () => accepted(4);
+        server.clock = failing;
+        expect(await leaves()).toBe(true);
+        expect([running, status()]).toEqual([[first], 'signedOut']);
+        expect(server.sent.map(({ payload }) => payload.action)).toEqual(['end']);
+      });
+    },
+  );
+
+  test('„Erfassung beenden“ follows a newer read that starts while it waits', async () => {
+    const phone = await clockedIn('end');
+    const { leaves, client, clock, server, running, status } = phone;
+    server.reply = () => accepted(4);
+    const release = heldReads(phone);
+    expect(await clock.act(BREAK)).toBe(true);
+    await quiet();
+    const left = leaves();
+    await quiet();
+    await client.checkAccess();
+    await quiet();
+    expect(running).toEqual([first]);
+    await release(0, ANNA, null, 4);
+    expect(running).toEqual([first]);
+    server.clock = (...asked) => clockOf(...asked, 4, CLOCKED_OUT);
+    await release(1, ANNA, null, 4);
+    expect(await left).toBe(true);
+    expect(server.sent.map(({ payload }) => payload.action)).toEqual(['switch', 'end']);
+    expect([running, status()]).toEqual([[first], 'signedOut']);
+  });
+
+  test('„Erfassung beenden“ waits for the first access check after a restart', async () => {
+    const before = await clockedIn();
+    const phone = app(before.phone);
+    const { server, session, clock, client } = phone;
+    server.reply = () => {
+      server.clock = (...asked) => clockOf(...asked, 4, CLOCKED_OUT);
+      return accepted(4);
+    };
+    const { me } = server;
+    const access = Promise.withResolvers<void>();
+    server.me = async (...asked) => (await access.promise, me(...asked));
+    await session.restore();
+    void client.checkAccess();
+    await quiet();
+    expect(clock.running()).toBe('can_end');
+    const running: RunningQuestion[] = [];
+    const left = phone.leaving({
+      scope: 'person',
+      ask: nothingToAsk,
+      askUnsaved,
+      askRunning: async (question) => (running.push(question), running.length === 1 ? 'end' : 'stay'),
+      leave: session.signOutHere,
+    });
+    await quiet();
+    access.resolve();
+    expect(await left).toBe(true);
+    expect(running).toEqual([first]);
+    expect(server.sent.map(({ payload }) => payload.action)).toEqual(['end']);
+  });
+
+  test('a change of organization while „Erfassung beenden“ reads the clock again saves nothing there', async () => {
+    const { leaves, phone, client, clock, server, operationsOf } = await clockedIn('end');
+    const { phone: disk } = phone.database;
+    expect(await client.chooseOrganization(OTHER_ORGANIZATION)).toBe('chosen');
+    await quiet();
+    disk.meddle = (sql) => {
+      if (sql.includes('INSERT INTO time_events')) throw new Error('disk full');
+    };
+    expect(await clock.act(BREAK)).toBe(false);
+    disk.meddle = () => undefined;
+    server.reply = () => 'cut';
+    expect(await client.chooseOrganization(ORGANIZATION)).toBe('chosen');
+    await quiet();
+    server.clock = () => new Response('', { status: 503 });
+    await clock.refresh();
+    expect(clock.state().failed).toBe(true);
+    clock.retry = async () => void (await client.chooseOrganization(OTHER_ORGANIZATION));
+    expect(await leaves()).toBe(false);
+    await quiet();
+    expect(clock.state().unsaved).not.toBeNull();
+    expect(await operationsOf(annaElsewhere)).toEqual([]);
+  });
+
+  describe('is never taken for none before it is read', () => {
+    const START = { kind: 'work', allocationKind: 'unallocated', jobId: null } as const;
+    /** Anna, clocked out here. Her clock in the other organization runs, and its read takes a while. */
+    async function clockedOut(answer: () => Promise<unknown> = quiet) {
+      const phone = app();
+      const { server, client, session } = phone;
+      server.clock = (...asked) => clockOf(...asked, 3, CLOCKED_OUT);
+      await phone.signIn('anna');
+      await quiet();
+      const move = async (): Promise<'leave'> => {
+        server.clock = async (...asked) => (await answer(), clockOf(...asked, 7));
+        expect(await client.chooseOrganization(OTHER_ORGANIZATION)).toBe('chosen');
+        return 'leave';
+      };
+      const asked: string[] = [];
+      const leaves = (asks: Partial<LeavingQuestions> = {}) => {
+        const { ask = nothingToAsk, askUnsaved: save = nothingToAsk } = asks;
+        return phone.leaving({
+          scope: 'person',
+          ask: (question, multiple) => (asked.push('unsent'), ask(question, multiple)),
+          askUnsaved: (question) => (asked.push('unsaved'), save(question)),
+          askRunning: async () => (asked.push('running'), 'stay'),
+          leave: session.signOutHere,
+        });
+      };
+      /** A start that only the open app holds. */
+      const startInVain = async () => {
+        const { phone: disk } = phone.phone.database;
+        disk.meddle = (sql) => {
+          if (sql.includes('INSERT INTO time_events')) throw new Error('disk full');
+        };
+        expect(await phone.clock.act(START)).toBe(false);
+        disk.meddle = () => undefined;
+      };
+      return { ...phone, move, asked, leaves, startInVain, status: () => session.state().status };
+    }
+
+    test('right after a change of organization', async () => {
+      const { move, leaves, asked, status } = await clockedOut();
+      await move();
+      expect(await leaves()).toBe(false);
+      expect([asked, status()]).toEqual([['running'], 'signedIn']);
+    });
+
+    test('while a newer read replaces the one it waits for', async () => {
+      const phone = await clockedOut();
+      const { leaves, asked, status, client } = phone;
+      const release = heldReads(phone);
+      const left = leaves();
+      await quiet();
+      await client.checkAccess();
+      await quiet();
+      await release(0, ANNA, null, 3, CLOCKED_OUT);
+      expect([asked, status()]).toEqual([[], 'signedIn']);
+      await release(1, ANNA, null, 4);
+      expect(await left).toBe(false);
+      expect([asked, status()]).toEqual([['running'], 'signedIn']);
+    });
+
+    test('while the first access check after a restart is open', async () => {
+      const before = await clockedOut();
+      const { server, session, client, clock, leaving } = app(before.phone);
+      const { me } = server;
+      const access = Promise.withResolvers<void>();
+      server.me = async (...person) => (await access.promise, me(...person));
+      await session.restore();
+      void client.checkAccess();
+      await quiet();
+      expect(clock.state().shown.state?.isClockedIn).toBe(false);
+      const asked: string[] = [];
+      const left = leaving({
+        scope: 'person',
+        ask: nothingToAsk,
+        askUnsaved,
+        askRunning: async () => (asked.push('running'), 'stay'),
+        leave: session.signOutHere,
+      });
+      await quiet();
+      expect(session.state().status).toBe('signedIn');
+      access.resolve();
+      expect(await left).toBe(false);
+      expect(asked).toEqual(['running']);
+    });
+
+    test('while the check on the return to the app is open', async () => {
+      const { leaves, asked, status, session, client, server } = await clockedOut();
+      session.setForeground(false);
+      server.clock = (...person) => clockOf(...person, 4);
+      const { me } = server;
+      const access = Promise.withResolvers<void>();
+      server.me = async (...person) => (await access.promise, me(...person));
+      session.setForeground(true);
+      void client.checkAccess();
+      await quiet();
+      const read = server.clocksRead;
+      const left = leaves();
+      await quiet();
+      access.resolve();
+      expect(await left).toBe(false);
+      expect([asked, status()]).toEqual([['running'], 'signedIn']);
+      expect(server.clocksRead).toBe(read + 1);
+    });
+
+    describe('after a sign-in whose first check failed', () => {
+      async function unnamed() {
+        const phone = await clockedOut();
+        const { server, session, client } = phone;
+        const { me } = server;
+        session.signOutHere();
+        await quiet();
+        server.me = () => new Response('', { status: 503 });
+        await session.signIn('anna@example.test', 'x');
+        await client.checkAccess();
+        expect(session.binding()?.organizationId).toBeNull();
+        return { ...phone, named: () => void (server.me = me) };
+      }
+
+      test('one wait names the organization and reads its clock, three seconds in all', async () => {
+        const { leaves, status, server, session, named } = await unnamed();
+        named();
+        server.clock = () => new Promise(() => undefined);
+        jest.useFakeTimers({ now: CONFIRMED });
+        try {
+          const left = leaves();
+          await quiet();
+          expect(session.binding()?.organizationId).toBe(ORGANIZATION);
+          jest.advanceTimersByTime(2999);
+          await quiet();
+          expect(status()).toBe('signedIn');
+          jest.advanceTimersByTime(1);
+          await quiet();
+          expect(status()).toBe('signedOut');
+          expect(await left).toBe(true);
+        } finally {
+          jest.useRealTimers();
+        }
+      });
+
+      test('a wait that ended before the organization was named was none for its clock', async () => {
+        const { leaves, asked, server, client, store, named } = await unnamed();
+        store.count = async () => ({ here: 0, latest: 0, elsewhere: 1 });
+        const ask = async (): Promise<'leave'> => {
+          named();
+          server.clock = async (...person) => (await quiet(), clockOf(...person, 4));
+          await client.checkAccess();
+          return 'leave';
+        };
+        expect(await leaves({ ask })).toBe(false);
+        expect(asked).toEqual(['unsent', 'running']);
+      });
+    });
+
+    test('after a change that lands behind the question about unsent time', async () => {
+      const { move, leaves, asked, status, store } = await clockedOut();
+      store.count = async () => ({ here: 0, latest: 0, elsewhere: 1 });
+      expect(await leaves({ ask: move })).toBe(false);
+      expect([asked, status()]).toEqual([['unsent', 'running'], 'signedIn']);
+    });
+
+    test('after a change that lands behind the question about an unsaved tap', async () => {
+      const { move, leaves, asked, status, startInVain } = await clockedOut();
+      await startInVain();
+      expect(await leaves({ askUnsaved: move })).toBe(false);
+      expect([asked, status()]).toEqual([['unsaved', 'running'], 'signedIn']);
+    });
+
+    test('after a change that lands while the phone’s store is read', async () => {
+      const { move, leaves, asked, status, store } = await clockedOut();
+      store.count = async () => (await move(), { here: 0, latest: 0, elsewhere: 0 });
+      expect(await leaves()).toBe(false);
+      expect([asked, status()]).toEqual([['running'], 'signedIn']);
+    });
+
+    test('when it starts while the phone’s store is read', async () => {
+      const { leaves, asked, status, store, server, clock } = await clockedOut();
+      store.count = async () => {
+        server.clock = (...person) => clockOf(...person, 4);
+        await clock.refresh();
+        return { here: 0, latest: 0, elsewhere: 0 };
+      };
+      expect(await leaves()).toBe(false);
+      expect([asked, status()]).toEqual([['running'], 'signedIn']);
+    });
+
+    test('but a server that never answers holds nobody longer than three seconds', async () => {
+      const { move, leaves, asked, status } = await clockedOut(() => new Promise(() => undefined));
+      await move();
+      jest.useFakeTimers({ now: CONFIRMED });
+      try {
+        const left = leaves();
+        await quiet();
+        jest.advanceTimersByTime(2999);
+        await quiet();
+        expect(status()).toBe('signedIn');
+        jest.advanceTimersByTime(1);
+        expect(await left).toBe(true);
+      } finally {
+        jest.useRealTimers();
+      }
+      expect([asked, status()]).toEqual([[], 'signedOut']);
+    });
+
+    test('and an end of it never saves a tap its person gave up', async () => {
+      const { leaves, clock, server, startInVain, leaving, session, operationsOf } = await clockedOut();
+      await startInVain();
+      server.reply = () => 'cut';
+      const running: RunningQuestion[] = [];
+      const left = leaving({
+        scope: 'person',
+        ask: nothingToAsk,
+        askUnsaved: async () => {
+          server.clock = (...person) => clockOf(...person, 7);
+          await clock.refresh();
+          return 'leave';
+        },
+        askRunning: async (question) => (running.push(question), running.length === 1 ? 'end' : 'stay'),
+        leave: session.signOutHere,
+      });
+      expect(await left).toBe(false);
+      expect(running).toEqual([first, { canEnd: true, failed: true }]);
+      expect(await operationsOf()).toEqual([]);
+      // They stayed after all, so it still waits for them.
+      expect(clock.state().unsaved).not.toBeNull();
+      expect(await leaves({ askUnsaved: async () => 'stay' })).toBe(false);
+    });
   });
 });
 
@@ -339,7 +1164,8 @@ describe('a tap the phone did not store', () => {
         return choice;
       },
     };
-    const signsOut = () => phone.leaving({ scope: 'person', ...asks, leave: phone.session.signOutHere });
+    const signsOut = () =>
+      phone.leaving({ scope: 'person', ...asks, askRunning, leave: phone.session.signOutHere });
     const changes = (to = OTHER_ORGANIZATION) =>
       phone.leaving({ scope: 'organization', to, ...asks, leave: () => undefined });
     return { ...phone, disk, questions, signsOut, changes };
@@ -384,6 +1210,7 @@ describe('a tap the phone did not store', () => {
     const unsent: LeavingQuestion[] = [];
     const left = leaving({
       scope: 'person',
+      askRunning,
       askUnsaved,
       ask: async (question) => (unsent.push(question), 'stay'),
       leave: session.signOutHere,
@@ -416,9 +1243,11 @@ describe('a tap the phone did not store', () => {
     const stays: Record<string, (phone: Awaited<ReturnType<typeof unsavedBreak>>) => Promise<void>> = {
       'back at the next question': async ({ leaving, session, store }) => {
         const count = store.count;
-        store.count = async () => ({ here: 1, elsewhere: 0 });
+        store.count = async () => ({ here: 1, latest: 1, elsewhere: 0 });
         const asks = { ask: async () => 'stay' as const, askUnsaved: async () => 'leave' as const };
-        expect(await leaving({ scope: 'person', ...asks, leave: session.signOutHere })).toBe(false);
+        expect(await leaving({ scope: 'person', ...asks, askRunning, leave: session.signOutHere })).toBe(
+          false,
+        );
         store.count = count;
       },
       'the server did not answer': async ({ changes, client, server }) => {
@@ -458,6 +1287,141 @@ describe('a tap the phone did not store', () => {
       expect(tap, name).not.toBeNull();
       expect(clock.state().unsaved, name).toBe(tap);
     }
+  });
+
+  test('stays when the change was refused and the next person works in the organization it was for', async () => {
+    const { changes, client, clock, server, session, signIn } = await unsavedBreak('leave');
+    const tap = clock.state().unsaved;
+    const { me } = server;
+    const expires = () => {
+      const binding = session.binding();
+      if (!binding) throw new Error('Nobody is signed in.');
+      session.end(binding, 'expired');
+    };
+    expect(await changes()).toBe(true);
+    server.me = tooOld;
+    expect(await client.chooseOrganization(OTHER_ORGANIZATION)).toBe('failed');
+    expires();
+    server.me = (userId) => Response.json(meOf(userId, OTHER_ORGANIZATION));
+    await signIn('ben');
+    expect(session.binding()?.organizationId).toBe(OTHER_ORGANIZATION);
+    expires();
+    server.me = me;
+    await signIn('anna');
+    expect(tap).not.toBeNull();
+    expect(clock.state().unsaved).toBe(tap);
+  });
+
+  /** Anna lost her session with a tap in the first organization, then signed in to the other. */
+  async function retainedElsewhere(...choices: UnsavedChoice[]) {
+    const phone = await unsavedBreak(...choices);
+    const { session, server, signIn, clock } = phone;
+    const binding = session.binding();
+    const tap = clock.state().unsaved;
+    if (!binding || !tap) throw new Error('The first tap is missing.');
+    session.end(binding, 'expired');
+    const { me } = server;
+    server.me = (userId, organization) => me(userId, organization ?? OTHER_ORGANIZATION);
+    await signIn('anna');
+    await quiet();
+    expect(session.binding()?.organizationId).toBe(OTHER_ORGANIZATION);
+    expect(clock.state().unsaved).toBeNull();
+    return { ...phone, tap };
+  }
+
+  for (const blocked of [false, true])
+    test(`sign-out asks about a tap kept for another organization of the same person (blocked: ${blocked})`, async () => {
+      const { signsOut, questions, client, server, session, changes } = await retainedElsewhere('stay');
+      expect(await changes(ORGANIZATION)).toBe(true);
+      expect(questions).toEqual([]);
+      if (blocked) {
+        server.me = tooOld;
+        await client.checkAccess();
+        expect(session.isOutdated()).toBe(true);
+      }
+      expect(await signsOut()).toBe(false);
+      expect(questions).toEqual([{ canSave: true, organization: 'Haustechnik Muster' }]);
+    });
+
+  test('saving a retained tap writes only to its own organization and counts it there', async () => {
+    const { leaving, disk, operationsOf, tap, server, session, client, clock } = await retainedElsewhere();
+    disk.meddle = () => undefined;
+    const counts: LeavingQuestion['counts'][] = [];
+    const left = await leaving({
+      scope: 'person',
+      askRunning,
+      askUnsaved: async () => 'save',
+      ask: async (question) => (counts.push(question.counts), 'stay'),
+      leave: session.signOutHere,
+    });
+    expect(left).toBe(false);
+    expect(counts).toMatchObject([{ here: 0, elsewhere: 1 }]);
+    expect(await operationsOf(anna)).toEqual([tap.operationId]);
+    expect(await operationsOf(annaElsewhere)).toEqual([]);
+    expect(server.sent).toEqual([]);
+    expect(await client.chooseOrganization(ORGANIZATION)).toBe('chosen');
+    await quiet();
+    expect(clock.state().unsaved).toBeNull();
+    expect(server.sent.map(({ operationId, organization }) => [operationId, organization])).toEqual([
+      [tap.operationId, ORGANIZATION],
+    ]);
+  });
+
+  test('two retained taps need two answers, and cancelling the second keeps both', async () => {
+    const { clock, signsOut, questions, signIn, client, session, changes } = await retainedElsewhere(
+      'stay',
+      'leave',
+      'stay',
+      'leave',
+      'leave',
+    );
+    expect(await clock.act(BREAK)).toBe(false);
+    expect(clock.state().unsaved?.owner).toEqual(annaElsewhere);
+    expect(await changes(ORGANIZATION)).toBe(false);
+    expect(questions).toEqual([{ canSave: true }]);
+    expect(await signsOut()).toBe(false);
+    expect(questions).toHaveLength(3);
+    expect(await signsOut()).toBe(true);
+    expect(questions).toHaveLength(5);
+    expect(session.state().status).toBe('signedOut');
+    await signIn('anna');
+    await quiet();
+    expect(clock.state().unsaved).toBeNull();
+    expect(await client.chooseOrganization(ORGANIZATION)).toBe('chosen');
+    await quiet();
+    expect(clock.state().unsaved).toBeNull();
+  });
+
+  test('saving one retained tap and giving up the other leaves only the named time on the phone', async () => {
+    const { clock, disk, leaving, session, server, tap, operationsOf, signIn } = await retainedElsewhere();
+    expect(await clock.act(BREAK)).toBe(false);
+    expect(clock.state().unsaved?.owner).toEqual(annaElsewhere);
+    disk.meddle = () => undefined;
+    const left = await leaving({
+      scope: 'person',
+      askRunning,
+      askUnsaved: async ({ organization }) => (organization === 'Haustechnik Muster' ? 'save' : 'leave'),
+      ask: async () => 'leave',
+      leave: session.signOutHere,
+    });
+    expect(left).toBe(true);
+    expect(await operationsOf(anna)).toEqual([tap.operationId]);
+    expect(await operationsOf(annaElsewhere)).toEqual([]);
+    expect(server.sent).toEqual([]);
+    await signIn('anna');
+    await quiet();
+    expect(clock.state().unsaved).toBeNull();
+  });
+
+  test('another person never gets the question for a retained tap', async () => {
+    const { session, signsOut, questions, signIn } = await retainedElsewhere();
+    const binding = session.binding();
+    if (!binding) throw new Error('Nobody is signed in.');
+    session.end(binding, 'expired');
+    await signIn('ben');
+    await quiet();
+    expect(await signsOut()).toBe(true);
+    expect(questions).toEqual([]);
   });
 
   test('stays for the return when it was made while the server was asked for the chosen organization', async () => {
@@ -518,6 +1482,7 @@ describe('a tap the phone did not store', () => {
       const waits = when === 'while „Jetzt senden“ waits';
       const left = phone.leaving({
         scope: 'person',
+        askRunning,
         ask: async () => {
           asked.push('unsent');
           if (waits) return 'send';
@@ -552,6 +1517,7 @@ describe('a tap the phone did not store', () => {
     const saved = phone.clock.act(BREAK);
     const left = phone.leaving({
       scope: 'person',
+      askRunning,
       ask: nothingToAsk,
       askUnsaved: async (question) => (questions.push(question), 'stay'),
       leave: phone.session.signOutHere,
@@ -578,6 +1544,44 @@ describe('a tap the phone did not store', () => {
     expect(questions).toHaveLength(2);
   });
 
+  describe('after a new sign-in, whose organization the server no longer names', () => {
+    async function signedInAgain(...choices: UnsavedChoice[]) {
+      const phone = await unsavedBreak(...choices);
+      const { session, server, signIn } = phone;
+      const binding = session.binding();
+      if (!binding) throw new Error('Nobody is signed in.');
+      session.end(binding, 'expired');
+      const { me } = server;
+      server.me = tooOld;
+      await signIn('anna');
+      await quiet();
+      expect(session.binding()?.organizationId).toBeNull();
+      return { ...phone, me };
+    }
+
+    test('is asked about before a sign-out, and gone once its person left in spite of it', async () => {
+      const { signsOut, clock, questions, server, me, signIn } = await signedInAgain('stay', 'leave');
+      expect(await signsOut()).toBe(false);
+      expect(clock.state().unsaved).not.toBeNull();
+      expect(await signsOut()).toBe(true);
+      expect(questions).toEqual([{ canSave: true }, { canSave: true }]);
+      server.me = me;
+      await signIn('anna');
+      await quiet();
+      expect(clock.state()).toMatchObject({ unsaved: null, ready: true });
+    });
+
+    test('is not lost by a choice of its own organization, so nobody is asked', async () => {
+      const { changes, clock, client, server, me, questions } = await signedInAgain();
+      expect(await changes(ORGANIZATION)).toBe(true);
+      server.me = me;
+      expect(await client.chooseOrganization(ORGANIZATION)).toBe('chosen');
+      await quiet();
+      expect(clock.state().unsaved).not.toBeNull();
+      expect(questions).toEqual([]);
+    });
+  });
+
   test('is not offered for saving while the server would refuse it for the phone’s clock', async () => {
     const { signsOut, questions, server, client } = await unsavedBreak('stay');
     server.phoneAhead = 60 * 60_000;
@@ -588,12 +1592,142 @@ describe('a tap the phone did not store', () => {
 });
 
 describe('the change of organization', () => {
+  for (const during of ['two failed counts', 'the final count'] as const)
+    test(`a tap saved during ${during} gets its own question before the organization changes`, async () => {
+      const { leaving, client, server, session, clock, signIn, store, operationsOf } = app();
+      server.reply = () => 'cut';
+      await signIn('anna');
+      await quiet();
+      let saved: Promise<boolean> | undefined;
+      const failed = during === 'two failed counts';
+      if (failed) {
+        store.count = async () => {
+          throw new Error('database is locked');
+        };
+        const { me } = server;
+        server.me = async (...about) => {
+          saved = clock.act(BREAK);
+          await saved;
+          return me(...about);
+        };
+      } else {
+        const count = store.count;
+        let counts = 0;
+        store.count = async (...args) => {
+          const reading = count(...args);
+          if (++counts === 2) saved = clock.act(BREAK);
+          return reading;
+        };
+      }
+      const questions: LeavingQuestion[] = [];
+      const ask = async (question: LeavingQuestion): Promise<LeavingChoice> => {
+        questions.push(question);
+        return server.asked > 1 ? 'stay' : 'leave';
+      };
+      const to = OTHER_ORGANIZATION;
+      const result = await client.chooseOrganization(to, (leave) =>
+        leaving({ scope: 'organization', to, ask, askUnsaved, leave }),
+      );
+      expect(await saved).toBe(true);
+      expect(await operationsOf()).toHaveLength(1);
+      expect(result).toBe('replaced');
+      expect(session.binding()?.organizationId).toBe(ORGANIZATION);
+      expect(questions.map(({ counts }) => counts)).toEqual(failed ? [null, null] : [here(1)]);
+    });
+
+  for (const before of ['empty', 'same tap', 'different tap'] as const)
+    test(`the final count asks only about new taps while the server checks the choice (before: ${before})`, async () => {
+      const { leaving, client, server, session, outbox, press, signIn, store, operationsOf } = app();
+      server.reply = () => 'cut';
+      await signIn('anna');
+      const to = OTHER_ORGANIZATION;
+      if (before !== 'empty') await outbox.save(press('switch', BREAK));
+      const { me } = server;
+      server.me = async (...about) => {
+        if (before === 'different tap') await store.remove(anna, await operationsOf(), null);
+        if (before !== 'same tap') await outbox.save(press('switch', BREAK));
+        return me(...about);
+      };
+      const questions: LeavingQuestion[] = [];
+      const ask = async (question: LeavingQuestion): Promise<LeavingChoice> => {
+        questions.push(question);
+        return server.asked > 1 ? 'stay' : 'leave';
+      };
+      const choice = client.chooseOrganization(to, (leave) =>
+        leaving({ scope: 'organization', to, ask, askUnsaved, leave }),
+      );
+      const unchanged = before === 'same tap';
+      expect(await choice).toBe(unchanged ? 'chosen' : 'replaced');
+      expect(session.binding()?.organizationId).toBe(unchanged ? to : ORGANIZATION);
+      expect(questions.map(({ counts }) => counts)).toEqual(
+        before === 'different tap' ? [here(1), here(1)] : [here(1)],
+      );
+    });
+
+  test('a refresh that removes the destination during the final count overrides an earlier yes', async () => {
+    const { client, server, session, store, leaving, ask, questions } = await leavingPhone('leave');
+    const count = store.count;
+    let reads = 0;
+    store.count = async (...args) => {
+      if (++reads === 2) {
+        const me = meOf(ANNA);
+        server.me = () => Response.json({ ...me, memberships: me.memberships.slice(0, 1) });
+        await client.networkReturned();
+      }
+      return count(...args);
+    };
+    const to = OTHER_ORGANIZATION;
+    const result = await client.chooseOrganization(to, (leave) =>
+      leaving({ scope: 'organization', to, ask, askUnsaved, leave }),
+    );
+    expect(result).toBe('failed');
+    expect(session.binding()?.organizationId).toBe(ORGANIZATION);
+    expect(session.me()?.memberships).toHaveLength(1);
+    expect(questions).toHaveLength(1);
+  });
+
+  for (const during of ['switch', 'count', 'question'] as const)
+    test(`membership lost during the ${during} directs the person to the office, even before an update`, async () => {
+      const { client, server, leaves, questions, store } = await leavingPhone(
+        during === 'question' ? removeAccess : 'stay',
+        'stay',
+      );
+      const me = meOf(ANNA, OTHER_ORGANIZATION);
+      const withoutAccess = () => Response.json({ ...me, memberships: me.memberships.slice(1) });
+      async function removeAccess(): Promise<LeavingChoice> {
+        server.me = withoutAccess;
+        await client.checkAccess();
+        return 'leave';
+      }
+      if (during === 'switch') server.me = withoutAccess;
+      expect(await client.chooseOrganization(OTHER_ORGANIZATION)).toBe('chosen');
+      if (during === 'count') {
+        const count = store.count;
+        store.count = async (...args) => {
+          store.count = count;
+          await removeAccess();
+          return count(...args);
+        };
+      }
+      expect(await leaves()).toBe(false);
+      expect(questions).toHaveLength(during === 'question' ? 2 : 1);
+      const question = questions.at(-1);
+      if (!question) throw new Error('The unsent time was not named.');
+      for (const outdated of [false, true]) {
+        const { message, propose } = leavingWords('signOut', { ...question, outdated });
+        expect(message).toContain('keinen Zugriff mehr');
+        expect(message).toContain('Büro dieser Organisation');
+        expect(message).not.toContain('Wechsle');
+        expect(propose).toBeNull();
+      }
+    });
+
   test('asks about the organization the person is in, and about no other', async () => {
     const { leaving, ask, client, questions } = await leavingPhone('leave');
     const change = (to: string) =>
       leaving({ scope: 'organization', to, ask, askUnsaved, leave: () => undefined });
     expect(await change(OTHER_ORGANIZATION)).toBe(true);
-    expect(questions).toEqual([{ counts: here(1), stopped: false, tried: false }]);
+    expect(questions).toEqual([{ counts: here(1), stopped: false, outdated: false, tried: false }]);
     await client.chooseOrganization(OTHER_ORGANIZATION);
     expect(await change(ORGANIZATION)).toBe(true);
     expect(questions).toHaveLength(1);
@@ -616,7 +1750,7 @@ describe('a damaged store, in which unsent time may lie', () => {
     };
     return { ...running, expectKept };
   }
-  const unreadable = { counts: 'unreadable', stopped: false, tried: false } as const;
+  const unreadable = { counts: 'unreadable', stopped: false, outdated: false, tried: false } as const;
   const signedOut = { status: 'signedOut', wipeFailed: false };
 
   test('a sign-out by a tap asks first, and leaves it where it is', async () => {
@@ -666,7 +1800,7 @@ describe('a damaged store, in which unsent time may lie', () => {
     const change = { scope: 'organization', to: OTHER_ORGANIZATION } as const;
     expect(await leaving({ ...change, ask, askUnsaved, leave: () => undefined })).toBe(true);
     expect(await leaving({ ...change, ask, askUnsaved, leave: () => undefined })).toBe(false);
-    const question = { counts: 'unreadable', stopped: false, tried: false } as const;
+    const question = { counts: 'unreadable', stopped: false, outdated: false, tried: false } as const;
     expect(questions).toEqual([question, question]);
     await expectKept();
   });

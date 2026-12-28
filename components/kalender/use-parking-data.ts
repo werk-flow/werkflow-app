@@ -20,13 +20,13 @@ type ParkingReadOptions = {
  * read replaces the list (lib/ui/unconfirmed.ts).
  */
 export function useParkedJobs({ isScopeActive, isAdminOrManager }: ParkingReadOptions) {
-  const [parked, setParked] = useState<{ jobs: CalendarJob[]; unconfirmed: boolean }>({
+  const [parked, setParked] = useState<{ jobs: CalendarJob[]; unconfirmed: boolean; loaded: boolean }>({
     jobs: [],
+    loaded: false,
     unconfirmed: false,
   });
   const [parkedJobsFailed, setParkedJobsFailed] = useState(false);
   const parkedJobsRequestIdRef = useRef(0);
-  const parkedJobsLoadedRef = useRef(false);
   const readParkedJobs = useCallback(
     async (onlyEvents: boolean): Promise<boolean> => {
       if (!isScopeActive() || !isAdminOrManager) return false;
@@ -40,8 +40,7 @@ export function useParkedJobs({ isScopeActive, isAdminOrManager }: ParkingReadOp
       // Nothing moves under a drag or the cursor: the live view reads once after the hold.
       if (onlyEvents && liveUpdatesHeld()) return true;
       setParkedJobsFailed(false);
-      setParked({ jobs: result.jobs, unconfirmed: false });
-      parkedJobsLoadedRef.current = true;
+      setParked({ jobs: result.jobs, unconfirmed: false, loaded: true });
       return true;
     },
     [isAdminOrManager, isScopeActive],
@@ -53,7 +52,7 @@ export function useParkedJobs({ isScopeActive, isAdminOrManager }: ParkingReadOp
   );
   const updateParkedJobs = useCallback(
     (update: (previous: CalendarJob[]) => CalendarJob[]) =>
-      setParked((current) => ({ jobs: update(current.jobs), unconfirmed: true })),
+      setParked((current) => ({ ...current, jobs: update(current.jobs), unconfirmed: true })),
     [],
   );
   return {
@@ -64,7 +63,7 @@ export function useParkedJobs({ isScopeActive, isAdminOrManager }: ParkingReadOp
     fetchParkedJobs,
     readPlanningExtras,
     parkedJobsRequestIdRef,
-    parkedJobsLoadedRef,
+    parkedJobsLoaded: parked.loaded,
   };
 }
 

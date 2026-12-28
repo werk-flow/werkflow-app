@@ -6,7 +6,7 @@ import type { FormGroupProps } from '@/components/shared/form-body';
 import { EMAIL_GROUP, PASSWORD_GROUP } from '@/components/settings/account-security-parts';
 import { DELETION_GROUP } from '@/components/settings/account-deletion-parts';
 import { useSettingsHeader } from '@/components/settings/use-settings-header';
-import { useGroupRead } from '@/components/settings/use-group-read';
+import { useGroupRead } from '@/hooks/use-group-read';
 import { AccountDeletionCard } from '@/components/settings/account-deletion-card';
 import { EmailChangeCard } from '@/components/settings/email-change-card';
 import { PasswordChangeCard } from '@/components/settings/password-change-card';
