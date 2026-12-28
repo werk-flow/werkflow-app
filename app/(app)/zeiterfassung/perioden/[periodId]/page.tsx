@@ -18,7 +18,7 @@ export default async function TimePeriodDetailPage({ params }: { params: Promise
     <>
       <LiveRouteRefresh tables={TIME_PERIOD_DETAIL_LIVE_TABLES} />
       <TimePeriodContent
-        key={[context.orgId, context.userId, context.role, periodId].join('/')}
+        key={`${context.orgId}/${context.userId}/${context.role}/${periodId}`}
         read={result.success ? result.data : null}
         access={access}
       />

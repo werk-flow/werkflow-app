@@ -68,14 +68,17 @@ function useDownloadExport() {
 type PayrollFile = Omit<TimePeriodDetail['exports'][number], 'documentId'>;
 const DOWNLOAD = 'ZIP herunterladen';
 export function TimePeriodExportStep({
+  isOffice,
   periodId,
   latestId,
 }: {
+  isOffice: boolean;
   periodId: string;
   latestId: string | undefined;
 }) {
   const { generate, generating, generateError } = useGenerateExport(periodId);
   const { download, downloading, downloadError } = useDownloadExport();
+  if (!isOffice) return null;
   const create = {
     id: 'generate',
     label: 'Deterministisches ZIP erzeugen',
@@ -129,7 +132,16 @@ function ExportRow({ item }: { item: PayrollFile }) {
     </ListResultRow>
   );
 }
-export function TimePeriodExports({ files, closed }: { files: PayrollFile[]; closed: boolean }) {
+export function TimePeriodExports({
+  files,
+  closed,
+  isOffice,
+}: {
+  files: PayrollFile[];
+  closed: boolean;
+  isOffice: boolean;
+}) {
+  if (!isOffice) return null;
   return (
     <>
       {!closed && <p className="text-sm text-muted-foreground">{EXPORT_LOCKED}</p>}

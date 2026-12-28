@@ -70,7 +70,7 @@ export function FixLine({ children }: { children: ReactNode }) {
 export function PersonRow({ children }: { children: ReactNode }) {
   return <li className="flex min-h-13 flex-wrap items-start justify-between gap-3 py-2">{children}</li>;
 }
-function line(text: string) {
+function findingPlaceholderLine(text: string) {
   return (
     <span {...skeletonProps('block w-fit max-w-full')}>
       <span className="invisible">{text}</span>
@@ -83,33 +83,35 @@ export function FindingPlaceholders() {
     <FindingList>
       <FindingGroup
         icon={icon}
-        title={line(FINDING_LABELS.missing_opening_balance + ' · 1 Person')}
-        summary={line('Blockiert den Abschluss')}
+        title={findingPlaceholderLine(FINDING_LABELS.missing_opening_balance + ' · 1 Person')}
+        summary={findingPlaceholderLine('Blockiert den Abschluss')}
         instruction={
           <FixLine>
-            {line(PERIOD_FINDING_FIXES.missing_opening_balance?.instruction ?? '')}
+            {findingPlaceholderLine(PERIOD_FINDING_FIXES.missing_opening_balance?.instruction ?? '')}
             <ButtonSkeleton size="sm" variant="outline">
               {TIME_ACCOUNT_RULES.label}
             </ButtonSkeleton>
           </FixLine>
         }
       >
-        <div className="text-sm">{line('Jonas Muster')}</div>
+        <div className="text-sm">{findingPlaceholderLine('Jonas Muster')}</div>
       </FindingGroup>
       <FindingGroup
         icon={icon}
-        title={line(FINDING_LABELS.unallocated_time + ' · 1 Person')}
-        summary={line('Freigabe erforderlich')}
+        title={findingPlaceholderLine(FINDING_LABELS.unallocated_time + ' · 1 Person')}
+        summary={findingPlaceholderLine('Freigabe erforderlich')}
       >
         <ul>
           <PersonRow>
             <PersonDetails>
-              <div>{line('Anna Beispiel')}</div>
+              <div>{findingPlaceholderLine('Anna Beispiel')}</div>
               <div className="space-y-1 text-sm">
-                <div>{line('4 Zeiten · 5:00 Std.')}</div>
+                <div>{findingPlaceholderLine('4 Zeiten · 5:00 Std.')}</div>
                 <div className="space-y-0.5 tabular-nums">
                   {[0, 1, 2].map((key) => (
-                    <div key={key}>{line('Mo., 02.11.2026 · 07:00–08:15 · Arbeit · 1:15 Std.')}</div>
+                    <div key={key}>
+                      {findingPlaceholderLine('Mo., 02.11.2026 · 07:00–08:15 · Arbeit · 1:15 Std.')}
+                    </div>
                   ))}
                 </div>
                 <ButtonSkeleton size="sm" variant="outline">

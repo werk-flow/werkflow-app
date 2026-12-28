@@ -23,7 +23,13 @@ function periodStep(detail: TimePeriodDetail, access: Access, counts: ReturnType
     };
   if (!access.canExportPayroll) return {};
   const latest = detail.exports.find((item) => item.state === 'ready');
-  return { next: { region: <TimePeriodExportStep periodId={detail.period.id} latestId={latest?.id} /> } };
+  return {
+    next: {
+      region: (
+        <TimePeriodExportStep isOffice={access.isOffice} periodId={detail.period.id} latestId={latest?.id} />
+      ),
+    },
+  };
 }
 
 /** Render findings and result rows on the server. No source fingerprint, document id or raw explanation crosses the read boundary. */
@@ -52,6 +58,7 @@ export function TimePeriodContent({ read, access }: { read: TimePeriodDetail | n
               facts: <PeriodFacts counts={{ ...counts, employeeCount: read.results.length }} />,
               payroll: access.canExportPayroll ? (
                 <TimePeriodExports
+                  isOffice={access.isOffice}
                   files={read.exports.map(({ id, state, version, createdAt }) => ({
                     id,
                     state,
