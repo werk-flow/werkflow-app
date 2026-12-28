@@ -58,6 +58,24 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: bash .github/scripts/staging-deploy.sh "$GITHUB_SHA"
 
+  phone:
+    needs: deploy
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [android, ios]
+    permissions:
+      actions: read
+      contents: read
+      issues: write # only the phone alert inherits these permissions
+    uses: ./.github/workflows/phone-update.yml
+    with:
+      variant: staging
+      sha: ${{ github.sha }}
+      platform: ${{ matrix.platform }}
+      rollout: 100
+
   # After migration on main, C10 checks staging grants, publication and deletion triggers.
   # Failure marks the run red without blocking deploy (docs/technical/security.md).
   security:

@@ -16,9 +16,11 @@ Read this before you store anything on the phone or change what is stored. The p
 1. Reach the database only through `use` of `device-store.ts`, which runs one piece of work after the other.
 2. To change the schema, append an entry to `MIGRATIONS`. After an update is taken back, older code runs on the newer schema, so an entry only adds what that code can leave alone. A change that cannot is a new runtime ([decision 0013](../decisions/0013-native-mobile-app.md#local-store-versions-and-over-the-air-rollback)).
 3. Let every row name its person and organization, and every reader ask for both.
+4. Deploy support for a new request field at least one production release before the phone sends it. A server rollback must still accept work queued by the newer app.
 
 ## Never
 
+- Uninstall the app to undo an update. That deletes unsent work. [Roll back staging](phone-setup.md#staging-updates) in place.
 - Reload the app to apply an update. A reload can interrupt a save or recording. Lint refuses `Updates.reloadAsync` so updates wait for the next cold start.
 - Change an entry of `MIGRATIONS` that shipped.
 - Replace a store that cannot be read without the person's tap.
