@@ -542,7 +542,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               { filter: /^(?:next\/navigation|next\/link|@\/hooks\/use-realtime-router-refresh)$/ },
               (args) => {
                 if (
-                  !/\/(?:(?:open-items|incoming)-[^/]+|incoming\/(?:record|next-step))\.tsx$/.test(
+                  !/\/(?:(?:open-items|incoming)-[^/]+|incoming\/(?:record|next-step|credit-dialogs))\.tsx$/.test(
                     args.importer,
                   )
                 )

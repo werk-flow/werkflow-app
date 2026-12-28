@@ -4,18 +4,19 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { SearchableSelect } from '@/components/ui/searchable-select';
-import { useClientRead } from '@/hooks/use-client-read';
+import Link from 'next/link';
+import { Button } from '@/components/ui/button';
 import { useFormDraft } from '@/hooks/use-form-draft';
 import { formatEuroCents as euro } from '@/lib/document-rendering/format';
 import { readApprovedNotes, type CreditIntent } from '@/lib/incoming-invoices/credit-actions';
 import { creditError, type creditProposal } from '@/lib/incoming-invoices/credit-copy';
-import type { OpenCredit } from '@/lib/incoming-invoices/credit-reads';
+import type { ApprovedNote, OpenCredit } from '@/lib/incoming-invoices/credit-reads';
 import { centsToEuroInput, parseEuroCents } from '@/lib/price-catalog/money';
 import { AMOUNT_KIND } from '@/lib/ui/amount-input';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { formatGermanDate } from '@/lib/utils';
 
-export type CreditOpening =
+type CreditOpening =
   | {
       kind: 'expect';
       invoiceId: string;
@@ -23,10 +24,31 @@ export type CreditOpening =
       gross: number;
       proposal: NonNullable<ReturnType<typeof creditProposal>>;
     }
-  | { kind: 'giveUp' | 'assign'; credit: OpenCredit };
+  | { kind: 'giveUp' | 'assign'; credit: OpenCredit; notes?: ApprovedNote[] | null };
+
+export function useCreditOpening(organizationId: string) {
+  const [opened, setOpened] = useState<CreditOpening | null>(null);
+  async function open(snapshot: CreditOpening) {
+    setOpened(snapshot);
+    if (snapshot.kind !== 'assign') return;
+    const expectedId = snapshot.credit.expected_credit_id;
+    const result = await readApprovedNotes({ organizationId, expectedId }).catch(() => null);
+    const notes = result?.success ? result.notes : null;
+    setOpened((current) => (current === snapshot ? { ...snapshot, notes } : current));
+  }
+  return {
+    opened,
+    open: (snapshot: CreditOpening) => void open(snapshot),
+    dismiss: () => setOpened(null),
+    retry: () => {
+      if (opened?.kind === 'assign') void open({ kind: 'assign', credit: opened.credit });
+    },
+  };
+}
 type Props = {
   opened: CreditOpening;
-  organizationId: string;
+  previous: CreditIntent | null;
+  retry: () => void;
   pending: boolean;
   error: string | null;
   close: () => void;
@@ -35,23 +57,24 @@ type Props = {
 const amountId = 'expected-amount';
 const reasonId = 'credit-reason';
 const noteId = 'approved-note';
-function useCreditForm({ opened, organizationId, submit }: Props) {
+function useCreditForm({ opened, previous, submit }: Props) {
   const proposal = opened.kind === 'expect' ? opened.proposal : null;
   const choosing = opened.kind === 'assign';
   const expectedId = opened.kind === 'expect' ? '' : opened.credit.expected_credit_id;
-  const notes = useClientRead({
-    enabled: choosing,
-    deps: [organizationId, expectedId],
-    read: () => readApprovedNotes({ organizationId, expectedId }),
-    failureMessage: 'Die Gutschriften konnten nicht geladen werden.',
-  });
+  const notes = opened.kind === 'assign' ? opened.notes : undefined;
+  const prior =
+    previous &&
+    previous.kind === opened.kind &&
+    (previous.kind === 'expect' || previous.expectedId === expectedId)
+      ? previous
+      : null;
   const { draft, edit } = useFormDraft(() => ({
-    amount: centsToEuroInput(proposal?.gross ?? null),
-    reason: proposal?.reason ?? '',
-    selected: '',
+    amount: centsToEuroInput(prior?.kind === 'expect' ? prior.gross : (proposal?.gross ?? null)),
+    reason: prior && 'reason' in prior ? prior.reason : (proposal?.reason ?? ''),
+    selected: prior?.kind === 'assign' ? prior.noteId : '',
   }));
   const [checked, check] = useState(false);
-  const note = notes.data?.notes.find((n) => n.id === draft.selected);
+  const note = notes?.find((n) => n.id === draft.selected);
   const gross = parseEuroCents(draft.amount, Number.MAX_SAFE_INTEGER);
   const invalidAmount = proposal && !gross ? 'Gib einen Betrag über 0,00 € ein.' : undefined;
   const invalidReason = !choosing && !draft.reason.trim() ? creditError('reason_required') : undefined;
@@ -80,7 +103,10 @@ function useCreditForm({ opened, organizationId, submit }: Props) {
       });
   }
   return {
-    proposal,
+    proposal:
+      prior && proposal
+        ? { ...proposal, description: proposal.title + '. ' + proposal.description }
+        : proposal,
     choosing,
     notes,
     note,
@@ -115,13 +141,13 @@ function creditFields(form: ReturnType<typeof useCreditForm>, pending: boolean) 
     >
       <SearchableSelect
         id={noteId}
-        disabled={pending}
-        value={draft.selected}
+        disabled={pending || !notes}
+        value={note?.id ?? ''}
         onChange={(selected) => edit({ selected })}
-        placeholder="Gutschrift wählen…"
+        placeholder={notes ? 'Gutschrift wählen…' : 'Gutschriften werden geladen…'}
         searchPlaceholder="Nummer suchen…"
         emptyMessage="Keine passende Gutschrift gefunden"
-        options={(notes.data?.notes ?? []).map((n) => ({
+        options={(notes ?? []).map((n) => ({
           value: n.id,
           label: [n.invoice_number, n.issue_date && formatGermanDate(n.issue_date), euro(n.unassigned_cents)]
             .filter(Boolean)
@@ -192,26 +218,36 @@ export function CreditDialog(props: Props) {
       state={{
         kind: 'form',
         form:
-          choosing && notes.failure
-            ? { kind: 'failed', message: notes.failure.message, retry: notes.failure.retry }
-            : choosing && !notes.data
-              ? { kind: 'notice', loading: true, message: 'Gutschriften werden geladen…' }
-              : choosing && !notes.data?.notes.length
-                ? {
-                    kind: 'empty',
-                    empty: {
-                      title: 'Keine passende Gutschrift',
-                      reason: 'Für diesen Lieferanten ist keine freigegebene Gutschrift zum Zuordnen übrig.',
-                      nextStep: 'Prüfe die Gutschriften im Eingang.',
-                    },
-                  }
-                : {
-                    kind: 'ready',
-                    onSubmit: confirm,
-                    submit: { label: proposal ? 'Freigeben' : choosing ? 'Zuordnen' : title, pending },
-                    error,
-                    sections: [{ fields }],
+          choosing && notes === null
+            ? {
+                kind: 'failed',
+                message: 'Die Gutschriften konnten nicht geladen werden.',
+                retry: props.retry,
+              }
+            : choosing && notes?.length === 0
+              ? {
+                  kind: 'empty',
+                  empty: {
+                    title: 'Keine passende Gutschrift',
+                    reason: 'Für diesen Lieferanten ist keine freigegebene Gutschrift zum Zuordnen übrig.',
+                    action: (
+                      <Button asChild variant="outline">
+                        <Link href="/rechnungen/eingang">Zum Eingang</Link>
+                      </Button>
+                    ),
                   },
+                }
+              : {
+                  kind: 'ready',
+                  onSubmit: confirm,
+                  submit: {
+                    label: proposal ? 'Freigeben' : choosing ? 'Zuordnen' : title,
+                    pending,
+                    disabled: choosing && !notes,
+                  },
+                  error,
+                  sections: [{ fields }],
+                },
       }}
     />
   );

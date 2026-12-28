@@ -167,3 +167,30 @@ for (const role of ['admin', 'buero'] as const) {
     error: 'supplier_mismatch',
   });
 }
+
+world.tables.supplier_expected_credits = [
+  { id: orderId, organization_id: ORGANIZATION_A, recorded_by: CALLER_ID },
+  { id: otherSupplier, organization_id: ORGANIZATION_B, recorded_by: ORGANIZATION_B },
+];
+world.tables.profiles = [
+  { id: CALLER_ID, first_name: 'Kim', last_name: 'Muster' },
+  { id: ORGANIZATION_B, first_name: 'Fremd' },
+];
+world.rpc = () => ({
+  data: [orderId, otherSupplier].map((expected_credit_id) => ({
+    expected_credit_id,
+    supplier_invoice_id: invoiceId,
+    invoice_number: 'N',
+    open_cents: 90,
+    reason: 'Preis',
+    recorded_at: '2026-12-28T10:00:00Z',
+    received_cents: 0,
+  })),
+  error: null,
+});
+const named = await readInvoiceCredits(ORGANIZATION_A, invoiceId, false);
+assert.ok(Array.isArray(named));
+assert.deepEqual(
+  named.map((row) => row.actor_name),
+  ['Kim Muster', null],
+);

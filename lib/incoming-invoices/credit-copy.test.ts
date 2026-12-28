@@ -7,6 +7,7 @@ test('only a positive server amount or an unresolved finding proposes a credit',
   const comparison = { ...comparisonFixture, lines };
   expect(creditProposal(null)).toBeNull();
   expect(creditProposal(comparison)).toBeNull();
+  expect(creditProposal({ ...comparison, gross_cents: -50 })).toBeNull();
   expect(creditProposal({ ...comparison, gross_cents: null })?.title).toBe('1 Abweichung prüfen');
   expect(creditProposal({ ...comparison, gross_cents: 14637 })?.title).toMatch(/146,37.€ zu viel/);
   expect(creditProposal({ ...comparisonFixture, gross_cents: null })).toBeNull();

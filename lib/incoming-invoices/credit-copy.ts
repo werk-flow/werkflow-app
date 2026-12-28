@@ -51,7 +51,7 @@ function breakdown({ taxes, left_out, net_cents }: SupplierInvoiceComparison) {
 export function creditProposal(
   comparison: SupplierInvoiceComparison | null,
 ): { gross: number | null; reason: string; description: string; title: string } | null {
-  if (!comparison || comparison.gross_cents === 0) return null;
+  if (!comparison || (comparison.gross_cents !== null && comparison.gross_cents <= 0)) return null;
   const { rows, deviationCount } = describeComparison(comparison, null);
   const gross = comparison.gross_cents;
   if (gross === null && !deviationCount) return null;

@@ -83,36 +83,7 @@ export async function writeInvoiceCredit(raw: unknown): Promise<ActionResult<{ i
   const { orgId, userId } = caller.context;
   const input = parsed.data;
   if (input.organizationId !== orgId) return { success: false, error: 'not_authorized' };
-  const actor = { p_actor_id: userId, p_organization_id: orgId, p_attempt_key: input.attemptKey };
-  const db = createSupabaseAdminClient();
-  // The transaction verifies the supplier and all reviewed amounts under both document locks.
-  function save(value: Input) {
-    if (value.kind === 'expect')
-      return db.rpc('expect_supplier_credit', {
-        ...actor,
-        p_supplier_invoice_id: value.invoiceId,
-        p_expected_version: value.version,
-        p_approve: true,
-        p_gross_cents: value.gross,
-        p_reason: value.reason,
-      });
-    const base = { ...actor, p_expected_credit_id: value.expectedId, p_expected_open_cents: value.open };
-    if (value.kind === 'giveUp')
-      return db.rpc('settle_expected_supplier_credit', {
-        ...base,
-        p_kind: 'given_up',
-        p_reason: value.reason,
-      });
-    return db.rpc('assign_supplier_credit_note', {
-      ...base,
-      p_credit_note_id: value.noteId,
-      p_credit_note_version: value.version,
-      p_expected_covered_cents: value.covered,
-      p_expected_set_off_cents: value.setOff,
-      p_approve: value.approve,
-    });
-  }
-  const { data, error } = await save(input);
+  const { data, error } = await save(input, userId, orgId);
   const id = uuidSchema.safeParse(data);
   revalidatePath(incomingRecordHref(input.invoiceId));
   if (input.kind === 'assign') revalidatePath(incomingRecordHref(input.noteId));
@@ -120,4 +91,37 @@ export async function writeInvoiceCredit(raw: unknown): Promise<ActionResult<{ i
   revalidatePath('/rechnungen/eingang');
   revalidatePath('/rechnungen/offene-posten');
   return { success: true, id: id.data };
+}
+
+function save(value: Input, userId: string, orgId: string) {
+  const actor = { p_actor_id: userId, p_attempt_key: value.attemptKey };
+  const db = createSupabaseAdminClient();
+  // The transaction verifies the supplier and all reviewed amounts under both document locks.
+  if (value.kind === 'expect')
+    return db.rpc('expect_supplier_credit', {
+      ...actor,
+      p_organization_id: orgId,
+      p_supplier_invoice_id: value.invoiceId,
+      p_expected_version: value.version,
+      p_approve: true,
+      p_gross_cents: value.gross,
+      p_reason: value.reason,
+    });
+  const base = { ...actor, p_expected_credit_id: value.expectedId, p_expected_open_cents: value.open };
+  if (value.kind === 'giveUp')
+    return db.rpc('settle_expected_supplier_credit', {
+      ...base,
+      p_organization_id: orgId,
+      p_kind: 'given_up',
+      p_reason: value.reason,
+    });
+  return db.rpc('assign_supplier_credit_note', {
+    ...base,
+    p_organization_id: orgId,
+    p_credit_note_id: value.noteId,
+    p_credit_note_version: value.version,
+    p_expected_covered_cents: value.covered,
+    p_expected_set_off_cents: value.setOff,
+    p_approve: value.approve,
+  });
 }

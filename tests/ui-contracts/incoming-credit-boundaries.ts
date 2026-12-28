@@ -7,12 +7,15 @@ import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 declare global {
   interface Window {
     unknownCredit?: boolean;
+    changedCredit?: boolean;
+    deferCredit?: boolean;
     creditMode?: 'full' | 'partial' | 'paid' | 'many' | 'failed' | 'loading' | 'one' | 'two' | 'closed';
   }
 }
 const item = {
   supplier_invoice_id: 'invoice',
   invoice_number: 'NL-204518',
+  actor_name: 'Kim Muster',
   reason: 'Rohr nicht geliefert',
   open_cents: 14637,
   recorded_at: '2026-12-28T10:00:00Z',
@@ -31,6 +34,7 @@ export function creditSnapshot(invoice: InvoiceRecord): { credits?: CreditRead }
         rows.map((expected_credit_id) => ({
           ...item,
           reason: expected_credit_id === 'second' ? 'Ersatzteil' : item.reason,
+          open_cents: window.changedCredit ? 11900 : item.open_cents,
           received_cents: 0,
           expected_credit_id,
         })),
@@ -56,7 +60,12 @@ export function creditSnapshot(invoice: InvoiceRecord): { credits?: CreditRead }
   };
   const expected_credits = [match];
   if (mode === 'many')
-    expected_credits.push({ ...match, id: 'second', invoice_number: 'NL-22', open_cents: 16000 });
+    expected_credits.push({
+      ...match,
+      id: 'second',
+      invoice_number: 'NL-22',
+      open_cents: window.changedCredit ? 17000 : 16000,
+    });
   return { credits: Promise.resolve({ credit_cents: amount, unassigned_cents: amount, expected_credits }) };
 }
 export async function readApprovedNotes() {
@@ -84,6 +93,6 @@ export async function writeInvoiceCredit(input: CreditIntent) {
     window.invoiceState = 'approved';
     window.creditMode = input.kind === 'expect' || window.creditMode === 'two' ? 'one' : 'closed';
   }
-  window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
+  if (!window.deferCredit) window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
   return error ? { success: false, error } : { success: true, id: 'saved' };
 }

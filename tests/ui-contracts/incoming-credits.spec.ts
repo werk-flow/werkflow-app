@@ -77,6 +77,10 @@ for (const [mode, effect] of [
   test('the note shows the effect and locks every decision while saving: ' + mode, async ({ page }) => {
     await open(page, mode);
     await expect(nextStepPanel(page)).toContainText(effect);
+    await expect(page.getByRole('main')).toContainText('keine doppelte Gutschrift gefunden');
+    await expect(page.getByRole('main')).toContainText('Kim Muster: Rohr nicht geliefert');
+    await expect(page.getByRole('main').getByText('Fällig am', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('main').getByText('Skonto bis', { exact: true })).toHaveCount(0);
     await button(page, assign).click();
     await expectHeldWrite(page, 'assign');
     await expect(button(page, 'Nur freigeben')).toBeDisabled();
@@ -166,4 +170,72 @@ test('a slow read leaves the checks available', async ({ page }) => {
   await open(page, 'loading');
   await expect(page.getByRole('region', { name: 'Erwartete Gutschrift' }).getByRole('status')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Prüfung', exact: true })).toBeVisible();
+});
+
+test('a revised invoice keeps the edited expectation for comparison and a new confirmation', async ({
+  page,
+}) => {
+  await open(page, 'invoice');
+  await button(page, expectLabel).click();
+  const amount = page.getByLabel('Erwartete Gutschrift, brutto');
+  await amount.fill('90,00');
+  await page.getByLabel('Grund').fill('Rücksendung');
+  await button(page, 'Freigeben').click();
+  await page.evaluate(() => {
+    window.invoiceRevision = 3;
+  });
+  await answerHeldWrite(page, 'stale_version');
+  await expect(page.getByRole('alert')).toContainText('Vergleiche');
+  await button(page, expectLabel).click();
+  await expect(amount).toHaveValue('90,00');
+  await expect(page.getByLabel('Grund')).toHaveValue('Rücksendung');
+  await expect(page.getByRole('dialog')).toContainText('146,37 € zu viel berechnet');
+  await button(page, 'Freigeben').click();
+  await expectHeldWrite(page, 'expect', 'expect');
+  expect((await calls(page))[1]?.input).toMatchObject({ gross: 9000, version: 3 });
+});
+test('a changed expectation keeps the waiver reason beside the new balance', async ({ page }) => {
+  await open(page, 'one');
+  const waive = async () => {
+    await button(page, 'Aktionen öffnen').click();
+    await page.getByRole('menuitem', { name: 'Nicht mehr erwarten' }).click();
+  };
+  await waive();
+  await page.getByLabel('Grund').fill('Ersatz erhalten');
+  await button(page, 'Nicht mehr erwarten').click();
+  await page.evaluate(() => {
+    window.changedCredit = true;
+  });
+  await answerHeldWrite(page, 'expected_credit_changed');
+  await expect(page.getByRole('alert')).toContainText('gerade geändert');
+  await waive();
+  await expect(page.getByLabel('Grund')).toHaveValue('Ersatz erhalten');
+  await expect(page.getByRole('dialog')).toContainText('119,00 €');
+  expect(await calls(page)).toHaveLength(1);
+});
+test('a refreshed proposal keeps an eligible selection and pending stays on assignment until refresh', async ({
+  page,
+}) => {
+  await open(page, 'many');
+  await page.getByRole('radio', { name: /NL-22/ }).check();
+  await button(page, assign).click();
+  await page.evaluate(() => {
+    window.changedCredit = true;
+  });
+  await answerHeldWrite(page, 'open_amount_changed');
+  await expect(page.getByRole('alert')).toContainText('Betrag hat sich geändert');
+  await expect(page.getByRole('radio', { name: /NL-22.*170,00/ })).toBeChecked();
+  await expect(page.getByRole('main').getByText('Zu Rechnung NL-22')).toHaveCount(0);
+  await page.evaluate(() => {
+    window.deferCredit = true;
+  });
+  await button(page, assign).click();
+  await expectHeldWrite(page, 'assign', 'assign');
+  expect((await calls(page))[1]?.input).toMatchObject({ expectedId: 'second', open: 17000 });
+  await answerHeldWrite(page, null);
+  await expect.poll(() => page.evaluate(() => window.invoiceState)).toBe('approved');
+  await expect(button(page, assign)).toHaveAttribute('aria-busy', 'true');
+  await expect(button(page, 'Nur freigeben')).not.toHaveAttribute('aria-busy', 'true');
+  await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:route-refresh')));
+  await expect(button(page, 'Nächste prüfen')).toBeVisible();
 });

@@ -9,19 +9,19 @@ import { RadioGroup } from '@/components/ui/radio-group';
 import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { useGroupRead } from '@/hooks/use-group-read';
 import { formatEuroCents as euro } from '@/lib/document-rendering/format';
-import type { CreditRead, OpenCredit } from '@/lib/incoming-invoices/credit-reads';
+import type { CreditRead, NoteMatches, OpenCredit } from '@/lib/incoming-invoices/credit-reads';
 import { formatBerlin } from '@/lib/utils';
 import type { useInvoiceCredits } from './credit-step';
 
 type Props = { read: CreditRead; control: ReturnType<typeof useInvoiceCredits>; locked: boolean };
 const title = 'Erwartete Gutschrift';
 const label = 'Gutschrift zuordnen';
-function creditRow(
-  row: OpenCredit | import('@/lib/incoming-invoices/credit-reads').NoteMatches['expected_credits'][number],
-  control: Props['control'],
-  locked: boolean,
-  single: boolean,
-) {
+type Credit = OpenCredit | NoteMatches['expected_credits'][number];
+function detail(row: Credit) {
+  const who = row.actor_name ? row.actor_name + ': ' : '';
+  return formatBerlin(row.recorded_at, 'date') + ' · ' + who + row.reason;
+}
+function creditRow(row: Credit, control: Props['control'], locked: boolean, single: boolean) {
   const invoice = 'expected_credit_id' in row;
   const actions = invoice && (
     <RowActionsMenu
@@ -49,7 +49,7 @@ function creditRow(
             : 'Zu Rechnung ' + (row.invoice_number ?? 'ohne Nummer')
         }
         status={<span className="font-semibold tabular-nums">{euro(row.open_cents)}</span>}
-        meta={formatBerlin(row.recorded_at, 'date') + ' · ' + row.reason}
+        meta={detail(row)}
         actions={actions}
       />
     </div>
@@ -80,7 +80,7 @@ function CreditRows({ read, control, locked }: Props) {
   const content = (
     <>
       {matches.length > 1 && selected && (
-        <Field label="Rechnung" htmlFor="credit-target">
+        <Field label="Rechnung" htmlFor="credit-target" className="*:gap-1.5">
           <RadioGroup
             stacked="phone"
             disabled={locked}
@@ -88,14 +88,12 @@ function CreditRows({ read, control, locked }: Props) {
             onChange={control.select}
             options={matches.map((m) => ({
               value: m.id,
-              label: [m.invoice_number, euro(m.open_cents), m.reason].filter(Boolean).join(' · '),
+              label: [m.invoice_number, euro(m.open_cents), detail(m)].filter(Boolean).join(' · '),
             }))}
           />
         </Field>
       )}
-      {rows.map((row) => {
-        return creditRow(row, control, locked, !!single);
-      })}
+      {matches.length <= 1 && rows.map((row) => creditRow(row, control, locked, !!single))}
     </>
   );
   return (
