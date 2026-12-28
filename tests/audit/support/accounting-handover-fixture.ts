@@ -4,10 +4,11 @@ import { requireEnv } from '../../golden/support/env';
 import { invoiceDeliverySeed, parseDeliverySeed } from './invoice-delivery-fixtures';
 import { surfaceFixture } from './surface-fixtures';
 import type { TestWorld } from '../../golden/support/world';
+import type { Page } from '@playwright/test';
 
 // Closed months cannot be created through the browser yet. Give the local audit world one saved
-// copy of its synthetic invoice, with the same id on each visit to the dialog.
-export async function prepareAccountingHandover(world: TestWorld): Promise<string> {
+// copy of its synthetic invoice, with the same id on each visit to the dialog, and open its page.
+export async function openAccountingHandover(page: Page, world: TestWorld): Promise<void> {
   const host = new URL(requireEnv('NEXT_PUBLIC_SUPABASE_URL')).hostname;
   if (host !== '127.0.0.1' && host !== 'localhost')
     throw new Error('The saved handover fixture needs the local stack.');
@@ -42,5 +43,5 @@ export async function prepareAccountingHandover(world: TestWorld): Promise<strin
   values(:'org',:'invoice','draft',:'actor'),(:'org',:'invoice','handed_over',:'actor') on conflict do nothing;
   commit;`,
   });
-  return id;
+  await page.goto('/rechnungen/buchhaltung/2025-11?stapel=' + id);
 }
