@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 
 import type { useListNavigation } from '@/hooks/use-list-navigation';
-import type { JobListPagination, JobListQueries, JobListSection } from '@/lib/jobs/list-page';
+import type { JobListPagination, JobListQueries, JobListQuery, JobListSection } from '@/lib/jobs/list-page';
 import { EMPTY_FILTER_STATE, type FilterState, type SortColumn } from '@/lib/jobs/unified-list';
 
 type AuftraegeSectionQueryOptions = {
@@ -24,29 +24,69 @@ function filterStateOf(query: JobListQueries[JobListSection]): FilterState {
     employeeIds: query.employeeIds,
     dateFrom: query.dateFrom,
     dateTo: query.dateTo,
+    undated: query.undated ?? false,
     entryType: query.entryType,
   };
 }
 
+/** The same filters as URL values; a filter that is off leaves the URL. */
+function filterParams(filters: FilterState): Record<string, string | null> {
+  return {
+    clients: filters.clientIds.join(','),
+    employees: filters.employeeIds.join(','),
+    from: filters.dateFrom,
+    to: filters.dateTo,
+    undated: filters.undated ? '1' : null,
+    type: filters.entryType === 'alle' ? null : filters.entryType,
+  };
+}
+
+/**
+ * What the person chose, shown while its navigation is pending. A settled URL replaces it, also one a link
+ * or „Zurück“ set, so the next pending navigation starts from what the list shows.
+ */
+function useBridgedState<Value>(
+  initial: Value,
+  settled: Value | undefined,
+  matches: (value: Value) => boolean,
+): [Value, (value: Value) => void] {
+  const [value, setValue] = useState(initial);
+  if (settled === undefined || matches(value)) return [value, setValue];
+  setValue(settled);
+  return [settled, setValue];
+}
+
 /** Search, dropdown filters and sort of one list section (active, parked or archived). */
-export function useAuftraegeSectionQuery({
+function useAuftraegeSectionQuery({
   section,
   pagination,
   navigation,
   firstSortDirection,
 }: AuftraegeSectionQueryOptions) {
   const query = pagination?.queries[section];
-  const [searchState, setSearch] = useState(query?.search ?? '');
-  const [filtersState, setFilters] = useState<FilterState>(query ? filterStateOf(query) : EMPTY_FILTER_STATE);
-  const [sortColumnState, setSortColumn] = useState<SortColumn>(query?.sort ?? 'datum');
-  const [sortDirectionState, setSortDirection] = useState<'asc' | 'desc'>(query?.direction ?? 'desc');
-
   // The URL is the authority once its navigation has settled.
-  const settledQuery = query && !navigation.busy ? query : undefined;
-  const search = settledQuery ? settledQuery.search : searchState;
-  const sortColumn = settledQuery ? settledQuery.sort : sortColumnState;
-  const sortDirection = settledQuery ? settledQuery.direction : sortDirectionState;
-  const filters = settledQuery ? filterStateOf(settledQuery) : filtersState;
+  const settled = query && !navigation.busy ? query : undefined;
+  // The URL's search is trimmed; the field keeps the space the person is about to type on from.
+  const [search, setSearch] = useBridgedState(
+    query?.search ?? '',
+    settled?.search,
+    (value) => value.trim() === settled?.search,
+  );
+  const [filters, setFilters] = useBridgedState<FilterState>(
+    query ? filterStateOf(query) : EMPTY_FILTER_STATE,
+    settled && filterStateOf(settled),
+    (value) => settled !== undefined && JSON.stringify(value) === JSON.stringify(filterStateOf(settled)),
+  );
+  const [sortColumn, setSortColumn] = useBridgedState<SortColumn>(
+    query?.sort ?? 'datum',
+    settled?.sort,
+    (value) => value === settled?.sort,
+  );
+  const [sortDirection, setSortDirection] = useBridgedState<'asc' | 'desc'>(
+    query?.direction ?? 'desc',
+    settled?.direction,
+    (value) => value === settled?.direction,
+  );
 
   function navigate(changes: Record<string, string | number | null>, delay = 0): void {
     navigation.navigate(
@@ -57,18 +97,6 @@ export function useAuftraegeSectionQuery({
     );
   }
 
-  const handleSort = useCallback(
-    (col: SortColumn) => {
-      if (col === sortColumn) {
-        setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
-      } else {
-        setSortColumn(col);
-        setSortDirection(firstSortDirection);
-      }
-    },
-    [sortColumn, sortDirection, firstSortDirection],
-  );
-
   function changeSearch(value: string): void {
     setSearch(value);
     if (pagination) navigate({ q: value }, 250);
@@ -76,32 +104,22 @@ export function useAuftraegeSectionQuery({
 
   function changeFilters(value: FilterState): void {
     setFilters(value);
-    if (pagination) {
-      navigate({
-        clients: value.clientIds.join(','),
-        employees: value.employeeIds.join(','),
-        from: value.dateFrom,
-        to: value.dateTo,
-        type: value.entryType,
-      });
-    }
+    if (pagination) navigate(filterParams(value));
   }
 
   function changeSort(column: SortColumn): void {
-    handleSort(column);
-    if (pagination) {
-      navigate({
-        sort: column,
-        direction: column === sortColumn ? (sortDirection === 'asc' ? 'desc' : 'asc') : firstSortDirection,
-      });
-    }
+    const reversed = sortDirection === 'asc' ? 'desc' : 'asc';
+    const direction = column === sortColumn ? reversed : firstSortDirection;
+    setSortColumn(column);
+    setSortDirection(direction);
+    if (pagination) navigate({ sort: column, direction });
   }
 
   /** Clears the section's search and dropdown filters at once; the sort stays. */
   function resetFilters(): void {
     setSearch('');
     setFilters(EMPTY_FILTER_STATE);
-    if (pagination) navigate({ q: null, clients: null, employees: null, from: null, to: null, type: null });
+    if (pagination) navigate({ q: null, ...filterParams(EMPTY_FILTER_STATE) });
   }
 
   return {
@@ -114,5 +132,52 @@ export function useAuftraegeSectionQuery({
     changeSort,
     resetFilters,
     navigate,
+  };
+}
+
+/** The three sections of the list, with the active list's status tab and the archive, which starts closed. */
+export function useAuftraegeSections(
+  pagination: JobListPagination | undefined,
+  navigation: ReturnType<typeof useListNavigation>,
+) {
+  const shared = { pagination, navigation };
+  const activeQuery = useAuftraegeSectionQuery({ ...shared, section: 'active', firstSortDirection: 'asc' });
+  const parkedQuery = useAuftraegeSectionQuery({ ...shared, section: 'parked', firstSortDirection: 'desc' });
+  const archivedQuery = useAuftraegeSectionQuery({
+    ...shared,
+    section: 'archived',
+    firstSortDirection: 'desc',
+  });
+  const queries = pagination?.queries;
+  const settled = navigation.busy ? undefined : queries;
+  const [activeStatus, setActiveStatus] = useBridgedState(
+    queries?.active.status ?? 'alle',
+    settled?.active.status,
+    (value) => value === settled?.active.status,
+  );
+  const [archiveOpen, setArchiveOpen] = useBridgedState(
+    queries?.archived.enabled ?? false,
+    settled?.archived.enabled,
+    (value) => value === settled?.archived.enabled,
+  );
+
+  function changeActiveStatus(status: JobListQuery['status']): void {
+    setActiveStatus(status);
+    if (pagination) activeQuery.navigate({ status });
+  }
+
+  function toggleArchive(): void {
+    setArchiveOpen(!archiveOpen);
+    if (pagination) archivedQuery.navigate({ open: archiveOpen ? null : '1' });
+  }
+
+  return {
+    activeQuery,
+    parkedQuery,
+    archivedQuery,
+    activeStatus,
+    changeActiveStatus,
+    archiveOpen,
+    toggleArchive,
   };
 }

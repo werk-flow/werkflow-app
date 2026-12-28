@@ -70,7 +70,9 @@ function useProjectActionsMenuState({
 }: ProjectDeleteStateInput) {
   const router = useRouter();
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-  const [showEditDialog, setShowEditDialog] = useState(false);
+  // Mount the form only for a row someone edits. Keep it mounted after closing
+  // so its exit animation and focus return can finish.
+  const [showEditDialog, setShowEditDialog] = useState<boolean>();
   const { run: runDelete, isPending: isDeleting } = usePendingTask();
   const [error, setError] = useState<string | null>(null);
 
@@ -146,7 +148,7 @@ export function ProjectActionsMenu({
   } = useProjectActionsMenuState({ project, onProjectDeleted, onDeleteRequested });
 
   // The trigger shows a spinner while the edit form downloads for this row.
-  const editWaiting = lazyEditProjectDialog.useWaiting(showEditDialog);
+  const editWaiting = lazyEditProjectDialog.useWaiting(showEditDialog === true);
 
   return (
     <>
@@ -190,14 +192,16 @@ export function ProjectActionsMenu({
         </AlertDialogContent>
       </AlertDialog>
 
-      <lazyEditProjectDialog.Dialog
-        project={project}
-        open={showEditDialog}
-        onOpenChange={setShowEditDialog}
-        selectedClient={project.clientId ? { id: project.clientId, name: clientName } : null}
-        jobs={jobs}
-        onSuccess={onProjectUpdated}
-      />
+      {showEditDialog !== undefined && (
+        <lazyEditProjectDialog.Dialog
+          project={project}
+          open={showEditDialog}
+          onOpenChange={setShowEditDialog}
+          selectedClient={project.clientId ? { id: project.clientId, name: clientName } : null}
+          jobs={jobs}
+          onSuccess={onProjectUpdated}
+        />
+      )}
     </>
   );
 }

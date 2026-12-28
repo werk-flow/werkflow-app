@@ -1,6 +1,14 @@
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import type { createFieldSyncClient } from '@/api/field-sync-client';
-import { ownTimeRange, readOwnTime, type OwnTimeView } from '@/own-time/own-time';
+import { sendCorrection, type CorrectionResult } from '@/own-time/correction';
+import { correctionPayload, type Correction } from '@/own-time/correction-payload';
+import {
+  ownTimeRange,
+  readOwnTime,
+  type CorrectionSource,
+  type OwnEntry,
+  type OwnTimeView,
+} from '@/own-time/own-time';
 import type { NoAnswer } from '@/session/auth';
 import type { AppSession, Binding } from '@/session/session';
 
@@ -9,9 +17,11 @@ export type OwnTimeState = {
   readonly time: OwnTimeView | null;
   /** Why the server's last answer brought nothing; null when it did, and while the first one is awaited. */
   readonly noAnswer: NoAnswer | null;
+  /** What a correction names that the server took and `time` does not show yet. */
+  readonly filed: readonly CorrectionSource[];
 };
 
-const NONE: OwnTimeState = { time: null, noAnswer: null };
+const NONE: OwnTimeState = { time: null, noAnswer: null, filed: [] };
 
 /**
  * The own time of the signed-in person, for the screens that show it. It is asked for when such a screen
@@ -53,8 +63,32 @@ export function createOwnTime({
     if (answer.kind === 'ok' && answer.value.today !== today && current())
       answer = await readOwnTime(client.request, binding, ownTimeRange(answer.value.today));
     if (!current() || answer.kind === 'ended') return;
-    if (answer.kind === 'ok') set({ time: answer.value, noAnswer: null });
+    if (answer.kind === 'ok') set({ time: answer.value, noAnswer: null, filed: [] });
     else set({ noAnswer: answer.kind === 'offline' ? 'offline' : 'failed' });
+  }
+
+  /** A form belongs to the sign-in and organization in which the person saw the entry. */
+  function isCurrent({ owner }: OwnEntry): boolean {
+    return session.isLive(owner.binding) && owner.employeeRecordId === state.time?.employeeRecordId;
+  }
+
+  /** Asks the office to correct `entry`. The person sees at once that it is checked, before the next read says so. */
+  async function correct(
+    operationId: string,
+    entry: OwnEntry,
+    correction: Correction,
+  ): Promise<CorrectionResult> {
+    const { binding, employeeRecordId } = entry.owner;
+    if (!isCurrent(entry) || !employeeRecordId || !entry.correctionSource) return 'ended';
+    const payload = correctionPayload(entry, employeeRecordId, correction);
+    const result = await sendCorrection(client, binding, operationId, payload);
+    const { time } = state;
+    if (!time || !isCurrent(entry)) return 'ended';
+    // A read started before this answer cannot clear a pending request or revive a rejected source.
+    if (result === 'filed' || result === 'changed') latest += 1;
+    if (result === 'filed') set({ filed: [...state.filed, entry.correctionSource] });
+    if (result === 'changed') set({ time: { ...time, stale: [...time.stale, entry.correctionSource] } });
+    return result;
   }
 
   /** Before the server confirmed the person, its missing answer is this read's too. */
@@ -100,5 +134,7 @@ export function createOwnTime({
     reload: load,
     /** Asks for the person and then for their own time, as a pull does. Ends once both answered. */
     refresh: (): Promise<void> => client.checkAccess().then(() => asked),
+    isCurrent,
+    correct,
   };
 }

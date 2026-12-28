@@ -203,6 +203,10 @@ Rule 18 now uses `bun scripts/ci/queue-pr.ts <n>` at the [merge gate](../technic
 
 The 4-hour review of a rank 4 PR ("The queue builds 4, the minutes line only warns, and Opus relieves CodeRabbit", 2026-12-25) no longer names Claude Opus. The owner decided on 26 December that Claude usage is the scarcer one and that reviews go back to Astra. `ops/models.md` in `werk-flow/werkflow-planning` names the model, so a change there needs no change here. The review still runs in a fresh thread that took no part in the build or an earlier round.
 
+## Amendment 2026-12-28: CodeRabbit does not wait for `Check`
+
+Rule 15 asked for CodeRabbit only once `Check` was green. The wait was serial and took about 13 minutes per level 2 PR (werk-flow/werkflow-planning#1274). A thread now adds `needs-coderabbit` when Astra is done, its own read is done and no push is planned, while `Check` still runs. A `Check` that is already red is read first. If `Check` fails later, the fix comes after the review, and a fix larger than a few lines gets one Astra round, as after a CodeRabbit finding. The merge gate still needs a green `Check` on the final head.
+
 ## Amendment 2026-12-28: Release the newest verified commit
 
 Rules 11, 21 and 22 now let a [scheduled release](../technical/environments.md#release-and-rollback) ship an earlier green commit when the starting commit fails. A broken change on `main` should leave earlier verified work available to field workers. A manual release must include the fix that ends a rollback, so it never falls back.
