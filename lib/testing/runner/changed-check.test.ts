@@ -325,12 +325,13 @@ test('a change in a workspace package or a test fixture runs the unit tests that
   expect(plan(['packages/contracts/src/operations.ts'])).toEqual([
     './lib/field-sync/operations-http.test.ts',
     './lib/field-sync/work-artifact-draft-http.test.ts',
-    // Its job-detail-waits.ts fixture renders the office job page, which reaches the contract.
+    // Its job-detail-waits.ts fixture renders the office job page, which reaches both contracts.
     './lib/jobs/instruction-items-actions.test.ts',
   ]);
   expect(plan(['packages/contracts/src/today.ts'])).toEqual([
     './lib/field-sync/device/today-store.test.ts',
     './lib/field-sync/today-http.test.ts',
+    './lib/jobs/instruction-items-actions.test.ts',
   ]);
   // turn-route.test.ts builds its fixture path from a name it passes as a string literal.
   expect(plan(['packages/contracts/src/zod.ts'])).toContain('./lib/ai/turn-route.test.ts');
