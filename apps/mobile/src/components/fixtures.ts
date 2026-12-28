@@ -1,5 +1,6 @@
 import { mock } from 'bun:test';
-import { act, type ReactNode } from 'react';
+import { act, type ReactNode, type Ref } from 'react';
+import type { PadHandle } from './ui/signature-pad';
 import { createRoot } from 'react-dom/client';
 
 /** A text host for mounted phone screens with the native controls doubled. */
@@ -35,6 +36,10 @@ export function textHost() {
 }
 
 // Bun keeps the first mock's exports across test files. Both screens use the same phone.
+// Expo resolves the pad once at module load, whichever screen the tests render first.
+export const nativeDrawing =
+  mock<(props: { ref: Ref<PadHandle>; onInk: () => void; accessibilityValue: { text: string } }) => string>();
+mock.module('expo', () => ({ requireNativeView: () => nativeDrawing }));
 export const buttons = new Map<string, () => void>();
 export const confirm = mock(async () => true);
 export const tell = mock<(notice: { message: string }) => void>();

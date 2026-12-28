@@ -240,6 +240,16 @@ test('a stored second revision compares billing basis, requirements and document
   expect(differences(draft, proof)).toEqual([
     { label: 'Test.jpg', before: 'Nachweis', after: 'Abschlussnachweis' },
   ]);
+  const both = { ...draft, attachments: [...draft.attachments, ...proof.attachments] };
+  expect(differences(both, both)).toEqual([]);
+  expect(differences(both, { ...both, attachments: both.attachments.toReversed() })).toEqual([]);
+  const roles = 'Abschlussnachweis, Nachweis';
+  expect(differences(both, proof)).toEqual([
+    { label: 'Test.jpg', before: roles, after: 'Abschlussnachweis' },
+  ]);
+  expect(differences(draft, both)).toEqual([{ label: 'Test.jpg', before: 'Nachweis', after: roles }]);
+  expect(differences(both, empty)).toEqual([{ label: 'Foto entfernt', before: 'Test.jpg' }]);
+  expect(differences(empty, both)).toEqual([{ label: 'Foto hinzugefügt', after: 'Test.jpg' }]);
   const pdf = {
     ...draft,
     attachments: draft.attachments.map((item) => ({ ...item, name: 'Prüfprotokoll.pdf' })),

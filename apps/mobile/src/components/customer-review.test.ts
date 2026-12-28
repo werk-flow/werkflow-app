@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, mock, setSystemTime, test } from 'bun:test';
 import { WORK_ARTIFACT_LEGAL_NOTICE } from '@werkflow/copy/work-artifacts';
-import { act, createElement, Fragment, useImperativeHandle, useRef, type Ref } from 'react';
+import { act, createElement, Fragment, useImperativeHandle, useRef } from 'react';
 import { refusedNotice } from '../material-messages';
 import { ANSWER, PNG, previewing, waitingDecision } from '../customer-decisions/fixtures';
 import type { CustomerPreview, Review } from '../customer-decisions/decisions';
 import { quiet } from '../photos/fixtures';
-import { textHost, buttons, confirm, tap, systemBack } from './fixtures';
+import { textHost, buttons, confirm, tap, systemBack, nativeDrawing } from './fixtures';
 import type { PadHandle } from './ui/signature-pad';
 
 const finish = mock<PadHandle['finish']>(async () => PNG);
@@ -14,24 +14,12 @@ const close = mock();
 const fields = new Map<string, (value: string) => void>();
 let stroke: () => void;
 let drawing: object | undefined;
-mock.module('expo', () => ({
-  requireNativeView:
-    () =>
-    ({
-      ref,
-      onInk,
-      accessibilityValue,
-    }: {
-      ref: Ref<PadHandle>;
-      onInk: () => void;
-      accessibilityValue: { text: string };
-    }) => {
-      drawing = useRef(null);
-      stroke = onInk;
-      useImperativeHandle(ref, () => ({ finish }));
-      return accessibilityValue.text;
-    },
-}));
+nativeDrawing.mockImplementation(function Drawing({ ref, onInk, accessibilityValue }) {
+  drawing = useRef(null);
+  stroke = onInk;
+  useImperativeHandle(ref, () => ({ finish }));
+  return accessibilityValue.text;
+});
 const input = ({
   label,
   onChange,

@@ -43,7 +43,7 @@ export function CustomerReport({ draft }: { draft: Review['draft'] }) {
             <>
               <Heading size="section">{ATTACHMENTS}</Heading>
               {draft.attachments.map(({ documentId, name, kind }) => (
-                <Text key={documentId}>
+                <Text key={documentId + kind}>
                   {name} · {ATTACHMENT_ROLE[kind]}
                 </Text>
               ))}

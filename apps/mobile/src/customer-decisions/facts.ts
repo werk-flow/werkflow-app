@@ -55,6 +55,21 @@ export function reportFacts(draft: Draft) {
   return fields;
 }
 
+// A document can be linked once per role. Local draft photos always start as supporting evidence.
+function documents(draft: Draft) {
+  const grouped = new Map<string, { name: string; photo: boolean; roles: Set<string> }>();
+  const links = 'photos' in draft ? draft.photos : draft.attachments;
+  links.forEach((item, index) => {
+    const { documentId } = item;
+    const name = 'name' in item ? item.name : photoName(index + 1);
+    const photo = !('name' in item) || /\.(?:jpe?g|png|heic|webp)$/i.test(name);
+    const doc = grouped.get(documentId) ?? { name, photo, roles: new Set<string>() };
+    doc.roles.add(ATTACHMENT_ROLE['kind' in item ? item.kind : 'supporting_evidence']);
+    grouped.set(documentId, doc);
+  });
+  return grouped;
+}
+
 export function differences(before: Draft, after: Extract<Draft, { revisionNumber: number }>) {
   const old = reportFacts(before);
   const now = reportFacts(after);
@@ -66,37 +81,32 @@ export function differences(before: Draft, after: Extract<Draft, { revisionNumbe
     const value = now.get(key)?.value ?? missing;
     if (previous !== value) result.push({ label, before: previous, after: value });
   }
-  const originals = 'photos' in before ? before.photos : before.attachments;
-  const previous = new Map(originals.map((item) => [item.documentId, item]));
-  const present = new Set(after.attachments.map((item) => item.documentId));
-  const removed = originals.flatMap((item, index) =>
-    present.has(item.documentId) ? [] : ['name' in item ? item : { name: photoName(index + 1), photo: true }],
-  );
+  const previous = documents(before);
+  const present = documents(after);
+  const removed = Array.from(previous).flatMap(([id, doc]) => (present.has(id) ? [] : [doc]));
   const added = [];
-  for (const item of after.attachments) {
-    const original = previous.get(item.documentId);
-    if (!original) {
-      added.push(item);
-      continue;
+  for (const [id, doc] of present) {
+    const original = previous.get(id);
+    if (!original) added.push(doc);
+    else {
+      const from = [...original.roles].sort().join(', ');
+      const to = [...doc.roles].sort().join(', ');
+      if (from !== to) result.push({ label: doc.name, before: from, after: to });
     }
-    const kind = 'kind' in original ? original.kind : 'supporting_evidence';
-    if (kind !== item.kind)
-      result.push({ label: item.name, before: ATTACHMENT_ROLE[kind], after: ATTACHMENT_ROLE[item.kind] });
   }
-  const photo = (item: { name: string }) => 'photo' in item || /\.(?:jpe?g|png|heic|webp)$/i.test(item.name);
   const [from] = removed;
   const [to] = added;
   if (from && to && removed.length === 1 && added.length === 1)
     result.push({
-      label: photo(from) && photo(to) ? REPLACED.photo : REPLACED.file,
+      label: from.photo && to.photo ? REPLACED.photo : REPLACED.file,
       before: from.name,
       after: to.name,
     });
   else {
-    for (const item of removed)
-      result.push({ label: photo(item) ? REMOVED.photo : REMOVED.file, before: item.name });
-    for (const item of added)
-      result.push({ label: photo(item) ? ADDED.photo : ADDED.file, after: item.name });
+    for (const { name, photo } of removed)
+      result.push({ label: photo ? REMOVED.photo : REMOVED.file, before: name });
+    for (const { name, photo } of added)
+      result.push({ label: photo ? ADDED.photo : ADDED.file, after: name });
   }
   return result;
 }

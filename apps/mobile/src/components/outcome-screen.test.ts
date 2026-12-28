@@ -835,7 +835,6 @@ test('comparison retry restores the local list and an interrupted customer revie
   const { wire, reports, phone } = conflict;
   wire.changeRevision = true;
   await reports.send();
-  mock.module('expo', () => ({ requireNativeView: () => words }));
   mock.module('@/components/ui/choice-field', () => ({ ChoiceField: words }));
   const { default: Compare } = await import('../app/(app)/(heute)/einsatz/vergleich/[reportId]');
   const host = textHost();
