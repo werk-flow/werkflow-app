@@ -23029,6 +23029,19 @@ export type Database = {
         };
         Returns: number;
       };
+      close_accounting_export: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_organization_id: string;
+          p_period_from: string;
+          p_period_to: string;
+          p_replaces_export_id?: string;
+          p_shown_fingerprint: string;
+          p_tax_splits?: Json;
+        };
+        Returns: string;
+      };
       close_client_request: {
         Args: {
           p_actor_id: string;
@@ -26920,6 +26933,14 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      propose_accounting_numbers: {
+        Args: {
+          p_actor_id: string;
+          p_client_ids: string[];
+          p_organization_id: string;
+        };
+        Returns: Json;
       };
       propose_organization_memory: {
         Args: {

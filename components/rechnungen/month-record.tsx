@@ -15,6 +15,8 @@ import { ACCOUNTING_HANDOVER_LABELS } from '@/lib/accounting/months';
 import { formatBerlin } from '@/lib/utils';
 import { MONTHS_BACK } from './month-skeleton';
 import { MonthDocuments, MonthControls } from './month-documents';
+import { useMonthClose } from './month-close';
+import { useMonthPartner } from './month-partner';
 import { MonthFindings, monthStep } from './month-findings';
 
 type Retained = ReturnType<typeof useGroupRead<MonthRead>>;
@@ -53,13 +55,18 @@ function monthNotice(
     },
   };
 }
-function monthState(title: string, { shown, stale }: Retained): StandardRecord['state'] {
-  if (!shown)
-    return {
-      kind: 'failed',
-      message: 'Der Monat konnte nicht geladen werden',
-      detail: describeFailure('load_failed', {}, 'Bitte versuche es erneut.'),
-    };
+const monthFailed: StandardRecord['state'] = {
+  kind: 'failed',
+  message: 'Der Monat konnte nicht geladen werden',
+  detail: describeFailure('load_failed', {}, 'Bitte versuche es erneut.'),
+};
+function monthState(
+  title: string,
+  { shown, step }: ReturnType<typeof useMonthClose>,
+  stale: Retained['stale'],
+  partner: ReturnType<typeof useMonthPartner>,
+): StandardRecord['state'] {
+  if (!shown) return monthFailed;
   if (typeof shown === 'string') return monthNotice(title, shown, stale);
   const n = shown.findings.length;
   const count = shown.documents.length;
@@ -71,11 +78,11 @@ function monthState(title: string, { shown, stale }: Retained): StandardRecord['
         {ACCOUNTING_HANDOVER_LABELS.open}
       </StatusPill>
     ),
-    customer: n ? `${n} ${n === 1 ? 'Punkt' : 'Punkte'} zu klären` : undefined,
+    customer: n ? `${n} ${n === 1 ? 'Punkt' : 'Punkte'} zu klären` : step ? 'Alles geklärt' : undefined,
     next: {
       region: (
         <StaleRegion stale={stale.stale} onRetry={stale.onRetry}>
-          <RecordNextStep step={monthStep(shown)} />
+          <RecordNextStep step={step ?? monthStep(shown, partner)} />
         </StaleRegion>
       ),
     },
@@ -90,7 +97,7 @@ function monthState(title: string, { shown, stale }: Retained): StandardRecord['
                 kind: 'ready',
                 content: (
                   <StaleRegion stale={stale.stale} onRetry={stale.onRetry} notice={null} className="divide-y">
-                    <MonthFindings findings={shown.findings} />
+                    <MonthFindings findings={shown.findings} partner={partner} />
                   </StaleRegion>
                 ),
               },
@@ -147,5 +154,17 @@ export function MonthRecord({ month, result }: { month: string; result: MonthRea
   });
   const read = useGroupRead(result, month);
   const title = formatBerlin(month + '-01', 'monthYear');
-  return <RecordPage variant="standard" back={MONTHS_BACK} number={title} state={monthState(title, read)} />;
+  const close = useMonthClose(month, read.shown, read.stale.stale);
+  const partner = useMonthPartner(close.shown);
+  return (
+    <>
+      <RecordPage
+        variant="standard"
+        back={MONTHS_BACK}
+        number={title}
+        state={monthState(title, close, read.stale, partner)}
+      />
+      {partner.dialog}
+    </>
+  );
 }

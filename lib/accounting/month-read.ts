@@ -8,7 +8,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { endedAccountingMonth, parseMonthPreview, type MonthPreview } from './month-preview';
 import { accountingMonthsPage } from './months-read';
 
-export type MonthRead = MonthPreview | 'empty' | 'no-accounts' | 'unsupported';
+export type MonthRead = (MonthPreview & { organizationId: string }) | 'empty' | 'no-accounts' | 'unsupported';
 
 export async function readAccountingMonth(
   organizationId: string,
@@ -30,24 +30,34 @@ export async function readAccountingMonth(
     if (list.error) throw list.error;
     const { rows } = accountingMonthsPage.parse(list.data);
     if (!rows.some((row) => row.month === period.period_from && row.state === 'open')) return 'empty';
-    // Omit the replacement argument to use the database's null default.
-    const { data, error } = await db.rpc('preview_accounting_export', {
-      ...actor,
-      p_period_from: period.period_from,
-      p_period_to: period.period_to,
-      p_tax_splits: [],
-    });
+    const { data, error } = await previewForPeriod(actor, period);
     if (error?.message === 'not_authorized') return 'not_authorized';
     if (error?.message === 'accounting_mapping_missing') return 'no-accounts';
     if (error?.message === 'accounting_export_empty') return 'empty';
     if (error) throw error;
-    const preview = parseMonthPreview(data);
-    if (preview.period_from !== period.period_from || preview.period_to !== period.period_to)
-      throw new Error('accounting_period_mismatch');
+    const preview = data;
+    if (!preview) throw new Error('accounting_preview_invalid');
     if (preview.closeBlocker === 'accounting_export_kind_not_supported') return 'unsupported';
-    return preview.closeBlocker === 'accounting_export_empty' ? 'empty' : preview;
+    return preview.closeBlocker === 'accounting_export_empty' ? 'empty' : { ...preview, organizationId };
   } catch (error) {
     logError('readAccountingMonth: preview failed', error);
     return null;
   }
+}
+
+export async function previewForPeriod(
+  actor: { p_actor_id: string; p_organization_id: string },
+  period: { period_from: string; period_to: string },
+): Promise<{ data: MonthPreview | null; error: { message: string } | null }> {
+  const { data, error } = await createSupabaseAdminClient().rpc('preview_accounting_export', {
+    ...actor,
+    p_period_from: period.period_from,
+    p_period_to: period.period_to,
+    p_tax_splits: [],
+  });
+  if (error) return { data: null, error };
+  const preview = parseMonthPreview(data);
+  if (preview.period_from !== period.period_from || preview.period_to !== period.period_to)
+    throw new Error('accounting_period_mismatch');
+  return { data: preview, error: null };
 }
