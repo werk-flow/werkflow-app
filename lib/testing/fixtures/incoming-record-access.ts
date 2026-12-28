@@ -36,7 +36,7 @@ mock.module('@/lib/storage/r2', () => ({
 }));
 const { getDocumentSignedUrl, getDocumentViewSignedUrl } = await import('@/lib/documents/actions');
 const { default: Page } = await import('@/app/(app)/rechnungen/(record)/eingang/[supplierInvoiceId]/page');
-const id = '40000000-0000-4000-8000-000000000001';
+const id = '4abcdef0-0000-4000-8000-000000000001';
 const open = (supplierInvoiceId = id) => Page({ params: Promise.resolve({ supplierInvoiceId }) });
 const answer = async (value?: string) => {
   const tree = await renderTree(() => open(value));
@@ -89,7 +89,8 @@ for (const role of ['admin', 'buero'] as const) {
   assert.equal((await getDocumentViewSignedUrl(CALLER_ID)).success, true);
 }
 assert.deepEqual(signed, ['own', 'own', 'own', 'own']);
-own.document.name = 'Beleg.xml';
+own.document = { ...own.document, name: 'Beleg.dat', mime_type: 'application/octet-stream' };
+assert.deepEqual(await answer(id.toUpperCase()), await answer());
 const original = field(await answer(), 'original');
 assert.equal(field(original, 'invoice_number'), 'R 2001');
 assert.ok(original && typeof original === 'object');

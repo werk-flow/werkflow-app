@@ -1,14 +1,47 @@
 'use client';
 
 import { ComparisonFacts } from '@/components/shared/comparison-facts';
-import { RegionContent } from '@/components/shared/section';
+import { ListResultSkeleton } from '@/components/shared/list-result-frame';
+import { MetadataFacts } from '@/components/shared/metadata-value-row';
+import { PdfFrame } from '@/components/shared/pdf-frame';
+import type { ReactNode } from 'react';
+import { RegionContent, Section } from '@/components/shared/section';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
 import { RecordRow } from '@/components/shared/record-rows';
 import { ExternalLink } from 'lucide-react';
 
+// The narrow facts rail gives every heading inside it the desktop label style.
+export function IncomingRecordFacts({ children }: { children: ReactNode }) {
+  const wide = useMediaQuery('(min-width: 48rem)');
+  const title = 'Rechnungsdaten';
+  const pane = <ComparisonFacts>{children}</ComparisonFacts>;
+  return wide ? (
+    <ComparisonFacts>
+      <Section title={title} density="fact" state={{ kind: 'ready', content: children }} />
+    </ComparisonFacts>
+  ) : (
+    <Section title={title} state={{ kind: 'ready', content: pane }} />
+  );
+}
+
 export function IncomingRecordSkeleton() {
   const wide = useMediaQuery('(min-width: 48rem)');
+  const checks = Array.from({ length: wide ? 2 : 5 }, (_, index) => (
+    <RegionContent key={index} state={{ kind: 'loading' }} />
+  ));
+  const fields = [
+    'Lieferant',
+    'Nummer',
+    'Datum',
+    'Brutto',
+    'Netto',
+    'USt.',
+    'Fällig am',
+    'Leistung',
+    'Bestell\u00adnummer',
+    'USt-IdNr.',
+  ].map((label) => ({ label, value: '' }));
   const state = { kind: 'loading' } as const;
   return (
     <RecordPageFrame
@@ -18,34 +51,38 @@ export function IncomingRecordSkeleton() {
       state={{
         kind: 'loading',
         badges: true,
-        main: [
+        main: [{ id: 'pruefung', title: 'Prüfung', state: { ...state, skeleton: <>{checks}</> } }],
+        facts: [
           {
-            id: 'pruefung',
-            title: 'Prüfung',
-            state: wide
-              ? state
-              : {
-                  ...state,
-                  skeleton: (
-                    <>
-                      {[1, 2, 3].map((line) => (
-                        <RegionContent key={line} state={state} />
-                      ))}
-                    </>
-                  ),
-                },
+            id: 'daten',
+            state: { ...state, skeleton: <MetadataFacts fields={fields} loading /> },
           },
         ],
-        facts: [{ id: 'daten', title: 'Rechnungsdaten', state }],
         compareFacts: {
           mode: 'read',
-          pane: ComparisonFacts,
+          pane: IncomingRecordFacts,
           original: [
             {
               id: 'original',
               title: 'Original',
               action: { label: 'Öffnen', icon: ExternalLink, loading: true },
-              state: { ...state, skeleton: <RecordRow loading kind="file" icon="document" title="" /> },
+              state: {
+                ...state,
+                skeleton: wide ? (
+                  <PdfFrame url={undefined} title="Original" loadingLabel="Vorschau wird geladen." />
+                ) : (
+                  <RecordRow loading kind="file" icon="document" title="" meta="PDF" />
+                ),
+              },
+            },
+          ],
+        },
+        side: {
+          afterMain: [
+            {
+              id: 'positionen',
+              title: 'Positionen',
+              state: { ...state, skeleton: <ListResultSkeleton status="…" meta="…" /> },
             },
           ],
         },

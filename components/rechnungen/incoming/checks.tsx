@@ -1,6 +1,6 @@
 import { Marker } from '@/components/ui/marker';
 import { TextLink } from '@/components/ui/text-link';
-import { invoiceReadingTexts, invoiceRefusalText } from '@/lib/incoming-invoices/finding-text';
+import { invoiceReadingTexts, invoiceAmountMismatch } from '@/lib/incoming-invoices/finding-text';
 import { incomingRecordHref } from '@/lib/incoming-invoices/list';
 import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
 import { formatBerlinDateTime } from '@/lib/utils';
@@ -36,7 +36,7 @@ export function InvoiceChecks({ record }: { record: InvoiceRecord }) {
         ))}
       {mismatch && (
         <Marker name="conflict" wrap>
-          {invoiceRefusalText('amounts_do_not_add_up')}
+          {invoiceAmountMismatch}
         </Marker>
       )}
       {values && !values.supplier_id && (

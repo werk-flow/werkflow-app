@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { getAuthorizedDocument, getAuthorizedDocumentContext } from '@/lib/documents/access';
+import { inlineSafeDisposition } from '@/lib/documents/types';
 import { logError } from '@/lib/logging';
 import { readStorageObject } from '@/lib/storage/r2';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -19,7 +20,9 @@ async function readInvoiceOriginal(
   orgId: string,
   document: InvoiceRecord['document'],
 ): Promise<IncomingSnapshot['original']> {
-  if (!/\.xml$/i.test(document.name) && !document.mime_type?.includes('xml')) return null;
+  // A file without a reliable type can still be an XRechnung. Let the bounded reader identify it.
+  const mime = document.mime_type?.toLowerCase() ?? null;
+  if (inlineSafeDisposition(mime) === 'inline' && mime !== 'text/plain') return null;
   try {
     const auth = await getAuthorizedDocumentContext();
     if (
@@ -45,7 +48,7 @@ export async function readIncomingRecord(
   orgId: string,
   invoiceId: string,
 ): Promise<IncomingSnapshot | 'missing'> {
-  const id = uuidSchema.safeParse(invoiceId);
+  const id = uuidSchema.safeParse(invoiceId.toLowerCase());
   if (!id.success) return 'missing';
   const { data, error } = await createSupabaseAdminClient().rpc('get_supplier_invoice', {
     p_actor_id: actorId,

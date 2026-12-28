@@ -17,6 +17,9 @@ declare global {
       | 'expired'
       | 'unsupported'
       | 'clean'
+      | 'proposal'
+      | 'standard'
+      | 'pdf-scan'
       | 'xml'
       | 'xml-failed';
   }
@@ -118,6 +121,23 @@ export function IncomingRecordFixture() {
   }, []);
   const mode = window.recordMode;
   const invoice = { ...record };
+  if (mode === 'proposal' && invoice.values) {
+    invoice.document = { id, name: 'Scan.pdf', mime_type: 'application/octet-stream' };
+    invoice.values = {
+      ...invoice.values,
+      supplier_proposed: true,
+      tax_cents: 0,
+      gross_cents: 125000,
+      taxes: [
+        { tax_category: 'Z', tax_rate_basis_points: 0, net_cents: 100000, tax_cents: 0 },
+        { tax_category: 'E', tax_rate_basis_points: 0, net_cents: 25000, tax_cents: 0 },
+      ],
+    };
+    invoice.history = [
+      event,
+      { ...event, version: 2, event_type: 'reviewed', supplier_proposed: true, changed: { supplier_id: id } },
+    ];
+  }
   if (mode === 'filled')
     invoice.duplicates = [
       {
@@ -135,10 +155,25 @@ export function IncomingRecordFixture() {
   const original = mode === 'xml-failed' ? 'failed' : mode === 'xml' ? record.values : null;
   if (mode === 'unsupported' || mode === 'xml' || mode === 'xml-failed')
     invoice.document = { id, name: 'Beleg.xml', mime_type: 'application/xml' };
-  if (mode === 'scan') {
+  if (mode === 'standard' && invoice.values) {
+    invoice.values = {
+      ...invoice.values,
+      seller_name: 'Haustechnik Sonnenberg und Partner GmbH',
+      supplier_name: null,
+      supplier_id: null,
+      skonto_until: null,
+      service_start: '2026-12-10',
+    };
+    invoice.approval_refusal = 'supplier_missing';
+    invoice.history = [event];
+  }
+  if (mode === 'scan' || mode === 'pdf-scan') {
     invoice.values = null;
     invoice.reading = { rule_check: 'no_data', findings: [{ kind: 'format', code: 'syntax_not_accepted' }] };
-    invoice.document = { id, name: 'Wareneingang-451.xml', mime_type: 'application/xml' };
+    if (mode === 'scan')
+      invoice.document = { id, name: 'Wareneingang-451.xml', mime_type: 'application/xml' };
+    else
+      invoice.reading = { rule_check: 'no_data', findings: [{ kind: 'format', code: 'no_structured_data' }] };
     invoice.history = [{ ...event, value_source: null }];
   }
   return (

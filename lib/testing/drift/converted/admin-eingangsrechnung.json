@@ -6,11 +6,11 @@
     "components/rechnungen/incoming/record.tsx",
     "components/rechnungen/incoming/record-skeleton.tsx"
   ],
-  "note": "The company opens a scan without lines. The original follows the values on the phone.",
+  "note": "The company opens a structured PDF. The original follows the values on the phone.",
   "layout": {
     "pattern": "record-page",
-    "375": { "rows": ["header", "main", "facts", "original", "history"] },
-    "1280": { "rows": ["header", ["facts", "main"], "original", "history"] },
-    "1920": { "rows": ["header", ["facts", "main"], "original", "history"] }
+    "375": { "rows": ["header", "main", "facts", "original", "side", "history"] },
+    "1280": { "rows": ["header", ["facts", "main"], "original", "side", "history"] },
+    "1920": { "rows": ["header", ["facts", "main", "side"], "original", "history"] }
   }
 }

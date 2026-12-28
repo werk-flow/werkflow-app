@@ -15,7 +15,7 @@ export function IncomingValues({
 }) {
   const saved = 'supplier_name' in v;
   const fields = [
-    { label: 'Lieferant', value: saved ? (v.supplier_name ?? 'Noch nicht zugeordnet') : v.seller_name },
+    { label: 'Lieferant', value: saved ? (v.supplier_id ? null : 'Noch nicht zugeordnet') : v.seller_name },
     { label: 'Art', value: v.kind === 'credit_note' ? 'Gutschrift' : null },
     { label: 'Nummer', value: v.invoice_number },
     { label: 'Datum', value: day(v.issue_date) },
@@ -25,12 +25,19 @@ export function IncomingValues({
       label: 'USt.',
       value: v.taxes.length !== 1 || v.taxes[0]?.tax_cents !== v.tax_cents ? amount(v.tax_cents) : null,
     },
-    ...v.taxes.map((tax) => ({
-      label:
-        'USt. ' +
-        (tax.tax_rate_basis_points === null ? tax.tax_category : formatTaxRate(tax.tax_rate_basis_points)),
-      value: amount(tax.tax_cents),
-    })),
+    ...v.taxes.flatMap((tax) => {
+      const rate = tax.tax_rate_basis_points === null ? '' : formatTaxRate(tax.tax_rate_basis_points);
+      const label = [tax.tax_category === 'S' && rate ? '' : tax.tax_category, rate]
+        .filter(Boolean)
+        .join(' ');
+      return [
+        {
+          label: 'Netto ' + label,
+          value: v.taxes.length > 1 || tax.net_cents !== v.net_cents ? amount(tax.net_cents) : null,
+        },
+        { label: 'USt. ' + label, value: amount(tax.tax_cents) },
+      ];
+    }),
     { label: 'Bereits bezahlt', value: v.prepaid_cents === null ? null : amount(v.prepaid_cents) },
     { label: 'Fällig am', value: day(v.due_date) },
     { label: 'Skonto bis', value: saved ? day(v.skonto_until) : null },
@@ -41,7 +48,7 @@ export function IncomingValues({
           ? formatGermanDateRange(v.service_start, v.service_end)
           : day(v.service_start ?? v.service_end),
     },
-    { label: 'Bestellnummer', shortLabel: 'Bestellnr.', value: v.order_number },
+    { label: 'Bestellnummer', shortLabel: 'Bestell\u00adnummer', value: v.order_number },
     { label: 'USt-IdNr.', value: v.seller_vat_id },
   ].filter((field) => field.value !== null);
   return <MetadataSection variant="compact" isEditable={false} fields={fields} />;

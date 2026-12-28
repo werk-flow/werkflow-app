@@ -1,3 +1,5 @@
+import { uploadInvoices, uploadLayer } from '../invoice-steps';
+import { dismissDialog } from '../../../golden/support/steps/interaction';
 import { WORK_OPENERS } from '../dialog-openers/work';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { inactiveKiSuggestions } from '../../../../lib/testing/drift/ki-suggestions';
@@ -62,7 +64,13 @@ async function checkKiStart(page: Page): Promise<void> {
 
 const incomingFile = 'Wareneingang-451.xml';
 async function withIncomingInvoice(page: Page, world: TestWorld): Promise<void> {
-  await detailDestination('/rechnungen/eingang/[supplierInvoiceId]', page, world, '');
+  await surfaceFixture(world, 'company.incoming', async () => {
+    await uploadInvoices(page, [incomingFile]);
+    const layer = uploadLayer(page);
+    await expect(layer).toContainText('1 Rechnung ist aufgenommen.');
+    await dismissDialog(layer);
+    return incomingFile;
+  });
 }
 
 async function withIncomingRecord(page: Page, world: TestWorld) {
@@ -296,7 +304,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/rechnungen/eingang/[supplierInvoiceId]',
     at: () => '/rechnungen/eingang',
     prepare: withIncomingRecord,
-    shows: [incomingFile, 'Verlauf'],
+    shows: ['Positionen', 'Verlauf'],
   },
   {
     id: 'buero-eingangsrechnung',
@@ -304,7 +312,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/rechnungen/eingang/[supplierInvoiceId]',
     at: () => '/rechnungen/eingang',
     prepare: withIncomingRecord,
-    shows: [incomingFile, 'Verlauf'],
+    shows: ['Positionen', 'Verlauf'],
   },
   {
     id: 'admin-offene-posten',

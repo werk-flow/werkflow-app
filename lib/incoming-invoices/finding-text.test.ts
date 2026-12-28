@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { invoiceReadingTexts, invoiceRefusalText } from './finding-text';
+import { invoiceReadingTexts } from './finding-text';
 import type { InvoiceFinding, RuleCheck } from './model';
 import { invoiceRecordSchema } from './record-schema';
 
@@ -55,8 +55,10 @@ test('all 32 fixed codes parse and give distinct German guidance, only passed co
   for (const finding of findings) {
     const reading = invoiceRecordSchema.shape.reading.parse({ rule_check: 'no_data', findings: [finding] });
     const [text] = invoiceReadingTexts(reading, totals);
-    expect(text).toMatch(/\w+.*\. .+\./);
+    if (finding.code === 'syntax_not_accepted') expect(text).toBe('WerkFlow kennt dieses Dateiformat nicht.');
+    else expect(text).toMatch(/\w+.*\. .+\./);
     expect(text).not.toContain(finding.code);
+    expect(text).not.toMatch(/übertrag|trage |Weitere Angaben/i);
     texts.add(text ?? '');
   }
   for (const rule_check of checks) {
@@ -104,69 +106,8 @@ test('fields from both readers count from one and arbitrary rule ids or fields n
       null,
     );
   expect(unreadable('lines[0].unit_price')).toEqual([
-    'WerkFlow konnte „Position 1, Einzelpreis“ nicht lesen. Prüfe die Angabe im Original und trage die Rechnungsdaten ein.',
+    'WerkFlow konnte „Position 1, Einzelpreis“ nicht lesen. Prüfe die Angabe im Original.',
   ]);
   expect(unreadable('taxes[1].tax_cents').join(' ')).toContain('Steuerzeile 2, USt.');
   expect(unreadable('raw_field').join(' ')).not.toContain('raw_field');
-});
-
-test('every refusal has guidance without a raw code and blocked credits offer no undo', () => {
-  for (const code of [
-    'supplier_invoice_duplicate',
-    'stale_version',
-    'attempt_changed',
-    'supplier_invoice_decided',
-    'decision_not_allowed',
-    'supplier_not_found',
-    'supplier_invoice_not_found',
-    'reason_required',
-    'invalid_input',
-    'file_empty',
-    'file_missing',
-    'file_too_large',
-    'document_not_found',
-    'document_changed',
-    'already_finalized',
-    'document_linked',
-    'document_filed',
-    'document_is_supplier_invoice',
-    'protected_document_boundary',
-    'not_authenticated',
-    'no_active_org',
-    'not_authorized',
-    'forbidden_origin',
-    'read_committed_required',
-    'load_failed',
-    'save_failed',
-    'upload_failed',
-    'unavailable',
-    'supplier_missing',
-    'amounts_do_not_add_up',
-  ]) {
-    const text = invoiceRefusalText(code);
-    expect(text).toMatch(/.+\.$/);
-    expect(text).not.toContain(code);
-    if (
-      !['read_committed_required', 'load_failed', 'save_failed', 'upload_failed', 'unavailable'].includes(
-        code,
-      )
-    )
-      expect(text).not.toBe(invoiceRefusalText('unknown'));
-  }
-  expect(invoiceRefusalText('credit_still_expected')).toBe(
-    'Zu dieser Rechnung wird noch eine Gutschrift erwartet.',
-  );
-  expect(invoiceRefusalText('credit_note_in_use')).toBe('Diese Gutschrift ist einer Rechnung zugeordnet.');
-  expect(invoiceRefusalText('supplier_invoice_set_off')).toBe('Die Gutschrift wurde schon verrechnet.');
-  expect(invoiceRefusalText('constructor')).toBe(invoiceRefusalText('unavailable'));
-});
-
-test('upload-only refusals keep the guidance shown in Eingang', () => {
-  expect(invoiceRefusalText('document_changed')).toBe(
-    'Die Datei hat sich geändert. Lade das Original erneut hoch.',
-  );
-  expect(invoiceRefusalText('document_is_supplier_invoice')).toBe(
-    'Die Datei ist schon gespeichert. Prüfe, ob die Rechnung im Eingang steht.',
-  );
-  expect(invoiceRefusalText('file_missing')).toBe(invoiceRefusalText('document_not_found'));
 });

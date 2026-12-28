@@ -13,6 +13,7 @@ import { useMediaQuery } from '@/hooks/use-media-query';
 import { useServerAction } from '@/hooks/use-server-action';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { getDocumentSignedUrl, getDocumentViewSignedUrl } from '@/lib/documents/actions';
+import { inlineSafeDisposition } from '@/lib/documents/types';
 import type { IncomingSnapshot } from '@/lib/incoming-invoices/record-read';
 import { IncomingValues, IncomingLines } from './values';
 
@@ -31,9 +32,12 @@ export function IncomingOriginal({
   } = snapshot;
   const previous = useGroupRead(xml === 'failed' ? null : (xml ?? 'none'), organizationId + document.id);
   const original = previous.shown;
-  const file = { displayName: document.name, mimeType: document.mime_type };
+  const file = { displayName: document.name, mimeType: document.mime_type?.toLowerCase() ?? null };
   const wide = useMediaQuery('(min-width: 48rem)');
-  const canShow = hasDocumentPreview(file);
+  const canShow =
+    inlineSafeDisposition(file.mimeType) === 'inline' &&
+    file.mimeType !== 'text/plain' &&
+    hasDocumentPreview(file);
   const preview = useClientRead({
     enabled: wide && canShow,
     deps: [organizationId, document.id],
@@ -56,7 +60,14 @@ export function IncomingOriginal({
           kind: 'ready',
           content: (
             <>
-              {(!wide || !canShow) && <RecordRow kind="file" icon="document" title={document.name} />}
+              {(!wide || !canShow) && (
+                <RecordRow
+                  kind="file"
+                  icon="document"
+                  title={document.name}
+                  {...(file.mimeType === 'application/pdf' && { meta: 'PDF' })}
+                />
+              )}
               <ErrorText>{error}</ErrorText>
               {wide && canShow && (
                 <div className="h-[70dvh] bg-black">

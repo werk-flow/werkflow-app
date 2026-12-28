@@ -56,7 +56,7 @@ for (const width of [375, 1280, 1920]) {
     await expect(page.getByRole('main').getByText('Werte fehlen')).toBeVisible();
     await expect(page.getByRole('main').getByText('Kupferrohr')).toHaveCount(0);
     await displayRecord(page, 'missing');
-    await expect(page.getByRole('main').getByText('Die Rechnung wurde nicht gefunden.')).toBeVisible();
+    await expect(page.getByRole('main').getByText('Keine Rechnung gefunden')).toBeVisible();
     await expect(facts).toHaveCount(0);
   });
 }
@@ -88,10 +88,10 @@ test('a first failure retries the page', async ({ page }) => {
 });
 
 for (const width of [375, 1280])
-  test('the incoming loading frame holds a scan at ' + width, async ({ page }) => {
+  test('the incoming loading frame holds a structured PDF at ' + width, async ({ page }) => {
     await mountRecord(page, width);
-    await displayRecord(page, 'scan');
-    await expect(page.getByRole('main').getByText('Werte fehlen')).toBeVisible();
+    await displayRecord(page, 'standard');
+    await expect(page.getByRole('main').getByText('Noch nicht zugeordnet')).toBeVisible();
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await startSkeletonGeometry(page);
     const ready = await readSkeletonGeometry(page);
@@ -104,3 +104,15 @@ for (const width of [375, 1280])
       JSON.stringify({ loading: loading.parts, ready: ready.parts }),
     ).toEqual([]);
   });
+
+test('a proposed supplier stays a proposal and matching tax rates show separate bases', async ({ page }) => {
+  await mountRecord(page, 1280, 'proposal');
+  const main = page.getByRole('main');
+  await expect(main.getByText('Lieferant vorgeschlagen', { exact: true })).toBeVisible();
+  await expect(main.getByText('Lieferant vorgeschlagen nach Zuordnung durch Kim Meyer')).toBeVisible();
+  await expect(main.getByText('Netto Z 0 %')).toBeVisible();
+  await expect(main.getByText('Netto E 0 %')).toBeVisible();
+  await expect(main.getByText('1.000,00 €')).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Herunterladen' })).toBeVisible();
+  await expect(main.locator('iframe')).toHaveCount(0);
+});

@@ -135,8 +135,6 @@ function interaction(node: Opening): string {
   const source = expression.getText();
   // A committed row is interactive; a temporary optimistic ID cannot open.
   if (source === '!isPending') return 'true';
-  // An open item of a customer opens its invoice; a supplier's opens nothing, live and as a skeleton.
-  if (source === "side === 'customer'") return source;
   // A library row at rest selects; only a running drag that dims or targets it takes that away.
   if (source === "drag ? undefined : 'select'") return 'select';
   if (source === 'true' || source === 'false') return source;
