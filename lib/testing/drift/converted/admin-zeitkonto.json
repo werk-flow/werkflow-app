@@ -1,5 +1,5 @@
 {
-  "screens": ["admin-zeitkonto"],
+  "screens": ["admin-zeitkonto", "employee-zeitkonto"],
   "files": [
     "app/(app)/zeiterfassung/zeitkonto/page.tsx",
     "app/(app)/zeiterfassung/zeitkonto/loading.tsx",

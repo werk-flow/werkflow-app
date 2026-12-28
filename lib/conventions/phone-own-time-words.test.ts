@@ -1,6 +1,6 @@
 // check:changed scans apps/mobile/src/own-time-messages.ts
 // check:changed scans app/(app)/zeiterfassung/zeitkonto/page.tsx
-// check:changed scans components/zeiterfassung/{entry-history*,time-account-overview-lists}.tsx
+// check:changed scans components/zeiterfassung/{entry-history*,time-area-frame,time-account-overview-lists}.tsx
 import { expect, test } from 'bun:test';
 import { germanSourceWords, sourceWords } from './source-words';
 
@@ -8,6 +8,7 @@ import { germanSourceWords, sourceWords } from './source-words';
 // fails: change the other side too, or name the phone's new sentence as its own.
 
 const WEB = [
+  'components/zeiterfassung/time-area-frame.tsx',
   'app/(app)/zeiterfassung/zeitkonto/page.tsx',
   'components/zeiterfassung/entry-history.tsx',
   'components/zeiterfassung/entry-history-activities.tsx',

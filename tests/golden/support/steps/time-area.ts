@@ -11,7 +11,7 @@ import type { Locator, Page } from '@playwright/test';
 export const TIME_AREA_HEADER = {
   title: 'Zeiterfassung',
   navigation: 'Arbeitszeitmanagement',
-  subpageHeading: 'Zeitkonto',
+  subpageHeading: 'Monatswerte',
 } as const;
 
 /** Copy of the period list and of the monthly results. */

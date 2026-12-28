@@ -1,3 +1,4 @@
+import { TimeOverviewFixture } from './time-overview-fixture';
 // Hosts of the immediate-feedback contracts: each renders one real product
 // surface over the isolated server state in the matching boundary module. A
 // route refresh re-reads that state as new props, as a server render would.
@@ -93,6 +94,8 @@ const FEEDBACK_FIXTURES = [
   'on-call-dialogs',
   'on-call-week',
   'equipment-actions',
+  'own-account',
+  'own-account-loading',
   'time-account-list',
   'time-account-list-buero',
   'time-account-bulk-opening',
@@ -729,6 +732,9 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
           />
         </RealtimeProvider>
       );
+    case 'own-account':
+    case 'own-account-loading':
+      return <TimeOverviewFixture loading={name === 'own-account-loading'} />;
     case 'time-account-list':
       return <TimeAccountListHost isAdmin />;
     case 'time-account-list-buero':
