@@ -108,6 +108,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'foundation',
       'hidden-copy',
       'presentation',
+      'record-compare-facts',
       'table-columns',
     ],
     ['*'],

@@ -103,11 +103,12 @@ function QuickActions({ state }: { state: StandardState }) {
  */
 export function RecordPageFrame({ tools, ...props }: StandardRecord & { tools?: ReactElement | null }) {
   const { back, crumbs = [], eyebrow, number, refresh, state } = props;
+  const compare = (state.kind === 'ready' || state.kind === 'loading') && !!state.compareFacts;
   const fallback = props.number === undefined ? props.fallback : (props.fallback ?? props.number);
   const title = state.kind === 'loading' ? null : state.kind === 'ready' ? state.title : fallback;
   return (
     <PageShell pattern="record-page">
-      <PageBody className="p-0 sm:p-0">
+      <PageBody className={compare ? 'p-0 sm:p-0 record-check' : 'p-0 sm:p-0'}>
         <div className="record-body mx-auto px-4 sm:px-6 md:px-8 md:pt-7 2xl:px-10 2xl:pt-8">
           <StandardRecordHeader
             breadcrumbs={[back, ...crumbs, ...(number ? [{ label: number }] : [])]}
