@@ -26814,6 +26814,17 @@ export type Database = {
         };
         Returns: string;
       };
+      preview_accounting_export: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_period_from: string;
+          p_period_to: string;
+          p_replaces_export_id?: string;
+          p_tax_splits?: Json;
+        };
+        Returns: Json;
+      };
       preview_inventory_import:
         | {
             Args: {
