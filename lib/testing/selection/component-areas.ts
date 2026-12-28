@@ -73,6 +73,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'account-security',
       'accounting-settings',
       'ai-settings',
+      'automation-case',
       'automations',
       'profile-settings',
       'ki-approval',

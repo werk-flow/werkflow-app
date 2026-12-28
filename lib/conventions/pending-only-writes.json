@@ -447,7 +447,7 @@
     "pending": "dialog",
     "reason": "baseline"
   },
-  "components/automationen/automations-content.tsx::deletePhotoCase": {
+  "components/automationen/delete-photo-case-dialog.tsx::deletePhotoCase": {
     "pending": "dialog",
     "reason": "irreversible"
   },

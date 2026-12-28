@@ -1,6 +1,8 @@
 import { notFound, redirect } from 'next/navigation';
+import { Suspense } from 'react';
 
 import { AutomationsContent } from '@/components/automationen/automations-content';
+import { UrlFlashBanner } from '@/components/ui/banner';
 import { logError } from '@/lib/logging';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { resolvePageMembership } from '@/lib/org/page-context';
@@ -30,5 +32,12 @@ export default async function AutomationenPage({
       logError('automationen.read_failed', error);
       return null;
     }));
-  return <AutomationsContent organizationId={organizationId} query={query} data={data} />;
+  return (
+    <>
+      <Suspense fallback={null}>
+        <UrlFlashBanner paramKey="geloescht" messageTemplate="Der Eintrag wurde gelöscht." />
+      </Suspense>
+      <AutomationsContent organizationId={organizationId} query={query} data={data} />
+    </>
+  );
 }

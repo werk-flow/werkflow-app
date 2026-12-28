@@ -13,6 +13,7 @@ import { isFieldWorkPackReadOnly } from '@/lib/jobs/field-work-pack';
 import { loadDocument } from '@/lib/navigation/document-load';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { readInBackground } from '@/lib/data/background-read-client';
+import { ownWrites } from '@/lib/realtime/own-writes';
 import { transitionWorkExecution } from '@/lib/work-lifecycle/actions';
 import {
   getAllowedWorkTransitions,
@@ -253,12 +254,17 @@ function useWorkLifecycleCardState({
     view.invalidate();
     setPendingState(input.toState);
     try {
-      const result = await transitionWorkExecution({
+      const save = transitionWorkExecution({
         targetType: confirmedSnapshot.targetType,
         targetId: confirmedSnapshot.targetId,
         expectedVersion: confirmedSnapshot.executionVersion,
         ...input,
-      }).catch(() => null);
+      });
+      const result = await (
+        confirmedSnapshot.targetType === 'job'
+          ? ownWrites.track(save, { table: 'jobs', id: confirmedSnapshot.targetId })
+          : save
+      ).catch(() => null);
       if (!result?.success) {
         // The previous state returns with the reason; a version conflict also
         // loads the state another session wrote.
