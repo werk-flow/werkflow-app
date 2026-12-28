@@ -1,6 +1,6 @@
-// check:changed scans {app,components,hooks,lib}/**/*.{js,jsx,ts,tsx,cjs,mjs,cts,mts} supabase/functions/**/*.{js,jsx,ts,tsx,cjs,mjs,cts,mts} lib/security/dependency-exceptions.json
+// check:changed scans scripts/check-dependency-security.ts {app,components,hooks,lib}/**/*.{js,jsx,ts,tsx,cjs,mjs,cts,mts} supabase/functions/**/*.{js,jsx,ts,tsx,cjs,mjs,cts,mts} lib/security/dependency-exceptions.json
 import { expect, test } from 'bun:test';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import ts from 'typescript';
 import { join, relative, resolve } from 'node:path';
 const repositoryRoot = resolve(import.meta.dir, '../..');
@@ -12,6 +12,7 @@ import {
   inspectDependencyAudit,
   runBunAudit,
 } from '../testing/publication/dependency-audit';
+import { carriedDependencyPaths } from '../testing/selection/dependency-change';
 import { temporaryDirectory } from '../testing/temporary-directory';
 import { z } from '@/lib/zod';
 
@@ -346,6 +347,127 @@ test('Bun itself prints nothing without an answer of the registry, and JSON with
     const found = await ask();
     expect(found).toMatchObject({ exitCode: 1, signal: null });
     expect(JSON.parse(found.stdout)).toMatchObject(audit);
+  } finally {
+    await registry.stop(true);
+  }
+});
+
+function tree(version = '1.2.3', section = 'dependencies', second = false): string {
+  return JSON.stringify({
+    lockfileVersion: 1,
+    workspaces: { '': { name: 'fixture', [section]: { parent: '1.0.0', ...(second && { tool: '1.2.3' }) } } },
+    packages: {
+      parent: ['parent@1.0.0', '', { dependencies: { tool: version } }, 'sha512-AAAA'],
+      tool: [`tool@${second ? '1.2.3' : version}`, '', {}, 'sha512-AAAA'],
+      ...(second && { 'parent/tool': [`tool@${version}`, '', {}, 'sha512-AAAA'] }),
+    },
+  });
+}
+
+function releaseInput(candidate = tree(), production = tree()) {
+  return {
+    ...input,
+    lockfile: candidate,
+    policy: { ...policy, exceptions: [], dependencyDigest: dependencyDigest(manifest, candidate) },
+    carriedPaths: carriedDependencyPaths(candidate, production),
+  };
+}
+
+test('the release carries the exact affected version, never a new or second vulnerable version', () => {
+  expect(inspectDependencyAudit(releaseInput())).toMatchObject({
+    passed: true,
+    findings: [{ disposition: 'carried', advisory, version: '1.2.3' }],
+  });
+  expect(inspectDependencyAudit(releaseInput(tree('1.2.2'))).passed).toBe(false);
+  expect(inspectDependencyAudit(releaseInput(tree('1.2.2', 'dependencies', true)))).toMatchObject({
+    passed: false,
+    findings: [
+      { version: '1.2.3', disposition: 'carried' },
+      { version: '1.2.2', disposition: 'blocked' },
+    ],
+  });
+});
+
+test('a transitive tool in production cannot cover the same version at runtime', () => {
+  const tool = tree('1.2.3', 'devDependencies');
+  expect(inspectDependencyAudit(releaseInput(tool, tool)).passed).toBe(true);
+  expect(inspectDependencyAudit(releaseInput(tree(), tool)).passed).toBe(false);
+});
+
+test('an empty, broken or unsupported production tree proves nothing even for a clean candidate', () => {
+  for (const bad of [
+    '',
+    'bad',
+    '{}',
+    tree().replace('Version":1', 'Version":2'),
+    '{"lockfileVersion":1,"workspaces":{"":{}},"packages":{}}',
+    tree().replace('"parent":"1.0.0"', '"missing":"1.0.0"'),
+  ])
+    expect(() => carriedDependencyPaths(tree(), bad)).toThrow();
+  for (const completion of [{ stdout: '' }, { exitCode: 0 }, { stdout: '{}' }])
+    expect(() => inspectDependencyAudit({ ...releaseInput(), ...completion })).toThrow();
+});
+
+test('only the expired or outgrown review of the carried finding can lapse', () => {
+  const release = releaseInput();
+  const check = (review: typeof exception, overrides = {}) =>
+    inspectDependencyAudit({
+      ...release,
+      today: '2026-10-08',
+      policy: { ...release.policy, exceptions: [review] },
+      ...overrides,
+    });
+  expect(check(exception).passed).toBe(true);
+  expect(check({ ...exception, expiresOn: '2026-10-09', severity: 'moderate' }).passed).toBe(true);
+  expect(check(exception, { stdout: '{}', exitCode: 0 }).passed).toBe(false);
+  expect(check({ ...exception, advisory: advisory.replace('abcd', 'dcba') }).passed).toBe(false);
+  expect(check({ ...exception, version: '1.2.2' }).passed).toBe(false);
+  expect(check({ ...exception, reviewedOn: '2026-10-09' }).passed).toBe(false);
+  expect(check(exception, { manifest: '{}' }).passed).toBe(false);
+});
+
+test('the script blocks by default and reports a carried advisory only with an explicit readable lock', async () => {
+  const cwd = temporaryDirectory('release-audit-');
+  mkdirSync(join(cwd, 'lib/security'), { recursive: true });
+  writeFileSync(join(cwd, 'package.json'), '{"name":"fixture","dependencies":{"parent":"1.0.0"}}');
+  writeFileSync(join(cwd, 'bun.lock'), tree());
+  writeFileSync(join(cwd, 'lib/security/dependency-exceptions.json'), JSON.stringify(releaseInput().policy));
+  const summary = join(cwd, 'summary');
+  const output = join(cwd, 'output');
+  const registry = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    fetch: () => Response.json({ tool: [{ ...audit.tool[0], id: 1, title: 'Fixture' }] }),
+  });
+  const run = async (...args: string[]) => {
+    const child = Bun.spawn(
+      [process.execPath, resolve(repositoryRoot, 'scripts/check-dependency-security.ts'), ...args],
+      {
+        cwd,
+        stdout: 'pipe',
+        stderr: 'pipe',
+        env: {
+          ...process.env,
+          HOME: cwd,
+          npm_config_registry: registry.url.href,
+          GITHUB_STEP_SUMMARY: summary,
+          GITHUB_OUTPUT: output,
+        },
+      },
+    );
+    return { exit: await child.exited, log: await new Response(child.stdout).text() };
+  };
+  try {
+    const strict = await run();
+    expect(strict.exit).toBe(1);
+    expect(strict.log).toContain(`tool@1.2.3: ${advisory}`);
+    expect((await run('--release-lock', 'missing.lock')).exit).toBe(1);
+    const warning = `tool@1.2.3 ${advisory} ships because production already has it.`;
+    const release = await run('--release-lock', 'bun.lock');
+    expect(release.exit).toBe(0);
+    expect(release.log).toContain(`::warning::${warning}`);
+    expect(readFileSync(summary, 'utf8')).toContain(warning);
+    expect(readFileSync(output, 'utf8')).toBe('carried=true\n');
   } finally {
     await registry.stop(true);
   }

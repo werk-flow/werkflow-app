@@ -251,6 +251,48 @@ function installedBy(lock: Lock, root: string): Set<string> {
   return seen;
 }
 
+/** Which workspaces install each resolved version at runtime. Keep tools separate from app dependencies. */
+function releaseTree(text: string, index: 'path' | 'version') {
+  const config: unknown = Bun.JSONC.parse(text);
+  const lock = lockSchema.extend({ lockfileVersion: z.literal(1) }).parse(config);
+  if (!lock.workspaces['']) throw new Error('Missing root workspace');
+  const installed = new Map<string, { id: string; runtime: Set<string> }>();
+  const workspaces = new Map(
+    Object.entries(lock.packages).map(([key, entry]) => [workspaceFolder(entry), key]),
+  );
+  for (const [folder, manifest] of Object.entries(lock.workspaces)) {
+    const parent = folder === '' ? '' : workspaces.get(folder);
+    if (parent === undefined) throw new Error('Missing workspace package');
+    for (const section of SECTIONS) {
+      for (const name of Object.keys(manifest[section] ?? {})) {
+        const root = resolveKey(lock, parent, name);
+        if (!root) throw new Error('Missing workspace dependency');
+        for (const key of installedBy(lock, root)) {
+          const id = lock.packages[key]?.[0];
+          if (!id) throw new Error('Missing dependency');
+          const by = index === 'path' ? key : id;
+          const entry = installed.get(by) ?? { id, runtime: new Set<string>() };
+          if (section !== 'devDependencies') entry.runtime.add(folder);
+          installed.set(by, entry);
+        }
+      }
+    }
+  }
+  if (!installed.size) throw new Error('Empty dependency tree');
+  return installed;
+}
+
+/** A registry advisory applies to the same name@version in both locks. A new runtime use cannot inherit it. */
+export function carriedDependencyPaths(candidate: string, production: string): Map<string, string> {
+  const live = releaseTree(production, 'version');
+  const carried = new Map<string, string>();
+  for (const [key, { id, runtime }] of releaseTree(candidate, 'path')) {
+    const previous = live.get(id);
+    if (previous && [...runtime].every((folder) => previous.runtime.has(folder))) carried.set(key, id);
+  }
+  return carried;
+}
+
 /**
  * Why a `bun.lock` change moves what the workspace package `name` installs, or undefined: a moved
  * package of its tree in either version, changed settings such as `overrides`, or a lock that

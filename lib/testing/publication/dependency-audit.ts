@@ -47,7 +47,7 @@ export type DependencyFinding = {
   path: string;
   advisory: string;
   severity: z.infer<typeof severity>;
-  disposition: 'reviewed-exception' | 'blocked';
+  disposition: 'reviewed-exception' | 'blocked' | 'carried';
 };
 type AffectedInstall = Omit<DependencyFinding, 'disposition'>;
 type DependencyException = z.infer<typeof exceptionSchema>;
@@ -85,7 +85,7 @@ function reviewWindowOpen(exception: DependencyException, today: string): boolea
 }
 
 /**
- * A lapsed review and a review a finding outgrew fail, whether or not anything still matches.
+ * A lapsed or outgrown review fails unless the release carries that exact finding.
  * Only an exception nothing needs any more is a note: the registry can narrow or withdraw an
  * advisory with no change here, and that good news must not turn every run red. A note is output
  * only. Dispositions never read it, and its expiry still ends it as a failure.
@@ -99,6 +99,14 @@ function exceptionFollowUps(
   const notes: string[] = [];
   for (const exception of exceptions) {
     const label = `Exception ${exception.package}@${exception.version} (${exception.advisory})`;
+    const carried = findings.some(
+      (finding) =>
+        finding.disposition === 'carried' &&
+        finding.package === exception.package &&
+        finding.version === exception.version &&
+        finding.advisory === exception.advisory,
+    );
+    if (carried && exception.reviewedOn <= today && exception.reviewedOn <= exception.expiresOn) continue;
     if (!reviewWindowOpen(exception, today)) {
       problems.push(
         `${label} is outside its review window, ${exception.reviewedOn} to ${exception.expiresOn}; review it again or remove it.`,
@@ -108,7 +116,7 @@ function exceptionFollowUps(
     } else if (
       findings.some(
         (finding) =>
-          finding.disposition === 'blocked' &&
+          finding.disposition !== 'reviewed-exception' &&
           finding.package === exception.package &&
           finding.advisory === exception.advisory,
       )
@@ -189,6 +197,7 @@ export function inspectDependencyAudit(input: {
   lockfile: string;
   policy: unknown;
   today: string;
+  carriedPaths?: ReadonlyMap<string, string>;
 }): { passed: boolean; findings: DependencyFinding[]; problems: string[]; notes: string[] } {
   // An exit code outside the audit's contract says more than the output it left behind.
   if (![0, 1].includes(input.exitCode)) throw new Error('Inconsistent audit completion');
@@ -232,9 +241,12 @@ export function inspectDependencyAudit(input: {
         };
         const exception = policy.exceptions.find((candidate) => covers(candidate, install));
         const reviewed = digestMatches && exception && reviewWindowOpen(exception, today);
+        // Apply the same registry answer to both trees. Matching the exact version proves the same
+        // advisory range without a second registry request that could answer differently.
+        const carried = input.carriedPaths?.get(entry.path) === `${name}@${entry.version}`;
         const finding: DependencyFinding = {
           ...install,
-          disposition: reviewed ? 'reviewed-exception' : 'blocked',
+          disposition: reviewed ? 'reviewed-exception' : carried ? 'carried' : 'blocked',
         };
         findings.set(`${name}:${entry.version}:${entry.path}:${advisory.url}`, finding);
       }
