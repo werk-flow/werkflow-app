@@ -425,7 +425,7 @@ do $$ declare
   -- The planner's index-end probes (get_actual_variable_range) read a few entries that change with
   -- the statistics; every history in the seed is at least ten times larger.
   probe_noise constant integer := 10;
-  job_query constant text := '{"page":1,"pageSize":50,"search":"","status":"alle","entryType":"alle","clientIds":[],"employeeIds":[],"dateFrom":"","dateTo":"","sort":"datum","direction":"desc","enabled":true}';
+  job_query constant jsonb := '{"workStates":true,"page":1,"pageSize":50,"search":"","status":"alle","entryType":"alle","clientIds":[],"employeeIds":[],"dateFrom":"","dateTo":"","sort":"datum","direction":"desc","enabled":true}';
   -- The first read of Aufgaben for the worker, %s: whether they do office work.
   first_sets constant text := $q$select public.read_attention_first_sets(%%1$L,%%3$L,%s,(now() at time zone 'Europe/Berlin')::date,
     now()-interval '60 days',now()+interval '90 days',10000)$q$;
@@ -457,10 +457,12 @@ do $$ declare
     'aufgaben-worker-sets', jsonb_build_array('{sickness_reports,work_artifacts}', format(first_sets, 'false')),
     -- Aufträge: the first page of active and of parked work for a manager and an employee
     -- (lib/jobs/list-server.ts). The page also counts the archive, which grows with it by design.
+    'auftraege-manager-legacy', jsonb_build_array('{jobs,projects}',
+      format('select public.list_job_entries_page(%%1$L,%%2$L,true,jsonb_build_object(''active'',%1$L::jsonb,''parked'',%1$L::jsonb))', job_query - 'workStates')),
     'auftraege-manager', jsonb_build_array('{jobs,projects}',
       format('select public.list_job_entries_page(%%1$L,%%2$L,true,jsonb_build_object(''active'',%1$L::jsonb,''parked'',%1$L::jsonb))', job_query)),
     'auftraege-search', jsonb_build_array('{jobs,projects,clients}',
-      format('select public.list_job_entries_page(%%1$L,%%2$L,true,jsonb_build_object(''active'',%L::jsonb))', job_query::jsonb||'{"search":"Kunde"}')),
+      format('select public.list_job_entries_page(%%1$L,%%2$L,true,jsonb_build_object(''active'',%L::jsonb))', job_query||'{"search":"Kunde"}')),
     'auftraege-employee', jsonb_build_array('{jobs,projects}',
       format('select public.list_job_entries_page(%%1$L,%%3$L,false,jsonb_build_object(''active'',%1$L::jsonb,''parked'',%1$L::jsonb))', job_query)),
     -- Aufträge: an employee's archive grows with their own past only. Here the owner is the employee with one closed job.
