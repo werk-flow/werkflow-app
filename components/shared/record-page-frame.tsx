@@ -35,7 +35,8 @@ type StandardState =
   | (RecordGroups &
       LoadingTools & {
         kind: 'loading';
-        badges?: boolean;
+        /** `small`: the page shows its state in the small pill. */
+        badges?: boolean | 'small';
         /** `own-line`: on a phone the name takes a line of its own, as a company's usually does. */
         customer?: boolean | 'own-line';
         address?: boolean;
@@ -61,7 +62,12 @@ function Summary({ state }: { state: StandardState }) {
   if (!badges && !customer && !address) return null;
   return (
     <div className="record-meta mt-2 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-action wrap-anywhere text-muted-foreground">
-      {badges && (state.kind === 'ready' ? badges : <Skeleton className="h-5.5 w-20 rounded-sm" />)}
+      {badges &&
+        (state.kind === 'ready' ? (
+          badges
+        ) : (
+          <Skeleton className={cn('w-20 rounded-sm', state.badges === 'small' ? 'h-5' : 'h-5.5')} />
+        ))}
       {customer &&
         (state.kind === 'ready' ? (
           <span>{customer}</span>
