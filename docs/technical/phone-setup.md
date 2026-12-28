@@ -18,7 +18,7 @@ Before the first update, the owner runs `eas project:info` in `apps/mobile` with
 
 After a [staging deploy](environments.md#vercel), check the export summary for each platform. A store build records its runtime in an annotated `phone/<platform>/staging/<number>` tag. Put `variant=staging`, `channel=staging` and `runtime=<fingerprint>` on separate lines. A missing match needs a new store build. After a phone failure, fix the cause and dispatch staging again. The nightly skips a commit the web already deployed.
 
-To undo an update, find its platform, runtime and latest group id in Expo's staging branch. Run `gh workflow run phone-update.yml --ref main -f platform=<platform> -f runtime=<fingerprint> -f undo=<group-id>` with those values. This republishes the previous group or returns to the installed code if there was none. Check the update id after two cold starts. Keep [unsent work](phone-store.md#never) on the device.
+To undo an update, find its platform, runtime and latest group id in Expo's staging branch. Run `gh workflow run phone-update.yml --ref main -f platform=<platform> -f runtime=<fingerprint> -f undo=<group-id>` with those values. This republishes the previous group or returns to the installed code if there was none. If you paused delivery, resume it only after the undo succeeds. Automatic updates skip the withdrawn bundle until the phone code or assets change. Check the update id after two cold starts. Keep [unsent work](phone-store.md#never) on the device.
 
 ## The staging address for the app
 

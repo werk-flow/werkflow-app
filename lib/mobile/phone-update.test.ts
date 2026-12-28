@@ -122,6 +122,15 @@ const previous = {
   message: latest.message.replace(digest, 'e'.repeat(64)),
 };
 const history = (...currentPage: (typeof latest)[]) => ({ name: 'staging', currentPage });
+const undo = { ...input, rollback: { group: latest.group, runtime } };
+
+test('while staging is paused only undo may publish, still on its own branch', () => {
+  const info = `fullName  @werk-flow/werkflow\nID        ${projectId}\n`;
+  const paused = { ...channel('staging'), isPaused: true };
+  checkExpoDestination(info, { currentPage: [paused] }, undo.rollback);
+  const redirected = { ...paused, branchMapping: channel('production').branchMapping };
+  expect(() => checkExpoDestination(info, { currentPage: [redirected] }, undo.rollback)).toThrow();
+});
 
 test('first and changed bundles publish the export to staging, identical bytes on another commit do not', () => {
   for (const list of [history(), history(previous), history({ ...latest, isRollBackToEmbedded: true })])
@@ -143,7 +152,6 @@ test('first and changed bundles publish the export to staging, identical bytes o
 });
 
 test('undo targets the previous group of that staging runtime, or embedded code on its first update', () => {
-  const undo = { ...input, rollback: { group: latest.group, runtime } };
   const command = updateCommand(undo, runtime, digest, history(latest, previous));
   expect(command?.slice(0, 5)).toEqual([
     'update:republish',
@@ -152,7 +160,7 @@ test('undo targets the previous group of that staging runtime, or embedded code 
     '--destination-branch',
     'staging',
   ]);
-  expect(command).toContain(`staging ${'c'.repeat(40)} ${'e'.repeat(64)}`);
+  expect(command).toContain(`staging ${'c'.repeat(40)} ${'e'.repeat(64)} withdrawn ${digest}`);
   expect(updateCommand(undo, runtime, digest, history(latest))?.slice(0, 5)).toEqual([
     'update:roll-back-to-embedded',
     '--branch',
@@ -169,6 +177,23 @@ test('undo targets the previous group of that staging runtime, or embedded code 
     history(latest, { ...previous, message: 'unknown' }),
   ])
     expect(() => updateCommand(undo, runtime, digest, list)).toThrow();
+});
+
+test('a web deploy cannot automatically restore a withdrawn bundle after either kind of undo', () => {
+  for (const list of [history(latest), history(latest, previous)]) {
+    const command = updateCommand(undo, runtime, digest, list);
+    if (!command) throw new Error('Expected an undo command.');
+    const restored = {
+      ...previous,
+      message: `"${command[command.indexOf('--message') + 1]}" (now by github-staging)`,
+      isRollBackToEmbedded: command[0] === 'update:roll-back-to-embedded',
+    };
+    const afterUndo = history(restored, latest);
+    expect(updateCommand(input, runtime, digest, afterUndo)).toBeNull();
+    if (!restored.isRollBackToEmbedded)
+      expect(updateCommand(input, runtime, 'e'.repeat(64), afterUndo)).toBeNull();
+    expect(updateCommand(input, runtime, 'f'.repeat(64), afterUndo)?.[0]).toBe('update');
+  }
 });
 
 test('only a staging dispatch after deploy can send its commit to the protected publish job', () => {

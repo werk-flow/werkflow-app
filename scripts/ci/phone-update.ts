@@ -84,7 +84,7 @@ function hasBuild(platform: Platform, runtime: string) {
 }
 
 /** @internal A channel can be redirected or split across branches on Expo independently of Git. */
-export function checkExpoDestination(info: string, channels: unknown) {
+export function checkExpoDestination(info: string, channels: unknown, rollback: Request['rollback'] = null) {
   const fields = info.trim().split(/\s+/);
   if (fields.join(' ') !== `fullName ${fullName} ID ${projectId}`)
     throw new Error(`Expo owner, slug or project id does not match ${fullName} (${projectId}).`);
@@ -101,7 +101,8 @@ export function checkExpoDestination(info: string, channels: unknown) {
     .max(2)
     .parse(at(channels, 'currentPage'));
   const staging = page.find((channel) => channel.name === 'staging');
-  if (!staging || staging.isPaused) throw new Error('Create or resume the staging channel in Expo.');
+  if (!staging || (staging.isPaused && !rollback))
+    throw new Error('Create or resume the staging channel in Expo.');
   for (const channel of page) {
     const [branch] = channel.updateBranches;
     if (
@@ -150,10 +151,13 @@ export function updateCommand(input: Request, runtime: string, digest: string, h
       throw new Error('Unexpected runtime or platform in staging history.');
   const [latest, previous] = currentPage;
   const options = [`--platform=${platform}`, '--non-interactive'];
-  const recorded = /^"(staging [a-f0-9]{40} ([a-f0-9]{64}))" /;
+  const recorded = /^"(staging [a-f0-9]{40} ([a-f0-9]{64})|embedded)(?: withdrawn ([a-f0-9]{64}))?" /;
+  const current = latest && recorded.exec(latest.message);
   if (rollback) {
     if (latest?.group !== rollback.group || rollback.runtime !== runtime)
       throw new Error('Can only undo the latest staging group for this runtime and platform.');
+    // Keep a web-only deploy from immediately putting the withdrawn update back.
+    const withdrawn = current?.[2] ? ` withdrawn ${current[2]}` : '';
     if (!previous || previous.isRollBackToEmbedded)
       return [
         'update:roll-back-to-embedded',
@@ -162,11 +166,12 @@ export function updateCommand(input: Request, runtime: string, digest: string, h
         '--runtime-version',
         runtime,
         '--message',
-        `Undo ${latest.group}`,
+        `embedded${withdrawn}`,
         ...options,
       ];
     const message = recorded.exec(previous.message)?.[1];
-    if (!message) throw new Error('The previous group is not a recorded staging export.');
+    if (!message || message === 'embedded')
+      throw new Error('The previous group is not a recorded staging export.');
     return [
       'update:republish',
       '--group',
@@ -174,11 +179,11 @@ export function updateCommand(input: Request, runtime: string, digest: string, h
       '--destination-branch',
       'staging',
       '--message',
-      message,
+      message + withdrawn,
       ...options,
     ];
   }
-  if (latest && !latest.isRollBackToEmbedded && recorded.exec(latest.message)?.[2] === digest) return null;
+  if (current?.[3] === digest || (!latest?.isRollBackToEmbedded && current?.[2] === digest)) return null;
   return [
     'update',
     '--branch',
@@ -310,7 +315,7 @@ function publish(input: Request, runtime: string) {
     throw new Error('Expected the github-staging Expo robot.');
   summary('eas whoami: github-staging (robot)');
   const json = ['--json', '--non-interactive'];
-  checkExpoDestination(eas('project:info'), JSON.parse(eas('channel:list', ...json)));
+  checkExpoDestination(eas('project:info'), JSON.parse(eas('channel:list', ...json)), input.rollback);
   const history: unknown = JSON.parse(
     eas(
       'update:list',
@@ -326,7 +331,7 @@ function publish(input: Request, runtime: string) {
     const result: unknown = JSON.parse(eas(...command, '--json'));
     const group = z.guid().parse(at(result, '0', 'group'));
     summary(`${command[0]} on staging for ${input.platform} at ${runtime}, group ${group}.`);
-  } else summary('nothing to publish: identical to the last staging bundle');
+  } else summary('nothing to publish: staging already has this bundle or it was withdrawn');
   output('complete=true');
 }
 
