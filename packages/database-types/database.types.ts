@@ -29112,6 +29112,7 @@ export type Database = {
       search_project_options: {
         Args: {
           p_client_id?: string;
+          p_exclude_cancelled?: boolean;
           p_offset?: number;
           p_open_only?: boolean;
           p_organization_id: string;

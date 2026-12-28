@@ -107,6 +107,7 @@ signInAs(world, 'buero');
 
 const ticket = await createDocumentUploadTicket({
   kind: 'library',
+  expectedOrganizationId: ORGANIZATION_A,
   fileName: 'aufmass.pdf',
   fileSizeBytes: 8,
   mimeType: 'application/pdf',
@@ -118,6 +119,7 @@ await finalizeTwice(
   () =>
     finalizeDocumentUpload({
       kind: 'library',
+      expectedOrganizationId: ORGANIZATION_A,
       documentId: ticket.ticket.documentId,
       fileName: 'aufmass.pdf',
     }),
@@ -148,6 +150,7 @@ await finalizeTwice(
 // transport failure arrives while the transaction may still commit.
 const unknownTicket = await createDocumentUploadTicket({
   kind: 'library',
+  expectedOrganizationId: ORGANIZATION_A,
   fileName: 'angebot.pdf',
   fileSizeBytes: 8,
   mimeType: 'application/pdf',
@@ -159,6 +162,7 @@ world.rpc = () => ({ data: null, error: { code: '', message: 'TypeError: fetch f
 assert.deepEqual(
   await finalizeDocumentUpload({
     kind: 'library',
+    expectedOrganizationId: ORGANIZATION_A,
     documentId: unknownTicket.ticket.documentId,
     fileName: 'angebot.pdf',
   }),

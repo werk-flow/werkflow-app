@@ -57,10 +57,7 @@ async function endMembership({ membership, today, runAction, refresh, showBanner
 
 type MembershipWindow = { validFrom: string; validUntil: string };
 
-type MembershipAddition = Pick<
-  TeamManagementMembershipsInput,
-  'today' | 'membershipList' | 'runAction' | 'settle'
-> & {
+type MembershipAddition = Pick<TeamManagementMembershipsInput, 'membershipList' | 'runAction' | 'settle'> & {
   team: Team;
   employeeRecordId: string;
   validFrom: string;
@@ -78,7 +75,6 @@ async function addMembership({
   employeeRecordId,
   validFrom,
   validUntil,
-  today,
   membershipList,
   runAction,
   settle,
@@ -124,10 +120,11 @@ async function addMembership({
         [team.id]: '',
       }));
       renewDateFields();
-      setMembershipWindowByTeam((current) => ({
-        ...current,
-        [team.id]: { validFrom: today, validUntil: '' },
-      }));
+      setMembershipWindowByTeam((current) => {
+        const next = { ...current };
+        delete next[team.id];
+        return next;
+      });
       showBanner({
         variant: 'success',
         message: 'Das Teammitglied wurde hinzugefügt.',
@@ -191,7 +188,6 @@ export function useTeamManagementMemberships({
       employeeRecordId,
       validFrom,
       validUntil,
-      today,
       membershipList,
       runAction,
       settle,

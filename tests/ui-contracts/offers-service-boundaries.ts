@@ -24,6 +24,7 @@ declare global {
     uiContractArticleUnpriced: boolean;
     /** The names of the files „Annahme erfassen“ staged, in order. */
     uiContractStagedUploads: string[];
+    uiContractOfferOrganization?: string;
   }
 }
 
@@ -179,7 +180,10 @@ export async function startOfferRevision(
  */
 export async function stageDocumentUpload(
   file: File,
-): Promise<{ success: true; documentId: string } | { success: false; reason: string }> {
+  expectedOrganizationId: string,
+): ReturnType<typeof import('@/lib/documents/upload-client').stageDocumentUpload> {
+  if (expectedOrganizationId !== (window.uiContractOfferOrganization ?? 'contract-organization'))
+    return { success: false, error: 'organization_changed' };
   window.uiContractStagedUploads.push(file.name);
   return {
     success: true,

@@ -23,6 +23,7 @@ type MonthWeekProps = Pick<
   nowTick: number;
   labels: ReadonlyMap<string, string>;
   bars: MonthBar[];
+  conflicts: ReadonlySet<string>;
   itemsByDate: ReadonlyMap<string, MonthCellItem[]>;
   onOpenCard: MonthViewProps['actions']['onOpenCard'];
 };
@@ -73,6 +74,7 @@ export function MonthWeek({
   nowTick,
   labels,
   bars,
+  conflicts,
   itemsByDate,
   onOpenCard,
   ...day
@@ -83,6 +85,7 @@ export function MonthWeek({
       <CalendarCard
         key={item.key}
         job={item.job}
+        conflict={conflicts.has(item.job.id)}
         size="month"
         compact={!full}
         locked={isStartedOccurrence(item.job, nowTick)}

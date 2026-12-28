@@ -160,6 +160,7 @@ declare global {
       | 'support-filing'
       | 'inventory-refresh'
       | 'inventory-unit'
+      | 'inventory-record-loading'
       | 'inventory-stock-count'
       | 'inventory-employee-stock'
       | 'inventory-employee-loading'

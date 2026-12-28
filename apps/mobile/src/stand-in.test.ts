@@ -1,7 +1,10 @@
 // The stand-in server of the device flows gives the app's own session and client every answer the flows show.
 import { afterAll, beforeAll, beforeEach, expect, setSystemTime, test } from 'bun:test';
 import { PASSWORD, passwordDifference, startStandIn } from '../e2e/stand-in';
+import { FORBIDDEN } from '@werkflow/contracts/outcomes';
 import { FIELD_SYNC_TODAY_PATH } from '@werkflow/contracts/today';
+import { fieldJobDocumentsSchema, fieldWorkPackSchema } from '@werkflow/contracts/work-pack';
+import type { z } from '@werkflow/contracts/zod';
 import { readOwnClock } from './clock/own-clock';
 import { sendCorrection } from './own-time/correction';
 import { correctionPayload } from './own-time/correction-payload';
@@ -15,7 +18,8 @@ import { createSession, type SessionState } from './session/session';
 import { createSessionStore } from './session/session-store';
 import { daySchema } from './store/day-schema';
 import { createDeviceStore } from './store/device-store';
-import { memoryDatabase } from './store/fixtures';
+import { memoryDatabase, todayOf } from './store/fixtures';
+import { packOf } from '../e2e/stand-in-packs';
 import { supabaseOf } from './variant';
 
 let standIn: Awaited<ReturnType<typeof startStandIn>>;
@@ -226,6 +230,37 @@ test('an office edit refuses the old travel time and the next read shows the new
   await network(true, '&changeTravel=true');
   expect(await sendCorrection(client, binding, crypto.randomUUID(), payload)).toBe('changed');
   expect(Date.parse((await travel()).entry.timestamp) - Date.parse(entry.timestamp)).toBe(10 * 60000);
+});
+
+test('a second job with a project also has a readable pack', () => {
+  const day = todayOf('a0000000-0000-4000-8000-000000000001');
+  const [job] = day.assignments;
+  if (!job?.project) throw new Error('Expected a project');
+  expect(packOf(job, day, false).job.project).toMatchObject(job.project);
+});
+
+test('the packs are of the person’s own jobs until those are taken away, and only one has documents', async () => {
+  await network(true);
+  const { session, client } = await phoneOf('funkloch');
+  const read = <T>(path: string, schema: z.ZodType<T>) => {
+    const binding = session.binding();
+    if (!binding) throw new Error('Nobody is signed in.');
+    return client.request(binding, { path: `/api/field-sync/v1/jobs/${path}` }, schema);
+  };
+  const [first, second] = ['c0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000002'];
+  const forbidden = { kind: 'refused', status: 403, verdict: FORBIDDEN };
+  expect(await read(first, fieldWorkPackSchema)).toMatchObject({ kind: 'ok', value: { job: { id: first } } });
+  const documents = await read(`${first}/documents`, fieldJobDocumentsSchema);
+  if (documents.kind !== 'ok') throw new Error(documents.kind);
+  expect(documents.value.items.map(({ name }) => name)).toEqual([
+    'Schaltplan Therme.pdf',
+    'Aufstellraum.jpg',
+  ]);
+  for (const { signedUrl } of documents.value.items) expect((await fetch(signedUrl)).ok).toBe(true);
+  expect(await read(`${second}/documents`, fieldJobDocumentsSchema)).toMatchObject({ value: { items: [] } });
+  expect(await read('c0000000-0000-4000-8000-000000000009', fieldWorkPackSchema)).toMatchObject(forbidden);
+  await network(true, '&revoked=true');
+  expect(await read(first, fieldWorkPackSchema)).toMatchObject(forbidden);
 });
 
 async function clockPhone(name: string) {

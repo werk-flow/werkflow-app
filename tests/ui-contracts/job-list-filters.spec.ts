@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { openContractFixture } from './open-fixture';
+import { answerFieldEditor, fieldEditorLoads, holdFieldEditor, openContractFixture } from './open-fixture';
 
 const KIM = '81000000-0000-4000-8000-000000000001';
 
@@ -30,6 +30,80 @@ function drawnOrder(tabs: Locator): Promise<string[]> {
 
 test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-26T10:00:00Z') });
+});
+
+for (const width of [1280, 375]) {
+  const phone = width === 375;
+  const name = phone ? 'Filter' : 'Termin';
+  test(`job filter fields keep their space and take focus after a slow download at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openContractFixture(page, 'job-list-filters', { stylesheet: true });
+    await holdFieldEditor(page);
+    const trigger = phone ? list(page).getByRole('button', { name }) : filter(list(page), name);
+    await trigger.focus();
+    expect(await fieldEditorLoads(page)).toBe(1);
+    await trigger.press('Enter');
+    const layer = page.getByRole('dialog', { name });
+    const first = phone
+      ? layer.getByRole('combobox', { name: 'Monteur' })
+      : layer.getByRole('group', { name: 'Datum von' });
+    const placeholders = layer.locator('[data-slot="skeleton"]:visible');
+    await expect(layer).toBeVisible();
+    await expect(placeholders).not.toHaveCount(0);
+    await expect(first).toHaveCount(0);
+    // The sheet starts on its close button, which stays; the popover holds the focus for its field.
+    const start = phone ? layer.getByRole('button', { name: 'Schließen' }) : layer;
+    await expect(start).toBeFocused();
+    const height = () => layer.evaluate((element) => element.scrollHeight);
+    const waiting = await height();
+    await answerFieldEditor(page, true);
+    await expect(first).toBeVisible();
+    await expect(phone ? start : first).toBeFocused();
+    await expect(layer.locator('[data-slot="skeleton"]')).toHaveCount(0);
+    expect(await height()).toBe(waiting);
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    expect(await fieldEditorLoads(page)).toBe(1);
+  });
+
+  test(`job filter fields offer one retry after a failed download at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openContractFixture(page, 'job-list-filters', { stylesheet: true });
+    await holdFieldEditor(page);
+    const trigger = phone ? list(page).getByRole('button', { name }) : filter(list(page), 'Monteur');
+    await trigger.hover();
+    expect(await fieldEditorLoads(page)).toBe(1);
+    await trigger.click();
+    const layer = page.getByRole('dialog', { name: phone ? name : 'Monteur' });
+    await expect(layer).toBeVisible();
+    await answerFieldEditor(page, false);
+    await expect(layer.getByRole('alert')).toContainText('Filter konnten nicht geladen werden');
+    const retry = layer.getByRole('button', { name: 'Erneut versuchen' });
+    await expect(phone ? layer.getByRole('button', { name: 'Schließen' }) : retry).toBeFocused();
+    await retry.press('Enter');
+    expect(await fieldEditorLoads(page)).toBe(2);
+    await answerFieldEditor(page, true);
+    await expect(layer.getByRole('combobox', { name: 'Monteur' })).toBeFocused();
+    await expect(layer.getByRole('alert')).toHaveCount(0);
+  });
+}
+
+test('a retry started by hovering another filter keeps focus in the open popover', async ({ page }) => {
+  await openContractFixture(page, 'job-list-filters', { stylesheet: true });
+  await holdFieldEditor(page);
+  await filter(list(page), 'Monteur').click();
+  const layer = page.getByRole('dialog', { name: 'Monteur' });
+  await expect(layer).toBeFocused();
+  await answerFieldEditor(page, false);
+  await expect(layer.getByRole('button', { name: 'Erneut versuchen' })).toBeFocused();
+
+  await filter(list(page), 'Termin').hover();
+  expect(await fieldEditorLoads(page)).toBe(2);
+  await expect(layer).toBeFocused();
+  await answerFieldEditor(page, true);
+  await expect(layer.getByRole('combobox', { name: 'Monteur' })).toBeFocused();
 });
 
 test('typing shows at once, asks once after 250 ms and keeps a trailing space', async ({ page }) => {
