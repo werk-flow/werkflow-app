@@ -22,7 +22,12 @@ echo "$url" >> "$STUB/curl.log"
 case "$url" in
   *'/check-runs?'*) name=check-runs ;;
   *'/status'*) name=statuses ;;
-  *'/jobs?'*) name=jobs ;;
+  *'/jobs?'*)
+    name=jobs
+    if [[ "$url" =~ /runs/([0-9]+)/jobs ]] && test -f "$STUB/jobs-\${BASH_REMATCH[1]}.json"; then
+      name="jobs-\${BASH_REMATCH[1]}"
+    fi ;;
+  *'/actions/workflows/'*'/runs?'*) name="\${url#*/actions/workflows/}"; name="\${name%%.yml/*}" ;;
   *'/actions/runs?'*) name=runs ;;
   *) printf 000; exit 7 ;;
 esac
@@ -32,7 +37,7 @@ test "\${page:-1}" = 1 || file="$STUB/$name.$page.json"
 if test -f "$file"; then
   sed "s/@commit/\${COMMIT:-@commit}/g" "$file" > "$output"
 else
-  echo '{"workflow_runs": [], "jobs": [], "check_runs": []}' > "$output"
+  echo '{"total_count":0, "workflow_runs": [], "jobs": [], "check_runs": []}' > "$output"
 fi
 status=200
 test ! -f "$STUB/github-status" || status="$(cat "$STUB/github-status")"

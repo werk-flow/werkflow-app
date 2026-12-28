@@ -67,12 +67,15 @@ async function runFixture(): Promise<void> {
   const { clockOutBeforeSignOut } = await import('@/lib/time-tracking/clock-state-actions');
 
   const result = await clockOutBeforeSignOut();
-  assert.equal(result.success, true, JSON.stringify(result));
+  assert.ok(result.success, JSON.stringify(result));
+  const expected = Object.values(sessions).map(({ org }) => org);
+  assert.deepEqual(result.clockedOutOrgIds.sort(), expected.sort());
+  assert.equal(transitions.length, expected.length, 'each live session ends exactly once');
 
   assert.equal(
     tables.time_entries?.length,
     1,
-    'sign-out adds no clock-out after a break ended at Berlin midnight',
+    'sign-out adds no clock-out for live sessions or a break ended at Berlin midnight',
   );
 
   const sent = (session: { id: string }) =>

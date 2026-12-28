@@ -6,16 +6,15 @@ import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { PlainButton } from '@/components/ui/plain-button';
-import { Skeleton } from '@/components/ui/skeleton';
 import { useServerAction } from '@/hooks/use-server-action';
 import { readInBackground } from '@/lib/data/background-read-client';
 import type { CasePhoto } from '@/lib/photo-cases/case-page';
+import { CASE_PHOTOS_GRID } from './case-frame';
 
 const lazyPhotoViewer = lazyDialog(() =>
   import('@/components/ui/photo-viewer').then((mod) => mod.PhotoViewer),
 );
 
-const GRID_CLASS = 'grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4';
 const PICTURE_CLASS = 'flex aspect-square w-full overflow-hidden rounded-lg bg-muted';
 
 /**
@@ -141,7 +140,7 @@ export function CasePhotos({
     return <p className="text-sm text-muted-foreground">Zu diesem Fall gibt es kein Foto.</p>;
   return (
     <>
-      <ul className={GRID_CLASS}>
+      <ul className={CASE_PHOTOS_GRID}>
         {photos.map((photo) => (
           <CasePhotoTile key={photo.documentId} organizationId={organizationId} photo={photo} />
         ))}
@@ -149,30 +148,6 @@ export function CasePhotos({
       {missing.length > 0 && (
         <p className="mt-4 text-action text-muted-foreground">Ohne Foto: {missing.join(', ')}.</p>
       )}
-    </>
-  );
-}
-
-/** Two photos, which fill a row on a phone, and the motifs without one. */
-export function CasePhotosSkeleton() {
-  return (
-    <>
-      <div className={GRID_CLASS}>
-        {[1, 2].map((photo) => (
-          <div key={photo}>
-            <Skeleton className="aspect-square w-full rounded-lg" />
-            <div className="mt-2 flex h-5 items-center">
-              <Skeleton className="h-3.5 w-2/3" />
-            </div>
-            <div className="mt-0.5 flex h-5 items-center">
-              <Skeleton className="h-3 w-1/2" />
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="mt-4 flex h-5 items-center">
-        <Skeleton className="h-3 w-1/2" />
-      </div>
     </>
   );
 }

@@ -16,7 +16,9 @@ const sqliteOf = (phone: ReturnType<typeof newPhone>) => {
 async function phoneOfTheFirstVersion() {
   const phone = newPhone();
   await createDayStore(createDeviceStore(phone.database.parts)).save(keptOf(ANNA));
-  sqliteOf(phone).run('DROP TABLE time_events; DROP TABLE time_clocks; PRAGMA user_version = 1');
+  sqliteOf(phone).run(
+    'DROP TABLE time_events; DROP TABLE time_clocks; DROP TABLE work_packs; PRAGMA user_version = 1',
+  );
   return phone;
 }
 const dayCount = (phone: ReturnType<typeof newPhone>) =>
@@ -26,7 +28,7 @@ test('the upgrade that brings the outbox keeps the day, and one that breaks off 
   const phone = await phoneOfTheFirstVersion();
   const open = (parts: DatabaseParts) => createOutboxStore(createDeviceStore(parts)).holdsAny();
   phone.database.phone.meddle = (sql) => {
-    if (sql === 'PRAGMA user_version = 2') throw new Error('ended');
+    if (sql.startsWith('PRAGMA user_version = ')) throw new Error('ended');
   };
   expect(await failureOf(open(phone.database.parts))).toEqual(new Error('ended'));
   expect(sqliteOf(phone).query("SELECT name FROM sqlite_master WHERE name LIKE 'time_%'").all()).toEqual([]);

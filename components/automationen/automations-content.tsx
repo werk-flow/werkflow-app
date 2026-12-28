@@ -124,7 +124,8 @@ function UnsentCaseDeletion({
       organizationId={organizationId}
       photoCase={entry}
       sent={null}
-      onClose={onClose}
+      open
+      onOpenChange={(open) => !open && onClose()}
       onDeleted={() => {
         showBanner({ variant: 'success', message: `Der Link für „${entry.customerName}“ wurde gelöscht.` });
       }}

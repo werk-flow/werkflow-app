@@ -113,6 +113,7 @@ export async function createJobMaterialLineContract(input: {
       stockByPlace: [],
     },
   ];
+  window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
   return { success: true, lineId };
 }
 

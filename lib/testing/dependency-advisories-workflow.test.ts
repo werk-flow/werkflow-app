@@ -30,11 +30,13 @@ function command(name: string, script: string): void {
 const stubbedPath = () => `${stub}:${process.env.PATH}`;
 
 test('every release audits exactly the commit it ships, whether or not it reuses a full run', () => {
-  expect(release.at('jobs', 'audit', 'needs')).toBe('candidate');
+  expect(release.at('jobs', 'audit', 'needs')).toBe('select');
   // No `verified` here: the reused full run is the one that can predate an advisory.
-  expect(release.at('jobs', 'audit', 'if')).toBe("needs.candidate.outputs.release == 'true'");
+  expect(release.at('jobs', 'audit', 'if')).toBe(
+    "!cancelled() && needs.select.result == 'success' && needs.select.outputs.sha != ''",
+  );
   expect(release.at('jobs', 'audit', 'steps', 0, 'with')).toEqual({
-    ref: '${{ needs.candidate.outputs.sha }}',
+    ref: '${{ needs.select.outputs.sha }}',
     'persist-credentials': false,
   });
   expect(release.text('jobs', 'audit', 'steps', 0, 'with', 'ref')).toBe(
@@ -44,7 +46,7 @@ test('every release audits exactly the commit it ships, whether or not it reuses
 });
 
 test('only a passed audit lets the release ship, and a refused one opens the release alert', () => {
-  expect(release.at('jobs', 'release', 'needs')).toEqual(['candidate', 'full', 'dev', 'audit']);
+  expect(release.at('jobs', 'release', 'needs')).toEqual(['select', 'dev', 'audit']);
   // The condition starts with !cancelled(), so `needs` alone would ship after a failed audit.
   const condition = release.text('jobs', 'release', 'if');
   expect(condition).toStartWith('!cancelled() && ');
