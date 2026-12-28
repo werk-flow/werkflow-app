@@ -15,6 +15,7 @@
       --color-input: #7a8fa7;
       --color-primary: #ff9b43;
       --color-primary-text: #004992;
+      --color-selection: #b5d9ff;
       --color-neutral: #31384e;
       --color-neutral-soft: #e2e9f1;
       --color-neutral-line: #929aa9;
@@ -62,6 +63,7 @@
       --color-input: #859bb2;
       --color-primary: #ffa14b;
       --color-primary-text: #91d3ff;
+      --color-selection: #1b4a80;
       --color-neutral: #fcfcfc;
       --color-neutral-soft: #253246;
       --color-neutral-line: #89919d;

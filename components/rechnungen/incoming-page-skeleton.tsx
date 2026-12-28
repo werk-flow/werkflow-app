@@ -1,6 +1,6 @@
 'use client';
 import { useSearchParams } from 'next/navigation';
-import { ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
+import { ListFiltersSkeleton, ListFilterSheetSkeleton } from '@/components/shared/list-filter-buttons';
 import { ListContentFrame, ListPageSkeleton } from '@/components/shared/list-page-frame';
 import { incomingQuery } from '@/lib/incoming-invoices/list';
 import { INCOMING_HEAD } from './invoice-area';
@@ -8,7 +8,7 @@ import { incomingSearch, IncomingRowsSkeleton, statusFilter } from './incoming-p
 
 export function IncomingPageSkeleton() {
   const { status } = incomingQuery(Object.fromEntries(useSearchParams()));
-  const filters = [{ ...statusFilter(status), fields: () => null }];
+  const filter = statusFilter(status);
   return (
     <ListPageSkeleton
       title={INCOMING_HEAD.title}
@@ -19,8 +19,8 @@ export function IncomingPageSkeleton() {
     >
       <ListContentFrame
         search={{ ...incomingSearch, loading: true }}
-        phoneFilter={<ListFilterSheet loading filters={filters} />}
-        filters={<ListFilters loading filters={filters} />}
+        phoneFilter={<ListFilterSheetSkeleton count={filter.opensNarrowed ? 1 : 0} />}
+        filters={<ListFiltersSkeleton filters={[filter]} />}
         results={{ kind: 'loading', skeleton: <IncomingRowsSkeleton /> }}
       />
     </ListPageSkeleton>
