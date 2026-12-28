@@ -248,7 +248,7 @@ export function inspectDependencyAudit(input: {
         const reviewed = digestMatches && exception && reviewWindowOpen(exception, today);
         // Apply the same registry answer to both trees. Matching the exact version proves the same
         // advisory range without a second registry request that could answer differently.
-        const carried = digestMatches && input.carriedPaths?.get(entry.path) === `${name}@${entry.version}`;
+        const carried = input.carriedPaths?.get(entry.path) === `${name}@${entry.version}`;
         const finding: DependencyFinding = {
           ...install,
           disposition: reviewed ? 'reviewed-exception' : carried ? 'carried' : 'blocked',
@@ -257,7 +257,7 @@ export function inspectDependencyAudit(input: {
       }
     }
   }
-  if (policy.exceptions.length && !digestMatches)
+  if ((policy.exceptions.length || input.carriedPaths) && !digestMatches)
     problems.push(
       'Dependency declarations or lockfile changed; review exceptions against the new dependency tree.',
     );

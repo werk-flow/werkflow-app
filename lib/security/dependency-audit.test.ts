@@ -405,11 +405,23 @@ test('an optional peer of the live app cannot turn a dev tool into runtime evide
     )
     .replace('"name":"fixture"', '"name":"fixture","devDependencies":{"tool":"1.2.3"}');
   expect(inspectDependencyAudit(releaseInput(tree(), peer)).passed).toBe(false);
+  expect(inspectDependencyAudit(releaseInput(peer, tree('1.2.3', 'devDependencies'))).passed).toBe(false);
+});
+
+test('a missing nested version cannot make an incompatible development copy count as runtime', () => {
+  const missing = tree()
+    .replace('"tool":"1.2.3"', '"tool":"^2.0.0"')
+    .replace('"name":"fixture"', '"name":"fixture","devDependencies":{"tool":"1.2.3"}');
+  for (const range of ['^2.0.0', 'latest'])
+    expect(inspectDependencyAudit(releaseInput(tree(), missing.replace('^2.0.0', range))).passed).toBe(false);
 });
 
 test('release carry needs a current digest and one severity per advisory', () => {
   const release = releaseInput();
   expect(inspectDependencyAudit({ ...release, manifest: '{}' }).passed).toBe(false);
+  expect(inspectDependencyAudit({ ...release, manifest: '{}', stdout: '{}', exitCode: 0 }).passed).toBe(
+    false,
+  );
   const stdout = JSON.stringify({ tool: [audit.tool[0], { ...audit.tool[0], severity: 'critical' }] });
   expect(() => inspectDependencyAudit({ ...release, stdout })).toThrow();
 });
