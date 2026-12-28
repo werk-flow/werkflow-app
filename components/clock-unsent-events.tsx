@@ -369,7 +369,7 @@ type UnsentPanelProps = {
 };
 
 function UnsentPanel({ view, onPendingChange }: UnsentPanelProps) {
-  const { confirmed } = useClockState();
+  const { confirmed, readAt } = useClockState();
   const { perform, running, isPending, error } = useOutboxAction();
   const support = useCopyForSupport();
   // What each question saw when it opened: a deletion or a correction acts on exactly that, never on
@@ -388,7 +388,7 @@ function UnsentPanel({ view, onPendingChange }: UnsentPanelProps) {
     return perform('delete', async () => {
       if (!holder) return;
       const ids = events.map((event) => event.operationId);
-      const answer = await deleteUnsentTimeEvents(holder, ids, confirmed, reason);
+      const answer = await deleteUnsentTimeEvents(holder, ids, confirmed, reason, readAt);
       return answer === 'sending' ? TAP_STILL_SENDING : undefined;
     });
   }
