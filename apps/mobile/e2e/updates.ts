@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { constants, copyFileSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { APP_VARIANTS } from '../src/variant';
 import { adb, androidDevice, output, setButtonBar } from './devices';
@@ -7,6 +7,18 @@ import { MAESTRO } from './tools';
 import { updateServer } from './updates/server';
 
 const app = resolve(import.meta.dir, '..');
+// Metro sees this platform layout only in the disposable test checkout.
+if (process.argv[2] === '--prepare') {
+  if (process.env.GITHUB_ACTIONS !== 'true' || process.env.APP_VARIANT !== 'test')
+    throw new Error('Prepare the Android layout only in the test job.');
+  copyFileSync(
+    require.resolve('./updates/layout.tsx'),
+    join(app, 'src/app/_layout.android.tsx'),
+    constants.COPYFILE_EXCL,
+  );
+  process.exit(0);
+}
+
 const logs = resolve(app, '../../.agent-logs/mobile/updates');
 const { applicationId } = APP_VARIANTS.test;
 const newer = join(app, 'android/app/build/outputs/apk/release/app-release.apk');

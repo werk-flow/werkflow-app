@@ -26,9 +26,7 @@ jobs:
       - name: Build two signed test APKs and export the update
         working-directory: apps/mobile
         run: |
-          # Only this disposable checkout wraps the app to report the running bundle and pending ids.
-          test ! -e src/app/_layout.android.tsx
-          cp e2e/updates/layout.tsx src/app/_layout.android.tsx
+          bun e2e/updates.ts --prepare
           export EXPO_PUBLIC_PROOF_BUNDLE=embedded
           for APP_BUILD_NUMBER in 1 2; do
             export APP_BUILD_NUMBER
