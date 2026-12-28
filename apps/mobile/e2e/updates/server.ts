@@ -13,6 +13,8 @@ function forward(req: IncomingMessage, res: ServerResponse) {
   const proxy = request(
     { hostname: '127.0.0.1', port: upstream, path: req.url, method: req.method, headers: req.headers },
     (reply) => {
+      // A send that failed the proof is answered already. A second answer would end the run without its reason.
+      if (res.headersSent) return reply.resume();
       res.writeHead(reply.statusCode ?? 500, reply.headers);
       reply.pipe(res);
     },
