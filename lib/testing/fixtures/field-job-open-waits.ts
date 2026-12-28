@@ -226,7 +226,7 @@ const timeFailures = {
   employee_records: 'fetch_failed',
   time_segments: 'fetch_failed',
   time_entries: 'fetch_failed',
-  'rpc/read_time_correction_applications': 'unexpected_error',
+  'rpc/read_job_time_correction_applications': 'unexpected_error',
 };
 for (const [table, error] of Object.entries(timeFailures)) {
   failing.add(table);
