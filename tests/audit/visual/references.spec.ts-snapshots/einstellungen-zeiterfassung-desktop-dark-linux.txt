@@ -89,5 +89,5 @@ Die automatische Pause ist eine Rechenhilfe, kein Nachweis, dass die Pausen nach
 Neue Regeln gelten sofort für offene und kommende Zeiterfassungen. Bereits abgeschlossene Historie wird nicht rückwirkend umgeschrieben.
 Zeiterfassung speichern
 Bereitschaft ohne Einsatz
-Rufbereitschaft, also Bereitschaft von zu Hause oder ohne festen Ort: Zählt sie als Arbeitszeit, auch wenn kein Einsatz kommt? Das gilt für Tag, Woche und Überstunden
+Rufbereitschaft, also Bereitschaft von zu Hause oder ohne festen Ort: Zählt sie als Arbeitszeit, auch wenn kein Einsatz kommt? Das gilt für Tag, Woche und Überstunden und für das Zeitkonto. Bereitschaft vor Ort und jeder Notdienst-Einsatz zählen immer.
 Nicht eingestempelt

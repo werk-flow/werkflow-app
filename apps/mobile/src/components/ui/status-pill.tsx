@@ -4,6 +4,9 @@ import { Text } from '@/components/ui/text';
 
 /** The web's state families (components/auftraege/status-classes.ts), each with its symbol and colour. */
 const STATES = {
+  working: { box: 'bg-ongoing-soft', symbol: 'activity', role: 'ongoing-soft-foreground', tone: 'running' },
+  travelling: { box: 'bg-ongoing-soft', symbol: 'route', role: 'ongoing-soft-foreground', tone: 'running' },
+  paused: { box: 'bg-warning-soft', symbol: 'coffee', role: 'warning-soft-foreground', tone: 'waiting' },
   waiting: { box: 'bg-warning-soft', symbol: 'hourglass', role: 'warning-soft-foreground', tone: 'waiting' },
   problem: {
     box: 'bg-destructive-soft',

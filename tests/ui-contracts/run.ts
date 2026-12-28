@@ -884,6 +884,14 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/time-tracking\/standby-rule-actions$/ }, () => ({
               path: join(import.meta.dir, 'standby-rule-service-boundaries.ts'),
             }));
+            // The other writes of Einstellungen → Zeiterfassung wait there as well.
+            builder.onResolve(
+              {
+                filter:
+                  /^@\/lib\/(?:time-tracking\/settings-actions|time-accounts\/standby-allowance-actions|org\/calendar-actions)$/,
+              },
+              () => ({ path: join(import.meta.dir, 'time-settings-service-boundaries.ts') }),
+            );
             // The writes of Einstellungen → Mitarbeiter wait there too, and its refresh names its tables.
             builder.onResolve(
               {
