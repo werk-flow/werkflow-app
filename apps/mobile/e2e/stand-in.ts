@@ -6,7 +6,7 @@ import { FORBIDDEN, UNAVAILABLE, UPDATE_REQUIRED, type FieldSyncVerdict } from '
 import { FIELD_SYNC_TODAY_PATH, fieldSyncTodaySchema } from '@werkflow/contracts/today';
 import { z } from '@werkflow/contracts/zod';
 import { createStandInClock } from './stand-in-clock';
-import { OWN_TIME_PATH, standInOwnTime } from './stand-in-own-time';
+import { createStandInCorrections, OWN_TIME_PATH, standInOwnTime } from './stand-in-own-time';
 
 // The server of the device flows: Supabase Auth's sign-in, refresh and sign-out, and field sync's reads
 // of the person, their day, their clock and their own time, and its record of their time, as far as the app asks them. Only the `test` app knows it
@@ -161,6 +161,7 @@ type SignedIn = {
   tokens: number;
   /** Clocked out after each sign-in, so no flow starts with the time of the one before. */
   clocks: Map<string, ReturnType<typeof createStandInClock>>;
+  corrections: ReturnType<typeof createStandInCorrections>;
 };
 const titleOf = (id: string): string => JOBS.find(({ jobId }) => jobId === id)?.title ?? 'Auftrag';
 
@@ -206,7 +207,13 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
     if (!Object.hasOwn(ANSWERS, name) || password !== PASSWORD)
       return json(response, 400, { error_code: 'invalid_credentials', msg: 'Invalid login credentials' });
     const id = crypto.randomUUID();
-    const session: SignedIn = { name, asked: 0, tokens: 0, clocks: new Map() };
+    const session: SignedIn = {
+      name,
+      asked: 0,
+      tokens: 0,
+      clocks: new Map(),
+      corrections: createStandInCorrections(),
+    };
     sessions.set(id, session);
     latest = session;
     // Both belong to the flow that asked for them, and the flows run in any order.
@@ -237,20 +244,21 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
         const { userId, organizationId } = meOf(session.name, organization);
         const clock = session.clocks.get(organizationId) ?? createStandInClock(titleOf);
         session.clocks.set(organizationId, clock);
-        return json(
-          response,
-          200,
-          path === FIELD_SYNC_CLOCK_PATH
-            ? clock.read({ userId, organizationId })
-            : clock.take(await bodyOf(request), refuses),
-        );
+        if (path === FIELD_SYNC_CLOCK_PATH)
+          return json(response, 200, clock.read({ userId, organizationId }));
+        const body = await bodyOf(request);
+        return json(response, 200, session.corrections.take(body, refuses) ?? clock.take(body, refuses));
       }
       if (path === OWN_TIME_PATH) {
         const { userId, organizationId } = meOf(session.name, organization);
         const jobs = JOBS.map(({ jobId: id, jobNumber, title }) => ({ id, jobNumber, title }));
         const own = session.name === HAS_OWN_TIME ? jobs : null;
         const { searchParams } = new URL(request.url ?? '/', 'http://localhost');
-        return json(response, 200, standInOwnTime({ userId, organizationId }, searchParams, own));
+        return json(
+          response,
+          200,
+          standInOwnTime({ userId, organizationId }, searchParams, own, session.corrections),
+        );
       }
       return json(response, 200, (path === FIELD_SYNC_ME_PATH ? meOf : dayOf)(session.name, organization));
     }
@@ -277,6 +285,7 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
       if (pathname === '/stand-in/redirects') return json(response, 200, redirects);
       if (pathname === '/stand-in/network') {
         connected = searchParams.get('connected') === 'true';
+        if (searchParams.get('changeTravel') === 'true') latest?.corrections.changeTravel();
         refuses = searchParams.get('refuses') === 'true';
         outdated = searchParams.get('outdated') === 'true';
         return json(response, 200, {});
