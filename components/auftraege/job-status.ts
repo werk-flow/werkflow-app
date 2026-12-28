@@ -1,6 +1,7 @@
 import {
   JOB_STATUS_LABELS,
   PROJECT_STATUS_LABELS,
+  effectiveProjectStatus,
   projectStatusByJobs,
   type Job,
   type Project,
@@ -29,9 +30,9 @@ export function projectStatusPills(
   project: Pick<Project, 'statusOverride' | 'executionStateOverride'>,
   statusByJobs: ProjectStatusByJobs,
 ): { word: ProjectStatusPill; withOrigin: ProjectStatusPill } {
-  const status = project.statusOverride ?? statusByJobs;
-  if (project.executionStateOverride || status === 'cancelled') {
-    const state = project.executionStateOverride ?? 'cancelled';
+  const status = effectiveProjectStatus(project.statusOverride, statusByJobs);
+  if (project.executionStateOverride || status === 'cancelled' || status === 'interrupted') {
+    const state = project.executionStateOverride ?? (status === 'interrupted' ? 'interrupted' : 'cancelled');
     const word: ProjectStatusPill = { domain: 'work', state, children: WORK_EXECUTION_LABELS[state] };
     return { word, withOrigin: word };
   }

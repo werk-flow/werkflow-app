@@ -358,3 +358,9 @@ Decided for werk-flow/werkflow-planning#701. It adds the app's side to "Minimum 
 - **Recording in the browser** is offered only while none of the person's own time waits on the phone. Time recorded beside it would make the server refuse what the phone holds.
 - **The store's page.** Each variant names its page per platform, or none. Without a page, the screen tells the person to ask their office for the new version.
 - **The version** comes from the configuration embedded in the build. An over-the-air update brings its own configuration, so once updates exist, the build number must come from the installed app (werk-flow/werkflow-planning#705).
+
+## Amendment 2026-12-28: staging phone updates follow the web deploy
+
+Merges apply migrations but can leave the old server running. To keep the phone from sending work the server cannot read, only a successful staging deploy starts an update of that same commit. A phone failure has its own alert and leaves the web deploy in place.
+
+The export runs without a secret. The publishing job needs the Expo robot token and runs the pinned EAS CLI against the checked export. That CLI and its dependencies can read the token. The staging environment limits access to `main`, and [channel protection](../technical/phone-setup.md#staging-updates) keeps the staging robot off the customer channel.

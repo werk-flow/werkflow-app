@@ -1,6 +1,6 @@
 'use client';
 
-import { useDeadlineRefresh } from '@/hooks/use-business-day-refresh';
+import { useBusinessDayRefresh, useDeadlineRefresh } from '@/hooks/use-business-day-refresh';
 
 import { useMemo } from 'react';
 import { SectionError } from '@/components/ui/section-error';
@@ -256,6 +256,7 @@ export function MitarbeiterTabs({
   });
 
   const scheduleRefresh = useRealtimeRouterRefresh({ tables: MITARBEITER_TABS_REFRESH_TABLES });
+  useBusinessDayRefresh(scheduleRefresh, 'afterFirstMinute');
 
   const deadlineMs = nextHolderAccessChangeAt === null ? null : Date.parse(nextHolderAccessChangeAt);
   useDeadlineRefresh(deadlineMs === null ? [] : [deadlineMs], scheduleRefresh);

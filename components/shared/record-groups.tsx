@@ -46,7 +46,10 @@ export type RecordGroups = {
   ({ kind: 'ready'; next?: RecordStep | Region } | { kind: 'loading'; next?: LoadingStep });
 
 type LoadingStep = {
+  /** Keep the action below the scroll area on a phone. */
+  docked?: boolean;
   action?: RecordLabel;
+  title?: string;
   /** The words themselves where they are fixed: unseen, they hold the lines they will take. */
   detail?: boolean | string;
   content?: ReactElement;
@@ -66,6 +69,7 @@ export type RecordStep =
       action?: StepAction;
       secondary?: readonly RecordAction[];
       feedback?: ReactElement;
+      docked?: boolean;
     };
 
 function TextPlaceholder({ width }: { width: 'w-56' | 'w-3/4' }) {
@@ -77,6 +81,13 @@ function TextPlaceholder({ width }: { width: 'w-56' | 'w-3/4' }) {
 }
 
 export function RecordNextStep({ step }: { step: RecordStep }) {
+  const action =
+    step.action &&
+    (step.kind === 'loading' ? (
+      <ActionPlaceholder place="next" item={step.action} />
+    ) : (
+      <RecordButton place="next" item={step.action} />
+    ));
   const ready = step.kind !== 'loading';
   return (
     <div data-pattern-region="next" className="space-y-3 rounded-lg bg-panel p-4 md:px-4.5">
@@ -88,6 +99,10 @@ export function RecordNextStep({ step }: { step: RecordStep }) {
             <SectionTitle as="h2" className="text-foreground">
               {step.title}
             </SectionTitle>
+          ) : step.title ? (
+            <Skeleton className="w-fit text-base leading-5 font-semibold">
+              <span className="invisible">{step.title}</span>
+            </Skeleton>
           ) : (
             <TextPlaceholder width="w-56" />
           )}
@@ -104,12 +119,7 @@ export function RecordNextStep({ step }: { step: RecordStep }) {
               </div>
             ))}
         </div>
-        {step.action &&
-          (ready ? (
-            <RecordButton place="next" item={step.action} />
-          ) : (
-            <ActionPlaceholder place="next" item={step.action} />
-          ))}
+        {step.docked ? <div className="max-md:hidden md:contents">{action}</div> : action}
       </div>
       {step.content && <div className="space-y-6">{step.content}</div>}
       {!!step.secondary?.length && (
@@ -121,7 +131,26 @@ export function RecordNextStep({ step }: { step: RecordStep }) {
               ))}
         </div>
       )}
-      {ready && step.feedback}
+      {ready &&
+        step.feedback &&
+        (step.docked ? <div className="max-md:hidden">{step.feedback}</div> : step.feedback)}
+    </div>
+  );
+}
+
+/** A docked step's action on a phone. The panel shows the same one from the tablet on. */
+export function RecordDock({ step }: { step: RecordStep }) {
+  if (!step.action) return null;
+  return (
+    <div className="shrink-0 space-y-2 border-t px-4 py-2.5 pb-3 md:hidden">
+      {step.kind === 'loading' ? (
+        <ActionPlaceholder place="dock" item={step.action} />
+      ) : (
+        <>
+          {step.feedback}
+          <RecordButton place="dock" item={step.action} />
+        </>
+      )}
     </div>
   );
 }
@@ -271,9 +300,13 @@ function Comparison({
   );
 }
 
+/** The next step with its loading state, or the region that brings its own. */
+export function recordStep(groups: RecordGroups): RecordStep | Region | undefined {
+  return groups.kind === 'ready' ? groups.next : groups.next && { ...groups.next, kind: 'loading' };
+}
+
 export function RecordContent({ groups }: { groups: RecordGroups }) {
-  const next =
-    groups.kind === 'ready' ? groups.next : groups.next && { ...groups.next, kind: 'loading' as const };
+  const next = recordStep(groups);
   const { facts, main, side, continuation, history } = groups;
   const work = (
     <>

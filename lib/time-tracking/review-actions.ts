@@ -1,4 +1,7 @@
 'use server';
+import { getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
+import { correctionDayOwner } from '@/lib/time-corrections/timeline-validation';
+import { readProvisionalTimeCorrectionProjection } from '@/lib/time-corrections/provisional-projection-read';
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
@@ -243,9 +246,19 @@ export async function getPendingSessionDetails(
       return { success: false, error: 'stale_version' };
     }
     const admin = createSupabaseAdminClient();
-    const [day, settings] = await Promise.all([
-      readDaysOfEntries(admin, orgId, submittedEntries(session)),
+    const canReadDay = canViewEntries(role, session.userId, userId);
+    const submitted = submittedEntries(session);
+    const instants = submitted.map((entry) => correctionDayOwner(entry).getTime());
+    const [day, settings, proposals] = await Promise.all([
+      readDaysOfEntries(admin, orgId, submitted),
       readOrganizationSettings(orgId),
+      // A reassignment can propose work for this person on another person's request.
+      canReadDay
+        ? readProvisionalTimeCorrectionProjection(caller.context, {
+            from: getLocalDayStart(new Date(Math.min(...instants))).toISOString(),
+            to: getLocalDayEnd(new Date(Math.max(...instants))).toISOString(),
+          })
+        : null,
     ]);
     if (!day || !settings) return { success: false, error: 'fetch_failed' };
     if (
@@ -254,14 +267,26 @@ export async function getPendingSessionDetails(
       )
     )
       return { success: false, error: 'stale_version' };
-    const blocks = approvalBlocks(session, correctedBreaksAsTheyCount(day), settings);
+    const recorded = correctedBreaksAsTheyCount(day);
+    const blocks = approvalBlocks(session, recorded, settings);
     if (!blocks.length) return { success: false, error: 'stale_version' };
     const primaryJob = session.clockIn?.jobId ?? session.clockOut?.jobId;
     const jobIds = blocks.flatMap(({ jobId }) => (jobId && jobId !== primaryJob ? [jobId] : []));
     const titles = await readApprovalJobTitles(admin, orgId, [...new Set(jobIds)]);
     if (!titles) return { success: false, error: 'fetch_failed' };
     if (primaryJob && session.jobTitle) titles.set(primaryJob, session.jobTitle);
-    const canReadDay = canViewEntries(role, session.userId, userId);
+    // Take only the automatic break from the calendar. No proposal becomes an editable boundary.
+    const extra = proposals?.entries.filter((entry) => entry.userId === session.userId);
+    if (extra?.length) {
+      const calendar = approvalBlocks(session, [...recorded, ...extra], settings);
+      for (const block of blocks) {
+        const shown = calendar.find((item) => item.calendarBlockId === block.calendarBlockId);
+        if (shown?.breakPolicy?.breakMode !== 'automatic') continue;
+        block.breakPolicy = shown.breakPolicy;
+        block.breakDayPosition = shown.breakDayPosition;
+        block.breaks = shown.breaks ?? [];
+      }
+    }
     return {
       success: true,
       blocks: blocks.map((block) => ({

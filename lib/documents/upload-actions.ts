@@ -69,6 +69,9 @@ export async function createDocumentUploadTicket(
   if (!input) return INVALID_INPUT;
   const auth = await getAuthorizedDocumentContext();
   if (!auth.success) return auth;
+  // Another tab can switch organizations between files. The expected organization can only veto a ticket.
+  if (input.expectedOrganizationId !== undefined && input.expectedOrganizationId !== auth.context.orgId)
+    return { success: false, error: 'organization_changed' };
 
   const documentId = randomUUID();
   return issueDocumentUploadTicket(auth.context, {
