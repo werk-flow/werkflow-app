@@ -3,7 +3,12 @@ import { AuftraegeContent } from '@/components/auftraege/list/auftraege-content'
 import { WorkListResults } from '@/components/auftraege/work-list-results';
 import { DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS } from '@/lib/jobs/auftraege-table-columns';
 import { ListPage } from '@/components/shared/list-page';
-import { PageActionProvider, PageHeaderSlot, PageHeaderSlotProvider } from '@/components/shared/page-action';
+import {
+  PageActionButton,
+  PageActionProvider,
+  PageHeaderSlot,
+  PageHeaderSlotProvider,
+} from '@/components/shared/page-action';
 import { BannerProvider } from '@/components/ui/banner';
 import { jobListHref, jobListQuery } from '@/lib/jobs/list-page';
 import { JOB_LIST_REFRESH } from '@/components/auftraege/list/job-list-frame';
@@ -16,6 +21,7 @@ declare global {
     workerListContract?: boolean;
     projectListContract?: boolean;
     officeListContract?: boolean;
+    restoreWorkRead: () => void;
     failWorkRead: (section?: keyof typeof queries) => void;
   }
 }
@@ -25,6 +31,7 @@ const first: Job = {
   clientId: 'customer',
   description: 'Interne Notiz',
   location: 'Hafenweg 12',
+  plannedDate: '2026-12-28',
   executionState: 'interrupted',
 };
 const second: Job = {
@@ -108,6 +115,7 @@ export function WorkerJobListFixture() {
   const [org, setOrg] = useState('first');
   const [failure, fail] = useState<typeof queries | null>(null);
   useEffect(() => {
+    window.restoreWorkRead = () => fail(null);
     window.failWorkRead = (section) =>
       fail(section ? { ...queries, [section]: jobListQuery({ search: 'Pumpe' }) } : queries);
   }, []);
@@ -125,6 +133,7 @@ export function WorkerJobListFixture() {
                 title={
                   window.officeListContract ? ROLE_NAMES['/auftraege'].office : ROLE_NAMES['/auftraege'].field
                 }
+                compactAction={window.officeListContract && <PageActionButton>Erstellen</PageActionButton>}
                 summary={<PageHeaderSlot />}
                 phoneRefresh={{ label: JOB_LIST_REFRESH }}
               >

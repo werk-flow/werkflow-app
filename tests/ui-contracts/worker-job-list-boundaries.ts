@@ -1,13 +1,15 @@
+import { readInBackground as readFixture } from './background-read-boundaries';
 import { unexpectedWrite } from './held-write-boundary';
 
-export const createJob = unexpectedWrite;
+export { createJob } from './warning-download-boundaries';
 export const createProject = unexpectedWrite;
 export const deleteJob = unexpectedWrite;
 export const deleteProject = unexpectedWrite;
 export const downloadWorkBillingPartiesSection = unexpectedWrite;
-export const AuftraegeCreateDialogs = unexpectedWrite;
 
-export async function readInBackground(kind: string) {
+export async function readInBackground(...args: Parameters<typeof readFixture>) {
+  const [kind] = args;
+  if (kind === 'next-project-number') return { success: true, projectNumber: 'P1' };
   if (kind === 'project-details') return { success: true, details: { jobs: [] } };
-  throw new Error(`Unexpected work list read: ${kind}`);
+  return readFixture(...args);
 }
