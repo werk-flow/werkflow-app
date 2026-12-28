@@ -5,6 +5,8 @@ import {
   lostAccessMessage,
   RETURN_TO_ORGANIZATION,
   RETURN_TO_SETTLE,
+  SETTLE_HERE_AFTER_UPDATE,
+  SWITCH_TO_CLOCK,
   SWITCH_TO_SEND,
   TAP_NOT_SAVED,
   TIME_STOPPED,
@@ -120,11 +122,6 @@ export function unsavedWords(way: LeavingWay, { canSave, organization }: Unsaved
 
 const NOT_AT_OFFICE = 'Auf diesem Gerät warten noch Zeiten, die das Büro nicht erreicht haben.';
 
-const CHANGE_AFTER_UPDATE =
-  'Aktualisiere zuerst die App. Wechsle dann zur anderen Organisation und öffne die Uhr.';
-const SETTLE_AFTER_UPDATE =
-  'Aktualisiere zuerst die App. Öffne dann die Uhr und kläre die nicht erfassten Zeiten. Wechsle danach zur anderen Organisation und öffne auch dort die Uhr.';
-
 /** The question before somebody leaves unsent time behind. */
 function timeWords(
   way: LeavingWay,
@@ -143,36 +140,33 @@ function timeWords(
   const returnHere = multipleOrganizations && way !== 'changeOrganization';
   const whenSent = returnHere ? RETURN_TO_ORGANIZATION : SENT_LATER[way];
   const waiting = `${NOT_AT_OFFICE} Sie werden erst gesendet, ${whenSent}.`;
-  // An app that is too old changes no organization, so the update comes first. Neither sentence promises a send:
-  // the server may have refused what waits elsewhere, and only the clock there says so.
-  const change = outdated ? CHANGE_AFTER_UPDATE : 'Wechsle dorthin und öffne die Uhr.';
-  if (counts.here === 0)
-    return {
-      title,
-      message: `Auf diesem Gerät warten noch Zeiten für eine andere Organisation. ${change}`,
-      propose: null,
-    };
-  // Those stay behind also when everything of this organization goes out.
-  const others = counts.elsewhere > 0 ? ' Auch für eine andere Organisation warten noch Zeiten.' : '';
+  // The number of events says nothing about how many organizations hold them. Only the clock
+  // in each organization can tell whether the server refused any of its events.
+  const otherTimes = elsewhereMessage(WORK.time.name);
+  const change = outdated ? `${UPDATE_FIRST} ${SWITCH_TO_CLOCK}` : SWITCH_TO_CLOCK;
+  if (counts.here === 0) return { title, message: `${otherTimes} ${change}`, propose: null };
+  const elsewhere = counts.elsewhere ? ` ${otherTimes} ${SWITCH_TO_CLOCK}` : '';
   if (stopped && returnHere) {
     const update = outdated ? ` ${UPDATE_FIRST}` : '';
-    const next = others && `${others} Wechsle dorthin und öffne die Uhr.`;
-    return { title, message: `${TIME_STOPPED}${update} ${RETURN_TO_SETTLE}${next}`, propose: null };
+    return { title, message: `${TIME_STOPPED}${update} ${RETURN_TO_SETTLE}${elsewhere}`, propose: null };
   }
   if (outdated && stopped)
     return {
       title,
       // The update alone sends nothing of what is stopped.
-      message: others ? `${TIME_STOPPED}${others} ${SETTLE_AFTER_UPDATE}` : TIME_STOPPED,
+      message: counts.elsewhere
+        ? `${TIME_STOPPED} ${otherTimes} ${UPDATE_FIRST} ${SETTLE_HERE_AFTER_UPDATE} ${SWITCH_TO_CLOCK}`
+        : TIME_STOPPED,
       propose: null,
     };
   if (outdated)
     return {
       title,
-      message: others ? `${waiting}${others} ${change}` : `${waiting} Aktualisiere vorher die App.`,
+      message: counts.elsewhere
+        ? `${waiting} ${otherTimes} ${change}`
+        : `${waiting} Aktualisiere vorher die App.`,
       propose: null,
     };
-  const elsewhere = others && `${others} ${change}`;
   if (stopped)
     return {
       title,

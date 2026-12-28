@@ -10,6 +10,9 @@ import {
   unsentWorkNotice,
 } from './messages';
 
+const otherTimes = 'Für mindestens eine andere Organisation warten noch Zeiten.';
+const switchToClock = 'Wechsle in die jeweilige Organisation und öffne dort die Uhr.';
+
 test('the question about unsent time offers „Jetzt senden“ only where a send can help, and says when the rest goes out', () => {
   const words = (here: number, elsewhere: number, stopped = false, tried = false) =>
     leavingWords('signOut', { counts: { here, elsewhere }, stopped, outdated: false, tried });
@@ -37,6 +40,13 @@ test('a person in several organizations learns where to settle stopped time afte
       expect(message).toContain('öffne die Uhr');
       expect(message).not.toContain('gesendet');
       if (outdated) expect(message).toContain('Aktualisiere zuerst die App');
+      const mixed = leavingWords(
+        way,
+        { counts: { here: 1, elsewhere: 2 }, stopped: true, outdated, tried: false },
+        true,
+      );
+      expect(mixed.message).toBe(`${message} ${otherTimes} ${switchToClock}`);
+      expect(mixed.propose).toBeNull();
       expect(propose).toBeNull();
     }
 });
@@ -49,9 +59,7 @@ test('the question names the time of another organization, whatever else it says
     [false, true],
     [true, false],
   ] as const) {
-    expect(words(1, stopped, tried)).toBe(
-      `${words(0, stopped, tried)} Auch für eine andere Organisation warten noch Zeiten. Wechsle dorthin und öffne die Uhr.`,
-    );
+    expect(words(1, stopped, tried)).toBe(`${words(0, stopped, tried)} ${otherTimes} ${switchToClock}`);
     expect(words(0, stopped, tried)).not.toContain('andere Organisation');
   }
 });
@@ -102,21 +110,16 @@ test('an app that is too old offers neither „Jetzt senden“ nor the clock bef
     leavingWords('signOut', { counts: { here, elsewhere }, stopped, outdated: true, tried: false });
   const waiting =
     'Auf diesem Gerät warten noch Zeiten, die das Büro nicht erreicht haben. Sie werden erst gesendet, wenn du dich hier wieder anmeldest.';
-  const alsoElsewhere = 'Auch für eine andere Organisation warten noch Zeiten.';
   const stopped = 'Auf diesem Gerät liegen noch Zeiten, die nicht erfasst wurden.';
-  const updateThenChange =
-    'Aktualisiere zuerst die App. Wechsle dann zur anderen Organisation und öffne die Uhr.';
+  const updateThenChange = `Aktualisiere zuerst die App. ${switchToClock}`;
   for (const [asked, message] of [
     [words(1, 0, false), `${waiting} Aktualisiere vorher die App.`],
-    [words(1, 1, false), `${waiting} ${alsoElsewhere} ${updateThenChange}`],
-    [
-      words(0, 1, false),
-      `Auf diesem Gerät warten noch Zeiten für eine andere Organisation. ${updateThenChange}`,
-    ],
+    [words(1, 1, false), `${waiting} ${otherTimes} ${updateThenChange}`],
+    [words(0, 1, false), `${otherTimes} ${updateThenChange}`],
     [words(2, 0, true), stopped],
     [
       words(2, 1, true),
-      `${stopped} ${alsoElsewhere} Aktualisiere zuerst die App. Öffne dann die Uhr und kläre die nicht erfassten Zeiten. Wechsle danach zur anderen Organisation und öffne auch dort die Uhr.`,
+      `${stopped} ${otherTimes} Aktualisiere zuerst die App. Öffne dann hier die Uhr und kläre die nicht erfassten Zeiten. ${switchToClock}`,
     ],
   ] as const)
     expect(asked).toEqual({ title: 'Noch nicht übertragen', message, propose: null });

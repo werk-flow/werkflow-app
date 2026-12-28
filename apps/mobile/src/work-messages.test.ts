@@ -65,7 +65,7 @@ test('bookings of material go by themselves later, and lead to their Einsatz onc
     propose: null,
   });
   expect(words([waits('material', 1, 0, 1)]).message).toContain(
-    'Auch für eine andere Organisation warten noch Materialbuchungen.',
+    'Für mindestens eine andere Organisation warten noch Materialbuchungen.',
   );
   // Stopped time cannot be sent, the bookings beside it can.
   const beside = words([waits('time', 1, 0), waits('material', 1)]);

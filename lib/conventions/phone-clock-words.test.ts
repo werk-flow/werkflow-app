@@ -37,6 +37,8 @@ const PHONES_OWN = [
   'Für eine oder mehrere Organisationen, auf die du keinen Zugriff mehr hast',
   '. Kläre sie mit dem jeweiligen Büro.',
   'Aktualisiere zuerst die App.',
+  'Wechsle in die jeweilige Organisation und öffne dort die Uhr.',
+  'Öffne dann hier die Uhr und kläre die nicht erfassten Zeiten.',
   'Wechsle zum Senden in die jeweilige Organisation.',
   'Für mindestens eine andere Organisation warten noch',
   'Wird bearbeitet',

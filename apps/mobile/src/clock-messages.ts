@@ -72,6 +72,8 @@ export const RETURN_TO_SETTLE =
   'Wähle nach der nächsten Anmeldung wieder diese Organisation aus und öffne die Uhr, um die Zeiten zu klären.';
 export const RETURN_TO_ORGANIZATION = 'wenn du dich hier wieder anmeldest und diese Organisation auswählst';
 export const UPDATE_FIRST = 'Aktualisiere zuerst die App.';
+export const SWITCH_TO_CLOCK = 'Wechsle in die jeweilige Organisation und öffne dort die Uhr.';
+export const SETTLE_HERE_AFTER_UPDATE = 'Öffne dann hier die Uhr und kläre die nicht erfassten Zeiten.';
 export const SWITCH_TO_SEND = 'Wechsle zum Senden in die jeweilige Organisation.';
 export const elsewhereMessage = (what: string): string =>
   `Für mindestens eine andere Organisation warten noch ${what}.`;

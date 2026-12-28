@@ -1855,6 +1855,48 @@ test('sign-out asks again when a new photo replaces a registered one at the same
   expect(session.state().status).toBe('signedIn');
 });
 
+function refreshOnRecount(store: ReturnType<typeof app>['store'], refresh: () => Promise<void>) {
+  const count = store.count;
+  let reads = 0;
+  store.count = async (...args) => {
+    if (++reads === 2) await refresh();
+    return count(...args);
+  };
+}
+
+test('after losing one membership during the recount, time in two other organizations still needs both clocks', async () => {
+  const { server, client, store, outbox, press, leaves, questions } = await leavingPhone('leave', 'stay');
+  const { memberships } = meOf(ANNA);
+  const third = crypto.randomUUID();
+  const current = crypto.randomUUID();
+  memberships.push(
+    { organizationId: third, name: 'Kälte Muster', role: 'employee' },
+    { organizationId: current, name: 'Sanitär Muster', role: 'employee' },
+  );
+  server.me = (userId, organizationId) => Response.json({ ...meOf(userId), organizationId, memberships });
+  for (const id of [OTHER_ORGANIZATION, third]) {
+    expect(await client.chooseOrganization(id)).toBe('chosen');
+    expect(await outbox.save(press('switch', BREAK))).toBe('on_device');
+  }
+  expect(await client.chooseOrganization(current)).toBe('chosen');
+  refreshOnRecount(store, async () => {
+    memberships.shift();
+    await client.checkAccess();
+  });
+  expect(await leaves()).toBe(false);
+  expect(questions.map(({ counts }) => counts)).toEqual([
+    { here: 0, elsewhere: 3 },
+    { here: 0, elsewhere: 2, lostAccess: 1 },
+  ]);
+  const reachable =
+    'Für mindestens eine andere Organisation warten noch Zeiten. Wechsle in die jeweilige Organisation und öffne dort die Uhr.';
+  const office =
+    'Für eine oder mehrere Organisationen, auf die du keinen Zugriff mehr hast, warten noch Zeiten. Kläre sie mit dem jeweiligen Büro.';
+  const words = questions.map((question) => leavingWords('signOut', question, true));
+  expect(words.map(({ message }) => message)).toEqual([reachable, `${reachable} ${office}`]);
+  expect(words.map(({ propose }) => propose)).toEqual([null, null]);
+});
+
 test('handover asks again when the final count finds time and a report in two newly lost organizations', async () => {
   const { server, client, reportStore, store, leaves, questions } = await leavingPhone('leave', 'stay');
   const me = meOf(ANNA, OTHER_ORGANIZATION);
@@ -1867,15 +1909,10 @@ test('handover asks again when the final count finds time and a report in two ne
   expect(await client.chooseOrganization(OTHER_ORGANIZATION)).toBe('chosen');
   const form = newReportForm(REPORT, 'Auftrag 1', new Date(0), null);
   await reportStore.write({ ...anna, organizationId }, { reportId: REPORT, jobId: REPORT, form });
-  const count = store.count;
-  let reads = 0;
-  store.count = async (...args) => {
-    if (++reads === 2) {
-      server.me = () => Response.json({ ...me, memberships: me.memberships.slice(1) });
-      await client.checkAccess();
-    }
-    return count(...args);
-  };
+  refreshOnRecount(store, async () => {
+    server.me = () => Response.json({ ...me, memberships: me.memberships.slice(1) });
+    await client.checkAccess();
+  });
   expect(await leaves()).toBe(false);
   const words = questions.map((question) => leavingWords('handOver', question));
   expect(words.map(({ message }) => message)).toEqual([
