@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { appFonts } from './app-fonts';
-import { openContractFixture } from './open-fixture';
+import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 async function mountComparison(page: Page, width: number, mode: NonNullable<Window['comparisonMode']>) {
   await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
@@ -118,14 +118,19 @@ test('a later page is selectable and a lost assignment answer reuses the dialog 
   await expect(
     page.getByRole('region', { name: 'Bestellung und Lieferung', includeHidden: true }),
   ).toContainText('keine Bestellnummer');
-  await page.evaluate(() => window.dispatchEvent(new Event('lost-answer')));
+  await expect(page.getByRole('button', { name: 'Weitere Aktionen', includeHidden: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Freigeben', includeHidden: true })).toBeDisabled();
+  await answerHeldWrite(page, 'lost');
   await expect(dialog).toContainText('Versuche es erneut');
+  await expect(page.getByRole('button', { name: 'Freigeben', includeHidden: true })).toBeDisabled();
   await submit.click();
+  await expectHeldWrite(page, 'link', 'link');
+  const [first, retry] = await page.evaluate(() => window.uiContractWrites.calls);
+  expect(first?.input).toMatchObject({ attemptKey: expect.any(String), orderId: 'second' });
+  expect(retry).toEqual(first);
+  await answerHeldWrite(page, null);
   await expect(dialog).toBeHidden();
   await expect(region).toContainText('Die Position stimmt');
-  const keys = await page.evaluate(() => window.linkKeys);
-  expect(keys).toHaveLength(2);
-  expect(keys[0]).toBe(keys[1]);
 });
 
 test('another session linking an order refreshes the comparison and preserves the open choice', async ({
@@ -148,4 +153,40 @@ test('another session linking an order refreshes the comparison and preserves th
       .getByText(/Die Position stimmt/),
   ).toHaveCount(1);
   await expect(dialog.getByRole('combobox')).toContainText('B-77');
+});
+
+test('decisions and corrections lock assignment until the new comparison', async ({ page }) => {
+  const region = await mountComparison(page, 1280, 'missing');
+  const link = region.getByRole('button', { name: 'Bestellung zuordnen' });
+  await expect(link).toBeEnabled();
+  await page.getByRole('button', { name: 'Als strittig markieren' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Bestellung zuordnen', includeHidden: true })).toHaveCount(0);
+  await page.getByRole('dialog').getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(link).toBeEnabled();
+  const approve = page.getByRole('button', { name: 'Freigeben', exact: true });
+  await approve.click();
+  await expectHeldWrite(page, 'approve');
+  await expect(link).toHaveCount(0);
+  await answerHeldWrite(page, 'lost');
+  await expect(approve).toBeEnabled();
+  await expect(link).toHaveCount(0);
+  await approve.click();
+  await expectHeldWrite(page, 'approve', 'approve');
+  await answerHeldWrite(page, 'save_failed');
+  await expect(link).toBeEnabled();
+  await page.getByRole('button', { name: 'Weitere Aktionen' }).click();
+  await page.getByRole('menuitem', { name: 'Werte korrigieren' }).click();
+  await expect(link).toHaveCount(0);
+  await page.getByLabel('Rechnungsnummer').fill('E-2');
+  await page.getByRole('button', { name: 'Werte speichern' }).click();
+  await expectHeldWrite(page, 'approve', 'approve', 'review');
+  await expect(link).toHaveCount(0);
+  await answerHeldWrite(page, 'save_failed');
+  await expect(link).toHaveCount(0);
+  await page.getByRole('button', { name: 'Werte speichern' }).click();
+  await expectHeldWrite(page, 'approve', 'approve', 'review', 'review');
+  await answerHeldWrite(page, null);
+  await expect(region).toContainText('Die Position stimmt');
+  await expect(link).toHaveCount(0);
 });

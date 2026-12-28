@@ -1,0 +1,253 @@
+import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { Check, ChevronRight, MessageCircleQuestion, RotateCcw, X } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import type { RecordAction } from '@/components/shared/record-actions';
+import { RecordNextStep, type RecordStep } from '@/components/shared/record-groups';
+import { StaleRegion } from '@/components/shared/stale-region';
+import { useBanner } from '@/components/ui/banner';
+import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
+import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
+import { useSettleOnChange } from '@/hooks/use-settle-on-change';
+import type { useGroupRead } from '@/hooks/use-group-read';
+import { formatEuroCents } from '@/lib/document-rendering/format';
+import { decideIncomingInvoice } from '@/lib/incoming-invoices/decision-actions';
+import { incomingRecordHref } from '@/lib/incoming-invoices/list';
+import { useInvoiceReview } from './review-step';
+import type { IncomingSnapshot } from '@/lib/incoming-invoices/record-read';
+import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
+import { invoiceRefusalText } from '@/lib/incoming-invoices/write-refusals';
+import { formatBerlin, formatGermanDate } from '@/lib/utils';
+import { InvoiceDecisionDialog, invoiceReasons, type InvoiceReason } from './decision-dialog';
+
+const outcomes = {
+  approve: 'freigegeben',
+  dispute: 'als strittig markiert',
+  reject: 'abgelehnt',
+  reopen: 'wieder geöffnet',
+};
+const icons = { dispute: MessageCircleQuestion, reject: X, reopen: RotateCcw };
+
+function invoiceDeadline(record: InvoiceRecord) {
+  const due = record.values?.due_date;
+  const day = record.values?.skonto_until;
+  if (day)
+    return (
+      'Mit Skonto bis ' +
+      formatGermanDate(day) +
+      (due ? ', sonst fällig am ' + formatGermanDate(due) + '.' : '.')
+    );
+  const missing = record.reading?.findings.some((f) => f.code === 'skonto_terms');
+  return [due && 'Fällig am ' + formatGermanDate(due) + '.', missing && 'Die Skontofrist fehlt noch.']
+    .filter(Boolean)
+    .join(' ');
+}
+
+function invoiceNextStep(
+  record: InvoiceRecord,
+  justDisputed: boolean,
+  review: ReturnType<typeof useInvoiceReview>,
+  approve: RecordAction,
+  secondary: RecordAction[],
+  advance: RecordAction,
+): RecordStep | null {
+  const { state, values, other_to_check_count: count, next_to_check_id: next } = record;
+  if (review.form && (values || review.busy)) return review.step;
+  if (state === 'approved' || state === 'rejected' || justDisputed)
+    return next && count > 0
+      ? {
+          title: count === 1 ? 'Noch 1 Rechnung zu prüfen' : 'Noch ' + count + ' Rechnungen zu prüfen',
+          action: advance,
+        }
+      : null;
+  if (review.step) return { ...review.step, secondary };
+  if (record.approval_refusal || !values) return null;
+  if (state === 'disputed') {
+    const event = record.history.findLast((item) => item.event_type === 'disputed');
+    return {
+      title: 'Klärung mit dem Lieferanten',
+      detail:
+        event &&
+        [event.reason, event.actor_name, formatBerlin(event.created_at, 'date')].filter(Boolean).join(' · '),
+      action: approve,
+      secondary,
+    };
+  }
+  const amount = values.gross_cents === null ? 'Rechnung' : formatEuroCents(values.gross_cents);
+  return {
+    title: amount + ' prüfen und freigeben',
+    detail: invoiceDeadline(record),
+    action: approve,
+    secondary,
+  };
+}
+
+type OpenReason = { decision: InvoiceReason; record: InvoiceRecord; reason: string };
+type Saved = { version: number; decision: keyof typeof outcomes; at: number };
+
+function useInvoiceWrite(record: InvoiceRecord, organizationId: string, savingDay: boolean) {
+  const { showBanner } = useBanner();
+  const { run, isPending } = usePendingTask();
+  const attempt = usePayloadAttemptKey();
+  const settle = useSettleOnChange(record.version);
+  const [opened, setOpened] = useState<OpenReason | null>(null);
+  const [draft, setDraft] = useState<OpenReason | null>(null);
+  const [error, setError] = useState<{ code: string; version: number } | null>(null);
+  const [saved, setSaved] = useState<Saved | null>(null);
+  // A hidden Activity can receive the answer before or after Back reveals it.
+  const visit = useRef(0);
+  useLayoutEffect(
+    () => () => {
+      visit.current++;
+      setSaved(null);
+    },
+    [],
+  );
+  const locked = isPending || savingDay;
+  function decide(decision: keyof typeof outcomes, snapshot: InvoiceRecord, reason?: string) {
+    if (locked) return;
+    void run(async () => {
+      const started = visit.current;
+      setError(null);
+      const payload = { organizationId, invoiceId: snapshot.id, version: snapshot.version, decision, reason };
+      const since = settle.markChange();
+      const result = await decideIncomingInvoice({
+        ...payload,
+        attemptKey: attempt.keyFor(JSON.stringify(payload)),
+      }).catch(() => null);
+      if (!result?.success) {
+        const code = result?.error ?? 'unconfirmed';
+        setError({ code, version: snapshot.version });
+        if (!opened) showBanner({ variant: 'error', message: invoiceRefusalText(code) });
+        return;
+      }
+      attempt.settle();
+      setOpened(null);
+      setDraft(null);
+      if (started !== visit.current) return;
+      setSaved({ decision, version: result.version, at: performance.now() });
+      const number = snapshot.values?.invoice_number;
+      if (record.version >= result.version || (await settle.confirmChange(since)))
+        showBanner({
+          variant: 'success',
+          message: 'Die Rechnung ' + (number ? number + ' ' : '') + 'ist ' + outcomes[decision] + '.',
+        });
+    });
+  }
+  function open(decision: InvoiceReason) {
+    setError(null);
+    setOpened({ decision, record, reason: draft?.decision === decision ? draft.reason : '' });
+    setDraft(null);
+  }
+  return {
+    open,
+    saved,
+    locked,
+    approve: () => decide('approve', record),
+    unconfirmed: error?.code === 'unconfirmed' && error.version === record.version,
+    approving: isPending && !opened,
+    dialog: opened && (
+      <InvoiceDecisionDialog
+        decision={opened.decision}
+        initialReason={opened.reason}
+        pending={isPending}
+        error={error?.code ?? null}
+        close={() => setOpened(null)}
+        review={(reason) => {
+          setDraft({ ...opened, reason });
+          setOpened(null);
+        }}
+        submit={(reason) => decide(opened.decision, opened.record, reason)}
+      />
+    ),
+  };
+}
+
+function useNextInvoice(record: InvoiceRecord, saved: Saved | null, locked: boolean): RecordAction {
+  const router = useRouter();
+  const navigation = usePendingTask();
+  function advance(event?: MouseEvent) {
+    // A replacement button can start a fresh click count even under the same pointer.
+    if (event?.detail && (event.detail > 1 || (saved && performance.now() - saved.at < 500))) return;
+    const next = record.next_to_check_id;
+    if (next)
+      void navigation.run(async () => {
+        router.push(incomingRecordHref(next));
+        return untilPageLeaves();
+      });
+  }
+  return {
+    id: 'next',
+    label: 'Nächste prüfen',
+    icon: ChevronRight,
+    pending: navigation.isPending,
+    disabled: locked || navigation.isPending,
+    onClick: advance,
+  };
+}
+export function useInvoiceDecision(
+  shown: IncomingSnapshot,
+  organizationId: string,
+  stale: ReturnType<typeof useGroupRead>['stale'],
+  savingDay: boolean,
+  linking: boolean,
+) {
+  const { record } = shown;
+  const {
+    open,
+    saved,
+    locked,
+    approving,
+    unconfirmed,
+    approve: submit,
+    dialog,
+  } = useInvoiceWrite(record, organizationId, savingDay || linking);
+  const review = useInvoiceReview(shown, organizationId, locked || stale.stale);
+  const advance = useNextInvoice(record, saved, locked);
+  function command(decision: InvoiceReason): RecordAction {
+    return {
+      id: decision,
+      label: invoiceReasons[decision].label,
+      icon: icons[decision],
+      disabled: locked,
+      onClick: () => open(decision),
+    };
+  }
+  const approve = {
+    id: 'approve',
+    label: 'Freigeben',
+    icon: Check,
+    disabled: locked,
+    pending: approving,
+    onClick: submit,
+  };
+  const justDisputed =
+    record.state === 'disputed' && saved?.decision === 'dispute' && record.version === saved.version;
+  const secondary =
+    record.state === 'to_check'
+      ? [command('dispute'), command('reject')]
+      : record.state === 'disputed'
+        ? [command('reject')]
+        : [];
+  const step = invoiceNextStep(record, justDisputed, review, approve, secondary, advance);
+  const menu = record.state === 'to_check' ? [] : [command('reopen')];
+  if (review.action) menu.push(review.action);
+  if (!step || justDisputed) menu.push(...secondary);
+  return {
+    tools: {
+      menu: stale.stale || locked || review.busy || (review.form && record.values) ? [] : menu,
+      ...(step && {
+        next: {
+          region: (
+            <StaleRegion {...stale}>
+              <RecordNextStep step={step} />
+            </StaleRegion>
+          ),
+        },
+      }),
+    },
+    dialog: review.dialog || dialog,
+    form: justDisputed && !record.values && !review.busy ? null : review.form,
+    canLinkOrder: !locked && !unconfirmed && !dialog && !review.form && !review.busy && !review.dialog,
+    canEditDay: !review.form && !review.dialog && (!locked || savingDay),
+  };
+}

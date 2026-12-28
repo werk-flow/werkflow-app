@@ -15,15 +15,14 @@ const world = installActionWorld({
     { organization_id: ORGANIZATION_A, project_id: CALLER_ID, employee_record_id: CALLER_ID, ended_at: null },
   ],
 });
-const { readInvoiceComparison } = await import('@/lib/incoming-invoices/comparison-server');
-const { readEntityOptions } = await import('@/lib/jobs/option-server');
+const reader = await import('@/lib/incoming-invoices/comparison-server');
 const { linkSupplierInvoiceOrder } = await import('@/lib/incoming-invoices/order-link-actions');
 const invoiceId = comparedLine().line_id;
 const orderId = '41270000-0000-4000-8000-000000000002';
 const link = (invoice = invoiceId, order = orderId) =>
   linkSupplierInvoiceOrder({ invoiceId: invoice, orderId: order, attemptKey: CALLER_ID });
 const options = (supplierInvoiceId = invoiceId, organizationId = ORGANIZATION_A) =>
-  readEntityOptions({
+  reader.readInvoiceOrderOptions({
     kind: 'supplier-invoice-orders',
     supplierInvoiceId,
     organizationId,
@@ -31,7 +30,7 @@ const options = (supplierInvoiceId = invoiceId, organizationId = ORGANIZATION_A)
     offset: 50,
   });
 const refuseAll = async (id = invoiceId) => {
-  assert.equal(await readInvoiceComparison(id), null);
+  assert.equal(await reader.readInvoiceComparison(id), null);
   assert.equal((await options(id)).success, false);
   assert.equal((await link(id)).success, false);
 };
@@ -83,7 +82,7 @@ for (const role of ['admin', 'buero'] as const) {
   world.activeOrganizationCookie = ORGANIZATION_B;
   await refuseAll(ORGANIZATION_B);
   assert.equal((await options(invoiceId, ORGANIZATION_B)).success, false);
-  assert.deepEqual(await readInvoiceComparison(invoiceId), comparisonFixture);
+  assert.deepEqual(await reader.readInvoiceComparison(invoiceId), comparisonFixture);
   const page = await options();
   assert.ok(page.success && page.hasMore);
   for (const word of ['Warenkorb', 'Storniert', '01.12.2026', 'A-1', 'Bad', 'B-0'])

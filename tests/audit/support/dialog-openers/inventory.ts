@@ -1,12 +1,9 @@
 import { pressKey } from '../../../golden/support/steps/interaction';
-import { offerDuplicate, uploadLayer } from '../invoice-steps';
+import { nextSupplierRegistration, offerDuplicate, uploadInvoices, uploadLayer } from '../invoice-steps';
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { DialogOpenerId } from '../../../../lib/testing/selection/dialog-inventory';
-import { ublDocument } from '../../../../lib/testing/fixtures/supplier-ubl';
-import { readInvoiceXml } from '../../../../lib/incoming-invoices/read-invoice';
-import { buildDocumentStoragePath } from '../../../../lib/documents/storage-path';
-import { putStorageObject } from '../../../../lib/storage/r2';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
+import { withAssignedInvoice } from '../surface-routes';
 import { seedArticleWithTerms, seedBookedImportBatch } from '../../../golden/support/db/inventory';
 import {
   createItemButton,
@@ -55,6 +52,43 @@ import { setInvoiceReleaseRequiredDirectly } from '../../../golden/support/db/in
 import { seedRevisedOffer } from '../../../golden/support/db/offer-revisions';
 import { seedDecidedOffer, type OfferDecisionStage } from '../../../golden/support/db/offer-decisions';
 import type { TestWorld } from '../../../golden/support/world';
+
+const invoiceMenu = ({ page }: SurfaceContext) =>
+  page.getByRole('main').getByRole('button', { name: 'Weitere Aktionen', exact: true });
+
+function incomingReasonOpener(label: string, title: string, reopen = false): DialogOpener {
+  return {
+    trigger: async (context) => {
+      const { page, world } = context;
+      if (reopen) {
+        // A separate refused scan keeps the company's shared structured invoice untouched.
+        const id = await surfaceFixture(world, 'commercial.incoming-rejected', async () => {
+          await page.goto('/rechnungen/eingang');
+          const [registered] = await Promise.all([
+            nextSupplierRegistration(page, world.orgId),
+            uploadInvoices(page, ['Abgelehnt.xml']),
+          ]);
+          const invoice = registered.supplier_invoice_id;
+          const { error } = await createAdminClient().rpc('decide_supplier_invoice', {
+            p_actor_id: world.users.admin.id,
+            p_organization_id: world.orgId,
+            p_supplier_invoice_id: invoice,
+            p_expected_version: 1,
+            p_attempt_key: randomUUID(),
+            p_decision: 'reject',
+            p_reason: 'Nicht bestellt',
+          });
+          if (error) throw error;
+          return invoice;
+        });
+        await page.goto('/rechnungen/eingang/' + id);
+      } else return page.getByRole('button', { name: label, exact: true });
+      return openMenuItem(invoiceMenu(context), page.getByRole('menuitem', { name: label, exact: true }));
+    },
+    ...(reopen && { returnFocus: invoiceMenu }),
+    layer: (page) => page.getByRole('dialog', { name: title, exact: true }),
+  };
+}
 
 type ItemDialogPicker = Parameters<typeof itemDialogPicker>[1];
 
@@ -567,42 +601,33 @@ export const COMMERCIAL_OPENERS = {
     layer: (page) => page.getByRole('dialog', { name: 'In Arbeit übernehmen', exact: true }),
   },
   'commercial.invoice-order': {
-    trigger: async ({ page, world }) => {
-      const id = await surfaceFixture(world, 'commercial.invoice-order', async () => {
-        const admin = createAdminClient();
-        const organizationId = world.orgId;
-        const documentId = randomUUID();
-        const fileName = 'Rechnung.xml';
-        const path = buildDocumentStoragePath({ organizationId, documentId, fileName });
-        const body = Buffer.from(ublDocument('Invoice').replace('R 2001', documentId));
-        const contentType = 'application/xml';
-        const supplier = await admin
-          .from('inventory_suppliers')
-          .insert({ organization_id: organizationId, name: worldName('Rohrlieferant', world.runId) })
-          .select('id')
-          .single()
-          .throwOnError();
-        await putStorageObject({ organizationId, path, body, contentType });
-        const { data } = await admin
-          .rpc('register_supplier_invoice', {
-            p_actor_id: world.users.admin.id,
-            p_organization_id: organizationId,
-            p_attempt_key: randomUUID(),
-            p_document_id: documentId,
-            p_storage_path: path,
-            p_content_hash: createHash('sha256').update(body).digest('hex'),
-            p_value_source: 'structured',
-            p_values: { ...readInvoiceXml(body).values, supplier_id: supplier.data.id },
-            p_upload: { original_file_name: fileName, mime_type: contentType, size_bytes: body.byteLength },
-            p_reading: { rule_check: 'not_checked_ubl', findings: [] },
-          })
-          .throwOnError();
-        return data;
-      });
-      await page.goto('/rechnungen/eingang/' + id);
+    trigger: async (context) => {
+      const { page, route } = await withAssignedInvoice(context);
+      await page.goto(route);
       return page.getByRole('main').getByRole('button', { name: 'Bestellung zuordnen' });
     },
     layer: (page) => page.getByRole('dialog', { name: 'Bestellung zuordnen' }),
+  },
+  'commercial.incoming-dispute': incomingReasonOpener(
+    'Als strittig markieren',
+    'Rechnung als strittig markieren',
+  ),
+  'commercial.incoming-reject': incomingReasonOpener('Ablehnen', 'Rechnung ablehnen'),
+  'commercial.incoming-reopen': incomingReasonOpener('Wieder öffnen', 'Rechnung wieder öffnen', true),
+  'commercial.incoming-discard': {
+    trigger: async ({ page }) => {
+      const main = page.getByRole('main');
+      await main.getByRole('button', { name: 'Weitere Aktionen' }).click();
+      await page.getByRole('menuitem', { name: 'Werte korrigieren' }).click();
+      await main.getByLabel('Rechnungsnummer').fill('E-2');
+      return main.getByRole('button', { name: 'Abbrechen' });
+    },
+    layer: (page) => page.getByRole('alertdialog', { name: 'Ungespeicherte Änderungen verwerfen?' }),
+  },
+  'commercial.incoming-supplier': {
+    trigger: async ({ page }) =>
+      page.getByRole('main').getByRole('button', { name: 'Lieferant zuordnen', exact: true }),
+    layer: (page) => page.getByRole('dialog', { name: 'Lieferant zuordnen' }),
   },
   'commercial.incoming-duplicate': {
     trigger: ({ page }) => offerDuplicate(page),

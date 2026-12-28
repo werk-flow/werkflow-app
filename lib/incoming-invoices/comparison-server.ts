@@ -2,9 +2,9 @@ import 'server-only';
 
 import { tradeUnitCodeTable } from '@/lib/inventory/trade-unit-codes';
 import { PURCHASE_ORDER_STATE_LABELS } from '@/lib/inventory/order-schemas';
-import type { JobOptionResult } from '@/lib/jobs/option-types';
+import { orderOptionSchema, type JobOptionRequest, type JobOptionResult } from '@/lib/jobs/option-types';
 import { logError } from '@/lib/logging';
-import { resolveActionContext, type ActionContext } from '@/lib/org/action-context';
+import { resolveActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { formatGermanDate } from '@/lib/utils';
 import { uuidSchema } from '@/lib/validation/uuid';
@@ -36,13 +36,16 @@ export async function readInvoiceComparison(invoiceId: string): Promise<Supplier
   }
 }
 
-/** The entity picker already verified active membership. SQL resolves the current supplier. */
-export async function invoiceOrderOptions(
-  context: ActionContext,
-  input: { supplierInvoiceId?: string | undefined; query: string; offset: number },
-  size: number,
-): Promise<JobOptionResult> {
-  if (!input.supplierInvoiceId || input.offset % size) return { success: false, error: 'invalid_input' };
+export async function readInvoiceOrderOptions(raw: JobOptionRequest): Promise<JobOptionResult> {
+  const auth = await resolveActionContext();
+  if (!auth.success) return auth;
+  const { context } = auth;
+  if (!context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
+  const size = 50;
+  const parsed = orderOptionSchema.safeParse(raw);
+  if (!parsed.success || parsed.data.offset % size) return { success: false, error: 'invalid_input' };
+  const input = parsed.data;
+  if (input.organizationId !== context.orgId) return { success: false, error: 'organization_changed' };
   const { data, error } = await createSupabaseAdminClient().rpc('list_orders_for_supplier_invoice', {
     p_actor_id: context.userId,
     p_organization_id: context.orgId,
@@ -66,22 +69,13 @@ export async function invoiceOrderOptions(
 }
 
 function invoiceOrderOption(row: SupplierInvoiceOrders['rows'][number]) {
-  const work = [
-    row.job_id && 'Auftrag',
-    row.job_number,
-    row.job_title,
-    row.project_id && 'Projekt',
-    row.project_number,
-    row.project_name,
-    row.location_name,
-  ]
-    .filter(Boolean)
-    .join(' ');
+  const job = [row.job_id && 'Auftrag', row.job_number, row.job_title];
+  const project = [row.project_id && 'Projekt', row.project_number, row.project_name];
   return {
     value: row.id,
     label: [row.order_number, formatGermanDate(row.ordered_on), PURCHASE_ORDER_STATE_LABELS[row.state]]
       .filter(Boolean)
       .join(' · '),
-    description: work,
+    description: [...job, ...project, row.location_name].filter(Boolean).join(' '),
   };
 }

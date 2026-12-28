@@ -60,9 +60,12 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
         {
           name: 'isolated-service-boundaries',
           setup(builder) {
-            builder.onResolve({ filter: /^@\/lib\/incoming-invoices\/order-link-actions$/ }, () => ({
-              path: join(import.meta.dir, 'incoming-record-boundaries.tsx'),
-            }));
+            builder.onResolve(
+              { filter: /^@\/lib\/incoming-invoices\/(review|decision|order-link)-actions$/ },
+              () => ({
+                path: join(import.meta.dir, 'incoming-record-boundaries.tsx'),
+              }),
+            );
             builder.onResolve(
               {
                 filter:
@@ -521,6 +524,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^next\/navigation$/ }, (args) => {
               if (
                 args.importer.endsWith('use-list-navigation.ts') ||
+                args.importer.endsWith('/incoming/values-form.tsx') ||
                 args.importer.endsWith('use-document-library-navigation.ts') ||
                 args.importer.endsWith('job-event-popover.tsx') ||
                 args.importer.endsWith('support-filing-form.tsx') ||
@@ -532,7 +536,12 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               { filter: /^(?:next\/navigation|next\/link|@\/hooks\/use-realtime-router-refresh)$/ },
               (args) => {
-                if (!/\/(?:(?:open-items|incoming)-[^/]+|incoming\/record)\.tsx$/.test(args.importer)) return;
+                if (
+                  !/\/(?:(?:open-items|incoming)-[^/]+|incoming\/(?:record|next-step))\.tsx$/.test(
+                    args.importer,
+                  )
+                )
+                  return;
                 if (args.path === 'next/navigation')
                   return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
                 return {

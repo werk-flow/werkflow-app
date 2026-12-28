@@ -4,7 +4,8 @@ import {
   unmatchedLine,
 } from '@/lib/testing/fixtures/supplier-invoice-comparison';
 import type { SupplierInvoiceComparison } from '@/lib/incoming-invoices/comparison-read';
-import { useEffect, useState } from 'react';
+import { holdWrite } from './held-write-boundary';
+import { Activity, useEffect, useState } from 'react';
 import { IncomingRecord } from '@/components/rechnungen/incoming/record';
 import { IncomingRecordSkeleton } from '@/components/rechnungen/incoming/record-skeleton';
 import { BannerProvider } from '@/components/ui/banner';
@@ -27,8 +28,13 @@ declare global {
       | 'supplier'
       | 'credit'
       | 'filled';
-    linkKeys: string[];
+    invoiceHidden?: boolean;
+    invoiceRevision?: number;
+    invoiceState?: InvoiceRecord['state'];
+    invoiceDay?: string | null;
     recordMode:
+      | 'skonto'
+      | 'disputed'
       | 'filled'
       | 'scan'
       | 'failed'
@@ -40,7 +46,9 @@ declare global {
       | 'unsupported'
       | 'clean'
       | 'proposal'
+      | 'mismatch'
       | 'standard'
+      | 'assigned'
       | 'pdf-scan'
       | 'xml'
       | 'xml-failed';
@@ -132,20 +140,15 @@ export async function readInBackground() {
 }
 export const getDocumentSignedUrl = () => readInBackground();
 export const getDocumentViewSignedUrl = () => readInBackground();
-export async function linkSupplierInvoiceOrder({ attemptKey }: { attemptKey: string }) {
-  window.linkKeys ??= [];
-  window.linkKeys.push(attemptKey);
-  if (window.linkKeys.length === 1)
-    await new Promise((_, reject) =>
-      window.addEventListener('lost-answer', () => reject(new Error('offline')), { once: true }),
-    );
+export async function linkSupplierInvoiceOrder(input: unknown) {
+  if (await holdWrite('link', input)) throw new Error('answer lost');
   window.comparisonMode = 'fits';
   window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
   return { success: true };
 }
 
 function comparisonAnswer(invoice: InvoiceRecord): Promise<SupplierInvoiceComparison | null> | undefined {
-  const mode = window.comparisonMode;
+  const mode = window.comparisonMode === 'missing' && invoice.version === 3 ? 'fits' : window.comparisonMode;
   if (!mode || !invoice.values) return;
   if (mode === 'credit') {
     invoice.values = { ...invoice.values, kind: 'credit_note' };
@@ -248,6 +251,27 @@ function comparisonAnswer(invoice: InvoiceRecord): Promise<SupplierInvoiceCompar
   }
   return Promise.resolve(answer);
 }
+
+const states = { approve: 'approved', reject: 'rejected', dispute: 'disputed', reopen: 'to_check' } as const;
+async function write(kind: keyof typeof states | 'day', input: { day?: string | null; version: number }) {
+  const error = await holdWrite(kind, input);
+  if (error === 'lost') throw new Error('answer lost');
+  if (!error || error === 'stale_version') {
+    window.invoiceRevision = (window.invoiceRevision ?? input.version) + 1;
+    if (!error) {
+      if (kind === 'day') window.invoiceDay = input.day ?? null;
+      else window.invoiceState = states[kind];
+    }
+    window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
+  }
+  return error ? { success: false, error } : { success: true, version: input.version + 1 };
+}
+export function decideIncomingInvoice(input: { decision: keyof typeof states; version: number }) {
+  return write(input.decision, input);
+}
+export function saveSkontoDay(input: { day: string | null; version: number }) {
+  return write('day', input);
+}
 export function IncomingRecordFixture() {
   const [, refresh] = useState(0);
   useEffect(() => {
@@ -283,7 +307,7 @@ export function IncomingRecordFixture() {
       { ...event, version: 2, event_type: 'reviewed', supplier_proposed: true, changed: { supplier_id: id } },
     ];
   }
-  if (mode === 'filled' || mode === 'xml')
+  if (mode === 'filled' || mode === 'xml' || mode === 'scan')
     invoice.duplicates = [
       {
         id: other,
@@ -292,7 +316,7 @@ export function IncomingRecordFixture() {
         supplier_name: 'Handel Nord',
         invoice_number: 'GA-5498',
         gross_cents: 148750,
-        same_file: mode === 'xml',
+        same_file: mode !== 'filled',
         same_number: false,
         same_amount: true,
       },
@@ -300,16 +324,23 @@ export function IncomingRecordFixture() {
   const original = mode === 'xml-failed' ? 'failed' : mode === 'xml' ? record.values : null;
   if (mode === 'xml' && invoice.values) invoice.values = { ...invoice.values, supplier_id: null };
   if (mode === 'unsupported') invoice.document = { id, name: 'Beleg.xml', mime_type: 'application/xml' };
-  if (mode === 'standard' && invoice.values) {
+  if (mode === 'mismatch' && invoice.values) {
+    invoice.approval_refusal = 'amounts_do_not_add_up';
+    invoice.values = { ...invoice.values, gross_cents: 149000 };
+    invoice.reading = { rule_check: 'passed', findings: [{ kind: 'amounts', code: 'gross_total' }] };
+  }
+  if ((mode === 'standard' || mode === 'assigned') && invoice.values) {
+    const seller = 'Haustechnik Sonnenberg und Partner GmbH';
+    const assigned = mode === 'assigned';
     invoice.values = {
       ...invoice.values,
-      seller_name: 'Haustechnik Sonnenberg und Partner GmbH',
-      supplier_name: null,
-      supplier_id: null,
+      seller_name: seller,
+      supplier_name: assigned ? seller : null,
+      supplier_id: assigned ? id : null,
       skonto_until: null,
       service_start: '2026-12-10',
     };
-    invoice.approval_refusal = 'supplier_missing';
+    if (!assigned) invoice.approval_refusal = 'supplier_missing';
     invoice.history = [event];
   }
   if (mode === 'scan' || mode === 'pdf-scan') {
@@ -321,28 +352,80 @@ export function IncomingRecordFixture() {
       invoice.reading = { rule_check: 'no_data', findings: [{ kind: 'format', code: 'no_structured_data' }] };
     invoice.history = [{ ...event, value_source: null }];
   }
+  if (mode === 'skonto' && invoice.values) {
+    invoice.values = { ...invoice.values, skonto_until: window.invoiceDay ?? null };
+    if (!window.invoiceDay)
+      invoice.reading = { rule_check: 'passed', findings: [{ kind: 'not_kept', code: 'skonto_terms' }] };
+    invoice.history = [event];
+  }
+  invoice.version = window.invoiceRevision ?? invoice.version;
+  invoice.state = window.invoiceState ?? (mode === 'disputed' ? mode : 'to_check');
+  if (mode === 'clean' || mode === 'disputed') {
+    invoice.other_to_check_count = mode === 'disputed' ? 1 : 8;
+    invoice.next_to_check_id = other;
+  }
+  if (invoice.state === 'disputed') {
+    invoice.history = [
+      ...invoice.history,
+      {
+        ...event,
+        state: 'disputed',
+        event_type: 'disputed',
+        reason: 'Falsche Menge',
+        version: invoice.version,
+      },
+    ];
+  }
+  if (!invoice.values || invoice.state === 'approved' || invoice.state === 'rejected')
+    invoice.approval_refusal = 'decision_not_allowed';
   const comparison = comparisonAnswer(invoice);
+  const snapshot = { record: invoice, original, ...(comparison && { comparison }) } as const;
   return (
     <BannerProvider>
       <ContractPathname value={'/rechnungen/eingang/' + id}>
         <main className="h-dvh overflow-hidden bg-background">
-          {mode === 'loading' ? (
-            <IncomingRecordSkeleton />
-          ) : (
-            <IncomingRecord
-              invoiceId={id}
-              organizationId="contract-organization"
-              read={
-                mode === 'failed'
-                  ? null
-                  : mode === 'missing'
-                    ? 'missing'
-                    : { record: invoice, original, ...(comparison && { comparison }) }
-              }
-            />
-          )}
+          <Activity mode={window.invoiceHidden ? 'hidden' : 'visible'}>
+            {mode === 'loading' ? (
+              <IncomingRecordSkeleton />
+            ) : (
+              <IncomingRecord
+                invoiceId={id}
+                organizationId="contract-organization"
+                read={mode === 'failed' ? null : mode === 'missing' ? 'missing' : snapshot}
+              />
+            )}
+          </Activity>
         </main>
       </ContractPathname>
     </BannerProvider>
   );
+}
+
+export async function reviewIncomingInvoice(input: unknown) {
+  const error = await holdWrite('review', input);
+  if (error === 'supplier_invoice_duplicate')
+    return {
+      success: false,
+      error,
+      knownInvoices: [id, other].map((id, index) => ({
+        id,
+        invoiceNumber: 'E-' + index,
+        supplierName: 'Nord',
+        grossCents: 11900,
+        registeredAt: registered_at,
+        state: 'to_check',
+      })),
+    };
+  if (error === 'stale_version')
+    return {
+      success: false,
+      error,
+      current: { ...record, version: 3, values: { ...record.values, invoice_number: 'Neu-3' } },
+    };
+  if (error) return { success: false, error };
+  if (window.recordMode === 'pdf-scan') return { success: true, version: 3 };
+  window.recordMode = 'clean';
+  window.invoiceRevision = 3;
+  window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
+  return { success: true, version: 3 };
 }

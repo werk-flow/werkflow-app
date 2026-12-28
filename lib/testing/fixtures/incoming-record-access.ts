@@ -113,6 +113,11 @@ world.rpc = () => ({
   error: null,
 });
 assert.deepEqual(field(await answer(), 'original'), original);
+const seller = String(field(original, 'seller_name'));
+world.tables.inventory_suppliers = [{ id: ORGANIZATION_B, organization_id: ORGANIZATION_B, name: seller }];
+assert.equal(field(await answer(), 'supplierMatch'), undefined);
+world.tables.inventory_suppliers.push({ id, organization_id: ORGANIZATION_A, name: seller.toLowerCase() });
+assert.equal(field(await answer(), 'supplierMatch', 'id'), id);
 const calls = world.rpcCalls.length;
 assert.equal(await answer('broken'), 'missing');
 assert.equal(world.rpcCalls.length, calls);
@@ -120,9 +125,83 @@ world.rpc = () => ({ data: null, error: { message: 'not_authorized', code: 'P000
 assert.equal(await answer(), 'missing');
 world.rpc = () => ({ data: { ...own, id: ORGANIZATION_B }, error: null });
 assert.equal(await answer(), null);
+const { reviewIncomingInvoice } = await import('@/lib/incoming-invoices/review-actions');
+const request = {
+  organizationId: ORGANIZATION_A,
+  invoiceId: id,
+  version: 1,
+  attemptKey: CALLER_ID,
+  edits: {
+    supplier: { name: 'Nord' },
+    issueDate: '2026-03-10',
+    invoiceNumber: 'E-1',
+    amounts: { gross: '119', rate: '19' },
+  },
+};
+const save = (changes: object = {}) => reviewIncomingInvoice({ ...request, ...changes });
+const before = world.adminClientRequests;
+for (const role of ['employee', null] as const) {
+  signInAs(world, role);
+  assert.equal((await save()).success, false);
+}
+world.tables.employee_records = [{ id, organization_id: ORGANIZATION_A, user_id: CALLER_ID }];
+world.tables.work_leads = [
+  { employee_record_id: id, organization_id: ORGANIZATION_A, project_id: id, ended_at: null },
+];
+signInAs(world, 'employee');
+assert.deepEqual(await save(), { success: false, error: 'not_authorized' });
+signInAs(world, 'admin');
+assert.equal((await save({ organizationId: ORGANIZATION_B })).success, false);
+for (const forbidden of [{ lines: [] }, { value_source: 'structured' }, { supplier_proposed: true }])
+  assert.equal((await save({ edits: { ...request.edits, ...forbidden } })).success, false);
+assert.equal(world.adminClientRequests, before);
+world.tables.inventory_suppliers = [{ id: ORGANIZATION_B, organization_id: ORGANIZATION_B }];
+let writes = 0;
+world.rpc = ({ name, args }) => {
+  assert.equal(args.p_actor_id, CALLER_ID);
+  assert.equal(args.p_organization_id, ORGANIZATION_A);
+  if (name === 'get_supplier_invoice')
+    return args.p_supplier_invoice_id === id
+      ? { data: own, error: null }
+      : { data: null, error: { code: 'P0001', message: 'supplier_invoice_not_found' } };
+  assert.equal(name, 'review_supplier_invoice');
+  assert.equal(args.p_supplier_invoice_id, id);
+  assert.equal(args.p_expected_version, 1);
+  assert.equal(args.p_attempt_key, CALLER_ID);
+  assert.equal(args.p_value_source, 'typed');
+  assert.equal(field(args.p_values, 'net_cents'), 10000);
+  writes++;
+  return { data: 2, error: null };
+};
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  assert.equal((await save({ invoiceId: ORGANIZATION_B })).success, false);
+  assert.equal(
+    (await save({ edits: { ...request.edits, supplier: { id: ORGANIZATION_B } } })).success,
+    false,
+  );
+  assert.equal((await save()).success, true);
+}
+assert.equal(writes, 2);
+own.version = 2;
+assert.deepEqual(await save(), { success: false, error: 'stale_version', current: own });
+assert.equal(writes, 2);
+world.tables.supplier_invoice_events = [
+  {
+    organization_id: ORGANIZATION_A,
+    actor_id: CALLER_ID,
+    supplier_invoice_id: id,
+    attempt_key: CALLER_ID,
+    version: 2,
+    event_type: 'reviewed',
+  },
+];
+assert.equal((await save()).success, true);
+assert.equal(writes, 3);
 mock.module('@/lib/data/cached', () => ({
   getUserWithMemberships: async () => {
     throw new Error('identity_failed');
   },
 }));
 await assert.rejects(answer(), /identity_failed/);
+await assert.rejects(save(), /identity_failed/);

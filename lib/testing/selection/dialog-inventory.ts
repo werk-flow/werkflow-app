@@ -3,6 +3,8 @@ import { CUSTOMER_DIALOG_INVENTORY } from './customer-dialog-inventory';
 import { SERVICE_DIALOG_INVENTORY } from './service-dialog-inventory';
 import type { InventoriedRoute, SurfaceRole } from './mobile-route-inventory';
 
+const incomingReviewRoute = '/rechnungen/eingang/[supplierInvoiceId]';
+
 /**
  * Every discovered dialog has an audit opener or a reason it cannot open.
  * The audit opens it by keyboard at 1280 px, measures all three widths, runs axe in both
@@ -84,9 +86,32 @@ export const DIALOG_INVENTORY = {
     audits: [{ route: '/angebote/[offerId]', role: 'admin', opener: 'commercial.offer-conversion' }],
   },
   'components/rechnungen/incoming/order-choice.tsx#InvoiceOrderChoice|Bestellung zuordnen': {
+    audits: [{ route: incomingReviewRoute, role: 'admin', opener: 'commercial.invoice-order' }],
+  },
+  'components/rechnungen/incoming/decision-dialog.tsx#InvoiceDecisionDialog|{copy.title}': {
     audits: [
-      { route: '/rechnungen/eingang/[supplierInvoiceId]', role: 'admin', opener: 'commercial.invoice-order' },
+      {
+        route: '/rechnungen/eingang/[supplierInvoiceId]',
+        role: 'admin',
+        opener: 'commercial.incoming-dispute',
+      },
+      {
+        route: '/rechnungen/eingang/[supplierInvoiceId]',
+        role: 'admin',
+        opener: 'commercial.incoming-reject',
+      },
+      {
+        route: '/rechnungen/eingang/[supplierInvoiceId]',
+        role: 'admin',
+        opener: 'commercial.incoming-reopen',
+      },
     ],
+  },
+  'components/rechnungen/incoming/values-form.tsx#useReviewExit|Ungespeicherte Änderungen verwerfen?': {
+    audits: [{ route: incomingReviewRoute, role: 'admin', opener: 'commercial.incoming-discard' }],
+  },
+  'components/rechnungen/incoming/supplier-dialog.tsx#InvoiceSupplierDialog|Lieferant zuordnen': {
+    audits: [{ route: incomingReviewRoute, role: 'admin', opener: 'commercial.incoming-supplier' }],
   },
   'components/rechnungen/incoming-upload.tsx#DuplicateDialog|Rechnung trotzdem aufnehmen?': {
     audits: [{ route: '/rechnungen/eingang', role: 'admin', opener: 'commercial.incoming-duplicate' }],

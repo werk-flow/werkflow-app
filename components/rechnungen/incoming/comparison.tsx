@@ -1,4 +1,4 @@
-import { Fragment, Suspense, use, useState } from 'react';
+import { Fragment, Suspense, use } from 'react';
 import { ExternalLink, Link2 } from 'lucide-react';
 import { ListResultRow } from '@/components/shared/list-rows';
 import { Section } from '@/components/shared/section';
@@ -20,10 +20,9 @@ import { incomingRecordHref } from '@/lib/incoming-invoices/list';
 import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
 import { tradeUnitOf } from '@/lib/inventory/trade-unit-codes';
 import { ComparisonSkeleton, ComparisonTable } from './comparison-skeleton';
-import { InvoiceOrderChoice } from './order-choice';
 
 export type ComparisonRead = Promise<SupplierInvoiceComparison | null>;
-type Props = { record: InvoiceRecord; read: ComparisonRead | null };
+type Props = { record: InvoiceRecord; read: ComparisonRead | null; linkOrder: (() => void) | null };
 type ComparedRow = ReturnType<typeof describeComparison>['rows'][number];
 const title = 'Bestellung und Lieferung';
 
@@ -162,11 +161,10 @@ function orderLabels(shown: SupplierInvoiceComparison) {
   return orders;
 }
 
-function ComparisonSection({ record, read }: Props) {
+function ComparisonSection({ record, read, linkOrder }: Props) {
   const current = read ? use(read) : null;
-  const { shown, stale } = useGroupRead(current, record.id);
+  const { shown, stale } = useGroupRead(current, record.id + record.version);
   const wide = useMediaQuery('(min-width: 48rem)');
-  const [opened, setOpened] = useState<string | null>(null);
   if (!shown)
     return (
       <Section
@@ -188,8 +186,8 @@ function ComparisonSection({ record, read }: Props) {
   }));
   const supplier = record.values?.supplier_id;
   const actions =
-    noOrder && supplier
-      ? [...links, { label: 'Bestellung zuordnen', icon: Link2, onClick: () => setOpened(record.id) }]
+    noOrder && supplier && linkOrder
+      ? [...links, { label: 'Bestellung zuordnen', icon: Link2, onClick: linkOrder }]
       : links;
   const positions = rows.map((row) => (
     <ComparisonPosition
@@ -221,21 +219,14 @@ function ComparisonSection({ record, read }: Props) {
     </div>
   );
   return (
-    <>
-      <StaleRegion {...stale}>
-        <Section
-          title={title}
-          {...(heading && (wide ? { count: heading } : { note: heading }))}
-          {...(actions.length === 1 && actions[0]
-            ? { action: actions[0] }
-            : actions.length
-              ? { actions }
-              : {})}
-          state={{ kind: 'ready', content }}
-        />
-      </StaleRegion>
-      {opened && <InvoiceOrderChoice invoiceId={opened} onClose={() => setOpened(null)} />}
-    </>
+    <StaleRegion {...stale}>
+      <Section
+        title={title}
+        {...(heading && (wide ? { count: heading } : { note: heading }))}
+        {...(actions.length === 1 && actions[0] ? { action: actions[0] } : actions.length ? { actions } : {})}
+        state={{ kind: 'ready', content }}
+      />
+    </StaleRegion>
   );
 }
 

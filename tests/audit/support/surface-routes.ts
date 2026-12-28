@@ -4,7 +4,7 @@ import { STANDARD_RATE_INVOICE } from '../../../lib/invoicing/fixtures/reference
 import { toEn16931 } from '../../../lib/invoicing/to-en16931';
 import { nextSupplierRegistration, uploadInvoices, uploadLayer } from './invoice-steps';
 import { dismissDialog } from '../../golden/support/steps/interaction';
-import { surfaceFixture } from './surface-fixtures';
+import { surfaceFixture, type SurfaceContext } from './surface-fixtures';
 import { expect, type Page } from '@playwright/test';
 import type {
   DynamicPhoneRoute,
@@ -61,21 +61,40 @@ export async function surfaceDestination(
   return isDynamicRoute(route) ? detailDestination(route, page, world, businessDate) : { route };
 }
 
+// The loading frame represents an approvable invoice. Keep the supplier dialog's invoice unassigned.
+export async function withAssignedInvoice(context: SurfaceContext) {
+  const { page, world, businessDate } = context;
+  const { route } = await detailDestination(
+    '/rechnungen/eingang/[supplierInvoiceId]',
+    page,
+    world,
+    businessDate,
+    true,
+  );
+  return { ...context, route };
+}
+
 export async function detailDestination(
   pattern: DynamicPhoneRoute,
   page: Page,
   world: TestWorld,
   businessDate: string,
+  assignSupplier = false,
 ): Promise<{ route: string; heading: string }> {
   if (pattern === '/rechnungen/eingang/[supplierInvoiceId]') {
     const heading = 'Haustechnik Sonnenberg und Partner GmbH';
-    const id = await surfaceFixture(world, 'company.incoming.record', async () => {
+    const key = assignSupplier ? 'commercial.incoming.assigned' : 'company.incoming.record';
+    const id = await surfaceFixture(world, key, async () => {
       const draft = STANDARD_RATE_INVOICE;
       const xml = toEn16931(
         calculateInvoice({
           ...draft,
           number: 'RE-' + crypto.randomUUID().slice(0, 8),
-          seller: { ...draft.seller, name: heading },
+          seller: {
+            ...draft.seller,
+            name: heading,
+            vatId: assignSupplier ? 'DE987654321' : draft.seller.vatId,
+          },
           delivery: { kind: 'date', date: '2026-11-10' },
           paymentTerms: { ...draft.paymentTerms, discount: null },
           lines: draft.lines.slice(1, 2),
@@ -90,6 +109,12 @@ export async function detailDestination(
       const layer = uploadLayer(page);
       await expect(layer).toContainText('1 Rechnung ist aufgenommen.');
       await dismissDialog(layer);
+      if (assignSupplier) {
+        await openSurface(page, { route: '/rechnungen/eingang/' + saved.supplier_invoice_id, heading });
+        await page.getByRole('button', { name: 'Lieferant zuordnen', exact: true }).click();
+        await page.getByRole('dialog').getByRole('button', { name: 'Zuordnen', exact: true }).click();
+        await expect(page.getByRole('button', { name: 'Freigeben', exact: true })).toBeVisible();
+      }
       return saved.supplier_invoice_id;
     });
     return { route: '/rechnungen/eingang/' + id, heading };

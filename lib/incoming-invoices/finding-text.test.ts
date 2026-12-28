@@ -19,10 +19,10 @@ test('all 32 fixed codes parse and give distinct German guidance, only passed co
   for (const finding of findings) {
     const reading = invoiceRecordSchema.shape.reading.parse({ rule_check: 'no_data', findings: [finding] });
     const [text] = invoiceReadingTexts(reading, totals);
-    if (finding.code === 'syntax_not_accepted') expect(text).toBe('WerkFlow kennt dieses Dateiformat nicht.');
-    else expect(text).toMatch(/\w+.*\. .+\./);
+    expect(text).toMatch(/\w+.*\. .+\./);
     expect(text).not.toContain(finding.code);
-    expect(text).not.toMatch(/übertrag|trage |Weitere Angaben/i);
+    if (finding.code === 'no_structured_data') expect(text).toContain('Übertrage sie vom Original.');
+    if (finding.code === 'skonto_terms') expect(text).toContain('Trage den letzten Tag ein');
     texts.add(text ?? '');
   }
   for (const rule_check of checks) {
@@ -70,7 +70,7 @@ test('fields from both readers count from one and arbitrary rule ids or fields n
       null,
     );
   expect(unreadable('lines[0].unit_price')).toEqual([
-    'WerkFlow konnte „Position 1, Einzelpreis“ nicht lesen. Prüfe die Angabe im Original.',
+    'WerkFlow konnte „Position 1, Einzelpreis“ nicht lesen. Prüfe die Angabe im Original und trage die Rechnungsdaten ein.',
   ]);
   expect(unreadable('taxes[1].tax_cents').join(' ')).toContain('Steuerzeile 2, USt.');
   expect(unreadable('raw_field').join(' ')).not.toContain('raw_field');

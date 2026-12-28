@@ -24651,6 +24651,18 @@ export type Database = {
         };
         Returns: number;
       };
+      decide_supplier_invoice: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_decision: string;
+          p_expected_version: number;
+          p_organization_id: string;
+          p_reason?: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: number;
+      };
       decide_time_account_adjustment: {
         Args: {
           p_actor_id: string;
@@ -28423,6 +28435,20 @@ export type Database = {
         };
         Returns: number;
       };
+      review_supplier_invoice: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_duplicate_of_ids?: string[];
+          p_duplicate_reason?: string;
+          p_expected_version: number;
+          p_organization_id: string;
+          p_supplier_invoice_id: string;
+          p_value_source: string;
+          p_values: Json;
+        };
+        Returns: number;
+      };
       review_time_entries: {
         Args: {
           p_actor_id: string;
@@ -29694,6 +29720,17 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      set_supplier_invoice_skonto_day: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_expected_version: number;
+          p_organization_id: string;
+          p_skonto_until: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: number;
       };
       set_work_billing_parties: {
         Args: {

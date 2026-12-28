@@ -8,7 +8,7 @@ import { uuidSchema } from '@/lib/validation/uuid';
  * selected ids whose labels must stay known across searches. The server reads
  * one page of 50 in the whole permitted scope.
  */
-export const jobOptionRequestSchema = z.object({
+export const pickerOptionSchema = z.object({
   organizationId: uuidSchema,
   kind: z.enum([
     'clients',
@@ -18,6 +18,7 @@ export const jobOptionRequestSchema = z.object({
     'service-cases',
     'inventory-items',
     'supplier-invoice-orders',
+    'inventory-suppliers',
     'coverages',
     'leistungen',
     'offer-packages',
@@ -26,7 +27,6 @@ export const jobOptionRequestSchema = z.object({
   query: z.string().trim().max(120).default(''),
   offset: z.number().int().min(0).max(1_000_000).default(0),
   selectedIds: z.array(uuidSchema).max(10_000).default([]),
-  supplierInvoiceId: uuidSchema.optional(),
   clientId: uuidSchema.optional(),
   projectId: uuidSchema.optional(),
   siteId: uuidSchema.optional(),
@@ -60,7 +60,17 @@ export const jobOptionRequestSchema = z.object({
     .default('filter'),
 });
 
-export type JobOptionRequest = z.input<typeof jobOptionRequestSchema>;
+export const jobOptionRequestSchema = pickerOptionSchema.extend({
+  kind: pickerOptionSchema.shape.kind.exclude(['inventory-suppliers', 'supplier-invoice-orders']),
+});
+export const supplierOptionSchema = pickerOptionSchema.extend({ kind: z.literal('inventory-suppliers') });
+
+export const orderOptionSchema = pickerOptionSchema.extend({
+  kind: z.literal('supplier-invoice-orders'),
+  supplierInvoiceId: uuidSchema,
+});
+
+export type JobOptionRequest = z.input<typeof pickerOptionSchema> & { supplierInvoiceId?: string };
 
 /** A picker choice. The optional fields carry what a form copies from the chosen record. */
 export type JobEntityOption = {
@@ -91,3 +101,7 @@ export type JobOptionResult = ActionResult<{
   selected: JobEntityOption[];
   hasMore: boolean;
 }>;
+
+export function supplierNamePattern(name: string): string {
+  return name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}

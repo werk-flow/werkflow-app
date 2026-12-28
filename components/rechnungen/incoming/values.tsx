@@ -1,6 +1,6 @@
 import { tradeUnitOf } from '@/lib/inventory/trade-unit-codes';
 import { ListResultRow } from '@/components/shared/list-rows';
-import { MetadataSection } from '@/components/shared/metadata-section';
+import { MetadataSection, type MetadataField } from '@/components/shared/metadata-section';
 import { formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
 import type { SupplierInvoiceValues, SupplierInvoiceLine } from '@/lib/incoming-invoices/model';
 import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
@@ -18,11 +18,15 @@ function invoiceTaxLabel({
 
 export function IncomingValues({
   values: v,
+  skontoField,
+  amountsOnly,
 }: {
+  amountsOnly?: boolean;
+  skontoField?: MetadataField | null;
   values: SupplierInvoiceValues | NonNullable<InvoiceRecord['values']>;
 }) {
   const saved = 'supplier_name' in v;
-  const fields = [
+  const identity = [
     { label: 'Lieferant', value: saved ? (v.supplier_id ? null : 'Noch nicht zugeordnet') : v.seller_name },
     {
       label: 'Auf der Rechnung',
@@ -31,6 +35,8 @@ export function IncomingValues({
     { label: 'Art', value: v.kind === 'credit_note' ? 'Gutschrift' : null },
     { label: 'Nummer', value: v.invoice_number },
     { label: 'Datum', value: day(v.issue_date) },
+  ];
+  const amounts = [
     { label: 'Brutto', value: incomingCents(v.gross_cents) },
     { label: 'Netto', value: incomingCents(v.net_cents) },
     {
@@ -48,9 +54,11 @@ export function IncomingValues({
         { label: 'USt. ' + label, value: incomingCents(tax.tax_cents) },
       ];
     }),
+  ];
+  const additional = [
     { label: 'Bereits bezahlt', value: v.prepaid_cents === null ? null : incomingCents(v.prepaid_cents) },
     { label: 'Fällig am', value: day(v.due_date) },
-    { label: 'Skonto bis', value: saved ? day(v.skonto_until) : null },
+    skontoField ?? { label: 'Skonto bis', value: saved ? day(v.skonto_until) : null },
     {
       label: 'Leistung',
       value:
@@ -61,8 +69,11 @@ export function IncomingValues({
     { label: 'Bestellnummer', shortLabel: 'Bestell\u00adnummer', value: v.order_number },
     { label: 'USt-IdNr.', value: v.seller_vat_id },
     { label: 'Steuernummer', shortLabel: 'Steuer\u00adnummer', value: v.seller_tax_number },
-  ].filter((field) => field.value !== null);
-  return <MetadataSection variant="compact" isEditable={false} fields={fields} />;
+  ];
+  const fields = (amountsOnly ? amounts : [...identity, ...amounts, ...additional]).filter(
+    (field) => field.value !== null,
+  );
+  return <MetadataSection variant="compact" isEditable={!!skontoField} fields={fields} />;
 }
 
 // A printed price can contain fractions of a cent. Move the decimal point without rounding.

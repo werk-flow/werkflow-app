@@ -34,17 +34,21 @@ type PageRead = { scope: string; query: string | null; offset: number; selectedK
 /** The selected ids: `selectedKey` is `JSON.stringify` of the caller's id list. */
 const selectedIdsSchema = z.array(z.string());
 
+function pickerReadKind(kind: Request['kind']) {
+  if (kind === 'supplier-invoice-orders') return 'invoice-order-options';
+  return kind === 'inventory-suppliers' ? 'supplier-options' : 'entity-options';
+}
+
 /** The background read of one page of the picker's options. */
 function entityOptionsInput(
   organizationId: string,
   request: Request,
   { query, offset, selectedKey }: PageRead,
-): BackgroundReadInput<'entity-options'> {
-  return {
+): BackgroundReadInput<'entity-options' | 'supplier-options' | 'invoice-order-options'> {
+  const purpose = request.purpose ?? 'filter';
+  const page = {
     organizationId,
-    kind: request.kind,
-    purpose: request.purpose ?? 'filter',
-    ...(request.supplierInvoiceId ? { supplierInvoiceId: request.supplierInvoiceId } : {}),
+    purpose,
     ...(request.clientId ? { clientId: request.clientId } : {}),
     ...(request.projectId ? { projectId: request.projectId } : {}),
     ...(request.siteId ? { siteId: request.siteId } : {}),
@@ -53,6 +57,9 @@ function entityOptionsInput(
     offset,
     selectedIds: selectedIdsSchema.parse(JSON.parse(selectedKey)),
   };
+  return request.kind === 'supplier-invoice-orders'
+    ? { ...page, kind: request.kind, supplierInvoiceId: request.supplierInvoiceId ?? '' }
+    : { ...page, kind: request.kind };
 }
 
 /** The page an answer produces: a continuation extends the same search, and selected records keep their labels. */
@@ -183,7 +190,7 @@ export function useJobEntityOptions(
         setFailedScope(null);
         const read = { scope, query, offset, selectedKey };
         void readInBackground(
-          'entity-options',
+          pickerReadKind(request.kind),
           entityOptionsInput(activeOrgId, request, read),
           controller.signal,
         )
