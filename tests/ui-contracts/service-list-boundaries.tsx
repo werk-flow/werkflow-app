@@ -140,12 +140,16 @@ window.serviceListContract = {
 };
 
 function casePage(input: Record<string, string>) {
-  const { search, status } = parseServiceCaseListQuery(input);
+  const { search, status, page } = parseServiceCaseListQuery(input);
   const cases = window.serviceListContract.cases.filter(
     (item) =>
       item.summary.includes(search) && (status === 'open' || status === 'all' || item.status === status),
   );
-  return { cases, total: cases.length, hasAnyCase: window.serviceListContract.cases.length > 0 };
+  return {
+    cases: cases.slice((page - 1) * LIST_PAGE_SIZE, page * LIST_PAGE_SIZE),
+    total: cases.length,
+    hasAnyCase: window.serviceListContract.cases.length > 0,
+  };
 }
 
 function equipmentPage(input: Record<string, string>) {

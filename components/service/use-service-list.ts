@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from 'react';
 
+import { pagePastTheEnd } from '@/components/shared/list-pagination';
+import { lastListPage } from '@/lib/ui/list-pagination';
+import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useGroupRead } from '@/hooks/use-group-read';
 import { useBanner } from '@/components/ui/banner';
 import type { ActionFailure } from '@/lib/action-result';
@@ -11,19 +14,40 @@ import type { SubmissionChannel } from './submission-channel';
  * The page a list shows, held above the results that its key remounts, so the count, the pager and
  * the preview beside them follow each live read. `null` is a first read that failed.
  */
-export function useCommittedPage<Page>(key: string, initialPage: Page | null) {
-  // A new server response supersedes a live read of the previous one, even on the same URL.
-  const [live, setLive] = useState({ key, source: initialPage, result: initialPage });
-  const changed = live.key !== key || live.source !== initialPage;
-  if (changed) setLive({ key, source: initialPage, result: initialPage });
+export function useServiceList<Page extends { total: number }, Query extends { page: number }>(
+  key: string,
+  initialPage: Page | null,
+  query: Query,
+  label: string,
+) {
+  const { busy, navigate } = useListNavigation();
+  // Only edits override the current URL. Paging after a history change has no pending edit.
+  const [pending, setFilters] = useState<Query | null>(null);
+  if (!busy && pending !== null) setFilters(null);
+
+  // Server data seeds a query only until its reader mounts. A failed route refresh can mark
+  // the view stale, but only that reader may replace its rows or make them actionable again.
+  const failed = initialPage === null;
+  const [live, setLive] = useState({ key, failed, result: initialPage });
+  const changed = live.key !== key;
   const { shown: page, stale } = useGroupRead(changed ? initialPage : live.result, key);
+  if (changed || (page === null && !failed)) setLive({ key, failed, result: initialPage });
+  else if (failed !== live.failed) setLive({ key, failed, result: failed ? null : live.result });
+  const onPageChange = (next: number) => navigate({ page: next });
+  const pastEnd =
+    page && query.page > lastListPage(page.total) ? pagePastTheEnd(() => onPageChange(1)) : null;
+  const pagination =
+    page && !pastEnd ? { label, page: query.page, total: page.total, busy, onPageChange } : undefined;
   return {
+    filters: pending ?? query,
+    setFilters,
+    navigate,
     page,
     stale,
+    pastEnd,
+    pagination,
     commitPage(result: Page | null) {
-      setLive((current) =>
-        current.key === key && current.source === initialPage ? { ...current, result } : current,
-      );
+      setLive((current) => (current.key === key ? { ...current, result } : current));
     },
   };
 }

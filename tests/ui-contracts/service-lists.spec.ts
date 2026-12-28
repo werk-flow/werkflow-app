@@ -116,6 +116,7 @@ test('a failed equipment refresh keeps the last row and its preview inert until 
 test('a new service case leads the list, and a failed refresh keeps the rows with a retry', async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1920, height: 1000 });
   await openList(page, 'service-case-list');
   await page.getByRole('button', { name: 'Servicefall erfassen', exact: true }).click();
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
@@ -133,16 +134,29 @@ test('a new service case leads the list, and a failed refresh keeps the rows wit
   const notice = visibleText(page, SERVICE_CASE_LIST.stale);
   await expect(notice).toBeVisible();
   // The rows stay on screen, but nobody acts on them while they may be out of date.
-  await expect(page.getByRole('main').locator('[inert]')).toContainText('Wasserhahn tropft');
-
-  await page.evaluate(() => {
+  const preview = page.getByRole('complementary');
+  await expect(
+    page.getByRole('main').locator('[inert]').filter({ hasText: 'Wasserhahn tropft' }),
+  ).toHaveCount(1);
+  await page.evaluate((event) => {
     window.serviceListContract.failing = false;
-  });
+    window.dispatchEvent(new Event(event));
+  }, ROUTE_REFRESH_EVENT);
+  await expect(preview.locator('[inert]')).toContainText('Heizung im Dachgeschoss');
+  await expect(
+    page.getByRole('main').locator('[inert]').filter({ hasText: 'Wasserhahn tropft' }),
+  ).toHaveCount(1);
   await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
   await expect(notice).toHaveCount(0);
   await expect(pending).toHaveCount(0);
   await expect(rows).toHaveText([/Neuer Wasserschaden/, ...saved]);
-  // One page has no range: that comes with the pager.
+  // A late route response for the same query cannot undo a confirmed live read.
+  await page.evaluate((event) => {
+    window.serviceListContract.cases.shift();
+    window.dispatchEvent(new Event(event));
+  }, ROUTE_REFRESH_EVENT);
+  await expect(rows).toHaveText([/Neuer Wasserschaden/, ...saved]);
+
   await expect(page.getByRole('status').filter({ hasText: 'Servicefälle' })).toHaveText('3 Servicefälle');
 });
 
@@ -208,16 +222,36 @@ test('the equipment list filters, recovers from a failed first read and places a
   await expect(rows).toHaveText([/Lüftung Laden/]);
 });
 
-test('a stale page number keeps the way back to the first equipment page', async ({ page }) => {
+test('removing the sole archive chip returns keyboard focus to the toggle', async ({ page }) => {
   await openList(page, 'equipment-list');
-  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?page=2'));
-  const pager = page.getByRole('navigation', { name: 'Anlagen', exact: true });
-  await expect(pager).toContainText('0 von 2');
-  await pager.getByRole('button', { name: 'Zurück', exact: true }).click();
-  expect(await commitNavigation(page)).toBe('/ui-contracts?page=1');
-  await expect(page.getByRole('row', { name: /Gastherme Keller/ })).toBeVisible();
-  await expect(pager).toHaveCount(0);
+  const toggle = page.getByRole('button', { name: 'Archivierte anzeigen', exact: true });
+  await toggle.click();
+  await commitNavigation(page);
+  await page.getByRole('button', { name: 'Archivierte: eingeblendet entfernen', exact: true }).press('Enter');
+  await commitNavigation(page);
+  await expect(toggle).toBeFocused();
 });
+
+for (const [list, filter, title, chip] of [
+  ['equipment-list', 'category=ventilation&q=L', 'Lüftung Laden', 'Kategorie: Lüftung entfernen'],
+  ['service-case-list', 'status=new&q=Wasser', 'Wasserhahn tropft', 'Status: Neu entfernen'],
+] as const) {
+  test(list + ' returns from an expired page without clearing search or filters', async ({ page }) => {
+    await openList(page, list);
+    await page.evaluate(
+      (params) => window.listNavigationContract.commit('/ui-contracts?' + params + '&page=2'),
+      filter,
+    );
+    await expect(page.getByRole('button', { name: 'Zurück', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Zur ersten Seite', exact: true }).click();
+    await expect(page.getByRole('main').getByRole('textbox')).toHaveValue(
+      new URLSearchParams(filter).get('q') ?? '',
+    );
+    await expect(page.getByRole('button', { name: chip, exact: true })).toBeVisible();
+    expect(await commitNavigation(page)).toBe('/ui-contracts?' + filter + '&page=1');
+    await expect(page.getByRole('row').filter({ hasText: title })).toBeVisible();
+  });
+}
 
 async function listPositions(page: Page) {
   return page.getByRole('main').evaluate((main) => {
