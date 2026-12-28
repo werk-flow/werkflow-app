@@ -52,3 +52,27 @@ test('a project inherits booked facts without job commands and keeps billing fig
     }
   }
 });
+
+test('office lines and project totals show each thousandth of a metre', () => {
+  const pipe = {
+    ...line,
+    unit: 'meter',
+    plannedQuantity: 0.003,
+    takenQuantity: 0.003,
+    usedQuantity: 0.001,
+    returnedQuantity: 0.001,
+    billableQuantity: 0.001,
+  };
+  const groups = [{ jobId: 'job', jobNumber: null, jobTitle: 'Rohr ersetzen', lines: [pipe] }];
+  const inherited = renderToStaticMarkup(
+    <InheritedJobMaterialGroups groups={groups} locations={[]} isAdminOrManager />,
+  );
+  const totals = renderToStaticMarkup(<ProjectMaterialTotals totals={[pipe]} isAdminOrManager />);
+  expect(inherited).toContain('Bedarf 0,003 m');
+  expect(totals).toContain('Bedarf 0,003 Meter');
+  for (const section of [inherited, totals]) {
+    expect(section).toContain(
+      '0,003 Meter entnommen · 0,001 Meter verbraucht · 0,001 Meter zurück · 0,001 Meter noch offen · Abrechenbar 0,001 Meter',
+    );
+  }
+});

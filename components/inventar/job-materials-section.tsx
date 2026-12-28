@@ -38,7 +38,7 @@ type JobMaterialsSectionProps = {
   inheritedJobGroups?: ProjectMaterialSummary['jobGroups'];
   totals?: ProjectMaterialSummary['totals'];
   readOnly?: boolean;
-  /** Cancelled work takes no order, so the shop shortcut stays away. */
+  /** Cancelled work takes no order. A project may still release its own holds. */
   workCancelled?: boolean;
   /** Received IDS baskets for this work, waiting for the office's takeover. */
   waitingIdsBaskets?: readonly IdsWaitingBasketLink[] | undefined;
@@ -272,13 +272,17 @@ function JobMaterialLineList({
           onReturn: () => void busyLines.run(line.id, () => openDialog('return', line)),
           onEdit: () => void busyLines.run(line.id, () => openDialog('edit', line)),
           onDelete: () => onDelete(line.id),
-          onReserve: workCancelled ? undefined : () => setReservingLineId(line.id),
+          onReserve:
+            workCancelled && (!isProjectContext || !line.reservations.length)
+              ? undefined
+              : () => setReservingLineId(line.id),
         }),
       )}
       {reservingLine && (
         <lazyMaterialReservationDialog.Dialog
           open
           line={reservingLine}
+          workCancelled={workCancelled}
           locations={locations}
           onOpenChange={(open) => {
             if (!open) setReservingLineId(null);

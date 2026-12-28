@@ -16,24 +16,27 @@ type MaterialAmounts = {
   returnedQuantity: number;
 };
 
-function bookedMaterialFacts({ unit, takenQuantity, usedQuantity, returnedQuantity }: MaterialAmounts) {
+function bookedMaterialFacts(
+  { unit, takenQuantity, usedQuantity, returnedQuantity }: MaterialAmounts,
+  digits?: number,
+) {
   const openQuantity = openMaterialQuantity({ takenQuantity, usedQuantity, returnedQuantity });
   const facts = [
-    takenQuantity > 0 && `${formatInventoryQuantity(takenQuantity, unit)} entnommen`,
-    usedQuantity > 0 && `${formatInventoryQuantity(usedQuantity, unit)} verbraucht`,
-    returnedQuantity > 0 && `${formatInventoryQuantity(returnedQuantity, unit)} zurück`,
+    takenQuantity > 0 && `${formatInventoryQuantity(takenQuantity, unit, digits)} entnommen`,
+    usedQuantity > 0 && `${formatInventoryQuantity(usedQuantity, unit, digits)} verbraucht`,
+    returnedQuantity > 0 && `${formatInventoryQuantity(returnedQuantity, unit, digits)} zurück`,
     (usedQuantity > 0 || returnedQuantity > 0) &&
       openQuantity > 0 &&
-      `${formatInventoryQuantity(openQuantity, unit)} noch offen`,
+      `${formatInventoryQuantity(openQuantity, unit, digits)} noch offen`,
   ].filter((fact) => typeof fact === 'string');
   return facts.join(' · ');
 }
 
 export function officeBookedQuantities(amounts: MaterialAmounts & { billableQuantity: number }) {
-  const booked = bookedMaterialFacts(amounts);
+  const booked = bookedMaterialFacts(amounts, 3);
   const billable =
     amounts.billableQuantity > 0 &&
-    'Abrechenbar ' + formatInventoryQuantity(amounts.billableQuantity, amounts.unit);
+    'Abrechenbar ' + formatInventoryQuantity(amounts.billableQuantity, amounts.unit, 3);
   return [booked, billable].filter(Boolean).join(' · ');
 }
 

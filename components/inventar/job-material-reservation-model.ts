@@ -27,10 +27,17 @@ export function openPlannedQuantity(
 }
 
 /** The Lager a line can reserve at, or already holds stock at, by name. */
-export function reservationPlaces(line: JobMaterialLine, locations: InventoryLocation[]): ReservationPlace[] {
+export function reservationPlaces(
+  line: JobMaterialLine,
+  locations: InventoryLocation[],
+  workCancelled = false,
+): ReservationPlace[] {
   const open = openPlannedQuantity(line);
   const heldTotal = line.reservations.reduce((sum, reservation) => sum + reservation.quantity, 0);
-  return locations
+  // The last job's cancellation can leave the project's own holds in place.
+  // Those holds can only go down. A cancelled job itself accepts no reservation write.
+  if (workCancelled && line.jobId) return [];
+  const places = locations
     .filter((location) => location.isActive)
     .flatMap((location): ReservationPlace[] => {
       const stock = line.stockByPlace.find((entry) => entry.locationId === location.id);
@@ -64,6 +71,9 @@ export function reservationPlaces(line: JobMaterialLine, locations: InventoryLoc
         })),
     )
     .sort((left, right) => left.name.localeCompare(right.name, 'de'));
+  return workCancelled
+    ? places.filter((place) => place.held > 0).map((place) => ({ ...place, limit: place.held }))
+    : places;
 }
 
 /**

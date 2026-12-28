@@ -72,7 +72,7 @@ export function ProjectMaterialTotals({
                 kind="line"
                 title={total.itemName}
                 {...(total.plannedQuantity > 0 && {
-                  amount: 'Bedarf ' + formatInventoryQuantity(total.plannedQuantity, total.unit),
+                  amount: 'Bedarf ' + formatInventoryQuantity(total.plannedQuantity, total.unit, 3),
                 })}
                 details={[officeBookedQuantities(total) || null]}
               />

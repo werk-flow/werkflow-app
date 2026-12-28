@@ -43,8 +43,11 @@ function canTakeMaterial(line: JobMaterialLine, locations: InventoryLocation[]) 
 }
 
 function ReservationCommand({ line, locations, commands: { onReserve } }: OfficeActions) {
-  if (!onReserve || openPlannedQuantity(line) === 0) return null;
-  const missing = reservationPlaces(line, locations).length === 0;
+  const held = line.reservations.length > 0;
+  // Hidden while empty: without a hold or an open plan there is nothing to reserve or release.
+  if (!onReserve || (!held && openPlannedQuantity(line) === 0)) return null;
+  const missing = !held && reservationPlaces(line, locations).length === 0;
+  const label = held ? 'Reservierung ändern' : 'Reservieren';
   return (
     <DropdownMenuItem
       onSelect={onReserve}
@@ -52,7 +55,7 @@ function ReservationCommand({ line, locations, commands: { onReserve } }: Office
       onFocus={lazyMaterialReservationDialog.preload}
       onPointerEnter={lazyMaterialReservationDialog.preload}
     >
-      <PackageCheck /> {missing ? 'Reservieren – kein freier Bestand' : 'Reservieren'}
+      <PackageCheck /> {missing ? 'Reservieren – kein freier Bestand' : label}
     </DropdownMenuItem>
   );
 }
