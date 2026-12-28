@@ -59,7 +59,16 @@ export function CalendarHeaderSkeleton({ office }: { office: boolean }) {
       }
       phoneAction={<IconButtonSkeleton />}
       summary={period(false)}
-      phonePeriod={period(true)}
+      phonePeriod={
+        view === 'week' ? (
+          <div className="space-y-1">
+            <Skeleton className="h-4 w-16" />
+            <Skeleton className="h-3 w-32" />
+          </div>
+        ) : (
+          period(true)
+        )
+      }
       queue={
         office && (
           <>

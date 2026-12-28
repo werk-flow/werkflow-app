@@ -9,7 +9,7 @@
 // owning action. The only writes here are per-user read markers and
 // append-only pattern events, keyed by the item identity.
 
-import type { ActionResult } from '@/lib/action-result';
+import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { resolveActionContext, type ActionContext } from '@/lib/org/action-context';
@@ -229,12 +229,32 @@ function toSicknessNotification(
   };
 }
 
+// Keep a rejected loader local to its section, just like a returned read failure.
+async function readAttentionSection<T extends { failed: boolean; missingSets?: string[] }>(
+  name: string,
+  read: Promise<T>,
+) {
+  try {
+    const part = await read;
+    return { ...part, missingSets: part.missingSets ?? (part.failed ? [name] : []) };
+  } catch (error) {
+    logError('Failed to derive attention section', error);
+    return { tasks: [], notifications: [], missingSets: [name] };
+  }
+}
+
 /** Every notice the viewer may see, by kind. */
 function deriveNotifications(context: ActionContext, first: AttentionFirstSets, businessDate: string) {
   return Promise.all([
-    deriveOwnNotifications(context, first.vacation_decisions, businessDate),
-    deriveSicknessNotifications(context, first, businessDate),
-    deriveCertificationExpiryNotifications(context, first, businessDate),
+    readAttentionSection(
+      'vacation_decisions',
+      deriveOwnNotifications(context, first.vacation_decisions, businessDate),
+    ),
+    readAttentionSection('sickness_reports', deriveSicknessNotifications(context, first, businessDate)),
+    readAttentionSection(
+      'certification_ends',
+      deriveCertificationExpiryNotifications(context, first, businessDate),
+    ),
   ]);
 }
 
@@ -247,14 +267,9 @@ type DerivedAttention = {
   businessDate: string;
   tasks: AttentionTask[];
   notifications: AttentionNotification[];
+  missingSets: string[];
 };
 
-/**
- * Every task and notification the viewer may see, or null when any part
- * failed: a partially failed derivation must be visible, never a silently
- * shortened list that reads as "nothing to do". The overview and the badge
- * counts share this one derivation.
- */
 async function deriveAttention(context: ActionContext): Promise<DerivedAttention | null> {
   const businessDate = getBusinessTodayIso();
   // One read answers what waits for the caller. The derivations below read on only for what does.
@@ -263,20 +278,24 @@ async function deriveAttention(context: ActionContext): Promise<DerivedAttention
   const [taskParts, notificationParts] = await Promise.all([
     Promise.all([
       deriveApprovalTasks(context, first),
-      deriveOpenRequestTasks(context, first),
-      deriveFollowUpTasks(context, first),
-      deriveDispatchAcknowledgementTasks(context, first),
-      deriveDispatchChallengeTasks(context, first),
-      deriveParkingReviewTasks(context, first),
-      deriveWorkArtifactTasks(context, first),
-      deriveWorkHandoverTasks(context, first),
-      deriveJoinRequestTasks(context, first),
-      deriveVisitReplanTasks(context, first),
-      deriveSiteAccessProposalTasks(context, first),
+      readAttentionSection('requests', deriveOpenRequestTasks(context, first)),
+      readAttentionSection('follow_ups', deriveFollowUpTasks(context, first)),
+      readAttentionSection('dispatch_recipients', deriveDispatchAcknowledgementTasks(context, first)),
+      readAttentionSection('dispatch_challenges', deriveDispatchChallengeTasks(context, first)),
+      readAttentionSection('parking_reviews', deriveParkingReviewTasks(context, first)),
+      readAttentionSection('artifacts', deriveWorkArtifactTasks(context, first)),
+      readAttentionSection('handovers', deriveWorkHandoverTasks(context, first)),
+      readAttentionSection('join_requests_wait', deriveJoinRequestTasks(context, first)),
+      readAttentionSection('open_absences', deriveVisitReplanTasks(context, first)),
+      readAttentionSection('access_proposals', deriveSiteAccessProposalTasks(context, first)),
     ]),
     deriveNotifications(context, first, businessDate),
   ]);
-  if (taskParts.some((part) => part.failed) || notificationParts.some((part) => part.failed)) return null;
+  const missingSets = [
+    ...first.missingSets,
+    ...taskParts.flatMap((part) => part.missingSets),
+    ...notificationParts.flatMap((part) => part.missingSets),
+  ];
   // The sets of these are complete as they are.
   const readTasks = [
     ...deriveOverdueJobTasks(first, businessDate),
@@ -289,6 +308,7 @@ async function deriveAttention(context: ActionContext): Promise<DerivedAttention
   ];
   return {
     businessDate,
+    missingSets,
     tasks: dedupeAttentionItems([...taskParts.flatMap((part) => part.tasks), ...readTasks]),
     notifications: sortNotificationsNewestFirst(
       dedupeAttentionItems(notificationParts.flatMap((part) => part.notifications)),
@@ -296,7 +316,9 @@ async function deriveAttention(context: ActionContext): Promise<DerivedAttention
   };
 }
 
-export type AttentionOverviewResult = ActionResult<{ overview: AttentionOverview }>;
+export type AttentionOverviewResult =
+  | ActionResult<{ overview: AttentionOverview }>
+  | (ActionFailure<'load_failed'> & { partialOverview: AttentionOverview; missingSets: string[] });
 
 export async function getAttentionOverview(): Promise<AttentionOverviewResult> {
   try {
@@ -308,9 +330,14 @@ export async function getAttentionOverview(): Promise<AttentionOverviewResult> {
       deriveAttention(context),
       getOwnVacationOverview(),
     ]);
-    if (!derived || !ownOverviewResult.success) return { success: false, error: 'load_failed' };
-
-    const ownRequests: OwnAttentionRequest[] = ownOverviewResult.overview.requests.map((request) => ({
+    if (!derived) return { success: false, error: 'load_failed' };
+    if (!ownOverviewResult.success) {
+      if (ownOverviewResult.error !== 'load_failed' && ownOverviewResult.error !== 'unexpected_error')
+        return ownOverviewResult;
+      derived.missingSets.push('own_requests');
+    }
+    const requests = ownOverviewResult.success ? ownOverviewResult.overview.requests : [];
+    const ownRequests: OwnAttentionRequest[] = requests.map((request) => ({
       sourceId: request.id,
       startDate: request.startDate,
       endDate: request.endDate,
@@ -324,15 +351,12 @@ export async function getAttentionOverview(): Promise<AttentionOverviewResult> {
       ),
     }));
 
-    return {
-      success: true,
-      overview: {
-        businessDate: derived.businessDate,
-        tasks: derived.tasks,
-        notifications: derived.notifications,
-        ownRequests,
-      },
-    };
+    const { missingSets, ...items } = derived;
+    const overview = { ...items, ownRequests };
+    // Existing readers show the retry notice until they can label incomplete sections.
+    if (missingSets.length)
+      return { success: false, error: 'load_failed', partialOverview: overview, missingSets };
+    return { success: true, overview };
   } catch (error) {
     logError('Unexpected error in getAttentionOverview', error);
     return { success: false, error: 'unexpected_error' };
@@ -352,7 +376,7 @@ export async function getAttentionCounts(): Promise<AttentionCountsResult> {
     const { context } = auth;
 
     const derived = await deriveAttention(context);
-    if (!derived) return { success: false, error: 'load_failed' };
+    if (!derived || derived.missingSets.length) return { success: false, error: 'load_failed' };
     return {
       success: true,
       counts: countAttentionItems(derived),
@@ -460,9 +484,9 @@ export async function markAllAttentionNotificationsRead(): Promise<MarkNotificat
     // repeats the audience check under lock.
     const businessDate = getBusinessTodayIso();
     const first = await readAttentionFirstSets(context, businessDate);
-    if (!first) return { success: false, error: 'load_failed' };
+    if (!first || first.missingSets.length) return { success: false, error: 'load_failed' };
     const derived = await deriveNotifications(context, first, businessDate);
-    if (derived.some((part) => part.failed)) return { success: false, error: 'load_failed' };
+    if (derived.some((part) => part.missingSets.length)) return { success: false, error: 'load_failed' };
 
     const unread = dedupeAttentionItems(derived.flatMap((part) => part.notifications)).filter(
       (notification) => notification.unread,

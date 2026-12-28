@@ -30,6 +30,7 @@ export function BarSegment({
   tone,
   edge,
   label,
+  phone,
   school,
   showLabel = true,
   className,
@@ -40,6 +41,7 @@ export function BarSegment({
   edge: BarEdge;
   label: string;
   /** Only the first visible segment carries the label by default. */
+  phone?: boolean;
   school?: boolean;
   showLabel?: boolean;
   className?: string;
@@ -59,15 +61,16 @@ export function BarSegment({
       data-calendar-bar={tone}
       data-bar-start={startDate}
     >
+      {school && phone && <span className="w-24 shrink-0 text-action">ganztags</span>}
       {school && showLabel && <SchoolMark />}
       {showLabel &&
-        (school ? (
+        (school && !phone ? (
           <span className="flex min-w-0 flex-col gap-1">
             <span className="truncate">{label}</span>
             <span>ganztags</span>
           </span>
         ) : (
-          <span className="truncate">{label}</span>
+          <span className={phone ? 'min-w-0 wrap-anywhere text-action' : 'truncate'}>{label}</span>
         ))}
     </div>
   );

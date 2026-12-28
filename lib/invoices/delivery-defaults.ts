@@ -2,7 +2,14 @@ import 'server-only';
 
 import type { Tables } from '@werkflow/database-types';
 import { readDeliverySender } from '@/lib/delivery/document-delivery';
-import { recipientSchema, type DeliveryList, type DeliveryMailDefaults } from '@/lib/delivery/delivery-types';
+import { priorEmailAdvice, type PriorEmail } from '@/lib/delivery/failure-advice';
+import { z } from '@/lib/zod';
+import {
+  DELIVERY_STATES,
+  recipientSchema,
+  type DeliveryList,
+  type DeliveryMailDefaults,
+} from '@/lib/delivery/delivery-types';
 import { readDocumentDeliveries } from '@/lib/delivery/reads';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { loggedRead } from '@/lib/data/read-request-cache';
@@ -38,10 +45,55 @@ export type SendMode = 'email' | 'post' | 'unknown';
 
 export type InvoiceDeliveryState = {
   /** Null when the read failed. */
-  list: DeliveryList | null;
+  list: (DeliveryList & { earlierSent?: boolean; earlierEmail?: PriorEmail | null }) | null;
   /** The recipient's preferred channel, unknown when its read failed; null for a cancelled invoice: no further send. */
   sendMode: SendMode | null;
 };
+
+/** A manual delivery counts as sent but says nothing about an earlier unanswered email. */
+async function invoiceSends(orgId: string, invoiceId: string) {
+  const list = await readDocumentDeliveries(orgId, { kind: 'invoice', id: invoiceId });
+  if (list.total <= list.entries.length) return list;
+  const admin = createSupabaseAdminClient();
+  const [sent, email] = await Promise.all([
+    list.entries.some((entry) => entry.state === 'sent')
+      ? null
+      : admin
+          .from('document_deliveries')
+          .select('id')
+          .eq('organization_id', orgId)
+          .eq('invoice_id', invoiceId)
+          .eq('state', 'sent')
+          .limit(1),
+    priorEmailAdvice(list.entries)
+      ? null
+      : admin
+          .from('document_deliveries')
+          .select('state, recipient_email, created_at, dispatched_at')
+          .eq('organization_id', orgId)
+          .eq('invoice_id', invoiceId)
+          .eq('channel', 'email')
+          .or('state.neq.failed,outcome_unknown_at.not.is.null')
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+  ]);
+  if (sent?.error || email?.error) throw sent?.error ?? email?.error;
+  const last = email?.data;
+  return {
+    ...list,
+    earlierSent: Boolean(sent?.data.length) || last?.state === 'sent',
+    earlierEmail: last
+      ? {
+          state: z.enum(DELIVERY_STATES).parse(last.state),
+          recipient: last.recipient_email,
+          createdAt: last.created_at,
+          sentAt: last.dispatched_at,
+        }
+      : null,
+  };
+}
 
 /** An issued invoice's deliveries and how it goes out next. It never rejects: „Versand“ shows its own failure. */
 export async function readInvoiceDeliveryState(
@@ -50,7 +102,7 @@ export async function readInvoiceDeliveryState(
 ): Promise<InvoiceDeliveryState> {
   const canSend = caller.isManagerOrAbove && invoice.status === 'ausgestellt';
   const [list, sendMode] = await Promise.all([
-    readDocumentDeliveries(caller.orgId, { kind: 'invoice', id: invoice.id }).catch((error: unknown) => {
+    invoiceSends(caller.orgId, invoice.id).catch((error: unknown) => {
       logError('rechnung.versand_read_failed', error);
       return null;
     }),

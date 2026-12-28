@@ -58,6 +58,22 @@ test('the tab URL survives history and the join anchor stays outside search', as
   await page.getByRole('button', { name: 'Filter zurücksetzen' }).click();
   await expect(page.getByLabel('Teams suchen')).toHaveValue('');
 });
+test('one press on a tab adds one step to go back', async ({ page }) => {
+  await directory(page);
+  const steps = await page.evaluate(() => history.length);
+  await page.getByRole('tab', { name: /Einladungen/ }).click();
+  await expect(page.getByRole('tab', { name: /Einladungen/, selected: true })).toBeVisible();
+  expect(await page.evaluate(() => history.length)).toBe(steps + 1);
+  await page.goBack();
+  await expect(page.getByRole('tab', { name: /Mitglieder/, selected: true })).toBeVisible();
+});
+test('a pressed tab keeps the focus when the invitation action leaves the header', async ({ page }) => {
+  await directory(page);
+  await page.getByRole('tab', { name: /Teams/ }).click();
+  await expect(page.getByRole('tab', { name: /Teams/, selected: true })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('tab', { name: /Qualifikationen/, selected: true })).toBeFocused();
+});
 test('keyboard focus follows the tab when the invitation action leaves the header', async ({ page }) => {
   await directory(page, '?tab=invitations');
   const invites = page.getByRole('tab', { name: /Einladungen/ });

@@ -108,7 +108,7 @@ export type PeriodFindingFix = {
   target: { href: string; label: string } | { personLabel: string };
 };
 
-const TIME_ACCOUNT_RULES = { href: '/zeiterfassung/einstellungen', label: 'Zu den Zeitkonto-Regeln' };
+export const TIME_ACCOUNT_RULES = { href: '/zeiterfassung/einstellungen', label: 'Zu den Zeitkonto-Regeln' };
 const TIME_HISTORY = { href: '/zeiterfassung?tab=history', label: 'Zum Verlauf' };
 const PERSONNEL_RECORD = { personLabel: 'Personalakte öffnen' };
 

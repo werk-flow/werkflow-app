@@ -158,14 +158,16 @@ jobs:
     name: Audit dependencies
     needs: select
     # The full run a release reuses can predate an advisory, so each release asks the registry again,
-    # for exactly the commit it ships (docs/technical/security.md, "Supply chain"). An unreviewed
-    # advisory, an expired exception or no answer stops it. rollback.yml has no audit: it serves
-    # a build that already shipped, and an advisory must not block the way out of an incident.
+    # for exactly the commit it ships (docs/technical/security.md, "Supply chain"). Only this audit
+    # can carry a finding, subject to the live build check before the first write. Rollbacks stay free
+    # of the audit so an advisory cannot block the way out of an incident.
     if: "!cancelled() && needs.select.result == 'success' && needs.select.outputs.sha != ''"
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       audited_at: ${{ steps.audit.outputs.audited_at }}
+      production: ${{ steps.audit.outputs.production }}
+      carried: ${{ steps.audit.outputs.carried }}
     steps:
       # Installed packages run here, so no step holds a secret or a token that can write.
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -178,7 +180,13 @@ jobs:
         id: audit
         run: |
           echo "audited_at=$(date +%s)" >> "$GITHUB_OUTPUT"
-          bun run security:dependencies
+          git fetch --no-tags --depth=1 origin refs/heads/production
+          production="$(git rev-parse FETCH_HEAD)"
+          echo "production=$production" >> "$GITHUB_OUTPUT"
+          git show FETCH_HEAD:bun.lock > "$RUNNER_TEMP/production.lock"
+          bun run security:dependencies --release-lock "$RUNNER_TEMP/production.lock"
+          # An older selected script can ignore the flag. Require an explicit verdict.
+          grep -Eq '^carried=(true|false)$' "$GITHUB_OUTPUT"
 
   release:
     name: Release main
@@ -233,6 +241,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           SCHEDULED: ${{ inputs.scheduled }}
+          CARRIED: ${{ needs.audit.outputs.carried }}
+          BASELINE: ${{ needs.audit.outputs.production }}
         run: |
           set -o pipefail
           found="$(GITHUB_OUTPUT=/dev/stdout bash .github/scripts/rollback-in-place.sh)"
@@ -240,6 +250,17 @@ jobs:
           if test -n "$issue" && test "$SCHEDULED" = true; then
             echo "::error::A rollback is in place (#${issue}); a scheduled release does not undo it. Release by hand once main holds the fix."
             exit 1
+          fi
+          # A rerun may reuse an audit from before a rollback or another release. Even without
+          # a rollback, the branch moves before promotion. The public worker names the served
+          # commit in its first line (lib/offline/service-worker-script.ts) and reads no data.
+          if test "$CARRIED" != false; then
+            [[ "$CARRIED" = true && -z "$issue" && "$BASELINE" =~ ^[0-9a-f]{40}$ ]] &&
+              test "$BASELINE" = "$(git rev-parse origin/production)" \
+              || { echo "::error::Cannot carry advisories across a rollback or a change to production."; exit 1; }
+            worker="$(curl --fail --silent --show-error --max-time 30 -H 'Cache-Control: no-cache' https://app.werk-flow.app/sw.js)"
+            test "${worker%%$'\n'*}" = "const SHELL_VERSION = \"$BASELINE\";" \
+              || { echo "::error::The live build did not confirm the audited production commit."; exit 1; }
           fi
           echo "issue=${issue}" >> "$GITHUB_OUTPUT"
           echo "attempt=$(sed -n 's/^attempt=//p' <<< "$found")" >> "$GITHUB_OUTPUT"
