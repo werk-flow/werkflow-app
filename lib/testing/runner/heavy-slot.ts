@@ -165,10 +165,10 @@ export const typeCheckRefusedHere = (environment: Environment = process.env): st
 export type HeldLock = { release(): void; readonly released: Promise<void> };
 
 /**
- * Holds the lock until its release (SIGTERM) or the end of the owner ($1). Then each process group recorded
+ * Holds the lock until its release (SIGTERM) or the end of the owner ($1). Then each command recorded
  * in the folder $2 gets SIGTERM, so that a `test:verify` can still delete its Boat machine, and SIGKILL after
- * 30 s, as terminateTree does (lib/testing/local-stack/test-session.ts). A record holds the pid of the process
- * that started the group. A release spares the groups whose starter lives: it ends them itself.
+ * 30 s, as terminateTree does (lib/testing/local-stack/test-session.ts). A pid- prefix marks a child
+ * that shares its terminal group. Each record holds the starter's pid. A release spares commands whose starter lives.
  * The folder is emptied first: a record from before a restart may name another process's group by now. A
  * holder that cannot empty it takes no lock.
  * It is silent once it holds the lock: the shell would report each `sleep` that a release ends.
@@ -183,13 +183,14 @@ while [ -z "$released" ] && kill -0 "$1"; do sleep 1; done
 signal_groups() {
   found=1
   for record in "$2"/*; do
-    group=${'$'}{record##*/}
-    case "$group" in ''|*[!0-9]*) continue ;; esac
+    id=${'$'}{record##*/}
+    case "$id" in pid-*) id=${'$'}{id#pid-}; prefix= ;; *) prefix=- ;; esac
+    case "$id" in ''|0*|*[!0-9]*) continue ;; esac
     if [ -n "$released" ]; then
       read -r starter <"$record" || continue
       if kill -0 "$starter"; then continue; fi
     fi
-    if kill -s "$1" -- "-$group"; then found=0; else rm -f "$record"; fi
+    if kill -s "$1" -- "$prefix$id"; then found=0; else rm -f "$record"; fi
   done
   return $found
 }
