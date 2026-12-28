@@ -66,6 +66,7 @@ mock.module('expo-file-system', () => ({
   Directory: CacheDirectory,
   Paths: { cache: { uri: cache }, document: { uri: 'file:///document' } },
   UploadType: {},
+  FileMode: { ReadOnly: 0 },
 }));
 mock.module('expo-image-manipulator', () => ({
   SaveFormat: { JPEG: 'jpeg' },

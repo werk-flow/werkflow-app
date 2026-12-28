@@ -1,3 +1,4 @@
+import { formatPeriod } from '../../../lib/time-accounts/presentation';
 import { expect, type Page } from '@playwright/test';
 import type { InventoriedRoute } from '../../../lib/testing/selection/mobile-route-inventory';
 import type { StandaloneRoute } from '../../../lib/testing/selection/standalone-route-inventory';
@@ -474,7 +475,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'admin',
     covers: ['/zeiterfassung/perioden/[periodId]'],
     route: (_details, page) => visualPeriodRoute(page),
-    heading: TIME_AREA_HEADER.title,
+    heading: formatPeriod(PERIOD_MONTH + '-01'),
   },
   // The field worker's own view: the lowest bar for clarity, so it has its own references.
   {

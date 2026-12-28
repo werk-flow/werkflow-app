@@ -1,7 +1,10 @@
 import type { JobVisitNotPossibleReason, JobVisitOutcomePayload } from '@werkflow/contracts/visit-outcome';
 
-// The office reviews visits reported as partial or not possible.
-export const VISIT_OUTCOME_LABELS: Record<Exclude<JobVisitOutcomePayload['outcome'], 'done'>, string> = {
+// How a visit ended, in the words the field worker chooses on the phone and the office reads under
+// „Besuch prüfen“ (decision record 0010, the visit outcome amendment).
+
+export const VISIT_OUTCOME_LABELS: Record<JobVisitOutcomePayload['outcome'], string> = {
+  done: 'Erledigt',
   partial: 'Teilweise erledigt',
   not_possible: 'Nicht möglich',
 };

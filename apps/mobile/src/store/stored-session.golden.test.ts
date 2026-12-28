@@ -2,7 +2,9 @@
 // check:changed scans apps/mobile/src/**
 import { afterEach, beforeEach, expect, mock, setSystemTime, test } from 'bun:test';
 import { join } from 'node:path';
-import { app, CONFIRMED, quiet } from '../outbox/fixtures';
+import { anna, app, CONFIRMED, quiet } from '../outbox/fixtures';
+import { JOB } from '../photos/fixtures';
+import { createReportStore } from '../reports/report-store';
 import { memoryVault, meOf, OTHER_ORGANIZATION } from '../session/fixtures';
 import { createSessionStore } from '../session/session-store';
 import { createDeviceStore } from './device-store';
@@ -22,12 +24,14 @@ mock.module('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 1,
   getItemAsync: async (name: string) => keys.get(name) ?? null,
   setItemAsync: async (name: string, value: string) => void keys.set(name, value),
+  deleteItemAsync: async (name: string) => void keys.delete(name),
 }));
 mock.module('expo-file-system', () => ({
   Paths: { document },
   // The photo tests in the same process replace these. A later mock cannot add a name.
   Directory: class {},
   UploadType: {},
+  FileMode: {},
   File: class {
     constructor(
       directory: unknown,
@@ -69,7 +73,13 @@ mock.module('expo-sqlite', () => ({
   openDatabaseAsync: async (name: string, _options: unknown, directory: string) => {
     expect([name, directory]).toEqual([storage.database, document.uri]);
     const db = await database.parts.open();
-    return { execAsync: db.exec, getFirstAsync: db.first, closeAsync: db.close };
+    return {
+      execAsync: db.exec,
+      runAsync: db.run,
+      getFirstAsync: db.first,
+      getAllAsync: db.all,
+      closeAsync: db.close,
+    };
   },
 }));
 
@@ -132,6 +142,56 @@ test('an interrupted database creation leaves its unfinished key, then the next 
   await open();
   expect(Object.fromEntries(keys)).toEqual({ 'store-key': storage.keys['store-key'] });
   await open();
+});
+
+test('lost access that the database could not take yet waits under its golden name and form', async () => {
+  const { userId, organizationId } = anna;
+  const since = CONFIRMED.toISOString();
+  const owner = { userId, organizationId };
+  const reports = createReportStore(createDeviceStore(phoneDatabase));
+  await reports.write(owner, { reportId: 'report', jobId: JOB, form: null });
+  database.phone.meddle = (sql) => {
+    if (sql.startsWith('UPDATE reports')) throw new Error('full');
+  };
+  await expect(reports.revoke(owner, 'photo')).rejects.toThrow('full');
+  expect(keys.get('report-refusals')).toBe(
+    JSON.stringify([{ userId, organizationId, documentId: 'photo', since }]),
+  );
+  database.phone.meddle = () => undefined;
+
+  // The next version finds it, also one that names no photo and one of every organization.
+  keys.set(
+    'report-refusals',
+    JSON.stringify([
+      { userId, organizationId, since },
+      { userId, organizationId: null, since },
+    ]),
+  );
+  files.set(storage.database, new Uint8Array());
+  const [report] = await createReportStore(createDeviceStore(phoneDatabase)).read(owner);
+  expect(report).toMatchObject({ state: 'stopped', reason: 'forbidden', since });
+  expect(keys.has('report-refusals')).toBe(false);
+
+  // Since material a refused booking stands beside them.
+  const device = createDeviceStore(phoneDatabase);
+  database.phone.meddle = (sql) => {
+    if (sql.startsWith('UPDATE material_bookings')) throw new Error('full');
+  };
+  const refusal = { userId, organizationId, bookingId: 'booking', code: 'office_changed' };
+  await expect(device.rememberRefusal(refusal)).rejects.toThrow('full');
+  expect(keys.get('report-refusals')).toBe(JSON.stringify([refusal]));
+
+  // Since the visit's outcome a refused one stands there too, with what the server named.
+  const outcome = {
+    userId,
+    organizationId,
+    outcomeId: 'outcome',
+    code: 'completion_blocked',
+    gates: ['running_clock'],
+    since,
+  };
+  await expect(device.rememberRefusal(outcome)).rejects.toThrow('full');
+  expect(keys.get('report-refusals')).toBe(JSON.stringify([refusal, outcome]));
 });
 
 // A separate adapter would escape both the SQLite table check and the calls to the two adapters above.

@@ -1,10 +1,17 @@
 'use client';
 
-import { Pencil } from 'lucide-react';
+import { PendingAction } from './customer-section-parts';
+import {
+  TermsSection,
+  ConditionRow,
+  ConditionDiscounts,
+  PriceLine,
+  PriceLines,
+  ConditionList,
+} from './customer-terms-parts';
 import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 
-import { Section } from '@/components/shared/section';
-import { Badge, StatusPill } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -62,52 +69,46 @@ function ConditionVersion({
   children: ReactNode;
 }) {
   return (
-    <li className="grid gap-2 py-3">
-      <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">
-        <span>
-          Stand {condition.version} · ab {formatGermanDate(condition.validFrom)}
-        </span>
-        <StatusPill domain="priceVersion" state={state}>
-          {VERSION_LABELS[state]}
-        </StatusPill>
-        {children}
-      </p>
-      <dl className="grid grid-cols-3 gap-2">
-        {CONDITION_LINE_KINDS.map((kind) => (
-          <div key={kind} className="min-w-0">
-            <dt className="text-muted-foreground">{CONDITION_LINE_KIND_LABELS[kind]}</dt>
-            <dd className="tabular-nums">
-              {condition.discountTenths[kind] === 0
-                ? 'kein Rabatt'
-                : `− ${discountText(condition.discountTenths[kind])} %`}
-            </dd>
-          </div>
-        ))}
-      </dl>
+    <ConditionRow
+      title={
+        <>
+          <span>
+            Stand {condition.version} · ab {formatGermanDate(condition.validFrom)}
+          </span>
+          <StatusPill domain="priceVersion" state={state}>
+            {VERSION_LABELS[state]}
+          </StatusPill>
+          {children}
+        </>
+      }
+    >
+      <ConditionDiscounts
+        entries={CONDITION_LINE_KINDS.map((kind) => ({
+          label: CONDITION_LINE_KIND_LABELS[kind],
+          value:
+            condition.discountTenths[kind] === 0
+              ? 'kein Rabatt'
+              : `− ${discountText(condition.discountTenths[kind])} %`,
+        }))}
+      />
       {condition.leistungPrices.length > 0 && (
-        <ul className="grid gap-1">
+        <PriceLines>
           {condition.leistungPrices.map((price) => {
             const unit = INVENTORY_UNITS.find((entry) => entry.code === price.unit)?.shortLabel;
             return (
-              <li key={price.leistungId} className="flex flex-wrap justify-between gap-x-3">
-                <span className="min-w-0 break-words">
-                  {price.number} · {price.name}
-                  {price.archived && (
-                    <Badge variant="outline" className="ml-2">
-                      Archiviert
-                    </Badge>
-                  )}
-                </span>
-                <span className="tabular-nums">
-                  {formatEuroCents(price.salePriceCents)}
-                  {unit ? ` je ${unit}` : ''}
-                </span>
-              </li>
+              <PriceLine
+                key={price.leistungId}
+                label={`${price.number} · ${price.name}`}
+                archived={price.archived}
+              >
+                {formatEuroCents(price.salePriceCents)}
+                {unit ? ` je ${unit}` : ''}
+              </PriceLine>
             );
           })}
-        </ul>
+        </PriceLines>
       )}
-    </li>
+    </ConditionRow>
   );
 }
 
@@ -115,7 +116,7 @@ function ConditionVersion({
 function renderConditionVersions(conditions: CustomerConditions, today: string, settling: ReactElement) {
   const left = conditions.total - conditions.versions.length;
   return (
-    <div className="grid gap-2 text-action">
+    <ConditionList>
       <ul className="divide-y border-y">
         {conditions.versions.map((condition, index) => (
           <ConditionVersion
@@ -134,7 +135,7 @@ function renderConditionVersions(conditions: CustomerConditions, today: string, 
             : `Dazu kommen ${String(left)} ältere Stände, die hier nicht stehen.`}
         </p>
       )}
-    </div>
+    </ConditionList>
   );
 }
 
@@ -155,20 +156,22 @@ function NoConditions({
     return (
       <EmptyState
         size="compact"
-        {...copy}
+        title={copy.title}
+        reason={copy.reason}
         nextStep="Der Kunde ist archiviert, seine Konditionen bleiben, wie sie sind."
       />
     );
   return (
     <EmptyState
-      {...copy}
+      title={copy.title}
+      reason={copy.reason}
       action={
-        <div className="flex items-center gap-2">
+        <PendingAction>
           <Button variant="outline" onClick={onAdd}>
             Konditionen festlegen
           </Button>
           {settling}
-        </div>
+        </PendingAction>
       }
     />
   );
@@ -224,12 +227,9 @@ export function ClientConditionsSection({
   const settling = <InlinePending active={save.isSettling} label="Konditionen werden aktualisiert" />;
   return (
     <>
-      <Section
+      <TermsSection
         title="Konditionen"
-        {...(newest &&
-          !archived && {
-            action: { label: 'Ändern', name: 'Konditionen ändern', icon: Pencil, onClick: openDialog },
-          })}
+        edit={newest && !archived ? openDialog : undefined}
         state={
           !conditions
             ? { kind: 'failed', message: 'Die Konditionen dieses Kunden konnten nicht geladen werden' }

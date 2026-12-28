@@ -2,6 +2,7 @@ import { packAge } from '@/heute-messages';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { AgeLine } from '@/components/age-line';
+import { MaterialSection } from '@/components/material-section';
 import { RetryBanner } from '@/components/retry-banner';
 import { Button } from '@/components/ui/button';
 import { Screen } from '@/components/ui/screen';
@@ -9,6 +10,7 @@ import { Heading, Text } from '@/components/ui/text';
 import { VisitClock } from '@/components/visit-clock';
 import { VisitDetails, VisitGoal } from '@/components/visit-details';
 import { VisitHead } from '@/components/visit-head';
+import { VisitReports } from '@/components/visit-reports';
 import { DetailsSkeleton, HeadSkeleton } from '@/components/visit-skeleton';
 import { NO_ANSWER } from '@/messages';
 import { refreshVisit, reloadPack, useDay, usePack, useSessionState } from '@/session/phone-session';
@@ -22,7 +24,7 @@ import {
   REST_NOT_HERE,
   whenLine,
 } from '@/visit-messages';
-import { takesTime } from '@/visit-states';
+import { takesWork } from '@/visit-states';
 
 /** In place of a job that is no longer this person's: nothing of it, and the way back. */
 function NotYours() {
@@ -43,10 +45,23 @@ function Visit({ jobId }: { jobId: string }) {
   const { pack, noAnswer, notStored } = usePack(jobId);
   const { day } = useDay();
   const session = useSessionState();
-  if (noAnswer === 'gone') return <NotYours />;
-
   const check = session.status === 'signedIn' ? session.check : null;
   const offline = check === 'offline' || noAnswer === 'offline';
+  // Without the job's pack, what waits on this phone for it still shows.
+  const kept = (
+    <>
+      <VisitReports jobId={jobId} evidence={null} />
+      <MaterialSection jobId={jobId} pack={null} offline={offline} bookable={false} />
+    </>
+  );
+  if (noAnswer === 'gone')
+    return (
+      <>
+        <NotYours />
+        {kept}
+      </>
+    );
+
   // What the day already says of the job shows at once.
   const assignment = day?.assignments.find((candidate) => candidate.jobId === jobId);
   const job = pack?.job ?? assignment;
@@ -83,7 +98,7 @@ function Visit({ jobId }: { jobId: string }) {
         <HeadSkeleton />
       )}
       {goal ? <VisitGoal goal={goal} /> : null}
-      {pack && takesTime(pack.executionState) ? (
+      {pack && takesWork(pack.executionState) ? (
         <VisitClock jobId={jobId} assignedToday={Boolean(assignment)} />
       ) : null}
       {pack ? (
@@ -93,6 +108,7 @@ function Visit({ jobId }: { jobId: string }) {
       ) : noAnswer === 'offline' ? (
         <Text tone="quiet">{assignment ? REST_NOT_HERE : NOT_ON_PHONE}</Text>
       ) : null}
+      {pack || !noAnswer ? null : kept}
     </>
   );
 }

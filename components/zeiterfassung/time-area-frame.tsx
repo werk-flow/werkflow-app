@@ -14,7 +14,11 @@ import { PageBody, PageShell } from '@/components/shared/page-shell';
  * head's slots, beside the title and on a phone as an icon, so whoever mounts one alone mounts it in here.
  */
 export function TimeAreaFrame({ nav, children }: { nav: ReactNode; children: ReactNode }) {
-  const docked = usePathname() === '/zeiterfassung/perioden';
+  const pathname = usePathname();
+  // The export follows the totals when the record folds to one column.
+  if (pathname.startsWith('/zeiterfassung/perioden/'))
+    return <div className="h-full [&_.record-fold>div]:order-last">{children}</div>;
+  const docked = pathname === '/zeiterfassung/perioden';
   return (
     <PageHeaderSlotProvider>
       <PageShell pattern="list-page">

@@ -4,6 +4,7 @@ import type { StockDialogState } from '@/components/inventar/inventory-form-stat
 import { ItemDialog } from '@/components/inventar/inventory-item-dialog';
 import type { ArticleTermWrites } from '@/components/inventar/use-article-terms';
 import { itemToForm } from '@/components/inventar/inventory-form-state';
+import { InventarPageSkeleton } from '@/components/loading-states/inventar-page-skeleton';
 import { InventoryContent } from '@/components/inventar/inventory-content';
 import { InventoryItemCells, InventoryItemPhoneRow } from '@/components/inventar/inventory-item-row-parts';
 import { LocationsView } from '@/components/inventar/inventory-locations-view';
@@ -20,8 +21,11 @@ import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 declare global {
   interface Window {
     uiContractInventorySaves: string[];
+    uiContractInventoryLoading: (loading: boolean) => void;
     uiContractAdjustment: StockDialogState;
-    uiContractAnswerInventoryRead: (answer: 'loaded' | 'material' | 'failed' | 'other-query-failed') => void;
+    uiContractAnswerInventoryRead: (
+      answer: 'loaded' | 'created' | 'material' | 'failed' | 'other-query-failed',
+    ) => void;
   }
 }
 
@@ -167,18 +171,26 @@ type OfficeRead = { readKey: string; overview: InventoryOverview | null };
 
 /** The office's page, whose next refresh fails, succeeds again or answers for another query. */
 export function InventoryRefreshContractFixture(): React.JSX.Element {
+  const [loading, setLoading] = useState(false);
   const [read, setRead] = useState<OfficeRead | Promise<OfficeRead>>(() => ({
     readKey: 'all',
     overview: officeOverview(),
   }));
   // The dialog covers the page, so the spec answers the reads from outside it.
   useEffect(() => {
+    window.uiContractInventoryLoading = setLoading;
     let settle: ((read: OfficeRead) => void) | null = null;
     window.uiContractAnswerInventoryRead = (answer) => {
       const next = {
         readKey: answer === 'other-query-failed' ? 'planned' : 'all',
         overview:
-          answer === 'material' ? officeOverview('material') : answer === 'loaded' ? officeOverview() : null,
+          answer === 'created'
+            ? createdOverview()
+            : answer === 'material'
+              ? officeOverview('material')
+              : answer === 'loaded'
+                ? officeOverview()
+                : null,
       };
       if (settle) settle(next);
       else setRead(next);
@@ -191,40 +203,73 @@ export function InventoryRefreshContractFixture(): React.JSX.Element {
   }, []);
   const { readKey, overview } = read instanceof Promise ? use(read) : read;
   return (
-    <InventoryContent
-      readKey={readKey}
-      overview={overview}
-      history={null}
-      orders={null}
-      waitingBaskets={null}
-    />
+    <main style={{ height: '100vh' }}>
+      {loading ? (
+        <InventarPageSkeleton />
+      ) : (
+        <InventoryContent
+          readKey={readKey}
+          overview={overview}
+          history={null}
+          orders={null}
+          waitingBaskets={null}
+        />
+      )}
+    </main>
   );
 }
 
 function officeOverview(type = 'all'): InventoryOverview {
+  const valve = overviewItem(
+    'valve',
+    'Rückflussverhinderer mit Anschlussverschraubung für Trinkwasserleitungen',
+    'piece',
+  );
+  valve.itemType = 'consumable';
+  valve.stockByLocation = [
+    { locationId: 'bus', locationName: 'Bus 1', quantityOnHand: 4, reservedQuantity: 1 },
+  ];
+  valve.reservedQuantity = 1;
+  valve.availableQuantity = 3;
   return {
     page: {
       query: inventoryPageQuerySchema.parse({ type }),
-      ids: [listedItem.id],
-      total: 1,
+      ids: type === 'all' ? [listedItem.id, valve.id] : [listedItem.id],
+      total: type === 'all' ? 2 : 1,
       locationIds: [],
       locationCounts: {},
     },
     categories: [],
-    locations: [],
+    locations: [place('lager', 'Hauptlager', true), place('bus', 'Bus 1', true)],
     suppliers: [],
-    items: [listedItem],
+    items: [listedItem, valve],
     articleTerms: { status: 'loaded', priceDate: '2026-11-13', byItem: {} },
     omdOffered: false,
     summary: {
-      totalItems: 1,
-      stockedItems: 1,
+      totalItems: 2,
+      stockedItems: 2,
       plannedItems: 0,
       shortfallItems: 0,
       lowStockItems: 0,
       outOfStockItems: 0,
       plannedQuantity: 0,
-      totalOnHand: 4,
+      totalOnHand: 8,
     },
   };
+}
+
+function createdOverview(): InventoryOverview {
+  const overview = officeOverview();
+  const item = overviewItem('pipe', 'Montagerohr', 'meter');
+  item.totalOnHand = item.availableQuantity = 7.125;
+  item.stockByLocation = [
+    { locationId: 'bus', locationName: 'Bus 1', quantityOnHand: 7.125, reservedQuantity: 0 },
+  ];
+  overview.items.unshift(item);
+  overview.page.ids.unshift(item.id);
+  overview.page.total++;
+  overview.summary.totalItems++;
+  overview.summary.stockedItems++;
+  overview.summary.totalOnHand += item.totalOnHand;
+  return overview;
 }

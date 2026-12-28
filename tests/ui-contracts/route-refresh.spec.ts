@@ -274,6 +274,18 @@ test('the office’s job page refreshes for its own customer, site or contact, n
   }
 });
 
+// At 1,650 ms the response wins the tie with the debounce. Register it before
+// the hold ends at 1,500 ms and starts the scheduler's timer.
+async function answerAtFlush(page: Page) {
+  await page.evaluate(() => {
+    const answer = window.uiContractWrites.answer;
+    if (!answer) throw new Error('No write is held open.');
+    setTimeout(() => answer(null), 1_150);
+  });
+  await page.clock.runFor(1_150);
+  expect(await page.evaluate(() => window.uiContractWrites.answer === null)).toBe(true);
+}
+
 for (const save of ['checklist tick', 'material plan'] as const) {
   test(`a slow ${save} needs only the job render in its answer`, async ({ page }) => {
     await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
@@ -290,7 +302,7 @@ for (const save of ['checklist tick', 'material plan'] as const) {
       await expectHeldWrite(page, 'create-job-material-line');
       await expect(dialog).toHaveCount(0);
     }
-    await page.clock.runFor(850);
+    await page.clock.runFor(500);
     await page.evaluate((kind) => {
       if (kind === 'checklist tick') {
         window.calendarContract.emit('job_instruction_items', {
@@ -311,8 +323,7 @@ for (const save of ['checklist tick', 'material plan'] as const) {
         );
       }
     }, save);
-    await page.clock.runFor(850);
-    await answerHeldWrite(page, null);
+    await answerAtFlush(page);
     await page.clock.runFor(1_200);
     expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual([]);
     // Positive control: this view really does refresh for another writer on the row.
@@ -365,7 +376,7 @@ async function startJob(page: Page) {
   await expectHeldWrite(page, 'transitionWorkExecution');
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('status', { name: 'Arbeitsstand wird gespeichert' })).toBeVisible();
-  await page.clock.runFor(850);
+  await page.clock.runFor(500);
   await page.evaluate(() => {
     window.calendarContract.emit('jobs', {
       id: 'contract-job',
@@ -382,8 +393,8 @@ test('starting a job reads the page once even when the answer settles before the
   page,
 }) => {
   const renders = await startJob(page);
-  await page.clock.runFor(850);
-  await answerHeldWrite(page, null);
+  await answerAtFlush(page);
+  expect(await renders()).toEqual(['action-render']);
   await expect(page.getByRole('alert')).toContainText('Arbeitsstand wurde aktualisiert.');
   const status = page.getByRole('status', { name: 'Auftragsstatus' });
   await expect(status).toHaveText(WORK_EXECUTION_LABELS.not_started);
@@ -434,8 +445,34 @@ test('a version conflict releases the other session’s job change immediately',
 
 test('a refused status save still refreshes the job for a concurrent edit', async ({ page }) => {
   const renders = await startJob(page);
+  await page.clock.runFor(1_100);
   await answerHeldWrite(page, 'work_transition_not_authorized');
   await expect(page.getByRole('alert')).toContainText('keine Berechtigung');
-  await page.clock.runFor(REALTIME_DEBOUNCE_MS);
+  await page.clock.runFor(50);
   expect(await renders()).toEqual(['refresh']);
 });
+
+for (const other of ['another stamp on the same row', 'another job', 'a reconnect'] as const) {
+  test(`a late status answer cannot cancel the refresh for ${other}`, async ({ page }) => {
+    const renders = await startJob(page);
+    // The same row shares the hold. Other events go straight to the scheduler.
+    const before = other === 'another stamp on the same row' ? 0 : 999;
+    await page.clock.runFor(before);
+    await page.evaluate((change) => {
+      if (change === 'a reconnect') {
+        window.calendarContract.status('CHANNEL_ERROR');
+        window.calendarContract.status('SUBSCRIBED');
+        window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' });
+      } else {
+        window.calendarContract.emit('jobs', {
+          id: change === 'another job' ? 'other-job' : 'contract-job',
+          updated_at: '2026-10-04T08:00:00.123455Z',
+        });
+      }
+    }, other);
+    await page.clock.runFor(1_100 - before);
+    await answerHeldWrite(page, null);
+    await page.clock.runFor(50);
+    expect(await renders()).toEqual(['action-render', 'refresh']);
+  });
+}

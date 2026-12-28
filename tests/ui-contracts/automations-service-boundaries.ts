@@ -3,7 +3,7 @@ import type {
   CreatePhotoCaseInput,
   IssuedPhotoLink,
   PhotoCaseDeletionInput,
-  PhotoCaseInput,
+  PhotoCaseLinkInput,
 } from '@/lib/photo-cases/actions';
 import { photoLinkMessage } from '@/lib/photo-cases/link-message';
 import { holdWrite } from './held-write-boundary';
@@ -15,7 +15,7 @@ const LINK: IssuedPhotoLink = {
   message: photoLinkMessage({
     url: URL,
     sender: { name: 'Musterbetrieb Haustechnik GmbH', phone: '0221 5550100' },
-    further: false,
+    occasion: 'first',
   }),
   address: 'muster-app.example.test/fotos',
   code: 'ACDEFGHJ',
@@ -27,7 +27,7 @@ async function link(kind: string, input: unknown): Promise<ActionResult<{ link: 
 }
 
 export const createPhotoCase = (input: CreatePhotoCaseInput) => link('create', input);
-export const issuePhotoCaseLink = (input: PhotoCaseInput) => link('further-link', input);
+export const issuePhotoCaseLink = (input: PhotoCaseLinkInput) => link('further-link', input);
 
 export async function deletePhotoCase(input: PhotoCaseDeletionInput): Promise<ActionResult> {
   const error = await holdWrite('delete', input);

@@ -1,3 +1,5 @@
+import { createRefusals, type Refusal } from '@/store/refusals';
+import type { Binding } from '@/session/session';
 import { createQueue } from '@/store/queue';
 import { z } from '@werkflow/contracts/zod';
 
@@ -13,6 +15,8 @@ export type Database = {
 
 /** The parts of the phone the store uses. `phone-database.ts` fills them with the real ones. */
 export type DatabaseParts = {
+  readRefusals: () => Promise<string | null>;
+  writeRefusals: (value: string | null) => Promise<void>;
   readKey: () => Promise<string | null>;
   writeKey: (key: string) => Promise<void>;
   deleteKey: () => Promise<void>;
@@ -102,6 +106,56 @@ const MIGRATIONS: readonly string[] = [
     state TEXT NOT NULL,
     reason TEXT
   ) STRICT`,
+  // The Arbeitsnachweise a person writes (src/reports), and to which one a photo belongs. `since` is when
+  // the report came into its state, `changed_at` when its person last changed it.
+  `CREATE TABLE reports (
+    position INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_id TEXT NOT NULL UNIQUE,
+    user_id TEXT NOT NULL,
+    organization_id TEXT NOT NULL,
+    job_id TEXT NOT NULL,
+    form TEXT NOT NULL,
+    state TEXT NOT NULL,
+    reason TEXT,
+    since TEXT NOT NULL,
+    changed_at TEXT NOT NULL
+  ) STRICT;
+  ALTER TABLE photos ADD COLUMN report_id TEXT;
+  ALTER TABLE photos ADD COLUMN link_id TEXT`,
+  // Material (src/material): the bookings of the person, in the order they were made, and the articles
+  // they used lately. The second is a cache and goes with the packs.
+  `CREATE TABLE material_bookings (
+    position INTEGER PRIMARY KEY AUTOINCREMENT,
+    operation_id TEXT NOT NULL UNIQUE,
+    user_id TEXT NOT NULL,
+    organization_id TEXT NOT NULL,
+    line_id TEXT NOT NULL,
+    booking TEXT NOT NULL,
+    state TEXT NOT NULL,
+    reason TEXT
+  ) STRICT;
+  CREATE TABLE material_recent (
+    user_id TEXT NOT NULL,
+    organization_id TEXT NOT NULL,
+    saved_at INTEGER NOT NULL,
+    articles TEXT NOT NULL,
+    PRIMARY KEY (user_id, organization_id)
+  ) STRICT`,
+  // How a visit ended, as its person reported it (src/visit-outcome): one report per person and job.
+  // `gates` is what the server named with its refusal, `since` when the report came into its state.
+  `CREATE TABLE visit_outcomes (
+    user_id TEXT NOT NULL,
+    organization_id TEXT NOT NULL,
+    job_id TEXT NOT NULL,
+    operation_id TEXT NOT NULL UNIQUE,
+    captured_at TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    state TEXT NOT NULL,
+    reason TEXT,
+    gates TEXT,
+    since TEXT NOT NULL,
+    PRIMARY KEY (user_id, organization_id, job_id)
+  ) STRICT`,
 ];
 
 /** Stands before a key whose database is not finished yet: it holds nothing that could be lost. */
@@ -160,8 +214,10 @@ async function migrate(database: Database, from: number, migrations: readonly st
  */
 export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS) {
   let opened: Database | null = null;
+  const refusals = createRefusals(parts, inTransaction);
   let damaged = false;
   const listeners = new Set<() => void>();
+  const discarded = new Set<() => void>();
   /** Everything runs one after the other: the connection is shared, so a transaction would take in others' writes. */
   const inTurn = createQueue();
 
@@ -226,12 +282,35 @@ export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS)
    */
   async function discard(): Promise<void> {
     await parts.deleteFile();
+    for (const listener of discarded) listener();
     await parts.deleteKey();
   }
 
+  const rememberRefusal = (refusal: Refusal, onSettled?: () => void) =>
+    inTurn(async () => {
+      // A locked secure store still leaves the in-memory refusal for this process.
+      await refusals.remember(refusal, onSettled).catch(() => undefined);
+      await run(refusals.apply);
+    });
+
   return {
+    rememberRefusal,
+    revokeReports: (
+      { userId, organizationId }: Pick<Binding, 'userId' | 'organizationId'>,
+      documentId?: string,
+    ) => rememberRefusal({ userId, organizationId, documentId, since: new Date().toISOString() }),
+    useAfterRefusals: <T>(work: (database: Database) => Promise<T>) =>
+      inTurn(() =>
+        run(async (database) => {
+          await refusals.apply(database);
+          return work(database);
+        }),
+      ),
     /** A day read can succeed even when a page of the outbox is damaged. */
     damaged: () => damaged,
+    onDiscard(listener: () => void): void {
+      discarded.add(listener);
+    },
     onDamage(listener: () => void): void {
       listeners.add(listener);
     },

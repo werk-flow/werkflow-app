@@ -1,5 +1,7 @@
 import { formatInventoryQuantity } from '@werkflow/copy/inventory-units';
+import { WORK_ARTIFACT_KIND_LABELS } from '@werkflow/copy/work-artifacts';
 import type { FieldWorkPack } from '@werkflow/contracts/work-pack';
+import { openMaterialQuantity } from '@werkflow/domain/material-line';
 import { visitTimes } from './heute/visits';
 
 // The German words of an Einsatz. They are the web's, word for word, from its work pack of the same job
@@ -30,7 +32,7 @@ const wordOf = <Otherwise>(
   otherwise: Otherwise,
 ): string | Otherwise => (Object.hasOwn(words, code) ? (words[code] ?? otherwise) : otherwise);
 
-/** @internal The comparison with the web reads the four lists. */
+/** @internal The comparison with the web reads the three lists. */
 export const EXECUTION_WORDS = {
   not_started: 'Nicht begonnen',
   in_progress: 'In Ausführung',
@@ -53,14 +55,6 @@ export const BLOCKER_WORDS = {
   other: 'Sonstiges',
 };
 /** @internal */
-export const EVIDENCE_KIND_WORDS = {
-  site_diary: 'Bautagebuch',
-  work_report: 'Arbeitsbericht',
-  measurement: 'Aufmaß',
-  defect: 'Mangel',
-  change_work: 'Regie-/Änderungsnachweis',
-};
-/** @internal */
 export const EVIDENCE_STATUS_WORDS = {
   draft: 'Entwurf',
   submitted: 'Zur Prüfung',
@@ -71,7 +65,7 @@ export const EVIDENCE_STATUS_WORDS = {
 };
 export const executionWord = (state: string): string =>
   wordOf(EXECUTION_WORDS, state, 'Arbeitsstand unbekannt');
-export const evidenceKind = (kind: string): string | null => wordOf(EVIDENCE_KIND_WORDS, kind, null);
+export const evidenceKind = (kind: string): string | null => wordOf(WORK_ARTIFACT_KIND_LABELS, kind, null);
 export const evidenceStatus = (status: string): string | null => wordOf(EVIDENCE_STATUS_WORDS, status, null);
 
 /** The part about the clock, and its one step here. */
@@ -116,6 +110,8 @@ export function instructionDetails({
 export const EVIDENCE = 'Arbeitsnachweise';
 export const DOCUMENTS = 'Dokumente & Bilder';
 export const MATERIAL = 'Material';
+export const materialQuantity = (value: number, unit: string): string =>
+  formatInventoryQuantity(value, unit, 3);
 export function materialFacts(line: Item<'materialLines'>): string[] {
   const booked = [
     [line.takenQuantity, 'entnommen'],
@@ -123,12 +119,13 @@ export function materialFacts(line: Item<'materialLines'>): string[] {
     [line.returnedQuantity, 'zurück'],
   ] as const;
   const facts = booked.flatMap(([quantity, word]) =>
-    quantity > 0 ? [`${formatInventoryQuantity(quantity, line.unit)} ${word}`] : [],
+    quantity > 0 ? [`${materialQuantity(quantity, line.unit)} ${word}`] : [],
   );
+  const open = openMaterialQuantity(line);
+  if (open > 0 && line.usedQuantity + line.returnedQuantity > 0)
+    facts.push(`${materialQuantity(open, line.unit)} noch offen`);
   return [
-    ...(line.plannedQuantity > 0
-      ? [`Bedarf ${formatInventoryQuantity(line.plannedQuantity, line.unit)}`]
-      : []),
+    ...(line.plannedQuantity > 0 ? [`Bedarf ${materialQuantity(line.plannedQuantity, line.unit)}`] : []),
     ...(facts.length > 0 ? [facts.join(' · ')] : []),
   ];
 }
@@ -156,6 +153,8 @@ export const EMPTY = {
     nextStep: 'Geplantes und entnommenes Material erscheint hier.',
   },
 } as const;
+/** The web's next step where a new Arbeitsnachweis is offered, with the name of the phone's button. */
+export const EVIDENCE_NEXT_STEP = 'Halte Bericht, Aufmaß oder Mangel über „Arbeitsnachweis erstellen“ fest.';
 /** New words: the server cuts a list this long, and the phone must not pass it off as whole. */
 export const LIST_CUT = 'Diese Liste ist gekürzt. Alle Einträge siehst du im Browser.';
 
@@ -189,3 +188,6 @@ export const NOT_YOURS = {
   hint: 'Frag im Büro nach, wenn du ihn noch brauchst.',
 };
 export const ALL_VISITS = 'Alle Einsätze von heute';
+
+/** From a notice to the Einsatz it is about. */
+export const OPEN_VISIT = 'Einsatz öffnen';

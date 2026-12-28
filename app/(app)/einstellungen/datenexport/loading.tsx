@@ -1,5 +1,5 @@
-import { SettingsSectionSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
+import { OrganizationExportSkeleton } from '@/components/loading-states/organization-export-skeleton';
 
 export default function DatenexportSettingsLoading() {
-  return <SettingsSectionSkeleton slug="datenexport" />;
+  return <OrganizationExportSkeleton />;
 }

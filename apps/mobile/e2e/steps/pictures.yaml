@@ -1,0 +1,47 @@
+# Takes the Einsatz and its open Arbeitsnachweis from top to end, PAGES pictures each, in the look the device
+# is set to. LOOK names the files. Run it after pictures-start.yaml, once for each theme and text size.
+appId: ${APP_ID}
+name: Pictures
+---
+- stopApp
+- launchApp
+- scrollUntilVisible:
+    element: .*Heizung warten.*
+    centerElement: true
+    timeout: 60000
+- tapOn: .*Heizung warten.*
+- assertVisible:
+    id: screen-einsatz
+- assertVisible: Stand ..:..
+- waitForAnimationToEnd
+- evalScript: ${output.n = 0}
+- repeat:
+    times: ${PAGES}
+    commands:
+      - evalScript: ${output.n = output.n + 1; output.page = 'p' + output.n}
+      - takeScreenshot: "pic-${LOOK}-einsatz-${output.page}"
+      - swipe:
+          start: 50%, 70%
+          end: 50%, 30%
+          duration: 1200
+      - waitForAnimationToEnd
+- scrollUntilVisible:
+    element: Arbeitsnachweis öffnen
+    direction: UP
+    centerElement: true
+    timeout: 60000
+- tapOn: Arbeitsnachweis öffnen
+- assertVisible:
+    id: screen-arbeitsnachweis
+- waitForAnimationToEnd
+- evalScript: ${output.n = 0}
+- repeat:
+    times: ${PAGES}
+    commands:
+      - evalScript: ${output.n = output.n + 1; output.page = 'p' + output.n}
+      - takeScreenshot: "pic-${LOOK}-report-${output.page}"
+      - swipe:
+          start: 50%, 70%
+          end: 50%, 30%
+          duration: 1200
+      - waitForAnimationToEnd

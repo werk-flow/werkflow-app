@@ -7,10 +7,17 @@ import { FIELD_SYNC_TODAY_PATH, fieldSyncTodaySchema } from '@werkflow/contracts
 import { z } from '@werkflow/contracts/zod';
 import { createStandInClock } from './stand-in-clock';
 import { createStandInCorrections, OWN_TIME_PATH, standInOwnTime } from './stand-in-own-time';
+import {
+  createStandInMaterial,
+  isMaterialBooking,
+  MATERIAL_RECENT_PATH,
+  MATERIAL_SEARCH_PATH,
+} from './stand-in-material';
 import { documentsOf, packOf } from './stand-in-packs';
+import { createStandInReports } from './stand-in-reports';
 
 // The server of the device flows: Supabase Auth's sign-in, refresh and sign-out, and field sync's reads
-// of the person, their day, their clock and their own time, and its record of their time, as far as the app asks them. Only the `test` app knows it
+// of the person, their day and their clock, and its record of their time, their photos, their Arbeitsnachweise and their material, as far as the app asks them. Only the `test` app knows it
 // (src/variant.ts). It holds made-up people, one for each answer a flow needs, and keeps their sessions in memory.
 // Usage: bun apps/mobile/e2e/stand-in.ts
 
@@ -116,7 +123,7 @@ const meOf = (name: string, asked: string | string[] | undefined) => {
     memberships,
   });
 };
-const dayOf = (name: string, asked: string | string[] | undefined) => {
+const dayOf = (name: string, asked: string | string[] | undefined, revoked: boolean) => {
   const { userId, organizationId } = meOf(name, asked);
   return fieldSyncTodaySchema.parse({
     version: '1',
@@ -125,7 +132,7 @@ const dayOf = (name: string, asked: string | string[] | undefined) => {
     validUntil: new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString(),
     userId,
     organizationId,
-    assignments: JOBS_OF[name] === organizationId ? JOBS : [],
+    assignments: JOBS_OF[name] === organizationId && !revoked ? JOBS : [],
   });
 };
 
@@ -135,10 +142,16 @@ const FIELD_SYNC_PATHS: readonly string[] = [
   FIELD_SYNC_CLOCK_PATH,
   FIELD_SYNC_OPERATIONS_PATH,
   OWN_TIME_PATH,
+  MATERIAL_RECENT_PATH,
+  MATERIAL_SEARCH_PATH,
 ];
 
 /** `/api/field-sync/v1/jobs/<id>` and the documents below it. */
 const JOB_PATH = /^\/api\/field-sync\/v1\/jobs\/([^/]+)(\/documents)?$/;
+/** `/api/field-sync/v1/uploads` and one photo below it. */
+const UPLOAD_PATH = /^\/api\/field-sync\/v1\/uploads(?:\/([^/]+))?$/;
+/** Where a ticket sends a photo's bytes: a session's own place, which needs no token. */
+const STORAGE_PATH = /^\/stand-in\/storage\/([^/]+)\/([^/]+)$/;
 
 const signInSchema = z.object({ email: z.string(), password: z.string() });
 const refreshSchema = z.object({ refresh_token: z.string() });
@@ -169,23 +182,47 @@ type SignedIn = {
 };
 const titleOf = (id: string): string => JOBS.find(({ jobId }) => jobId === id)?.title ?? 'Auftrag';
 
-async function bodyOf(request: IncomingMessage): Promise<unknown> {
-  let text = '';
-  for await (const chunk of request) text += String(chunk);
-  return JSON.parse(text);
+async function bytesOf(request: IncomingMessage): Promise<Buffer> {
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of request) if (chunk instanceof Uint8Array) chunks.push(chunk);
+  return Buffer.concat(chunks);
 }
+const bodyOf = async (request: IncomingMessage): Promise<unknown> =>
+  JSON.parse((await bytesOf(request)).toString());
 
 /** Starts both origins. `close` ends them. */
 export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHERE_PORT) {
   const sessions = new Map<string, SignedIn>();
+  const claims = new Map<string, string>();
+  const materials = new Map<string, ReturnType<typeof createStandInMaterial>>();
+  function materialFor({ userId, organizationId }: ReturnType<typeof meOf>) {
+    const key = `${userId}-${organizationId}`;
+    const material = materials.get(key) ?? createStandInMaterial();
+    materials.set(key, material);
+    return material;
+  }
+  const evidence = new Map<string, ReturnType<typeof createStandInReports>>();
+  function reportsFor({ userId, organizationId }: ReturnType<typeof meOf>, name: string) {
+    const key = `${userId}-${organizationId}`;
+    const reports =
+      evidence.get(key) ??
+      createStandInReports(
+        `http://localhost:${port}/stand-in/storage/${key}`,
+        { userId, organizationId },
+        (jobId) => !revoked && JOBS_OF[name] === organizationId && JOBS.some((job) => job.jobId === jobId),
+        claims,
+      );
+    evidence.set(key, reports);
+    return reports;
+  }
   /** What the redirect did: how often it was sent, and how many requests followed it. */
   const redirects = { sent: 0, followed: 0 };
   let connected = false;
-  /** Whether the server refuses each new time, as in a closed period. */
+  /** Whether the server refuses each new time, as in a closed period, and each new booking of material. */
   let refuses = false;
   /** Whether the server no longer answers this version of the app. */
   let outdated = false;
-  /** Whether each job was taken from its person since the day was read. */
+  /** Whether each job was taken from its person: the day is empty, and no pack is theirs. */
   let revoked = false;
   /** How often a phone asked for documents. */
   let documentsAsked = 0;
@@ -242,18 +279,27 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
     path: string,
     response: ServerResponse,
     owner: ReturnType<typeof meOf>,
-    name: string,
+    { name }: SignedIn,
   ): void {
     const [, id, documents] = JOB_PATH.exec(path) ?? [];
     const jobs = JOBS_OF[name] === owner.organizationId && !revoked ? JOBS : [];
     const job = jobs.find(({ jobId }) => jobId === id);
     if (!job) return json(response, 403, FORBIDDEN);
     const full = job === JOBS[0];
-    if (!documents) return json(response, 200, packOf(job, owner, full));
+    if (!documents) {
+      const pack = packOf(job, owner, full, reportsFor(owner, name).evidenceOf(job.jobId));
+      const { items, overflow } = pack.materialLines;
+      const materialLines = { items: materialFor(owner).counted(job.jobId, items), overflow };
+      return json(response, 200, { ...pack, materialLines });
+    }
     documentsAsked += 1;
     json(response, 200, documentsOf(`http://localhost:${port}`, full));
   }
-  async function answer(path: string, request: IncomingMessage, response: ServerResponse): Promise<void> {
+  async function answer(
+    { pathname: path, searchParams }: URL,
+    request: IncomingMessage,
+    response: ServerResponse,
+  ): Promise<void> {
     // As the server does: before it looks at the person, and never to a request that names no version.
     if (outdated && request.headers[APP_HEADERS.version.toLowerCase()])
       return json(response, 426, UPDATE_REQUIRED);
@@ -265,6 +311,18 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
     const given = answers({ asked: session.asked, renewed: Number(count) > 1, connected });
     if (given === 'person') {
       const organization = request.headers['x-werkflow-organization'];
+      const owner = meOf(session.name, organization);
+      const reports = reportsFor(owner, session.name);
+      const material = materialFor(owner);
+      if (path === MATERIAL_RECENT_PATH) return json(response, 200, material.recent());
+      if (path === MATERIAL_SEARCH_PATH)
+        return json(response, 200, material.search(searchParams.get('q') ?? ''));
+      const [isUpload, documentId] = UPLOAD_PATH.exec(path) ?? [];
+      if (isUpload) {
+        const answer = documentId ? reports.stateOf(documentId) : reports.ticket(await bodyOf(request));
+        if (answer && 'code' in answer) return json(response, 409, answer);
+        return answer ? json(response, 200, answer) : json(response, 403, FORBIDDEN);
+      }
       if (path === FIELD_SYNC_CLOCK_PATH || path === FIELD_SYNC_OPERATIONS_PATH) {
         const { userId, organizationId } = meOf(session.name, organization);
         const clock = session.clocks.get(organizationId) ?? createStandInClock(titleOf);
@@ -272,22 +330,27 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
         if (path === FIELD_SYNC_CLOCK_PATH)
           return json(response, 200, clock.read({ userId, organizationId }));
         const body = await bodyOf(request);
-        return json(response, 200, session.corrections.take(body, refuses) ?? clock.take(body, refuses));
+        if (reports.takes(body)) return json(response, 200, reports.take(body));
+        const taker = isMaterialBooking(body) ? material : clock;
+        return json(response, 200, session.corrections.take(body, refuses) ?? taker.take(body, refuses));
       }
       if (path === OWN_TIME_PATH) {
         const { userId, organizationId } = meOf(session.name, organization);
         const jobs = JOBS.map(({ jobId: id, jobNumber, title }) => ({ id, jobNumber, title }));
         const own = session.name === HAS_OWN_TIME ? jobs : null;
-        const { searchParams } = new URL(request.url ?? '/', 'http://localhost');
         return json(
           response,
           200,
           standInOwnTime({ userId, organizationId }, searchParams, own, session.corrections),
         );
       }
-      if (JOB_PATH.test(path))
-        return answerJob(path, response, meOf(session.name, organization), session.name);
-      return json(response, 200, (path === FIELD_SYNC_ME_PATH ? meOf : dayOf)(session.name, organization));
+      if (JOB_PATH.test(path)) return answerJob(path, response, meOf(session.name, organization), session);
+      const isMe = path === FIELD_SYNC_ME_PATH;
+      return json(
+        response,
+        200,
+        isMe ? meOf(session.name, organization) : dayOf(session.name, organization, revoked),
+      );
     }
     if (given === 'cut') return void request.socket.destroy();
     if (given !== 'redirect') return json(response, given.status, given.verdict);
@@ -296,7 +359,8 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
   }
 
   const standIn = createServer((request, response) => {
-    const { pathname, searchParams } = new URL(request.url ?? '/', 'http://localhost');
+    const url = new URL(request.url ?? '/', 'http://localhost');
+    const { pathname, searchParams } = url;
     const started = performance.now();
     // A request without a line never reached this server.
     response.once('close', () => {
@@ -307,8 +371,25 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
       );
     });
     const answered = async (): Promise<void> => {
-      if (FIELD_SYNC_PATHS.includes(pathname) || JOB_PATH.test(pathname))
-        return answer(pathname, request, response);
+      if (FIELD_SYNC_PATHS.includes(pathname) || JOB_PATH.test(pathname) || UPLOAD_PATH.test(pathname))
+        return answer(url, request, response);
+      const [, owner, documentId] = STORAGE_PATH.exec(pathname) ?? [];
+      if (owner && documentId) {
+        const stored = evidence.get(owner)?.store(documentId, await bytesOf(request));
+        return void response.writeHead(stored ? 200 : 403).end();
+      }
+      if (pathname === '/stand-in/reset-reports') {
+        materials.clear();
+        evidence.clear();
+        claims.clear();
+        return json(response, 200, {});
+      }
+      if (pathname === '/stand-in/reports')
+        return json(
+          response,
+          200,
+          latest ? reportsFor(meOf(latest.name, undefined), latest.name).arrived() : {},
+        );
       if (pathname === '/auth/v1/logout') return void response.writeHead(204).end();
       if (pathname === '/stand-in/redirects') return json(response, 200, redirects);
       if (pathname === '/stand-in/network') {
@@ -327,6 +408,10 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
         for (const clock of latest?.clocks.values() ?? []) recorded += clock.recorded();
         return json(response, 200, { recorded });
       }
+      if (pathname === '/stand-in/material')
+        return json(response, 200, {
+          recorded: latest ? materialFor(meOf(latest.name, undefined)).recorded().join(', ') : '',
+        });
       if (pathname !== '/auth/v1/token') return json(response, 404, {});
       return searchParams.get('grant_type') === 'password'
         ? signIn(request, response)
