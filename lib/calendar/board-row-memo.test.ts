@@ -76,6 +76,7 @@ function rowProps(): RowProps {
     model: { key: 'a', kind: 'person', row: rowA },
     columns,
     jobs,
+    overlaps: undefined,
     days: new Map(columns.map((column) => [`a:${column.date}`, day('a', column.date)])),
     planned: new Map([['a:2026-10-05', 120]]),
     workDays: new Set(['a:2026-10-05']),
@@ -108,6 +109,21 @@ function rebuilt(props: RowProps): RowProps {
 describe('a Plantafel row', () => {
   const previous = rowProps();
 
+  test('a rebuilt overlap index only redraws changed warnings or marked cards', () => {
+    const withWarning = (id: string, range: string): RowProps => ({
+      ...previous,
+      overlaps: {
+        visits: new Map([[id, new Set(['2026-10-05'])]]),
+        ranges: new Map([['2026-10-05', [range]]]),
+      },
+    });
+    const marked = withWarning('o1', '09:00–09:30');
+    expect(sameRow(marked, withWarning('o1', '09:00–09:30'))).toBe(true);
+    expect(sameRow(marked, withWarning('o2', '09:00–09:30'))).toBe(false);
+    expect(sameRow(marked, withWarning('o1', '09:00–09:45'))).toBe(false);
+    expect(sameRow(marked, previous)).toBe(false);
+  });
+
   test('keeps its render when only other rows changed', () => {
     expect(sameRow(previous, rebuilt(previous))).toBe(true);
   });
@@ -134,6 +150,21 @@ describe('a Plantafel row', () => {
     ['a prop without a content check', (props) => ({ ...props, onOpen: () => undefined })],
   ])('renders again when %s changes', (_, change) => {
     expect(sameRow(previous, change(previous))).toBe(false);
+  });
+
+  test('a rebuilt overlap index only redraws changed warnings or marked cards', () => {
+    const withWarning = (id: string, range: string): RowProps => ({
+      ...previous,
+      overlaps: {
+        visits: new Map([[id, new Set(['2026-10-05'])]]),
+        ranges: new Map([['2026-10-05', [range]]]),
+      },
+    });
+    const marked = withWarning('o1', '09:00–09:30');
+    expect(sameRow(marked, withWarning('o1', '09:00–09:30'))).toBe(true);
+    expect(sameRow(marked, withWarning('o2', '09:00–09:30'))).toBe(false);
+    expect(sameRow(marked, withWarning('o1', '09:00–09:45'))).toBe(false);
+    expect(sameRow(marked, previous)).toBe(false);
   });
 
   test('keeps its render while the clock passes no card start', () => {
