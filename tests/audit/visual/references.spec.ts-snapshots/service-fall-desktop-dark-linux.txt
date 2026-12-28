@@ -31,19 +31,20 @@ Martin Krämer
 Admin
 Service
 Servicefälle
-Anlagen & Geräte
-Wartung
-Bereitschaft
-Servicefälle
 SRV-2026-001
+Bearbeiten
+Therme zeigt Störung F.28
 Neu
 Normal
-Therme zeigt Störung F.28
+Familie Hoffmann
+·
+Lindenstraße 4, 71032 Böblingen
 Direkt erfasst
 · Aktualisiert
 12.01.2026, 08:00
-Rechnung erstellen
-Bearbeiten
+Nächster Schritt
+Plane eine Büro-, Gewährleistungs- oder Kundenrückfrage als bestehende Nachfassaktion.
+Nachfassaktion anlegen
 Ursprüngliche Kundenaussage
 Die Therme geht nach dem Zünden wieder aus und zeigt F.28 an.
 Einschätzung
@@ -54,16 +55,24 @@ Bitte vorher anrufen, tagsüber ist niemand zu Hause.
 Interne Einschätzung
 Nicht erfasst
 Diese Einordnung dient nur der Einsatzplanung. Sie ist keine rechtliche Gewährleistungs- oder endgültige Kostenentscheidung.
-Dokumente & Bilder
+Operativer Auftrag
+Lege den Auftrag im bestehenden Auftragsbereich an und ordne ihn anschließend hier zu.
+Auftrag anlegen
+Arbeitsnachweise
+Verknüpfen
+Exakte Versionen aus dem zugeordneten Auftrag.
+Ordne zuerst einen Auftrag zu.
+Zusammenhänge
+Verknüpfen
+Duplikate und Folgefälle bleiben als eigene Vorgänge erhalten.
+Noch keine verwandten Servicefälle.
+Dieser Fall steht für sich. Ist er ein Duplikat oder ein Folgefall, verbinde ihn über „Verknüpfen“.
+Dokumente & Bilder (0)
 Dokumente werden aus der zentralen Ablage verknüpft. Es entsteht keine Dateikopie.
 Verknüpfen
 Hochladen
 Noch keine Dokumente vorhanden.
 Hier hat noch niemand eine Datei abgelegt. Lade Dateien hoch oder verknüpfe vorhandene Dokumente aus der Dokumentenablage.
-Arbeitsnachweise
-Exakte Versionen aus dem zugeordneten Auftrag.
-Verknüpfen
-Ordne zuerst einen Auftrag zu.
 Kunde & Einsatzort
 Familie Hoffmann
 Einfamilienhaus
@@ -83,8 +92,4 @@ Einfamilienhaus
 Lindenstraße 4, 71032 Böblingen
 Zugangskontakt
 —
-Betroffene Anlagen
-Gas-Brennwerttherme
-ANL-2026-001
-Operativer Auftrag
 Nicht eingestempelt

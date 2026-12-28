@@ -1143,7 +1143,7 @@ for (const [role, title, actions, width] of [
     const placeholders = header.locator('[data-slot="skeleton"]');
     await expect(placeholders).toHaveCount(role === 'employee' ? 2 : 1);
     await expect(placeholders.filter({ hasText: 'Erstellen' })).toHaveCount(actions);
-    await expect(header.getByRole('link', { name: 'Arbeitsvorlagen', exact: true })).toHaveCount(0);
+    await expect(header.getByRole('link', { name: 'Arbeitsvorlagen', exact: true })).toHaveCount(actions);
     if (role === 'employee') {
       const figures = page.getByRole('main').locator('[data-pattern-region="figures"]');
       await expect(figures).toContainText('unterbrochen');

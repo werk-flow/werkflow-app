@@ -2,6 +2,7 @@
 
 import { AuftraegeContentSkeleton } from '@/components/loading-states/auftraege-content-skeleton';
 import { useOrganization } from '@/components/organization/organization-context';
+import { WORK_CREATE_LABEL, WorkAreaNav } from '@/components/auftraege/work-area-nav';
 import { JOB_LIST_REFRESH } from '@/components/auftraege/list/job-list-frame';
 import { ListPageSkeleton } from '@/components/shared/list-page-frame';
 import { ROLE_NAMES } from '@/lib/ui/nav-names';
@@ -26,11 +27,12 @@ export function AuftraegePageSkeleton() {
   return (
     <ListPageSkeleton
       title={<RoleName href="/auftraege" />}
-      compactAction={
+      {...(creates && { nav: <WorkAreaNav /> })}
+        compactAction={
         creates && (
           <ButtonSkeleton>
             <svg />
-            <span className="sr-only sm:not-sr-only">Erstellen</span>
+            <span className="sr-only sm:not-sr-only">{WORK_CREATE_LABEL}</span>
           </ButtonSkeleton>
         )
       }

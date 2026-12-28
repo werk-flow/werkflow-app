@@ -17,6 +17,7 @@ const productFiles = ['app', 'components']
 const sources = new Map(productFiles.map((file) => [file, readFileSync(join(ROOT, file), 'utf8')]));
 
 const PAIRS = [
+  ['components/arbeitsvorlagen/template-list-frame.tsx'],
   [
     'components/angebote/leistungen/leistungen-table.tsx',
     'components/angebote/leistungen/leistungen-skeleton.tsx',
