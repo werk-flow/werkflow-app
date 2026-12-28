@@ -146,6 +146,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             }));
             builder.onResolve({ filter: /^@\/lib\/customer-relationships\/actions$/ }, (args) => {
               if (
+                /(?:use-customer-timeline|use-follow-up-editor)\.ts$/.test(args.importer) ||
                 /(?:communication-preferences-section|use-communication-contact-guard)\.tsx$/.test(
                   args.importer,
                 )
@@ -434,6 +435,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('on-call-week-switch.tsx') ||
                 args.importer.endsWith('service-case-detail-sections.tsx') ||
                 args.importer.endsWith('clients-table.tsx') ||
+                args.importer.endsWith('client-offers-section.tsx') ||
                 args.importer.endsWith('unified-auftraege-row-cells.tsx') ||
                 args.importer.endsWith('billing-row.tsx') ||
                 /\/offers-(?:list|rows)\.tsx$/.test(args.importer) ||

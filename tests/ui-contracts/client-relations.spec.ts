@@ -1,4 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { showAppFonts } from '../audit/support/app-fonts';
+import { appFonts } from './app-fonts';
 import { textInDom } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
@@ -98,10 +100,13 @@ test('the work of a customer filters by its state, and no filter asks for the cu
 });
 
 test("the customer's work keeps its heading, tabs, tools and first row in place", async ({ page }) => {
-  await openContractFixture(page, 'customer-work', { stylesheet: true });
+  await openContractFixture(page, 'customer-work', { stylesheet: true, extraCss: appFonts() });
+  await showAppFonts(page);
   const regions = page.getByRole('region', { name: 'Aufträge & Projekte' });
   await expect(regions).toHaveCount(2);
-  const conditions = page.getByRole('region', { name: 'Konditionen', exact: true });
+  const conditions = page
+    .getByRole('group', { name: 'Kunde lädt' })
+    .getByRole('region', { name: 'Konditionen', exact: true });
   await expect(conditions.locator('[data-pattern-region="heading"]')).toContainText('Ändern');
   for (const width of [320, 375, 768, 1280, 1920]) {
     await page.setViewportSize({ width, height: 800 });
@@ -115,10 +120,13 @@ test("the customer's work keeps its heading, tabs, tools and first row in place"
     expect(gap, `${width} px below the project count`).toBeGreaterThanOrEqual(12);
     const [loading, ready] = await regions.evaluateAll((all) =>
       all.map((region) => {
-        const start = region.getBoundingClientRect().top;
+        const record = region.closest('[data-page-body]');
+        if (!record) throw new Error('Missing customer record');
+        const start = record.getBoundingClientRect().top - record.scrollTop;
         return [
           '[data-pattern-region="heading"]',
           '[data-pattern-region="strip"]',
+          '[data-slot="input"], [data-pattern="page-tabs"] + div [data-slot="skeleton"]',
           '[data-slot="list-row"]',
         ].map((selector) => {
           const part = region.querySelector(selector);

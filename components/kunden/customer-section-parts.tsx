@@ -1,10 +1,36 @@
+import { RecordPageFrame } from '@/components/shared/record-page-frame';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { RecordRow } from '@/components/shared/record-rows';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
 type Content = { children: ReactNode };
+
+/** The retry takes its own space above the record's scroll region. */
+export function CustomerReadFrame({
+  children,
+  stale,
+  onRetry,
+}: Pick<ComponentProps<typeof StaleRegion>, 'children' | 'stale' | 'onRetry'>) {
+  if (!children)
+    return (
+      <RecordPageFrame
+        variant="standard"
+        back={{ label: 'Kunden', href: '/kunden' }}
+        fallback="Kunde"
+        state={{ kind: 'failed', message: 'Der Kunde konnte nicht geladen werden' }}
+      />
+    );
+  return (
+    <div className="flex h-full flex-col *:contents">
+      <StaleRegion stale={stale} onRetry={onRetry} className="min-h-0 flex-1">
+        {children}
+      </StaleRegion>
+    </div>
+  );
+}
 
 /** A record's feedback sits above the columns with its way back on the right. */
 export function CustomerNotice({ children }: Content) {

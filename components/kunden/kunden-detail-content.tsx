@@ -1,6 +1,6 @@
 'use client';
 
-import { CustomerNotice } from './customer-section-parts';
+import { CustomerNotice, CustomerReadFrame } from './customer-section-parts';
 import { ArchiveRestore } from 'lucide-react';
 import type { ReactNode } from 'react';
 
@@ -78,6 +78,8 @@ interface KundenDetailContentProps {
 /** Each read settles separately. Keep the last value only within this customer's page. */
 function useCustomerReads(props: KundenDetailContentProps) {
   const key = props.client.id;
+  const work = useGroupRead(props.linkedWork, key);
+  const members = useGroupRead(props.members, key);
   const roles = useGroupRead(props.siteRoles, key);
   const equipment = useGroupRead(props.equipmentLoadFailed ? null : props.equipment, key);
   const relationship = useGroupRead(props.relationshipBundle, key);
@@ -88,6 +90,8 @@ function useCustomerReads(props: KundenDetailContentProps) {
   const documents = useGroupRead(props.documents, key);
   return {
     ...props,
+    linkedWork: work.shown,
+    members: members.shown,
     siteRoles: roles.shown,
     equipment: equipment.shown ?? [],
     equipmentLoadFailed: !equipment.shown,
@@ -98,6 +102,7 @@ function useCustomerReads(props: KundenDetailContentProps) {
     paymentTerms: terms.shown,
     documents: documents.shown,
     stale: {
+      work: { ...work.stale, stale: work.stale.stale || members.stale.stale },
       roles: roles.stale,
       sites: { ...roles.stale, stale: roles.stale.stale || equipment.stale.stale },
       relationship: relationship.stale,
@@ -127,7 +132,17 @@ const failedGroup = (id: string, title: string, message: string) =>
   recordGroup(id, <Section title={title} state={{ kind: 'failed', message }} />);
 
 /** The customer as one record, for Admin and Büro: who it is, what runs, what comes next. */
-export function KundenDetailContent(read: KundenDetailContentProps) {
+export function KundenDetailContent({ read }: { read: KundenDetailContentProps | null }) {
+  // The route keys this boundary by organization, viewer and customer. Only a read failure returns null.
+  const { shown, stale } = useGroupRead(read);
+  return (
+    <CustomerReadFrame stale={stale.stale} onRetry={stale.onRetry}>
+      {shown && <CustomerRecord read={shown} />}
+    </CustomerReadFrame>
+  );
+}
+
+function CustomerRecord({ read }: { read: KundenDetailContentProps }) {
   const props = useCustomerReads(read);
   const { client, archivedAt, siteRoles, relationshipBundle, conditions, stale } = props;
   const archived = archivedAt !== null;
@@ -293,9 +308,10 @@ function workGroups(props: ShownCustomer, relationship: ReturnType<typeof useCus
         members={members}
         visibleColumns={visibleColumns}
       />,
+      props.stale.work,
     ),
     // Hidden while empty: most customers have no open Anfrage, and the history keeps the finished ones.
-    ...(requests?.length === 0
+    ...(requests?.length === 0 && !props.stale.requests.stale
       ? []
       : [recordGroup('anfragen', <ClientRequestsSection requests={requests} />, props.stale.requests)]),
     props.relationshipBundle
