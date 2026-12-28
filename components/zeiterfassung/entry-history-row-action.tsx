@@ -45,7 +45,7 @@ export type EntryHistoryRowActionProps = {
 /** In place of „Korrigieren“ on an entry of a closed month: the server would refuse the correction. */
 function ClosedMonthLabel({ className }: { className?: string | undefined }) {
   return (
-    <span className={cn('inline-flex items-center gap-1.5 text-sm text-muted-foreground', className)}>
+    <span className={cn('inline-flex items-center gap-1.5 text-action text-muted-foreground', className)}>
       <Lock className="size-4" aria-hidden="true" /> Monat abgeschlossen
     </span>
   );
@@ -83,9 +83,9 @@ export function EntryHistoryRowAction({
   }
   if (entry.pendingCorrectionRequestId) {
     return (
-      <Button variant="ghost" size="sm" disabled>
-        <Clock className="mr-1.5 size-4" /> Korrektur in Prüfung
-      </Button>
+      <span className="inline-flex items-center gap-1.5 text-action text-muted-foreground">
+        <Clock className="size-4" aria-hidden /> Korrektur in Prüfung
+      </span>
     );
   }
   if (inClosedMonth && (entry.status === 'approved' || isOwnPendingSubmission(entry, currentUserId))) {
@@ -106,7 +106,7 @@ export function EntryHistoryRowAction({
         setCorrectionEntry({ entry, timeOnly: boundary, interval: boundary ? null : (interval ?? null) })
       }
     >
-      <Pencil className="mr-1.5 size-4" /> {label}
+      <Pencil aria-hidden /> {label}
     </Button>
   );
   if (timeOnly && recordedTypeOf(entry) === 'break_end' && interval?.start.id === entry.id) {
@@ -143,7 +143,7 @@ function WithdrawSubmissionButton({
           disabled={disabled}
           aria-label={`Nachtrag vom ${day} zurückziehen (${getEntryTypeLabel(entry)}, ${formatBerlinDateTime(entry.timestamp)})`}
         >
-          <Undo2 className="mr-1.5 size-4" /> Zurückziehen
+          <Undo2 aria-hidden /> Zurückziehen
         </Button>
       }
       title="Nachtrag zurückziehen?"

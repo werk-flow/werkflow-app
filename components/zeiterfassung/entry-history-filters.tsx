@@ -1,104 +1,120 @@
 'use client';
 
-import { Plus } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { CalendarDays, Clock, Users } from 'lucide-react';
+import type { ComponentProps } from 'react';
+import { ListFilterSheet, ListFilterChips } from '@/components/shared/list-filters';
 import { Field } from '@/components/ui/field';
-import { InlinePending } from '@/components/ui/inline-pending';
 import { RefreshButton } from '@/components/ui/refresh-button';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DatePicker } from '@/components/ui/date-picker';
-import type { MemberListEntry } from '@/lib/members/profile-name';
+import { TIME_ENTRY_STATUS_LABELS } from '@/lib/time-tracking/types';
+import { formatLocalCalendarDay } from '@/lib/utils';
+import { formatProfileName, type MemberListEntry } from '@/lib/members/profile-name';
+import type { useHistoryFilters } from './entry-history-range';
+import { HistoryToolbar } from './entry-history-skeleton';
 
-type EntryHistoryFiltersProps = {
-  dateFrom: Date | undefined;
-  setDateFrom: (date: Date | undefined) => void;
-  dateTo: Date | undefined;
-  setDateTo: (date: Date | undefined) => void;
+type HistoryFilter = ComponentProps<typeof ListFilterSheet>['filters'][number];
+type Filters = ReturnType<typeof useHistoryFilters> & {
   members: MemberListEntry[];
-  memberFilter: string;
-  setMemberFilter: (value: string) => void;
-  statusFilter: string;
-  setStatusFilter: (value: string) => void;
   onRefresh: () => Promise<void>;
-  hydrated: boolean;
-  /** Absent for an employee, whose page header carries the one „Zeit nachtragen“. */
-  onAddTime: (() => void) | undefined;
-  isSettlingNewEntry: boolean;
 };
+const statuses = Object.entries({ all: 'Alle', ...TIME_ENTRY_STATUS_LABELS });
 
-export function EntryHistoryFilters({
-  dateFrom,
-  setDateFrom,
-  dateTo,
-  setDateTo,
-  members,
-  memberFilter,
-  setMemberFilter,
-  statusFilter,
-  setStatusFilter,
-  onRefresh,
-  hydrated,
-  onAddTime,
-  isSettlingNewEntry,
-}: EntryHistoryFiltersProps) {
-  // Helper to get member display name
-  const getMemberDisplayName = (member: MemberListEntry): string => {
-    if (member.first_name || member.last_name) {
-      return `${member.first_name || ''} ${member.last_name || ''}`.trim();
-    }
-    return member.email;
+function dateFilter(
+  label: string,
+  value: Date | undefined,
+  set: (date: Date | undefined) => void,
+  initial: Date | undefined,
+): HistoryFilter {
+  return {
+    label,
+    icon: CalendarDays,
+    value: value ? formatLocalCalendarDay(value, 'date') : '–',
+    fields: () => (
+      <Field label={label} className="min-w-48 whitespace-nowrap md:flex md:items-center">
+        <DatePicker size="list-filter" value={value} onChange={set} placeholder={label} ariaLabel={label} />
+      </Field>
+    ),
+    ...(value?.getTime() !== initial?.getTime() && { clear: () => set(initial) }),
   };
+}
 
-  return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:flex-wrap">
-      <Field label="Von" className="flex-1 min-w-44 gap-1">
-        <DatePicker value={dateFrom} onChange={setDateFrom} placeholder="Von" ariaLabel="Von" />
+function memberFilter({ members, memberFilter, setMemberFilter }: Filters): HistoryFilter {
+  const options = [
+    { value: 'all', label: 'Alle Mitarbeiter' },
+    ...members.map((member) => ({
+      value: member.user_id,
+      label: formatProfileName(member),
+    })),
+  ];
+  return {
+    label: 'Mitarbeiter',
+    icon: Users,
+    value: options.find((item) => item.value === memberFilter)?.label ?? '–',
+    fields: () => (
+      <Field label="Mitarbeiter" className="md:flex md:w-64 md:items-center">
+        <SearchableSelect
+          ariaLabel="Nach Mitarbeiter filtern"
+          options={options}
+          value={memberFilter}
+          onChange={setMemberFilter}
+          searchPlaceholder="Mitarbeiter suchen …"
+          emptyMessage="Kein Mitarbeiter gefunden"
+        />
       </Field>
-      <Field label="Bis" className="flex-1 min-w-44 gap-1">
-        <DatePicker value={dateTo} onChange={setDateTo} placeholder="Bis" ariaLabel="Bis" />
-      </Field>
-      {members.length > 0 && (
-        <Field label="Mitarbeiter" className="flex-1 min-w-[180px] gap-1">
-          <SearchableSelect
-            ariaLabel="Nach Mitarbeiter filtern"
-            options={[
-              { value: 'all', label: 'Alle Mitarbeiter' },
-              ...members.map((member) => ({
-                value: member.user_id,
-                label: getMemberDisplayName(member),
-              })),
-            ]}
-            value={memberFilter}
-            onChange={setMemberFilter}
-            searchPlaceholder="Mitarbeiter suchen …"
-            emptyMessage="Kein Mitarbeiter gefunden"
-          />
-        </Field>
-      )}
-      <Field label="Status" className="flex-1 min-w-[140px] gap-1">
+    ),
+    ...(memberFilter !== 'all' && { clear: () => setMemberFilter('all') }),
+  };
+}
+
+function statusFilter({ statusFilter, setStatusFilter }: Filters): HistoryFilter {
+  return {
+    label: 'Status',
+    icon: Clock,
+    value: statuses.find(([key]) => key === statusFilter)?.[1] ?? '–',
+    fields: () => (
+      <Field label="Status" className="md:flex md:items-center">
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger>
+          <SelectTrigger className="md:w-auto">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">Alle</SelectItem>
-            <SelectItem value="approved">Genehmigt</SelectItem>
-            <SelectItem value="pending">Ausstehend</SelectItem>
-            <SelectItem value="rejected">Abgelehnt</SelectItem>
-            <SelectItem value="pending_delete">Löschung ausstehend</SelectItem>
+            {statuses.map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
       </Field>
-      <RefreshButton onRefresh={onRefresh} label="Einträge aktualisieren" />
-      {onAddTime ? (
-        <>
-          <Button variant="outline" size="sm" disabled={!hydrated} onClick={onAddTime}>
-            <Plus className="mr-1.5 size-4" /> Zeit nachtragen
-          </Button>
-          <InlinePending active={isSettlingNewEntry} />
-        </>
-      ) : null}
-    </div>
+    ),
+    ...(statusFilter !== 'all' && { clear: () => setStatusFilter('all') }),
+  };
+}
+
+export function EntryHistoryFilters(props: Filters) {
+  const { dateFrom, setDateFrom, dateTo, setDateTo, members, initialFrom, initialTo, onRefresh } = props;
+  const filters = [
+    dateFilter('Von', dateFrom, setDateFrom, initialFrom),
+    dateFilter('Bis', dateTo, setDateTo, initialTo),
+    ...(members.length ? [memberFilter(props)] : []),
+    statusFilter(props),
+  ];
+  return (
+    <>
+      <HistoryToolbar
+        phone={<ListFilterSheet filters={filters} />}
+        desktop={filters.map(({ label, fields }) => (
+          <div key={label}>{fields(label)}</div>
+        ))}
+        refresh={<RefreshButton onRefresh={onRefresh} label="Einträge aktualisieren" />}
+      />
+      {filters.some((filter) => filter.clear) && (
+        <div className="md:hidden">
+          <ListFilterChips filters={filters} />
+        </div>
+      )}
+    </>
   );
 }

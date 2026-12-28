@@ -119,7 +119,7 @@ async function runFixture(): Promise<void> {
   const { TimeCorrectionRequestsSkeleton } = await import(
     '@/components/zeiterfassung/time-correction-requests-skeleton'
   );
-  const { EntryHistorySkeleton } = await import('@/components/zeiterfassung/entry-history-skeleton');
+  const { HistoryLoading } = await import('@/components/zeiterfassung/entry-history-skeleton');
   const overview = renderToStaticMarkup(<ZeiterfassungDashboardSkeleton />);
   const approvals = renderToStaticMarkup(<TimeCorrectionRequestsSkeleton mode="approvals" />);
   const own = renderToStaticMarkup(<TimeCorrectionRequestsSkeleton mode="history" />);
@@ -127,8 +127,8 @@ async function runFixture(): Promise<void> {
   assert.match(own, />Vorschläge ändern die wirksame Zeit erst nach der Freigabe\.<\/p>/);
   assert.doesNotMatch(approvals, />Zeitkorrekturen prüfen<\/h2>|>Vorschläge ändern [^<]+<\/p>/);
 
-  const table = renderToStaticMarkup(<EntryHistorySkeleton layout="entries" />);
-  const cards = renderToStaticMarkup(<EntryHistorySkeleton layout="activities" />);
+  const table = renderToStaticMarkup(<HistoryLoading office />);
+  const cards = renderToStaticMarkup(<HistoryLoading office={false} />);
   assert.ok(table.includes('<table') && !cards.includes('<table'));
 
   for (const entry of CASES) {
