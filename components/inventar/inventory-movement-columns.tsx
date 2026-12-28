@@ -41,7 +41,7 @@ const INVENTORY_MOVEMENT_COLUMNS: readonly SkeletonColumn[] = [
 export function MovementTable({ children }: { children: ReactNode }) {
   return (
     <div className="hidden md:block">
-      <Table list scrollLabel="Bewegungen">
+      <Table list scrollLabel="Bewegungen" className="max-2xl:[&_tr>:is(td,th)]:px-1.5">
         <ColumnsTableHeader columns={INVENTORY_MOVEMENT_COLUMNS} />
         <TableBody>{children}</TableBody>
       </Table>
