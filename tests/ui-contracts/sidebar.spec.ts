@@ -1124,14 +1124,15 @@ test("the phone's search and report icons are 22 px", async ({ page }) => {
 });
 
 // The field worker's jobs page has no create button, and its longer title needs the row for itself.
-for (const [role, title, actions] of [
-  ['employee', 'Meine Aufträge', 0],
-  ['admin', 'Aufträge', 1],
+for (const [role, title, actions, width] of [
+  ['employee', 'Meine Aufträge', 0, 320],
+  ['employee', 'Meine Aufträge', 0, 375],
+  ['admin', 'Aufträge', 1, 375],
 ] as const) {
-  test(`the loading jobs page keeps its title on one line on ${ROLE_LABELS[role]}'s phone`, async ({
+  test(`the loading jobs page keeps its title on one line on ${ROLE_LABELS[role]}'s phone at ${width} px`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 375, height: 812 });
+    await page.setViewportSize({ width, height: 812 });
     await page.addInitScript((member: OrgRole) => {
       window.sidebarFitRole = member;
       window.sidebarJobsLoading = true;
@@ -1140,7 +1141,7 @@ for (const [role, title, actions] of [
     const header = page.getByRole('main').locator('[data-page-header]');
     await expect(header.getByRole('heading', { name: title, exact: true })).toHaveCSS('height', '28px');
     const placeholders = header.locator('[data-slot="skeleton"]');
-    await expect(placeholders).toHaveCount(1);
+    await expect(placeholders).toHaveCount(role === 'employee' ? 2 : 1);
     await expect(placeholders.filter({ hasText: 'Erstellen' })).toHaveCount(actions);
     await expect(header.getByRole('link', { name: 'Arbeitsvorlagen', exact: true })).toHaveCount(0);
     if (role === 'employee') {

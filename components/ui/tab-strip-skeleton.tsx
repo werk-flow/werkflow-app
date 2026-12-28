@@ -13,7 +13,11 @@ import {
 /** The strip knows the labels once the role is known. A company switch only knows the number of links. */
 export function TabStripSkeleton(
   props:
-    | { items: readonly (PageTabLabelProps & PageTabOrder & { value: string })[]; viewSwitch?: boolean }
+    | {
+        items: readonly (PageTabLabelProps & PageTabOrder & { value: string })[];
+        viewSwitch?: boolean;
+        reserveCountGap?: boolean;
+      }
     | { labels: readonly string[]; viewSwitch?: boolean }
     | { count: number; viewSwitch?: boolean },
 ): ReactElement {
@@ -37,7 +41,12 @@ export function TabStripSkeleton(
         : items.map((item) => (
             <span key={item.value} className={cn(PAGE_TAB, pageTabOrderClass(item))}>
               <span {...skeletonProps()}>
-                <span className="invisible">
+                <span
+                  className={cn(
+                    'invisible',
+                    'items' in props && props.reserveCountGap && 'flex items-center gap-1.5',
+                  )}
+                >
                   <PageTabLabel {...item} />
                 </span>
               </span>

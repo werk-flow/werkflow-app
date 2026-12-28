@@ -1,3 +1,4 @@
+import { FactLine } from '@/components/shared/fact-line';
 import { MapPin } from 'lucide-react';
 import { ListPreview } from '@/components/shared/list-rows';
 import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
@@ -6,7 +7,7 @@ import type { UnifiedListEntry } from '@/lib/jobs/unified-list';
 import { workState } from './list/unified-auftraege-display';
 
 /** Show only fields already available to the assignee on this row. */
-export function WorkListPreview({
+export default function WorkListPreview({
   entry,
   clientMap,
   onClose,
@@ -22,7 +23,7 @@ export function WorkListPreview({
   const customer = record.clientId && clientMap[record.clientId];
   return (
     <ListPreview
-      {...(number && { number })}
+      number={number ?? ''}
       title={job ? getJobDisplayTitle(record) : getProjectDisplayTitle(record)}
       href={job ? jobDetailHref(record) : projectDetailHref(record)}
       onClose={onClose}
@@ -30,16 +31,11 @@ export function WorkListPreview({
         <>
           {pill}
           {source && <span>{source}</span>}
-          {customer && <span className="min-w-0 wrap-anywhere">{customer}</span>}
+          {customer && <span className="wrap-anywhere">{customer}</span>}
         </>
       }
     >
-      {job && record.location && (
-        <div className="flex items-start gap-2 text-action">
-          <MapPin aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          <span className="min-w-0 wrap-anywhere">{record.location}</span>
-        </div>
-      )}
+      {job && record.location && <FactLine icon={MapPin}>{record.location}</FactLine>}
     </ListPreview>
   );
 }

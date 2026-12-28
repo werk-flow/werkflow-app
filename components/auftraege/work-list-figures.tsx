@@ -1,6 +1,6 @@
 import { ListFigures } from '@/components/shared/list-figures';
 import { PageHeaderActions } from '@/components/shared/page-action';
-import { Skeleton } from '@/components/ui/skeleton';
+import { JobListSummary, JobListSummarySkeleton } from './list/job-list-frame';
 import type { JobListPages } from '@/lib/jobs/list-page';
 
 type Figures = {
@@ -15,12 +15,12 @@ export function WorkListFigures({ figures }: { figures: Figures | null }) {
     <>
       <PageHeaderActions>
         {counts ? (
-          <>
-            {counts.alle === 1 ? '1 Eintrag' : `${counts.alle} Einträge`}
-            <span className="hidden md:inline"> · {counts.in_progress} in Ausführung</span>
-          </>
+          <JobListSummary
+            total={counts.alle === 1 ? '1 Eintrag' : `${counts.alle} Einträge`}
+            running={counts.in_progress}
+          />
         ) : (
-          <Skeleton className="h-5 w-24" />
+          <JobListSummarySkeleton />
         )}
       </PageHeaderActions>
       <ListFigures

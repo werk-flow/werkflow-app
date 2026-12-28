@@ -1,8 +1,11 @@
 'use client';
+import { WorkListFigures } from '../work-list-figures';
+import { useWorkListPreview } from '../use-work-list-preview';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import type { JobListPagination } from '@/lib/jobs/list-page';
 
 import { useRef, useState, type ComponentProps, type Ref } from 'react';
+import { SectionTitle } from '@/components/shared/section-title';
 import { RefreshButton } from '@/components/ui/refresh-button';
 
 import { usePageAction, usePageActionLoader } from '@/components/shared/page-action';
@@ -19,10 +22,12 @@ import {
   activeStatusCounts,
   AuftraegeCollapsibleSection,
   AuftraegeSectionTable,
+  FilteredTable,
+  useAuftraegeSectionEntries,
   SecondaryJobListToolbar,
   useJobListFilterSlots,
 } from './auftraege-list-sections';
-import { ActiveJobListFrame, JOB_LIST_REFRESH, ParkedJump } from './job-list-frame';
+import { JobListSections, ActiveJobListFrame, JOB_LIST_REFRESH, ParkedJump } from './job-list-frame';
 import { useAuftraegeOptimisticList } from './use-auftraege-optimistic-list';
 import { useAuftraegeSections, type AuftraegeSectionQuery } from './use-auftraege-section-query';
 
@@ -41,14 +46,16 @@ interface AuftraegeContentProps {
   isAdminOrManager: boolean;
   visibleColumns: AuftraegeColumnId[];
   pagination?: JobListPagination;
+  interruptedHref?: string | undefined;
 }
 
 type AuftraegeSectionTableSharedProps = Omit<
-  ComponentProps<typeof AuftraegeSectionTable>,
-  'section' | 'paginationLabel' | 'rawEntries' | 'query' | 'statusFilter' | 'onResetFilters' | 'isArchive'
+  ComponentProps<typeof AuftraegeSectionTable>['table'],
+  'preview'
 >;
 
 type AuftraegeActiveSectionProps = {
+  interruptedHref?: string | undefined;
   activeStatusFilter: AuftraegeActiveStatusFilter;
   onStatusFilterChange: (status: AuftraegeActiveStatusFilter) => void;
   rawActive: UnifiedListEntry[];
@@ -60,6 +67,7 @@ type AuftraegeActiveSectionProps = {
 };
 
 function AuftraegeActiveSection({
+  interruptedHref,
   activeStatusFilter,
   onStatusFilterChange,
   rawActive,
@@ -69,34 +77,52 @@ function AuftraegeActiveSection({
   onJumpToParked,
   sectionTableProps,
 }: AuftraegeActiveSectionProps) {
+  const { pagination, clientMap } = sectionTableProps;
+  const counts = activeStatusCounts(rawActive, pagination);
+  const table = {
+    ...sectionTableProps,
+    section: 'active' as const,
+    rawEntries: rawActive,
+    query,
+    statusFilter: activeStatusFilter,
+  };
+  const entries = useAuftraegeSectionEntries(table);
+  const preview = useWorkListPreview(
+    interruptedHref ? entries : [],
+    clientMap,
+    JSON.stringify(pagination?.queries.active) ?? '',
+  );
+  const slots = useJobListFilterSlots(query, members, true);
   return (
     <ActiveJobListFrame
+      figures={interruptedHref ? <WorkListFigures figures={{ counts, interruptedHref }} /> : undefined}
+      detail={preview.detail}
       titleId="auftraege-active-title"
       title={
-        <h2 id="auftraege-active-title" className="text-base font-semibold sm:text-lg">
+        <SectionTitle as="h2" id="auftraege-active-title" className="text-foreground">
           Aktuelle Aufträge und Projekte
-        </h2>
+        </SectionTitle>
       }
       refresh={<RefreshButton label={JOB_LIST_REFRESH} />}
-      counts={activeStatusCounts(rawActive, sectionTableProps.pagination)}
+      counts={counts}
       tabs={{ value: activeStatusFilter, onChange: onStatusFilterChange }}
       jump={<ParkedJump count={parkedCount} onJump={onJumpToParked} />}
       search={{ value: query.search, onChange: query.changeSearch }}
-      {...useJobListFilterSlots(query, members, true)}
+      phoneFilter={slots.phoneFilter}
+      filters={slots.filters}
+      chips={slots.chips}
       results={{
         kind: 'ready',
         content: (
-          <AuftraegeSectionTable
-            section="active"
+          <FilteredTable
+            table={table}
+            entries={entries}
+            preview={preview}
             paginationLabel="Aktuelle Aufträge"
-            rawEntries={rawActive}
-            query={query}
-            statusFilter={activeStatusFilter}
             onResetFilters={() => {
               query.resetFilters();
               onStatusFilterChange('alle');
             }}
-            {...sectionTableProps}
           />
         ),
       }}
@@ -149,7 +175,7 @@ function AuftraegeSecondarySection({
       count={count}
       expanded={expanded}
       onToggle={onToggle}
-      {...(headingRef && { headingRef })}
+      headingRef={headingRef}
     >
       <SecondaryJobListToolbar title={title} query={query} members={members} />
       <AuftraegeSectionTable
@@ -159,7 +185,7 @@ function AuftraegeSecondarySection({
         query={query}
         onResetFilters={query.resetFilters}
         isArchive={isArchive}
-        {...sectionTableProps}
+        table={sectionTableProps}
       />
     </AuftraegeCollapsibleSection>
   );
@@ -266,8 +292,9 @@ export function AuftraegeContent(props: AuftraegeContentProps) {
 
   return (
     <UsableContent name="auftraege" count={state.jobs.length}>
-      <div className="space-y-6" onPointerMove={warmBillingSection} onFocus={warmBillingSection}>
+      <JobListSections onIntent={warmBillingSection}>
         <AuftraegeActiveSection
+          interruptedHref={props.interruptedHref}
           activeStatusFilter={state.activeStatus}
           onStatusFilterChange={state.changeActiveStatus}
           rawActive={rawActive}
@@ -310,7 +337,7 @@ export function AuftraegeContent(props: AuftraegeContentProps) {
             list={list}
           />
         )}
-      </div>
+      </JobListSections>
     </UsableContent>
   );
 }

@@ -2,10 +2,9 @@
 
 import { AuftraegeContentSkeleton } from '@/components/loading-states/auftraege-content-skeleton';
 import { useOrganization } from '@/components/organization/organization-context';
+import { JOB_LIST_REFRESH } from '@/components/auftraege/list/job-list-frame';
 import { ListPageSkeleton } from '@/components/shared/list-page-frame';
 import { ROLE_NAMES } from '@/lib/ui/nav-names';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RoleName } from '@/components/sidebar/role-name';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
@@ -16,27 +15,27 @@ export function AuftraegePageSkeleton() {
   const creates = activeOrg !== null && canDoOfficeWork(activeOrg.role);
   if (activeOrg && !creates)
     return (
-      <ListPageSkeleton title={ROLE_NAMES['/auftraege'].field} summary={null}>
+      <ListPageSkeleton
+        title={ROLE_NAMES['/auftraege'].field}
+        summary={null}
+        phoneRefresh={{ label: JOB_LIST_REFRESH }}
+      >
         <AuftraegeContentSkeleton />
       </ListPageSkeleton>
     );
   return (
-    <PageShell>
-      <PageHeader
-        title={<RoleName href="/auftraege" />}
-        actions={
-          creates && (
-            <ButtonSkeleton>
-              <svg />
-              <span className="sr-only sm:not-sr-only">Erstellen</span>
-            </ButtonSkeleton>
-          )
-        }
-      />
-
-      <PageBody>
-        <AuftraegeContentSkeleton />
-      </PageBody>
-    </PageShell>
+    <ListPageSkeleton
+      title={<RoleName href="/auftraege" />}
+      compactAction={
+        creates && (
+          <ButtonSkeleton>
+            <svg />
+            <span className="sr-only sm:not-sr-only">Erstellen</span>
+          </ButtonSkeleton>
+        )
+      }
+    >
+      <AuftraegeContentSkeleton />
+    </ListPageSkeleton>
   );
 }

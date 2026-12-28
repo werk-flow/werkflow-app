@@ -2,24 +2,55 @@
 
 import type { ReactElement } from 'react';
 import { PageActionUnavailable } from '@/components/shared/page-action';
-import { RegionLoadError } from '@/components/shared/region-load-error';
+import type { JobListQueries } from '@/lib/jobs/list-page';
+import { useListNavigation } from '@/hooks/use-list-navigation';
+import { useAuftraegeSections } from './list/use-auftraege-section-query';
+import { useJobListFilterSlots } from './list/auftraege-list-sections';
+import { ActiveJobListFrame } from './list/job-list-frame';
+import type { OrgMemberOption } from './shared/employee-multi-select';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useGroupRead } from '@/hooks/use-group-read';
 
+type FailedRead = { queries: JobListQueries; members: OrgMemberOption[] };
+
+/** Even without rows, the URL owns the filters. Leave unknown counts out of the tabs. */
+function FailedWorkList({ queries, members }: FailedRead) {
+  const { activeQuery, activeStatus, changeActiveStatus } = useAuftraegeSections(
+    { queries },
+    useListNavigation(),
+  );
+  const slots = useJobListFilterSlots(activeQuery, members, true);
+  return (
+    <ActiveJobListFrame
+      tabs={{ value: activeStatus, onChange: changeActiveStatus }}
+      search={{ value: activeQuery.search, onChange: activeQuery.changeSearch }}
+      phoneFilter={slots.phoneFilter}
+      filters={slots.filters}
+      chips={slots.chips}
+      results={{ kind: 'failed', message: 'Aufträge konnten nicht geladen werden' }}
+    />
+  );
+}
+
 /** Keyed by membership on the route so a failed switch cannot retain another person's rows. */
-export function WorkListResults({ children }: { children: ReactElement | null }) {
+export function WorkListResults({
+  children,
+  failed,
+}: { children: ReactElement; failed?: never } | { children: null; failed: FailedRead }) {
   const { shown, stale } = useGroupRead(children);
-  if (!shown)
+  if (!shown && failed)
     return (
       <>
         <PageActionUnavailable />
-        <RegionLoadError title="Aufträge konnten nicht geladen werden" />
+        <FailedWorkList queries={failed.queries} members={failed.members} />
       </>
     );
   return (
     <>
       {stale.stale && <PageActionUnavailable />}
-      <StaleRegion {...stale}>{shown}</StaleRegion>
+      <StaleRegion stale={stale.stale} onRetry={stale.onRetry}>
+        {shown}
+      </StaleRegion>
     </>
   );
 }

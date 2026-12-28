@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { WorkListFigures } from '@/components/auftraege/work-list-figures';
+import { AuftraegeContent } from '@/components/auftraege/list/auftraege-content';
 import { WorkListResults } from '@/components/auftraege/work-list-results';
-import { useWorkListPreview } from '@/components/auftraege/use-work-list-preview';
+import { DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS } from '@/lib/jobs/auftraege-table-columns';
 import { ListPage } from '@/components/shared/list-page';
 import { PageActionProvider, PageHeaderSlot, PageHeaderSlotProvider } from '@/components/shared/page-action';
 import { BannerProvider } from '@/components/ui/banner';
-import { jobListHref } from '@/lib/jobs/list-page';
-import { jobDetailHref } from '@/lib/jobs/routes';
+import { jobListHref, jobListQuery } from '@/lib/jobs/list-page';
+import { JOB_LIST_REFRESH } from '@/components/auftraege/list/job-list-frame';
 import type { Job } from '@/lib/jobs/types';
 import { ROLE_NAMES } from '@/lib/ui/nav-names';
 import { job } from './edit-job-boundaries';
@@ -32,32 +32,39 @@ const second: Job = {
   executionState: 'in_progress',
 };
 
+const queries = {
+  active: jobListQuery({ direction: 'asc' }),
+  parked: jobListQuery(),
+  archived: jobListQuery({ enabled: false }),
+};
 function AssignedEntries({ jobs }: { jobs: Job[] }) {
-  const preview = useWorkListPreview(
-    jobs.map((job) => ({ type: 'standalone-job', job })),
-    { customer: 'Gärtnerei' },
-    'active',
-  );
+  const empty = {
+    entries: [],
+    total: 0,
+    sectionTotal: 0,
+    statusCounts: { alle: 0, in_progress: 0, interrupted: 0, not_started: 0 },
+  };
+  const active = {
+    entries: jobs.map(({ id }) => ({ id, type: 'standalone-job' as const, assignedUserIds: ['worker'] })),
+    total: jobs.length,
+    sectionTotal: jobs.length,
+    statusCounts: { alle: jobs.length, not_started: 0, in_progress: 1, interrupted: jobs.length - 1 },
+  };
   return (
-    <>
-      <WorkListFigures
-        figures={{
-          counts: { alle: jobs.length, not_started: 0, in_progress: 1, interrupted: jobs.length - 1 },
-          interruptedHref: jobListHref({ active: { status: 'interrupted' } }),
-        }}
-      />
-      {jobs.map((item) => (
-        <div key={item.id}>
-          <a ref={preview.selectedId === item.id ? preview.link : undefined} href={jobDetailHref(item)}>
-            {item.title}
-          </a>
-          {preview.onPreview && (
-            <button onClick={() => preview.onPreview?.(item.id)}>Zeige {item.jobNumber}</button>
-          )}
-        </div>
-      ))}
-      {preview.detail && <aside>{preview.detail}</aside>}
-    </>
+    <AuftraegeContent
+      jobs={jobs}
+      projects={[]}
+      members={[]}
+      jobAssignmentMap={{}}
+      clientMap={{ customer: 'Gärtnerei' }}
+      visibleColumns={DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS}
+      isAdminOrManager={false}
+      interruptedHref={jobListHref({ active: { status: 'interrupted' } })}
+      pagination={{
+        pages: { active, parked: empty, archived: empty },
+        queries,
+      }}
+    />
   );
 }
 
@@ -73,8 +80,23 @@ export function WorkerJobListFixture() {
       <main data-field-worker="">
         <PageActionProvider>
           <PageHeaderSlotProvider>
-            <ListPage title={ROLE_NAMES['/auftraege'].field} summary={<PageHeaderSlot />}>
-              <WorkListResults key={org}>{failed ? null : <AssignedEntries jobs={jobs} />}</WorkListResults>
+            <ListPage
+              title={ROLE_NAMES['/auftraege'].field}
+              summary={<PageHeaderSlot />}
+              phoneRefresh={{ label: JOB_LIST_REFRESH }}
+            >
+              {failed ? (
+                <WorkListResults
+                  key={org}
+                  failed={{ queries: { ...queries, active: jobListQuery({ search: 'Pumpe' }) }, members: [] }}
+                >
+                  {null}
+                </WorkListResults>
+              ) : (
+                <WorkListResults key={org}>
+                  <AssignedEntries jobs={jobs} />
+                </WorkListResults>
+              )}
             </ListPage>
           </PageHeaderSlotProvider>
         </PageActionProvider>

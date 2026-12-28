@@ -23,6 +23,11 @@ for (const width of [320, 375, 768, 1280, 1920]) {
       expect(box?.height).toBeGreaterThanOrEqual(44);
     }
     await expect(main).not.toContainText('Planen');
+    await expect(main.getByRole('button', { name: /Erstellen|Bearbeiten|Löschen|Aktionen/ })).toHaveCount(0);
+    await expect(main.getByRole('link', { name: 'Heizkörper entlüften', exact: true })).toHaveAttribute(
+      'href',
+      '/auftraege/AUF-2026-155',
+    );
     await expect(main.getByRole('complementary')).toHaveCount(width === 1920 ? 1 : 0);
   });
 }
@@ -42,7 +47,8 @@ test('the preview keeps a direct link, returns focus on close and drops reassign
   await pane.getByRole('button', { name: 'Vorschau schließen' }).click();
   await expect(pane).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Heizkörper entlüften' })).toBeFocused();
-  await page.getByRole('button', { name: 'Zeige AUF-2026-155' }).click();
+  const first = page.getByRole('row').filter({ hasText: 'Heizkörper entlüften' });
+  await first.getByRole('cell').filter({ hasText: 'Unterbrochen' }).click();
   await expect(pane).toContainText('Hafenweg 12');
   await page.getByRole('button', { name: 'Neu zugeteilt' }).click();
   await expect(open).toHaveAttribute('href', '/auftraege/AUF-2026-156');
@@ -59,7 +65,7 @@ test('a failed refresh holds assigned work inert and a failed organization chang
   await expect(main).toContainText('Heizkörper entlüften');
   const stale = main.locator('[data-slot="stale-content"]');
   await expect(stale).toHaveJSProperty('inert', true);
-  await expect(stale.getByRole('link', { includeHidden: true })).toHaveCount(4);
+  await expect(stale.getByRole('link', { includeHidden: true, name: 'Heizkörper entlüften' })).toHaveCount(2);
   const retry = main.getByRole('button', { name: 'Erneut versuchen', exact: true });
   await retry.click();
   expect(await page.evaluate(() => window.uiContractServices.navigation)).toContain('refresh');
@@ -68,4 +74,6 @@ test('a failed refresh holds assigned work inert and a failed organization chang
   await expect(main).not.toContainText('Heizkörper entlüften');
   await expect(main).not.toContainText('2 Einträge');
   await expect(retry).toBeVisible();
+  await expect(main.getByRole('textbox', { name: 'Aufträge durchsuchen' })).toHaveValue('Pumpe');
+  await expect(main.getByRole('tab', { name: 'Alle', exact: true })).toBeVisible();
 });

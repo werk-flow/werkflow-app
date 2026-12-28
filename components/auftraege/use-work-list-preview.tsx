@@ -6,9 +6,7 @@ import { ListPreviewSkeleton } from '@/components/shared/list-result-frame';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import type { UnifiedListEntry } from '@/lib/jobs/unified-list';
 
-const Preview = lazy(() =>
-  import('./work-list-preview').then(({ WorkListPreview }) => ({ default: WorkListPreview })),
-);
+const Preview = lazy(() => import('./work-list-preview'));
 
 function entryId(entry: UnifiedListEntry): string {
   return entry.type === 'project' ? entry.project.id : entry.job.id;
@@ -33,7 +31,7 @@ export function useWorkListPreview(
   );
   const selected = wide && !closed ? current : undefined;
   return {
-    onPreview: wide ? open : undefined,
+    onPreview: wide && entries.length ? open : undefined,
     selectedId: selected && entryId(selected),
     link,
     detail: selected ? (
@@ -50,3 +48,5 @@ export function useWorkListPreview(
     ) : undefined,
   };
 }
+
+export type WorkRowPreview = Pick<ReturnType<typeof useWorkListPreview>, 'onPreview' | 'selectedId' | 'link'>;

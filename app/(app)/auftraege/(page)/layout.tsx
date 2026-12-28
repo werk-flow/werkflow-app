@@ -8,10 +8,9 @@ import {
   PageHeaderSlot,
   PageHeaderSlotProvider,
 } from '@/components/shared/page-action';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { UrlFlashBanner } from '@/components/ui/banner';
 import { ROLE_NAMES } from '@/lib/ui/nav-names';
+import { JOB_LIST_REFRESH } from '@/components/auftraege/list/job-list-frame';
 import { ListPage } from '@/components/shared/list-page';
 import { AuftraegePageSkeleton } from '@/components/loading-states/auftraege-page-skeleton';
 
@@ -20,13 +19,17 @@ async function JobListFrame({ children }: { children: ReactNode }) {
   if (membership && !canDoOfficeWork(membership.role))
     return (
       <PageHeaderSlotProvider key={membership.orgId}>
-        <ListPage title={ROLE_NAMES['/auftraege'].field} summary={<PageHeaderSlot />}>
+        <ListPage
+          title={ROLE_NAMES['/auftraege'].field}
+          summary={<PageHeaderSlot />}
+          phoneRefresh={{ label: JOB_LIST_REFRESH }}
+        >
           {children}
         </ListPage>
       </PageHeaderSlotProvider>
     );
   return (
-    <PageShell>
+    <>
       {membership && (
         <Suspense fallback={null}>
           <UrlFlashBanner
@@ -39,19 +42,20 @@ async function JobListFrame({ children }: { children: ReactNode }) {
           />
         </Suspense>
       )}
-      <PageHeader
+      <ListPage
         title={ROLE_NAMES['/auftraege'].office}
-        actions={
+        compactAction={
           membership ? (
-            <PageActionButton className="gap-2">
-              <Plus className="size-4" />
+            <PageActionButton>
+              <Plus />
               <span className="sr-only sm:not-sr-only">Erstellen</span>
             </PageActionButton>
           ) : undefined
         }
-      />
-      <PageBody>{children}</PageBody>
-    </PageShell>
+      >
+        {children}
+      </ListPage>
+    </>
   );
 }
 

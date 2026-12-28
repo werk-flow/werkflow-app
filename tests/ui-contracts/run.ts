@@ -152,6 +152,25 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               )
                 return { path: join(import.meta.dir, 'customer-service-boundaries.ts') };
             });
+            // No write or office-only dialog should run on the assigned list.
+            builder.onResolve(
+              {
+                filter:
+                  /^(@\/lib\/(jobs|projects)\/actions|@\/components\/auftraege\/shared\/work-billing-parties-download|\.\/auftraege-create-dialogs|\.\.\/forms\/edit-project-dialog)$/,
+              },
+              (args) => {
+                if (
+                  /(?:use-auftraege-(?:row|create)-actions|auftraege-content|project-actions-menu)\.tsx?$/.test(
+                    args.importer,
+                  )
+                )
+                  return { path: join(import.meta.dir, 'worker-job-list-boundaries.ts') };
+              },
+            );
+            builder.onResolve({ filter: /^next\/navigation$/ }, (args) => {
+              if (args.importer.endsWith('unified-auftraege-desktop-rows.tsx'))
+                return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
+            });
             // The work list's project menu and create form write through these; no contract answers them.
             builder.onResolve({ filter: /^@\/lib\/(jobs|projects)\/actions$/ }, (args) => {
               if (

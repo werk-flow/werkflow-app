@@ -14,7 +14,7 @@ import { useAuftraegeSections } from '@/components/auftraege/list/use-auftraege-
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { BannerProvider } from '@/components/ui/banner';
 import { useListNavigation } from '@/hooks/use-list-navigation';
-import { parseJobListQuery, type JobListPages } from '@/lib/jobs/list-page';
+import { parseJobListQuery } from '@/lib/jobs/list-page';
 import { useSearchParams } from './list-navigation-service-boundaries';
 import { WorkerJobListFixture } from './worker-job-list-fixture';
 
@@ -23,8 +23,6 @@ const MEMBERS = [
   { userId: '81000000-0000-4000-8000-000000000002', firstName: 'Ute', lastName: 'Lang', role: 'buero' },
 ] as const;
 const COUNTS = { alle: 142, not_started: 115, in_progress: 14, interrupted: 13 };
-const PAGE = { entries: [], total: 0, sectionTotal: 0, statusCounts: COUNTS };
-const PAGES: JobListPages = { active: PAGE, parked: PAGE, archived: PAGE };
 
 function JobListControls(): React.JSX.Element {
   const navigation = useListNavigation();
@@ -34,7 +32,7 @@ function JobListControls(): React.JSX.Element {
     parked: parseJobListQuery(params, 'parked'),
     archived: parseJobListQuery(params, 'archived'),
   };
-  const sections = useAuftraegeSections({ queries, pages: PAGES }, navigation);
+  const sections = useAuftraegeSections({ queries }, navigation);
   const { activeQuery: active, parkedQuery: parked, archivedQuery: archived } = sections;
   const slots = useJobListFilterSlots(active, [...MEMBERS], true);
   return (

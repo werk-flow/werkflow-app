@@ -1,6 +1,7 @@
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, ReactNode, ReactElement } from 'react';
 import { Building2, Calendar, Layers, Users } from 'lucide-react';
 
+import { Skeleton } from '@/components/ui/skeleton';
 import { ListContentFrame } from '@/components/shared/list-page-frame';
 import { PAGE_TAB } from '@/components/ui/page-tab-classes';
 import { PageTabLabel } from '@/components/ui/page-tab-label';
@@ -23,7 +24,10 @@ export const JOB_SEARCH_PLACEHOLDER = 'Titel, Nummer, Kunde, Ort …';
 export const JOB_LIST_REFRESH = 'Tabelle aktualisieren';
 
 /** Stands after the last status tab and opens the separate Parkplatz list; a phone has the list below only. */
-export function ParkedJump({ count, onJump }: { count: number; onJump: () => void }) {
+export function ParkedJump({
+  count,
+  onJump,
+}: { count: number; onJump: () => void } | { count: 0; onJump?: never }) {
   return (
     <div className="flex min-w-0 shrink-0 grow-999 border-b sm:pl-5">
       {count > 0 && (
@@ -48,14 +52,18 @@ export function ActiveJobListFrame({
   counts,
   tabs,
   search,
+  figures,
+  detail,
   ...content
 }: Pick<Content, 'jump' | 'phoneFilter' | 'filters' | 'chips' | 'results' | 'pagination'> & {
   /** Names the section by its title; the skeleton is no region yet. */
   titleId?: string;
-  title: ReactNode;
+  title?: ReactNode;
+  figures?: ReactElement | undefined;
+  detail?: ReactElement | undefined;
   /** The phone's refresh. From the tablet on it stands beside the search. */
-  refresh: ReactNode;
-  counts: Record<AuftraegeActiveStatusFilter, number>;
+  refresh?: ReactNode;
+  counts?: Record<AuftraegeActiveStatusFilter, number>;
   tabs:
     | { loading: true }
     | { value: AuftraegeActiveStatusFilter; onChange: (value: AuftraegeActiveStatusFilter) => void };
@@ -63,36 +71,38 @@ export function ActiveJobListFrame({
 }) {
   return (
     <section aria-labelledby={titleId}>
-      <div className="mb-3 flex items-center justify-between gap-2 md:sr-only">
-        {title}
-        <div className="md:hidden">{refresh}</div>
-      </div>
+      {(title || refresh) && (
+        <div className={figures ? 'sr-only' : 'mb-3 flex items-center justify-between gap-2 md:sr-only'}>
+          {title ?? <Skeleton className="h-6 w-64 max-w-full" />}
+          {!figures && <div className="md:hidden">{refresh}</div>}
+        </div>
+      )}
       <ListContentFrame<AuftraegeActiveStatusFilter>
         tabs={{
           label: 'Status',
           items: [
-            { value: 'alle', label: 'Alle', count: counts.alle, hidePhoneCount: true },
+            { value: 'alle', label: 'Alle', ...(counts && { count: counts.alle }), hidePhoneCount: true },
             {
               value: 'not_started',
               label: UNIFIED_STATUS_LABELS.not_started,
-              count: counts.not_started,
+              ...(counts && { count: counts.not_started }),
               hidePhoneCount: true,
               phoneLast: true,
             },
             {
               value: 'in_progress',
               label: UNIFIED_STATUS_LABELS.in_progress,
-              count: counts.in_progress,
+              ...(counts && { count: counts.in_progress }),
               hidePhoneCount: true,
             },
             {
               value: 'interrupted',
               label: UNIFIED_STATUS_LABELS.interrupted,
-              count: counts.interrupted,
+              ...(counts && { count: counts.interrupted }),
               hidePhoneCount: true,
             },
           ],
-          ...tabs,
+          ...('loading' in tabs ? { loading: true as const, reserveCountGap: Boolean(figures) } : tabs),
         }}
         search={{
           label: 'Aufträge durchsuchen',
@@ -101,7 +111,36 @@ export function ActiveJobListFrame({
           ...search,
         }}
         {...content}
+        {...(figures && { figures })}
+        {...(detail && { detail: <div className="min-h-72">{detail}</div> })}
       />
     </section>
   );
+}
+
+export function JobListSections({
+  children,
+  onIntent,
+}: {
+  children: ReactNode;
+  onIntent: (() => void) | undefined;
+}) {
+  return (
+    <div className="space-y-6" onPointerMove={onIntent} onFocus={onIntent}>
+      {children}
+    </div>
+  );
+}
+
+export function JobListSummary({ total, running }: { total: string; running: number }) {
+  return (
+    <>
+      {total}
+      <span className="hidden md:inline"> · {running} in Ausführung</span>
+    </>
+  );
+}
+
+export function JobListSummarySkeleton() {
+  return <Skeleton className="h-5 w-24" />;
 }

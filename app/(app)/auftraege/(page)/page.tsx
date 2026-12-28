@@ -6,7 +6,6 @@ import {
   type ListSearchParams,
 } from '@/lib/jobs/list-page';
 import { WorkListResults } from '@/components/auftraege/work-list-results';
-import { WorkListFigures } from '@/components/auftraege/work-list-figures';
 import { Suspense } from 'react';
 
 import { resolvePageMembership } from '@/lib/org/page-context';
@@ -40,37 +39,40 @@ async function AuftraegeData({
     parked: parseJobListQuery(params, 'parked', initialVisibleColumns, direction),
     archived: parseJobListQuery(params, 'archived', initialVisibleColumns, direction),
   };
-  const result = await Promise.all([
+  const [list, people] = await Promise.allSettled([
     loadJobListPage(queries, true),
     getOrgMembersForUser(activeOrgId, userId),
-  ]).catch(() => null);
+  ]);
+  const page = list.status === 'fulfilled' ? list.value : null;
+  const team = people.status === 'fulfilled' ? people.value : null;
+  const key = `${activeOrgId}:${userId}:${isAdminOrManager}`;
+  const members = team?.success
+    ? team.members.map((member) => ({
+        userId: member.user_id,
+        firstName: member.first_name,
+        lastName: member.last_name,
+        role: member.role,
+      }))
+    : null;
+  if (!page || !members)
+    return (
+      <WorkListResults key={key} failed={{ queries, members: members ?? [] }}>
+        {null}
+      </WorkListResults>
+    );
   return (
-    <WorkListResults key={`${activeOrgId}:${userId}:${isAdminOrManager}`}>
-      {result && result[1].success ? (
-        <>
-          {!isAdminOrManager && (
-            <div data-pattern-region="figures" className="mb-4.5 sm:mb-6">
-              <WorkListFigures
-                figures={{
-                  counts: result[0].pagination.pages.active.statusCounts,
-                  interruptedHref: jobListHref({ active: { status: 'interrupted' } }),
-                }}
-              />
-            </div>
-          )}
-          <AuftraegeContent
-            {...result[0]}
-            isAdminOrManager={isAdminOrManager}
-            visibleColumns={initialVisibleColumns}
-            members={result[1].members.map((member) => ({
-              userId: member.user_id,
-              firstName: member.first_name,
-              lastName: member.last_name,
-              role: member.role,
-            }))}
-          />
-        </>
-      ) : null}
+    <WorkListResults key={key}>
+      <AuftraegeContent
+        jobs={page.jobs}
+        projects={page.projects}
+        jobAssignmentMap={page.jobAssignmentMap}
+        clientMap={page.clientMap}
+        pagination={page.pagination}
+        interruptedHref={isAdminOrManager ? undefined : jobListHref({ active: { status: 'interrupted' } })}
+        isAdminOrManager={isAdminOrManager}
+        visibleColumns={initialVisibleColumns}
+        members={members}
+      />
     </WorkListResults>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { memo } from 'react';
+import { memo, type Ref } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { ListPagination } from '@/components/shared/list-pagination';
@@ -30,11 +30,16 @@ import {
 } from './unified-auftraege-row-memo';
 import { useUnifiedAuftraegeProjectEntry } from './use-unified-auftraege-project-entry';
 
-type JobTableRowProps = Omit<UnifiedAuftraegeJobRowCellsProps, 'detailHref'>;
+type PreviewRow = {
+  onPreview?: ((id: string) => void) | undefined;
+  previewLink?: Ref<HTMLAnchorElement> | undefined;
+};
+
+type JobTableRowProps = PreviewRow & Omit<UnifiedAuftraegeJobRowCellsProps, 'detailHref'>;
 
 /** One job's table row: a standalone job, or an indented child job of an expanded project. */
 const JobTableRow = memo(
-  function JobTableRow({ job, project, ...cellProps }: JobTableRowProps) {
+  function JobTableRow({ job, project, onPreview, ...cellProps }: JobTableRowProps) {
     const router = useRouter();
     const detailHref = jobDetailHref(job, project);
 
@@ -42,7 +47,8 @@ const JobTableRow = memo(
       <TableRow
         interactive
         unconfirmed={cellProps.isSettling}
-        onClick={() => router.push(detailHref)}
+        open={Boolean(cellProps.previewLink)}
+        onClick={() => (onPreview ? onPreview(job.id) : router.push(detailHref))}
         {...rowIntentPrefetch(() => router.prefetch(detailHref))}
       >
         <UnifiedAuftraegeJobRowCells job={job} project={project} detailHref={detailHref} {...cellProps} />
@@ -71,7 +77,8 @@ export function UnifiedAuftraegeChildPagination({ childPage }: UnifiedAuftraegeC
   );
 }
 
-type ProjectRowProps = UnifiedAuftraegeJobMenuProps &
+type ProjectRowProps = PreviewRow &
+  UnifiedAuftraegeJobMenuProps &
   UnifiedAuftraegeProjectMenuProps & {
     project: ProjectWithDetails;
     childJobs: Job[];
@@ -94,7 +101,7 @@ type ProjectEntry = ReturnType<typeof useUnifiedAuftraegeProjectEntry>;
 type ProjectHeaderRowProps = UnifiedAuftraegeProjectMenuProps &
   Pick<
     ProjectRowProps,
-    'project' | 'clientName' | 'isExpanded' | 'memberLookup' | 'visibleColumns' | 'columns'
+    'project' | 'clientName' | 'isExpanded' | 'memberLookup' | 'visibleColumns' | 'columns' | 'previewLink'
   > & {
     entry: ProjectEntry;
     projectHref: string;
@@ -115,7 +122,13 @@ function ProjectHeaderRow({
   ...cellProps
 }: ProjectHeaderRowProps) {
   return (
-    <TableRow interactive unconfirmed={isSettling} onClick={onOpen} {...rowIntentPrefetch(onPrefetch)}>
+    <TableRow
+      interactive
+      open={Boolean(cellProps.previewLink)}
+      unconfirmed={isSettling}
+      onClick={onOpen}
+      {...rowIntentPrefetch(onPrefetch)}
+    >
       <UnifiedAuftraegeProjectRowCells
         project={project}
         projectHref={projectHref}
@@ -202,6 +215,8 @@ function ProjectExpandedRows({
 
 const ProjectRow = memo(
   function ProjectRow({
+    onPreview,
+    previewLink,
     project,
     childJobs: initialChildJobs,
     pagedChildren = false,
@@ -242,7 +257,8 @@ const ProjectRow = memo(
           entry={entry}
           projectHref={projectHref}
           isSettling={rowFeedback.settlingIds.has(project.id)}
-          onOpen={() => router.push(projectHref)}
+          previewLink={previewLink}
+          onOpen={() => (onPreview ? onPreview(project.id) : router.push(projectHref))}
           columns={columns}
           onPrefetch={() => router.prefetch(projectHref)}
           clientName={clientName}
@@ -284,6 +300,7 @@ type UnifiedAuftraegeDesktopRowsProps = UnifiedAuftraegeEntryListProps & {
 
 /** The desktop table body: standalone jobs and projects with their expandable child jobs. */
 export function UnifiedAuftraegeDesktopRows({
+  preview,
   entries,
   pagedChildren,
   projectAssignmentMap,
@@ -299,22 +316,30 @@ export function UnifiedAuftraegeDesktopRows({
   expandedProjects,
   toggleProject,
 }: UnifiedAuftraegeDesktopRowsProps) {
+  function previewProps(id: string) {
+    return {
+      onPreview: preview?.onPreview,
+      previewLink: preview?.selectedId === id ? preview.link : undefined,
+    };
+  }
   return entries.map((entry) => {
+    const record = entry.type === 'project' ? entry.project : entry.job;
+    const clientName = record.clientId ? clientMap[record.clientId] || '—' : '—';
+    if (rowFeedback.pendingIds.has(record.id)) {
+      return (
+        <PendingRow
+          key={`${entry.type}-pending-${record.id}`}
+          columns={columns}
+          cells={rowValues(record, clientName, effectiveVisibleColumns)}
+          interactive
+        />
+      );
+    }
     if (entry.type === 'standalone-job') {
-      const clientName = entry.job.clientId ? clientMap[entry.job.clientId] || '—' : '—';
-      if (rowFeedback.pendingIds.has(entry.job.id)) {
-        return (
-          <PendingRow
-            key={`job-${entry.job.id}`}
-            columns={columns}
-            cells={rowValues(entry.job, clientName, effectiveVisibleColumns)}
-            interactive
-          />
-        );
-      }
       return (
         <JobTableRow
           key={`job-${entry.job.id}`}
+          {...previewProps(entry.job.id)}
           job={entry.job}
           clientName={clientName}
           columns={columns}
@@ -327,20 +352,10 @@ export function UnifiedAuftraegeDesktopRows({
         />
       );
     }
-    const clientName = entry.project.clientId ? clientMap[entry.project.clientId] || '—' : '—';
-    if (rowFeedback.pendingIds.has(entry.project.id)) {
-      return (
-        <PendingRow
-          key={`project-${entry.project.id}`}
-          columns={columns}
-          cells={rowValues(entry.project, clientName, effectiveVisibleColumns)}
-          interactive
-        />
-      );
-    }
     return (
       <ProjectRow
         key={`project-${entry.project.id}`}
+        {...previewProps(entry.project.id)}
         project={entry.project}
         childJobs={entry.childJobs}
         pagedChildren={pagedChildren}

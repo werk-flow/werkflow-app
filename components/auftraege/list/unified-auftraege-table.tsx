@@ -30,6 +30,7 @@ interface UnifiedAuftraegeTableProps {
   pagedChildren?: boolean | undefined;
   projectAssignmentMap?: Record<string, string[]> | undefined;
   entries: UnifiedListEntry[];
+  preview?: UnifiedAuftraegeEntryListProps['preview'];
   clientMap: Record<string, string>;
   isAdminOrManager: boolean;
   sortColumn: SortColumn;
@@ -146,6 +147,7 @@ function UnifiedAuftraegeDesktopTable({ listProps, sort, table }: UnifiedAuftrae
 
 export function UnifiedAuftraegeTable({
   resetFilters,
+  preview,
   createAction,
   pagedChildren = false,
   projectAssignmentMap = {},
@@ -193,6 +195,7 @@ export function UnifiedAuftraegeTable({
   }
 
   const listProps: UnifiedAuftraegeEntryListProps = {
+    preview,
     entries,
     pagedChildren,
     projectAssignmentMap,
