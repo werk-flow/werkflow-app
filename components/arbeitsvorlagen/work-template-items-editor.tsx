@@ -3,7 +3,7 @@
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { ListRow } from '@/components/ui/list-row';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -166,8 +166,8 @@ function WorkTemplateItemCard({
   onReplacePredecessors: (dependentItemId: string, predecessorItemIds: string[]) => void;
 }) {
   return (
-    <Card className="gap-3 py-4" data-testid="work-template-item" data-row-id={item.id}>
-      <CardContent className="space-y-3">
+    <ListRow className="block px-6 py-4" data-testid="work-template-item" data-row-id={item.id}>
+      <div className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-[1fr_150px_150px_auto]">
           <Field label="Bezeichnung" htmlFor={`item-${item.id}`}>
             <Input
@@ -214,8 +214,8 @@ function WorkTemplateItemCard({
           />
         </Field>
         <WorkTemplateEvidenceEditor item={item} draft={draft} editable={editable} onChange={onChange} />
-      </CardContent>
-    </Card>
+      </div>
+    </ListRow>
   );
 }
 

@@ -1140,6 +1140,7 @@ for (const [role, title, actions] of [
     const header = page.getByRole('main').locator('[data-page-header]');
     await expect(header.getByRole('heading', { name: title, exact: true })).toHaveCSS('height', '28px');
     await expect(header.locator('[data-slot="skeleton"]')).toHaveCount(actions);
+    await expect(header.getByRole('link', { name: 'Arbeitsvorlagen', exact: true })).toHaveCount(actions);
     // The status filters share the real control's box, not its corners.
     const filter = page.getByRole('main').locator('[data-slot="skeleton"]', { hasText: 'Unterbrochen' });
     await expect(filter).toHaveCSS('border-radius', '5px');

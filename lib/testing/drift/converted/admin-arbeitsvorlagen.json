@@ -1,0 +1,43 @@
+{
+  "screens": ["admin-arbeitsvorlagen"],
+  "files": [
+    "app/(app)/arbeitsvorlagen/page.tsx",
+    "app/(app)/arbeitsvorlagen/loading.tsx",
+    "components/auftraege/work-area-nav.tsx",
+    "components/arbeitsvorlagen/work-templates-content.tsx",
+    "components/loading-states/work-templates-page-skeleton.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "tools", "tabs", "filters", "results", "primary"],
+      "docked": ["primary"],
+      "components": {
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "tools": ["input", "button"],
+        "primary": ["button"],
+        "results": ["list-row", "badge", "button"]
+      }
+    },
+    "1280": {
+      "rows": ["header", ["tabs", "tools"], "filters", "results"],
+      "inside": { "header": ["primary"] },
+      "components": {
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "tools": ["input", "button"],
+        "primary": ["button"],
+        "results": ["badge", "button"]
+      }
+    },
+    "1920": {
+      "rows": ["header", ["tabs", "tools"], "filters", "results"],
+      "inside": { "header": ["primary"] },
+      "components": {
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "tools": ["input", "button"],
+        "primary": ["button"],
+        "results": ["badge", "button"]
+      }
+    }
+  }
+}

@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { PageActionButton, PageActionProvider } from '@/components/shared/page-action';
+import { WORK_CREATE_LABEL, WorkAreaNav } from '@/components/auftraege/work-area-nav';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { UrlFlashBanner } from '@/components/ui/banner';
@@ -28,12 +29,13 @@ async function JobListHeader() {
         />
       </Suspense>
       <PageHeader
+        nav={isAdminOrManager && <WorkAreaNav />}
         title={roleNameOf('/auftraege', membership.role)}
         actions={
           isAdminOrManager ? (
             <PageActionButton className="gap-2">
               <Plus className="size-4" />
-              <span className="sr-only sm:not-sr-only">Erstellen</span>
+              <span className="sr-only sm:not-sr-only">{WORK_CREATE_LABEL}</span>
             </PageActionButton>
           ) : undefined
         }

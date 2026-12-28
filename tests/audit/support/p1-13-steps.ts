@@ -10,6 +10,8 @@ import { confirmed, inputByValue, SHARED_COPY, visibleText } from '../../golden/
  */
 export const TEMPLATE_AUDIT_COPY = {
   list: {
+    area: 'Aufträge und Arbeitsvorlagen',
+    templates: 'Arbeitsvorlagen',
     empty: 'Noch keine Arbeitsvorlagen',
     noMatch: 'Zu Suche und Filtern passt keine Arbeitsvorlage.',
     targetFilter: 'Ziel filtern',

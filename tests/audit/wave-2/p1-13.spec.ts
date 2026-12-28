@@ -122,7 +122,16 @@ test.describe('P1-13 exhaustive work-template flows @AUDIT-W2-P1-13 @AUDIT-W2', 
     await workTemplateCreateButton(bueroPage).click();
     await expect(bueroPage.getByRole('dialog')).toBeVisible();
 
-    await adminPage.goto('/arbeitsvorlagen');
+    await adminPage.goto('/auftraege');
+    const templatesLink = adminPage
+      .getByRole('navigation', { name: list.area })
+      .getByRole('link', { name: list.templates, exact: true });
+    await templatesLink.click();
+    await expect(templatesLink).toHaveAttribute('aria-current', 'page');
+    await adminPage.goBack();
+    await expect(adminPage).toHaveURL(/\/auftraege(?:\?.*)?$/);
+    await adminPage.goForward();
+    await expect(templatesLink).toHaveAttribute('aria-current', 'page');
     await workTemplateCreateButton(adminPage).click();
     const dialog = workTemplateCreateDialog(adminPage);
     await dialog.getByRole('button', { name: SHARED_COPY.action.create, exact: true }).click();
@@ -149,8 +158,10 @@ test.describe('P1-13 exhaustive work-template flows @AUDIT-W2-P1-13 @AUDIT-W2', 
     await expect(visibleExactText(bueroPage, templateName)).toBeVisible();
     await bueroPage.getByRole('combobox', { name: list.targetFilter }).click();
     await bueroPage.getByRole('option', { name: filterOption.onlyProjects }).click();
-    await bueroPage.getByRole('combobox', { name: list.statusFilter }).click();
-    await bueroPage.getByRole('option', { name: filterOption.drafts }).click();
+    await bueroPage
+      .getByRole('tablist', { name: list.statusFilter })
+      .getByRole('tab', { name: filterOption.drafts })
+      .click();
     await expect(visibleExactText(bueroPage, templateName)).toBeVisible();
     await workTemplateSearch(bueroPage).fill('nicht vorhanden');
     await expect(visibleExactText(bueroPage, list.noMatch)).toBeVisible();
@@ -426,8 +437,10 @@ test.describe('P1-13 exhaustive work-template flows @AUDIT-W2-P1-13 @AUDIT-W2', 
 
     await adminPage.goto('/arbeitsvorlagen');
     await workTemplateSearch(adminPage).fill(name);
-    await adminPage.getByRole('combobox', { name: list.statusFilter }).click();
-    await adminPage.getByRole('option', { name: filterOption.archive }).click();
+    await adminPage
+      .getByRole('tablist', { name: list.statusFilter })
+      .getByRole('tab', { name: filterOption.archive })
+      .click();
     await expect(visibleExactText(adminPage, name)).toBeVisible();
     await adminPage.getByRole('button', { name: list.reactivate }).click();
     await expect
@@ -437,8 +450,10 @@ test.describe('P1-13 exhaustive work-template flows @AUDIT-W2-P1-13 @AUDIT-W2', 
     expect(templateState.events.map((event) => event.event_type)).toEqual(
       expect.arrayContaining(['applied', 'archived', 'reactivated']),
     );
-    await adminPage.getByRole('combobox', { name: list.statusFilter }).click();
-    await adminPage.getByRole('option', { name: filterOption.active }).click();
+    await adminPage
+      .getByRole('tablist', { name: list.statusFilter })
+      .getByRole('tab', { name: filterOption.active })
+      .click();
     await workTemplateOpenButton(adminPage).click();
     await expect(
       adminPage.getByRole('dialog').getByText(`${jobNumber} · ${jobTitle}`, {

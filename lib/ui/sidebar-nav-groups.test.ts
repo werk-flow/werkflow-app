@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { Constants } from '@werkflow/database-types';
 
 import { aiNavEntry } from '@/components/sidebar/ai-nav-entry';
-import { navItemsFor } from '@/components/sidebar/sidebar-nav-items';
+import { isNavItemActive, navItemsFor } from '@/components/sidebar/sidebar-nav-items';
 
 // Rule test: the sidebar reads as a few named areas instead of one flat list
 // (werk-flow/werkflow-planning#912). `group` is a required field, so a link without one does not
@@ -23,6 +23,16 @@ test.each([...Constants.public.Enums.org_role])('every area of the %s sidebar is
   const names = areas(role).map(([name]) => name);
   expect(new Set(names).size).toBe(names.length);
   expect(names[0]).toBe('Start');
+});
+
+test.each(['admin', 'buero'] as const)('the %s office opens templates under the work entry', (role) => {
+  const links = navItemsFor(role);
+  expect(links.some((item) => item.href === '/arbeitsvorlagen')).toBe(false);
+  const current = (route: string) =>
+    links.filter((item) => isNavItemActive(item, route)).map((item) => item.href);
+  expect(current('/arbeitsvorlagen')).toEqual(['/auftraege']);
+  expect(current('/arbeitsvorlagen/other')).toEqual([]);
+  expect(current('/auftraege/AUF-1')).toEqual(['/auftraege']);
 });
 
 test('WerkFlow KI joins the area of the link it follows', () => {

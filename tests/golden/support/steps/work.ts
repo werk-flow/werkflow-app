@@ -1567,10 +1567,7 @@ export async function createAndPublishWorkTemplate(
   },
 ): Promise<void> {
   await page.goto('/arbeitsvorlagen');
-  await page
-    .getByRole('button', { name: /Vorlage erstellen|Erste Vorlage erstellen/ })
-    .first()
-    .click();
+  await workTemplateCreateButton(page).click();
   const createDialog = workTemplateCreateDialog(page);
   await createDialog.locator('#new-template-name').fill(options.name);
   if (options.targetType === 'project') {
@@ -1618,7 +1615,7 @@ export async function createAndPublishWorkTemplate(
 const TEMPLATE_COPY = {
   search: 'Arbeitsvorlagen suchen',
   open: 'Öffnen',
-  create: 'Vorlage erstellen',
+  create: 'Vorlage',
   createDialog: 'Arbeitsvorlage erstellen',
   /** The create dialog's required field. */
   createName: 'Name',
@@ -1658,7 +1655,7 @@ export function workTemplateCreateButton(page: Page): Locator {
 
 export function workTemplateCreateDialog(page: Page): Locator {
   return page.getByRole('dialog').filter({
-    has: page.getByRole('heading', { name: TEMPLATE_COPY.createDialog }),
+    has: page.getByRole('heading', { name: TEMPLATE_COPY.createDialog, exact: true }),
   });
 }
 
