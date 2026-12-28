@@ -1,3 +1,5 @@
+import { PersonnelSettings } from '@/components/settings/personnel-settings';
+import { PersonnelSettingsSkeleton } from '@/components/loading-states/personnel-settings-skeleton';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { AccountSecuritySettings } from '@/components/settings/account-security-settings';
 import { AccountSecuritySkeleton } from '@/components/loading-states/account-security-skeleton';
@@ -231,6 +233,17 @@ function OrganizationRoute(): ReactElement {
   );
 }
 
+function PersonnelRoute(): ReactElement {
+  return (
+    <PersonnelSettings
+      organizationId={ORGANIZATION}
+      role={window.sidebarFitRole}
+      templates={[]}
+      responsibilities={null}
+    />
+  );
+}
+
 const INVOICES = (
   <InvoiceSettingsPage
     organizationId={ORGANIZATION}
@@ -321,6 +334,8 @@ function SettingsRoute({ path, loading }: { path: string; loading: boolean }): R
   if (section.slug === 'buchhaltung') return loading ? <AccountingSettingsSkeleton /> : <AccountingFixture />;
   if (ownsFrame && section.slug === 'organisation')
     return loading ? <OrganizationSettingsSkeleton /> : <OrganizationRoute />;
+  if (ownsFrame && section.slug === 'mitarbeiter')
+    return loading ? <PersonnelSettingsSkeleton /> : <PersonnelRoute />;
   if (ownsFrame && section.slug === 'profil')
     return loading ? <ProfileSettingsSkeleton /> : <ProfileSettings />;
   if (ownsFrame && section.slug === 'rechnungen') return loading ? <InvoiceSettingsSkeleton /> : INVOICES;

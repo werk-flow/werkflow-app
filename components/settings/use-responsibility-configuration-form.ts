@@ -47,7 +47,7 @@ type PreviewRequest = {
   effect: ResponsibilityPreview;
 };
 
-function usePreviewResult(data: ResponsibilitySettingsData, isSaving: boolean) {
+function usePreviewResult(data: ResponsibilitySettingsData | null, isSaving: boolean) {
   const [result, setResult] = useState<PreviewRequest | null>(null);
   const [error, setError] = useState<string | null>(null);
   const outdated = (message = ERROR_MESSAGES.responsibility_configuration_changed) => {
@@ -56,7 +56,11 @@ function usePreviewResult(data: ResponsibilitySettingsData, isSaving: boolean) {
   };
   // The read omits operational access for a proposed holder. A fresh read can therefore
   // change who inherits a delegation even if the visible rule and people look identical.
-  if (result && !isSaving && result.read !== data) outdated();
+  if (result && !isSaving && result.read !== data) {
+    // A failed read has its own retry. Drop the effect without replacing a save refusal.
+    if (data && !error) outdated();
+    else setResult(null);
+  }
   return { preview: result?.effect ?? null, setResult, error, setError, outdated };
 }
 
@@ -77,18 +81,20 @@ function useChosenHolders(people: ResponsibilityPerson[]) {
 function useHolderSelection({
   saved,
   data,
+  stale,
   responsibility,
   isSaving,
 }: {
   saved: Selection;
   data: ResponsibilitySettingsData;
+  stale: boolean;
   /** The answer of an own save brings its rule along; that one outdates nothing. */
   isSaving: boolean;
   responsibility: OrganizationResponsibility;
 }) {
   const { chosen, setChosen } = useChosenHolders(data.people);
   const { mode, selectedIds } = chosen ?? saved;
-  const result = usePreviewResult(data, isSaving);
+  const result = usePreviewResult(stale ? null : data, isSaving);
   const { setError, setResult } = result;
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
   const [holderError, setHolderError] = useState<string | null>(null);
@@ -158,10 +164,12 @@ function useHolderSelection({
 /** Mode, selected holders and the previewed effect of one responsibility's configuration dialog. */
 export function useResponsibilityConfigurationForm({
   data,
+  stale,
   responsibility,
   onOpenChange,
 }: {
   data: ResponsibilitySettingsData;
+  stale: boolean;
   responsibility: OrganizationResponsibility;
   onOpenChange: (open: boolean) => void;
 }): ResponsibilityConfigurationForm {
@@ -179,6 +187,7 @@ export function useResponsibilityConfigurationForm({
   const selection = useHolderSelection({
     saved: { mode: current.mode, selectedIds: baseHolderIds },
     data,
+    stale,
     responsibility,
     isSaving,
   });
