@@ -6,7 +6,7 @@ import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import { saveEntryBlock } from '@/lib/time-tracking/entry-block-actions';
 import { isEntryInClosedPeriod, type ClosedTimePeriod } from '@/lib/time-tracking/closed-period-dates';
 import { isUuid } from '@/lib/validation/uuid';
-import type { TimeEntry, WorkSession } from '@/lib/time-tracking/types';
+import type { TimeEntry } from '@/lib/time-tracking/types';
 import type { EntryDetailsCommandContext } from './entry-details-commands';
 import { formatActionError } from './entry-details-labels';
 import { applyDatePart, validateEntryDetailsTimeline, type EditableBreak } from './entry-details-timeline';
@@ -27,11 +27,12 @@ function movedEntry(entry: TimeEntry | null, edited: Date | null): EntryChange[]
  * The recorded breaks of a block that shows the automatic rule's breaks instead: nobody edits them,
  * and they go with the block to the day chosen for it.
  */
-function movedHiddenBreaks(startEntry: TimeEntry | null, draft: EntryDetailsDraft): EntryChange[] {
-  const day = draft.editedBlockDate;
+function movedHiddenBreaks(
+  { startEntry, sessionEntriesForReview }: EntryDetailsSnapshot,
+  day: Date | null,
+): EntryChange[] {
   if (!day) return [];
-  return draft
-    .readOpenedEntries()
+  return sessionEntriesForReview
     .filter(({ id, entryType }) => id !== startEntry?.id && ['break_start', 'break_end'].includes(entryType))
     .flatMap((entry) =>
       movedEntry(entry, applyDatePart(new Date(entry.timestamp), day, entry.timestamp, entry.entryType)),
@@ -40,12 +41,15 @@ function movedHiddenBreaks(startEntry: TimeEntry | null, draft: EntryDetailsDraf
 
 /** What the draft changes in the recorded block. */
 function collectBlockChanges(
-  session: WorkSession,
   snapshot: EntryDetailsSnapshot,
   draft: EntryDetailsDraft,
-): Pick<BlockEdit, 'changes' | 'addedBreaks' | 'removedIds'> {
+): Pick<BlockEdit, 'changes' | 'addedBreaks' | 'removedIds'> | null {
   const { startEntry, actualClockOutEntry, isAutomaticBreakMode } = snapshot;
   const editedBreaks = isAutomaticBreakMode ? [] : draft.editedBreaks;
+  if ((draft.editedClockIn && !startEntry) || (draft.editedClockOut && !actualClockOutEntry)) return null;
+  for (const { isNew, breakStartEntry, breakEndEntry, breakEnd } of editedBreaks) {
+    if (!isNew && (!breakStartEntry || (breakEnd && !breakEndEntry))) return null;
+  }
   const changes = [
     ...movedEntry(startEntry, draft.editedClockIn),
     ...movedEntry(actualClockOutEntry, draft.editedClockOut),
@@ -53,15 +57,19 @@ function collectBlockChanges(
       ...movedEntry(workBreak.breakStartEntry, workBreak.breakStart),
       ...movedEntry(workBreak.breakEndEntry, workBreak.breakEnd),
     ]),
-    ...(isAutomaticBreakMode ? movedHiddenBreaks(startEntry, draft) : []),
+    ...(isAutomaticBreakMode ? movedHiddenBreaks(snapshot, draft.editedBlockDate) : []),
   ];
   const removedIds: string[] = [];
   for (const { breakStartEntry, breakEndEntry } of isAutomaticBreakMode ? [] : draft.removedBreaks) {
-    if (!breakStartEntry) continue;
+    if (!breakStartEntry) return null;
     removedIds.push(breakStartEntry.id);
     // Without a clock-out the block ends with its last break, so that end stays, closes the block
     // and goes with it to the chosen day.
-    if (breakEndEntry && !actualClockOutEntry && breakEndEntry.id === session.clockOut?.id) {
+    if (
+      breakEndEntry &&
+      !actualClockOutEntry &&
+      breakEndEntry.id === snapshot.interactiveSession.clockOut?.id
+    ) {
       const recordedEnd = new Date(breakEndEntry.timestamp);
       const end =
         draft.editedBlockDate && applyDatePart(recordedEnd, draft.editedBlockDate, recordedEnd, 'clock_out');
@@ -109,14 +117,12 @@ function touchesClosedPeriod(
 
 export function saveEntryDetailsEdit({
   context,
-  session,
   snapshot,
   draft,
   displayedBreaks,
   closedPeriods,
 }: {
   context: EntryDetailsCommandContext;
-  session: WorkSession;
   snapshot: EntryDetailsSnapshot;
   draft: EntryDetailsDraft;
   displayedBreaks: EditableBreak[];
@@ -139,21 +145,25 @@ export function saveEntryDetailsEdit({
     clockInDate: snapshot.clockInDate,
     clockOutDate: snapshot.clockOutDate,
     isClockedOut: snapshot.isClockedOut,
-    dayEntries: snapshot.interactiveSession.dayEntries ?? draft.readOpenedEntries(),
+    dayEntries: snapshot.interactiveSession.dayEntries ?? snapshot.sessionEntriesForReview,
     clockOutId: snapshot.actualClockOutEntry?.id,
   });
   if (validationError) {
     setError(validationError);
     return;
   }
-  const edit = collectBlockChanges(session, snapshot, draft);
+  const edit = collectBlockChanges(snapshot, draft);
+  if (!edit) {
+    setError(formatActionError('invalid_input'));
+    return;
+  }
   if (touchesClosedPeriod(snapshot, edit, closedPeriods)) {
     setError(SHARED_FAILURE_MESSAGES.period_closed);
     return;
   }
 
   // The calendar closes a block nobody clocked out of with an end of its own, which is no recorded entry.
-  const recorded = draft.readOpenedEntries().filter((entry) => isUuid(entry.id));
+  const recorded = snapshot.sessionEntriesForReview.filter((entry) => isUuid(entry.id));
   const recordedIds = new Set(recorded.map((entry) => entry.id));
   const writtenIds = [...edit.changes.map((change) => change.id), ...edit.removedIds];
   if (!entryOrganizationId || !entryUserId || writtenIds.some((id) => !recordedIds.has(id))) {
