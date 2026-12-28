@@ -1,0 +1,109 @@
+import type { ReactNode } from 'react';
+import { SectionTitle } from '@/components/shared/section-title';
+import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
+import { ListRow } from '@/components/ui/list-row';
+import { Skeleton } from '@/components/ui/skeleton';
+
+export const APPROVE_ALL = 'Alle genehmigen';
+export const DECISIONS = { approve: 'Genehmigen', reject: 'Ablehnen' };
+const NOTES = [
+  'Anträge sind bereits in den Kalendern und Arbeitszeiten der Mitarbeiter sichtbar (als „ausstehend“ markiert).',
+  'Genehmigen = Eintrag wird bestätigt und bleibt erhalten. Ablehnen = Eintrag wird entfernt und rückgängig gemacht.',
+];
+
+export function SubmissionHeading({ count, children }: { count: number | null; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1 md:gap-2">
+      <SectionTitle as="h2" className="text-foreground">
+        Zeiteinträge
+      </SectionTitle>
+      {count === 0 ? (
+        <Skeleton className="h-4 w-2" />
+      ) : (
+        count !== null && <span className="text-action tabular-nums text-muted-foreground">{count}</span>
+      )}
+      <div className="ml-auto flex items-center gap-2">{children}</div>
+    </div>
+  );
+}
+
+export function SubmissionNotes({ loading = false }: { loading?: boolean }) {
+  return (
+    <div className="space-y-1 text-action text-muted-foreground">
+      {NOTES.map((note) =>
+        loading ? (
+          <Skeleton key={note}>
+            <span className="invisible">{note}</span>
+          </Skeleton>
+        ) : (
+          <p key={note}>{note}</p>
+        ),
+      )}
+    </div>
+  );
+}
+
+export function SubmissionRow({
+  session,
+  children,
+  actions,
+  details,
+  loading = false,
+}: {
+  session?: { id: string; userId: string };
+  children: ReactNode;
+  actions: ReactNode;
+  details?: ReactNode;
+  loading?: boolean;
+}) {
+  return (
+    <ListRow variant="record" asChild skeleton={loading} className="space-y-2 py-3.5 md:py-2.5">
+      <li data-testid={session && `pending-session-${session.id}`} data-user-id={session?.userId}>
+        <div className="flex flex-col gap-3 md:flex-row md:items-center">
+          <div className="min-w-0 flex-1 space-y-1 text-action text-muted-foreground wrap-anywhere">
+            {children}
+          </div>
+          <div className="flex items-center justify-end gap-2">{actions}</div>
+        </div>
+        {details}
+      </li>
+    </ListRow>
+  );
+}
+
+export function PendingApprovalsSkeleton() {
+  return (
+    <div className="space-y-3" aria-hidden>
+      <SubmissionHeading count={0}>
+        <ButtonSkeleton variant="outline" size="sm">
+          {APPROVE_ALL}
+        </ButtonSkeleton>
+        <IconButtonSkeleton />
+      </SubmissionHeading>
+      <SubmissionNotes loading />
+      <ul className="divide-y">
+        {[0, 1, 2].map((index) => (
+          <SubmissionRow
+            key={index}
+            loading
+            actions={
+              <>
+                <IconButtonSkeleton />
+                <ButtonSkeleton variant="outline" size="sm">
+                  {DECISIONS.reject}
+                </ButtonSkeleton>
+                <ButtonSkeleton variant="outline" size="sm">
+                  {DECISIONS.approve}
+                </ButtonSkeleton>
+              </>
+            }
+          >
+            <Skeleton className="h-5 w-56 max-w-full" />
+            <Skeleton className="h-5 w-44" />
+            <Skeleton className="h-5 w-40" />
+          </SubmissionRow>
+        ))}
+      </ul>
+    </div>
+  );
+}

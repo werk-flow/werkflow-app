@@ -1,0 +1,81 @@
+import { expect, test } from '@playwright/test';
+import { appFonts } from './app-fonts';
+import { openContractFixture } from './open-fixture';
+
+for (const leave of ['pending', 'empty', 'failed']) {
+  test(`an empty submission list waits for leave and corrections (leave ${leave})`, async ({ page }) => {
+    await page.addInitScript(() => {
+      window.holdApprovalDownloads = [];
+      window.correctionRead = 'fail';
+    });
+    await openContractFixture(page, 'approvals', { stylesheet: true });
+    const main = page.getByRole('main');
+    const empty = main.getByText('Keine ausstehenden Anträge', { exact: true });
+    const corrections = main.getByRole('region', { name: 'Zeitkorrekturen prüfen' });
+    await expect(corrections.getByRole('alert')).toBeVisible();
+    await page.evaluate((leave) => {
+      const state = window.uiContractTimeApprovals;
+      state.sessions = [];
+      state.changeRequests = [];
+      state.corrections = [];
+      delete window.correctionRead;
+      window.failVacationRead = leave === 'failed';
+      if (leave !== 'pending') window.uiContractApprovals.pending = [];
+      for (const resolve of window.holdApprovalDownloads ?? []) resolve();
+    }, leave);
+    await expect(main.getByTestId('pending-approvals-panel')).toHaveAttribute('data-loaded', 'true');
+    await expect(empty).toHaveCount(0);
+    await corrections.getByRole('button', { name: 'Erneut versuchen' }).click();
+    await expect(corrections).toHaveCount(0);
+    if (leave === 'pending') {
+      await expect(
+        main.getByRole('button', { name: 'Urlaubsantrag von Bruno Beispiel genehmigen' }),
+      ).toBeVisible();
+      await expect(empty).toHaveCount(0);
+      return;
+    }
+    if (leave === 'failed') {
+      const retry = main.getByRole('button', { name: 'Erneut versuchen' });
+      await expect(retry).toBeVisible();
+      await expect(empty).toHaveCount(0);
+      await page.evaluate(() => {
+        window.failVacationRead = false;
+      });
+      await retry.click();
+    }
+    await expect(empty).toBeVisible();
+    expect(await page.evaluate(() => window.uiContractTimeApprovals.sessionReads)).toBe(1);
+  });
+}
+
+for (const width of [320, 375, 768, 1280, 1920])
+  test(`the submission header and explanation reserve the loaded height at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.addInitScript(() => {
+      window.holdApprovalDownloads = [];
+    });
+    await openContractFixture(page, 'approvals', { stylesheet: true, extraCss: appFonts() });
+    const main = page.getByRole('main');
+    const heading = main.getByText('Zeiteinträge', { exact: true });
+    await expect(heading).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    function offset() {
+      return heading.evaluate((title) => {
+        const row = Array.from(title.closest('main')?.getElementsByTagName('li') ?? []).find(
+          (item) => title.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING,
+        );
+        if (!row) throw new Error('Missing submission row');
+        return row.getBoundingClientRect().top - title.getBoundingClientRect().top;
+      });
+    }
+    const loading = await offset();
+    await page.evaluate(() => {
+      const state = window.uiContractTimeApprovals;
+      const first = state.sessions[0];
+      if (!first) throw new Error('Missing fixture submission');
+      state.sessions.push({ ...first, id: 'second', entryIds: ['second-in'] });
+      for (const release of window.holdApprovalDownloads ?? []) release();
+    });
+    await expect(main.getByRole('button', { name: 'Alle genehmigen', exact: true })).toBeEnabled();
+    expect(Math.abs((await offset()) - loading)).toBeLessThanOrEqual(8);
+  });
