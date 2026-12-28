@@ -14,13 +14,16 @@ function InputPlaceholder({ counted }: { counted: CountedText | undefined }) {
 export function SettingsFieldPlaceholder({
   text,
   counted,
+  multiline = false,
 }: {
   text: { label: string; required?: boolean; description?: string };
   counted?: CountedText;
+  /** A `Textarea` with its three lines. */
+  multiline?: boolean | undefined;
 }) {
   return (
     <Field density="form" {...text}>
-      <InputPlaceholder counted={counted} />
+      {multiline ? <Skeleton className="min-h-22 md:min-h-18.5" /> : <InputPlaceholder counted={counted} />}
     </Field>
   );
 }
