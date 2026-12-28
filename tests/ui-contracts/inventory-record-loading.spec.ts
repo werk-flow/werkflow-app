@@ -8,7 +8,14 @@ import {
   stopSkeletonGeometry,
 } from '../../lib/testing/skeleton-geometry/recorder';
 
-for (const record of ['Bestellung', 'Zählung', 'Warenkorb'])
+/** What each basket says about the order, under its title. */
+const BASKET_STATES: Partial<Record<string, readonly [pill: string, note: string]>> = {
+  Warenkorb: ['Im Shop bestellt', 'Der Shop hat die Bestellung schon'],
+  'Nicht bestellt': ['Nur Warenkorb', 'Noch nicht bestellt'],
+  'Ohne Rückmeldung': ['Bestellung unklar', 'Shop hat nicht gesagt, ob bestellt wurde'],
+};
+
+for (const record of ['Bestellung', 'Zählung', ...Object.keys(BASKET_STATES)])
   for (const width of [320, 375, 768, 1280, 1920])
     test(`${record} keeps its next step and record frame in place at ${width} px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
@@ -16,21 +23,23 @@ for (const record of ['Bestellung', 'Zählung', 'Warenkorb'])
       if (record !== 'Bestellung') await page.getByRole('button', { name: record, exact: true }).click();
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       const next = nextStepPanel(page);
+      const basketState = BASKET_STATES[record];
       await startSkeletonGeometry(page);
       const loading = await readSkeletonGeometry(page);
       const before = await next.boundingBox();
       await page.getByRole('button', { name: 'Anzeigen', exact: true }).click();
       await expect(
         next.getByRole('heading', {
-          name:
-            record === 'Warenkorb'
-              ? 'Nächster Schritt: Positionen prüfen'
-              : record === 'Bestellung'
-                ? 'Nächster Schritt: Ware annehmen'
-                : 'Nächster Schritt: Mengen zählen',
+          name: basketState
+            ? 'Nächster Schritt: Positionen prüfen'
+            : record === 'Bestellung'
+              ? 'Nächster Schritt: Ware annehmen'
+              : 'Nächster Schritt: Mengen zählen',
           exact: true,
         }),
       ).toBeVisible();
+      for (const words of basketState ?? [])
+        await expect(page.getByRole('main').getByText(words, { exact: true })).toBeVisible();
       const ready = await readSkeletonGeometry(page);
       await stopSkeletonGeometry(page);
       const after = await next.boundingBox();

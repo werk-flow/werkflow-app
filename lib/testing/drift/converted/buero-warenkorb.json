@@ -5,6 +5,7 @@
     "app/(app)/inventar/warenkoerbe/[basketId]/loading.tsx",
     "components/inventar/ids-basket-takeover.tsx",
     "components/inventar/ids-basket-record.tsx",
+    "components/inventar/ids-basket-return.tsx",
     "components/inventar/ids-basket-line.tsx",
     "components/inventar/ids-basket-omd-lookup.tsx",
     "components/loading-states/ids-basket-page-skeleton.tsx",

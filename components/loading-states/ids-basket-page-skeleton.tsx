@@ -37,6 +37,7 @@ export function IdsBasketPageSkeleton() {
         kind: 'loading',
         badges: true,
         customer: true,
+        utility: true,
         next: {
           action: { label: 'Bestellung übernehmen', icon: ListChecks },
           title: TAKE_OVER_TITLE,
