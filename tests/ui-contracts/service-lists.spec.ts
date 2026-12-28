@@ -255,9 +255,30 @@ for (const list of ['service-case-list', 'equipment-list'] as const) {
         window.dispatchEvent(new Event(event));
       }, ROUTE_REFRESH_EVENT);
       await expect(page.getByRole('main').getByRole('textbox')).toBeVisible();
-      for (const width of [320, 375, 768, 1280, 1920]) {
+      for (const width of [320, 375, 768, 1280, 1536, 1920]) {
         await page.setViewportSize({ width, height: 900 });
-        await expect(page.getByRole('complementary')).toHaveCount(width === 1920 ? 1 : 0);
+        await expect(page.getByRole('complementary')).toHaveCount(width >= 1536 ? 1 : 0);
+        if (list === 'equipment-list' && width >= 768) {
+          const state = page.getByRole('cell', { name: 'Vorübergehend außer Betrieb', exact: true });
+          const badge = state.locator('[data-slot="badge"]');
+          await expect(badge).toHaveText('Vorübergehend außer Betrieb');
+          const size = await badge.evaluate((element) => {
+            const cell = element.closest('td')?.getBoundingClientRect();
+            const rect = element.getBoundingClientRect();
+            return {
+              height: rect.height,
+              fits:
+                cell &&
+                rect.left >= cell.left &&
+                rect.right <= cell.right &&
+                element.scrollWidth <= element.clientWidth,
+            };
+          });
+          expect(size, 'The longest equipment state fits its cell on one line at ' + width).toEqual({
+            height: 22,
+            fits: true,
+          });
+        }
         const ready = await listPositions(page);
         await page.evaluate((event) => {
           window.serviceListContract.loading = true;

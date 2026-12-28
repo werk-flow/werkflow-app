@@ -24,13 +24,8 @@ export function stateLabel(item: EquipmentListItem): string {
   return item.archivedAt ? 'Archiviert' : EQUIPMENT_STATE_LABELS[item.state];
 }
 
-/** The state in the table's narrow last column, where the longest one takes two lines. No component: one render less in every row. */
 export function equipmentStateBadge(state: string): ReactElement {
-  return (
-    <Badge variant="muted" className="shrink whitespace-normal">
-      {state}
-    </Badge>
-  );
+  return <Badge variant="muted">{state}</Badge>;
 }
 
 export function equipmentIdentity(item: EquipmentListItem): string {
@@ -69,7 +64,7 @@ export function EquipmentPhoneRow({
   href?: string;
 }): ReactElement {
   const remember = useRecordNavigation();
-  const badge = <Badge variant="muted">{state}</Badge>;
+  const badge = equipmentStateBadge(state);
   const make = [item.manufacturer, item.model].filter(Boolean).join(' · ');
   return (
     <ListResultRow
@@ -128,7 +123,7 @@ export function EquipmentPreview({
       onClose={onClose}
       meta={
         <>
-          <Badge variant="muted">{stateLabel(item)}</Badge>
+          {equipmentStateBadge(stateLabel(item))}
           <span>{EQUIPMENT_CATEGORY_LABELS[item.category]}</span>
         </>
       }
