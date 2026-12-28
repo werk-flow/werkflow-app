@@ -2,6 +2,7 @@
 
 import { ActiveJobListFrame, JOB_LIST_FILTERS } from '@/components/auftraege/list/job-list-frame';
 import { AuftraegeTableSkeleton } from '@/components/auftraege/list/unified-auftraege-table-skeleton';
+import { WorkListFigures } from '@/components/auftraege/work-list-figures';
 import { useOrganization } from '@/components/organization/organization-context';
 import { ListFiltersSkeleton, ListFilterSheetSkeleton } from '@/components/shared/list-filter-buttons';
 import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
@@ -21,26 +22,30 @@ export function AuftraegeContentSkeleton({
   visibleColumns?: AuftraegeColumnId[] | undefined;
 }) {
   const { activeOrg } = useOrganization();
+  const office = activeOrg !== null && canDoOfficeWork(activeOrg.role);
   return (
-    <ActiveJobListFrame
-      title={<Skeleton className="h-6 w-64 max-w-full" />}
-      refresh={<IconButtonSkeleton />}
-      // A one-digit count gives each tab its width.
-      counts={{ alle: 0, not_started: 0, in_progress: 0, interrupted: 0 }}
-      tabs={{ loading: true }}
-      search={{ loading: true }}
-      phoneFilter={<ListFilterSheetSkeleton />}
-      filters={<ListFiltersSkeleton filters={FILTERS} />}
-      results={{
-        kind: 'loading',
-        skeleton: (
-          <AuftraegeTableSkeleton
-            count={5}
-            showActions={!activeOrg || canDoOfficeWork(activeOrg.role)}
-            visibleColumns={visibleColumns}
-          />
-        ),
-      }}
-    />
+    <>
+      {office && <WorkListFigures figures={null} />}
+      <ActiveJobListFrame
+        title={<Skeleton className="h-6 w-64 max-w-full" />}
+        refresh={<IconButtonSkeleton />}
+        // A one-digit count gives each tab its width.
+        counts={{ alle: 0, not_started: 0, in_progress: 0, interrupted: 0 }}
+        tabs={{ loading: true }}
+        search={{ loading: true }}
+        phoneFilter={<ListFilterSheetSkeleton />}
+        filters={<ListFiltersSkeleton filters={FILTERS} />}
+        results={{
+          kind: 'loading',
+          skeleton: (
+            <AuftraegeTableSkeleton
+              count={office ? 9 : 5}
+              showActions={office}
+              visibleColumns={visibleColumns}
+            />
+          ),
+        }}
+      />
+    </>
   );
 }

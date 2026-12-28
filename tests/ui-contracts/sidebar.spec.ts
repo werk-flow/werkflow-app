@@ -1139,7 +1139,16 @@ for (const [role, title, actions] of [
     await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
     const header = page.getByRole('main').locator('[data-page-header]');
     await expect(header.getByRole('heading', { name: title, exact: true })).toHaveCSS('height', '28px');
-    await expect(header.locator('[data-slot="skeleton"]')).toHaveCount(actions);
+    await expect(header.locator('[data-pattern-region="primary"] [data-slot="skeleton"]')).toHaveCount(
+      actions,
+    );
+    const figures = page.getByRole('main').locator('[data-pattern-region="figures"]');
+    await expect(figures).toHaveCount(actions);
+    if (actions) {
+      await expect(figures).toContainText('ohne Termin');
+      await expect(figures).toContainText('unterbrochen');
+      await expect(figures).toContainText('in Ausführung');
+    }
     await expect(header.getByRole('link', { name: 'Arbeitsvorlagen', exact: true })).toHaveCount(actions);
     // The status filters share the real control's box, not its corners.
     const filter = page.getByRole('main').locator('[data-slot="skeleton"]', { hasText: 'Unterbrochen' });
