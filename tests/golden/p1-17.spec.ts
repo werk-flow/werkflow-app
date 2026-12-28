@@ -54,6 +54,7 @@ import {
   handoverStateLabel,
   HANDOVER_TEXT,
   openFieldWorkPack,
+  fieldPackTab,
   parkJobOnJobPage,
   selectAllHandoverSources,
   setInstructionCompletionOnJobPage,
@@ -326,6 +327,7 @@ test.describe('P1-17 field execution and office handover @P1-17 @GG-04', () => {
       });
 
       const fieldPack = await openFieldWorkPack(employeePage, jobNumber);
+      await fieldPackTab(fieldPack, 'order').click();
       await expect(fieldPack).toContainText(handoverStateLabel('released'));
       await expect(fieldPackButton(fieldPack, 'handoverDocument')).toBeVisible();
     });

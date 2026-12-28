@@ -92,7 +92,8 @@ export type StatusStates = {
   /** What a maintenance visit achieved. */
   maintenanceOutcome: Enums['maintenance_scope_outcome'];
   /** A received shop basket: ordered in the shop, or only a basket the office still orders. */
-  shopBasket: IdsBasketDetail['returnKind'];
+  /** `unklar`: the shop did not say whether it ordered. */
+  shopBasket: IdsBasketDetail['returnKind'] | 'unklar';
   request: Enums['request_status'];
   /** „Hoch“ and „Notfall“ are markers. */
   requestUrgency: Exclude<Enums['request_urgency'], 'hoch' | 'notfall'>;
@@ -228,7 +229,7 @@ const STATUS_FAMILIES: { readonly [D in StatusDomain]: Readonly<Record<StatusSta
   siteAccessProposal: { open: 'waiting', accepted: 'done', rejected: 'problem' },
   // A visit that left work behind waits for the next one.
   maintenanceOutcome: { complete: 'done', partial: 'waiting', unresolved: 'waiting' },
-  shopBasket: { bestellt: 'waiting', warenkorb: 'open' },
+  shopBasket: { bestellt: 'waiting', warenkorb: 'open', unklar: 'open' },
   request: {
     offen: 'open',
     in_klaerung: 'waiting',

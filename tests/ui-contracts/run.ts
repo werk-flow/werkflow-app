@@ -462,6 +462,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('work-handover-next-step.tsx') ||
                 args.importer.endsWith('page-header.tsx') ||
                 args.importer.endsWith('record-actions.tsx') ||
+                args.importer.endsWith('ids-basket-takeover.tsx') ||
                 args.importer.endsWith('chat-page.tsx') ||
                 args.importer.endsWith('form-body.tsx') ||
                 args.importer.endsWith('area-nav.tsx') ||
@@ -1082,7 +1083,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               {
                 filter:
-                  /^(next\/navigation|@\/lib\/(settings\/email-change-actions|time-tracking\/(?:clock-state|entry-block|entry-write|review)-actions|inventory\/(?:material-use-|transfer-|reservation-)?actions|supabase\/client))$/,
+                  /^(next\/navigation|@\/lib\/(dispatch\/actions|settings\/email-change-actions|time-tracking\/(?:clock-state|entry-block|entry-write|review)-actions|inventory\/(?:material-use-|transfer-|reservation-)?actions|supabase\/client))$/,
               },
               () => ({
                 path: join(import.meta.dir, 'service-boundaries.ts'),

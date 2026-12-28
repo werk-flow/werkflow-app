@@ -1,4 +1,6 @@
 import { ComparisonRecord } from './foundation-comparison';
+import { FieldWorkPackExecutionSection } from '@/components/auftraege/work-pack/field-work-pack-execution-section';
+import { FieldRecordFixture } from './foundation-field-record';
 import { ListExample } from './foundation-list';
 import { FoundationSelection } from './foundation-selection';
 import { FoundationEntryForm, FoundationForm, FormReadFixture } from './foundation-form';
@@ -226,7 +228,11 @@ import { SignOutAndRedirectButton } from '@/app/invite-error/sign-out-redirect-b
 import { initializeServiceBoundaries } from './service-boundaries';
 import { WorkLifecycleCard } from '@/components/auftraege/lifecycle/work-lifecycle-card';
 import { jobStatusPill } from '@/components/auftraege/job-status';
-import { initializeLifecycleBoundary, ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import {
+  contractDispatchCards,
+  initializeLifecycleBoundary,
+  ROUTE_REFRESH_EVENT,
+} from './lifecycle-boundaries';
 
 import { PersonnelLifecycleSection } from '@/components/mitarbeiter/personnel-lifecycle-section';
 import { PersonnelOwnActionsSection } from '@/components/mitarbeiter/personnel-own-actions-section';
@@ -267,6 +273,22 @@ function LifecycleRouteFixture({ fieldMode = false }: { fieldMode?: boolean }): 
     window.addEventListener(ROUTE_REFRESH_EVENT, reconcile);
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, reconcile);
   }, []);
+  if (typeof window.uiContractFieldTabs === 'string') {
+    // The page read recovers on the first route refresh, with no pending dispatch.
+    const unavailable =
+      window.uiContractFieldTabs === 'dispatch-error' &&
+      routeSnapshot === window.uiContractLifecycle.snapshot;
+    return (
+      <FieldWorkPackExecutionSection
+        jobId={routeSnapshot.targetId}
+        jobTitle="Prüfauftrag"
+        initialDispatchCards={unavailable ? undefined : contractDispatchCards()}
+        initialDispatchError={unavailable ? 'Die Einsatzdaten konnten nicht geladen werden.' : null}
+        lifecycleSnapshot={routeSnapshot}
+        readOnly={false}
+      />
+    );
+  }
   return (
     <section aria-label="Arbeitsstand und Auftragsdetails">
       <output aria-label="Auftragsstatus">
@@ -1205,7 +1227,13 @@ createRoot(root).render(
       <ClockStateProvider>
         <main>
           <h1>Komponentenverträge</h1>
-          <LifecycleRouteFixture fieldMode />
+          {window.uiContractFieldTabs ? (
+            <RealtimeProvider>
+              <FieldRecordFixture execution={<LifecycleRouteFixture fieldMode />} />
+            </RealtimeProvider>
+          ) : (
+            <LifecycleRouteFixture fieldMode />
+          )}
         </main>
       </ClockStateProvider>
     </BannerProvider>

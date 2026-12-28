@@ -132,6 +132,7 @@ declare
   message text;
   first_message text;
   state text;
+  started_at timestamptz;
   -- %1$L: the people the save read, and keeps.
   save_visit constant text := $save$
     select public.update_planning_occurrence('b1da0000-0000-4000-8000-000000000010',
@@ -163,6 +164,37 @@ begin
   $person$) as found_person(id uuid);
   with_person := format(edit_team, '{b1da0000-0000-4000-8000-000000000001}');
 
+  -- Pause a work start at its first lock. The visit move must wait for the
+  -- job without holding a second lock the start needs to refresh reviews.
+  perform dblink_exec('plan_first', 'begin');
+  perform * from dblink('plan_first', $hold$
+    select id from public.jobs where id = 'b1da0000-0000-4000-8000-000000000030' for no key update
+  $hold$) as job(id uuid);
+  perform dblink_exec('plan_second', 'begin');
+  perform pg_temp.send_and_wait('plan_second', 'plan_first', format(save_visit, '{}'));
+  if dblink_is_busy('plan_second') = 0 then
+    raise exception 'the move did not wait for the job held by the work start: %', pg_temp.answer('plan_second');
+  end if;
+  select result.execution_state into state from dblink('plan_first', $start$
+    select execution_state from public.transition_work_execution('b1da0000-0000-4000-8000-000000000010',
+      'b1da0000-0000-4000-8000-000000000001', 'job', 'b1da0000-0000-4000-8000-000000000030', 0, 'in_progress')
+  $start$) as result(execution_state text);
+  if state is distinct from 'in_progress' then
+    raise exception 'work did not start while the visit move waited: %', state;
+  end if;
+  perform dblink_exec('plan_first', 'set constraints all immediate');
+  perform dblink_exec('plan_first', 'rollback');
+  message := pg_temp.answer('plan_second');
+  if message is distinct from 'OK' then
+    raise exception 'the visit move failed alongside a work start: %', message;
+  end if;
+  perform dblink_exec('plan_second', 'set constraints all immediate');
+  select value into state from dblink('plan_second', read_state) as result(value text);
+  if state is distinct from 'visit 0, team 0, day 32' then
+    raise exception 'the visit did not move after the work start released the job: %', state;
+  end if;
+  perform dblink_exec('plan_second', 'rollback');
+
   -- The person joins, not committed: the save that read nobody waits and is refused.
   perform dblink_exec('plan_first', 'begin');
   perform * from dblink('plan_first', with_person) as result(value text);
@@ -190,7 +222,9 @@ begin
   perform dblink_exec('plan_first', 'begin');
   perform * from dblink('plan_first', format(save_visit, array[person])) as result(value text);
   perform pg_temp.send_and_wait('plan_second', 'plan_first', without_person);
+  started_at := clock_timestamp();
   perform dblink_exec('plan_first', 'commit');
+  raise notice 'one visit move, entire commit: %', clock_timestamp() - started_at;
   message := pg_temp.answer('plan_second');
   select value into state from dblink('plan_setup', read_state) as result(value text);
   if message is distinct from 'OK' or state is distinct from 'visit 0, team 0, day 32' then
@@ -222,6 +256,95 @@ begin
     raise exception 'a visit save and a team edit that wait for each other must leave one of them whole: save %, team edit % (%)',
       first_message, message, state;
   end if;
+end $$;
+
+-- A batch writes events in request order, then projects all its jobs. Pause
+-- the reverse batch after its event for job 2, before it locks any job.
+-- The forward batch must still be able to move other visits of both jobs.
+select dblink_exec('plan_setup', $setup$
+  insert into public.jobs (id, organization_id, title, created_by)
+  select md5('plan-job-' || n)::uuid, 'b1da0000-0000-4000-8000-000000000010',
+    'Wartung ' || n, 'b1da0000-0000-4000-8000-000000000001' from generate_series(1,100) n;
+  insert into public.planning_occurrences (
+    id, organization_id, job_id, entry_kind, time_kind, start_date, end_date_exclusive,
+    timezone, status, created_by, updated_by
+  )
+  select md5('plan-visit-' || n)::uuid, 'b1da0000-0000-4000-8000-000000000010',
+    md5('plan-job-' || (1 + (n - 1) % 100))::uuid, 'job_visit', 'all_day',
+    current_date + 40, current_date + 41, 'Europe/Berlin', 'scheduled',
+    'b1da0000-0000-4000-8000-000000000001', 'b1da0000-0000-4000-8000-000000000001'
+  from (select generate_series(1,102) as n union all values (201), (202)) visits
+$setup$);
+do $$
+declare
+  move_batch constant text := $batch$
+    select public.batch_reschedule_planning_occurrences('b1da0000-0000-4000-8000-000000000010',
+      'b1da0000-0000-4000-8000-000000000001', gen_random_uuid(), 'Kunde hat verschoben',
+      (select jsonb_agg(jsonb_build_object('occurrenceId', md5('plan-visit-' || n)::uuid,
+        'expectedVersion', 1, 'startDate', current_date + 45, 'endDateExclusive', current_date + 46)
+        order by ordinal) from unnest(%L::integer[]) with ordinality item(n, ordinal)),
+      '{}', 'capacity', '{}', 'qualification')
+  $batch$;
+  message text;
+  moved integer;
+  started_at timestamptz;
+begin
+  perform dblink_exec('plan_first', 'begin');
+  perform * from dblink('plan_first', $hold$
+    select id from public.planning_occurrences where id = md5('plan-visit-101')::uuid for update
+  $hold$) as visit(id uuid);
+  perform pg_temp.send_and_wait('plan_second', 'plan_first', format(move_batch, array[102,101]));
+  if dblink_is_busy('plan_second') = 0 then
+    raise exception 'the reverse batch did not wait for visit 101: %', pg_temp.answer('plan_second');
+  end if;
+  perform * from dblink('plan_first', format(move_batch, array[201,202])) as result(ids uuid[]);
+  perform dblink_exec('plan_first', 'commit');
+  message := pg_temp.answer('plan_second');
+  select total into moved from dblink('plan_setup', $read$
+    select count(*) from public.planning_occurrences
+    where organization_id = 'b1da0000-0000-4000-8000-000000000010' and start_date = current_date + 45
+  $read$) as result(total integer);
+  if message is distinct from 'OK' or moved is distinct from 4 then
+    raise exception 'opposite batches must move all four visits: % moved (%)', moved, message;
+  end if;
+
+  perform dblink_exec('plan_first', 'begin');
+  select cardinality(ids) into moved
+  from dblink('plan_first', format(move_batch, array(select generate_series(1,100)))) as result(ids uuid[]);
+  if moved is distinct from 100 then raise exception 'expected a full batch, moved % visits', moved; end if;
+  started_at := clock_timestamp();
+  perform dblink_exec('plan_first', 'commit');
+  raise notice '100 visit moves across 100 jobs, entire commit: %', clock_timestamp() - started_at;
+
+  -- The new project job signals inventory before reviewing its visit. A
+  -- cancellation on another job reviews first, then waits for that signal.
+  perform dblink_exec('plan_first', 'begin');
+  perform dblink_exec('plan_first', $project$
+    insert into public.projects (id, organization_id, name, created_by) values
+      ('b1da0000-0000-4000-8000-000000000050', 'b1da0000-0000-4000-8000-000000000010',
+       'Umbau', 'b1da0000-0000-4000-8000-000000000001');
+    insert into public.jobs (organization_id, project_id, title, planned_date, created_by) values
+      ('b1da0000-0000-4000-8000-000000000010', 'b1da0000-0000-4000-8000-000000000050',
+       'Montage', current_date + 30, 'b1da0000-0000-4000-8000-000000000001');
+    set constraints public.jobs_inventory_insert_signal immediate
+  $project$);
+  perform dblink_exec('plan_second', 'begin');
+  perform * from dblink('plan_second', $cancel$
+    select execution_state from public.transition_work_execution('b1da0000-0000-4000-8000-000000000010',
+      'b1da0000-0000-4000-8000-000000000001', 'job', 'b1da0000-0000-4000-8000-000000000030',
+      0, 'cancelled', 'Kunde hat abgesagt')
+  $cancel$) as result(state text);
+  perform pg_temp.send_and_wait('plan_second', 'plan_first', 'set constraints all immediate');
+  if dblink_is_busy('plan_second') = 0 then
+    raise exception 'cancellation did not wait for the inventory signal: %', pg_temp.answer('plan_second');
+  end if;
+  perform dblink_exec('plan_first', 'set constraints all immediate');
+  perform dblink_exec('plan_first', 'rollback');
+  message := pg_temp.answer('plan_second');
+  if message is distinct from 'OK' then
+    raise exception 'the two jobs must review independently while signalling inventory: %', message;
+  end if;
+  perform dblink_exec('plan_second', 'rollback');
 end $$;
 
 select dblink_exec('plan_setup', statement) from plan_cleanup;

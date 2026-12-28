@@ -1,5 +1,5 @@
-import { SettingsSectionSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
+import { PersonnelSettingsSkeleton } from '@/components/loading-states/personnel-settings-skeleton';
 
 export default function MitarbeiterSettingsLoading() {
-  return <SettingsSectionSkeleton slug="mitarbeiter" />;
+  return <PersonnelSettingsSkeleton />;
 }

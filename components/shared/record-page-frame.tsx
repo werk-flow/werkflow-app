@@ -28,7 +28,7 @@ type StandardState =
         badges?: ReactElement;
         customer?: ReactNode;
         address?: ReactNode;
-        utility?: ReactElement;
+        utility?: ReactElement | string;
         feedback?: ReactNode;
         quick?: readonly RecordAction[];
       })
@@ -42,6 +42,8 @@ type StandardState =
         /** `own-line`: on a phone the name takes a line of its own, as a company's usually does. */
         customer?: boolean | 'own-line';
         address?: boolean;
+        /** Keeps the line under the state free, for a record that always has one. */
+        utility?: boolean;
         feedback?: ReactElement;
         quick?: readonly RecordLabel[];
       })
@@ -140,7 +142,17 @@ export function RecordPageFrame({ tools, ...props }: StandardRecord & { tools?: 
               <RecordTitle title={title} short={state.kind === 'loading' && state.shortTitle} />
             </RecordHeading>
             <Summary state={state} />
-            {state.kind === 'ready' && state.utility}
+            {state.kind === 'loading' && state.utility && (
+              <span className="mt-1 flex min-h-5 items-center">
+                <Skeleton className="h-4 w-56 max-w-full" />
+              </span>
+            )}
+            {state.kind === 'ready' &&
+              (typeof state.utility === 'string' ? (
+                <p className="mt-1 text-action text-muted-foreground">{state.utility}</p>
+              ) : (
+                state.utility
+              ))}
             {(state.kind === 'ready' || state.kind === 'loading') && state.feedback}
             <QuickActions state={state} />
           </div>
