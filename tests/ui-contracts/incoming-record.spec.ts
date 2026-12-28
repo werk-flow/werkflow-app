@@ -58,6 +58,7 @@ for (const width of [375, 1280, 1920]) {
     await displayRecord(page, 'scan');
     await expect(page.getByRole('main').getByRole('button', { name: 'Werte speichern' })).toBeVisible();
     await expect(page.getByRole('main').getByText('Kupferrohr')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Ansehen' })).toHaveAttribute('href', /eingang\/.*2$/);
     await displayRecord(page, 'missing');
     await expect(page.getByRole('main').getByText('Keine Rechnung gefunden')).toBeVisible();
     await expect(facts).toHaveCount(0);

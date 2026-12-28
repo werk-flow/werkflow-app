@@ -149,7 +149,8 @@ export function IncomingRecordFixture() {
       { ...event, version: 2, event_type: 'reviewed', supplier_proposed: true, changed: { supplier_id: id } },
     ];
   }
-  if (mode === 'filled' || mode === 'xml')
+  if (mode === 'clean') invoice.version = 3;
+  if (mode === 'filled' || mode === 'xml' || mode === 'scan')
     invoice.duplicates = [
       {
         id: other,
@@ -158,7 +159,7 @@ export function IncomingRecordFixture() {
         supplier_name: 'Handel Nord',
         invoice_number: 'GA-5498',
         gross_cents: 148750,
-        same_file: mode === 'xml',
+        same_file: mode !== 'filled',
         same_number: false,
         same_amount: true,
       },
@@ -233,6 +234,7 @@ export async function reviewIncomingInvoice(input: unknown) {
       current: { ...record, version: 3, values: { ...record.values, invoice_number: 'Neu-3' } },
     };
   if (error) return { success: false, error };
+  if (window.recordMode === 'pdf-scan') return { success: true, version: 3 };
   window.recordMode = 'clean';
   window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
   return { success: true, version: 3 };

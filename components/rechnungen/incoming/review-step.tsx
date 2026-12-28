@@ -10,12 +10,15 @@ import { InvoiceValuesForm } from './values-form';
 function invoiceReviewStep(
   record: InvoiceRecord,
   editing: boolean,
-  correct: RecordAction,
+  correct: Extract<RecordAction, { onClick: () => void }>,
   assign: () => void,
 ): RecordStep | null {
   const { values, approval_refusal } = record;
   if (!values)
-    return { title: 'Werte eintragen', detail: invoiceReadingTexts(record.reading, null).join(' ') };
+    return {
+      title: 'Werte eintragen',
+      detail: !record.duplicates.length && invoiceReadingTexts(record.reading, null).join(' '),
+    };
   if (editing) return null;
   if (!values.supplier_id)
     return {
@@ -23,13 +26,7 @@ function invoiceReviewStep(
       detail:
         values.seller_name &&
         'Auf der Rechnung steht ' + values.seller_name + '. Danach kannst du sie freigeben.',
-      action: {
-        id: 'assign',
-        label: 'Lieferant zuordnen',
-        icon: Truck,
-        onClick: assign,
-        disabled: 'disabled' in correct && !!correct.disabled,
-      },
+      action: { ...correct, id: 'assign', label: 'Lieferant zuordnen', icon: Truck, onClick: assign },
     };
   if (approval_refusal === 'amounts_do_not_add_up')
     return {
@@ -61,8 +58,9 @@ export function useInvoiceReview(
   const step = allowed
     ? invoiceReviewStep(record, editing, correct, () => setOpen({ snapshot: shown, assign: true }))
     : null;
+  const close = () => setOpen(null);
   const editor = open && (
-    <InvoiceValuesForm {...open} organizationId={organizationId} close={() => setOpen(null)} />
+    <InvoiceValuesForm {...open} {...{ organizationId, close }} shownVersion={record.version} />
   );
   return {
     ...(step && { next: { region: <RecordNextStep step={step} /> } }),

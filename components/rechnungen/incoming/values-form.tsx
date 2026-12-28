@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLeavePageWarning } from '@/components/dokumente/document-upload-rows';
-import { DiscardQuestion } from '@/components/shared/metadata-discard-question';
+import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
+import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { FormLayout, type EmbeddedFormState } from '@/components/shared/form-layout';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
@@ -19,66 +20,67 @@ import { IncomingValues } from './values';
 import { invoiceFields, changedInvoiceFields, InvoiceFields, type ReviewErrors } from './values-form-fields';
 
 function useReviewExit(dirty: boolean, close: () => void) {
-  const [leave, setLeave] = useState<(() => void) | null>(null);
+  const [leave, setLeave] = useState<{ go: () => void; latest?: boolean } | null>(null);
   const router = useRouter();
   useLeavePageWarning(dirty);
   useEffect(() => {
     if (!dirty) return;
     function guard(e: MouseEvent) {
       const link = e.target instanceof Element ? e.target.closest('a') : null;
-      if (
-        !link ||
-        link.target ||
-        link.download ||
-        e.metaKey ||
-        e.ctrlKey ||
-        e.shiftKey ||
-        e.altKey ||
-        link.origin !== location.origin
-      )
-        return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      if (!link || link.target || link.download || link.origin !== location.origin) return;
       e.preventDefault();
       e.stopPropagation();
-      setLeave(() => () => router.push(link.href));
+      setLeave({ go: () => router.push(link.href) });
     }
     document.addEventListener('click', guard, true);
     return () => document.removeEventListener('click', guard, true);
   }, [dirty, router]);
   return {
-    cancel: () => (dirty ? setLeave(() => close) : close()),
+    cancel: (latest = false) => (dirty ? setLeave({ go: close, latest }) : close()),
     question: (
-      <DiscardQuestion
+      <ConfirmActionDialog
+        title="Ungespeicherte Änderungen verwerfen?"
+        description={
+          leave?.latest
+            ? 'Deine Eingaben gehen verloren, wenn du die neue Fassung öffnest.'
+            : 'Deine Eingaben gehen verloren, wenn du die Bearbeitung beendest.'
+        }
+        confirmLabel={leave?.latest ? 'Verwerfen und öffnen' : 'Verwerfen'}
+        closesAtOnce
         open={!!leave}
         onOpenChange={(open) => !open && setLeave(null)}
-        onDiscard={() => leave?.()}
-        onCloseAutoFocus={undefined}
+        onConfirm={() => leave?.go()}
       />
     ),
   };
 }
 
-function useReviewForm({
-  snapshot,
-  organizationId,
-  assign,
-  close,
-}: {
+function useReviewForm(props: {
   snapshot: IncomingSnapshot;
+  shownVersion: number;
   organizationId: string;
   assign: boolean;
   close: () => void;
 }) {
+  const { snapshot, organizationId, assign, close, shownVersion } = props;
   const { record } = snapshot;
   const [initial] = useState(() => invoiceFields(snapshot, assign));
   const { draft, edited, edit } = useFormDraft(() => initial);
   const { showBanner } = useBanner();
-  const { run, isPending } = useServerAction(reviewIncomingInvoice);
+  const { run, isPending: writing } = useServerAction(reviewIncomingInvoice);
+  const settle = useSettleOnChange(shownVersion);
+  const [saved, setSaved] = useState(0);
+  const isPending = writing || !!saved;
+  useEffect(() => {
+    if (saved && shownVersion >= saved) close();
+  }, [saved, shownVersion, close]);
   const [attemptKey] = useState(() => crypto.randomUUID());
   const [errors, setErrors] = useState<ReviewErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [matches, setMatches] = useState<ReviewMatches>([]);
   const [current, setCurrent] = useState<InvoiceRecord | null>(null);
-  const { cancel, question } = useReviewExit(edited, close);
+  const { cancel, question } = useReviewExit(edited && !saved, close);
   const override = matches.length > 0;
   function change(patch: Partial<typeof draft>) {
     edit(patch);
@@ -98,6 +100,7 @@ function useReviewForm({
       requestAnimationFrame(() => focusFirstInvalidField(problems));
       return;
     }
+    const mark = settle.markChange();
     const result = await run({
       organizationId,
       invoiceId: record.id,
@@ -108,12 +111,13 @@ function useReviewForm({
     }).catch(() => null);
     if (result?.success) {
       showBanner({ variant: 'success', message: assign ? 'Lieferant zugeordnet.' : 'Werte gespeichert.' });
-      close();
+      setSaved(result.version);
+      if (shownVersion < result.version) void settle(mark);
       return;
     }
     if (result && 'knownInvoices' in result) setMatches(result.knownInvoices);
     if (result && 'current' in result) setCurrent(result.current);
-    setError(invoiceRefusalText(result?.error ?? 'save_failed'));
+    setError(result && 'knownInvoices' in result ? null : invoiceRefusalText(result?.error ?? 'save_failed'));
   }
   return { draft, change, save, cancel, question, override, errors, error, isPending, current, matches };
 }
@@ -137,13 +141,7 @@ export function InvoiceValuesForm(props: Parameters<typeof useReviewForm>[0]) {
       {
         fields: (
           <>
-            <InvoiceFields
-              snapshot={snapshot}
-              draft={draft}
-              edit={change}
-              disabled={isPending}
-              errors={errors}
-            />
+            <InvoiceFields {...{ snapshot, draft, errors }} edit={change} disabled={isPending} />
             {override && (
               <InvoiceDuplicateNotice
                 matches={matches}
@@ -162,7 +160,7 @@ export function InvoiceValuesForm(props: Parameters<typeof useReviewForm>[0]) {
                     <IncomingValues values={current.values} />
                   </>
                 )}
-                <Button type="button" variant="outline" onClick={cancel}>
+                <Button type="button" variant="outline" onClick={() => cancel(true)}>
                   Neue Fassung öffnen
                 </Button>
               </>
@@ -177,7 +175,7 @@ export function InvoiceValuesForm(props: Parameters<typeof useReviewForm>[0]) {
       {assign ? (
         <InvoiceSupplierDialog values={record.values} close={cancel} form={form} />
       ) : (
-        <FormLayout state={form} {...(record.values && { cancel })} />
+        <FormLayout state={form} {...(record.values && { cancel: () => cancel() })} />
       )}
       {question}
     </>

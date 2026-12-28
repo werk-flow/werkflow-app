@@ -56,6 +56,8 @@ function recordingClient() {
       const filters: Array<[string, unknown]> = [];
       for (const method of [
         'select',
+        'filter',
+        'ilike',
         'eq',
         'in',
         'or',
@@ -108,7 +110,7 @@ const { readEntityOptions, readSupplierOptions } = await import('./option-server
 
 test('only the office can page suppliers in the active company, through the supplier reader alone', async () => {
   calls.length = 0;
-  const input = { organizationId, kind: 'inventory-suppliers', offset: 50 } as const;
+  const input = { organizationId, kind: 'inventory-suppliers', query: 'A_B*100%', offset: 50 } as const;
   expect((await readEntityOptions(input)).success).toBe(false);
   expect((await readSupplierOptions({ ...input, kind: 'jobs' })).success).toBe(false);
   expect((await readSupplierOptions({ ...input, organizationId: foreignOrganizationId })).success).toBe(
@@ -117,6 +119,7 @@ test('only the office can page suppliers in the active company, through the supp
   expect(calls).toEqual([]);
   expect((await readSupplierOptions(input)).success).toBe(true);
   expect(calls.find((c) => c.method === 'range')?.args).toEqual([50, 100]);
+  expect(calls.find((c) => c.method === 'filter')?.args).toEqual(['name', 'imatch', 'A_B\\*100%']);
 });
 
 test('another organization is refused before any read', async () => {

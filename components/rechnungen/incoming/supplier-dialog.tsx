@@ -12,19 +12,14 @@ import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
 
 type Choice = { id: string; name: string };
 
-export function InvoiceSupplierField({
-  supplier,
-  choose,
-  disabled,
-  error,
-  initialName,
-}: {
+export function InvoiceSupplierField(props: {
   supplier: Choice;
   choose: (value: Choice) => void;
   disabled: boolean;
   error: string | undefined;
   initialName: string;
 }) {
+  const { supplier, choose, disabled, error, initialName } = props;
   const { id, name } = supplier;
   const creating = id === NEW_SUPPLIER_VALUE;
   const [added, setAdded] = useState(creating ? supplier : null);
@@ -81,15 +76,12 @@ export function InvoiceSupplierField({
   );
 }
 
-export function InvoiceSupplierDialog({
-  values,
-  close,
-  form,
-}: {
+export function InvoiceSupplierDialog(props: {
   values: InvoiceRecord['values'];
   close: () => void;
   form: EmbeddedFormState;
 }) {
+  const { values, close, form } = props;
   const seller = [values?.seller_name, values?.seller_vat_id && 'USt-IdNr. ' + values.seller_vat_id]
     .filter(Boolean)
     .join(', ');
@@ -97,10 +89,8 @@ export function InvoiceSupplierDialog({
     <DialogLayout
       open
       onOpenChange={(open) => !open && close()}
-      size="form"
       title="Lieferant zuordnen"
       description={seller ? 'Auf der Rechnung steht ' + seller + '.' : 'Wähle den Lieferanten der Rechnung.'}
-      showDescriptionOnPhone
       state={{ kind: 'form', form }}
     />
   );

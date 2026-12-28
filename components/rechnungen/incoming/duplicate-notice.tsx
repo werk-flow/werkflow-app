@@ -1,3 +1,4 @@
+import { invoiceRefusalText } from '@/lib/incoming-invoices/write-refusals';
 import { Field } from '@/components/ui/field';
 import { Marker } from '@/components/ui/marker';
 import { Textarea } from '@/components/ui/textarea';
@@ -11,21 +12,17 @@ export type ReviewMatches = Extract<
   Awaited<ReturnType<typeof reviewIncomingInvoice>>,
   { knownInvoices: unknown }
 >['knownInvoices'];
-export function InvoiceDuplicateNotice({
-  matches,
-  reason,
-  change,
-  error,
-  pending,
-}: {
+export function InvoiceDuplicateNotice(props: {
   matches: ReviewMatches;
   reason: string;
   change: (reason: string) => void;
   error: string | undefined;
   pending: boolean;
 }) {
+  const { matches, reason, change, error, pending } = props;
   return (
     <>
+      <p>{invoiceRefusalText('supplier_invoice_duplicate')}</p>
       {matches.map((m) => (
         <div key={m.id}>
           <Marker name="review" wrap>

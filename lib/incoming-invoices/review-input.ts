@@ -3,16 +3,10 @@ import { z } from '@/lib/zod';
 import type { InvoiceEdits } from './typed-values';
 
 const text = z.string();
+const single = z.strictObject({ rate: z.enum(['19', '7', 'AE']), gross: text });
 const amounts = z.union([
-  z.strictObject({ rate: z.enum(['19', '7', 'AE']), gross: text }),
-  z.strictObject({
-    rate: z.literal('multiple'),
-    gross: text,
-    net19: text,
-    tax19: text,
-    net7: text,
-    tax7: text,
-  }),
+  single,
+  single.extend({ rate: z.literal('multiple'), net19: text, tax19: text, net7: text, tax7: text }),
 ]);
 const edits = z
   .strictObject({

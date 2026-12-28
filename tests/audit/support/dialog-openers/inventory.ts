@@ -562,6 +562,17 @@ export const COMMERCIAL_OPENERS = {
     trigger: (context) => offerDecisionButton(context, 'angenommen', 'In Arbeit übernehmen'),
     layer: (page) => page.getByRole('dialog', { name: 'In Arbeit übernehmen', exact: true }),
   },
+  'commercial.incoming-discard': {
+    trigger: async ({ page }) => {
+      const main = page.getByRole('main');
+      const more = main.getByRole('button', { name: 'Weitere Aktionen' });
+      if (await more.isVisible()) await more.click();
+      await page.getByText('Werte korrigieren', { exact: true }).filter({ visible: true }).click();
+      await main.getByLabel('Rechnungsnummer').fill('E-2');
+      return main.getByRole('button', { name: 'Abbrechen' });
+    },
+    layer: (page) => page.getByRole('alertdialog', { name: 'Ungespeicherte Änderungen verwerfen?' }),
+  },
   'commercial.incoming-supplier': {
     trigger: async ({ page }) =>
       page.getByRole('main').getByRole('button', { name: 'Lieferant zuordnen', exact: true }),

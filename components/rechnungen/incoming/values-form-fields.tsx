@@ -79,16 +79,14 @@ export function changedInvoiceFields(initial: Fields, draft: Fields): InvoiceEdi
   ] as const)
     if (initial[key] !== draft[key]) edits[key] = draft[key];
   if (initial.kind !== draft.kind) edits.kind = draft.kind;
-  const amounts: InvoiceEdits['amounts'] =
-    rate === 'multiple' ? { rate, gross, net19, tax19, net7, tax7 } : { rate, gross };
+  const changedRows = (['net19', 'tax19', 'net7', 'tax7'] as const).some(
+    (key) => draft[key] !== initial[key],
+  );
   if (
     !draft.locked &&
-    (gross !== initial.gross ||
-      rate !== initial.rate ||
-      (rate === 'multiple' &&
-        (['net19', 'tax19', 'net7', 'tax7'] as const).some((key) => draft[key] !== initial[key])))
+    (gross !== initial.gross || rate !== initial.rate || (rate === 'multiple' && changedRows))
   )
-    edits.amounts = amounts;
+    edits.amounts = rate === 'multiple' ? { rate, gross, net19, tax19, net7, tax7 } : { rate, gross };
   return edits;
 }
 
@@ -100,28 +98,14 @@ type FieldProps = {
   disabled: boolean;
 };
 function invoiceControls({ draft, edit, errors, disabled }: FieldProps) {
-  function text(
-    key:
-      | 'gross'
-      | 'invoiceNumber'
-      | 'orderNumber'
-      | 'sellerVatId'
-      | 'prepaid'
-      | 'net19'
-      | 'tax19'
-      | 'net7'
-      | 'tax7',
-    label: string,
-    money = false,
-  ) {
+  type TextField = Exclude<keyof Fields, 'supplier' | 'assign' | 'locked'>;
+  function text(key: TextField, label: string, money = false) {
     return (
       <Field
         density="form"
         label={label}
         htmlFor={key}
-        required={
-          key === 'invoiceNumber' || key === 'gross' || key.startsWith('net') || key.startsWith('tax')
-        }
+        required={key === 'invoiceNumber' || (money && key !== 'prepaid')}
         error={errors[key]}
       >
         <Input
@@ -198,18 +182,13 @@ function invoiceAmounts(props: FieldProps) {
           </SelectContent>
         </Select>
       </Field>
-      {multiple && (
-        <>
-          <FormPair>
-            {text('net19', 'Netto 19 %', true)}
-            {text('tax19', 'USt. 19 %', true)}
+      {multiple &&
+        ([19, 7] as const).map((rate) => (
+          <FormPair key={rate}>
+            {text(`net${rate}`, `Netto ${rate} %`, true)}
+            {text(`tax${rate}`, `USt. ${rate} %`, true)}
           </FormPair>
-          <FormPair>
-            {text('net7', 'Netto 7 %', true)}
-            {text('tax7', 'USt. 7 %', true)}
-          </FormPair>
-        </>
-      )}
+        ))}
     </>
   );
 }

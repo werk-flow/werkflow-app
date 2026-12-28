@@ -91,7 +91,10 @@ function invoiceRecordState(
     ),
     ...(review.next && { next: review.next }),
     ...(review.action && { action: review.action }),
-    main: !values && review.form ? [] : [group('pruefung', 'Prüfung', <InvoiceChecks record={record} />)],
+    main:
+      !values && review.form && !record.duplicates.length
+        ? []
+        : [group('pruefung', 'Prüfung', <InvoiceChecks record={record} />)],
     facts: [
       group('daten', '', review.form || (values ? <IncomingValues values={values} /> : 'Werte fehlen')),
     ],

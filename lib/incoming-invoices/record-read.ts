@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { getAuthorizedDocument, getAuthorizedDocumentContext } from '@/lib/documents/access';
+import { supplierNamePattern } from '@/lib/jobs/option-types';
 import { logError } from '@/lib/logging';
 import { readStorageObject } from '@/lib/storage/r2';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -52,7 +53,7 @@ async function matchingSupplier(orgId: string, values: InvoiceRecord['values']) 
       .eq('organization_id', orgId);
     // PostgREST treats a star as a wildcard too. Match special characters literally.
     const match = /[\\%_*]/.test(name)
-      ? query.filter('name', 'imatch', '^' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$')
+      ? query.filter('name', 'imatch', '^' + supplierNamePattern(name) + '$')
       : query.ilike('name', name);
     const { data, error } = await match.maybeSingle();
     if (error) throw error;

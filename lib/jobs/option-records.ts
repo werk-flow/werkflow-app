@@ -12,6 +12,7 @@ import { z } from '@/lib/zod';
 import { authenticateAndAuthorize, type AuthContext } from './auth';
 import {
   supplierOptionSchema,
+  supplierNamePattern,
   type JobEntityOption,
   type JobOptionResult,
   type JobOptionRequest,
@@ -443,9 +444,8 @@ export async function readSupplierOptions(raw: JobOptionRequest): Promise<JobOpt
   if (!context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
   const admin = createSupabaseAdminClient();
   const base = () => admin.from('inventory_suppliers').select('id,name').eq('organization_id', context.orgId);
-  const search = input.query.replace(/[\\%_*]/g, ' ').trim();
   const [page, selected] = await Promise.all([
-    (search ? base().ilike('name', '%' + search + '%') : base())
+    (input.query ? base().filter('name', 'imatch', supplierNamePattern(input.query)) : base())
       .order('name')
       .order('id')
       .range(input.offset, input.offset + PAGE_SIZE),

@@ -17,17 +17,17 @@ export function InvoiceChecks({ record }: { record: InvoiceRecord }) {
     !!values?.supplier_id &&
     !duplicates.length;
   return (
-    <>
+    <div className="flex flex-col gap-2">
       {clear && (
         <Marker name="fulfilled" wrap>
           Beträge passen zusammen, keine doppelte Rechnung gefunden.
         </Marker>
       )}
       {!clear &&
-        texts.map((text) => (
+        texts.map((text, index) => (
           <div key={text}>
             <Marker
-              name={reading?.rule_check === 'passed' && !reading.findings.length ? 'fulfilled' : 'review'}
+              name={reading?.rule_check === 'passed' && index === texts.length - 1 ? 'fulfilled' : 'review'}
               wrap
             >
               {text}
@@ -63,6 +63,6 @@ export function InvoiceChecks({ record }: { record: InvoiceRecord }) {
           </div>
         );
       })}
-    </>
+    </div>
   );
 }

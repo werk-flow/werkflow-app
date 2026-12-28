@@ -16,13 +16,11 @@ import { ExternalLink, SquarePen, Truck } from 'lucide-react';
 export function IncomingRecordFacts({ children }: { children: ReactNode }) {
   const wide = useMediaQuery('(min-width: 48rem)');
   const title = 'Rechnungsdaten';
-  const pane = <ComparisonFacts>{children}</ComparisonFacts>;
-  return wide ? (
+  const density = wide ? 'fact' : 'regular';
+  return (
     <ComparisonFacts>
-      <Section title={title} density="fact" state={{ kind: 'ready', content: children }} />
+      <Section title={title} density={density} state={{ kind: 'ready', content: children }} />
     </ComparisonFacts>
-  ) : (
-    <Section title={title} state={{ kind: 'ready', content: pane }} />
   );
 }
 
@@ -41,11 +39,27 @@ function loadingInvoiceStep(wide: boolean) {
   };
 }
 
-export function IncomingRecordSkeleton() {
-  const wide = useMediaQuery('(min-width: 48rem)');
+function loadingInvoiceChecks(wide: boolean) {
   const checks = Array.from({ length: wide ? 2 : 5 }, (_, index) => (
     <TextPlaceholder key={index} width="w-3/4" />
   ));
+  const skeleton = (
+    <>
+      {checks[0]}
+      <div>{checks.slice(1)}</div>
+    </>
+  );
+  return {
+    id: 'pruefung',
+    title: 'Prüfung',
+    density: 'compact',
+    stacked: true,
+    state: { kind: 'loading', skeleton },
+  } as const;
+}
+
+export function IncomingRecordSkeleton() {
+  const wide = useMediaQuery('(min-width: 48rem)');
   const fields = [
     'Lieferant',
     'Nummer',
@@ -69,7 +83,7 @@ export function IncomingRecordSkeleton() {
         badges: true,
         action: { label: 'Werte korrigieren', icon: SquarePen },
         next: loadingInvoiceStep(wide),
-        main: [{ id: 'pruefung', title: 'Prüfung', state: { ...state, skeleton: <>{checks}</> } }],
+        main: [loadingInvoiceChecks(wide)],
         facts: [
           {
             id: 'daten',

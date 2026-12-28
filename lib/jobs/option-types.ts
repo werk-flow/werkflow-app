@@ -95,3 +95,7 @@ export type JobOptionResult = ActionResult<{
   selected: JobEntityOption[];
   hasMore: boolean;
 }>;
+
+export function supplierNamePattern(name: string): string {
+  return name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}

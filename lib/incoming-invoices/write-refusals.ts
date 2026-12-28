@@ -22,7 +22,8 @@ const refusals = {
   not_authorized: 'Nur Admin und Büro dürfen Rechnungen prüfen. Wende dich an dein Büro.',
   supplier_missing: 'Der Lieferant fehlt. Ordne ihn zu.',
   amounts_do_not_add_up: invoiceAmountMismatch,
-  credit_still_expected: 'Zu dieser Rechnung wird noch eine Gutschrift erwartet.',
+  credit_still_expected:
+    'Zu dieser Rechnung wird noch eine Gutschrift erwartet oder es wurde bereits eine zugeordnet.',
   credit_note_in_use: 'Diese Gutschrift ist einer Rechnung zugeordnet.',
   supplier_invoice_set_off: 'Die Gutschrift wurde schon verrechnet.',
 } satisfies Record<NonNullable<InvoiceRecord['approval_refusal']>, string> & Record<string, string>;
