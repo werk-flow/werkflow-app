@@ -55,10 +55,10 @@ export const EQUIPMENT_LIST = {
   filter: { label: 'Kategorie', icon: Layers, value: 'Alle' },
   phoneMetaHeight: 'h-8.5',
   columns: [
-    { id: 'equipment', header: 'Anlage', className: 'w-2/5', skeleton: TWO_LINE_CELL },
+    { id: 'equipment', header: 'Anlage', className: 'w-1/3', skeleton: TWO_LINE_CELL },
     { id: 'site', header: 'Kunde & Einsatzort', skeleton: TWO_LINE_CELL },
     { id: 'manufacturer', header: 'Hersteller', className: 'w-1/5', skeleton: TWO_LINE_CELL },
-    { id: 'state', header: 'Zustand', className: 'w-32', skeleton: <Skeleton className="h-5.5 w-21" /> },
+    { id: 'state', header: 'Zustand', className: 'w-56', skeleton: <Skeleton className="h-5.5 w-21" /> },
   ],
 } as const satisfies ServiceList;
 

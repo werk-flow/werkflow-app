@@ -14,6 +14,7 @@ import {
   labReferenceProblems,
   withoutScriptFiles,
   type LabReferences,
+  type LabRow,
 } from './lab-counts';
 import {
   LAB_ARCHIVE,
@@ -34,27 +35,109 @@ export function readLabReferences(): LabReferences {
   return references;
 }
 
-export function readLabObservations(directory: string): {
-  observations: LabObservation[];
-  problems: string[];
-} {
-  const path = resolve(directory, LAB_ARCHIVE);
-  if (!existsSync(path)) return { observations: [], problems: [] };
-  const observations: LabObservation[] = [];
+/** The parsed lines of one evidence file of a run; a missing file has none, a malformed line is a problem. */
+function readLabLines<Line>(
+  directory: string,
+  file: string,
+  parse: (line: unknown) => Line,
+): { lines: Line[]; problems: string[] } {
+  const path = resolve(directory, file);
+  if (!existsSync(path)) return { lines: [], problems: [] };
+  const lines: Line[] = [];
   const problems: string[] = [];
   readFileSync(path, 'utf8')
     .split(/\r?\n/)
     .filter(Boolean)
     .forEach((line, index) => {
       try {
-        observations.push(withoutScriptFiles(labObservationSchema.parse(JSON.parse(line))));
+        lines.push(parse(JSON.parse(line)));
       } catch (error) {
         problems.push(
-          `${LAB_ARCHIVE} line ${index + 1} is malformed: ${error instanceof Error ? error.message : String(error)}`,
+          `${file} line ${index + 1} is malformed: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
     });
-  return { observations, problems };
+  return { lines, problems };
+}
+
+export function readLabObservations(directory: string): {
+  observations: LabObservation[];
+  problems: string[];
+} {
+  const { lines, problems } = readLabLines(directory, LAB_ARCHIVE, (line) =>
+    withoutScriptFiles(labObservationSchema.parse(line)),
+  );
+  return { observations: lines, problems };
+}
+
+// lab-recorder.ts writes this beside the counts. Only the counts decide whether a step fails.
+const diagnosisSchema = z.object({
+  stepId: z.string(),
+  channel: z.array(
+    z.string().regex(/^\d+ (?:confirmed|error|\S+ (?:INSERT|UPDATE|DELETE), -?\d+ ms after its commit)$/),
+  ),
+});
+
+function failureMessages(
+  step: LabStep,
+  failures: LabRow[],
+  channel: string[] | undefined,
+  runKey: string,
+): string[] {
+  const stepId = step.id;
+  const messages: string[] = [];
+  if (failures.some((row) => row.status === 'regressed' || row.status === 'budget-exceeded')) {
+    // A cold load joins inside the step. Every other step starts on a settled, subscribed page.
+    const times = channel
+      ?.flatMap((message) => /^(\d+) confirmed$/.exec(message)?.[1] ?? [])
+      .slice(step.kind === 'cold-load' ? 1 : 0);
+    if (times?.length)
+      messages.push(
+        `${stepId}: the live channel was confirmed again ${times.join(' and ')} ms into the step`,
+      );
+  }
+
+  const missingRead =
+    step.kind !== 'mutation' &&
+    failures.some(
+      (row) =>
+        (row.target === 'backgroundReads' && row.status === 'ratchet-pending') ||
+        (row.target.startsWith('background:') && row.status === 'shape-removed'),
+    );
+  const changed = channel?.some((message) => message.endsWith('after its commit'));
+  if (missingRead) {
+    const evidence =
+      changed === undefined
+        ? 'The live channel record is unavailable.'
+        : changed
+          ? 'A data change arrived during the step.'
+          : 'No data change arrived during the step.';
+    messages.push(`${stepId}: an expected background read is missing. ${evidence}`);
+  }
+  // One missing read can lower several counts in the same step.
+  const suggestLowering = !missingRead || changed === true;
+  for (const row of failures) {
+    if (row.status === 'ratchet-pending') {
+      const fact = `${stepId} ${row.target} fell to ${row.now}, below its floor ${row.floor} (reference ${row.reference})`;
+      messages.push(
+        suggestLowering
+          ? `${fact}: lower the reference in this change with bun scripts/lab-counts.ts ratchet --run ${runKey}. A CI run key is not on your machine: run the group locally and ratchet that run; if it measures ${row.target} inside its tolerance, bun scripts/lab-counts.ts accept --run <that run> --step ${stepId} --target ${row.target} --reason "CI measured ${row.now}"${row.target === 'requests' ? '; that accept also takes each shape whose request count your run moved, so read the shapes it prints and name their change in the reason' : ''}`
+          : fact,
+      );
+    } else if (row.status === 'shrank') {
+      const fact = `${stepId} ${row.target} shrank to ${row.now} below its floor ${row.floor}`;
+      messages.push(
+        suggestLowering
+          ? `${fact}: confirm nothing is missing, then bun scripts/lab-counts.ts accept --run ${runKey} --step ${stepId} --target ${row.target.split('#')[0]} --reason "<what changed>"`
+          : fact,
+      );
+    } else {
+      messages.push(
+        `${stepId} ${row.target} is ${row.status}: ${row.now ?? 'absent'} against reference ${row.reference ?? 'none'} (ceiling ${row.ceiling ?? '—'})`,
+      );
+    }
+  }
+  return messages;
 }
 
 export const labEvidenceSchema = z.object({
@@ -85,6 +168,9 @@ export function checkLabEvidence(input: {
   const { directory, runKey, requiredSteps, enforceCeilings } = input;
   const references = input.references ?? readLabReferences();
   const { observations, problems } = readLabObservations(directory);
+  const { lines: diagnoses } = readLabLines(directory, 'lab-diagnosis.ndjson', (line) =>
+    diagnosisSchema.parse(line),
+  );
   const overTarget: string[] = [];
   const table: string[] = [];
   for (const stepId of requiredSteps) {
@@ -116,15 +202,10 @@ export function checkLabEvidence(input: {
     }
     const rows = compareLabStep({ step, observation, reference });
     table.push(...formatLabTable(stepId, rows, observation.wallClockMs));
-    for (const row of rows.filter(isFailingRow)) {
-      const message =
-        row.status === 'ratchet-pending'
-          ? `${stepId} ${row.target} fell to ${row.now}, below its floor ${row.floor} (reference ${row.reference}): lower the reference in this change with bun scripts/lab-counts.ts ratchet --run ${runKey}. A CI run key is not on your machine: run the group locally and ratchet that run; if it measures ${row.target} inside its tolerance, bun scripts/lab-counts.ts accept --run <that run> --step ${stepId} --target ${row.target} --reason "CI measured ${row.now}"${row.target === 'requests' ? '; that accept also takes each shape whose request count your run moved, so read the shapes it prints and name their change in the reason' : ''}`
-          : row.status === 'shrank'
-            ? `${stepId} ${row.target} shrank to ${row.now} below its floor ${row.floor}: confirm nothing is missing, then bun scripts/lab-counts.ts accept --run ${runKey} --step ${stepId} --target ${row.target.split('#')[0]} --reason "<what changed>"`
-            : `${stepId} ${row.target} is ${row.status}: ${row.now ?? 'absent'} against reference ${row.reference ?? 'none'} (ceiling ${row.ceiling ?? '—'})`;
-      (enforceCeilings ? problems : overTarget).push(message);
-    }
+    const failures = rows.filter(isFailingRow);
+    if (!failures.length) continue;
+    const channel = diagnoses.find((record) => record.stepId === stepId)?.channel;
+    (enforceCeilings ? problems : overTarget).push(...failureMessages(step, failures, channel, runKey));
   }
   const extra = observations.filter((observation) => !requiredSteps.includes(observation.stepId));
   for (const observation of extra) problems.push(`${observation.stepId} is not a step of this group`);
