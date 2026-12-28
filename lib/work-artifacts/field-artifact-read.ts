@@ -125,6 +125,7 @@ async function readDetailContent(
     authorizedBy: data.authorized_by,
     authorizationChannel: data.authorization_channel,
     authorizedOn: data.authorized_on,
+    priceBasis: data.price_basis,
     scheduleImpact: data.schedule_impact,
   };
 }
@@ -157,7 +158,7 @@ async function readSharedEvidence(
     const { ordinary_documents: doc, relation: kind } = link;
     if (!doc || !mayShowAttachment(context, 'shared-report', link.document_id, doc)) return [];
     return kind === 'supporting_evidence' || kind === 'closure_proof'
-      ? [{ name: doc.display_name, kind }]
+      ? [{ documentId: link.document_id, name: doc.display_name, kind }]
       : [];
   });
 }
@@ -222,6 +223,8 @@ export async function readFieldArtifact(
       capturedAt: row.captured_at,
       summary: row.summary,
       customerStatement: row.customer_statement,
+      requiresCustomerResponse: row.requires_customer_response,
+      requiresSignature: row.requires_signature,
       content,
       attachments,
       decision,

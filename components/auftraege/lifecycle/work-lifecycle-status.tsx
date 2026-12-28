@@ -49,7 +49,7 @@ type WorkLifecycleStatusHeaderProps = {
   blockingCount: number;
 };
 
-export function WorkLifecycleStatusHeader({
+export function workLifecycleStatusHeader({
   snapshot,
   pendingState,
   nextAction,
@@ -63,7 +63,7 @@ export function WorkLifecycleStatusHeader({
       <div>
         <h2 {...sectionTitleProps('text-foreground')}>
           Arbeitsstand
-          <InlinePending active={pendingState !== null} label="Arbeitsstand wird gespeichert" />
+          {pendingState !== null && <InlinePending active label="Arbeitsstand wird gespeichert" />}
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">Nächster Schritt: {nextAction}</p>
       </div>

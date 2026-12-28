@@ -241,7 +241,8 @@ function FilteredOrders() {
     id: 'basket',
     supplierName: 'Großhandel Nordrohr',
     target: { kind: 'location', id: location.id, href: '/inventar', label: 'Lager Nord' },
-    returnKind: 'bestellt',
+    returnKind: 'warenkorb',
+    returnFlagMissing: true,
     lineCount: 3,
     receivedAt: '2026-12-01T08:00:00Z',
   } as const;
