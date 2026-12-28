@@ -215,7 +215,7 @@ export const ENTRIES = [
   entry({
     id: 'use',
     kind: 'job_use',
-    itemName: 'Kugelhahn 28 mm',
+    itemName: 'Kugelhahn 28 mm mit Gewinde und Anschlussverschraubung',
     unit: 'piece',
     quantity: 1,
     quantityBefore: null,
@@ -227,7 +227,7 @@ export const ENTRIES = [
     projectId: 'b0000000-0000-4000-8000-000000000008',
     projectNumber: 'PRJ-2026-0042',
     actorName: null,
-    reason: null,
+    reason: 'Bei der Lieferung war die Verpackung beschädigt und der Inhalt nicht mehr verwendbar.',
   }),
 ];
 

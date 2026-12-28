@@ -71,10 +71,18 @@ for (const width of [320, 375, 768, 1280, 1920]) {
   test(`Bewegungen keeps the history filters and rows in place at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await openContractFixture(page, 'inventory-refresh', office);
+    if (width >= 1280) await page.addStyleTag({ content: 'body { padding-left: 248px; }' });
     await page.evaluate(() => window.uiContractAnswerInventoryRead('movements'));
     const job = page.getByRole('link', { name: /AUF-2026-125/ });
     await expect(job).toBeVisible();
     await checkLoading(page, job);
+    if (width >= 1280) {
+      const overflow = await page.getByRole('table').evaluate((table) => {
+        const frame = table.parentElement;
+        return frame && frame.scrollWidth - frame.clientWidth;
+      });
+      expect(overflow, 'Grund must fit beside the open sidebar').toBe(0);
+    }
   });
 }
 
