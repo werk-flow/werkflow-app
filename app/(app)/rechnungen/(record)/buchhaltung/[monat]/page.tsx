@@ -9,6 +9,26 @@ import { readAccountingMonth } from '@/lib/accounting/month-read';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { resolvePageMembership } from '@/lib/org/page-context';
 
+import { HandoverRecord } from '@/components/rechnungen/handover-record';
+import { HandoverPageSkeleton } from '@/components/rechnungen/handover-skeleton';
+import { readAccountingHandover } from '@/lib/accounting/handover-read';
+import { uuidSchema } from '@/lib/validation/uuid';
+
+type BatchTarget = { organizationId: string; month: string; exportId: string };
+async function AccountingHandoverContent({ organizationId, month, exportId }: BatchTarget) {
+  const result = await readAccountingHandover(organizationId, month, exportId);
+  if (result === 'not_authorized') redirect('/dashboard');
+  if (result === 'invalid') notFound();
+  return (
+    <HandoverRecord
+      key={organizationId + exportId}
+      organizationId={organizationId}
+      month={month}
+      result={result}
+    />
+  );
+}
+
 async function AccountingMonthContent({ organizationId, month }: { organizationId: string; month: string }) {
   const result = await readAccountingMonth(organizationId, month);
   if (result === 'not_authorized') redirect('/dashboard');
@@ -16,11 +36,34 @@ async function AccountingMonthContent({ organizationId, month }: { organizationI
   return <MonthRecord key={organizationId + month} month={month} result={result} />;
 }
 
-export default async function AccountingMonthPage({ params }: { params: Promise<{ monat: string }> }) {
+export default async function AccountingMonthPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ monat: string }>;
+  searchParams?: Promise<{ stapel?: string | string[] }>;
+}) {
   const { membership } = await resolvePageMembership();
   if (!membership || !canDoOfficeWork(membership.role)) redirect('/dashboard');
   const { monat } = await params;
   if (!endedAccountingMonth(monat, getBusinessTodayIso())) notFound();
+  const stapel = (await searchParams)?.stapel;
+  if (stapel !== undefined) {
+    const id = uuidSchema.safeParse(stapel);
+    if (!id.success) notFound();
+    return (
+      <Suspense
+        key={id.data}
+        fallback={<HandoverPageSkeleton title={formatBerlin(monat + '-01', 'monthYear')} />}
+      >
+        <AccountingHandoverContent
+          organizationId={membership.orgId}
+          month={monat}
+          exportId={id.data.toLowerCase()}
+        />
+      </Suspense>
+    );
+  }
   return (
     <Suspense fallback={<MonthPageSkeleton title={formatBerlin(monat + '-01', 'monthYear')} />}>
       <AccountingMonthContent organizationId={membership.orgId} month={monat} />

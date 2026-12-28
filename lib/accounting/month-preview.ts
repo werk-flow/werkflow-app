@@ -21,7 +21,7 @@ const total = z.object({
   open_change_cents: z.number().int(),
 });
 const day = z.string().refine(isDatevDate);
-const exportPeriod = z.object({
+export const exportPeriod = z.object({
   period_from: day,
   period_to: day,
   covered_kinds: z.array(exportKind).min(1),
@@ -61,15 +61,15 @@ type ControlDocument = Pick<
   'kind' | 'source_id' | 'is_reversal' | 'document_date' | 'sum_cents'
 > & { bookings: Line[]; partner: { account_number: string | null } };
 
-function accountingDocumentKey(doc: Pick<Document, 'kind' | 'source_id' | 'is_reversal'>): string {
+export function accountingDocumentKey(doc: Pick<Document, 'kind' | 'source_id' | 'is_reversal'>): string {
   return `${doc.kind}:${doc.source_id}:${doc.is_reversal}`;
 }
 
-function signedBooking(kind: Document['kind'], side: Line['side'], amount: number): number {
+export function signedBooking(kind: Document['kind'], side: Line['side'], amount: number): number {
   return (side === 'debit') === kind.startsWith('customer') ? amount : -amount;
 }
 
-function bookingDirections(doc: ControlDocument): string[] {
+export function bookingDirections(doc: ControlDocument): string[] {
   const account = doc.partner.account_number;
   return doc.bookings.flatMap(({ side, contra_account_number: contra }) => {
     if (account && contra) return [side === 'debit' ? `${account} an ${contra}` : `${contra} an ${account}`];
@@ -83,7 +83,10 @@ function bookingDirections(doc: ControlDocument): string[] {
 
 // Reconcile the supplied controls, including every zero kind. SQL sum ignores null amounts,
 // but a document with no amount at all has a null sum, never a zero-valued invoice.
-function totalsMatch(period: z.output<typeof exportPeriod>, documents: ControlDocument[]): boolean {
+export function totalsMatch(
+  period: Omit<z.output<typeof exportPeriod>, 'replaces_export_id'>,
+  documents: ControlDocument[],
+): boolean {
   const { covered_kinds: kinds, totals, period_from, period_to } = period;
   if (
     period_from > period_to ||

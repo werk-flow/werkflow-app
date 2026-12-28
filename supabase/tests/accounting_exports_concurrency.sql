@@ -123,6 +123,35 @@ begin
   end if;
 end $race$;
 
+-- A rejection that waits for acceptance is still valid. Keep both actors and answers.
+do $$
+declare
+  org constant uuid := '10671000-0000-4000-8000-000000000010';
+  admin_id constant uuid := '10671000-0000-4000-8000-000000000001';
+  office constant uuid := '10671000-0000-4000-8000-000000000002';
+  batch uuid;
+  second_pid integer;
+  answer constant text := 'select public.record_accounting_export_state(%L,%L,%L,gen_random_uuid(),%L,%L)::text';
+begin
+  select id into strict batch from public.accounting_exports where organization_id = org;
+  select pid into strict second_pid from dblink('export_second', 'select pg_backend_pid()') as session(pid integer);
+  perform * from dblink('export_first', format(answer, admin_id, org, batch, 'handed_over', null)) as sent(done text);
+  perform dblink_exec('export_first', 'begin');
+  perform * from dblink('export_first', format(answer, admin_id, org, batch, 'accepted', null)) as accepted(done text);
+  perform dblink_send_query('export_second', format(answer, office, org, batch, 'rejected', 'Konto falsch'));
+  while cardinality(pg_blocking_pids(second_pid)) = 0 loop
+    if dblink_is_busy('export_second') = 0 then raise exception 'rejection never waited for acceptance'; end if;
+  end loop;
+  perform dblink_exec('export_first', 'commit');
+  perform * from dblink_get_result('export_second') as rejected(done text);
+  perform * from dblink_get_result('export_second') as done(result text);
+  if (select count(*) from public.accounting_export_events where export_id = batch and organization_id = org
+      and ((state = 'accepted' and actor_id = admin_id) or
+        (state = 'rejected' and actor_id = office and reason = 'Konto falsch'))) is distinct from 2::bigint then
+    raise exception 'both simultaneous answers must remain on the batch';
+  end if;
+end $$;
+
 select dblink_exec('export_first', statement) from export_cleanup;
 select dblink_disconnect('export_first');
 select dblink_disconnect('export_second');

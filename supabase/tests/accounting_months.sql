@@ -265,7 +265,7 @@ declare
       "before":{"document_number":"RE-104","document_date":"2026-01-08","account_number":"10002","contra_account_number":"1718","tax_key":null,"side":"debit","amount_cents":11900},
       "after":{"document_number":"RE-104","document_date":"2026-01-08","account_number":"10002","contra_account_number":"1719","tax_key":null,"side":"debit","amount_cents":11900}}]'::jsonb);
 begin
-  perform app_private.record_accounting_export_state(pg_temp.id(2), pg_temp.id(10), first, gen_random_uuid(), 'rejected', 'Konto falsch');
+  perform public.record_accounting_export_state(pg_temp.id(2), pg_temp.id(10), first, gen_random_uuid(), 'rejected', 'Konto falsch');
   perform pg_temp.expect('the late invoice beside the rejected batch', pg_temp.short(pg_temp.months()),
     '[["2026-02-01","open",2,23800,2,null,null],["2026-01-01","open",1,11900,0,null,null],["2026-01-01","rejected",5,46400,null,1,null]]');
   perform pg_temp.expect('since when it is rejected', pg_temp.months() #> '{rows,2,state_at}', (

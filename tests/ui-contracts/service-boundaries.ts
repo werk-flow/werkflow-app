@@ -45,6 +45,13 @@ export function initializeServiceBoundaries(): void {
   window.fetch = Object.assign(
     async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
       if (
+        window.handoverView &&
+        typeof input === 'string' &&
+        input.startsWith('/api/buchhaltung?stapel=') &&
+        (init?.method ?? 'GET') === 'GET'
+      )
+        return browserFetch(input, init);
+      if (
         window.uiContractFixture === 'incoming-invoices' &&
         input === '/api/eingangsrechnungen' &&
         init?.method === 'POST'

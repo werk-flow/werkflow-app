@@ -1,3 +1,4 @@
+import { AccountingHandoverFixture } from './accounting-handover-fixture';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { AccountingMonthFixture } from './accounting-month-fixture';
 import { AccountSecuritySettings } from '@/components/settings/account-security-settings';
@@ -397,7 +398,9 @@ export function SidebarFitContractFixture(): ReactElement {
             }}
             serverNavEntries={[aiNavEntry([ORGANIZATION]), automationsNavEntry([ORGANIZATION])]}
           >
-            {window.monthView ? (
+            {window.handoverView ? (
+              <AccountingHandoverFixture />
+            ) : window.monthView ? (
               <AccountingMonthFixture />
             ) : window.sidebarSettings ? (
               <SettingsFixture />

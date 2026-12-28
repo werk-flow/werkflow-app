@@ -76,3 +76,15 @@ export async function saveCustomerNumber(input: { number: string }) {
   savedNumber = input.number;
   return { success: true };
 }
+
+export async function recordAccountingAnswer(input: {
+  state: 'handed_over' | 'accepted' | 'rejected';
+  reason?: string;
+}) {
+  const refusal = await holdWrite(input.state, input);
+  if (refusal) return { success: false, error: refusal };
+  if (input.reason) window.handoverReason = input.reason;
+  window.handoverView = input.state;
+  window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  return { success: true };
+}

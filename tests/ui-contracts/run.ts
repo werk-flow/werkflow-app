@@ -530,7 +530,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               { filter: /^(?:next\/navigation|next\/link|@\/hooks\/use-realtime-router-refresh)$/ },
               (args) => {
-                if (!/\/(?:open-items|incoming|accounting-months|month)-[^/]+\.tsx$/.test(args.importer))
+                if (
+                  !/\/(?:open-items|incoming|accounting-months|month|handover)-[^/]+\.tsx$/.test(
+                    args.importer,
+                  )
+                )
                   return;
                 if (args.path === 'next/navigation')
                   return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
@@ -761,7 +765,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             }));
             // The WerkFlow KI card switches through a held stand-in whose response renders the route.
             builder.onResolve(
-              { filter: /^@\/lib\/settings\/(accounting-actions|customer-number-actions)$/ },
+              {
+                filter:
+                  /^@\/lib\/(?:settings\/(accounting-actions|customer-number-actions)|accounting\/handover-actions)$/,
+              },
               () => ({
                 path: join(import.meta.dir, 'accounting-boundaries.ts'),
               }),

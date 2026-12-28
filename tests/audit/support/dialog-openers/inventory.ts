@@ -1,3 +1,4 @@
+import { handoverRejectionOpener } from './accounting';
 import { pressKey } from '../../../golden/support/steps/interaction';
 import { offerDuplicate, uploadLayer } from '../invoice-steps';
 import { expect, type Locator, type Page } from '@playwright/test';
@@ -562,6 +563,7 @@ export const COMMERCIAL_OPENERS = {
     trigger: (context) => offerDecisionButton(context, 'angenommen', 'In Arbeit übernehmen'),
     layer: (page) => page.getByRole('dialog', { name: 'In Arbeit übernehmen', exact: true }),
   },
+  'commercial.handover-reject': handoverRejectionOpener,
   'commercial.incoming-duplicate': {
     trigger: ({ page }) => offerDuplicate(page),
     layer: (page) => page.getByRole('dialog', { name: 'Rechnung trotzdem aufnehmen?' }),

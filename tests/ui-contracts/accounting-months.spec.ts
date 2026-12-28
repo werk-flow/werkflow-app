@@ -91,9 +91,16 @@ for (const width of [375, 1280]) {
       'href',
       '/rechnungen/buchhaltung/2026-11',
     );
-    for (const row of await rows(page).filter({ hasNotText: 'November 2026' }).all()) {
-      await expect(row.getByRole('link')).toHaveCount(0);
-      await expect(row).not.toHaveCSS('cursor', 'pointer');
+    for (const [label, month, id] of [
+      ['Wartet auf Antwort', '2026-10', 'third'],
+      ['Ersetzt', '2026-10', 'second'],
+      ['Angenommen', '2026-09', 'first'],
+    ] as const) {
+      const row = rows(page).filter({ hasText: new RegExp(label) });
+      await expect(row.getByRole('link').or(row.and(page.getByRole('link')))).toHaveAttribute(
+        'href',
+        `/rechnungen/buchhaltung/${month}?stapel=${id}`,
+      );
     }
     await expect(page.getByRole('textbox')).toHaveCount(0);
     await expect(results(page).getByRole('button')).toHaveCount(0);
@@ -111,7 +118,14 @@ for (const width of [375, 1280]) {
     await open(page, width);
     await page.evaluate(() => {
       const row = { month: '2026-09-01', document_count: 1, sum_cents: -123456 };
-      const batch = { ...row, state_at: '2026-10-01T11:00:00Z', replaces_number: null };
+      const batch = {
+        ...row,
+        state_at: '2026-10-01T11:00:00Z',
+        period_from: '2026-09-01',
+        period_to: '2026-09-30',
+        replaces_export_id: null,
+        replaces_number: null,
+      };
       window.accountingMonths = {
         kind: 'months',
         rows: [
