@@ -54,6 +54,7 @@ export function creditSnapshot(invoice: InvoiceRecord): { credits?: CreditRead }
   const match = {
     ...item,
     id: 'first',
+    open_cents: window.changedCredit ? 15000 : item.open_cents,
     invoice_open_cents: mode === 'paid' ? 0 : 148750,
     covered_cents: amount,
     set_off_cents: mode === 'paid' ? 0 : amount,

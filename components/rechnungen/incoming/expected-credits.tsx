@@ -69,8 +69,11 @@ function CreditRows({ read, control, locked }: Props) {
       />
     );
   const invoices = Array.isArray(shown) ? shown : null;
-  const matches = Array.isArray(shown) ? [] : shown.expected_credits;
-  const selected = control.reviewed?.match ?? matches.find((m) => m.id === control.selection) ?? matches[0];
+  const current = Array.isArray(shown) ? [] : shown.expected_credits;
+  const reviewed = control.reviewed?.match;
+  const matches =
+    reviewed && !current.some((row) => row.id === reviewed.id) ? [...current, reviewed] : current;
+  const selected = reviewed ?? matches.find((m) => m.id === control.selection) ?? matches[0];
   const rows = invoices ?? (selected ? [selected] : []);
   // Hidden while empty: no open expectation needs a decision.
   if (!rows.length && !stale.stale) return null;
@@ -86,10 +89,13 @@ function CreditRows({ read, control, locked }: Props) {
             disabled={locked}
             value={selected.id}
             onChange={control.select}
-            options={matches.map((m) => ({
-              value: m.id,
-              label: [m.invoice_number, euro(m.open_cents), detail(m)].filter(Boolean).join(' · '),
-            }))}
+            options={matches.map((row) => {
+              const m = row.id === selected.id ? selected : row;
+              return {
+                value: m.id,
+                label: [m.invoice_number, euro(m.open_cents), detail(m)].filter(Boolean).join(' · '),
+              };
+            })}
           />
         </Field>
       )}

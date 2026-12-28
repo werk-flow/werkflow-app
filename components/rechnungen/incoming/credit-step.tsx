@@ -17,7 +17,7 @@ import { ExpectedCredits } from './expected-credits';
 
 export type CreditSource = { comparison?: ComparisonRead; credits?: CreditRead };
 type Match = NoteMatches['expected_credits'][number];
-type Reviewed = { match: Match; credit: number; version: number };
+type Reviewed = { match: Match; credit: number; gross: number; version: number };
 
 function successMessage(intent: CreditIntent) {
   if (intent.kind === 'expect')
@@ -40,7 +40,8 @@ export function useInvoiceCredits(
   approved: (version: number) => void,
 ) {
   const { showBanner } = useBanner();
-  const settle = useSettleOnChange(record);
+  // Approval changes the version. Settling an existing expectation only refreshes the record.
+  const settle = useSettleOnChange(record.state === 'approved' ? record : record.version);
   const { opened, open, dismiss, retry } = useCreditOpening(organizationId);
   const [previous, retain] = useState<CreditIntent | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -131,7 +132,7 @@ function ProposedStep({ source, record, approve, secondary, control, step }: Pro
       : (data.expected_credits.find((row) => row.id === control.selection) ?? data.expected_credits[0]));
   const credit = control.reviewed?.credit ?? (data && !Array.isArray(data) ? data.credit_cents : null);
   const version = control.reviewed?.version ?? record.version;
-  const gross = record.values?.gross_cents;
+  const gross = control.reviewed?.gross ?? record.values?.gross_cents;
   if (gross == null) return fallback;
   const common = { id: 'credit', disabled: 'disabled' in approve && Boolean(approve.disabled) };
   if (proposal)
@@ -176,7 +177,7 @@ function ProposedStep({ source, record, approve, secondary, control, step }: Pro
                 version,
                 approve: true,
               },
-              { match, credit, version },
+              { match, credit, gross, version },
             ),
         },
         secondary: [{ ...approve, label: 'Nur freigeben' }, ...secondary],

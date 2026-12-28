@@ -213,6 +213,26 @@ test('a changed expectation keeps the waiver reason beside the new balance', asy
   await expect(page.getByRole('dialog')).toContainText('119,00 €');
   expect(await calls(page)).toHaveLength(1);
 });
+test('a lost assignment keeps the reviewed amount in the choice, effect and retry', async ({ page }) => {
+  await open(page, 'many');
+  await page.getByRole('radio', { name: /NL-22/ }).check();
+  await button(page, assign).click();
+  await answerHeldWrite(page, 'lost');
+  await expect(page.getByRole('alert')).toContainText('nicht bestätigen');
+  await page.evaluate(() => {
+    window.changedCredit = true;
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  await expect(page.getByRole('radio', { name: /NL-204518.*150,00/ })).toBeVisible();
+  await expect(page.getByRole('radio', { name: /NL-22.*160,00/ })).toBeChecked();
+  await expect(nextStepPanel(page).filter({ visible: true })).toContainText('von 160,00 €');
+  await button(page, assign).click();
+  await expectHeldWrite(page, 'assign', 'assign');
+  const [first, retry] = await calls(page);
+  expect(retry).toEqual(first);
+  await answerHeldWrite(page, 'expected_credit_changed');
+  await expect(page.getByRole('radio', { name: /NL-22.*170,00/ })).toBeChecked();
+});
 test('a refreshed proposal keeps an eligible selection and pending stays on assignment until refresh', async ({
   page,
 }) => {
@@ -232,6 +252,11 @@ test('a refreshed proposal keeps an eligible selection and pending stays on assi
   await button(page, assign).click();
   await expectHeldWrite(page, 'assign', 'assign');
   expect((await calls(page))[1]?.input).toMatchObject({ expectedId: 'second', open: 17000 });
+  await page.evaluate(() => {
+    window.changedCredit = false;
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  await expect(page.getByRole('radio', { name: /NL-204518.*146,37/ })).toBeVisible();
   await answerHeldWrite(page, null);
   await expect.poll(() => page.evaluate(() => window.invoiceState)).toBe('approved');
   await expect(button(page, assign)).toHaveAttribute('aria-busy', 'true');
