@@ -8,6 +8,8 @@ import {
   COUNT_STOCK,
   LocationsFrame,
   StockRow,
+  StockRows,
+  TRANSFER_STOCK,
   TAB_CONTENT_CLASS,
   type InventoryTab,
 } from './inventory-parts';
@@ -30,7 +32,7 @@ export function InventoryTabSkeleton({ tab }: { tab: InventoryTab }): ReactEleme
 /** The articles of a Lager while they load. */
 export function StockRowsSkeleton({ rows }: { rows: number }): ReactElement {
   return (
-    <div className="divide-y">
+    <StockRows>
       {Array.from({ length: rows }, (_, index) => (
         <StockRow
           key={index}
@@ -39,12 +41,12 @@ export function StockRowsSkeleton({ rows }: { rows: number }): ReactElement {
           quantity={<Skeleton className="my-1 h-3 w-20" />}
           action={
             <ButtonSkeleton variant="outline" size="sm">
-              Umlagern
+              {TRANSFER_STOCK}
             </ButtonSkeleton>
           }
         />
       ))}
-    </div>
+    </StockRows>
   );
 }
 

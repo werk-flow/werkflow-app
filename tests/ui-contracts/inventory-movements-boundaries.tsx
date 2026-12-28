@@ -98,9 +98,9 @@ export function EmployeeStockContractFixture(): React.JSX.Element {
   );
 }
 
-/** Stand-in of the loading view's organization: the caller is a field worker. */
-export function useOrganization(): { activeOrg: { role: 'employee' } } {
-  return { activeOrg: { role: 'employee' } };
+/** The loading view takes the role of the stock or office fixture. */
+export function useOrganization(): { activeOrg: { role: 'employee' | 'buero' } } {
+  return { activeOrg: { role: window.uiContractFixture === 'inventory-refresh' ? 'buero' : 'employee' } };
 }
 
 /** The field worker's „Lager“ while it loads, then with one place and one article. */

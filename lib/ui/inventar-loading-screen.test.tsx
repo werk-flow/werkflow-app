@@ -32,7 +32,7 @@ async function runFixture(): Promise<void> {
     role = office;
     const screen = waiting();
     for (const words of OFFICE_ONLY) assert.ok(screen.includes(words), `${office} waits for „${words}“`);
-    assert.ok(!screen.includes('Umlagern'), `${office} waits for no field worker's stock rows`);
+    assert.ok(screen.includes('Umlagern'), `${office} waits for transfers beside the stock`);
   }
   // These two bring their own filters, so the articles' row would jump away.
   for (const tab of ['movements', 'orders'])
@@ -48,7 +48,7 @@ async function runFixture(): Promise<void> {
   assert.ok(waiting('tab=planned').includes('Offen geplant'), 'the planned articles wait for their table');
   assert.ok(waiting('tab=locations').includes('Lager anlegen'), 'the places wait for their button');
   role = 'employee';
-  const fieldWorker = waiting();
+  const fieldWorker = waiting('tab=orders');
   assert.ok(fieldWorker.includes('Umlagern'), 'a field worker waits for stock rows');
   for (const words of OFFICE_ONLY)
     assert.ok(!fieldWorker.includes(words), `a field worker never gets „${words}“`);

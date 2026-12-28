@@ -4,6 +4,7 @@ import type { StockDialogState } from '@/components/inventar/inventory-form-stat
 import { ItemDialog } from '@/components/inventar/inventory-item-dialog';
 import type { ArticleTermWrites } from '@/components/inventar/use-article-terms';
 import { itemToForm } from '@/components/inventar/inventory-form-state';
+import { InventarPageSkeleton } from '@/components/loading-states/inventar-page-skeleton';
 import { InventoryContent } from '@/components/inventar/inventory-content';
 import { InventoryItemCells, InventoryItemPhoneRow } from '@/components/inventar/inventory-item-row-parts';
 import { LocationsView } from '@/components/inventar/inventory-locations-view';
@@ -20,6 +21,7 @@ import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 declare global {
   interface Window {
     uiContractInventorySaves: string[];
+    uiContractInventoryLoading: (loading: boolean) => void;
     uiContractAdjustment: StockDialogState;
     uiContractAnswerInventoryRead: (answer: 'loaded' | 'material' | 'failed' | 'other-query-failed') => void;
   }
@@ -167,12 +169,14 @@ type OfficeRead = { readKey: string; overview: InventoryOverview | null };
 
 /** The office's page, whose next refresh fails, succeeds again or answers for another query. */
 export function InventoryRefreshContractFixture(): React.JSX.Element {
+  const [loading, setLoading] = useState(false);
   const [read, setRead] = useState<OfficeRead | Promise<OfficeRead>>(() => ({
     readKey: 'all',
     overview: officeOverview(),
   }));
   // The dialog covers the page, so the spec answers the reads from outside it.
   useEffect(() => {
+    window.uiContractInventoryLoading = setLoading;
     let settle: ((read: OfficeRead) => void) | null = null;
     window.uiContractAnswerInventoryRead = (answer) => {
       const next = {
@@ -191,13 +195,19 @@ export function InventoryRefreshContractFixture(): React.JSX.Element {
   }, []);
   const { readKey, overview } = read instanceof Promise ? use(read) : read;
   return (
-    <InventoryContent
-      readKey={readKey}
-      overview={overview}
-      history={null}
-      orders={null}
-      waitingBaskets={null}
-    />
+    <main style={{ height: '100vh' }}>
+      {loading ? (
+        <InventarPageSkeleton />
+      ) : (
+        <InventoryContent
+          readKey={readKey}
+          overview={overview}
+          history={null}
+          orders={null}
+          waitingBaskets={null}
+        />
+      )}
+    </main>
   );
 }
 
@@ -211,7 +221,7 @@ function officeOverview(type = 'all'): InventoryOverview {
       locationCounts: {},
     },
     categories: [],
-    locations: [],
+    locations: [place('lager', 'Hauptlager', true), place('bus', 'Bus 1', true)],
     suppliers: [],
     items: [listedItem],
     articleTerms: { status: 'loaded', priceDate: '2026-11-13', byItem: {} },
