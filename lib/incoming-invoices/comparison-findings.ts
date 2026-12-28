@@ -177,6 +177,7 @@ export function describeComparison(
         code === 'more_than_received' ||
         code === 'more_than_ordered' ||
         code === 'less_than_received' ||
+        code === 'unit_not_convertible' ||
         code === 'invoiced_quantity_unknown';
       const links = combined ? billedLinks : [];
       if (combined) billedLinks = [];

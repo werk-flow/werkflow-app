@@ -23,6 +23,18 @@ async function receipt(page: Page, mode: NonNullable<Window['comparisonMode']>) 
 }
 for (const width of [375, 1280]) {
   test(
+    'an incompatible unit keeps the stated quantity separate from other invoices at ' + width,
+    async ({ page }) => {
+      const region = await mountComparison(page, width, 'incompatible');
+      await expect(region).toContainText('2 Dutzend');
+      await expect(region).not.toContainText('2 Dutzend, zusammen mit');
+      await expect(region).toContainText(
+        'Einheit passt nicht zur Bestellung, Menge bitte selbst vergleichen, zusammen mit R-517',
+      );
+      await expect(region.getByRole('link', { name: 'R-517' })).toHaveAttribute('href', /eingang\/.*2$/);
+    },
+  );
+  test(
     'one position counts once, retains contributing invoices and refreshes with deliveries at ' + width,
     async ({ page }) => {
       const region = await mountComparison(page, width, 'many');

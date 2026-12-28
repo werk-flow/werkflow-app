@@ -19,6 +19,7 @@ declare global {
       | 'failed'
       | 'unknown'
       | 'shared'
+      | 'incompatible'
       | 'reference'
       | 'many'
       | 'missing'
@@ -212,6 +213,18 @@ function comparisonAnswer(invoice: InvoiceRecord): Promise<SupplierInvoiceCompar
       lines: invoice.values.lines.map((line) => ({ ...line, order_number: 'AB 999' })),
     };
     answer.lines = [unmatchedLine];
+  }
+  if (mode === 'incompatible') {
+    answer.other_invoices = [{ id: other, invoice_number: 'R-517' }];
+    answer.lines = [
+      comparedLine({
+        stated_unit: 'DZN',
+        counted_in: null,
+        invoiced_quantity: null,
+        other_invoice_ids: [other],
+        findings: ['unit_not_convertible'],
+      }),
+    ];
   }
   if (mode === 'shared') {
     answer.other_invoices = [{ id: other, invoice_number: 'NL-204102' }];
