@@ -2,16 +2,15 @@
 
 import { PendingAction } from './customer-section-parts';
 import {
+  TermsSection,
   ConditionRow,
   ConditionDiscounts,
   PriceLine,
   PriceLines,
   ConditionList,
 } from './customer-terms-parts';
-import { Pencil } from 'lucide-react';
 import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 
-import { Section } from '@/components/shared/section';
 import { StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
@@ -73,7 +72,6 @@ function ConditionVersion({
     <ConditionRow
       title={
         <>
-          {' '}
           <span>
             Stand {condition.version} · ab {formatGermanDate(condition.validFrom)}
           </span>
@@ -229,13 +227,9 @@ export function ClientConditionsSection({
   const settling = <InlinePending active={save.isSettling} label="Konditionen werden aktualisiert" />;
   return (
     <>
-      <Section
+      <TermsSection
         title="Konditionen"
-        actions={
-          newest && !archived
-            ? [{ label: 'Ändern', name: 'Konditionen ändern', icon: Pencil, onClick: openDialog }]
-            : undefined
-        }
+        edit={newest && !archived ? openDialog : undefined}
         state={
           !conditions
             ? { kind: 'failed', message: 'Die Konditionen dieses Kunden konnten nicht geladen werden' }

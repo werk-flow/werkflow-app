@@ -1,11 +1,9 @@
 'use client';
 
-import { ConditionFields, PaymentSummary, TermsChoice } from './customer-terms-parts';
-import { Pencil } from 'lucide-react';
+import { TermsSection, ConditionFields, PaymentSummary, TermsChoice } from './customer-terms-parts';
 import { useRef, useState } from 'react';
 
 import { DialogLayout } from '@/components/shared/dialog-layout';
-import { Section } from '@/components/shared/section';
 import { useBanner } from '@/components/ui/banner';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field } from '@/components/ui/field';
@@ -268,20 +266,9 @@ export function ClientPaymentTermsSection({
 
   return (
     <>
-      <Section
+      <TermsSection
         title="Zahlungsbedingungen"
-        actions={
-          !archived && terms
-            ? [
-                {
-                  label: 'Ändern',
-                  name: 'Zahlungsbedingungen ändern',
-                  icon: Pencil,
-                  onClick: () => setOpenedWith(terms),
-                },
-              ]
-            : undefined
-        }
+        edit={!archived && terms ? () => setOpenedWith(terms) : undefined}
         state={
           terms
             ? { kind: 'ready', content: renderPaymentTerms(terms, save.isSettling) }

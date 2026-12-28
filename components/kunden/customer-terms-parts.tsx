@@ -1,9 +1,31 @@
+import { Pencil } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { Section, type RegionState } from '@/components/shared/section';
 import { Badge } from '@/components/ui/badge';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 
 type Content = { children: ReactNode };
+
+/** Both sets of terms have one edit button at the far end of their heading. */
+export function TermsSection({
+  title,
+  edit,
+  state,
+}: {
+  title: 'Konditionen' | 'Zahlungsbedingungen';
+  edit: (() => void) | undefined;
+  state: RegionState;
+}) {
+  if (!edit) return <Section title={title} state={state} />;
+  return (
+    <Section
+      title={title}
+      action={{ label: 'Ändern', name: `${title} ändern`, icon: Pencil, onClick: edit }}
+      state={state}
+    />
+  );
+}
 
 /** Three values in both editors, with each field on its own line on a phone. */
 export function ConditionFields({ children }: Content) {

@@ -1,4 +1,4 @@
-import { CustomerList, OfferRows } from './customer-section-parts';
+import { CustomerList, CustomerOfferRows } from './customer-section-parts';
 import Link from 'next/link';
 
 import { OfferStatusBadge } from '@/components/angebote/offers-list';
@@ -48,7 +48,7 @@ export function ClientOffersSection({ clientId, offers }: { clientId: string; of
 function renderOffers(clientId: string, offers: OfferPage) {
   return (
     <CustomerList>
-      <OfferRows>
+      <CustomerOfferRows>
         {offers.entries.map((entry) => (
           <RecordRow
             key={entry.id}
@@ -70,7 +70,7 @@ function renderOffers(clientId: string, offers: OfferPage) {
             }}
           />
         ))}
-      </OfferRows>
+      </CustomerOfferRows>
       {offers.total > offers.entries.length && (
         <TextLink href={`/angebote?kunde=${clientId}`}>Alle {offers.total} Angebote anzeigen</TextLink>
       )}

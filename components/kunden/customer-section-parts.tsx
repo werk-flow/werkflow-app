@@ -23,7 +23,7 @@ export function CustomerList({ children }: Content) {
   return <div className="grid justify-items-start gap-3">{children}</div>;
 }
 
-export function OfferRows({ children }: Content) {
+export function CustomerOfferRows({ children }: Content) {
   return <div className="w-full divide-y border-y">{children}</div>;
 }
 
