@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import { WorkOrdersSection } from '@/components/auftraege/job-detail/work-orders-section';
 import { FieldScopeSection } from '@/components/auftraege/work-pack/field-scope-section';
+import { BannerProvider } from '@/components/ui/banner';
 import type { AcceptedScopeSection } from '@/lib/offers/accepted-scope';
 import type { ExtraOfferWork, OfficeOrderExtra } from '@/lib/orders/extra-types';
 import type { OrderChange, WorkOrder } from '@/lib/orders/types';
@@ -97,12 +98,14 @@ test('the office reads the order, each change with its state and the sum with th
   };
   const markup = renderToStaticMarkup(
     <AppRouterContext.Provider value={inertRouter}>
-      <WorkOrdersSection
-        orders={[order]}
-        extras={null}
-        offerWork={{ baseline: true, customer: true }}
-        skontoTerms={null}
-      />
+      <BannerProvider>
+        <WorkOrdersSection
+          orders={[order]}
+          extras={null}
+          offerWork={{ baseline: true, customer: true }}
+          skontoTerms={null}
+        />
+      </BannerProvider>
     </AppRouterContext.Provider>,
   );
   for (const text of [

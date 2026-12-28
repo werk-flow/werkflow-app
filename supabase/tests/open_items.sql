@@ -77,7 +77,7 @@ $$;
 -- One page of a side, `days` from today; the documents as their numbers.
 create function pg_temp.page(side text, days integer, overdue boolean default false, search text default '',
   page integer default 1, size integer default 50) returns jsonb language sql as $$
-  select app_private.list_open_item_page('13332000-0000-4000-8000-000000000002',
+  select public.list_open_item_page('13332000-0000-4000-8000-000000000002',
     '13332000-0000-4000-8000-000000000010', side, overdue, search, page, size, pg_temp.today() + days);
 $$;
 create function pg_temp.shown(page jsonb) returns jsonb language sql as $$
@@ -208,10 +208,10 @@ declare
   office constant uuid := '13332000-0000-4000-8000-000000000002';
   org constant uuid := '13332000-0000-4000-8000-000000000010';
 begin
-  perform pg_temp.expect('the figures', app_private.get_open_item_figures(office, org, pg_temp.today() + 8),
+  perform pg_temp.expect('the figures', public.get_open_item_figures(office, org, pg_temp.today() + 8),
     '{"customer":{"open_cents":35725,"overdue_cents":23800,"item_count":4,"overdue_count":1},
       "supplier":{"open_cents":40460,"overdue_cents":23800,"item_count":6,"overdue_count":1}}');
-  perform pg_temp.expect('a company without invoices', app_private.get_open_item_figures(
+  perform pg_temp.expect('a company without invoices', public.get_open_item_figures(
     '13332000-0000-4000-8000-000000000004', '13332000-0000-4000-8000-000000000011'),
     '{"customer":{"open_cents":0,"overdue_cents":0,"item_count":0,"overdue_count":0},
       "supplier":{"open_cents":0,"overdue_cents":0,"item_count":0,"overdue_count":0}}');
@@ -335,19 +335,20 @@ declare
   step text;
   person uuid;
 begin
-  foreach step in array array['list_open_item_page(%L, %L, ''customer'')', 'get_open_item_figures(%L, %L)',
-    format('list_set_off_invoices(%%L, %%L, %L)', pg_temp.bill(204)),
-    format('record_payment_with_rest(%%L, %%L, gen_random_uuid(), %L, null, 1, ''2037-01-01'', 2, ''skonto'')', pg_temp.id(101))] loop
+  foreach step in array array['public.list_open_item_page(%L, %L, ''customer'')',
+    'public.list_open_item_page(%L, %L, ''supplier'', true)', 'public.get_open_item_figures(%L, %L)',
+    format('app_private.list_set_off_invoices(%%L, %%L, %L)', pg_temp.bill(204)),
+    format('app_private.record_payment_with_rest(%%L, %%L, gen_random_uuid(), %L, null, 1, ''2037-01-01'', 2, ''skonto'')', pg_temp.id(101))] loop
     foreach person in array array['13332000-0000-4000-8000-000000000003', foreign_admin] loop
-      perform pg_temp.refused(step, format('select * from app_private.' || step, person, org), 'not_authorized');
+      perform pg_temp.refused(step, format('select * from ' || step, person, org), 'not_authorized');
     end loop;
   end loop;
   foreach step in array array['null', '''both''', '''customer'', null', '''customer'', false, '''', 0',
     '''customer'', false, '''', 1, 101'] loop
-    perform pg_temp.refused('a page of ' || step, format('select app_private.list_open_item_page(%L, %L, %s)',
+    perform pg_temp.refused('a page of ' || step, format('select public.list_open_item_page(%L, %L, %s)',
       '13332000-0000-4000-8000-000000000002', org, step), 'invalid_input');
   end loop;
-  perform pg_temp.expect('a foreign page', app_private.list_open_item_page(foreign_admin,
+  perform pg_temp.expect('a foreign page', public.list_open_item_page(foreign_admin,
     '13332000-0000-4000-8000-000000000011', 'customer'), '{"total":0,"has_any":false,"rows":[]}');
   if exists (select 1 from app_private.list_set_off_invoices(foreign_admin, '13332000-0000-4000-8000-000000000011',
     pg_temp.bill(204))) then
@@ -366,12 +367,89 @@ declare
   client text;
 begin
   foreach client in array array['anon', 'authenticated'] loop
-    if exists (select 1 from pg_proc where pronamespace = 'app_private'::regnamespace
+    if exists (select 1 from pg_proc where pronamespace in ('app_private'::regnamespace, 'public'::regnamespace)
       and proname in ('open_items', 'list_open_item_page', 'get_open_item_figures', 'list_set_off_invoices',
-        'record_payment_with_rest', 'agreed_skonto', 'invoice_payment_entries')
+        'record_payment_with_rest', 'agreed_skonto', 'invoice_payment_entries', 'signal_open_item_change')
       and has_function_privilege(client, oid, 'EXECUTE')) then
       raise exception '% can reach the open items', client;
     end if;
   end loop;
+end $$;
+
+-- The server calls the page's two functions, and nothing else of the open items is exposed.
+do $$
+begin
+  if (select array_agg(proname::text order by proname) from pg_proc where pronamespace = 'public'::regnamespace
+      and proname in ('open_items', 'list_open_item_page', 'get_open_item_figures', 'list_set_off_invoices',
+        'record_payment_with_rest') and has_function_privilege('service_role', oid, 'EXECUTE'))
+    is distinct from array['get_open_item_figures', 'list_open_item_page'] then
+    raise exception 'the server must reach exactly the two functions the page calls';
+  end if;
+end $$;
+
+-- An open page of the office hears of every change of an open item: each ledger touches the organization's signal.
+set constraints public.signal_open_item_change immediate;
+do $$
+declare
+  admin_id constant uuid := '13332000-0000-4000-8000-000000000001';
+  office constant uuid := '13332000-0000-4000-8000-000000000002';
+  org constant uuid := '13332000-0000-4000-8000-000000000010';
+  step text;
+begin
+  foreach step in array array['payment', 'set-off', 'decision', 'expected credit', 'entry'] loop
+    delete from public.open_item_signals where organization_id = org;
+    case step
+      when 'payment' then perform app_private.record_invoice_payment(office, org, pg_temp.id(101), gen_random_uuid(),
+        'payment', 100, pg_temp.today());
+      when 'set-off' then perform app_private.set_off_supplier_credit(office, org, gen_random_uuid(), pg_temp.bill(204),
+        pg_temp.bill(201), 100);
+      when 'decision' then perform pg_temp.decide(205, 'approve');
+      when 'expected credit' then perform app_private.expect_supplier_credit(office, org, gen_random_uuid(),
+        pg_temp.bill(202), 2, 1000, 'Preis');
+      when 'entry' then perform app_private.settle_expected_supplier_credit(office, org, gen_random_uuid(), (
+        select id from public.supplier_expected_credits where supplier_invoice_id = pg_temp.bill(202)), 'given_up', 1000,
+        p_reason => 'Kulanz');
+    end case;
+    if not exists (select 1 from public.open_item_signals where organization_id = org) then
+      raise exception 'an open page hears nothing of: %', step;
+    end if;
+  end loop;
+  -- A later transaction moves the row it finds.
+  alter table public.open_item_signals disable trigger open_item_signals_updated_at;
+  update public.open_item_signals set updated_at = now() - interval '1 day' where organization_id = org;
+  alter table public.open_item_signals enable trigger open_item_signals_updated_at;
+  perform app_private.record_invoice_payment(admin_id, org, pg_temp.id(101), gen_random_uuid(), 'payment', 100, pg_temp.today());
+  if (select updated_at from public.open_item_signals where organization_id = org) is distinct from now() then
+    raise exception 'a later change must stamp the signal with its transaction';
+  end if;
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime'
+    and schemaname = 'public' and tablename = 'open_item_signals') then
+    raise exception 'an open page listens to the publication, so the signal must be on it';
+  end if;
+end $$;
+create function pg_temp.heard(person uuid) returns bigint language plpgsql as $$
+declare
+  signals bigint;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', person, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select count(*) into signals from public.open_item_signals;
+  reset role;
+  return signals;
+end $$;
+do $$
+begin
+  if pg_temp.heard('13332000-0000-4000-8000-000000000001') is distinct from 1::bigint
+    or pg_temp.heard('13332000-0000-4000-8000-000000000002') is distinct from 1::bigint then
+    raise exception 'Admin and Büro must hear of their organization''s open items';
+  end if;
+  if pg_temp.heard('13332000-0000-4000-8000-000000000003') is distinct from 0::bigint
+    or pg_temp.heard('13332000-0000-4000-8000-000000000004') is distinct from 0::bigint then
+    raise exception 'an employee and another organization must hear nothing';
+  end if;
+  if has_table_privilege('anon', 'public.open_item_signals', 'SELECT')
+    or has_table_privilege('authenticated', 'public.open_item_signals', 'INSERT, UPDATE, DELETE') then
+    raise exception 'no client may write a signal, and anon may read none';
+  end if;
 end $$;
 rollback;

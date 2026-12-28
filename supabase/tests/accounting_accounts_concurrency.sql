@@ -43,7 +43,7 @@ declare
   second_proposal text;
   propose constant text := $q$select app_private.propose_accounting_numbers('13371000-0000-4000-8000-00000000000%s',
     '13371000-0000-4000-8000-000000000010', array['13371000-0000-4000-8000-00000000002%s'::uuid]) #>> '{0,proposed_number}'$q$;
-  save constant text := $q$select app_private.save_accounting_numbers('13371000-0000-4000-8000-00000000000%s',
+  save constant text := $q$select public.save_accounting_numbers('13371000-0000-4000-8000-00000000000%s',
     '13371000-0000-4000-8000-000000000010', gen_random_uuid(), %L)$q$;
 begin
   perform dblink_exec('numbers_first', 'set role service_role');

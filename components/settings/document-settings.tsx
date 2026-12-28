@@ -4,7 +4,7 @@ import { useCompanyProfileGroup } from '@/components/settings/document-company-p
 import { DocumentLetterheadFiles } from '@/components/settings/document-letterhead-files';
 import { DETAILS_GROUP, FILES_GROUP, SAMPLE_GROUP } from '@/components/settings/document-parts';
 import { DocumentSamplePreview } from '@/components/settings/document-sample-preview';
-import { useGroupRead } from '@/components/settings/use-group-read';
+import { useGroupRead } from '@/hooks/use-group-read';
 import { useSettingsHeader } from '@/components/settings/use-settings-header';
 import type { FormGroupProps } from '@/components/shared/form-body';
 import { FormGroupsLayout } from '@/components/shared/form-layout';

@@ -7,6 +7,7 @@ import { createContext, memo, use, useLayoutEffect, useMemo, useRef, type ReactE
 
 import { AreaNav, isCurrentArea, type AreaNavItem } from '@/components/shared/area-nav';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { useMediaQuery } from '@/hooks/use-media-query';
 import { cn } from '@/lib/utils';
 
 // Apart from AreaNav: every page that prefetches an area with tabs would load the grouped list.
@@ -118,8 +119,9 @@ export function SettingsNav({ groups, ariaLabel }: GroupedNav): ReactElement {
     mounted.pathname = pathname;
     mounted.strip = strip.current;
     focusDestination(destination === pathname ? destination : null);
-    const links = strip.current?.querySelector('a')?.parentElement;
+    const box = strip.current;
     return () => {
+      const links = box?.querySelector('a')?.parentElement;
       leftStrip = links ? { pathname, scroll: links.scrollLeft, focused: focusedControl() } : null;
       mounted.pathname = null;
       // A loading screen's title goes with it: the page that replaces it in this commit takes the focus.
@@ -131,6 +133,9 @@ export function SettingsNav({ groups, ariaLabel }: GroupedNav): ReactElement {
       });
     };
   }, [pathname, inFrame]);
+  // The column replaces the strip there. Each page brings its own strip, so its hidden links and button would
+  // be built again on every change of page.
+  const hasColumn = useMediaQuery('(min-width: 64rem)');
   const items = useMemo(() => groups.flatMap((group) => group.items), [groups]);
   // A role update can insert links before a current link that was already mounted.
   useLayoutEffect(() => {
@@ -142,20 +147,21 @@ export function SettingsNav({ groups, ariaLabel }: GroupedNav): ReactElement {
     if (focused === PICKER) focusPicker();
     restored?.focus({ preventScroll: true });
     return keepInStrip(link, leftStrip?.pathname === pathname, restored);
-  }, [pathname, items]);
+  }, [pathname, items, hasColumn]);
   return (
     // The picker centers on the strip, whose height follows the role. Its target may overhang the strip,
     // so the outer row keeps it below the page tools.
     <div className="flex min-h-11 items-end lg:hidden">
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <div ref={strip} className="min-w-0 flex-1" onClickCapture={() => (destination = null)}>
-          <AreaNav items={items} ariaLabel={ariaLabel} />
+          {!hasColumn && <AreaNav items={items} ariaLabel={ariaLabel} />}
         </div>
-        {picker ?? (
-          <span className={AREA_PICKER_CLASS}>
-            <ChevronDown className="size-4" />
-          </span>
-        )}
+        {!hasColumn &&
+          (picker ?? (
+            <span className={AREA_PICKER_CLASS}>
+              <ChevronDown className="size-4" />
+            </span>
+          ))}
       </div>
     </div>
   );

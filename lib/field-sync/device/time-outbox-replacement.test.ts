@@ -138,6 +138,7 @@ describe('the entry the replacement edits', () => {
       sourceKind: 'canonical_segment',
       id: `${SEGMENT}:2026-11-10T10:00:00.000Z:clock_out`,
       timestamp: '2026-11-09T15:00:00.000Z',
+      recorded: [recovered.at(-1)],
     });
   });
 

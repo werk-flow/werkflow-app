@@ -5,8 +5,13 @@ import type { SkeletonColumn } from '@/components/ui/skeleton-table';
 // and their skeletons, so a loading screen keeps the layout of the data.
 
 export const PURCHASE_ORDER_COLUMNS: readonly SkeletonColumn[] = [
-  { id: 'order', header: 'Bestellung', skeleton: <Skeleton className="h-4 w-40 max-w-full" /> },
-  { id: 'target', header: 'Für', skeleton: <Skeleton className="h-4 w-36" /> },
+  {
+    id: 'order',
+    header: 'Bestellung',
+    className: 'sticky left-0 min-w-56 bg-background',
+    skeleton: <Skeleton className="h-4 w-40 max-w-full" />,
+  },
+  { id: 'target', header: 'Für', className: 'min-w-32', skeleton: <Skeleton className="h-4 w-36" /> },
   { id: 'kommission', header: 'Kommission', skeleton: <Skeleton className="h-4 w-28" /> },
   {
     id: 'lines',

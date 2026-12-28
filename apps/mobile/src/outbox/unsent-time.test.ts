@@ -43,7 +43,15 @@ describe('what the clock shows', () => {
     const { unsent, session, statuses, ids, signIn } = await stoppedBy(REFUSED);
     expect(statuses()).toEqual(ids.map((id, index) => [id, index === 0 ? 'failed' : 'held']));
     session.signOutHere();
-    expect(unsent.state()).toEqual({ view: null, failed: false, answeredAt: null, kept: null });
+    expect(unsent.state()).toEqual({
+      view: null,
+      failed: false,
+      change: null,
+      answeredAt: null,
+      elsewhere: false,
+      kept: null,
+      recordedAt: null,
+    });
     await signIn('ben');
     await quiet();
     expect(unsent.state().view).toBeNull();
@@ -212,6 +220,9 @@ for (const action of ['resend', 'remove'] as const)
     jest.advanceTimersByTime(1);
     await quiet();
     expect(results).toEqual(['pending']);
+    expect(unsent.state().change).toBe('pending');
+    await unsent.refresh();
+    expect(unsent.state().change).toBe('pending');
     expect(await run()).toBe('pending');
     expect(writes).toBe(1);
     expect(await operationsOf()).toEqual(ids);
@@ -220,7 +231,30 @@ for (const action of ['resend', 'remove'] as const)
     expect(writes).toBe(1);
     expect(sentIds()).toEqual(action === 'resend' ? ids : []);
     expect(shown()).toEqual([]);
+    expect(unsent.state().change).toBeNull();
   });
+
+test('a late deletion failure stays visible across reads until the person tries again', async () => {
+  const { store, unsent, shown, ids, operationsOf } = await stoppedBy(REFUSED);
+  const gate = Promise.withResolvers<void>();
+  const { remove } = store;
+  store.remove = () => gate.promise;
+  jest.useFakeTimers({ now: NOW });
+  const result = unsent.remove(shown());
+  await quiet();
+  jest.advanceTimersByTime(3000);
+  expect(await result).toBe('pending');
+  gate.reject(new Error('disk I/O error'));
+  await quiet();
+  await unsent.refresh();
+  expect(unsent.state().change).toBe('failed');
+  expect(await operationsOf()).toEqual(ids);
+  store.remove = remove;
+  expect(await unsent.remove(shown())).toBe(true);
+  await quiet();
+  expect(unsent.state().change).toBeNull();
+  expect(shown()).toEqual([]);
+});
 
 describe('„Löschen“', () => {
   test('deletes what the question showed; a tap made meanwhile goes out on the server’s clock', async () => {

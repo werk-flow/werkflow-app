@@ -8,15 +8,16 @@ import { Field } from '@/components/ui/field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { FilterState, EntryTypeFilter } from '@/lib/jobs/unified-list';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
-import { toLocalDateString } from '@/lib/utils';
+import { cn, toLocalDateString } from '@/lib/utils';
+
+export type ListOwner = 'client' | 'employee';
 
 type FilterBarFieldsProps = {
   filters: FilterState;
   updateFilter: <K extends keyof FilterState>(key: K, value: FilterState[K]) => void;
   customerSearch: ReturnType<typeof useJobEntityOptions>;
   members: OrgMemberOption[];
-  lockedEmployeeLabel: string | undefined;
-  lockedClientLabel: string | undefined;
+  listOf: ListOwner | undefined;
 };
 
 const ENTRY_TYPE_FILTERS = ['alle', 'jobs', 'projekte'] as const satisfies readonly EntryTypeFilter[];
@@ -30,36 +31,37 @@ export function FilterBarFields({
   updateFilter,
   customerSearch,
   members,
-  lockedEmployeeLabel,
-  lockedClientLabel,
+  listOf,
 }: FilterBarFieldsProps) {
+  // Alone it takes the whole line, so the two dates stay side by side.
+  const who = cn('gap-1.5', listOf && 'sm:col-span-2');
   const memberOptions = members.map((m) => ({ value: m.userId, label: `${m.firstName} ${m.lastName}` }));
 
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <Field label="Kunde" className="gap-1.5">
-        <SearchableMultiSelect
-          {...customerSearch}
-          selectedIds={filters.clientIds}
-          onSelectionChange={(ids) => updateFilter('clientIds', ids)}
-          placeholder="Alle Kunden"
-          searchPlaceholder="Kunde suchen…"
-          readOnly={Boolean(lockedClientLabel)}
-          readOnlyLabel={lockedClientLabel}
-        />
-      </Field>
+      {listOf !== 'client' && (
+        <Field label="Kunde" className={who}>
+          <SearchableMultiSelect
+            {...customerSearch}
+            selectedIds={filters.clientIds}
+            onSelectionChange={(ids) => updateFilter('clientIds', ids)}
+            placeholder="Alle Kunden"
+            searchPlaceholder="Kunde suchen…"
+          />
+        </Field>
+      )}
 
-      <Field label="Mitarbeiter" className="gap-1.5">
-        <SearchableMultiSelect
-          options={memberOptions}
-          selectedIds={filters.employeeIds}
-          onSelectionChange={(ids) => updateFilter('employeeIds', ids)}
-          placeholder="Alle Mitarbeiter"
-          searchPlaceholder="Mitarbeiter suchen…"
-          readOnly={Boolean(lockedEmployeeLabel)}
-          readOnlyLabel={lockedEmployeeLabel}
-        />
-      </Field>
+      {listOf !== 'employee' && (
+        <Field label="Mitarbeiter" className={who}>
+          <SearchableMultiSelect
+            options={memberOptions}
+            selectedIds={filters.employeeIds}
+            onSelectionChange={(ids) => updateFilter('employeeIds', ids)}
+            placeholder="Alle Mitarbeiter"
+            searchPlaceholder="Mitarbeiter suchen…"
+          />
+        </Field>
+      )}
 
       <Field label="Datum von" className="gap-1.5">
         <DatePicker

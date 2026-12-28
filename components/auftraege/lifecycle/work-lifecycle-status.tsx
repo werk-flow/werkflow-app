@@ -1,8 +1,8 @@
 'use client';
 
 import { useId } from 'react';
-import { Ban, CheckCircle2, CirclePause, Play, RefreshCw } from 'lucide-react';
 
+import { sectionTitleProps } from '@/components/shared/section-title';
 import { Badge, StatusPill, type StatusPillProps } from '@/components/ui/badge';
 import { SectionError } from '@/components/ui/section-error';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -13,14 +13,6 @@ import {
   type WorkExecutionState,
   type WorkLifecycleSnapshot,
 } from '@/lib/work-lifecycle/types';
-
-function StateIcon({ state }: { state: WorkExecutionState }) {
-  if (state === 'in_progress') return <Play className="size-4" />;
-  if (state === 'interrupted') return <CirclePause className="size-4" />;
-  if (state === 'cancelled') return <Ban className="size-4" />;
-  if (state === 'execution_complete' || state === 'handed_over') return <CheckCircle2 className="size-4" />;
-  return <RefreshCw className="size-4" />;
-}
 
 /** What unstarted work lacks before it can start: nothing blocks it, but nobody is planned on it. */
 const UNPLANNED_START_LABELS: Record<UnplannedReason, string> = {
@@ -69,8 +61,7 @@ export function WorkLifecycleStatusHeader({
   return (
     <div className="flex flex-wrap items-start justify-between gap-3" role="region" aria-label="Arbeitsstand">
       <div>
-        <h2 className="flex items-center gap-2 text-sm font-semibold">
-          <StateIcon state={snapshot.executionState} />
+        <h2 {...sectionTitleProps('text-foreground')}>
           Arbeitsstand
           <InlinePending active={pendingState !== null} label="Arbeitsstand wird gespeichert" />
         </h2>
@@ -124,9 +115,9 @@ export function WorkLifecycleReadinessSection({
           Es wird nichts als erfüllt angenommen.
         </SectionError>
       ) : snapshot.readiness ? (
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
           {snapshot.readiness.dimensions.map((dimension) => (
-            <div key={dimension.key} className="rounded-md border px-3 py-2 text-sm">
+            <div key={dimension.key} className="border-t py-3 text-sm">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-medium">{dimension.label}</span>
                 <StatusPill domain="readinessCheck" state={dimension.state}>
