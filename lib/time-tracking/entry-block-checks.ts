@@ -18,7 +18,7 @@ import {
   keepsOtherWork,
   keptEntries,
   newBreakEntries,
-  otherTimeRefusal,
+  checkOtherTime,
   removesOnlyWholeBreaks,
   type BlockEdit,
 } from './entry-block-rules';
@@ -159,20 +159,21 @@ export async function refuseBlockEdit(
     canAdminister(callerRole),
   );
   if (rule) return { success: false, ...rule };
+  const shown = stampedDays.map((day) => timeOnDay(edit, day, recorded));
+
   for (const jobId of new Set(edit.changes.flatMap((entry) => entry.jobId ?? []))) {
     const jobRefusal = await refuseForeignJob(admin, organizationId, jobId);
     if (jobRefusal) return jobRefusal;
   }
-  const shown = stampedDays.map((day) => timeOnDay(edit, day, recorded));
   const before = { week: shown, period: days.period(recorded) };
   const after = { week: stampedDays.map((day) => timeOnDay(edit, day, saved)), period: days.period(saved) };
-  const refusal = otherTimeRefusal(edit, before, after, newBreaks);
-  if (refusal) return { success: false, ...refusal };
+  const result = checkOtherTime(edit, before, after, newBreaks);
+  if ('error' in result) return { success: false, ...result };
   // Moving a block away can restart earlier work even when no entry was removed.
-  const ownIds = new Set([...edit.entries, ...newBreaks.flat()].map(({ id }) => id));
-  return brokenClock(ownIds, { recorded, kept: saved, shown, entered })
-    ? blockRefusal('invalid_input')
-    : null;
+  const named = new Set([...edit.entries, ...newBreaks.flat()].map(({ id }) => id));
+  const ownIds = result.ownIds.intersection(named);
+  const clock = brokenClock(ownIds, { recorded, kept: saved, shown, entered });
+  return clock ? blockRefusal('invalid_input') : null;
 }
 
 /** The start of the block that the calendar shows with exactly the named entries now, if it still shows one. */

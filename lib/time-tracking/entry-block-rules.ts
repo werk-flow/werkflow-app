@@ -264,13 +264,13 @@ function otherTimeReason(edit: BlockEdit, blocks: CalendarWorkBlock[]): TimeVali
     : general;
 }
 
-/** Why a save would change time counted from another start, or null when it preserves it. */
-export function otherTimeRefusal(
+/** The starts this save owns, including new breaks, or why it would change other time. */
+export function checkOtherTime(
   edit: BlockEdit,
   before: Counted,
   after: Counted,
   newBreaks: TimeEntry[][],
-): TimeValidationFailure | null {
+): TimeValidationFailure | { ownIds: Set<string> } {
   const blocks = before.week.flatMap((day) => splitIntoBlocks(countingInOrder(day)));
   const own = ownStarts(edit, before.week, blocks);
   const saved = new Set([...own, ...newBreaks.flat().map((entry) => entry.id)]);
@@ -308,7 +308,7 @@ export function otherTimeRefusal(
     otherTime(before.week.flatMap(weekTime), own) === otherTime(throughBreaks(week), saved) &&
     otherTime(before.period.flatMap(approvedTime), own) ===
       otherTime(throughBreaks(after.period.flatMap(approvedTime)), saved);
-  return preserved ? null : otherTimeReason(edit, blocks);
+  return preserved ? { ownIds: saved } : otherTimeReason(edit, blocks);
 }
 
 /**

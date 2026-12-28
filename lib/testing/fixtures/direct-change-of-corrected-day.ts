@@ -215,7 +215,7 @@ const removeLastBreak = (block: [string, string, string]) =>
   });
 
 async function changeLaterWork(ended: boolean, action: 'move' | 'delete') {
-  enter('clock_in', '32:00');
+  const early = enter('clock_in', '32:00');
   if (ended)
     await approveCorrection('36:30', {
       kind: 'missed_clock',
@@ -225,7 +225,10 @@ async function changeLaterWork(ended: boolean, action: 'move' | 'delete') {
   const block = work('34:00', '36:00');
   goTo('37:00');
   const before = (await readClock()).shows;
-  const result = await (action === 'move' ? saveBlock(block, '10:00', '12:00') : remove(block));
+  const changes = block.map((id, i) => ({ id, timestamp: at(i === 0 ? '10:00' : '12:00') }));
+  // Naming an unchanged earlier start cannot make it part of the moved block.
+  if (!ended) assert.equal(await save([early, ...block], { changes }), 'invalid_input');
+  const result = await (action === 'move' ? save(block, { changes }) : remove(block));
   const after = (await readClock()).shows;
   return `${result}, clock ${before.since} then ${after.since}, minutes ${before.presence} then ${after.presence}`;
 }

@@ -213,12 +213,8 @@ const { readOwnClock } = await import('@/lib/time-tracking/own-clock-read');
 async function legacyClock() {
   goTo('13:00');
   const { state, shows } = await readClock();
-  const phone = await readOwnClock({
-    orgId: ORGANIZATION_A,
-    userId: workerId,
-    role: 'employee',
-    isManagerOrAbove: false,
-  });
+  const person = { orgId: ORGANIZATION_A, userId: workerId };
+  const phone = await readOwnClock({ ...person, role: 'employee', isManagerOrAbove: false });
   assert.ok(phone.success);
   const times = ['status', 'captureModel', 'clockInTime', 'statusStartedAt', 'todayMinutes'] as const;
   for (const field of [...times, 'currentActivity', 'resumeActivity'] as const)
@@ -260,14 +256,13 @@ for (const name of ['later start', 'call-out', 'job before a break', 'added end'
   const activity = state.currentActivity?.kind;
   const resume = state.resumeActivity?.kind;
   legacy[name] = { ...shows, shift, activity, resume, job: state.resumeJobInfo?.title, shown };
-  if (name === 'added end') {
-    assert.equal(state.status, 'clocked_out');
-    continue;
+  if (name === 'added end') assert.equal(state.status, 'clocked_out');
+  else {
+    enter('clock_out', '13:00');
+    const after = await legacyClock();
+    assert.equal(after.state.status, 'clocked_out');
+    assert.deepEqual(shownMinutes(after.state), shown, name);
   }
-  enter('clock_out', '13:00');
-  const after = await legacyClock();
-  assert.equal(after.state.status, 'clocked_out');
-  assert.deepEqual(shownMinutes(after.state), shown, name);
 }
 
 const results: Record<string, unknown> = {};
