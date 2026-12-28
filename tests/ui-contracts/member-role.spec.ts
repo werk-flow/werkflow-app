@@ -67,6 +67,13 @@ test('one press on a tab adds one step to go back', async ({ page }) => {
   await page.goBack();
   await expect(page.getByRole('tab', { name: /Mitglieder/, selected: true })).toBeVisible();
 });
+test('a pressed tab keeps the focus when the invitation action leaves the header', async ({ page }) => {
+  await directory(page);
+  await page.getByRole('tab', { name: /Teams/ }).click();
+  await expect(page.getByRole('tab', { name: /Teams/, selected: true })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('tab', { name: /Qualifikationen/, selected: true })).toBeFocused();
+});
 test('keyboard focus follows the tab when the invitation action leaves the header', async ({ page }) => {
   await directory(page, '?tab=invitations');
   const invites = page.getByRole('tab', { name: /Einladungen/ });

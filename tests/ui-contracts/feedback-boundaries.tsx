@@ -603,7 +603,9 @@ function DirectoryHost() {
   const props = useRouteProps(readDirectory);
   // Next updates its search parameter context after a native history push, in a transition.
   useEffect(() => {
-    const back = () => window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
+    const back = () => {
+      window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
+    };
     const push = history.pushState.bind(history);
     history.pushState = (...args) => {
       push(...args);
