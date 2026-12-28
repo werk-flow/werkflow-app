@@ -1,10 +1,16 @@
 // The stand-in server of the device flows gives the app's own session and client every answer the flows show.
 import { afterAll, beforeAll, beforeEach, expect, setSystemTime, test } from 'bun:test';
+import { createStandInReports } from '../e2e/stand-in-reports';
 import { PASSWORD, passwordDifference, startStandIn } from '../e2e/stand-in';
+import {
+  FIELD_SYNC_OPERATIONS_PATH,
+  DOCUMENT_REGISTER_KIND,
+  WORK_ARTIFACT_DRAFT_KIND,
+} from '@werkflow/contracts/operations';
 import { FORBIDDEN } from '@werkflow/contracts/outcomes';
 import { FIELD_SYNC_TODAY_PATH } from '@werkflow/contracts/today';
 import { fieldJobDocumentsSchema, fieldWorkPackSchema } from '@werkflow/contracts/work-pack';
-import type { z } from '@werkflow/contracts/zod';
+import { z } from '@werkflow/contracts/zod';
 import { readOwnClock } from './clock/own-clock';
 import { sendCorrection } from './own-time/correction';
 import { correctionPayload } from './own-time/correction-payload';
@@ -12,8 +18,15 @@ import { ownTimeRange, readOwnTime, reviewOf } from './own-time/own-time';
 import { createFieldSyncClient } from './api/field-sync-client';
 import { createAuth } from './session/auth';
 import { memoryVault, signedOut, THIS_APP } from './session/fixtures';
+import { createOperationStore } from './operations/operation-store';
+import { createOperations } from './operations/operations';
 import { createOutbox, type ClockTap } from './outbox/outbox';
 import { createOutboxStore } from './outbox/outbox-store';
+import { newPhone } from './photos/fixtures';
+import { createPhotoStore, registrationAnswered } from './photos/photo-store';
+import { createPhotos } from './photos/photos';
+import { createReportStore } from './reports/report-store';
+import { createReports } from './reports/reports';
 import { createSession, type SessionState } from './session/session';
 import { createSessionStore } from './session/session-store';
 import { daySchema } from './store/day-schema';
@@ -30,7 +43,10 @@ afterAll(() => standIn.close());
 
 const network = (connected: boolean, more = '') =>
   fetch(`${supabaseOf('test').url}/stand-in/network?connected=${connected}${more}`);
-beforeEach(() => network(false));
+beforeEach(async () => {
+  await fetch(`${supabaseOf('test').url}/stand-in/reset-reports`);
+  await network(false);
+});
 
 /** The app of a person who just signed in with the right password. */
 async function phoneOf(name: string) {
@@ -236,10 +252,10 @@ test('a second job with a project also has a readable pack', () => {
   const day = todayOf('a0000000-0000-4000-8000-000000000001');
   const [job] = day.assignments;
   if (!job?.project) throw new Error('Expected a project');
-  expect(packOf(job, day, false).job.project).toMatchObject(job.project);
+  expect(packOf(job, day, false, []).job.project).toMatchObject(job.project);
 });
 
-test('the packs are of the person’s own jobs until those are taken away, and only one has documents', async () => {
+test('the packs and the day are of the person’s own jobs until those are taken away, and only one has documents', async () => {
   await network(true);
   const { session, client } = await phoneOf('funkloch');
   const read = <T>(path: string, schema: z.ZodType<T>) => {
@@ -261,6 +277,11 @@ test('the packs are of the person’s own jobs until those are taken away, and o
   expect(await read('c0000000-0000-4000-8000-000000000009', fieldWorkPackSchema)).toMatchObject(forbidden);
   await network(true, '&revoked=true');
   expect(await read(first, fieldWorkPackSchema)).toMatchObject(forbidden);
+  const binding = session.binding();
+  if (!binding) throw new Error('Nobody is signed in.');
+  expect(await client.request(binding, { path: FIELD_SYNC_TODAY_PATH }, daySchema)).toMatchObject({
+    value: { assignments: [] },
+  });
 });
 
 async function clockPhone(name: string) {
@@ -332,6 +353,81 @@ test('the clock starts clocked out, records each tap once, and refuses while the
   expect(await recorded()).toEqual({ recorded: 1 });
 });
 
+test('a report with a photo arrives once, and the flow can count it', async () => {
+  await network(true);
+  const { session, client } = await phoneOf('funkloch');
+  const device = createDeviceStore(memoryDatabase().parts);
+  const { files, disk } = newPhone();
+  const operations = createOperations({
+    session,
+    client,
+    store: createOperationStore(device),
+    rules: {
+      [DOCUMENT_REGISTER_KIND]: registrationAnswered,
+      [WORK_ARTIFACT_DRAFT_KIND]: (...answer) => reports.answered(...answer),
+    },
+    onDone: () => void photos.tidy(),
+  });
+  const photos = createPhotos({
+    session,
+    client,
+    store: createPhotoStore(device),
+    files: {
+      ...files,
+      upload: async (_, address) =>
+        (await fetch(address, { method: 'PUT', body: Uint8Array.of(0xff, 0xd8, 0xff, 0xe0) })).status,
+    },
+    sendOperations: operations.send,
+    createId: () => crypto.randomUUID(),
+  });
+  const reports = createReports({
+    session,
+    client,
+    store: createReportStore(device),
+    photos,
+    sendOperations: operations.send,
+    createId: () => crypto.randomUUID(),
+    onArrived: () => undefined,
+  });
+  const arrived = async () => (await fetch(`${supabaseOf('test').url}/stand-in/reports`)).json();
+  const report = reports.start({
+    jobId: 'c0000000-0000-4000-8000-000000000001',
+    jobLabel: 'AUF-2026-1 · Heizung warten',
+    startedAt: null,
+  });
+  if (!report) throw new Error('Nobody is signed in.');
+  Object.assign(report.form, { texts: { title: 'Pumpe getauscht', performedWork: 'Pumpe ersetzt.' } });
+  disk.cache.set('file:///cache/1.jpg', 4);
+  await reports.addPhotos(report, [{ uri: 'file:///cache/1.jpg', name: '1.jpg' }]);
+  await reports.send();
+  expect(await arrived()).toEqual({ reports: [], photos: 0, jpeg: true });
+  await reports.finish(report);
+  await reports.send();
+  await reports.send();
+  expect(await arrived()).toEqual({
+    reports: [{ title: 'Pumpe getauscht', photos: 1 }],
+    photos: 1,
+    jpeg: true,
+  });
+  expect(reports.state()).toMatchObject({ reports: [], arrived: [{ title: 'Pumpe getauscht' }] });
+  // The office still has the photo and the report when the same person comes back.
+  session.signOutHere();
+  await phoneOf('zweibetriebe');
+  expect(await arrived()).toEqual({ reports: [], photos: 0, jpeg: true });
+  await session.signIn('funkloch@example.com', PASSWORD);
+  await client.checkAccess();
+  expect(await arrived()).toMatchObject({ reports: [{ title: 'Pumpe getauscht', photos: 1 }], photos: 1 });
+  // The Einsatz lists it from now on.
+  const binding = session.binding();
+  if (!binding) throw new Error('Nobody is signed in.');
+  const path = `/api/field-sync/v1/jobs/${report.jobId}` as const;
+  expect(await client.request(binding, { path }, fieldWorkPackSchema)).toMatchObject({
+    value: {
+      evidence: { items: [{ title: 'Pumpe getauscht', status: 'draft' }, { title: 'Wartung Therme' }] },
+    },
+  });
+});
+
 test('the server stops answering an app that is too old until the flow ends that', async () => {
   await network(true);
   const { session, client } = await phoneOf('funkloch');
@@ -359,4 +455,168 @@ test('the log says how a refused password differs, and never what was typed', ()
     ['geheim', '6 of 12 letters, wrong from letter 1, other letters'],
   ] as const)
     expect(passwordDifference(typed)).toBe(difference);
+});
+
+test('the stand-in rejects a foreign author, another organization and a revoked report job', async () => {
+  await network(true);
+  const { session, client } = await phoneOf('funkloch');
+  const binding = session.binding();
+  if (!binding) throw new Error('No session');
+  const { userId, organizationId } = binding;
+  const capturedAt = '2026-12-24T11:00:00Z';
+  const operationId = crypto.randomUUID();
+  const payload = {
+    authorId: userId,
+    jobId: 'c0000000-0000-4000-8000-000000000001',
+    artifactId: crypto.randomUUID(),
+    revisionId: crypto.randomUUID(),
+    title: 'Pumpe getauscht',
+    content: { performedWork: 'Pumpe ersetzt.' },
+    kind: 'work_report',
+    visibility: 'internal_only',
+    capturedAt,
+    photos: [],
+  };
+  const operation = {
+    kind: WORK_ARTIFACT_DRAFT_KIND,
+    operationId,
+    capturedAt,
+    sentAt: capturedAt,
+    actorUserId: userId,
+    organizationId,
+    payload,
+  };
+  const save = async (change: Record<string, unknown>, outcome: string, code = outcome) => {
+    const reply = await client.request(
+      binding,
+      {
+        path: FIELD_SYNC_OPERATIONS_PATH,
+        method: 'POST',
+        body: JSON.stringify({ operations: [{ ...operation, ...change }] }),
+      },
+      z.unknown(),
+    );
+    expect(reply).toMatchObject({
+      value: { results: [{ operationId: change.operationId ?? operationId, outcome, code }] },
+    });
+  };
+  await save({ payload: { ...payload, authorId: crypto.randomUUID() } }, 'retry', 'unauthenticated');
+  await save({ actorUserId: crypto.randomUUID() }, 'retry', 'unauthenticated');
+  await save({ organizationId: crypto.randomUUID() }, 'rejected', 'organization_mismatch');
+  await save({}, 'accepted');
+  await save({}, 'replayed');
+  await save(
+    { payload: { ...payload, photos: [{ documentId: crypto.randomUUID(), linkId: crypto.randomUUID() }] } },
+    'rejected',
+    'idempotency_conflict',
+  );
+  await network(true, '&revoked=true');
+  await save({}, 'replayed');
+  await save({ operationId: crypto.randomUUID() }, 'rejected', 'forbidden');
+});
+
+function photoRegistration() {
+  const userId = crypto.randomUUID(),
+    organizationId = crypto.randomUUID(),
+    jobId = crypto.randomUUID(),
+    documentId = crypto.randomUUID();
+  let assigned = true;
+  const reports = createStandInReports(
+    'https://example.test',
+    { userId, organizationId },
+    () => assigned,
+    new Map(),
+  );
+  const ticket = () => reports.ticket({ jobId, documentId, contentType: 'image/jpeg', sizeBytes: 3 });
+  const upload = () => reports.store(documentId, new Uint8Array([0xff, 0xd8, 0xff]));
+  const state = () => reports.stateOf(documentId)?.state;
+  const capturedAt = '2026-12-24T11:00:00Z';
+  const register = (uploaderId: string, changes: { fileName?: string; jobId?: string } = {}) =>
+    reports.take({
+      operations: [
+        {
+          kind: DOCUMENT_REGISTER_KIND,
+          operationId: documentId,
+          capturedAt,
+          sentAt: capturedAt,
+          organizationId,
+          payload: { documentId, jobId, uploaderId, fileName: 'Foto.jpg', ...changes },
+        },
+      ],
+    }).results[0];
+  ticket();
+  return {
+    ticket,
+    state,
+    upload,
+    register,
+    userId,
+    assign: (value: boolean) => {
+      assigned = value;
+    },
+  };
+}
+
+test('a ticket renewal preserves uploaded bytes and cannot replace a registered photo', () => {
+  const { ticket, state, upload, register, userId, assign } = photoRegistration();
+  upload();
+  ticket();
+  expect(state()).toBe('uploaded');
+  expect(register(crypto.randomUUID())).toMatchObject({ outcome: 'retry', code: 'unauthenticated' });
+  expect(register(userId)?.code).toBe('accepted');
+  for (const assigned of [true, false]) {
+    assign(assigned);
+    expect(register(userId, { fileName: ' Foto.jpg ' })?.code).toBe('replayed');
+    expect(register(userId, { fileName: 'Neu.jpg' })?.code).toBe('idempotency_conflict');
+    expect(register(userId, { jobId: crypto.randomUUID() })?.code).toBe('idempotency_conflict');
+    expect(ticket()).toMatchObject({ outcome: 'rejected', code: 'idempotency_conflict' });
+    expect(state()).toBe('registered');
+  }
+});
+
+test('a refused registration discards staged bytes even if the assignment returns', () => {
+  const { state, upload, register, userId, assign } = photoRegistration();
+  upload();
+  assign(false);
+  expect(register(userId)?.code).toBe('forbidden');
+  assign(true);
+  expect([state(), register(userId)?.code]).toEqual(['reserved', 'upload_missing']);
+  upload();
+  expect(register(userId)?.code).toBe('accepted');
+});
+
+test('the first registration fixes the name and job even if bytes are still missing', () => {
+  const { upload, register, userId } = photoRegistration();
+  expect(register(userId)?.code).toBe('upload_missing');
+  upload();
+  expect(register(userId, { fileName: 'Neu.jpg' })?.code).toBe('idempotency_conflict');
+  expect(register(userId, { jobId: crypto.randomUUID() })?.code).toBe('idempotency_conflict');
+  expect(register(userId)?.code).toBe('accepted');
+});
+
+test('a coworker cannot read or renew the first employee’s photo ticket', async () => {
+  await network(true);
+  const documentId = crypto.randomUUID();
+  const ticket = {
+    path: '/api/field-sync/v1/uploads',
+    method: 'POST',
+    body: JSON.stringify({
+      jobId: 'c0000000-0000-4000-8000-000000000001',
+      documentId,
+      contentType: 'image/jpeg',
+      sizeBytes: 3,
+    }),
+  } as const;
+  const first = await phoneOf('funkloch');
+  const second = await phoneOf('zweibetriebe');
+  const owner = first.session.binding();
+  const coworker = second.session.binding();
+  if (!owner || !coworker) throw new Error('No session');
+  expect(owner.organizationId).toBe(coworker.organizationId);
+  expect(await first.client.request(owner, ticket, z.unknown())).toMatchObject({ kind: 'ok' });
+  const denied = { kind: 'refused', status: 403, verdict: FORBIDDEN };
+  expect(
+    await second.client.request(coworker, { path: `${ticket.path}/${documentId}` }, z.unknown()),
+  ).toMatchObject(denied);
+  expect(await second.client.request(coworker, ticket, z.unknown())).toMatchObject(denied);
 });

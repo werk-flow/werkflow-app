@@ -1,4 +1,5 @@
-# Opens the Einsatz of JOB by the app's own link. An iPhone asks first whether to open it.
+# Opens the Einsatz of JOB by the app's own link, from a screen that is not an Einsatz. An iPhone asks
+# whether to open it only the first time, so the step waits for the question or for the page's title.
 appId: ${APP_ID}
 ---
 - openLink: ${APP_ID}://einsatz/${JOB}
@@ -7,9 +8,13 @@ appId: ${APP_ID}
       platform: iOS
     commands:
       - extendedWaitUntil:
-          visible: Open
+          visible: Open|Einsatz
           timeout: 60000
-      - tapOn: Open
+      - runFlow:
+          when:
+            visible: Open
+          commands:
+            - tapOn: Open
 - extendedWaitUntil:
     visible:
       id: screen-einsatz

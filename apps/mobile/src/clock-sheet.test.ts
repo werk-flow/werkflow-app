@@ -28,6 +28,7 @@ mock.module('react-native', () => ({
     return children;
   },
   Text: content,
+  TextInput: ({ defaultValue }: { defaultValue?: string }) => defaultValue,
   StyleSheet: { create: Object },
   Platform: { OS: 'android' },
   useWindowDimensions: () => ({ fontScale: 1 }),
@@ -48,16 +49,42 @@ mock.module('./session/phone-session', () => ({
   resendUnsentTime: mock(),
   sendUnsentTime: mock(),
   useClock: () => ({ shown: { state: clock }, ready: true, nothingWaits: true }),
-  useUnsentTimeWaits: () => false,
+  useHeldWork: () => ({ held: [], failed: false, retry: async () => undefined }),
   signOutHere: mock(),
   useDay: () => ({ day: null }),
   useUnsentTime: () => ({ view: null }),
 }));
 const { default: ClockSheet } = await import('./app/uhr');
 const { StoreButton } = await import('./components/store-button');
+const { TextField } = await import('./components/ui/text-field');
 const { UpdateScreen } = await import('./components/update-screen');
 const { RUNNING_APP } = await import('./running-app');
-const { openTimeOnWeb } = await import('./components/web-pages');
+const { openJobOnWeb, openTimeOnWeb } = await import('./components/web-pages');
+
+test('report text and measurement inputs take a new default only on lock and unlock', () => {
+  // Draw the same field again with each edit, keeping its hooks across the server renderer's redraws.
+  function draw(...changes: [string, boolean][]) {
+    function Probe() {
+      const [index, setIndex] = React.useState(0);
+      const change = changes[index];
+      if (!change) throw new Error('Missing field state.');
+      if (index + 1 < changes.length) setIndex(index + 1);
+      const [initial, editable] = change;
+      return TextField({
+        label: 'Menge',
+        optional: true,
+        kind: 'number',
+        initial,
+        editable,
+        onChange: () => undefined,
+      });
+    }
+    return renderToStaticMarkup(React.createElement(Probe));
+  }
+  expect(draw(['1', true], ['12', true])).toBe('Menge1');
+  expect(draw(['1', true], ['12', false])).toBe('Menge12');
+  expect(draw(['12', false], ['123', true], ['1234', true])).toBe('Menge123');
+});
 
 test('an open job picker gives way to review when the session passes 24 hours', () => {
   const state = spyOn(React, 'useState');
@@ -88,6 +115,15 @@ test('a rejected browser launch gives the clock an error that a successful retry
   expect(openURL).toHaveBeenCalledTimes(2);
   // Staging's API address refuses every page, so the browser needs the web's own.
   expect(openURL).toHaveBeenLastCalledWith(`${APP_VARIANTS.staging.webUrl}/zeiterfassung`);
+});
+
+test('a job that no browser opens says so, and opens at the web’s own address', async () => {
+  openURL.mockRejectedValueOnce(new Error('No browser'));
+  expect(await openJobOnWeb('A-1')).toBe(
+    'Du kannst die Seite gerade nicht im Browser öffnen. Versuche es erneut.',
+  );
+  expect(await openJobOnWeb('A-1')).toBeNull();
+  expect(openURL).toHaveBeenLastCalledWith(`${APP_VARIANTS.staging.webUrl}/auftraege/A-1`);
 });
 
 test('the update notice and requests name the installed app', () => {
