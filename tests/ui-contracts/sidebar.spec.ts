@@ -461,6 +461,7 @@ for (const [name, loadedControl] of [
   ['Rechnungen', 'Nummernkreis hinzufügen'],
   ['Zeiterfassung', 'Zeiterfassung speichern'],
   ['Dokumente & Briefpapier', 'Angaben speichern'],
+  ['Datenexport', 'Export starten'],
 ] as const)
   for (const width of [375, 1280, 1920]) {
     test(`„${name}“ draws its own title and keeps the navigation in place at ${width} px`, async ({
@@ -488,6 +489,10 @@ for (const [name, loadedControl] of [
       await link(name).click();
       await expect(title).toHaveText(name);
       await expect(loaded).toHaveCount(0);
+      if (name === 'Mitarbeiter' || name === 'Datenexport') {
+        // The HTML parser would close the paragraph before a block placeholder on the server-rendered page.
+        await expect(page.getByRole('main').locator('p div[data-slot="skeleton"]')).toHaveCount(0);
+      }
       expect(await navigation.boundingBox()).toEqual(place);
       if (width < 1024) await expect.poll(() => visibleInStrip(link(name))).toBe(true);
 

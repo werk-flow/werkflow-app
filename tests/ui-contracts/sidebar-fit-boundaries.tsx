@@ -1,3 +1,5 @@
+import { OrganizationExportSection } from '@/components/settings/organization-export/organization-export-section';
+import { OrganizationExportSkeleton } from '@/components/loading-states/organization-export-skeleton';
 import { KnowledgeFixture } from './knowledge-fixture';
 import { PersonnelSettings } from '@/components/settings/personnel-settings';
 import { PersonnelSettingsSkeleton } from '@/components/loading-states/personnel-settings-skeleton';
@@ -336,6 +338,12 @@ function SettingsRoute({ path, loading }: { path: string; loading: boolean }): R
   if (knowledge) return <KnowledgeFixture organizationId={ORGANIZATION} loading={loading} />;
   if (ownsFrame && section.slug === 'organisation')
     return loading ? <OrganizationSettingsSkeleton /> : <OrganizationRoute />;
+  if (ownsFrame && section.slug === 'datenexport')
+    return loading ? (
+      <OrganizationExportSkeleton />
+    ) : (
+      <OrganizationExportSection organizationId={ORGANIZATION} exports={[]} />
+    );
   if (ownsFrame && section.slug === 'mitarbeiter')
     return loading ? <PersonnelSettingsSkeleton /> : <PersonnelRoute />;
   if (ownsFrame && section.slug === 'profil')
