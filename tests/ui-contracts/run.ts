@@ -89,6 +89,13 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               )
                 return { path: join(repository, 'lib/supabase/client.ts') };
             });
+            builder.onResolve(
+              { filter: /^@\/lib\/(auth\/actions|supabase\/(transient-client|client))$/ },
+              (args) => {
+                if (args.importer.endsWith('use-password-change-flow.ts'))
+                  return { path: join(import.meta.dir, 'password-change-service-boundaries.ts') };
+              },
+            );
             builder.onResolve({ filter: /^@\/lib\/settings\/email-change-actions$/ }, (args) => {
               if (/[/\\]components[/\\]settings[/\\]/.test(args.importer))
                 return { path: join(import.meta.dir, 'email-change-service-boundaries.ts') };
@@ -425,6 +432,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (
                 args.importer.endsWith('parkplatz-panel.tsx') ||
                 args.importer.endsWith('on-call-week-switch.tsx') ||
+                args.importer.endsWith('service-case-detail-sections.tsx') ||
                 args.importer.endsWith('clients-table.tsx') ||
                 args.importer.endsWith('unified-auftraege-row-cells.tsx') ||
                 args.importer.endsWith('billing-row.tsx') ||

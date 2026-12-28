@@ -1,8 +1,16 @@
+import {
+  fieldSyncBatchSchema,
+  fieldSyncEnvelopeSchema,
+  TIME_CORRECTION_REQUEST_KIND,
+} from '@werkflow/contracts/operations';
+import type { FieldSyncVerdict } from '@werkflow/contracts/outcomes';
 import { ownTimeRangeSchema, ownTimeSchema, type OwnTime } from '@werkflow/contracts/own-time';
+import { z } from '@werkflow/contracts/zod';
 import { addLocalDays, getBusinessTodayIso, resolveBerlinWallTime } from '@werkflow/domain/berlin';
 
 // The own time of a made-up person: one entry in each state a screen of the phone tells apart, on days
-// counted from today, and a Zeitkonto with a closed, a prepared and a not calculated month.
+// counted from today, and a Zeitkonto with a closed, a prepared and a not calculated month. A correction
+// the person files is open from then on.
 
 export const OWN_TIME_PATH = '/api/field-sync/v1/time';
 
@@ -42,7 +50,8 @@ function activity(
   });
 }
 
-const entriesOf = (today: string, jobs: readonly string[]): Entry[] => {
+const originalDeparture = '07:00';
+const entriesOf = (today: string, jobs: readonly string[], departure: string): Entry[] => {
   const [first = null, second = null] = jobs;
   const day = (back: number): string => addLocalDays(today, -back);
   const lastOfClosedMonth = month(today, 1).endDate;
@@ -53,7 +62,7 @@ const entriesOf = (today: string, jobs: readonly string[]): Entry[] => {
     ...activity(day(3), ['07:05']),
     ...activity(day(2), ['08:00', '12:00'], { status: 'pending', isManual: true }),
     ...activity(day(2), ['13:00', '14:00'], { status: 'rejected', isManual: true }),
-    ...activity(day(1), ['07:00', '07:24'], { activityKind: 'travel' }),
+    ...activity(day(1), [departure, '07:24'], { activityKind: 'travel' }),
     ...activity(day(1), ['07:24', '11:45'], { jobId: first }),
     ...activity(day(1), ['11:45', '12:15'], {}, 'break'),
     ...activity(day(1), ['12:15', '16:05'], {
@@ -129,12 +138,68 @@ const NOTHING: OwnTime['timeAccount'] = {
 };
 
 const EMPLOYEE_RECORD = 'e1000000-0000-4000-8000-000000000001';
+const correctionSchema = fieldSyncEnvelopeSchema.extend({
+  kind: z.literal(TIME_CORRECTION_REQUEST_KIND),
+  payload: z.object({
+    kind: z.literal('edit'),
+    subjectEmployeeRecordId: z.literal(EMPLOYEE_RECORD),
+    source: z.object({ id: z.string() }),
+  }),
+});
+
+/** The corrections of one session of the stand-in server. The rules are the server's in short. */
+export function createStandInCorrections() {
+  let departure = originalDeparture;
+  /** What each operation filed: the source it names, and all it says. */
+  const filed = new Map<string, { source: string; content: string }>();
+
+  function verdictOf(
+    { operationId, payload }: z.infer<typeof correctionSchema>,
+    content: string,
+    refuses: boolean,
+  ): FieldSyncVerdict {
+    const before = filed.get(operationId);
+    if (before?.content === content) return { outcome: 'replayed', code: 'replayed' };
+    if (before) return { outcome: 'rejected', code: 'idempotency_conflict' };
+    if (refuses) return { outcome: 'rejected', code: 'closed_period' };
+    const source = payload.source.id;
+    if (
+      (departure !== originalDeparture && source.endsWith(`-${originalDeparture}`)) ||
+      [...filed.values()].some((other) => other.source === source)
+    )
+      return { outcome: 'conflict', code: 'version_conflict' };
+    filed.set(operationId, { source, content });
+    return { outcome: 'accepted', code: 'accepted' };
+  }
+
+  return {
+    /** The answer to a correction; null for a batch of anything else. */
+    take(body: unknown, refuses: boolean) {
+      const [operation] = fieldSyncBatchSchema.parse(body).operations;
+      const correction = correctionSchema.safeParse(operation).data;
+      if (!correction) return null;
+      const { operationId } = correction;
+      const content = JSON.stringify(fieldSyncEnvelopeSchema.parse(operation).payload);
+      return { results: [{ operationId, ...verdictOf(correction, content, refuses) }] };
+    },
+    changeTravel() {
+      departure = '07:10';
+    },
+    /** The latest entries with the corrections that wait for the office. */
+    entries: (today: string, jobs: readonly string[]): Entry[] =>
+      entriesOf(today, jobs, departure).map((entry) => {
+        const [requestId] = [...filed].find(([, { source }]) => source === entry.correctionSource?.id) ?? [];
+        return requestId ? { ...entry, pendingCorrection: { requestId, kind: 'edit' } } : entry;
+      }),
+  };
+}
 
 /** The answer to `query`; `jobs` are the person's own, or null for somebody without any recorded time. */
 export function standInOwnTime(
   person: Pick<OwnTime, 'userId' | 'organizationId'>,
   query: URLSearchParams,
   jobs: OwnTime['jobs'] | null,
+  corrections: Pick<ReturnType<typeof createStandInCorrections>, 'entries'>,
 ): OwnTime {
   const today = getBusinessTodayIso();
   // A changed contract stops the stand-in here, not a flow later.
@@ -145,7 +210,7 @@ export function standInOwnTime(
     ...ownTimeRangeSchema.parse(Object.fromEntries(query)),
     employeeRecordId: jobs && EMPLOYEE_RECORD,
     entries: jobs
-      ? entriesOf(
+      ? corrections.entries(
           today,
           jobs.map(({ id }) => id),
         )

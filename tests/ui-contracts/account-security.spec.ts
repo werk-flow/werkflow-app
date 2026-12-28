@@ -1,0 +1,174 @@
+import { expect, test, type Page } from '@playwright/test';
+import { filledPrimaryActions } from '@/lib/testing/primary-actions';
+import { openContractFixture, answerHeldWrite, expectHeldWrite } from './open-fixture';
+
+async function openAccount(page: Page, mail?: Window['accountMail']) {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.addInitScript((status) => {
+    window.sidebarFitRole = 'employee';
+    window.sidebarSettings = 'section';
+    if (status) window.accountMail = status;
+    if (location.pathname === '/ui-contracts')
+      history.replaceState(null, '', '/einstellungen/konto-sicherheit');
+  }, mail);
+  await openContractFixture(page, 'sidebar-fit', { stylesheet: true, heading: 'Konto & Sicherheit' });
+}
+const primary = (page: Page) =>
+  page.evaluate(filledPrimaryActions, null).then((regions) => regions[0]?.actions);
+
+test('the idle account has two outlined starters and only the active password step leads', async ({
+  page,
+}) => {
+  await openAccount(page);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await expect(button('E-Mail-Adresse ändern')).toBeEnabled();
+  expect(await primary(page)).toEqual([]);
+  await button('Passwort ändern').click();
+  expect(await primary(page)).toEqual(['Weiter']);
+  const password = page.getByPlaceholder('Aktuelles Passwort', { exact: true });
+  await expect(password).toHaveAttribute('autocomplete', 'current-password');
+  await password.fill('Nur im Test');
+  await password.press('Enter');
+  await expectHeldWrite(page, 'verify-password');
+  await answerHeldWrite(page, 'wrong');
+  await expect(password).toHaveAttribute('aria-invalid', 'true');
+  await password.fill('Anderer Testwert');
+  await button('Weiter').click();
+  await expectHeldWrite(page, 'verify-password', 'verify-password');
+  await answerHeldWrite(page, null);
+  const next = page.getByPlaceholder('Neues Passwort', { exact: true });
+  await expect(next).toHaveAttribute('autocomplete', 'new-password');
+  expect(await primary(page)).toEqual(['Passwort aktualisieren']);
+  await expect(button('Passwort aktualisieren')).toHaveCSS('height', '52px');
+  expect(
+    await button('Passwort aktualisieren').evaluate((node) => node.getBoundingClientRect().bottom),
+  ).toBeLessThanOrEqual(await button('Zurück').evaluate((node) => node.getBoundingClientRect().top));
+  await button('Zurück').click();
+  await expect(password).toHaveValue('');
+  await button('Abbrechen').click();
+  expect(await primary(page)).toEqual([]);
+});
+
+test('a member can distinguish the three deletion facts by the same gap as the form fields', async ({
+  page,
+}) => {
+  await openAccount(page);
+  const facts = page.getByRole('main').locator('dt, dd');
+  await expect(facts).toHaveCount(6);
+  const gaps = await facts.evaluateAll((items) =>
+    items.flatMap((item, index) => {
+      const previous = items[index - 1];
+      return previous && item.tagName === 'DT'
+        ? [item.getBoundingClientRect().top - previous.getBoundingClientRect().bottom]
+        : [];
+    }),
+  );
+  expect(gaps).toEqual([16, 16]);
+});
+
+test('both steps stay open and a failed mail read keeps the code and leaves the password available', async ({
+  page,
+}) => {
+  await openAccount(page, 'verify_current');
+  const code = page.getByRole('textbox', { name: 'Bestätigungscode', exact: true });
+  await code.fill('123');
+  await page.getByRole('button', { name: 'Passwort ändern' }).click();
+  const next = page.getByRole('button', { name: 'Weiter', exact: true });
+  await expect(next).toBeEnabled();
+  expect(await primary(page)).toEqual(['Code bestätigen']);
+  await page
+    .getByRole('navigation', { name: 'Einstellungsbereiche' })
+    .getByRole('link', { name: 'Profil' })
+    .click();
+  await expect(page.getByRole('heading', { name: 'Profil', level: 1 })).toBeVisible();
+  await page.goBack();
+  await expect(code).toHaveValue('123');
+  await page.evaluate(() => window.readAccountMail?.(null));
+  await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeEnabled();
+  await expect(page.getByRole('main').locator('[data-stale]')).toHaveCount(1);
+  await next.click();
+  await expect(page.getByRole('main').getByText('Bitte gib dein aktuelles Passwort ein.')).toBeVisible();
+  await page.evaluate(() => window.readAccountMail?.({}));
+  await expect(page.getByRole('main').locator('[data-stale]')).toHaveCount(0);
+  await expect(code).toHaveValue('123');
+});
+
+test('a different recipient after a failed read starts without the previous code or error', async ({
+  page,
+}) => {
+  await openAccount(page, 'verify_new');
+  const code = page.getByRole('textbox', { name: 'Bestätigungscode', exact: true });
+  await code.fill('123');
+  await code.press('Enter');
+  await expect(code).toHaveAttribute('aria-invalid', 'true');
+  await page.evaluate(() => window.readAccountMail?.(null));
+  await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+  await page.evaluate(() => window.readAccountMail?.({ newEmail: 'anders@example.test' }));
+  await expect(
+    page.getByRole('main').getByText('Wir haben einen sechsstelligen Code an anders@example.test'),
+  ).toBeVisible();
+  await expect(code).toHaveValue('');
+  await expect(code).not.toHaveAttribute('aria-invalid');
+});
+
+test('a replacement code for the same inbox clears the previous input', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-04-15T10:00:00Z'));
+  await openAccount(page, 'verify_current');
+  const code = page.getByRole('textbox', { name: 'Bestätigungscode', exact: true });
+  await code.fill('123456');
+  await page.evaluate(() => window.readAccountMail?.({ currentOtpExpiresAt: '2026-04-15T10:11:00Z' }));
+  await expect(code).toHaveValue('');
+});
+
+test('a refusal that already reports a different recipient leaves the new code field clean', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-04-15T10:00:00Z'));
+  await openAccount(page, 'verify_new');
+  const main = page.getByRole('main');
+  const code = main.getByRole('textbox', { name: 'Bestätigungscode', exact: true });
+  await page.evaluate(() => window.readAccountMail?.({ newEmail: 'anders@example.test' }));
+  await expect(main.getByText('Wir haben einen sechsstelligen Code an anders@example.test')).toBeVisible();
+  await code.fill('123456');
+  await code.press('Enter');
+  await expectHeldWrite(page, 'verify_new');
+  await page.evaluate(() => window.readAccountMail?.(null));
+  await expect(main.locator('[data-stale]')).toHaveCount(1);
+  await answerHeldWrite(page, 'code');
+  await expect(main.getByText('Wir haben einen sechsstelligen Code an neu@example.test')).toBeVisible();
+  await expect(code).toHaveValue('');
+  await expect(code).not.toHaveAttribute('aria-invalid');
+  await page.evaluate(() => window.readAccountMail?.({ newEmail: 'neu@example.test' }));
+  await expect(main.locator('[data-stale]')).toHaveCount(0);
+  await expect(code).toHaveValue('');
+  await expect(code).not.toHaveAttribute('aria-invalid');
+});
+
+test('a late refusal cannot reopen a verification cancelled elsewhere', async ({ page }) => {
+  await openAccount(page, 'verify_new');
+  const code = page.getByRole('textbox', { name: 'Bestätigungscode', exact: true });
+  await code.fill('123456');
+  await code.press('Enter');
+  await expectHeldWrite(page, 'verify_new');
+  await page.evaluate(() => window.readAccountMail?.(null));
+  await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+  await page.evaluate(() => window.readAccountMail?.({ step: 'idle' }));
+  const start = page.getByRole('button', { name: 'E-Mail-Adresse ändern' });
+  await expect(start).toBeEnabled();
+  await answerHeldWrite(page, 'code');
+  await start.click();
+  await expectHeldWrite(page, 'verify_new', 'start');
+  await answerHeldWrite(page, 'cooldown');
+  await expect(start).toBeEnabled();
+  await expect(code).toHaveCount(0);
+});
+
+test('a failed initial mail read offers a retry without a restart or blocking the password', async ({
+  page,
+}) => {
+  await openAccount(page, 'failed');
+  await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'E-Mail-Adresse ändern' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Passwort ändern' }).click();
+  await expect(page.getByRole('button', { name: 'Weiter', exact: true })).toBeEnabled();
+});
