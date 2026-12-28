@@ -45,6 +45,7 @@ test('a customer row names who owes what since when, and opens the invoice', asy
   await expect(main(page).getByText('7 offene Posten bei Kunden, 3 überfällig')).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Rechnungsbereiche' }).getByRole('link')).toHaveText([
     'Ausgang',
+    'Eingang',
     'Offene Posten',
   ]);
   await expect(page.getByRole('link', { name: 'Offene Posten', exact: true })).toHaveAttribute(

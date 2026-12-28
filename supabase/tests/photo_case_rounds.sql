@@ -1,5 +1,5 @@
 -- „Noch etwas anfordern“: the office asks the customer of a sent case for what is missing, and the answer lands in the
--- same case and the same Anfrage (migration 20271222120054_ask_a_customer_for_what_is_missing.sql). A link of one round
+-- same case and the same Anfrage (migration 20271222120117_ask_a_customer_for_what_is_missing.sql). A link of one round
 -- neither shows nor changes the other's, a sent case never looks unsent, and nothing a customer sent is lost.
 -- photo_case_round_concurrency.sql proves two people at once.
 begin;
@@ -322,6 +322,11 @@ select public.remove_photo_case_file('12810000-0000-4000-8000-000000000010', pg_
 select pg_temp.expect_refusal('removal before registration protects the current photo of a further request',
   $sql$select pg_temp.store_photo('rita', 'zweiter', 11, 'eins')$sql$, 'photo_missing');
 select pg_temp.expect('the photos before the answer', pg_temp.photos('rita'), 'Foto 01, Foto 02 offen, Foto 04 offen');
+select pg_temp.expect('the opening names only the photos still waiting under the same lock',
+  (select opened.photos from public.open_photo_case_round('12810000-0000-4000-8000-000000000010', pg_temp.hash('zweiter')) opened),
+  jsonb_build_array(
+    jsonb_build_object('id', pg_temp.photo_id(2), 'topic', 'nachgereicht', 'slot', 'eins'),
+    jsonb_build_object('id', pg_temp.photo_id(4), 'topic', 'nachgereicht', 'slot', 'zwei')));
 select pg_temp.expect('the replaced photo waits for the purge', pg_temp.is_queued(pg_temp.photo_path('rita', 3)), true);
 select pg_temp.expect('photos came', (pg_temp.progress('rita')).photos_at, now());
 select pg_temp.expect('the first round keeps its photos'' time', (select photos_at from public.photo_cases
@@ -394,6 +399,14 @@ select pg_temp.expect('its photo', (select file.round_id from public.photo_case_
   (pg_temp.round_of('Zählerstand')).id);
 select pg_temp.expect('its photo has the next number, the newer request''s still waits', pg_temp.photos('rita'),
   'Foto 01, Nachgereicht 1 02, Nachgereicht 2 04, Nachgereicht 3 06, Foto 09 offen');
+select pg_temp.expect('the exported documents identify the two answers without the file rows', (
+  select array_agg(document.metadata ->> 'roundId' order by document.display_name)
+  from public.documents document
+  where document.organization_id = '12810000-0000-4000-8000-000000000010'
+    and document.metadata ->> 'photoCaseId' = pg_temp.case_of('rita')::text
+    and document.metadata ? 'roundId'
+), array[(pg_temp.round_of('Typenschild')).id::text, (pg_temp.round_of('Typenschild')).id::text,
+  (pg_temp.round_of('Zählerstand')).id::text]);
 select pg_temp.expect('the answered link', pg_temp.state_of('dritter'), 'received');
 select pg_temp.expect('the new link', pg_temp.state_of('vierter'), 'asked: Heizkörper');
 select pg_temp.expect('something is still missing', (pg_temp.progress('rita')).received_at, null);

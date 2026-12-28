@@ -11,7 +11,7 @@
 # The database never rolls back, and a migration marked `-- @destructive: after release <commit>`
 # may drop what code before that commit still uses (docs/technical/environments.md, "The migration
 # rule"). APPLIED_SHA is the newest commit whose migrations reached PROD (rollback.yml reads it from
-# the release runs); every marker in its migrations names a commit the target must contain.
+# prod-migrations-attempt); every marker in its migrations names a commit the target must contain.
 #
 # It reads metadata only, through vercel-api.sh, and writes sha, deployment and served to
 # $GITHUB_OUTPUT (stdout outside Actions). Needs VERCEL_TOKEN, VERCEL_TEAM_ID, VERCEL_PROJECT_ID,

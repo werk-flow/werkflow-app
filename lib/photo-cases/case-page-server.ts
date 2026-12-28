@@ -85,7 +85,7 @@ const readRounds = (admin: AdminClient, row: PhotoCaseProgress) =>
     (from, to) =>
       admin
         .from('photo_case_rounds')
-        .select(`id, wanted, asked_at, answered_at, answer, photo_case_files(${FILE_COLUMNS})`)
+        .select(`id, wanted, asked_at, answered_at, ended_at, answer, photo_case_files(${FILE_COLUMNS})`)
         .eq('organization_id', row.organization_id)
         .eq('case_id', row.id)
         .order('asked_at', { ascending: false })
@@ -199,8 +199,10 @@ async function readSent(
   if (anyLabelReadFailed(labels, furtherWork[0])) throw new Error('photo_case_request_labels_failed');
   const [client, site] = labels;
   const topic = storedTopic(row);
-  // The case was read before its requests: the open one may be answered by now.
-  const open = rounds.data.find(({ id, answered_at }) => id === row.open_round_id && answered_at === null);
+  // Match the progress view again: an answer, replacement or withdrawal may have arrived in between.
+  const open = rounds.data.find(
+    ({ id, answered_at, ended_at }) => id === row.open_round_id && answered_at === null && ended_at === null,
+  );
   return {
     sentAt,
     topic: PHOTO_TOPIC_LABELS[topic],

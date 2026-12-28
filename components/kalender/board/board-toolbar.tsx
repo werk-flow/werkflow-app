@@ -100,7 +100,12 @@ function displayOptions(
           checked={preferences.onlyConflicts}
           onCheckedChange={(checked) => onChange({ onlyConflicts: checked === true })}
         />
-        Nur Konflikte
+        <span>
+          Nur Konflikte
+          <span className="block text-xs text-muted-foreground">
+            Überbuchung, Rückfrage oder fehlende Verfügbarkeit
+          </span>
+        </span>
       </label>
       <label className={layerClass}>
         <Checkbox

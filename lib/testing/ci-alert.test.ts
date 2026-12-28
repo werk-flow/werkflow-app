@@ -53,7 +53,7 @@ function writeOpenIssues(issues: { number: number; title: string }[]) {
 }
 
 function writeJobs(jobs: unknown[]) {
-  writeFileSync(join(stub, 'jobs.json'), JSON.stringify({ jobs }));
+  writeFileSync(join(stub, 'jobs.json'), JSON.stringify({ total_count: jobs.length, jobs }));
 }
 
 function bash(cwd: string, script: string, args: string[], extraEnv: Record<string, string> = {}) {
@@ -518,7 +518,13 @@ const NIGHTLY_RUN = {
 };
 
 /** Runs the release decision on a repository whose main is `ahead` of production. */
-function decide(mode: string, ahead: boolean, fullRunConclusion: string, run: object = NIGHTLY_RUN) {
+function decide(
+  mode: string,
+  ahead: boolean,
+  fullRunConclusion: string,
+  run: object = NIGHTLY_RUN,
+  job: object = {},
+) {
   const repository = join(stub, 'repository');
   expect(spawnSync('git', ['init', '-qb', 'main', repository]).status).toBe(0);
   commit(repository, 'shipped');
@@ -527,17 +533,21 @@ function decide(mode: string, ahead: boolean, fullRunConclusion: string, run: ob
   writeFileSync(
     join(stub, 'runs.json'),
     JSON.stringify({
+      total_count: 1,
       workflow_runs: [run],
     }),
   );
   writeJobs([
     {
       name: 'Full run / Check',
+      id: 11,
+      run_attempt: 1,
       head_sha: '@commit',
       status: 'completed',
       completed_at: '2026-11-06T09:00:00Z',
       conclusion: fullRunConclusion,
       html_url: 'https://github.test/job',
+      ...job,
     },
   ]);
   const result = bash(repository, candidateScript, [mode], {
@@ -550,14 +560,25 @@ function decide(mode: string, ahead: boolean, fullRunConclusion: string, run: ob
   };
 }
 
-test('a scheduled release at a red full run stays green and names the skip for the alert', () => {
+test('a red starting commit names the failed run for fallback and the main alert', () => {
   const { sha, outputs } = decide('scheduled', true, 'failure');
   expect(outputs).toEqual([
     `sha=${sha}`,
+    'red_run=3',
     'release=false',
     'skip=red-run',
     `skip_reason=The newest full run on main (${sha}) ended failure: https://github.test/job`,
   ]);
+});
+
+test('a suite still on Plan triggers a full run without supplying a failed run to the main alert', () => {
+  const { sha, outputs } = decide('scheduled', true, '', NIGHTLY_RUN, {
+    name: 'Full run / Plan',
+    status: 'in_progress',
+    completed_at: null,
+    conclusion: null,
+  });
+  expect(outputs).toEqual([`sha=${sha}`, 'verified=false', 'release=true']);
 });
 
 test('a scheduled release with main equal to production skips quietly', () => {
@@ -622,4 +643,74 @@ test("a red run report ends with the caller's detail", () => {
   expect(create).toContain(
     `The run failed. Failed jobs:\n\n- Full run / Browser 4: Run browser groups\n\n${detail}\n\nRun: ${RUN_URL}`,
   );
+});
+
+test('the release reports a red suite on main independently of shipping and links the run that failed', () => {
+  const release = readWorkflow('release.yml');
+  expect(release.text('jobs', 'alert', 'if')).toContain('!cancelled() && !inputs.dry_run &&');
+  const shipping = 'Open, update or close the alert issue';
+  const main = 'Report the full run on main';
+  const env = {
+    PATH: `${stub}:${process.env.PATH}`,
+    STUB: stub,
+    GH_REPO: 'owner/repo',
+    GITHUB_SERVER_URL: 'https://github.test',
+    GITHUB_RUN_ID: '7',
+  };
+  writeJobs([
+    { name: 'Full run / Fast', conclusion: 'failure', steps: [] },
+    { name: 'Audit dependencies', conclusion: 'failure', steps: [] },
+  ]);
+  const report = (step: string, values: Record<string, string>) => {
+    writeFileSync(join(stub, 'gh.log'), '');
+    const result = release.runStep('alert', step, { cwd: repositoryRoot, env: { ...env, ...values } });
+    expect(result.passed, result.output).toBe(true);
+    return readFileSync(join(stub, 'gh.log'), 'utf8');
+  };
+  expect(release.step('alert', main).env).toEqual({
+    GH_TOKEN: '${{ github.token }}',
+    GH_REPO: '${{ github.repository }}',
+    RED_RUN: '${{ needs.candidate.outputs.red_run }}',
+    FULL_RESULT: '${{ needs.full.result }}',
+    RELEASE_REPORT: 'main',
+  });
+  expect(release.step('alert', main).if).toContain("needs.full.result == 'cancelled'");
+  for (const FULL_RESULT of ['failure', 'cancelled', 'skipped']) {
+    const RED_RUN = FULL_RESULT === 'skipped' ? '42' : '';
+    const calls = report(main, {
+      RED_RUN,
+      FULL_RESULT,
+      RELEASE_REPORT: 'main',
+    });
+    expect(calls).toContain('issue create --title CI alert: full run on main');
+    expect(calls).toContain(`/actions/runs/${RED_RUN || '7'}/jobs?`);
+    expect(calls).toContain('Full run / Fast');
+    expect(calls).not.toContain('Audit dependencies');
+    expect(calls).not.toContain('--assignee');
+  }
+  const results = release.text('jobs', 'alert', 'steps', 1, 'env', 'RESULTS');
+  expect(Array.from(results.match(/needs\.[a-z]+\.result/g) ?? [])).toEqual(
+    ['candidate', 'select', 'dev', 'audit', 'release', 'smoke', 'proof'].map((job) => `needs.${job}.result`),
+  );
+  const shipped = {
+    TITLE: 'CI alert: release',
+    ...PRODUCTION,
+    RELEASE_REPORT: 'shipping',
+    RESULTS: 'success skipped',
+    SKIP: 'red-run',
+    SKIP_REASON: 'red',
+    SMOKE: 'success',
+    REASON: '',
+  };
+  writeOpenIssues([{ number: 12, title: shipped.TITLE }]);
+  expect(report(shipping, shipped)).toContain('issue close 12');
+  writeOpenIssues([]);
+  const failed = report(shipping, { ...shipped, SMOKE: 'skipped', RESULTS: 'failure' });
+  expect(failed).toContain('issue create --title CI alert: release');
+  expect(failed).toContain('Audit dependencies');
+  expect(failed).not.toContain('Full run / Fast');
+  expect(failed).toContain('--assignee');
+  expect(
+    report(shipping, { ...shipped, SKIP: '', SMOKE: 'skipped', REASON: 'Nothing green. Run 7.' }),
+  ).toContain('The scheduled release did not ship. Nothing green. Run 7.');
 });

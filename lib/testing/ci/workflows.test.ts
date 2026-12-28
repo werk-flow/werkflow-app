@@ -2,10 +2,11 @@
 // fails here, before a check silently stops running.
 // check:changed scans .github/workflows/*.{yml,yaml} .github/scripts/*.sh
 import { expect, test } from 'bun:test';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { z } from 'zod';
 import { readWorkflow, WORKFLOWS_FOLDER } from '../ci-workflow';
+import { temporaryDirectory } from '../temporary-directory';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
 
@@ -75,6 +76,10 @@ const WORKFLOWS: Readonly<Record<string, { on: Record<string, unknown>; jobs: re
     jobs: ['decide', 'full', 'quarantine', 'mobile', 'dependencies', 'staging', 'proof', 'alert'],
   },
   'phone-store.yml': { on: { workflow_dispatch: ANY }, jobs: ['build'] },
+  'phone-update.yml': {
+    on: { workflow_call: ANY, workflow_dispatch: ANY },
+    jobs: ['export', 'publish', 'alert'],
+  },
   'pr-screenshots.yml': { on: { pull_request: { types: ['closed'] } }, jobs: ['delete'] },
   'prod-inspect.yml': {
     on: { schedule: [{ cron: '0 6 * * *' }], workflow_dispatch: ANY },
@@ -87,7 +92,7 @@ const WORKFLOWS: Readonly<Record<string, { on: Record<string, unknown>; jobs: re
   'production-alert.yml': { on: { workflow_dispatch: ANY }, jobs: ['alert'] },
   'release.yml': {
     on: { workflow_dispatch: ANY },
-    jobs: ['candidate', 'full', 'dev', 'audit', 'release', 'smoke', 'proof', 'alert'],
+    jobs: ['candidate', 'full', 'select', 'dev', 'audit', 'release', 'smoke', 'proof', 'alert'],
   },
   'retarget-notice.yml': { on: { pull_request: { types: ['edited'] } }, jobs: ['notice'] },
   'rollback.yml': { on: { workflow_dispatch: ANY }, jobs: ['plan', 'rollback', 'alert'] },
@@ -97,7 +102,7 @@ const WORKFLOWS: Readonly<Record<string, { on: Record<string, unknown>; jobs: re
   },
   'staging.yml': {
     on: { push: { branches: ['main'] }, workflow_dispatch: ANY },
-    jobs: ['migrate', 'deploy', 'security', 'alert'],
+    jobs: ['migrate', 'deploy', 'phone', 'security', 'alert'],
   },
 };
 
@@ -121,6 +126,38 @@ test('each workflow has exactly its listed events and jobs', () => {
     }),
   );
   expect(actual).toEqual(WORKFLOWS);
+});
+
+test('closing PR 12 removes only its assets from both releases and reports GitHub errors', () => {
+  const workflow = readWorkflow('pr-screenshots.yml');
+  const name = workflow.text('jobs', 'delete', 'steps', 0, 'name');
+  const stub = temporaryDirectory('pr-screenshots-');
+  writeFileSync(
+    join(stub, 'gh'),
+    `#!/usr/bin/env bash
+if [[ $1 == "$FAIL" ]]; then echo 'gh: Bad Gateway (HTTP 502)' >&2; exit 1; fi
+if [[ $2 == delete-asset ]]; then echo "$3 $4" >> "$RUNNER_TEMP/deleted"; exit 0; fi
+[[ $1 == api && $2 == repos/{owner}/{repo}/releases/tags/* ]] || exit 1
+if [[ $2 == */"$MISSING" ]]; then echo 'gh: Not Found (HTTP 404)' >&2; exit 1; fi
+jq -r "$4" <<< '{"assets":[{"name":"pr12-site.png"},{"name":"pr123-site.png"}]}'
+`,
+    { mode: 0o755 },
+  );
+  const run = (extra: Record<string, string> = {}) =>
+    workflow.runStep('delete', name, {
+      env: { PATH: `${stub}:${process.env.PATH}`, RUNNER_TEMP: stub, PR: '12', ...extra },
+    });
+  expect(run().passed).toBe(true);
+  expect(readFileSync(join(stub, 'deleted'), 'utf8').trim().split('\n').sort()).toEqual([
+    'pr-screenshots pr12-site.png',
+    'pr-screenshots-2 pr12-site.png',
+  ]);
+  writeFileSync(join(stub, 'deleted'), '');
+  expect(run({ MISSING: 'pr-screenshots-2' }).passed).toBe(true);
+  expect(readFileSync(join(stub, 'deleted'), 'utf8')).toBe('pr-screenshots pr12-site.png\n');
+  expect(run({ PR: '42', FAIL: 'release' }).passed).toBe(true);
+  expect(run({ FAIL: 'api' }).passed).toBe(false);
+  expect(run({ FAIL: 'release' }).passed).toBe(false);
 });
 
 test('every workflow that calls the CI asks for the full tier', () => {

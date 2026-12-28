@@ -97,6 +97,12 @@ test('read-request scopes stay confined to the reviewed GET handlers and identit
     }
     if (/memoizeRequestRead\s*\(/.test(source)) {
       readerOwners.push(path);
+      if (path === 'lib/inventory/job-material-read.ts') {
+        expect(source.match(/^.*memoizeRequestRead\s*\(.*$/gm)).toEqual([
+          'const materialForJob = memoizeRequestRead(loadJobMaterial);',
+        ]);
+        continue;
+      }
       const names = [...source.matchAll(/export const (\w+) = memoizeRequestRead\(/g)].map(
         (match) => match[1],
       );
@@ -136,6 +142,7 @@ test('read-request scopes stay confined to the reviewed GET handlers and identit
   ]);
   expect(readerOwners.sort()).toEqual([
     'lib/data/cached.ts',
+    'lib/inventory/job-material-read.ts',
     'lib/jobs/job-access-reads.ts',
     'lib/responsibilities/server.ts',
     // Request data, not an authorization snapshot: both callers authorize before they read.

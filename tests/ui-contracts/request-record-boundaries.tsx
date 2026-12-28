@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 
 import { RequestDetailContent, type RequestDetailRead } from '@/components/anfragen/request-detail-content';
+import type { RealtimeTable } from '@/components/realtime/realtime-provider';
 import { BannerProvider } from '@/components/ui/banner';
 import type {
   CallerMatchList,
@@ -191,8 +192,17 @@ export function useRouter(): { push: (path: string) => void; refresh: () => void
   };
 }
 
-/** The spec decides when the page reads again. */
-export function useRealtimeRouterRefresh(): void {}
+/** Another session's write: the live hook reads the page again for the tables it names. */
+export function useRealtimeRouterRefresh({ tables }: { tables: readonly RealtimeTable[] }): void {
+  useEffect(() => {
+    const read = (event: Event): void => {
+      if (event instanceof CustomEvent && tables.some((table) => table === event.detail))
+        window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
+    };
+    window.addEventListener('ui-contract:realtime', read);
+    return () => window.removeEventListener('ui-contract:realtime', read);
+  }, [tables]);
+}
 
 /** The documents region has its own contracts; this one asks only whether its actions are in reach. */
 export function ContextualDocumentsSection(): React.JSX.Element {
