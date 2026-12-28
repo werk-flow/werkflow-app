@@ -25541,6 +25541,15 @@ export type Database = {
         Args: { p_organization_id: string; p_site_id: string };
         Returns: Json;
       };
+      get_supplier_invoice: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_supplier_invoice_id: string;
+          p_today?: string;
+        };
+        Returns: Json;
+      };
       get_time_period_source_fingerprint: {
         Args: {
           p_actor_id: string;
