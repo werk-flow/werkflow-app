@@ -1,7 +1,6 @@
 import {
   DEFAULT_IDENTITY_REALTIME_TABLES,
   OWN_USER_REALTIME_TABLES,
-  PUBLISHED_ONLY_TABLE,
   REALTIME_DELETION_TABLE,
   REALTIME_PUBLISHED_TABLES,
   REALTIME_TABLES,
@@ -42,7 +41,7 @@ export function validateRealtimePublication(
   for (const table of tables) {
     if (table.schemaname !== 'public' || !expected.has(table.tablename))
       problems.push(`${table.schemaname}.${table.tablename}: unexpected published table.`);
-    if (table.tablename !== PUBLISHED_ONLY_TABLE && !table.organization_id_selectable)
+    if (!table.organization_id_selectable)
       problems.push(
         `${table.tablename}: authenticated must be able to select organization_id for the Realtime filter.`,
       );
@@ -83,8 +82,7 @@ export function validateRealtimePublication(
     ['TRANSACTION_STAMPED_TABLES', TRANSACTION_STAMPED_TABLES],
   ] as const) {
     const twice = list.filter((table, index) => list.indexOf(table) !== index);
-    if (twice.length)
-      problems.push(`${name} lists ${twice.join(', ')} twice; every subscriber would bind it twice.`);
+    if (twice.length) problems.push(`${name} lists ${twice.join(', ')} twice.`);
   }
   // Keep the domain registry separate from the transport-only table.
   if (REALTIME_TABLES.some((table) => String(table) === REALTIME_DELETION_TABLE))
