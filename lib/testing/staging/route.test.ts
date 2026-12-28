@@ -179,3 +179,12 @@ test('redirects check the actual method on each photo hop and leave the bypass o
   expect(get.sent.map((hop) => hop.url)).toEqual([start]);
   expect(get.refused).toEqual([url]);
 });
+
+test('a customer POST never forwards the link token on a redirect to another allowed origin', async () => {
+  const start = `${STAGING_ORIGIN}/api/fotos/senden`;
+  const target = `https://${DEV}.supabase.co/auth/v1/token`;
+  const route = fakeRoute(asset(start, 'POST'), { [start]: { status: 307, location: target } });
+  await route.run('470b20c3-c71e-4936-b88f-0531dcea1206');
+  expect(route.sent.map((hop) => hop.url)).toEqual([start]);
+  expect(route.refused).toEqual([target]);
+});

@@ -13,14 +13,8 @@ import { z } from '../../zod';
 const READABLE_COLUMNS = {
   organizations: ['id', 'created_at'],
   automation_releases: ['organization_id'],
-  ai_run_attempts: [
-    'run_id',
-    'input_tokens',
-    'cache_read_tokens',
-    'cache_write_tokens',
-    'output_tokens',
-    'cost_micro_usd',
-  ],
+  photo_case_progress: ['id', 'open_round_id', 'request_id'],
+  photo_case_rounds: ['id', 'case_id', 'answered_at'],
   organization_members: ['user_id', 'role'],
   werkflow_subscriptions: [
     'status',
@@ -85,6 +79,25 @@ export function scopedReadQuery(read: {
   return {
     query: `select ${read.columns.join(', ')} from public.${read.table} where ${scope} = $1::uuid`,
     parameters: [read.organizationId],
+  };
+}
+
+// start_photo_check reserves one run per file. Keep its key inside the database.
+export function photoAttemptsQuery(
+  organizationId: string,
+  caseId: string,
+): { query: string; parameters: string[] } {
+  if (!isUuid(organizationId) || !isUuid(caseId))
+    throw new StagingFailure('Expected organization and case ids.');
+  return {
+    query: `select f.slot, a.run_id, a.input_tokens, a.cache_read_tokens, a.cache_write_tokens,
+                   a.output_tokens, a.cost_micro_usd
+              from public.photo_case_files f
+              join public.ai_runs r on r.organization_id = f.organization_id
+               and r.idempotency_key = 'photo-check:' || f.case_id::text || ':' || f.id::text
+              join public.ai_run_attempts a on a.organization_id = r.organization_id and a.run_id = r.id
+             where f.organization_id = $1::uuid and f.case_id = $2::uuid and f.round_id is null`,
+    parameters: [organizationId, caseId],
   };
 }
 

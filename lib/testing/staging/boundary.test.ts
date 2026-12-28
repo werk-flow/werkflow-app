@@ -217,11 +217,28 @@ describe('signed photo requests for one run organization', () => {
   const read = `${host}/werkflow-documents-dev/${org}/fotos/${caseId}/${file}.jpg?x=1&${signature}&x-id=GetObject`;
   const write = read.replace('/fotos/', '/staging/fotos/').replace('GetObject', 'PutObject');
 
+  test('photo pages cannot reach live Checkout, another project or a direct database write', () => {
+    const scope = { organizationId: org, method: 'POST' };
+    const release = `https://${DEV}.supabase.co/rest/v1/automation_releases`;
+    const live = 'https://checkout.stripe.com/c/pay/cs_live_madeup';
+    expect(verdict(embedded(live))).toBe('refused');
+    for (const target of [
+      page(live),
+      asset(release),
+      asset('https://app.werk-flow.app/fotos'),
+      asset('https://other.example.test/auth/v1/token'),
+      asset('https://api.stripe.com/v1/payment_pages'),
+    ])
+      expect(requestVerdict(target, DEV, scope)).toBe('refused');
+    expect(requestVerdict(asset(`${STAGING_ORIGIN}/api/fotos/senden`), DEV, scope)).toBe('staging');
+    expect(requestVerdict(asset(`https://${DEV}.supabase.co/auth/v1/token`), DEV, scope)).toBe('elsewhere');
+  });
+
   for (const [url, method] of [
     [read, 'GET'],
     [write, 'PUT'],
   ] as const) {
-    test(`${method} admits only its signed DEV key as an asset and sends no bypass`, () => {
+    test(`${method} admits only its signed staging key as an asset and sends no bypass`, () => {
       const scope = { organizationId: org, method };
       expect(requestVerdict(asset(url), DEV, scope)).toBe('elsewhere');
       expect(bypassHeaders(asset(url), SECRET)).toEqual({});

@@ -18,6 +18,7 @@ export function checkChart(charts: readonly (readonly number[])[]): void {
 
 const amount = z.number().int().nonnegative();
 const attempt = z.object({
+  slot: z.string(),
   run_id: uuidSchema,
   input_tokens: amount,
   cache_read_tokens: amount,
@@ -39,14 +40,18 @@ function usage(rows: readonly z.output<typeof attempt>[]): Usage {
   return { calls: rows.length, input_tokens: input, output_tokens: output, usd_cents: microUsd / 10_000 };
 }
 
-/** start_photo_check reserves one run per photo. The journey records their ids in upload order. */
-export function caseUsage(runIds: readonly string[], attempts: unknown): { photos: Usage[]; total: Usage } {
+export function caseUsage(slots: readonly string[], attempts: unknown): { photos: Usage[]; total: Usage } {
   const rows = z.array(attempt).parse(attempts);
-  const runs = new Set(rows.map((row) => row.run_id));
-  if (!runs.size || runs.size !== runIds.length || !runIds.every((id) => runs.delete(id)))
+  const runs = new Set<string>();
+  if (!slots.length || rows.some((row) => !slots.includes(row.slot)))
     throw new StagingFailure('Ledger runs do not match the photos of this case.');
-  return {
-    photos: runIds.map((id) => usage(rows.filter((row) => row.run_id === id))),
-    total: usage(rows),
-  };
+  const photos = slots.map((slot) => {
+    const calls = rows.filter((row) => row.slot === slot);
+    const [first] = calls;
+    if (!first || runs.has(first.run_id) || calls.some((row) => row.run_id !== first.run_id))
+      throw new StagingFailure('Expected one check per photo.');
+    runs.add(first.run_id);
+    return usage(calls);
+  });
+  return { photos, total: usage(rows) };
 }

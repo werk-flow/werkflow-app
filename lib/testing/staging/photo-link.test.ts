@@ -1,11 +1,12 @@
 import { expect, test } from 'bun:test';
 
 import { caseUsage, checkChart } from './photo-link';
-import { scopedReadQuery } from './readers';
+import { photoAttemptsQuery, scopedReadQuery } from './readers';
 
 const first = 'df60dd17-eb18-4f90-b2e1-4e16c80f4d15';
 const second = '847bb7bc-2a3a-48d0-81d1-eccac99ce962';
 const attempt = {
+  slot: 'geraet',
   run_id: first,
   input_tokens: 110,
   cache_read_tokens: 3,
@@ -16,7 +17,10 @@ const attempt = {
 
 test('a case adds every call per photo, including cached input and fractions of a US cent', () => {
   expect(
-    caseUsage([first, second], [{ ...attempt, run_id: second, cost_micro_usd: 1 }, attempt, attempt]),
+    caseUsage(
+      ['geraet', 'anzeige'],
+      [{ ...attempt, slot: 'anzeige', run_id: second, cost_micro_usd: 1 }, attempt, attempt],
+    ),
   ).toEqual({
     photos: [
       { calls: 2, input_tokens: 234, output_tokens: 40, usd_cents: 0.0204 },
@@ -27,11 +31,11 @@ test('a case adds every call per photo, including cached input and fractions of 
 });
 
 test('missing, repeated or unrelated photo runs and invalid charges cannot yield a case total', () => {
-  expect(() => caseUsage([first, second], [attempt])).toThrow();
-  expect(() => caseUsage([first, first], [attempt])).toThrow();
-  expect(() => caseUsage([second], [attempt])).toThrow();
-  expect(() => caseUsage([first], [{ ...attempt, cost_micro_usd: null }])).toThrow();
-  expect(() => caseUsage([first], [{ ...attempt, input_tokens: -1 }])).toThrow();
+  expect(() => caseUsage(['geraet', 'anzeige'], [attempt])).toThrow();
+  expect(() => caseUsage(['geraet', 'geraet'], [attempt])).toThrow();
+  expect(() => caseUsage(['anzeige'], [attempt])).toThrow();
+  expect(() => caseUsage(['geraet'], [{ ...attempt, cost_micro_usd: null }])).toThrow();
+  expect(() => caseUsage(['geraet'], [{ ...attempt, input_tokens: -1 }])).toThrow();
 });
 
 test('one customer moves through all five chart positions, without skipping, repeating or going back', () => {
@@ -55,10 +59,11 @@ test('one customer moves through all five chart positions, without skipping, rep
   expect(() => checkChart(charts.toReversed())).toThrow();
 });
 
-test('release and charge reads stay in the organization and exclude text, keys and customer data', () => {
+test('release and progress reads stay in the organization and exclude text, keys and customer data', () => {
   for (const [table, columns] of [
     ['automation_releases', ['organization_id']],
-    ['ai_run_attempts', Object.keys(attempt)],
+    ['photo_case_progress', ['id', 'open_round_id', 'request_id']],
+    ['photo_case_rounds', ['id', 'case_id', 'answered_at']],
   ] as const) {
     const read = { table, columns, organizationId: first };
     expect(scopedReadQuery(read)).toEqual({
@@ -66,6 +71,10 @@ test('release and charge reads stay in the organization and exclude text, keys a
       parameters: [first],
     });
     for (const column of [
+      'answer',
+      'wanted',
+      'customer_phone',
+      'customer_name',
       'idempotency_key',
       'model_id',
       'prompt_version',
@@ -76,4 +85,21 @@ test('release and charge reads stay in the organization and exclude text, keys a
     ])
       expect(() => scopedReadQuery({ ...read, columns: [...columns, column] })).toThrow();
   }
+});
+
+test('ledger calls belong to the initial files of one case and organization', () => {
+  const { query, parameters } = photoAttemptsQuery(first, second);
+  expect(parameters).toEqual([first, second]);
+  expect(query).toContain('f.organization_id = $1::uuid and f.case_id = $2::uuid and f.round_id is null');
+  expect(query).toContain('r.organization_id = f.organization_id');
+  expect(query).toContain("r.idempotency_key = 'photo-check:' || f.case_id::text || ':' || f.id::text");
+  expect(query).toContain('a.organization_id = r.organization_id and a.run_id = r.id');
+  expect(query.split('from')[0]?.replace(/\s+/g, ' ')).toBe(
+    'select f.slot, a.run_id, a.input_tokens, a.cache_read_tokens, a.cache_write_tokens, a.output_tokens, a.cost_micro_usd ',
+  );
+  expect(() => photoAttemptsQuery('invalid', second)).toThrow();
+  expect(() => photoAttemptsQuery(first, 'invalid')).toThrow();
+  expect(() =>
+    scopedReadQuery({ table: 'ai_run_attempts', columns: ['run_id'], organizationId: first }),
+  ).toThrow();
 });

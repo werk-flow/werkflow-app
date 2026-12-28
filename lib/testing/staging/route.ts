@@ -84,8 +84,14 @@ export async function sendThroughBoundary<R extends FetchedResponse>(
       return;
     }
     const next = { ...hop, url: target };
+    if (photo && method === 'POST' && new URL(target).origin !== new URL(hop.url).origin) {
+      // A customer POST carries its link token. Never replay that body on another origin.
+      refuse(next);
+      await route.abort();
+      return;
+    }
     if (hop.navigation) {
-      if (requestVerdict(next, devRef) === 'refused') {
+      if (requestVerdict(next, devRef, photo) === 'refused') {
         refuse(next);
         await route.abort();
         return;

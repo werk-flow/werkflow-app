@@ -26,7 +26,7 @@ bun run staging:cleanup                     # removes every run older than a day
 bun run staging:cleanup -- --run <run id>   # removes one run now
 ```
 
-For `staging:photo-link`, the lead has ten minutes to [release automations](../../../docs/features/automations.md#current-product-baseline) for the printed organization id on staging. The journey waits for the release row, then reports calls, tokens, and US cents per drawn photo and for the case.
+For `staging:photo-link`, the lead has ten minutes to [release automations](../../../docs/features/automations.md#current-product-baseline) for the printed organization id on staging. The journey only reads the release. It checks a further request, opens the case PDF, and reports calls, tokens, and US cents for each checked photo and the case. It cleans up only its own run. Keep the printed ids out of public PRs.
 
 A journey prints one `[staging]` line per step with ids and states, and ends with `result=passed` or `result=failed`. A failure prints the kit's own words, or for a browser or provider error only the action and its kind, such as `locator.click failed (TimeoutError)`: the last printed step shows where it stopped. It takes no screenshot, since a page may render a provider's error body.
 
@@ -56,11 +56,11 @@ Use the claude.ai Vercel connector, never the Vercel CLI: `get_runtime_logs` wit
 ## Write a new journey
 
 1. Add `scripts/staging/<journey>.ts` and its package script `staging:<journey>`, and name the file in `knip.ts` beside the others.
-2. Copy `smoke.ts`'s frame: load the kit, make a run id, run the journey in `withStagingBrowser`, and always call `cleanUp(kit, runId)` and then `cleanUp(kit, null)` in `finally`.
+2. Copy `smoke.ts`'s frame: load the kit, make a run id, run the journey in `withStagingBrowser`, and call `cleanUp` in `finally`. For a run with one Admin and no invitees, follow `photo-link.ts` to limit cleanup to that actor and organization.
 3. Act through the page as a user does: labels and roles, `hydrated(page)` before typing into a fresh page, a wait on the exact changed fact. Never sleep. Wrap a step whose wait shares its action with another, such as two `toHaveURL`, in `namedStep`, so its failure names the step.
 4. Check outcomes with the readers on the run's organization (`runOrganization`). Print each through `kit.log`.
 5. Put pure rules in `lib/testing/staging/` with a unit test; the network parts stay in `scripts/staging/`.
-6. Run it on staging and paste its `[staging]` lines into the PR.
+6. Run it on staging and report the outcome in the PR. Omit ids and secrets.
 
 A step that needs more of the app, such as an invoice the webhook issues, waits for the row with `waitFor`, a bounded poll on the reader, never a fixed delay.
 

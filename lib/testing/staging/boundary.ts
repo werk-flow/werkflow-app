@@ -66,11 +66,20 @@ export function requestVerdict(
   if (!url || url.username || url.password) return 'refused';
   if (url.origin === STAGING_ORIGIN) return 'staging';
   if (url.protocol !== 'https:' && url.protocol !== 'wss:') return 'refused';
+  if (photo) {
+    // Checkout is over. These pages need only signed files and the app's Supabase session and live reads.
+    if (request.navigation) return 'refused';
+    if (url.href === request.url && signedPhoto(url, photo)) return 'elsewhere';
+    if (url.hostname !== `${devRef}.supabase.co` || url.port) return 'refused';
+    return photo.method === 'GET' || (photo.method === 'POST' && url.pathname === '/auth/v1/token')
+      ? 'elsewhere'
+      : 'refused';
+  }
+  if (url.pathname.includes('cs_live_')) return 'refused';
   if (request.navigation && request.mainFrame)
     return SANDBOX_CHECKOUT.test(url.href) || SIGNED_BILLING_DOWNLOAD.test(url.href)
       ? 'elsewhere'
       : 'refused';
-  if (photo && !request.navigation && url.href === request.url && signedPhoto(url, photo)) return 'elsewhere';
   if (url.hostname === `${devRef}.supabase.co`) return 'elsewhere';
   return url.protocol === 'https:' && STRIPE_SANDBOX_ASSET_HOSTS.test(url.hostname) ? 'elsewhere' : 'refused';
 }

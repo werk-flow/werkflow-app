@@ -1,30 +1,37 @@
 import { randomBytes } from 'node:crypto';
 import { expect, type Page } from '@playwright/test';
 
-import { photoCheckWords } from '../../lib/photo-cases/case-page';
+import { casePdfName, photoCheckWords } from '../../lib/photo-cases/case-page';
 import { askForBetterPhoto } from '../../lib/photo-cases/customer-messages';
 import { PHOTO_MOTIFS, type PhotoMotif } from '../../lib/photo-cases/customer-motifs';
+import { photoCaseHref } from '../../lib/photo-cases/list-page';
 import { flawOf, PHOTO_READABILITIES } from '../../lib/photo-cases/photo-check';
 import { PHOTO_CASE_STAGE_LABELS, type PhotoCaseStage } from '../../lib/photo-cases/stages';
+import { requestDetailHref } from '../../lib/requests/types';
 import { STAGING_ORIGIN } from '../../lib/testing/staging/boundary';
 import { caseUsage, checkChart } from '../../lib/testing/staging/photo-link';
-import { namedStep, newRunId, runOrganizationName, StagingFailure } from '../../lib/testing/staging/runs';
+import { namedStep, newRunId, StagingFailure } from '../../lib/testing/staging/runs';
 import { uuidSchema } from '../../lib/validation/uuid';
 import {
+  askCustomer,
   createPhotoLink,
   openPhotoCase,
   photoCaseSection,
   photoCaseStage,
+  photoLinkAddress,
   photoLinkDialog,
+  photoLinkMessageButton,
   viewCasePhoto,
 } from '../../tests/golden/support/steps/automations';
 import {
+  answerFurtherRequest,
   arrivedPhoto,
   customerAnswer,
   customerStep,
   customerWords,
   fillCustomerContact,
   openCustomerContact,
+  openCustomerPhotos,
   sendCustomerEntry,
 } from '../../tests/golden/support/steps/customer-photos';
 import {
@@ -34,7 +41,7 @@ import {
   inlineCustomerCreateButton,
 } from '../../tests/golden/support/steps/customers';
 import { documentOpenButton } from '../../tests/golden/support/steps/documents';
-import { dismissDialog, hydrated } from '../../tests/golden/support/steps/interaction';
+import { dismissDialog, hydrated, hydratedAndSettled } from '../../tests/golden/support/steps/interaction';
 import {
   convertedJobLink,
   convertToJobSubmit,
@@ -42,19 +49,17 @@ import {
 } from '../../tests/golden/support/steps/requests';
 import { customerPicker } from '../../tests/golden/support/steps/shared';
 import {
-  cleanUp,
-  createActor,
-  failureLine,
   loadKit,
-  payInCheckout,
   readDev,
-  runOrganization,
+  readPhotoAttempts,
+  runPhotoJourney,
   signIn,
   waitFor,
   withStagingBrowser,
   type Actor,
   type RunOrganization,
 } from './kit';
+import { onboardAdmin } from './onboarding';
 
 const kit = loadKit();
 const runId = newRunId(new Date(), randomBytes(3).toString('hex'));
@@ -64,23 +69,9 @@ const motifs = PHOTO_MOTIFS.heizung;
 const network = { timeout: 30_000 };
 
 async function prepare(actor: Actor): Promise<RunOrganization> {
-  const org = await withStagingBrowser(kit, async (page) => {
-    await signIn(page, actor);
-    await page.goto('/upgrade');
-    await hydrated(page);
-    await page.getByRole('button', { name: 'Weiter zur Zahlung' }).click();
-    await payInCheckout(page, 'card');
-    await hydrated(page);
-    await page.getByLabel('Name der Organisation').fill(runOrganizationName(runId));
-    await page.getByRole('button', { name: 'Organisation erstellen' }).click();
-    await expect(
-      page.getByRole('alert').filter({ hasText: 'Organisation erstellt — Du bist jetzt Admin.' }),
-    ).toBeVisible(network);
-    await expect(page).toHaveURL(/\/dashboard/);
-    return runOrganization(kit, actor);
-  });
+  const org = await withStagingBrowser(kit, (page) => onboardAdmin(kit, page, actor, 'card'));
   kit.log('waiting for the lead to release automations', { organization: org.id });
-  await waitFor(
+  return waitFor(
     'automation release',
     async () => {
       const [row] = await readDev(kit, org, { table: 'automation_releases', columns: ['organization_id'] });
@@ -88,7 +79,6 @@ async function prepare(actor: Actor): Promise<RunOrganization> {
     },
     10 * 60_000,
   );
-  return org;
 }
 
 async function linkForCustomer(page: Page, actor: Actor): Promise<string> {
@@ -97,12 +87,18 @@ async function linkForCustomer(page: Page, actor: Actor): Promise<string> {
   await hydrated(page);
   await page.getByRole('link', { name: 'Automationen', exact: true }).click();
   await expect(page).toHaveURL(`${STAGING_ORIGIN}/automationen`);
-  await expect(page.locator('html')).toHaveAttribute('data-realtime-postgres-state', 'ready', network);
+  await hydratedAndSettled(page);
   await createPhotoLink(page, customer);
+  return issuedLink(page);
+}
+
+async function issuedLink(page: Page): Promise<string> {
   const dialog = photoLinkDialog(page, customer);
-  const link = new URL(await dialog.getByText(/^https:\/\/\S+\/fotos#[A-Za-z0-9]{43}$/).innerText());
+  const message = await photoLinkMessageButton(dialog, 'E-Mail').getAttribute('href');
+  const link = new URL(photoLinkAddress(message), STAGING_ORIGIN);
   kit.secrets.push(link.hash.slice(1));
-  if (link.origin !== STAGING_ORIGIN || link.pathname !== '/fotos' || link.username || link.password)
+  // The golden step returns only the path. Check the actual host before handing the link on.
+  if (!new URL(message ?? '').searchParams.get('body')?.split('\n').includes(link.href))
     throw new StagingFailure('The customer link does not lead to staging.');
   await dismissDialog(dialog);
   return link.href;
@@ -197,17 +193,11 @@ async function unreadablePhoto(phone: Page, motif: PhotoMotif, observe: Observe)
   throw new StagingFailure('The request for another photo gave no known reason.');
 }
 
-async function sendCase(phone: Page, link: string, org: RunOrganization, observe: Observe) {
+async function sendCase(phone: Page, link: string, observe: Observe) {
   await phone.setViewportSize({ width: 375, height: 800 });
-  await phone.goto(link);
-  await expect(phone.getByText('Riecht es nach Gas?', { exact: true })).toBeVisible();
-  await hydrated(phone);
-  await phone.getByRole('button', { name: 'Los geht’s' }).click();
-  await expect(customerStep(phone, 'Worum geht es?')).toBeVisible();
+  await openCustomerPhotos(phone, link, 'Heizung');
   await observe('geoeffnet');
-  await phone.getByRole('button', { name: 'Heizung', exact: true }).click();
 
-  const runs: string[] = [];
   const checks: { title: string; note: string }[] = [];
   for (const [index, motif] of motifs.entries()) {
     await namedStep(`photo ${index + 1}`, async () => {
@@ -221,14 +211,6 @@ async function sendCase(phone: Page, link: string, org: RunOrganization, observe
         await expect(arrivedPhoto(phone)).toBeVisible(network);
         checks.push({ title: motif.title, note: photoCheckWords('lesbar', motif.wanted) });
       }
-      // Checks run one at a time here. Only the new run can belong to this photo.
-      const attempts = await readDev(kit, org, { table: 'ai_run_attempts', columns: ['run_id'] });
-      const fresh = new Set(
-        attempts.map((row) => uuidSchema.parse(row.run_id)).filter((id) => !runs.includes(id)),
-      );
-      const [id] = fresh;
-      if (!id || fresh.size !== 1) throw new StagingFailure('Expected one new photo check in the ledger.');
-      runs.push(id);
       // A quality warning leaves the button labelled „Weiter“. „Trotzdem weiter“ is for upload failures.
       await phone.getByRole('button', { name: 'Weiter', exact: true }).click();
     });
@@ -243,28 +225,8 @@ async function sendCase(phone: Page, link: string, org: RunOrganization, observe
   await fillCustomerContact(phone);
   await sendCustomerEntry(phone);
   await expect(customerStep(phone, 'Alles ist angekommen')).toBeVisible(network);
-  kit.log('customer sent the case', { photos: runs.length });
-  await reportUsage(org, runs);
+  kit.log('customer sent the case', { photos: checks.length });
   return checks;
-}
-
-async function reportUsage(org: RunOrganization, runs: string[]): Promise<void> {
-  const charges = caseUsage(
-    runs,
-    await readDev(kit, org, {
-      table: 'ai_run_attempts',
-      columns: [
-        'run_id',
-        'input_tokens',
-        'cache_read_tokens',
-        'cache_write_tokens',
-        'output_tokens',
-        'cost_micro_usd',
-      ],
-    }),
-  );
-  charges.photos.forEach((usage, index) => kit.log('photo', { photo: index + 1, ...usage }));
-  kit.log('case total', charges.total);
 }
 
 async function reviewCase(page: Page, checks: Awaited<ReturnType<typeof sendCase>>): Promise<string> {
@@ -284,6 +246,67 @@ async function reviewCase(page: Page, checks: Awaited<ReturnType<typeof sendCase
   return request.innerText();
 }
 
+async function followUp(office: Page, org: RunOrganization, request: string): Promise<void> {
+  const wanted = 'Bitte schicken Sie ein Foto der Rohre unter der Heizung.';
+  const words = 'Die Rohre sind trocken.';
+  await askCustomer(office, customer, wanted);
+  const link = await issuedLink(office);
+  await expect(photoCaseSection(office, 'Noch angefordert')).toContainText(wanted);
+  const progress = await readDev(kit, org, {
+    table: 'photo_case_progress',
+    columns: ['id', 'open_round_id', 'request_id'],
+  });
+  const [row] = progress;
+  if (progress.length !== 1 || !row) throw new StagingFailure('Expected one sent case.');
+  const caseId = uuidSchema.parse(row.id);
+  const roundId = uuidSchema.parse(row.open_round_id);
+  await expect(office).toHaveURL(`${STAGING_ORIGIN}${photoCaseHref(caseId)}`);
+  await expect(photoCaseSection(office, 'Anfrage').getByRole('link')).toHaveAttribute(
+    'href',
+    requestDetailHref(uuidSchema.parse(row.request_id)),
+  );
+  await withStagingBrowser(
+    kit,
+    async (phone) => {
+      await phone.setViewportSize({ width: 375, height: 800 });
+      await phone.goto(link);
+      await hydrated(phone);
+      await answerFurtherRequest(phone, wanted, words);
+    },
+    org,
+  );
+  const answer = photoCaseSection(office, /^Nachgereicht am /);
+  for (const text of [wanted, words]) await expect(answer).toContainText(text, network);
+  await expect(photoCaseSection(office, 'Noch angefordert')).toHaveCount(0);
+  await viewCasePhoto(office, 'Nachgereicht 1');
+  const rounds = await readDev(kit, org, {
+    table: 'photo_case_rounds',
+    columns: ['id', 'case_id', 'answered_at'],
+  });
+  if (rounds.length !== 1 || !rounds.some((r) => r.id === roundId && r.case_id === caseId && r.answered_at))
+    throw new StagingFailure('The answer did not reach the open request of this case.');
+  const charges = caseUsage(
+    motifs.map((motif) => motif.slot),
+    await readPhotoAttempts(kit, org, caseId),
+  );
+  charges.photos.forEach((usage, index) => kit.log('photo', { photo: index + 1, ...usage }));
+  kit.log('case total', charges.total);
+  await office.getByRole('button', { name: 'Als PDF', exact: true }).click();
+  const open = office.getByRole('link', { name: 'PDF öffnen', exact: true });
+  await expect(open).toHaveAttribute('href', /^blob:/, network);
+  await expect(office.getByRole('link', { name: 'Herunterladen', exact: true })).toHaveAttribute(
+    'download',
+    casePdfName(request),
+  );
+  const url = await open.getAttribute('href');
+  if (!url) throw new StagingFailure('The case PDF has no address.');
+  const [pdf] = await Promise.all([office.context().waitForEvent('page', network), open.click()]);
+  await expect(pdf).toHaveURL(url, network);
+  await expect.poll(() => pdf.evaluate(() => document.contentType)).toBe('application/pdf');
+  await pdf.close();
+  kit.log('follow-up answered and case PDF opened');
+}
+
 async function createJob(page: Page, request: string): Promise<void> {
   await requestConvertButton(page).click();
   const dialog = page.getByRole('dialog', { name: 'Anfrage umwandeln' });
@@ -299,14 +322,13 @@ async function createJob(page: Page, request: string): Promise<void> {
   await expect(dialog).toBeHidden(network);
   await convertedJobLink(page).click();
   await expect(page).toHaveURL(/\/auftraege\/[^/]+$/);
-  for (const { title } of motifs)
+  const titles = [...motifs.map((motif) => motif.title), 'Nachgereicht 1'];
+  for (const title of titles)
     await expect(documentOpenButton(page, `${title} zu ${request}.jpg`)).toBeVisible();
-  kit.log('all photos on the Auftrag', { photos: motifs.length });
+  kit.log('all photos on the Auftrag', { photos: titles.length });
 }
 
-async function journey(): Promise<void> {
-  const actor = await createActor(kit, runId);
-  kit.log('actor created', { actor: actor.id });
+async function journey(actor: Actor): Promise<void> {
   const org = await namedStep('onboarding', () => prepare(actor));
   await withStagingBrowser(
     kit,
@@ -315,27 +337,15 @@ async function journey(): Promise<void> {
       const observe = watchChart(office);
       await observe('gesendet');
       const checks = await namedStep('customer', () =>
-        withStagingBrowser(kit, (phone) => sendCase(phone, link, org, observe), org),
+        withStagingBrowser(kit, (phone) => sendCase(phone, link, observe), org),
       );
       await observe('bereit');
       const request = await namedStep('office case', () => reviewCase(office, checks));
+      await namedStep('follow-up and PDF', () => followUp(office, org, request));
       await namedStep('conversion', () => createJob(office, request));
     },
     org,
   );
 }
 
-kit.log('run', { run: runId });
-let passed = false;
-try {
-  await journey();
-  passed = true;
-} catch (error) {
-  // -- A failed journey exits nonzero after both cleanup passes.
-  kit.log('photo-link failed', { reason: failureLine(kit, error) });
-} finally {
-  passed = (await cleanUp(kit, runId)) && passed;
-  passed = (await cleanUp(kit, null)) && passed;
-}
-kit.log('photo-link', { run: runId, result: passed ? 'passed' : 'failed' });
-process.exitCode = passed ? 0 : 1;
+process.exitCode = (await runPhotoJourney(kit, runId, journey)) ? 0 : 1;

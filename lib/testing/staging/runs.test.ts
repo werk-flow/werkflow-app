@@ -329,3 +329,20 @@ describe('printing', () => {
     expect(() => factLine('key', { value: 'sbp_0a0a0a0a0a' })).toThrow(/ids and states only/);
   });
 });
+
+test('photo link fragments, raw tokens and passwords cannot enter printed facts or failures', () => {
+  const token = 'a'.repeat(43);
+  const link = `https://example.test/fotos#${token}`;
+  const password = 'Synthetic-password';
+  const secrets = [token, password];
+  for (const value of [link, token, password]) {
+    expect(() => factLine('link', { value }, secrets)).toThrow();
+    expect(() => factLine(value, {}, secrets)).toThrow();
+    expect(() => factLine('link', { [value]: 'hidden' }, secrets)).toThrow();
+    expect(failureText(new StagingFailure(value), secrets)).not.toContain(value);
+  }
+  expect(failureText(new Error(`${token}: provider body`), secrets)).toBe('[redacted] failed (Error)');
+  expect(failureText(new Error(`page.goto: ${link} provider body`), secrets)).toBe(
+    'page.goto failed (Error)',
+  );
+});
