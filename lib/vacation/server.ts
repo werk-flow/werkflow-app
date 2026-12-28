@@ -94,20 +94,59 @@ export async function loadVacationCountingContext(
   organizationId: string,
   record: VacationCountingRecord,
 ): Promise<VacationCountingContext | null> {
+  const contextFor = await loadCountingContexts(organizationId, [record.id]);
+  return contextFor?.(record) ?? null;
+}
+
+// The history limit belongs to each person. A page may contain several people's rows.
+function readCountingBatch<Row extends { employee_record_id: string }>(
+  batch: readonly string[],
+  page: (
+    from: number,
+    to: number,
+  ) => PromiseLike<{ data: Row[] | null; error: { code: string; message: string } | null }>,
+) {
+  const counts = new Map<string, number>();
+  return readCompleteRows(async (from, to) => {
+    const result = await page(from, to);
+    for (const { employee_record_id: id } of result.data ?? []) {
+      const count = (counts.get(id) ?? 0) + 1;
+      if (count > LIST_ROW_CAP)
+        return {
+          data: null,
+          error: { code: 'row_overflow', message: 'Employee history exceeded its row limit.' },
+        };
+      counts.set(id, count);
+    }
+    return result;
+  }, batch.length * LIST_ROW_CAP);
+}
+
+async function loadCountingContexts(organizationId: string, ids: string[]) {
   const admin = createSupabaseAdminClient();
-  // organization_id is redundant with the record filter but keeps the
-  // service-role read organization-scoped even against a mismatched caller.
   const [schedulesResult, conditionsResult, calendar] = await Promise.all([
-    admin
-      .from('work_schedules')
-      .select('*')
-      .eq('organization_id', organizationId)
-      .eq('employee_record_id', record.id),
-    admin
-      .from('employment_conditions')
-      .select('*')
-      .eq('organization_id', organizationId)
-      .eq('employee_record_id', record.id),
+    readInBatches(ids, (batch) =>
+      readCountingBatch(batch, (from, to) =>
+        admin
+          .from('work_schedules')
+          .select('*')
+          .eq('organization_id', organizationId)
+          .in('employee_record_id', [...batch])
+          .order('id')
+          .range(from, to),
+      ),
+    ),
+    readInBatches(ids, (batch) =>
+      readCountingBatch(batch, (from, to) =>
+        admin
+          .from('employment_conditions')
+          .select('*')
+          .eq('organization_id', organizationId)
+          .in('employee_record_id', [...batch])
+          .order('id')
+          .range(from, to),
+      ),
+    ),
     getCachedOrganizationCalendar(organizationId),
   ]);
 
@@ -119,35 +158,41 @@ export async function loadVacationCountingContext(
     return null;
   }
 
-  return {
-    schedules: (schedulesResult.data ?? []).map(toWorkSchedule),
-    conditions: (conditionsResult.data ?? []).map(toEmploymentCondition),
+  const schedules = Map.groupBy(schedulesResult.data.map(toWorkSchedule), (row) => row.employeeRecordId);
+  const conditions = Map.groupBy(
+    conditionsResult.data.map(toEmploymentCondition),
+    (row) => row.employeeRecordId,
+  );
+  return (record: VacationCountingRecord): VacationCountingContext => ({
+    schedules: schedules.get(record.id) ?? [],
+    conditions: conditions.get(record.id) ?? [],
     calendar,
     employment: employmentOf(record),
-  };
+  });
 }
 
-/** All vacation requests of one employee record, newest first; null when the read fails or overflows. */
-export async function loadVacationRequestsForRecord(
+/** Newest first for the person's overview. The queue only needs requests overlapping its balance years. */
+export async function loadVacationRequests(
   organizationId: string,
-  employeeRecordId: string,
+  recordIds: string[],
   years?: { from: number; to: number },
 ): Promise<VacationRequest[] | null> {
   const admin = createSupabaseAdminClient();
-  const query = () => {
-    const recordQuery = admin
-      .from('vacation_requests')
-      .select('*')
-      .eq('organization_id', organizationId)
-      .eq('employee_record_id', employeeRecordId);
-    // A balance of year Y counts only the days of Y, which lie inside requests that overlap Y.
-    return years
-      ? recordQuery.lte('start_date', `${years.to}-12-31`).gte('end_date', `${years.from}-01-01`)
-      : recordQuery;
-  };
-  const { data, error } = await readCompleteRows(
-    (from, to) => query().order('start_date', { ascending: false }).order('id').range(from, to),
-    LIST_ROW_CAP,
+  const { data, error } = await readInBatches(recordIds, (batch) =>
+    readCountingBatch(batch, (from, to) => {
+      const recordQuery = admin
+        .from('vacation_requests')
+        .select('*')
+        .eq('organization_id', organizationId)
+        .in('employee_record_id', [...batch]);
+      // The person's overview keeps every status. Only pending and approved days affect a balance.
+      if (years)
+        recordQuery
+          .in('status', ['pending', 'approved'])
+          .lte('start_date', `${years.to}-12-31`)
+          .gte('end_date', `${years.from}-01-01`);
+      return recordQuery.order('start_date', { ascending: false }).order('id').range(from, to);
+    }),
   );
 
   if (error) {
@@ -157,54 +202,41 @@ export async function loadVacationRequestsForRecord(
   return data.map(toVacationRequest);
 }
 
-/** The years whose balance the pending requests of one record show: the start year of each. */
-function balanceYears(
-  pendingRows: ReadonlyArray<{ employee_record_id: string; start_date: string }>,
-  recordId: string,
-): { from: number; to: number } {
-  const years = pendingRows
-    .filter((row) => row.employee_record_id === recordId)
-    .map((row) => Number(row.start_date.slice(0, 4)));
-  return { from: Math.min(...years), to: Math.max(...years) };
-}
-
 export type RecordVacationCounting = {
   context: VacationCountingContext;
   /** The request's consumed days, counted once per request. */
   totalDaysOf: (request: VacationRequest) => number;
-  /** The balance of one year, computed once per year; null when the requests could not be read. */
-  balanceFor: (year: number) => VacationBalance | null;
+  /** The balance of one year, computed once per year. */
+  balanceFor: (year: number) => VacationBalance;
 };
 
-/**
- * The approver queue's counting inputs per employee record: the context and
- * the requests are read once per record, each request's days are counted once
- * and each balance is computed once, however many pending rows show them.
- * The reader returns null when the record's counting context cannot be read.
- */
-export function createVacationCountingCache(
+export async function loadVacationCounting(
   organizationId: string,
-  pendingRows: ReadonlyArray<{ employee_record_id: string; start_date: string }>,
-): (record: VacationCountingRecord) => Promise<RecordVacationCounting | null> {
-  const countingByRecordId = new Map<string, Promise<RecordVacationCounting | null>>();
-  return (record) => {
-    let counting = countingByRecordId.get(record.id);
-    if (!counting) {
-      counting = loadRecordVacationCounting(organizationId, record, balanceYears(pendingRows, record.id));
-      countingByRecordId.set(record.id, counting);
-    }
-    return counting;
-  };
+  records: VacationCountingRecord[],
+  pendingRows: ReadonlyArray<{ start_date: string }>,
+): Promise<Map<string, RecordVacationCounting> | null> {
+  if (!records.length) return new Map();
+  // Each card shows the balance of its start year, even when it ends in the next year.
+  const years = pendingRows.map((row) => Number(row.start_date.slice(0, 4)));
+  const ids = records.map((record) => record.id);
+  const [contextFor, requests] = await Promise.all([
+    loadCountingContexts(organizationId, ids),
+    loadVacationRequests(organizationId, ids, { from: Math.min(...years), to: Math.max(...years) }),
+  ]);
+  if (!contextFor || !requests) return null;
+  const byRecord = Map.groupBy(requests, (request) => request.employeeRecordId);
+  return new Map(
+    records.map((record) => [
+      record.id,
+      recordVacationCounting(contextFor(record), byRecord.get(record.id) ?? []),
+    ]),
+  );
 }
 
-async function loadRecordVacationCounting(
-  organizationId: string,
-  record: VacationCountingRecord,
-  years: { from: number; to: number },
-): Promise<RecordVacationCounting | null> {
-  const context = await loadVacationCountingContext(organizationId, record);
-  if (!context) return null;
-  const requests = await loadVacationRequestsForRecord(organizationId, record.id, years);
+function recordVacationCounting(
+  context: VacationCountingContext,
+  requests: VacationRequest[],
+): RecordVacationCounting {
   const daysByRequestId = new Map<string, Record<string, number>>();
   const daysByYearOf = (request: VacationRequest): Record<string, number> => {
     let days = daysByRequestId.get(request.id);
@@ -215,8 +247,7 @@ async function loadRecordVacationCounting(
     return days;
   };
   const balanceByYear = new Map<number, VacationBalance>();
-  const balanceFor = (year: number): VacationBalance | null => {
-    if (!requests) return null;
+  const balanceFor = (year: number): VacationBalance => {
     let balance = balanceByYear.get(year);
     if (!balance) {
       balance = computeVacationBalance(year, requests, context, daysByYearOf);

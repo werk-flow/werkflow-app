@@ -188,6 +188,23 @@ export function calculateWorkSessions(entries: TimeEntry[]): WorkSession[] {
   return sessions;
 }
 
+// A manual shift can start inside a live break. A resume belongs to the next activity,
+// while a break end at clock-out or at another break belongs to the break itself.
+export function breakEndAfterClockIn(
+  entries: readonly TimeEntry[],
+  start: TimeEntry,
+  clockInIndex: number,
+): TimeEntry | null {
+  if (!start.canonicalSegmentId) return null;
+  for (let i = clockInIndex + 1; i < entries.length; i += 1) {
+    const end = entries[i];
+    if (!end || !closesOnStartDay(start, end)) break;
+    if (end.entryType !== 'break_end') continue;
+    if ((end.endedBreakSegmentId ?? end.canonicalSegmentId) === start.canonicalSegmentId) return end;
+  }
+  return null;
+}
+
 export function calculateBreakSessions(entries: TimeEntry[]): BreakSession[] {
   const activeEntries = getEffectiveTimeEntries(entries);
 
@@ -207,25 +224,12 @@ export function calculateBreakSessions(entries: TimeEntry[]): BreakSession[] {
     });
   };
 
-  // A manual shift can start inside a live break. A resume belongs to the next activity,
-  // while a break end at clock-out or at another break belongs to the break itself.
-  const endAfterClockIn = (start: TimeEntry, index: number): TimeEntry | null => {
-    if (!start.canonicalSegmentId) return null;
-    for (let i = index + 1; i < activeEntries.length; i += 1) {
-      const end = activeEntries[i];
-      if (!end || !closesOnStartDay(start, end)) break;
-      if (end.entryType !== 'break_end') continue;
-      if ((end.endedBreakSegmentId ?? end.canonicalSegmentId) === start.canonicalSegmentId) return end;
-    }
-    return null;
-  };
-
   for (const [index, entry] of activeEntries.entries()) {
     if (currentBreakStart && !closesOnStartDay(currentBreakStart, entry)) {
       pushBreak(currentBreakStart, null);
       currentBreakStart = null;
     } else if (currentBreakStart && entry.entryType === 'clock_in' && !onBreak) {
-      pushBreak(currentBreakStart, endAfterClockIn(currentBreakStart, index));
+      pushBreak(currentBreakStart, breakEndAfterClockIn(activeEntries, currentBreakStart, index));
       currentBreakStart = null;
     }
 

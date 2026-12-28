@@ -334,7 +334,7 @@ function answerOf(write: () => Row) {
 }
 
 world.rpc = ({ name, args }) => {
-  if (name === 'read_time_correction_applications')
+  if (name === 'read_time_correction_applications' || name === 'read_job_time_correction_applications')
     return { data: structuredClone(readApplications(args)), error: null };
   if (name === 'transition_time_activity')
     return isUnassigned(args.p_job_id)

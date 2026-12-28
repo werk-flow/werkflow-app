@@ -107,6 +107,22 @@ function signInAsPerson(userId: string, role: 'employee' | 'buero', orgId: strin
 
 const registrations = (name: string) => world.rpcCalls.filter((call) => call.name === name);
 
+// Another tab switches the same office user's active organization between files of a batch.
+signInAs(world, 'buero');
+world.memberships.push({ orgId: ORGANIZATION_B, role: 'buero' });
+const nextTicket = (fileName: string) =>
+  createDocumentUploadTicket({
+    kind: 'library',
+    fileName,
+    fileSizeBytes: 8,
+    expectedOrganizationId: ORGANIZATION_A,
+  });
+assert.ok((await nextTicket('Beleg.pdf')).success);
+world.activeOrganizationCookie = ORGANIZATION_B;
+const switched = await nextTicket('Kopie.pdf');
+assert.equal(switched.success, false, 'a file selected in A obtained a ticket in B');
+assert.equal(switched.error, 'organization_changed');
+
 // The creator stages a photo on the job; the bytes wait in the staging key.
 signInAsPerson(CALLER_ID, 'employee');
 const ticket = await createDocumentUploadTicket({
