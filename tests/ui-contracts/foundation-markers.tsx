@@ -108,6 +108,7 @@ const FILES: Readonly<Record<FileKind, string>> = {
 const SETTINGS_AREAS: Readonly<Record<string, LucideIcon>> = {
   Profil: User,
   'Konto & Sicherheit': Shield,
+  Passwort: KeyRound,
   'Abonnement & Abrechnung': CreditCard,
   Start: House,
   Rechnungen: Receipt,
