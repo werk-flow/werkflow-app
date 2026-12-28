@@ -27,17 +27,21 @@ type Props = { record: InvoiceRecord; read: ComparisonRead | null };
 type ComparedRow = ReturnType<typeof describeComparison>['rows'][number];
 const title = 'Bestellung und Lieferung';
 
+function ContributingInvoices({ links }: { links: ComparedRow['billedLinks'] }) {
+  return links.map(({ prefix, id, label }) => (
+    <Fragment key={id}>
+      {prefix}
+      <TextLink href={incomingRecordHref(id)}>{label}</TextLink>
+    </Fragment>
+  ));
+}
+
 function ComparisonNotes({ findings }: Pick<ComparedRow, 'findings'>) {
   return findings.map(({ code, text, review, links }) => {
     const words = (
       <span>
         {text}
-        {links.map(({ prefix, id, label }) => (
-          <Fragment key={id}>
-            {prefix}
-            <TextLink href={incomingRecordHref(id)}>{label}</TextLink>
-          </Fragment>
-        ))}
+        <ContributingInvoices links={links} />
       </span>
     );
     return (
@@ -86,11 +90,24 @@ function ComparisonPosition({
   line,
   findings,
   wide,
-  several,
-}: ComparedRow & { wide: boolean; several: boolean }) {
+  order,
+  billedLinks,
+}: ComparedRow & { wide: boolean; order: string | undefined }) {
   const { ordered, received, billed, price, previous } = comparisonFigures(line);
-  const name = [line.line_name, several && line.order_number].filter(Boolean).join(' · ');
-  const notes = <ComparisonNotes findings={findings} />;
+  const name = [line.line_name, order].filter(Boolean).join(' · ');
+  const notes = (
+    <div className="space-y-1">
+      <ComparisonNotes findings={findings} />
+    </div>
+  );
+  const total = billedLinks.length ? (
+    <span className="whitespace-normal">
+      {billed ?? '–'}
+      <ContributingInvoices links={billedLinks} />
+    </span>
+  ) : (
+    billed
+  );
   if (!wide) {
     const meta = (
       <>
@@ -100,12 +117,14 @@ function ComparisonPosition({
             <span>Geliefert {received ?? '–'}</span>
           </>
         )}
-        <span>Berechnet {billed ?? '–'}</span>
-        <span>
-          {price ?? '–'}
-          {previous && (price ? ' statt ' : ' bestellt ')}
-          {previous}
-        </span>
+        <span>Berechnet {total ?? '–'}</span>
+        {(price || previous) && (
+          <span>
+            {price}
+            {previous && (price ? ' statt ' : 'bestellt ')}
+            {previous}
+          </span>
+        )}
       </>
     );
     return (
@@ -122,13 +141,25 @@ function ComparisonPosition({
       </TableCell>
       <TableCell numeric>{ordered}</TableCell>
       <TableCell numeric>{received}</TableCell>
-      <TableCell numeric>{billed}</TableCell>
+      <TableCell numeric>{total}</TableCell>
       <TableCell numeric>
         {price ?? '–'}
         {previous && <div className="text-xs text-muted-foreground">bestellt {previous}</div>}
       </TableCell>
     </TableRow>
   );
+}
+
+function orderLabels(shown: SupplierInvoiceComparison) {
+  const orders = new Map<string, string>();
+  for (const line of shown.lines)
+    if (line.order_id) orders.set(line.order_id, line.order_number ?? 'ohne Nummer');
+  const counts = new Map<string, number>();
+  for (const label of orders.values()) counts.set(label, (counts.get(label) ?? 0) + 1);
+  let index = 0;
+  for (const [id, label] of orders)
+    if ((counts.get(label) ?? 0) > 1) orders.set(id, label + ' (' + ++index + ')');
+  return orders;
 }
 
 function ComparisonSection({ record, read }: Props) {
@@ -143,29 +174,30 @@ function ComparisonSection({ record, read }: Props) {
         state={{ kind: 'failed', message: 'Der Vergleich konnte nicht geladen werden', retry: stale.onRetry }}
       />
     );
-  const { rows, agreement, noOrder, heading } = describeComparison(
+  const { rows, agreement, agreementLinks, noOrder, heading } = describeComparison(
     shown,
     record.values?.order_number ?? null,
+    record.values?.lines.map((l) => l.order_number),
   );
-  const orders = new Map<string, string | null>();
-  for (const line of shown.lines) if (line.order_id) orders.set(line.order_id, line.order_number);
-  const several = orders.size > 1;
-  const links = Array.from(orders, ([id, number], index) => {
-    const label = number ?? (several ? 'ohne Nummer (' + (index + 1) + ')' : 'ohne Nummer');
-    return {
-      name: 'Bestellung ' + label + ' öffnen',
-      label: several ? label + ' öffnen' : 'Öffnen',
-      icon: ExternalLink,
-      href: '/inventar/bestellungen/' + id,
-    };
-  });
+  const orders = orderLabels(shown);
+  const links = Array.from(orders, ([id, label]) => ({
+    name: 'Bestellung ' + label + ' öffnen',
+    label: orders.size > 1 ? label + ' öffnen' : 'Öffnen',
+    icon: ExternalLink,
+    href: '/inventar/bestellungen/' + id,
+  }));
   const supplier = record.values?.supplier_id;
   const actions =
     noOrder && supplier
       ? [...links, { label: 'Bestellung zuordnen', icon: Link2, onClick: () => setOpened(record.id) }]
       : links;
   const positions = rows.map((row) => (
-    <ComparisonPosition key={row.line.line_id} {...row} wide={wide} several={several} />
+    <ComparisonPosition
+      key={row.line.line_id}
+      {...row}
+      wide={wide}
+      order={orders.size > 1 && row.line.order_id ? orders.get(row.line.order_id) : undefined}
+    />
   ));
   const content = (
     <div className="flex flex-col gap-2.5">
@@ -180,6 +212,11 @@ function ComparisonSection({ record, read }: Props) {
         <Marker name="fulfilled" wrap>
           {agreement}
         </Marker>
+      )}
+      {agreementLinks.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          <ContributingInvoices links={agreementLinks} />
+        </p>
       )}
     </div>
   );

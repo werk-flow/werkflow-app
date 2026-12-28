@@ -1,3 +1,4 @@
+import { ExternalLink } from 'lucide-react';
 import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { Section } from '@/components/shared/section';
 import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
@@ -27,9 +28,10 @@ export function ComparisonSkeleton() {
   return (
     <Section
       title="Bestellung und Lieferung"
+      action={{ label: 'Öffnen', icon: ExternalLink, loading: true }}
       state={{
-        kind: 'loading',
-        skeleton: (
+        kind: 'ready',
+        content: (
           <div role="status" aria-label="Vergleich wird geladen">
             {wide ? (
               <ComparisonTable />

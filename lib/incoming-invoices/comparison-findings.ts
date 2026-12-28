@@ -10,7 +10,8 @@ type Code = Line['findings'][number];
 type InvoiceLink = { prefix: string; id: string; label: string };
 type Finding = { code: Code; text: string; review: boolean; links: InvoiceLink[] };
 type ComparisonDescription = {
-  rows: { line: Line; findings: Finding[] }[];
+  rows: { line: Line; findings: Finding[]; billedLinks: InvoiceLink[] }[];
+  agreementLinks: InvoiceLink[];
   deviationCount: number;
   heading: string | null;
   agreement: string | null;
@@ -109,7 +110,7 @@ function comparisonFindingText(line: Line, code: Exclude<Code, 'no_order'>): str
   }
 }
 
-function unmatchedText(lines: Line[], statedOrderNumber: string | null): string | null {
+function unmatchedText(lines: Line[], references: (string | null)[]): string | null {
   const missing = lines.filter((line) => line.findings.includes('no_order'));
   if (!missing.length) return null;
   const next =
@@ -119,6 +120,9 @@ function unmatchedText(lines: Line[], statedOrderNumber: string | null): string 
     const list = new Intl.ListFormat('de').format(positions);
     return `Für ${missing.length === 1 ? 'Position' : 'die Positionen'} ${list} wurde keine Bestellung gefunden. ${next}`;
   }
+  const numbers = new Set(references.filter(Boolean));
+  if (numbers.size > 1) return 'Für diese Positionen wurde keine Bestellung gefunden. ' + next;
+  const [statedOrderNumber] = numbers;
   const start = statedOrderNumber
     ? `Die Bestellung ${statedOrderNumber} gibt es in WerkFlow nicht.`
     : 'Auf der Rechnung steht keine Bestellnummer.';
@@ -143,14 +147,28 @@ function agreementText(count: number, total: number): string | null {
 export function describeComparison(
   comparison: SupplierInvoiceComparison,
   statedOrderNumber: string | null,
+  lineNumbers: (string | null)[] = [],
 ): ComparisonDescription {
   const { lines, other_invoices } = comparison;
   const numbers = new Map(other_invoices.map((other) => [other.id, other.invoice_number]));
   const rows: ComparisonDescription['rows'] = [];
   let deviationCount = 0;
   let matching = 0;
+  const matchingIds = new Set<string>();
+  const invoiceLinks = (ids: string[], prefix = ', zusammen mit ') =>
+    ids.map((id, index) => ({
+      prefix: index === 0 ? prefix : ', ',
+      id,
+      label: numbers.get(id) ?? 'Rechnung ohne Nummer',
+    }));
   for (const line of lines) {
-    if (!line.findings.length) matching++;
+    const ids = line.other_invoice_ids ?? [];
+    if (!line.findings.length) {
+      matching++;
+      for (const id of ids) matchingIds.add(id);
+      continue;
+    }
+    let billedLinks = invoiceLinks(ids);
     const findings: Finding[] = [];
     for (const code of line.findings) {
       if (code === 'no_order') continue;
@@ -160,17 +178,12 @@ export function describeComparison(
         code === 'more_than_ordered' ||
         code === 'less_than_received' ||
         code === 'invoiced_quantity_unknown';
-      const links = combined
-        ? (line.other_invoice_ids ?? []).map((id, index) => ({
-            prefix: index === 0 ? ', zusammen mit ' : ', ',
-            id,
-            label: numbers.get(id) ?? 'Rechnung ohne Nummer',
-          }))
-        : [];
+      const links = combined ? billedLinks : [];
+      if (combined) billedLinks = [];
       findings.push({ code, text: comparisonFindingText(line, code), review, links });
     }
     if (findings.some((finding) => finding.review)) deviationCount++;
-    if (findings.length) rows.push({ line, findings });
+    if (findings.length) rows.push({ line, findings, billedLinks });
   }
   return {
     rows,
@@ -182,6 +195,10 @@ export function describeComparison(
           ? `${deviationCount} von ${lines.length} Positionen ${deviationCount === 1 ? 'weicht' : 'weichen'} ab`
           : null,
     agreement: agreementText(matching, lines.length),
-    noOrder: unmatchedText(lines, statedOrderNumber),
+    agreementLinks: invoiceLinks([...matchingIds], 'Zusammen berechnet mit '),
+    noOrder: unmatchedText(
+      lines,
+      lineNumbers.length ? lineNumbers.map((n) => n ?? statedOrderNumber) : [statedOrderNumber],
+    ),
   };
 }

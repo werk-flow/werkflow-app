@@ -36,6 +36,14 @@ for (const width of [375, 1280]) {
       );
       await expect(region.getByRole('link', { name: /Bestellung B-72 öffnen/ })).toBeVisible();
       await expect(region.getByRole('table')).toHaveCount(width === 375 ? 0 : 1);
+      await receipt(page, 'shared');
+      await expect(region).toContainText('2 Stück, zusammen mit NL-204102');
+      await expect(region).toContainText('Zusammen berechnet mit NL-204102');
+      await expect(region.getByRole('link', { name: 'NL-204102' })).toHaveCount(2);
+      await expect(region.getByRole('link', { name: 'Bestellung B-71 (1) öffnen' })).toBeVisible();
+      await expect(region.getByRole('link', { name: 'Bestellung B-71 (2) öffnen' })).toBeVisible();
+      await receipt(page, 'reference');
+      await expect(region).toContainText('Die Bestellung AB 999 gibt es in WerkFlow nicht.');
       await receipt(page, 'filled');
       await expect(region.getByRole('link', { name: 'Bestellung B-2026-0214 öffnen' })).toHaveText('Öffnen');
       await expect(region).toContainText('3 von 4 Positionen weichen ab');
@@ -46,6 +54,7 @@ for (const width of [375, 1280]) {
       await expect(region).toContainText('Kein Preis zum Vergleichen');
       await expect(region).not.toContainText('stimmt');
       await expect(region).not.toContainText('0,00 €');
+      if (width === 375) await expect(region).not.toContainText('–');
       await receipt(page, 'fits');
       await expect(region).toContainText('Die Position stimmt mit Bestellung und Lieferung überein.');
       await receipt(page, 'failed');
@@ -61,6 +70,7 @@ test('checks stay visible while the comparison loads and retries independently',
   await expect(
     page.getByRole('region', { name: 'Prüfung', exact: true }).getByText(/Beträge passen/),
   ).toBeVisible();
+  await expect(region.getByRole('heading', { name: 'Bestellung und Lieferung' })).toBeVisible();
   await expect(region.getByRole('status')).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('comparison-failed')));
   await expect(region).toContainText('Der Vergleich konnte nicht geladen werden');
@@ -104,4 +114,26 @@ test('a later page is selectable and a lost assignment answer reuses the dialog 
   const keys = await page.evaluate(() => window.linkKeys);
   expect(keys).toHaveLength(2);
   expect(keys[0]).toBe(keys[1]);
+});
+
+test('another session linking an order refreshes the comparison and preserves the open choice', async ({
+  page,
+}) => {
+  const region = await mountComparison(page, 375, 'missing');
+  await region.getByRole('button', { name: 'Bestellung zuordnen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Bestellung zuordnen' });
+  await dialog.getByRole('combobox').click();
+  await expect.poll(() => page.evaluate(() => window.optionContract.requests.length)).toBe(1);
+  await page.evaluate(() => window.optionContract.resolve(0, [{ value: 'one', label: 'B-77' }]));
+  await page.getByRole('option', { name: 'B-77' }).click();
+  await page.evaluate(() => {
+    window.comparisonMode = 'fits';
+    window.dispatchEvent(new CustomEvent('ui-contract:realtime', { detail: 'open_item_signals' }));
+  });
+  await expect(
+    page
+      .getByRole('region', { name: 'Bestellung und Lieferung', includeHidden: true })
+      .getByText(/Die Position stimmt/),
+  ).toHaveCount(1);
+  await expect(dialog.getByRole('combobox')).toContainText('B-77');
 });

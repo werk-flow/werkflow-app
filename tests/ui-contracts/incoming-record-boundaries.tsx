@@ -18,6 +18,8 @@ declare global {
       | 'loading'
       | 'failed'
       | 'unknown'
+      | 'shared'
+      | 'reference'
       | 'many'
       | 'missing'
       | 'fits'
@@ -204,6 +206,21 @@ function comparisonAnswer(invoice: InvoiceRecord): Promise<SupplierInvoiceCompar
     answer.lines = [
       comparedLine({ unit_price_cents: null, order_price_cents: null, findings: ['price_unknown'] }),
     ];
+  if (mode === 'reference') {
+    invoice.values = {
+      ...invoice.values,
+      lines: invoice.values.lines.map((line) => ({ ...line, order_number: 'AB 999' })),
+    };
+    answer.lines = [unmatchedLine];
+  }
+  if (mode === 'shared') {
+    answer.other_invoices = [{ id: other, invoice_number: 'NL-204102' }];
+    const shared = { stated_quantity: '1', other_invoice_ids: [other] };
+    answer.lines = [
+      comparedLine({ ...shared, unit_price_cents: '28400', findings: ['price_higher'] }),
+      comparedLine({ ...shared, order_id: id, line_id: other, line_position: 2 }),
+    ];
+  }
   if (mode === 'many') {
     answer.other_invoices = [{ id: other, invoice_number: 'NL-204102' }];
     answer.lines = [

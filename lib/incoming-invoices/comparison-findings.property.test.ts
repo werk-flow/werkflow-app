@@ -44,9 +44,15 @@ test('one row counts once even when both quantity differences and a higher price
   expect(result.rows).toEqual([
     {
       line,
+      billedLinks: [],
       findings: [
         { code: 'more_than_ordered', text: '1 Stück mehr berechnet als bestellt', review: true, links },
-        { code: 'more_than_received', text: '10 Stück mehr berechnet als geliefert', review: true, links },
+        {
+          code: 'more_than_received',
+          text: '10 Stück mehr berechnet als geliefert',
+          review: true,
+          links: [],
+        },
         { code: 'price_higher', text: '12,50 € je Stück teurer als bestellt', review: true, links: [] },
       ],
     },
@@ -194,6 +200,11 @@ test('no order is explained once, with the stated number when known, or only for
   expect(result.noOrder).toBe(`Auf der Rechnung steht keine Bestellnummer. ${next}`);
   expect(describeComparison({ ...comparisonFixture, lines: [unmatchedLine] }, 'B-43').noOrder).toBe(
     `Die Bestellung B-43 gibt es in WerkFlow nicht. ${next}`,
+  );
+  const none = { ...comparisonFixture, lines: [unmatchedLine, second] };
+  expect(describeComparison(none, 'AB 300', ['AB 999', 'AB 999']).noOrder).toContain('Die Bestellung AB 999');
+  expect(describeComparison(none, 'AB 300', ['AB 999', null]).noOrder).toContain(
+    'Für diese Positionen wurde keine Bestellung gefunden.',
   );
   expect(describeLines(comparedLine(), second).noOrder).toBe(
     `Für Position 2 wurde keine Bestellung gefunden. ${next}`,
