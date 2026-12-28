@@ -124,6 +124,10 @@ language plpgsql security definer set search_path = '' as $$
 declare
   v_job uuid;
 begin
+  -- The report cascade removes the keys. Never lock each job on the way out.
+  if tg_op <> 'INSERT' and old.organization_id::text = any (
+    string_to_array(current_setting('app.deleting_organization_ids', true), ',')
+  ) then return null; end if;
   if tg_table_name = 'jobs' then
     perform app_private.index_visit_reviews(new.organization_id, new.id);
   elsif tg_table_name = 'planning_events' then
@@ -169,6 +173,8 @@ create index order_extras_open_idx on public.order_extras (organization_id, crea
 -- Keep the service-only signatures and grants. Each set has its own error
 -- boundary. JSON null fails validation even for the previous release. Never
 -- turn a failed statement into [] or return the database error to a caller.
+-- Log only the set and SQLSTATE. A cancelled statement (57014) bypasses
+-- WHEN OTHERS and still fails the whole read.
 -- The caller's identity and eligibility still have to succeed for the whole read.
 create or replace function public.read_manager_attention_sets(p_organization_id uuid, p_limit integer)
 returns jsonb
@@ -195,7 +201,10 @@ begin
       select settings.maintenance_lookahead_days from public.organization_settings settings
       where settings.organization_id = p_organization_id
     ), 14));
-  exception when others then v_maintenance_lookahead_days := null; end;
+  exception when others then
+    raise warning 'attention set skipped: %, sqlstate %', 'maintenance_lookahead_days', sqlstate;
+    v_maintenance_lookahead_days := null;
+  end;
   begin
     v_requests := coalesce((
       select jsonb_agg(to_jsonb(open_request) order by open_request.received_at, open_request.id)
@@ -220,7 +229,10 @@ begin
         limit p_limit + 1
       ) open_request
     ), '[]'::jsonb);
-  exception when others then v_requests := null; end;
+  exception when others then
+    raise warning 'attention set skipped: %, sqlstate %', 'requests', sqlstate;
+    v_requests := null;
+  end;
   begin
     v_access_proposals := coalesce((
       select jsonb_agg(to_jsonb(open_proposal) order by open_proposal.proposed_at, open_proposal.id)
@@ -234,7 +246,10 @@ begin
         limit p_limit + 1
       ) open_proposal
     ), '[]'::jsonb);
-  exception when others then v_access_proposals := null; end;
+  exception when others then
+    raise warning 'attention set skipped: %, sqlstate %', 'access_proposals', sqlstate;
+    v_access_proposals := null;
+  end;
   begin
     v_overdue_jobs := coalesce((
       select jsonb_agg(to_jsonb(overdue_job) order by overdue_job.created_at, overdue_job.id)
@@ -270,10 +285,16 @@ begin
         limit p_limit + 1
       ) overdue_job
     ), '[]'::jsonb);
-  exception when others then v_overdue_jobs := null; end;
+  exception when others then
+    raise warning 'attention set skipped: %, sqlstate %', 'overdue_jobs', sqlstate;
+    v_overdue_jobs := null;
+  end;
   begin
     v_due_maintenance := to_jsonb(app_private.maintenance_attention_candidates(p_organization_id, p_limit, 14));
-  exception when others then v_due_maintenance := null; end;
+  exception when others then
+    raise warning 'attention set skipped: %, sqlstate %', 'due_maintenance', sqlstate;
+    v_due_maintenance := null;
+  end;
   begin
     v_configured_due_maintenance := to_jsonb(app_private.maintenance_attention_candidates(
       p_organization_id, p_limit, coalesce((
@@ -281,7 +302,10 @@ begin
         where settings.organization_id = p_organization_id
       ), 14)
     ));
-  exception when others then v_configured_due_maintenance := null; end;
+  exception when others then
+    raise warning 'attention set skipped: %, sqlstate %', 'configured_due_maintenance', sqlstate;
+    v_configured_due_maintenance := null;
+  end;
   begin
     v_order_extras := coalesce((
       select jsonb_agg(to_jsonb(open_extra) order by open_extra.created_at, open_extra.id)
@@ -304,7 +328,10 @@ begin
         order by extra.created_at, extra.id
       ) open_extra
     ), '[]'::jsonb);
-  exception when others then v_order_extras := null; end;
+  exception when others then
+    raise warning 'attention set skipped: %, sqlstate %', 'order_extras', sqlstate;
+    v_order_extras := null;
+  end;
   begin
     v_visit_reports := coalesce((
       select jsonb_agg(to_jsonb(open_report) order by open_report.created_at, open_report.id)
@@ -340,7 +367,10 @@ begin
         order by report.created_at, report.id
       ) open_report
     ), '[]'::jsonb);
-  exception when others then v_visit_reports := null; end;
+  exception when others then
+    raise warning 'attention set skipped: %, sqlstate %', 'visit_reports', sqlstate;
+    v_visit_reports := null;
+  end;
   return jsonb_build_object(
     'maintenance_lookahead_days', v_maintenance_lookahead_days,
     'requests', v_requests,
@@ -393,7 +423,10 @@ begin
         limit p_limit + 1
       ) pending
     ), '[]'::jsonb);
-  exception when others then v_ai_approvals := null; end;
+  exception when others then
+    raise warning 'attention set skipped: %, sqlstate %', 'ai_approvals', sqlstate;
+    v_ai_approvals := null;
+  end;
   begin
     v_ai_memory_proposals := coalesce((
       select pg_catalog.jsonb_agg(pg_catalog.to_jsonb(waiting) order by waiting.expires_at, waiting.id)
@@ -405,7 +438,10 @@ begin
         limit p_limit + 1
       ) waiting
     ), '[]'::jsonb);
-  exception when others then v_ai_memory_proposals := null; end;
+  exception when others then
+    raise warning 'attention set skipped: %, sqlstate %', 'ai_memory_proposals', sqlstate;
+    v_ai_memory_proposals := null;
+  end;
   begin
     v_account_deletion_requests := coalesce((
       select pg_catalog.jsonb_agg(pg_catalog.to_jsonb(waiting) order by waiting.requested_at, waiting.id)
@@ -419,7 +455,10 @@ begin
         limit p_limit + 1
       ) waiting
     ), '[]'::jsonb);
-  exception when others then v_account_deletion_requests := null; end;
+  exception when others then
+    raise warning 'attention set skipped: %, sqlstate %', 'account_deletion_requests', sqlstate;
+    v_account_deletion_requests := null;
+  end;
   begin
     v_field_sync_refusals := coalesce((
       select pg_catalog.jsonb_agg(pg_catalog.to_jsonb(waiting) order by waiting.received_at, waiting.id)
@@ -474,7 +513,10 @@ begin
         ) correction on true
       ) waiting
     ), '[]'::jsonb);
-  exception when others then v_field_sync_refusals := null; end;
+  exception when others then
+    raise warning 'attention set skipped: %, sqlstate %', 'field_sync_refusals', sqlstate;
+    v_field_sync_refusals := null;
+  end;
   return public.read_manager_attention_sets(p_organization_id, p_limit) || pg_catalog.jsonb_build_object(
     'ai_approvals', v_ai_approvals,
     'ai_memory_proposals', v_ai_memory_proposals,
@@ -532,7 +574,10 @@ begin
         limit p_limit + 1
       ) waiting
     ), '[]'::jsonb);
-  exception when others then v_dispatch_recipients := null; end;
+  exception when others then
+    raise warning 'attention set skipped: %, sqlstate %', 'dispatch_recipients', sqlstate;
+    v_dispatch_recipients := null;
+  end;
   begin
     v_vacation_decisions := coalesce((
       select jsonb_agg(to_jsonb(waiting) order by waiting.id)
@@ -547,7 +592,10 @@ begin
         limit p_limit + 1
       ) waiting
     ), '[]'::jsonb);
-  exception when others then v_vacation_decisions := null; end;
+  exception when others then
+    raise warning 'attention set skipped: %, sqlstate %', 'vacation_decisions', sqlstate;
+    v_vacation_decisions := null;
+  end;
   begin
     v_sickness_reports := coalesce((
       select jsonb_agg(to_jsonb(waiting) order by waiting.updated_at desc, waiting.id)
@@ -561,7 +609,10 @@ begin
         limit p_limit + 1
       ) waiting
     ), '[]'::jsonb);
-  exception when others then v_sickness_reports := null; end;
+  exception when others then
+    raise warning 'attention set skipped: %, sqlstate %', 'sickness_reports', sqlstate;
+    v_sickness_reports := null;
+  end;
   begin
     v_artifacts := coalesce((
       select jsonb_agg(to_jsonb(waiting) order by waiting.updated_at desc, waiting.id desc)
@@ -574,7 +625,10 @@ begin
         limit p_limit + 1
       ) waiting
     ), '[]'::jsonb);
-  exception when others then v_artifacts := null; end;
+  exception when others then
+    raise warning 'attention set skipped: %, sqlstate %', 'artifacts', sqlstate;
+    v_artifacts := null;
+  end;
   begin
     v_due_defects := coalesce((
       select jsonb_agg(to_jsonb(waiting) order by waiting.revision_id)
@@ -589,7 +643,10 @@ begin
           and defect.organization_id is not distinct from p_organization_id
       ) waiting
     ), '[]'::jsonb);
-  exception when others then v_due_defects := null; end;
+  exception when others then
+    raise warning 'attention set skipped: %, sqlstate %', 'due_defects', sqlstate;
+    v_due_defects := null;
+  end;
   v_sets := jsonb_build_object(
     'own_record_id', v_record,
     'dispatch_recipients', v_dispatch_recipients,
@@ -618,19 +675,28 @@ begin
         select 1 from public.time_entries waiting
         where waiting.organization_id = p_organization_id and waiting.status = 'pending'
       ));
-    exception when others then v_time_entries_wait := null; end;
+    exception when others then
+      raise warning 'attention set skipped: %, sqlstate %', 'time_entries_wait', sqlstate;
+      v_time_entries_wait := null;
+    end;
     begin
       v_time_corrections_wait := to_jsonb(exists (
         select 1 from public.time_correction_requests waiting
         where waiting.organization_id = p_organization_id and waiting.status = 'submitted'
       ));
-    exception when others then v_time_corrections_wait := null; end;
+    exception when others then
+      raise warning 'attention set skipped: %, sqlstate %', 'time_corrections_wait', sqlstate;
+      v_time_corrections_wait := null;
+    end;
     begin
       v_vacations_wait := to_jsonb(exists (
         select 1 from public.vacation_requests waiting
         where waiting.organization_id = p_organization_id and waiting.status = 'pending'
       ));
-    exception when others then v_vacations_wait := null; end;
+    exception when others then
+      raise warning 'attention set skipped: %, sqlstate %', 'vacations_wait', sqlstate;
+      v_vacations_wait := null;
+    end;
     begin
       v_handover_jobs := coalesce((
         select jsonb_agg(to_jsonb(waiting) order by waiting.updated_at, waiting.id)
@@ -646,7 +712,10 @@ begin
           limit p_limit + 1
         ) waiting
       ), '[]'::jsonb);
-    exception when others then v_handover_jobs := null; end;
+    exception when others then
+      raise warning 'attention set skipped: %, sqlstate %', 'handover_jobs', sqlstate;
+      v_handover_jobs := null;
+    end;
     begin
       v_handover_projects := coalesce((
         select jsonb_agg(to_jsonb(waiting) order by waiting.updated_at, waiting.id)
@@ -671,7 +740,10 @@ begin
           limit p_limit + 1
         ) waiting
       ), '[]'::jsonb);
-    exception when others then v_handover_projects := null; end;
+    exception when others then
+      raise warning 'attention set skipped: %, sqlstate %', 'handover_projects', sqlstate;
+      v_handover_projects := null;
+    end;
     begin
       v_handover_candidates := coalesce((
         select jsonb_agg(to_jsonb(waiting) order by waiting.project_id)
@@ -685,7 +757,10 @@ begin
           limit p_limit + 1
         ) waiting
       ), '[]'::jsonb);
-    exception when others then v_handover_candidates := null; end;
+    exception when others then
+      raise warning 'attention set skipped: %, sqlstate %', 'handover_candidates', sqlstate;
+      v_handover_candidates := null;
+    end;
     v_sets := v_sets || jsonb_build_object('approvals', jsonb_build_object(
       'time_entries_wait', v_time_entries_wait,
       'time_corrections_wait', v_time_corrections_wait,
@@ -701,19 +776,28 @@ begin
   if p_is_office then
     begin
       v_open_absences := to_jsonb(public.read_open_absences(p_organization_id, p_today));
-    exception when others then v_open_absences := null; end;
+    exception when others then
+      raise warning 'attention set skipped: %, sqlstate %', 'open_absences', sqlstate;
+      v_open_absences := null;
+    end;
     begin
       v_change_requests_wait := to_jsonb(exists (
         select 1 from public.entry_change_requests waiting
         where waiting.organization_id = p_organization_id and waiting.status = 'pending'
       ));
-    exception when others then v_change_requests_wait := null; end;
+    exception when others then
+      raise warning 'attention set skipped: %, sqlstate %', 'change_requests_wait', sqlstate;
+      v_change_requests_wait := null;
+    end;
     begin
       v_join_requests_wait := to_jsonb(exists (
         select 1 from public.organization_join_requests waiting
         where waiting.organization_id = p_organization_id and waiting.status = 'pending'
       ));
-    exception when others then v_join_requests_wait := null; end;
+    exception when others then
+      raise warning 'attention set skipped: %, sqlstate %', 'join_requests_wait', sqlstate;
+      v_join_requests_wait := null;
+    end;
     begin
       v_dispatch_challenges := coalesce((
         select jsonb_agg(to_jsonb(waiting) order by waiting.created_at, waiting.id)
@@ -727,7 +811,10 @@ begin
           limit p_limit + 1
         ) waiting
       ), '[]'::jsonb);
-    exception when others then v_dispatch_challenges := null; end;
+    exception when others then
+      raise warning 'attention set skipped: %, sqlstate %', 'dispatch_challenges', sqlstate;
+      v_dispatch_challenges := null;
+    end;
     begin
       v_parking_reviews := coalesce((
         select jsonb_agg(to_jsonb(waiting) order by waiting.next_review_date, waiting.id)
@@ -741,7 +828,10 @@ begin
           limit p_limit + 1
         ) waiting
       ), '[]'::jsonb);
-    exception when others then v_parking_reviews := null; end;
+    exception when others then
+      raise warning 'attention set skipped: %, sqlstate %', 'parking_reviews', sqlstate;
+      v_parking_reviews := null;
+    end;
     begin
       v_manager_user_ids := coalesce((
         select jsonb_agg(member.user_id)
@@ -750,7 +840,10 @@ begin
           -- A suspended manager cannot act, so the others see their follow-ups.
           and app_private.p1_24_effective_access_state(member.organization_id, member.user_id, now()) = 'active'
       ), '[]'::jsonb);
-    exception when others then v_manager_user_ids := null; end;
+    exception when others then
+      raise warning 'attention set skipped: %, sqlstate %', 'manager_user_ids', sqlstate;
+      v_manager_user_ids := null;
+    end;
     begin
       v_follow_ups := coalesce((
         select jsonb_agg(to_jsonb(waiting) order by waiting.due_at, waiting.id)
@@ -763,7 +856,10 @@ begin
           limit p_limit + 1
         ) waiting
       ), '[]'::jsonb);
-    exception when others then v_follow_ups := null; end;
+    exception when others then
+      raise warning 'attention set skipped: %, sqlstate %', 'follow_ups', sqlstate;
+      v_follow_ups := null;
+    end;
     begin
       v_certification_ends := coalesce((
         select jsonb_agg(jsonb_build_object(
@@ -782,7 +878,10 @@ begin
           on definition.id = ending.capability_id
           and definition.organization_id is not distinct from p_organization_id
       ), '[]'::jsonb);
-    exception when others then v_certification_ends := null; end;
+    exception when others then
+      raise warning 'attention set skipped: %, sqlstate %', 'certification_ends', sqlstate;
+      v_certification_ends := null;
+    end;
     v_sets := v_sets || public.read_office_attention_sets(p_organization_id, p_user_id, p_limit) || jsonb_build_object(
       'open_absences', v_open_absences,
       'change_requests_wait', v_change_requests_wait,
