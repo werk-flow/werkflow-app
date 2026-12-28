@@ -16,9 +16,17 @@ export function worldName(label: string, runId: string): string {
   return `${label} ${WORST_CASE_UNBROKEN_PART} ${runId}`;
 }
 
+/**
+ * A run id of 32 hex characters that starts with a letter. An id such as `05463246…` reads as a
+ * phone number at the start of a word, and the problem report's scrubber then rightly replaces it.
+ */
+function newWorldRunId(): string {
+  return `a${randomUUID().replaceAll('-', '').slice(1)}`;
+}
+
 /** Reserve every cleanup identity before the first external write, including requests with uncertain responses. */
 export function planTestWorld(): PlannedTestWorld {
-  const runId = randomUUID().replaceAll('-', '');
+  const runId = newWorldRunId();
   function user(role: string, firstName: string, surnamePrefix = 'Golden', emailOverride?: string): TestUser {
     return {
       id: randomUUID(),
