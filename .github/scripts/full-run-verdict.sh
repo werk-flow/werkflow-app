@@ -24,7 +24,7 @@ authorization() {
 # one object holding the list fails, prints nothing of that page, and says on stderr whether
 # GitHub's rate limit refused it: a missing page could hold the newest, failed run.
 github_list() {
-  local path="$1" key="$2" page=1 status sent items work more
+  local path="$1" key="$2" page=1 status sent items work
   work="$(mktemp -d)" || return 1
   while :; do
     sent=0
@@ -40,22 +40,25 @@ github_list() {
       rm -rf "$work"
       return 1
     fi
-    more=false
-    if tr -d '\r' < "$work/headers" | grep -qi '^link:.*rel="next"'; then more=true; fi
-    # GitHub caps filtered searches. A truncated answer can hide a later failure.
-    if ! items="$(jq -c --slurp --arg key "$key" --argjson page "$page" --argjson more "$more" \
-      'if length == 1 and (.[0][$key] | type) == "array"
-        and ((.[0] | has("total_count") | not) or $more or
-          ((.[0].total_count | type) == "number" and .[0].total_count <= (($page - 1) * 100 + (.[0][$key] | length))))
-        then .[0][$key][] else error("no complete list") end' \
-      "$work/body" 2> /dev/null)"; then
+    if ! jq -c --slurp --arg key "$key" '
+      if length == 1 and (.[0][$key] | type) == "array" then .[0] else error("no list") end
+    ' "$work/body" >> "$work/pages" 2> /dev/null; then
       echo "::error::GitHub's answer to ${path} is not one ${key} list; the gate does not decide without it." >&2
       rm -rf "$work"
       return 1
     fi
-    test -z "$items" || printf '%s\n' "$items"
-    if test "$more" = false; then
+    if ! tr -d '\r' < "$work/headers" | grep -qi '^link:.*rel="next"'; then
+      # Filtered searches can be truncated. Count actual rows, even on short pages.
+      if ! items="$(jq -cs --arg key "$key" '
+        [.[][$key][]] as $rows
+        | if all(.[]; .total_count == ($rows | length)) then $rows[] else error("incomplete") end
+      ' "$work/pages")"; then
+        echo "::error::GitHub returned an incomplete ${key} list for ${path}." >&2
+        rm -rf "$work"
+        return 1
+      fi
       rm -rf "$work"
+      test -z "$items" || printf '%s\n' "$items"
       return 0
     fi
     page=$((page + 1))
@@ -75,8 +78,8 @@ readonly full_run_row='if .status == "completed" then
 
 # The workflow must come from main itself. Never trust a check name on another ref or workflow.
 full_runs() {
-  github_list "$1" workflow_runs | jq -r '
-    if (.head_sha | type == "string" and test("\\A[0-9a-f]{40}\\z"))
+  github_list "$1" workflow_runs | jq -rs '
+    .[] | if (.head_sha | type == "string" and test("\\A[0-9a-f]{40}\\z"))
       and (.path | type == "string") and (.event | type == "string")
       and (.head_branch | type == "string") and (.id | type == "number" and . > 0 and floor == .)
     then select(.head_branch == "main" and (.event == "schedule" or .event == "workflow_dispatch")
@@ -100,12 +103,15 @@ newest_full_run() {
     # cannot stand in for a cancelled or unfinished rerun.
     rows="$(jq -rs --arg sha "$sha" --arg run "$run" '
       map(if (.name | type == "string") and (.head_sha | type == "string" and test("\\A[0-9a-f]{40}\\z"))
+            and (.run_attempt | type == "number" and . > 0 and floor == .)
           then select(.head_sha == $sha and (.name | startswith("Full run / ")))
           else error("malformed job") end)
-      | group_by(.run_attempt)[] | map(select(.name == "Full run / Check"))
-      | if length == 0 then [{status:"pending"}] else . end | .[] | '"${full_run_row}" <<< "$list" 2> /dev/null)" \
+      | group_by(.run_attempt)[]
+      | if any(.[]; .name == "Full run / Check") then .[] | select(.name == "Full run / Check")
+        else .[] | .conclusion = "incomplete" end
+      | '"${full_run_row}" <<< "$list" 2> /dev/null)" \
       || {
-        echo "::error::GitHub lists a full-run job on ${sha} without a valid status, end time, conclusion or URL; the gate does not decide on it." >&2
+        echo "::error::GitHub lists a full-run job on ${sha} without a valid status, end time, conclusion or URL, or with an invalid attempt; the gate does not decide on it." >&2
         return 1
       }
     checks+="${rows}"$'\n'

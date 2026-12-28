@@ -37,7 +37,7 @@ test "\${page:-1}" = 1 || file="$STUB/$name.$page.json"
 if test -f "$file"; then
   sed "s/@commit/\${COMMIT:-@commit}/g" "$file" > "$output"
 else
-  echo '{"workflow_runs": [], "jobs": [], "check_runs": []}' > "$output"
+  echo '{"total_count":0, "workflow_runs": [], "jobs": [], "check_runs": []}' > "$output"
 fi
 status=200
 test ! -f "$STUB/github-status" || status="$(cat "$STUB/github-status")"

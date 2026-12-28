@@ -47,13 +47,14 @@ function indexRuns(...runs: [string, string][]) {
     const id = i + 1;
     const job = {
       name: 'Full run / Check',
+      run_attempt: 1,
       head_sha,
       html_url: `https://github.test/${id}`,
       status: conclusion === 'pending' ? 'queued' : 'completed',
       conclusion,
       completed_at: `2026-12-01T10:00:0${i}Z`,
     };
-    writeFileSync(join(stub, `jobs-${id}.json`), JSON.stringify({ jobs: [job] }));
+    writeFileSync(join(stub, `jobs-${id}.json`), JSON.stringify({ total_count: 1, jobs: [job] }));
     return {
       id,
       head_sha,
@@ -62,7 +63,10 @@ function indexRuns(...runs: [string, string][]) {
       event: 'workflow_dispatch',
     };
   });
-  writeFileSync(join(stub, 'nightly.json'), JSON.stringify({ workflow_runs }));
+  writeFileSync(
+    join(stub, 'nightly.json'),
+    JSON.stringify({ total_count: workflow_runs.length, workflow_runs }),
+  );
 }
 
 function choose(env: Record<string, string> = {}) {
@@ -151,9 +155,9 @@ test('manual red and an unverified skipped suite never select a commit', () => {
 
 test('unreadable index or malformed evidence never falls through to an older pass', () => {
   indexRuns([first, 'success'], [later, 'success']);
-  writeFileSync(join(stub, 'jobs-2.json'), '{"jobs":[{}]}');
+  writeFileSync(join(stub, 'jobs-2.json'), '{"total_count":1,"jobs":[{}]}');
   expect(choose()).toMatchObject({ status: 1, output: '' });
-  writeFileSync(join(stub, 'release.json'), '{"workflow_runs":[{}]}');
+  writeFileSync(join(stub, 'release.json'), '{"total_count":1,"workflow_runs":[{}]}');
   expect(choose().output).toBe('');
   writeFileSync(join(stub, 'github-status'), '502');
   const refused = choose();

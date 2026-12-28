@@ -53,7 +53,7 @@ function writeOpenIssues(issues: { number: number; title: string }[]) {
 }
 
 function writeJobs(jobs: unknown[]) {
-  writeFileSync(join(stub, 'jobs.json'), JSON.stringify({ jobs }));
+  writeFileSync(join(stub, 'jobs.json'), JSON.stringify({ total_count: jobs.length, jobs }));
 }
 
 function bash(cwd: string, script: string, args: string[], extraEnv: Record<string, string> = {}) {
@@ -527,12 +527,14 @@ function decide(mode: string, ahead: boolean, fullRunConclusion: string, run: ob
   writeFileSync(
     join(stub, 'runs.json'),
     JSON.stringify({
+      total_count: 1,
       workflow_runs: [run],
     }),
   );
   writeJobs([
     {
       name: 'Full run / Check',
+      run_attempt: 1,
       head_sha: '@commit',
       status: 'completed',
       completed_at: '2026-11-06T09:00:00Z',
