@@ -294,7 +294,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'admin',
     covers: ['/angebote/leistungen'],
     route: fixed('/angebote/leistungen'),
-    heading: 'Angebote',
+    heading: 'Leistungen',
   },
   {
     id: 'angebote-leistungspakete',
