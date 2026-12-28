@@ -2,11 +2,7 @@ Rechnungen
 1 Rechnung
 Ausgang
 Offene Posten
-Alle
-Entwurf
-Zur Freigabe
-Ausgestellt
-Storniert
+Filter
 Familie Hoffmann
 Entwurf
 Ohne Nummer
