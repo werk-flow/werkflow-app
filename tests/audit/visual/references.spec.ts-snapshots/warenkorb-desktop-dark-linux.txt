@@ -34,6 +34,7 @@ Warenkorb
 Warenkorb von Rohrhandel Weserland
 Im Shop bestellt
 Hauptlager
+Der Shop hat die Bestellung schon
 Nächster Schritt: Positionen prüfen
 Prüfe für jede Position den vorgeschlagenen Artikel. Mengen, Einheiten und Preise kommen unverändert aus dem Shop.
 Bestellung übernehmen
