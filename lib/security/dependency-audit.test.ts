@@ -408,6 +408,25 @@ test('an optional peer of the live app cannot turn a dev tool into runtime evide
   expect(inspectDependencyAudit(releaseInput(peer, tree('1.2.3', 'devDependencies'))).passed).toBe(false);
 });
 
+test('a peer that a live workspace declares cannot turn a dev tool into runtime evidence', () => {
+  const lock = (root: object, kit: object) =>
+    JSON.stringify({
+      lockfileVersion: 1,
+      workspaces: {
+        '': { name: 'fixture', dependencies: { kit: 'workspace:*' }, ...root },
+        'packages/kit': { name: 'kit', ...kit },
+      },
+      packages: { kit: ['kit@workspace:packages/kit'], tool: ['tool@1.2.3', '', {}, 'sha512-AAAA'] },
+    });
+  const tool = { tool: '1.2.3' };
+  const required = { dependencies: { kit: 'workspace:*', ...tool } };
+  const peer = { peerDependencies: tool, devDependencies: tool };
+  // The peer sits in the app itself, then in a workspace the app depends on.
+  for (const live of [lock(peer, {}), lock({}, peer)])
+    expect(carriedDependencyPaths(lock(required, {}), live).has('tool')).toBe(false);
+  expect(carriedDependencyPaths(lock(required, {}), lock(required, {})).has('tool')).toBe(true);
+});
+
 test('a missing nested version cannot make an incompatible development copy count as runtime', () => {
   const missing = tree()
     .replace('"tool":"1.2.3"', '"tool":"^2.0.0"')

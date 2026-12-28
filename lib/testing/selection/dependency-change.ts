@@ -255,13 +255,14 @@ function installedBy(
     if (!entry) continue;
     const { dependencies, optionalDependencies, peerDependencies } = entryRequirements(lock, entry);
     // Selection tests possible users. An optional peer alone cannot prove runtime use in a release.
+    // A workspace's peers prove nothing either: `manifestSchema` does not read which are optional.
     const optionalPeers =
       purpose !== 'selection' ? z.array(z.string()).optional().parse(entry[2]?.optionalPeers) : undefined;
     const names = [
       ...Object.keys({ ...dependencies, ...optionalDependencies }),
       ...Object.keys(peerDependencies ?? {}).filter(
         (name) =>
-          (purpose !== 'production' || !optionalPeers?.includes(name)) &&
+          (purpose !== 'production' || !(workspaceFolder(entry) || optionalPeers?.includes(name))) &&
           !UNLOADED_PEERS[resolvedName(entry)]?.includes(name),
       ),
     ];
@@ -294,6 +295,7 @@ function releaseTree(text: string, side: 'candidate' | 'production') {
     const parent = folder === '' ? '' : workspaces.get(folder);
     if (parent === undefined) throw new Error('Missing workspace package');
     for (const section of SECTIONS) {
+      if (side === 'production' && section === 'peerDependencies') continue;
       for (const name of Object.keys(manifest[section] ?? {})) {
         const root = resolveKey(lock, parent, name);
         if (!root) throw new Error('Missing workspace dependency');
