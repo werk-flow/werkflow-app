@@ -15,6 +15,8 @@ async function mountComparison(page: Page, width: number, mode: NonNullable<Wind
   });
   return page.getByRole('region', { name: 'Bestellung und Lieferung', exact: true });
 }
+const behindDialog = (page: Page) =>
+  page.getByRole('region', { name: 'Bestellung und Lieferung', includeHidden: true });
 async function receipt(page: Page, mode: NonNullable<Window['comparisonMode']>) {
   await page.evaluate((value) => {
     window.comparisonMode = value;
@@ -22,66 +24,57 @@ async function receipt(page: Page, mode: NonNullable<Window['comparisonMode']>) 
   }, mode);
 }
 for (const width of [375, 1280]) {
-  test(
-    'an incompatible unit keeps the stated quantity separate from other invoices at ' + width,
-    async ({ page }) => {
-      const region = await mountComparison(page, width, 'incompatible');
-      await expect(region).toContainText('2 Dutzend');
-      await expect(region).not.toContainText('2 Dutzend, zusammen mit');
-      await expect(region).toContainText(
-        'Einheit passt nicht zur Bestellung, Menge bitte selbst vergleichen, zusammen mit R-517',
-      );
-      await expect(region.getByRole('link', { name: 'R-517' })).toHaveAttribute('href', /eingang\/.*2$/);
-    },
-  );
-  test(
-    'one position counts once, retains contributing invoices and refreshes with deliveries at ' + width,
-    async ({ page }) => {
-      const region = await mountComparison(page, width, 'many');
-      await expect(region.getByText('1 von 2 Positionen weicht ab')).toBeVisible();
-      await expect(region).toContainText('1 Stück mehr berechnet als geliefert, zusammen mit NL-204102');
-      await expect(region.getByRole('link', { name: 'NL-204102' })).toHaveAttribute('href', /eingang\/.*2$/);
-      await expect(region).toContainText('12,50 € je Stück teurer');
-      await expect(region.getByRole('link', { name: /Bestellung B-71 öffnen/ })).toHaveAttribute(
-        'href',
-        /bestellungen\/.*2$/,
-      );
-      await expect(region.getByRole('link', { name: /Bestellung B-72 öffnen/ })).toBeVisible();
-      await expect(region.getByRole('table')).toHaveCount(width === 375 ? 0 : 1);
-      await receipt(page, 'shared');
-      await expect(region).toContainText('2 Stück, zusammen mit NL-204102');
-      await expect(region).toContainText('Zusammen berechnet mit NL-204102');
-      await expect(region.getByRole('link', { name: 'NL-204102' })).toHaveCount(2);
-      await expect(region.getByRole('link', { name: 'Bestellung B-71 (1) öffnen' })).toBeVisible();
-      await expect(region.getByRole('link', { name: 'Bestellung B-71 (2) öffnen' })).toBeVisible();
-      await receipt(page, 'reference');
-      await expect(region).toContainText('Die Bestellung AB 999 gibt es in WerkFlow nicht.');
-      await receipt(page, 'filled');
-      await expect(region.getByRole('link', { name: 'Bestellung B-2026-0214 öffnen' })).toHaveText('Öffnen');
-      await expect(region).toContainText('3 von 4 Positionen weichen ab');
-      await expect(region).toContainText('1 weitere Position stimmt');
-      await expect(region).toContainText(width === 375 ? '284,00 € statt 271,50 €' : 'bestellt 271,50 €');
-      await expect(region).toContainText('pauschal');
-      await receipt(page, 'unknown');
-      await expect(region).toContainText('Kein Preis zum Vergleichen');
-      await expect(region).not.toContainText('stimmt');
-      await expect(region).not.toContainText('0,00 €');
-      if (width === 375) await expect(region).not.toContainText('–');
-      await receipt(page, 'fits');
-      await expect(region).toContainText('Die Position stimmt mit Bestellung und Lieferung überein.');
-      await receipt(page, 'failed');
-      await expect(page.getByRole('status').getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
-      await expect(region).toContainText('Die Position stimmt');
-      await receipt(page, 'credit');
-      await expect(region).toHaveCount(0);
-    },
-  );
+  test('incompatible units keep each invoice quantity separate at ' + width, async ({ page }) => {
+    const region = await mountComparison(page, width, 'incompatible');
+    await expect(region).toContainText('2 Dutzend');
+    await expect(region).not.toContainText('2 Dutzend, zusammen mit');
+    await expect(region).toContainText(
+      'Einheit passt nicht zur Bestellung, Menge bitte selbst vergleichen, zusammen mit R-517',
+    );
+    await expect(region.getByRole('link', { name: 'R-517' })).toHaveAttribute('href', /eingang\/.*2$/);
+  });
+  test('deliveries refresh counts and contributing invoices at ' + width, async ({ page }) => {
+    const region = await mountComparison(page, width, 'many');
+    await expect(region.getByText('1 von 2 Positionen weicht ab')).toBeVisible();
+    await expect(region).toContainText('1 Stück mehr berechnet als geliefert, zusammen mit NL-204102');
+    await expect(region.getByRole('link', { name: 'NL-204102' })).toHaveAttribute('href', /eingang\/.*2$/);
+    await expect(region).toContainText('12,50 € je Stück teurer');
+    const order = region.getByRole('link', { name: /Bestellung B-71 öffnen/ });
+    await expect(order).toHaveAttribute('href', /bestellungen\/.*2$/);
+    await expect(region.getByRole('link', { name: /Bestellung B-72 öffnen/ })).toBeVisible();
+    await expect(region.getByRole('table')).toHaveCount(width === 375 ? 0 : 1);
+    await receipt(page, 'shared');
+    await expect(region).toContainText('2 Stück, zusammen mit NL-204102');
+    await expect(region).toContainText('Zusammen berechnet mit NL-204102');
+    await expect(region.getByRole('link', { name: 'NL-204102' })).toHaveCount(2);
+    await expect(region.getByRole('link', { name: 'Bestellung B-71 (1) öffnen' })).toBeVisible();
+    await expect(region.getByRole('link', { name: 'Bestellung B-71 (2) öffnen' })).toBeVisible();
+    await receipt(page, 'reference');
+    await expect(region).toContainText('Die Bestellung AB 999 gibt es in WerkFlow nicht.');
+    await receipt(page, 'filled');
+    await expect(region.getByRole('link', { name: 'Bestellung B-2026-0214 öffnen' })).toHaveText('Öffnen');
+    await expect(region).toContainText('3 von 4 Positionen weichen ab');
+    await expect(region).toContainText('1 weitere Position stimmt');
+    await expect(region).toContainText(width === 375 ? '284,00 € statt 271,50 €' : 'bestellt 271,50 €');
+    await expect(region).toContainText('pauschal');
+    await receipt(page, 'unknown');
+    await expect(region).toContainText('Kein Preis zum Vergleichen');
+    await expect(region).not.toContainText('stimmt');
+    await expect(region).not.toContainText('0,00 €');
+    if (width === 375) await expect(region).not.toContainText('–');
+    await receipt(page, 'fits');
+    await expect(region).toContainText('Die Position stimmt mit Bestellung und Lieferung überein.');
+    await receipt(page, 'failed');
+    await expect(page.getByRole('status').getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+    await expect(region).toContainText('Die Position stimmt');
+    await receipt(page, 'credit');
+    await expect(region).toHaveCount(0);
+  });
 }
 test('checks stay visible while the comparison loads and retries independently', async ({ page }) => {
   const region = await mountComparison(page, 1280, 'loading');
-  await expect(
-    page.getByRole('region', { name: 'Prüfung', exact: true }).getByText(/Beträge passen/),
-  ).toBeVisible();
+  const checks = page.getByRole('region', { name: 'Prüfung', exact: true });
+  await expect(checks.getByText(/Beträge passen/)).toBeVisible();
   await expect(region.getByRole('heading', { name: 'Bestellung und Lieferung' })).toBeVisible();
   await expect(region.getByRole('status')).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('comparison-failed')));
@@ -100,9 +93,8 @@ test('a later page is selectable and a lost assignment answer reuses the dialog 
   await region.getByRole('button', { name: 'Bestellung zuordnen' }).click();
   const dialog = page.getByRole('dialog', { name: 'Bestellung zuordnen' });
   await dialog.getByRole('combobox').click();
-  await expect
-    .poll(() => page.evaluate(() => window.optionContract.requests[0]?.supplierInvoiceId))
-    .toBeTruthy();
+  const invoice = () => page.evaluate(() => window.optionContract.requests[0]?.supplierInvoiceId);
+  await expect.poll(invoice).toBeTruthy();
   await page.evaluate(() =>
     window.optionContract.resolve(0, [{ value: 'cart', label: 'Warenkorb' }], [], true),
   );
@@ -113,16 +105,15 @@ test('a later page is selectable and a lost assignment answer reuses the dialog 
   );
   await page.getByRole('option', { name: /Storniert/ }).click();
   const submit = dialog.getByRole('button', { name: 'Zuordnen', exact: true });
+  const approve = page.getByRole('button', { name: 'Freigeben', includeHidden: true });
   await submit.click();
   await expect(submit).toHaveAttribute('aria-busy', 'true');
-  await expect(
-    page.getByRole('region', { name: 'Bestellung und Lieferung', includeHidden: true }),
-  ).toContainText('keine Bestellnummer');
+  await expect(behindDialog(page)).toContainText('keine Bestellnummer');
   await expect(page.getByRole('button', { name: 'Weitere Aktionen', includeHidden: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Freigeben', includeHidden: true })).toBeDisabled();
+  await expect(approve).toBeDisabled();
   await answerHeldWrite(page, 'lost');
   await expect(dialog).toContainText('Versuche es erneut');
-  await expect(page.getByRole('button', { name: 'Freigeben', includeHidden: true })).toBeDisabled();
+  await expect(approve).toBeDisabled();
   await submit.click();
   await expectHeldWrite(page, 'link', 'link');
   const [first, retry] = await page.evaluate(() => window.uiContractWrites.calls);
@@ -133,9 +124,16 @@ test('a later page is selectable and a lost assignment answer reuses the dialog 
   await expect(region).toContainText('Die Position stimmt');
 });
 
-test('another session linking an order refreshes the comparison and preserves the open choice', async ({
-  page,
-}) => {
+test('Escape returns focus to the order button', async ({ page }) => {
+  const region = await mountComparison(page, 1280, 'missing');
+  const link = region.getByRole('button', { name: 'Bestellung zuordnen' });
+  await link.press('Enter');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(link).toBeFocused();
+});
+
+test('a remote link refreshes the comparison and keeps the choice', async ({ page }) => {
   const region = await mountComparison(page, 375, 'missing');
   await region.getByRole('button', { name: 'Bestellung zuordnen' }).click();
   const dialog = page.getByRole('dialog', { name: 'Bestellung zuordnen' });
@@ -147,19 +145,16 @@ test('another session linking an order refreshes the comparison and preserves th
     window.comparisonMode = 'fits';
     window.dispatchEvent(new CustomEvent('ui-contract:realtime', { detail: 'open_item_signals' }));
   });
-  await expect(
-    page
-      .getByRole('region', { name: 'Bestellung und Lieferung', includeHidden: true })
-      .getByText(/Die Position stimmt/),
-  ).toHaveCount(1);
+  await expect(behindDialog(page).getByText(/Die Position stimmt/)).toHaveCount(1);
   await expect(dialog.getByRole('combobox')).toContainText('B-77');
 });
 
 test('decisions and corrections lock assignment until the new comparison', async ({ page }) => {
   const region = await mountComparison(page, 1280, 'missing');
   const link = region.getByRole('button', { name: 'Bestellung zuordnen' });
+  const dispute = page.getByRole('button', { name: 'Als strittig markieren' });
   await expect(link).toBeEnabled();
-  await page.getByRole('button', { name: 'Als strittig markieren' }).click();
+  await dispute.click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Bestellung zuordnen', includeHidden: true })).toHaveCount(0);
   await page.getByRole('dialog').getByRole('button', { name: 'Abbrechen' }).click();
@@ -169,6 +164,11 @@ test('decisions and corrections lock assignment until the new comparison', async
   await expectHeldWrite(page, 'approve');
   await expect(link).toHaveCount(0);
   await answerHeldWrite(page, 'lost');
+  await expect(approve).toBeEnabled();
+  await expect(link).toHaveCount(0);
+  await dispute.click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(approve).toBeEnabled();
   await expect(link).toHaveCount(0);
   await approve.click();

@@ -185,10 +185,8 @@ function ComparisonSection({ record, read, linkOrder }: Props) {
     href: '/inventar/bestellungen/' + id,
   }));
   const supplier = record.values?.supplier_id;
-  const actions =
-    noOrder && supplier && linkOrder
-      ? [...links, { label: 'Bestellung zuordnen', icon: Link2, onClick: linkOrder }]
-      : links;
+  const assign = { label: 'Bestellung zuordnen', icon: Link2, focusKey: 'invoice-order' };
+  const actions = noOrder && supplier && linkOrder ? [...links, { ...assign, onClick: linkOrder }] : links;
   const positions = rows.map((row) => (
     <ComparisonPosition
       key={row.line.line_id}

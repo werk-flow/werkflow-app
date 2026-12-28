@@ -3,7 +3,7 @@ import { nextSupplierRegistration, offerDuplicate, uploadInvoices, uploadLayer }
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { DialogOpenerId } from '../../../../lib/testing/selection/dialog-inventory';
 import { randomUUID } from 'node:crypto';
-import { withAssignedInvoice } from '../surface-routes';
+import { detailDestination } from '../surface-routes';
 import { seedArticleWithTerms, seedBookedImportBatch } from '../../../golden/support/db/inventory';
 import {
   createItemButton,
@@ -601,8 +601,14 @@ export const COMMERCIAL_OPENERS = {
     layer: (page) => page.getByRole('dialog', { name: 'In Arbeit übernehmen', exact: true }),
   },
   'commercial.invoice-order': {
-    trigger: async (context) => {
-      const { page, route } = await withAssignedInvoice(context);
+    trigger: async ({ page, world, businessDate }) => {
+      const { route } = await detailDestination(
+        '/rechnungen/eingang/[supplierInvoiceId]',
+        page,
+        world,
+        businessDate,
+        true,
+      );
       await page.goto(route);
       return page.getByRole('main').getByRole('button', { name: 'Bestellung zuordnen' });
     },

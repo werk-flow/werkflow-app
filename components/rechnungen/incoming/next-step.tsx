@@ -91,7 +91,8 @@ function useInvoiceWrite(record: InvoiceRecord, organizationId: string, savingDa
   const settle = useSettleOnChange(record.version);
   const [opened, setOpened] = useState<OpenReason | null>(null);
   const [draft, setDraft] = useState<OpenReason | null>(null);
-  const [error, setError] = useState<{ code: string; version: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [unconfirmed, setUnconfirmed] = useState<Pick<Saved, 'version' | 'decision'> | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);
   // A hidden Activity can receive the answer before or after Back reveals it.
   const visit = useRef(0);
@@ -116,10 +117,13 @@ function useInvoiceWrite(record: InvoiceRecord, organizationId: string, savingDa
       }).catch(() => null);
       if (!result?.success) {
         const code = result?.error ?? 'unconfirmed';
-        setError({ code, version: snapshot.version });
-        if (!opened) showBanner({ variant: 'error', message: invoiceRefusalText(code) });
+        if (code === 'unconfirmed') setUnconfirmed({ decision, version: snapshot.version });
+        else if (unconfirmed?.decision === decision) setUnconfirmed(null);
+        if (opened) setError(code);
+        else showBanner({ variant: 'error', message: invoiceRefusalText(code) });
         return;
       }
+      setUnconfirmed(null);
       attempt.settle();
       setOpened(null);
       setDraft(null);
@@ -143,14 +147,14 @@ function useInvoiceWrite(record: InvoiceRecord, organizationId: string, savingDa
     saved,
     locked,
     approve: () => decide('approve', record),
-    unconfirmed: error?.code === 'unconfirmed' && error.version === record.version,
+    unconfirmed: unconfirmed?.version === record.version,
     approving: isPending && !opened,
     dialog: opened && (
       <InvoiceDecisionDialog
         decision={opened.decision}
         initialReason={opened.reason}
         pending={isPending}
-        error={error?.code ?? null}
+        error={error}
         close={() => setOpened(null)}
         review={(reason) => {
           setDraft({ ...opened, reason });
