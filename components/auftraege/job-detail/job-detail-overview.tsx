@@ -5,7 +5,7 @@ import { formatGermanDate } from '@/lib/utils';
 import { jobFormEditsSchedule } from '@/lib/jobs/visit-schedule';
 import { lazyEditJobDialog } from './job-detail-content-dialogs';
 import { getSessionPersonName } from './job-detail-person';
-import type { JobSteps } from '../lifecycle/work-lifecycle-office';
+import { OFFICE_WORK, type JobSteps } from '../lifecycle/work-lifecycle-office';
 import type { JobWithDetails, Project } from '@/lib/jobs/types';
 import type { WorkRequestEntry } from '@/lib/requests/types';
 import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
@@ -114,7 +114,7 @@ export function JobDetailOverview(props: JobDetailOverviewProps) {
         {lifecycleSnapshot ? (
           <WorkLifecycleCard
             initialSnapshot={lifecycleSnapshot}
-            jobSteps={office ? steps : undefined}
+            office={office ? { work: OFFICE_WORK, jobSteps: steps } : undefined}
             targetLabel={displayTitle}
             isManager={isAdminOrManager}
           />

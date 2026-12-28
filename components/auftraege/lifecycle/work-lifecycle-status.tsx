@@ -2,8 +2,6 @@
 
 import { useId } from 'react';
 
-import { Marker } from '@/components/ui/marker';
-import { ReadinessStrip } from '@/components/shared/record-rows';
 import { SectionTitle, sectionTitleProps } from '@/components/shared/section-title';
 import { Badge, StatusPill, type StatusPillProps } from '@/components/ui/badge';
 import { SectionError } from '@/components/ui/section-error';
@@ -15,6 +13,7 @@ import {
   type WorkExecutionState,
   type WorkLifecycleSnapshot,
 } from '@/lib/work-lifecycle/types';
+import type { OfficeWork } from './work-lifecycle-office';
 
 /** What unstarted work lacks before it can start: nothing blocks it, but nobody is planned on it. */
 const UNPLANNED_START_LABELS: Record<UnplannedReason, string> = {
@@ -22,7 +21,7 @@ const UNPLANNED_START_LABELS: Record<UnplannedReason, string> = {
   no_assignees: 'Niemand zugewiesen',
 };
 
-const READINESS_CHECK_LABELS: Record<ReadinessDimension['state'], string> = {
+export const READINESS_CHECK_LABELS: Record<ReadinessDimension['state'], string> = {
   ok: 'Erfüllt',
   warning: 'Prüfen',
   unknown: 'Nicht bewertet',
@@ -112,9 +111,10 @@ export function workStatusBadges({
 export function WorkLifecycleReadinessSection({
   snapshot,
   onRetry,
-  office = false,
+  officeChecks,
 }: {
-  office?: boolean;
+  /** The office page's own grid of checks. */
+  officeChecks?: OfficeWork['checks'] | undefined;
   snapshot: WorkLifecycleSnapshot;
   /** The awaited retry, such as a live view's `replace`: the button stays pending until it settles. */
   onRetry: () => Promise<unknown>;
@@ -122,7 +122,7 @@ export function WorkLifecycleReadinessSection({
   const titleId = useId();
   return (
     <section className="space-y-2" aria-labelledby={titleId}>
-      {office ? (
+      {officeChecks ? (
         <SectionTitle as="h2" id={titleId} className="text-foreground">
           Einsatzbereitschaft
         </SectionTitle>
@@ -135,7 +135,7 @@ export function WorkLifecycleReadinessSection({
         <SectionError title="Die Einsatzbereitschaft konnte nicht geladen werden" onRetry={onRetry}>
           Es wird nichts als erfüllt angenommen.
         </SectionError>
-      ) : office && snapshot.readiness ? (
+      ) : officeChecks && snapshot.readiness ? (
         officeChecks(snapshot.readiness.dimensions, onRetry)
       ) : snapshot.readiness ? (
         <div className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -165,58 +165,6 @@ export function WorkLifecycleReadinessSection({
   );
 }
 
-function checkDetails(dimension: ReadinessDimension) {
+export function checkDetails(dimension: ReadinessDimension) {
   return [...new Set(dimension.state === 'warning' ? dimension.details : dimension.details.slice(0, 1))];
-}
-
-function officeChecks(dimensions: ReadinessDimension[], onRetry: () => Promise<unknown>) {
-  const fulfilled = dimensions.filter((check) => check.state === 'ok').length;
-  return (
-    <div>
-      <ReadinessStrip
-        families={dimensions.map((check) =>
-          check.state === 'ok' ? 'done' : check.state === 'warning' ? 'waiting' : 'open',
-        )}
-      >
-        {fulfilled} von {dimensions.length} erfüllt
-      </ReadinessStrip>
-      <div className="grid gap-2.5 gap-x-5 lg:grid-cols-3">
-        {dimensions.map((check) => officeCheck(check, onRetry))}
-      </div>
-    </div>
-  );
-}
-
-function officeCheck(check: ReadinessDimension, onRetry: () => Promise<unknown>) {
-  if (check.loadFailed) {
-    return <SectionError key={check.key} title={check.details[0] ?? check.label} onRetry={onRetry} />;
-  }
-  const unknown = check.state === 'unknown';
-  // Travel and tools have no further fact when unassessed. Other checks can name a missing plan or site.
-  const unassessed = unknown && (check.key === 'travel' || check.key === 'tools');
-  const state = READINESS_CHECK_LABELS[check.state];
-  const details = unassessed ? [state] : checkDetails(check);
-  return (
-    <div key={check.key} className="flex min-w-0 flex-wrap items-start gap-x-2 text-action wrap-anywhere">
-      {unknown ? (
-        <span className="inline-flex items-start gap-1.5 font-medium">
-          <span aria-hidden className="-my-px size-5.5 shrink-0" />
-          {check.label}
-        </span>
-      ) : (
-        <Marker
-          name={check.state === 'ok' ? 'fulfilled' : check.key === 'material' ? 'material' : 'review'}
-          wrap
-        >
-          {check.label}
-        </Marker>
-      )}
-      {!unassessed && <span className="sr-only">{state}</span>}
-      <div className="min-w-0 grow text-right text-muted-foreground sm:text-left">
-        {details.map((detail) => (
-          <p key={detail}>{detail}</p>
-        ))}
-      </div>
-    </div>
-  );
 }

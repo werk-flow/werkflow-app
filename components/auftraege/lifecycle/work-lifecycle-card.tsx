@@ -28,6 +28,7 @@ import {
   type WorkLifecycleDialogState,
   type WorkTransitionInput,
 } from './work-lifecycle-dialog-state';
+import type { JobSteps, OfficeWork } from './work-lifecycle-office';
 import { workLifecycleErrorMessage } from './work-lifecycle-messages';
 import { workLifecycleStatusHeader } from './work-lifecycle-status';
 
@@ -76,7 +77,8 @@ type WorkLifecycleCardProps = {
   fieldMode?: boolean;
   hasPendingDispatch?: boolean;
   readOnly?: boolean;
-  jobSteps?: import('./work-lifecycle-office').JobSteps | undefined;
+  /** The office job page's own parts and steps. */
+  office?: { work: OfficeWork; jobSteps?: JobSteps } | undefined;
 };
 
 export function WorkLifecycleLoadError(): ReactElement {
@@ -319,7 +321,7 @@ export function WorkLifecycleCard({
   fieldMode = false,
   hasPendingDispatch = false,
   readOnly = false,
-  jobSteps,
+  office,
 }: WorkLifecycleCardProps): ReactElement {
   const state = useWorkLifecycleCardState({ initialSnapshot, fieldMode });
   const { dialog, setDialog, setRemoteUpdateDialog, rowBusy, view, pendingState, snapshot, refresh } = state;
@@ -332,7 +334,7 @@ export function WorkLifecycleCard({
     [snapshot.ownerOptions],
   );
   const header = { snapshot, pendingState, nextAction: nextAction.label, canStart, parking, blockingCount };
-  const officeJob = isManager && !fieldMode && !readOnly && snapshot.targetType === 'job';
+  const officeJob = isManager && snapshot.targetType === 'job' ? office : undefined;
   const ownOwnerId = isManager ? null : snapshot.ownOwnerId;
   const { openDialog, dialogOpen } = useCardDialogsDownload(dialog, setDialog);
 
@@ -355,7 +357,7 @@ export function WorkLifecycleCard({
         />
       )}
       <WorkLifecycleCardSections
-        office={officeJob ? { step: nextAction, jobSteps, blockingCount } : null}
+        office={officeJob ? { ...officeJob, step: nextAction, blockingCount } : null}
         snapshot={snapshot}
         transitions={getAllowedWorkTransitions(snapshot.executionState, isManager)}
         view={view}
