@@ -1,5 +1,5 @@
 import { ListResultRow } from '@/components/shared/list-rows';
-import type { MonthPreview } from '@/lib/accounting/month-preview';
+import { bookingDirection, type MonthPreview } from '@/lib/accounting/month-preview';
 import { formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
 import { formatGermanDate } from '@/lib/utils';
 
@@ -33,20 +33,33 @@ function bookingFields(line: NonNullable<Booking['after']>) {
   ] as const;
 }
 
-function bookingDifference({ before, after, tax_rate_basis_points: rate, purpose }: Booking, split: boolean) {
+function bookingDifference(booking: Booking, lines: Booking[], split: boolean) {
+  const { before, after, tax_rate_basis_points: rate, purpose } = booking;
   const purposeLabel = purpose === 'deposit' ? 'Anzahlung' : purpose === 'progress' ? 'Abschlag' : 'Rechnung';
-  const prefix = split ? purposeLabel + (rate === null ? '' : ' ' + formatTaxRate(rate)) + ': ' : '';
   if (!before || !after) {
     const line = before ?? after;
     if (!line) throw new Error('accounting_change_missing');
-    return (
-      prefix +
-      (before ? 'Entfällt: ' : 'Neu: ') +
-      bookingFields(line)
-        .map(([label, value]) => label + ' ' + (value ?? '—'))
-        .join(', ')
-    );
+    const others = lines
+      .flatMap((other) => (other === booking ? [] : [other.before, other.after]))
+      .filter((other) => other !== null);
+    const detail = [
+      bookingDirection(line.account_number, line.contra_account_number, line.side),
+      line.amount_cents !== null && formatEuroCents(line.amount_cents),
+      purpose && lines.some((other) => other.purpose !== purpose) && purposeLabel,
+      rate !== null && lines.some((other) => other.tax_rate_basis_points !== rate) && formatTaxRate(rate),
+      line.tax_key &&
+        others.some((other) => other.tax_key !== line.tax_key) &&
+        'Steuerschlüssel ' + line.tax_key,
+      line.document_number &&
+        others.some((other) => other.document_number !== line.document_number) &&
+        'Belegnummer ' + line.document_number,
+      line.document_date &&
+        others.some((other) => other.document_date !== line.document_date) &&
+        formatGermanDate(line.document_date, { empty: '' }),
+    ].filter(Boolean);
+    return (before ? 'Entfällt: ' : 'Neu: ') + detail.join(', ');
   }
+  const prefix = split ? purposeLabel + (rate === null ? '' : ' ' + formatTaxRate(rate)) + ': ' : '';
   return prefix + accountingDifferences(bookingFields(before), bookingFields(after));
 }
 
@@ -122,7 +135,11 @@ export function HandoverChanges({ preview, changes }: { preview: MonthPreview; c
                 {change.is_reversal && <span>Storno</span>}
                 {change.bookings.map((line, i) => (
                   <span key={i}>
-                    {bookingDifference(line, change.bookings.length > 1 || (doc?.bookings.length ?? 0) > 1)}
+                    {bookingDifference(
+                      line,
+                      change.bookings,
+                      change.bookings.length > 1 || (doc?.bookings.length ?? 0) > 1,
+                    )}
                   </span>
                 ))}
               </>

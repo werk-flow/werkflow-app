@@ -9,6 +9,7 @@ import {
   stopSkeletonGeometry,
 } from '@/lib/testing/skeleton-geometry/recorder';
 import { frameBreaches } from '@/lib/testing/skeleton-geometry/geometry';
+import { textInDom } from '../golden/support/steps/shared';
 import { expectNoAxeViolations } from '../audit/support/axe';
 import { appFonts } from './app-fonts';
 import { openContractFixture, expectHeldWrite, answerHeldWrite } from './open-fixture';
@@ -198,8 +199,9 @@ for (const width of [375, 1280, 1920])
         await capture('changed');
         await navigate(page, review);
         await expect(main.getByText('Konto 1718 statt 8400')).toBeVisible();
-        await expect(main.getByText(/1 Beleg ändert sich, 0 bleiben gleich/)).toBeVisible();
+        await expect(main.getByText(/1 Beleg ändert sich\. Übergabe 3/)).toBeVisible();
         await expect(main.getByText(/„Abschlagsrechnungen bitte/)).toBeVisible();
+        await expect(textInDom(page, 'Januar 2026, Übergabe 3')).toHaveCount(0);
         await capture('review');
         await expectNoAxeViolations(page, 'correction', { include: 'main' });
         await compare(page, 'failed');
@@ -217,6 +219,9 @@ for (const width of [375, 1280, 1920])
         await compare(page, 'failed');
         await expect(button('Erneut versuchen')).toBeVisible();
         await expect(main.getByText(/noch nichts geändert/)).toHaveCount(0);
+        await expect(main.getByText(/Die Änderungen konnten nicht geladen werden/)).toBeVisible();
+        await expect(main.getByRole('link', { name: 'Konten öffnen' })).toBeVisible();
+        await expect(button('Abschließen')).toHaveCount(0);
         await capture('comparison-failed');
         await page.evaluate(() => {
           window.comparison = 'blocked';
@@ -224,15 +229,23 @@ for (const width of [375, 1280, 1920])
         await button('Erneut versuchen').click();
         await expect(button('Name kürzen')).toBeEnabled();
         await expect(button('Abschließen')).toHaveCount(0);
+        await expect(main.getByText(/Grund der Ablehnung: „Abschlagsrechnungen/)).toBeVisible();
         await capture('blocked');
         await button('Name kürzen').click();
         const dialog = page.getByRole('dialog', { name: 'Name für DATEV kürzen' });
         await expect(dialog).toBeVisible();
         await capture('repair');
         await page.keyboard.press('Escape');
+        await compare(page, 'failed');
+        await expect(button('Erneut versuchen')).toBeVisible();
+        await expect(main.getByText(/Der Name ist zu lang für DATEV/)).toBeVisible();
+        expect(await button('Name kürzen').evaluate((element) => element.closest('[inert]') !== null)).toBe(
+          true,
+        );
+        await expect(button('Abschließen')).toHaveCount(0);
         await compare(page, 'entries');
-        await expect(main.getByText(/Neu:.*1718/)).toBeVisible();
-        await expect(main.getByText(/Entfällt:.*8400/)).toBeVisible();
+        await expect(main.getByText('Neu: 10001 an 1718, 1.190,00 €')).toBeVisible();
+        await expect(main.getByText('Entfällt: 10001 an 8400, 1.190,00 €')).toBeVisible();
         await capture('entries');
       },
     );
@@ -254,7 +267,9 @@ for (const width of [375, 1280, 1920])
         await expect(page.getByRole('alert').filter({ hasText: /Seit deiner Prüfung/ })).toBeVisible();
         await expect(main.getByText(/Beraternummer.*1002 statt 1001/)).toBeVisible();
         await expect(main.getByText('Name Hausverwaltung Birke statt Hausverwaltung Eiche')).toBeVisible();
-        await expect(main.getByText(/0 Belege ändern sich, 1 bleibt gleich/)).toBeVisible();
+        await expect(
+          main.getByText(/Kundendaten und Einstellungen ändern sich, die Belege bleiben gleich\./),
+        ).toBeVisible();
         await capture('settings');
         await page.getByRole('button', { name: 'Hinweis schließen' }).click();
         await finish.click();
@@ -287,6 +302,7 @@ for (const width of [375, 1280, 1920])
       await expect(button('Abschließen')).toHaveCount(0);
       const loading = await readSkeletonGeometry(page);
       await stopSkeletonGeometry(page);
+      await expect(page.getByRole('heading', { name: 'Änderungen an der Übergabe' })).toBeVisible();
       await capture('review-loading');
       expect(
         frameBreaches(loading, ready).map((key) => ({

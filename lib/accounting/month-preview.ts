@@ -71,10 +71,20 @@ export function signedBooking(kind: Document['kind'], side: Line['side'], amount
   return (side === 'debit') === kind.startsWith('customer') ? amount : -amount;
 }
 
+export function bookingDirection(
+  account: string | null,
+  contra: string | null,
+  side: Line['side'],
+): string | null {
+  if (!account || !contra) return null;
+  return side === 'debit' ? account + ' an ' + contra : contra + ' an ' + account;
+}
+
 export function bookingDirections(doc: ControlDocument): string[] {
   const account = doc.partner.account_number;
   return doc.bookings.flatMap(({ side, contra_account_number: contra }) => {
-    if (account && contra) return [side === 'debit' ? `${account} an ${contra}` : `${contra} an ${account}`];
+    const direction = bookingDirection(account, contra, side);
+    if (direction) return [direction];
     const missing = [];
     if (!account)
       missing.push(doc.kind.startsWith('customer') ? 'Debitorennummer fehlt' : 'Kreditorennummer fehlt');
@@ -136,8 +146,41 @@ export function totalsMatch(
   });
 }
 
+// SQL compares the union of both files. Removed documents have no current row.
+// Earlier periods only appear in findings and prevent closing until resolved.
+function validChanges({ documents, changes, findings }: Preview) {
+  if (!changes || findings.some((f) => f.reason === 'earlier_period')) return true;
+  const remaining = new Map(documents.map((doc) => [doc.source_id + ':' + doc.is_reversal, doc]));
+  for (const change of changes.documents) {
+    const key = change.source_id + ':' + change.is_reversal;
+    const doc = remaining.get(key);
+    remaining.delete(key);
+    for (const { after, purpose, tax_category, tax_rate_basis_points } of change.bookings) {
+      if (!after) continue;
+      if (
+        !doc ||
+        doc.document_number !== after.document_number ||
+        doc.document_date !== after.document_date ||
+        doc.partner.account_number !== after.account_number ||
+        !doc.bookings.some(
+          (line) =>
+            line.purpose === purpose &&
+            line.tax_category === tax_category &&
+            line.tax_rate_basis_points === tax_rate_basis_points &&
+            line.amount_cents === after.amount_cents &&
+            line.side === after.side &&
+            line.tax_key === after.tax_key &&
+            line.contra_account_number === after.contra_account_number,
+        )
+      )
+        return false;
+    }
+  }
+  return remaining.size === changes.unchanged_count;
+}
+
 function validPreview(p: Preview): boolean {
-  if (p.document_count !== p.documents.length) return false;
+  if (p.document_count !== p.documents.length || !validChanges(p)) return false;
   if (!totalsMatch(p, p.documents)) return false;
   const sum = Object.values(p.totals).reduce((n, t) => n + BigInt(t.open_change_cents), BigInt(0));
   if (sum !== BigInt(p.sum_cents)) return false;

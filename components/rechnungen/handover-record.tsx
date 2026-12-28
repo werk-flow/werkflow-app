@@ -101,7 +101,7 @@ function SavedHandover(props: {
       <RecordPage
         variant="standard"
         back={MONTHS_BACK}
-        number={`${title}, ${label}`}
+        number={correction.state ? title : `${title}, ${label}`}
         state={
           correction.state ?? {
             kind: 'ready',
@@ -123,7 +123,7 @@ function SavedHandover(props: {
             ...((step || stale.stale || files.error) && {
               next: {
                 region: (
-                  <StaleRegion stale={stale.stale || !!correction.failed} onRetry={stale.onRetry}>
+                  <StaleRegion stale={stale.stale} onRetry={stale.onRetry}>
                     {step && <RecordNextStep step={step} />}
                     {(!step || batch.state === 'rejected') && <ErrorText>{files.error}</ErrorText>}
                   </StaleRegion>

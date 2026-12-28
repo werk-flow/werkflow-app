@@ -1,12 +1,18 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '../support/fixtures';
-import { correctionOwners, handoverJourney, prepareCorrectionMonth } from '../support/accounting-correction';
+import {
+  expectCorrectionOwners,
+  handoverJourney,
+  prepareCorrectionMonth,
+} from '../support/accounting-correction';
 import { uuidSchema } from '../../../lib/validation/uuid';
 
 test('Büro replaces a rejected handover once, retaining its original ZIP and every invoice @AUDIT-W3', async ({
   bueroPage: page,
   world,
 }) => {
-  const invoices = prepareCorrectionMonth(world);
+  const invoices = [randomUUID(), randomUUID()] as const;
+  prepareCorrectionMonth(world, invoices);
   const office = handoverJourney(page);
   await page.goto('/rechnungen/buchhaltung/2025-11');
   await office.close.click();
@@ -22,7 +28,7 @@ test('Büro replaces a rejected handover once, retaining its original ZIP and ev
   await expect(office.account).toHaveValue('8400');
   await office.account.fill('8401');
   await office.save.click();
-  await expect(page.getByRole('alert')).toContainText(office.saved);
+  await expect(page.getByRole('alert').filter({ hasText: office.saved })).toBeVisible();
   await page.goto(saved);
   await office.review.click();
   await expect(office.main).toContainText(office.difference);
@@ -46,7 +52,5 @@ test('Büro replaces a rejected handover once, retaining its original ZIP and ev
   await office.next.click();
   await expect(page).toHaveURL(corrected);
   await expect(office.main).toContainText(office.accepted);
-  expect(await correctionOwners(world.orgId, invoices)).toEqual(
-    invoices.toSorted().map((invoice_id) => ({ invoice_id, export_id: successor })),
-  );
+  await expectCorrectionOwners(world.orgId, invoices, successor);
 });

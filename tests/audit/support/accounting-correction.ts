@@ -1,22 +1,21 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { ACCOUNTING_HANDOVER_LABELS } from '../../../lib/accounting/months';
 import { uuidSchema } from '../../../lib/validation/uuid';
 import { requireEnv } from '../../golden/support/env';
 import { createAdminClient } from '../../golden/support/db/shared';
-import { openMenuItem, SHARED_COPY } from '../../golden/support/steps/shared';
+import { confirmed, openMenuItem, SHARED_COPY } from '../../golden/support/steps/shared';
 import type { TestWorld } from '../../golden/support/world';
 
 // Issuing through the UI always dates an invoice today. Insert two synthetic past invoices
 // as in accounting_months.sql, only inside this audit's local organization.
-export function prepareCorrectionMonth(world: TestWorld) {
+export function prepareCorrectionMonth(world: TestWorld, invoices: readonly [string, string]): void {
   const host = new URL(requireEnv('NEXT_PUBLIC_SUPABASE_URL')).hostname;
   if (host !== '127.0.0.1' && host !== 'localhost')
     throw new Error('The accounting journey needs the local stack.');
   const customer = randomUUID();
-  const invoices = [randomUUID(), randomUUID()];
   execFileSync(
     'docker',
     [
@@ -58,10 +57,13 @@ export function prepareCorrectionMonth(world: TestWorld) {
       commit;`,
     },
   );
-  return invoices;
 }
 
-export async function correctionOwners(org: string, invoices: string[]) {
+export async function expectCorrectionOwners(
+  org: string,
+  invoices: readonly string[],
+  successor: string,
+): Promise<void> {
   const { data } = await createAdminClient()
     .from('accounting_export_facts')
     .select('invoice_id, export_id')
@@ -69,7 +71,7 @@ export async function correctionOwners(org: string, invoices: string[]) {
     .in('invoice_id', invoices)
     .order('invoice_id')
     .throwOnError();
-  return data;
+  expect(data).toEqual(invoices.toSorted().map((invoice_id) => ({ invoice_id, export_id: successor })));
 }
 
 export function handoverJourney(page: Page) {
@@ -83,7 +85,7 @@ export function handoverJourney(page: Page) {
     main,
     replaced: 'Ersetzt durch Übergabe 2',
     accepted: ACCOUNTING_HANDOVER_LABELS.accepted,
-    summary: '2 Belege ändern sich, 0 bleiben gleich.',
+    summary: '2 Belege ändern sich. Übergabe 1 gilt danach als ersetzt.',
     difference: 'Konto 8401 statt 8400',
     saved: 'Die Angaben wurden gespeichert.',
     close: button('Abschließen'),
@@ -94,10 +96,10 @@ export function handoverJourney(page: Page) {
     submit: dialog.getByRole('button', { name: reject }),
     accounts: link('Konten öffnen'),
     review: link('Korrektur prüfen'),
-    account: page
-      .getByRole('row')
-      .filter({ hasText: /^Rechnungen mit 19 % USt/ })
-      .getByRole('textbox', { name: 'Konto', exact: true }),
+    account: confirmed(page.getByRole('row').filter({ hasText: /^Rechnungen mit 19 % USt/ })).getByRole(
+      'textbox',
+      { name: 'Konto', exact: true },
+    ),
     save: button(SHARED_COPY.action.save),
     previous: link('ersetzt Übergabe 1'),
     next: link('Ersetzt durch Übergabe 2'),

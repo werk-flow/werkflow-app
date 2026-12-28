@@ -164,7 +164,10 @@ begin
     '[{"purpose":"revenue","tax_category":"S","tax_rate_basis_points":1900,"account_number":"8401"}]')$map$,
     admin_id, org)) as saved(version integer);
   select period_from into strict day from public.accounting_exports where organization_id = org and id = batch;
-  shown := public.preview_accounting_export(admin_id, org, day, day, batch) ->> 'fingerprint';
+  -- Release the preview's membership lock before the other session deletes the test organization at cleanup.
+  select fingerprint into strict shown from dblink('export_first',
+    format($q$select public.preview_accounting_export(%L,%L,%L,%L,%L) ->> 'fingerprint'$q$,
+      admin_id, org, day, day, batch)) as preview(fingerprint text);
   perform dblink_exec('export_first', 'begin');
   select id into strict successor from dblink('export_first',
     format(correction, admin_id, org, key, day, day, shown, batch)) as winner(id uuid);

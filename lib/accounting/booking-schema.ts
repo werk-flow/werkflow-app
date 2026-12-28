@@ -33,13 +33,22 @@ export const bookedValues = z.object({
 });
 
 // The proposed side can be incomplete while the office still has findings to clear.
-const proposed = bookedValues.extend({
+export const proposedBooking = bookedValues.extend({
   document_number: z.string().nullable(),
   document_date: z.iso.date().nullable(),
   account_number: accountDigits.nullable(),
   contra_account_number: accountDigits.nullable(),
   amount_cents: z.number().int().nonnegative().nullable(),
 });
-export const previewBooking = proposed
+export const previewBooking = proposedBooking
   .omit({ document_number: true, document_date: true, account_number: true })
   .extend({ ...bookingCase, purpose: bookingCase.purpose.nullable() });
+
+export const accountingMappingFields = {
+  chart: z.enum(['SKR03', 'SKR04']),
+  adviser_number: z.number().int().min(1001).max(9999999),
+  client_number: z.number().int().min(1).max(99999),
+  account_length: z.number().int().min(4).max(8),
+  fiscal_year_start_month: z.number().int().min(1).max(12),
+  reversal_style: z.enum(['general_reversal', 'reversed_booking']),
+};

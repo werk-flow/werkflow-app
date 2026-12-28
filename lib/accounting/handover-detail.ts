@@ -1,6 +1,6 @@
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
-import { accountDigits, bookedValues, bookingCase } from './booking-schema';
+import { accountingMappingFields, accountDigits, bookedValues, bookingCase } from './booking-schema';
 import { exportKind } from './month-findings';
 import {
   accountingDocumentKey,
@@ -52,12 +52,7 @@ const detail = exportPeriod.extend({
   state,
   mapping_id: uuidSchema,
   mapping: z.object({
-    chart: z.enum(['SKR03', 'SKR04']),
-    adviser_number: z.number().int().min(1001).max(9999999),
-    client_number: z.number().int().min(1).max(99999),
-    account_length: z.number().int().min(4).max(8),
-    fiscal_year_start_month: z.number().int().min(1).max(12),
-    reversal_style: z.enum(['general_reversal', 'reversed_booking']),
+    ...accountingMappingFields,
     id: uuidSchema,
     organization_id: uuidSchema,
     version: z.number().int().positive(),

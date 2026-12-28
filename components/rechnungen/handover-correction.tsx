@@ -1,6 +1,7 @@
 import { BookCheck, Pencil } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import type { RecordStep } from '@/components/shared/record-groups';
+import { SectionError } from '@/components/ui/section-error';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useGroupRead } from '@/hooks/use-group-read';
 import type { HandoverRead } from '@/lib/accounting/handover-read';
@@ -18,7 +19,23 @@ const accounts = {
   href: '/einstellungen/buchhaltung',
 };
 
-function correctionStep(batch: HandoverRead, review: boolean, failed: boolean): RecordStep {
+function correctionSummary(changes: NonNullable<NonNullable<HandoverRead['correction']>['changes']>) {
+  const count = changes.documents.length;
+  const same = changes.unchanged_count;
+  if (!count) {
+    const what = [
+      changes.partners.length && 'Kundendaten',
+      Object.keys(changes.settings).length && 'Einstellungen',
+    ]
+      .filter(Boolean)
+      .join(' und ');
+    return what + ' ändern sich, die Belege bleiben gleich.';
+  }
+  const changed = count === 1 ? '1 Beleg ändert sich' : count + ' Belege ändern sich';
+  return changed + (same === 0 ? '.' : same === 1 ? ', 1 bleibt gleich.' : ', ' + same + ' bleiben gleich.');
+}
+
+function correctionStep(batch: HandoverRead, review: boolean, retry: () => Promise<unknown>): RecordStep {
   const check = {
     id: 'review',
     icon: Pencil,
@@ -28,7 +45,13 @@ function correctionStep(batch: HandoverRead, review: boolean, failed: boolean): 
   const changed = batch.correction?.changes?.is_changed;
   const reason = '„' + batch.events.find((e) => e.state === 'rejected')?.reason + '“ ';
   const title = 'Übergabe korrigieren';
-  if (failed) return { title, detail: reason };
+  if (!batch.correction)
+    return {
+      title,
+      detail: reason,
+      action: accounts,
+      feedback: <SectionError title="Die Änderungen konnten nicht geladen werden." onRetry={retry} />,
+    };
   const detail = changed
     ? 'Gegenüber der Übergabe hat sich etwas geändert. Prüfe jetzt die korrigierte Übergabe.'
     : review
@@ -56,34 +79,30 @@ export function useHandoverCorrection(batch: HandoverRead, title: string, stale:
   const changes = preview?.changes;
   if (!preview || !changes || preview.closeBlocker === 'unchanged')
     return {
-      step: batch.state === 'rejected' ? correctionStep(batch, review, failed) : null,
-      failed,
+      step: batch.state === 'rejected' ? correctionStep(batch, review, read.stale.onRetry) : null,
       dialog: partner.dialog,
     };
   const reason = '„' + batch.events.find((e) => e.state === 'rejected')?.reason + '“';
   const n = changes.documents.length;
-  const same = changes.unchanged_count;
-  const summary =
-    (n === 1 ? '1 Beleg ändert sich' : n + ' Belege ändern sich') +
-    ', ' +
-    (same === 1 ? '1 bleibt' : same + ' bleiben') +
-    ' gleich. Übergabe ' +
-    batch.number +
-    ' gilt danach als ersetzt.';
+  const summary = correctionSummary(changes) + ' Übergabe ' + batch.number + ' gilt danach als ersetzt.';
   const blocked = preview.closeBlocker;
   const retained = { ...read.stale, stale: failed && !close.pressed };
-  const step = retained.stale
-    ? { title: 'Übergabe korrigieren', detail: reason }
-    : close.step
+  const step =
+    blocked === 'accounting_export_blocked'
       ? {
-          ...close.step,
-          title: 'Korrigierte Übergabe abschließen',
-          detail: summary + ' ' + reason,
-          secondary: [accounts],
+          ...monthStep(preview, partner),
+          feedback: <p className="text-sm wrap-anywhere">Grund der Ablehnung: {reason}</p>,
         }
-      : blocked && blocked !== 'accounting_export_blocked'
+      : blocked
         ? { title: monthCloseMessages[blocked], detail: reason }
-        : { ...monthStep(preview, partner), feedback: <p className="text-sm wrap-anywhere">{reason}</p> };
+        : retained.stale || !close.step
+          ? { title: 'Übergabe korrigieren', detail: reason }
+          : {
+              ...close.step,
+              title: 'Korrigierte Übergabe abschließen',
+              detail: summary + ' ' + reason,
+              secondary: [accounts],
+            };
   const state = monthState(title, { ...close, step }, retained, partner);
   if (state.kind !== 'ready') throw new Error('accounting_review_missing');
   const sections = [...(state.main ?? [])];

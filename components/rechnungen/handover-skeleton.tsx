@@ -24,7 +24,7 @@ function HandoverStepSkeleton({ review }: { review: boolean }) {
               kind: 'loading',
               title: 'Korrigierte Übergabe abschließen',
               detail:
-                '1 Beleg ändert sich, 0 bleiben gleich. Übergabe 1 gilt danach als ersetzt. „Bitte prüfe das Buchungskonto für unsere Abschlagsrechnungen.“',
+                '1 Beleg ändert sich. Die bisherige Übergabe gilt danach als ersetzt. „Bitte prüfe das Konto für Abschlagsrechnungen.“',
               action: { icon: Check, label: 'Abschließen' },
               secondary: [{ icon: BookCheck, label: 'Konten öffnen' }],
             }
@@ -67,7 +67,7 @@ export function HandoverPageSkeleton({ title, review = false }: { title: string;
           ? [
               {
                 id: 'aenderungen',
-                title: 'Das ändert sich gegenüber Übergabe 1',
+                title: 'Änderungen an der Übergabe',
                 count: null,
                 state: { kind: 'loading', skeleton: <ListResultSkeleton meta="…" /> },
               },

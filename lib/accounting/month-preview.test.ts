@@ -257,3 +257,32 @@ test('only the requested correction can carry changes and an unchanged file cann
       .closeBlocker,
   ).toBeNull();
 });
+
+test('a comparison must count the actual unchanged documents and match each proposed booking', () => {
+  const after = {
+    ...booking,
+    document_number: doc.document_number,
+    document_date: doc.document_date,
+    account_number: partner.account_number,
+  };
+  const before = { ...after, contra_account_number: '8400' };
+  const proposal = (unchanged_count: number, account: string) => ({
+    ...preview,
+    replaces_export_id: id,
+    changes: {
+      is_changed: true,
+      unchanged_count,
+      partners: [],
+      settings: {},
+      documents: [
+        {
+          ...doc,
+          bookings: [{ ...booking, before, after: { ...after, contra_account_number: account } }],
+        },
+      ],
+    },
+  });
+  expect(parseMonthPreview(proposal(0, '8501'), id).closeBlocker).toBeNull();
+  expect(() => parseMonthPreview(proposal(999, '8501'), id)).toThrow('accounting_preview_invalid');
+  expect(() => parseMonthPreview(proposal(0, '9999'), id)).toThrow('accounting_preview_invalid');
+});

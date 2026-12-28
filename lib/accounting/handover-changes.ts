@@ -1,13 +1,14 @@
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 
-import { bookedValues, bookingCase, previewBooking } from './booking-schema';
-import { documentRef, previewPartner } from './month-findings';
-const proposed = bookedValues.extend({
-  ...documentRef.pick({ document_number: true, document_date: true }).shape,
-  account_number: previewPartner.shape.account_number,
-  ...previewBooking.pick({ contra_account_number: true, amount_cents: true }).shape,
-});
+import {
+  bookedValues,
+  bookingCase,
+  previewBooking,
+  proposedBooking,
+  accountingMappingFields,
+} from './booking-schema';
+
 const nullableText = z.string().nullable();
 const partnerValues = z.object({
   holder_kind: z.enum(['company', 'person']),
@@ -20,26 +21,17 @@ const partnerValues = z.object({
   country_code: nullableText,
   vat_id: nullableText,
 });
-const mappingSettings = {
-  chart: z.enum(['SKR03', 'SKR04']),
-  adviser_number: z.number().int().min(1001).max(9999999),
-  client_number: z.number().int().min(1).max(99999),
-  account_length: z.number().int().min(4).max(8),
-  fiscal_year_start_month: z.number().int().min(1).max(12),
-  reversal_style: z.enum(['general_reversal', 'reversed_booking']),
-};
-
 function settingChange<T extends z.ZodType>(value: T) {
   return z.object({ before: value, after: value }).optional();
 }
 const settings = z
   .strictObject({
-    chart: settingChange(mappingSettings.chart),
-    adviser_number: settingChange(mappingSettings.adviser_number),
-    client_number: settingChange(mappingSettings.client_number),
-    account_length: settingChange(mappingSettings.account_length),
-    fiscal_year_start_month: settingChange(mappingSettings.fiscal_year_start_month),
-    reversal_style: settingChange(mappingSettings.reversal_style),
+    chart: settingChange(accountingMappingFields.chart),
+    adviser_number: settingChange(accountingMappingFields.adviser_number),
+    client_number: settingChange(accountingMappingFields.client_number),
+    account_length: settingChange(accountingMappingFields.account_length),
+    fiscal_year_start_month: settingChange(accountingMappingFields.fiscal_year_start_month),
+    reversal_style: settingChange(accountingMappingFields.reversal_style),
   })
   .refine((changes) =>
     Object.values(changes).every((pair) => pair !== undefined && pair.before !== pair.after),
@@ -51,7 +43,7 @@ const changedBooking = z
     ...bookingCase,
     purpose: previewBooking.shape.purpose,
     before: bookedValues.nullable(),
-    after: proposed.nullable(),
+    after: proposedBooking.nullable(),
   })
   .refine(({ before, after }) => JSON.stringify(before) !== JSON.stringify(after));
 const changedDocument = z.object({
