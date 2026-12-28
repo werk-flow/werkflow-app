@@ -43,8 +43,7 @@ Mitglieder
 Einladungen
 Teams
 Qualifikationen
-Status
-:
+Status:
 Alle
 Name
 Rolle
