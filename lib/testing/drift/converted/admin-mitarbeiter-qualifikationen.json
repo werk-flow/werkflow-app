@@ -1,0 +1,34 @@
+{
+  "screens": ["admin-mitarbeiter-qualifikationen"],
+  "files": [
+    "app/(app)/mitarbeiter/(page)/page.tsx",
+    "app/(app)/mitarbeiter/(page)/loading.tsx",
+    "components/mitarbeiter/mitarbeiter-tabs.tsx",
+    "components/mitarbeiter/directory-frame.tsx",
+    "components/loading-states/mitarbeiter-page-skeleton.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "figures", "tools", "tabs", "results"],
+      "components": {
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "tools": ["input", "button"],
+        "results": ["list-row"]
+      }
+    },
+    "1280": {
+      "rows": ["header", "figures", ["tabs", "tools"], "filters", "results"],
+      "components": { "tabs": ["tabs-list", "tabs-trigger"], "tools": ["input", "button"] }
+    },
+    "1920": {
+      "rows": ["header", "figures", ["tabs", "tools"], "filters", "results"],
+      "detailBeside": ["figures", "tabs", "filters", "results"],
+      "components": {
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "tools": ["input", "button"],
+        "detail": ["button"]
+      }
+    }
+  }
+}
