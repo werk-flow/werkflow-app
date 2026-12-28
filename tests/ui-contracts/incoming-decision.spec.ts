@@ -88,6 +88,16 @@ test('a dispute keeps its reason through a conflict and requires another look at
   await answerHeldWrite(page, null);
   await expect(nextStepPanel(page)).toContainText('Noch 8 Rechnungen');
   await expect(button(page, 'Freigeben')).toHaveCount(0);
+  const show = (hidden: boolean) =>
+    page.evaluate((value) => {
+      window.invoiceHidden = value;
+      window.dispatchEvent(new Event('ui-contract:route-refresh'));
+    }, hidden);
+  await show(true);
+  await expect(nextStepPanel(page)).toBeHidden();
+  await show(false);
+  await expect(button(page, 'Freigeben')).toBeVisible();
+  await expect(nextStepPanel(page)).toContainText('Falsche Menge');
 });
 
 test('a disputed revisit offers approval, rejection and reopening without a second dispute', async ({
@@ -123,6 +133,7 @@ test('a blocked approval leaves only dispute and rejection, then no card for an 
   page,
 }) => {
   await open(page, 'standard');
+  await expect(page.getByRole('main').getByText('Noch nicht zugeordnet')).toBeVisible();
   await expect(nextStepPanel(page)).toHaveCount(0);
   await button(page, 'Weitere Aktionen').click();
   await expect(page.getByRole('menuitem', { name: 'Als strittig markieren' })).toBeVisible();
@@ -141,7 +152,8 @@ test('the Skonto day appears immediately, rolls back with a refusal and answers 
 }) => {
   await open(page, 'skonto');
   const facts = page.getByRole('main').locator('[data-pattern-region="facts"]');
-  await expect(facts.getByRole('button', { name: /bearbeiten/ })).toHaveCount(1);
+  await expect(facts.getByRole('button', { name: /bearbeiten/ })).toHaveCount(0);
+  await expect(facts).toContainText('Skonto bis');
   await page
     .getByRole('main')
     .locator('[data-pattern-region="main"]')
@@ -160,6 +172,7 @@ test('the Skonto day appears immediately, rolls back with a refusal and answers 
   await answerHeldWrite(page, null);
   await expect(page.getByRole('main').getByText(/Auf der Rechnung steht Skonto/)).toHaveCount(0);
   await expect(nextStepPanel(page)).toContainText('Mit Skonto bis 03.01.2027');
+  await expect(facts.getByRole('button', { name: /bearbeiten/ })).toHaveCount(1);
   await facts.getByRole('button', { name: 'Skonto bis bearbeiten' }).click();
   await expect(button(page, 'Speichern')).toBeVisible();
   await button(page, 'Leeren').click();
@@ -168,4 +181,28 @@ test('the Skonto day appears immediately, rolls back with a refusal and answers 
   expect((await calls(page))[2]?.input).toMatchObject({ day: null, version: 3 });
   await answerHeldWrite(page, null);
   await expect(page.getByRole('main').getByText(/Auf der Rechnung steht Skonto/)).toBeVisible();
+});
+
+test('an open Skonto editor never overwrites a newer deadline on refresh', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.invoiceDay = '2027-01-03';
+  });
+  await open(page, 'skonto');
+  const pencil = button(page, 'Skonto bis bearbeiten');
+  await pencil.click();
+  await expect(button(page, 'Speichern')).toBeVisible();
+  await page.keyboard.type('05012027');
+  await page.evaluate(() => {
+    window.invoiceRevision = 3;
+    window.invoiceDay = '2027-01-08';
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  await expect(nextStepPanel(page)).toContainText('08.01.2027');
+  await button(page, 'Speichern').click();
+  await expectHeldWrite(page, 'day');
+  expect((await calls(page))[0]?.input).toMatchObject({ day: '2027-01-05', version: 2 });
+  await answerHeldWrite(page, 'stale_version');
+  await expect(page.getByRole('main')).toContainText('Jemand hat die Rechnung geändert');
+  await button(page, 'Abbrechen').click();
+  await expect(page.getByRole('main').locator('[data-pattern-region="facts"]')).toContainText('08.01.2027');
 });

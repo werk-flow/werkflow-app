@@ -28,7 +28,7 @@ export function InvoiceChecks({ record, skonto }: { record: InvoiceRecord; skont
     !!values?.supplier_id &&
     !duplicates.length;
   return (
-    <>
+    <div className="flex flex-col gap-2">
       {clear && (
         <Marker name="fulfilled" wrap>
           Beträge passen zusammen, keine doppelte Rechnung gefunden.
@@ -46,7 +46,7 @@ export function InvoiceChecks({ record, skonto }: { record: InvoiceRecord; skont
           </div>
         ))}
       {hasTerms && (
-        <div>
+        <div className="flex flex-col gap-2">
           <Marker name="review" wrap>
             {terms
               ? skontoGuidance
@@ -84,6 +84,6 @@ export function InvoiceChecks({ record, skonto }: { record: InvoiceRecord; skont
           </div>
         );
       })}
-    </>
+    </div>
   );
 }

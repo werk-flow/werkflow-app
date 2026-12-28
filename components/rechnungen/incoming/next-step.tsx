@@ -1,4 +1,4 @@
-import { useState, type MouseEvent } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 import { Check, ChevronRight, MessageCircleQuestion, RotateCcw, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import type { RecordAction } from '@/components/shared/record-actions';
@@ -88,6 +88,8 @@ function useInvoiceWrite(record: InvoiceRecord, organizationId: string, savingDa
   const [draft, setDraft] = useState<OpenReason | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);
+  // Back can reveal the same mounted record after Next hid it.
+  useEffect(() => () => setSaved(null), []);
   const locked = isPending || savingDay;
   function decide(decision: keyof typeof outcomes, snapshot: InvoiceRecord, reason?: string) {
     if (locked) return;

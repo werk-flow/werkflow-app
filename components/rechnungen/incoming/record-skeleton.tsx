@@ -10,7 +10,7 @@ import { Section } from '@/components/shared/section';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
 import { RecordRow } from '@/components/shared/record-rows';
-import { ExternalLink } from 'lucide-react';
+import { Check, ExternalLink, MessageCircleQuestion, X } from 'lucide-react';
 
 // The narrow facts rail gives every heading inside it the desktop label style.
 export function IncomingRecordFacts({ children }: { children: ReactNode }) {
@@ -26,24 +26,24 @@ export function IncomingRecordFacts({ children }: { children: ReactNode }) {
   );
 }
 
+const fields = [
+  'Nummer',
+  'Datum',
+  'Brutto',
+  'Netto',
+  'USt.',
+  'Fällig am',
+  'Skonto bis',
+  'Leistung',
+  'Bestell\u00adnummer',
+  'USt-IdNr.',
+].map((label) => ({ label, value: '' }));
+
 export function IncomingRecordSkeleton() {
   const wide = useMediaQuery('(min-width: 48rem)');
-  const checks = Array.from({ length: wide ? 2 : 5 }, (_, index) => (
+  const checks = Array.from({ length: wide ? 1 : 2 }, (_, index) => (
     <TextPlaceholder key={index} width="w-3/4" />
   ));
-  const fields = [
-    'Lieferant',
-    'Nummer',
-    'Datum',
-    'Brutto',
-    'Netto',
-    'USt.',
-    'Fällig am',
-    'Skonto bis',
-    'Leistung',
-    'Bestell\u00adnummer',
-    'USt-IdNr.',
-  ].map((label) => ({ label, value: '' }));
   const state = { kind: 'loading' } as const;
   return (
     <RecordPageFrame
@@ -53,7 +53,14 @@ export function IncomingRecordSkeleton() {
       state={{
         kind: 'loading',
         badges: true,
-        menu: true,
+        next: {
+          action: { label: 'Freigeben', icon: Check },
+          detail: true,
+          secondary: [
+            { label: 'Als strittig markieren', icon: MessageCircleQuestion },
+            { label: 'Ablehnen', icon: X },
+          ],
+        },
         main: [{ id: 'pruefung', title: 'Prüfung', state: { ...state, skeleton: <>{checks}</> } }],
         facts: [
           {

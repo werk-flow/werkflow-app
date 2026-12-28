@@ -97,17 +97,23 @@ test('a first failure retries the page', async ({ page }) => {
 });
 
 for (const width of [375, 1280])
-  test('the incoming loading frame holds a structured PDF at ' + width, async ({ page }) => {
+  test('the incoming loading frame holds an approvable structured PDF at ' + width, async ({ page }) => {
     await mountRecord(page, width);
-    await displayRecord(page, 'standard');
-    await expect(page.getByRole('main').getByText('Noch nicht zugeordnet')).toBeVisible();
+    await displayRecord(page, 'assigned');
+    await expect(page.getByRole('heading', { name: /Haustechnik Sonnenberg/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Freigeben' })).toBeVisible();
+    const card = page.getByRole('main').locator('[data-pattern-region="next"]');
+    const cardHeight = () => card.evaluate((node) => node.getBoundingClientRect().height);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await startSkeletonGeometry(page);
     const ready = await readSkeletonGeometry(page);
+    const height = await cardHeight();
     await displayRecord(page, 'loading');
     await expect(page.getByRole('main').locator('[data-slot="skeleton"]')).not.toHaveCount(0);
     const loading = await readSkeletonGeometry(page);
     await stopSkeletonGeometry(page);
+    await expect(card).toBeVisible();
+    expect(Math.abs(height - (await cardHeight()))).toBeLessThanOrEqual(8);
     expect(
       frameBreaches(loading, ready),
       JSON.stringify({ loading: loading.parts, ready: ready.parts }),

@@ -97,8 +97,8 @@ function ReadyInvoice({
   const { values, history, state } = record;
   const group = incomingGroup(stale);
   const facts = values ? (
-    skonto.field ? (
-      <IncomingValues values={values} skontoField={skonto.field} />
+    skonto.facts ? (
+      <IncomingValues values={values} skontoField={skonto.facts} />
     ) : (
       <IncomingValues values={values} />
     )

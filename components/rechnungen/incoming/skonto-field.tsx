@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { MetadataSaveError, type MetadataField } from '@/components/shared/metadata-section';
 import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
@@ -19,16 +19,28 @@ export function useSkontoDay(record: InvoiceRecord, organizationId: string) {
   const [entry] = dates.items;
   const editable = values && (state === 'to_check' || state === 'disputed');
   const day = entry ? entry.item.day : saved;
+  // The editor replaces the value span. Its draft belongs to the last version shown there.
+  const displayed = useRef(version);
+  const text = day ? formatGermanDate(day) : '—';
   const field: MetadataField = {
     label: 'Skonto bis',
-    value: <span {...unconfirmedMarker(entry?.isOptimistic)}>{day ? formatGermanDate(day) : '—'}</span>,
+    value: (
+      <span
+        {...unconfirmedMarker(entry?.isOptimistic)}
+        ref={(node) => {
+          if (node) displayed.current = version;
+        }}
+      >
+        {text}
+      </span>
+    ),
     editableConfig: {
       type: 'date',
       currentValue: saved ?? '',
       nullable: !!saved,
       onSave: async (value) => {
         const since = settle.markChange();
-        const payload = { invoiceId: id, organizationId, version, day: value || null };
+        const payload = { invoiceId: id, organizationId, version: displayed.current, day: value || null };
         dates.update(id, { id, day: payload.day });
         const result = await saveSkontoDay({
           ...payload,
@@ -46,5 +58,9 @@ export function useSkontoDay(record: InvoiceRecord, organizationId: string) {
       },
     },
   };
-  return { field: editable ? field : null, day, saving: dates.hasPending };
+  const finding = record.reading?.findings.some((f) => f.code === 'skonto_terms');
+  const facts = finding
+    ? { label: field.label, value: <span {...unconfirmedMarker(entry?.isOptimistic)}>{text}</span> }
+    : field;
+  return { field: editable ? field : null, facts: editable ? facts : null, day, saving: dates.hasPending };
 }

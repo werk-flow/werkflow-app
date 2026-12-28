@@ -1,5 +1,5 @@
 import { holdWrite } from './held-write-boundary';
-import { useEffect, useState } from 'react';
+import { Activity, useEffect, useState } from 'react';
 import { IncomingRecord } from '@/components/rechnungen/incoming/record';
 import { IncomingRecordSkeleton } from '@/components/rechnungen/incoming/record-skeleton';
 import { BannerProvider } from '@/components/ui/banner';
@@ -9,6 +9,7 @@ import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 
 declare global {
   interface Window {
+    invoiceHidden?: boolean;
     invoiceRevision?: number;
     invoiceState?: InvoiceRecord['state'];
     invoiceDay?: string | null;
@@ -27,6 +28,7 @@ declare global {
       | 'clean'
       | 'proposal'
       | 'standard'
+      | 'assigned'
       | 'pdf-scan'
       | 'xml'
       | 'xml-failed';
@@ -190,16 +192,18 @@ export function IncomingRecordFixture() {
   const original = mode === 'xml-failed' ? 'failed' : mode === 'xml' ? record.values : null;
   if (mode === 'xml' && invoice.values) invoice.values = { ...invoice.values, supplier_id: null };
   if (mode === 'unsupported') invoice.document = { id, name: 'Beleg.xml', mime_type: 'application/xml' };
-  if (mode === 'standard' && invoice.values) {
+  if ((mode === 'standard' || mode === 'assigned') && invoice.values) {
+    const seller = 'Haustechnik Sonnenberg und Partner GmbH';
+    const assigned = mode === 'assigned';
     invoice.values = {
       ...invoice.values,
-      seller_name: 'Haustechnik Sonnenberg und Partner GmbH',
-      supplier_name: null,
-      supplier_id: null,
+      seller_name: seller,
+      supplier_name: assigned ? seller : null,
+      supplier_id: assigned ? id : null,
       skonto_until: null,
       service_start: '2026-12-10',
     };
-    invoice.approval_refusal = 'supplier_missing';
+    if (!assigned) invoice.approval_refusal = 'supplier_missing';
     invoice.history = [event];
   }
   if (mode === 'scan' || mode === 'pdf-scan') {
@@ -241,15 +245,19 @@ export function IncomingRecordFixture() {
     <BannerProvider>
       <ContractPathname value={'/rechnungen/eingang/' + id}>
         <main className="h-dvh overflow-hidden bg-background">
-          {mode === 'loading' ? (
-            <IncomingRecordSkeleton />
-          ) : (
-            <IncomingRecord
-              invoiceId={id}
-              organizationId="contract-organization"
-              read={mode === 'failed' ? null : mode === 'missing' ? 'missing' : { record: invoice, original }}
-            />
-          )}
+          <Activity mode={window.invoiceHidden ? 'hidden' : 'visible'}>
+            {mode === 'loading' ? (
+              <IncomingRecordSkeleton />
+            ) : (
+              <IncomingRecord
+                invoiceId={id}
+                organizationId="contract-organization"
+                read={
+                  mode === 'failed' ? null : mode === 'missing' ? 'missing' : { record: invoice, original }
+                }
+              />
+            )}
+          </Activity>
         </main>
       </ContractPathname>
     </BannerProvider>
