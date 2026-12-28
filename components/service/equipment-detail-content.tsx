@@ -13,7 +13,13 @@ import { RecordPage } from '@/components/shared/record-page';
 import type { RecordAction } from '@/components/shared/record-actions';
 import { caseContactLinks } from '@/lib/service-cases/contact-links';
 import { callContact, routeToSite, editCase, caseDocumentNote } from './service-case-record';
-import { changeState, equipmentBack, historyHeading, linkSource } from './equipment-record';
+import {
+  changeState,
+  equipmentBack,
+  equipmentRecordActions,
+  historyHeading,
+  linkSource,
+} from './equipment-record';
 import { ErrorText } from '@/components/ui/error-text';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { Field } from '@/components/ui/field';
@@ -183,7 +189,7 @@ type EquipmentDetailRegionProps = {
   documents: OrganizationDocument[];
   documentsLoadFailed: boolean;
   openFindings: EquipmentOpenFinding[] | null;
-  terminalEvent: EquipmentDetail['events'][number] | undefined;
+  allowed: ReturnType<typeof equipmentRecordActions>;
   transitionStates: EquipmentState[];
   onChangeState: () => void;
 };
@@ -212,12 +218,12 @@ function equipmentDocuments(props: EquipmentDetailRegionProps): ReactElement {
   );
 }
 
-function equipmentTools({ actions, dialogs, terminalEvent }: EquipmentDetailRegionProps, waiting: boolean) {
+function equipmentTools({ actions, dialogs, allowed }: EquipmentDetailRegionProps, waiting: boolean) {
   const { item, live, busy } = actions;
   const stale = live.isStale;
   const edit = {
     ...editCase,
-    disabled: stale || Boolean(item.voidedAt),
+    disabled: stale || !allowed.canEdit,
     onClick: () => dialogs.setEditOpen(true),
   };
   const { phone, route } = caseContactLinks(item, stale);
@@ -225,7 +231,7 @@ function equipmentTools({ actions, dialogs, terminalEvent }: EquipmentDetailRegi
   if (phone) quick.push({ ...callContact, href: phone });
   if (route) quick.push({ ...routeToSite, href: route });
   const menu: RecordAction[] = [];
-  if (!['replaced', 'decommissioned'].includes(item.state) && !item.archivedAt)
+  if (allowed.canReplace)
     menu.push({
       id: 'ersetzen',
       icon: Replace,
@@ -235,7 +241,7 @@ function equipmentTools({ actions, dialogs, terminalEvent }: EquipmentDetailRegi
       pending: waiting,
       disabled: stale,
     });
-  if (terminalEvent && !item.archivedAt)
+  if (allowed.terminalEvent)
     menu.push({
       id: 'korrektur',
       icon: RefreshCw,
@@ -246,7 +252,7 @@ function equipmentTools({ actions, dialogs, terminalEvent }: EquipmentDetailRegi
         dialogs.setCorrectionOpen(true);
       },
     });
-  if (item.archivedAt || ['removed', 'replaced', 'decommissioned'].includes(item.state))
+  if (allowed.canToggleArchive)
     menu.push({
       id: 'archiv',
       label: item.archivedAt ? 'Aus Archiv wiederherstellen' : 'Archivieren',
@@ -424,9 +430,7 @@ export function EquipmentDetailContent({
   const { correctionOpen, setCorrectionOpen, archiveOpen, setArchiveOpen } = dialogs;
   const { workLinkOpen, setWorkLinkOpen, sourceOpen, setSourceOpen } = dialogs;
   const [targetState, setTargetState] = useState<EquipmentState>('inactive');
-  const terminalEvent = item.events.find(
-    (event) => event.eventType === 'replaced' || event.eventType === 'decommissioned',
-  );
+  const allowed = equipmentRecordActions(item);
   const transitionStates = getAllowedEquipmentTransitions(item.state);
 
   function openStatusDialog(): void {
@@ -445,7 +449,7 @@ export function EquipmentDetailContent({
         documents={documents}
         documentsLoadFailed={documentsLoadFailed}
         openFindings={openFindings}
-        terminalEvent={terminalEvent}
+        allowed={allowed}
         transitionStates={transitionStates}
         onChangeState={openStatusDialog}
       />
@@ -478,7 +482,7 @@ export function EquipmentDetailContent({
         open={correctionOpen}
         onOpenChange={setCorrectionOpen}
         actions={actions}
-        terminalEvent={terminalEvent}
+        terminalEvent={allowed.terminalEvent}
       />
 
       <EquipmentArchiveDialog open={archiveOpen} onOpenChange={setArchiveOpen} actions={actions} />
