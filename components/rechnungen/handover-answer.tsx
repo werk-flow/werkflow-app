@@ -104,8 +104,10 @@ function HandoverAnswerDialog(props: {
 type Answer = HandoverRead['allowedAnswers'][number];
 function useAnswerWrite(batch: HandoverRead) {
   const [requested, setRequested] = useState<Answer>();
+  const [saved, setSaved] = useState<Answer>();
   // An acceptance can arrive while a rejection is being saved. Only the requested event confirms it.
-  const settle = useSettleOnChange(batch.events.some((event) => event.state === requested));
+  const recorded = (state?: Answer) => batch.events.some((event) => event.state === state);
+  const settle = useSettleOnChange(recorded(requested));
   const since = useRef(0);
   const { run, isPending, isSettling } = useServerAction(recordAccountingAnswer, {
     settle: async (result) => {
@@ -119,10 +121,12 @@ function useAnswerWrite(batch: HandoverRead) {
     setRequested(input.state);
     since.current = settle.markChange();
     const result = await run(input).catch(() => null);
-    if (!result?.success) setRequested(undefined);
+    if (result?.success) setSaved(input.state);
+    else setRequested(undefined);
     return result;
   }
-  return { write, isPending, busy: isPending || isSettling };
+  const busy = isPending || isSettling;
+  return { write, isPending, busy, unseen: !busy && saved !== undefined && !recorded(saved) };
 }
 
 export function useHandoverAnswer(
@@ -131,7 +135,7 @@ export function useHandoverAnswer(
   title: string,
   stale: ReadStatus,
 ) {
-  const { write, isPending, busy } = useAnswerWrite(batch);
+  const { write, isPending, busy, unseen } = useAnswerWrite(batch);
   const canReject = batch.allowedAnswers.some((state) => state === 'rejected');
   const attempt = usePayloadAttemptKey();
   const { showBanner } = useBanner();
@@ -174,6 +178,7 @@ export function useHandoverAnswer(
     onClick: () => save(id),
   });
   return {
+    unseen,
     canReject,
     error: dialog ? null : error,
     reject,

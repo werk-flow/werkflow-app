@@ -284,6 +284,7 @@ test('a stale or already rejected handover keeps the reason but blocks submissio
   }
 });
 test('a concurrent acceptance cannot confirm a pending rejection', async ({ page }) => {
+  await page.clock.install();
   await open(page, 1280, 'buero');
   await view(page, 'handed_over');
   const main = page.getByRole('main', { includeHidden: true });
@@ -302,8 +303,11 @@ test('a concurrent acceptance cannot confirm a pending rejection', async ({ page
   await main.getByRole('button', { name: menu }).click();
   await expect(page.getByRole('menuitem', { name: 'Doch abgelehnt' })).toBeDisabled();
   await page.keyboard.press('Escape');
-  await view(page, 'rejected');
+  await page.clock.runFor(16_000);
+  await expect(main.getByRole('button', { name: menu })).toHaveCount(0);
+  await main.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect(main.getByRole('link', { name: 'Konten öffnen' })).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(0);
 });
 test('a covered payment kind without bookings still excludes the ZIP', async ({ page }) => {
   await open(page, 1280, 'buero');

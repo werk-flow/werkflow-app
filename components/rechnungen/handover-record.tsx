@@ -69,13 +69,7 @@ function savedGroups(batch: HandoverRead, stale: Retained['stale']) {
     ),
   });
   return {
-    facts: [
-      {
-        id: 'summen',
-        title: 'Kontrollsummen',
-        state: section(<MonthControls preview={batch} />),
-      },
-    ],
+    facts: [{ id: 'summen', title: 'Kontrollsummen', state: section(<MonthControls preview={batch} />) }],
     continuation: [
       {
         id: 'belege',
@@ -87,20 +81,17 @@ function savedGroups(batch: HandoverRead, stale: Retained['stale']) {
     history: [{ id: 'verlauf', title: 'Verlauf', state: section(<HandoverHistory events={batch.events} />) }],
   };
 }
-function SavedHandover({
-  organizationId,
-  batch,
-  title,
-  stale,
-}: {
+function SavedHandover(props: {
   organizationId: string;
   batch: HandoverRead;
   title: string;
   stale: Retained['stale'];
 }) {
+  const { organizationId, batch, title, stale: read } = props;
   const label = `Übergabe ${batch.number}`;
   const files = useHandoverDownload(batch);
-  const answer = useHandoverAnswer(organizationId, batch, title, stale);
+  const answer = useHandoverAnswer(organizationId, batch, title, read);
+  const stale = { ...read, stale: read.stale || answer.unseen };
   const step = handoverStep(batch, answer, files);
   const menu = [];
   if (batch.canDownload && batch.state !== 'draft' && batch.state !== 'handed_over') menu.push(files.action);
