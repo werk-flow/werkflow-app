@@ -67,10 +67,16 @@ test('a date drop moves the visit optimistically and a refusal restores it', asy
 test('a day with more visits than fit shows „+n mehr" and lists them all in a popover', async ({ page }) => {
   const day = monthDay(page, '2026-06-17');
   await expect(day.locator('[data-calendar-card]')).toHaveCount(3);
+  await expect(card(page, 'Erster Termin')).toHaveAttribute('data-visit-family', 'problem');
+  await expect(card(page, 'Monatsauftrag')).toHaveAttribute('data-visit-family', 'planned');
   await day.getByRole('button', { name: '+1 mehr' }).click();
   const popover = monthDayPopover(page, '2026-06-17');
   await expect(popover.locator('[data-calendar-card]')).toHaveCount(4);
   await expect(popover.getByText('Vierter Termin')).toBeVisible();
+  await expect(popover.getByRole('button', { name: /Vierter Termin.*Konflikt/ })).toHaveAttribute(
+    'data-visit-family',
+    'problem',
+  );
 });
 
 test('a failed first write cancels dependent queued moves and allows a fresh gesture', async ({ page }) => {

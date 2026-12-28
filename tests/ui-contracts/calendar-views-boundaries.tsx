@@ -1,4 +1,5 @@
 import { Profiler, useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { PageHeaderSlot, PageHeaderSlotProvider } from '@/components/shared/page-action';
 import { Plantafel } from '@/components/kalender/board/plantafel';
 import type { CalendarSurfaceActions } from '@/components/kalender/board/types';
 import { DayView } from '@/components/kalender/day-view/day-view';
@@ -190,9 +191,9 @@ function ViewHarness({
   const scroller = useCallback(() => scrollerRef.current, []);
   const actions: CalendarSurfaceActions = {
     isManager: true,
-    onOpenCard: (job, anchor, row) => {
+    onOpenCard: (job, anchor, row, details) => {
       window.calendarViewContract.opened.push(job.title);
-      if (cardsOpen) setOpenCard({ job, anchor, row });
+      if (cardsOpen) setOpenCard({ job, anchor, row, details });
     },
     onAddEntry: () => {},
     onPark: (job) => {
@@ -312,7 +313,9 @@ function Providers({
           <BannerProvider>
             <CalendarLiveRegion>
               <CalendarDragProvider>
-                <CalendarFixtureNavigation>{children}</CalendarFixtureNavigation>
+                <PageHeaderSlotProvider>
+                  <CalendarFixtureNavigation>{children}</CalendarFixtureNavigation>
+                </PageHeaderSlotProvider>
               </CalendarDragProvider>
             </CalendarLiveRegion>
           </BannerProvider>
@@ -406,9 +409,52 @@ const cardJobs = [
     ['worker'],
   ),
 ];
-type BoardScenario = 'none' | 'cards' | 'exit-week' | 'after-exit';
+type BoardScenario = 'overlap' | 'none' | 'cards' | 'exit-week' | 'after-exit';
 const boardJobsFor: Record<BoardScenario, CalendarJob[]> = {
   none: boardJobs,
+  overlap: [
+    {
+      ...visit('Nachtschicht', 'night', '2026-09-09', '23:00', ['r1'], ['worker']),
+      startAt: '2026-09-09T21:00Z',
+      endAt: '2026-09-10T00:00Z',
+    },
+    {
+      ...visit('Frühdienst', 'early', '2026-09-10', '01:00', ['r1'], ['worker']),
+      startAt: '2026-09-09T23:00Z',
+      endAt: '2026-09-10T01:00Z',
+    },
+    {
+      ...visit(
+        'Heizung im Dachgeschoss kontrollieren',
+        'parallel',
+        '2026-09-08',
+        '09:00',
+        ['r1'],
+        ['worker'],
+      ),
+      startAt: '2026-09-08T07:00Z',
+      endAt: '2026-09-08T09:00Z',
+      clientName: 'Wohnungsbaugesellschaft am Mühlenbach',
+      seriesId: 'series',
+    },
+    {
+      ...visit('Zähler tauschen', 'meters', '2026-09-08', '10:00', ['r1'], ['worker']),
+      startAt: '2026-09-08T08:00Z',
+      endAt: '2026-09-08T10:00Z',
+    },
+    {
+      ...visit('Wartung', 'wait', '2026-09-08', '12:00', ['r1'], ['worker']),
+      startAt: '2026-09-08T10:00Z',
+      endAt: '2026-09-08T11:00Z',
+      executionState: 'interrupted',
+    },
+    {
+      ...visit('Baustelle', 'live', '2026-09-08', '07:00', ['r2'], ['worker-2']),
+      startAt: '2026-09-08T05:00Z',
+      endAt: '2026-09-08T07:00Z',
+      executionState: 'in_progress',
+    },
+  ],
   cards: cardJobs,
   'exit-week': [...boardJobs, ...leaverJobs],
   'after-exit': [...boardJobs, ...leaverJobs],
@@ -417,6 +463,12 @@ const boardJobsFor: Record<BoardScenario, CalendarJob[]> = {
 function boardForScenario(scenario: BoardScenario): CalendarBoardContext {
   if (scenario === 'cards') return boardFor(weekDates, cardRows);
   const board = boardFor(weekDates);
+  if (scenario === 'overlap')
+    return {
+      ...board,
+      materialDemandJobIds: ['job-parallel'],
+      dispatch: [{ occurrenceId: 'parallel', employeeRecordId: 'r1', state: 'rueckfrage' }],
+    };
   if (scenario === 'after-exit') {
     return {
       ...board,
@@ -523,15 +575,23 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
       >
         Karten öffnen
       </button>
+      <button type="button" onClick={() => setScenario('overlap')}>
+        Gleichzeitige Termine
+      </button>
       <button type="button" onClick={() => setScenario('exit-week')}>
         Austrittswoche
       </button>
       <button type="button" onClick={() => setScenario('after-exit')}>
         Woche nach dem Austritt
       </button>
+      {scenario === 'overlap' && (
+        <div role="status" aria-label="Wochenübersicht">
+          <PageHeaderSlot />
+        </div>
+      )}
       <ViewHarness
         key={scenario}
-        cardsOpen={scenario === 'cards'}
+        cardsOpen={scenario === 'cards' || scenario === 'overlap'}
         jobs={boardJobsFor[scenario]}
         board={boardForScenario(scenario)}
         needed={getCalendarFetchRange(weekAnchor, 'week')}
@@ -573,7 +633,16 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
                     ]
                   : jobs
               }
-              entries={entries}
+              entries={
+                scenario === 'overlap'
+                  ? entries.slice(0, 1).map((entry) => ({
+                      ...entry,
+                      userId: 'worker-2',
+                      jobId: 'job-live',
+                      isRunning: true as const,
+                    }))
+                  : entries
+              }
               vacation={absent ? boardVacation : []}
               sickness={absent ? boardSickness : []}
               school={[]}
@@ -742,8 +811,8 @@ export function CalendarDayContractFixture(): React.JSX.Element {
 const monthAnchor = new Date(2026, 5, 15, 12);
 const monthJobs = [
   visit('Monatsauftrag', 'm1', '2026-06-15', '09:00', ['r1'], ['worker']),
-  ...['Erster', 'Zweiter', 'Dritter', 'Vierter'].map((name, index) =>
-    visit(
+  ...['Erster', 'Zweiter', 'Dritter', 'Vierter'].map((name, index) => ({
+    ...visit(
       `${name} Termin`,
       `m-${index}`,
       '2026-06-17',
@@ -751,7 +820,10 @@ const monthJobs = [
       ['r1'],
       ['worker'],
     ),
-  ),
+    startAt: `2026-06-17T0${6 + index}:00:00Z`,
+    endAt: `2026-06-17T${String(8 + index).padStart(2, '0')}:00:00Z`,
+    estimatedDurationMinutes: 120,
+  })),
 ];
 
 export function CalendarMonthContractFixture(): React.JSX.Element {
@@ -870,6 +942,8 @@ export function CalendarMonthContractFixture(): React.JSX.Element {
                 return (
                   <MonthView
                     {...shared}
+                    boardRows={board.rows}
+                    memberUserIds={null}
                     date={date}
                     vacation={[]}
                     sickness={[]}

@@ -28,6 +28,7 @@ import {
   timelineStyle,
 } from '@/components/shared/calendar-timeline';
 import { DAY_NAME_COLUMN_PX } from '@/lib/calendar/day-layout';
+import { VisitLegend, loadingVisit } from '@/components/shared/calendar-visit';
 import { CalendarMonth, LoadingMonthWeek, useDesktopMonth } from '@/components/shared/calendar-month';
 import { CalendarPage } from '@/components/shared/calendar-page';
 import { WorkerStartSkeleton } from '@/components/dashboard/worker-start-skeleton';
@@ -249,6 +250,7 @@ const GRID_PEOPLE = [
 function WeekGridExample() {
   return (
     <ScrollRegion name="calendar" axes="both">
+      <VisitLegend />
       <CalendarGrid role="grid" aria-label="Wochenraster" columns={GRID_DAYS}>
         <CalendarGridHead columns={GRID_DAYS} labels={new Map([['2026-12-18', 'Betriebsruhe']])} />
         <CalendarGridRows columns={GRID_DAYS}>
@@ -273,7 +275,7 @@ function WeekGridExample() {
                 />
               ))}
               <CalendarLane column={1 + person} span={2} lane={0}>
-                <Skeleton className="h-full rounded-sm" />
+                {loadingVisit()}
               </CalendarLane>
             </CalendarRow>
           ))}
