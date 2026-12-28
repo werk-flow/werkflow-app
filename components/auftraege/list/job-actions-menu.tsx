@@ -132,6 +132,52 @@ function useJobActionsMenuState({ job, onJobDeleted, onDeleteRequested }: JobDel
   };
 }
 
+function DeleteJobDialog({
+  jobName,
+  open,
+  stale,
+  isDeleting,
+  error,
+  onOpenChange,
+  onDelete,
+}: {
+  jobName: string;
+  open: boolean;
+  stale: boolean;
+  isDeleting: boolean;
+  error: string | null;
+  onOpenChange: (open: boolean) => void;
+  onDelete: () => void;
+}) {
+  return (
+    <AlertDialog open={open} pending={isDeleting} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Auftrag löschen?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Bist du sicher, dass du den Auftrag <span className="font-medium">{jobName}</span> löschen
+            möchtest? Diese Aktion kann nicht rückgängig gemacht werden.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter error={error}>
+          <AlertDialogCancel disabled={isDeleting}>Abbrechen</AlertDialogCancel>
+          <AlertDialogAction
+            disabled={stale}
+            onClick={(event) => {
+              event.preventDefault();
+              onDelete();
+            }}
+            pending={isDeleting}
+            variant="destructive"
+          >
+            {isDeleting ? 'Wird gelöscht…' : 'Löschen'}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 export function JobActionsMenu({
   job,
   detailHref,
@@ -173,35 +219,15 @@ export function JobActionsMenu({
         />
       )}
 
-      <AlertDialog open={showDeleteDialog} pending={isDeleting} onOpenChange={handleDeleteDialogOpenChange}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Auftrag löschen?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Bist du sicher, dass du den Auftrag{' '}
-              <span className="font-medium">
-                {job.jobNumber ? `${job.jobNumber} – ` : ''}
-                {displayTitle}
-              </span>{' '}
-              löschen möchtest? Diese Aktion kann nicht rückgängig gemacht werden.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter error={error}>
-            <AlertDialogCancel disabled={isDeleting}>Abbrechen</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={stale}
-              onClick={(event) => {
-                event.preventDefault();
-                void handleDelete();
-              }}
-              pending={isDeleting}
-              variant="destructive"
-            >
-              {isDeleting ? 'Wird gelöscht…' : 'Löschen'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DeleteJobDialog
+        jobName={`${job.jobNumber ? `${job.jobNumber} – ` : ''}${displayTitle}`}
+        open={showDeleteDialog}
+        stale={stale}
+        isDeleting={isDeleting}
+        error={error}
+        onOpenChange={handleDeleteDialogOpenChange}
+        onDelete={() => void handleDelete()}
+      />
 
       {showEditDialog !== undefined && (
         <lazyEditJobDialog.Dialog
