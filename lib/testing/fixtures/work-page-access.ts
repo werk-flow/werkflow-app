@@ -314,7 +314,7 @@ assert.deepEqual(
   await getWorkHandoverWorkspaceByNumber({ targetType: 'project', targetNumber: projectNumber }),
   { success: false, error: 'work_handover_target_not_found' },
 );
-assert.deepEqual(await renderedProp(pages['/arbeitsvorlagen'], 'initialTemplates'), []);
+assert.deepEqual(field(await renderedProp(pages['/arbeitsvorlagen'], 'read'), 'initialTemplates'), []);
 assert.deepEqual(await getPublishedWorkTemplates('job'), { success: true, data: [] });
 assert.deepEqual(field(await renderedProp(pages['/service/wartung'], 'initial'), 'coverages'), []);
 
@@ -333,7 +333,7 @@ assert.ok(
   'buero does not reach the project handover',
 );
 assert.equal(
-  field(await renderedProp(pages['/arbeitsvorlagen'], 'initialTemplates'), '0', 'name'),
+  field(await renderedProp(pages['/arbeitsvorlagen'], 'read'), 'initialTemplates', '0', 'name'),
   'Geschützte Vorlage',
 );
 const published = await getPublishedWorkTemplates('job');

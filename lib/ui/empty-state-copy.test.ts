@@ -77,7 +77,6 @@ const REVIEWED_SENTENCES: Readonly<Record<string, string>> = {
   'app/(auth)/login/page.tsx: Noch kein Konto?': 'a prompt before the sign-up link',
   'components/anfragen/request-customer-card.tsx: Noch keinem Kunden zugeordnet.':
     'the state of the request’s customer field',
-  'components/arbeitsvorlagen/work-templates-content.tsx: Keine Beschreibung': 'a field value placeholder',
   'components/auftraege/handover/work-handover-release-review.tsx: Keine laufende Zeiterfassung':
     'one count of the handover check, beside its siblings',
   'components/auftraege/handover/work-handover-release-review.tsx: Keine offene Ausnahme':

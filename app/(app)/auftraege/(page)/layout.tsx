@@ -10,6 +10,7 @@ import {
 } from '@/components/shared/page-action';
 import { UrlFlashBanner } from '@/components/ui/banner';
 import { ROLE_NAMES } from '@/lib/ui/nav-names';
+import { WORK_CREATE_LABEL, WorkAreaNav } from '@/components/auftraege/work-area-nav';
 import { JOB_LIST_REFRESH } from '@/components/auftraege/list/job-list-frame';
 import { ListPage } from '@/components/shared/list-page';
 import { AuftraegePageSkeleton } from '@/components/loading-states/auftraege-page-skeleton';
@@ -44,11 +45,12 @@ async function JobListFrame({ children }: { children: ReactNode }) {
       )}
       <ListPage
         title={ROLE_NAMES['/auftraege'].office}
+        {...(membership && { nav: <WorkAreaNav /> })}
         compactAction={
           membership ? (
             <PageActionButton>
               <Plus />
-              <span className="sr-only sm:not-sr-only">Erstellen</span>
+              <span className="sr-only sm:not-sr-only">{WORK_CREATE_LABEL}</span>
             </PageActionButton>
           ) : undefined
         }

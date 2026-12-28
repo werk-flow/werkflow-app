@@ -1,20 +1,23 @@
 'use client';
 
 import { StaleRegion } from '@/components/shared/stale-region';
-import { PlainButton } from '@/components/ui/plain-button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { useMemo, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useState, type ComponentProps, type ReactElement } from 'react';
 import { useServerAction } from '@/hooks/use-server-action';
 import { Archive, RotateCcw } from 'lucide-react';
 
-import { usePageAction } from '@/components/shared/page-action';
+import {
+  PageActionButton,
+  PageActionUnavailable,
+  usePageAction,
+  usePageActionLoader,
+} from '@/components/shared/page-action';
 import { Badge, StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Field } from '@/components/ui/field';
 import { InlinePending } from '@/components/ui/inline-pending';
-import { SearchInput } from '@/components/ui/search-input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
+import { RadioGroup } from '@/components/ui/radio-group';
+import { RefreshButton } from '@/components/ui/refresh-button';
 import { useBanner } from '@/components/ui/banner';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
@@ -23,16 +26,29 @@ import { readInBackground } from '@/lib/data/background-read-client';
 import { WORK_TEMPLATE_PLACEMENT } from './list-placements';
 import type { InventoryLocation } from '@/lib/inventory/types';
 import type { CapabilityDefinition } from '@/lib/qualifications/types';
-import { cn } from '@/lib/utils';
+import { lazyDialog } from '@/components/shared/lazy-dialog';
+import { useGroupRead } from '@/hooks/use-group-read';
+import { ListPageContent } from '@/components/shared/list-page';
+
+import { Field } from '@/components/ui/field';
+import {
+  TemplateCount,
+  TemplateResultRow,
+  TEMPLATE_LOAD_FAILURE,
+  TemplateResults,
+  TemplateRows,
+  TEMPLATE_REFRESH,
+  TEMPLATE_TARGET,
+  type TemplateStatus,
+} from './template-list-frame';
 import { createWorkTemplate, setWorkTemplateArchived } from '@/lib/work-templates/actions';
 import {
-  WORK_TEMPLATE_TARGET_TYPES,
+  type WorkTemplateTargetType,
   type WorkTemplateDetail,
   type WorkTemplateSummary,
 } from '@/lib/work-templates/types';
 
-import { CreateTemplateDialog } from './create-work-template-dialog';
-import { TemplateEditorDialog } from './work-template-editor-dialog';
+import type { TemplateEditorDialog } from './work-template-editor-dialog';
 import { ERROR_MESSAGES, getId, newId, type CreateTemplateInput } from './work-template-editor-shared';
 
 type Props = {
@@ -41,28 +57,48 @@ type Props = {
   capabilities: CapabilityDefinition[];
 };
 
-const TARGET_FILTERS = ['all', ...WORK_TEMPLATE_TARGET_TYPES] as const;
-const STATUS_FILTERS = ['active', 'draft', 'published', 'archived'] as const;
-type TargetFilter = (typeof TARGET_FILTERS)[number];
-type StatusFilter = (typeof STATUS_FILTERS)[number];
+type TargetFilter = 'all' | WorkTemplateTargetType;
+const TARGET_FILTERS: readonly { value: TargetFilter; label: string }[] = [
+  { value: 'all', label: TEMPLATE_TARGET.value },
+  { value: 'job', label: 'Nur Aufträge' },
+  { value: 'project', label: 'Nur Projekte' },
+];
 
-// Mirrors the server list order (`updated_at desc`), so an optimistic draft lands at the top.
-function matchesTemplateFilters(
-  template: WorkTemplateSummary,
+const createDialog = lazyDialog(() =>
+  import('./create-work-template-dialog').then((m) => m.CreateTemplateDialog),
+);
+const editorDialog = lazyDialog<ComponentProps<typeof TemplateEditorDialog> & { open: boolean }>(() =>
+  import('./work-template-editor-dialog').then((m) => m.TemplateEditorDialog),
+);
+
+/** A published version remains usable while a new draft is being edited. */
+function templateViews(
+  items: OptimisticListItem<WorkTemplateSummary>[],
   search: string,
-  targetFilter: TargetFilter,
-  statusFilter: StatusFilter,
-): boolean {
+  target: TargetFilter,
+) {
   const query = search.trim().toLocaleLowerCase('de');
-  if (query && !`${template.name} ${template.description ?? ''}`.toLocaleLowerCase('de').includes(query))
-    return false;
-  if (targetFilter !== 'all' && template.targetType !== targetFilter) return false;
-  if (statusFilter === 'active' && template.archivedAt) return false;
-  if (statusFilter === 'archived' && !template.archivedAt) return false;
-  if (statusFilter === 'draft' && (template.status !== 'draft' || template.archivedAt)) return false;
-  if (statusFilter === 'published' && (!template.currentPublishedVersionId || template.archivedAt))
-    return false;
-  return true;
+  const matches = items.filter(
+    ({ item }) =>
+      (target === 'all' || item.targetType === target) &&
+      (!query || `${item.name} ${item.description ?? ''}`.toLocaleLowerCase('de').includes(query)),
+  );
+  const active = matches.filter(({ item }) => !item.archivedAt);
+  const views = {
+    active,
+    draft: active.filter(({ item }) => item.status === 'draft'),
+    published: active.filter(({ item }) => item.currentPublishedVersionId),
+    archived: matches.filter(({ item }) => item.archivedAt),
+  };
+  return {
+    views,
+    counts: {
+      active: views.active.length,
+      draft: views.draft.length,
+      published: views.published.length,
+      archived: views.archived.length,
+    },
+  };
 }
 
 /** The summary row a just-submitted template shows until the server confirms it. */
@@ -81,61 +117,98 @@ function optimisticTemplate(tempId: string, input: CreateTemplateInput): WorkTem
   };
 }
 
-export function WorkTemplatesContent({
-  initialTemplates,
-  inventoryLocations,
-  capabilities,
-}: Props): ReactElement {
+function targetFilters(
+  target: TargetFilter,
+  onChange: (value: TargetFilter) => void,
+): ComponentProps<typeof ListFilters>['filters'] {
+  return [
+    {
+      ...TEMPLATE_TARGET,
+      value: TARGET_FILTERS.find((option) => option.value === target)?.label ?? TEMPLATE_TARGET.value,
+      fields: (id) => (
+        <Field label={TEMPLATE_TARGET.label} density="form" htmlFor={id}>
+          <RadioGroup options={TARGET_FILTERS} value={target} onChange={onChange} stacked="phone" />
+        </Field>
+      ),
+      ...(target !== 'all' && { clear: () => onChange('all') }),
+    },
+  ];
+}
+
+export function WorkTemplatesContent({ read }: { read: Props | null }) {
+  const { shown, stale } = useGroupRead(read);
+  if (!shown)
+    return (
+      <>
+        <PageActionUnavailable />
+        <ListPageContent results={{ kind: 'failed', message: TEMPLATE_LOAD_FAILURE }} />
+      </>
+    );
+  return <LoadedTemplates read={shown} server={stale} />;
+}
+
+function LoadedTemplates({
+  server,
+  read: { initialTemplates, inventoryLocations, capabilities },
+}: {
+  read: Props;
+  server: ReturnType<typeof useGroupRead>['stale'];
+}): ReactElement {
   const [search, setSearch] = useState('');
   const [targetFilter, setTargetFilter] = useState<TargetFilter>('all');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('active');
+  const [statusFilter, setStatusFilter] = useState<TemplateStatus>('active');
   // The create button lives in the page header outside the data boundary.
   const { open: createOpen, setOpen: setCreateOpen } = usePageAction();
   const [editing, setEditing] = useState<WorkTemplateDetail | null>(null);
-  const { view, reload, list, busy, showBanner, openEditor, changeArchive, createTemplate } =
-    useWorkTemplateRecords(initialTemplates, setEditing);
+  const { stale, retry, reload, list, busy, showBanner, openEditor, changeArchive, createTemplate } =
+    useWorkTemplateRecords(initialTemplates, setEditing, server);
 
-  const filtered = useMemo(
-    () =>
-      list.items.filter(({ item: template }) =>
-        matchesTemplateFilters(template, search, targetFilter, statusFilter),
-      ),
-    [search, statusFilter, targetFilter, list.items],
+  usePageActionLoader(createDialog.preload, createDialog.useWaiting(createOpen));
+  const { views, counts } = useMemo(
+    () => templateViews(list.items, search, targetFilter),
+    [list.items, search, targetFilter],
   );
-
+  const filtered = views[statusFilter];
+  const filters = targetFilters(targetFilter, setTargetFilter);
   return (
-    <div className="space-y-6">
-      <WorkTemplateFilters
-        search={search}
-        onSearchChange={setSearch}
-        targetFilter={targetFilter}
-        onTargetFilterChange={setTargetFilter}
-        statusFilter={statusFilter}
-        onStatusFilterChange={setStatusFilter}
+    <>
+      {stale && <PageActionUnavailable />}
+      <TemplateCount refresh={<RefreshButton label={TEMPLATE_REFRESH} onRefresh={retry} />}>
+        {filtered.length} {filtered.length === 1 ? 'Arbeitsvorlage' : 'Arbeitsvorlagen'}
+      </TemplateCount>
+      <TemplateResults
+        tabs={{ value: statusFilter, onChange: setStatusFilter, counts }}
+        search={{ value: search, onChange: setSearch, onRefresh: retry }}
+        filters={<ListFilters filters={filters} />}
+        phoneFilter={<ListFilterSheet filters={filters} />}
+        chips={<ListFilterChips filters={filters} />}
+        results={{
+          kind: 'ready',
+          content: (
+            <StaleRegion stale={stale} onRetry={retry}>
+              <WorkTemplateList
+                hasTemplates={list.items.length > 0}
+                filtered={filtered}
+                isBusy={busy.isBusy}
+                onResetFilters={() => {
+                  setSearch('');
+                  setTargetFilter('all');
+                  setStatusFilter('active');
+                }}
+                onOpen={openEditor}
+                onChangeArchive={changeArchive}
+              />
+            </StaleRegion>
+          ),
+        }}
       />
-
-      <StaleRegion stale={view.isStale} onRetry={view.replace}>
-        <WorkTemplateList
-          hasTemplates={list.items.length > 0}
-          filtered={filtered}
-          isBusy={busy.isBusy}
-          onCreate={() => setCreateOpen(true)}
-          onResetFilters={() => {
-            setSearch('');
-            setTargetFilter('all');
-            setStatusFilter('active');
-          }}
-          onOpen={openEditor}
-          onChangeArchive={changeArchive}
-        />
-      </StaleRegion>
-
-      <CreateTemplateDialog
+      <createDialog.Dialog
         open={createOpen}
         onOpenChange={setCreateOpen}
         onCreate={(input) => void createTemplate(input)}
       />
-      <TemplateEditorDialog
+      <editorDialog.Dialog
+        open={editing !== null}
         detail={editing}
         onOpenChange={(open) => {
           if (!open) setEditing(null);
@@ -147,7 +220,7 @@ export function WorkTemplatesContent({
           showBanner({ variant: 'success', message });
         }}
       />
-    </div>
+    </>
   );
 }
 
@@ -155,27 +228,42 @@ export function WorkTemplatesContent({
 function useWorkTemplateRecords(
   initialTemplates: WorkTemplateSummary[],
   onEdit: (detail: WorkTemplateDetail) => void,
+  server: ReturnType<typeof useGroupRead>['stale'],
 ) {
   // Row-scoped pending: opening or archiving one template leaves the other rows usable.
   const busy = useBusyIds();
   const { run: runCreate } = useServerAction(createWorkTemplate);
   const { showBanner } = useBanner();
 
+  // Server props only seed the list. After a route failure, keep it inert until
+  // a fresh live read commits, including when the route recovers on its own.
+  const [needsRead, setNeedsRead] = useState(false);
+  if (server.stale && !needsRead) setNeedsRead(true);
+  const recovering = needsRead && !server.stale;
+
   // Reads over GET, outside the Server Action queue the create and archive saves use.
   const view = useLiveView<WorkTemplateSummary[]>({
     tables: ['work_templates', 'work_template_versions', 'work_template_applications'],
     read: async ({ signal }): Promise<LiveViewResult<WorkTemplateSummary[]>> => {
       const result = await readInBackground('work-templates', {}, signal);
-      return result.success ? { ok: true, data: result.data } : { ok: false };
+      if (!result.success) return { ok: false };
+      return { ok: true, data: result.data, ...(recovering && { onCommit: () => setNeedsRead(false) }) };
     },
     initialData: initialTemplates,
   });
+  const { replace } = view;
+  useEffect(() => {
+    if (recovering) void replace();
+  }, [recovering, replace]);
+  const stale = server.stale || needsRead || view.isStale;
+  const retry = server.stale ? server.onRetry : replace;
   const templates = view.data ?? initialTemplates;
   const reload = view.refresh;
   const list = useOptimisticList({ items: templates, getId, placement: WORK_TEMPLATE_PLACEMENT });
 
   function openEditor(templateId: string) {
     void busy.run(templateId, async () => {
+      editorDialog.preload();
       const result = await readInBackground('work-template-detail', { templateId });
       if (!result.success) {
         showBanner({ variant: 'error', message: 'Die Arbeitsvorlage konnte nicht geladen werden.' });
@@ -224,36 +312,25 @@ function useWorkTemplateRecords(
     openEditor(result.data.templateId);
   }
 
-  return { view, reload, list, busy, showBanner, openEditor, changeArchive, createTemplate };
+  return { stale, retry, reload, list, busy, showBanner, openEditor, changeArchive, createTemplate };
 }
 
 function WorkTemplateList({
   hasTemplates,
   filtered,
-  isBusy,
-  onCreate,
   onResetFilters,
-  onOpen,
-  onChangeArchive,
-}: {
+  ...handlers
+}: TemplateHandlers & {
   hasTemplates: boolean;
   filtered: OptimisticListItem<WorkTemplateSummary>[];
-  isBusy: (templateId: string) => boolean;
-  onCreate: () => void;
   onResetFilters: () => void;
-  onOpen: (templateId: string) => void;
-  onChangeArchive: (template: WorkTemplateSummary) => void;
 }) {
   if (!hasTemplates)
     return (
       <EmptyState
         title="Noch keine Arbeitsvorlagen"
-        reason="WerkFlow bringt keine fertigen Standardvorlagen mit. Eine Vorlage spart dir bei wiederkehrenden Aufträgen und Projekten das Abtippen."
-        action={
-          <Button variant="outline" onClick={onCreate}>
-            Erste Vorlage erstellen
-          </Button>
-        }
+        reason="Wiederverwendbare Aufgaben, Materialplanung und Anforderungen für Aufträge und Projekte. WerkFlow bringt keine fertigen Standardvorlagen mit."
+        action={<PageActionButton variant="outline">Erste Vorlage erstellen</PageActionButton>}
       />
     );
   if (filtered.length === 0)
@@ -265,136 +342,62 @@ function WorkTemplateList({
       />
     );
   return (
-    <div className="space-y-3">
-      {filtered.map(({ item: template, isOptimistic }) => (
-        <WorkTemplateRow
-          key={template.id}
-          template={template}
-          isOptimistic={isOptimistic}
-          pending={isOptimistic || isBusy(template.id)}
-          onOpen={onOpen}
-          onChangeArchive={onChangeArchive}
-        />
-      ))}
-    </div>
+    <TemplateRows
+      phone={filtered.map((row) => templateRow(row, true, handlers))}
+      desktop={filtered.map((row) => templateRow(row, false, handlers))}
+    />
   );
 }
 
-function WorkTemplateFilters({
-  search,
-  onSearchChange,
-  targetFilter,
-  onTargetFilterChange,
-  statusFilter,
-  onStatusFilterChange,
-}: {
-  search: string;
-  onSearchChange: (search: string) => void;
-  targetFilter: TargetFilter;
-  onTargetFilterChange: (targetFilter: TargetFilter) => void;
-  statusFilter: StatusFilter;
-  onStatusFilterChange: (statusFilter: StatusFilter) => void;
-}) {
-  return (
-    <div className="grid gap-3 sm:grid-cols-3">
-      <Field label="Arbeitsvorlagen suchen" htmlFor="template-search" hideLabel>
-        <SearchInput
-          value={search}
-          onValueChange={onSearchChange}
-          placeholder="Arbeitsvorlagen suchen…"
-          aria-label="Arbeitsvorlagen suchen"
-        />
-      </Field>
-      <Select
-        value={targetFilter}
-        onValueChange={(value) => {
-          const filter = TARGET_FILTERS.find((candidate) => candidate === value);
-          if (filter) onTargetFilterChange(filter);
-        }}
-      >
-        <SelectTrigger aria-label="Ziel filtern">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">Aufträge und Projekte</SelectItem>
-          <SelectItem value="job">Nur Aufträge</SelectItem>
-          <SelectItem value="project">Nur Projekte</SelectItem>
-        </SelectContent>
-      </Select>
-      <Select
-        value={statusFilter}
-        onValueChange={(value) => {
-          const filter = STATUS_FILTERS.find((candidate) => candidate === value);
-          if (filter) onStatusFilterChange(filter);
-        }}
-      >
-        <SelectTrigger aria-label="Status filtern">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="active">Aktive Vorlagen</SelectItem>
-          <SelectItem value="draft">Entwürfe</SelectItem>
-          <SelectItem value="published">Veröffentlicht</SelectItem>
-          <SelectItem value="archived">Archiv</SelectItem>
-        </SelectContent>
-      </Select>
-    </div>
-  );
-}
-
-function WorkTemplateRow({
-  template,
-  isOptimistic,
-  pending,
-  onOpen: openEditor,
-  onChangeArchive: changeArchive,
-}: {
-  template: WorkTemplateSummary;
-  isOptimistic: boolean;
-  pending: boolean;
+type TemplateHandlers = {
+  isBusy: (templateId: string) => boolean;
   onOpen: (templateId: string) => void;
   onChangeArchive: (template: WorkTemplateSummary) => void;
-}) {
+};
+
+function templateRow(
+  { item: template, isOptimistic }: OptimisticListItem<WorkTemplateSummary>,
+  phone: boolean,
+  { isBusy, onOpen, onChangeArchive }: TemplateHandlers,
+) {
+  const pending = isOptimistic || isBusy(template.id);
+  const open = () => onOpen(template.id);
+  const target = <Badge variant="outline">{template.targetType === 'job' ? 'Auftrag' : 'Projekt'}</Badge>;
+  const status = (
+    <StatusPill domain="workTemplate" state={template.archivedAt ? 'archived' : template.status}>
+      {template.archivedAt
+        ? 'Archiviert'
+        : template.status === 'draft'
+          ? 'Entwurf'
+          : `Version ${template.versionNumber}`}
+    </StatusPill>
+  );
+  const actions = (
+    <>
+      <InlinePending active={pending} label={isOptimistic ? 'Wird erstellt' : 'Wird bearbeitet'} />
+      <Button
+        variant="ghost"
+        size="icon"
+        label={template.archivedAt ? 'Arbeitsvorlage reaktivieren' : 'Arbeitsvorlage archivieren'}
+        onClick={() => onChangeArchive(template)}
+        disabled={pending}
+      >
+        {template.archivedAt ? <RotateCcw /> : <Archive />}
+      </Button>
+    </>
+  );
   return (
-    <Card className={cn('gap-3 py-4', isOptimistic && 'opacity-70')} aria-busy={pending || undefined}>
-      <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <PlainButton
-          type="button"
-          className="min-w-0 text-left"
-          onClick={() => openEditor(template.id)}
-          disabled={pending}
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold">{template.name}</span>
-            <Badge variant="outline">{template.targetType === 'job' ? 'Auftrag' : 'Projekt'}</Badge>
-            <StatusPill domain="workTemplate" state={template.archivedAt ? 'archived' : template.status}>
-              {template.archivedAt
-                ? 'Archiviert'
-                : template.status === 'draft'
-                  ? 'Entwurf'
-                  : `Version ${template.versionNumber}`}
-            </StatusPill>
-            <InlinePending active={pending} label={isOptimistic ? 'Wird erstellt' : 'Wird bearbeitet'} />
-          </div>
-          <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">
-            {template.description || 'Keine Beschreibung'}
-          </p>
-        </PlainButton>
-        <div className="flex shrink-0 gap-2">
-          <Button variant="outline" onClick={() => openEditor(template.id)} disabled={pending}>
-            Öffnen
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            label={template.archivedAt ? 'Arbeitsvorlage reaktivieren' : 'Arbeitsvorlage archivieren'}
-            onClick={() => changeArchive(template)}
-            disabled={pending}
-          >
-            {template.archivedAt ? <RotateCcw className="size-4" /> : <Archive className="size-4" />}
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
+    <TemplateResultRow
+      key={template.id}
+      phone={phone}
+      name={template.name}
+      status={status}
+      description={template.description || 'Keine Beschreibung'}
+      target={target}
+      actions={actions}
+      isPending={pending}
+      optimistic={isOptimistic}
+      open={open}
+    />
   );
 }

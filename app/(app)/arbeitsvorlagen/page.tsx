@@ -1,13 +1,13 @@
 import { Suspense, type ReactElement } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { Plus } from 'lucide-react';
+import { WorkAreaNav } from '@/components/auftraege/work-area-nav';
+import { TEMPLATE_PRIMARY, TemplateSummary } from '@/components/arbeitsvorlagen/template-list-frame';
 
 import { WorkTemplatesContent } from '@/components/arbeitsvorlagen/work-templates-content';
 import { WorkTemplatesContentSkeleton } from '@/components/loading-states/work-templates-page-skeleton';
-import { PageActionButton, PageActionProvider } from '@/components/shared/page-action';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { PageHeaderSlotProvider } from '@/components/shared/page-action';
+import { ListPage } from '@/components/shared/list-page';
 import { getCachedMemberships, getCachedUser } from '@/lib/data/cached';
 import { getInventoryLocationOptions } from '@/lib/inventory/catalog-actions';
 import { resolveActiveOrgId } from '@/lib/org/cookies';
@@ -26,20 +26,16 @@ async function WorkTemplatesData(): Promise<ReactElement> {
     if (templatesResult.error === 'not_authorized') redirect('/dashboard');
     if (['not_authenticated', 'no_active_org', 'not_a_member'].includes(templatesResult.error))
       redirect('/login');
-    throw new Error(`Failed to load work templates: ${templatesResult.error}`);
   }
-  if (!inventoryResult.success)
-    throw new Error(`Failed to load inventory locations: ${inventoryResult.error}`);
-  if (!qualificationsResult.success)
-    throw new Error(`Failed to load qualifications: ${qualificationsResult.error}`);
-
-  return (
-    <WorkTemplatesContent
-      initialTemplates={templatesResult.data}
-      inventoryLocations={inventoryResult.locations}
-      capabilities={qualificationsResult.data.capabilities.filter((capability) => !capability.retiredAt)}
-    />
-  );
+  const read =
+    templatesResult.success && inventoryResult.success && qualificationsResult.success
+      ? {
+          initialTemplates: templatesResult.data,
+          inventoryLocations: inventoryResult.locations,
+          capabilities: qualificationsResult.data.capabilities.filter((capability) => !capability.retiredAt),
+        }
+      : null;
+  return <WorkTemplatesContent read={read} />;
 }
 
 export default async function WorkTemplatesPage(): Promise<ReactElement> {
@@ -62,24 +58,17 @@ export default async function WorkTemplatesPage(): Promise<ReactElement> {
   if (currentUserRole === undefined || !canDoOfficeWork(currentUserRole)) redirect('/dashboard');
 
   return (
-    <PageActionProvider>
-      <PageShell>
-        <PageHeader
-          title="Arbeitsvorlagen"
-          subtitle="Wiederverwendbare Aufgaben, Materialplanung und Anforderungen für Aufträge und Projekte."
-          actions={
-            <PageActionButton>
-              <Plus className="size-4" />
-              Vorlage erstellen
-            </PageActionButton>
-          }
-        />
-        <PageBody>
-          <Suspense fallback={<WorkTemplatesContentSkeleton />}>
-            <WorkTemplatesData />
-          </Suspense>
-        </PageBody>
-      </PageShell>
-    </PageActionProvider>
+    <PageHeaderSlotProvider key={activeOrgId}>
+      <ListPage
+        title="Arbeitsvorlagen"
+        summary={<TemplateSummary />}
+        nav={<WorkAreaNav />}
+        primary={{ kind: 'create', ...TEMPLATE_PRIMARY }}
+      >
+        <Suspense fallback={<WorkTemplatesContentSkeleton />}>
+          <WorkTemplatesData />
+        </Suspense>
+      </ListPage>
+    </PageHeaderSlotProvider>
   );
 }
