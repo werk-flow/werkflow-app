@@ -202,6 +202,13 @@ test('a fresh read keeps the typed address until the saved pending address chang
     SHARED_FAILURE_MESSAGES.unexpected_error,
   );
   await expect(email).toHaveValue('entwurf@example.test');
+  await email.press('Enter');
+  await expectHeldWrite(page, 'save', 'save');
+  await answerHeldWrite(page, null);
+  await expect(
+    page.getByRole('main').getByText('Wir haben einen sechsstelligen Code an entwurf@example.test'),
+  ).toBeVisible();
+  await expect(email).toHaveCount(0);
   await page.evaluate(() =>
     window.readAccountMail?.({
       step: 'verify_new',
@@ -218,12 +225,17 @@ for (const [end, first, refusal] of [
   ['cancellation', 'cancel', null],
   ['too many wrong codes', 'verify_new', 'attempts'],
   ['expiry during submission', 'save', 'expired'],
+  ['cancellation during delivery', 'save', null],
 ] as const) {
   test(`a new change starts blank and keeps its draft after ${end}`, async ({ page }) => {
     await page.clock.setFixedTime(new Date('2026-04-15T10:00:00Z'));
-    await page.addInitScript(() => {
-      window.allowEmailRestart = true;
-    });
+    await page.addInitScript(
+      (cancelDuringDelivery) => {
+        window.allowEmailRestart = true;
+        window.cancelDuringEmailDelivery = cancelDuringDelivery;
+      },
+      first === 'save' && refusal === null,
+    );
     await openAccount(page, first === 'save' ? undefined : 'verify_new');
     const code = page.getByRole('textbox', { name: 'Bestätigungscode', exact: true });
     const email = page.getByRole('textbox', { name: 'Neue E-Mail-Adresse', exact: true });
@@ -246,11 +258,9 @@ for (const [end, first, refusal] of [
     await expectHeldWrite(page, first);
     await answerHeldWrite(page, refusal);
     await expect(start).toBeEnabled();
-    // In the cancellation case the page read catches up only after the next verification.
-    if (refusal) {
-      await page.evaluate(() => window.readAccountMail?.({ step: 'idle' }));
-      await expect(page.getByRole('main').getByRole('alert')).toHaveText(/\S/);
-    }
+    // After a local cancellation the page read catches up only after the next verification.
+    if (first !== 'cancel') await page.evaluate(() => window.readAccountMail?.({ step: 'idle' }));
+    if (refusal) await expect(page.getByRole('main').getByRole('alert')).toHaveText(/\S/);
     await start.click();
     await expectHeldWrite(page, first, 'start');
     await answerHeldWrite(page, null);

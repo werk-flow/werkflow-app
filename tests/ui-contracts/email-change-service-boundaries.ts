@@ -6,6 +6,7 @@ type EmailChangeActions = typeof import('@/lib/settings/email-change-actions');
 declare global {
   interface Window {
     allowEmailRestart?: boolean;
+    cancelDuringEmailDelivery?: boolean;
   }
 }
 
@@ -73,6 +74,12 @@ export const savePendingNewEmailVerification: EmailChangeActions['savePendingNew
 ) => {
   if (!window.allowEmailRestart) return unexpectedWrite();
   const refusal = await holdWrite('save', email);
+  if (refusal === null) {
+    const state = window.cancelDuringEmailDelivery
+      ? emailChangeState('idle')
+      : { ...emailChangeState('verify_new'), newEmail: email };
+    return { success: true, state };
+  }
   if (refusal === 'expired')
     return { success: false, error: 'verification_window_expired', state: emailChangeState('idle') };
   if (refusal === 'fault')

@@ -153,8 +153,10 @@ export function useEmailChangeWizard(initialState: EmailChangeWizardState): Emai
     refreshProfile,
     showBanner,
     setWizardState(next: EmailChangeWizardState) {
-      // An ended change can have an unsaved draft even when there was never a pending address.
-      if (next.step === 'idle') emailForm.reset({ email: '' });
+      // Even a successful save can return idle if another session cancelled during delivery.
+      if (next.step === 'idle' || next.newEmail !== pendingNewEmail) {
+        emailForm.reset({ email: next.newEmail ?? '' });
+      }
       setWizardState(next);
     },
     setFormError,
