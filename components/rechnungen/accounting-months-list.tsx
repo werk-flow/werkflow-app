@@ -3,14 +3,11 @@ import { ListResultRow } from '@/components/shared/list-rows';
 import { StatusPill } from '@/components/ui/badge';
 import { Marker } from '@/components/ui/marker';
 import { TableCell, TableRow } from '@/components/ui/table';
-import { TextLink } from '@/components/ui/text-link';
 import { ACCOUNTING_HANDOVER_LABELS } from '@/lib/accounting/months';
 import type { AccountingMonth } from '@/lib/accounting/months-read';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { formatBerlin, formatGermanDate } from '@/lib/utils';
 import { AccountingMonthsTable, OPEN_CHANGE_LABEL } from './accounting-months-skeleton';
-
-export const ACCOUNTING_SETTINGS = '/einstellungen/buchhaltung';
 
 function handoverLabel(row: AccountingMonth, further: boolean) {
   if (row.state === 'open') return further ? 'weitere Übergabe' : null;
@@ -89,13 +86,5 @@ export function AccountingMonthRows({ months }: { months: AccountingMonth[] }) {
         ))}
       </AccountingMonthsTable>
     </>
-  );
-}
-
-export function AccountingSettingsNote() {
-  return (
-    <p className="mt-6 text-action text-muted-foreground">
-      Konten und Debitorennummern stehen in den <TextLink href={ACCOUNTING_SETTINGS}>Einstellungen</TextLink>.
-    </p>
   );
 }

@@ -5,8 +5,10 @@ import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { Table, TableBody } from '@/components/ui/table';
+import { TextLink } from '@/components/ui/text-link';
 import { ACCOUNTING_MONTHS_HEAD } from './invoice-area';
 
+export const ACCOUNTING_SETTINGS = '/einstellungen/buchhaltung';
 export const OPEN_CHANGE_LABEL = 'Änderung offener Posten';
 
 const columns: readonly SkeletonColumn[] = [
@@ -32,6 +34,9 @@ const columns: readonly SkeletonColumn[] = [
   { id: 'sum', header: OPEN_CHANGE_LABEL, className: 'w-48', numeric: true },
 ];
 
+// Both layouts wait with the same months, so the note below stands where half a year of them leaves it.
+const LOADING_ROWS = 6;
+
 export function AccountingMonthsTable({ children }: { children: ReactNode }) {
   return (
     <div className="hidden md:block">
@@ -43,6 +48,14 @@ export function AccountingMonthsTable({ children }: { children: ReactNode }) {
   );
 }
 
+export function AccountingSettingsNote() {
+  return (
+    <p className="mt-6 text-action text-muted-foreground">
+      Konten und Debitorennummern stehen in den <TextLink href={ACCOUNTING_SETTINGS}>Einstellungen</TextLink>.
+    </p>
+  );
+}
+
 function AccountingMonthsSkeleton() {
   return (
     <ListContentFrame
@@ -51,20 +64,26 @@ function AccountingMonthsSkeleton() {
         skeleton: (
           <div role="status" aria-label="Übergaben werden geladen">
             <ListPageRows composed>
-              {Array.from({ length: 6 }, (_, index) => (
+              {Array.from({ length: LOADING_ROWS }, (_, index) => (
                 <ListResultSkeleton
                   key={index}
-                  status={<span className="h-5 w-24" />}
-                  meta={<span className="h-4" />}
+                  status={<span className="h-[22px] w-24" />}
+                  meta={
+                    <>
+                      <span className="h-4 w-full" />
+                      <span className="h-4 w-full" />
+                    </>
+                  }
                 />
               ))}
             </ListPageRows>
             <AccountingMonthsTable>
-              <SkeletonRows columns={columns} />
+              <SkeletonRows columns={columns} rows={LOADING_ROWS} />
             </AccountingMonthsTable>
           </div>
         ),
       }}
+      sections={<AccountingSettingsNote />}
     />
   );
 }

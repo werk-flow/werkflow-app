@@ -5,6 +5,7 @@ import { parseDeliverySeed } from '../support/invoice-delivery-fixtures';
 import { issuedInvoiceSeed } from '../support/issued-invoice-fixture';
 import { surfaceFixture } from '../support/surface-fixtures';
 import { surfaceDestination } from '../support/surface-routes';
+import { prepareAccountingMonths } from '../support/accounting-months-fixture';
 import { prepareReleaseQueue } from '../support/release-queue-fixture';
 import { settleAcceptanceEntries } from '../support/acceptance-captures';
 
@@ -20,6 +21,8 @@ for (const capture of skeletonGeometryRoundCases('commercial', 2)) {
   }, info) => {
     // An empty release list is one sentence. Its groups, rows and button need waiting invoices.
     if (capture.route === '/rechnungen/freigabe') await prepareReleaseQueue(world);
+    // Without accounts the month list is one sentence too.
+    if (capture.route === '/rechnungen/buchhaltung') prepareAccountingMonths(world);
     const page = await rolePage(capture.role);
     const issued = issuedInvoiceSeed(world);
     const destination =

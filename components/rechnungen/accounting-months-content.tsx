@@ -13,8 +13,8 @@ import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { accountingSummary } from '@/lib/accounting/months';
 import type { AccountingMonths } from '@/lib/accounting/months-read';
 import { formatBerlin, formatGermanDate } from '@/lib/utils';
-import { ACCOUNTING_SETTINGS, AccountingMonthRows, AccountingSettingsNote } from './accounting-months-list';
-import { AccountingSummary } from './accounting-months-skeleton';
+import { AccountingMonthRows } from './accounting-months-list';
+import { ACCOUNTING_SETTINGS, AccountingSettingsNote, AccountingSummary } from './accounting-months-skeleton';
 import { ACCOUNTING_MONTHS_HEAD } from './invoice-area';
 
 function monthResults(result: AccountingMonths | null): RegionState {
