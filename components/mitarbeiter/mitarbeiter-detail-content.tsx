@@ -182,7 +182,9 @@ function memberRegions(
 
     side: {
       afterMain: sections.afterMain,
-      afterFacts: [{ id: 'files', region: employeeFiles(data, fullName) }],
+      afterFacts: [
+        { id: 'files', state: { kind: 'ready' as const, content: employeeFiles(data, fullName) } },
+      ],
     },
     history: sections.history,
   };

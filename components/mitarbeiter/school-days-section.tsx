@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarCheck, GraduationCap, MoreVertical, Plus, XCircle } from 'lucide-react';
+import { CalendarCheck, GraduationCap, Ellipsis, Plus, XCircle } from 'lucide-react';
 
 import { StaleRegion } from '@/components/shared/stale-region';
 import { SectionTitle } from '@/components/shared/section-title';
@@ -180,7 +180,7 @@ function SchoolDayRow({
   const state = schoolDayState(schoolDay, getBusinessTodayIso());
   return (
     <li className="flex items-start justify-between gap-2 py-2.5" data-school-day={schoolDay.id}>
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-2 wrap-anywhere">
         <span className="text-sm font-medium tabular-nums">{description}</span>
         <StatusPill domain="schoolDays" state={state}>
           {SCHOOL_DAY_LABELS[state]}
@@ -193,7 +193,7 @@ function SchoolDayRow({
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon" label={`Aktionen für ${description}`}>
-                <MoreVertical className="size-4" />
+                <Ellipsis className="size-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">

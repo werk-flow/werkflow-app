@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
+import { Section } from '@/components/shared/section';
 import { MetadataSection, type MetadataField } from '@/components/shared/metadata-section';
 import { updatePersonnelMasterData, type PersonnelMasterDataPatch } from '@/lib/personnel/actions';
 import type { EmployeeRecord } from '@/lib/personnel/types';
@@ -135,9 +136,18 @@ export function PersonalienSection({ record, canEdit }: PersonalienSectionProps)
   );
 
   return (
-    <div className="grid gap-2">
-      <MetadataSection variant="compact" title="Personalien" fields={fields} isEditable={canEdit} />
-      <ErrorText>{saveError}</ErrorText>
-    </div>
+    <Section
+      density="fact"
+      title="Personalien"
+      state={{
+        kind: 'ready',
+        content: (
+          <>
+            <MetadataSection variant="compact" fields={fields} isEditable={canEdit} />
+            <ErrorText>{saveError}</ErrorText>
+          </>
+        ),
+      }}
+    />
   );
 }

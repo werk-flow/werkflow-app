@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { ListRow } from '@/components/ui/list-row';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import type { PersonnelQualificationSummary } from '@/lib/qualifications/types';
+import { EMPLOYEE_QUALIFICATIONS } from './mitarbeiter-detail-labels';
 import { SectionTitle } from '@/components/shared/section-title';
 import { formatGermanDate } from '@/lib/utils';
 
@@ -23,7 +24,7 @@ export function PersonnelQualificationSummary({ data }: { data: PersonnelQualifi
     <section className="min-w-0 space-y-4 wrap-anywhere">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <SectionTitle as="h2" className="text-foreground">
-          Teams & Qualifikationen
+          {EMPLOYEE_QUALIFICATIONS}
         </SectionTitle>
         <Button variant="outline" size="sm" asChild>
           <Link href="/mitarbeiter?tab=qualifications">Verwalten</Link>

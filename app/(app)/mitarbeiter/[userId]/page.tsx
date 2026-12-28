@@ -269,9 +269,18 @@ async function MitarbeiterDetailData({ targetUserId }: { targetUserId: string })
     logError('Mitarbeiter detail: document read failed', documentsResult.error);
   }
 
+  const sections = memberSectionProps(reads);
   return (
     <MitarbeiterDetailContent
-      {...memberSectionProps(reads)}
+      jobs={sections.jobs}
+      projects={sections.projects}
+      clientMap={sections.clientMap}
+      jobAssignmentMap={sections.jobAssignmentMap}
+      visibleColumns={sections.visibleColumns}
+      documents={sections.documents}
+      breakPolicy={sections.breakPolicy}
+      initialWeek={sections.initialWeek}
+      responsibilitySettings={sections.responsibilitySettings}
       member={memberResult.member}
       personnel={personnelDetail}
       personnelLoadFailed={personnelLoadFailed}

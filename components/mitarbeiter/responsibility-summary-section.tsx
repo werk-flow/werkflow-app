@@ -6,6 +6,7 @@ import { ShieldCheck } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import type { ResponsibilitySettingsData } from '@/lib/responsibilities/server';
 import { ORGANIZATION_RESPONSIBILITIES, RESPONSIBILITY_LABELS } from '@/lib/responsibilities/types';
+import { EMPLOYEE_RESPONSIBILITIES } from './mitarbeiter-detail-labels';
 import { SectionTitle } from '@/components/shared/section-title';
 
 export function ResponsibilitySummarySection({
@@ -37,7 +38,7 @@ export function ResponsibilitySummarySection({
             id="responsibility-summary-title"
             icon={<ShieldCheck className="size-4" />}
           >
-            Verantwortlichkeiten & Vertretung
+            {EMPLOYEE_RESPONSIBILITIES}
           </SectionTitle>
           <p className="mt-1 text-xs text-muted-foreground">
             Effektive Freigaben für die aktive Organisation.

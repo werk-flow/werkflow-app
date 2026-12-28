@@ -1,8 +1,13 @@
-import { BarChart3, Plus } from 'lucide-react';
+import { BarChart3, History, Plus } from 'lucide-react';
 
 import { WorkListSkeleton } from '@/components/auftraege/list/work-list-skeleton';
 import { ContextualDocumentsSkeleton } from '@/components/dokumente/contextual-documents-layout';
-import { ASSIGNED_JOBS, ATTENDANCE, EMPLOYEE_BACK } from '@/components/mitarbeiter/mitarbeiter-detail-labels';
+import {
+  ASSIGNED_JOBS,
+  ATTENDANCE,
+  EMPLOYEE_BACK,
+  EMPLOYEE_HISTORY,
+} from '@/components/mitarbeiter/mitarbeiter-detail-labels';
 import { MemberDayLoading, MemberWeekLoading } from '@/components/mitarbeiter/mitarbeiter-detail-time-layout';
 import { MetadataFacts } from '@/components/shared/metadata-value-row';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
@@ -55,15 +60,18 @@ const SIDE = {
   afterFacts: [
     {
       id: 'files',
-      region: (
-        <ContextualDocumentsSkeleton
-          title="Dokumente & Bilder"
-          bare
-          canUpload
-          canAttach
-          emphasizeUpload={false}
-        />
-      ),
+      state: {
+        kind: 'loading',
+        skeleton: (
+          <ContextualDocumentsSkeleton
+            title="Dokumente & Bilder"
+            bare
+            canUpload
+            canAttach
+            emphasizeUpload={false}
+          />
+        ),
+      },
     },
   ],
 } as const;
@@ -101,7 +109,8 @@ export default function MitarbeiterDetailLoading() {
         history: [
           {
             id: 'history',
-            title: 'Verlauf',
+            title: EMPLOYEE_HISTORY,
+            icon: History,
             state: {
               kind: 'loading',
               skeleton: (

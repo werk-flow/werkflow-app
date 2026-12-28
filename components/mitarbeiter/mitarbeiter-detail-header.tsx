@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { EmploymentStateBadge } from './personnel-state-badges';
 import { getEmploymentState } from '@/lib/personnel/types';
@@ -16,18 +17,30 @@ type MitarbeiterDetailHeaderProps = {
   memberActions: MitarbeiterDetailMemberActions;
 };
 
+export function EmployeeBadges({ children, ownLine = false }: { children: ReactNode; ownLine?: boolean }) {
+  return (
+    <span
+      className={
+        ownLine ? 'flex flex-wrap items-center gap-1.5 max-md:w-full' : 'flex flex-wrap items-center gap-1.5'
+      }
+    >
+      {children}
+    </span>
+  );
+}
+
 export function memberIdentity(member: MemberDetail, personnel: PersonnelDetail | null) {
   return {
     customer: member.email,
     badges: (
-      <span className="flex flex-wrap items-center gap-1.5 max-md:w-full">
+      <EmployeeBadges ownLine>
         <Badge variant="secondary" className="text-xs">
           {ROLE_LABELS[member.role]}
         </Badge>
         {personnel && getEmploymentState(personnel.record) !== 'aktiv' && (
           <EmploymentStateBadge state={getEmploymentState(personnel.record)} />
         )}
-      </span>
+      </EmployeeBadges>
     ),
   };
 }

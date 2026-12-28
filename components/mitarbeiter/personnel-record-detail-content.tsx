@@ -1,6 +1,7 @@
 'use client';
 
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
+import { EmployeeBadges } from './mitarbeiter-detail-header';
 import { EMPLOYEE_BACK } from './mitarbeiter-detail-labels';
 import { personnelSections } from './mitarbeiter-detail-personnel-sections';
 import { PersonnelInviteDialog } from '@/components/mitarbeiter/personnel-invite-dialog';
@@ -75,19 +76,14 @@ export function PersonnelRecordDetailContent({
         title: name,
         customer: record.employeeNumber ? `Personalnummer ${record.employeeNumber}` : detail.profileEmail,
         badges: (
-          <span className="flex flex-wrap items-center gap-1.5">
+          <EmployeeBadges>
             {invite && <EmploymentStateBadge state={employmentState} />}
             <AccessStateBadge state={accessState} />
-          </span>
+          </EmployeeBadges>
         ),
         next: invite
           ? {
-              title: 'Organisationszugang',
-              content: (
-                <div className="grid md:block">
-                  <PersonnelInviteDialog recordId={record.id} personName={name} />
-                </div>
-              ),
+              region: <PersonnelInviteDialog recordId={record.id} personName={name} />,
             }
           : { title: 'Beschäftigungsstatus', detail: <EmploymentStateBadge state={employmentState} /> },
         facts: sections.facts,

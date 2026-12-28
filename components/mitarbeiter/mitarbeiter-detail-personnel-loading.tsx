@@ -4,10 +4,13 @@ import {
   FileDown,
   FileLock2,
   Plus,
+  ShieldCheck,
   Thermometer,
   UserRoundCheck,
 } from 'lucide-react';
 
+import { SectionTitle } from '@/components/shared/section-title';
+import { EMPLOYEE_QUALIFICATIONS, EMPLOYEE_RESPONSIBILITIES } from './mitarbeiter-detail-labels';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -90,7 +93,9 @@ export function EmployeeQualificationsLoading() {
   return (
     <section className="min-w-0 space-y-4 wrap-anywhere">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Skeleton className="h-5 w-44" />
+        <SectionTitle as="h2" className="text-foreground">
+          {EMPLOYEE_QUALIFICATIONS}
+        </SectionTitle>
         <ButtonSkeleton variant="outline" size="sm">
           Verwalten
         </ButtonSkeleton>
@@ -112,7 +117,9 @@ export function EmployeeQualificationsLoading() {
 export function ResponsibilitiesLoading() {
   return (
     <div className="space-y-3">
-      <Skeleton className="h-5 w-full" />
+      <SectionTitle as="h2" className="text-foreground" icon={<ShieldCheck className="size-4" />}>
+        {EMPLOYEE_RESPONSIBILITIES}
+      </SectionTitle>
       <Skeleton className="h-10 w-40" />
       <Skeleton className="h-5 w-full" />
     </div>

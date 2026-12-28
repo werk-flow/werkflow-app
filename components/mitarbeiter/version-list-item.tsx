@@ -1,6 +1,6 @@
 'use client';
 
-import { MoreVertical, Pencil, Trash2 } from 'lucide-react';
+import { Ellipsis, Pencil, Trash2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -46,7 +46,7 @@ export function VersionListItem({
         Gültig ab <span className="block text-sm tabular-nums text-foreground">{date}</span>
       </p>
       <div className="flex min-w-0 flex-1 flex-col gap-1 sm:gap-4 md:flex-row">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 wrap-anywhere">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-semibold tabular-nums">{title}</span>
             <ValidityPill isCurrent={isCurrent} isScheduled={isScheduled} />
@@ -62,7 +62,7 @@ export function VersionListItem({
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon" label={`Aktionen für ${name}`}>
-                  <MoreVertical className="size-4" />
+                  <Ellipsis className="size-4" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">

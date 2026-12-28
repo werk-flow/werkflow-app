@@ -7,6 +7,7 @@ import { employmentTypeLabel, type EmployeeRecordEvent } from '@/lib/personnel/t
 import { isJsonRecord } from '@/lib/supabase/json';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { RecordRow } from '@/components/shared/record-rows';
+import { EMPLOYEE_HISTORY } from './mitarbeiter-detail-labels';
 import { SectionTitle } from '@/components/shared/section-title';
 import { EmptyState } from '@/components/ui/empty-state';
 import { formatBerlinTime, formatGermanDate } from '@/lib/utils';
@@ -142,7 +143,7 @@ export function PersonnelHistorySection({ events, actorNames }: PersonnelHistory
   return (
     <section>
       <SectionTitle as="h2" icon={<History className="size-4" />} className="mb-2.5 text-foreground">
-        Verlauf
+        {EMPLOYEE_HISTORY}
       </SectionTitle>
       {actorNames === null && events.length > 0 ? (
         <RegionLoadError
