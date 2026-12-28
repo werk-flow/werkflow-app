@@ -128,7 +128,7 @@ type UnifiedAuftraegeDesktopTableProps = {
 /** The desktop table: sortable header and the rows of jobs and expandable projects. */
 function UnifiedAuftraegeDesktopTable({ listProps, sort, table }: UnifiedAuftraegeDesktopTableProps) {
   return (
-    <div className="hidden md:block">
+    <div className={listProps.pagedChildren ? 'hidden @3xl:block' : 'hidden md:block'}>
       <Table list>
         <ColumnsTableHeader columns={table.columns} sort={sort} />
         <TableBody>
@@ -220,12 +220,12 @@ export function UnifiedAuftraegeTable({
   };
 
   return (
-    <>
+    <div className={pagedChildren ? '@container' : undefined}>
       {/* Mobile */}
       <UnifiedAuftraegeMobileCards {...listProps} />
 
       {/* Desktop */}
       <UnifiedAuftraegeDesktopTable listProps={listProps} sort={sort} table={table} />
-    </>
+    </div>
   );
 }

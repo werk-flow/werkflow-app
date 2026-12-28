@@ -77,3 +77,47 @@ test('a failed refresh holds assigned work inert and a failed organization chang
   await expect(main.getByRole('textbox', { name: 'Aufträge durchsuchen' })).toHaveValue('Pumpe');
   await expect(main.getByRole('tab', { name: 'Alle', exact: true })).toBeVisible();
 });
+
+for (const width of [375, 768]) {
+  test(`a project keeps its dates and team in the list and aligns with jobs at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 950 });
+    await page.addInitScript(() => {
+      window.projectListContract = true;
+    });
+    await openContractFixture(page, 'job-list-filters', { stylesheet: true, heading: 'Meine Aufträge' });
+    const main = page.getByRole('main');
+    const project = main.getByRole('link', { name: 'Heizzentrale erneuern', exact: true });
+    const job = main.getByRole('link', { name: 'Heizkörper entlüften', exact: true });
+    const toggle = main.getByRole('button', { name: 'Projekt aufklappen', exact: true });
+    await expect(project).toBeVisible();
+    await expect(project).toContainText('28.12.2026');
+    await expect(project).toContainText('08.01.2027');
+    await expect(project.getByRole('img', { name: 'Lara Stein' })).toBeInViewport({ ratio: 1 });
+    await expect(project.getByText('28.12.2026 – 08.01.2027', { exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(toggle).toHaveCSS('width', '44px');
+    await expect(toggle).toHaveCSS('height', '44px');
+    const first = await project.getByText('Heizzentrale erneuern', { exact: true }).boundingBox();
+    const second = await job.getByText('Heizkörper entlüften', { exact: true }).boundingBox();
+    expect(first?.x).toBe(second?.x);
+    const box = await toggle.boundingBox();
+    expect(box?.x).toBeGreaterThan(width - 90);
+    expect(box?.y).toBeGreaterThan((first?.y ?? 0) + 30);
+    expect(await project.evaluate((link) => link.scrollWidth - link.clientWidth)).toBeLessThanOrEqual(1);
+  });
+}
+
+test('project dates and names share the regular 14 px table type', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 950 });
+  await page.addInitScript(() => {
+    window.projectListContract = true;
+  });
+  await openContractFixture(page, 'job-list-filters', { stylesheet: true, heading: 'Meine Aufträge' });
+  const row = page.getByRole('row').filter({ hasText: 'Heizzentrale erneuern' });
+  for (const text of ['Lara', '28.12.2026 – 08.01.2027']) {
+    const value = row.getByText(text, { exact: true });
+    await expect(value).toHaveCSS('font-size', '14px');
+    await expect(value).toHaveCSS('font-weight', '400');
+  }
+});
