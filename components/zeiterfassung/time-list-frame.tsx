@@ -52,7 +52,7 @@ export function TimeTable({
     <>
       <div className="divide-y md:hidden">{phone}</div>
       <div className="hidden md:block">
-        <Table list className="[&_tr]:relative" scrollLabel={label}>
+        <Table list className="[&_tr]:relative" scrollLabel={`Tabelle: ${label}`}>
           {header}
           <TableBody>{children}</TableBody>
         </Table>

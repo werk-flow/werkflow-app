@@ -1,5 +1,6 @@
 'use client';
 
+import { Section } from '@/components/shared/section';
 import { Badge } from '@/components/ui/badge';
 import { MetadataSaveError, MetadataSection, type MetadataField } from '@/components/shared/metadata-section';
 import type { MemberDetail } from '@/lib/members/actions';
@@ -58,5 +59,14 @@ export function MitarbeiterDetailProfileSection({
     },
   ];
 
-  return <MetadataSection title="Profil" fields={metadataFields} isEditable={canManage} />;
+  return (
+    <Section
+      density="fact"
+      title="Profil"
+      state={{
+        kind: 'ready',
+        content: <MetadataSection variant="compact" fields={metadataFields} isEditable={canManage} />,
+      }}
+    />
+  );
 }

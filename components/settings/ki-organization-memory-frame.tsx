@@ -1,19 +1,29 @@
-import type { ReactNode } from 'react';
+'use client';
 
-import { SectionTitle } from '@/components/shared/section-title';
-import { TextLink } from '@/components/ui/text-link';
-import { AI_PRODUCT_NAME } from '@/lib/ai/name';
+import type { ReactNode } from 'react';
+import { useOrganization } from '@/components/organization/organization-context';
+import { ORGANIZATION_MEMORY_LINK } from '@/components/settings/settings-card-texts';
+import { SettingsNav } from '@/components/settings/settings-nav';
+import { useSettingsNavigation } from '@/components/settings/use-settings-header';
+import { AreaTextPage } from '@/components/shared/area-text-row';
 import { getSettingsHref } from '@/lib/settings/sections';
 
-/** „Was WerkFlow KI über den Betrieb weiß“: the way back and the title above the page and its skeleton. */
+function OrganizationScope() {
+  const { activeOrg } = useOrganization();
+  return <p className="wrap-anywhere">Gilt für {activeOrg?.name ?? 'die aktive Organisation'}</p>;
+}
+
+/** The same path, scope and settings navigation throughout the read. */
 export function KiOrganizationMemoryFrame({ children }: { children: ReactNode }) {
+  const { groups, ariaLabel } = useSettingsNavigation();
   return (
-    <div className="space-y-6">
-      <div className="space-y-1">
-        <TextLink href={getSettingsHref('organisation')}>Zurück zu Organisation</TextLink>
-        <SectionTitle as="h2">Was {AI_PRODUCT_NAME} über den Betrieb weiß</SectionTitle>
-      </div>
+    <AreaTextPage
+      title={ORGANIZATION_MEMORY_LINK}
+      nav={<SettingsNav groups={groups} ariaLabel={ariaLabel} />}
+      back={{ href: getSettingsHref('organisation'), label: 'Zurück zu Organisation' }}
+      summary={<OrganizationScope />}
+    >
       {children}
-    </div>
+    </AreaTextPage>
   );
 }

@@ -1,4 +1,5 @@
-import { FIELD_SYNC_OPERATIONS_PATH } from '@werkflow/contracts/operations';
+import { FIELD_SYNC_OPERATIONS_PATH, JOB_VISIT_OUTCOME_KIND } from '@werkflow/contracts/operations';
+import { WORK_ARTIFACT_DRAFT_REFERENCES } from '@werkflow/contracts/work-artifact-types';
 import { z } from '@werkflow/contracts/zod';
 import type { createFieldSyncClient } from '@/api/field-sync-client';
 import type {
@@ -14,7 +15,16 @@ import type { Owner } from '@/store/day-store';
 
 const answerSchema = z.object({
   results: z
-    .array(z.object({ operationId: z.string().nullable(), outcome: z.string(), code: z.string() }))
+    .array(
+      z.object({
+        operationId: z.string().nullable(),
+        outcome: z.string(),
+        code: z.string(),
+        // A name this version does not know leaves the draft whole.
+        reference: z.enum(WORK_ARTIFACT_DRAFT_REFERENCES).optional().catch(undefined),
+        gates: z.array(z.string()).optional().catch(undefined),
+      }),
+    )
     .length(1),
 });
 
@@ -22,8 +32,11 @@ const answerSchema = z.object({
  * What a verdict means (decision 0010, "Outcome classes"). An outcome this app does not know needs the
  * person, so a newer server never makes the app drop work. Behind a 5xx it is a fault that passes.
  */
-export function answerOf({ outcome, code }: OperationVerdict, status: number): OperationAnswer {
-  const verdict = { outcome, code };
+export function answerOf(
+  { outcome, code, reference, gates }: OperationVerdict,
+  status: number,
+): OperationAnswer {
+  const verdict = { outcome, code, reference, gates };
   // Only an individual operation result can establish success. A whole-request refusal never can.
   if (status === 200 && code === outcome && (outcome === 'accepted' || outcome === 'replayed'))
     return { ...verdict, means: 'done' };
@@ -45,15 +58,15 @@ export function createOperations({
   client,
   store,
   rules,
-  onDone,
+  onSettled,
 }: {
   session: AppSession;
   client: Pick<ReturnType<typeof createFieldSyncClient>, 'request' | 'checkAccess'>;
   store: OperationStore;
   /** By kind. Without one, a done operation goes and every other one stays. */
   rules: Readonly<Record<string, AnswerRule>>;
-  /** Hears that the server has an operation, after the phone's store knows it. */
-  onDone: () => void;
+  /** Only after the answer or its recovery has committed. */
+  onSettled: (operation: StoredOperation, answer: OperationAnswer) => void;
 }) {
   /** Sends one operation. Answers whether the next one may still get through. */
   async function sendOne(binding: Binding, owner: Owner, operation: StoredOperation): Promise<boolean> {
@@ -72,6 +85,7 @@ export function createOperations({
       {
         path: FIELD_SYNC_OPERATIONS_PATH,
         onlyOpen: true,
+        ...(kind === JOB_VISIT_OUTCOME_KIND && { mayDispatch: () => store.maySend(owner, operation) }),
         method: 'POST',
         body: JSON.stringify({ operations: [envelope] }),
       },
@@ -84,8 +98,9 @@ export function createOperations({
     const [verdict] = answer.kind === 'ok' ? answer.value.results : [{ operationId, ...answer.verdict }];
     if (verdict?.operationId?.toLowerCase() !== operationId.toLowerCase()) return true;
     const settled = answerOf(verdict, answer.kind === 'ok' ? 200 : answer.status);
-    await store.settle(owner, operation, settled, rules[kind]);
-    if (settled.means === 'done') onDone();
+    await store.settle(owner, operation, settled, rules[kind], () => {
+      if (settled.means !== 'waiting' && session.isLive(binding)) onSettled(operation, settled);
+    });
     if (settled.code !== 'unauthenticated' && settled.code !== 'organization_mismatch') return true;
     // The server took the session for somebody else's, or its organization is another one by now.
     void client.checkAccess();
@@ -95,7 +110,12 @@ export function createOperations({
   return {
     send: createPasses(session, async (binding, owner) => {
       for (const operation of await store.read(owner))
-        if (operation.state === 'waiting' && !(await sendOne(binding, owner, operation))) return;
+        if (
+          operation.state === 'waiting' &&
+          (await store.maySend(owner, operation)) &&
+          !(await sendOne(binding, owner, operation))
+        )
+          return;
     }),
   };
 }

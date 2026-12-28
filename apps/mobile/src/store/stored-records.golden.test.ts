@@ -396,15 +396,30 @@ function schema(sqlite: Database) {
     .all();
 }
 
-function column(field: string, value: string | number | null): unknown {
-  if (['snapshot', 'record', 'pack', 'payload', 'answer'].includes(field) && typeof value === 'string')
+function column(field: string, value: string | number | Uint8Array | null): unknown {
+  if (value instanceof Uint8Array) return value.toBase64();
+  if (
+    [
+      'snapshot',
+      'record',
+      'pack',
+      'payload',
+      'answer',
+      'form',
+      'booking',
+      'articles',
+      'gates',
+      'draft',
+    ].includes(field) &&
+    typeof value === 'string'
+  )
     return JSON.parse(value);
   return value;
 }
 
 function rows(sqlite: Database, table: string) {
   return sqlite
-    .query<Record<string, string | number | null>, []>(`SELECT * FROM ${table} ORDER BY rowid`)
+    .query<Record<string, string | number | Uint8Array | null>, []>(`SELECT * FROM ${table} ORDER BY rowid`)
     .all()
     .map((row) =>
       Object.fromEntries(Object.entries(row).map(([field, value]) => [field, column(field, value)])),
@@ -419,6 +434,10 @@ test('earlier phone records and schemas are immutable: append new samples and th
     'd0d62ebf74227b090295ace7524dbc5a08103fcb429bbae8f3b1f26a0154a277',
     '12de9bd983bbe2f5a89a0091764ebe841583a45dc7631c0047a3d2751f61c005',
     '3b712cf5bafa0d56c8f5c63dcd3a00dfe43b7f9dfe6eb195519ade028bcb3b10',
+    '0afbabc17a92bad58b8d1e095b8e6e58eac9e3cd6b53a7777db50c42efad7117',
+    '62f4025999c9164b8da8fbeff7682b454641993610e89348e5e6bed94bd88459',
+    '873fb2386b43c37fef98bfcc37fb685388683a2a089ce123af11c01ce15d89a8',
+    'b261f56ba38c7bba5c61c04a9139a5bc74f4fe30ed1576c44bc2461e2dc4423b',
   ]);
   expect(golden.records.map(digest)).toEqual([
     'dff799047b77f4dc60c2cb12ca31e3330dcae26e56508b541e65839343411ab6',
@@ -431,6 +450,11 @@ test('earlier phone records and schemas are immutable: append new samples and th
     'e97d6074b8715a7af68c029fb9d82742026c3844128452d246702d4046a1e485',
     '3333f22a9dc9f673e94370232cb3109aa529b55c5d4de16568a074a3293c3d74',
     '0e3a3a55b4f743d6bded4162f05d5bb1617ce14639de2ebdde2587558750fd30',
+    '0fcee46d44975dbeef8ac2a78c0ef390ef98a60e010fdb365bb5235a9149e6db',
+    '0e02c145b7cb3a955a9e1894448fe930bea5af8312ed1132c6b92c298a5674cc',
+    '221814c1e92a8f7f35d9d42bd5d0a3008e5046f57fc67b6e4ec9391fe349905c',
+    'c6f33e178081ca0d64f4d09530f65032d308fb91c40f402a94b0a8d482bf3700',
+    '70a9da8c353c079bffe394ccef709c3f857c1f210fb2cd912ee0de8f4a68a1bd',
   ]);
   expect([...golden.sessions.legacy, ...golden.sessions.current].map(digest)).toEqual([
     '4a4d669d2242fdbfb920a84adfd12f24a6921bbe0896236d97fb36db7253154f',
@@ -496,14 +520,22 @@ type Records = (typeof golden.records)[number];
 
 function restoreRows(sqlite: Database, records: Records) {
   for (const [table, entries] of Object.entries(records)) {
-    if (!sqlite.query('SELECT 1 FROM sqlite_schema WHERE name = ?').get(table)) continue;
-    for (const entry of entries) {
+    const columns = sqlite
+      .query<{ name: string }, [string]>('SELECT name FROM pragma_table_info(?)')
+      .all(table)
+      .map(({ name }) => name);
+    if (columns.length === 0) continue;
+    for (const sample of entries) {
+      // A later version added the others.
+      const entry = Object.fromEntries(Object.entries(sample).filter(([field]) => columns.includes(field)));
       const fields = Object.keys(entry);
       // A redacted pack is the text "null". Every other null is an empty column.
       const values = Object.entries(entry).map(([field, value]) =>
-        typeof value === 'string' || typeof value === 'number' || (value === null && field !== 'pack')
-          ? value
-          : JSON.stringify(value),
+        field === 'png' && typeof value === 'string'
+          ? Uint8Array.fromBase64(value)
+          : typeof value === 'string' || typeof value === 'number' || (value === null && field !== 'pack')
+            ? value
+            : JSON.stringify(value),
       );
       sqlite
         .query(`INSERT INTO ${table} (${fields.join(',')}) VALUES (${fields.map(() => '?').join(',')})`)
@@ -605,7 +637,7 @@ for (const { user_version, structure } of golden.schemas)
         expect(golden.schemas.at(-1)?.structure).toEqual<unknown>(schema(sqlite));
         if (user_version >= 2) await expectTime(device, records);
         if (user_version >= 3) await expectPacks(device, records);
-        if (user_version >= 4) await expectWork(device, records);
+        if (user_version >= 4) await expectWork(device, records, user_version);
         setSystemTime(row.valid_until);
         expect(await days.read(owner)).toBeNull();
         expect(await days.refusals(owner)).toEqual([]);

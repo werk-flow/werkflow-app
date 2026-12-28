@@ -224,7 +224,8 @@ const customerSteps: readonly StandaloneCapture[] = [
       await openFurther(page, world);
       await takeCustomerPhoto(page);
       await expect(visibleText(page, 'Foto 1 ist da.')).toBeVisible();
-      await page.route('**/api/fotos/foto-ticket', (route) => route.abort());
+      // Only this photo fails: the next width visits the same page again, and its first photo must arrive.
+      await page.route('**/api/fotos/foto-ticket', (route) => route.abort(), { times: 1 });
       await takeCustomerPhoto(page);
       await expect(page.getByRole('button', { name: 'Noch einmal übertragen', exact: true })).toBeVisible();
     },

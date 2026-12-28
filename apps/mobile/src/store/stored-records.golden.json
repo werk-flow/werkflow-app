@@ -64,6 +64,152 @@
           "sql": "CREATE TABLE photos (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    document_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    file_name TEXT NOT NULL,\n    content_type TEXT NOT NULL,\n    size_bytes INTEGER NOT NULL,\n    taken_at TEXT NOT NULL,\n    state TEXT NOT NULL,\n    reason TEXT\n  ) STRICT"
         }
       ]
+    },
+    {
+      "user_version": 5,
+      "structure": [
+        {
+          "sql": "CREATE TABLE day_snapshots (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    valid_until INTEGER NOT NULL,\n    snapshot TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE time_events (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    operation_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    captured_at TEXT NOT NULL,\n    record TEXT NOT NULL\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE time_clocks (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    record TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE work_packs (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    valid_until INTEGER NOT NULL,\n    saved_at INTEGER NOT NULL,\n    day_version TEXT NOT NULL,\n    pack TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id, job_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE operations (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    operation_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    kind TEXT NOT NULL,\n    captured_at TEXT NOT NULL,\n    payload TEXT NOT NULL,\n    state TEXT NOT NULL,\n    answer TEXT\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE photo_cleanup (source TEXT PRIMARY KEY) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE photos (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    document_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    file_name TEXT NOT NULL,\n    content_type TEXT NOT NULL,\n    size_bytes INTEGER NOT NULL,\n    taken_at TEXT NOT NULL,\n    state TEXT NOT NULL,\n    reason TEXT\n  , report_id TEXT, link_id TEXT) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE reports (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    report_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    form TEXT NOT NULL,\n    state TEXT NOT NULL,\n    reason TEXT,\n    since TEXT NOT NULL,\n    changed_at TEXT NOT NULL\n  ) STRICT"
+        }
+      ]
+    },
+    {
+      "user_version": 6,
+      "structure": [
+        {
+          "sql": "CREATE TABLE day_snapshots (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    valid_until INTEGER NOT NULL,\n    snapshot TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE time_events (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    operation_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    captured_at TEXT NOT NULL,\n    record TEXT NOT NULL\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE time_clocks (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    record TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE work_packs (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    valid_until INTEGER NOT NULL,\n    saved_at INTEGER NOT NULL,\n    day_version TEXT NOT NULL,\n    pack TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id, job_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE operations (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    operation_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    kind TEXT NOT NULL,\n    captured_at TEXT NOT NULL,\n    payload TEXT NOT NULL,\n    state TEXT NOT NULL,\n    answer TEXT\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE photo_cleanup (source TEXT PRIMARY KEY) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE photos (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    document_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    file_name TEXT NOT NULL,\n    content_type TEXT NOT NULL,\n    size_bytes INTEGER NOT NULL,\n    taken_at TEXT NOT NULL,\n    state TEXT NOT NULL,\n    reason TEXT\n  , report_id TEXT, link_id TEXT) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE reports (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    report_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    form TEXT NOT NULL,\n    state TEXT NOT NULL,\n    reason TEXT,\n    since TEXT NOT NULL,\n    changed_at TEXT NOT NULL\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE material_bookings (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    operation_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    line_id TEXT NOT NULL,\n    booking TEXT NOT NULL,\n    state TEXT NOT NULL,\n    reason TEXT\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE material_recent (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    saved_at INTEGER NOT NULL,\n    articles TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id)\n  ) STRICT"
+        }
+      ]
+    },
+    {
+      "user_version": 7,
+      "structure": [
+        {
+          "sql": "CREATE TABLE day_snapshots (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    valid_until INTEGER NOT NULL,\n    snapshot TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE time_events (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    operation_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    captured_at TEXT NOT NULL,\n    record TEXT NOT NULL\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE time_clocks (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    record TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE work_packs (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    valid_until INTEGER NOT NULL,\n    saved_at INTEGER NOT NULL,\n    day_version TEXT NOT NULL,\n    pack TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id, job_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE operations (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    operation_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    kind TEXT NOT NULL,\n    captured_at TEXT NOT NULL,\n    payload TEXT NOT NULL,\n    state TEXT NOT NULL,\n    answer TEXT\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE photo_cleanup (source TEXT PRIMARY KEY) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE photos (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    document_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    file_name TEXT NOT NULL,\n    content_type TEXT NOT NULL,\n    size_bytes INTEGER NOT NULL,\n    taken_at TEXT NOT NULL,\n    state TEXT NOT NULL,\n    reason TEXT\n  , report_id TEXT, link_id TEXT) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE reports (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    report_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    form TEXT NOT NULL,\n    state TEXT NOT NULL,\n    reason TEXT,\n    since TEXT NOT NULL,\n    changed_at TEXT NOT NULL\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE material_bookings (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    operation_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    line_id TEXT NOT NULL,\n    booking TEXT NOT NULL,\n    state TEXT NOT NULL,\n    reason TEXT\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE material_recent (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    saved_at INTEGER NOT NULL,\n    articles TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE visit_outcomes (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    operation_id TEXT NOT NULL UNIQUE,\n    captured_at TEXT NOT NULL,\n    payload TEXT NOT NULL,\n    state TEXT NOT NULL,\n    reason TEXT,\n    gates TEXT,\n    since TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id, job_id)\n  ) STRICT"
+        }
+      ]
+    },
+    {
+      "user_version": 8,
+      "structure": [
+        {
+          "sql": "CREATE TABLE day_snapshots (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    valid_until INTEGER NOT NULL,\n    snapshot TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE time_events (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    operation_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    captured_at TEXT NOT NULL,\n    record TEXT NOT NULL\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE time_clocks (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    record TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE work_packs (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    valid_until INTEGER NOT NULL,\n    saved_at INTEGER NOT NULL,\n    day_version TEXT NOT NULL,\n    pack TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id, job_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE operations (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    operation_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    kind TEXT NOT NULL,\n    captured_at TEXT NOT NULL,\n    payload TEXT NOT NULL,\n    state TEXT NOT NULL,\n    answer TEXT\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE photo_cleanup (source TEXT PRIMARY KEY) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE photos (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    document_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    file_name TEXT NOT NULL,\n    content_type TEXT NOT NULL,\n    size_bytes INTEGER NOT NULL,\n    taken_at TEXT NOT NULL,\n    state TEXT NOT NULL,\n    reason TEXT\n  , report_id TEXT, link_id TEXT) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE reports (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    report_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    form TEXT NOT NULL,\n    state TEXT NOT NULL,\n    reason TEXT,\n    since TEXT NOT NULL,\n    changed_at TEXT NOT NULL\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE material_bookings (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    operation_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    line_id TEXT NOT NULL,\n    booking TEXT NOT NULL,\n    state TEXT NOT NULL,\n    reason TEXT\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE material_recent (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    saved_at INTEGER NOT NULL,\n    articles TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE visit_outcomes (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    operation_id TEXT NOT NULL UNIQUE,\n    captured_at TEXT NOT NULL,\n    payload TEXT NOT NULL,\n    state TEXT NOT NULL,\n    reason TEXT,\n    gates TEXT,\n    since TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id, job_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE customer_decisions (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    report_id TEXT NOT NULL UNIQUE,\n    revision_id TEXT NOT NULL,\n    draft_operation_id TEXT NOT NULL UNIQUE,\n    changed_at TEXT NOT NULL,\n    draft TEXT NOT NULL,\n    wording TEXT NOT NULL,\n    operation_id TEXT NOT NULL UNIQUE,\n    captured_at TEXT NOT NULL,\n    payload TEXT NOT NULL,\n    png BLOB,\n    progress TEXT NOT NULL,\n    lost_at TEXT,\n    PRIMARY KEY (user_id, organization_id, job_id, report_id, revision_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TRIGGER decision_access AFTER UPDATE OF reason ON reports\n  WHEN NEW.reason = 'forbidden'\n  BEGIN\n    UPDATE customer_decisions SET lost_at = NEW.since\n    WHERE report_id = NEW.report_id AND user_id = NEW.user_id\n      AND organization_id = NEW.organization_id AND lost_at IS NULL;\n  END"
+        }
+      ]
     }
   ],
   "records": [
@@ -2210,6 +2356,2791 @@
           "taken_at": "2026-12-23T11:05:00.000Z",
           "state": "saved",
           "reason": null
+        }
+      ]
+    },
+    {
+      "day_snapshots": [
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "valid_until": 1798066800000,
+          "snapshot": {
+            "version": "1",
+            "berlinDate": "2026-12-23",
+            "validUntil": "2026-12-23T23:00:00.000Z",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "assignments": [
+              {
+                "jobId": "c0000000-0000-4000-8000-000000000001",
+                "jobNumber": null,
+                "title": "Heizung warten",
+                "requestedOutcome": null,
+                "plannedWorkingMinutes": null,
+                "visits": [
+                  {
+                    "startAt": null,
+                    "endAt": null
+                  }
+                ],
+                "customerName": null,
+                "customerPhone": null,
+                "siteName": null,
+                "siteAddress": null,
+                "accessNotes": null,
+                "contactName": null,
+                "contactRole": null,
+                "contactPhone": null,
+                "project": {
+                  "name": "Neubau",
+                  "projectNumber": "PRJ-1"
+                },
+                "instructions": [
+                  {
+                    "id": "d0000000-0000-4000-8000-000000000001",
+                    "content": "Filter wechseln",
+                    "groupLabel": null,
+                    "notes": null,
+                    "required": true,
+                    "done": false
+                  }
+                ]
+              }
+            ],
+            "confirmedAt": "2026-12-23T07:30:00.000Z",
+            "refusedJobs": []
+          }
+        }
+      ],
+      "time_events": [],
+      "time_clocks": [],
+      "work_packs": [],
+      "operations": [
+        {
+          "position": 2,
+          "operation_id": "f0000000-0000-4000-8000-000000000006",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "kind": "document.register",
+          "captured_at": "2026-12-23T11:05:00.000Z",
+          "payload": {
+            "documentId": "f0000000-0000-4000-8000-000000000006",
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "uploaderId": "a0000000-0000-4000-8000-000000000001",
+            "fileName": "IMG_6.jpg"
+          },
+          "state": "waiting",
+          "answer": {
+            "outcome": "retry",
+            "code": "unavailable"
+          }
+        },
+        {
+          "position": 3,
+          "operation_id": "f0000000-0000-4000-8000-000000000007",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "kind": "document.register",
+          "captured_at": "2026-12-23T11:05:00.000Z",
+          "payload": {
+            "documentId": "f0000000-0000-4000-8000-000000000007",
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "uploaderId": "a0000000-0000-4000-8000-000000000001",
+            "fileName": "IMG_7.jpg"
+          },
+          "state": "waiting",
+          "answer": null
+        }
+      ],
+      "photo_cleanup": [
+        {
+          "source": "file:///cache/2.heic"
+        },
+        {
+          "source": "file:///cache/3.heic"
+        },
+        {
+          "source": "file:///cache/4.heic"
+        },
+        {
+          "source": "file:///cache/5.heic"
+        },
+        {
+          "source": "file:///cache/6.heic"
+        },
+        {
+          "source": "file:///cache/7.heic"
+        },
+        {
+          "source": "file:///cache/8.heic"
+        }
+      ],
+      "photos": [
+        {
+          "position": 1,
+          "document_id": "f0000000-0000-4000-8000-000000000001",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_1.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000001,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "saved",
+          "reason": null,
+          "report_id": null,
+          "link_id": "f1000000-0000-4000-8000-000000000001"
+        },
+        {
+          "position": 2,
+          "document_id": "f0000000-0000-4000-8000-000000000002",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_2.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000002,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "uploading",
+          "reason": null,
+          "report_id": null,
+          "link_id": "f1000000-0000-4000-8000-000000000002"
+        },
+        {
+          "position": 3,
+          "document_id": "f0000000-0000-4000-8000-000000000003",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_3.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000003,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "registered",
+          "reason": null,
+          "report_id": null,
+          "link_id": "f1000000-0000-4000-8000-000000000003"
+        },
+        {
+          "position": 4,
+          "document_id": "f0000000-0000-4000-8000-000000000004",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_4.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000004,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "stopped",
+          "reason": "file_missing",
+          "report_id": null,
+          "link_id": "f1000000-0000-4000-8000-000000000004"
+        },
+        {
+          "position": 5,
+          "document_id": "f0000000-0000-4000-8000-000000000005",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_5.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000005,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "stopped",
+          "reason": "forbidden",
+          "report_id": null,
+          "link_id": "f1000000-0000-4000-8000-000000000005"
+        },
+        {
+          "position": 6,
+          "document_id": "f0000000-0000-4000-8000-000000000006",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_6.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000006,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "uploaded",
+          "reason": null,
+          "report_id": null,
+          "link_id": "f1000000-0000-4000-8000-000000000006"
+        },
+        {
+          "position": 7,
+          "document_id": "f0000000-0000-4000-8000-000000000007",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_7.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000007,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "uploaded",
+          "reason": null,
+          "report_id": null,
+          "link_id": "f1000000-0000-4000-8000-000000000007"
+        },
+        {
+          "position": 8,
+          "document_id": "f0000000-0000-4000-8000-000000000008",
+          "user_id": "b0000000-0000-4000-8000-000000000002",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_8.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000008,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "saved",
+          "reason": null,
+          "report_id": null,
+          "link_id": "f1000000-0000-4000-8000-000000000008"
+        }
+      ],
+      "reports": []
+    },
+    {
+      "day_snapshots": [
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "valid_until": 1798066800000,
+          "snapshot": {
+            "version": "1",
+            "berlinDate": "2026-12-23",
+            "validUntil": "2026-12-23T23:00:00.000Z",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "assignments": [
+              {
+                "jobId": "c0000000-0000-4000-8000-000000000001",
+                "jobNumber": null,
+                "title": "Heizung warten",
+                "requestedOutcome": null,
+                "plannedWorkingMinutes": null,
+                "visits": [
+                  {
+                    "startAt": null,
+                    "endAt": null
+                  }
+                ],
+                "customerName": null,
+                "customerPhone": null,
+                "siteName": null,
+                "siteAddress": null,
+                "accessNotes": null,
+                "contactName": null,
+                "contactRole": null,
+                "contactPhone": null,
+                "project": {
+                  "name": "Neubau",
+                  "projectNumber": "PRJ-1"
+                },
+                "instructions": [
+                  {
+                    "id": "d0000000-0000-4000-8000-000000000001",
+                    "content": "Filter wechseln",
+                    "groupLabel": null,
+                    "notes": null,
+                    "required": true,
+                    "done": false
+                  }
+                ]
+              }
+            ],
+            "confirmedAt": "2026-12-23T07:30:00.000Z",
+            "refusedJobs": []
+          }
+        }
+      ],
+      "time_events": [],
+      "time_clocks": [],
+      "work_packs": [],
+      "operations": [
+        {
+          "position": 1,
+          "operation_id": "f6000000-0000-4000-8000-000000000008",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "kind": "work_artifact.draft",
+          "captured_at": "2026-12-23T11:00:00.000Z",
+          "payload": {
+            "artifactId": "f2000000-0000-4000-8000-000000000008",
+            "revisionId": "f3000000-0000-4000-8000-000000000008",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "capturedAt": "2026-12-23T06:30:00.000Z",
+            "title": "Filter erneuert",
+            "content": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000008",
+              "summary": "Filter erneuert",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": true,
+              "requiresSignature": true,
+              "visitStartedAt": "2026-12-23T06:30:00.000Z",
+              "visitEndedAt": "2026-12-23T08:15:00.000Z",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "2026-12-23T06:30:00.000Z"
+            },
+            "authorId": "a0000000-0000-4000-8000-000000000001",
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "photos": [
+              {
+                "linkId": "f1000000-0000-4000-8000-000000000008",
+                "documentId": "f0000000-0000-4000-8000-000000000008"
+              }
+            ]
+          },
+          "state": "waiting",
+          "answer": null
+        }
+      ],
+      "photo_cleanup": [
+        {
+          "source": "file:///cache/7.heic"
+        },
+        {
+          "source": "file:///cache/8.heic"
+        },
+        {
+          "source": "file:///cache/9.heic"
+        },
+        {
+          "source": "file:///cache/10.heic"
+        },
+        {
+          "source": "file:///cache/11.heic"
+        }
+      ],
+      "photos": [
+        {
+          "position": 1,
+          "document_id": "f0000000-0000-4000-8000-000000000007",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_7.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000007,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "saved",
+          "reason": null,
+          "report_id": "f2000000-0000-4000-8000-000000000007",
+          "link_id": "f1000000-0000-4000-8000-000000000007"
+        },
+        {
+          "position": 2,
+          "document_id": "f0000000-0000-4000-8000-000000000008",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_8.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000008,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "registered",
+          "reason": null,
+          "report_id": "f2000000-0000-4000-8000-000000000008",
+          "link_id": "f1000000-0000-4000-8000-000000000008"
+        },
+        {
+          "position": 3,
+          "document_id": "f0000000-0000-4000-8000-000000000009",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_9.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000009,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "registered",
+          "reason": null,
+          "report_id": "f2000000-0000-4000-8000-000000000009",
+          "link_id": "f1000000-0000-4000-8000-000000000009"
+        },
+        {
+          "position": 4,
+          "document_id": "f0000000-0000-4000-8000-000000000010",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_10.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000010,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "registered",
+          "reason": null,
+          "report_id": "f2000000-0000-4000-8000-000000000010",
+          "link_id": "f1000000-0000-4000-8000-000000000010"
+        },
+        {
+          "position": 5,
+          "document_id": "f0000000-0000-4000-8000-000000000011",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_11.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000011,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "stopped",
+          "reason": "forbidden",
+          "report_id": "f2000000-0000-4000-8000-000000000011",
+          "link_id": "f1000000-0000-4000-8000-000000000011"
+        }
+      ],
+      "reports": [
+        {
+          "position": 1,
+          "report_id": "f2000000-0000-4000-8000-000000000001",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "form": {
+            "version": 1,
+            "revisionId": "f3000000-0000-4000-8000-000000000001",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "kind": "site_diary",
+            "visibility": "customer_facing",
+            "texts": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000001",
+              "title": "Filter erneuert",
+              "capturedAt": "23.12.2026",
+              "capturedAt.time": "07:30",
+              "summary": "Filter erneuert",
+              "workDate": "23.12.2026",
+              "progress": "Filter erneuert",
+              "peoplePresent": "Filter erneuert",
+              "weatherConditions": "Filter erneuert",
+              "siteConditions": "Filter erneuert",
+              "deliveries": "Filter erneuert",
+              "impediments": "Filter erneuert",
+              "decisions": "Filter erneuert",
+              "notableEvents": "Filter erneuert",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": "true",
+              "requiresSignature": "true"
+            },
+            "lines": []
+          },
+          "state": "draft",
+          "reason": null,
+          "since": "2026-12-23T11:00:00.000Z",
+          "changed_at": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "position": 2,
+          "report_id": "f2000000-0000-4000-8000-000000000002",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "form": {
+            "version": 1,
+            "revisionId": "f3000000-0000-4000-8000-000000000002",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "texts": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000002",
+              "title": "Filter erneuert",
+              "capturedAt": "23.12.2026",
+              "capturedAt.time": "07:30",
+              "summary": "Filter erneuert",
+              "visitStartedAt": "23.12.2026",
+              "visitStartedAt.time": "07:30",
+              "visitEndedAt": "23.12.2026",
+              "visitEndedAt.time": "09:15",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "23.12.2026",
+              "nextVisitAt.time": "07:30",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": "true",
+              "requiresSignature": "true"
+            },
+            "lines": []
+          },
+          "state": "draft",
+          "reason": null,
+          "since": "2026-12-23T11:00:00.000Z",
+          "changed_at": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "position": 3,
+          "report_id": "f2000000-0000-4000-8000-000000000003",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "form": {
+            "version": 1,
+            "revisionId": "f3000000-0000-4000-8000-000000000003",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "kind": "measurement",
+            "visibility": "customer_facing",
+            "texts": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000003",
+              "title": "Filter erneuert",
+              "capturedAt": "23.12.2026",
+              "capturedAt.time": "07:30",
+              "summary": "Filter erneuert",
+              "measurementDate": "23.12.2026",
+              "measurementLocation": "Filter erneuert",
+              "measurementNotes": "Filter erneuert",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": "true",
+              "requiresSignature": "true"
+            },
+            "lines": [
+              {
+                "id": "f5000000-0000-4000-8000-000000000000",
+                "description": "Leitung",
+                "location": "Keller",
+                "quantity": "2,5",
+                "unit": "piece"
+              },
+              {
+                "id": "f5000000-0000-4000-8000-000000000001",
+                "description": "Leitung",
+                "location": "Keller",
+                "quantity": "2,5",
+                "unit": "meter"
+              },
+              {
+                "id": "f5000000-0000-4000-8000-000000000002",
+                "description": "Leitung",
+                "location": "Keller",
+                "quantity": "2,5",
+                "unit": "square_meter"
+              },
+              {
+                "id": "f5000000-0000-4000-8000-000000000003",
+                "description": "Leitung",
+                "location": "Keller",
+                "quantity": "2,5",
+                "unit": "cubic_meter"
+              },
+              {
+                "id": "f5000000-0000-4000-8000-000000000004",
+                "description": "Leitung",
+                "location": "Keller",
+                "quantity": "2,5",
+                "unit": "liter"
+              },
+              {
+                "id": "f5000000-0000-4000-8000-000000000005",
+                "description": "Leitung",
+                "location": "Keller",
+                "quantity": "2,5",
+                "unit": "kilogram"
+              },
+              {
+                "id": "f5000000-0000-4000-8000-000000000006",
+                "description": "Leitung",
+                "location": "Keller",
+                "quantity": "2,5",
+                "unit": "hour"
+              },
+              {
+                "id": "f5000000-0000-4000-8000-000000000007",
+                "description": "Leitung",
+                "location": "Keller",
+                "quantity": "2,5",
+                "unit": "flat_rate"
+              }
+            ]
+          },
+          "state": "draft",
+          "reason": null,
+          "since": "2026-12-23T11:00:00.000Z",
+          "changed_at": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "position": 4,
+          "report_id": "f2000000-0000-4000-8000-000000000004",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "form": {
+            "version": 1,
+            "revisionId": "f3000000-0000-4000-8000-000000000004",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "kind": "defect",
+            "visibility": "customer_facing",
+            "texts": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000004",
+              "title": "Filter erneuert",
+              "capturedAt": "23.12.2026",
+              "capturedAt.time": "07:30",
+              "summary": "Filter erneuert",
+              "defectDescription": "Filter erneuert",
+              "defectLocation": "Filter erneuert",
+              "defectSeverity": "critical",
+              "dueDate": "23.12.2026",
+              "defectState": "resolved",
+              "responsibilityContext": "Filter erneuert",
+              "proposedResolution": "Filter erneuert",
+              "resolutionSummary": "Filter erneuert",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": "true",
+              "requiresSignature": "true"
+            },
+            "lines": []
+          },
+          "state": "draft",
+          "reason": null,
+          "since": "2026-12-23T11:00:00.000Z",
+          "changed_at": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "position": 5,
+          "report_id": "f2000000-0000-4000-8000-000000000005",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "form": {
+            "version": 1,
+            "revisionId": "f3000000-0000-4000-8000-000000000005",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "kind": "change_work",
+            "visibility": "customer_facing",
+            "texts": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000005",
+              "title": "Filter erneuert",
+              "capturedAt": "23.12.2026",
+              "capturedAt.time": "07:30",
+              "summary": "Filter erneuert",
+              "changeDescription": "Filter erneuert",
+              "changeReason": "Filter erneuert",
+              "requestedByContext": "Filter erneuert",
+              "expectedLaborMinutes": "45",
+              "actualLaborMinutes": "45",
+              "expectedMaterialSummary": "Filter erneuert",
+              "actualMaterialSummary": "Filter erneuert",
+              "authorizationState": "rejected",
+              "authorizedBy": "Filter erneuert",
+              "authorizationChannel": "written_on_record",
+              "authorizedOn": "23.12.2026",
+              "priceBasis": "agreed_price",
+              "scheduleImpact": "Filter erneuert",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": "true",
+              "requiresSignature": "true"
+            },
+            "lines": []
+          },
+          "state": "draft",
+          "reason": null,
+          "since": "2026-12-23T11:00:00.000Z",
+          "changed_at": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "position": 6,
+          "report_id": "f2000000-0000-4000-8000-000000000006",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "form": {
+            "revisionId": "f3000000-0000-4000-8000-000000000006",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "kind": "work_report",
+            "visibility": "internal_only",
+            "texts": {},
+            "lines": [],
+            "picking": true
+          },
+          "state": "draft",
+          "reason": null,
+          "since": "2026-12-23T11:00:00.000Z",
+          "changed_at": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "position": 7,
+          "report_id": "f2000000-0000-4000-8000-000000000007",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "form": {
+            "version": 1,
+            "revisionId": "f3000000-0000-4000-8000-000000000007",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "texts": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000007",
+              "title": "Filter erneuert",
+              "capturedAt": "23.12.2026",
+              "capturedAt.time": "07:30",
+              "summary": "Filter erneuert",
+              "visitStartedAt": "23.12.2026",
+              "visitStartedAt.time": "07:30",
+              "visitEndedAt": "23.12.2026",
+              "visitEndedAt.time": "09:15",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "23.12.2026",
+              "nextVisitAt.time": "07:30",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": "true",
+              "requiresSignature": "true"
+            },
+            "lines": []
+          },
+          "state": "ready",
+          "reason": null,
+          "since": "2026-12-23T11:00:00.000Z",
+          "changed_at": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "position": 8,
+          "report_id": "f2000000-0000-4000-8000-000000000008",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "form": {
+            "version": 1,
+            "revisionId": "f3000000-0000-4000-8000-000000000008",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "texts": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000008",
+              "title": "Filter erneuert",
+              "capturedAt": "23.12.2026",
+              "capturedAt.time": "07:30",
+              "summary": "Filter erneuert",
+              "visitStartedAt": "23.12.2026",
+              "visitStartedAt.time": "07:30",
+              "visitEndedAt": "23.12.2026",
+              "visitEndedAt.time": "09:15",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "23.12.2026",
+              "nextVisitAt.time": "07:30",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": "true",
+              "requiresSignature": "true"
+            },
+            "lines": []
+          },
+          "state": "sent",
+          "reason": null,
+          "since": "2026-12-23T11:00:00.000Z",
+          "changed_at": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "position": 9,
+          "report_id": "f2000000-0000-4000-8000-000000000009",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "form": {
+            "version": 1,
+            "revisionId": "f3000000-0000-4000-8000-000000000009",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "texts": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000009",
+              "title": "Filter erneuert",
+              "capturedAt": "23.12.2026",
+              "capturedAt.time": "07:30",
+              "summary": "Filter erneuert",
+              "visitStartedAt": "23.12.2026",
+              "visitStartedAt.time": "07:30",
+              "visitEndedAt": "23.12.2026",
+              "visitEndedAt.time": "09:15",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "23.12.2026",
+              "nextVisitAt.time": "07:30",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": "true",
+              "requiresSignature": "true"
+            },
+            "lines": []
+          },
+          "state": "stopped",
+          "reason": "invalid",
+          "since": "2026-12-23T11:00:00.000Z",
+          "changed_at": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "position": 10,
+          "report_id": "f2000000-0000-4000-8000-000000000010",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "form": {
+            "version": 1,
+            "revisionId": "f3000000-0000-4000-8000-000000000010",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "texts": {
+              "title": "Filter erneuert",
+              "capturedAt": "23.12.2026",
+              "capturedAt.time": "07:30",
+              "summary": "Filter erneuert",
+              "visitStartedAt": "23.12.2026",
+              "visitStartedAt.time": "07:30",
+              "visitEndedAt": "23.12.2026",
+              "visitEndedAt.time": "09:15",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "23.12.2026",
+              "nextVisitAt.time": "07:30",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": "true",
+              "requiresSignature": "true"
+            },
+            "lines": []
+          },
+          "state": "stopped",
+          "reason": "reference_gone",
+          "since": "2026-12-23T11:00:00.000Z",
+          "changed_at": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "position": 11,
+          "report_id": "f2000000-0000-4000-8000-000000000011",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "form": {
+            "version": 1,
+            "revisionId": "f3000000-0000-4000-8000-000000000011",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "texts": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000011",
+              "title": "Filter erneuert",
+              "capturedAt": "23.12.2026",
+              "capturedAt.time": "07:30",
+              "summary": "Filter erneuert",
+              "visitStartedAt": "23.12.2026",
+              "visitStartedAt.time": "07:30",
+              "visitEndedAt": "23.12.2026",
+              "visitEndedAt.time": "09:15",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "23.12.2026",
+              "nextVisitAt.time": "07:30",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": "true",
+              "requiresSignature": "true"
+            },
+            "lines": []
+          },
+          "state": "stopped",
+          "reason": "forbidden",
+          "since": "2026-12-23T11:00:00.000Z",
+          "changed_at": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "position": 12,
+          "report_id": "f2000000-0000-4000-8000-000000000012",
+          "user_id": "b0000000-0000-4000-8000-000000000002",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "form": {
+            "version": 1,
+            "revisionId": "f3000000-0000-4000-8000-000000000012",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "texts": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000012",
+              "title": "Filter erneuert",
+              "capturedAt": "23.12.2026",
+              "capturedAt.time": "07:30",
+              "summary": "Filter erneuert",
+              "visitStartedAt": "23.12.2026",
+              "visitStartedAt.time": "07:30",
+              "visitEndedAt": "23.12.2026",
+              "visitEndedAt.time": "09:15",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "23.12.2026",
+              "nextVisitAt.time": "07:30",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": "true",
+              "requiresSignature": "true"
+            },
+            "lines": []
+          },
+          "state": "draft",
+          "reason": null,
+          "since": "2026-12-23T11:00:00.000Z",
+          "changed_at": "2026-12-23T11:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "day_snapshots": [
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "valid_until": 1798066800000,
+          "snapshot": {
+            "version": "1",
+            "berlinDate": "2026-12-23",
+            "validUntil": "2026-12-23T23:00:00.000Z",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "assignments": [
+              {
+                "jobId": "c0000000-0000-4000-8000-000000000001",
+                "jobNumber": null,
+                "title": "Heizung warten",
+                "requestedOutcome": null,
+                "plannedWorkingMinutes": null,
+                "visits": [
+                  {
+                    "startAt": null,
+                    "endAt": null
+                  }
+                ],
+                "customerName": null,
+                "customerPhone": null,
+                "siteName": null,
+                "siteAddress": null,
+                "accessNotes": null,
+                "contactName": null,
+                "contactRole": null,
+                "contactPhone": null,
+                "project": {
+                  "name": "Neubau",
+                  "projectNumber": "PRJ-1"
+                },
+                "instructions": [
+                  {
+                    "id": "d0000000-0000-4000-8000-000000000001",
+                    "content": "Filter wechseln",
+                    "groupLabel": null,
+                    "notes": null,
+                    "required": true,
+                    "done": false
+                  }
+                ]
+              }
+            ],
+            "confirmedAt": "2026-12-23T07:30:00.000Z",
+            "refusedJobs": []
+          }
+        }
+      ],
+      "time_events": [],
+      "time_clocks": [],
+      "work_packs": [],
+      "operations": [
+        {
+          "position": 1,
+          "operation_id": "e3000000-0000-4000-8000-000000000001",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "kind": "material.booking",
+          "captured_at": "2026-12-23T11:05:00.000Z",
+          "payload": {
+            "action": "take",
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "lineId": "e4000000-0000-4000-8000-000000000001",
+            "itemId": "e2000000-0000-4000-8000-000000000001",
+            "newLine": true,
+            "locationId": "e1000000-0000-4000-8000-000000000001",
+            "quantity": 2.5,
+            "note": "Für den Keller"
+          },
+          "state": "waiting",
+          "answer": null
+        },
+        {
+          "position": 4,
+          "operation_id": "e3000000-0000-4000-8000-000000000006",
+          "user_id": "b0000000-0000-4000-8000-000000000002",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "kind": "material.booking",
+          "captured_at": "2026-12-23T11:05:00.000Z",
+          "payload": {
+            "action": "take",
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "lineId": "e4000000-0000-4000-8000-000000000006",
+            "itemId": "e2000000-0000-4000-8000-000000000001",
+            "newLine": true,
+            "locationId": "e1000000-0000-4000-8000-000000000001",
+            "quantity": 2.5,
+            "note": null
+          },
+          "state": "waiting",
+          "answer": null
+        }
+      ],
+      "photo_cleanup": [],
+      "photos": [],
+      "reports": [],
+      "material_bookings": [
+        {
+          "position": 1,
+          "operation_id": "e3000000-0000-4000-8000-000000000001",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "line_id": "e4000000-0000-4000-8000-000000000001",
+          "booking": {
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "action": "take",
+            "newLine": true,
+            "itemId": "e2000000-0000-4000-8000-000000000001",
+            "name": "Dichtung",
+            "unit": "piece",
+            "quantity": 2.5,
+            "location": {
+              "id": "e1000000-0000-4000-8000-000000000001",
+              "name": "Hauptlager"
+            },
+            "note": "Für den Keller",
+            "capturedAt": "2026-12-23T11:05:00.000Z"
+          },
+          "state": "waiting",
+          "reason": null
+        },
+        {
+          "position": 2,
+          "operation_id": "e3000000-0000-4000-8000-000000000002",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "line_id": "e4000000-0000-4000-8000-000000000001",
+          "booking": {
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "action": "use",
+            "newLine": false,
+            "itemId": "e2000000-0000-4000-8000-000000000001",
+            "name": "Dichtung",
+            "unit": "piece",
+            "quantity": 2.5,
+            "location": null,
+            "note": null,
+            "capturedAt": "2026-12-23T11:05:00.000Z"
+          },
+          "state": "held",
+          "reason": null
+        },
+        {
+          "position": 3,
+          "operation_id": "e3000000-0000-4000-8000-000000000003",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "line_id": "e4000000-0000-4000-8000-000000000001",
+          "booking": {
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "action": "return",
+            "newLine": false,
+            "itemId": "e2000000-0000-4000-8000-000000000001",
+            "name": "Dichtung",
+            "unit": "piece",
+            "quantity": 2.5,
+            "location": {
+              "id": "e1000000-0000-4000-8000-000000000001",
+              "name": "Hauptlager"
+            },
+            "note": null,
+            "capturedAt": "2026-12-23T11:05:00.000Z"
+          },
+          "state": "held",
+          "reason": null
+        },
+        {
+          "position": 4,
+          "operation_id": "e3000000-0000-4000-8000-000000000004",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "line_id": "e4000000-0000-4000-8000-000000000004",
+          "booking": {
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "action": "take",
+            "newLine": false,
+            "itemId": "e2000000-0000-4000-8000-000000000001",
+            "name": "Dichtung",
+            "unit": "piece",
+            "quantity": 2.5,
+            "location": {
+              "id": "e1000000-0000-4000-8000-000000000001",
+              "name": "Hauptlager"
+            },
+            "note": null,
+            "capturedAt": "2026-12-23T11:05:00.000Z"
+          },
+          "state": "recorded",
+          "reason": null
+        },
+        {
+          "position": 5,
+          "operation_id": "e3000000-0000-4000-8000-000000000005",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "line_id": "e4000000-0000-4000-8000-000000000005",
+          "booking": {
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "action": "take",
+            "newLine": false,
+            "itemId": "e2000000-0000-4000-8000-000000000001",
+            "name": "Dichtung",
+            "unit": "piece",
+            "quantity": 2.5,
+            "location": {
+              "id": "e1000000-0000-4000-8000-000000000001",
+              "name": "Hauptlager"
+            },
+            "note": null,
+            "capturedAt": "2026-12-23T11:05:00.000Z"
+          },
+          "state": "refused",
+          "reason": "office_changed"
+        },
+        {
+          "position": 6,
+          "operation_id": "e3000000-0000-4000-8000-000000000006",
+          "user_id": "b0000000-0000-4000-8000-000000000002",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "line_id": "e4000000-0000-4000-8000-000000000006",
+          "booking": {
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "action": "take",
+            "newLine": true,
+            "itemId": "e2000000-0000-4000-8000-000000000001",
+            "name": "Dichtung",
+            "unit": "piece",
+            "quantity": 2.5,
+            "location": {
+              "id": "e1000000-0000-4000-8000-000000000001",
+              "name": "Hauptlager"
+            },
+            "note": null,
+            "capturedAt": "2026-12-23T11:05:00.000Z"
+          },
+          "state": "waiting",
+          "reason": null
+        }
+      ],
+      "material_recent": [
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "saved_at": 1798023900000,
+          "articles": [
+            {
+              "id": "e2000000-0000-4000-8000-000000000001",
+              "itemType": "material",
+              "name": "Dichtung",
+              "unit": "piece",
+              "internalSku": "DI-1",
+              "manufacturer": "Musterwerk",
+              "primaryBarcode": "4000000000006",
+              "categoryName": "Dichtungen",
+              "availableQuantity": 12.5,
+              "stockByLocation": [
+                {
+                  "locationId": "e1000000-0000-4000-8000-000000000001",
+                  "locationName": "Hauptlager",
+                  "quantityOnHand": 12.5
+                }
+              ]
+            },
+            {
+              "id": "e2000000-0000-4000-8000-000000000002",
+              "itemType": "material",
+              "name": "Rohr",
+              "unit": "meter",
+              "internalSku": null,
+              "manufacturer": null,
+              "primaryBarcode": null,
+              "categoryName": null,
+              "availableQuantity": 0,
+              "stockByLocation": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "day_snapshots": [
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "valid_until": 1798066800000,
+          "snapshot": {
+            "version": "1",
+            "berlinDate": "2026-12-23",
+            "validUntil": "2026-12-23T23:00:00.000Z",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "assignments": [
+              {
+                "jobId": "c0000000-0000-4000-8000-000000000001",
+                "jobNumber": null,
+                "title": "Heizung warten",
+                "requestedOutcome": null,
+                "plannedWorkingMinutes": null,
+                "visits": [
+                  {
+                    "startAt": null,
+                    "endAt": null
+                  }
+                ],
+                "customerName": null,
+                "customerPhone": null,
+                "siteName": null,
+                "siteAddress": null,
+                "accessNotes": null,
+                "contactName": null,
+                "contactRole": null,
+                "contactPhone": null,
+                "project": {
+                  "name": "Neubau",
+                  "projectNumber": "PRJ-1"
+                },
+                "instructions": [
+                  {
+                    "id": "d0000000-0000-4000-8000-000000000001",
+                    "content": "Filter wechseln",
+                    "groupLabel": null,
+                    "notes": null,
+                    "required": true,
+                    "done": false
+                  }
+                ]
+              }
+            ],
+            "confirmedAt": "2026-12-23T07:30:00.000Z",
+            "refusedJobs": []
+          }
+        }
+      ],
+      "time_events": [],
+      "time_clocks": [],
+      "work_packs": [],
+      "operations": [
+        {
+          "position": 4,
+          "operation_id": "e6000000-0000-4000-8000-000000000009",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "kind": "job.visit_outcome",
+          "captured_at": "2026-12-23T11:14:00.000Z",
+          "payload": {
+            "outcome": "done",
+            "jobId": "e5000000-0000-4000-8000-000000000009"
+          },
+          "state": "waiting",
+          "answer": null
+        }
+      ],
+      "photo_cleanup": [],
+      "photos": [],
+      "reports": [],
+      "material_bookings": [],
+      "material_recent": [],
+      "visit_outcomes": [
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "e5000000-0000-4000-8000-000000000001",
+          "operation_id": "e6000000-0000-4000-8000-000000000001",
+          "captured_at": "2026-12-23T11:06:00.000Z",
+          "payload": {
+            "outcome": "partial",
+            "jobId": "e5000000-0000-4000-8000-000000000001",
+            "openPoint": "Dichtung fehlt noch"
+          },
+          "state": "saved",
+          "reason": null,
+          "gates": null,
+          "since": "2026-12-23T11:06:00.000Z"
+        },
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "e5000000-0000-4000-8000-000000000002",
+          "operation_id": "e6000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-23T11:07:00.000Z",
+          "payload": {
+            "outcome": "not_possible",
+            "jobId": "e5000000-0000-4000-8000-000000000002",
+            "reason": "customer_absent",
+            "note": null
+          },
+          "state": "saved",
+          "reason": null,
+          "gates": null,
+          "since": "2026-12-23T11:07:00.000Z"
+        },
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "e5000000-0000-4000-8000-000000000003",
+          "operation_id": "e6000000-0000-4000-8000-000000000003",
+          "captured_at": "2026-12-23T11:08:00.000Z",
+          "payload": {
+            "outcome": "not_possible",
+            "jobId": "e5000000-0000-4000-8000-000000000003",
+            "reason": "no_access",
+            "note": null
+          },
+          "state": "saved",
+          "reason": null,
+          "gates": null,
+          "since": "2026-12-23T11:08:00.000Z"
+        },
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "e5000000-0000-4000-8000-000000000004",
+          "operation_id": "e6000000-0000-4000-8000-000000000004",
+          "captured_at": "2026-12-23T11:09:00.000Z",
+          "payload": {
+            "outcome": "not_possible",
+            "jobId": "e5000000-0000-4000-8000-000000000004",
+            "reason": "customer_declined",
+            "note": null
+          },
+          "state": "saved",
+          "reason": null,
+          "gates": null,
+          "since": "2026-12-23T11:09:00.000Z"
+        },
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "e5000000-0000-4000-8000-000000000005",
+          "operation_id": "e6000000-0000-4000-8000-000000000005",
+          "captured_at": "2026-12-23T11:10:00.000Z",
+          "payload": {
+            "outcome": "not_possible",
+            "jobId": "e5000000-0000-4000-8000-000000000005",
+            "reason": "other",
+            "note": "Der Keller steht unter Wasser"
+          },
+          "state": "saved",
+          "reason": null,
+          "gates": null,
+          "since": "2026-12-23T11:10:00.000Z"
+        },
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "e5000000-0000-4000-8000-000000000006",
+          "operation_id": "e6000000-0000-4000-8000-000000000006",
+          "captured_at": "2026-12-23T11:11:00.000Z",
+          "payload": {
+            "outcome": "done",
+            "jobId": "e5000000-0000-4000-8000-000000000006"
+          },
+          "state": "recorded",
+          "reason": null,
+          "gates": null,
+          "since": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "e5000000-0000-4000-8000-000000000007",
+          "operation_id": "e6000000-0000-4000-8000-000000000007",
+          "captured_at": "2026-12-23T11:12:00.000Z",
+          "payload": {
+            "outcome": "done",
+            "jobId": "e5000000-0000-4000-8000-000000000007"
+          },
+          "state": "stopped",
+          "reason": "completion_blocked",
+          "gates": ["running_clock", "missing_evidence"],
+          "since": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "e5000000-0000-4000-8000-000000000008",
+          "operation_id": "e6000000-0000-4000-8000-000000000008",
+          "captured_at": "2026-12-23T11:13:00.000Z",
+          "payload": {
+            "outcome": "done",
+            "jobId": "e5000000-0000-4000-8000-000000000008"
+          },
+          "state": "stopped",
+          "reason": "forbidden",
+          "gates": [],
+          "since": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "e5000000-0000-4000-8000-000000000009",
+          "operation_id": "e6000000-0000-4000-8000-000000000009",
+          "captured_at": "2026-12-23T11:14:00.000Z",
+          "payload": {
+            "outcome": "done",
+            "jobId": "e5000000-0000-4000-8000-000000000009"
+          },
+          "state": "sent",
+          "reason": null,
+          "gates": null,
+          "since": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "user_id": "b0000000-0000-4000-8000-000000000002",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "e5000000-0000-4000-8000-000000000010",
+          "operation_id": "e6000000-0000-4000-8000-000000000010",
+          "captured_at": "2026-12-23T11:15:00.000Z",
+          "payload": {
+            "outcome": "done",
+            "jobId": "e5000000-0000-4000-8000-000000000010"
+          },
+          "state": "saved",
+          "reason": null,
+          "gates": null,
+          "since": "2026-12-23T11:15:00.000Z"
+        }
+      ]
+    },
+    {
+      "day_snapshots": [
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "valid_until": 1798066800000,
+          "snapshot": {
+            "version": "1",
+            "berlinDate": "2026-12-23",
+            "validUntil": "2026-12-23T23:00:00.000Z",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "assignments": [
+              {
+                "jobId": "c0000000-0000-4000-8000-000000000001",
+                "jobNumber": null,
+                "title": "Heizung warten",
+                "requestedOutcome": null,
+                "plannedWorkingMinutes": null,
+                "visits": [
+                  {
+                    "startAt": null,
+                    "endAt": null
+                  }
+                ],
+                "customerName": null,
+                "customerPhone": null,
+                "siteName": null,
+                "siteAddress": null,
+                "accessNotes": null,
+                "contactName": null,
+                "contactRole": null,
+                "contactPhone": null,
+                "project": {
+                  "name": "Neubau",
+                  "projectNumber": "PRJ-1"
+                },
+                "instructions": [
+                  {
+                    "id": "d0000000-0000-4000-8000-000000000001",
+                    "content": "Filter wechseln",
+                    "groupLabel": null,
+                    "notes": null,
+                    "required": true,
+                    "done": false
+                  }
+                ]
+              }
+            ],
+            "confirmedAt": "2026-12-23T07:30:00.000Z",
+            "refusedJobs": []
+          }
+        }
+      ],
+      "time_events": [],
+      "time_clocks": [],
+      "work_packs": [],
+      "operations": [
+        {
+          "position": 1,
+          "operation_id": "d5000000-0000-4000-8000-000000000006",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "kind": "work_artifact.draft",
+          "captured_at": "2026-12-23T11:00:00.000Z",
+          "payload": {
+            "artifactId": "d0000000-0000-4000-8000-000000000006",
+            "revisionId": "d1000000-0000-4000-8000-000000000006",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "capturedAt": "2026-12-23T06:30:00.000Z",
+            "title": "Filter erneuert",
+            "content": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000006",
+              "summary": "Filter erneuert",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": true,
+              "requiresSignature": true,
+              "visitStartedAt": "2026-12-23T06:30:00.000Z",
+              "visitEndedAt": "2026-12-23T08:15:00.000Z",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "2026-12-23T06:30:00.000Z"
+            },
+            "authorId": "a0000000-0000-4000-8000-000000000001",
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "photos": [
+              {
+                "linkId": "d3000000-0000-4000-8000-000000000006",
+                "documentId": "d2000000-0000-4000-8000-000000000006"
+              }
+            ]
+          },
+          "state": "waiting",
+          "answer": null
+        }
+      ],
+      "photo_cleanup": [
+        {
+          "source": "file:///cache/1.heic"
+        },
+        {
+          "source": "file:///cache/2.heic"
+        },
+        {
+          "source": "file:///cache/3.heic"
+        },
+        {
+          "source": "file:///cache/4.heic"
+        },
+        {
+          "source": "file:///cache/5.heic"
+        },
+        {
+          "source": "file:///cache/6.heic"
+        },
+        {
+          "source": "file:///cache/7.heic"
+        },
+        {
+          "source": "file:///cache/8.heic"
+        },
+        {
+          "source": "file:///cache/9.heic"
+        },
+        {
+          "source": "file:///cache/10.heic"
+        },
+        {
+          "source": "file:///cache/11.heic"
+        }
+      ],
+      "photos": [
+        {
+          "position": 1,
+          "document_id": "d2000000-0000-4000-8000-000000000001",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_1.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000001,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "saved",
+          "reason": null,
+          "report_id": "d0000000-0000-4000-8000-000000000001",
+          "link_id": "d3000000-0000-4000-8000-000000000001"
+        },
+        {
+          "position": 2,
+          "document_id": "d2000000-0000-4000-8000-000000000002",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_2.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000002,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "saved",
+          "reason": null,
+          "report_id": "d0000000-0000-4000-8000-000000000002",
+          "link_id": "d3000000-0000-4000-8000-000000000002"
+        },
+        {
+          "position": 3,
+          "document_id": "d2000000-0000-4000-8000-000000000003",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_3.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000003,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "saved",
+          "reason": null,
+          "report_id": "d0000000-0000-4000-8000-000000000003",
+          "link_id": "d3000000-0000-4000-8000-000000000003"
+        },
+        {
+          "position": 4,
+          "document_id": "d2000000-0000-4000-8000-000000000004",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_4.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000004,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "saved",
+          "reason": null,
+          "report_id": "d0000000-0000-4000-8000-000000000004",
+          "link_id": "d3000000-0000-4000-8000-000000000004"
+        },
+        {
+          "position": 5,
+          "document_id": "d2000000-0000-4000-8000-000000000005",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_5.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000005,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "saved",
+          "reason": null,
+          "report_id": "d0000000-0000-4000-8000-000000000005",
+          "link_id": "d3000000-0000-4000-8000-000000000005"
+        },
+        {
+          "position": 6,
+          "document_id": "d2000000-0000-4000-8000-000000000006",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_6.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000006,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "registered",
+          "reason": null,
+          "report_id": "d0000000-0000-4000-8000-000000000006",
+          "link_id": "d3000000-0000-4000-8000-000000000006"
+        },
+        {
+          "position": 8,
+          "document_id": "d2000000-0000-4000-8000-000000000008",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_8.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000008,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "registered",
+          "reason": null,
+          "report_id": "d0000000-0000-4000-8000-000000000008",
+          "link_id": "d3000000-0000-4000-8000-000000000008"
+        },
+        {
+          "position": 9,
+          "document_id": "d2000000-0000-4000-8000-000000000009",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_9.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000009,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "registered",
+          "reason": null,
+          "report_id": "d0000000-0000-4000-8000-000000000009",
+          "link_id": "d3000000-0000-4000-8000-000000000009"
+        },
+        {
+          "position": 10,
+          "document_id": "d2000000-0000-4000-8000-000000000010",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_10.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000010,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "stopped",
+          "reason": "forbidden",
+          "report_id": "d0000000-0000-4000-8000-000000000010",
+          "link_id": "d3000000-0000-4000-8000-000000000010"
+        },
+        {
+          "position": 11,
+          "document_id": "d2000000-0000-4000-8000-000000000011",
+          "user_id": "b0000000-0000-4000-8000-000000000002",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_11.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000011,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "saved",
+          "reason": null,
+          "report_id": "d0000000-0000-4000-8000-000000000011",
+          "link_id": "d3000000-0000-4000-8000-000000000011"
+        }
+      ],
+      "reports": [
+        {
+          "position": 1,
+          "report_id": "d0000000-0000-4000-8000-000000000001",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "form": {
+            "version": 1,
+            "revisionId": "d1000000-0000-4000-8000-000000000001",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "texts": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000001",
+              "title": "Filter erneuert",
+              "capturedAt": "23.12.2026",
+              "capturedAt.time": "07:30",
+              "summary": "Filter erneuert",
+              "visitStartedAt": "23.12.2026",
+              "visitStartedAt.time": "07:30",
+              "visitEndedAt": "23.12.2026",
+              "visitEndedAt.time": "09:15",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "23.12.2026",
+              "nextVisitAt.time": "07:30",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": "true",
+              "requiresSignature": "true"
+            },
+            "lines": []
+          },
+          "state": "ready",
+          "reason": null,
+          "since": "2026-12-23T11:05:00.000Z",
+          "changed_at": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "position": 2,
+          "report_id": "d0000000-0000-4000-8000-000000000002",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "form": {
+            "version": 1,
+            "revisionId": "d1000000-0000-4000-8000-000000000002",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "texts": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000002",
+              "title": "Filter erneuert",
+              "capturedAt": "23.12.2026",
+              "capturedAt.time": "07:30",
+              "summary": "Filter erneuert",
+              "visitStartedAt": "23.12.2026",
+              "visitStartedAt.time": "07:30",
+              "visitEndedAt": "23.12.2026",
+              "visitEndedAt.time": "09:15",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "23.12.2026",
+              "nextVisitAt.time": "07:30",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": "true",
+              "requiresSignature": "true"
+            },
+            "lines": []
+          },
+          "state": "ready",
+          "reason": null,
+          "since": "2026-12-23T11:05:00.000Z",
+          "changed_at": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "position": 3,
+          "report_id": "d0000000-0000-4000-8000-000000000003",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "form": {
+            "version": 1,
+            "revisionId": "d1000000-0000-4000-8000-000000000003",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "texts": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000003",
+              "title": "Filter erneuert",
+              "capturedAt": "23.12.2026",
+              "capturedAt.time": "07:30",
+              "summary": "Filter erneuert",
+              "visitStartedAt": "23.12.2026",
+              "visitStartedAt.time": "07:30",
+              "visitEndedAt": "23.12.2026",
+              "visitEndedAt.time": "09:15",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "23.12.2026",
+              "nextVisitAt.time": "07:30",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": "true",
+              "requiresSignature": "true"
+            },
+            "lines": []
+          },
+          "state": "ready",
+          "reason": null,
+          "since": "2026-12-23T11:05:00.000Z",
+          "changed_at": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "position": 4,
+          "report_id": "d0000000-0000-4000-8000-000000000004",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "form": {
+            "version": 1,
+            "revisionId": "d1000000-0000-4000-8000-000000000004",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "texts": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000004",
+              "title": "Filter erneuert",
+              "capturedAt": "23.12.2026",
+              "capturedAt.time": "07:30",
+              "summary": "Filter erneuert",
+              "visitStartedAt": "23.12.2026",
+              "visitStartedAt.time": "07:30",
+              "visitEndedAt": "23.12.2026",
+              "visitEndedAt.time": "09:15",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "23.12.2026",
+              "nextVisitAt.time": "07:30",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": "true",
+              "requiresSignature": "true"
+            },
+            "lines": []
+          },
+          "state": "ready",
+          "reason": null,
+          "since": "2026-12-23T11:05:00.000Z",
+          "changed_at": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "position": 5,
+          "report_id": "d0000000-0000-4000-8000-000000000005",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "form": {
+            "version": 1,
+            "revisionId": "d1000000-0000-4000-8000-000000000005",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "texts": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000005",
+              "title": "Filter erneuert",
+              "capturedAt": "23.12.2026",
+              "capturedAt.time": "07:30",
+              "summary": "Filter erneuert",
+              "visitStartedAt": "23.12.2026",
+              "visitStartedAt.time": "07:30",
+              "visitEndedAt": "23.12.2026",
+              "visitEndedAt.time": "09:15",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "23.12.2026",
+              "nextVisitAt.time": "07:30",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": "true",
+              "requiresSignature": "true"
+            },
+            "lines": []
+          },
+          "state": "ready",
+          "reason": null,
+          "since": "2026-12-23T11:05:00.000Z",
+          "changed_at": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "position": 6,
+          "report_id": "d0000000-0000-4000-8000-000000000006",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "form": {
+            "version": 1,
+            "revisionId": "d1000000-0000-4000-8000-000000000006",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "texts": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000006",
+              "title": "Filter erneuert",
+              "capturedAt": "23.12.2026",
+              "capturedAt.time": "07:30",
+              "summary": "Filter erneuert",
+              "visitStartedAt": "23.12.2026",
+              "visitStartedAt.time": "07:30",
+              "visitEndedAt": "23.12.2026",
+              "visitEndedAt.time": "09:15",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "23.12.2026",
+              "nextVisitAt.time": "07:30",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": "true",
+              "requiresSignature": "true"
+            },
+            "lines": []
+          },
+          "state": "sent",
+          "reason": null,
+          "since": "2026-12-23T11:05:00.000Z",
+          "changed_at": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "position": 8,
+          "report_id": "d0000000-0000-4000-8000-000000000008",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "form": {
+            "version": 1,
+            "revisionId": "d1000000-0000-4000-8000-000000000008",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "texts": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000008",
+              "title": "Filter erneuert",
+              "capturedAt": "23.12.2026",
+              "capturedAt.time": "07:30",
+              "summary": "Filter erneuert",
+              "visitStartedAt": "23.12.2026",
+              "visitStartedAt.time": "07:30",
+              "visitEndedAt": "23.12.2026",
+              "visitEndedAt.time": "09:15",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "23.12.2026",
+              "nextVisitAt.time": "07:30",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": "true",
+              "requiresSignature": "true"
+            },
+            "lines": []
+          },
+          "state": "stopped",
+          "reason": "invalid",
+          "since": "2026-12-23T11:00:00.000Z",
+          "changed_at": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "position": 9,
+          "report_id": "d0000000-0000-4000-8000-000000000009",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "form": {
+            "version": 1,
+            "revisionId": "d1000000-0000-4000-8000-000000000009",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "texts": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000009",
+              "title": "Filter erneuert",
+              "capturedAt": "23.12.2026",
+              "capturedAt.time": "07:30",
+              "summary": "Filter erneuert",
+              "visitStartedAt": "23.12.2026",
+              "visitStartedAt.time": "07:30",
+              "visitEndedAt": "23.12.2026",
+              "visitEndedAt.time": "09:15",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "23.12.2026",
+              "nextVisitAt.time": "07:30",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": "true",
+              "requiresSignature": "true"
+            },
+            "lines": []
+          },
+          "state": "stopped",
+          "reason": "version_conflict",
+          "since": "2026-12-23T11:00:00.000Z",
+          "changed_at": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "position": 10,
+          "report_id": "d0000000-0000-4000-8000-000000000010",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "form": {
+            "version": 1,
+            "revisionId": "d1000000-0000-4000-8000-000000000010",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "texts": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000010",
+              "title": "Filter erneuert",
+              "capturedAt": "23.12.2026",
+              "capturedAt.time": "07:30",
+              "summary": "Filter erneuert",
+              "visitStartedAt": "23.12.2026",
+              "visitStartedAt.time": "07:30",
+              "visitEndedAt": "23.12.2026",
+              "visitEndedAt.time": "09:15",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "23.12.2026",
+              "nextVisitAt.time": "07:30",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": "true",
+              "requiresSignature": "true"
+            },
+            "lines": []
+          },
+          "state": "stopped",
+          "reason": "forbidden",
+          "since": "2026-12-23T11:00:00.000Z",
+          "changed_at": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "position": 11,
+          "report_id": "d0000000-0000-4000-8000-000000000011",
+          "user_id": "b0000000-0000-4000-8000-000000000002",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "form": {
+            "version": 1,
+            "revisionId": "d1000000-0000-4000-8000-000000000011",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "texts": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000011",
+              "title": "Filter erneuert",
+              "capturedAt": "23.12.2026",
+              "capturedAt.time": "07:30",
+              "summary": "Filter erneuert",
+              "visitStartedAt": "23.12.2026",
+              "visitStartedAt.time": "07:30",
+              "visitEndedAt": "23.12.2026",
+              "visitEndedAt.time": "09:15",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "23.12.2026",
+              "nextVisitAt.time": "07:30",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": "true",
+              "requiresSignature": "true"
+            },
+            "lines": []
+          },
+          "state": "ready",
+          "reason": null,
+          "since": "2026-12-23T11:05:00.000Z",
+          "changed_at": "2026-12-23T11:00:00.000Z"
+        }
+      ],
+      "material_bookings": [],
+      "material_recent": [],
+      "visit_outcomes": [],
+      "customer_decisions": [
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "report_id": "d0000000-0000-4000-8000-000000000001",
+          "revision_id": "d1000000-0000-4000-8000-000000000001",
+          "draft_operation_id": "d5000000-0000-4000-8000-000000000001",
+          "changed_at": "2026-12-23T11:00:00.000Z",
+          "draft": {
+            "artifactId": "d0000000-0000-4000-8000-000000000001",
+            "revisionId": "d1000000-0000-4000-8000-000000000001",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "capturedAt": "2026-12-23T06:30:00.000Z",
+            "title": "Filter erneuert",
+            "content": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000001",
+              "summary": "Filter erneuert",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": true,
+              "requiresSignature": true,
+              "visitStartedAt": "2026-12-23T06:30:00.000Z",
+              "visitEndedAt": "2026-12-23T08:15:00.000Z",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "2026-12-23T06:30:00.000Z"
+            },
+            "authorId": "a0000000-0000-4000-8000-000000000001",
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "photos": [
+              {
+                "linkId": "d3000000-0000-4000-8000-000000000001",
+                "documentId": "d2000000-0000-4000-8000-000000000001"
+              }
+            ]
+          },
+          "wording": "Die Arbeiten wurden ausgeführt.",
+          "operation_id": "d4000000-0000-4000-8000-000000000001",
+          "captured_at": "2026-12-23T11:05:00.000Z",
+          "payload": {
+            "artifactId": "d0000000-0000-4000-8000-000000000001",
+            "revisionId": "d1000000-0000-4000-8000-000000000001",
+            "decision": "customer_acknowledged",
+            "reason": "Die Dichtung tropft noch",
+            "signer": {
+              "name": "Erika Muster",
+              "role": "Ansprechpartnerin",
+              "relationship": "Mieterin"
+            },
+            "signature": {
+              "actionId": "d6000000-0000-4000-8000-000000000001",
+              "documentId": "d7000000-0000-4000-8000-000000000001"
+            },
+            "recorderId": "a0000000-0000-4000-8000-000000000001"
+          },
+          "png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+          "progress": "local",
+          "lost_at": null
+        },
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "report_id": "d0000000-0000-4000-8000-000000000002",
+          "revision_id": "d1000000-0000-4000-8000-000000000002",
+          "draft_operation_id": "d5000000-0000-4000-8000-000000000002",
+          "changed_at": "2026-12-23T11:00:00.000Z",
+          "draft": {
+            "artifactId": "d0000000-0000-4000-8000-000000000002",
+            "revisionId": "d1000000-0000-4000-8000-000000000002",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "capturedAt": "2026-12-23T06:30:00.000Z",
+            "title": "Filter erneuert",
+            "content": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000002",
+              "summary": "Filter erneuert",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": true,
+              "requiresSignature": true,
+              "visitStartedAt": "2026-12-23T06:30:00.000Z",
+              "visitEndedAt": "2026-12-23T08:15:00.000Z",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "2026-12-23T06:30:00.000Z"
+            },
+            "authorId": "a0000000-0000-4000-8000-000000000001",
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "photos": [
+              {
+                "linkId": "d3000000-0000-4000-8000-000000000002",
+                "documentId": "d2000000-0000-4000-8000-000000000002"
+              }
+            ]
+          },
+          "wording": "Die Arbeiten wurden ausgeführt.",
+          "operation_id": "d4000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-23T11:05:00.000Z",
+          "payload": {
+            "artifactId": "d0000000-0000-4000-8000-000000000002",
+            "revisionId": "d1000000-0000-4000-8000-000000000002",
+            "decision": "customer_reserved",
+            "reason": "Die Dichtung tropft noch",
+            "signer": {
+              "name": "Erika Muster",
+              "role": "Ansprechpartnerin",
+              "relationship": "Mieterin"
+            },
+            "signature": {
+              "actionId": "d6000000-0000-4000-8000-000000000002",
+              "documentId": "d7000000-0000-4000-8000-000000000002"
+            },
+            "recorderId": "a0000000-0000-4000-8000-000000000001"
+          },
+          "png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+          "progress": "local",
+          "lost_at": null
+        },
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "report_id": "d0000000-0000-4000-8000-000000000003",
+          "revision_id": "d1000000-0000-4000-8000-000000000003",
+          "draft_operation_id": "d5000000-0000-4000-8000-000000000003",
+          "changed_at": "2026-12-23T11:00:00.000Z",
+          "draft": {
+            "artifactId": "d0000000-0000-4000-8000-000000000003",
+            "revisionId": "d1000000-0000-4000-8000-000000000003",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "capturedAt": "2026-12-23T06:30:00.000Z",
+            "title": "Filter erneuert",
+            "content": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000003",
+              "summary": "Filter erneuert",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": true,
+              "requiresSignature": true,
+              "visitStartedAt": "2026-12-23T06:30:00.000Z",
+              "visitEndedAt": "2026-12-23T08:15:00.000Z",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "2026-12-23T06:30:00.000Z"
+            },
+            "authorId": "a0000000-0000-4000-8000-000000000001",
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "photos": [
+              {
+                "linkId": "d3000000-0000-4000-8000-000000000003",
+                "documentId": "d2000000-0000-4000-8000-000000000003"
+              }
+            ]
+          },
+          "wording": "Die Arbeiten wurden ausgeführt.",
+          "operation_id": "d4000000-0000-4000-8000-000000000003",
+          "captured_at": "2026-12-23T11:05:00.000Z",
+          "payload": {
+            "artifactId": "d0000000-0000-4000-8000-000000000003",
+            "revisionId": "d1000000-0000-4000-8000-000000000003",
+            "decision": "customer_refused",
+            "reason": "Die Dichtung tropft noch",
+            "signer": {
+              "name": "Erika Muster",
+              "role": "Ansprechpartnerin",
+              "relationship": "Mieterin"
+            },
+            "signature": {
+              "actionId": "d6000000-0000-4000-8000-000000000003",
+              "documentId": "d7000000-0000-4000-8000-000000000003"
+            },
+            "recorderId": "a0000000-0000-4000-8000-000000000001"
+          },
+          "png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+          "progress": "local",
+          "lost_at": null
+        },
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "report_id": "d0000000-0000-4000-8000-000000000004",
+          "revision_id": "d1000000-0000-4000-8000-000000000004",
+          "draft_operation_id": "d5000000-0000-4000-8000-000000000004",
+          "changed_at": "2026-12-23T11:00:00.000Z",
+          "draft": {
+            "artifactId": "d0000000-0000-4000-8000-000000000004",
+            "revisionId": "d1000000-0000-4000-8000-000000000004",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "capturedAt": "2026-12-23T06:30:00.000Z",
+            "title": "Filter erneuert",
+            "content": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000004",
+              "summary": "Filter erneuert",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": true,
+              "requiresSignature": true,
+              "visitStartedAt": "2026-12-23T06:30:00.000Z",
+              "visitEndedAt": "2026-12-23T08:15:00.000Z",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "2026-12-23T06:30:00.000Z"
+            },
+            "authorId": "a0000000-0000-4000-8000-000000000001",
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "photos": [
+              {
+                "linkId": "d3000000-0000-4000-8000-000000000004",
+                "documentId": "d2000000-0000-4000-8000-000000000004"
+              }
+            ]
+          },
+          "wording": "Die Arbeiten wurden ausgeführt.",
+          "operation_id": "d4000000-0000-4000-8000-000000000004",
+          "captured_at": "2026-12-23T11:05:00.000Z",
+          "payload": {
+            "artifactId": "d0000000-0000-4000-8000-000000000004",
+            "revisionId": "d1000000-0000-4000-8000-000000000004",
+            "decision": "customer_acknowledged",
+            "signer": {
+              "name": "Erika Muster",
+              "relationship": "Mieterin"
+            },
+            "signature": {
+              "actionId": "d6000000-0000-4000-8000-000000000004",
+              "documentId": "d7000000-0000-4000-8000-000000000004"
+            },
+            "recorderId": "a0000000-0000-4000-8000-000000000001"
+          },
+          "png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+          "progress": "local",
+          "lost_at": null
+        },
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "report_id": "d0000000-0000-4000-8000-000000000005",
+          "revision_id": "d1000000-0000-4000-8000-000000000005",
+          "draft_operation_id": "d5000000-0000-4000-8000-000000000005",
+          "changed_at": "2026-12-23T11:00:00.000Z",
+          "draft": {
+            "artifactId": "d0000000-0000-4000-8000-000000000005",
+            "revisionId": "d1000000-0000-4000-8000-000000000005",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "capturedAt": "2026-12-23T06:30:00.000Z",
+            "title": "Filter erneuert",
+            "content": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000005",
+              "summary": "Filter erneuert",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": true,
+              "requiresSignature": true,
+              "visitStartedAt": "2026-12-23T06:30:00.000Z",
+              "visitEndedAt": "2026-12-23T08:15:00.000Z",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "2026-12-23T06:30:00.000Z"
+            },
+            "authorId": "a0000000-0000-4000-8000-000000000001",
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "photos": [
+              {
+                "linkId": "d3000000-0000-4000-8000-000000000005",
+                "documentId": "d2000000-0000-4000-8000-000000000005"
+              }
+            ]
+          },
+          "wording": "Die Arbeiten wurden ausgeführt.",
+          "operation_id": "d4000000-0000-4000-8000-000000000005",
+          "captured_at": "2026-12-23T11:05:00.000Z",
+          "payload": {
+            "artifactId": "d0000000-0000-4000-8000-000000000005",
+            "revisionId": "d1000000-0000-4000-8000-000000000005",
+            "decision": "customer_acknowledged",
+            "reason": "Die Dichtung tropft noch",
+            "signer": {
+              "name": "Erika Muster",
+              "role": "Ansprechpartnerin",
+              "relationship": "Mieterin"
+            },
+            "recorderId": "a0000000-0000-4000-8000-000000000001"
+          },
+          "png": null,
+          "progress": "local",
+          "lost_at": null
+        },
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "report_id": "d0000000-0000-4000-8000-000000000006",
+          "revision_id": "d1000000-0000-4000-8000-000000000006",
+          "draft_operation_id": "d5000000-0000-4000-8000-000000000006",
+          "changed_at": "2026-12-23T11:00:00.000Z",
+          "draft": {
+            "artifactId": "d0000000-0000-4000-8000-000000000006",
+            "revisionId": "d1000000-0000-4000-8000-000000000006",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "capturedAt": "2026-12-23T06:30:00.000Z",
+            "title": "Filter erneuert",
+            "content": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000006",
+              "summary": "Filter erneuert",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": true,
+              "requiresSignature": true,
+              "visitStartedAt": "2026-12-23T06:30:00.000Z",
+              "visitEndedAt": "2026-12-23T08:15:00.000Z",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "2026-12-23T06:30:00.000Z"
+            },
+            "authorId": "a0000000-0000-4000-8000-000000000001",
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "photos": [
+              {
+                "linkId": "d3000000-0000-4000-8000-000000000006",
+                "documentId": "d2000000-0000-4000-8000-000000000006"
+              }
+            ]
+          },
+          "wording": "Die Arbeiten wurden ausgeführt.",
+          "operation_id": "d4000000-0000-4000-8000-000000000006",
+          "captured_at": "2026-12-23T11:05:00.000Z",
+          "payload": {
+            "artifactId": "d0000000-0000-4000-8000-000000000006",
+            "revisionId": "d1000000-0000-4000-8000-000000000006",
+            "decision": "customer_acknowledged",
+            "reason": "Die Dichtung tropft noch",
+            "signer": {
+              "name": "Erika Muster",
+              "role": "Ansprechpartnerin",
+              "relationship": "Mieterin"
+            },
+            "signature": {
+              "actionId": "d6000000-0000-4000-8000-000000000006",
+              "documentId": "d7000000-0000-4000-8000-000000000006"
+            },
+            "recorderId": "a0000000-0000-4000-8000-000000000001"
+          },
+          "png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+          "progress": "draft_sealed",
+          "lost_at": null
+        },
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "report_id": "d0000000-0000-4000-8000-000000000007",
+          "revision_id": "d1000000-0000-4000-8000-000000000007",
+          "draft_operation_id": "d5000000-0000-4000-8000-000000000007",
+          "changed_at": "2026-12-23T11:00:00.000Z",
+          "draft": {
+            "artifactId": "d0000000-0000-4000-8000-000000000007",
+            "revisionId": "d1000000-0000-4000-8000-000000000007",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "capturedAt": "2026-12-23T06:30:00.000Z",
+            "title": "Filter erneuert",
+            "content": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000007",
+              "summary": "Filter erneuert",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": true,
+              "requiresSignature": true,
+              "visitStartedAt": "2026-12-23T06:30:00.000Z",
+              "visitEndedAt": "2026-12-23T08:15:00.000Z",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "2026-12-23T06:30:00.000Z"
+            },
+            "authorId": "a0000000-0000-4000-8000-000000000001",
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "photos": [
+              {
+                "linkId": "d3000000-0000-4000-8000-000000000007",
+                "documentId": "d2000000-0000-4000-8000-000000000007"
+              }
+            ]
+          },
+          "wording": "Die Arbeiten wurden ausgeführt.",
+          "operation_id": "d4000000-0000-4000-8000-000000000007",
+          "captured_at": "2026-12-23T11:05:00.000Z",
+          "payload": {
+            "artifactId": "d0000000-0000-4000-8000-000000000007",
+            "revisionId": "d1000000-0000-4000-8000-000000000007",
+            "decision": "customer_acknowledged",
+            "reason": "Die Dichtung tropft noch",
+            "signer": {
+              "name": "Erika Muster",
+              "role": "Ansprechpartnerin",
+              "relationship": "Mieterin"
+            },
+            "signature": {
+              "actionId": "d6000000-0000-4000-8000-000000000007",
+              "documentId": "d7000000-0000-4000-8000-000000000007"
+            },
+            "recorderId": "a0000000-0000-4000-8000-000000000001"
+          },
+          "png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+          "progress": "draft_accepted",
+          "lost_at": null
+        },
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "report_id": "d0000000-0000-4000-8000-000000000008",
+          "revision_id": "d1000000-0000-4000-8000-000000000008",
+          "draft_operation_id": "d5000000-0000-4000-8000-000000000008",
+          "changed_at": "2026-12-23T11:00:00.000Z",
+          "draft": {
+            "artifactId": "d0000000-0000-4000-8000-000000000008",
+            "revisionId": "d1000000-0000-4000-8000-000000000008",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "capturedAt": "2026-12-23T06:30:00.000Z",
+            "title": "Filter erneuert",
+            "content": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000008",
+              "summary": "Filter erneuert",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": true,
+              "requiresSignature": true,
+              "visitStartedAt": "2026-12-23T06:30:00.000Z",
+              "visitEndedAt": "2026-12-23T08:15:00.000Z",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "2026-12-23T06:30:00.000Z"
+            },
+            "authorId": "a0000000-0000-4000-8000-000000000001",
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "photos": [
+              {
+                "linkId": "d3000000-0000-4000-8000-000000000008",
+                "documentId": "d2000000-0000-4000-8000-000000000008"
+              }
+            ]
+          },
+          "wording": "Die Arbeiten wurden ausgeführt.",
+          "operation_id": "d4000000-0000-4000-8000-000000000008",
+          "captured_at": "2026-12-23T11:05:00.000Z",
+          "payload": {
+            "artifactId": "d0000000-0000-4000-8000-000000000008",
+            "revisionId": "d1000000-0000-4000-8000-000000000008",
+            "decision": "customer_acknowledged",
+            "reason": "Die Dichtung tropft noch",
+            "signer": {
+              "name": "Erika Muster",
+              "role": "Ansprechpartnerin",
+              "relationship": "Mieterin"
+            },
+            "signature": {
+              "actionId": "d6000000-0000-4000-8000-000000000008",
+              "documentId": "d7000000-0000-4000-8000-000000000008"
+            },
+            "recorderId": "a0000000-0000-4000-8000-000000000001"
+          },
+          "png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+          "progress": "draft_rejected",
+          "lost_at": null
+        },
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "report_id": "d0000000-0000-4000-8000-000000000009",
+          "revision_id": "d1000000-0000-4000-8000-000000000009",
+          "draft_operation_id": "d5000000-0000-4000-8000-000000000009",
+          "changed_at": "2026-12-23T11:00:00.000Z",
+          "draft": {
+            "artifactId": "d0000000-0000-4000-8000-000000000009",
+            "revisionId": "d1000000-0000-4000-8000-000000000009",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "capturedAt": "2026-12-23T06:30:00.000Z",
+            "title": "Filter erneuert",
+            "content": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000009",
+              "summary": "Filter erneuert",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": true,
+              "requiresSignature": true,
+              "visitStartedAt": "2026-12-23T06:30:00.000Z",
+              "visitEndedAt": "2026-12-23T08:15:00.000Z",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "2026-12-23T06:30:00.000Z"
+            },
+            "authorId": "a0000000-0000-4000-8000-000000000001",
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "photos": [
+              {
+                "linkId": "d3000000-0000-4000-8000-000000000009",
+                "documentId": "d2000000-0000-4000-8000-000000000009"
+              }
+            ]
+          },
+          "wording": "Die Arbeiten wurden ausgeführt.",
+          "operation_id": "d4000000-0000-4000-8000-000000000009",
+          "captured_at": "2026-12-23T11:05:00.000Z",
+          "payload": {
+            "artifactId": "d0000000-0000-4000-8000-000000000009",
+            "revisionId": "d1000000-0000-4000-8000-000000000009",
+            "decision": "customer_acknowledged",
+            "reason": "Die Dichtung tropft noch",
+            "signer": {
+              "name": "Erika Muster",
+              "role": "Ansprechpartnerin",
+              "relationship": "Mieterin"
+            },
+            "signature": {
+              "actionId": "d6000000-0000-4000-8000-000000000009",
+              "documentId": "d7000000-0000-4000-8000-000000000009"
+            },
+            "recorderId": "a0000000-0000-4000-8000-000000000001"
+          },
+          "png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+          "progress": "draft_conflict",
+          "lost_at": null
+        },
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "report_id": "d0000000-0000-4000-8000-000000000010",
+          "revision_id": "d1000000-0000-4000-8000-000000000010",
+          "draft_operation_id": "d5000000-0000-4000-8000-000000000010",
+          "changed_at": "2026-12-23T11:00:00.000Z",
+          "draft": {
+            "artifactId": "d0000000-0000-4000-8000-000000000010",
+            "revisionId": "d1000000-0000-4000-8000-000000000010",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "capturedAt": "2026-12-23T06:30:00.000Z",
+            "title": "Filter erneuert",
+            "content": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000010",
+              "summary": "Filter erneuert",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": true,
+              "requiresSignature": true,
+              "visitStartedAt": "2026-12-23T06:30:00.000Z",
+              "visitEndedAt": "2026-12-23T08:15:00.000Z",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "2026-12-23T06:30:00.000Z"
+            },
+            "authorId": "a0000000-0000-4000-8000-000000000001",
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "photos": [
+              {
+                "linkId": "d3000000-0000-4000-8000-000000000010",
+                "documentId": "d2000000-0000-4000-8000-000000000010"
+              }
+            ]
+          },
+          "wording": "Die Arbeiten wurden ausgeführt.",
+          "operation_id": "d4000000-0000-4000-8000-000000000010",
+          "captured_at": "2026-12-23T11:05:00.000Z",
+          "payload": {
+            "artifactId": "d0000000-0000-4000-8000-000000000010",
+            "revisionId": "d1000000-0000-4000-8000-000000000010",
+            "decision": "customer_acknowledged",
+            "reason": "Die Dichtung tropft noch",
+            "signer": {
+              "name": "Erika Muster",
+              "role": "Ansprechpartnerin",
+              "relationship": "Mieterin"
+            },
+            "signature": {
+              "actionId": "d6000000-0000-4000-8000-000000000010",
+              "documentId": "d7000000-0000-4000-8000-000000000010"
+            },
+            "recorderId": "a0000000-0000-4000-8000-000000000001"
+          },
+          "png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+          "progress": "local",
+          "lost_at": "2026-12-23T11:00:00.000Z"
+        },
+        {
+          "user_id": "b0000000-0000-4000-8000-000000000002",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "report_id": "d0000000-0000-4000-8000-000000000011",
+          "revision_id": "d1000000-0000-4000-8000-000000000011",
+          "draft_operation_id": "d5000000-0000-4000-8000-000000000011",
+          "changed_at": "2026-12-23T11:00:00.000Z",
+          "draft": {
+            "artifactId": "d0000000-0000-4000-8000-000000000011",
+            "revisionId": "d1000000-0000-4000-8000-000000000011",
+            "kind": "work_report",
+            "visibility": "customer_facing",
+            "capturedAt": "2026-12-23T06:30:00.000Z",
+            "title": "Filter erneuert",
+            "content": {
+              "instructionItemId": "f4000000-0000-4000-8000-000000000011",
+              "summary": "Filter erneuert",
+              "customerStatement": "Filter erneuert",
+              "requiresCustomerResponse": true,
+              "requiresSignature": true,
+              "visitStartedAt": "2026-12-23T06:30:00.000Z",
+              "visitEndedAt": "2026-12-23T08:15:00.000Z",
+              "performedWork": "Filter erneuert",
+              "outstandingWork": "Filter erneuert",
+              "materialsSummary": "Filter erneuert",
+              "nextVisitAt": "2026-12-23T06:30:00.000Z"
+            },
+            "authorId": "b0000000-0000-4000-8000-000000000002",
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "photos": [
+              {
+                "linkId": "d3000000-0000-4000-8000-000000000011",
+                "documentId": "d2000000-0000-4000-8000-000000000011"
+              }
+            ]
+          },
+          "wording": "Die Arbeiten wurden ausgeführt.",
+          "operation_id": "d4000000-0000-4000-8000-000000000011",
+          "captured_at": "2026-12-23T11:05:00.000Z",
+          "payload": {
+            "artifactId": "d0000000-0000-4000-8000-000000000011",
+            "revisionId": "d1000000-0000-4000-8000-000000000011",
+            "decision": "customer_acknowledged",
+            "reason": "Die Dichtung tropft noch",
+            "signer": {
+              "name": "Erika Muster",
+              "role": "Ansprechpartnerin",
+              "relationship": "Mieterin"
+            },
+            "signature": {
+              "actionId": "d6000000-0000-4000-8000-000000000011",
+              "documentId": "d7000000-0000-4000-8000-000000000011"
+            },
+            "recorderId": "b0000000-0000-4000-8000-000000000002"
+          },
+          "png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+          "progress": "local",
+          "lost_at": null
         }
       ]
     }

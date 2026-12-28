@@ -1,0 +1,35 @@
+{
+  "screens": ["admin-periode"],
+  "files": [
+    "app/(app)/zeiterfassung/perioden/[periodId]/page.tsx",
+    "app/(app)/zeiterfassung/perioden/[periodId]/loading.tsx",
+    "components/zeiterfassung/time-period-record.tsx",
+    "components/zeiterfassung/time-period-content.tsx",
+    "components/zeiterfassung/time-period-entries.tsx",
+    "components/zeiterfassung/time-period-close-form.tsx",
+    "components/zeiterfassung/time-period-reopen-form.tsx",
+    "components/zeiterfassung/time-period-payroll-export.tsx",
+    "components/zeiterfassung/time-period-findings.tsx",
+    "components/zeiterfassung/time-period-finding-decision-form.tsx",
+    "components/zeiterfassung/time-period-results.tsx",
+    "components/zeiterfassung/time-period-reason.tsx"
+  ],
+  "layout": {
+    "pattern": "record-page",
+    "375": {
+      "rows": ["header", "main", "facts"],
+      "inside": { "main": ["next"] },
+      "components": { "next": ["kind-icon", "button"] }
+    },
+    "1280": {
+      "rows": ["header", ["facts", "main"]],
+      "inside": { "main": ["next"] },
+      "components": { "next": ["kind-icon", "button"] }
+    },
+    "1920": {
+      "rows": ["header", ["facts", "main", "side"]],
+      "inside": { "main": ["next"] },
+      "components": { "next": ["kind-icon", "button"] }
+    }
+  }
+}

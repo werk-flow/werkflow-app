@@ -44,6 +44,7 @@ import { readOnCallOverviewContract } from './worker-start-service-boundaries';
 import { readKiThreadWindowContract, readKiToolDetailContract } from './ki-chat-boundaries';
 import { readKiFileUrlContract } from './ki-files-boundaries';
 import { instructionSteps } from './instruction-service-boundaries';
+import { readServiceListContract } from './service-list-boundaries';
 import { readServiceReportDeliveryContract } from './service-report-delivery-boundaries';
 import { getInvoiceDeliveryDefaults } from './invoice-editor-service-boundaries';
 import { readOfferRevisionDeliveryContract } from './offer-delivery-boundaries';
@@ -174,6 +175,7 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'ki-tool-detail') return readKiToolDetailContract(input);
   if (kind === 'ki-file-url') return readKiFileUrlContract(input);
   if (kind === 'on-call-overview') return readOnCallOverviewContract();
+  if (kind === 'service-case-page' || kind === 'equipment-page') return readServiceListContract(kind);
   if (kind === 'service-report-delivery') return readServiceReportDeliveryContract();
   if (kind === 'invoice-delivery-defaults' && input && typeof input === 'object' && 'invoiceId' in input)
     return getInvoiceDeliveryDefaults(String(input.invoiceId));

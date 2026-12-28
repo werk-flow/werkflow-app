@@ -1,6 +1,6 @@
 'use client';
 
-import { ArchiveRestore, Hash, KeyRound, MapPin, Plus, UserRound, UsersRound, Wrench } from 'lucide-react';
+import { KeyRound, MapPin, Plus, UserRound, Users, Wrench } from 'lucide-react';
 
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { FactLine } from '@/components/shared/fact-line';
@@ -8,7 +8,7 @@ import { Section } from '@/components/shared/section';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
-import { InlinePending } from '@/components/ui/inline-pending';
+import { RecordBody } from '@/components/shared/record-rows';
 import { TextLink } from '@/components/ui/text-link';
 import {
   SITE_CONTACT_ROLE_LABELS,
@@ -24,7 +24,15 @@ import { EQUIPMENT_STATE_LABELS, type EquipmentListItem } from '@/lib/installed-
 import { cn, formatGermanDate } from '@/lib/utils';
 
 import { ContactLink, type ContactRequestHandler } from './contact-link';
-import { ArchivedFacts, FactName, FactWords } from './fact-parts';
+import {
+  ArchivedFact,
+  ArchivedFacts,
+  FactItem,
+  FactList,
+  FactName,
+  FactWords,
+  CheckedContact,
+} from './fact-parts';
 
 interface ClientSiteRowProps {
   clientId: string;
@@ -81,8 +89,8 @@ function ClientSiteRoleSummary({
             ` ${describeSiteRolePeriod(role, today, formatGermanDate)}`}
         </p>
       ))}
-      <Button variant="ghost" size="sm" className="-ml-3 text-foreground" onClick={() => onOpenRoles(site)}>
-        <UsersRound aria-hidden />
+      <Button variant="ghost" size="sm" className="text-foreground" onClick={() => onOpenRoles(site)}>
+        <Users aria-hidden />
         Rollen verwalten
       </Button>
     </div>
@@ -96,11 +104,11 @@ function ClientSiteContact({
   isCheckingContact,
 }: { contact: ClientContact } & Pick<ClientSiteRowProps, 'onRequestContact' | 'isCheckingContact'>) {
   return (
-    <FactLine icon={UserRound} {...(!contact.siteRole && { name: 'Ansprechpartner' })}>
+    <FactLine icon={UserRound} name={contact.siteRole ? '' : 'Ansprechpartner'}>
       {contact.siteRole ? `${SITE_CONTACT_ROLE_LABELS[contact.siteRole]}: ` : ''}
       {contact.name}
       {contact.phone && (
-        <span className="flex items-center gap-1.5">
+        <CheckedContact checking={isCheckingContact(contact.id)}>
           <ContactLink
             contactId={contact.id}
             contactName={contact.name}
@@ -108,8 +116,7 @@ function ClientSiteContact({
             value={contact.phone}
             onRequestContact={onRequestContact}
           />
-          <InlinePending active={isCheckingContact(contact.id)} label="Kontaktvorgaben werden geprüft" />
-        </span>
+        </CheckedContact>
       )}
     </FactLine>
   );
@@ -130,7 +137,7 @@ function ClientSiteRow({
 }: ClientSiteRowProps) {
   const address = formatSiteAddress(site);
   return (
-    <li className="grid gap-1">
+    <FactItem>
       <FactName
         name={site.name}
         pending={isPendingRow(site.id)}
@@ -161,7 +168,7 @@ function ClientSiteRow({
           isCheckingContact={isCheckingContact}
         />
       ))}
-      {site.sourceNumber && <FactLine icon={Hash}>Objektnr. {site.sourceNumber}</FactLine>}
+      {site.sourceNumber && <FactWords words={[`Objektnr. ${site.sourceNumber}`]} />}
       {equipment.map((item) => (
         <FactLine key={item.id} icon={Wrench} name="Anlage">
           <TextLink href={`/service/anlagen/${encodeURIComponent(item.equipmentNumber)}`}>
@@ -179,7 +186,7 @@ function ClientSiteRow({
           onOpenRoles={onOpenRoles}
         />
       )}
-    </li>
+    </FactItem>
   );
 }
 
@@ -239,15 +246,13 @@ function renderSites({
 }: Omit<ClientSitesSectionProps, 'onAddSite'>) {
   const contactNameById = new Map(contacts.map((contact) => [contact.id, contact.name]));
   return (
-    <>
-      {equipmentLoadFailed && (
-        <RegionLoadError title="Anlagen und Geräte konnten nicht geladen werden" className="mb-3" />
-      )}
+    <RecordBody>
+      {equipmentLoadFailed && <RegionLoadError title="Anlagen und Geräte konnten nicht geladen werden" />}
       <div inert={stale || undefined} className={cn(stale && 'opacity-60')}>
         {activeSites.length === 0 ? (
           <NoSites canAdoptAddress={Boolean(clientAddress)} onAdoptAddress={onAdoptAddress} />
         ) : (
-          <ul className="grid gap-4">
+          <FactList>
             {activeSites.map((site) => (
               <ClientSiteRow
                 key={site.id}
@@ -257,37 +262,33 @@ function renderSites({
                 siteRoles={roles?.filter((role) => role.siteId === site.id) ?? null}
                 equipment={equipment.filter((item) => item.siteId === site.id && !item.archivedAt)}
                 isPendingRow={isPendingRow}
-                {...row}
+                onRequestContact={row.onRequestContact}
+                isCheckingContact={row.isCheckingContact}
+                onEditSite={row.onEditSite}
+                onOpenRoles={row.onOpenRoles}
+                clientId={row.clientId}
               />
             ))}
-          </ul>
+          </FactList>
         )}
         <ArchivedFacts
           count={inactiveSites.length}
           pending={inactiveSites.some((site) => isPendingRow(site.id))}
         >
           {inactiveSites.map((site) => (
-            <li key={site.id} className="flex items-center gap-1.5">
-              <span className="min-w-0 wrap-anywhere">
-                {[site.name, formatSiteAddress(site)].filter(Boolean).join(' · ')}
-              </span>
-              <InlinePending active={isPendingRow(site.id)} />
-              <Button
-                variant="ghost"
-                size="icon"
-                label="Einsatzort wiederherstellen"
-                className="ml-auto text-muted-foreground"
-                disabled={isPendingRow(site.id)}
-                onClick={() => onRestoreSite(site)}
-              >
-                <ArchiveRestore className="size-3.5" />
-              </Button>
-            </li>
+            <ArchivedFact
+              key={site.id}
+              label="Einsatzort wiederherstellen"
+              pending={isPendingRow(site.id)}
+              restore={() => onRestoreSite(site)}
+            >
+              {[site.name, formatSiteAddress(site)].filter(Boolean).join(' · ')}
+            </ArchivedFact>
           ))}
         </ArchivedFacts>
       </div>
       <ErrorText>{error}</ErrorText>
-    </>
+    </RecordBody>
   );
 }
 
@@ -299,7 +300,7 @@ function NoSites({
   onAdoptAddress: () => void;
 }) {
   return (
-    <div className="space-y-2">
+    <RecordBody>
       <EmptyState
         size="compact"
         title="Noch keine Einsatzorte hinterlegt."
@@ -311,6 +312,6 @@ function NoSites({
           Adresse als Einsatzort übernehmen
         </Button>
       )}
-    </div>
+    </RecordBody>
   );
 }

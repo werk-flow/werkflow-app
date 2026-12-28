@@ -1,3 +1,4 @@
+import { newReportForm } from '../reports/report-form';
 import { afterEach, beforeEach, describe, expect, jest, setSystemTime, test } from 'bun:test';
 import { FORBIDDEN } from '@werkflow/contracts/outcomes';
 import { deletionScope } from '@werkflow/domain/time-outbox';
@@ -253,11 +254,11 @@ describe('the sign-out', () => {
   });
 
   test('a store that never answers holds nobody: the question opens after three seconds', async () => {
-    const { session, store, client, clock, ask, questions, signedIn } = await leavingPhone('leave');
+    const { session, store, work, client, clock, ask, questions, signedIn } = await leavingPhone('leave');
     const silent = { ...store, count: () => new Promise<never>(() => undefined) };
     const { checkAccess } = client;
     const send = async () => undefined;
-    const leaving = createLeaving({ session, store: silent, checkAccess, send, clock });
+    const leaving = createLeaving({ session, work, store: silent, checkAccess, send, clock });
     jest.useFakeTimers();
     try {
       const left = leaving({ scope: 'person', ask, askUnsaved, askRunning, leave: session.signOutHere });
@@ -274,10 +275,13 @@ describe('the sign-out', () => {
   });
 
   test('„Jetzt senden“ into a dead network asks again after fifteen seconds, and „Abbrechen“ still works', async () => {
-    const { session, store, client, clock, ask, questions, signedIn } = await leavingPhone('send', 'stay');
+    const { session, store, work, client, clock, ask, questions, signedIn } = await leavingPhone(
+      'send',
+      'stay',
+    );
     const { checkAccess } = client;
     const send = () => new Promise<never>(() => undefined);
-    const leaving = createLeaving({ session, store, checkAccess, send, clock });
+    const leaving = createLeaving({ session, work, store, checkAccess, send, clock });
     jest.useFakeTimers();
     try {
       const left = leaving({ scope: 'person', ask, askUnsaved, askRunning, leave: session.signOutHere });
@@ -356,12 +360,14 @@ describe('the sign-out', () => {
   test.each(['ben', 'anna'] as const)(
     'a sign-in by %s during „Jetzt senden“ is not the one that was to end',
     async (next) => {
-      const { session, store, server, client, clock, ask, signIn, signedIn } = await leavingPhone('send');
+      const { session, store, work, server, client, clock, ask, signIn, signedIn } =
+        await leavingPhone('send');
       const sent = Promise.withResolvers<void>();
       let sends = 0;
       const leaving = createLeaving({
         session,
         store,
+        work,
         checkAccess: client.checkAccess,
         send: () => ((sends += 1), sent.promise),
         clock,
@@ -1787,12 +1793,12 @@ describe('a damaged store, in which unsent time may lie', () => {
     session.signOutHere();
     await quiet();
     await signIn('ben');
-    const { store, device } = app(phone);
+    const { store, device, work } = app(phone);
     expect(await failureOf(store.read(ben))).toMatchObject({ reason: 'unreadable' });
     await expectKept();
     if (phone.database.phone.file) phone.database.phone.file.damage = DAMAGES[0];
     await device.replace();
-    expect(await store.holdsAny()).toBe(false);
+    expect(await work.held()).toEqual([]);
   });
 
   test('a change of organization asks too, and leaves it as it is', async () => {
@@ -1804,4 +1810,138 @@ describe('a damaged store, in which unsent time may lie', () => {
     expect(questions).toEqual([question, question]);
     await expectKept();
   });
+});
+
+const REPORT = 'f0000000-0000-4000-8000-000000000001';
+const PHOTO = {
+  documentId: 'f0000000-0000-4000-8000-000000000002',
+  reportId: REPORT,
+  linkId: 'f0000000-0000-4000-8000-000000000003',
+  jobId: REPORT,
+  fileName: 'Foto.jpg',
+  contentType: 'image/jpeg',
+  sizeBytes: 3,
+  takenAt: new Date(0).toISOString(),
+};
+
+test('sign-out asks again when a new photo replaces a registered one at the same count', async () => {
+  const { signIn, reportStore, photoStore, leaving, session } = app();
+  await signIn('anna');
+  const second = 'f0000000-0000-4000-8000-000000000004';
+  const form = newReportForm(REPORT, 'Auftrag 1', new Date(0), null);
+  await reportStore.write(anna, { reportId: REPORT, jobId: REPORT, form });
+  await reportStore.write(anna, { reportId: second, jobId: REPORT, form });
+  await photoStore.add(anna, PHOTO, 'file:///cache/source.jpg');
+  await reportStore.release(anna, REPORT, form);
+  const asked: LeavingQuestion['work'][] = [];
+  const ask = async ({ work }: LeavingQuestion): Promise<LeavingChoice> => {
+    asked.push(work);
+    if (asked.length > 1) return 'stay';
+    await photoStore.registered(anna, PHOTO.documentId);
+    await photoStore.add(
+      anna,
+      { ...PHOTO, reportId: second, documentId: crypto.randomUUID(), linkId: crypto.randomUUID() },
+      'file:///cache/second.jpg',
+    );
+    return 'leave';
+  };
+  const left = await leaving({ scope: 'person', ask, askRunning, askUnsaved, leave: session.signOutHere });
+  const work: LeavingQuestion['work'] = [
+    { kind: 'reports', here: 2, elsewhere: 0, sendable: 1 },
+    { kind: 'photos', here: 1, elsewhere: 0, sendable: 0 },
+  ];
+  expect(asked).toEqual([work, work]);
+  expect(left).toBe(false);
+  expect(session.state().status).toBe('signedIn');
+});
+
+test('sign-out and handover ask again once for a photo saved while the report question was open', async () => {
+  const { signIn, reportStore, photoStore, leaving, session } = app();
+  await signIn('anna');
+  const form = newReportForm(REPORT, 'Auftrag 1', new Date(0), null);
+  await reportStore.write(anna, { reportId: REPORT, jobId: REPORT, form });
+  const asked: LeavingQuestion['work'][] = [];
+  const ask = async ({ work }: LeavingQuestion): Promise<LeavingChoice> => {
+    asked.push(work);
+    if (asked.length === 1) await photoStore.add(anna, PHOTO, 'file:///cache/source.jpg');
+    return asked.length <= 2 ? 'leave' : 'stay';
+  };
+  expect(await leaving({ scope: 'person', ask, askRunning, askUnsaved, leave: session.signOutHere })).toBe(
+    true,
+  );
+  const report = { kind: 'reports', here: 1, elsewhere: 0, sendable: 0 } as const;
+  expect(asked).toEqual([[report], [report, { kind: 'photos', here: 1, elsewhere: 0, sendable: 0 }]]);
+  expect(session.state().status).toBe('signedOut');
+});
+
+test('a time sent during consent does not ask again about the same report', async () => {
+  const { leaves, reportStore, server, questions, operationsOf } = await leavingPhone(async () => {
+    await quiet();
+    return 'leave' as const;
+  }, 'stay');
+  const form = newReportForm(REPORT, 'Auftrag 1', new Date(0), null);
+  await reportStore.write(anna, { reportId: REPORT, jobId: REPORT, form });
+  server.reply = () => accepted(4);
+  expect(await leaves()).toBe(true);
+  expect(await operationsOf()).toEqual([]);
+  expect(questions).toHaveLength(1);
+});
+
+test('an Arbeitsnachweis is asked about without any time, and stays on the phone for its person', async () => {
+  const { signIn, reportStore, leaving, session } = app();
+  await signIn('anna');
+  const form = { ...newReportForm(REPORT, 'Auftrag 1', new Date(0), null), texts: { title: 'Pumpe' } };
+  await reportStore.write(anna, { reportId: REPORT, jobId: REPORT, form });
+  await reportStore.write(annaElsewhere, { reportId: ORGANIZATION, jobId: REPORT, form });
+  const questions: LeavingQuestion[] = [];
+  const ask = async (question: LeavingQuestion): Promise<LeavingChoice> => {
+    questions.push(question);
+    return 'leave';
+  };
+  const from = { ask, askUnsaved, leave: () => undefined };
+  expect(await leaving({ scope: 'organization', to: OTHER_ORGANIZATION, ...from })).toBe(true);
+  await reportStore.release(anna, REPORT, form);
+  expect(await leaving({ scope: 'person', askRunning, ...from, leave: session.signOutHere })).toBe(true);
+  expect(questions).toEqual([
+    {
+      counts: here(0),
+      stopped: false,
+      work: [{ kind: 'reports', here: 1, elsewhere: 0, sendable: 0 }],
+      outdated: false,
+      tried: false,
+    },
+    {
+      counts: here(0),
+      stopped: false,
+      work: [{ kind: 'reports', here: 1, elsewhere: 1, sendable: 1 }],
+      outdated: false,
+      tried: false,
+    },
+  ]);
+  expect(await reportStore.read(anna)).toHaveLength(1);
+});
+
+test('a change of organization asks about an Arbeitsnachweis written after the question, and only then', async () => {
+  const { signIn, reportStore, leaving } = app();
+  await signIn('anna');
+  const write = (reportId: string) =>
+    reportStore.write(anna, {
+      reportId,
+      jobId: REPORT,
+      form: { ...newReportForm(reportId, 'Auftrag 1', new Date(0), null), texts: { title: 'Pumpe' } },
+    });
+  await write(REPORT);
+  const asked: LeavingQuestion['work'][] = [];
+  const ask = async ({ work }: LeavingQuestion): Promise<LeavingChoice> => {
+    asked.push(work);
+    return asked.length === 1 ? 'leave' : 'stay';
+  };
+  const rechecks: (() => Promise<boolean>)[] = [];
+  const leave = (recheck: () => Promise<boolean>) => void rechecks.push(recheck);
+  expect(await leaving({ scope: 'organization', to: OTHER_ORGANIZATION, ask, askUnsaved, leave })).toBe(true);
+  expect(await rechecks[0]?.()).toBe(true);
+  expect(asked).toHaveLength(1);
+  await write(ORGANIZATION);
+  expect(await rechecks[0]?.()).toBe(false);
+  expect(asked[1]).toEqual([{ kind: 'reports', here: 2, elsewhere: 0, sendable: 0 }]);
 });

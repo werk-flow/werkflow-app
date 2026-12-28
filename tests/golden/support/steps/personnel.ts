@@ -20,7 +20,6 @@ import {
   confirmed,
   datePickerDigits,
   expectVisibleAfterSave,
-  metadataEditButton,
   pageHeader,
   selectFromSearchable,
   SHARED_COPY,
@@ -144,7 +143,10 @@ export function defaultTargetMarker(row: Locator): Locator {
 
 /** The header of a personnel record detail page (title and state badges). */
 export function personnelRecordHeader(page: Page, recordName: string): Locator {
-  return pageHeader(page).filter({ has: page.getByRole('heading', { name: recordName }) });
+  return page
+    .getByRole('main')
+    .locator('.record-summary')
+    .filter({ has: page.getByRole('heading', { name: recordName, exact: true }) });
 }
 
 // P1-03: personnel identity and date-effective employment conditions.
@@ -209,7 +211,7 @@ function isoToGermanDate(dateIso: string): string {
 
 /** Sets the exit date inline and proves it persisted across a reload. */
 export async function editPersonnelExitDate(page: Page, dateIso: string): Promise<void> {
-  const editButton = metadataEditButton(page.getByRole('main'), PERSONNEL_FIELDS.exit_date);
+  const editButton = personnelFieldEditButton(page, PERSONNEL_FIELDS.exit_date);
   await editButton.click();
   await typeIntoDatePicker(page.getByRole('main'), SHARED_COPY.field.date, datePickerDigits(dateIso), 10);
   await page.getByRole('button', { name: SHARED_COPY.action.save, exact: true }).click();
@@ -219,7 +221,7 @@ export async function editPersonnelExitDate(page: Page, dateIso: string): Promis
 }
 
 export function personnelActionsButton(page: Page): Locator {
-  return page.getByRole('button', { name: 'Weitere Aktionen', exact: true });
+  return pageHeader(page).getByRole('button', { name: 'Weitere Aktionen', exact: true });
 }
 
 /** The page action that opens the „Personalakte anlegen“ dialog. */

@@ -11,15 +11,18 @@ import {
 } from '@/components/ki/ki-memory';
 import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
 import { RegionLoadError } from '@/components/shared/region-load-error';
-import { SectionTitle } from '@/components/shared/section-title';
+import { KNOWLEDGE, REVIEW_FAILED, REVIEW_FAILURES } from '@/components/settings/ki-organization-memory-copy';
+import { AreaForm, AreaReadGroup } from '@/components/shared/area-form';
+import { AreaTextRow } from '@/components/shared/area-text-row';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
+import { useGroupRead } from '@/hooks/use-group-read';
 import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useDeadlineRefresh } from '@/hooks/use-business-day-refresh';
-import { useSettleOnChange } from '@/hooks/use-settle-on-change';
+import { useSettleOnChange, type SettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import {
   type DecideMemoryProposalResult,
@@ -39,17 +42,7 @@ import { formatBerlinDateTime } from '@/lib/utils';
 // What WerkFlow KI knows about the organization (werk-flow/werkflow-planning#539),
 // for Admin and Büro: the changes WerkFlow KI proposed, each taken over or
 // rejected with its diff, and both documents, each edited by hand or taken back
-// to a kept version. Plain registry parts only; its UI is redone in the overhaul.
-
-const REVIEW_FAILED = 'Der Vorschlag konnte nicht entschieden werden. Versuch es noch einmal.';
-const REVIEW_FAILURES = {
-  proposal_gone: 'Dieser Vorschlag ist schon entschieden oder abgelaufen.',
-  ai_disabled: `${AI_PRODUCT_NAME} ist ausgeschaltet. Schalte sie ein, um den Vorschlag zu übernehmen, oder lehne ihn ab.`,
-  memory_changed: 'Diese Zeile steht nicht mehr im Text. Lehne den Vorschlag ab.',
-  memory_too_large: 'Der Text würde zu lang. Entferne zuerst eine Zeile oder lehne den Vorschlag ab.',
-  not_authorized: 'Nur Admin und Büro entscheiden über Vorschläge.',
-  update_failed: REVIEW_FAILED,
-};
+// to a kept version.
 
 const copyOf = (document: OrganizationMemoryDocument): NoteCopy => ({
   id: `ki-wissen-${document}`,
@@ -63,35 +56,102 @@ const copyOf = (document: OrganizationMemoryDocument): NoteCopy => ({
   },
 });
 
-/** The waiting proposals, soonest expiry first, each with its diff and the two decisions. */
+function Proposal({
+  organizationId,
+  proposal,
+  settle,
+  failure,
+  setFailure,
+}: {
+  organizationId: string;
+  proposal: OrganizationMemoryProposal;
+  settle: SettleOnChange;
+  failure: string | null;
+  setFailure: (failure: string | null) => void;
+}) {
+  const busy = useBusyIds<'accept' | 'decline'>();
+
+  async function decide(approve: boolean): Promise<void> {
+    setFailure(null);
+    const result = await busy.run(approve ? 'accept' : 'decline', async () => {
+      const since = settle.markChange();
+      const decided = await decideOrganizationMemoryProposal({
+        organizationId,
+        proposalId: proposal.id,
+        approve,
+      }).catch((): DecideMemoryProposalResult => ({ success: false, error: 'update_failed' }));
+      if (decided.success) await settle(since);
+      return decided;
+    });
+    if (!result.success) setFailure(describeFailure(result.error, REVIEW_FAILURES, REVIEW_FAILED));
+  }
+
+  return (
+    <AreaTextRow
+      meta={`${ORGANIZATION_DOCUMENT_LABELS[proposal.document]} · wartet bis ${formatBerlinDateTime(proposal.expiresAt)}`}
+      error={failure}
+      actions={
+        <>
+          <Button
+            variant="outline"
+            size="sm"
+            pending={busy.isBusy('decline')}
+            disabled={busy.anyBusy}
+            onClick={() => void decide(false)}
+          >
+            {KNOWLEDGE.decline}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            pending={busy.isBusy('accept')}
+            disabled={busy.anyBusy}
+            onClick={() => void decide(true)}
+          >
+            {KNOWLEDGE.accept}
+          </Button>
+        </>
+      }
+    >
+      {proposal.alt !== null && (
+        <p>
+          <span className="font-medium">Entfällt: </span>
+          {proposal.alt}
+        </p>
+      )}
+      {proposal.neu !== null && (
+        <p>
+          <span className="font-medium">Neu: </span>
+          {proposal.neu}
+        </p>
+      )}
+    </AreaTextRow>
+  );
+}
+
 function Proposals({
   organizationId,
   proposals,
 }: {
   organizationId: string;
   proposals: OrganizationMemoryProposal[];
-}): React.JSX.Element {
+}) {
   const settle = useSettleOnChange(proposals);
-  const busy = useBusyIds<string>();
-  const [failure, setFailure] = useState<string | null>(null);
+  // A refusal can arrive after revalidation has already removed its row.
+  const [failures, setFailures] = useState(() => new Map<string, string>());
+  const present = (id: string) => proposals.some((proposal) => proposal.id === id);
+  const removedFailure = [...failures.keys()].some((id) => !present(id));
 
-  async function decide(proposalId: string, approve: boolean): Promise<void> {
-    const result = await busy.run(`${proposalId}:${approve}`, async () => {
-      const since = settle.markChange();
-      const decided = await decideOrganizationMemoryProposal({ organizationId, proposalId, approve }).catch(
-        (): DecideMemoryProposalResult => ({ success: false, error: 'update_failed' }),
-      );
-      if (decided.success) await settle(since);
-      return decided;
+  function report(id: string, message: string | null) {
+    setFailures((current) => {
+      if (message) return new Map(current).set(id, message);
+      return new Map([...current].filter(([key]) => key !== id && present(key)));
     });
-    setFailure(result.success ? null : describeFailure(result.error, REVIEW_FAILURES, REVIEW_FAILED));
   }
 
   return (
-    <section aria-labelledby="ki-wissen-vorschlaege" className="space-y-3">
-      <SectionTitle as="h2" id="ki-wissen-vorschlaege">
-        Vorschläge von {AI_PRODUCT_NAME}
-      </SectionTitle>
+    <AreaReadGroup title={KNOWLEDGE.proposals}>
+      <ErrorText>{removedFailure && REVIEW_FAILURES.proposal_gone}</ErrorText>
       {proposals.length === 0 ? (
         <EmptyState
           size="compact"
@@ -100,48 +160,20 @@ function Proposals({
           done
         />
       ) : (
-        <ol className="space-y-3">
+        <ol className="divide-y">
           {proposals.map((proposal) => (
-            <li key={proposal.id} className="space-y-2 rounded-lg border bg-card p-3">
-              <p className="text-sm text-muted-foreground">
-                {ORGANIZATION_DOCUMENT_LABELS[proposal.document]} · wartet bis{' '}
-                {formatBerlinDateTime(proposal.expiresAt)}
-              </p>
-              {proposal.alt !== null && (
-                <p className="text-sm break-words whitespace-pre-wrap">
-                  <span className="font-medium">Entfällt: </span>
-                  {proposal.alt}
-                </p>
-              )}
-              {proposal.neu !== null && (
-                <p className="text-sm break-words whitespace-pre-wrap">
-                  <span className="font-medium">Neu: </span>
-                  {proposal.neu}
-                </p>
-              )}
-              <div className="flex flex-wrap justify-end gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  pending={busy.isBusy(`${proposal.id}:false`)}
-                  onClick={() => void decide(proposal.id, false)}
-                >
-                  Ablehnen
-                </Button>
-                <Button
-                  size="sm"
-                  pending={busy.isBusy(`${proposal.id}:true`)}
-                  onClick={() => void decide(proposal.id, true)}
-                >
-                  Übernehmen
-                </Button>
-              </div>
-            </li>
+            <Proposal
+              key={proposal.id}
+              organizationId={organizationId}
+              proposal={proposal}
+              settle={settle}
+              failure={failures.get(proposal.id) ?? null}
+              setFailure={(message) => report(proposal.id, message)}
+            />
           ))}
         </ol>
       )}
-      <ErrorText>{failure}</ErrorText>
-    </section>
+    </AreaReadGroup>
   );
 }
 
@@ -158,7 +190,7 @@ function DocumentNote({
   const copy = copyOf(document);
   // Inline, so the first-frame convention sees each save reach the editor's own pending state.
   return (
-    <section className="space-y-6">
+    <>
       <NoteEditor
         note={note}
         onSave={(input) => saveOrganizationMemory({ organizationId, document, ...input })}
@@ -171,7 +203,7 @@ function DocumentNote({
           copy={copy}
         />
       )}
-    </section>
+    </>
   );
 }
 
@@ -187,8 +219,7 @@ export function KiOrganizationMemory({
   organizationId: string;
   memory: OrganizationMemoryPage | null;
 }): React.JSX.Element {
-  const [shown, setShown] = useState(memory);
-  if (memory && memory !== shown) setShown(memory);
+  const { shown, stale } = useGroupRead(memory);
   const { refresh } = useRouterRefresh();
   // A proposal, a review and a save each change the document's row, which the page follows. An
   // expiry writes no row: the page reads again when each proposal expires.
@@ -197,28 +228,25 @@ export function KiOrganizationMemory({
     refresh,
   );
   return (
-    <div className="space-y-8">
+    <>
       <LiveRouteRefresh tables={MEMORY_LIVE_TABLES} />
       {shown ? (
-        <StaleRegion stale={memory === null} onRetry={async () => refresh()} className="space-y-8">
-          <p className="text-sm text-muted-foreground">
-            Das weiß {AI_PRODUCT_NAME} über euren Betrieb, in jedem Chat und für alle. Nur Admin und Büro
-            sehen und ändern es. Ein Vorschlag von {AI_PRODUCT_NAME} gilt erst, wenn ihn jemand von euch
-            übernimmt.
-          </p>
-          <Proposals organizationId={organizationId} proposals={shown.proposals} />
-          {ORGANIZATION_DOCUMENTS.map((document) => (
-            <DocumentNote
-              key={document}
-              organizationId={organizationId}
-              document={document}
-              note={shown.documents[document]}
-            />
-          ))}
+        <StaleRegion stale={stale.stale} onRetry={stale.onRetry}>
+          <AreaForm description={KNOWLEDGE.intro}>
+            <Proposals organizationId={organizationId} proposals={shown.proposals} />
+            {ORGANIZATION_DOCUMENTS.map((document) => (
+              <DocumentNote
+                key={document}
+                organizationId={organizationId}
+                document={document}
+                note={shown.documents[document]}
+              />
+            ))}
+          </AreaForm>
         </StaleRegion>
       ) : (
-        <RegionLoadError title="Das Wissen des Betriebs konnte nicht geladen werden" />
+        <RegionLoadError title={KNOWLEDGE.failed} />
       )}
-    </div>
+    </>
   );
 }

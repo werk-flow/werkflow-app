@@ -20,6 +20,8 @@ async function runFixture(): Promise<void> {
 
   // The create dialog's server actions load server modules; nothing here calls them.
   mock.module('server-only', () => ({}));
+  const navigation = await import('next/navigation');
+  mock.module('next/navigation', () => ({ ...navigation, useRouter: () => ({ refresh: () => {} }) }));
 
   mock.module('@/components/ui/empty-state', () => ({
     EmptyState: (props: ShownEmptyState) => {
@@ -92,7 +94,7 @@ async function runFixture(): Promise<void> {
     'Alle Anlagen sind archiviert.',
     'a page past the end is no archive case',
   );
-  assert.equal(pastTheEnd.resetLabel, undefined);
+  assert.equal(pastTheEnd.resetLabel, 'Zur ersten Seite');
   pastTheEnd.onReset?.();
   assert.equal(navigations[0]?.page, 1, 'its reset returns to the first page');
 

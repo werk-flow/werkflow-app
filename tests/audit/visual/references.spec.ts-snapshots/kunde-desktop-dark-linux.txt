@@ -48,19 +48,11 @@ In Ausführung
 Unterbrochen
 0
 Filter
-Auftrag
-Nr
-Status
-Priorität
-Datum
-Team
-Aktionen
+—
 Gastherme warten und Abgasmessung
-A-2026-0101
+A-2026-0101 · Kevin Schmid
 Nicht begonnen
 Mittel
-—
-KS
 Offene Anfragen
 1
 12.01.2026
@@ -80,6 +72,8 @@ Konditionen
 Noch keine Kundenkonditionen
 Neue Positionen in Angeboten bekommen den Listenpreis.
 Konditionen festlegen
+Zahlungsbedingungen
+Ändern
 Ansprechpartner
 Hinzufügen
 Jürgen Hoffmann

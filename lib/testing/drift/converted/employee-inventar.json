@@ -1,0 +1,31 @@
+{
+  "screens": ["employee-inventar"],
+  "files": [
+    "app/(app)/inventar/(page)/page.tsx",
+    "app/(app)/inventar/(page)/loading.tsx",
+    "components/loading-states/inventar-page-skeleton.tsx",
+    "components/inventar/inventory-read.tsx",
+    "components/inventar/employee-inventory-content.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "results"],
+      "components": {
+        "results": ["list-row", "button"]
+      }
+    },
+    "1280": {
+      "rows": ["header", "results"],
+      "components": {
+        "results": ["list-row", "button"]
+      }
+    },
+    "1920": {
+      "rows": ["header", "results"],
+      "components": {
+        "results": ["list-row", "button"]
+      }
+    }
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "screens": ["admin-kunde"],
+  "files": [
+    "app/(app)/kunden/[clientId]/page.tsx",
+    "app/(app)/kunden/[clientId]/loading.tsx",
+    "components/loading-states/kunden-detail-page-skeleton.tsx",
+    "components/kunden/kunden-detail-content.tsx",
+    "components/kunden/client-record-tools.tsx",
+    "components/kunden/client-relation-sections.tsx",
+    "components/kunden/client-contacts-section.tsx",
+    "components/kunden/client-sites-section.tsx",
+    "components/kunden/client-linked-work-section.tsx",
+    "components/kunden/client-requests-section.tsx",
+    "components/kunden/client-offers-section.tsx",
+    "components/kunden/client-metadata-fields.tsx",
+    "components/kunden/client-held-roles-section.tsx",
+    "components/kunden/client-payment-terms-section.tsx",
+    "components/kunden/client-conditions-section.tsx",
+    "components/kunden/communication-preferences-section.tsx",
+    "components/kunden/customer-relationship-sections.tsx",
+    "components/kunden/customer-timeline-section.tsx",
+    "components/kunden/follow-ups-section.tsx"
+  ],
+  "layout": {
+    "pattern": "record-page",
+    "375": {
+      "rows": ["header", "quick", "main", "facts"],
+      "inside": {
+        "main": ["next"]
+      },
+      "components": {
+        "quick": ["button"],
+        "next": ["kind-icon", "button"],
+        "main": ["button", "list-row"]
+      }
+    },
+    "1280": {
+      "rows": ["header", ["facts", "main"]],
+      "inside": {
+        "main": ["next"]
+      },
+      "components": {
+        "next": ["kind-icon", "button"],
+        "main": ["button", "list-row"]
+      }
+    },
+    "1920": {
+      "rows": ["header", ["facts", "main", "side"]],
+      "inside": {
+        "main": ["next"]
+      },
+      "components": {
+        "next": ["kind-icon", "button"],
+        "main": ["button", "list-row"]
+      }
+    }
+  },
+  "note": "The next step and work start the main column. Prices and payment terms fold under work, documents under facts."
+}
