@@ -16,6 +16,7 @@ import { BannerProvider } from '@/components/ui/banner';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { parseJobListQuery, type JobListPages } from '@/lib/jobs/list-page';
 import { useSearchParams } from './list-navigation-service-boundaries';
+import { WorkerJobListFixture } from './worker-job-list-fixture';
 
 const MEMBERS = [
   { userId: '81000000-0000-4000-8000-000000000001', firstName: 'Kim', lastName: 'Berger', role: 'employee' },
@@ -66,6 +67,7 @@ function JobListControls(): React.JSX.Element {
 
 /** The job list's tabs, search and filters on their real query state; the URL is the route state. */
 export function JobListFiltersFixture(): React.JSX.Element {
+  if (window.workerListContract) return <WorkerJobListFixture />;
   return (
     <BannerProvider>
       <main className="p-4">

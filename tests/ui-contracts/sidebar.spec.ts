@@ -1139,9 +1139,21 @@ for (const [role, title, actions] of [
     await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
     const header = page.getByRole('main').locator('[data-page-header]');
     await expect(header.getByRole('heading', { name: title, exact: true })).toHaveCSS('height', '28px');
-    await expect(header.locator('[data-slot="skeleton"]')).toHaveCount(actions);
+    const placeholders = header.locator('[data-slot="skeleton"]');
+    await expect(placeholders).toHaveCount(1);
+    await expect(placeholders.filter({ hasText: 'Erstellen' })).toHaveCount(actions);
+    await expect(header.getByRole('link', { name: 'Arbeitsvorlagen', exact: true })).toHaveCount(0);
+    if (role === 'employee') {
+      const figures = page.getByRole('main').locator('[data-pattern-region="figures"]');
+      await expect(figures).toContainText('unterbrochen');
+      await expect(figures).toContainText('in Ausführung');
+      await expect(figures).not.toContainText('Planen');
+      await expect(figures.getByRole('link')).toHaveCount(0);
+    }
     // The status filters share the real control's box, not its corners.
-    const filter = page.getByRole('main').locator('[data-slot="skeleton"]', { hasText: 'Unterbrochen' });
+    const filter = page
+      .getByRole('main')
+      .locator('[data-pattern-region="strip"] [data-slot="skeleton"]', { hasText: 'Unterbrochen' });
     await expect(filter).toHaveCSS('border-radius', '5px');
   });
 }

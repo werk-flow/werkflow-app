@@ -134,7 +134,7 @@ test('the tab and the open archive that a link set stay while a search is pendin
   await expect(tab('Alle')).toHaveAttribute('aria-selected', 'true');
 
   const search = archive.getByRole('textbox');
-  await search.press('End');
+  await search.press('ControlOrMeta+ArrowRight');
   await search.pressSequentially('ewanne');
   await expect(search).toBeFocused();
   await expect(search).toHaveValue('badewanne');

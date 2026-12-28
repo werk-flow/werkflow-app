@@ -1,6 +1,12 @@
 import { loadJobListPage } from '@/lib/jobs/list-server';
-import { defaultJobListDirection, parseJobListQuery, type ListSearchParams } from '@/lib/jobs/list-page';
-import { RegionLoadError } from '@/components/shared/region-load-error';
+import {
+  defaultJobListDirection,
+  jobListHref,
+  parseJobListQuery,
+  type ListSearchParams,
+} from '@/lib/jobs/list-page';
+import { WorkListResults } from '@/components/auftraege/work-list-results';
+import { WorkListFigures } from '@/components/auftraege/work-list-figures';
 import { Suspense } from 'react';
 
 import { resolvePageMembership } from '@/lib/org/page-context';
@@ -38,20 +44,34 @@ async function AuftraegeData({
     loadJobListPage(queries, true),
     getOrgMembersForUser(activeOrgId, userId),
   ]).catch(() => null);
-  if (!result || !result[1].success) return <RegionLoadError title="Aufträge konnten nicht geladen werden" />;
-  const [data, membersRead] = result;
   return (
-    <AuftraegeContent
-      {...data}
-      isAdminOrManager={isAdminOrManager}
-      visibleColumns={initialVisibleColumns}
-      members={membersRead.members.map((member) => ({
-        userId: member.user_id,
-        firstName: member.first_name,
-        lastName: member.last_name,
-        role: member.role,
-      }))}
-    />
+    <WorkListResults key={`${activeOrgId}:${userId}:${isAdminOrManager}`}>
+      {result && result[1].success ? (
+        <>
+          {!isAdminOrManager && (
+            <div data-pattern-region="figures" className="mb-4.5 sm:mb-6">
+              <WorkListFigures
+                figures={{
+                  counts: result[0].pagination.pages.active.statusCounts,
+                  interruptedHref: jobListHref({ active: { status: 'interrupted' } }),
+                }}
+              />
+            </div>
+          )}
+          <AuftraegeContent
+            {...result[0]}
+            isAdminOrManager={isAdminOrManager}
+            visibleColumns={initialVisibleColumns}
+            members={result[1].members.map((member) => ({
+              userId: member.user_id,
+              firstName: member.first_name,
+              lastName: member.last_name,
+              role: member.role,
+            }))}
+          />
+        </>
+      ) : null}
+    </WorkListResults>
   );
 }
 
