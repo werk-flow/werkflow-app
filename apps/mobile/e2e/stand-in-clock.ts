@@ -5,6 +5,7 @@ import {
 } from '@werkflow/contracts/operations';
 import type { FieldSyncVerdict } from '@werkflow/contracts/outcomes';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
+import { ownClockCountsOnJob } from '@werkflow/domain/own-job-clock';
 import { timeTransitionPayloadSchema } from '@werkflow/contracts/time-transition';
 
 // The clock of one session of the stand-in server: it starts clocked out, records what the phone sends
@@ -89,6 +90,12 @@ export function createStandInClock(titleOf: (jobId: string) => string) {
   return {
     /** How many events it recorded. */
     recorded: (): number => answered.size,
+    /** Whether work runs on a job, which keeps the job from completing. */
+    runsOn: (jobId: string): boolean =>
+      ownClockCountsOnJob(
+        { isClockedIn: session !== null, currentActivity: activity, legacyOpen: false, activeJobId: null },
+        jobId,
+      ),
     /** The answer to a batch. `refuses` answers a new event as in a closed period. */
     take: (body: unknown, refuses: boolean) => ({
       results: fieldSyncBatchSchema.parse(body).operations.map((operation) => record(operation, refuses)),
