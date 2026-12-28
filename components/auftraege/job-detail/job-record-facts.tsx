@@ -12,6 +12,7 @@ import { formatSiteAddress } from '@/lib/clients/types';
 import { KeyRound, MapPin, Phone, UserRound } from 'lucide-react';
 import { Section } from '@/components/shared/section';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { TextLink } from '@/components/ui/text-link';
 import { CLIENT_TYPE_LABELS, type JobWithDetails } from '@/lib/jobs/types';
 import { phoneHref } from '@/lib/ui/contact-links';
@@ -123,7 +124,16 @@ export function ProjectLeadFact({ projectId, lead }: { projectId: string; lead: 
   if (!shown) return <RegionLoadError title="Die Projektleitung konnte nicht geladen werden" />;
   return (
     <StaleRegion {...stale}>
-      <p className="text-action wrap-anywhere">{shown.name ?? 'Noch keine Projektleitung benannt'}</p>
+      {shown.name === null ? (
+        <EmptyState
+          size="compact"
+          title="Noch keine Projektleitung."
+          reason="Die Leitung gilt für alle Aufträge des Projekts."
+          nextStep="Öffne das Projekt, um die Leitung zu benennen."
+        />
+      ) : (
+        <p className="text-action wrap-anywhere">{shown.name}</p>
+      )}
     </StaleRegion>
   );
 }

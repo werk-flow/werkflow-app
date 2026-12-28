@@ -2,6 +2,7 @@ import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { useEffect, useState } from 'react';
 
 import { JobRecord } from '@/components/auftraege/job-detail/job-record';
+import { useJobDetailRefreshGate } from '@/components/auftraege/job-detail/use-job-detail-refresh-gate';
 import { JobRecordLoading } from '@/components/auftraege/job-detail/job-record-loading';
 import {
   JobProjectFact,
@@ -177,6 +178,7 @@ function OfficeRecordFixture({ client }: OfficeFixtureProps) {
       },
     ],
   };
+  useJobDetailRefreshGate(work, true);
   const empty = <></>;
   return (
     <JobDetailOverview

@@ -113,6 +113,8 @@ const FIELD_RECORD = 'components/shared/field-record-frame.tsx';
 const ALL_DETAIL_PAGES = [
   ...DETAIL_PAGES,
   ...OUTSIDE_SHELL_DETAIL_PAGES,
+  // Temporary layout check for the two remaining halves templates. Neither route
+  // serves JobDetailContent to employees. Retire this pair with the field layout.
   {
     pages: ['components/auftraege/job-detail/job-detail-content.tsx'],
     skeleton: 'app/(app)/auftraege/[jobNumber]/loading.tsx',

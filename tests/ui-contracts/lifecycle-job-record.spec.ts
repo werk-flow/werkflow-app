@@ -181,6 +181,37 @@ test('a project lead failure offers a retry beside the working parent link', asy
   await expect(main.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible();
 });
 
+test('a project job refreshes when the lead changes or either source of the name changes', async ({
+  page,
+}) => {
+  await openRecord(page, 'project');
+  await expect(
+    page
+      .getByRole('region', { name: 'Projektleitung', exact: true })
+      .getByText('Alex Beispiel', { exact: true }),
+  ).toBeVisible();
+  const refreshes = () =>
+    page.evaluate(() => window.uiContractServices.navigation.filter((n) => n === 'refresh').length);
+  for (const table of ['profile_signals', 'employee_records', 'work_leads'] as const) {
+    const before = await refreshes();
+    await page.evaluate((source) => window.calendarContract.emit(source), table);
+    await expect.poll(refreshes, { message: table }).toBe(before + 1);
+  }
+});
+
+for (const record of [false, true]) {
+  const label = record ? 'Hinzufügen' : 'Voraussetzung hinzufügen';
+  test(`the prerequisite hint names its visible button “${label}”`, async ({ page }) => {
+    if (record) await openRecord(page, 'project');
+    else await openContractFixture(page, 'lifecycle');
+    const main = page.getByRole('main');
+    await expect(main.getByRole('button', { name: 'Voraussetzung hinzufügen', exact: true })).toHaveText(
+      label,
+    );
+    await expect(main.getByText('Diese Arbeit wartet auf keine andere.')).toContainText(`„${label}“`);
+  });
+}
+
 test('a failed refresh retains the last project lead until a new read succeeds', async ({ page }) => {
   await openRecord(page, 'project');
   const main = page.getByRole('main');
