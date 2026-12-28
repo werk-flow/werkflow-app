@@ -1,13 +1,4 @@
-import {
-  BriefcaseBusiness,
-  CalendarClock,
-  FileDown,
-  FileLock2,
-  Plus,
-  ShieldCheck,
-  Thermometer,
-  UserRoundCheck,
-} from 'lucide-react';
+import { FileDown, Plus } from 'lucide-react';
 
 import { SectionTitle } from '@/components/shared/section-title';
 import { EMPLOYEE_QUALIFICATIONS, EMPLOYEE_RESPONSIBILITIES } from './mitarbeiter-detail-labels';
@@ -46,28 +37,20 @@ function personnelLoadingGroup(
   title: string,
   label: string,
   skeleton: React.ReactElement,
-  icon?: typeof Plus,
   actionIcon = Plus,
 ) {
   return {
     id,
     title,
-    ...(icon && { icon }),
     action: { label, icon: actionIcon, loading: true },
     state: { kind: 'loading', skeleton },
   } as const;
 }
 
 export const PERSONNEL_LOADING = [
-  personnelLoadingGroup('conditions', 'Beschäftigung', 'Hinzufügen', versionPlaceholder(), BriefcaseBusiness),
-  personnelLoadingGroup('schedule', 'Arbeitszeitmodell', 'Hinzufügen', versionPlaceholder(), CalendarClock),
-  personnelLoadingGroup(
-    'sickness',
-    'Krankmeldungen',
-    'Erfassen',
-    <Skeleton className="h-16 w-full" />,
-    Thermometer,
-  ),
+  personnelLoadingGroup('conditions', 'Beschäftigung', 'Hinzufügen', versionPlaceholder()),
+  personnelLoadingGroup('schedule', 'Arbeitszeitmodell', 'Hinzufügen', versionPlaceholder()),
+  personnelLoadingGroup('sickness', 'Krankmeldungen', 'Erfassen', <Skeleton className="h-16 w-full" />),
   personnelLoadingGroup(
     'lifecycle',
     'Personalprozess',
@@ -76,7 +59,6 @@ export const PERSONNEL_LOADING = [
       {transitionPlaceholder('Zugang steuern')}
       {transitionPlaceholder('Übergang erfassen')}
     </>,
-    UserRoundCheck,
     FileDown,
   ),
   personnelLoadingGroup('onboarding', 'Onboarding', 'Plan anlegen', <Skeleton className="h-10 w-full" />),
@@ -85,7 +67,6 @@ export const PERSONNEL_LOADING = [
     'Geschützte Personalunterlagen',
     'Datei',
     <Skeleton className="h-16 w-full" />,
-    FileLock2,
   ),
 ];
 
@@ -117,7 +98,7 @@ export function EmployeeQualificationsLoading() {
 export function ResponsibilitiesLoading() {
   return (
     <div className="space-y-3">
-      <SectionTitle as="h2" className="text-foreground" icon={<ShieldCheck className="size-4" />}>
+      <SectionTitle as="h2" className="text-foreground">
         {EMPLOYEE_RESPONSIBILITIES}
       </SectionTitle>
       <Skeleton className="h-10 w-40" />

@@ -1,7 +1,6 @@
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
-import { ShieldCheck } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import type { ResponsibilitySettingsData } from '@/lib/responsibilities/server';
@@ -32,12 +31,7 @@ export function ResponsibilitySummarySection({
     <section className="min-w-0 wrap-anywhere" aria-labelledby="responsibility-summary-title">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <SectionTitle
-            as="h2"
-            className="text-foreground"
-            id="responsibility-summary-title"
-            icon={<ShieldCheck className="size-4" />}
-          >
+          <SectionTitle as="h2" className="text-foreground" id="responsibility-summary-title">
             {EMPLOYEE_RESPONSIBILITIES}
           </SectionTitle>
           <p className="mt-1 text-xs text-muted-foreground">

@@ -3,7 +3,7 @@
 import { StatusPill } from '@/components/ui/badge';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useCallback, useState } from 'react';
-import { CalendarCheck, FileCheck, Ellipsis, Pencil, Plus, Thermometer, XCircle } from 'lucide-react';
+import { CalendarCheck, FileCheck, Ellipsis, Pencil, Plus, XCircle } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -73,9 +73,7 @@ export function SicknessReportsSection({ recordId }: { recordId: string }) {
   return (
     <section className="min-w-0" data-testid="sickness-reports-section">
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-        <SectionTitle className="text-foreground" icon={<Thermometer className="size-4" />}>
-          Krankmeldungen
-        </SectionTitle>
+        <SectionTitle className="text-foreground">Krankmeldungen</SectionTitle>
         <Button
           variant="outline"
           size="sm"

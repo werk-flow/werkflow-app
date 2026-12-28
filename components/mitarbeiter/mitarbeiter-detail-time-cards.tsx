@@ -1,6 +1,6 @@
 'use client';
 
-import { Clock, BarChart3 } from 'lucide-react';
+import { Clock } from 'lucide-react';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 
 import { EmptyState } from '@/components/ui/empty-state';
@@ -105,7 +105,6 @@ function MitarbeiterDetailWeekCard({ liveTime }: MitarbeiterDetailTimeCardsProps
   return (
     <section>
       <SectionTitle as="h2" className="mb-2.5 text-foreground">
-        <BarChart3 className="size-4" />
         {ATTENDANCE}
       </SectionTitle>
       {weekError && !weekStale ? (

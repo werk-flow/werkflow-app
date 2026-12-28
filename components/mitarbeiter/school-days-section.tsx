@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarCheck, GraduationCap, Ellipsis, Plus, XCircle } from 'lucide-react';
+import { CalendarCheck, Ellipsis, Plus, XCircle } from 'lucide-react';
 
 import { StaleRegion } from '@/components/shared/stale-region';
 import { SectionTitle } from '@/components/shared/section-title';
@@ -56,9 +56,7 @@ function SchoolDaysList({ recordId }: { recordId: string }) {
   return (
     <section className="min-w-0" data-testid="school-days-section">
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-        <SectionTitle className="text-foreground" icon={<GraduationCap className="size-4" />}>
-          Berufsschule
-        </SectionTitle>
+        <SectionTitle className="text-foreground">Berufsschule</SectionTitle>
         <Button
           variant="ghost"
           size="sm"

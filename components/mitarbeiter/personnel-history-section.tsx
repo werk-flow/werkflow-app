@@ -1,7 +1,5 @@
 'use client';
 
-import { History } from 'lucide-react';
-
 import { lifecycleTransitionLines, type HistoryLine } from '@/lib/personnel/lifecycle-history';
 import { employmentTypeLabel, type EmployeeRecordEvent } from '@/lib/personnel/types';
 import { isJsonRecord } from '@/lib/supabase/json';
@@ -142,7 +140,7 @@ interface PersonnelHistorySectionProps {
 export function PersonnelHistorySection({ events, actorNames }: PersonnelHistorySectionProps) {
   return (
     <section>
-      <SectionTitle as="h2" icon={<History className="size-4" />} className="mb-2.5 text-foreground">
+      <SectionTitle as="h2" className="mb-2.5 text-foreground">
         {EMPLOYEE_HISTORY}
       </SectionTitle>
       {actorNames === null && events.length > 0 ? (

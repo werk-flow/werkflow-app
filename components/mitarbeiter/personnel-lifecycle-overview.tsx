@@ -1,7 +1,7 @@
 'use client';
 
-import type { ReactElement, ReactNode } from 'react';
-import { FileDown, UserRoundCheck } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { FileDown } from 'lucide-react';
 
 import { SectionTitle } from '@/components/shared/section-title';
 import { StatusPill } from '@/components/ui/badge';
@@ -20,7 +20,6 @@ import type { PersonnelLifecycleController } from './use-personnel-lifecycle-vie
 type LifecycleHeadingProps = {
   as: 'h2' | 'h3';
   id?: string;
-  icon?: ReactElement;
   title: string;
   note?: string;
   children?: ReactNode;
@@ -74,12 +73,7 @@ function PersonnelLifecycleHeader({ lifecycle, canAdministerAccess }: PersonnelL
 
   return (
     <>
-      <LifecycleHeading
-        as="h2"
-        id="personnel-lifecycle-title"
-        icon={<UserRoundCheck className="size-4" />}
-        title="Personalprozess"
-      >
+      <LifecycleHeading as="h2" id="personnel-lifecycle-title" title="Personalprozess">
         {isPending ? <Spinner className="text-muted-foreground" label="Änderung wird gespeichert" /> : null}
         {canAdministerAccess ? (
           <Button

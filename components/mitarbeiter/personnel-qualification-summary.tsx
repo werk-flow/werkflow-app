@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { Award, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Button } from '@/components/ui/button';
@@ -31,10 +30,7 @@ export function PersonnelQualificationSummary({ data }: { data: PersonnelQualifi
         </Button>
       </div>
       <div className="space-y-2">
-        <p className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-          <Users className="size-3.5" />
-          Teams
-        </p>
+        <p className="text-xs font-medium text-muted-foreground">Teams</p>
         {data.teamNames.length > 0 ? (
           <div className="flex flex-wrap gap-1.5">
             {data.teamNames.map((name) => (
@@ -53,10 +49,7 @@ export function PersonnelQualificationSummary({ data }: { data: PersonnelQualifi
         )}
       </div>
       <div className="space-y-2">
-        <p className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-          <Award className="size-3.5" />
-          Einträge
-        </p>
+        <p className="text-xs font-medium text-muted-foreground">Einträge</p>
         {data.entries.length > 0 ? (
           <div className="divide-y">
             {data.entries.map(({ definition, record }) => (
