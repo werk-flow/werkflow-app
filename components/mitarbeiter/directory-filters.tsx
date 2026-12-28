@@ -42,9 +42,11 @@ export function useDirectoryFilters() {
     if (selected?.dataset.value === tab) selected.focus({ preventScroll: true });
   }, [tab]);
   function changeTab(next: DirectoryTab) {
-    if (next === tab) return;
+    // One press asks twice, on pointer down and on focus. Only the second finds the tab focused, and
+    // by then the address holds the new tab while Next still renders the old one.
     restoreTab.current = document.activeElement?.closest('[role="tab"]')?.closest('main') ?? null;
     const url = new URL(window.location.href);
+    if (next === directoryTab(url.searchParams.getAll('tab'))) return;
     url.searchParams.set('tab', next);
     window.history.pushState(null, '', url);
   }
