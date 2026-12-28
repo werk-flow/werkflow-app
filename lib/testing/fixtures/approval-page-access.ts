@@ -14,9 +14,18 @@
 // reaches the database function for the same entry or request.
 import assert from 'node:assert/strict';
 import { mock, setSystemTime } from 'bun:test';
+import { addLocalDays } from '@werkflow/domain/berlin';
+import { ID_BATCH_SIZE, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
+import type { ApproverVacationRequest } from '@/lib/vacation/actions';
 import { EMPTY_HOLIDAY_CALENDAR } from '@/lib/personnel/targets';
-import { currentBreakPolicy, getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
+import { correctionFact } from '@/lib/testing/time-correction-arbitraries';
+import {
+  currentBreakPolicy,
+  getAutomaticBreakRanges,
+  getDefaultTimeTrackingSettings,
+} from '@/lib/time-tracking/settings';
 import { ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
+import { installRequestWaits } from './request-waits';
 import { field, installPageWorld, renderTree } from './page-render';
 
 const adminId = '6d000000-0000-4000-8000-000000000001';
@@ -113,13 +122,13 @@ const world = await installPageWorld({
     },
   ],
 });
+const settings = getDefaultTimeTrackingSettings(ORGANIZATION_A);
 // The vacation queue counts each request against the organization's holidays; it has none.
 const cached = { ...(await import('@/lib/data/cached')) };
 mock.module('@/lib/data/cached', () => ({
   ...cached,
   getCachedOrganizationCalendar: async () => EMPTY_HOLIDAY_CALENDAR,
-  getCachedOrganizationSettings: async (organizationId: string) =>
-    getDefaultTimeTrackingSettings(organizationId),
+  getCachedOrganizationSettings: async () => settings,
 }));
 const { default: ZeiterfassungPage } = await import('@/app/(app)/zeiterfassung/(page)/page');
 
@@ -146,9 +155,8 @@ world.rpc = ({ name, args }) => ({
 const { getPendingSessions, getPendingSessionDetails, reviewEntries } = await import(
   '@/lib/time-tracking/review-actions'
 );
-const { decideVacationRequest, getPendingVacationRequestsForApprover } = await import(
-  '@/lib/vacation/actions'
-);
+const { decideVacationRequest, getPendingVacationRequestsForApprover, getDecidableApprovedVacationRequests } =
+  await import('@/lib/vacation/actions');
 
 function actAs(userId: string, role: Role, organizationId = ORGANIZATION_A): void {
   signInAs(world, role, organizationId);
@@ -308,9 +316,89 @@ world.failingTables = failingTables;
 assert.deepEqual(await queuedTimeUsers(), [bueroId]);
 // A substitute may open the submitted block, never the unrelated work on that day.
 const selection = bueroEntries.map((id) => ({ id, version: bueroIn.updated_at }));
-// The submission closes one job and the next job closes it. Only the latter's time crosses the boundary.
 const originalEntries = world.tables.time_entries;
 assert.ok(originalEntries);
+// The calendar counts proposed work (07–09) toward the automatic break on the submission (10–15).
+settings.breakMode = 'automatic';
+world.tables.time_entries = [
+  { ...bueroIn, timestamp: '2026-10-13T08:00:00.000Z' },
+  { ...bueroOut, timestamp: '2026-10-13T13:00:00.000Z' },
+];
+const limited = await getPendingSessionDetails(selection);
+assert.ok(limited.success);
+assert.equal(limited.blocks.length, 1);
+assert.deepEqual(limited.blocks[0]?.breaks, []);
+assert.equal(limited.blocks[0]?.dayEntries, undefined);
+assert.equal(limited.blocks[0]?.breakDayPosition, undefined);
+assert.deepEqual(
+  limited.blocks[0]?.sourceEntries?.map(({ id }) => id),
+  bueroEntries,
+);
+const proposalId = '6d000000-0000-4000-8000-000000000144';
+const subject = { employeeRecordId: bueroRecordId, userId: bueroId };
+world.tables.time_correction_requests = [
+  {
+    id: proposalId,
+    organization_id: ORGANIZATION_A,
+    subject_user_id: bueroId,
+    subject_employee_record_id: bueroRecordId,
+    requested_by: bueroId,
+    kind: 'add',
+    status: 'submitted',
+    updated_at: bueroIn.updated_at,
+    current_revision: 1,
+  },
+];
+world.tables.time_correction_request_revisions = [
+  {
+    organization_id: ORGANIZATION_A,
+    request_id: proposalId,
+    revision: 1,
+    proposed_snapshot: {
+      schemaVersion: 1,
+      facts: [
+        correctionFact('start', 'clock_in', Date.parse('2026-10-13T05:00:00Z'), subject),
+        correctionFact('end', 'clock_out', Date.parse('2026-10-13T07:00:00Z'), subject),
+      ],
+    },
+  },
+];
+assert.deepEqual(
+  await getPendingSessionDetails(selection),
+  limited,
+  'a proposal reveals nothing to a delegate',
+);
+actAs(adminId, 'admin');
+const card = await getPendingSessionDetails(selection);
+assert.ok(card.success);
+assert.equal(card.blocks.length, 1);
+const [block] = card.blocks;
+assert.ok(block?.clockIn && block.clockOut && block.durationMinutes);
+assert.deepEqual(
+  block.sourceEntries?.map(({ id }) => id),
+  bueroEntries,
+);
+const breaks = getAutomaticBreakRanges(
+  block.clockIn.timestamp,
+  block.clockOut.timestamp,
+  block.breakPolicy,
+  block.breakDayPosition,
+);
+const rest = breaks.reduce(
+  (sum, range) => sum + (range.breakEnd.getTime() - range.breakStart.getTime()) / 60_000,
+  0,
+);
+assert.equal(
+  block.durationMinutes - rest,
+  270,
+  'approval details count proposed work toward the automatic break',
+);
+world.tables.time_correction_requests = [];
+world.tables.time_correction_request_revisions = [];
+settings.breakMode = 'manual';
+actAs(employeeId, 'employee');
+
+// The submission closes one job and the next job closes it. Only the latter's time crosses the boundary.
 const job = (id: string, title: string) => ({ id, title, organization_id: ORGANIZATION_A });
 const before = job('6d000000-0000-4000-8000-000000000141', 'Bad');
 const middle = job('6d000000-0000-4000-8000-000000000142', 'Heizung');
@@ -460,3 +548,148 @@ actAs(adminId, 'admin', ORGANIZATION_B);
 assert.equal((await getPendingSessionDetails(selection)).success, false);
 await review(employeeEntries, 'entry_not_found');
 await decideVacation(employeeRequestId, 'request_not_found');
+
+const members = world.tables.organization_members ?? [];
+const records = world.tables.employee_records ?? [];
+const employee = records.find((record) => record.id === employeeRecordId);
+assert.ok(employee);
+const applicants = Array.from({ length: ID_BATCH_SIZE }, (_, i) => ({
+  ...employee,
+  id: `record-${i}`,
+  user_id: `person-${i}`,
+  entry_date: i === 0 ? '2026-11-19' : null,
+  employee_earlier_employments: i === 0 ? [{ first_day: '2026-01-01', last_day: '2026-11-16' }] : [],
+}));
+function seedRequests(size: number) {
+  const targets = applicants.slice(0, size);
+  world.tables.employee_records = [...records, ...targets];
+  const member = { organization_id: ORGANIZATION_A, role: 'employee' };
+  const added = targets.map(({ user_id }) => ({ ...member, user_id }));
+  world.tables.organization_members = [...members, ...added];
+  const effective = { organization_id: ORGANIZATION_A, valid_from: '2026-01-01' };
+  world.tables.employment_conditions = targets.map(({ id }, i) => ({
+    ...effective,
+    employee_record_id: id,
+    employment_type: 'vollzeit',
+    weekly_hours: 40,
+    vacation_days_per_year: 25 + i,
+  }));
+  world.tables.work_schedules = [
+    {
+      ...effective,
+      employee_record_id: 'record-1',
+      monday_minutes: 480,
+      tuesday_minutes: 480,
+      wednesday_minutes: 0,
+      thursday_minutes: 0,
+      friday_minutes: 0,
+    },
+  ];
+  world.tables.vacation_requests = targets
+    .flatMap(({ id }, i) => [
+      { ...vacationRequest(`pending-${i}`, id), end_date: '2026-11-20' },
+      {
+        ...vacationRequest(`approved-${i}`, id),
+        start_date: i === 0 ? '2026-10-13' : '2026-10-12',
+        end_date: '2026-10-13',
+        status: 'approved',
+        approved_days_by_year: { 2026: i === 0 ? 0.5 : 1 },
+      },
+    ])
+    .reverse();
+}
+
+// Captured on the per-person reader. The first employee returns on Thursday
+// after leaving on Monday. The second works Monday and Tuesday only.
+async function checkVacationQueues() {
+  const card = ({ request, totalDays, balance }: ApproverVacationRequest) => [request.id, totalDays, balance];
+  const pending = await queuedVacationRequests();
+  assert.deepEqual(pending.map(card), [
+    [
+      'pending-0',
+      3,
+      { year: 2026, entitlementDays: 25, takenDays: 0.5, pendingDays: 3, remainingDays: 24.5 },
+    ],
+    ['pending-1', 2, { year: 2026, entitlementDays: 26, takenDays: 1, pendingDays: 2, remainingDays: 25 }],
+  ]);
+  const approved = await getDecidableApprovedVacationRequests();
+  assert.ok(approved.success);
+  assert.deepEqual(approved.requests.map(card), [
+    ['approved-1', 1, null],
+    ['approved-0', 0.5, null],
+  ]);
+}
+
+seedRequests(2);
+roleDefaults();
+for (const { userId, role, recordId } of people) {
+  actAs(userId, role);
+  if (role === 'employee') selectHolders('leave_approval', [recordId]);
+  await checkVacationQueues();
+}
+selectHolders('leave_approval', [adminRecordId]);
+world.tables.organization_responsibility_delegations = [{ ...delegation, responsibility: 'leave_approval' }];
+await checkVacationQueues();
+world.tables.organization_responsibility_delegations = [];
+// A full batch can exceed one person's history limit. Every approval still counts.
+actAs(adminId, 'admin');
+seedRequests(applicants.length);
+const history = world.tables.vacation_requests;
+assert.ok(history);
+const perPerson = LIST_ROW_CAP / applicants.length;
+for (const { id } of applicants) {
+  for (let i = 0; i < perPerson; i++) {
+    const day = addLocalDays('2026-01-01', i);
+    history.push({
+      ...vacationRequest(`${id}-${i}`, id),
+      start_date: day,
+      end_date: day,
+      status: 'approved',
+      approved_days_by_year: { 2026: 1 },
+    });
+  }
+}
+const fullQueue = await queuedVacationRequests();
+assert.equal(fullQueue.length, applicants.length);
+assert.equal(fullQueue[0]?.balance?.takenDays, perPerson + 0.5);
+
+// Keep the world's read_open_absences implementation under the request counter.
+const { createSupabaseAdminClient } = await import('@/lib/supabase/admin');
+const database = createSupabaseAdminClient();
+world.rpc = async ({ name, args }) => {
+  assert.equal(name, 'read_open_absences');
+  const { data, error } = await database.rpc('read_open_absences', {
+    p_organization_id: String(args.p_organization_id),
+    p_today: String(args.p_today),
+  });
+  return { data, error };
+};
+const waits = await installRequestWaits(world);
+const queues = [getPendingVacationRequestsForApprover, getDecidableApprovedVacationRequests];
+for (const load of queues) {
+  actAs(employeeId, 'employee');
+  assert.deepEqual(await load(), { success: true, requests: [] });
+  actAs(adminId, 'admin', ORGANIZATION_B);
+  assert.deepEqual(await load(), { success: true, requests: [] });
+  actAs(adminId, 'admin');
+  let baseline;
+  for (const size of [1, 5, 20]) {
+    seedRequests(size);
+    waits.reset();
+    const result = await load();
+    assert.ok(result.success);
+    assert.equal(result.requests.length, size);
+    const cost = { waits: waits.rounds.length, calls: waits.rounds.flat().length };
+    baseline ??= cost;
+    assert.deepEqual(cost, baseline, `${load.name} grew at ${size} people`);
+  }
+  waits.reset();
+  waits.failing.add('organization_responsibility_delegations');
+  assert.deepEqual(await load(), { success: false, error: 'responsibility_load_failed' });
+  waits.reset();
+}
+for (const table of ['work_schedules', 'employment_conditions', 'vacation_requests']) {
+  waits.reset();
+  waits.failing.add(table);
+  assert.deepEqual(await getPendingVacationRequestsForApprover(), { success: false, error: 'fetch_failed' });
+}

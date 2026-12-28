@@ -201,13 +201,14 @@ export async function removeShownTimeEvents(
   operationIds: readonly string[],
   resume: LiveClockState | null,
   reason: RemovalReason,
+  readAt: Date | null,
 ): Promise<ShownRemoval> {
   return onChain(holder, () =>
     exclusively(TAKE_IN_LOCK, async () => {
       let notesWaitFor: ShownRemoval['notesWaitFor'] = null;
       // Another tab writes its tap down without a lock, so this is asked as the notes would leave: a
       // tap written after it was made after the deletion.
-      const { outbox } = await removeTimeEvents(holder, operationIds, resume, reason, (current) => {
+      const { outbox } = await removeTimeEvents(holder, operationIds, resume, reason, readAt, (current) => {
         const namesNote =
           outboxIsOnlyNotes(current) &&
           current.events.some(({ operationId }) => operationIds.includes(operationId));
@@ -463,7 +464,7 @@ export const timeUnsentSource: UnsentSource = {
     // chain that holds a shown event waits for its send in flight.
     for (const holder of await holdersInScope(scope))
       if ((await readTimeOutbox(holder)).events.some((event) => ids.includes(event.operationId)))
-        await removeShownTimeEvents(holder, ids, null, 'deleted');
+        await removeShownTimeEvents(holder, ids, null, 'deleted', null);
     await outboxChanged();
   },
 };

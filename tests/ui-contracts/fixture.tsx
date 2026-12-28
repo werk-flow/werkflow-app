@@ -66,6 +66,7 @@ import {
 } from './calendar-views-boundaries';
 import { OptionContractFixture } from './option-boundaries';
 import { DocumentRowsFixture, DocumentWorkContextFixture } from './document-rows-fixture';
+import { JobListFiltersFixture, OtherListToolbars } from './job-list-filters-fixture';
 import { DocumentSearchFixture, ListNavigationFixture } from './list-navigation-boundaries';
 import {
   DocumentArchiveContractFixture,
@@ -110,6 +111,7 @@ import {
 } from './problem-report-boundaries';
 import { SupportFilingContractFixture } from './support-filing-boundaries';
 import { SupportQueueContractFixture } from './support-queue-boundaries';
+import { IncomingFixture } from './incoming-boundaries';
 import { OpenItemsContractFixture } from './open-items-boundaries';
 import { SupportTriageContractFixture } from './support-triage-boundaries';
 import {
@@ -821,6 +823,8 @@ createRoot(root).render(
     <SupportTriageContractFixture />
   ) : window.uiContractFixture === 'support-queue' ? (
     <SupportQueueContractFixture />
+  ) : window.uiContractFixture === 'incoming-invoices' ? (
+    <IncomingFixture />
   ) : window.uiContractFixture === 'open-items' ? (
     <OpenItemsContractFixture />
   ) : window.uiContractFixture === 'support-filing' ? (
@@ -1142,6 +1146,10 @@ createRoot(root).render(
     <CalendarParkContractFixture />
   ) : window.uiContractFixture === 'list-navigation' ? (
     <ListNavigationFixture />
+  ) : window.uiContractFixture === 'other-list-toolbars' ? (
+    <OtherListToolbars />
+  ) : window.uiContractFixture === 'job-list-filters' ? (
+    <JobListFiltersFixture />
   ) : window.uiContractFixture === 'document-links' ? (
     <DocumentLinksContractFixture />
   ) : window.uiContractFixture === 'document-rows' ? (

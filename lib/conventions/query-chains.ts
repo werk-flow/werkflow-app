@@ -241,7 +241,7 @@ export function setReturningFunctions(source: ts.SourceFile = generatedTypes()):
   );
 }
 
-/** Tables and views of the public schema whose rows carry `organization_id`. */
+/** Tables and views of the public schema whose rows belong to an organization. */
 export function organizationTables(): Set<string> {
   const source = generatedTypes();
   const memberType = (
@@ -282,5 +282,7 @@ export function organizationTables(): Set<string> {
     }
     ts.forEachChild(node, visit);
   });
+  // The Realtime filter column on global profiles is constrained to NULL.
+  tables.delete('profiles');
   return tables;
 }
