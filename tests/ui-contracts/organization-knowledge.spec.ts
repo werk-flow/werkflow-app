@@ -148,7 +148,10 @@ test('a save validates the byte cap and keeps later edits through a failed refre
     window.failKnowledgeRead = false;
   });
   await retry.click();
+  await expect(retry).toHaveCount(0);
   await expect(business).toHaveValue('Kundendienst und Wartung');
+  await business.focus();
+  await expect(business).toBeFocused();
   expect(await page.evaluate(() => window.uiContractWrites.calls.map(({ input }) => input))).toEqual([
     { organizationId: 'org-a', document: 'betrieb', expectedVersion: 0, content: 'Kundendienst' },
   ]);
