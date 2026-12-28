@@ -283,6 +283,28 @@ test('a stale or already rejected handover keeps the reason but blocks submissio
     await expect(field).toHaveValue('Konto falsch');
   }
 });
+test('a concurrent acceptance cannot confirm a pending rejection', async ({ page }) => {
+  await open(page, 1280, 'buero');
+  await view(page, 'handed_over');
+  const main = page.getByRole('main', { includeHidden: true });
+  await main.getByRole('button', { name: 'Abgelehnt' }).click();
+  const dialog = page.getByRole('dialog', { name: rejection });
+  await dialog.getByRole('textbox').fill('Konto falsch');
+  await dialog.getByRole('button', { name: rejection }).click();
+  await expectHeldWrite(page, 'rejected');
+  await view(page, 'accepted');
+  await expect(main.locator('[data-slot="badge"]').filter({ hasText: 'Angenommen' })).toBeVisible();
+  await page.evaluate(() => {
+    window.deferHandoverRefresh = true;
+  });
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+  await main.getByRole('button', { name: menu }).click();
+  await expect(page.getByRole('menuitem', { name: 'Doch abgelehnt' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await view(page, 'rejected');
+  await expect(main.getByRole('link', { name: 'Konten öffnen' })).toBeVisible();
+});
 test('a covered payment kind without bookings still excludes the ZIP', async ({ page }) => {
   await open(page, 1280, 'buero');
   await view(page, 'unsupported');

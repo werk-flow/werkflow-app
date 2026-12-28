@@ -101,18 +101,37 @@ function HandoverAnswerDialog(props: {
   );
 }
 
+type Answer = HandoverRead['allowedAnswers'][number];
+function useAnswerWrite(batch: HandoverRead) {
+  const [requested, setRequested] = useState<Answer>();
+  // An acceptance can arrive while a rejection is being saved. Only the requested event confirms it.
+  const settle = useSettleOnChange(batch.events.some((event) => event.state === requested));
+  const since = useRef(0);
+  const { run, isPending, isSettling } = useServerAction(recordAccountingAnswer, {
+    settle: async (result) => {
+      if (result.success) {
+        await settle(since.current);
+        setRequested(undefined);
+      }
+    },
+  });
+  async function write(input: Parameters<typeof recordAccountingAnswer>[0]) {
+    setRequested(input.state);
+    since.current = settle.markChange();
+    const result = await run(input).catch(() => null);
+    if (!result?.success) setRequested(undefined);
+    return result;
+  }
+  return { write, isPending, busy: isPending || isSettling };
+}
+
 export function useHandoverAnswer(
   organizationId: string,
   batch: HandoverRead,
   title: string,
   stale: ReadStatus,
 ) {
-  const settle = useSettleOnChange(batch.state);
-  const since = useRef(0);
-  const { run, isPending, isSettling } = useServerAction(recordAccountingAnswer, {
-    settle: (result) => (result.success ? settle(since.current) : Promise.resolve()),
-  });
-  const busy = isPending || isSettling;
+  const { write, isPending, busy } = useAnswerWrite(batch);
   const canReject = batch.allowedAnswers.some((state) => state === 'rejected');
   const attempt = usePayloadAttemptKey();
   const { showBanner } = useBanner();
@@ -122,13 +141,10 @@ export function useHandoverAnswer(
     setDialog(null);
     setError(null);
   }
-  async function save(state: HandoverRead['allowedAnswers'][number], reason?: string) {
+  async function save(state: Answer, reason?: string) {
     setError(null);
-    since.current = settle.markChange();
     const payload = { organizationId, exportId: batch.id, state, ...(reason && { reason }) };
-    const result = await run({ ...payload, attemptKey: attempt.keyFor(JSON.stringify(payload)) }).catch(
-      () => null,
-    );
+    const result = await write({ ...payload, attemptKey: attempt.keyFor(JSON.stringify(payload)) });
     if (!result?.success) {
       setError(result ? describeFailure(result.error, errors, ANSWER_LOST) : ANSWER_LOST);
       return;
