@@ -367,16 +367,19 @@ export async function deriveWorkArtifactTasks(
         if (!holders.some(({ userId }) => assigned.has(`${target}:${userId}`))) holdersByRevision.set(id, []);
       }
   }
-  if (!reviewsAvailable) missingSets.push('work_artifact_review');
+  const scopeFailed = facts.leadScope === 'load_failed';
+  if (!reviewsAvailable || scopeFailed) missingSets.push('work_artifact_review');
   const tasks = toWorkArtifactTasks(
     context,
     isManager,
     reviewsAvailable ? holdersByRevision : null,
-    artifacts,
+    scopeFailed
+      ? artifacts.filter((row) => row.kind !== 'change_work' || row.status !== 'submitted')
+      : artifacts,
     facts.revisions,
     due ? first.due_defects : [],
     facts.targets,
-    facts.leadScope,
+    facts.leadScope === 'load_failed' ? null : facts.leadScope,
     first.own_record_id,
   );
   return { tasks, failed: missingSets.length > 0, missingSets };
@@ -392,7 +395,7 @@ async function readLeadScopeForReview(
 ): Promise<WorkLeadScope | null | 'load_failed'> {
   if (!artifacts.some((artifact) => artifact.kind === 'change_work' && artifact.status === 'submitted'))
     return null;
-  return (await getWorkLeadScope(context)) ?? 'load_failed';
+  return (await getWorkLeadScope(context).catch(failedWorkRead)) ?? 'load_failed';
 }
 
 /** The current revisions of the artifacts and the targets that decide who sees them; null when a read failed. */
@@ -420,7 +423,7 @@ async function readWorkArtifactTaskFacts(
     readWorkArtifactAttentionTargets(admin, context, isManager, artifacts),
     readLeadScopeForReview(context, artifacts),
   ]);
-  if (!targets || leadScope === 'load_failed') return null;
+  if (!targets) return null;
   return { revisions: revisionsResult.data ?? [], targets, leadScope };
 }
 
@@ -565,7 +568,7 @@ export async function deriveWorkHandoverTasks(
   if (!packages.jobPackages || !packages.parentProjects) missingSets.push('handover_jobs');
   // A failed package lookup cannot stand in for a package that does not exist.
   const tasks = toWorkHandoverTasks(
-    packages.jobPackages && packages.parentProjects ? jobs : [],
+    packages.jobPackages ? jobs.filter((job) => !job.project_id || packages.parentProjects) : [],
     projects && packages.projectPackages ? projects : [],
     packages.jobPackages ?? [],
     packages.projectPackages ?? [],

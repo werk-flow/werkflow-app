@@ -28,36 +28,28 @@ test('the dispatch fixture breaks ties within a millisecond by the greatest answ
 // The action world replaces the clients for this process only.
 if (process.env.PARTIAL_ATTENTION_TEST === '1') {
   setSystemTime(new Date('2026-01-02T10:00:00Z'));
-  const tables = {
-    jobs: [
-      { id: ORG, organization_id: ORG, project_id: null, title: 'Bad', job_number: 'A-1', project: null },
-    ],
-    job_assignments: [{ job_id: ORG, user_id: USER, organization_id: ORG }],
-    work_artifacts: [
-      {
-        id: USER,
-        organization_id: ORG,
-        job_id: ORG,
-        project_id: null,
-        status: 'approved',
-        kind: 'defect',
-        version: 2,
-        current_revision_id: OWN_RECORD,
-      },
-    ],
-    work_artifact_revisions: [
-      {
-        id: OWN_RECORD,
-        organization_id: ORG,
-        created_by: USER,
-        title: 'Rohr',
-        revision_number: 2,
-        kind: 'defect',
-        visibility: 'internal_only',
-      },
-    ],
+  const target = { organization_id: ORG, project_id: null };
+  const jobRow = { ...target, id: ORG, title: 'Bad', job_number: 'A-1', project: null };
+  const defect = { ...target, job_id: ORG, kind: 'defect', version: 2 };
+  const artifact = { ...defect, id: USER, status: 'approved', current_revision_id: OWN_RECORD };
+  const revision = {
+    organization_id: ORG,
+    created_by: USER,
+    title: 'Rohr',
+    revision_number: 2,
+    kind: 'defect',
+    visibility: 'internal_only',
   };
-  const world = installActionWorld(tables);
+  const world = installActionWorld({
+    jobs: [jobRow],
+    job_assignments: [{ organization_id: ORG, job_id: ORG, user_id: USER }],
+    work_artifacts: [artifact],
+    work_artifact_revisions: [
+      { ...revision, id: OWN_RECORD },
+      { ...revision, id: USER },
+      { ...revision, id: ORG, kind: 'change_work' },
+    ],
+  });
   const cached = await import('@/lib/data/cached');
   mock.module('@/lib/data/cached', () => ({
     ...cached,
@@ -71,7 +63,20 @@ if (process.env.PARTIAL_ATTENTION_TEST === '1') {
   const approvals = sets.approvals;
   if (!isJsonRecord(approvals)) throw new Error('Office approvals missing');
   function answer(data: Record<string, unknown>) {
-    world.rpc = () => ({ data: { ...sets, ...data }, error: null });
+    world.rpc = ({ name }) =>
+      name === 'read_work_lead_scope'
+        ? { data: null, error: { message: 'unavailable' } }
+        : { data: { ...sets, ...data }, error: null };
+  }
+  async function expectGap(name: string, tasks: object[]) {
+    expect(await getAttentionOverview()).toMatchObject({
+      success: false,
+      error: 'load_failed',
+      missingSets: [name],
+      partialOverview: { tasks },
+    });
+    if (name !== 'own_requests')
+      expect(await getAttentionCounts()).toEqual({ success: false, error: 'load_failed' });
   }
   const defects = Array.from({ length: 10_001 }, (_, i) => ({
     revision_id: i === 0 ? OWN_RECORD : `415f0000-0000-4000-8000-${String(i).padStart(12, '0')}`,
@@ -87,28 +92,18 @@ if (process.env.PARTIAL_ATTENTION_TEST === '1') {
     time_entries_wait: { approvals: { ...approvals, time_entries_wait: true } },
   })) {
     test(name, async () => {
-      answer({
-        ...broken,
-        order_extras: [
-          {
-            ...tables.jobs[0],
-            id: USER,
-            job_id: ORG,
-            price_status: 'disputed',
-            job_title: 'Bad',
-            project_number: null,
-            project_name: null,
-          },
-        ],
-      });
+      const extra = {
+        ...jobRow,
+        id: USER,
+        job_id: ORG,
+        price_status: 'disputed',
+        job_title: 'Bad',
+        project_number: null,
+        project_name: null,
+      };
+      answer({ ...broken, order_extras: [extra] });
       world.failingTables.add('organization_responsibility_configurations');
-      expect(await getAttentionOverview()).toMatchObject({
-        success: false,
-        error: 'load_failed',
-        missingSets: [name],
-        partialOverview: { tasks: [{ sourceType: 'order_extra_open', sourceId: USER }] },
-      });
-      expect(await getAttentionCounts()).toEqual({ success: false, error: 'load_failed' });
+      await expectGap(name, [{ sourceType: 'order_extra_open', sourceId: USER }]);
       if (name === 'time_entries_wait') return;
       expect(await markAllAttentionNotificationsRead()).toEqual({ success: false, error: 'load_failed' });
       expect(world.rpcCalls.every((call) => call.name === 'read_attention_first_sets')).toBe(true);
@@ -116,27 +111,24 @@ if (process.env.PARTIAL_ATTENTION_TEST === '1') {
   }
   test('corrections and due defects need no review holder and fail independently', async () => {
     world.failingTables.clear();
-    const correction = {
-      ...tables.work_artifacts[0],
-      id: ORG,
-      status: 'correction_requested',
-      current_revision_id: USER,
-    };
-    world.tables.work_artifact_revisions = [
-      ...tables.work_artifact_revisions,
-      { ...tables.work_artifact_revisions[0], id: USER },
-    ];
+    const correction = { ...artifact, id: ORG, status: 'correction_requested', current_revision_id: USER };
     answer({ artifacts: [correction], due_defects: [defects[0]] });
     world.failingTables.add('organization_responsibility_configurations');
     const tasks = [{ sourceType: 'work_artifact_correction' }, { sourceType: 'work_defect_due' }];
     expect(await getAttentionOverview()).toMatchObject({ success: true, overview: { tasks } });
     world.failingTables.clear();
     world.failingTables.add('work_artifacts');
-    expect(await getAttentionOverview()).toMatchObject({
-      missingSets: ['due_defects'],
-      partialOverview: { tasks: [{ sourceType: 'work_artifact_correction' }] },
-    });
-    expect(await getAttentionCounts()).toEqual({ success: false, error: 'load_failed' });
+    await expectGap('due_defects', [{ sourceType: 'work_artifact_correction' }]);
+    world.failingTables.clear();
+    const submitted = {
+      ...artifact,
+      id: OWN_RECORD,
+      kind: 'change_work',
+      status: 'submitted',
+      current_revision_id: ORG,
+    };
+    answer({ artifacts: [correction, submitted], due_defects: [defects[0]] });
+    await expectGap('work_artifact_review', tasks);
   });
 
   test.each(['admin', 'buero', 'employee'] as const)(
@@ -180,7 +172,7 @@ if (process.env.PARTIAL_ATTENTION_TEST === '1') {
     const finished = { execution_version: 2, updated_at: '2026-01-01T10:00:00Z' };
     const waiting = {
       ...approvals,
-      handover_jobs: [{ ...tables.jobs[0], ...finished, actual_completion_date: null }],
+      handover_jobs: [{ ...jobRow, ...finished, actual_completion_date: null }],
       handover_candidates: [
         { project_id: OWN_RECORD, child_states: [{ execution_state: 'handed_over', status: 'fertig' }] },
       ],
@@ -201,24 +193,17 @@ if (process.env.PARTIAL_ATTENTION_TEST === '1') {
     const both = [job, { targetType: 'project', sourceId: USER }];
     expect(await getAttentionOverview()).toMatchObject({ success: true, overview: { tasks: both } });
     world.failingTables.add('vacation_requests');
-    expect(await getAttentionOverview()).toMatchObject({
-      missingSets: ['own_requests'],
-      partialOverview: { tasks: both },
-    });
+    await expectGap('own_requests', both);
     world.failingTables.clear();
     world.failingTables.add('projects');
-    expect(await getAttentionOverview()).toMatchObject({
-      missingSets: ['handover_candidates'],
-      partialOverview: { tasks: both },
-    });
-    expect(await getAttentionCounts()).toEqual({ success: false, error: 'load_failed' });
+    await expectGap('handover_candidates', both);
+    const child = { ...waiting.handover_jobs[0], id: OWN_RECORD, project_id: USER };
+    answer({ approvals: { ...approvals, handover_jobs: [...waiting.handover_jobs, child] } });
+    await expectGap('handover_jobs', [job]);
     world.failingTables.clear();
+    answer({ approvals: waiting });
     world.failingTables.add('jobs');
-    expect(await getAttentionOverview()).toMatchObject({
-      missingSets: ['handover_projects'],
-      partialOverview: { tasks: [job] },
-    });
-    expect(await getAttentionCounts()).toEqual({ success: false, error: 'load_failed' });
+    await expectGap('handover_projects', [job]);
   });
 } else {
   test('an overflowing or failed set names the gap and preserves the other tasks without clearing the badge or notices', async () => {
