@@ -7,7 +7,7 @@ import { temporaryDirectory } from '../temporary-directory';
 import { BoatError, boatClient } from './boat-api';
 import { type BoatBudget } from './boat-budget';
 import { createMachine } from './boat-machine';
-import { retryingStart, unavailableNotice } from './boat-unavailable';
+import { heldBackNotice, retryingStart, unavailableNotice } from './boat-unavailable';
 import { heldBackHere } from './boat-plan';
 import { unavailable, verifyOnBoat } from './verify-on-boat';
 
@@ -174,7 +174,7 @@ test('an untimed wall-clock group is a browser group like any other and stays he
 test('a group that reads the shared stack is held back while the stack lacks a migration of this tree', () => {
   const heldBack = PLAN.filter((id) => heldBackHere(id, false, true));
   expect(heldBack).toEqual(PLAN.filter((id) => id !== 'static:format'));
-  expect(unavailableNotice('no key.', heldBack, [])).toContain(
+  expect(heldBackNotice(heldBack, [])).toContain(
     '  sql:security: cheap, but the shared stack lacks a migration of this tree',
   );
 });
@@ -188,24 +188,17 @@ test('every unavailability names its reason, the held-back groups and their cost
     'the untracked file .npmrc may hold a credential or a local setting, which Boat never gets.',
     'the Boat machine ran out of memory.',
   ];
-  for (const reason of reasons) {
-    const notice = unavailableNotice(reason, PLAN.filter(timedHeldBack), ['--group', PLAN.join(',')]);
-    expect(notice[1], reason).toBe(`BOAT IS UNAVAILABLE: ${reason}`);
-    expect(notice, reason).toContain(
-      '  static:lint: type-aware lint, 170 to 370 s at up to 4.1 GiB on an idle PC',
-    );
-    expect(notice, reason).toContain(
-      '  golden:p1-01: a production build at up to 2.9 GiB, then the stack and a browser',
-    );
-    expect(notice.join('\n'), reason).toContain('This run cannot pass: it exits 1');
-    expect(notice, reason).toContain(
-      `  WERKFLOW_VERIFY_LOCAL=1 bun run test:verify '--group' '${PLAN.join(',')}'`,
-    );
-  }
-  // A plan of cheap groups loses nothing: one line names the reason.
-  expect(unavailableNotice(reasons[0] ?? '', [], [])).toEqual([
-    `Boat is unavailable: ${reasons[0]} The plan runs only cheap groups, here.`,
-  ]);
+  for (const reason of reasons)
+    expect(unavailableNotice(reason), reason).toBe(`BOAT IS UNAVAILABLE: ${reason}`);
+  const notice = heldBackNotice(PLAN.filter(timedHeldBack), ['--group', PLAN.join(',')]);
+  expect(notice).toContain('  static:lint: type-aware lint, 170 to 370 s at up to 4.1 GiB on an idle PC');
+  expect(notice).toContain(
+    '  golden:p1-01: a production build at up to 2.9 GiB, then the stack and a browser',
+  );
+  expect(notice.join('\n')).toContain('This run cannot pass: it exits 1');
+  expect(notice).toContain(`  WERKFLOW_VERIFY_LOCAL=1 bun run test:verify '--group' '${PLAN.join(',')}'`);
+  // The reason already printed before the slot. Cheap groups need no further warning.
+  expect(heldBackNotice([], [])).toEqual([]);
 });
 
 test('a refusal after a lost response looks up the original key and never starts another machine', async () => {

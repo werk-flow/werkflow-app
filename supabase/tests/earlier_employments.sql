@@ -284,12 +284,47 @@ begin
   perform pg_temp.assert_employment(v_record, '2020-01-01..2026-05-31',
     'a withdrawal after the office set the entry date back');
 
-  v_record := pg_temp.person('Exit added', '2020-01-01', '2026-05-31');
+  -- The end of a withdrawn return cannot extend the earlier employment.
+  for v_case in select * from (values (60), (14), (null)) item(exit_in_days) loop
+    v_record := pg_temp.person('Return withdrawn', '2020-01-01', '2026-05-31');
+    perform pg_temp.step(v_record, 'plan_start', today + 14);
+    if v_case.exit_in_days is not null then
+      update public.employee_records set exit_date = today + v_case.exit_in_days where id = v_record;
+    end if;
+    perform pg_temp.step(v_record, 'cancel_scheduled', today);
+    perform pg_temp.assert_employment(v_record, '2020-01-01..2026-05-31',
+      format('a withdrawn return with exit %s', coalesce((today + v_case.exit_in_days)::text, 'unset')));
+    if exists (
+      select 1 from app_private.employee_records_employed_between(
+        '12490000-0000-4000-8000-000000000010', '2026-06-01', today + 60
+      ) where employee_record_id = v_record
+    ) then raise exception 'a withdrawn return counted days after the May exit'; end if;
+    if (select state from public.personnel_employment_lifecycles where employee_record_id = v_record)
+       is distinct from 'exited'
+    then raise exception 'a withdrawn return left the former employee planned'; end if;
+  end loop;
+
+  -- To correct the earlier employment the office also moves the entry back before the exit.
+  v_record := pg_temp.person('Exit corrected', '2020-01-01', '2026-05-31');
+  perform pg_temp.step(v_record, 'plan_start', today + 14);
+  update public.employee_records set entry_date = '2020-01-01', exit_date = '2026-06-01' where id = v_record;
+  perform pg_temp.step(v_record, 'cancel_scheduled', today);
+  perform pg_temp.assert_employment(v_record, '2020-01-01..2026-06-01',
+    'a correction before the planned start survives withdrawal');
+
+  v_record := pg_temp.person('No previous exit', '2020-01-01');
   perform pg_temp.step(v_record, 'plan_start', today + 14);
   update public.employee_records set exit_date = today + 60 where id = v_record;
   perform pg_temp.step(v_record, 'cancel_scheduled', today);
   perform pg_temp.assert_employment(v_record, format('2020-01-01..%s', today + 60),
-    'a withdrawal after the office set an exit date');
+    'a withdrawn start without a previous exit keeps the typed exit');
+
+  v_record := pg_temp.person('Both dates moved later', '2020-01-01', '2026-05-31');
+  perform pg_temp.step(v_record, 'plan_start', today + 14);
+  update public.employee_records set entry_date = today + 20, exit_date = today + 60 where id = v_record;
+  perform pg_temp.step(v_record, 'cancel_scheduled', today);
+  perform pg_temp.assert_employment(v_record, format('%s..%s | 2020-01-01..2026-05-31', today + 20, today + 60),
+    'an edited entry after the previous exit keeps both edited dates and the earlier employment');
 
   -- A planned return that becomes due by itself: its day passes without a further step.
   v_record := pg_temp.person('Due return', '2020-01-01', '2026-05-31');

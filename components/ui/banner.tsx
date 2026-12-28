@@ -70,8 +70,8 @@ function BannerIcon({ variant }: { variant: BannerVariant }) {
   return <Spinner className="size-5 shrink-0" />;
 }
 
-function OnBannerPage({ page, children }: { page: string; children: ReactNode }) {
-  return usePathname() === page ? children : null;
+function OnBannerPage(props: { page: string; children: ReactNode; elsewhere: ReactNode }) {
+  return usePathname() === props.page ? props.children : props.elsewhere;
 }
 
 /** Presentational banner. Prefer `useBanner()`; use directly only in wrappers. */
@@ -79,10 +79,12 @@ export function Banner({
   banner,
   onDismiss,
   isExiting = false,
+  elsewhere,
 }: {
   banner: BannerState;
   onDismiss: () => void;
   isExiting?: boolean;
+  elsewhere?: ReactNode;
 }) {
   if (banner.page && isExiting) return null;
   const hasAction = Boolean(banner.actionLabel && banner.onAction);
@@ -156,13 +158,18 @@ export function Banner({
       </div>
     </div>
   );
-  return banner.page ? <OnBannerPage page={banner.page}>{content}</OnBannerPage> : content;
+  if (!banner.page) return content;
+  return (
+    <OnBannerPage page={banner.page} elsewhere={elsewhere}>
+      {content}
+    </OnBannerPage>
+  );
 }
 
 type ShowBannerInput = Omit<BannerState, 'id' | 'page'> & {
   /** Override the encoded timing; `null` persists until dismissed/replaced. */
   autoDismissMs?: number | null;
-  /** Wait while a progress banner shows, which already says what is happening, and show after it. */
+  /** Wait behind other progress and persistent notices while they are visible. */
   yieldsToProgress?: true;
 } & ({ page?: never } | { page: string; variant: 'info' });
 
@@ -180,47 +187,55 @@ const BannerContext = createContext<BannerContextValue | null>(null);
 
 const ignoredBanner: BannerHandle = { dispose: () => {}, dropAction: () => {} };
 
-/** A banner that yielded to a progress banner, and its handle once it shows. */
-type WaitingBanner = { input: ShowBannerInput; shown: BannerHandle | null };
+type WaitingBanner = { input: ShowBannerInput; shown: BannerHandle | null; line: ReactNode };
 
 /**
- * The banners that yielded to a progress banner (`yieldsToProgress`): `hold`
- * queues one, and `showNext` shows the oldest once the progress banner left.
+ * The oldest line can show on other pages without displacing a page's notice.
+ * Keep it in the queue until the action ends or dismissal promotes it.
  */
 function useWaitingBanners() {
   const waitingRef = useRef<WaitingBanner[]>([]);
+  const [first, setFirst] = useState<ReactNode>(null);
   const showRef = useRef<(banner: ShowBannerInput) => BannerHandle>(() => ignoredBanner);
-  const hold = useCallback((banner: ShowBannerInput): BannerHandle => {
-    const waiting: WaitingBanner = { input: banner, shown: null };
-    waitingRef.current = [...waitingRef.current, waiting];
-    return {
-      dispose: () => {
-        waitingRef.current = waitingRef.current.filter((entry) => entry !== waiting);
+  const update = useCallback((queue: WaitingBanner[]) => {
+    waitingRef.current = queue;
+    setFirst(queue[0]?.line);
+  }, []);
+  const hold = useCallback(
+    (input: ShowBannerInput, id: number): BannerHandle => {
+      const dispose = () => {
+        update(waitingRef.current.filter((entry) => entry !== waiting));
         waiting.shown?.dispose();
-      },
-      dropAction: () => waiting.shown?.dropAction(),
-    };
-  }, []);
+      };
+      const line = <Banner key={id} banner={{ ...input, id }} onDismiss={dispose} />;
+      const waiting: WaitingBanner = { input, shown: null, line };
+      update([...waitingRef.current, waiting]);
+      return { dispose, dropAction: () => waiting.shown?.dropAction() };
+    },
+    [update],
+  );
   const showNext = useCallback(() => {
-    const waiting = waitingRef.current.shift();
-    if (waiting) waiting.shown = showRef.current(waiting.input);
-  }, []);
+    const [waiting, ...rest] = waitingRef.current;
+    if (!waiting) return;
+    update(rest);
+    waiting.shown = showRef.current(waiting.input);
+  }, [update]);
   const showWith = useCallback((show: (banner: ShowBannerInput) => BannerHandle) => {
     showRef.current = show;
   }, []);
-  return { hold, showNext, showWith };
+  return { hold, showNext, showWith, first };
 }
 
 export function BannerProvider({ children }: { children: ReactNode }) {
   const [banner, setBanner] = useState<BannerState | null>(null);
   const [isExiting, setIsExiting] = useState(false);
   const [outgoing, setOutgoing] = useState<BannerState | null>(null);
-  const currentRef = useRef<BannerState | null>(null);
+  const currentRef = useRef<(BannerState & { persistent: boolean }) | null>(null);
   const outgoingTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const nextIdRef = useRef(1);
   const autoDismissRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const exitRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const { hold, showNext, showWith } = useWaitingBanners();
+  const { hold, showNext, showWith, first } = useWaitingBanners();
 
   const clearTimers = useCallback(() => {
     clearTimeout(autoDismissRef.current);
@@ -242,17 +257,20 @@ export function BannerProvider({ children }: { children: ReactNode }) {
 
   const showBannerHandle = useCallback(
     (banner: ShowBannerInput): BannerHandle => {
-      if (banner.yieldsToProgress && currentRef.current?.variant === 'progress') return hold(banner);
+      const current = currentRef.current;
+      if (banner.yieldsToProgress && current && (current.variant === 'progress' || current.persistent)) {
+        return hold(banner, nextIdRef.current++);
+      }
       const { autoDismissMs, ...input } = banner;
       clearTimers();
       setIsExiting(false);
-      setOutgoing(currentRef.current);
-      const next = { ...input, id: nextIdRef.current++ };
+      setOutgoing(current);
+      const dismissAfter = autoDismissMs === undefined ? resolveAutoDismissMs(input) : autoDismissMs;
+      const next = { ...input, id: nextIdRef.current++, persistent: dismissAfter === null };
       currentRef.current = next;
       setBanner(next);
       outgoingTimerRef.current = setTimeout(() => setOutgoing(null), EXIT_ANIMATION_MS);
 
-      const dismissAfter = autoDismissMs === undefined ? resolveAutoDismissMs(input) : autoDismissMs;
       if (dismissAfter !== null) {
         autoDismissRef.current = setTimeout(dismissBanner, dismissAfter);
       }
@@ -264,7 +282,7 @@ export function BannerProvider({ children }: { children: ReactNode }) {
         dropAction: () => {
           if (currentRef.current?.id !== next.id) return;
           const withoutAction: BannerState = { id: next.id, variant: next.variant, message: next.message };
-          currentRef.current = withoutAction;
+          currentRef.current = { ...withoutAction, persistent: next.persistent };
           setBanner(withoutAction);
         },
       };
@@ -285,11 +303,12 @@ export function BannerProvider({ children }: { children: ReactNode }) {
     [showBannerHandle, dismissBanner],
   );
 
+  const active = { onDismiss: dismissBanner, isExiting, elsewhere: first };
   return (
     <BannerContext.Provider value={value}>
       {children}
       {outgoing && <Banner key={outgoing.id} banner={outgoing} onDismiss={() => {}} isExiting />}
-      {banner && <Banner key={banner.id} banner={banner} onDismiss={dismissBanner} isExiting={isExiting} />}
+      {banner && <Banner key={banner.id} banner={banner} {...active} />}
     </BannerContext.Provider>
   );
 }

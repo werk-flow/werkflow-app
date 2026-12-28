@@ -6,7 +6,7 @@ import { StatusPill } from '@/components/ui/badge';
 import { PlainButton } from '@/components/ui/plain-button';
 import { ListProgress } from '@/components/ui/progress';
 import { getInitials } from '@/lib/members/profile-name';
-import { JOB_PRIORITY_LABELS, type Job, type ProjectWithDetails } from '@/lib/jobs/types';
+import { JOB_PRIORITY_LABELS, progressJobCount, type Job, type ProjectWithDetails } from '@/lib/jobs/types';
 import { cn, formatGermanDate } from '@/lib/utils';
 import { TrafficLight } from '../project-detail/project-detail-status';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
@@ -56,7 +56,7 @@ export function workState(record: Job | ProjectWithDetails, prioritySize?: 'xs')
   const [label, source] = state.children.split(' · ');
   const pill = (
     <>
-      {parked && state.state !== 'geparkt' && (
+      {parked && state.state !== 'cancelled' && state.state !== 'geparkt' && (
         <StatusPill domain="job" state="geparkt">
           Geparkt
         </StatusPill>
@@ -117,14 +117,15 @@ export function phoneSummary(
 }
 
 export function projectProgress(project: ProjectWithDetails, trafficLight: 'green' | 'yellow' | 'red') {
+  const total = progressJobCount(project);
   return (
     <div className="flex items-center gap-2">
-      {!project.jobCount && missing}
-      {project.jobCount > 0 && (
+      {!total && missing}
+      {total > 0 && (
         <ListProgress
           done={project.completedJobCount}
-          total={project.jobCount}
-          label={`Erledigte Aufträge des Projekts: ${project.completedJobCount} von ${project.jobCount}`}
+          total={total}
+          label={`Erledigte Aufträge des Projekts: ${project.completedJobCount} von ${total}`}
         />
       )}
       <TrafficLight status={trafficLight} />

@@ -141,17 +141,23 @@ export async function getTimeEntriesForProjectJobs(
     const callerRole = await verifyCurrentMembership(project.organization_id);
     if (!callerRole) return { success: false, error: 'not_a_member' };
 
-    const { data: projectJobs, error: jobsError } = await admin
-      .from('jobs')
-      .select('id')
-      .eq('organization_id', project.organization_id)
-      .eq('project_id', project.id);
+    const { data: projectJobs, error: jobsError } = await readCompleteRows(
+      (from, to) =>
+        admin
+          .from('jobs')
+          .select('id')
+          .eq('organization_id', project.organization_id)
+          .eq('project_id', project.id)
+          .order('id')
+          .range(from, to),
+      LIST_ROW_CAP,
+    );
     if (jobsError) {
       logReadErrors('getTimeEntriesForProjectJobs: read failed', jobsError);
       return { success: false, error: 'fetch_failed' };
     }
 
-    let visibleJobIds = (projectJobs ?? []).map((job) => job.id);
+    let visibleJobIds = projectJobs.map((job) => job.id);
     if (!canDoOfficeWork(callerRole) && visibleJobIds.length > 0) {
       const { data: assignments, error: assignmentsError } = await readInBatches(visibleJobIds, (batch) =>
         admin

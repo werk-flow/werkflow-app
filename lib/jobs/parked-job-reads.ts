@@ -34,25 +34,22 @@ type ParkedJobRow = Pick<
 
 type ParkedJobContext = { orgId: string; userId: string; isManagerOrAbove: boolean };
 
-/**
- * The parked jobs a caller sees: every one for a manager, the assigned ones
- * for anyone else. Null after a logged failed assignment read.
- */
+/** Returns null after a logged failed assignment read. */
 async function readParkedJobRows(
   admin: AdminClient,
   { orgId, userId, isManagerOrAbove }: ParkedJobContext,
 ): Promise<{ data: ParkedJobRow[]; error: { message: string } | null } | null> {
+  const parkedJobsQuery = () =>
+    admin
+      .from('jobs')
+      .select(PARKED_JOB_COLUMNS)
+      .eq('organization_id', orgId)
+      .eq('status', 'geparkt')
+      .or('execution_state.is.null,execution_state.neq.cancelled');
+
   if (isManagerOrAbove) {
     return readCompleteRows(
-      (from, to) =>
-        admin
-          .from('jobs')
-          .select(PARKED_JOB_COLUMNS)
-          .eq('organization_id', orgId)
-          .eq('status', 'geparkt')
-          .order('updated_at', { ascending: true })
-          .order('id')
-          .range(from, to),
+      (from, to) => parkedJobsQuery().order('updated_at', { ascending: true }).order('id').range(from, to),
       LIST_ROW_CAP,
     );
   }
@@ -73,13 +70,7 @@ async function readParkedJobRows(
   }
   const parkedJobs = await readInBatches(
     assignments.data.map((a) => a.job_id),
-    (batch) =>
-      admin
-        .from('jobs')
-        .select(PARKED_JOB_COLUMNS)
-        .eq('organization_id', orgId)
-        .eq('status', 'geparkt')
-        .in('id', [...batch]),
+    (batch) => parkedJobsQuery().in('id', [...batch]),
   );
   parkedJobs.data.sort(
     (left, right) => left.updated_at.localeCompare(right.updated_at) || left.id.localeCompare(right.id),
@@ -186,7 +177,6 @@ function toParkedCalendarJob(
   };
 }
 
-/** Parked jobs, those with status 'geparkt', as calendar rows. */
 export async function readParkedCalendarJobs(
   admin: AdminClient,
   context: ParkedJobContext,

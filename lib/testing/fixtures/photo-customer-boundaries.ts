@@ -55,9 +55,9 @@ const world = installActionWorld({
   automation_releases: [{ organization_id: ORGANIZATION_A }],
   photo_case_files: [
     { ...STORED_PHOTO, organization_id: ORGANIZATION_A, case_id: CASE, title: 'Typenschild' },
-    // The first round of the case that was sent, and a photo that waits for the further sending.
+    // A separate read outside the opening lock would see a different upload for the same slot.
     { ...PHOTO, id: ROUND, organization_id: ORGANIZATION_A, case_id: FURTHER_CASE, document_id: ROUND },
-    { ...FURTHER_PHOTO, organization_id: ORGANIZATION_A, case_id: FURTHER_CASE },
+    { ...FURTHER_PHOTO, id: ATTEMPT, organization_id: ORGANIZATION_A, case_id: FURTHER_CASE },
     // Another case of the same organization, and the same case id under another organization.
     { ...PHOTO, organization_id: ORGANIZATION_A, case_id: ATTEMPT, title: 'Typenschild' },
     { ...PHOTO, id: CASE, organization_id: ORGANIZATION_B, case_id: CASE, title: 'Typenschild' },
@@ -91,7 +91,14 @@ world.rpc = ({ name, args }) => {
   if (!state) return invalid;
   if (name === 'open_photo_case_round')
     return {
-      data: [{ state, round_id: ROUND, wanted: state === 'asked' ? 'Ein <b>Foto</b>' : null }],
+      data: [
+        {
+          state,
+          round_id: ROUND,
+          wanted: state === 'asked' ? 'Ein <b>Foto</b>' : null,
+          photos: state === 'asked' ? [FURTHER_PHOTO] : [],
+        },
+      ],
       error: null,
     };
   if (name === 'reserve_photo_case_file' && state === 'ready')

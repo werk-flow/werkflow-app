@@ -1,4 +1,4 @@
-// The weekly CI queue check (.github/scripts/ci-queue.sh) measures what a job waited for a runner.
+// The weekly CI queue check (.github/scripts/ci-queue.sh) measures runner waits, job times and merge waits.
 import { beforeEach, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
@@ -20,6 +20,9 @@ for argument in "$@"; do
   previous="$argument"
 done
 case "$*" in
+  *'graphql'*)
+    echo "$*" > "$STUB/query"
+    if [[ "$*" == *--paginate* ]]; then cat "$STUB/merges"; else head -n 1 "$STUB/merges"; fi ;;
   *'event=pull_request'*) jq -r "$filter" "$STUB/pull_request.json" ;;
   *'/nightly.yml/runs?'*'&branch=main'*) jq -r "$filter" "$STUB/nightly.json" ;;
   *'/release.yml/runs?'*'&branch=main'*) jq -r "$filter" "$STUB/release.json" ;;
@@ -53,6 +56,7 @@ beforeEach(() => {
   writeRuns('full_run', []);
   writeRuns('nightly', []);
   writeRuns('release', []);
+  writeMerges([[]]);
 });
 
 /** How often the check requested the jobs of one run. */
@@ -69,6 +73,20 @@ function writeRuns(kind: 'pull_request' | 'push' | 'full_run' | 'nightly' | 'rel
 const CREATED = Date.parse('2026-11-07T10:00:00Z');
 
 const at = (seconds: number): string => new Date(CREATED + seconds * 1000).toISOString().replace('.000', '');
+
+/** gh api graphql --paginate writes one response per page. A null wait means no queue entry. */
+function writeMerges(pages: (number | null)[][], issueCount = pages.flat().length) {
+  let number = 0;
+  const responses = pages.map((page) => {
+    const nodes = page.map((wait) => ({
+      number: ++number,
+      mergedAt: at(0),
+      timelineItems: { nodes: wait === null ? [] : [{ createdAt: at(-wait) }] },
+    }));
+    return JSON.stringify({ data: { search: { issueCount, nodes } } });
+  });
+  writeFileSync(join(stub, 'merges'), responses.join('\n'));
+}
 
 /** A job, Fast unless named, that started at once and ran for `seconds`. */
 const ranJob = (seconds: number, conclusion = 'success', name = 'Fast') => ({
@@ -94,7 +112,7 @@ function writeJobs(run: number, queues: (number | null)[], ran: ReturnType<typeo
 }
 
 function check(ceiling: string, extraEnv: Record<string, string> = {}) {
-  return spawnSync('bash', [script, ceiling, '10', '38'], {
+  return spawnSync('bash', [script, ceiling, '10', '38', '16', '180'], {
     encoding: 'utf8',
     env: {
       NODE_ENV: 'test',
@@ -160,13 +178,78 @@ test('a week without runs passes and says so', () => {
   const result = check('10');
   expect(result.status).toBe(0);
   expect(readFileSync(join(stub, 'summary'), 'utf8')).toContain('| Pull requests | 0 | 0 | - min | - min |');
+  expect(result.stdout).toContain('The longest of 0 component jobs took - min (-).');
+  expect(result.stdout).toContain('From first queue entry to main, 0 PRs had p50 - min, p90 - min.');
 });
 
-test('the proof run breaks the ceiling', () => {
+test('the proof run lowers the component and merge queue ceilings too', () => {
   writeWeek();
+  writeRuns('nightly', [41]);
+  writeJobs(41, [], [ranJob(60, 'success', 'Component contracts 1')]);
+  writeMerges([[60]]);
   const result = check('10', { BREAK_CHECK: 'ci-queue' });
   expect(result.status).toBe(1);
   expect(result.stdout).toContain('::warning title=ci-queue::Manual proof run');
+  expect(result.stdout).toContain('::error title=ci-queue::Component contracts 1 took 1 min');
+  expect(result.stdout).toContain('::error title=ci-queue::Merge queue p90 was 1 min');
+});
+
+test('only full runs count toward the component limit, including cancelled jobs one second over', () => {
+  writeRuns('pull_request', [11]);
+  writeJobs(11, [], [ranJob(1200, 'success', 'Component contracts 9')]);
+  writeRuns('release', [51]);
+  writeJobs(51, [], [ranJob(960, 'success', 'Full run / Component contracts 2')]);
+  writeRuns('full_run', [31]);
+  writeJobs(31, [], [ranJob(900, 'success', 'Component contracts 11')]);
+  const within = check('10');
+  expect(within.status).toBe(0);
+  expect(within.stdout).toContain('The longest of 2 component jobs took 16 min (Component contracts 2).');
+  expect(requests(31)).toBe(1);
+  writeJobs(31, [], [ranJob(961, 'cancelled', 'Component contracts 11')]);
+  const over = check('10');
+  expect(over.status).toBe(1);
+  expect(over.stdout).toContain('::error title=ci-queue::Component contracts 11 took 16.1 min');
+  expect(over.stdout).toContain('scripts/refresh-group-durations.ts');
+  expect(over.stdout).toContain('split the area');
+});
+
+test('merge p90 uses the first queue entry across pages and excludes PRs without an entry', () => {
+  const firstPage = [60, 120, 180, 240, 300, 360, 420, 480, null];
+  writeMerges([firstPage, [10800, 12000]]);
+  const within = check('10');
+  expect(within.status).toBe(0);
+  const query = readFileSync(join(stub, 'query'), 'utf8').replace(/\s+/g, ' ');
+  expect(query).toContain('repo:owner/repo is:pr base:main merged:');
+  expect(query).toContain('after: $endCursor');
+  expect(query).toContain('pageInfo { hasNextPage endCursor }');
+  expect(query).toContain('timelineItems(itemTypes: ADDED_TO_MERGE_QUEUE_EVENT, first: 1)');
+  const summary = readFileSync(join(stub, 'summary'), 'utf8');
+  expect(summary).toContain('From first queue entry to main, 10 PRs had p50 5 min, p90 180 min.');
+  expect(summary).toContain('Excluded 1 without a queue entry.');
+  writeMerges([firstPage, [10801, 12000]]);
+  const over = check('10');
+  expect(over.status).toBe(1);
+  expect(over.stdout).toContain('::error title=ci-queue::Merge queue p90 was 180.1 min');
+});
+
+test('a week of direct merges reports the omissions without inventing a queue wait', () => {
+  writeMerges([[null, null]]);
+  const result = check('10');
+  expect(result.status).toBe(0);
+  expect(result.stdout).toContain(
+    'From first queue entry to main, 0 PRs had p50 - min, p90 - min. Excluded 2 without a queue entry.',
+  );
+});
+
+test('a truncated search fails instead of passing on the first 1,000 merges', () => {
+  const page = Array.from({ length: 100 }, () => 60);
+  writeMerges(
+    Array.from({ length: 10 }, () => page),
+    1001,
+  );
+  const result = check('10');
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain('GitHub returned 1000 of 1001 merged PRs');
 });
 
 test("Fast's median above its ceiling fails the check once for the week, whatever single runs took", () => {
@@ -248,7 +331,7 @@ test('an even number of Fast jobs is judged by the mean of the middle two', () =
   expect(result.stdout).toContain("at p50 of this week's pull request jobs: 11 min.");
 });
 
-test('a week over all three ceilings names each of them', () => {
+test('a week over the runner, Fast and browser ceilings names each of them', () => {
   writeRuns('pull_request', [11]);
   writeJobs(11, [660, 660, 660], [ranJob(660)]);
   writeRuns('full_run', [31]);
