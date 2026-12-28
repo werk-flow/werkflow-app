@@ -98,25 +98,54 @@ export async function loadVacationCountingContext(
   return contextFor?.(record) ?? null;
 }
 
+// The history limit belongs to each person. A page may contain several people's rows.
+function readCountingRows<Row extends { employee_record_id: string }>(
+  ids: string[],
+  page: (
+    batch: readonly string[],
+    from: number,
+    to: number,
+  ) => PromiseLike<{ data: Row[] | null; error: { code: string; message: string } | null }>,
+) {
+  return readInBatches(ids, (batch) => {
+    const counts = new Map<string, number>();
+    return readCompleteRows(async (from, to) => {
+      const result = await page(batch, from, to);
+      for (const { employee_record_id: id } of result.data ?? []) {
+        const count = (counts.get(id) ?? 0) + 1;
+        if (count > LIST_ROW_CAP)
+          return {
+            data: null,
+            error: { code: 'row_overflow', message: 'Employee history exceeded its row limit.' },
+          };
+        counts.set(id, count);
+      }
+      return result;
+    }, batch.length * LIST_ROW_CAP);
+  });
+}
+
 async function loadCountingContexts(organizationId: string, ids: string[]) {
   const admin = createSupabaseAdminClient();
-  const versions = <Table extends 'work_schedules' | 'employment_conditions'>(table: Table) =>
-    readInBatches(ids, (batch) =>
-      readCompleteRows(
-        (from, to) =>
-          admin
-            .from(table)
-            .select('*')
-            .eq('organization_id', organizationId)
-            .in('employee_record_id', [...batch])
-            .order('id')
-            .range(from, to),
-        LIST_ROW_CAP,
-      ),
-    );
   const [schedulesResult, conditionsResult, calendar] = await Promise.all([
-    versions('work_schedules'),
-    versions('employment_conditions'),
+    readCountingRows(ids, (batch, from, to) =>
+      admin
+        .from('work_schedules')
+        .select('*')
+        .eq('organization_id', organizationId)
+        .in('employee_record_id', [...batch])
+        .order('id')
+        .range(from, to),
+    ),
+    readCountingRows(ids, (batch, from, to) =>
+      admin
+        .from('employment_conditions')
+        .select('*')
+        .eq('organization_id', organizationId)
+        .in('employee_record_id', [...batch])
+        .order('id')
+        .range(from, to),
+    ),
     getCachedOrganizationCalendar(organizationId),
   ]);
 
@@ -148,23 +177,20 @@ export async function loadVacationRequests(
   years?: { from: number; to: number },
 ): Promise<VacationRequest[] | null> {
   const admin = createSupabaseAdminClient();
-  const query = (batch: readonly string[]) => {
+  const { data, error } = await readCountingRows(recordIds, (batch, from, to) => {
     const recordQuery = admin
       .from('vacation_requests')
       .select('*')
       .eq('organization_id', organizationId)
       .in('employee_record_id', [...batch]);
-    // A balance of year Y counts only the days of Y, which lie inside requests that overlap Y.
-    return years
-      ? recordQuery.lte('start_date', `${years.to}-12-31`).gte('end_date', `${years.from}-01-01`)
-      : recordQuery;
-  };
-  const { data, error } = await readInBatches(recordIds, (batch) =>
-    readCompleteRows(
-      (from, to) => query(batch).order('start_date', { ascending: false }).order('id').range(from, to),
-      LIST_ROW_CAP,
-    ),
-  );
+    // The person's overview keeps every status. Only pending and approved days affect a balance.
+    if (years)
+      recordQuery
+        .in('status', ['pending', 'approved'])
+        .lte('start_date', `${years.to}-12-31`)
+        .gte('end_date', `${years.from}-01-01`);
+    return recordQuery.order('start_date', { ascending: false }).order('id').range(from, to);
+  });
 
   if (error) {
     logError('Failed to load vacation requests:', error);

@@ -14,6 +14,8 @@
 // reaches the database function for the same entry or request.
 import assert from 'node:assert/strict';
 import { mock, setSystemTime } from 'bun:test';
+import { addLocalDays } from '@werkflow/domain/berlin';
+import { ID_BATCH_SIZE, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import type { ApproverVacationRequest } from '@/lib/vacation/actions';
 import { EMPTY_HOLIDAY_CALENDAR } from '@/lib/personnel/targets';
 import { currentBreakPolicy, getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
@@ -466,7 +468,7 @@ const members = world.tables.organization_members ?? [];
 const records = world.tables.employee_records ?? [];
 const employee = records.find((record) => record.id === employeeRecordId);
 assert.ok(employee);
-const applicants = Array.from({ length: 20 }, (_, i) => ({
+const applicants = Array.from({ length: ID_BATCH_SIZE }, (_, i) => ({
   ...employee,
   id: `record-${i}`,
   user_id: `person-${i}`,
@@ -544,6 +546,28 @@ selectHolders('leave_approval', [adminRecordId]);
 world.tables.organization_responsibility_delegations = [{ ...delegation, responsibility: 'leave_approval' }];
 await checkVacationQueues();
 world.tables.organization_responsibility_delegations = [];
+// A full batch can exceed one person's history limit. Every approval still counts.
+actAs(adminId, 'admin');
+seedRequests(applicants.length);
+const history = world.tables.vacation_requests;
+assert.ok(history);
+const perPerson = LIST_ROW_CAP / applicants.length;
+for (const { id } of applicants) {
+  for (let i = 0; i < perPerson; i++) {
+    const day = addLocalDays('2026-01-01', i);
+    history.push({
+      ...vacationRequest(`${id}-${i}`, id),
+      start_date: day,
+      end_date: day,
+      status: 'approved',
+      approved_days_by_year: { 2026: 1 },
+    });
+  }
+}
+const fullQueue = await queuedVacationRequests();
+assert.equal(fullQueue.length, applicants.length);
+assert.equal(fullQueue[0]?.balance?.takenDays, perPerson + 0.5);
+
 // Keep the world's read_open_absences implementation under the request counter.
 const { createSupabaseAdminClient } = await import('@/lib/supabase/admin');
 const database = createSupabaseAdminClient();
