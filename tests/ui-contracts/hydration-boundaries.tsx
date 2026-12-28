@@ -7,10 +7,15 @@ import { BannerProvider } from '@/components/ui/banner';
 import { useLiveAuftraegeData } from '@/hooks/use-live-auftraege-data';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { FeedbackContractFixture } from './feedback-boundaries';
+import { OfferListContractFixture } from './offer-list-boundaries';
 import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
 import { instructionSteps } from './instruction-service-boundaries';
 
-export type HydrationFixtureName = 'instruction-hydration' | 'auftraege-hydration' | 'request-list-hydration';
+export type HydrationFixtureName =
+  | 'instruction-hydration'
+  | 'auftraege-hydration'
+  | 'request-list-hydration'
+  | 'offer-list-hydration';
 
 declare global {
   interface Window {
@@ -117,21 +122,22 @@ function AuftraegePage(): React.JSX.Element {
   );
 }
 
-function RequestListPage(): React.JSX.Element {
+function ListPage({ offers }: { offers: boolean }): React.JSX.Element {
   // React has attached the row handlers, but the media query has yet to subscribe.
   useLayoutEffect(() => window.hydrationContract.clickOnLayout?.click(), []);
   useEffect(() => {
-    document.title = 'Anfragen sind bedienbar';
-  }, []);
-  return <FeedbackContractFixture name="request-list" />;
+    document.title = offers ? 'Angebote sind bedienbar' : 'Anfragen sind bedienbar';
+  }, [offers]);
+  return offers ? <OfferListContractFixture /> : <FeedbackContractFixture name="request-list" />;
 }
 
 /** Server-renders the page and hydrates it, so the boundary hydrates at offscreen priority as in the app. */
 export function mountHydrationFixture(root: HTMLElement, name: HydrationFixtureName): void {
-  if (name === 'request-list-hydration') {
+  if (name === 'request-list-hydration' || name === 'offer-list-hydration') {
     // The server's frame stays until the spec has measured it.
-    root.innerHTML = renderToString(<RequestListPage />);
-    window.hydrationContract = { change: () => void hydrateRoot(root, <RequestListPage />) };
+    const list = <ListPage offers={name === 'offer-list-hydration'} />;
+    root.innerHTML = renderToString(list);
+    window.hydrationContract = { change: () => void hydrateRoot(root, list) };
     return;
   }
   const page = name === 'instruction-hydration' ? <InstructionPage /> : <AuftraegePage />;

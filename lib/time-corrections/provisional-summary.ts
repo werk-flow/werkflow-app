@@ -4,7 +4,7 @@ import { recordedActivityByDay } from '@/lib/time-accounts/calculation';
 import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
 import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
 import type { TimeEntry } from '@/lib/time-tracking/types';
-import { applyApprovedTimeCorrections } from './projection';
+import { correctedEntriesInWindow } from './projection';
 import type { RecordedTime } from './recorded-time';
 import type {
   TimeCorrectionApplicationProjection,
@@ -94,6 +94,7 @@ export type PendingTime = {
   })[];
   /** Each submission's entries, which `recorded` holds too. */
   submissions: readonly (readonly TimeEntry[])[];
+  window: { fromMs: number; toMs: number };
   recorded: Pick<RecordedTime, 'entries' | 'applications'>;
 };
 
@@ -132,7 +133,7 @@ export function summarizePendingTime(pending: PendingTime): ProvisionalTimeSumma
     entries: readonly TimeEntry[],
     applications: readonly TimeCorrectionApplicationProjection[],
   ): number => {
-    const counted = applyApprovedTimeCorrections(entries, applications, organizationId).filter(
+    const counted = correctedEntriesInWindow(entries, applications, organizationId, pending.window).filter(
       (entry) => entry.userId === userId,
     );
     const work = buildLegacyIntervals(counted, '').filter(({ activityKind }) => activityKind !== 'break');

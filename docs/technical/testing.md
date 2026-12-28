@@ -105,10 +105,10 @@ After a failed release run, pass every failed group with `--group` before the ne
 - **Tiers.** A PR runs the fast tier: Lint, Fast, SQL and E-invoices, skipped on empty selections. Text alone (`isTextOnly`) runs two gates and its readers' unit tests. Integration adds Component contracts, browser shards and the [phone app](architecture.md#run-the-app-on-a-device).
 - **Selection.** `lib/testing/selection/ci-plan.ts` picks browser groups by change-mode rules against the run's base. A full run takes every group; an unreadable diff or an every-group input (`toolingClass`) all but the wall-clock ones; a tooling change a sample.
 - **Reuse and Check.** A push of a commit the merge queue passed runs no job again (`lib/testing/ci/actions-reuse.ts`). `Check` fails closed (`lib/testing/ci/check.ts`). In the merge queue, a failed component, SQL, Android, or E-invoice job cancels the run so `Check` can report failure sooner.
-- **Full run and release gate.** A full run (`ci.yml` with `full`) runs [nightly](recovery-and-incidents.md#monitoring), at release, and by day when `bun scripts/ci/full-run.ts due` finds work. `release.yml` ships a commit only after its newest `Full run / Check` passed, or runs one.
+- **Full run and release gate.** A full run (`ci.yml` with `full`) runs [nightly](recovery-and-incidents.md#monitoring), at release, and by day when `bun scripts/ci/full-run.ts due` finds work. The [release](environments.md#release-and-rollback) requires the selected commit's newest `Full run / Check` to pass. An unfinished run or a tie with a failure defeats an earlier pass.
 - **Date look-ahead:** [cadence](recovery-and-incidents.md#monitoring).
 - **Caps.** `lib/testing/ci-caps.test.ts` checks PR cancelling, `max-parallel`, nightly skips, timeouts.
-- **Queue, Fast.** `health.yml`'s weekly `CI queue` job caps runner waits, `Fast`'s median and browser shards (`.github/scripts/ci-queue.sh`).
+- **CI queue.** Weekly, `health.yml` checks runner waits, time from first queue entry to merge into `main`, `Fast`'s median and the longest browser and component jobs (`.github/scripts/ci-queue.sh`).
 - **Not in CI.** Timing ([only the steps run](performance.md#what-each-instrument-proves)) and the [full](security.md#verify-your-work) cloud canary stay local release checks. [Staging journeys](../../.claude/skills/staging-journey/SKILL.md) gate nothing.
 - **Evidence.** A failed job uploads `.agent-logs/` as `evidence-<job>`: `gh run download <run-id> -n evidence-<job>`.
 
@@ -190,15 +190,13 @@ Classes:
 - **authoring**: test code that never passed on its current content fails. Refused for test inputs that passed.
 - **accepted-change**: an accepted design made an `audit:visual` reference stale.
 
-Only `environment` allows one retry on unchanged inputs: a browser group's after a passing diagnostic and the cleanup, any other group's at once. The diagnostic replays the failed test on its retained world (`--reuse-run`), or on a fresh one (`--fresh-for`) when the test wrote to it or ran on Boat. A second failure on those inputs needs a change.
+Only `environment` allows one retry on unchanged inputs: a browser group's after a passing diagnostic and the cleanup, any other group's at once. The diagnostic replays the failed test on its retained world (`--reuse-run`), or on a fresh one (`--fresh-for`) when the test wrote to it or ran on Boat. A lab run that failed only on a count has none: classify its run key, then retry once; the runner enforces neither. A second failure on those inputs needs a change.
 
 A failed preflight or a group held back [without Boat](boat-verification.md#fallback) blocks verification. After a host kill, stop its leftover processes, then run `bun run test:runs release-lock` and `recover-interrupted <run-key> "<observed interruption>"`.
 
 ## Recurring traps
 
-Check these first.
-
-- **The shared stack.** `test:verify` names migration drift and [sends cheap plans to Boat](boat-verification.md#how-a-run-picks-boat). If Docker cannot reach the SQL target, the group fails and logs the connection error. Classify that failure as `environment`. Classify a missing object as `environment` only if stack drift explains its absence.
+- **The shared stack.** `test:verify` names migration drift and [sends cheap plans to Boat](boat-verification.md#how-a-run-picks-boat). An SQL target that Docker cannot reach is `environment`; a missing object only if stack drift explains it.
 - **Stale fakes.** When a read changes its `select` shape, update every unit-test fake of that table. Embedded relations come back as arrays.
 - **The agent's tool killed the run.** A background limit or session end (SIGTERM, exit 137) is `environment`; [start it notified](#wait-for-a-long-run) next time.
 - **Host network.** `net::ERR_NETWORK_CHANGED`, or a Realtime socket that reconnects repeatedly, is `environment`. Start no container or heavy load beside a browser or measured group.

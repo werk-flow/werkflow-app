@@ -1,6 +1,7 @@
+import { REALTIME_DEBOUNCE_MS } from '@/lib/realtime/events';
 import { expect, test } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
-import { loadContractBundle } from './open-fixture';
+import { answerHeldWrite, expectHeldWrite, openContractFixture, loadContractBundle } from './open-fixture';
 
 for (const pauseBeforeSettle of [false, true]) {
   test(`events during a pending route render queue one follow-up${pauseBeforeSettle ? ' after re-enabling' : ''}`, async ({
@@ -270,4 +271,85 @@ test('the office’s job page refreshes for its own customer, site or contact, n
     await page.clock.runFor(1_100);
     expect(await refreshes(), `this job’s row in ${table}`).toBe(index + 1);
   }
+});
+
+for (const save of ['checklist tick', 'material plan'] as const) {
+  test(`a slow ${save} needs only the job render in its answer`, async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
+    await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
+    await openContractFixture(page, 'office-job-refresh', { heading: 'Auftrag im Büro' });
+    if (save === 'checklist tick') {
+      await page.getByRole('checkbox', { name: 'Absperrventil prüfen' }).click();
+      await expectHeldWrite(page, 'toggleJobInstructionItemCompletion');
+    } else {
+      await page.getByRole('button', { name: 'Material planen', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'Material planen' });
+      await dialog.getByRole('button', { name: /^Kupferrohr 15 mm/ }).click();
+      await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+      await expectHeldWrite(page, 'create-job-material-line');
+      await expect(dialog).toHaveCount(0);
+    }
+    await page.clock.runFor(850);
+    await page.evaluate((kind) => {
+      if (kind === 'checklist tick') {
+        window.calendarContract.emit('job_instruction_items', {
+          id: 'item-1',
+          updated_at: '2026-10-04T08:00:00.000Z',
+        });
+      } else {
+        window.calendarContract.emit(
+          'job_material_lines',
+          {
+            id: 'contract-line-1',
+            job_id: 'contract-job',
+            item_id: 'contract-item',
+            updated_at: '2026-10-04T08:00:00.000Z',
+          },
+          undefined,
+          'INSERT',
+        );
+      }
+    }, save);
+    await page.clock.runFor(850);
+    await answerHeldWrite(page, null);
+    await page.clock.runFor(1_200);
+    expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual([]);
+    // Positive control: this view really does refresh for another writer on the row.
+    await page.evaluate((kind) => {
+      const tick = kind === 'checklist tick';
+      window.calendarContract.emit(tick ? 'job_instruction_items' : 'job_material_lines', {
+        id: tick ? 'item-1' : 'contract-line-1',
+        updated_at: '2026-10-04T08:00:00.000001Z',
+      });
+    }, save);
+    await page.clock.runFor(151);
+    expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual(['refresh']);
+  });
+}
+
+test('a hung tick releases another job at the save bound and the same item at the event bound', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
+  await openContractFixture(page, 'office-job-refresh', { heading: 'Auftrag im Büro' });
+  await page.getByRole('checkbox', { name: 'Absperrventil prüfen' }).click();
+  await expectHeldWrite(page, 'toggleJobInstructionItemCompletion');
+  await page.clock.runFor(900);
+  await page.evaluate(() => {
+    window.calendarContract.emit('jobs', { id: 'other-job', updated_at: '2026-10-04T08:00:01Z' });
+    window.calendarContract.emit('job_instruction_items', {
+      id: 'item-1',
+      updated_at: '2026-10-04T08:00:02Z',
+    });
+  });
+  const reads = () => page.evaluate(() => window.uiContractServices.navigation);
+  // One second from the press, then the shared debounce.
+  await page.clock.runFor(100 + REALTIME_DEBOUNCE_MS);
+  expect(await reads()).toEqual(['refresh']);
+  // One second from the same item's event, then the same debounce.
+  await page.clock.runFor(900);
+  expect(await reads()).toEqual(['refresh', 'refresh']);
+  await page.clock.runFor(1_000);
+  expect(await reads()).toEqual(['refresh', 'refresh']);
 });

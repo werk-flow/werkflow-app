@@ -502,7 +502,7 @@ export function StandardRecord({ example = 'ready' }: { example?: RecordExample 
         loading
           ? {
               kind: 'loading',
-              badges: true,
+              badges: 'small',
               customer: true,
               address: true,
               action: edit,
