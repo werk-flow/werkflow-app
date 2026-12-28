@@ -97,7 +97,9 @@ function PersonnelTableRow({ row, preview }: { row: PersonnelRow; preview: Perso
     <TableRow
       interactive
       open={preview?.id === row.id}
-      onClick={() => (preview ? preview.choose(row.id) : router.push(href))}
+      onClick={() => {
+        if (!preview?.choose(row.id)) router.push(href);
+      }}
       {...rowIntentPrefetch(() => router.prefetch(href))}
     >
       <TableCell identity className="max-w-0">

@@ -1,16 +1,15 @@
-import { useRef, useState, type ReactNode, type Ref } from 'react';
-import { useKeptRow } from '@/components/shared/list-preview';
+import type { ReactNode, Ref } from 'react';
+import { useRowPreview } from '@/components/shared/list-preview';
 import { ListPreview } from '@/components/shared/list-rows';
 import { PlainButton } from '@/components/ui/plain-button';
 import { Badge } from '@/components/ui/badge';
-import { useMediaQuery } from '@/hooks/use-media-query';
 import { formatBerlin, formatGermanDate } from '@/lib/utils';
 import type { memberRow } from './members-table';
 import type { personnelRows } from './personnel-records-section';
 
 type Person = ReturnType<typeof memberRow> | ReturnType<typeof personnelRows>[number];
 export type PersonPreview =
-  | { id: string | undefined; choose: (id: string) => void; opener: Ref<HTMLButtonElement> }
+  | { id: string | undefined; choose: (id: string) => boolean; opener: Ref<HTMLButtonElement> }
   | undefined;
 
 export function PreviewTrigger({
@@ -29,11 +28,9 @@ export function PreviewTrigger({
       ref={selected ? preview.opener : null}
       aria-label={`Vorschau: ${row.name}`}
       aria-pressed={selected}
-      className="block w-full truncate text-left"
-      onClick={(event) => {
-        event.stopPropagation();
-        preview.choose(row.id);
-      }}
+      // The row around it opens the preview. On narrow screens the press lands on the row's cell, because
+      // hydration can replace this button mid-press.
+      className="block w-full truncate text-left max-2xl:pointer-events-none"
     >
       {children}
     </PlainButton>
@@ -41,27 +38,8 @@ export function PreviewTrigger({
 }
 
 export function usePersonnelPreview(rows: Person[], query: string) {
-  const narrow = useMediaQuery('(width < 96rem)');
-  const scope = JSON.stringify([query, narrow]);
-  const { current, choose } = useKeptRow(rows, (row) => row.id, scope);
-  const [closed, setClosed] = useState<string>();
-  if (closed !== undefined && closed !== scope) setClosed(undefined);
-  const opener = useRef<HTMLButtonElement>(null);
-  const row = narrow || closed === scope ? undefined : current;
-  const preview = narrow
-    ? undefined
-    : {
-        id: row?.id,
-        opener,
-        choose(id: string) {
-          setClosed(undefined);
-          choose(id);
-        },
-      };
-  const close = () => {
-    opener.current?.focus();
-    setClosed(scope);
-  };
+  const { current: row, opener, preview: choose, close } = useRowPreview(rows, (person) => person.id, query);
+  const preview = choose && { id: row?.id, opener, choose };
   const detail = row && (
     <ListPreview
       title={row.name}
