@@ -1,7 +1,8 @@
 'use client';
 
 import type { ReactElement } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { Section } from '@/components/shared/section';
+import { ListRow } from '@/components/ui/list-row';
 import Link from 'next/link';
 
 import { useOrganization } from '@/components/organization/organization-context';
@@ -19,7 +20,7 @@ import { formatGermanDate } from '@/lib/utils';
  * left, with its next step and owner, until a later completed visit closes it.
  * Hidden while nothing is open. A completion elsewhere refreshes it.
  */
-export function EquipmentOpenFindingsSection({
+export function useEquipmentOpenFindings({
   equipmentId,
   initial,
 }: {
@@ -29,7 +30,17 @@ export function EquipmentOpenFindingsSection({
 }): ReactElement | null {
   const { activeOrgId } = useOrganization();
   const live = useLiveView({
-    tables: ['maintenance_due_work'],
+    tables: [
+      'employee_records',
+      'installed_equipment',
+      'jobs',
+      'maintenance_due_work',
+      'maintenance_plans',
+      'organization_members',
+      'personnel_access_lifecycles',
+      'personnel_onboarding_requirements',
+      'profile_signals',
+    ],
     ...(initial ? { initialData: initial } : {}),
     resetKey: equipmentId,
     read: async ({ signal }) => {
@@ -54,24 +65,22 @@ export function EquipmentOpenFindingsSection({
   if (findings.length === 0) return null;
   return (
     <StaleRegion stale={live.isStale} onRetry={live.replace}>
-      <section className="rounded-lg border p-4" aria-labelledby="equipment-open-findings">
-        <div className="flex items-center gap-2">
-          <AlertTriangle aria-hidden="true" className="size-4 text-warning-text" />
-          <h2 id="equipment-open-findings" className="text-base font-semibold">
-            Offene Mängel
-          </h2>
-        </div>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Bleiben offen, bis ein späterer Wartungsbesuch an der Anlage abgeschlossen ist.
-        </p>
-        <ul className="mt-3 space-y-3">
-          {findings.map((finding) => (
-            <li key={finding.id} className="space-y-2 rounded-md border p-3 text-sm">
-              <OpenFindingEntry finding={finding} />
-            </li>
-          ))}
-        </ul>
-      </section>
+      <Section
+        title="Offene Mängel"
+        note="Bleiben offen, bis ein späterer Wartungsbesuch an der Anlage abgeschlossen ist."
+        state={{
+          kind: 'ready',
+          content: (
+            <div className="divide-y">
+              {findings.map((finding) => (
+                <ListRow key={finding.id} variant="record" className="block space-y-2">
+                  <OpenFindingEntry finding={finding} />
+                </ListRow>
+              ))}
+            </div>
+          ),
+        }}
+      />
     </StaleRegion>
   );
 }

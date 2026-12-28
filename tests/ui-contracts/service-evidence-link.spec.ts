@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { visibleText } from '../golden/support/steps/shared';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
@@ -44,6 +45,11 @@ test('a refused evidence link removes the version and shows the reason in the di
 const EQUIPMENT_STALE = 'Die Anlage wurde inzwischen geändert. Bitte lade die Seite neu.';
 
 async function openEquipmentAction(page: Page, action: string): Promise<void> {
+  if (action === 'Archivieren' || action === 'Abschlussaktion korrigieren') {
+    await page.getByRole('button', { name: 'Weitere Aktionen' }).click();
+    await page.getByRole('menuitem', { name: action, exact: true }).click();
+    return;
+  }
   await page.getByRole('button', { name: action, exact: true }).click();
 }
 
@@ -59,6 +65,27 @@ async function chooseFirstJob(page: Page, job: Locator): Promise<void> {
   );
   await page.getByRole('option', { name: /^AUF-1/ }).click();
 }
+
+test('the Anlage offers a direct call and directions on the phone and in the desktop facts', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'equipment-actions', { stylesheet: true });
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 812 });
+    await expect(page.getByRole('link', { name: 'Anlagen & Geräte' })).toHaveAttribute(
+      'href',
+      '/service/anlagen',
+    );
+    await expect(visibleText(page, 'Ansprechpartner: Kim Beispiel')).toBeVisible();
+    await expect(page.getByRole('link', { name: width === 375 ? 'Anrufen' : '030 5550100' })).toHaveAttribute(
+      'href',
+      'tel:0305550100',
+    );
+    await expect(
+      page.getByRole('link', { name: width === 375 ? 'Route' : 'Lindenweg 4, 34260 Kaufungen' }),
+    ).toHaveAttribute('href', 'geo:0,0?q=Lindenweg%204%2C%2034260%20Kaufungen');
+  }
+});
 
 test('an Anlage is archived only with a reason, and a refusal keeps the reason until the next opening', async ({
   page,
@@ -93,7 +120,7 @@ test('an Anlage is archived only with a reason, and a refusal keeps the reason u
   await expect(reason).toHaveValue('Kessel ist ausgebaut');
 
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: 'Archivieren', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Weitere Aktionen', exact: true })).toBeFocused();
   await openEquipmentAction(page, 'Abschlussaktion korrigieren');
   const correction = page.getByRole('dialog', { name: 'Abschlussaktion korrigieren?', exact: true });
   await expect(correction.getByRole('textbox', { name: 'Korrekturgrund' })).toHaveValue('');
