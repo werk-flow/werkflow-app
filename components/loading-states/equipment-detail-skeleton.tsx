@@ -25,10 +25,6 @@ import {
   caseDocumentNote,
 } from '@/components/service/service-case-record';
 
-function loading(skeleton: ReactElement) {
-  return { kind: 'loading', skeleton } as const;
-}
-
 /** The usual first record has no old number, links or files. Keep the lines its empty states take. */
 function placeholder(content: ReactElement) {
   return (
@@ -103,34 +99,40 @@ export function EquipmentDetailSkeleton() {
               title: 'Anlagendaten',
               stacked: true,
               action: { ...changeState, loading: true },
-              state: loading(pairs),
+              state: { kind: 'loading', skeleton: pairs },
             },
             {
               id: 'arbeit',
               title: 'Verknüpfte Arbeit',
               action: { ...linkRelation, loading: true },
-              state: loading(placeholder(<EmptyState size="compact" {...noWork} />)),
+              state: { kind: 'loading', skeleton: placeholder(<EmptyState size="compact" {...noWork} />) },
             },
           ],
           facts: [
-            { id: 'kunde', title: 'Kunde & Einsatzort', state: loading(customer) },
+            { id: 'kunde', title: 'Kunde & Einsatzort', state: { kind: 'loading', skeleton: customer } },
             {
               id: 'kennungen',
               title: 'Kennungen',
-              state: loading(placeholder(<EmptyState size="compact" {...noIdentifiers} />)),
+              state: {
+                kind: 'loading',
+                skeleton: placeholder(<EmptyState size="compact" {...noIdentifiers} />),
+              },
             },
           ],
-          side: { afterFacts: [{ id: 'dokumente', state: loading(files) }] },
+          side: { afterFacts: [{ id: 'dokumente', state: { kind: 'loading', skeleton: files } }] },
           history: [
             {
               id: 'historie',
               ...historyHeading,
               action: { ...linkSource, loading: true },
-              state: loading(
-                <RecordRow loading kind="history" date="">
-                  {null}
-                </RecordRow>,
-              ),
+              state: {
+                kind: 'loading',
+                skeleton: (
+                  <RecordRow loading kind="history" date="">
+                    {null}
+                  </RecordRow>
+                ),
+              },
             },
           ],
         }}
