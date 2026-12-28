@@ -24,10 +24,11 @@ jobs:
         run: |
           export PREFIX="pr${PR}-"
           for tag in "pr-screenshots-${PR: -1}" pr-screenshots; do
-            if ! gh release view "$tag" --json assets \
+            # gh release view can report "release not found" even on a 502.
+            if ! gh api "repos/{owner}/{repo}/releases/tags/$tag" \
               --jq '.assets[].name | select(startswith(env.PREFIX))' \
               > "$RUNNER_TEMP/assets" 2> "$RUNNER_TEMP/error"; then
-              if [[ $(<"$RUNNER_TEMP/error") == 'release not found' ]]; then continue; fi
+              if [[ $(<"$RUNNER_TEMP/error") == *'(HTTP 404)' ]]; then continue; fi
               cat "$RUNNER_TEMP/error" >&2
               exit 1
             fi
