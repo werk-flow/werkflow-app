@@ -117,7 +117,7 @@ function dayNotice({ model, preferences, headerLabels }: PhoneProps, { row }: Bo
     model.workDays.has(key)
   )
     return 'Keine Termine für diese Auswahl.';
-  if (row.userId && model.actual?.get(`${row.userId}:${date}`)?.minutes) return 'Arbeitszeit erfasst';
+  if (row.userId && model.actual?.has(`${row.userId}:${date}`)) return 'Arbeitszeit erfasst';
   return null;
 }
 

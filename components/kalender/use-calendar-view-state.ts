@@ -46,12 +46,14 @@ function useCalendarAnchor(initialDate: string | undefined, todayIso: string) {
  * and the fallback anchor use the container's one `todayIso`, never the clock.
  */
 export function useCalendarViewState({
+  phone,
   organizationId,
   initialPreferences,
   initialView,
   initialDate,
   todayIso,
 }: {
+  phone: boolean;
   organizationId: string;
   initialPreferences: CalendarPreferences;
   initialView: CalendarView;
@@ -78,12 +80,18 @@ export function useCalendarViewState({
     },
     [savePreferences, resetSelection],
   );
+  // Actions follow the phone heading without moving the week or its read window.
+  const actionDate = useMemo(
+    () => (phone && view === 'week' ? calendarAnchorDate(phoneSelection.date) : currentDate),
+    [phone, view, phoneSelection.date, currentDate],
+  );
   const setView = useCallback(
-    (next: CalendarView) => {
+    (next: CalendarView, date = actionDate) => {
+      if (next === 'day') setCurrentDate(date);
       setViewState(next);
       updatePreferences({ view: next });
     },
-    [updatePreferences],
+    [actionDate, setCurrentDate, updatePreferences],
   );
   const [showWorkingHours, setShowWorkingHours] = useState(false);
   const [dayZoom, setDayZoom] = useState(1);
@@ -102,16 +110,11 @@ export function useCalendarViewState({
     () => setCurrentDate((previous) => shiftCalendarDate(previous, view, 1, preferences.horizonWeeks)),
     [setCurrentDate, view, preferences.horizonWeeks],
   );
-  const handleOpenDay = useCallback(
-    (date: Date) => {
-      setCurrentDate(date);
-      setView('day');
-    },
-    [setCurrentDate, setView],
-  );
+  const handleOpenDay = useCallback((date: Date) => setView('day', date), [setView]);
 
   return {
     todayIso,
+    actionDate,
     phoneSelection,
     preferences,
     updatePreferences,

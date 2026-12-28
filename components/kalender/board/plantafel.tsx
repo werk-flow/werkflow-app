@@ -172,7 +172,14 @@ function usePlantafelView(props: PlantafelProps) {
   const clock = useClock();
   const isolateRow = useStableIsolate(props.onIsolateRow);
 
-  const model = usePlantafelModel({ ...props, nowTick, isManager: actions.isManager, collapsedTeams });
+  const model = usePlantafelModel({
+    ...props,
+    // The phone needs recorded work to rule out free days even when the totals are hidden.
+    showActualTime: props.phone || props.showActualTime,
+    nowTick,
+    isManager: actions.isManager,
+    collapsedTeams,
+  });
   const { columns, days, rowModels } = model;
   const { people } = useBoardAbsences();
 

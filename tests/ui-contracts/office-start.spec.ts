@@ -592,5 +592,8 @@ test('the phone strip selects an existing date, keeps today separate and does no
   const strip = await today.boundingBox();
   if (!top || !strip) throw new Error('Missing day strip or day section');
   expect(top.y).toBeGreaterThanOrEqual(strip.y + strip.height);
+  await page.getByRole('button', { name: 'Do 10.9.', exact: true }).click();
+  await page.getByRole('tab', { name: 'Tag', exact: true }).click();
+  await expect(main.getByText('Do 10.9. · KW 37')).toBeVisible();
   expect(await page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
 });

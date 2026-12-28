@@ -491,12 +491,14 @@ test('the phone list shows each absence under every day it covers', async ({ pag
   await page.getByRole('button', { name: 'Abwesenheiten', exact: true }).click();
   await page.getByRole('button', { name: 'Telefonansicht', exact: true }).click();
   const day = (label: string) => page.getByRole('region', { name: label, exact: true });
-  await expect(day('Mo 7.9.').getByText('Urlaub (angefragt)', { exact: true })).toBeVisible();
+  const bea = (label: string) => day(label).getByRole('group', { name: /^Bea Zwei/ });
+  await expect(bea('Mo 7.9.').getByText('Urlaub (angefragt)', { exact: true })).toBeVisible();
   await expect(day('Mi 9.9.').locator('[data-calendar-bar]')).toHaveCount(0);
   for (const label of ['Do 10.9.', 'Fr 11.9.']) {
-    await expect(day(label).getByText('Abwesend (bis auf Weiteres)', { exact: true })).toBeVisible();
+    await expect(bea(label).getByText('Abwesend (bis auf Weiteres)', { exact: true })).toBeVisible();
   }
-  await expect(day('Fr 11.9.').getByText('Urlaub', { exact: true })).toBeVisible();
+  const alex = day('Fr 11.9.').getByRole('group', { name: /^Alex Test/ });
+  await expect(alex.getByText('Urlaub', { exact: true })).toBeVisible();
 });
 
 test('leaving a saving calendar disposes only its own progress feedback', async ({ page }) => {
@@ -558,6 +560,17 @@ for (const width of [320, 375]) {
     ).toBeLessThanOrEqual(8);
   });
 }
+
+test('recorded work prevents a free day even with actual hours hidden across four weeks', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Parken beginnen', exact: true }).click();
+  await page.getByRole('button', { name: 'Vier Wochen', exact: true }).click();
+  await page.getByRole('button', { name: 'Telefonansicht', exact: true }).click();
+  const tuesday = page.getByRole('region', { name: 'Di 8.9.', exact: true });
+  await expect(tuesday).toContainText('Arbeitszeit erfasst');
+  await expect(tuesday).not.toContainText('Ganzer Tag frei');
+});
 
 test('the phone groups visits by person with the week total and only calls an unfiltered workday free', async ({
   page,

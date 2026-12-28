@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, useLayoutEffect, useRef } from 'react';
+import { type ReactNode, useId, useLayoutEffect, useRef } from 'react';
 import { PlainButton } from '@/components/ui/plain-button';
 import { ScrollRegion } from '@/components/ui/scroll-region';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -33,13 +33,13 @@ export function phoneWeekPeriod(date: string, today: string, anchor: Date, weeks
 }
 
 export function PhoneGroup({ heading, children }: { heading: ReactNode; children: ReactNode }) {
+  const id = useId();
+  if (!heading) return <div className={GROUP}>{children}</div>;
   return (
-    <div className={GROUP}>
-      {heading && (
-        <div data-week-part="" className={HEADING}>
-          {heading}
-        </div>
-      )}
+    <div className={GROUP} role="group" aria-labelledby={id}>
+      <div id={id} data-week-part="" className={HEADING}>
+        {heading}
+      </div>
       {children}
     </div>
   );

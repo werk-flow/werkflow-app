@@ -75,7 +75,7 @@ export function CalendarHeader({
         <CalendarEntryDialog
           open={open}
           onOpenChange={setOpen}
-          preselectedDate={currentDate}
+          preselectedDate={viewState.actionDate}
           onManualEntrySuccess={onManualEntrySuccess}
           onJobSuccess={onSilentRefresh}
         />
@@ -83,7 +83,7 @@ export function CalendarHeader({
         <ManualEntryDialog
           controlledOpen={open}
           onOpenChange={setOpen}
-          preselectedDate={currentDate}
+          preselectedDate={viewState.actionDate}
           onSuccess={onManualEntrySuccess}
         />
       )}
