@@ -7,6 +7,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BulkBar } from '@/components/shared/bulk-bar';
 import { ListPagination } from '@/components/shared/list-pagination';
+import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { Section } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -236,7 +237,7 @@ export function TimeCorrectionRequests({
         />
       )}
       {rows}
-      {mode === 'history' && count > 0 && (
+      {mode === 'history' && (count > LIST_PAGE_SIZE || page > 1) && (
         <ListPagination
           label="Zeitkorrekturen"
           page={page}
