@@ -1,5 +1,5 @@
-import { SettingsSectionSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
+import { AccountSecuritySkeleton } from '@/components/loading-states/account-security-skeleton';
 
 export default function KontoSicherheitSettingsLoading() {
-  return <SettingsSectionSkeleton slug="konto-sicherheit" />;
+  return <AccountSecuritySkeleton />;
 }

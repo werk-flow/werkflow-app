@@ -3,22 +3,25 @@ import { holdWrite, unexpectedWrite } from './held-write-boundary';
 
 type EmailChangeActions = typeof import('@/lib/settings/email-change-actions');
 
+// A refusal reads the same challenge again. Only issuing another code moves its deadlines.
+const sentAt = Date.now();
+
 /** The state the server answers for a step; only a step that waits for a code has deadlines. */
 export function emailChangeState(
   step: 'idle' | 'verify_current' | 'verify_new' | 'completion_pending',
 ): EmailChangeWizardState {
   const waits = step === 'verify_current' || step === 'verify_new';
-  const sentAt = waits ? new Date().toISOString() : null;
-  const expiresAt = waits ? new Date(Date.now() + 10 * 60 * 1000).toISOString() : null;
+  const resendAt = waits ? new Date(sentAt + 60_000).toISOString() : null;
+  const expiresAt = waits ? new Date(sentAt + 10 * 60 * 1000).toISOString() : null;
   return {
     step,
     currentEmail: 'alt@example.test',
     newEmail: step === 'verify_new' || step === 'completion_pending' ? 'neu@example.test' : null,
     currentOtpExpiresAt: expiresAt,
-    currentOtpResendAvailableAt: sentAt,
+    currentOtpResendAvailableAt: resendAt,
     currentEmailVerifiedExpiresAt: null,
     newEmailOtpExpiresAt: expiresAt,
-    newEmailResendAvailableAt: sentAt,
+    newEmailResendAvailableAt: resendAt,
   };
 }
 

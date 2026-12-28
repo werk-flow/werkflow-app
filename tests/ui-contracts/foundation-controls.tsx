@@ -1,7 +1,18 @@
 import type { VariantProps } from 'class-variance-authority';
-import { Archive, FilePenLine, ImagePlus, Pencil, Plus, Stamp } from 'lucide-react';
+import {
+  Archive,
+  Download,
+  ExternalLink,
+  FileCode,
+  FilePenLine,
+  ImagePlus,
+  Pencil,
+  Plus,
+  Stamp,
+} from 'lucide-react';
 import { useState } from 'react';
 import { de } from 'react-day-picker/locale';
+import { FormSteps } from '@/components/shared/form-steps';
 import { AreaNav } from '@/components/shared/area-nav';
 import { ChecklistRow } from '@/components/shared/checklist-row';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -136,6 +147,20 @@ export function ButtonBlock() {
           <Example label="icon">
             <Button size="icon" variant="outline" label="Bearbeiten">
               <Pencil />
+            </Button>
+          </Example>
+          <Example label="Eine Datei öffnen oder laden">
+            <Button variant="outline">
+              <ExternalLink aria-hidden="true" />
+              Öffnen
+            </Button>
+            <Button variant="outline">
+              <Download aria-hidden="true" />
+              Herunterladen
+            </Button>
+            <Button variant="link">
+              <FileCode aria-hidden="true" />
+              E-Rechnung
             </Button>
           </Example>
           <Example label="RefreshButton">
@@ -341,9 +366,28 @@ function TextFields() {
             Profilbild hochladen
           </Button>
         </Field>
-        <FileDropTarget words="Bild hierher ziehen oder" onChoose={ignore} />
+        <Field label="FileInput mit Ablage">
+          <FileInput
+            buttonLabel="Hochladen"
+            fileName={null}
+            drop={{ words: 'Datei hierher ziehen oder', over: false }}
+            onSelect={ignore}
+          />
+        </Field>
         <FileDropTarget words="Bild hierher ziehen oder" over onChoose={ignore} />
       </Columns>
+      <FormSteps
+        current="code"
+        steps={[
+          { key: 'code', label: 'Aktuelle E-Mail bestätigen', description: 'Code an die aktuelle Adresse' },
+          { key: 'email', label: 'Neue E-Mail eingeben', description: 'Neue Adresse für das Konto' },
+        ]}
+      />
+      <Field density="form" label="Bestätigungscode">
+        <InputOTP maxLength={6} value="" onChange={ignore}>
+          <InputOTPGroup sixDigits />
+        </InputOTP>
+      </Field>
     </Group>
   );
 }

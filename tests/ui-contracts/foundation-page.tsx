@@ -8,7 +8,7 @@ import { ListBlock, MessageBlock, PageBlock, PageTitle, RegionBlock } from './fo
 import { ButtonBlock, ControlBlock, FieldBlock } from './foundation-controls';
 import { LayerBlock } from './foundation-layers';
 import { exposeInteractionStates } from './foundation-stylesheet';
-import { MarkerBlock, TaskSignBlock } from './foundation-markers';
+import { LinkSignBlock, MarkerBlock, TaskSignBlock } from './foundation-markers';
 import { StatusBlock } from './foundation-status';
 import { ColorBlock, SpaceBlock, TypeBlock } from './foundation-tokens';
 
@@ -42,6 +42,7 @@ export function FoundationPage(): React.JSX.Element {
           <StatusBlock />
           <MarkerBlock />
           <TaskSignBlock />
+          <LinkSignBlock />
           <TypeBlock />
           <SpaceBlock />
           <ButtonBlock />

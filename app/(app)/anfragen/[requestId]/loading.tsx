@@ -23,7 +23,7 @@ export default function AnfrageDetailLoading() {
       number="Anfrage"
       state={{
         kind: 'loading',
-        badges: true,
+        badges: 'small',
         customer: 'own-line',
         address: true,
         action: { label: 'Bearbeiten', icon: Pencil },
