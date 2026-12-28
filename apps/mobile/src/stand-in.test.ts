@@ -1,8 +1,9 @@
 // The stand-in server of the device flows gives the app's own session and client every answer the flows show.
-import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, expect, setSystemTime, test } from 'bun:test';
 import { PASSWORD, passwordDifference, startStandIn } from '../e2e/stand-in';
 import { FIELD_SYNC_TODAY_PATH } from '@werkflow/contracts/today';
 import { readOwnClock } from './clock/own-clock';
+import { ownTimeRange, readOwnTime, reviewOf } from './own-time/own-time';
 import { createFieldSyncClient } from './api/field-sync-client';
 import { createAuth } from './session/auth';
 import { memoryVault, signedOut, THIS_APP } from './session/fixtures';
@@ -102,6 +103,49 @@ test('the day belongs to the chosen organization and breaks off with the connect
   expect(await jobs()).toBe(0);
   await network(false);
   expect(await jobs()).toBe('offline');
+});
+
+test('the closed month never overlaps the last three shifts at the turn of a month', async () => {
+  await network(true);
+  try {
+    for (const date of ['2027-01-01', '2027-01-02', '2027-01-03']) {
+      setSystemTime(new Date(`${date}T12:00:00Z`));
+      const { session, client } = await phoneOf('zeiten');
+      const binding = session.binding();
+      if (!binding) throw new Error('Nobody is signed in.');
+      const answer = await readOwnTime(client.request, binding, ownTimeRange(date));
+      if (answer.kind !== 'ok') throw new Error(answer.kind);
+      const days = answer.value.days;
+      expect(
+        days.map(({ intervals }) => intervals.map(({ state }) => state)),
+        date,
+      ).toEqual([['closed', 'closed', 'closed', 'closed'], ['closed', 'closed'], ['unclosed'], ['closed']]);
+    }
+  } finally {
+    setSystemTime();
+  }
+});
+
+test('own time has each state a screen tells apart, and is empty for everybody else', async () => {
+  await network(true);
+  const read = async (name: string) => {
+    const { session, client } = await phoneOf(name);
+    const binding = session.binding();
+    if (!binding) throw new Error('Nobody is signed in.');
+    const answer = await readOwnTime(client.request, binding, ownTimeRange('2026-12-23'));
+    if (answer.kind !== 'ok') throw new Error(answer.kind);
+    return answer.value;
+  };
+  const { days, account } = await read('zeiten');
+  const activities = days.flatMap(({ intervals }) => intervals);
+  expect(new Set(activities.map(({ status }) => status))).toEqual(
+    new Set(['approved', 'pending', 'rejected']),
+  );
+  expect(new Set(activities.map(reviewOf))).toEqual(new Set([null, 'in_review', 'month_closed']));
+  expect(new Set(activities.map(({ state }) => state))).toEqual(new Set(['closed', 'unclosed']));
+  expect(account.periods.map(({ state }) => state)).toEqual(['closed', 'reopened', 'prepared']);
+  const nothing = await read('monteur');
+  expect([nothing.days, nothing.account.account, nothing.account.periods]).toEqual([[], null, []]);
 });
 
 async function clockPhone(name: string) {
