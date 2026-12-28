@@ -24,11 +24,8 @@
   "admin-ki-wissen",
   "admin-kunde",
   "admin-leistungspakete",
-  "admin-mitarbeiter",
-  "admin-mitarbeiter-qualifikationen",
   "admin-mitarbeiterin",
   "admin-periode",
-  "admin-perioden",
   "admin-projekt",
   "admin-projekt-uebergabe",
   "admin-projektauftrag",
@@ -40,7 +37,6 @@
   "admin-wartung",
   "admin-wartungsvertrag",
   "admin-zeiterfassung",
-  "admin-zeitkonto",
   "buero-angebot-entwurf",
   "buero-angebot-positionen",
   "buero-rechnung-entwurf",
@@ -56,7 +52,5 @@
   "employee-projektauftrag",
   "employee-start",
   "employee-zeiterfassung",
-  "employee-zeiterfassung-verlauf",
-  "employee-zeitkonto",
-  "support-meldungen"
+  "employee-zeiterfassung-verlauf"
 ]

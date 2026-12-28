@@ -30,6 +30,9 @@ type ContractVersion = { versionNumber: number; uploadId: string; storagePath: s
 
 type DocumentUploadBoundaryState = {
   activeOrganizationId?: string;
+  switchAfterRegistration?: string;
+  droppedFolder?: boolean;
+  ticketRequests?: string[];
   /** File names whose finalize registers the document, but whose answer never reaches the browser, once each. */
   loseFinalizeAnswer: string[];
   /** The file name of each issued upload ticket. */
@@ -49,6 +52,7 @@ type DocumentUploadBoundaryState = {
 declare global {
   interface Window {
     uiContractDocumentUpload: DocumentUploadBoundaryState;
+    uiContractRenderUploadOrganization: (id: string) => void;
     /** The names of the files a record holds when its section opens. */
     uiContractFiles?: string[];
     uiContractFailFileContext: () => void;
@@ -109,6 +113,7 @@ export function contractDocument(documentId: string, fileName: string): Organiza
 export async function createDocumentUploadTicket(
   input: Parameters<UploadActions['createDocumentUploadTicket']>[0],
 ): ReturnType<UploadActions['createDocumentUploadTicket']> {
+  window.uiContractDocumentUpload.ticketRequests?.push(input.fileName);
   const active = window.uiContractDocumentUpload.activeOrganizationId ?? 'contract-organization';
   if (input.expectedOrganizationId && input.expectedOrganizationId !== active)
     return { success: false, error: 'organization_changed' };
@@ -129,9 +134,15 @@ export async function finalizeDocumentUpload(
   input: Parameters<UploadActions['finalizeDocumentUpload']>[0],
 ): ReturnType<UploadActions['finalizeDocumentUpload']> {
   const state = window.uiContractDocumentUpload;
+  if (
+    input.expectedOrganizationId &&
+    input.expectedOrganizationId !== (state.activeOrganizationId ?? 'contract-organization')
+  )
+    return { success: false, error: 'organization_changed' };
   if (registeredDocumentIds.has(input.documentId)) return { success: false, error: 'already_finalized' };
   registeredDocumentIds.add(input.documentId);
   state.registered.push(input.fileName);
+  if (state.switchAfterRegistration === input.fileName) state.activeOrganizationId = 'other-organization';
   if (takeOnce(state.loseFinalizeAnswer, input.fileName)) throw new TypeError('Failed to fetch');
   return { success: true, document: contractDocument(input.documentId, input.fileName) };
 }
@@ -211,7 +222,16 @@ export const renameDocument: LibraryActions['renameDocument'] = async ({ documen
   return { success: true, document: { ...contractDocument(documentId, documentId), displayName } };
 };
 export const restoreDocument: LibraryActions['restoreDocument'] = unexpectedDocumentAction;
-export const createDocumentFolder: FolderActions['createDocumentFolder'] = unexpectedDocumentAction;
+export const createDocumentFolder: FolderActions['createDocumentFolder'] = async (input) => {
+  const state = window.uiContractDocumentUpload;
+  if (
+    state.droppedFolder &&
+    input.expectedOrganizationId === 'contract-organization' &&
+    state.activeOrganizationId === 'other-organization'
+  )
+    return { success: false, error: 'organization_changed' };
+  return unexpectedDocumentAction();
+};
 export const createWorkArtifactSignatureUploadTicket: SignatureActions['createWorkArtifactSignatureUploadTicket'] =
   unexpectedDocumentAction;
 export const createPersonnelDocumentUploadTicket: PersonnelActions['createPersonnelDocumentUploadTicket'] =
@@ -228,9 +248,15 @@ const CONTRACT_FILE_NAMES = ['angebot.pdf', 'aufmass.pdf', 'abnahme.pdf'];
 /** The library upload dialog with three chosen files. */
 export function DocumentUploadContractFixture(): React.JSX.Element {
   const [open, setOpen] = useState(true);
+  const [organizationId, setOrganizationId] = useState('contract-organization');
+  useEffect(() => {
+    window.uiContractRenderUploadOrganization = setOrganizationId;
+  }, []);
   const [items] = useState<DocumentUploadItem[]>(() =>
     CONTRACT_FILE_NAMES.map((name, index) => ({
       id: `contract-upload-${index}`,
+      relativePath:
+        window.uiContractDocumentUpload.droppedFolder && index === 1 ? `Pläne/${name}` : undefined,
       file: new File([`Inhalt von ${name}`], name, { type: 'application/pdf' }),
     })),
   );
@@ -241,7 +267,8 @@ export function DocumentUploadContractFixture(): React.JSX.Element {
         open={open}
         onOpenChange={setOpen}
         items={items}
-        target={{ kind: 'library', folderId: null }}
+        allowFolderCreation
+        target={{ kind: 'library', folderId: null, expectedOrganizationId: organizationId }}
         onComplete={(failedCount, uploadedDocuments) => {
           window.uiContractDocumentUpload.completions.push({
             failedCount,

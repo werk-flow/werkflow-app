@@ -363,10 +363,8 @@ if (ISOLATED) {
         expect(index, `the overview no longer sends the count query ${query}`).toBeGreaterThanOrEqual(0);
         extra.splice(index, 1);
       }
-      // What remains is getOwnVacationOverview (lib/vacation/actions.ts). It
-      // fails in this world without employment conditions, which fails the
-      // overview visibly; the derivation beside it still ran exactly once.
-      expect(overview.result).toEqual({ success: false, error: 'load_failed' });
+      const missingSets = ['own_requests'];
+      expect(overview.result).toMatchObject({ success: false, error: 'load_failed', missingSets });
       expect(extra).toEqual([
         'employee_records (one row)',
         'employment_conditions',

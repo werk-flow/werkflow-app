@@ -11,6 +11,7 @@ import { DocumentViewerDialog } from './document-viewer-dialog';
 import type { DocumentLibrary } from './use-document-library';
 
 type DocumentLibraryDialogsProps = {
+  organizationId: string;
   library: DocumentLibrary;
   uploadTargetFolderId: string | null;
   /** The move/copy dialog, rendered by the page between the folder and the details dialog. */
@@ -19,6 +20,7 @@ type DocumentLibraryDialogsProps = {
 
 /** Every dialog of the library; each one's state lives in a hook of `library`. */
 export function DocumentLibraryDialogs({
+  organizationId,
   library,
   uploadTargetFolderId,
   moveCopyDialog,
@@ -32,7 +34,7 @@ export function DocumentLibraryDialogs({
         open={upload.uploadDialogOpen}
         onOpenChange={upload.setUploadDialogOpen}
         items={upload.uploadItems}
-        target={{ kind: 'library', folderId: uploadTargetFolderId }}
+        target={{ kind: 'library', folderId: uploadTargetFolderId, expectedOrganizationId: organizationId }}
         allowFolderCreation={library.canUseUploadActions}
         onComplete={(failedCount) => {
           if (failedCount > 0) {
