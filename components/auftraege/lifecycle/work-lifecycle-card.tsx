@@ -16,7 +16,7 @@ import { readInBackground } from '@/lib/data/background-read-client';
 import { transitionWorkExecution } from '@/lib/work-lifecycle/actions';
 import {
   getAllowedWorkTransitions,
-  getWorkNextAction,
+  workNextStep,
   type WorkExecutionState,
   type WorkLifecycleSnapshot,
 } from '@/lib/work-lifecycle/types';
@@ -76,6 +76,7 @@ type WorkLifecycleCardProps = {
   fieldMode?: boolean;
   hasPendingDispatch?: boolean;
   readOnly?: boolean;
+  jobSteps?: import('./work-lifecycle-office').JobSteps | undefined;
 };
 
 export function WorkLifecycleLoadError(): ReactElement {
@@ -307,7 +308,7 @@ function workLifecycleCardSummary(snapshot: WorkLifecycleSnapshot, isManager: bo
     (dependency) => !dependency.is_satisfied && dependency.effect !== 'warning',
   ).length;
   const canStart = !parking && blockingCount === 0 && snapshot.gates.openStartDependencies === 0;
-  const nextAction = getWorkNextAction(snapshot, isManager);
+  const nextAction = workNextStep(snapshot, isManager);
   return { parking, blockingCount, unmetDependencies, canStart, nextAction };
 }
 
@@ -318,6 +319,7 @@ export function WorkLifecycleCard({
   fieldMode = false,
   hasPendingDispatch = false,
   readOnly = false,
+  jobSteps,
 }: WorkLifecycleCardProps): ReactElement {
   const state = useWorkLifecycleCardState({ initialSnapshot, fieldMode });
   const { dialog, setDialog, setRemoteUpdateDialog, rowBusy, view, pendingState, snapshot, refresh } = state;
@@ -329,19 +331,20 @@ export function WorkLifecycleCard({
     () => new Map(snapshot.ownerOptions.map((owner) => [owner.value, owner.label])),
     [snapshot.ownerOptions],
   );
+  const header = { snapshot, pendingState, nextAction: nextAction.label, canStart, parking, blockingCount };
+  const officeJob = isManager && !fieldMode && !readOnly && snapshot.targetType === 'job';
   const ownOwnerId = isManager ? null : snapshot.ownOwnerId;
   const { openDialog, dialogOpen } = useCardDialogsDownload(dialog, setDialog);
 
   return (
     <section
-      // The field worker's page is one flat list of sections; the office's overview keeps its card.
-      {...(fieldMode ? { className: 'flex flex-col gap-4' } : cardProps('gap-4 p-4'))}
+      {...(fieldMode || officeJob ? { className: 'flex flex-col gap-4' } : cardProps('gap-4 p-4'))}
       id="arbeitsstand"
       data-testid="work-lifecycle-card"
       {...unconfirmedMarker(pendingState !== null)}
       {...CARD_DIALOG_INTENT}
     >
-      {workLifecycleStatusHeader({ snapshot, pendingState, nextAction, canStart, parking, blockingCount })}
+      {!officeJob && workLifecycleStatusHeader(header)}
       {state.showRemoteUpdateHint && (
         <WorkLifecycleRemoteUpdateHint
           view={view}
@@ -352,6 +355,7 @@ export function WorkLifecycleCard({
         />
       )}
       <WorkLifecycleCardSections
+        office={officeJob ? { step: nextAction, jobSteps, blockingCount } : null}
         snapshot={snapshot}
         transitions={getAllowedWorkTransitions(snapshot.executionState, isManager)}
         view={view}

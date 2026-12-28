@@ -2,8 +2,8 @@
 
 import { StaleRegion } from '@/components/shared/stale-region';
 import { memo, useState } from 'react';
-import { Award } from 'lucide-react';
-import { Card } from '@/components/ui/card';
+import { SectionTitle } from '@/components/shared/section-title';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { ErrorText } from '@/components/ui/error-text';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { SectionError } from '@/components/ui/section-error';
@@ -24,17 +24,18 @@ const SAVE_FAILED_MESSAGE = 'Die Anforderungen konnten nicht gespeichert werden.
 /** The section's skeleton while the first read runs. */
 function JobQualificationSectionLoading() {
   return (
-    <Card className="gap-4 p-4" role="status" aria-busy="true">
+    <section className="space-y-4" role="status" aria-busy="true">
       <span className="sr-only">Qualifikationsabdeckung wird geladen.</span>
-      <div className="flex items-center gap-2">
-        <Skeleton className="size-4" />
-        <Skeleton className="h-4 w-40" />
+      <JobQualificationSectionHeading isAdding={false} />
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="min-w-56 flex-1 space-y-2">
+          <Skeleton className="h-5 w-40" />
+          <Skeleton className="h-11 md:h-9" />
+        </div>
+        <ButtonSkeleton variant="outline">Hinzufügen</ButtonSkeleton>
       </div>
-      <div className="space-y-2">
-        <Skeleton className="h-9 w-full" />
-        <Skeleton className="h-9 w-full" />
-      </div>
-    </Card>
+      <Skeleton className="h-16" />
+    </section>
   );
 }
 
@@ -42,8 +43,9 @@ function JobQualificationSectionHeading({ isAdding }: { isAdding: boolean }) {
   return (
     <div>
       <div className="flex items-center gap-2">
-        <Award className="size-4 text-muted-foreground" />
-        <h2 className="text-sm font-semibold">Qualifikationsabdeckung</h2>
+        <SectionTitle as="h2" className="text-foreground">
+          Qualifikationsabdeckung
+        </SectionTitle>
         <InlinePending active={isAdding} label="Anforderung wird gespeichert" />
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
@@ -137,7 +139,7 @@ export const JobQualificationSection = memo(function JobQualificationSection({
     saveJobQualificationRequirements({ jobId, busyId, requirements, runSave, setSaveError, refresh });
 
   return (
-    <Card className="gap-4 p-4">
+    <section className="space-y-4">
       <JobQualificationSectionHeading isAdding={isBusy(ADD_BUSY_ID)} />
 
       <StaleRegion stale={view.isStale} onRetry={view.replace} className="flex flex-col gap-4">
@@ -170,6 +172,6 @@ export const JobQualificationSection = memo(function JobQualificationSection({
           </div>
         )}
       </StaleRegion>
-    </Card>
+    </section>
   );
 });

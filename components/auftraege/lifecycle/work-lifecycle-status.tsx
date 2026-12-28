@@ -2,7 +2,9 @@
 
 import { useId } from 'react';
 
-import { sectionTitleProps } from '@/components/shared/section-title';
+import { Marker } from '@/components/ui/marker';
+import { ReadinessStrip } from '@/components/shared/record-rows';
+import { SectionTitle, sectionTitleProps } from '@/components/shared/section-title';
 import { Badge, StatusPill, type StatusPillProps } from '@/components/ui/badge';
 import { SectionError } from '@/components/ui/section-error';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -67,31 +69,42 @@ export function workLifecycleStatusHeader({
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">Nächster Schritt: {nextAction}</p>
       </div>
-      <div className="flex flex-wrap gap-2">
-        <StatusPill domain="work" state={snapshot.executionState}>
-          {WORK_EXECUTION_LABELS[snapshot.executionState]}
+      {workStatusBadges({ snapshot, canStart, parking, blockingCount })}
+    </div>
+  );
+}
+
+export function workStatusBadges({
+  snapshot,
+  canStart,
+  parking,
+  blockingCount,
+}: Pick<WorkLifecycleStatusHeaderProps, 'snapshot' | 'canStart' | 'parking' | 'blockingCount'>) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      <StatusPill domain="work" state={snapshot.executionState}>
+        {WORK_EXECUTION_LABELS[snapshot.executionState]}
+      </StatusPill>
+      <StatusPill domain="planning" state={snapshot.isPlanned ? 'planned' : 'unplanned'}>
+        {snapshot.isPlanned ? 'Geplant' : 'Nicht geplant'}
+      </StatusPill>
+      <StatusPill {...startReadinessPill(snapshot, canStart)} />
+      {parking && (
+        <StatusPill domain="blocker" state="parking">
+          Geparkt
         </StatusPill>
-        <StatusPill domain="planning" state={snapshot.isPlanned ? 'planned' : 'unplanned'}>
-          {snapshot.isPlanned ? 'Geplant' : 'Nicht geplant'}
+      )}
+      {blockingCount > 0 && (
+        <StatusPill domain="blocker" state="blocker">
+          {blockingCount} Blocker
         </StatusPill>
-        <StatusPill {...startReadinessPill(snapshot, canStart)} />
-        {parking && (
-          <StatusPill domain="blocker" state="parking">
-            Geparkt
-          </StatusPill>
-        )}
-        {blockingCount > 0 && (
-          <StatusPill domain="blocker" state="blocker">
-            {blockingCount} Blocker
-          </StatusPill>
-        )}
-        {snapshot.isLegacy && snapshot.targetType === 'job' && (
-          <Badge variant="outline">Altbestand · noch ohne Verlauf</Badge>
-        )}
-        {snapshot.isLegacy && snapshot.targetType === 'project' && (
-          <Badge variant="outline">Automatisch abgeleitet</Badge>
-        )}
-      </div>
+      )}
+      {snapshot.isLegacy && snapshot.targetType === 'job' && (
+        <Badge variant="outline">Altbestand · noch ohne Verlauf</Badge>
+      )}
+      {snapshot.isLegacy && snapshot.targetType === 'project' && (
+        <Badge variant="outline">Automatisch abgeleitet</Badge>
+      )}
     </div>
   );
 }
@@ -99,7 +112,9 @@ export function workLifecycleStatusHeader({
 export function WorkLifecycleReadinessSection({
   snapshot,
   onRetry,
+  office = false,
 }: {
+  office?: boolean;
   snapshot: WorkLifecycleSnapshot;
   /** The awaited retry, such as a live view's `replace`: the button stays pending until it settles. */
   onRetry: () => Promise<unknown>;
@@ -107,13 +122,21 @@ export function WorkLifecycleReadinessSection({
   const titleId = useId();
   return (
     <section className="space-y-2" aria-labelledby={titleId}>
-      <h3 id={titleId} className="text-sm font-medium">
-        Einsatzbereitschaft
-      </h3>
+      {office ? (
+        <SectionTitle as="h2" id={titleId} className="text-foreground">
+          Einsatzbereitschaft
+        </SectionTitle>
+      ) : (
+        <h3 id={titleId} className="text-sm font-medium">
+          Einsatzbereitschaft
+        </h3>
+      )}
       {snapshot.readinessLoadFailed ? (
         <SectionError title="Die Einsatzbereitschaft konnte nicht geladen werden" onRetry={onRetry}>
           Es wird nichts als erfüllt angenommen.
         </SectionError>
+      ) : office && snapshot.readiness ? (
+        officeChecks(snapshot.readiness.dimensions)
       ) : snapshot.readiness ? (
         <div className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
           {snapshot.readiness.dimensions.map((dimension) => (
@@ -125,9 +148,7 @@ export function WorkLifecycleReadinessSection({
                 </StatusPill>
               </div>
               {/* A warning lists every affected person once; a met or unassessed dimension says it once. */}
-              {[
-                ...new Set(dimension.state === 'warning' ? dimension.details : dimension.details.slice(0, 1)),
-              ].map((detail) => (
+              {checkDetails(dimension).map((detail) => (
                 <p key={detail} className="mt-1 text-xs wrap-anywhere text-muted-foreground">
                   {detail}
                 </p>
@@ -141,5 +162,48 @@ export function WorkLifecycleReadinessSection({
         </p>
       )}
     </section>
+  );
+}
+
+function checkDetails(dimension: ReadinessDimension) {
+  return [...new Set(dimension.state === 'warning' ? dimension.details : dimension.details.slice(0, 1))];
+}
+
+function officeChecks(dimensions: ReadinessDimension[]) {
+  const fulfilled = dimensions.filter((check) => check.state === 'ok').length;
+  return (
+    <div>
+      <ReadinessStrip
+        families={dimensions.map((check) =>
+          check.state === 'ok' ? 'done' : check.state === 'warning' ? 'waiting' : 'open',
+        )}
+      >
+        {fulfilled} von {dimensions.length} erfüllt
+      </ReadinessStrip>
+      <div className="grid gap-2.5 gap-x-5 lg:grid-cols-3">
+        {dimensions.map((check) => (
+          <div key={check.key} className="min-w-0 wrap-anywhere text-action">
+            <div className="flex flex-wrap items-start justify-between gap-1.5">
+              {check.state === 'unknown' ? (
+                <span className="font-medium">{check.label}</span>
+              ) : (
+                <Marker
+                  name={check.state === 'ok' ? 'fulfilled' : check.key === 'material' ? 'material' : 'review'}
+                  wrap
+                >
+                  {check.label}
+                </Marker>
+              )}
+              <span>{READINESS_CHECK_LABELS[check.state]}</span>
+            </div>
+            {checkDetails(check).map((detail) => (
+              <p key={detail} className="text-muted-foreground">
+                {detail}
+              </p>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
