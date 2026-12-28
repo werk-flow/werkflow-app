@@ -294,6 +294,49 @@ for (const { fixture, confirm, busy, wrong, spent } of [
   wrong: string;
   spent: string;
 }[]) {
+  test(`${fixture}: all six digits fit below the steps on a phone`, async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await openContractFixture(page, fixture, { stylesheet: true });
+    const code = page.getByRole('textbox', { name: 'Bestätigungscode', exact: true });
+    await expect(code).toBeEditable();
+    await code.focus();
+    expect(
+      await code.evaluate((node) => {
+        const form = node.closest('form');
+        return form && form.scrollWidth <= form.clientWidth;
+      }),
+    ).toBe(true);
+    const cells = page.getByRole('main').locator('[data-slot="input-otp-slot"]');
+    await expect(cells).toHaveCount(6);
+    const boxes = await cells.evaluateAll((elements) =>
+      elements.map((element) => {
+        const { height, left, right, top } = element.getBoundingClientRect();
+        return { height, left, right, top };
+      }),
+    );
+    for (const box of boxes) {
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.left).toBeGreaterThanOrEqual(0);
+      expect(box.right).toBeLessThanOrEqual(375);
+      expect(box.top).toBe(boxes[0]?.top);
+    }
+    const submit = page.getByRole('button', { name: confirm, exact: true });
+    const cancel = page.getByRole('button', { name: 'E-Mail-Änderung abbrechen' });
+    expect(await submit.evaluate((node) => node.getBoundingClientRect().bottom)).toBeLessThanOrEqual(
+      await cancel.evaluate((node) => node.getBoundingClientRect().top),
+    );
+    const countdown = page.getByRole('button', { name: /^Erneut senden in / });
+    await expect(countdown).toBeDisabled();
+    await expect(countdown).toHaveCSS('opacity', '1');
+    const first = boxes[0];
+    if (!first) throw new Error('Missing first digit');
+    const steps = page.getByRole('list');
+    await expect(steps.getByRole('listitem')).toHaveCount(3);
+    await expect(steps.locator('[aria-current="step"]')).toHaveCount(1);
+    expect(await steps.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    expect(await steps.evaluate((node) => node.getBoundingClientRect().bottom)).toBeLessThan(first.top);
+  });
+
   test(`${fixture}: a wrong code marks its field, any other refusal stays with the step`, async ({
     page,
   }) => {
@@ -369,6 +412,9 @@ test('a refreshed page that finds no open change drops the old sentence and leav
   await expect(page.getByRole('button', { name: 'Neue Adresse wird bestätigt…' })).toBeDisabled();
   await answerHeldWrite(page, 'pending');
   await expect(page.getByRole('status')).toContainText('Bestätigung der E-Mail-Änderung steht aus');
+
+  const refresh = page.getByRole('button', { name: 'Status der E-Mail-Änderung prüfen', exact: true });
+  await expect(refresh).toHaveText('Status der E-Mail-Änderung prüfen');
 
   await page.getByRole('button', { name: 'Seite neu lesen' }).dispatchEvent('click');
   const start = page.getByRole('button', { name: 'E-Mail-Adresse ändern' });

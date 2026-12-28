@@ -89,6 +89,13 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               )
                 return { path: join(repository, 'lib/supabase/client.ts') };
             });
+            builder.onResolve(
+              { filter: /^@\/lib\/(auth\/actions|supabase\/(transient-client|client))$/ },
+              (args) => {
+                if (args.importer.endsWith('use-password-change-flow.ts'))
+                  return { path: join(import.meta.dir, 'password-change-service-boundaries.ts') };
+              },
+            );
             builder.onResolve({ filter: /^@\/lib\/settings\/email-change-actions$/ }, (args) => {
               if (/[/\\]components[/\\]settings[/\\]/.test(args.importer))
                 return { path: join(import.meta.dir, 'email-change-service-boundaries.ts') };
@@ -435,10 +442,12 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('form-body.tsx') ||
                 args.importer.endsWith('area-nav.tsx') ||
                 args.importer.endsWith('settings-nav.tsx') ||
+                args.importer.endsWith('time-settings-parts.tsx') ||
                 args.importer.endsWith('list-figures.tsx') ||
                 args.importer.endsWith('list-rows.tsx') ||
                 args.importer.endsWith('list-page-frame.tsx') ||
                 args.importer.endsWith('invoices-list.tsx') ||
+                args.importer.endsWith('offers-list.tsx') ||
                 args.importer.endsWith('list-result-frame.tsx') ||
                 args.importer.endsWith('support-queue.tsx') ||
                 args.importer.endsWith('record-rows.tsx') ||

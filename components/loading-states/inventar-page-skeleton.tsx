@@ -16,7 +16,7 @@ import { ORDER_FILTERS, OrderTools } from '@/components/inventar/order-list-skel
 import { MOVEMENT_FILTERS } from '@/components/inventar/inventory-movement-columns';
 import { InventoryTabSkeleton, StockRowsSkeleton } from '@/components/inventar/inventory-tab-skeleton';
 import { useOrganization } from '@/components/organization/organization-context';
-import { ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
+import { ListFiltersSkeleton, ListFilterSheetSkeleton } from '@/components/shared/list-filter-buttons';
 import { ListContentFrame, ListPageSkeleton } from '@/components/shared/list-page-frame';
 import { Section } from '@/components/shared/section';
 import { BUTTON_VARIANTS } from '@/components/ui/button';
@@ -33,23 +33,23 @@ export function InventarPageSkeleton(): ReactElement {
 const FILTERS = Object.values(ITEM_FILTERS);
 const ITEM_TOOLS = {
   search: { loading: true },
-  phoneFilter: <ListFilterSheet loading filters={FILTERS} />,
-  filters: <ListFilters loading filters={FILTERS} />,
+  phoneFilter: <ListFilterSheetSkeleton />,
+  filters: <ListFiltersSkeleton filters={FILTERS} />,
 } as const;
 
 const historyFilters = Object.values(MOVEMENT_FILTERS);
 const HISTORY_TOOLS = {
   search: { loading: true },
-  phoneFilter: <ListFilterSheet loading filters={historyFilters} />,
-  filters: <ListFilters loading filters={historyFilters} />,
+  phoneFilter: <ListFilterSheetSkeleton />,
+  filters: <ListFiltersSkeleton filters={historyFilters} />,
 } as const;
 
 const orderFilters = Object.values(ORDER_FILTERS);
 const ORDER_TOOLS = {
   filters: (
     <OrderTools
-      phone={<ListFilterSheet loading filters={orderFilters} />}
-      desktop={<ListFilters loading filters={orderFilters} />}
+      phone={<ListFilterSheetSkeleton />}
+      desktop={<ListFiltersSkeleton filters={orderFilters} />}
     />
   ),
 };

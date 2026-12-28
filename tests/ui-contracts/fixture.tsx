@@ -1,3 +1,4 @@
+import { ComparisonRecord } from './foundation-comparison';
 import { ListExample } from './foundation-list';
 import { FoundationSelection } from './foundation-selection';
 import { FoundationEntryForm, FoundationForm, FormReadFixture } from './foundation-form';
@@ -65,6 +66,7 @@ import {
 } from './calendar-views-boundaries';
 import { OptionContractFixture } from './option-boundaries';
 import { DocumentRowsFixture, DocumentWorkContextFixture } from './document-rows-fixture';
+import { JobListFiltersFixture, OtherListToolbars } from './job-list-filters-fixture';
 import { DocumentSearchFixture, ListNavigationFixture } from './list-navigation-boundaries';
 import {
   DocumentArchiveContractFixture,
@@ -941,6 +943,8 @@ createRoot(root).render(
     <DriftFixture />
   ) : window.uiContractFixture === 'drift-layouts' ? (
     <DriftLayoutFixture />
+  ) : window.uiContractFixture === 'comparison' ? (
+    <ComparisonRecord />
   ) : window.uiContractFixture === 'interaction-registry' ? (
     <InteractionRegistryFixture />
   ) : window.uiContractFixture === 'list-drafts' ? (
@@ -1142,6 +1146,10 @@ createRoot(root).render(
     <CalendarParkContractFixture />
   ) : window.uiContractFixture === 'list-navigation' ? (
     <ListNavigationFixture />
+  ) : window.uiContractFixture === 'other-list-toolbars' ? (
+    <OtherListToolbars />
+  ) : window.uiContractFixture === 'job-list-filters' ? (
+    <JobListFiltersFixture />
   ) : window.uiContractFixture === 'document-links' ? (
     <DocumentLinksContractFixture />
   ) : window.uiContractFixture === 'document-rows' ? (

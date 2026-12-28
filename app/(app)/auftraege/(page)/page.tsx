@@ -2,19 +2,17 @@ import { loadJobListPage } from '@/lib/jobs/list-server';
 import { defaultJobListDirection, parseJobListQuery, type ListSearchParams } from '@/lib/jobs/list-page';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { Suspense } from 'react';
-import { Plus } from 'lucide-react';
 
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { getOrganizationUserPreferencesForView } from '@/lib/data/cached';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { AuftraegeContent } from '@/components/auftraege/list/auftraege-content';
 import { AuftraegeContentSkeleton } from '@/components/loading-states/auftraege-content-skeleton';
-import { PageActionButton, PageActionProvider } from '@/components/shared/page-action';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { UrlFlashBanner } from '@/components/ui/banner';
 import { getOrgMembersForUser } from '@/lib/members/queries';
-import { roleNameOf } from '@/lib/ui/nav-names';
+import {
+  DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS,
+  type AuftraegeColumnId,
+} from '@/lib/jobs/auftraege-table-columns';
 
 async function AuftraegeData({
   activeOrgId,
@@ -26,7 +24,7 @@ async function AuftraegeData({
   activeOrgId: string;
   userId: string;
   isAdminOrManager: boolean;
-  initialVisibleColumns: import('@/lib/jobs/auftraege-table-columns').AuftraegeColumnId[];
+  initialVisibleColumns: AuftraegeColumnId[];
   searchParams: Promise<ListSearchParams>;
 }) {
   const params = await searchParams;
@@ -56,6 +54,7 @@ async function AuftraegeData({
     />
   );
 }
+
 export default async function AuftraegePage({
   searchParams = Promise.resolve({}),
 }: {
@@ -63,63 +62,18 @@ export default async function AuftraegePage({
 }) {
   const { user, membership } = await resolvePageMembership();
 
-  if (!membership) {
-    return (
-      <PageShell>
-        <PageHeader title="Aufträge" />
-        <PageBody>
-          <p className="text-muted-foreground">Bitte wähle zuerst eine Organisation aus.</p>
-        </PageBody>
-      </PageShell>
-    );
-  }
-
-  const activeOrgId = membership.orgId;
-  const isAdminOrManager = canDoOfficeWork(membership.role);
-  const { visibleColumns } = await getOrganizationUserPreferencesForView(activeOrgId, user.id);
-
-  // The header and its create action paint before the list data; the create
-  // dialog itself lives in AuftraegeContent because it needs the loaded lists,
-  // and PageActionProvider shares the open flag across that boundary.
-  return (
-    <PageActionProvider>
-      <PageShell>
-        <Suspense fallback={null}>
-          <UrlFlashBanner
-            paramKey="deleted_job"
-            messageTemplate="Auftrag „{name}“ wurde erfolgreich gelöscht."
-          />
-        </Suspense>
-        <Suspense fallback={null}>
-          <UrlFlashBanner
-            paramKey="deleted_project"
-            messageTemplate="Projekt „{name}“ wurde erfolgreich gelöscht."
-          />
-        </Suspense>
-        <PageHeader
-          title={roleNameOf('/auftraege', membership.role)}
-          actions={
-            isAdminOrManager ? (
-              <PageActionButton className="gap-2">
-                <Plus className="size-4" />
-                <span className="sr-only sm:not-sr-only">Erstellen</span>
-              </PageActionButton>
-            ) : undefined
-          }
-        />
-
-        <PageBody>
-          <Suspense fallback={<AuftraegeContentSkeleton visibleColumns={visibleColumns} />}>
-            <AuftraegeData
-              activeOrgId={activeOrgId}
-              userId={user.id}
-              isAdminOrManager={isAdminOrManager}
-              initialVisibleColumns={visibleColumns}
-              searchParams={searchParams}
-            />
-          </Suspense>
-        </PageBody>
-      </PageShell>
-    </PageActionProvider>
+  if (!membership) return <p className="text-muted-foreground">Bitte wähle zuerst eine Organisation aus.</p>;
+  const { visibleColumns } = await getOrganizationUserPreferencesForView(membership.orgId, user.id);
+  const data = (
+    <AuftraegeData
+      activeOrgId={membership.orgId}
+      userId={user.id}
+      isAdminOrManager={canDoOfficeWork(membership.role)}
+      initialVisibleColumns={visibleColumns}
+      searchParams={searchParams}
+    />
   );
+  // loading.tsx already shows every column. Only replace it when the person hid columns.
+  if (visibleColumns.length === DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS.length) return data;
+  return <Suspense fallback={<AuftraegeContentSkeleton visibleColumns={visibleColumns} />}>{data}</Suspense>;
 }

@@ -213,7 +213,7 @@ for (const role of Constants.public.Enums.org_role) {
   });
 }
 
-/** A settings page inside the shared frame, whose title is „Einstellungen“. */
+/** The personal account page, available to every role. */
 const ACCOUNT = 'Konto & Sicherheit';
 const ACCOUNT_PATH = '/einstellungen/konto-sicherheit';
 
@@ -223,7 +223,7 @@ async function openSettings(
   width: number,
   path: string,
   view: 'section' | 'loading' = 'section',
-  heading = 'Einstellungen',
+  heading = path === ACCOUNT_PATH ? ACCOUNT : 'Einstellungen',
 ) {
   await page.setViewportSize({ width, height: 800 });
   await page.addInitScript(
@@ -425,9 +425,9 @@ test('Back in the settings moves only the link strip and keeps the page where it
   await openSettings(page, 'admin', 375, '/einstellungen/mitarbeiter');
   const strip = page.getByRole('navigation', { name: 'Einstellungsbereiche' });
   const people = strip.getByRole('link', { name: 'Mitarbeiter' });
-  const account = strip.getByRole('link', { name: ACCOUNT });
-  await account.click();
-  await expect(account).toHaveAttribute('aria-current', 'page');
+  const wholesaler = strip.getByRole('link', { name: 'Großhändler' });
+  await wholesaler.click();
+  await expect(wholesaler).toHaveAttribute('aria-current', 'page');
   const scrolled = () =>
     page.evaluate(() =>
       [...document.querySelectorAll('*')]
@@ -457,6 +457,7 @@ for (const [name, loadedControl] of [
   ['Organisation', 'Organisation speichern'],
   ['Profil', 'Profil speichern'],
   ['Rechnungen', 'Nummernkreis hinzufügen'],
+  ['Zeiterfassung', 'Zeiterfassung speichern'],
   ['Dokumente & Briefpapier', 'Angaben speichern'],
 ] as const)
   for (const width of [375, 1280, 1920]) {
@@ -496,7 +497,7 @@ for (const [name, loadedControl] of [
       if (width < 1024) await expect.poll(() => visibleInStrip(link(name))).toBe(true);
 
       await link(ACCOUNT).click();
-      await expect(title).toHaveText('Einstellungen');
+      await expect(title).toHaveText(ACCOUNT);
       await expect(link(ACCOUNT)).toHaveAttribute('aria-current', 'page');
       expect(await navigation.boundingBox()).toEqual(place);
       if (width < 1024) await expect.poll(() => visibleInStrip(link(ACCOUNT))).toBe(true);
@@ -532,7 +533,8 @@ test('a settings page that arrives keeps the open sheet, its focus and the place
   const main = page.getByRole('main', { includeHidden: true });
   const strip = main
     .getByRole('navigation', { name: 'Einstellungsbereiche', includeHidden: true })
-    .locator('[data-scroll-region]');
+    .locator('[data-scroll-region]')
+    .filter({ visible: true });
   const scrolled = () => strip.evaluate((links) => links.scrollLeft);
   const trigger = page.getByRole('button', { name: 'Einstellungsbereiche' });
   const sheet = page.getByRole('dialog', { name: 'Einstellungsbereiche' });
@@ -585,10 +587,10 @@ test('unsaved settings survive a visit to another area, and each settings page k
   await expect(days).toHaveValue('30');
 
   await settings.getByRole('link', { name: ACCOUNT }).click();
-  await expect(title).toHaveText('Einstellungen');
+  await expect(title).toHaveText(ACCOUNT);
   await visitJobs();
   await page.goBack();
-  await expect(title).toHaveText('Einstellungen');
+  await expect(title).toHaveText(ACCOUNT);
   await settings.getByRole('link', { name: JOBS }).click();
   await expect(title).toHaveText(JOBS);
 });
@@ -611,10 +613,10 @@ test('unsaved entries and the scroll position survive a change between a page wi
   await days.fill('30');
   await body.evaluate((region) => region.scrollTo(0, 90));
 
-  await area(ACCOUNT).click();
+  await area('Mitarbeiter').click();
   await expect(title).toHaveText('Einstellungen');
   // The tapped link is a new element in the other frame and keeps the keyboard's place.
-  await expect(area(ACCOUNT)).toBeFocused();
+  await expect(area('Mitarbeiter')).toBeFocused();
   await firstName.fill('Mara');
   await area(JOBS).click();
   await expect(title).toHaveText(JOBS);
@@ -654,18 +656,18 @@ test('a settings page keeps its scroll position on every return, and another pag
     await expect(body, `${area} stands where the person left it`).toHaveJSProperty('scrollTop', top);
   };
   await scrollBody(body, 120);
-  await visit(ACCOUNT, 'Einstellungen', 0);
+  await visit('Großhändler', 'Einstellungen', 0);
   await scrollBody(body, 200);
   // The router sorts the hidden pages anew from the second return on.
   for (let round = 0; round < 3; round += 1) {
     await visit(JOBS, JOBS, 120);
-    await visit(ACCOUNT, 'Einstellungen', 200);
+    await visit('Großhändler', 'Einstellungen', 200);
   }
   await visit(JOBS, JOBS, 120);
   await visit('Mitarbeiter', 'Einstellungen', 0);
-  // Mitarbeiter and Konto take turns using the same body.
+  // Mitarbeiter and Großhändler take turns using the same body.
   await visit(JOBS, JOBS, 120);
-  await visit(ACCOUNT, 'Einstellungen', 200);
+  await visit('Großhändler', 'Einstellungen', 200);
 });
 
 for (const hidden of [false, true]) {
@@ -684,7 +686,7 @@ for (const hidden of [false, true]) {
     await scrollBody(body, 90);
     if (hidden) {
       await page.goBack();
-      await expect(main.getByRole('heading', { level: 1 })).toHaveText('Einstellungen');
+      await expect(main.getByRole('heading', { level: 1 })).toHaveText(ACCOUNT);
       await expect(body).toHaveJSProperty('scrollTop', 0);
       // The retained page has replaced its loading screen behind Konto.
       await expect(
@@ -717,7 +719,7 @@ test('the settings navigation keeps the focus on the same control when the page 
   await expect(picker).toBeFocused();
 
   await page.goBack();
-  await expect(title).toHaveText('Einstellungen');
+  await expect(title).toHaveText(ACCOUNT);
   await expect(picker).toBeFocused();
   await other.focus();
   await page.goForward();
@@ -895,7 +897,7 @@ test('an unsaved organization name survives a visit to another settings page and
     .getByRole('complementary', { name: 'Einstellungsbereiche' })
     .getByRole('link', { name: ACCOUNT })
     .click();
-  await expect(title).toHaveText('Einstellungen');
+  await expect(title).toHaveText(ACCOUNT);
   await page.goBack();
   await expect(title).toHaveText('Organisation');
   await expect(name).toHaveValue('Zweiter Betrieb');
@@ -916,7 +918,7 @@ test('an unsaved name in the profile survives a visit to another settings page a
     .getByRole('complementary', { name: 'Einstellungsbereiche' })
     .getByRole('link', { name: ACCOUNT })
     .click();
-  await expect(title).toHaveText('Einstellungen');
+  await expect(title).toHaveText(ACCOUNT);
   await page.goBack();
   await expect(title).toHaveText('Profil');
   await expect(firstName).toHaveValue('Marlene');
@@ -934,7 +936,7 @@ test('the office keeps its company details draft on return from another settings
     .getByRole('complementary', { name: 'Einstellungsbereiche' })
     .getByRole('link', { name: ACCOUNT })
     .click();
-  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Einstellungen');
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText(ACCOUNT);
   await page.goBack();
   await expect(city).toHaveValue('Sonnenstadt');
 });
@@ -998,7 +1000,7 @@ test('the organization stays current on its knowledge page and Büro can edit no
 test('a page scrolls in its body alone, though a control far down holds an unseen input', async ({
   page,
 }) => {
-  await openSettings(page, 'admin', 375, '/einstellungen/konto-sicherheit');
+  await openSettings(page, 'admin', 375, '/einstellungen/mitarbeiter');
   const main = page.getByRole('main');
   await expect(main.getByRole('button', { name: 'Datei auswählen' })).toHaveCount(1);
   const scrolled = await main.locator('[data-page-body]').evaluate((body) => {
