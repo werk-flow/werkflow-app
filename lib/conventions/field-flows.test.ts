@@ -240,15 +240,13 @@ const uncheckedAddresses = (source: string): string[] =>
     next.trim() === `- assertVisible: (?-i:${address})` ? [] : [address],
   );
 
-const flowSources = (): string[] => {
-  const folder = join(repositoryRoot, 'apps/mobile/e2e');
-  return ['flows', 'steps'].flatMap((name) =>
-    readdirSync(join(folder, name)).map((file) => readFileSync(join(folder, name, file), 'utf8')),
-  );
+const readFlows = (name: 'flows' | 'steps'): Map<string, string> => {
+  const folder = join(repositoryRoot, 'apps/mobile/e2e', name);
+  return new Map(readdirSync(folder).map((file) => [file, readFileSync(join(folder, file), 'utf8')]));
 };
 
 test('every address a flow types is checked before the next step', () => {
-  const sources = flowSources();
+  const sources = [...readFlows('flows').values(), ...readFlows('steps').values()];
   expect(sources.flatMap(uncheckedAddresses)).toEqual([]);
   expect(sources.join('').match(TYPES_ADDRESS)?.length).toBeGreaterThan(1);
   for (const typed of ['a@example.com', '"a@example.com\\n"', 'a@example.com # typed'])
@@ -266,8 +264,22 @@ const typesAfterEnter = (source: string): boolean =>
       return typed.length > 0 && !before.includes('- tapOn:');
     });
 
+/** The flow with the steps it runs written out: Enter may stand in one file and the typing in another. */
+const withSteps = (source: string, steps: ReadonlyMap<string, string>): string =>
+  source.replace(/^.*\b(?:runFlow|file): (?:\.\.\/steps\/)?(\S+\.yaml)$/gm, (_line, name: string) =>
+    withSteps(steps.get(name) ?? '', steps),
+  );
+
 test('no flow types behind Enter without a tap in between', () => {
-  expect(flowSources().filter(typesAfterEnter)).toEqual([]);
+  const steps = readFlows('steps');
+  const typing = (shared: ReadonlyMap<string, string>): string[] =>
+    [...readFlows('flows')].flatMap(([name, source]) =>
+      typesAfterEnter(withSteps(source, shared)) ? [name] : [],
+    );
+  expect(typing(steps)).toEqual([]);
+  const toPassword = steps.get('to-password.yaml') ?? '';
+  const entering = new Map(steps).set('to-password.yaml', toPassword.replace(/tapOn: .*/, 'pressKey: Enter'));
+  expect(typing(entering)).toContain('sign-in.yaml');
   const enter = '- pressKey: Enter\n- runFlow: password-focused.yaml\n';
   expect(typesAfterEnter(`${enter}- inputText: a\n`)).toBe(true);
   expect(typesAfterEnter(`${enter}- tapOn: b\n- inputText: a\n`)).toBe(false);
