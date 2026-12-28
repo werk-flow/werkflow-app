@@ -1,9 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
 import {
@@ -26,7 +25,8 @@ import {
 } from '@/lib/jobs/messages';
 import { getJobDisplayTitle, type Job, type ProjectWithDetails } from '@/lib/jobs/types';
 import { knownProjectOption } from '../forms/job-form-options';
-import { rowMenuActions } from './job-actions-menu-items';
+import { StaleWorkList } from '../shared/stale-work-list';
+import { rowMenuActions, WorkRowMenu } from './job-actions-menu-items';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 
 // Only Admin and Büro see a row menu. The edit form downloads when one opens,
@@ -70,6 +70,7 @@ type JobDeleteStateInput = Pick<JobActionsMenuProps, 'job' | 'onJobDeleted' | 'o
 /** The menu's dialog state and the delete, run here or handed to the optimistic list. */
 function useJobActionsMenuState({ job, onJobDeleted, onDeleteRequested }: JobDeleteStateInput) {
   const router = useRouter();
+  const stale = useContext(StaleWorkList) !== null;
   const displayTitle = getJobDisplayTitle(job);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   // Mount the form only for a row someone edits. Keep it mounted after closing
@@ -79,7 +80,7 @@ function useJobActionsMenuState({ job, onJobDeleted, onDeleteRequested }: JobDel
   const [error, setError] = useState<string | null>(null);
 
   const handleDelete = async () => {
-    if (isDeleting) return;
+    if (isDeleting || stale) return;
     if (onDeleteRequested) {
       setShowDeleteDialog(false);
       onDeleteRequested(job.id);
@@ -117,6 +118,7 @@ function useJobActionsMenuState({ job, onJobDeleted, onDeleteRequested }: JobDel
 
   return {
     router,
+    stale,
     displayTitle,
     showDeleteDialog,
     setShowDeleteDialog,
@@ -141,6 +143,7 @@ export function JobActionsMenu({
 }: JobActionsMenuProps) {
   const {
     router,
+    stale,
     displayTitle,
     showDeleteDialog,
     setShowDeleteDialog,
@@ -157,7 +160,7 @@ export function JobActionsMenu({
 
   return (
     <>
-      <RowActionsMenu
+      <WorkRowMenu
         onOpen={lazyEditJobDialog.preload}
         disabled={isDeleting || editWaiting}
         actions={rowMenuActions({
@@ -183,6 +186,7 @@ export function JobActionsMenu({
           <AlertDialogFooter error={error}>
             <AlertDialogCancel disabled={isDeleting}>Abbrechen</AlertDialogCancel>
             <AlertDialogAction
+              disabled={stale}
               onClick={(event) => {
                 event.preventDefault();
                 void handleDelete();

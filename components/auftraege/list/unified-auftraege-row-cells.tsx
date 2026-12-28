@@ -243,7 +243,13 @@ export function rowValues(
       </div>
     ),
     datum: (
-      <span className={record.parkingReason ? 'tabular-nums text-muted-foreground' : 'tabular-nums'}>
+      <span
+        className={
+          record.parkingReason
+            ? 'text-sm font-normal tabular-nums text-muted-foreground'
+            : 'text-sm font-normal tabular-nums'
+        }
+      >
         {record.parkingReason}
         {record.parkingReason && date && ' · '}
         {date}

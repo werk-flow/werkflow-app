@@ -48,6 +48,9 @@ const JobTableRow = memo(
         interactive
         unconfirmed={cellProps.isSettling}
         open={Boolean(cellProps.previewLink)}
+        onFocusCapture={(event) => {
+          if (!cellProps.previewLink && event.target.matches('a:focus-visible')) onPreview?.(job.id);
+        }}
         onClick={() => (onPreview ? onPreview(job.id) : router.push(detailHref))}
         {...rowIntentPrefetch(() => router.prefetch(detailHref))}
       >
@@ -101,7 +104,14 @@ type ProjectEntry = ReturnType<typeof useUnifiedAuftraegeProjectEntry>;
 type ProjectHeaderRowProps = UnifiedAuftraegeProjectMenuProps &
   Pick<
     ProjectRowProps,
-    'project' | 'clientName' | 'isExpanded' | 'memberLookup' | 'visibleColumns' | 'columns' | 'previewLink'
+    | 'project'
+    | 'clientName'
+    | 'isExpanded'
+    | 'memberLookup'
+    | 'visibleColumns'
+    | 'columns'
+    | 'previewLink'
+    | 'onPreview'
   > & {
     entry: ProjectEntry;
     projectHref: string;
@@ -118,6 +128,7 @@ function ProjectHeaderRow({
   projectHref,
   isSettling,
   onOpen,
+  onPreview,
   onPrefetch,
   ...cellProps
 }: ProjectHeaderRowProps) {
@@ -126,6 +137,9 @@ function ProjectHeaderRow({
       interactive
       open={Boolean(cellProps.previewLink)}
       unconfirmed={isSettling}
+      onFocusCapture={(event) => {
+        if (!cellProps.previewLink && event.target.matches('a:focus-visible')) onPreview?.(project.id);
+      }}
       onClick={onOpen}
       {...rowIntentPrefetch(onPrefetch)}
     >
@@ -258,6 +272,7 @@ const ProjectRow = memo(
           projectHref={projectHref}
           isSettling={rowFeedback.settlingIds.has(project.id)}
           previewLink={previewLink}
+          onPreview={onPreview}
           onOpen={() => (onPreview ? onPreview(project.id) : router.push(projectHref))}
           columns={columns}
           onPrefetch={() => router.prefetch(projectHref)}

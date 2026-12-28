@@ -38,6 +38,7 @@ export function AuftraegeContentSkeleton({
         kind: 'loading',
         skeleton: (
           <AuftraegeTableSkeleton
+            standalone
             count={9}
             showActions={office}
             visibleColumns={visibleColumns}

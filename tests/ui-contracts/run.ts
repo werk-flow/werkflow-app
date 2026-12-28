@@ -166,14 +166,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               {
                 filter:
-                  /^(@\/lib\/(jobs|projects)\/actions|@\/components\/auftraege\/shared\/work-billing-parties-download|\.\/auftraege-create-dialogs|\.\.\/forms\/edit-project-dialog)$/,
+                  /^(@\/lib\/(jobs|projects)\/actions|@\/components\/auftraege\/shared\/work-billing-parties-download|\.\/auftraege-create-dialogs)$/,
               },
               (args) => {
-                if (
-                  /(?:use-auftraege-(?:row|create)-actions|auftraege-content|project-actions-menu)\.tsx?$/.test(
-                    args.importer,
-                  )
-                )
+                if (/(?:use-auftraege-(?:row|create)-actions|auftraege-content)\.tsx?$/.test(args.importer))
                   return { path: join(import.meta.dir, 'worker-job-list-boundaries.ts') };
               },
             );
@@ -519,7 +515,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             });
             // The job list's phone rows keep their real markup; their row menus open dialogs outside the contract.
             builder.onResolve({ filter: /^\.\/(?:job|project)-actions-menu$/ }, (args) => {
-              if (/\/unified-auftraege-(?:mobile-cards|row-cells|desktop-rows)\.tsx$/.test(args.importer))
+              if (args.importer.endsWith('/unified-auftraege-mobile-cards.tsx'))
                 return { path: join(import.meta.dir, 'list-drafts-boundaries.tsx') };
             });
             // Only the panel's batch: its row dialogs hold their writes in calendar-dialog-service-boundaries.
@@ -1007,7 +1003,12 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/data\/background-read-client$/ }, (args) => ({
               path: args.importer.endsWith('use-maintenance-billing.ts')
                 ? join(repository, 'lib/data/background-read-client.ts')
-                : join(import.meta.dir, 'background-read-boundaries.ts'),
+                : join(
+                    import.meta.dir,
+                    args.importer.endsWith('use-edit-project-form.ts')
+                      ? 'worker-job-list-boundaries.ts'
+                      : 'background-read-boundaries.ts',
+                  ),
             }));
             builder.onResolve({ filter: /^@\/components\/realtime\/realtime-provider$/ }, () => ({
               path: join(repository, 'components/realtime/realtime-provider.tsx'),

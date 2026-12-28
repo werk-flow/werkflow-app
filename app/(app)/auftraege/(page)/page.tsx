@@ -56,13 +56,13 @@ async function AuftraegeData({
     : null;
   if (!read || !members)
     return (
-      <WorkListResults key={key} failed={{ queries, members: members ?? [] }}>
+      <WorkListResults key={key} queries={queries} failedMembers={members ?? []}>
         {null}
       </WorkListResults>
     );
   const { page, undated } = read;
   return (
-    <WorkListResults key={key}>
+    <WorkListResults key={key} queries={queries}>
       <AuftraegeContent
         jobs={page.jobs}
         projects={page.projects}

@@ -104,7 +104,7 @@ export function ActiveJobListFrame({
         }}
         {...content}
         {...(figures && { figures })}
-        {...(detail && { detail: <div className="min-h-72">{detail}</div> })}
+        {...(detail && { detail: <div className="sm:min-h-75">{detail}</div> })}
       />
     </section>
   );
