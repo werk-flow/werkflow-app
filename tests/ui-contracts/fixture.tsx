@@ -130,6 +130,7 @@ import {
   InventoryRefreshContractFixture,
   InventoryUnitContractFixture,
 } from './inventory-unit-boundaries';
+import { InventoryRecordLoading } from './inventory-record-loading';
 import { InventoryStockCountContractFixture } from './inventory-stock-count-fixture';
 import { GoodsReceiptContractFixture } from './inventory-goods-receipt-fixture';
 import { ArticleTermsContractFixture, initializeArticleTermsBoundary } from './article-terms-boundaries';
@@ -826,6 +827,8 @@ createRoot(root).render(
     <OpenItemsContractFixture />
   ) : window.uiContractFixture === 'support-filing' ? (
     <SupportFilingContractFixture />
+  ) : window.uiContractFixture === 'inventory-record-loading' ? (
+    <InventoryRecordLoading />
   ) : window.uiContractFixture === 'inventory-stock-count' ? (
     <InventoryStockCountContractFixture />
   ) : window.uiContractFixture === 'inventory-employee-stock' ? (
