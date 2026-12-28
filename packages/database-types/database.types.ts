@@ -22460,13 +22460,13 @@ export type Database = {
       photo_case_progress: {
         Row: {
           checked_at: string | null;
-          customer_name: string | null;
+          customer_name: string;
           customer_phone: string | null;
-          id: string | null;
+          id: string;
           link_issued_at: string | null;
           link_opened_at: string | null;
           open_round_id: string | null;
-          organization_id: string | null;
+          organization_id: string;
           photos_at: string | null;
           received_at: string | null;
           request_id: string | null;
