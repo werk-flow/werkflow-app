@@ -147,7 +147,8 @@ const STANDALONE_CLAIM = /^\s*(?:begin\s+)?(?:perform\s+|[a-z_][a-z_0-9]*\s*:=\s
 
 function claimAlwaysRuns(code: string, index: number): boolean {
   const start = code.lastIndexOf(';', index) + 1;
-  if (openBlocks(code.slice(0, start)) !== 0) return false;
+  const before = code.slice(0, start);
+  if (openBlocks(before) !== 0 || /\bexception\s+when\b/.test(before)) return false;
   const prefix = code.slice(start, index);
   if (STANDALONE_CLAIM.test(prefix)) return true;
   // IF NOT claim(...) THEN always evaluates the call. A compound condition need not.
@@ -718,6 +719,7 @@ describe('the probes catch the flagged code', () => {
       replay.replace(' then', ' and p_material_discount_tenths = 0 then'),
       replay.replace('if not', 'if p_material_discount_tenths = 0 or not'),
       `if found then perform 1; ${replay} end if;`,
+      `begin perform 1; exception when others then null; ${replay} end;`,
       `if p_material_discount_tenths = 0 then ${claim()} end if;`,
       `${branch} ${claim()} end case;`,
       claim()
