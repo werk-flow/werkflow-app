@@ -50,7 +50,7 @@ export function EmailChangeCompletedNotice({
         <p className="text-sm">Neue Adresse: {completionState.newEmail}</p>
       </div>
       <FormStepActions>
-        <Button type="button" variant="ghost" onClick={onDismiss}>
+        <Button type="button" variant="outline" onClick={onDismiss}>
           Fertig
         </Button>
       </FormStepActions>
