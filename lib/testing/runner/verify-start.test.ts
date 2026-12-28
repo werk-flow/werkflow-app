@@ -1,11 +1,12 @@
 // check:changed scans scripts/verify.ts
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
 
 function verify(...args: string[]) {
   return spawnSync(
     process.execPath,
-    ['--preload', './lib/testing/fixtures/verify-start.ts', 'scripts/verify.ts', ...args],
+    ['--preload', resolve(import.meta.dir, '../fixtures/verify-start.ts'), 'scripts/verify.ts', ...args],
     { encoding: 'utf8' },
   );
 }
@@ -21,16 +22,9 @@ test('verify help lists the options without asking Boat or requesting a slot', (
   const { status, stderr, stdout } = verify('run', '--help');
   expect(stdout).not.toContain('Boat requested');
   expect(stdout).not.toContain('Slot requested');
-  for (const option of [
-    '--mode',
-    '--target',
-    '--group',
-    '--jobs',
-    '--fresh',
-    '--untimed',
-    '--stop-at-failure',
-  ])
+  for (const option of ['--mode', '--target', '--group', '--jobs', '--fresh', '--stop-at-failure'])
     expect(stdout).toContain(option);
+  expect(stdout).toMatch(/--untimed.*without enforcing deadlines/);
   expect(stderr).toBe('');
   expect(status).toBe(0);
 });

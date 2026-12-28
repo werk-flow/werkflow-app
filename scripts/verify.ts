@@ -169,7 +169,7 @@ function parseArguments(): {
   --group id[,id...]   Select groups in change mode
   --jobs 1..${MAX_JOBS}
   --fresh              Run selected groups without reusing results (requires --group)
-  --untimed            Record timings in change mode (performance deadlines still apply)
+  --untimed            Record timings without enforcing deadlines (change mode only)
   --stop-at-failure    Stop starting groups after a failure
   --help               Show these options`);
     process.exit(0);
