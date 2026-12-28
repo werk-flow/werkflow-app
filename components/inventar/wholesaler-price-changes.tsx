@@ -67,8 +67,8 @@ function RebateFields({
 }) {
   const fields = prices.rebateGroups.map((group, index) => (
     <Field
-      {...(origin === 'delivery' && { density: 'form' })}
       key={group.rebateGroup}
+      {...(origin === 'delivery' && { density: 'form' })}
       label={`Rabatt in % für „${group.rebateGroup}“${group.text ? ` · ${group.text}` : ''}`}
       htmlFor={rebateFieldId(index)}
       description={rebateDescription(group, origin)}

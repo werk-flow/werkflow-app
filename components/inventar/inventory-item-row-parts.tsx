@@ -25,6 +25,7 @@ import {
 import { isInventoryUnitCode } from '@/lib/inventory/units';
 import { cn } from '@/lib/utils';
 import type { PendingItemDraft } from './inventory-form-state';
+import { TRANSFER_STOCK } from './inventory-parts';
 import { ITEM_COLUMN_CLASS } from './inventory-table-columns';
 import { InventoryTransferDialog } from './inventory-transfer-dialog';
 
@@ -151,8 +152,8 @@ export function InventoryItemCells({ item, busy, onEdit, onAdjust, locations }: 
   const identifiers = itemIdentifiers(item);
   return (
     <>
-      <TableCell identity>
-        <div className="flex items-center gap-2">
+      <TableCell identity className={ITEM_COLUMN_CLASS.name}>
+        <div className="flex flex-wrap items-center gap-2">
           <p className="font-semibold wrap-anywhere leading-tight">{item.name}</p>
           <InlinePending active={busy} />
           <UnitCheckBadge unit={item.unit} />
@@ -163,7 +164,7 @@ export function InventoryItemCells({ item, busy, onEdit, onAdjust, locations }: 
         <Badge variant="muted">{INVENTORY_ITEM_TYPE_LABELS[item.itemType]}</Badge>
       </TableCell>
       <TableCell className={ITEM_COLUMN_CLASS.location}>
-        <StockPlaces item={item} locations={locations} className="2xl:flex-wrap" />
+        <StockPlaces item={item} locations={locations} className="flex-wrap xl:flex-nowrap 2xl:flex-wrap" />
       </TableCell>
       <TableCell numeric className={cn(ITEM_COLUMN_CLASS.onHand, 'whitespace-normal 2xl:whitespace-nowrap')}>
         <TableOnHand quantity={item.totalOnHand} reserved={item.reservedQuantity} unit={item.unit} />
@@ -301,7 +302,7 @@ export function TransferStockButton({
   return (
     <>
       <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-        Umlagern
+        {TRANSFER_STOCK}
       </Button>
       {open && (
         <InventoryTransferDialog
