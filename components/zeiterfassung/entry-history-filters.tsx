@@ -19,7 +19,7 @@ type Filters = ReturnType<typeof useHistoryFilters> & {
   members: MemberListEntry[];
   onRefresh: () => Promise<void>;
 };
-const statuses = Object.entries({ all: STATUS_FILTER.value, ...TIME_ENTRY_STATUS_LABELS });
+const statuses = [['all', STATUS_FILTER.value], ...Object.entries(TIME_ENTRY_STATUS_LABELS)] as const;
 
 function dateFilter(
   label: string,

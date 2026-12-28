@@ -30,6 +30,20 @@ for (const role of ['admin', 'employee'] as const) {
     }
     await pages.getByRole('button', { name: 'Zurück' }).click();
     await expect(rows).toHaveCount(50);
+    if (office) {
+      // Page two disappears during a refresh. Its return must not move the reader.
+      const refresh = history.getByRole('button', { name: 'Einträge aktualisieren' });
+      await page.evaluate(() => {
+        window.longHistory = false;
+      });
+      await refresh.click();
+      await expect(rows).toHaveCount(6);
+      await page.evaluate(() => {
+        window.longHistory = true;
+      });
+      await refresh.click();
+      await expect(pages).toContainText('1–50 von 102');
+    }
   });
 }
 

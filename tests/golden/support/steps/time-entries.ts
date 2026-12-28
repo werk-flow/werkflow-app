@@ -171,7 +171,11 @@ async function openHistoryFilter(history: Locator, label: string, showing: strin
   return history.page().getByRole('dialog', { name: label, exact: true });
 }
 
-export async function selectTimeHistoryMember(history: Locator, showing: string | RegExp, name: string) {
+export async function selectTimeHistoryMember(
+  history: Locator,
+  showing: string | RegExp,
+  name: string,
+): Promise<void> {
   const panel = await openHistoryFilter(history, 'Mitarbeiter', showing);
   await selectFromSearchable(history.page(), panel.getByRole('combobox'), name);
   await dismissDialog(panel);
