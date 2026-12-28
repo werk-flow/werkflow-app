@@ -16,57 +16,49 @@ KS
 Kevin Schmid
 Handwerker/in
 Aufträge
-Auftrag A-2026-0101
-Gastherme warten und Abgasmessung
+Einsatz
+Ausführung starten
 Nicht begonnen
-Auftrag A-2026-0101
-Vor dem Einsatz
-Kunde, Einsatzort und Arbeitsziel auf einen Blick.
-Priorität Mittel
-Termin
 Noch kein Termin geplant
-Kontakt
-Familie Hoffmann
-Einsatzort
-Einfamilienhaus
+Gastherme warten und Abgasmessung
 Lindenstraße 4, 71032 Böblingen
+Einfamilienhaus
 Zugang:
 Heizungsraum im Keller, Schlüssel bei den Nachbarn (Nr. 6).
 Route
-Adresse
+Kunde
+Familie Hoffmann
+Auftrag
+A-2026-0101
+Arbeitsnachweis
+Details
+Auftrag
+Arbeitsschritte
+Noch keine Arbeitsschritte vorhanden.
+Das Büro hat für diesen Auftrag keine Schritte angelegt. Neue Schritte erscheinen hier sofort.
+Fotos
+Foto
+Noch keine Fotos vorhanden.
+Hier hat noch niemand ein Foto abgelegt. Nimm über „Foto“ das erste auf.
+Dokumente
+Hochladen
+Noch keine Dokumente vorhanden.
+Hier hat noch niemand eine Datei abgelegt. Lade Dateien direkt zu diesem Auftrag hoch.
+Arbeitsnachweise
+Neu
+Noch keine Arbeitsnachweise erfasst.
+Vor Ort hat noch niemand einen Nachweis angelegt. Halte Bericht, Aufmaß oder Mangel über „Neu“ fest.
+Material
+Aus Lager entnehmen
+Noch kein Material erfasst.
+Hier ist noch kein Material geplant oder entnommen. Planen speichert nur den Bedarf. Entnehmen bucht die tatsächliche Bewegung im Lager.
 Arbeitsstand
 Nächster Schritt:
 Arbeit starten
 Nicht begonnen
 Nicht geplant
 Startbereit
-Ausführung starten
-Einsatzbereitschaft
-Kapazität & Verfügbarkeit
-Nicht bewertet
-Prüft das Büro bei der Einplanung.
-Qualifikationen
-Nicht bewertet
-Prüft das Büro bei der Einplanung.
-Einsatzort
-Erfüllt
-Einfamilienhaus
-Fahrzeit
-Nicht bewertet
-Fahrzeit nicht bewertet.
-Material
-Erfüllt
-Kein Materialbedarf geplant.
-Werkzeuge
-Nicht bewertet
-Werkzeugverfügbarkeit nicht bewertet.
 Blocker & Parkplatz
 Blocker hinzufügen
-Keine offenen Blocker.
-Nichts hält diese Arbeit gerade auf.
 Voraussetzungen
-Keine zusätzlichen Voraussetzungen.
-Diese Arbeit wartet auf keine andere. Das Büro trägt Voraussetzungen ein, wenn vorher etwas fertig sein muss.
-Abschlussprüfungen und Verlauf
-Übergabestand
 Nicht eingestempelt
