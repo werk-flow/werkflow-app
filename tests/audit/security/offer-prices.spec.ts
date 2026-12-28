@@ -17,6 +17,7 @@ import { requireEnv } from '../../golden/support/env';
 import { expectFieldScopePosition, workScope } from '../../golden/support/steps/offer-conversion';
 import { searchEverywhere, searchHit } from '../../golden/support/steps/search';
 import { textInDom } from '../../golden/support/steps/shared';
+import { fieldPackTab } from '../../golden/support/steps/work';
 
 // The epic's admin clause (werk-flow/werkflow-planning#16, #632): an offer's
 // costs, margins, sale prices, Nachlass and Zuschlag never reach the field.
@@ -188,6 +189,7 @@ test('as assigned employee and as project lead, no page, action, Data API read o
 
   await test.step('the assigned employee reads the job scope as text, quantity and unit', async () => {
     await page.goto(`/auftraege/${encodeURIComponent(job.number)}`);
+    await fieldPackTab(page.getByRole('main'), 'order').click();
     const scope = workScope(page);
     for (const position of PRICED_OFFER_SCOPE.positions) await expectFieldScopePosition(scope, position);
     await expect(scope.getByText(PRICED_OFFER_SCOPE.text, { exact: true })).toBeVisible();

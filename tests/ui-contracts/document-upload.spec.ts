@@ -297,6 +297,29 @@ test.describe('the library table', () => {
     await expect(page.getByLabel('Geöffnet')).toHaveText('verschoben: offer');
   });
 
+  for (const { target, role, does } of [
+    { target: 'Papierkorb', role: 'button', does: 'gelöscht: offer' },
+    { target: 'Dokumente', role: 'link', does: 'verschoben: offer nach Dokumente' },
+    { target: 'Vorlagen', role: 'link', does: 'verschoben: offer nach folder' },
+  ] as const) {
+    test(`a file dragged onto „${target}“ above the table lights it up and lands there`, async ({ page }) => {
+      await openContractFixture(page, 'document-drop-targets', { stylesheet: true });
+      const from = await page.getByRole('row', { name: /Angebot\.pdf/ }).boundingBox();
+      const drop = page.getByRole(role, { name: target, exact: true });
+      const to = await drop.boundingBox();
+      if (!from || !to) throw new Error('The document row or the drop target has no box.');
+      const lit = role === 'button' ? /\bbg-destructive-soft\b/ : /\bborder-primary-text\b/;
+      await expect(drop).not.toHaveClass(lit);
+      await page.mouse.move(from.x + 400, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 6 });
+      await expect(drop).toHaveClass(lit);
+      await page.mouse.up();
+      await expect(page.getByLabel('Abgelegt')).toHaveText(does);
+      await expect(drop).not.toHaveClass(lit);
+    });
+  }
+
   for (const width of [768, 1280, 1920]) {
     test(`at ${width} px a file shows its link once, and a long name keeps the row menu in the page`, async ({
       page,

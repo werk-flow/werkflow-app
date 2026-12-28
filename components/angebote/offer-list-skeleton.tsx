@@ -8,8 +8,8 @@ import { PageActionLoading } from '@/components/shared/page-action';
 import { ListPreviewSkeleton, ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { ListTableFrame, SkeletonRows } from '@/components/ui/skeleton-table';
 import { AngeboteNav } from './angebote-nav';
-import { OFFER_LIST } from './angebote-subpages';
-import { OFFER_COLUMNS, OFFER_FILTERS, UNFILTERED } from './offers-columns';
+import { OFFER_LIST, UNFILTERED } from './angebote-subpages';
+import { OFFER_COLUMNS, OFFER_FILTERS } from './offers-columns';
 import { OfferStatusBadge } from './offers-list';
 
 const ROWS = 5;

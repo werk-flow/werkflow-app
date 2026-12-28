@@ -15,8 +15,12 @@ tags:
 - assertVisible: .*Heizung warten.*
 - tapOn: Mehr
 - tapOn: Profil
+- assertVisible:
+    id: screen-profil
 - assertVisible: Toni Beispiel
 - assertVisible: Haustechnik Muster
+- assertVisible: 'Konto löschen \(im Browser\)'
+- takeScreenshot: profil
 - tapOn: Organisation wählen
 - assertVisible:
     id: screen-organisation
@@ -45,3 +49,4 @@ tags:
 - tapOn: Profil
 - assertVisible: Toni Beispiel
 - assertVisible: Bäder Muster
+- assertVisible: 'Konto löschen \(im Browser\)'

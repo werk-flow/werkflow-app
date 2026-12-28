@@ -17,10 +17,10 @@ import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { OfferListQuery, OfferPage } from '@/lib/offers/list-page';
 import { OFFER_STATUS_LABELS, OFFER_STATUSES, type OfferStatus } from '@/lib/offers/types';
-import { OFFER_LIST } from './angebote-subpages';
+import { OFFER_LIST, UNFILTERED } from './angebote-subpages';
 import { CreateOfferDialog } from './create-offer-dialog';
 import { OfferListPreview } from './offer-list-preview';
-import { OFFER_FILTERS, UNFILTERED } from './offers-columns';
+import { OFFER_FILTERS } from './offers-columns';
 import { OfferRows } from './offers-rows';
 
 const ALL_STATUSES = 'alle';

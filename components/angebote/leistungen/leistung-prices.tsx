@@ -85,11 +85,3 @@ export function VersionPill({
     </StatusPill>
   );
 }
-
-export function ArchivedPill() {
-  return (
-    <StatusPill domain="archive" state="archived">
-      Archiviert
-    </StatusPill>
-  );
-}
