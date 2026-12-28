@@ -391,6 +391,7 @@ create function pg_temp.seed_young_visits(p_from integer, p_to integer, p_start 
   select run,pg_temp.id('young-visit',3,v),pg_temp.id('young-worker',1,1) from hot_ids, generate_series(p_from,p_to) v;
 $$;
 select pg_temp.seed_young_visits(1,1,'2020-01-01T06:00:00Z');
+set constraints public.refresh_visit_reviews immediate;
 analyze public.time_entries;
 analyze public.planning_occurrences;
 analyze public.planning_occurrence_assignments;

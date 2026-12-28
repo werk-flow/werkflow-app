@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { loggedRead, logReadFailure, logReadErrors } from '@/lib/data/read-request-cache';
+import { readServiceContact, serviceContactFacts } from '@/lib/service-cases/site-contact';
 import { compareRecordNumbers } from '@/lib/format/record-number';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { readJobAssignmentOfUser, readOrganizationJob } from '@/lib/jobs/job-access-reads';
@@ -209,6 +210,32 @@ async function loadEquipmentWorkLinks(
   });
 }
 
+/** Only this site's primary contact can be called from its equipment record. */
+async function equipmentSite(context: ManagerContext, row: EquipmentRow) {
+  const { data: site, error } = await context.admin
+    .from('client_sites')
+    .select('id, name, street, city, postal_code, primary_contact_id')
+    .eq('organization_id', context.organizationId)
+    .eq('client_id', row.client_id)
+    .eq('id', row.site_id)
+    .maybeSingle();
+  if (!site || error) {
+    logReadFailure('Equipment site unavailable', { code: error?.code });
+    throw new Error('installed_equipment_detail_failed');
+  }
+  const contact = await readServiceContact(context, row.client_id, site.primary_contact_id);
+  if (contact.error) {
+    logReadErrors('Equipment contact unavailable', contact.error);
+    throw new Error('installed_equipment_detail_failed');
+  }
+  const facts = serviceContactFacts(site, contact.data);
+  return {
+    ...facts,
+    contactName: facts.contactPhone ? (contact.data?.name ?? null) : null,
+    siteAddress: facts.siteAddress || 'Adresse nicht erfasst',
+  };
+}
+
 /** The related equipment, events and work links of one equipment; a failed read throws after logging. */
 async function readEquipmentDetailRows(context: ManagerContext, row: EquipmentRow) {
   const [relatedRowsResult, eventsResult, workLinksResult] = await Promise.all([
@@ -264,7 +291,10 @@ async function readEquipmentDetailRows(context: ManagerContext, row: EquipmentRo
 
 /** Every related read of one equipment detail; a failed read throws after logging, never an empty section. */
 async function loadEquipmentDetail(context: ManagerContext, row: EquipmentRow): Promise<EquipmentDetail> {
-  const { relatedRows, eventRows, workLinkRows } = await readEquipmentDetailRows(context, row);
+  const [{ relatedRows, eventRows, workLinkRows }, site] = await Promise.all([
+    readEquipmentDetailRows(context, row),
+    equipmentSite(context, row),
+  ]);
   const eventLinkRows = await readEquipmentEventLinkRows(context, eventRows);
   const allRows = [row, ...relatedRows.filter((related) => related.id !== row.id)];
   const items = await loadListItems(context.admin, context.organizationId, allRows);
@@ -280,6 +310,7 @@ async function loadEquipmentDetail(context: ManagerContext, row: EquipmentRow): 
 
   const detail: EquipmentDetail = {
     ...current,
+    ...site,
     sourceNumber: row.source_number,
     technicalNotes: row.technical_notes,
     installationDate: row.installation_date,

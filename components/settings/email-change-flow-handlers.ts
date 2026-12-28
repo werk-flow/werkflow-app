@@ -1,12 +1,9 @@
 'use client';
 
-import { type UseFormReturn } from 'react-hook-form';
-
 import {
   applyCodeResult,
   applyResultError,
   type CompletionState,
-  type NewEmailValues,
 } from '@/components/settings/email-change-wizard-state';
 import { type useBanner } from '@/components/ui/banner';
 import {
@@ -17,7 +14,6 @@ import {
 import { type EmailChangeWizardState } from '@/lib/settings/email-change.types';
 
 type FlowContext = {
-  emailForm: UseFormReturn<NewEmailValues>;
   currentOtpCode: string;
   showBanner: ReturnType<typeof useBanner>['showBanner'];
   setWizardState: (state: EmailChangeWizardState) => void;
@@ -47,7 +43,6 @@ type FlowHandlers = {
  * reads the current state.
  */
 export function createFlowHandlers({
-  emailForm,
   currentOtpCode,
   showBanner,
   setWizardState,
@@ -117,7 +112,6 @@ export function createFlowHandlers({
         setCompletionState(null);
         setCurrentOtpCode('');
         setNewEmailOtpCode('');
-        emailForm.reset({ email: '' });
         showBanner({
           message:
             'Die E-Mail-Änderung wurde abgebrochen. Deine bisherige E-Mail-Adresse bleibt unverändert.',

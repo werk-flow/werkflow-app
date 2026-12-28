@@ -5,7 +5,7 @@ import { CheckCircle2, Hammer, PackageCheck, Pencil, RotateCcw, Trash2 } from 'l
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { InlinePending } from '@/components/ui/inline-pending';
+import type { ReactElement } from 'react';
 import { TextLink } from '@/components/ui/text-link';
 import { PURCHASE_ORDER_STATE_LABELS } from '@/lib/inventory/order-schemas';
 import type { InventoryLocation, JobMaterialLine } from '@/lib/inventory/types';
@@ -16,18 +16,18 @@ import {
 } from '@/lib/inventory/types';
 import { openMaterialQuantity } from './job-material-dialog-model';
 import { ARCHIVED_PLACE, openPlannedQuantity } from './job-material-reservation-model';
-import { MaterialQuantityPills } from './material-movement-pill';
+import { materialQuantityPills } from './material-movement-pill';
 
 // Only Admin and Büro reserve (`lab.field.cold-start`).
 export const lazyMaterialReservationDialog = lazyDialog(() =>
   import('./job-material-reservation-dialog').then((mod) => mod.JobMaterialReservationDialog),
 );
 
-export function MaterialLineRow({
+export function materialLineRow({
   line,
   isAdminOrManager,
   showBillableData = isAdminOrManager,
-  isBusy,
+  pending,
   locations,
   readOnly = false,
   onTake,
@@ -41,7 +41,7 @@ export function MaterialLineRow({
   isAdminOrManager: boolean;
   showBillableData?: boolean;
   /** This line's own action is in flight or settling; other lines stay usable. */
-  isBusy: boolean;
+  pending: ReactElement | null;
   locations: InventoryLocation[];
   readOnly?: boolean;
   onTake: () => void;
@@ -55,44 +55,38 @@ export function MaterialLineRow({
   const stillOpen = openMaterialQuantity(line);
 
   return (
-    <div className="border-b py-3 last:border-b-0" data-testid="job-material-line">
+    <div key={line.id} className="border-b py-3 last:border-b-0" data-testid="job-material-line">
       {/* The line sits in a half-width column on detail pages, so its actions always stand below the text. */}
       <div className="flex flex-col gap-3">
-        <MaterialLineSummary
-          line={line}
-          isBusy={isBusy}
-          showBillableData={showBillableData}
-          locations={locations}
-        />
+        {materialLineSummary({ line, pending, showBillableData, locations })}
 
-        {!readOnly && (
-          <JobMaterialLineActions
-            isAdminOrManager={isAdminOrManager}
-            isBusy={isBusy}
-            locations={locations}
-            stillOpen={stillOpen}
-            onTake={onTake}
-            onUse={onUse}
-            onReturn={onReturn}
-            onEdit={onEdit}
-            onDelete={onDelete}
-            onReserve={isAdminOrManager && openPlannedQuantity(line) > 0 ? onReserve : undefined}
-          />
-        )}
+        {!readOnly &&
+          jobMaterialLineActions({
+            isAdminOrManager,
+            isBusy: pending !== null,
+            locations,
+            stillOpen,
+            onTake,
+            onUse,
+            onReturn,
+            onEdit,
+            onDelete,
+            onReserve: isAdminOrManager && openPlannedQuantity(line) > 0 ? onReserve : undefined,
+          })}
       </div>
     </div>
   );
 }
 
 /** The line's item, status, booked quantities and Lager. */
-function MaterialLineSummary({
+function materialLineSummary({
   line,
-  isBusy,
+  pending,
   showBillableData,
   locations,
 }: {
   line: JobMaterialLine;
-  isBusy: boolean;
+  pending: ReactElement | null;
   showBillableData: boolean;
   locations: InventoryLocation[];
 }) {
@@ -100,7 +94,7 @@ function MaterialLineSummary({
     <div className="min-w-0">
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-sm font-medium wrap-anywhere">{line.itemName}</p>
-        <InlinePending active={isBusy} />
+        {pending}
         <StatusPill domain="jobMaterial" state={line.status}>
           {JOB_MATERIAL_STATUS_LABELS[line.status]}
         </StatusPill>
@@ -115,14 +109,14 @@ function MaterialLineSummary({
           </StatusPill>
         )}
       </div>
-      <MaterialQuantityPills
-        unit={line.unit}
-        plannedQuantity={line.plannedQuantity}
-        takenQuantity={line.takenQuantity}
-        usedQuantity={line.usedQuantity}
-        returnedQuantity={line.returnedQuantity}
-        billableQuantity={showBillableData ? line.billableQuantity : null}
-      />
+      {materialQuantityPills({
+        unit: line.unit,
+        plannedQuantity: line.plannedQuantity,
+        takenQuantity: line.takenQuantity,
+        usedQuantity: line.usedQuantity,
+        returnedQuantity: line.returnedQuantity,
+        billableQuantity: showBillableData ? line.billableQuantity : null,
+      })}
       <p className="mt-2 text-xs text-muted-foreground">
         {`${INVENTORY_ITEM_TYPE_LABELS[line.itemType]} · Lager: ${line.preferredLocationName ?? 'Nicht festgelegt'}`}
       </p>
@@ -153,7 +147,7 @@ function MaterialLineSummary({
 }
 
 /** Take, use, return, and for the office edit and remove; a busy line keeps them disabled. */
-function JobMaterialLineActions({
+function jobMaterialLineActions({
   isAdminOrManager,
   isBusy,
   locations,

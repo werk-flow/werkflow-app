@@ -140,10 +140,6 @@ export function createNewEmailStepHandlers(context: NewEmailStepContext): NewEma
       try {
         const result = await savePendingNewEmailVerification(nextEmail);
         applyResultError(result, setWizardState, setFormError);
-
-        if (result.success) {
-          emailForm.reset({ email: nextEmail });
-        }
       } catch {
         reportUnexpectedError();
       }

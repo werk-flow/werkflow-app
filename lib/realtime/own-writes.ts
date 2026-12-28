@@ -59,7 +59,7 @@ function transactionStamp(value: unknown): string | null {
   return `${epochSeconds}.${fraction.padEnd(6, '0')}`;
 }
 
-type SaveRecord = { stamps: Set<string>; rowIds: Set<string>; at: number };
+type SaveRecord = { stamps: Set<string>; rowIds: Set<string>; at: number; jobUpdateOnly?: true };
 
 function isRowReference(key: string): boolean {
   return key === 'id' || key.endsWith('Id') || key.endsWith('_id');
@@ -82,14 +82,14 @@ function collectSave(value: unknown, depth: number, save: SaveRecord, budget: { 
 }
 
 type SaveTarget =
-  | { table: 'job_instruction_items'; id: string }
+  | { table: 'job_instruction_items' | 'jobs'; id: string }
   | { table: 'job_material_lines'; jobId: string; itemId: string };
 
 type RunningSave = { deadline: number; target: SaveTarget | undefined };
 
 function matchesTarget(event: RealtimeChangeEvent, target: SaveTarget | undefined): boolean {
   if (!target || event.table !== target.table || !event.new) return false;
-  return target.table === 'job_instruction_items'
+  return target.table !== 'job_material_lines'
     ? event.eventType === 'UPDATE' && event.new.id === target.id
     : event.eventType === 'INSERT' &&
         event.new.job_id === target.jobId &&
@@ -164,8 +164,8 @@ function createSaveHolds() {
       if (now >= expires) runningSaves.delete(save);
       else if (matchesTarget(event, save.target)) {
         matching.set(save, Math.min(expires, now + OWN_SAVE_HOLD_MS));
-      } else if (now < save.deadline && save.target?.table !== 'job_material_lines') {
-        // Only the outer dialog holds unrelated events, never each booking in it.
+      } else if (now < save.deadline && (!save.target || save.target.table === 'job_instruction_items')) {
+        // A status change or an individual material booking never holds unrelated events.
         recent.set(save, save.deadline);
       }
     }
@@ -182,13 +182,22 @@ function createOwnWriteRegistry(): OwnWriteRegistry {
   let saves: SaveRecord[] = [];
   const insertedLines = new Map<string, number>();
   const { runningSaves, release, heldForSave } = createSaveHolds();
-  const recorded = <Result>(result: Result, now = Date.now()): Result => {
+  const recorded = <Result>(result: Result, now = Date.now(), jobId?: string): Result => {
     const save: SaveRecord = { stamps: new Set(), rowIds: new Set(), at: now };
-    collectSave(result, 0, save, { left: RESULT_WALK_VALUES });
+    if (jobId !== undefined) {
+      // The action can settle before the route commits. Only this job's UPDATE
+      // uses the execution event's stamp, never another id in the gate snapshot.
+      const stamp = isJsonRecord(result) && result.success === true && transactionStamp(result.jobUpdatedAt);
+      if (stamp) {
+        save.jobUpdateOnly = true;
+        save.rowIds.add(jobId);
+        save.stamps.add(stamp);
+      }
+    } else collectSave(result, 0, save, { left: RESULT_WALK_VALUES });
     saves = saves.filter((earlier) => now - earlier.at <= OWN_WRITE_STAMP_LIFETIME_MS);
-    if (save.stamps.size && save.rowIds.size) saves.push(save);
     for (const [id, at] of insertedLines)
       if (now - at > OWN_WRITE_STAMP_LIFETIME_MS) insertedLines.delete(id);
+    if (save.stamps.size && save.rowIds.size) saves.push(save);
     return result;
   };
   return {
@@ -197,7 +206,7 @@ function createOwnWriteRegistry(): OwnWriteRegistry {
       const running = { deadline: Date.now() + OWN_SAVE_HOLD_MS, target };
       runningSaves.add(running);
       try {
-        const result = recorded(await save);
+        const result = recorded(await save, Date.now(), target?.table === 'jobs' ? target.id : undefined);
         if (
           target?.table === 'job_material_lines' &&
           isJsonRecord(result) &&
@@ -224,7 +233,10 @@ function createOwnWriteRegistry(): OwnWriteRegistry {
       if (!stamp) return false;
       return saves.some(
         (save) =>
-          now - save.at <= OWN_WRITE_STAMP_LIFETIME_MS && save.stamps.has(stamp) && save.rowIds.has(rowId),
+          now - save.at <= OWN_WRITE_STAMP_LIFETIME_MS &&
+          (!save.jobUpdateOnly || (event.table === 'jobs' && event.eventType === 'UPDATE')) &&
+          save.stamps.has(stamp) &&
+          save.rowIds.has(rowId),
       );
     },
   };

@@ -1,0 +1,38 @@
+{
+  "screens": ["buero-warenkorb"],
+  "files": [
+    "app/(app)/inventar/warenkoerbe/[basketId]/page.tsx",
+    "app/(app)/inventar/warenkoerbe/[basketId]/loading.tsx",
+    "components/inventar/ids-basket-takeover.tsx",
+    "components/inventar/ids-basket-record.tsx",
+    "components/inventar/ids-basket-return.tsx",
+    "components/inventar/ids-basket-line.tsx",
+    "components/inventar/ids-basket-omd-lookup.tsx",
+    "components/loading-states/ids-basket-page-skeleton.tsx",
+    "components/inventar/wholesaler-price-changes.tsx",
+    "components/inventar/omd-fetch-notes.tsx"
+  ],
+  "layout": {
+    "pattern": "record-page",
+    "375": {
+      "rows": ["header", "main", "facts"],
+      "inside": {
+        "main": ["next"]
+      },
+      "components": {
+        "next": ["kind-icon", "button"],
+        "main": ["list-row", "field"]
+      }
+    },
+    "1280": {
+      "rows": ["header", ["facts", "main"]],
+      "inside": {
+        "main": ["next"]
+      },
+      "components": {
+        "next": ["kind-icon", "button"],
+        "main": ["list-row", "field"]
+      }
+    }
+  }
+}

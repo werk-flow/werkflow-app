@@ -35,10 +35,12 @@ import {
   fieldPackButton,
   fieldPackCallLink,
   fieldPackLink,
-  fieldPackMoreJobDetails,
+  fieldPackTab,
   fieldPackNavigationLink,
   fieldPrimaryNextAction,
   instructionPrerequisite,
+  jobInstructionItem,
+  jobInstructionLabel,
   lifecycleSavedBanner,
   openFieldWorkPack,
   parkJobOnJobPage,
@@ -310,6 +312,7 @@ test.describe('P1-16 exhaustive field work pack flows @AUDIT-W2-P1-16 @AUDIT-W2'
       jobNumber: acknowledgeNumber,
     });
     await employeePage.bringToFront();
+    await fieldPackTab(pack, 'details').click();
     await expect(representativeFieldWorkPackState(pack, 'unknown')).toBeVisible();
     await acknowledgeDispatchOnJobPage(employeePage, acknowledgeNumber);
     const acknowledged = await getDispatchState(world.orgId, acknowledgeNumber);
@@ -361,8 +364,9 @@ test.describe('P1-16 exhaustive field work pack flows @AUDIT-W2-P1-16 @AUDIT-W2'
       workTemplateName: templateName,
     });
     const pack = await openFieldWorkPack(employeePage, jobNumber);
-    await expect(pack.getByText(firstInstruction, { exact: true })).toBeVisible();
-    await expect(pack.getByText(secondInstruction, { exact: true })).toBeVisible();
+    for (const label of [firstInstruction, secondInstruction]) {
+      await expect(jobInstructionLabel(jobInstructionItem(employeePage, label), label)).toBeVisible();
+    }
     await expect(instructionPrerequisite(pack, firstInstruction)).toBeVisible();
 
     await transitionWork(employeePage, 'not_started', 'in_progress');
@@ -526,7 +530,7 @@ test.describe('P1-16 exhaustive field work pack flows @AUDIT-W2-P1-16 @AUDIT-W2'
 
     await expect(fieldPackAbsentTerms(pack, 'offline')).toHaveCount(0);
     await expect(fieldPackAbsentTerms(pack, 'laterSlices')).toHaveCount(0);
-    await expect(fieldPackMoreJobDetails(pack)).toBeVisible();
+    await expect(fieldPackTab(pack, 'order')).toBeVisible();
     await removeJobAssignment(adminPage, jobNumber, employeeName);
     await employeePage.bringToFront();
     await employeePage.evaluate(() => window.dispatchEvent(new Event('focus')));

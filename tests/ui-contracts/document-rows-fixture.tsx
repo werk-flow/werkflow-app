@@ -1,11 +1,18 @@
-import { useState, type ReactElement } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
+import { DocumentLibraryBody } from '@/components/dokumente/document-library-body';
+import { DocumentLibraryBreadcrumbs } from '@/components/dokumente/document-library-breadcrumbs';
 import {
   DocumentLibraryMobileList,
   type DocumentLibraryRowActions,
 } from '@/components/dokumente/document-library-mobile-list';
 import { DocumentLibraryTable } from '@/components/dokumente/document-library-table';
+import { DocumentLibraryTrashButton } from '@/components/dokumente/document-library-view-switch';
 import type { DocumentRowActions } from '@/components/dokumente/document-row-actions';
 import { DocumentWorkContextView } from '@/components/dokumente/document-work-context-view';
+import { useDocumentLibraryDropTargets } from '@/components/dokumente/use-document-library-drop-targets';
+import { useDocumentLibraryMutations } from '@/components/dokumente/use-document-library-mutations';
+import { useDocumentLibraryNavigation } from '@/components/dokumente/use-document-library-navigation';
+import { useDocumentLibrarySelection } from '@/components/dokumente/use-document-library-selection';
 import type { DocumentFolder, DocumentLink, OrganizationDocument } from '@/lib/documents/types';
 import type { Job } from '@/lib/jobs/types';
 import { contractDocument } from './document-upload-boundaries';
@@ -97,6 +104,17 @@ function documentActions(onOpen: (name: string) => void): DocumentRowActions {
   };
 }
 
+function libraryRowActions(onOpen: (name: string) => void): DocumentLibraryRowActions {
+  return {
+    ...documentActions(onOpen),
+    onOpenFolder: (item) => onOpen(item.name),
+    onRenameFolder: ignore,
+    onMoveFolder: ignore,
+    onCopyFolder: ignore,
+    onDeleteFolder: ignore,
+  };
+}
+
 /** The library's table and phone rows on a real selection; the output names what a row opened. */
 export function DocumentRowsFixture(): ReactElement {
   const [folderIds, setFolderIds] = useState(new Set<string>());
@@ -107,14 +125,7 @@ export function DocumentRowsFixture(): ReactElement {
     if (!next.delete(id)) next.add(id);
     return next;
   };
-  const rowActions: DocumentLibraryRowActions = {
-    ...documentActions(setOpened),
-    onOpenFolder: (item) => setOpened(item.name),
-    onRenameFolder: ignore,
-    onMoveFolder: ignore,
-    onCopyFolder: ignore,
-    onDeleteFolder: ignore,
-  };
+  const rowActions = libraryRowActions(setOpened);
   const shared = {
     folders: [folder],
     documents,
@@ -133,6 +144,7 @@ export function DocumentRowsFixture(): ReactElement {
         {...shared}
         {...rowActions}
         isPending={false}
+        paged={false}
         isItemPending={() => false}
         onSelectAllVisible={() => {
           setFolderIds(new Set([folder.id]));
@@ -158,6 +170,84 @@ export function DocumentRowsFixture(): ReactElement {
         canDropSelectionIntoFolder={() => true}
       />
       <DocumentLibraryMobileList {...shared} rowActions={rowActions} isItemBusy={() => false} />
+    </main>
+  );
+}
+
+const openFolder: DocumentFolder = {
+  ...folder,
+  id: 'open-folder',
+  parentFolderId: folder.id,
+  name: 'Angebote',
+};
+const folderPath = [folder, openFolder];
+const NO_ROWS = { folders: [], jobs: [], projects: [], clients: [], employees: [] };
+
+/** An opened folder with its path, the bin and the library's own drop rules; the output names what a drop did. */
+export function DocumentDropTargetsFixture(): ReactElement {
+  const [files, setFiles] = useState(() => [contractDocument('offer', 'Angebot.pdf')]);
+  const [dropped, setDropped] = useState('nichts');
+  const mutations = useDocumentLibraryMutations(files);
+  const location = { currentFolderId: openFolder.id, view: 'folders' } as const;
+  const rows = { documents: mutations.documents, folders: [], allFolders: folderPath };
+  const selection = useDocumentLibrarySelection({ ...rows, ...location });
+  const navigation = useDocumentLibraryNavigation({
+    ...location,
+    initialSearchQuery: '',
+    category: 'all',
+    linkFilter: 'all',
+    page: 1,
+    folderPage: 1,
+    isMutating: false,
+    isNavigationPending: false,
+    startNavigationTransition: (callback) => void callback(),
+    clearSelection: selection.clearSelection,
+  });
+  const dropTargets = useDocumentLibraryDropTargets({
+    ...rows,
+    currentFolderId: openFolder.id,
+    visibleView: navigation.visibleView,
+    isTrashView: false,
+    mutations,
+    selection,
+    onDeleteSelection: ({ documentsToDelete }) =>
+      setDropped(`gelöscht: ${documentsToDelete.map(({ id }) => id).join()}`),
+  });
+  useEffect(() => {
+    window.uiContractMoveFile = (documentId, folderId) => {
+      setFiles((current) => current.filter(({ id }) => id !== documentId));
+      setDropped(`verschoben: ${documentId} nach ${folderId ?? 'Dokumente'}`);
+    };
+  }, []);
+  return (
+    <main className="px-4 sm:px-6">
+      <h1>Komponentenverträge</h1>
+      <output aria-label="Abgelegt">{dropped}</output>
+      <DocumentLibraryTrashButton library={{ navigation, dropTargets, isMutating: false }} />
+      <DocumentLibraryBreadcrumbs
+        currentFolderId={openFolder.id}
+        breadcrumbs={folderPath}
+        dropTargetId={dropTargets.breadcrumbDropTargetId}
+        onNavigateToFolder={navigation.navigateToFolder}
+        onDragOverFolder={dropTargets.handleBreadcrumbDragOver}
+        onDragLeaveFolder={() => dropTargets.setBreadcrumbDropTargetId(null)}
+        onDropOnFolder={dropTargets.handleBreadcrumbDrop}
+      />
+      <DocumentLibraryBody
+        {...NO_ROWS}
+        documents={mutations.documents}
+        isWorkView={false}
+        isTrashView={false}
+        empty={EMPTY}
+        paged={false}
+        isItemBusy={() => false}
+        rowActions={libraryRowActions(ignore)}
+        selection={selection}
+        dropTargets={dropTargets}
+        onBatchMoveSelection={ignore}
+        onBatchCopySelection={ignore}
+        onBatchDeleteSelection={ignore}
+      />
     </main>
   );
 }

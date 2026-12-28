@@ -29,18 +29,18 @@ Wochenzahlen
 MK
 Martin Krämer
 Admin
-Angebote
+Textbausteine
+0 Textbausteine
+Textbaustein anlegen
 Angebote
 Leistungen
 Leistungspakete
 Textbausteine
-Textbausteine
 Wiederkehrende Einleitungen, Schlusstexte und Positionsbeschreibungen, die du in ein Angebot übernimmst.
-Textbaustein anlegen
+Ansicht:
 Aktive Bausteine
-Alle Verwendungen
-0
-Textbausteine
+Verwendung:
+Alle
 Noch keine Textbausteine
 Textbausteine sparen dir das Abtippen wiederkehrender Einleitungen, Schlusstexte und Positionsbeschreibungen.
 Ersten Textbaustein anlegen
