@@ -4,13 +4,13 @@ import { useState } from 'react';
 import { Undo2 } from 'lucide-react';
 
 import { ANGEBOTE_CATALOGS } from '@/components/angebote/angebote-subpages';
-import { CatalogList } from '@/components/angebote/catalog-list';
+import { CatalogList, useCatalogRead } from '@/components/angebote/catalog-list';
 import { catalogArchiveFilter, catalogUrl } from '@/components/angebote/catalog-archive-filter';
 import { useNarrowing } from '@/components/angebote/use-narrowing';
 import { useRowPreview } from '@/components/shared/list-preview';
-import { useGroupRead } from '@/hooks/use-group-read';
 import type { RetryStale } from '@/components/dokumente/stale-record-guard';
-import { PageActionButton, usePageAction } from '@/components/shared/page-action';
+import { catalogEmpty } from '@/components/angebote/catalog-empty';
+import { usePageAction } from '@/components/shared/page-action';
 import type { RegionState } from '@/components/shared/section';
 import { useBanner } from '@/components/ui/banner';
 import { useBusyIds } from '@/hooks/use-busy-id';
@@ -111,33 +111,15 @@ function useLeistungWrites(entries: readonly LeistungListEntry[]) {
   return { submitDialog, addPrice, setArchived, isBusy };
 }
 
-function emptyLeistungen(
-  hasAnyLeistung: boolean,
-  query: LeistungListQuery,
-  reset: () => void,
-): Extract<RegionState, { kind: 'empty' }> {
-  if (!hasAnyLeistung)
-    return {
-      kind: 'empty',
-      empty: {
-        title: 'Noch keine Leistungen',
-        reason: 'Leistungen sind die Preise für Arbeitszeit, Anfahrt und Pauschalen in deinen Angeboten.',
-        action: <PageActionButton variant="outline">Erste Leistung anlegen</PageActionButton>,
-      },
-    };
-  const archiveOnly = query.view === 'archiviert' && !query.search;
-  return {
-    kind: 'empty',
-    empty: {
-      title: 'Keine Leistungen gefunden',
-      reason: archiveOnly
-        ? 'Du hast noch keine Leistung archiviert.'
-        : 'Zu Suche und Ansicht passt keine Leistung.',
-      resetLabel: archiveOnly ? 'Aktive Leistungen zeigen' : undefined,
-      onReset: reset,
-    },
-  };
-}
+const EMPTY = {
+  first: {
+    title: 'Noch keine Leistungen',
+    reason: 'Leistungen sind die Preise für Arbeitszeit, Anfahrt und Pauschalen in deinen Angeboten.',
+    action: 'Erste Leistung anlegen',
+  },
+  unmatched: { title: 'Keine Leistungen gefunden', reason: 'Zu Suche und Ansicht passt keine Leistung.' },
+  archive: { reason: 'Du hast noch keine Leistung archiviert.', resetLabel: 'Aktive Leistungen zeigen' },
+};
 
 const NO_ENTRIES: LeistungPage['entries'] = [];
 
@@ -164,8 +146,7 @@ export function LeistungenContent({
       'personnel_onboarding_requirements',
     ],
   });
-  const scope = JSON.stringify(query);
-  const { shown: page, stale } = useGroupRead(read, scope);
+  const { scope, page, stale, retryStale } = useCatalogRead(read, query);
   const entries = page?.entries ?? NO_ENTRIES;
   const { navigation, shown, narrow } = useNarrowing(query, catalogUrl);
   const [openDialog, setOpenDialog] = useState<OpenDialog>(null);
@@ -182,7 +163,12 @@ export function LeistungenContent({
     ? { kind: 'failed', message: 'Leistungen konnten nicht geladen werden' }
     : entries.length > 0
       ? { kind: 'ready', content: <LeistungRows entries={entries} actions={actions} preview={preview} /> }
-      : emptyLeistungen(page.hasAnyLeistung, query, () => narrow({ search: '', view: 'aktiv' }));
+      : catalogEmpty({
+          ...EMPTY,
+          hasAny: page.hasAnyLeistung,
+          archiveOnly: query.view === 'archiviert' && !query.search,
+          onReset: () => narrow({ search: '', view: 'aktiv' }),
+        });
 
   return (
     <CatalogList
@@ -209,13 +195,7 @@ export function LeistungenContent({
     >
       {page && (
         <LeistungDialogs
-          retryStale={
-            stale.stale
-              ? async () => {
-                  await stale.onRetry();
-                }
-              : undefined
-          }
+          retryStale={retryStale}
           openDialog={openDialog}
           entries={entries}
           priceDate={page.priceDate}

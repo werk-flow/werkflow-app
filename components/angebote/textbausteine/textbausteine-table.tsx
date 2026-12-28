@@ -1,96 +1,74 @@
 'use client';
 
-import { ArchivableRowMenu, RowNameButton } from '@/components/shared/archivable-row';
-import { StatusPill } from '@/components/ui/badge';
-import { ListRowActions, TableActionsCell } from '@/components/ui/row-actions';
-import { ListRow } from '@/components/ui/list-row';
-import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
-import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
+import {
+  CatalogPhoneRow,
+  PreviewOpener,
+  type EditableRowProps,
+  type RowPreview,
+} from '@/components/angebote/catalog-rows';
+import { ArchivableRowMenu, ArchivedPill, RowNameButton } from '@/components/shared/archivable-row';
+import { TableActionsCell } from '@/components/ui/row-actions';
+import { TableCell, TableRow } from '@/components/ui/table';
 import { TEXT_BLOCK_KIND_LABELS, type TextBlockListEntry } from '@/lib/price-catalog/text-blocks';
-import { TEXT_BLOCK_COLUMNS } from './textbausteine-columns';
 
-export type TextBlockRowActions = {
-  onEdit: (entry: TextBlockListEntry) => void;
-  onSetArchived: (entry: TextBlockListEntry, archived: boolean) => void;
-  isBusy: (id: string) => boolean;
-};
+type RowProps = EditableRowProps<TextBlockListEntry>;
 
-type TextBlockListProps = {
-  entries: readonly TextBlockListEntry[];
-  actions: TextBlockRowActions;
-  isOptimistic: (id: string) => boolean;
-};
-
-/** Desktop table; a row opens its Textbaustein. */
-export function TextBlocksTable({ entries, actions, isOptimistic }: TextBlockListProps) {
+export function TextBlockTableRow({
+  entry,
+  actions,
+  unconfirmed,
+  preview,
+}: RowProps & { preview: RowPreview<TextBlockListEntry> }) {
+  const kind = TEXT_BLOCK_KIND_LABELS[entry.kind];
   return (
-    <div className="hidden md:block">
-      <Table>
-        <ColumnsTableHeader columns={TEXT_BLOCK_COLUMNS} />
-        <TableBody>
-          {entries.map((entry) => (
-            <TableRow
-              key={entry.id}
-              rowId={entry.id}
-              unconfirmed={isOptimistic(entry.id)}
-              interactive
-              onClick={() => actions.onEdit(entry)}
-            >
-              <TableCell className="max-w-0">
-                <RowNameButton name={entry.name} onOpen={() => actions.onEdit(entry)} />
-              </TableCell>
-              <TableCell>{TEXT_BLOCK_KIND_LABELS[entry.kind]}</TableCell>
-              <TableCell className="max-w-0">
-                <p className="line-clamp-2 text-sm text-muted-foreground">{entry.body}</p>
-              </TableCell>
-              <TableActionsCell className="text-right">
-                <ArchivableRowMenu
-                  busy={actions.isBusy(entry.id)}
-                  archived={entry.archived}
-                  onEdit={() => actions.onEdit(entry)}
-                  onSetArchived={(archived) => actions.onSetArchived(entry, archived)}
-                />
-              </TableActionsCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
+    <TableRow
+      rowId={entry.id}
+      unconfirmed={unconfirmed}
+      interactive
+      open={preview.current === entry}
+      className="text-action"
+      onClick={() => preview.preview?.(entry.id) || actions.onEdit(entry)}
+    >
+      <TableCell identity className="max-w-0">
+        <div className="flex items-center gap-2 text-sm">
+          <RowNameButton name={entry.name} onOpen={() => actions.onEdit(entry)} />
+          {entry.archived && <ArchivedPill />}
+        </div>
+      </TableCell>
+      <TableCell>
+        <PreviewOpener entry={entry} preview={preview} label={`${entry.name}, ${kind}`}>
+          {kind}
+        </PreviewOpener>
+      </TableCell>
+      <TableCell className="max-w-0">
+        <p className="line-clamp-2 text-muted-foreground wrap-anywhere">{entry.body}</p>
+      </TableCell>
+      <TableActionsCell className="text-right">
+        <ArchivableRowMenu entry={entry} actions={actions} />
+      </TableActionsCell>
+    </TableRow>
   );
 }
 
-/** Phone cards with every column's information. */
-export function TextBlocksCards({ entries, actions, isOptimistic }: TextBlockListProps) {
+/** The whole row opens the text block. */
+export function TextBlockPhoneRow({ entry, actions, unconfirmed }: RowProps) {
   return (
-    <div className="space-y-2 md:hidden">
-      {entries.map((entry) => (
-        <ListRow
-          key={entry.id}
-          rowId={entry.id}
-          unconfirmed={isOptimistic(entry.id)}
-          interactive
-          onClick={() => actions.onEdit(entry)}
-        >
-          <div className="min-w-0 flex-1 space-y-1">
-            <RowNameButton name={entry.name} onOpen={() => actions.onEdit(entry)} />
-            <p className="text-xs text-muted-foreground">{TEXT_BLOCK_KIND_LABELS[entry.kind]}</p>
-            <p className="line-clamp-2 text-sm text-muted-foreground">{entry.body}</p>
-            {entry.archived && (
-              <StatusPill domain="archive" state="archived">
-                Archiviert
-              </StatusPill>
-            )}
-          </div>
-          <ListRowActions>
-            <ArchivableRowMenu
-              busy={actions.isBusy(entry.id)}
-              archived={entry.archived}
-              onEdit={() => actions.onEdit(entry)}
-              onSetArchived={(archived) => actions.onSetArchived(entry, archived)}
-            />
-          </ListRowActions>
-        </ListRow>
-      ))}
-    </div>
+    <CatalogPhoneRow
+      entry={entry}
+      busy={actions.isBusy(entry.id)}
+      unconfirmed={unconfirmed}
+      onOpen={() => actions.onEdit(entry)}
+      menu={<ArchivableRowMenu entry={entry} actions={actions} />}
+    >
+      <div className="mt-0.5 space-y-0.5 text-xs text-muted-foreground wrap-anywhere">
+        <p>{TEXT_BLOCK_KIND_LABELS[entry.kind]}</p>
+        <p className="line-clamp-2">{entry.body}</p>
+      </div>
+      {entry.archived && (
+        <div className="mt-1 flex">
+          <ArchivedPill />
+        </div>
+      )}
+    </CatalogPhoneRow>
   );
 }

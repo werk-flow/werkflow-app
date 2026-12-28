@@ -304,14 +304,14 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'admin',
     covers: ['/angebote/leistungspakete'],
     route: fixed('/angebote/leistungspakete'),
-    heading: 'Angebote',
+    heading: 'Leistungspakete',
   },
   {
     id: 'angebote-textbausteine',
     role: 'admin',
     covers: ['/angebote/textbausteine'],
     route: fixed('/angebote/textbausteine'),
-    heading: 'Angebote',
+    heading: 'Textbausteine',
   },
   {
     id: 'qualifikationen',

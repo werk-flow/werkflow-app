@@ -7,11 +7,24 @@ import { ListContentFrame } from '@/components/shared/list-page-frame';
 import { PageActionUnavailable } from '@/components/shared/page-action';
 import type { RegionState } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
-import type { useGroupRead } from '@/hooks/use-group-read';
+import { useGroupRead } from '@/hooks/use-group-read';
 import type { useListNavigation } from '@/hooks/use-list-navigation';
+import type { LeistungListQuery } from '@/lib/price-catalog/list-page';
 import { AngeboteNav } from './angebote-nav';
 import type { CatalogCopy } from './angebote-subpages';
 import { CatalogIntro } from './catalog-intro';
+
+// The page keys the organization. The preview and the last good read share the query.
+export function useCatalogRead<T>(read: T | null, query: LeistungListQuery) {
+  const scope = JSON.stringify(query);
+  const { shown: page, stale } = useGroupRead(read, scope);
+  const retryStale = stale.stale
+    ? async () => {
+        await stale.onRetry();
+      }
+    : undefined;
+  return { scope, page, stale, retryStale };
+}
 
 /** Keep the dialog outside the inert list so a failed refresh can be retried without losing edits. */
 export function CatalogList({

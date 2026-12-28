@@ -202,8 +202,7 @@ describe('skeleton pairing (design canon, Loading states)', () => {
       const rendersSkeleton = [...sources.values()].some(
         (source) =>
           (consumers.some((name) => source.includes(`columns={${name}`)) &&
-            // SearchableListSkeleton (components/shared/) renders SkeletonTable from its columns.
-            /(Skeleton(Rows|Table)|SearchableListSkeleton)\b/.test(source)) ||
+            /Skeleton(Rows|Table)\b/.test(source)) ||
           hasCustomRowSkeleton(source, identifier),
       );
       expect({ rendersHeader, rendersSkeleton }).toEqual({

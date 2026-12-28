@@ -1,28 +1,29 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Undo2 } from 'lucide-react';
 
-import { PageActionButton, usePageAction } from '@/components/shared/page-action';
-import { ListPagination } from '@/components/shared/list-pagination';
-import { ListToolbar } from '@/components/shared/list-toolbar';
+import { ANGEBOTE_CATALOGS, UNFILTERED } from '@/components/angebote/angebote-subpages';
+import { catalogArchiveFilter, catalogUrl } from '@/components/angebote/catalog-archive-filter';
+import { catalogEmpty } from '@/components/angebote/catalog-empty';
+import { CatalogList, useCatalogRead } from '@/components/angebote/catalog-list';
+import { EditableCatalogRows } from '@/components/angebote/catalog-rows';
+import { useNarrowing } from '@/components/angebote/use-narrowing';
+import { useRowPreview } from '@/components/shared/list-preview';
+import type { RetryStale } from '@/components/dokumente/stale-record-guard';
+import type { ArchivableRowActions } from '@/components/shared/archivable-row';
+import { usePageAction } from '@/components/shared/page-action';
+import type { RegionState } from '@/components/shared/section';
 import { useBanner } from '@/components/ui/banner';
-import { EmptyState } from '@/components/ui/empty-state';
-import { RefreshButton } from '@/components/ui/refresh-button';
-import { SearchInput } from '@/components/ui/search-input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Field } from '@/components/ui/field';
+import { RadioGroup } from '@/components/ui/radio-group';
 import { useBusyIds } from '@/hooks/use-busy-id';
-import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import type { ActionFailure } from '@/lib/action-result';
-import {
-  leistungListViewSchema,
-  type LeistungListView,
-  type TextBlockListQuery,
-} from '@/lib/price-catalog/list-page';
+import type { TextBlockListQuery } from '@/lib/price-catalog/list-page';
 import { saveTextBlock, setTextBlockArchived } from '@/lib/price-catalog/text-block-actions';
 import { TEXT_BLOCK_PLACEMENT } from '../list-placements';
 import { ownWrites } from '@/lib/realtime/own-writes';
@@ -36,78 +37,37 @@ import {
   type TextBlockListEntry,
 } from '@/lib/price-catalog/text-blocks';
 import { TextBlockDialog, type TextBlockSave } from './textbaustein-dialog';
-import { TextBlocksCards, TextBlocksTable, type TextBlockRowActions } from './textbausteine-table';
+import { TextBlockListPreview } from './textbaustein-list-preview';
+import { KIND_FILTER, TEXT_BLOCK_COLUMNS } from './textbausteine-columns';
+import { TextBlockPhoneRow, TextBlockTableRow } from './textbausteine-table';
 
+const { views } = ANGEBOTE_CATALOGS.textBlocks;
 const ALL_KINDS = 'alle';
 
-type Filters = { view: LeistungListView; kind: TextBlockKind | null; search: string };
+const KIND_OPTIONS = [
+  { value: ALL_KINDS, label: 'Alle Verwendungen' },
+  ...TEXT_BLOCK_KINDS.map((value) => ({ value, label: TEXT_BLOCK_KIND_LABELS[value] })),
+] satisfies { value: TextBlockKind | typeof ALL_KINDS; label: string }[];
 
-/** The view and kind switches, the search and the refresh; stacks on phones. */
-function TextBlocksToolbar({
-  filters,
-  onChange,
-  count,
-}: {
-  filters: Filters;
-  onChange: (next: Partial<Filters>) => void;
-  count: ReactNode;
-}) {
-  return (
-    <ListToolbar
-      filters={[
-        <Select
-          key="view"
-          value={filters.view}
-          onValueChange={(value) => {
-            const parsed = leistungListViewSchema.safeParse(value);
-            if (parsed.success) onChange({ view: parsed.data });
-          }}
-        >
-          <SelectTrigger className="h-8 w-full sm:w-48" aria-label="Textbausteine anzeigen">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="aktiv">Aktive Bausteine</SelectItem>
-            <SelectItem value="archiviert">Archivierte</SelectItem>
-          </SelectContent>
-        </Select>,
-        <Select
-          key="kind"
-          value={filters.kind ?? ALL_KINDS}
-          onValueChange={(value) =>
-            onChange({ kind: TEXT_BLOCK_KINDS.find((kind) => kind === value) ?? null })
-          }
-        >
-          <SelectTrigger className="h-8 w-full sm:w-48" aria-label="Textbausteine nach Verwendung">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL_KINDS}>Alle Verwendungen</SelectItem>
-            {TEXT_BLOCK_KINDS.map((kind) => (
-              <SelectItem key={kind} value={kind}>
-                {TEXT_BLOCK_KIND_LABELS[kind]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>,
-      ]}
-      search={
-        <>
-          <SearchInput
-            wrapperClassName="min-w-0 flex-1 sm:max-w-xs"
-            value={filters.search}
-            onValueChange={(search) => onChange({ search })}
-            className="h-8"
-            placeholder="Name oder Text…"
-            aria-label="Textbausteine durchsuchen"
-          />
-          <RefreshButton label="Liste aktualisieren" />
-        </>
-      }
-      count={count}
-    />
-  );
+function kindFilter(kind: TextBlockKind | null, onChange: (kind: TextBlockKind | null) => void) {
+  return {
+    ...KIND_FILTER,
+    value: kind ? TEXT_BLOCK_KIND_LABELS[kind] : UNFILTERED,
+    fields: (id: string) => (
+      <Field label={KIND_FILTER.label} htmlFor={id}>
+        <RadioGroup
+          options={KIND_OPTIONS}
+          value={kind ?? ALL_KINDS}
+          onChange={(value) => onChange(value === ALL_KINDS ? null : value)}
+          stacked
+        />
+      </Field>
+    ),
+    ...(kind && { clear: () => onChange(null) }),
+  };
 }
+
+const textBlockUrl = ({ kind, ...query }: TextBlockListQuery) => ({ ...catalogUrl(query), art: kind });
 
 /** Whether a new Textbaustein belongs in the list as the URL filters it, so its pending row shows there. */
 function belongsInList(input: TextBlockSave, query: TextBlockListQuery): boolean {
@@ -218,7 +178,7 @@ function useTextBlockWrites(
         variant: 'success',
         message: archived ? `„${entry.name}“ archiviert.` : `„${entry.name}“ wiederhergestellt.`,
         actionLabel: 'Rückgängig',
-        actionIcon: <Undo2 className="size-4" />,
+        actionIcon: <Undo2 size={16} />,
         onAction: () => setArchived(entry, !archived),
       });
       await settle(since);
@@ -228,114 +188,132 @@ function useTextBlockWrites(
   return { save, setArchived, isBusy: (id: string) => isBusy(id) || list.isOptimistic(id), list };
 }
 
+const EMPTY = {
+  first: {
+    title: 'Noch keine Textbausteine',
+    reason:
+      'Textbausteine sparen dir das Abtippen wiederkehrender Einleitungen, Schlusstexte und Positionsbeschreibungen.',
+    action: 'Ersten Textbaustein anlegen',
+  },
+  unmatched: {
+    title: 'Keine Textbausteine gefunden',
+    reason: 'Zu Suche, Verwendung und Ansicht passt kein Textbaustein.',
+  },
+  archive: {
+    reason: 'Du hast noch keinen Textbaustein archiviert.',
+    resetLabel: 'Aktive Textbausteine zeigen',
+  },
+};
+
+const NO_ENTRIES: TextBlockPage['entries'] = [];
+
 /**
- * The server selects the page: view, kind, search and count apply in the
- * database before the page boundary, and the URL owns that state.
+ * The server selects the page: view, kind, search and count apply in the database before the page
+ * boundary, and the URL owns that state. `page` is null when the read failed.
  */
 export function TextBlocksContent({
-  entries,
-  total,
-  hasAnyTextBlock,
+  page: read,
   query,
   organizationId,
-}: TextBlockPage & { query: TextBlockListQuery; organizationId: string }) {
+}: {
+  page: TextBlockPage | null;
+  query: TextBlockListQuery;
+  organizationId: string;
+}) {
   // Another session's save or archive reaches this list through the route's new render.
   useRealtimeRouterRefresh({ tables: ['offer_text_blocks'] });
-  const navigation = useListNavigation();
-  // The typed text and the chosen switches stay ahead of the URL while the read is under way.
-  const [filters, setFilters] = useState<Filters>(query);
-  const shown: Filters = navigation.busy ? filters : query;
+  const { scope, page, stale, retryStale } = useCatalogRead(read, query);
+  const entries = page?.entries ?? NO_ENTRIES;
+  const { navigation, shown, narrow } = useNarrowing(query, textBlockUrl);
   const [editingId, setEditingId] = useState<string | null>(null);
   const writes = useTextBlockWrites(entries, query, organizationId);
-  const visibleEntries = writes.list.items.map(({ item }) => item);
-  const shownTotal = total + visibleEntries.length - entries.length;
-  const actions: TextBlockRowActions = {
+  const visible = writes.list.items.map(({ item }) => item);
+  const total = page && page.total + visible.length - entries.length;
+  const preview = useRowPreview(page && visible, (entry) => entry.id, scope);
+  const actions: ArchivableRowActions<TextBlockListEntry> = {
     onEdit: (entry) => setEditingId(entry.id),
     onSetArchived: writes.setArchived,
     isBusy: writes.isBusy,
   };
-  const changeFilters = (next: Partial<Filters>, delay = 'search' in next ? 250 : 0) => {
-    setFilters({ ...shown, ...next });
-    navigation.navigate(
-      {
-        ...('view' in next && { ansicht: next.view === 'aktiv' ? null : (next.view ?? null) }),
-        ...('kind' in next && { art: next.kind ?? null }),
-        ...('search' in next && { q: next.search ?? '' }),
-        page: 1,
-      },
-      delay,
-    );
-  };
+  const filters = [
+    catalogArchiveFilter({ views, view: shown.view, onChange: (view) => narrow({ view }) }),
+    kindFilter(shown.kind, (kind) => narrow({ kind })),
+  ];
+  const results: RegionState = !page
+    ? { kind: 'failed', message: 'Textbausteine konnten nicht geladen werden' }
+    : visible.length > 0
+      ? {
+          kind: 'ready',
+          content: (
+            <EditableCatalogRows
+              entries={visible}
+              actions={actions}
+              isOptimistic={writes.list.isOptimistic}
+              preview={preview}
+              columns={TEXT_BLOCK_COLUMNS}
+              PhoneRow={TextBlockPhoneRow}
+              TableRow={TextBlockTableRow}
+            />
+          ),
+        }
+      : catalogEmpty({
+          ...EMPTY,
+          hasAny: page.hasAnyTextBlock,
+          archiveOnly: query.view === 'archiviert' && !query.search && !query.kind,
+          onReset: () => narrow({ search: '', view: 'aktiv', kind: null }),
+        });
 
   return (
-    <>
-      <TextBlocksToolbar
-        filters={shown}
-        onChange={changeFilters}
-        count={
-          <span>
-            {shownTotal} {shownTotal === 1 ? 'Textbaustein' : 'Textbausteine'}
-          </span>
-        }
-      />
-      {visibleEntries.length === 0 ? (
-        <TextBlocksEmpty
-          hasAnyTextBlock={hasAnyTextBlock}
-          query={query}
-          onReset={() => changeFilters({ view: 'aktiv', kind: null, search: '' }, 0)}
+    <CatalogList
+      copy={ANGEBOTE_CATALOGS.textBlocks}
+      noun="Textbaustein"
+      stale={stale}
+      total={total}
+      page={query.page}
+      navigation={navigation}
+      search={shown.search}
+      onSearchChange={(search) => narrow({ search }, 250)}
+      filters={filters}
+      results={results}
+      detail={
+        preview.current && (
+          <TextBlockListPreview entry={preview.current} onEdit={actions.onEdit} onClose={preview.close} />
+        )
+      }
+    >
+      {page && (
+        <TextBlockDialogs
+          retryStale={retryStale}
+          editing={entries.find((entry) => entry.id === editingId)}
+          newKind={query.kind ?? 'einleitung'}
+          onCloseEdit={() => setEditingId(null)}
+          onSave={writes.save}
         />
-      ) : (
-        <>
-          <TextBlocksCards
-            entries={visibleEntries}
-            actions={actions}
-            isOptimistic={writes.list.isOptimistic}
-          />
-          <TextBlocksTable
-            entries={visibleEntries}
-            actions={actions}
-            isOptimistic={writes.list.isOptimistic}
-          />
-        </>
       )}
-      <ListPagination
-        label="Textbausteine"
-        page={query.page}
-        total={shownTotal}
-        busy={navigation.busy}
-        onPageChange={(page) => navigation.navigate({ page })}
-      />
-      <TextBlockDialogs
-        entries={entries}
-        editingId={editingId}
-        newKind={query.kind ?? 'einleitung'}
-        onCloseEdit={() => setEditingId(null)}
-        onSave={writes.save}
-      />
-    </>
+    </CatalogList>
   );
 }
 
 /** The create dialog the header button opens, and the edit dialog of one row. */
 function TextBlockDialogs({
-  entries,
-  editingId,
+  retryStale,
+  editing,
   newKind,
   onCloseEdit,
   onSave,
 }: {
-  entries: readonly TextBlockListEntry[];
-  editingId: string | null;
+  editing: TextBlockListEntry | undefined;
   newKind: TextBlockKind;
   onCloseEdit: () => void;
+  retryStale: RetryStale;
   onSave: (input: TextBlockSave) => Promise<string | null>;
 }) {
   const createDialog = usePageAction();
-  const editing = entries.find((entry) => entry.id === editingId);
   return (
     <>
       {createDialog.open && (
         <TextBlockDialog
+          retryStale={retryStale}
           entry={null}
           kind={newKind}
           onClose={() => createDialog.setOpen(false)}
@@ -343,41 +321,14 @@ function TextBlockDialogs({
         />
       )}
       {editing && (
-        <TextBlockDialog entry={editing} kind={editing.kind} onClose={onCloseEdit} onSave={onSave} />
+        <TextBlockDialog
+          retryStale={retryStale}
+          entry={editing}
+          kind={editing.kind}
+          onClose={onCloseEdit}
+          onSave={onSave}
+        />
       )}
     </>
-  );
-}
-
-function TextBlocksEmpty({
-  hasAnyTextBlock,
-  query,
-  onReset,
-}: {
-  hasAnyTextBlock: boolean;
-  query: TextBlockListQuery;
-  onReset: () => void;
-}) {
-  if (!hasAnyTextBlock) {
-    return (
-      <EmptyState
-        title="Noch keine Textbausteine"
-        reason="Textbausteine sparen dir das Abtippen wiederkehrender Einleitungen, Schlusstexte und Positionsbeschreibungen."
-        action={<PageActionButton variant="outline">Ersten Textbaustein anlegen</PageActionButton>}
-      />
-    );
-  }
-  const archiveOnly = query.view === 'archiviert' && !query.search && !query.kind;
-  return (
-    <EmptyState
-      title="Keine Textbausteine gefunden"
-      reason={
-        archiveOnly
-          ? 'Du hast noch keinen Textbaustein archiviert.'
-          : 'Zu Suche, Verwendung und Ansicht passt kein Textbaustein.'
-      }
-      resetLabel={archiveOnly ? 'Aktive Textbausteine zeigen' : undefined}
-      onReset={onReset}
-    />
   );
 }

@@ -1,123 +1,78 @@
 'use client';
 
-import { ArchivableRowMenu, RowNameButton } from '@/components/shared/archivable-row';
-import { StatusPill } from '@/components/ui/badge';
-import { ListRowActions, TableActionsCell } from '@/components/ui/row-actions';
-import { ListRow } from '@/components/ui/list-row';
-import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
-import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
-import { quantityInput } from '@/lib/invoices/draft-form';
-import { INVENTORY_UNITS } from '@/lib/inventory/units';
-import type { PackageLine, PackageListEntry } from '@/lib/price-catalog/packages';
-import { PACKAGE_COLUMNS } from './leistungspakete-columns';
+import {
+  CatalogPhoneRow,
+  PreviewOpener,
+  type EditableRowProps,
+  type RowPreview,
+} from '@/components/angebote/catalog-rows';
+import { ArchivableRowMenu, ArchivedPill, RowNameButton } from '@/components/shared/archivable-row';
+import { TableActionsCell } from '@/components/ui/row-actions';
+import { TableCell, TableRow } from '@/components/ui/table';
+import type { PackageListEntry } from '@/lib/price-catalog/packages';
+import { PackageLineSummary } from './leistungspaket-lines';
 
-export type PackageRowActions = {
-  onEdit: (entry: PackageListEntry) => void;
-  onSetArchived: (entry: PackageListEntry, archived: boolean) => void;
-  isBusy: (id: string) => boolean;
-};
+type RowProps = EditableRowProps<PackageListEntry>;
 
-type PackageListProps = {
-  entries: readonly PackageListEntry[];
-  actions: PackageRowActions;
-  isOptimistic: (id: string) => boolean;
-};
-
-/** „0,5 Std Monteurstunde“ */
-function lineLabel(line: PackageLine): string {
-  const unit = INVENTORY_UNITS.find((candidate) => candidate.code === line.unit)?.shortLabel ?? '';
-  return [quantityInput(line.quantity), unit, line.name].filter(Boolean).join(' ');
-}
-
-/** The lines in order, and how many of them name an archived article or Leistung. */
-function PackageLineSummary({ entry }: { entry: PackageListEntry }) {
-  const archived = entry.lines.filter((line) => line.archived).length;
+export function PackageTableRow({
+  entry,
+  actions,
+  unconfirmed,
+  preview,
+}: RowProps & { preview: RowPreview<PackageListEntry> }) {
   return (
-    <>
-      <p className="line-clamp-2 text-sm text-muted-foreground">{entry.lines.map(lineLabel).join(' · ')}</p>
-      {archived > 0 && (
-        <p className="text-xs text-warning-text">
-          {archived === 1
-            ? '1 Zeile ist archiviert und wird beim Einfügen ausgelassen.'
-            : `${String(archived)} Zeilen sind archiviert und werden beim Einfügen ausgelassen.`}
-        </p>
-      )}
-    </>
-  );
-}
-
-/** The row's menu with its pending marker. */
-function PackageRowMenu({ entry, actions }: { entry: PackageListEntry; actions: PackageRowActions }) {
-  return (
-    <ArchivableRowMenu
-      busy={actions.isBusy(entry.id)}
-      archived={entry.archived}
-      onEdit={() => actions.onEdit(entry)}
-      onSetArchived={(archived) => actions.onSetArchived(entry, archived)}
-    />
-  );
-}
-
-/** Desktop table; a row opens its Paket. */
-export function PackagesTable({ entries, actions, isOptimistic }: PackageListProps) {
-  return (
-    <div className="hidden md:block">
-      <Table>
-        <ColumnsTableHeader columns={PACKAGE_COLUMNS} />
-        <TableBody>
-          {entries.map((entry) => (
-            <TableRow
-              key={entry.id}
-              rowId={entry.id}
-              unconfirmed={isOptimistic(entry.id)}
-              interactive
-              onClick={() => actions.onEdit(entry)}
-            >
-              <TableCell className="max-w-0">
-                <RowNameButton name={entry.name} onOpen={() => actions.onEdit(entry)} />
-              </TableCell>
-              <TableCell className="max-w-0">
-                <PackageLineSummary entry={entry} />
-              </TableCell>
-              <TableCell className="tabular-nums text-muted-foreground">{entry.version}</TableCell>
-              <TableActionsCell className="text-right">
-                <PackageRowMenu entry={entry} actions={actions} />
-              </TableActionsCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
-  );
-}
-
-/** Phone cards with every column's information. */
-export function PackagesCards({ entries, actions, isOptimistic }: PackageListProps) {
-  return (
-    <div className="space-y-2 md:hidden">
-      {entries.map((entry) => (
-        <ListRow
-          key={entry.id}
-          rowId={entry.id}
-          unconfirmed={isOptimistic(entry.id)}
-          interactive
-          onClick={() => actions.onEdit(entry)}
+    <TableRow
+      rowId={entry.id}
+      unconfirmed={unconfirmed}
+      interactive
+      open={preview.current === entry}
+      className="text-action"
+      onClick={() => preview.preview?.(entry.id) || actions.onEdit(entry)}
+    >
+      <TableCell identity className="max-w-0">
+        <div className="flex items-center gap-2 text-sm">
+          <RowNameButton name={entry.name} onOpen={() => actions.onEdit(entry)} />
+          {entry.archived && <ArchivedPill />}
+        </div>
+      </TableCell>
+      <TableCell className="max-w-0">
+        <PackageLineSummary entry={entry} />
+      </TableCell>
+      <TableCell className="tabular-nums text-muted-foreground">
+        <PreviewOpener
+          entry={entry}
+          preview={preview}
+          label={`${entry.name}, Fassung ${String(entry.version)}`}
         >
-          <div className="min-w-0 flex-1 space-y-1">
-            <RowNameButton name={entry.name} onOpen={() => actions.onEdit(entry)} />
-            <PackageLineSummary entry={entry} />
-            <p className="text-xs text-muted-foreground">Fassung {entry.version}</p>
-            {entry.archived && (
-              <StatusPill domain="archive" state="archived">
-                Archiviert
-              </StatusPill>
-            )}
-          </div>
-          <ListRowActions>
-            <PackageRowMenu entry={entry} actions={actions} />
-          </ListRowActions>
-        </ListRow>
-      ))}
-    </div>
+          {entry.version}
+        </PreviewOpener>
+      </TableCell>
+      <TableActionsCell className="text-right">
+        <ArchivableRowMenu entry={entry} actions={actions} />
+      </TableActionsCell>
+    </TableRow>
+  );
+}
+
+/** The whole row opens the package. */
+export function PackagePhoneRow({ entry, actions, unconfirmed }: RowProps) {
+  return (
+    <CatalogPhoneRow
+      entry={entry}
+      busy={actions.isBusy(entry.id)}
+      unconfirmed={unconfirmed}
+      onOpen={() => actions.onEdit(entry)}
+      menu={<ArchivableRowMenu entry={entry} actions={actions} />}
+    >
+      <div className="mt-0.5 space-y-0.5 text-xs wrap-anywhere">
+        <PackageLineSummary entry={entry} />
+        <p className="tabular-nums text-muted-foreground">Fassung {entry.version}</p>
+      </div>
+      {entry.archived && (
+        <div className="mt-1 flex">
+          <ArchivedPill />
+        </div>
+      )}
+    </CatalogPhoneRow>
   );
 }

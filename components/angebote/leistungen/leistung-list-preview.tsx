@@ -3,6 +3,7 @@
 import { X } from 'lucide-react';
 
 import { PreviewFact } from '@/components/angebote/preview-fact';
+import { ArchivedPill } from '@/components/shared/archivable-row';
 import { ListPreview } from '@/components/shared/list-rows';
 import { Section } from '@/components/shared/section';
 import { Button } from '@/components/ui/button';
@@ -10,14 +11,7 @@ import { formatTaxRate } from '@/lib/document-rendering/format';
 import { INVENTORY_UNITS } from '@/lib/inventory/units';
 import { LEISTUNG_KIND_LABELS, type LeistungListEntry } from '@/lib/price-catalog/types';
 import { formatGermanDate } from '@/lib/utils';
-import {
-  ArchivedPill,
-  costRateLabel,
-  pricePerUnit,
-  SalePrice,
-  unitShortLabel,
-  VersionPill,
-} from './leistung-prices';
+import { costRateLabel, pricePerUnit, SalePrice, unitShortLabel, VersionPill } from './leistung-prices';
 
 /** The service beside the table, from the row the list already holds: it reads and calculates nothing. */
 export function LeistungListPreview({

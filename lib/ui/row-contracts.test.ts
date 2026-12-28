@@ -20,17 +20,20 @@ const PAIRS = [
   [
     'components/angebote/leistungen/leistungen-table.tsx',
     'components/angebote/leistungen/leistungen-skeleton.tsx',
-    'components/angebote/leistungen/leistungen-columns.tsx',
+    'components/angebote/catalog-skeleton.tsx',
+    'components/angebote/catalog-rows.tsx',
   ],
   [
     'components/angebote/leistungspakete/leistungspakete-table.tsx',
     'components/angebote/leistungspakete/leistungspakete-skeleton.tsx',
-    'components/shared/searchable-list-skeleton.tsx',
+    'components/angebote/catalog-skeleton.tsx',
+    'components/angebote/catalog-rows.tsx',
   ],
   [
     'components/angebote/textbausteine/textbausteine-table.tsx',
     'components/angebote/textbausteine/textbausteine-skeleton.tsx',
-    'components/shared/searchable-list-skeleton.tsx',
+    'components/angebote/catalog-skeleton.tsx',
+    'components/angebote/catalog-rows.tsx',
   ],
   [
     'components/angebote/offers-rows.tsx',

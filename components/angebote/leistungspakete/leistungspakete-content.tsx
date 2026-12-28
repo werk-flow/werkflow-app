@@ -1,87 +1,38 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Undo2 } from 'lucide-react';
 
-import { PageActionButton, usePageAction } from '@/components/shared/page-action';
-import { ListPagination } from '@/components/shared/list-pagination';
-import { ListToolbar } from '@/components/shared/list-toolbar';
+import { ANGEBOTE_CATALOGS } from '@/components/angebote/angebote-subpages';
+import { catalogArchiveFilter, catalogUrl } from '@/components/angebote/catalog-archive-filter';
+import { catalogEmpty } from '@/components/angebote/catalog-empty';
+import { CatalogList, useCatalogRead } from '@/components/angebote/catalog-list';
+import { EditableCatalogRows } from '@/components/angebote/catalog-rows';
+import { useNarrowing } from '@/components/angebote/use-narrowing';
+import { useRowPreview } from '@/components/shared/list-preview';
+import type { RetryStale } from '@/components/dokumente/stale-record-guard';
+import type { ArchivableRowActions } from '@/components/shared/archivable-row';
+import { usePageAction } from '@/components/shared/page-action';
+import type { RegionState } from '@/components/shared/section';
 import { useBanner } from '@/components/ui/banner';
-import { EmptyState } from '@/components/ui/empty-state';
-import { RefreshButton } from '@/components/ui/refresh-button';
-import { SearchInput } from '@/components/ui/search-input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { useBusyIds } from '@/hooks/use-busy-id';
-import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import type { ActionFailure } from '@/lib/action-result';
 import type { SavePackageInput } from '@/lib/price-catalog/action-schemas';
-import {
-  leistungListViewSchema,
-  type LeistungListQuery,
-  type LeistungListView,
-} from '@/lib/price-catalog/list-page';
+import type { LeistungListQuery, LeistungListView } from '@/lib/price-catalog/list-page';
 import { savePackage, setPackageArchived } from '@/lib/price-catalog/package-actions';
 import { PACKAGE_FAILURE_MESSAGES, PACKAGE_SAVE_FAILED } from '@/lib/price-catalog/package-form';
 import type { PackagePage } from '@/lib/price-catalog/package-reads';
 import type { PackageListEntry } from '@/lib/price-catalog/packages';
 import { PACKAGE_PLACEMENT } from '../list-placements';
 import { PackageDialog } from './leistungspaket-dialog';
-import { PackagesCards, PackagesTable, type PackageRowActions } from './leistungspakete-table';
+import { PackageListPreview } from './leistungspaket-list-preview';
+import { PACKAGE_COLUMNS } from './leistungspakete-columns';
+import { PackagePhoneRow, PackageTableRow } from './leistungspakete-table';
 
-/** The view switch, the search and the refresh; stacks on phones. */
-function PackagesToolbar({
-  view,
-  search,
-  onViewChange,
-  onSearchChange,
-  count,
-}: {
-  view: LeistungListView;
-  search: string;
-  onViewChange: (view: LeistungListView) => void;
-  onSearchChange: (search: string) => void;
-  count: ReactNode;
-}) {
-  return (
-    <ListToolbar
-      filters={[
-        <Select
-          key="view"
-          value={view}
-          onValueChange={(value) => {
-            const parsed = leistungListViewSchema.safeParse(value);
-            if (parsed.success) onViewChange(parsed.data);
-          }}
-        >
-          <SelectTrigger className="h-8 w-full sm:w-48" aria-label="Leistungspakete anzeigen">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="aktiv">Aktive Pakete</SelectItem>
-            <SelectItem value="archiviert">Archivierte</SelectItem>
-          </SelectContent>
-        </Select>,
-      ]}
-      search={
-        <>
-          <SearchInput
-            wrapperClassName="min-w-0 flex-1 sm:max-w-xs"
-            value={search}
-            onValueChange={onSearchChange}
-            className="h-8"
-            placeholder="Name…"
-            aria-label="Leistungspakete durchsuchen"
-          />
-          <RefreshButton label="Liste aktualisieren" />
-        </>
-      }
-      count={count}
-    />
-  );
-}
+const { views } = ANGEBOTE_CATALOGS.packages;
 
 /** Catalog labels come from the last read until the new version is read. */
 function projectedPackageLines(entry: PackageListEntry, input: SavePackageInput): PackageListEntry['lines'] {
@@ -179,7 +130,7 @@ function usePackageWrites(entries: readonly PackageListEntry[], view: LeistungLi
         variant: 'success',
         message: archived ? `„${entry.name}“ archiviert.` : `„${entry.name}“ wiederhergestellt.`,
         actionLabel: 'Rückgängig',
-        actionIcon: <Undo2 className="size-4" />,
+        actionIcon: <Undo2 size={16} />,
         onAction: () => setArchived(entry, !archived),
       });
       await settle(since);
@@ -189,115 +140,125 @@ function usePackageWrites(entries: readonly PackageListEntry[], view: LeistungLi
   return { save, setArchived, isBusy: (id: string) => isBusy(id) || list.isOptimistic(id), list };
 }
 
+const EMPTY = {
+  first: {
+    title: 'Noch keine Leistungspakete',
+    reason:
+      'Ein Paket fasst Leistungen, Artikel und Pauschalen zusammen, die oft gemeinsam ins Angebot kommen, zum Beispiel für eine Heizungswartung.',
+    action: 'Erstes Leistungspaket anlegen',
+  },
+  unmatched: {
+    title: 'Keine Leistungspakete gefunden',
+    reason: 'Zu Suche und Ansicht passt kein Leistungspaket.',
+  },
+  archive: { reason: 'Du hast noch kein Leistungspaket archiviert.', resetLabel: 'Aktive Pakete zeigen' },
+};
+
+const NO_ENTRIES: PackagePage['entries'] = [];
+
 /**
- * The server selects the page: view, search and count apply in the database
- * before the page boundary, and the URL owns that state.
+ * The server selects the page: view, search and count apply in the database before the page boundary,
+ * and the URL owns that state. `page` is null when the read failed.
  */
 export function PackagesContent({
-  entries,
-  total,
-  hasAnyPackage,
+  page: read,
   query,
-}: PackagePage & { query: LeistungListQuery }) {
-  const navigation = useListNavigation();
-  // The typed text and the chosen view stay ahead of the URL while the read is under way.
-  const [search, setSearch] = useState(query.search);
-  const [view, setView] = useState(query.view);
-  const shownSearch = navigation.busy ? search : query.search;
-  const shownView = navigation.busy ? view : query.view;
+}: {
+  page: PackagePage | null;
+  query: LeistungListQuery;
+}) {
+  const { scope, page, stale, retryStale } = useCatalogRead(read, query);
+  const entries = page?.entries ?? NO_ENTRIES;
+  const { navigation, shown, narrow } = useNarrowing(query, catalogUrl);
   const [editingId, setEditingId] = useState<string | null>(null);
   const writes = usePackageWrites(entries, query.view);
-  const visibleEntries = writes.list.items.map(({ item }) => item);
-  const shownTotal = total + visibleEntries.length - entries.length;
-  const createDialog = usePageAction();
-  const editing = entries.find((entry) => entry.id === editingId);
-  const actions: PackageRowActions = {
+  const visible = writes.list.items.map(({ item }) => item);
+  const total = page && page.total + visible.length - entries.length;
+  const preview = useRowPreview(page && visible, (entry) => entry.id, scope);
+  const actions: ArchivableRowActions<PackageListEntry> = {
     onEdit: (entry) => setEditingId(entry.id),
     onSetArchived: writes.setArchived,
     isBusy: writes.isBusy,
   };
+  const filters = [catalogArchiveFilter({ views, view: shown.view, onChange: (view) => narrow({ view }) })];
+  const results: RegionState = !page
+    ? { kind: 'failed', message: 'Leistungspakete konnten nicht geladen werden' }
+    : visible.length > 0
+      ? {
+          kind: 'ready',
+          content: (
+            <EditableCatalogRows
+              entries={visible}
+              actions={actions}
+              isOptimistic={writes.list.isOptimistic}
+              preview={preview}
+              columns={PACKAGE_COLUMNS}
+              PhoneRow={PackagePhoneRow}
+              TableRow={PackageTableRow}
+            />
+          ),
+        }
+      : catalogEmpty({
+          ...EMPTY,
+          hasAny: page.hasAnyPackage,
+          archiveOnly: query.view === 'archiviert' && !query.search,
+          onReset: () => narrow({ search: '', view: 'aktiv' }),
+        });
 
   return (
-    <>
-      <PackagesToolbar
-        view={shownView}
-        search={shownSearch}
-        onViewChange={(value) => {
-          setSearch(shownSearch);
-          setView(value);
-          navigation.navigate({ ansicht: value === 'aktiv' ? null : value, page: 1 });
-        }}
-        onSearchChange={(value) => {
-          setView(shownView);
-          setSearch(value);
-          navigation.navigate({ q: value, page: 1 }, 250);
-        }}
-        count={
-          <span>
-            {shownTotal} {shownTotal === 1 ? 'Leistungspaket' : 'Leistungspakete'}
-          </span>
-        }
-      />
-      {visibleEntries.length === 0 ? (
-        <PackagesEmpty
-          hasAnyPackage={hasAnyPackage}
-          query={query}
-          onReset={() => {
-            setSearch('');
-            setView('aktiv');
-            navigation.navigate({ q: null, ansicht: null, page: null });
-          }}
+    <CatalogList
+      copy={ANGEBOTE_CATALOGS.packages}
+      noun="Leistungspaket"
+      stale={stale}
+      total={total}
+      page={query.page}
+      navigation={navigation}
+      search={shown.search}
+      onSearchChange={(search) => narrow({ search }, 250)}
+      filters={filters}
+      results={results}
+      detail={
+        preview.current && (
+          <PackageListPreview entry={preview.current} onEdit={actions.onEdit} onClose={preview.close} />
+        )
+      }
+    >
+      {page && (
+        <PackageDialogs
+          retryStale={retryStale}
+          editing={entries.find((entry) => entry.id === editingId)}
+          onClose={() => setEditingId(null)}
+          onSave={writes.save}
         />
-      ) : (
-        <>
-          <PackagesCards entries={visibleEntries} actions={actions} isOptimistic={writes.list.isOptimistic} />
-          <PackagesTable entries={visibleEntries} actions={actions} isOptimistic={writes.list.isOptimistic} />
-        </>
       )}
-      <ListPagination
-        label="Leistungspakete"
-        page={query.page}
-        total={shownTotal}
-        busy={navigation.busy}
-        onPageChange={(page) => navigation.navigate({ page })}
-      />
-      {createDialog.open && (
-        <PackageDialog entry={null} onClose={() => createDialog.setOpen(false)} onSave={writes.save} />
-      )}
-      {editing && <PackageDialog entry={editing} onClose={() => setEditingId(null)} onSave={writes.save} />}
-    </>
+    </CatalogList>
   );
 }
 
-function PackagesEmpty({
-  hasAnyPackage,
-  query,
-  onReset,
+/** The create dialog the header button opens, and the edit dialog of one row. */
+function PackageDialogs({
+  retryStale,
+  editing,
+  onClose,
+  onSave,
 }: {
-  hasAnyPackage: boolean;
-  query: LeistungListQuery;
-  onReset: () => void;
+  editing: PackageListEntry | undefined;
+  onClose: () => void;
+  retryStale: RetryStale;
+  onSave: (input: SavePackageInput) => Promise<string | null>;
 }) {
-  if (!hasAnyPackage) {
-    return (
-      <EmptyState
-        title="Noch keine Leistungspakete"
-        reason="Ein Paket fasst Leistungen, Artikel und Pauschalen zusammen, die oft gemeinsam ins Angebot kommen, zum Beispiel für eine Heizungswartung."
-        action={<PageActionButton variant="outline">Erstes Leistungspaket anlegen</PageActionButton>}
-      />
-    );
-  }
-  const archiveOnly = query.view === 'archiviert' && !query.search;
+  const createDialog = usePageAction();
   return (
-    <EmptyState
-      title="Keine Leistungspakete gefunden"
-      reason={
-        archiveOnly
-          ? 'Du hast noch kein Leistungspaket archiviert.'
-          : 'Zu Suche und Ansicht passt kein Leistungspaket.'
-      }
-      resetLabel={archiveOnly ? 'Aktive Pakete zeigen' : undefined}
-      onReset={onReset}
-    />
+    <>
+      {createDialog.open && (
+        <PackageDialog
+          retryStale={retryStale}
+          entry={null}
+          onClose={() => createDialog.setOpen(false)}
+          onSave={onSave}
+        />
+      )}
+      {editing && <PackageDialog retryStale={retryStale} entry={editing} onClose={onClose} onSave={onSave} />}
+    </>
   );
 }
