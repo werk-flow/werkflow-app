@@ -1,3 +1,6 @@
+import { layoutFindings } from '@/lib/testing/drift/layout-measure';
+import { arrangementAt, LAYOUTS } from '@/lib/testing/drift/layouts';
+import { inScope } from '@/lib/testing/drift/patterns';
 import { frameBreaches } from '@/lib/testing/skeleton-geometry/geometry';
 import {
   startSkeletonGeometry,
@@ -25,7 +28,7 @@ async function mountRecord(page: Page, width: number, mode: Window['recordMode']
     heading: mode !== 'failed' ? 'Handel Nord' : 'Eingangsrechnung',
   });
 }
-for (const width of [375, 1280, 1920]) {
+for (const width of [375, 1280, 1920] as const) {
   test('read-only invoice keeps the facts through a failed refresh at ' + width, async ({ page }) => {
     await mountRecord(page, width);
     await expect(page.getByRole('main').getByText('1.487,50 €', { exact: true })).toBeVisible();
@@ -35,13 +38,16 @@ for (const width of [375, 1280, 1920]) {
     await expect(page.getByRole('link', { name: 'Ansehen' })).toHaveAttribute('href', /eingang\/.*2$/);
     await expect(page.getByRole('main').getByText(/Skonto bis .* eingetragen/)).toBeVisible();
     await expect(page.getByRole('main').getByText('Kupferrohr')).toBeVisible();
-    const regions = page.getByRole('main').locator('[data-pattern-region]').filter({ visible: true });
-    const order = await regions.evaluateAll((nodes) =>
-      nodes.map((node) => node.getAttribute('data-pattern-region')),
-    );
+    const layout = LAYOUTS['admin-eingangsrechnung'];
     expect(
-      order.filter((region) => ['main', 'facts', 'original', 'side', 'history'].includes(region ?? '')),
-    ).toEqual(['main', 'facts', 'original', 'side', 'history']);
+      await inScope(page, 'main', async () =>
+        layoutFindings(page, {
+          pattern: layout.pattern,
+          arrangement: arrangementAt(layout, width),
+          selected: false,
+        }),
+      ),
+    ).toEqual([]);
     await displayRecord(page, 'failed');
     const facts = page.getByRole('main').locator('[data-pattern-region="facts"]');
     await expect(facts).toContainText('1.487,50 €');
