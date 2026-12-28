@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { startWallClockInterval } from '@/hooks/use-wall-clock-tick';
 import { deadlineTick } from '@/lib/date-time/deadline-tick';
-import { getBusinessTodayIso } from '@werkflow/domain/berlin';
+import { formatBerlinLocalDate, getBusinessTodayIso } from '@werkflow/domain/berlin';
 
 /**
  * Wall-clock companion to the live-view primitive: fires `refresh` when the
@@ -34,15 +34,23 @@ export function useDeadlineRefresh(deadlines: readonly number[], refresh: () => 
   }, [key, refresh]);
 }
 
-export function useBusinessDayRefresh(refresh: () => void): void {
+export function useBusinessDayRefresh(
+  refresh: () => void,
+  timing: 'midnight' | 'afterFirstMinute' = 'midnight',
+): void {
   useEffect(() => {
-    let businessDate = getBusinessTodayIso();
+    // Overnight shifts need elapsed time in the new server day, even when the browser runs ahead.
+    const readDate =
+      timing === 'midnight'
+        ? getBusinessTodayIso
+        : () => formatBerlinLocalDate(new Date(Date.now() - 60_000));
+    let businessDate = readDate();
     const refreshIfDateChanged = () => {
-      const nextBusinessDate = getBusinessTodayIso();
+      const nextBusinessDate = readDate();
       if (nextBusinessDate === businessDate) return;
       businessDate = nextBusinessDate;
       refresh();
     };
     return startWallClockInterval(refreshIfDateChanged, 60_000);
-  }, [refresh]);
+  }, [refresh, timing]);
 }
