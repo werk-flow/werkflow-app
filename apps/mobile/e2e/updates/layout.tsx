@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import RootLayout from '@/app/_layout.tsx';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
-import { useUnsentTime } from '@/session/phone-session';
+import { useMe, useUnsentTime } from '@/session/phone-session';
 import { APP_VARIANTS } from '@/variant';
 
 export { unstable_settings } from '@/app/_layout.tsx';
@@ -15,6 +15,7 @@ const bundle = process.env.EXPO_PUBLIC_PROOF_BUNDLE;
 if (EMBEDDED_VARIANT !== 'test' || !bundle) throw new Error('Expected the update test app.');
 
 export default function UpdateProof() {
+  const me = useMe();
   const { view, answeredAt, failed } = useUnsentTime();
   const { currentlyRunning, isStartupProcedureRunning, downloadedUpdate } = useUpdates();
   const [receipt, setReceipt] = useState('');
@@ -26,6 +27,8 @@ export default function UpdateProof() {
     next: downloadedUpdate?.type ?? 'none',
     taps:
       view?.events.map(({ operationId, action, selection, capturedAt }) => ({
+        actorUserId: me?.userId,
+        organizationId: me?.organizationId,
         operationId,
         action,
         selection,

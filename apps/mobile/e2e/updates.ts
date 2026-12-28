@@ -30,18 +30,10 @@ const device = await androidDevice(logs);
 if (!device.own) throw new Error('The update proof needs a fresh emulator.');
 const { id } = device;
 async function flow(name: string) {
+  const file = join(import.meta.dir, 'updates', `${name}.yaml`);
+  const outputDir = join(logs, name);
   const maestro = Bun.spawn(
-    [
-      MAESTRO,
-      '--device',
-      id,
-      'test',
-      '--test-output-dir',
-      join(logs, name),
-      '-e',
-      `APP_ID=${applicationId}`,
-      join(import.meta.dir, 'updates', `${name}.yaml`),
-    ],
+    [MAESTRO, '--device', id, 'test', '--test-output-dir', outputDir, '-e', `APP_ID=${applicationId}`, file],
     { stdout: 'inherit', stderr: 'inherit' },
   );
   if ((await maestro.exited) !== 0) throw new Error(`Maestro failed in ${name}.`);

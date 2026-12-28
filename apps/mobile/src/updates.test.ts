@@ -78,7 +78,9 @@ const selections: TimeActivitySelection[] = [
   { kind: 'work', ...unallocated },
   { kind: 'break', allocationKind: 'none' },
 ];
+const owner = { actorUserId: crypto.randomUUID(), organizationId: crypto.randomUUID() };
 const taps = selections.map((selection, index) => ({
+  ...owner,
   operationId: crypto.randomUUID(),
   action: index === 0 ? 'start' : 'switch',
   selection,
@@ -86,30 +88,36 @@ const taps = selections.map((selection, index) => ({
 }));
 const report = { build: '1', bundle: 'embedded', embedded: true, emergency: false, next: 'none', taps };
 function batch(events: typeof taps) {
-  return events.map(({ operationId, action, selection }) => ({
-    operationId,
+  return events.map(({ action, selection, ...event }) => ({
+    ...event,
     kind: 'time.transition',
-    capturedAt: at,
     sentAt: at,
-    organizationId: crypto.randomUUID(),
     payload: { action, expectedSessionId: null, expectedVersion: null, acknowledgeLong: false, selection },
   }));
 }
 
-test('assigning unallocated time to a job fails at both restart and delivery', () => {
-  const job: TimeActivitySelection = { kind: 'work', allocationKind: 'job', jobId: crypto.randomUUID() };
-  const reassigned = taps.map((tap) => (tap.selection.kind === 'work' ? { ...tap, selection: job } : tap));
-  const clock = clockEvidence();
-  clock.observe(report);
-  expect(() => clock.observe({ ...report, build: '2', taps: reassigned })).toThrow(
-    'lost or changed unsent taps',
-  );
-  clock.reconnect();
-  clock.receive({ operations: batch(reassigned) });
-  expect(() => clock.verify(3)).toThrow('once each in order');
-});
+const job: TimeActivitySelection = { kind: 'work', allocationKind: 'job', jobId: crypto.randomUUID() };
+const changeWork = (change: Partial<(typeof taps)[number]>) =>
+  taps.map((tap) => (tap.selection.kind === 'work' ? { ...tap, ...change } : tap));
+for (const [reason, changed] of [
+  ['another actor', changeWork({ actorUserId: crypto.randomUUID() })],
+  ['another organization', changeWork({ organizationId: crypto.randomUUID() })],
+  ['a new job allocation', changeWork({ selection: job })],
+  ['reversed order', taps.toReversed()],
+] as const) {
+  test(`restart and delivery both reject ${reason}`, () => {
+    const clock = clockEvidence();
+    clock.observe(report);
+    expect(() => clock.observe({ ...report, build: '2', taps: changed })).toThrow(
+      'lost or changed unsent taps',
+    );
+    clock.reconnect();
+    clock.receive({ operations: batch(changed) });
+    expect(() => clock.verify(3)).toThrow('once each in order');
+  });
+}
 
-test('a missing tap, a replay and reordered sends fail even if the recorded count looks right', () => {
+test('loss and replay fail even if the recorded count looks right', () => {
   const operations = batch(taps);
   const clock = clockEvidence();
   clock.observe(report);
@@ -119,9 +127,4 @@ test('a missing tap, a replay and reordered sends fail even if the recorded coun
   clock.verify(3);
   clock.receive({ operations: operations.slice(0, 1) });
   expect(() => clock.verify(3)).toThrow('once each in order');
-  const reversed = clockEvidence();
-  reversed.observe(report);
-  reversed.reconnect();
-  reversed.receive({ operations: operations.toReversed() });
-  expect(() => reversed.verify(3)).toThrow('once each in order');
 });

@@ -10,6 +10,8 @@ import { uuidSchema } from '@werkflow/contracts/uuid';
 import { z } from '@werkflow/contracts/zod';
 
 const tap = z.object({
+  actorUserId: uuidSchema,
+  organizationId: uuidSchema,
   operationId: uuidSchema,
   capturedAt: z.iso.datetime(),
   action: z.string(),
@@ -55,10 +57,9 @@ export function clockEvidence() {
     receive(body: unknown) {
       if (!online) return;
       for (const raw of fieldSyncBatchSchema.parse(body).operations) {
-        const { operationId, capturedAt, kind, payload } = fieldSyncEnvelopeSchema.parse(raw);
-        equal(kind, TIME_TRANSITION_KIND);
-        const { action, selection } = timeTransitionPayloadSchema.parse(payload);
-        received.push(tap.parse({ operationId, capturedAt, action, selection }));
+        const envelope = fieldSyncEnvelopeSchema.parse(raw);
+        equal(envelope.kind, TIME_TRANSITION_KIND);
+        received.push(tap.parse({ ...envelope, ...timeTransitionPayloadSchema.parse(envelope.payload) }));
       }
     },
     verify(recorded: number) {
