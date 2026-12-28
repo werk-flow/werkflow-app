@@ -1,3 +1,7 @@
+import { RegionLoadError } from '@/components/shared/region-load-error';
+import { StaleRegion } from '@/components/shared/stale-region';
+import { useGroupRead } from '@/hooks/use-group-read';
+import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { NO_CLIENT, NO_PROJECT } from './job-record-labels';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
@@ -108,5 +112,18 @@ export function JobProjectFact({
         {NO_PROJECT}
       </Button>
     ),
+  );
+}
+
+export type ProjectLead = { name: string | null } | 'failed';
+
+export function ProjectLeadFact({ projectId, lead }: { projectId: string; lead: ProjectLead }) {
+  useRealtimeRouterRefresh({ tables: ['work_leads'] });
+  const { shown, stale } = useGroupRead(lead === 'failed' ? null : lead, projectId);
+  if (!shown) return <RegionLoadError title="Die Projektleitung konnte nicht geladen werden" />;
+  return (
+    <StaleRegion {...stale}>
+      <p className="text-action wrap-anywhere">{shown.name ?? 'Noch keine Projektleitung benannt'}</p>
+    </StaleRegion>
   );
 }

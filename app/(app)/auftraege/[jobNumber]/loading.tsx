@@ -28,8 +28,12 @@ const employeeRow = (
 const card = <Skeleton className="h-24 w-full rounded-lg" />;
 const icon = <Skeleton className="size-5" />;
 
-// The nested route keeps this exact layout for both roles.
+// The nested route keeps its own field placeholder.
 export function JobDetailLoading() {
+  return <FieldJobLoading office={<JobRecordLoading nested />} field={<ProjectFieldLoading />} />;
+}
+
+function ProjectFieldLoading() {
   return (
     <PageShell>
       <PageHeader

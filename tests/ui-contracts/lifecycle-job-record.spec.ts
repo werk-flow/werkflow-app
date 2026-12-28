@@ -4,7 +4,7 @@ import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { appFonts } from './app-fonts';
 import { nextStepPanel, openContractFixture } from './open-fixture';
 
-async function openRecord(page: Page, state: 'loading' | 'ready') {
+async function openRecord(page: Page, state: NonNullable<Window['uiContractJobRecord']>) {
   const { dimensions, unplannedReason } = composeReadiness({
     planning: { state: 'assessed', localDate: '2027-01-15', conflicts: [] },
     site: { known: true, name: 'Werkhalle Nord', accessNotes: null },
@@ -38,26 +38,27 @@ async function layout(page: Page) {
   });
 }
 
-test('the office record holds its header, next action, readiness and visit in place as it loads', async ({
-  page,
-  context,
-}) => {
-  const ready = await context.newPage();
-  await openRecord(page, 'loading');
-  await openRecord(ready, 'ready');
-  for (const width of [320, 375, 768, 1280, 1920]) {
-    const size = { width, height: 900 };
-    await page.setViewportSize(size);
-    await ready.setViewportSize(size);
-    const loading = await layout(page);
-    const loaded = await layout(ready);
-    for (const [name, box] of Object.entries(loaded)) {
-      for (const [i, n] of box.entries()) {
-        expect(Math.abs(n - (loading[name]?.[i] ?? NaN)), name + ' at ' + width).toBeLessThanOrEqual(8);
+for (const project of [false, true])
+  test(`the ${project ? 'project' : 'standalone'} office record holds its header, next action, readiness and visit in place as it loads`, async ({
+    page,
+    context,
+  }) => {
+    const ready = await context.newPage();
+    await openRecord(page, project ? 'project-loading' : 'loading');
+    await openRecord(ready, project ? 'project' : 'ready');
+    for (const width of [320, 375, 768, 1280, 1920]) {
+      const size = { width, height: 900 };
+      await page.setViewportSize(size);
+      await ready.setViewportSize(size);
+      const loading = await layout(page);
+      const loaded = await layout(ready);
+      for (const [name, box] of Object.entries(loaded)) {
+        for (const [i, n] of box.entries()) {
+          expect(Math.abs(n - (loading[name]?.[i] ?? NaN)), name + ' at ' + width).toBeLessThanOrEqual(8);
+        }
       }
     }
-  }
-});
+  });
 
 test('one live state heads the office record and the visit keeps the dated board link', async ({ page }) => {
   await openRecord(page, 'ready');
@@ -150,4 +151,46 @@ test('legacy completion stays distinct from a recorded handover state', async ({
   });
   await openContractFixture(page, 'edit-job');
   await expect(page.getByRole('main').locator('[data-job-state]')).toContainText('Fertig · Altbestand');
+});
+
+test('the project job links to its parent, names its lead read-only and sends multiple visits to the board', async ({
+  page,
+}) => {
+  await openRecord(page, 'project');
+  const main = page.getByRole('main');
+  const href = '/auftraege/projekt/PRO-2026-007';
+  await expect(main.getByRole('link', { name: 'PRO-2026-007', exact: true })).toHaveAttribute('href', href);
+  await expect(main.getByRole('link', { name: 'Zur Plantafel', exact: true })).toHaveAttribute(
+    'href',
+    '/kalender',
+  );
+  await page.setViewportSize({ width: 375, height: 844 });
+  await expect(main.getByRole('link', { name: 'Heizzentrale Nord', exact: true })).toHaveAttribute(
+    'href',
+    href,
+  );
+  await expect(main.getByText('PRO-2026-007', { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(main.getByText('Alex Beispiel', { exact: true })).toBeVisible();
+  await expect(main.getByRole('button', { name: /Projektleitung/ })).toHaveCount(0);
+});
+
+test('a project lead failure offers a retry beside the working parent link', async ({ page }) => {
+  await openRecord(page, 'project-failed');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('link', { name: 'Heizzentrale Nord', exact: true })).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible();
+});
+
+test('a failed refresh retains the last project lead until a new read succeeds', async ({ page }) => {
+  await openRecord(page, 'project');
+  const main = page.getByRole('main');
+  const lead = main.getByText('Alex Beispiel', { exact: true });
+  await expect(lead).toBeVisible();
+  await routeRead(page, true);
+  const stale = main.locator('[data-stale]').filter({ hasText: 'Alex Beispiel' });
+  await expect(stale.locator('[inert]')).toContainText('Alex Beispiel');
+  await expect(stale.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible();
+  await routeRead(page, false);
+  await expect(stale).toHaveCount(0);
+  await expect(lead).toBeVisible();
 });

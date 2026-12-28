@@ -8,6 +8,7 @@ import { getJobInstructionItems } from '@/lib/jobs/instruction-items-actions';
 import { isWorkAbsent } from '@/lib/jobs/work-absence';
 import { getJobDocuments } from '@/lib/documents/actions';
 import { getInventoryPickerPage, getJobMaterialLines } from '@/lib/inventory/actions';
+import { readCurrentWorkLeadName } from '@/lib/projects/work-lead-reads';
 import { getProjectByNumber } from '@/lib/projects/actions';
 import { getOrgMembersForUser } from '@/lib/members/queries';
 import type { OrgMemberInfo } from '@/lib/members/actions';
@@ -65,12 +66,24 @@ async function readJobOrderSections(jobResultPromise: ReturnType<typeof getJobBy
   ]);
 }
 
+// Only the office reaches these reads. The URL alone never identifies the lead's project.
+async function readParentLead(
+  orgId: string,
+  projectRead: ReturnType<typeof getProjectByNumber>,
+  jobRead: ReturnType<typeof getJobByNumber>,
+) {
+  const [parent, child] = await Promise.all([projectRead, jobRead]);
+  if (!parent.success || !child.success || child.job.project?.id !== parent.details.project.id) return null;
+  return readCurrentWorkLeadName(orgId, { targetType: 'project', targetId: parent.details.project.id });
+}
+
 async function loadNestedJobDetailReads({
   projectNumber,
   jobNumber,
   activeOrgId,
   userId,
 }: NestedJobDetailReadScope) {
+  const projectResultPromise = getProjectByNumber(decodeURIComponent(projectNumber));
   const jobResultPromise = getJobByNumber(decodeURIComponent(jobNumber));
   const instructionItemsResultPromise = afterJob(jobResultPromise, getJobInstructionItems);
   const documentsResultPromise = afterJob(jobResultPromise, getJobDocuments);
@@ -92,6 +105,7 @@ async function loadNestedJobDetailReads({
 
   const [
     projectResult,
+    projectLead,
     jobResult,
     membersResult,
     instructionItemsResult,
@@ -104,7 +118,8 @@ async function loadNestedJobDetailReads({
     requestEntriesResult,
     [ordersResult, chargingResult, skontoResult],
   ] = await Promise.all([
-    getProjectByNumber(decodeURIComponent(projectNumber)),
+    projectResultPromise,
+    readParentLead(activeOrgId, projectResultPromise, jobResultPromise),
     jobResultPromise,
     getOrgMembersForUser(activeOrgId, userId),
     instructionItemsResultPromise,
@@ -119,6 +134,7 @@ async function loadNestedJobDetailReads({
   ]);
   return {
     projectResult,
+    projectLead,
     jobResult,
     membersResult,
     instructionItemsResult,
@@ -265,6 +281,7 @@ async function NestedJobDetailData({
   return (
     <JobDetailContent
       job={job}
+      projectLead={reads.projectLead?.success ? { name: reads.projectLead.name } : 'failed'}
       parentProject={{
         id: project.id,
         name: project.name,

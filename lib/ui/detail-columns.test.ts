@@ -38,8 +38,8 @@ const DETAIL_PAGES: readonly DetailPage[] = [
   },
   {
     route: '/auftraege/projekt/[projectNumber]/[jobNumber]',
-    pages: ['components/auftraege/job-detail/job-detail-content.tsx'],
-    skeleton: 'app/(app)/auftraege/[jobNumber]/loading.tsx',
+    pages: ['components/auftraege/job-detail/job-record.tsx'],
+    skeleton: 'components/auftraege/job-detail/job-record-loading.tsx',
   },
   {
     route: '/auftraege/projekt/[projectNumber]',
@@ -113,6 +113,10 @@ const FIELD_RECORD = 'components/shared/field-record-frame.tsx';
 const ALL_DETAIL_PAGES = [
   ...DETAIL_PAGES,
   ...OUTSIDE_SHELL_DETAIL_PAGES,
+  {
+    pages: ['components/auftraege/job-detail/job-detail-content.tsx'],
+    skeleton: 'app/(app)/auftraege/[jobNumber]/loading.tsx',
+  },
   {
     pages: [FIELD_RECORD],
     skeleton: 'components/auftraege/work-pack/field-job-loading.tsx',

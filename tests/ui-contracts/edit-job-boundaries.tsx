@@ -3,7 +3,11 @@ import { useEffect, useState } from 'react';
 
 import { JobRecord } from '@/components/auftraege/job-detail/job-record';
 import { JobRecordLoading } from '@/components/auftraege/job-detail/job-record-loading';
-import { JobProjectFact, JobRelations } from '@/components/auftraege/job-detail/job-record-facts';
+import {
+  JobProjectFact,
+  JobRelations,
+  ProjectLeadFact,
+} from '@/components/auftraege/job-detail/job-record-facts';
 import { useJobDetailDialogVisibility } from '@/components/auftraege/job-detail/job-detail-content-dialogs';
 import { EditJobDialog } from '@/components/auftraege/forms/edit-job-dialog';
 import { JobDetailOverview } from '@/components/auftraege/job-detail/job-detail-overview';
@@ -16,7 +20,7 @@ import type { JobWithDetails } from '@/lib/jobs/types';
 declare global {
   interface Window {
     uiContractJobReadFailed?: boolean;
-    uiContractJobRecord?: 'loading' | 'ready';
+    uiContractJobRecord?: 'loading' | 'ready' | 'project' | 'project-loading' | 'project-failed';
     uiContractVisit?: Pick<JobWithDetails, 'plannedDate' | 'scheduledVisitCount'>;
     uiContractSavedRelations?: boolean;
     uiContractRelationsFailure?: boolean;
@@ -69,8 +73,8 @@ export function EditJobContractFixture({ client }: OfficeFixtureProps): React.JS
             initialActiveOrgCookieNeedsSync={false}
           >
             <RealtimeProvider>
-              {window.uiContractJobRecord === 'loading' ? (
-                <JobRecordLoading />
+              {window.uiContractJobRecord.endsWith('loading') ? (
+                <JobRecordLoading nested={window.uiContractJobRecord === 'project-loading'} />
               ) : (
                 <OfficeRecordFixture client={client} />
               )}
@@ -145,15 +149,20 @@ function OfficeRecordFixture({ client }: OfficeFixtureProps) {
     window.addEventListener(ROUTE_REFRESH_EVENT, refresh);
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, refresh);
   }, []);
+  const parent = window.uiContractJobRecord?.startsWith('project')
+    ? { id: 'contract-parent', projectNumber: 'PRO-2026-007', name: 'Heizzentrale Nord' }
+    : undefined;
   const work: JobWithDetails = {
     ...job,
+    project: parent ?? null,
+    projectId: parent?.id ?? null,
     ...(window.uiContractLifecycle.snapshot.isLegacy && { status: 'fertig', executionState: null }),
     client,
     clientId: client.id,
     location: 'Musterweg 1, 10115 Berlin',
     plannedDate: '2027-01-15',
     plannedTime: '08:30',
-    scheduledVisitCount: 1,
+    scheduledVisitCount: parent ? 2 : 1,
     assignments: [
       {
         id: 'one',
@@ -173,7 +182,7 @@ function OfficeRecordFixture({ client }: OfficeFixtureProps) {
     <JobDetailOverview
       liveJob={work}
       displayTitle={job.title}
-      parentProject={undefined}
+      parentProject={parent}
       editing={dialogs.showEditDialog}
       openEditDialog={() => dialogs.handleEditDialogOpenChange(true)}
       isAdminOrManager
@@ -185,15 +194,27 @@ function OfficeRecordFixture({ client }: OfficeFixtureProps) {
         <JobRecord
           {...live}
           job={work}
+          parentNumber={parent?.projectNumber}
           title={work.title}
           active={false}
           dialogs={dialogs}
           kiPanel={null}
           parts={{
             client: <JobRelations job={work} onClient={() => dialogs.setShowClientDialog(true)} />,
-            project: <JobProjectFact project={null} onProject={() => dialogs.setShowProjectDialog(true)} />,
+            project: (
+              <JobProjectFact project={work.project} onProject={() => dialogs.setShowProjectDialog(true)} />
+            ),
             details: empty,
-            lead: null,
+            lead: parent ? (
+              <ProjectLeadFact
+                projectId={parent.id}
+                lead={
+                  failed || window.uiContractJobRecord === 'project-failed'
+                    ? 'failed'
+                    : { name: 'Alex Beispiel' }
+                }
+              />
+            ) : null,
             billing: empty,
             stock: empty,
             files: empty,

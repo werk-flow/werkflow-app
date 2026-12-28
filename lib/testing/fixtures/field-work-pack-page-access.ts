@@ -34,6 +34,7 @@ const jobNumber = 'A-2026-116';
 const childJobNumber = 'P-2026-116-1';
 const siblingJobNumber = 'P-2026-116-2';
 const unassignedJobNumber = 'A-2026-117';
+const leadId = '6c000000-0000-4000-8000-0000000000e2';
 const now = '2026-10-01T08:00:00.000Z';
 
 /** What the field worker needs on site. */
@@ -50,6 +51,7 @@ const fieldFacts = {
 };
 /** What only the office reads: none of it may reach the field worker's pack. */
 const officeOnly = {
+  leadName: 'Alex Projektleitung',
   clientEmail: 'buchhaltung@kunde.example.test',
   clientNotes: 'Interne Kundenbewertung für die Geschäftsleitung.',
   customerNumber: 'K-INTERN-0116',
@@ -372,6 +374,11 @@ const world = await installPageWorld({
   // The responsibility resolution reads the caller's role from these rows; `signInAsMember` sets them.
   organization_members: [],
   employee_records: [],
+  work_leads: [
+    { organization_id: ORGANIZATION_A, project_id: projectId, employee_record_id: leadId, ended_at: null },
+    { organization_id: ORGANIZATION_A, project_id: projectId, employee_record_id: 'former', ended_at: now },
+    { organization_id: ORGANIZATION_B, project_id: projectId, employee_record_id: 'foreign', ended_at: null },
+  ],
 });
 
 const { default: JobDetailPage } = await import('@/app/(app)/auftraege/[jobNumber]/page');
@@ -412,6 +419,13 @@ function signInAsMember(role: 'admin' | 'buero' | 'employee', organizationId = O
   signInAs(world, role, organizationId);
   world.tables.organization_members = [{ organization_id: organizationId, user_id: CALLER_ID, role }];
   world.tables.employee_records = [
+    {
+      id: leadId,
+      organization_id: ORGANIZATION_A,
+      user_id: null,
+      first_name: 'Alex',
+      last_name: 'Projektleitung',
+    },
     {
       id: '6c000000-0000-4000-8000-0000000000e1',
       organization_id: organizationId,
@@ -569,14 +583,15 @@ for (const role of ['buero', 'admin'] as const) {
       elements.some((element) => element.type === JobDetailContent),
       `${role} on ${label}: no office view`,
     );
+    const office = elements.find((element) => element.type === JobDetailContent);
+    assert.deepEqual(
+      field(office, 'props', 'projectLead'),
+      label === 'projectJob' ? { name: officeOnly.leadName } : undefined,
+      `${role} on ${label}: only a project job carries its parent's current lead name`,
+    );
     assert.ok(!elements.some(isFieldWorkPack), `${role} on ${label}: the office gets the field work pack`);
     assert.equal(
-      field(
-        elements.find((element) => element.type === JobDetailContent),
-        'props',
-        'members',
-        'length',
-      ),
+      field(office, 'props', 'members', 'length'),
       1,
       `${role} on ${label}: the office view offers no member to assign`,
     );
@@ -585,6 +600,22 @@ for (const role of ['buero', 'admin'] as const) {
   }
 }
 signInAsMember('buero');
+const mismatched = () => ProjectJobPage(params({ projectNumber, jobNumber }));
+let leadReads = 0;
+world.readAnswers.set('work_leads', () => {
+  leadReads++;
+  return { data: null, error: { code: '08006', message: 'connection failure' } };
+});
+assert.equal(await refusal(mismatched), 'route-redirect:/auftraege');
+assert.equal(leadReads, 0, 'a mismatched route read the project lead');
+const failedLead = (await renderPage(pages.projectJob)).elements.find(
+  (entry) => entry.type === JobDetailContent,
+);
+assert.equal(field(failedLead, 'props', 'projectLead'), 'failed', 'a failed lead read looks like a vacancy');
+world.readAnswers.delete('work_leads');
+world.tables.work_leads = [];
+const vacant = (await renderPage(pages.projectJob)).elements.find((entry) => entry.type === JobDetailContent);
+assert.deepEqual(field(vacant, 'props', 'projectLead'), { name: null }, 'a vacancy lost its empty state');
 const officeEquipment = renderedValues(await getInstalledEquipmentDetailByNumber('ANL-0118'));
 for (const secret of [officeOnly.serialNumber, officeOnly.warrantyProvider])
   assertCarries(officeEquipment, secret, 'buero on the equipment');

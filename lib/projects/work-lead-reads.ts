@@ -67,6 +67,28 @@ async function readHoldingNames(orgId: string, employeeRecordIds: string[], acto
   };
 }
 
+/** The office preview needs only the current holder, without the history or the people who changed it. */
+export async function readCurrentWorkLeadName(
+  orgId: string,
+  target: WorkLeadTarget,
+): Promise<ActionResult<{ name: string | null }>> {
+  const { data, error } = await createSupabaseAdminClient()
+    .from('work_leads')
+    .select('employee_record_id')
+    .eq('organization_id', orgId)
+    .eq(target.targetType === 'job' ? 'job_id' : 'project_id', target.targetId)
+    .is('ended_at', null)
+    .maybeSingle();
+  if (error) {
+    logReadFailure('Work preview lead read failed', error);
+    return { success: false, error: 'load_failed' };
+  }
+  if (!data) return { success: true, name: null };
+  const names = await readHoldingNames(orgId, [data.employee_record_id], []);
+  if (!names) return { success: false, error: 'load_failed' };
+  return { success: true, name: names.records.get(data.employee_record_id)?.name ?? UNKNOWN_PERSON };
+}
+
 /**
  * The lead of a project or standalone job with its history, for Admin and
  * Büro, who name and end it.
