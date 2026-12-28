@@ -9,7 +9,6 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { ListCheckbox } from '@/components/ui/list-checkbox';
-import { Skeleton } from '@/components/ui/skeleton';
 import { formatFileSize } from '@/lib/documents/format';
 import {
   DOCUMENT_CATEGORY_LABELS,
@@ -131,7 +130,7 @@ function DocumentLibraryFolderRow({
             }
             status={<InlinePending active={isBusy} />}
             subtitle={`Ordner · ${formatDate(folder.createdAt)}`}
-            meta={getUserDisplayName(folder.creator)}
+            meta={<span className="wrap-anywhere">{getUserDisplayName(folder.creator)}</span>}
             actions={<FolderActionsMenu folder={folder} disabled={isBusy} handlers={handlers} />}
           />
         </div>
@@ -238,30 +237,6 @@ export function DocumentPhoneRow({
       </ContextMenuTrigger>
       <DocumentContextMenuContent document={document} isTrashView={isTrashView} handlers={handlers} />
     </ContextMenu>
-  );
-}
-
-/** The phone rows while the library loads: the lines of a row whose document has one link. */
-export function DocumentLibraryMobileListSkeleton() {
-  return (
-    <div className="divide-y md:hidden">
-      {Array.from({ length: 7 }, (_, index) => (
-        <ListResultRow
-          key={index}
-          loading
-          title=""
-          leading={
-            <div className="flex shrink-0 gap-3">
-              <Skeleton className="size-4.5" />
-              <Skeleton className="size-4" />
-            </div>
-          }
-          subtitle=" "
-          meta={<div className="h-8" />}
-          actions
-        />
-      ))}
-    </div>
   );
 }
 

@@ -1,0 +1,149 @@
+name: Staging phone update
+
+on:
+  workflow_call:
+    inputs:
+      variant:
+        type: string
+        required: true
+      sha:
+        type: string
+        required: true
+      platform:
+        type: string
+        required: true
+      rollout:
+        type: number
+        required: true
+    # The caller names the token; its value comes from the publish job's environment.
+    secrets:
+      EXPO_TOKEN:
+        required: true
+  # The only direct operation is to undo a specific staging update.
+  workflow_dispatch:
+    inputs:
+      platform:
+        type: choice
+        options: [android, ios]
+        required: true
+      runtime:
+        description: Staging store runtime
+        type: string
+        required: true
+      undo:
+        description: Latest staging update group to take back
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-staging-${{ inputs.platform }}
+  queue: max
+
+env:
+  APP_VARIANT: ${{ inputs.undo && 'staging' || inputs.variant }}
+  COMMIT: ${{ inputs.undo && github.sha || inputs.sha }}
+  PLATFORM: ${{ inputs.platform }}
+  ROLLOUT: ${{ inputs.undo && 100 || inputs.rollout }}
+  UNDO: ${{ inputs.undo }}
+  STORE_RUNTIME: ${{ inputs.runtime }}
+
+jobs:
+  export:
+    permissions:
+      contents: read
+    runs-on: ${{ inputs.platform == 'ios' && 'macos-26' || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    # A phone failure has its own alert. The nightly reads the web deploy's conclusion.
+    continue-on-error: ${{ github.workflow == 'Staging' }}
+    outputs:
+      status: ${{ steps.export.outputs.status }}
+      digest: ${{ steps.export.outputs.digest }}
+      runtime: ${{ steps.export.outputs.runtime }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # A try that is cut off leaves its token file behind, and the fresh one no longer knows of it.
+      - if: steps.checkout.outcome != 'success'
+        run: rm -f "$RUNNER_TEMP"/git-credentials-*.config
+      - if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        timeout-minutes: 4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - id: export
+        run: bun scripts/ci/phone-update.ts export
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.export.outputs.status == 'ready'
+        with:
+          name: staging-${{ inputs.platform }}
+          path: apps/mobile/dist
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  publish:
+    permissions:
+      contents: read
+    needs: export
+    if: >-
+      github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' &&
+      needs.export.outputs.status == 'ready'
+    environment: phone-staging
+    env:
+      DIGEST: ${{ needs.export.outputs.digest }}
+      RUNTIME: ${{ needs.export.outputs.runtime }}
+    runs-on: ${{ inputs.platform == 'ios' && 'macos-26' || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    continue-on-error: ${{ github.workflow == 'Staging' }}
+    outputs:
+      complete: ${{ steps.publish.outputs.complete }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: staging-${{ inputs.platform }}
+          path: apps/mobile/dist
+      - run: bun install --global --ignore-scripts eas-cli@28.5.0
+      - name: Check the export and pin its runtime for EAS
+        run: bun scripts/ci/phone-update.ts prepare
+      - id: publish
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: bun --no-install scripts/ci/phone-update.ts publish
+
+  alert:
+    needs: [export, publish]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.workflow == 'Staging' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Report the staging phone update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: 'CI alert: staging phone (${{ inputs.platform }})'
+          RESULTS: ${{ (needs.export.outputs.status == 'none' || needs.publish.outputs.complete == 'true') && 'success' || 'failure' }}
+          ALERT_DETAIL: ${{ needs.export.outputs.status == 'missing' && 'Store build needed for this runtime. See the export summary.' || 'Check the phone export and publish steps.' }}
+        run: bash .github/scripts/alert-issue.sh run "$TITLE" "$RESULTS"

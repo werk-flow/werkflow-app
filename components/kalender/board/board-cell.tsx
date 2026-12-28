@@ -1,5 +1,6 @@
 'use client';
 
+import { Marker } from '@/components/ui/marker';
 import { PlainButton } from '@/components/ui/plain-button';
 import { memo } from 'react';
 import { CalendarPlus } from 'lucide-react';
@@ -22,6 +23,7 @@ import type { CalendarSurfaceActions } from './types';
 
 type BoardCellProps = {
   column: BoardColumn;
+  ranges: string[] | undefined;
   columnIndex: number;
   rowIndex: number;
   row: CalendarBoardRow | null;
@@ -65,6 +67,7 @@ function capacityCorner(
  */
 export const BoardCell = memo(function BoardCell({
   column,
+  ranges,
   columnIndex,
   rowIndex,
   row,
@@ -84,6 +87,7 @@ export const BoardCell = memo(function BoardCell({
     isWeekend: column.isWeekend,
   });
   const dateLabel = `${WEEKDAY_SHORT[column.weekday]} ${formatRefusalDate(column.date)}`;
+  const warning = ranges && `Überschneidung ${ranges.join(', ')}`;
   const canAdd = actions.isManager && !unavailability;
   return (
     <CalendarDayCell
@@ -97,9 +101,10 @@ export const BoardCell = memo(function BoardCell({
       data-column-index={columnIndex}
       data-date={column.date}
       data-capacity={row ? state : undefined}
-      aria-label={`${row ? `${row.displayName}, ` : ''}${dateLabel}${description ? `: ${description}` : ''}`}
+      aria-label={`${row ? `${row.displayName}, ` : ''}${dateLabel}${warning ? ', ' + warning : ''}${description ? `: ${description}` : ''}`}
       title={description || undefined}
     >
+      {ranges && overlapNotice(ranges)}
       <div
         className="pointer-events-none flex min-w-0 flex-wrap items-end gap-x-1 self-end px-1"
         style={{ gridRow: -2 }}
@@ -140,3 +145,19 @@ export const BoardCell = memo(function BoardCell({
     </CalendarDayCell>
   );
 });
+
+function overlapNotice(ranges: readonly string[]) {
+  return (
+    <div className="pointer-events-none min-w-0 px-1 pt-1 text-xs font-medium" style={{ gridRow: 1 }}>
+      <Marker name="conflict" secondary wrap>
+        Über&shy;schnei&shy;dung
+      </Marker>{' '}
+      {ranges.map((range, index) => (
+        <span key={index} className="inline-block whitespace-nowrap">
+          {range}
+          {index < ranges.length - 1 ? ', ' : ''}
+        </span>
+      ))}
+    </div>
+  );
+}

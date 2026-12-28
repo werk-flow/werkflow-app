@@ -22,6 +22,7 @@ import { stateCaptureId } from '../acceptance-state-plan';
 import type { StandaloneCapture } from '../acceptance-standalone';
 import { acceptanceSet, type SetCapture } from '../acceptance-sets';
 import { ensureArrivedPhotos, ensureCustomerPhoto } from '../customer-photo-fixtures';
+import { CASE_PAGE_CAPTURES } from '../photo-case-page-captures';
 
 const screen = {
   role: 'admin',
@@ -284,6 +285,7 @@ acceptanceSet({
       },
     },
     { id: 'admin-kunde-loeschen', ...filled, view: { kind: 'dialog', opener: 'settings.photo-case-delete' } },
+    ...CASE_PAGE_CAPTURES,
   ],
   standalone: customerSteps,
 });

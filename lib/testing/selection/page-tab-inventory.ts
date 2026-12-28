@@ -43,6 +43,12 @@ export const PAGE_TAB_SETS = [
     tabs: ['alle', 'not_started', 'in_progress', 'interrupted'],
   },
   {
+    component: 'components/shared/field-record-frame.tsx',
+    route: '/auftraege/[jobNumber]',
+    role: 'employee',
+    tabs: ['work', 'details', 'order'],
+  },
+  {
     component: 'components/dashboard/office-start-layout.tsx',
     route: '/dashboard',
     role: 'admin',
@@ -79,16 +85,10 @@ export const PAGE_TAB_SETS = [
     tabs: ['all', 'work', 'documents', 'internal'],
   },
   {
-    component: 'components/mitarbeiter/mitarbeiter-tabs-bar.tsx',
+    component: 'components/mitarbeiter/directory-frame.tsx',
     route: '/mitarbeiter',
     role: 'admin',
     tabs: ['members', 'invitations', 'teams', 'qualifications'],
-  },
-  {
-    component: 'components/rechnungen/invoices-columns.tsx',
-    route: '/rechnungen',
-    role: 'admin',
-    tabs: ['alle', 'entwurf', 'zur_freigabe', 'ausgestellt', 'storniert'],
   },
   {
     component: 'components/service/maintenance-tabs-shell.tsx',

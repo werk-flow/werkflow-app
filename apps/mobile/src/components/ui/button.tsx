@@ -137,7 +137,14 @@ export function ListAction({
 }
 
 const styles = StyleSheet.create({
-  button: { minHeight: 48, minWidth: 48, alignItems: 'center', justifyContent: 'center', paddingVertical: 8 },
+  button: {
+    minHeight: 48,
+    minWidth: 48,
+    maxWidth: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+  },
   box: { paddingHorizontal: 16 },
   plain: { paddingHorizontal: 8 },
   listAction: { flexDirection: 'row', justifyContent: 'flex-start', gap: 12 },

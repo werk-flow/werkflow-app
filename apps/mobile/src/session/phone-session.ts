@@ -1,18 +1,24 @@
 import type { FieldSyncMe } from '@werkflow/contracts/me';
 import type { LiveClockState } from '@werkflow/domain/clock-state';
+import { DOCUMENT_REGISTER_KIND } from '@werkflow/contracts/operations';
 import { randomUUID } from 'expo-crypto';
 import { addNetworkStateListener } from 'expo-network';
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { AppState } from 'react-native';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { AppState, Linking } from 'react-native';
 import { createFieldSyncClient, type ChoiceResult } from '@/api/field-sync-client';
 import { createClock, type ClockState } from '@/clock/clock';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
 import { endAfterQuestion } from '@/heute/time-card';
+import { createOperationStore } from '@/operations/operation-store';
+import { createOperations } from '@/operations/operations';
 import { createLeaving, type LeavingQuestions } from '@/outbox/leaving';
 import { createOutbox } from '@/outbox/outbox';
 import { createOutboxStore } from '@/outbox/outbox-store';
 import { createUnsentTime, type UnsentTimeState } from '@/outbox/unsent-time';
 import { createOwnTime, type OwnTimeState } from '@/own-time/own-time-store';
+import { phonePhotoFiles } from '@/photos/phone-photo-files';
+import { createPhotoStore, registrationAnswered } from '@/photos/photo-store';
+import { createPhotos } from '@/photos/photos';
 import { RUNNING_APP } from '@/running-app';
 import { createAuth } from '@/session/auth';
 import { onNetworkReturn } from '@/session/network-return';
@@ -23,6 +29,9 @@ import { createSessionStore } from '@/session/session-store';
 import { createDay, type DayState } from '@/store/day';
 import { clearingDay, createDayStore } from '@/store/day-store';
 import { createDeviceStore } from '@/store/device-store';
+import { createDocumentOpener } from '@/store/documents';
+import { createPackStore } from '@/store/pack-store';
+import { createPacks, type PackState } from '@/store/packs';
 import { phoneDatabase } from '@/store/phone-database';
 import { APP_VARIANTS, supabaseOf } from '@/variant';
 
@@ -69,12 +78,36 @@ const clock = createClock({
   unsent: unsentTime,
   phoneClock,
 });
+const packs = createPacks({
+  session,
+  request: client.request,
+  store: createPackStore(device),
+  day,
+  clock,
+});
 const leaving = createLeaving({
   session,
   store: outboxStore,
   checkAccess: client.checkAccess,
   send: outbox.send,
   clock,
+});
+
+// The photos, and every operation that is not time.
+const operations = createOperations({
+  session,
+  client,
+  store: createOperationStore(device),
+  rules: { [DOCUMENT_REGISTER_KIND]: registrationAnswered },
+  onDone: () => void photos.tidy(),
+});
+const photos = createPhotos({
+  session,
+  client,
+  store: createPhotoStore(device),
+  files: phonePhotoFiles,
+  sendOperations: operations.send,
+  createId: randomUUID,
 });
 
 /** Signs this phone out, after the questions about the running clock and about time that is not saved or not sent. */
@@ -125,12 +158,35 @@ export async function signIn(email: string, password: string): Promise<SignInFai
   return null;
 }
 
+export const useHasOrganization = (): boolean =>
+  useSyncExternalStore(session.subscribe, () => !!session.binding()?.organizationId);
 export const useSessionState = (): SessionState => useSyncExternalStore(session.subscribe, session.state);
 /** Whether the server refused this version of the app, also while nobody is signed in. */
 export const useOutdated = (): boolean => useSyncExternalStore(session.subscribe, session.isOutdated);
 export const useDay = (): DayState => useSyncExternalStore(day.subscribe, day.state);
 export const useOwnTime = (): OwnTimeState => useSyncExternalStore(ownTime.subscribe, ownTime.state);
 export const useClock = (): ClockState => useSyncExternalStore(clock.subscribe, clock.state);
+
+export const { reload: reloadPack } = packs;
+/** Asks the server for the person, the day, the clock and the work pack of one job again. */
+export const refreshVisit = async (jobId: string): Promise<void> =>
+  void (await Promise.all([refreshToday(), packs.reload(jobId)]));
+/** Opens a job's document in the browser while its list is shown. Returns why it did not open, or null. */
+export const openDocument = createDocumentOpener({
+  session,
+  request: client.request,
+  packs,
+  openAddress: (address) => Linking.openURL(address),
+});
+/** The work pack of one job, kept up to date while a screen shows it. */
+export function usePack(jobId: string): PackState {
+  useEffect(() => packs.watch(jobId), [jobId]);
+  return useSyncExternalStore(
+    packs.subscribe,
+    useCallback(() => packs.state(jobId), [jobId]),
+  );
+}
+
 /** What the signed-in person's clock holds unsent in their organization. */
 export const useUnsentTime = (): UnsentTimeState =>
   useSyncExternalStore(unsentTime.subscribe, unsentTime.state);
@@ -163,6 +219,8 @@ export function useSessionLifecycle(): void {
       onNetworkReturn(() => {
         void outbox.send();
         void client.networkReturned();
+        void photos.send();
+        void operations.send();
       }),
     );
     return () => {

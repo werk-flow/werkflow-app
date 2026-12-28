@@ -180,3 +180,86 @@ test('every listener of one echo waits for the save, and each judges it once on 
 
   expect(judged).toEqual(['overview: true', 'documents: true']);
 });
+
+test('a plan waits only for inserts of this job and item, and covers only its own new line', async () => {
+  jest.useFakeTimers();
+  const answer = Promise.withResolvers<{ success: true; lineId: string }>();
+  const target = { table: 'job_material_lines', jobId: 'job-1', itemId: 'article' } as const;
+  const dialog = saveUntilPageLeaves();
+  const plan = ownWrites.track(answer.promise, target);
+  const event = (id: string, jobId = 'job-1', itemId = 'article'): RealtimeChangeEvent => ({
+    table: target.table,
+    eventType: 'INSERT',
+    new: { id, job_id: jobId, item_id: itemId, updated_at: saved },
+    old: null,
+  });
+  const released: string[] = [];
+  const listen = (change: RealtimeChangeEvent) => {
+    const judge = () => {
+      if (!ownWrites.heldForSave(change, judge) && !ownWrites.covers(change))
+        released.push(String(change.new?.id));
+    };
+    judge();
+  };
+  try {
+    jest.advanceTimersByTime(900);
+    listen(event('other-job', 'job-2'));
+    listen(event('other-article', 'job-1', 'article-2'));
+    listen(event('colleague'));
+    listen(event('planned'));
+    jest.advanceTimersByTime(100);
+    expect(released).toEqual(['other-job', 'other-article']);
+    jest.advanceTimersByTime(700);
+    answer.resolve({ success: true, lineId: 'planned' });
+    await plan;
+    expect(released).toEqual(['other-job', 'other-article', 'colleague']);
+    expect(ownWrites.covers(event('planned'))).toBe(true);
+    expect(ownWrites.covers({ ...event('planned'), eventType: 'UPDATE' })).toBe(false);
+    // A second booking in the dialog cannot renew its hold on unrelated rows.
+    const second = ownWrites.track(Promise.resolve({ success: false }), target);
+    expect(ownWrites.heldForSave(jobEvent(saved), () => undefined)).toBe(false);
+    await second;
+  } finally {
+    await dialog.leave();
+    jest.useRealTimers();
+  }
+});
+
+test('a refused save releases an unrelated update even while an older tick still holds its own row', async () => {
+  jest.useFakeTimers();
+  const answer = Promise.withResolvers<void>();
+  const tick = ownWrites.track(answer.promise, { table: 'job_instruction_items', id: 'item' });
+  try {
+    jest.advanceTimersByTime(900);
+    const second = ownWrites.track(Promise.resolve({ success: false }));
+    const released: string[] = [];
+    expect(ownWrites.heldForSave(jobEvent(saved), () => released.push('job'))).toBe(true);
+    jest.advanceTimersByTime(150);
+    await second;
+    expect(released).toEqual(['job']);
+  } finally {
+    answer.resolve();
+    await tick;
+    jest.useRealTimers();
+  }
+});
+
+test('a job transition covers only the named update at the exact transaction stamp', async () => {
+  const target = { table: 'jobs', id: 'transition-job' } as const;
+  const event = jobEvent('2026-10-22 11:15:00.123456+02', 'jobs', target.id);
+  const answer = Promise.withResolvers<{ success: true; jobUpdatedAt: string }>();
+  const saving = ownWrites.track(answer.promise, target);
+  const released: boolean[] = [];
+  expect(ownWrites.heldForSave(event, () => released.push(ownWrites.covers(event)))).toBe(true);
+  const insert = { ...event, eventType: 'INSERT' } as const;
+  const otherTable = jobEvent(saved, 'projects', target.id);
+  const otherJob = jobEvent(saved, 'jobs', 'another-job');
+  for (const change of [insert, otherTable, otherJob])
+    expect(ownWrites.heldForSave(change, () => undefined)).toBe(false);
+  answer.resolve({ success: true, jobUpdatedAt: saved });
+  await saving;
+  expect(released).toEqual([true]);
+  expect(ownWrites.covers(event)).toBe(true);
+  for (const change of [insert, otherTable, otherJob, jobEvent(null, 'jobs', target.id)])
+    expect(ownWrites.covers(change)).toBe(false);
+});

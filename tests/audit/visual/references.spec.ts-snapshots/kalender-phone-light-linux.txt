@@ -4,40 +4,53 @@ Einsätze
 Tag
 Woche
 Monat
-12.01.–18.01. · KW 3
+Mo
+12.1.
+KW 3
+·
+heute Mo 12.1.
 Heute
 Alle
 Mo
-12.01.
-Abluft der Backstube prüfen
-08:00 · 3,5 h
-A-2026-0102
-Bäckerei Sommer GmbH · Marktplatz 3, 71634 Ludwigsburg
-nicht gesendet
-Jonas Becker
-Gastherme warten und Abgasmessung
-08:00 · 2,5 h
-A-2026-0101
-Familie Hoffmann · Lindenstraße 4, 71032 Böblingen
-nicht gesendet
-Kevin Schmid
+12
 Di
-13.01.
-Heizungsverteilung Haus B erneuern
-A-2026-0201
-Wohnungsbaugenossenschaft Neckartal eG · Uferweg 12, 70190 Stuttgart
-nicht gesendet
-Jonas Becker
-Heizungsverteilung Haus B erneuern
-A-2026-0201
-Wohnungsbaugenossenschaft Neckartal eG · Uferweg 12, 70190 Stuttgart
-nicht gesendet
-Kevin Schmid
+13
 Mi
-14.01.
+14
+Do
+15
+Fr
+16
+Mo
+12.1.
+JB
+Jonas Becker
+24,5 von 56 Std.
+08:00–08:00
+Abluft der Backstube prüfen
+Bäckerei Sommer GmbH, Marktplatz 3, 71634 Ludwigsburg
+KS
+Kevin Schmid
+23 von 56 Std.
+08:00–08:00
+Gastherme warten und Abgasmessung
+Familie Hoffmann, Lindenstraße 4, 71032 Böblingen
+MK
+Martin Krämer
+0 von 56 Std.
+frei
+Ganzer Tag frei
+SV
+Sabine Vogel
+0 von 56 Std.
+frei
+Ganzer Tag frei
+Di
+13.1.
+JB
+Jonas Becker
+24,5 von 56 Std.
 Heizungsverteilung Haus B erneuern
-A-2026-0201
-Wohnungsbaugenossenschaft Neckartal eG · Uferweg 12, 70190 Stuttgart
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen

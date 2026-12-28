@@ -1,5 +1,6 @@
 'use client';
 
+import { visitOverlaps } from '@/lib/calendar/visit-overlaps';
 import { useMemo } from 'react';
 import {
   boardDayKey,
@@ -226,7 +227,17 @@ export function usePlantafelModel(input: PlantafelModelInput) {
     dispatch,
   });
 
+  const overlaps = useMemo(() => {
+    const visible = new Map(rowModels.map(({ key }) => [key, jobsByRow.get(key) ?? []] as const));
+    return visitOverlaps(visible, columns);
+  }, [jobsByRow, rowModels, columns]);
+  const running = useMemo(
+    () => runningVisits(entries, nowTick, rowModels, jobsByRow),
+    [entries, nowTick, rowModels, jobsByRow],
+  );
   return {
+    running,
+    overlaps,
     columns,
     days,
     dispatch,
@@ -244,3 +255,43 @@ export function usePlantafelModel(input: PlantafelModelInput) {
 }
 
 export type PlantafelModel = ReturnType<typeof usePlantafelModel>;
+
+// An execution state belongs to the job. Only a live work segment for this
+// assignee during this visit is evidence that this particular visit is running.
+function runningVisits(
+  entries: TimeEntry[],
+  nowTick: number,
+  rowModels: BoardRowModel[],
+  jobsByRow: ReadonlyMap<string, CalendarJob[]>,
+) {
+  const live = new Map(
+    entries.flatMap((entry) =>
+      entry.isRunning &&
+      entry.activityKind === 'work' &&
+      entry.jobId &&
+      Date.parse(entry.timestamp) <= nowTick
+        ? [[entry.userId, entry.jobId] as const]
+        : [],
+    ),
+  );
+  const byRow = new Map<string, string>();
+  if (live.size)
+    for (const model of rowModels) {
+      const jobId = model.row?.userId && live.get(model.row.userId);
+      if (!jobId) continue;
+      const matches = jobsByRow
+        .get(model.key)
+        ?.filter(
+          (job) =>
+            job.jobId === jobId &&
+            job.executionState === 'in_progress' &&
+            (!job.occurrenceStatus || job.occurrenceStatus === 'scheduled') &&
+            job.startAt &&
+            job.endAt &&
+            Date.parse(job.startAt) <= nowTick &&
+            nowTick < Date.parse(job.endAt),
+        );
+      if (matches?.length === 1 && matches[0]) byRow.set(model.key, matches[0].id);
+    }
+  return byRow;
+}

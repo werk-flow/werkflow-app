@@ -10,17 +10,24 @@ import type {
   DynamicPhoneRoute,
   InventoriedRoute,
 } from '../../../lib/testing/selection/mobile-route-inventory';
-import { periodListHeading, periodOpenLinks, PERIOD_COPY } from '../../golden/support/steps/time-area';
+import { seedSentPhotoCase } from '../../golden/support/db/photo-cases';
+import {
+  periodPreparationButton,
+  submitPeriodMonth,
+  periodOpenLinks,
+  PERIOD_COPY,
+} from '../../golden/support/steps/time-area';
 import type { TestWorld } from '../../golden/support/world';
 import { prepareMaintenanceContract } from './maintenance-contract-fixture';
 import { layoutNames, prepareLayoutDetails } from './layout-fixtures';
-import { ensureAuditBasket, ensureAuditOrder } from './order-fixtures';
+import { AUDIT_BASKET_TITLE, AUDIT_ORDER_TITLE, ensureAuditBasket, ensureAuditOrder } from './order-fixtures';
 import { ensurePhotoCases } from './photo-case-fixtures';
 
 /** A concrete page of the route inventory, with the heading that proves its record loaded. */
 export type SurfaceDestination = { route: string; heading?: string };
 
 const DYNAMIC_ROUTES: ReadonlySet<string> = new Set<DynamicPhoneRoute>([
+  '/automationen/[caseId]',
   '/kunden/[clientId]',
   '/anfragen/[requestId]',
   '/angebote/[offerId]',
@@ -61,38 +68,78 @@ export async function surfaceDestination(
   return isDynamicRoute(route) ? detailDestination(route, page, world, businessDate) : { route };
 }
 
+/** Uploads one incoming invoice into the organization the page is signed in to, which need not be the world's own. */
+async function incomingRecordDestination(
+  page: Page,
+  world: TestWorld,
+  organizationId: string,
+): Promise<{ route: string; heading: string }> {
+  const heading = 'Haustechnik Sonnenberg und Partner GmbH';
+  const id = await surfaceFixture(world, `incoming.record.${organizationId}`, async () => {
+    const draft = STANDARD_RATE_INVOICE;
+    const xml = toEn16931(
+      calculateInvoice({
+        ...draft,
+        number: 'RE-' + crypto.randomUUID().slice(0, 8),
+        seller: { ...draft.seller, name: heading },
+        delivery: { kind: 'date', date: '2026-11-10' },
+        paymentTerms: { ...draft.paymentTerms, discount: null },
+        lines: draft.lines.slice(1, 2),
+      }),
+    );
+    const buffer = Buffer.from(await pdfCarrying(xml, { zugferd: true }));
+    await openSurface(page, { route: '/rechnungen/eingang' });
+    const [saved] = await Promise.all([
+      nextSupplierRegistration(page, organizationId),
+      uploadInvoices(page, ['Lieferung.pdf'], { mimeType: 'application/pdf', buffer }),
+    ]);
+    const layer = uploadLayer(page);
+    await expect(layer).toContainText('1 Rechnung ist aufgenommen.');
+    await dismissDialog(layer);
+    return saved.supplier_invoice_id;
+  });
+  return { route: '/rechnungen/eingang/' + id, heading };
+}
+
+export async function openIncomingRecord(
+  page: Page,
+  world: TestWorld,
+  organizationId: string,
+): Promise<void> {
+  await openSurface(page, await incomingRecordDestination(page, world, organizationId));
+}
+
+const SENT_CUSTOMER = 'Familie Brandstetter';
+
+/** A case that was sent with two photos, one of them not readable, beside the seeded customers. */
+async function ensureSentPhotoCase(world: TestWorld): Promise<{ id: string; customer: string }> {
+  await ensurePhotoCases(world);
+  const id = await surfaceFixture(world, 'settings.sent-photo-case', () =>
+    seedSentPhotoCase(world, {
+      customer: SENT_CUSTOMER,
+      requestNumber: 'ANF-2026-0901',
+      details: 'Die Heizung geht immer wieder aus.\n\nWas geht nicht? Heizung und Wasser',
+      photos: [
+        { slot: 'geraet', readability: 'lesbar' },
+        { slot: 'typenschild', readability: 'unscharf' },
+      ],
+    }),
+  );
+  return { id, customer: SENT_CUSTOMER };
+}
+
 export async function detailDestination(
   pattern: DynamicPhoneRoute,
   page: Page,
   world: TestWorld,
   businessDate: string,
 ): Promise<{ route: string; heading: string }> {
-  if (pattern === '/rechnungen/eingang/[supplierInvoiceId]') {
-    const heading = 'Haustechnik Sonnenberg und Partner GmbH';
-    const id = await surfaceFixture(world, 'company.incoming.record', async () => {
-      const draft = STANDARD_RATE_INVOICE;
-      const xml = toEn16931(
-        calculateInvoice({
-          ...draft,
-          number: 'RE-' + crypto.randomUUID().slice(0, 8),
-          seller: { ...draft.seller, name: heading },
-          delivery: { kind: 'date', date: '2026-11-10' },
-          paymentTerms: { ...draft.paymentTerms, discount: null },
-          lines: draft.lines.slice(1, 2),
-        }),
-      );
-      const buffer = Buffer.from(await pdfCarrying(xml, { zugferd: true }));
-      await openSurface(page, { route: '/rechnungen/eingang' });
-      const [saved] = await Promise.all([
-        nextSupplierRegistration(page, world.orgId),
-        uploadInvoices(page, ['Lieferung.pdf'], { mimeType: 'application/pdf', buffer }),
-      ]);
-      const layer = uploadLayer(page);
-      await expect(layer).toContainText('1 Rechnung ist aufgenommen.');
-      await dismissDialog(layer);
-      return saved.supplier_invoice_id;
-    });
-    return { route: '/rechnungen/eingang/' + id, heading };
+  if (pattern === '/rechnungen/eingang/[supplierInvoiceId]')
+    return incomingRecordDestination(page, world, world.orgId);
+  if (pattern === '/automationen/[caseId]') {
+    // A sent case: the page with every section and action.
+    const { id, customer } = await ensureSentPhotoCase(world);
+    return { route: `/automationen/${id}`, heading: customer };
   }
   if (pattern === '/service/wartung/vertraege/[coverageNumber]') {
     const { coverageNumber: number } = await prepareMaintenanceContract(world);
@@ -101,7 +148,7 @@ export async function detailDestination(
   if (pattern === '/zeiterfassung/perioden/[periodId]') {
     await page.goto('/zeiterfassung/perioden');
     const content = page.getByRole('main').locator('[data-page-body]');
-    await expect(periodListHeading(content)).toBeVisible();
+    await expect(periodPreparationButton(page)).toBeVisible();
     const open = periodOpenLinks(content);
     if ((await open.count()) === 0) {
       // Use the real preparation boundary to obtain a calculated period with
@@ -109,13 +156,7 @@ export async function detailDestination(
       // Seeded personnel starts in the business month. The default previous
       // month would produce an empty result and leave the mobile result cards unobserved.
       const month = businessDate.slice(0, 7);
-      const monthInput = content.getByRole('textbox', { name: PERIOD_COPY.month, exact: true });
-      await expect(monthInput).toHaveValue(/^\d{2}\.\d{4}$/);
-      await monthInput.fill(month);
-      // The picker commits a typed month and shows it in German order on blur.
-      await monthInput.blur();
-      await expect(monthInput).toHaveValue(`${month.slice(5)}.${month.slice(0, 4)}`);
-      await content.getByRole('button', { name: PERIOD_COPY.preparePeriod, exact: true }).click();
+      await submitPeriodMonth(page, month);
       // Successful preparation redirects directly to the saved period.
       await expect(page).toHaveURL(/\/zeiterfassung\/perioden\/[0-9a-f-]{36}$/);
       return { route: new URL(page.url()).pathname, heading: PERIOD_COPY.monthlyResults };
@@ -129,17 +170,22 @@ export async function detailDestination(
   if (pattern === '/inventar/zaehlung/[countId]') {
     // The first Lager's count, opened through „Zählen“ as the office does.
     await page.goto('/inventar?tab=locations');
-    await page
-      .getByRole('button', { name: /zählen$/ })
-      .first()
-      .click();
+    const start = page.getByRole('button', { name: /zählen$/ }).first();
+    const place = (await start.getAttribute('aria-label'))?.replace(/ zählen$/, '');
+    await start.click();
     await expect(page).toHaveURL(/\/inventar\/zaehlung\/[0-9a-f-]{36}$/);
-    return { route: new URL(page.url()).pathname, heading: 'Zählung' };
+    return { route: new URL(page.url()).pathname, heading: `Zählung: ${place}` };
   }
   if (pattern === '/inventar/bestellungen/[orderId]')
-    return { route: `/inventar/bestellungen/${(await ensureAuditOrder(world)).id}`, heading: 'Bestellung' };
+    return {
+      route: `/inventar/bestellungen/${(await ensureAuditOrder(world)).id}`,
+      heading: AUDIT_ORDER_TITLE,
+    };
   if (pattern === '/inventar/warenkoerbe/[basketId]')
-    return { route: `/inventar/warenkoerbe/${(await ensureAuditBasket(world)).id}`, heading: 'Warenkorb' };
+    return {
+      route: `/inventar/warenkoerbe/${(await ensureAuditBasket(world)).id}`,
+      heading: AUDIT_BASKET_TITLE,
+    };
   const details = await prepareLayoutDetails(world);
   const names = layoutNames(world);
   switch (pattern) {

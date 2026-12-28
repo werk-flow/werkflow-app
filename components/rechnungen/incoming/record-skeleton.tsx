@@ -16,13 +16,14 @@ import { Check, ExternalLink, MessageCircleQuestion, X } from 'lucide-react';
 export function IncomingRecordFacts({ children }: { children: ReactNode }) {
   const wide = useMediaQuery('(min-width: 48rem)');
   const title = 'Rechnungsdaten';
-  const pane = <ComparisonFacts>{children}</ComparisonFacts>;
-  return wide ? (
+  return (
     <ComparisonFacts>
-      <Section title={title} density="fact" state={{ kind: 'ready', content: children }} />
+      <Section
+        title={title}
+        density={wide ? 'fact' : 'regular'}
+        state={{ kind: 'ready', content: children }}
+      />
     </ComparisonFacts>
-  ) : (
-    <Section title={title} state={{ kind: 'ready', content: pane }} />
   );
 }
 
@@ -102,7 +103,11 @@ export function IncomingRecordSkeleton() {
             title: 'Verlauf',
             state: {
               ...state,
-              skeleton: <RecordRow loading kind="dated" date="" time="…" title="" status={null} />,
+              skeleton: (
+                <RecordRow loading kind="history" date="" time="…">
+                  {null}
+                </RecordRow>
+              ),
             },
           },
         ],

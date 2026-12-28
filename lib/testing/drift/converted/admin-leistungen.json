@@ -1,0 +1,49 @@
+{
+  "screens": ["admin-leistungen"],
+  "files": [
+    "app/(app)/angebote/leistungen/page.tsx",
+    "app/(app)/angebote/leistungen/loading.tsx",
+    "components/angebote/leistungen/leistungen-content.tsx",
+    "components/angebote/leistungen/leistungen-skeleton.tsx",
+    "components/angebote/catalog-list.tsx",
+    "components/angebote/catalog-skeleton.tsx",
+    "components/angebote/catalog-archive-filter.tsx",
+    "components/angebote/angebote-nav.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "tools", "results", "primary"],
+      "docked": ["primary"],
+      "components": {
+        "tools": ["input", "button"],
+        "results": ["list-row"],
+        "primary": ["button"]
+      }
+    },
+    "1280": {
+      "rows": ["header", ["tools", "filters"], "results"],
+      "inside": {
+        "header": ["primary"]
+      },
+      "components": {
+        "tools": ["input", "button"],
+        "filters": ["button"],
+        "primary": ["button"]
+      }
+    },
+    "1920": {
+      "rows": ["header", ["tools", "filters"], "results"],
+      "inside": {
+        "header": ["primary"]
+      },
+      "components": {
+        "tools": ["input", "button"],
+        "filters": ["button"],
+        "primary": ["button"]
+      },
+      "detailBeside": ["tools", "results"]
+    }
+  },
+  "note": "The route links stand in the header, so the list has no status tabs of its own."
+}

@@ -1,207 +1,270 @@
-import type { ReactElement, ReactNode } from 'react';
-
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import { ListResultRow } from '@/components/shared/list-rows';
+import { Section } from '@/components/shared/section';
+import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { ListRow } from '@/components/ui/list-row';
-import { Skeleton } from '@/components/ui/skeleton';
+import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
+import { TableCell, TableRow } from '@/components/ui/table';
 import {
-  ColumnsTableHeader,
-  SkeletonList,
-  SkeletonTable,
-  type SkeletonColumn,
-} from '@/components/ui/skeleton-table';
-import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
-import { FINDING_LABELS, formatMinutes, formatPeriod } from '@/lib/time-accounts/presentation';
+  ADJUSTMENT_KIND_LABELS,
+  FINDING_LABELS,
+  formatMinutes,
+  formatPeriod,
+} from '@/lib/time-accounts/presentation';
 import type { TimeAccountOverview } from '@/lib/time-accounts/overview-queries';
-import type { PeriodResultValues } from '@/lib/time-accounts/period-results';
+import { TIME_ACCOUNT_RULES } from '@/lib/time-accounts/period-finding-groups';
 import { formatGermanDate } from '@/lib/utils';
-import { TimePeriodStateBadge } from './time-period-list';
+import { TimePeriodStateBadge } from './time-period-state-badge';
+import { BalancePanel, TimeListFrame, TimeTable } from './time-list-frame';
 
 type AccountPeriod = TimeAccountOverview['periods'][number];
 type AccountEvent = TimeAccountOverview['events'][number];
 
-const MINUTES_CELL = <Skeleton className="h-4 w-16" />;
-
-// One column definition per list for the Zeitkonto tables and their route
-// skeleton. The rows open nothing, so neither they nor their skeletons hover.
+const MONTHS = 'Monatswerte';
+const MOVEMENTS = 'Kontobewegungen';
+const BALANCE = 'Aktueller Saldo';
 const ACCOUNT_PERIOD_COLUMNS: readonly SkeletonColumn[] = [
-  { id: 'month', header: 'Monat', skeleton: <Skeleton className="h-5 w-28" /> },
-  { id: 'target', header: 'Soll', skeleton: MINUTES_CELL },
-  { id: 'credited', header: 'Gewertet', skeleton: MINUTES_CELL },
-  { id: 'delta', header: 'Differenz', skeleton: MINUTES_CELL },
-  { id: 'state', header: 'Status', skeleton: <Skeleton className="h-[22px] w-24 rounded-full" /> },
+  { id: 'month', header: 'Monat' },
+  { id: 'target', header: 'Soll', numeric: true },
+  { id: 'credited', header: 'Gewertet', numeric: true },
+  { id: 'delta', header: 'Differenz', numeric: true },
+  { id: 'state', header: 'Status' },
 ];
 
-const ACCOUNT_EVENT_COLUMNS: readonly SkeletonColumn[] = [
-  { id: 'reason', header: 'Grund', skeleton: <Skeleton className="h-5 w-48 max-w-full" /> },
-  { id: 'date', header: 'Datum', className: 'w-[140px]', skeleton: <Skeleton className="h-4 w-24" /> },
-  { id: 'minutes', header: 'Stunden', className: 'w-[120px]', skeleton: MINUTES_CELL },
-];
-
-const PERIOD_MINUTES: ReadonlyArray<{ label: string; key: keyof PeriodResultValues }> = [
-  { label: 'Soll', key: 'targetMinutes' },
-  { label: 'Gewertet', key: 'creditedMinutes' },
-  { label: 'Differenz', key: 'periodDeltaMinutes' },
-];
-
-/** A month's value, or „—“ for a month that was not calculated for you: not computed is not zero. */
-function periodMinutes(period: AccountPeriod, key: keyof PeriodResultValues): ReactNode {
-  if (period.outcome.computed) return formatMinutes(period.outcome[key]);
-  return (
+function monthValues({ outcome }: AccountPeriod) {
+  if (outcome.computed)
+    return {
+      target: formatMinutes(outcome.targetMinutes, { showPlus: false }),
+      credited: formatMinutes(outcome.creditedMinutes, { showPlus: false }),
+      delta: formatMinutes(outcome.periodDeltaMinutes),
+      note: null,
+    };
+  const missing = (
     <>
       <span aria-hidden="true">—</span>
       <span className="sr-only">nicht berechnet</span>
     </>
   );
+  return {
+    target: missing,
+    credited: missing,
+    delta: missing,
+    note: (
+      <p className="text-xs font-normal text-muted-foreground">
+        Nicht berechnet: {outcome.causes.map((cause) => FINDING_LABELS[cause]).join(' · ')}
+      </p>
+    ),
+  };
 }
 
-/** Why a month has no values: the setup gaps the office still has to close. */
-function NotCalculatedNote({ period }: { period: AccountPeriod }): ReactNode {
-  if (period.outcome.computed) return null;
+function accountMonth(period: AccountPeriod) {
+  const title = formatPeriod(period.startDate);
+  const status = <TimePeriodStateBadge state={period.state} />;
+  const { target, credited, delta, note } = monthValues(period);
+  return {
+    phone: (
+      <ListResultRow
+        key={period.id}
+        title={title}
+        status={status}
+        meta={
+          <div className="tabular-nums">
+            {note}
+            <span className="whitespace-nowrap">Soll {target}</span> ·{' '}
+            <span className="whitespace-nowrap">Gewertet {credited}</span>
+            <p className="text-sm text-foreground">Differenz {delta}</p>
+          </div>
+        }
+      />
+    ),
+    table: (
+      <TableRow key={period.id}>
+        <TableCell>
+          <span className="font-semibold">{title}</span>
+          {note}
+        </TableCell>
+        <TableCell numeric>{target}</TableCell>
+        <TableCell numeric>{credited}</TableCell>
+        <TableCell numeric>{delta}</TableCell>
+        <TableCell>{status}</TableCell>
+      </TableRow>
+    ),
+  };
+}
+
+function accountPlaceholder(index: number) {
   return (
-    <span className="block text-sm font-normal normal-case text-muted-foreground">
-      Nicht berechnet: {period.outcome.causes.map((cause) => FINDING_LABELS[cause]).join(' · ')}
-    </span>
+    <ListResultRow
+      key={index}
+      loading
+      title={null}
+      status={<span className="text-sm">Vorbereitet</span>}
+      meta={
+        <div>
+          Gewertet 160:00 Std.<p className="text-sm">Differenz +1:00 Std.</p>
+        </div>
+      }
+    />
   );
 }
 
-/** The employee's monthly results: a table from the tablet breakpoint, cards below it. */
-export function TimeAccountPeriodList({ periods }: { periods: AccountPeriod[] }): ReactElement {
-  if (periods.length === 0)
+function TimeAccountPeriodList({ periods }: { periods: AccountPeriod[] | null }) {
+  if (periods?.length === 0)
     return (
       <EmptyState
-        title="Noch keine Monatsabschlüsse"
+        size="compact"
+        title="Noch keine Monatswerte"
         reason="Das Büro hat noch keinen Monat für dich vorbereitet."
         nextStep="Danach stehen hier deine Monatswerte."
       />
     );
+  const rows = periods?.map(accountMonth);
   return (
-    <>
-      <div className="space-y-2 md:hidden">
-        {periods.map((period) => (
-          <ListRow key={period.id} className="block space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-medium">
-                <span className="capitalize">{formatPeriod(period.startDate)}</span>
-                <NotCalculatedNote period={period} />
-              </p>
-              <TimePeriodStateBadge state={period.state} />
-            </div>
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
-              {PERIOD_MINUTES.map((item) => (
-                <div key={item.label} className="contents">
-                  <dt className="text-muted-foreground">{item.label}</dt>
-                  <dd className="text-right tabular-nums">{periodMinutes(period, item.key)}</dd>
-                </div>
-              ))}
-            </dl>
-          </ListRow>
-        ))}
-      </div>
-      <div className="hidden rounded-lg border bg-card md:block">
-        <Table>
-          <ColumnsTableHeader columns={ACCOUNT_PERIOD_COLUMNS} />
-          <TableBody>
-            {periods.map((period) => (
-              <TableRow key={period.id}>
-                <TableCell className="font-medium">
-                  <span className="capitalize">{formatPeriod(period.startDate)}</span>
-                  <NotCalculatedNote period={period} />
-                </TableCell>
-                {PERIOD_MINUTES.map((item) => (
-                  <TableCell key={item.label} className="tabular-nums">
-                    {periodMinutes(period, item.key)}
-                  </TableCell>
-                ))}
-                <TableCell>
-                  <TimePeriodStateBadge state={period.state} />
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-    </>
+    <TimeTable
+      label={MONTHS}
+      header={<ColumnsTableHeader columns={ACCOUNT_PERIOD_COLUMNS} />}
+      phone={rows ? rows.map((row) => row.phone) : Array.from({ length: 4 }, (_, i) => accountPlaceholder(i))}
+    >
+      {rows ? rows.map((row) => row.table) : <SkeletonRows columns={ACCOUNT_PERIOD_COLUMNS} rows={4} />}
+    </TimeTable>
   );
 }
 
-/** The employee's account bookings: a table from the tablet breakpoint, cards below it. */
-export function TimeAccountEventList({ events }: { events: AccountEvent[] }): ReactElement {
-  if (events.length === 0)
+function accountMovement(event: AccountEvent) {
+  const label = Object.entries(ADJUSTMENT_KIND_LABELS).find(([kind]) => kind === event.kind)?.[1];
+  const title =
+    event.kind === 'period_close' ? `Periodenabschluss ${formatPeriod(event.effectiveDate)}` : event.reason;
+  return (
+    <ListResultRow
+      key={event.id}
+      title={title}
+      status={<span className="text-sm tabular-nums whitespace-nowrap">{formatMinutes(event.minutes)}</span>}
+      meta={`${label ? label + ' · ' : ''}${formatGermanDate(event.effectiveDate)}`}
+    />
+  );
+}
+
+function TimeAccountEventList({ events }: { events: AccountEvent[] | null }) {
+  if (events?.length === 0)
     return (
       <EmptyState
+        size="compact"
         title="Noch keine Kontobewegungen"
         reason="Auf deinem Zeitkonto wurde noch nichts korrigiert, ausgezahlt oder gestrichen."
         nextStep="Jede solche Buchung erscheint hier."
       />
     );
   return (
-    <>
-      <div className="space-y-2 md:hidden">
-        {events.map((event) => (
-          <ListRow key={event.id} className="justify-between gap-4">
-            <div className="min-w-0">
-              <p className="font-medium">{event.reason}</p>
-              <p className="text-sm text-muted-foreground">{formatGermanDate(event.effectiveDate)}</p>
-            </div>
-            <span className="shrink-0 font-medium tabular-nums">{formatMinutes(event.minutes)}</span>
-          </ListRow>
-        ))}
-      </div>
-      <div className="hidden rounded-lg border bg-card md:block">
-        <Table>
-          <ColumnsTableHeader columns={ACCOUNT_EVENT_COLUMNS} />
-          <TableBody>
-            {events.map((event) => (
-              <TableRow key={event.id}>
-                <TableCell className="font-medium">{event.reason}</TableCell>
-                <TableCell>{formatGermanDate(event.effectiveDate)}</TableCell>
-                <TableCell className="font-medium tabular-nums">{formatMinutes(event.minutes)}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-    </>
+    <div className="divide-y">
+      {events
+        ? events.map(accountMovement)
+        : Array.from({ length: 4 }, (_, index) => (
+            <ListResultRow
+              key={index}
+              title={null}
+              loading
+              status={<span className="text-sm">+1:30 Std.</span>}
+              meta="Korrektur · 01.11.2026"
+            />
+          ))}
+    </div>
   );
 }
 
-/** The month list's placeholder, from the same columns. */
-export function TimeAccountPeriodListSkeleton(): ReactElement {
+function accountFigure(account: TimeAccountOverview['account'], isAdmin: boolean) {
+  if (!account) {
+    const title = 'Noch kein Zeitkonto';
+    const reason = 'Dein Zeitkonto wurde noch nicht eröffnet. Deine Zeiten werden trotzdem erfasst.';
+    return isAdmin ? (
+      <EmptyState
+        title={title}
+        reason={reason}
+        action={
+          <Button size="sm" variant="outline" asChild>
+            <Link href={TIME_ACCOUNT_RULES.href}>{TIME_ACCOUNT_RULES.label}</Link>
+          </Button>
+        }
+      />
+    ) : (
+      <EmptyState title={title} reason={reason} nextStep="Ein Admin eröffnet es unter „Regeln & Export“." />
+    );
+  }
   return (
-    <>
-      <SkeletonList count={4} className="md:hidden">
-        <div className="w-full space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            {ACCOUNT_PERIOD_COLUMNS[0]?.skeleton}
-            {ACCOUNT_PERIOD_COLUMNS.at(-1)?.skeleton}
-          </div>
-          <div className="grid grid-cols-2 gap-x-4 gap-y-1">
-            {ACCOUNT_PERIOD_COLUMNS.slice(1, -1).map((column) => (
-              <div key={column.id} className="contents">
-                <span className="text-sm text-muted-foreground">{column.header}</span>
-                <span className="justify-self-end">{column.skeleton}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </SkeletonList>
-      <SkeletonTable columns={ACCOUNT_PERIOD_COLUMNS} rows={4} className="hidden bg-card md:block" />
-    </>
+    <BalancePanel
+      label={BALANCE}
+      value={formatMinutes(account.currentBalanceMinutes)}
+      date={`Eröffnet am ${formatGermanDate(account.openedOn)}`}
+    />
   );
 }
 
-/** The booking list's placeholder, from the same columns. */
-export function TimeAccountEventListSkeleton(): ReactElement {
+function AccountFrame({
+  figure,
+  overview,
+  olderMonths,
+  olderEvents,
+}: {
+  figure: ReactNode;
+  overview: TimeAccountOverview | null;
+  olderMonths?: string;
+  olderEvents?: string;
+}) {
   return (
-    <>
-      <SkeletonList count={4} className="md:hidden">
-        <div className="min-w-0 flex-1 space-y-1.5">
-          {ACCOUNT_EVENT_COLUMNS[0]?.skeleton}
-          {ACCOUNT_EVENT_COLUMNS[1]?.skeleton}
-        </div>
-        {ACCOUNT_EVENT_COLUMNS[2]?.skeleton}
-      </SkeletonList>
-      <SkeletonTable columns={ACCOUNT_EVENT_COLUMNS} rows={4} className="hidden bg-card md:block" />
-    </>
+    <TimeListFrame
+      figures={figure}
+      detail={
+        <Section
+          title={MOVEMENTS}
+          state={{
+            kind: 'ready',
+            content: (
+              <>
+                <TimeAccountEventList events={overview?.events ?? null} />
+                {olderEvents && <p className="text-action text-muted-foreground">{olderEvents}</p>}
+              </>
+            ),
+          }}
+        />
+      }
+    >
+      <Section
+        title={MONTHS}
+        state={{
+          kind: 'ready',
+          content: (
+            <>
+              <TimeAccountPeriodList periods={overview?.periods ?? null} />
+              {olderMonths && <p className="text-action text-muted-foreground">{olderMonths}</p>}
+            </>
+          ),
+        }}
+      />
+    </TimeListFrame>
   );
+}
+
+export function TimeAccountOverviewContent({
+  overview,
+  isAdmin,
+  olderMonths = '',
+  olderEvents = '',
+}: {
+  overview: TimeAccountOverview;
+  isAdmin: boolean;
+  olderMonths?: string;
+  olderEvents?: string;
+}) {
+  return (
+    <AccountFrame
+      olderMonths={olderMonths}
+      olderEvents={olderEvents}
+      overview={overview}
+      figure={accountFigure(overview.account, isAdmin)}
+    />
+  );
+}
+
+export function TimeAccountSkeleton() {
+  return <AccountFrame overview={null} figure={<BalancePanel label={BALANCE} />} />;
 }

@@ -82,8 +82,9 @@ export function createJobInstructionRowActions({
     let errorMessage: string | null = null;
     try {
       const toggle = { itemId: item.id, isCompleted: !item.isCompleted };
+      const target = { table: 'job_instruction_items', id: item.id } as const;
       const result = await runOnRow(item.id, () =>
-        ownWrites.track(toggleJobInstructionItemCompletion(toggle)),
+        ownWrites.track(toggleJobInstructionItemCompletion(toggle), target),
       );
       if (result.success) {
         replaceItem(result.item);

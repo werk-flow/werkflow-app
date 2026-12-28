@@ -19,6 +19,8 @@ type JobDispatchChallengeDialogProps = {
   challengeReason: string;
   setChallengeReason: (reason: string) => void;
   challengeError: string | null;
+  /** The visit was withdrawn or changed: the text stays readable, nothing can be sent. */
+  closed: boolean;
   isChallenging: boolean;
   handleChallenge: (event: FormEvent<HTMLFormElement>) => Promise<void>;
   cancelChallenge: () => void;
@@ -29,6 +31,7 @@ export function JobDispatchChallengeDialog({
   challengeReason,
   setChallengeReason,
   challengeError,
+  closed,
   isChallenging,
   handleChallenge,
   cancelChallenge,
@@ -74,11 +77,13 @@ export function JobDispatchChallengeDialog({
               }}
               disabled={isChallenging}
             >
-              Abbrechen
+              {closed ? 'Schließen' : 'Abbrechen'}
             </Button>
-            <Button pending={isChallenging} type="submit" disabled={isChallenging}>
-              Rückfrage senden
-            </Button>
+            {!closed && (
+              <Button pending={isChallenging} type="submit" disabled={isChallenging}>
+                Rückfrage senden
+              </Button>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>

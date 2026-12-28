@@ -1,0 +1,106 @@
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { cleanJpeg } from '@/photos/clean-jpeg';
+import { Directory, File, Paths, UploadType } from 'expo-file-system';
+import { readDirectoryAsync } from 'expo-file-system/legacy';
+import type { PhotoFiles } from '@/photos/photos';
+import { protect } from '../../modules/file-protection';
+
+/** In the app's own storage on both phones: no other app and no gallery reads it. */
+const folder = (): Directory => new Directory(Paths.document, 'photos');
+const kept = (name: string): File => new File(folder(), name);
+
+/** UIKit and Glide decode HEIC as well as JPEG and apply the source orientation before encoding. */
+async function render(uri: string): Promise<Uint8Array | null> {
+  const context = ImageManipulator.manipulate(uri);
+  try {
+    // A renderer error can be a transient read failure. Leave the source available for retry.
+    const image = await context.renderAsync();
+    try {
+      const result = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.9 });
+      const temporary = new File(result.uri);
+      try {
+        // Android can report success after a short write. The source must stay retryable.
+        const bytes = await temporary.bytes();
+        const clean = cleanJpeg(bytes);
+        if (!clean && (bytes.at(-2) !== 0xff || bytes.at(-1) !== 0xd9))
+          throw new Error('The rendered photo is incomplete.');
+        return clean;
+      } finally {
+        temporary.delete();
+      }
+    } finally {
+      image.release();
+    }
+  } finally {
+    context.release();
+  }
+}
+
+/** The phone's own parts: a protected folder of the app, and Expo's uploads. */
+export const phonePhotoFiles: PhotoFiles = {
+  sizeOf: async (uri) => {
+    const size = new File(uri).size;
+    // Expo also returns zero when it cannot read the size.
+    if (!size) throw new Error('Cannot read the photo size.');
+    return size;
+  },
+  // Expo writes here on both platforms. This app renders only job photos and serializes saves with cleanup.
+  clearRenders: async () => {
+    const cache = new Directory(Paths.cache, 'ImageManipulator');
+    if (!cache.exists) return;
+    for (const entry of cache.list()) if (entry instanceof File && entry.uri.endsWith('.jpg')) entry.delete();
+  },
+  keep: async (uri, name) => {
+    const bytes = await render(uri);
+    if (!bytes) return null;
+    const home = folder();
+    home.create({ intermediates: true, idempotent: true });
+    await protect(home.uri);
+    const copy = kept(name);
+    copy.create({ overwrite: true });
+    await copy.write(bytes);
+    await protect(copy.uri);
+    if (copy.size !== bytes.length) throw new Error('The saved photo is incomplete.');
+    return bytes.length;
+  },
+  size: async (name) => {
+    const file = kept(name);
+    const size = file.exists && file.size;
+    if (size) return size;
+    // Expo reports false or zero for unreadable files. Only a successful listing proves absence.
+    const names = await readDirectoryAsync(file.parentDirectory.uri);
+    if (names.includes(name)) throw new Error('Cannot read the saved photo size.');
+    return null;
+  },
+  names: async () => {
+    const home = folder();
+    return home.exists ? home.list().map((entry) => entry.name) : [];
+  },
+  remove: async (name) => {
+    const file = kept(name);
+    if (file.exists) file.delete();
+  },
+  removeSource: async (uri) => {
+    const source = new File(uri);
+    if (!source.uri.startsWith(Paths.cache.uri.replace(/\/?$/, '/'))) return;
+    try {
+      source.delete();
+    } catch (error) {
+      // A false exists flag can mean unreadable. Unlike Directory.list on Android, this call throws on a failed read.
+      const names = await readDirectoryAsync(source.parentDirectory.uri);
+      if (names.includes(source.name)) throw error;
+    }
+  },
+  // On the iPhone the system goes on with it while the app is closed. On Android it runs in the app's own
+  // process and breaks off with it (decision 0013).
+  upload: async (name, address, contentType, signal) => {
+    const { status } = await kept(name).upload(address, {
+      httpMethod: 'PUT',
+      uploadType: UploadType.BINARY_CONTENT,
+      headers: { 'Content-Type': contentType },
+      sessionType: 'background',
+      signal,
+    });
+    return status;
+  },
+};
