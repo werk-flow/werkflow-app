@@ -146,7 +146,7 @@ function fieldLabel(field: string): string {
   return `${label} ${Number(index) + 1}${detail ? ', ' + detail : ''}`;
 }
 
-function findingText(finding: InvoiceFinding, values: Totals | null): string {
+function incomingFindingText(finding: InvoiceFinding, values: Totals | null): string {
   if (finding.kind === 'rule')
     return `Bei „${fieldLabel(finding.field)}“ ist ein Fehler aufgefallen. Prüfe die Angabe im Original und kläre sie mit dem Lieferanten.`;
   if (finding.code === 'value_unreadable')
@@ -164,7 +164,7 @@ export function invoiceReadingTexts(reading: InvoiceRecord['reading'], values: T
   if (!reading)
     return ['Zu dieser Rechnung ist keine Prüfung gespeichert. Vergleiche die Angaben mit dem Original.'];
   const { findings, rule_check } = reading;
-  const texts = new Set(findings.map((finding) => findingText(finding, values)));
+  const texts = new Set(findings.map((finding) => incomingFindingText(finding, values)));
   const explained =
     (rule_check === 'no_data' && findings.some((finding) => finding.kind === 'format')) ||
     (rule_check === 'failed' && findings.some((finding) => finding.kind === 'rule'));

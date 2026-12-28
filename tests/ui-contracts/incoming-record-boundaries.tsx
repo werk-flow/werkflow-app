@@ -15,6 +15,7 @@ declare global {
       | 'loading'
       | 'missing'
       | 'expired'
+      | 'waiting'
       | 'unsupported'
       | 'clean'
       | 'proposal'
@@ -104,14 +105,12 @@ export async function readInBackground() {
     window.recordMode = 'clean';
     return { success: false, error: 'load_failed' };
   }
+  if (window.recordMode === 'waiting')
+    await new Promise((resolve) => window.addEventListener('sign-preview', resolve, { once: true }));
   return { success: true, signedUrl: 'http://localhost/contract.pdf' };
 }
-export async function getDocumentSignedUrl() {
-  return readInBackground();
-}
-export async function getDocumentViewSignedUrl() {
-  return readInBackground();
-}
+export const getDocumentSignedUrl = () => readInBackground();
+export const getDocumentViewSignedUrl = () => readInBackground();
 export function IncomingRecordFixture() {
   const [, refresh] = useState(0);
   useEffect(() => {
@@ -126,6 +125,13 @@ export function IncomingRecordFixture() {
     invoice.values = {
       ...invoice.values,
       supplier_proposed: true,
+      seller_tax_number: '123/456/78901',
+      lines: invoice.values.lines.map((line) => ({
+        ...line,
+        order_number: 'AB-31',
+        tax_category: 'Z',
+        tax_rate_basis_points: 0,
+      })),
       tax_cents: 0,
       gross_cents: 125000,
       taxes: [
@@ -138,7 +144,7 @@ export function IncomingRecordFixture() {
       { ...event, version: 2, event_type: 'reviewed', supplier_proposed: true, changed: { supplier_id: id } },
     ];
   }
-  if (mode === 'filled')
+  if (mode === 'filled' || mode === 'xml')
     invoice.duplicates = [
       {
         id: other,
@@ -147,14 +153,14 @@ export function IncomingRecordFixture() {
         supplier_name: 'Handel Nord',
         invoice_number: 'GA-5498',
         gross_cents: 148750,
-        same_file: false,
+        same_file: mode === 'xml',
         same_number: false,
         same_amount: true,
       },
     ];
   const original = mode === 'xml-failed' ? 'failed' : mode === 'xml' ? record.values : null;
-  if (mode === 'unsupported' || mode === 'xml' || mode === 'xml-failed')
-    invoice.document = { id, name: 'Beleg.xml', mime_type: 'application/xml' };
+  if (mode === 'xml' && invoice.values) invoice.values = { ...invoice.values, supplier_id: null };
+  if (mode === 'unsupported') invoice.document = { id, name: 'Beleg.xml', mime_type: 'application/xml' };
   if (mode === 'standard' && invoice.values) {
     invoice.values = {
       ...invoice.values,

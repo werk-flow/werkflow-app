@@ -5,7 +5,8 @@ import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { MetadataFacts } from '@/components/shared/metadata-value-row';
 import { PdfFrame } from '@/components/shared/pdf-frame';
 import type { ReactNode } from 'react';
-import { RegionContent, Section } from '@/components/shared/section';
+import { TextPlaceholder } from '@/components/shared/record-groups';
+import { Section } from '@/components/shared/section';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
 import { RecordRow } from '@/components/shared/record-rows';
@@ -28,7 +29,7 @@ export function IncomingRecordFacts({ children }: { children: ReactNode }) {
 export function IncomingRecordSkeleton() {
   const wide = useMediaQuery('(min-width: 48rem)');
   const checks = Array.from({ length: wide ? 2 : 5 }, (_, index) => (
-    <RegionContent key={index} state={{ kind: 'loading' }} />
+    <TextPlaceholder key={index} width="w-3/4" />
   ));
   const fields = [
     'Lieferant',

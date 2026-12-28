@@ -67,7 +67,7 @@ export type RecordStep =
       feedback?: ReactElement;
     };
 
-function TextPlaceholder({ width }: { width: 'w-56' | 'w-3/4' }) {
+export function TextPlaceholder({ width }: { width: 'w-56' | 'w-3/4' }) {
   return (
     <div className="flex h-5 items-center">
       <Skeleton className={cn('h-3.5 max-w-full', width)} />

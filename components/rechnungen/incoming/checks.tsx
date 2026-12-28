@@ -39,7 +39,7 @@ export function InvoiceChecks({ record }: { record: InvoiceRecord }) {
           {invoiceAmountMismatch}
         </Marker>
       )}
-      {values && !values.supplier_id && (
+      {values && !values.supplier_id && !duplicates.length && (
         <Marker name="review" wrap>
           Ob es die Rechnung schon gibt, prüft WerkFlow, sobald der Lieferant zugeordnet ist.
         </Marker>

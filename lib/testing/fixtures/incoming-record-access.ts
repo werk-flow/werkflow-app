@@ -83,7 +83,9 @@ world.rpc = ({ name, args }) => {
 for (const role of ['admin', 'buero'] as const) {
   signInAs(world, role);
   world.activeOrganizationCookie = ORGANIZATION_B;
-  assert.deepEqual(await answer(), { record: own, original: null });
+  const read = await answer();
+  assert.deepEqual(field(read, 'record'), own);
+  assert.equal(field(read, 'original', 'invoice_number'), 'R 2001');
   assert.equal(await answer(ORGANIZATION_B), 'missing');
   assert.equal((await getDocumentSignedUrl(CALLER_ID)).success, true);
   assert.equal((await getDocumentViewSignedUrl(CALLER_ID)).success, true);

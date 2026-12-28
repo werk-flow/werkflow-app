@@ -1,7 +1,6 @@
 import 'server-only';
 
 import { getAuthorizedDocument, getAuthorizedDocumentContext } from '@/lib/documents/access';
-import { inlineSafeDisposition } from '@/lib/documents/types';
 import { logError } from '@/lib/logging';
 import { readStorageObject } from '@/lib/storage/r2';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -18,11 +17,10 @@ export type IncomingSnapshot = {
 async function readInvoiceOriginal(
   actorId: string,
   orgId: string,
-  document: InvoiceRecord['document'],
+  record: InvoiceRecord,
 ): Promise<IncomingSnapshot['original']> {
-  // A file without a reliable type can still be an XRechnung. Let the bounded reader identify it.
-  const mime = document.mime_type?.toLowerCase() ?? null;
-  if (inlineSafeDisposition(mime) === 'inline' && mime !== 'text/plain') return null;
+  // The upload MIME can mislabel standalone XML. Only skip files the reader found unstructured.
+  if (record.reading?.rule_check === 'no_data') return null;
   try {
     const auth = await getAuthorizedDocumentContext();
     if (
@@ -32,7 +30,7 @@ async function readInvoiceOriginal(
       !auth.context.isManagerOrAbove
     )
       return 'failed';
-    const file = await getAuthorizedDocument(auth.context, document.id);
+    const file = await getAuthorizedDocument(auth.context, record.document.id);
     if (!file.success) return 'failed';
     const bytes = await readStorageObject({ organizationId: orgId, path: file.document.storage_path });
     return readInvoiceXml(bytes).values;
@@ -60,5 +58,5 @@ export async function readIncomingRecord(
   const parsed = invoiceRecordSchema.safeParse(data);
   if (error || !parsed.success || parsed.data.id !== id.data) throw new Error('incoming_record_failed');
   const record = parsed.data;
-  return { record, original: await readInvoiceOriginal(actorId, orgId, record.document) };
+  return { record, original: await readInvoiceOriginal(actorId, orgId, record) };
 }

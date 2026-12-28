@@ -6,8 +6,16 @@ import type { SupplierInvoiceValues, SupplierInvoiceLine } from '@/lib/incoming-
 import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
 import { formatGermanDate, formatGermanDateRange } from '@/lib/utils';
 
-const amount = (value: number | null) => (value === null ? '–' : formatEuroCents(value));
+const incomingCents = (value: number | null) => (value === null ? '–' : formatEuroCents(value));
 const day = (value: string | null) => value && formatGermanDate(value);
+function invoiceTaxLabel({
+  tax_category: category,
+  tax_rate_basis_points: basis,
+}: Pick<SupplierInvoiceLine, 'tax_category' | 'tax_rate_basis_points'>) {
+  const rate = basis === null ? '' : formatTaxRate(basis);
+  return [category === 'S' && rate ? '' : category, rate].filter(Boolean).join(' ');
+}
+
 export function IncomingValues({
   values: v,
 }: {
@@ -19,26 +27,24 @@ export function IncomingValues({
     { label: 'Art', value: v.kind === 'credit_note' ? 'Gutschrift' : null },
     { label: 'Nummer', value: v.invoice_number },
     { label: 'Datum', value: day(v.issue_date) },
-    { label: 'Brutto', value: amount(v.gross_cents) },
-    { label: 'Netto', value: amount(v.net_cents) },
+    { label: 'Brutto', value: incomingCents(v.gross_cents) },
+    { label: 'Netto', value: incomingCents(v.net_cents) },
     {
       label: 'USt.',
-      value: v.taxes.length !== 1 || v.taxes[0]?.tax_cents !== v.tax_cents ? amount(v.tax_cents) : null,
+      value:
+        v.taxes.length !== 1 || v.taxes[0]?.tax_cents !== v.tax_cents ? incomingCents(v.tax_cents) : null,
     },
     ...v.taxes.flatMap((tax) => {
-      const rate = tax.tax_rate_basis_points === null ? '' : formatTaxRate(tax.tax_rate_basis_points);
-      const label = [tax.tax_category === 'S' && rate ? '' : tax.tax_category, rate]
-        .filter(Boolean)
-        .join(' ');
+      const label = invoiceTaxLabel(tax);
       return [
         {
           label: 'Netto ' + label,
-          value: v.taxes.length > 1 || tax.net_cents !== v.net_cents ? amount(tax.net_cents) : null,
+          value: v.taxes.length > 1 || tax.net_cents !== v.net_cents ? incomingCents(tax.net_cents) : null,
         },
-        { label: 'USt. ' + label, value: amount(tax.tax_cents) },
+        { label: 'USt. ' + label, value: incomingCents(tax.tax_cents) },
       ];
     }),
-    { label: 'Bereits bezahlt', value: v.prepaid_cents === null ? null : amount(v.prepaid_cents) },
+    { label: 'Bereits bezahlt', value: v.prepaid_cents === null ? null : incomingCents(v.prepaid_cents) },
     { label: 'Fällig am', value: day(v.due_date) },
     { label: 'Skonto bis', value: saved ? day(v.skonto_until) : null },
     {
@@ -50,6 +56,7 @@ export function IncomingValues({
     },
     { label: 'Bestellnummer', shortLabel: 'Bestell\u00adnummer', value: v.order_number },
     { label: 'USt-IdNr.', value: v.seller_vat_id },
+    { label: 'Steuernummer', value: v.seller_tax_number },
   ].filter((field) => field.value !== null);
   return <MetadataSection variant="compact" isEditable={false} fields={fields} />;
 }
@@ -73,15 +80,19 @@ export function IncomingLines({ lines }: { lines: SupplierInvoiceLine[] }) {
     const price = line.unit_price_cents && invoiceUnitPrice(line.unit_price_cents);
     const per = line.price_quantity?.replace('.', ',');
     const quantity = line.quantity?.replace('.', ',');
+    const tax = invoiceTaxLabel(line);
     const detail = [
       line.article_number,
       line.description,
       quantity && [quantity, line.unit && tradeUnitOf(line.unit).label].join(' '),
       price && (per && !/^1(,0+)?$/.test(per) ? price + ' / ' + per : price),
-      line.tax_rate_basis_points !== null && 'USt. ' + formatTaxRate(line.tax_rate_basis_points),
+      line.order_number && 'Bestellnummer ' + line.order_number,
+      tax && 'USt. ' + tax,
     ]
       .filter(Boolean)
       .join(' · ');
-    return <ListResultRow key={index} title={line.name} meta={detail} status={amount(line.net_cents)} />;
+    return (
+      <ListResultRow key={index} title={line.name} meta={detail} status={incomingCents(line.net_cents)} />
+    );
   });
 }

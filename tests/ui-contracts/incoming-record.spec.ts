@@ -62,15 +62,25 @@ for (const width of [375, 1280, 1920]) {
 }
 test('a failed preview gets a new signature without losing the checks', async ({ page }) => {
   await mountRecord(page, 1280, 'expired');
-  const original = page.getByRole('main').locator('[data-pattern-region="original"]');
-  await expect(page.getByRole('main').getByText(/keine doppelte Rechnung/)).toBeVisible();
-  await original.getByRole('button', { name: 'Erneut versuchen' }).click();
+  const main = page.getByRole('main');
+  const original = main.locator('[data-pattern-region="original"]');
+  await expect(main.getByText(/keine doppelte Rechnung/)).toBeVisible();
+  await page.evaluate(() => {
+    window.recordMode = 'waiting';
+  });
+  const retry = original.getByRole('button', { name: 'Erneut versuchen' });
+  await retry.click();
+  await expect(retry).toHaveAttribute('aria-busy', 'true');
+  await page.evaluate(() => window.dispatchEvent(new Event('sign-preview')));
   await expect(original.locator('iframe')).toHaveAttribute('src', /contract.pdf/);
   await displayRecord(page, 'unsupported');
   await expect(original.getByRole('button', { name: 'Herunterladen' })).toBeVisible();
   await expect(original.locator('iframe')).toHaveCount(0);
   await displayRecord(page, 'xml');
   await expect(original).toContainText('NL-204518');
+  await expect(original.locator('iframe')).toHaveCount(0);
+  await expect(main.getByText(/Diese Rechnung gibt es schon/)).toBeVisible();
+  await expect(main.getByText(/Ob es die Rechnung schon gibt/)).toHaveCount(0);
   await displayRecord(page, 'xml-failed');
   await expect(original.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
   await expect(original).toContainText('NL-204518');
@@ -110,6 +120,8 @@ test('a proposed supplier stays a proposal and matching tax rates show separate 
   const main = page.getByRole('main');
   await expect(main.getByText('Lieferant vorgeschlagen', { exact: true })).toBeVisible();
   await expect(main.getByText('Lieferant vorgeschlagen nach Zuordnung durch Kim Meyer')).toBeVisible();
+  await expect(main.getByText('123/456/78901')).toBeVisible();
+  await expect(main.getByText(/Bestellnummer AB-31.*USt. Z 0 %/)).toBeVisible();
   await expect(main.getByText('Netto Z 0 %')).toBeVisible();
   await expect(main.getByText('Netto E 0 %')).toBeVisible();
   await expect(main.getByText('1.000,00 €')).toBeVisible();

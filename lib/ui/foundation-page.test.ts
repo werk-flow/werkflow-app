@@ -26,6 +26,7 @@ const NOT_ON_THE_PAGE: Readonly<Record<string, string>> = {
   'ui/searchable-single-select': 'the page shows it through searchable-select',
   'shared/confirm-action-dialog': 'it adds the request to AlertDialog, which the page shows',
   'shared/dialog-loading-shell': 'it is an empty Dialog while its content downloads',
+  'shared/document-original': 'the document viewer needs a signed image or PDF to show the original',
   'shared/embedded-auftraege-lists': 'it is a feature list built from the rows the page shows',
   'shared/embedded-auftraege-section': 'it is a feature section built from the parts the page shows',
   'shared/choice-buttons': 'the page shows it through form-body',

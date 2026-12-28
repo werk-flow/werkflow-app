@@ -1,52 +1,16 @@
 import { expect, test } from 'bun:test';
 import { invoiceReadingTexts } from './finding-text';
-import type { InvoiceFinding, RuleCheck } from './model';
+import type { InvoiceFinding } from './model';
 import { invoiceRecordSchema } from './record-schema';
 
-const formats = [
-  'no_structured_data',
-  'profile_not_accepted',
-  'syntax_not_accepted',
-  'document_type_not_accepted',
-  'currency_not_accepted',
-  'several_embedded_invoices',
-  'pdf_unreadable',
-  'dtd',
-  'malformed',
-  'too_large',
-  'too_deep',
-  'too_many_lines',
-] as const;
-const amounts = [
-  'total_missing',
-  'gross_total',
-  'net_by_tax_rate',
-  'tax_by_tax_rate',
-  'line_total',
-  'allowance_total',
-  'charge_total',
-  'net_total',
-] as const;
-const unkept = [
-  'price_in_another_unit',
-  'several_due_dates',
-  'several_delivery_dates',
-  'rounding_amount',
-  'skonto_terms',
-] as const;
-const checks: RuleCheck[] = [
-  'passed',
-  'failed',
-  'unavailable',
-  'not_checked_ubl',
-  'not_checked_too_large',
-  'no_data',
-];
+const readingShape = invoiceRecordSchema.shape.reading.unwrap().shape;
+const [formats, , , amounts, unkept] = readingShape.findings.element.options;
+const checks = readingShape.rule_check.options;
 const findings: InvoiceFinding[] = [
-  ...formats.map((code) => ({ kind: 'format', code }) as const),
+  ...formats.shape.code.options.map((code) => ({ kind: 'format', code }) as const),
   { kind: 'format', code: 'value_unreadable', field: 'taxes[0].tax_cents' },
-  ...amounts.map((code) => ({ kind: 'amounts', code }) as const),
-  ...unkept.map((code) => ({ kind: 'not_kept', code }) as const),
+  ...amounts.shape.code.options.map((code) => ({ kind: 'amounts', code }) as const),
+  ...unkept.shape.code.options.map((code) => ({ kind: 'not_kept', code }) as const),
 ];
 const totals = { net_cents: 100000, tax_cents: 19000, gross_cents: 119500 };
 

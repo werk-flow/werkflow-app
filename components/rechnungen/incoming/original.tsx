@@ -6,6 +6,7 @@ import { Download, ExternalLink } from 'lucide-react';
 import { Section } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
 import type { ComponentProps } from 'react';
+import { SectionError } from '@/components/ui/section-error';
 import { ErrorText } from '@/components/ui/error-text';
 import { useGroupRead } from '@/hooks/use-group-read';
 import { useClientRead } from '@/hooks/use-client-read';
@@ -17,24 +18,21 @@ import { inlineSafeDisposition } from '@/lib/documents/types';
 import type { IncomingSnapshot } from '@/lib/incoming-invoices/record-read';
 import { IncomingValues, IncomingLines } from './values';
 
-export function IncomingOriginal({
-  snapshot,
-  stale,
-  organizationId,
-}: {
+type IncomingOriginalProps = {
   snapshot: IncomingSnapshot;
   stale: Pick<ComponentProps<typeof StaleRegion>, 'stale' | 'onRetry'>;
   organizationId: string;
-}) {
-  const {
-    record: { document },
-    original: xml,
-  } = snapshot;
+};
+
+export function IncomingOriginal({ snapshot, stale, organizationId }: IncomingOriginalProps) {
+  const document = snapshot.record.document;
+  const xml = snapshot.original;
   const previous = useGroupRead(xml === 'failed' ? null : (xml ?? 'none'), organizationId + document.id);
   const original = previous.shown;
   const file = { displayName: document.name, mimeType: document.mime_type?.toLowerCase() ?? null };
   const wide = useMediaQuery('(min-width: 48rem)');
   const canShow =
+    original === 'none' &&
     inlineSafeDisposition(file.mimeType) === 'inline' &&
     file.mimeType !== 'text/plain' &&
     hasDocumentPreview(file);
@@ -65,15 +63,16 @@ export function IncomingOriginal({
                   kind="file"
                   icon="document"
                   title={document.name}
-                  {...(file.mimeType === 'application/pdf' && { meta: 'PDF' })}
+                  {...(canShow && file.mimeType === 'application/pdf' && { meta: 'PDF' })}
                 />
               )}
               <ErrorText>{error}</ErrorText>
-              {wide && canShow && (
+              {preview.failure && <SectionError failure={preview.failure} />}
+              {wide && canShow && (!preview.failure || preview.data) && (
                 <div className="h-[70dvh] bg-black">
                   <DocumentPreviewPane
                     document={file}
-                    error={preview.failure?.message ?? null}
+                    error={null}
                     signedUrl={preview.data?.signedUrl ?? null}
                     onRetry={preview.reload}
                     onClose={preview.reload}
