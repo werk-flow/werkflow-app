@@ -16,7 +16,6 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Field } from '@/components/ui/field';
 import { PendingRow } from '@/components/ui/pending-row';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useLiveView } from '@/hooks/use-live-view';
 import { readInBackground } from '@/lib/data/background-read-client';
 import type { EquipmentListQuery, EquipmentPage } from '@/lib/installed-equipment/list-page';
@@ -41,7 +40,7 @@ import {
 import { CustomerSite, EQUIPMENT_LIST, ServiceListCount, ServiceTable } from './service-list-frame';
 import { createSubmissionChannel } from './submission-channel';
 import { useRowPreview, type RowPreview } from './use-row-preview';
-import { useCommittedPage, usePendingCreates } from './use-service-list';
+import { useServiceList, usePendingCreates } from './use-service-list';
 
 const { Dialog: EquipmentFormDialog } = lazyDialog(() =>
   import('./equipment-form-dialog').then((module) => module.EquipmentFormDialog),
@@ -196,22 +195,18 @@ type EquipmentListContentProps = {
  * the first frame; each committed query remounts the results.
  */
 export function EquipmentListContent({ initialPage, query }: EquipmentListContentProps): ReactElement {
-  const navigation = useListNavigation();
-  const [filters, setFilters] = useState<EquipmentListFilters>(query);
-  const shownFilters: EquipmentListFilters = navigation.busy ? filters : query;
   const key = `${query.search}|${query.category}|${query.includeArchived}|${query.page}`;
-  const { page, commitPage, stale, pastEnd, pagination } = useCommittedPage(
+  const { page, commitPage, stale, pastEnd, pagination, filters, setFilters, navigate } = useServiceList(
     key,
     initialPage,
-    query.page,
+    query,
     'Anlagen',
-    navigation,
   );
   const preview = useRowPreview(page?.equipment ?? [], key);
 
   function changeFilters(changes: Partial<EquipmentListFilters>): void {
-    setFilters({ ...shownFilters, ...changes });
-    navigation.navigate(
+    setFilters({ ...filters, ...changes });
+    navigate(
       {
         ...(changes.search !== undefined ? { q: changes.search } : {}),
         ...(changes.category !== undefined
@@ -228,10 +223,10 @@ export function EquipmentListContent({ initialPage, query }: EquipmentListConten
     <ListPageContent
       search={{
         ...EQUIPMENT_LIST.search,
-        value: shownFilters.search,
+        value: filters.search,
         onChange: (search) => changeFilters({ search }),
       }}
-      {...equipmentFilters(shownFilters, changeFilters)}
+      {...equipmentFilters(filters, changeFilters)}
       count={
         page && page.total > 0 ? (
           <ServiceListCount total={page.total} noun={page.total === 1 ? 'Anlage' : 'Anlagen'} />

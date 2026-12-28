@@ -232,9 +232,9 @@ test('removing the sole archive chip returns keyboard focus to the toggle', asyn
   await expect(toggle).toBeFocused();
 });
 
-for (const [list, filter, title] of [
-  ['equipment-list', 'category=ventilation&q=L', 'Lüftung Laden'],
-  ['service-case-list', 'status=new&q=Wasser', 'Wasserhahn tropft'],
+for (const [list, filter, title, chip] of [
+  ['equipment-list', 'category=ventilation&q=L', 'Lüftung Laden', 'Kategorie: Lüftung entfernen'],
+  ['service-case-list', 'status=new&q=Wasser', 'Wasserhahn tropft', 'Status: Neu entfernen'],
 ] as const) {
   test(list + ' returns from an expired page without clearing search or filters', async ({ page }) => {
     await openList(page, list);
@@ -244,6 +244,10 @@ for (const [list, filter, title] of [
     );
     await expect(page.getByRole('button', { name: 'Zurück', exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Zur ersten Seite', exact: true }).click();
+    await expect(page.getByRole('main').getByRole('textbox')).toHaveValue(
+      new URLSearchParams(filter).get('q') ?? '',
+    );
+    await expect(page.getByRole('button', { name: chip, exact: true })).toBeVisible();
     expect(await commitNavigation(page)).toBe('/ui-contracts?' + filter + '&page=1');
     await expect(page.getByRole('row').filter({ hasText: title })).toBeVisible();
   });

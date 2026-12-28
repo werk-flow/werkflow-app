@@ -15,7 +15,6 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Field } from '@/components/ui/field';
 import { PendingRow } from '@/components/ui/pending-row';
 import { SearchableSelect } from '@/components/ui/searchable-select';
-import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useLiveView } from '@/hooks/use-live-view';
 import { readInBackground } from '@/lib/data/background-read-client';
 import {
@@ -41,7 +40,7 @@ import {
 import { CustomerSite, SERVICE_CASE_LIST, ServiceListCount, ServiceTable } from './service-list-frame';
 import { createSubmissionChannel } from './submission-channel';
 import { useRowPreview, type RowPreview } from './use-row-preview';
-import { useCommittedPage, usePendingCreates } from './use-service-list';
+import { useServiceList, usePendingCreates } from './use-service-list';
 
 const { Dialog: ServiceCaseFormDialog } = lazyDialog(() =>
   import('./service-case-form-dialog').then((module) => module.ServiceCaseFormDialog),
@@ -155,39 +154,31 @@ export function ServiceCaseListContent({
   initialPage: ServiceCasePage | null;
   query: ServiceCaseListQuery;
 }): ReactElement {
-  const navigation = useListNavigation();
-  const [search, setSearch] = useState(query.search);
-  const [status, setStatus] = useState<ServiceCaseStatusFilter>(query.status);
-  const shownSearch = navigation.busy ? search : query.search;
-  const shownStatus = navigation.busy ? status : query.status;
   const key = `${query.search}|${query.status}|${query.page}`;
-  const { page, commitPage, stale, pastEnd, pagination } = useCommittedPage(
+  const { page, commitPage, stale, pastEnd, pagination, filters, setFilters, navigate } = useServiceList(
     key,
     initialPage,
-    query.page,
+    query,
     'Servicefälle',
-    navigation,
   );
   const preview = useRowPreview(page?.cases ?? [], key);
 
   function changeStatus(next: ServiceCaseStatusFilter): void {
-    setSearch(shownSearch);
-    setStatus(next);
-    navigation.navigate({ status: next === 'open' ? null : next, page: 1 });
+    setFilters({ ...filters, status: next });
+    navigate({ status: next === 'open' ? null : next, page: 1 });
   }
 
   return (
     <ListPageContent
       search={{
         ...SERVICE_CASE_LIST.search,
-        value: shownSearch,
+        value: filters.search,
         onChange: (value) => {
-          setStatus(shownStatus);
-          setSearch(value);
-          navigation.navigate({ q: value, page: 1 }, 250);
+          setFilters({ ...filters, search: value });
+          navigate({ q: value, page: 1 }, 250);
         },
       }}
-      {...statusFilter(shownStatus, changeStatus)}
+      {...statusFilter(filters.status, changeStatus)}
       count={
         page && page.total > 0 ? (
           <ServiceListCount total={page.total} noun={page.total === 1 ? 'Servicefall' : 'Servicefälle'} />
@@ -207,10 +198,9 @@ export function ServiceCaseListContent({
                   stale={stale.stale}
                   pastEnd={pastEnd}
                   onResetFilters={() => {
-                    setSearch('');
                     // Back to every status, not the fresh-visit default: open cases may be the very ones missing.
-                    setStatus('all');
-                    navigation.navigate({ q: null, status: 'all', page: null });
+                    setFilters({ ...filters, search: '', status: 'all' });
+                    navigate({ q: null, status: 'all', page: null });
                   }}
                 />
               ),
