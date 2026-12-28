@@ -276,6 +276,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/rechnungen/[invoiceId]',
     at: ({ records }) => `/rechnungen/${records.id('invoice', 'gestellt')}`,
     shows: ['Per Post an Familie Hartmann-Lindner.', 'USt. 19 % auf 3.468,00 €'],
+    empty: ['Noch keine Zahlung'],
   },
   {
     id: 'admin-eingang',

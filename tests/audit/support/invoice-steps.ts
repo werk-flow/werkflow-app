@@ -116,6 +116,20 @@ export const STORNO_CHAIN_LABEL = /Stornorechnung \S+/;
 /** The label of a correction draft's chain link. */
 export const CORRECTION_DRAFT_CHAIN_LABEL = 'Korrektur ohne Nummer';
 
+export const paymentCopy = {
+  payment: 'Zahlung erfassen',
+  amount: 'Betrag',
+  noResults: 'Keine offenen Posten gefunden',
+  openInvoice: /^Rechnung öffnen/,
+  history: 'Zahlungen',
+  menu: 'Aktionen öffnen',
+  undo: 'Zurücknehmen',
+  reversal: 'Zahlung zurücknehmen',
+  mistake: 'Falscher Betrag',
+  reason: 'Grund',
+  open: (amount: string) => 'Offen' + amount + ' €',
+};
+
 export function uploadLayer(page: Page): Locator {
   return page.getByRole('dialog', { name: 'Rechnungen hochladen' });
 }
