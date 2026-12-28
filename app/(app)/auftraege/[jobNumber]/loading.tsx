@@ -1,13 +1,34 @@
+import { Fragment } from 'react';
+import FieldJobLoading from '@/components/auftraege/work-pack/field-job-loading';
 import { DetailColumns } from '@/components/shared/detail-columns';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { Skeleton } from '@/components/ui/skeleton';
 
-// Mirrors the manager job detail. Employees get the field work pack at the
-// same route (one wider column instead of two), so for them this loading
-// state is a deliberate approximation: the role is only known once the data
-// boundary resolves.
-export default function JobDetailLoading() {
+export default function StandaloneJobLoading() {
+  return <FieldJobLoading office={<JobDetailLoading />} />;
+}
+
+// Every save includes this boundary. The repeated rows can share their
+// serialized element while each position keeps its own React key.
+const metadataRow = (
+  <div className="grid gap-0.5">
+    <Skeleton className="h-3 w-24" />
+    <Skeleton className="h-5 w-full max-w-[200px]" />
+  </div>
+);
+const employeeRow = (
+  <div className="flex items-center gap-3 py-2">
+    <Skeleton className="size-8 rounded-full" />
+    <Skeleton className="h-4 w-32" />
+    <Skeleton className="h-4 w-16 rounded-full" />
+  </div>
+);
+const card = <Skeleton className="h-24 w-full rounded-lg" />;
+const icon = <Skeleton className="size-5" />;
+
+// The nested route keeps this exact layout for both roles.
+export function JobDetailLoading() {
   return (
     <PageShell>
       <PageHeader
@@ -31,11 +52,8 @@ export default function JobDetailLoading() {
             <div className="rounded-lg border bg-card p-4 sm:p-5">
               <Skeleton className="mb-3 h-4 w-20" />
               <div className="grid gap-3">
-                {Array.from({ length: 10 }).map((_, i) => (
-                  <div key={i} className="grid gap-0.5">
-                    <Skeleton className="h-3 w-24" />
-                    <Skeleton className="h-5 w-full max-w-[200px]" />
-                  </div>
+                {Array.from({ length: 10 }, (_, i) => (
+                  <Fragment key={i}>{metadataRow}</Fragment>
                 ))}
               </div>
             </div>
@@ -44,7 +62,7 @@ export default function JobDetailLoading() {
             {/* Client card */}
             <div className="rounded-lg border bg-card p-4">
               <div className="flex items-start gap-3">
-                <Skeleton className="size-5" />
+                {icon}
                 <div className="space-y-1">
                   <Skeleton className="h-5 w-32" />
                   <Skeleton className="h-3 w-48" />
@@ -54,12 +72,8 @@ export default function JobDetailLoading() {
             {/* Employees section */}
             <div className="rounded-lg border bg-card p-4">
               <Skeleton className="mb-3 h-5 w-40" />
-              {Array.from({ length: 3 }).map((_, i) => (
-                <div key={i} className="flex items-center gap-3 py-2">
-                  <Skeleton className="size-8 rounded-full" />
-                  <Skeleton className="h-4 w-32" />
-                  <Skeleton className="h-4 w-16 rounded-full" />
-                </div>
+              {Array.from({ length: 3 }, (_, i) => (
+                <Fragment key={i}>{employeeRow}</Fragment>
               ))}
             </div>
           </div>
@@ -69,7 +83,7 @@ export default function JobDetailLoading() {
             {/* Project link */}
             <div className="rounded-lg border bg-card p-4">
               <div className="flex items-start gap-3">
-                <Skeleton className="size-5" />
+                {icon}
                 <div className="space-y-1">
                   <Skeleton className="h-5 w-40" />
                   <Skeleton className="h-3 w-24" />
@@ -77,9 +91,9 @@ export default function JobDetailLoading() {
               </div>
             </div>
             {/* Placeholders */}
-            <Skeleton className="h-24 w-full rounded-lg" />
-            <Skeleton className="h-24 w-full rounded-lg" />
-            <Skeleton className="h-24 w-full rounded-lg" />
+            {card}
+            {card}
+            {card}
           </div>
         </DetailColumns>
       </PageBody>

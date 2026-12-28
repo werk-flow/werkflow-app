@@ -1,3 +1,4 @@
+import type { JobDispatchDetails } from '@/components/auftraege/job-detail/job-dispatch-details';
 import type { ActionResult } from '@/lib/action-result';
 import type { WorkEntityOption, WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import type { AuthUrlFixtureName } from './auth-url-boundaries';
@@ -20,6 +21,7 @@ type LifecycleBoundaryState = {
   /** Resolves when the choice reads that start meanwhile may answer. */
   predecessorsHeld?: Promise<void>;
   failPredecessors?: boolean;
+  failDispatch?: boolean;
 };
 
 declare global {
@@ -351,3 +353,33 @@ export const searchWorkPredecessors = unexpectedLifecycleAction;
 export const setDeclaredWorkDependencyState = unexpectedLifecycleAction;
 export const setWorkBlockerResolved = unexpectedLifecycleAction;
 export const unparkWorkTarget = unexpectedLifecycleAction;
+
+export function contractDispatchCards(): JobDispatchDetails[] {
+  const visit: JobDispatchDetails = {
+    dispatchId: 'visit',
+    revisionNumber: 1,
+    startAt: null,
+    endAt: null,
+    startDate: '2001-01-05',
+    locationText: null,
+    note: null,
+    committedToCustomer: false,
+    committedWindowText: null,
+    myState: 'ausstehend',
+    myOpenChallengeReason: null,
+  };
+  const state = window.uiContractFieldTabs;
+  if (!state) return [];
+  switch (state) {
+    case 'pending':
+      return [visit];
+    case 'changed':
+      return [{ ...visit, revisionNumber: 2 }];
+    case 'two-pending':
+      return [visit, { ...visit, dispatchId: 'next-visit', startDate: '2001-01-06' }];
+    case 'dispatch-error':
+    case 'empty':
+    case true:
+      return [];
+  }
+}

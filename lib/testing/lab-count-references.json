@@ -1255,11 +1255,29 @@
               },
               "runKeys": ["2026-12-26T003013843Z-31a21c"],
               "reason": "werk-flow/werkflow-planning#1339: the 3939 bytes that name script files no longer count as this answer's size. Its full size in this run is 17191 bytes, inside the bounds of the old reference 17300."
+            },
+            {
+              "kind": "floor-accept",
+              "target": "route:/auftraege/[jobNumber]",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 1100, "tolerance": { "relative": 1, "absolute": 512 } },
+                "decodedBytes": { "reference": 13252, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 6690, "tolerance": { "relative": 1, "absolute": 512 } },
+                "decodedBytes": { "reference": 11625, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-28T055116116Z-4ccb81"],
+              "reason": "The answer no longer carries the raw planning input behind the readiness checks, nor retry text for sections that loaded empty. Failed reads still carry their retry."
             }
           ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 1100, "tolerance": { "relative": 1, "absolute": 512 } },
-          "decodedBytes": { "reference": 13252, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 6690, "tolerance": { "relative": 1, "absolute": 512 } },
+          "decodedBytes": { "reference": 11625, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
@@ -4455,9 +4473,23 @@
               },
               "runKeys": ["2026-12-26T214442494Z-ce5b23"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 1288,
+                "tolerance": 31
+              },
+              "to": {
+                "reference": 1251,
+                "tolerance": 31
+              },
+              "runKeys": ["2026-12-28T055116116Z-cb5649"],
+              "reason": null
             }
           ],
-          "reference": 1288,
+          "reference": 1251,
           "tolerance": 31
         }
       },
