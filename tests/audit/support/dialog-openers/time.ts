@@ -90,7 +90,11 @@ import {
   vacationRequestDialog,
 } from '../../../golden/support/steps/vacation';
 import { accountMenuButton, openAccountMenu } from '../../../golden/support/steps/organization';
-import { fieldPackSiteAccessButton, fieldPackSiteAccessDialog } from '../../../golden/support/steps/work';
+import {
+  fieldPackSiteAccessButton,
+  fieldPackSiteAccessDialog,
+  fieldPackTab,
+} from '../../../golden/support/steps/work';
 import type { TestWorld } from '../../../golden/support/world';
 import type { DialogOpener } from '../dialog-opener';
 import { prepareLayoutDetails } from '../layout-fixtures';
@@ -468,6 +472,7 @@ export const TIME_OPENERS = {
       await prepareFieldEquipment(world);
       await page.reload();
       await hydratedAndSettled(page);
+      await fieldPackTab(page.getByRole('main'), 'details').click();
       return page.getByRole('button', { name: /^Verlauf und Dokumente von / });
     },
     layer: (page) => page.getByRole('dialog', { name: 'Verlauf und Dokumente' }),

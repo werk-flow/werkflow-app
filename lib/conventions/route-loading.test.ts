@@ -92,9 +92,13 @@ test('a loading file renders a skeleton instead of re-exporting another route', 
   const reExports = routeFiles('loading.tsx').filter((name) =>
     /from ['"]@\/app\//.test(readFileSync(resolve(appRoot, name), 'utf8')),
   );
-  // The project-scoped job detail is the same page component as the
-  // standalone job detail, so it shares that route's loading file.
-  expect(reExports).toEqual(['(app)/auftraege/projekt/[projectNumber]/[jobNumber]/loading.tsx']);
+  // The project-scoped detail only shares the office view. Importing the role
+  // switch would put the standalone employee layout on the project route.
+  const nested = '(app)/auftraege/projekt/[projectNumber]/[jobNumber]/loading.tsx';
+  expect(reExports).toEqual([nested]);
+  expect(readFileSync(resolve(appRoot, nested), 'utf8').trim()).toBe(
+    "export { JobDetailLoading as default } from '@/app/(app)/auftraege/[jobNumber]/loading';",
+  );
 });
 
 // Busy signals (werkflow-design skill, "Loading states"): a placeholder is

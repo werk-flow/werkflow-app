@@ -253,6 +253,7 @@ const PAGE_FRAMES = new Set<string>([
   '/einstellungen/organisation/ki-wissen',
   '/einstellungen/dokumente',
   '/einstellungen/buchhaltung',
+  '/einstellungen/mitarbeiter',
   '/einstellungen/rechnungen',
   '/einstellungen/zeiterfassung',
 ]);

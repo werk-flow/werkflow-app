@@ -229,12 +229,33 @@ export async function stageWholesalerImportLines(
   return { success: true };
 }
 
-export async function previewWholesalerImport(): Promise<
+/** Whether a batch holds a wholesaler's own answers (./omd-boundaries.ts), not a delivery. */
+const isOmdBatch = (importId: string) => importId.startsWith('omd-');
+
+/** An answered article names its unit's code and no rebate group, as the server stages it. */
+function omdPrices(priceMoves: number): WholesalerPricePreview {
+  const { changes, fingerprint } = pricePreview({}, priceMoves);
+  return {
+    rebateGroups: [],
+    rebates: {},
+    changes: changes.map((change) => ({ ...change, unitText: change.itemUnit, rebateGroup: null })),
+    fingerprint,
+  };
+}
+
+export async function previewWholesalerImport(input: {
+  importId: string;
+}): Promise<
   | { success: true; effects: WholesalerPreviewEffects; repeat: WholesalerImportPreview['repeat'] }
   | { success: false; error: string }
 > {
   const contract = window.uiContractWholesalerImport;
   if (contract.previewError) return { success: false, error: contract.previewError };
+  if (isOmdBatch(input.importId)) {
+    const [unit] = EFFECTS.units;
+    const units = ['meter', 'piece', 'roll'].flatMap((unitText) => (unit ? [{ ...unit, unitText }] : []));
+    return { success: true, effects: { ...contract.effects, units }, repeat: contract.repeat };
+  }
   return { success: true, effects: contract.effects, repeat: contract.repeat };
 }
 
@@ -244,6 +265,7 @@ export async function previewWholesalerPrices(
   const contract = window.uiContractWholesalerImport;
   contract.pricings.push(input);
   if (contract.pricingError) return { success: false, error: contract.pricingError };
+  if (isOmdBatch(input.importId)) return { success: true, prices: omdPrices(contract.priceMoves) };
   // At first the delivery's 30 % for CU1 and no rebate for AR1.
   return {
     success: true,

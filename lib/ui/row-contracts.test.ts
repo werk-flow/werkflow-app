@@ -55,11 +55,13 @@ const PAIRS = [
   ],
   [
     'components/dokumente/document-library-table.tsx',
+    'components/dokumente/document-library-columns.tsx',
     'components/dokumente/document-library-table-rows.tsx',
     'components/dokumente/document-library-mobile-list.tsx',
   ],
   [
     'components/dokumente/document-work-context-view.tsx',
+    'components/dokumente/document-work-context-columns.tsx',
     'components/dokumente/document-work-context-row-parts.tsx',
   ],
   [

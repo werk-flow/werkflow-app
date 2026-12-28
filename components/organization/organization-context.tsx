@@ -456,3 +456,8 @@ export function useOrganization() {
   }
   return context;
 }
+
+/** The shell already knows which skeleton to show, including during an organization switch. */
+export function RoleLoading({ office, field }: { office: ReactNode; field: ReactNode }) {
+  return useOrganization().activeOrg?.role === 'employee' ? field : office;
+}
