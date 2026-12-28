@@ -19,6 +19,7 @@ import {
   CalendarRow,
   type CalendarDensity,
 } from '@/components/shared/calendar-grid';
+import { VisitLegend, loadingVisit } from '@/components/shared/calendar-visit';
 import { CalendarMonth, LoadingMonthWeek, useDesktopMonth } from '@/components/shared/calendar-month';
 import { Skeleton } from '@/components/ui/skeleton';
 import { boardColumns, DEFAULT_BOARD_DENSITY, type BoardColumn } from '@/lib/calendar/board-layout';
@@ -101,6 +102,7 @@ function WeekSkeleton({
   return (
     <>
       <div aria-hidden="true" className="hidden sm:block">
+        <VisitLegend />
         <CalendarGrid columns={days}>
           <CalendarGridHead columns={days} loading={columns ? 'rows' : 'dates'} />
           <CalendarGridRows columns={days}>
@@ -154,7 +156,7 @@ function LoadingPerson({
       {columns.flatMap((column, index) =>
         Array.from({ length: row.cards[column.weekday] ?? 0 }, (_, lane) => (
           <CalendarLane key={`${column.date}:${lane}`} column={index} span={1} lane={lane}>
-            <Skeleton className="h-full rounded-sm" />
+            {loadingVisit()}
           </CalendarLane>
         )),
       )}

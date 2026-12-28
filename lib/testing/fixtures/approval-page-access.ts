@@ -18,8 +18,13 @@ import { addLocalDays } from '@werkflow/domain/berlin';
 import { ID_BATCH_SIZE, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import type { ApproverVacationRequest } from '@/lib/vacation/actions';
 import { EMPTY_HOLIDAY_CALENDAR } from '@/lib/personnel/targets';
+import {
+  calculateCalendarWorkBlocks,
+  createSessionFromCalendarBlock,
+} from '@/lib/time-tracking/calendar-blocks';
 import { correctionFact } from '@/lib/testing/time-correction-arbitraries';
 import {
+  buildBreakPolicyHistoryEntry,
   currentBreakPolicy,
   getAutomaticBreakRanges,
   getDefaultTimeTrackingSettings,
@@ -393,6 +398,72 @@ assert.equal(
   270,
   'approval details count proposed work toward the automatic break',
 );
+
+// The submission ends at 15:00 Berlin. Only the proposed work crosses the 16:00 rule change.
+const { getTimeEntries } = await import('@/lib/time-tracking/entry-read-actions');
+world.tables.time_entries = [bueroIn, { ...bueroOut, timestamp: '2026-10-13T13:00:00.000Z' }];
+const [revision] = world.tables.time_correction_request_revisions;
+assert.ok(revision);
+const proposed = [
+  correctionFact('start', 'clock_in', Date.parse('2026-10-13T15:00:00Z'), subject),
+  correctionFact('end', 'clock_out', Date.parse('2026-10-13T17:00:00Z'), subject),
+];
+revision.proposed_snapshot = { schemaVersion: 1, facts: proposed };
+const day = await getTimeEntries({
+  organizationId: ORGANIZATION_A,
+  userId: bueroId,
+  from: '2026-10-13T00:00:00Z',
+  to: '2026-10-13T20:00:00Z',
+});
+assert.ok(day.success && day.provisionalEntries);
+assert.equal(day.provisionalEntries.length, 2);
+const [submitted] = calculateCalendarWorkBlocks([...day.entries, ...day.provisionalEntries]);
+assert.ok(submitted && submitted.startEntry.id === bueroIn.id);
+const requests = world.tables.time_correction_requests;
+for (const [before, after, expected] of [
+  ['manual', 'automatic', 390],
+  ['automatic', 'manual', 420],
+] as const) {
+  settings.breakMode = after;
+  settings.breakPolicyHistory = [
+    buildBreakPolicyHistoryEntry({ ...settings, breakMode: before }, '2026-10-13T00:00:00Z'),
+    buildBreakPolicyHistoryEntry(settings, '2026-10-13T14:00:00Z'),
+  ];
+  actAs(employeeId, 'employee');
+  world.tables.time_correction_requests = [];
+  const delegate = await getPendingSessionDetails(selection);
+  assert.ok(delegate.success);
+  assert.equal(delegate.blocks[0]?.breakPolicy?.breakMode, before);
+  world.tables.time_correction_requests = requests;
+  assert.deepEqual(await getPendingSessionDetails(selection), delegate);
+
+  actAs(adminId, 'admin');
+  const calendar = createSessionFromCalendarBlock(submitted, undefined, settings);
+  const result = await getPendingSessionDetails(selection);
+  assert.ok(result.success);
+  const [detail] = result.blocks;
+  assert.ok(detail?.durationMinutes && detail.breaks);
+  const deducted = detail.breaks.reduce(
+    (sum, { breakStart, breakEnd }) =>
+      sum + (Date.parse(breakEnd?.timestamp ?? '') - Date.parse(breakStart.timestamp)) / 60_000,
+    0,
+  );
+  const message = `approval follows the calendar from ${before} to ${after}`;
+  assert.equal(detail.durationMinutes - deducted, expected, message);
+  assert.equal(detail.breakPolicy?.breakMode, after);
+  assert.deepEqual(detail.breaks, calendar.breaks, message);
+  assert.equal(detail.durationMinutes, calendar.durationMinutes);
+}
+// Even a proposed break inside the submitted block must stay out of its editable boundaries.
+proposed.unshift(
+  correctionFact('pause', 'break_start', Date.parse('2026-10-13T10:00:00Z'), subject),
+  correctionFact('resume', 'break_end', Date.parse('2026-10-13T10:15:00Z'), subject),
+);
+const withBreak = await getPendingSessionDetails(selection);
+assert.ok(withBreak.success);
+assert.deepEqual(withBreak.blocks[0]?.breaks, [], 'no proposed break is editable');
+assert.deepEqual(withBreak.blocks[0]?.sourceEntries, day.entries);
+settings.breakPolicyHistory = [];
 world.tables.time_correction_requests = [];
 world.tables.time_correction_request_revisions = [];
 settings.breakMode = 'manual';

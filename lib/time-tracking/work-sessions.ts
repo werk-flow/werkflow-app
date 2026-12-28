@@ -81,8 +81,8 @@ function runsOnAsBreak(entries: readonly TimeEntry[], index: number): boolean {
   );
 }
 
-/** A work start that no end closes on its own day: open while it is today's, otherwise an orphan. */
-function unpairedWorkStartSession(startEntry: TimeEntry, isOrphan: boolean): WorkSession {
+/** A work start that no end closes on its own day. */
+function unpairedWorkStartSession(startEntry: TimeEntry): WorkSession {
   return {
     clockIn: startEntry,
     clockOut: null,
@@ -90,7 +90,7 @@ function unpairedWorkStartSession(startEntry: TimeEntry, isOrphan: boolean): Wor
     jobId: startEntry.jobId,
     startEntryType: startEntry.entryType === 'break_end' ? 'break_end' : 'clock_in',
     endEntryType: null,
-    isOrphan,
+    isOrphan: true,
     pendingState: determinePendingState(startEntry, null),
   };
 }
@@ -105,8 +105,7 @@ function unpairedWorkStartSession(startEntry: TimeEntry, isOrphan: boolean): Wor
  *
  * Handles orphan entries:
  * - Unpaired clock_out (no preceding clock_in) → orphan
- * - Unpaired clock_in from a PREVIOUS day → orphan (not currently working)
- * - Unpaired clock_in from TODAY → open session (user is currently working)
+ * - Only today's running start stays open, or the last unpaired start without a running marker.
  *
  * Time that `runsOnAsBreak` is no work session; `calculateBreakSessions` counts it.
  */
@@ -117,18 +116,19 @@ export function calculateWorkSessions(entries: TimeEntry[]): WorkSession[] {
   let currentWorkStart: TimeEntry | null = null;
   let onBreak = false;
 
-  const pushUnpairedWorkStart = (startEntry: TimeEntry) => {
-    const startDate = new Date(startEntry.timestamp);
-    const isOpenSession = isToday(startDate);
-
-    sessions.push(unpairedWorkStartSession(startEntry, !isOpenSession));
+  // A manual shift may still have its end ahead. Prefer the start the clock says is running.
+  let open: WorkSession | undefined;
+  const pushUnpairedWorkStart = (start: TimeEntry) => {
+    const session = unpairedWorkStartSession(start);
+    sessions.push(session);
+    if (isToday(new Date(start.timestamp)) && (start.isRunning || !open?.clockIn?.isRunning)) open = session;
   };
 
   for (let index = 0; index < activeEntries.length; index += 1) {
     const entry = activeEntries[index];
     if (!entry) continue;
     if (currentWorkStart && !closesOnStartDay(currentWorkStart, entry)) {
-      sessions.push(unpairedWorkStartSession(currentWorkStart, true));
+      sessions.push(unpairedWorkStartSession(currentWorkStart));
       currentWorkStart = null;
     }
 
@@ -185,6 +185,7 @@ export function calculateWorkSessions(entries: TimeEntry[]): WorkSession[] {
     pushUnpairedWorkStart(currentWorkStart);
   }
 
+  if (open) open.isOrphan = false;
   return sessions;
 }
 
@@ -266,17 +267,28 @@ export function breakWindows(entries: TimeEntry[]): BreakSession[] {
  * a read in the instant of a switch: what runs has no length yet, and `entries` leave it out.
  */
 export function runsWithoutGapSince(entries: TimeEntry[], startedAt: string): string {
-  const intervals = [
-    ...calculateWorkSessions(entries).map(({ clockIn, clockOut }) => ({ start: clockIn, end: clockOut })),
-    ...breakWindows(entries).map(({ breakStart, breakEnd }) => ({
+  const intervals = (source: TimeEntry[]) => [
+    ...calculateWorkSessions(source).map(({ clockIn, clockOut }) => ({ start: clockIn, end: clockOut })),
+    ...breakWindows(source).map(({ breakStart, breakEnd }) => ({
       start: breakStart,
       end: breakEnd,
     })),
-  ]
-    .flatMap(({ start, end }) => (start ? [{ from: start.timestamp, until: end?.timestamp ?? null }] : []))
-    .sort((left, right) => Date.parse(right.from) - Date.parse(left.from));
-  return intervals.reduce(
-    (since, { from, until }) => (until && Date.parse(until) === Date.parse(since) ? from : since),
-    intervals.find(({ until }) => until === null)?.from ?? startedAt,
+  ];
+  // A manual shift inside live work can separate a clocked start from its end in the week's order.
+  // Pair the clock's own entries too, keeping adjacent manual time in the chain.
+  const clock = entries.filter(
+    (entry) => entry.canonicalSegmentId || (entry.correctionApplicationId && !entry.isManual),
   );
+  const spans = intervals(entries);
+  if (clock.length && clock.length < entries.length) spans.push(...intervals(clock));
+  // A correction can join consecutive breaks into one window around the running start.
+  return spans
+    .flatMap(({ start, end }) =>
+      start && end ? [{ from: start.timestamp, until: Date.parse(end.timestamp) }] : [],
+    )
+    .sort((left, right) => right.until - left.until)
+    .reduce((since, { from, until }) => {
+      const at = Date.parse(since);
+      return Date.parse(from) < at && at <= until ? from : since;
+    }, startedAt);
 }

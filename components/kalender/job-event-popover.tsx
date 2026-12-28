@@ -1,29 +1,18 @@
 'use client';
+import { JobEventFacts } from './surface/job-event-facts';
+import { visitChips, type VisitDetails } from './surface/calendar-card';
+import { toLocalDateString } from '@/lib/utils';
 import { PlainButton } from '@/components/ui/plain-button';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import {
-  Briefcase,
-  Building2,
-  CalendarDays,
-  Clock,
-  ExternalLink,
-  Lock,
-  MapPin,
-  MoveRight,
-  ParkingSquare,
-  Repeat2,
-  UserX,
-  Users,
-  X,
-} from 'lucide-react';
+import { ExternalLink, Lock, MoveRight, ParkingSquare, Repeat2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { SearchableSelect } from '@/components/ui/searchable-select';
-import { toLocalDateString } from '@/lib/utils';
-import { absencesNotLoadedHint, cardAssigneeMarks, withAbsenceMarks } from '@/lib/calendar/absence-marks';
+
+import { absencesNotLoadedHint, withAbsenceMarks } from '@/lib/calendar/absence-marks';
 import type { CalendarJob } from '@/lib/jobs/types';
 import { jobPriorityMark } from '@/components/auftraege/job-priority';
 import { jobStatusPill } from '@/components/auftraege/job-status';
@@ -52,6 +41,7 @@ function popoverSide(anchor: HTMLElement): 'bottom' | 'right' {
 }
 
 export type OpenCard = {
+  details?: VisitDetails | undefined;
   job: CalendarJob;
   /** The element the popover anchors to; focus returns here on close. */
   anchor: HTMLElement;
@@ -117,7 +107,7 @@ function CardPopoverTitle({ job, onClose }: { job: CalendarJob; onClose: () => v
   return (
     <div className="mb-3 flex items-start justify-between gap-2">
       <div className="min-w-0 flex-1">
-        <p className="line-clamp-3 break-words font-semibold" title={job.title}>
+        <p className="wrap-anywhere font-semibold" title={job.title}>
           {job.title}
         </p>
         {job.jobNumber && <p className="text-xs text-muted-foreground">{job.jobNumber}</p>}
@@ -266,6 +256,7 @@ function CardPopover({
         <CardPopoverTitle job={job} onClose={close} />
 
         <CardPopoverBadges job={job} />
+        {card.details && <div className="mb-3 flex flex-wrap gap-1.5">{visitChips(card.details)}</div>}
 
         <JobEventFacts job={job} memberNames={memberNames} />
 
@@ -330,64 +321,6 @@ function CardEditDialog({
         mutations?.refresh();
       }}
     />
-  );
-}
-
-/** When, for whom, where and with whom the occurrence is planned, and which assignee is away then. */
-function JobEventFacts({ job, memberNames }: { job: CalendarJob; memberNames: Record<string, string> }) {
-  const absences = useBoardAbsences();
-  const absent = cardAssigneeMarks(job, absences);
-  return (
-    <div className="space-y-2 text-sm">
-      <div className="flex items-center gap-2 text-muted-foreground">
-        {job.entryKind === 'internal' ? (
-          <CalendarDays className="size-3.5 shrink-0" aria-hidden="true" />
-        ) : (
-          <Clock className="size-3.5 shrink-0" aria-hidden="true" />
-        )}
-        <span>
-          {job.entryKind === 'internal' ? 'Interner Termin' : 'Geplanter Auftragsbesuch'}
-          {job.plannedDate ? ` · ${formatRefusalDate(job.plannedDate)}` : ''}
-          {job.plannedTime ? ` ${job.plannedTime}` : ''}
-          {job.isException ? ' · angepasster Einzeltermin' : ''}
-        </span>
-      </div>
-      {job.clientName && (
-        <div className="flex items-center gap-2 text-muted-foreground">
-          <Building2 className="size-3.5 shrink-0" aria-hidden="true" />
-          <span className="truncate">{job.clientName}</span>
-        </div>
-      )}
-      {job.projectName && (
-        <div className="flex items-center gap-2 text-muted-foreground">
-          <Briefcase className="size-3.5 shrink-0" aria-hidden="true" />
-          <span className="truncate">
-            Projekt: {job.projectName}
-            {job.projectNumber && ` (${job.projectNumber})`}
-          </span>
-        </div>
-      )}
-      {job.location && (
-        <div className="flex items-center gap-2 text-muted-foreground">
-          <MapPin className="size-3.5 shrink-0" aria-hidden="true" />
-          <span className="truncate">{job.location}</span>
-        </div>
-      )}
-      {job.assignedUserIds.length > 0 && (
-        <div className="flex items-start gap-2 text-muted-foreground">
-          <Users className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-          <span className="truncate">
-            {job.assignedUserIds.map((userId) => memberNames[userId] ?? 'Mitarbeiter').join(', ')}
-          </span>
-        </div>
-      )}
-      {absent.length > 0 && (
-        <div className="flex items-start gap-2 font-medium text-warning-text" data-card-absence="">
-          <UserX className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-          <span>{absent.map(({ name, mark }) => `${name}: ${mark}`).join(', ')}</span>
-        </div>
-      )}
-    </div>
   );
 }
 
