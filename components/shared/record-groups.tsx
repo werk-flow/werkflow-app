@@ -45,6 +45,14 @@ export type RecordGroups = {
 ) &
   ({ kind: 'ready'; next?: RecordStep | Region } | { kind: 'loading'; next?: LoadingStep });
 
+/** A section of a record whose content is there. */
+export const section = (
+  id: string,
+  title: string,
+  content: ReactNode,
+  more: { count?: number; note?: string } = {},
+) => ({ id, title, ...more, state: { kind: 'ready', content } }) satisfies Group[number];
+
 type LoadingStep = {
   /** Keep the action below the scroll area on a phone. */
   docked?: boolean;

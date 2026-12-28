@@ -7,6 +7,7 @@ import { TextLink } from '@/components/ui/text-link';
 import type { InvoicePhone } from '@/lib/invoices/invoice-payment-read';
 import type { InvoicePayments } from '@/lib/invoices/invoice-payment-history';
 import type { CustomerOpenItem } from '@/lib/invoices/open-items';
+import { section } from '@/components/shared/record-groups';
 import { RecordPage } from '@/components/shared/record-page';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { InvoiceDeliveryState } from '@/lib/invoices/delivery-defaults';
@@ -25,10 +26,6 @@ import { IssuedSkonto } from './invoice-prepayment-skonto';
 import { InvoiceTexts } from './invoice-texts';
 import { InvoiceStatusBadge } from './invoice-status-badge';
 import { InvoiceDeliverySkeleton, PaymentFactsSkeleton, PaymentSectionSkeleton } from './invoices-skeleton';
-
-function section(id: string, title: string, content: ReactNode) {
-  return { id, title, state: { kind: 'ready', content } as const };
-}
 
 function issuedInvoiceFacts(
   invoice: InvoiceDetail,
@@ -84,10 +81,9 @@ function issuedInvoiceFacts(
 
 function issuedPositions(invoice: InvoiceDetail) {
   return [
-    {
-      ...section('positionen', 'Positionen', <InvoicePositions lines={invoice.lines} />),
+    section('positionen', 'Positionen', <InvoicePositions lines={invoice.lines} />, {
       count: invoice.lines.length,
-    },
+    }),
     ...(invoice.allowances.length > 0
       ? [section('skonto', 'Skonto für Anzahlung', <IssuedSkonto invoice={invoice} />)]
       : []),

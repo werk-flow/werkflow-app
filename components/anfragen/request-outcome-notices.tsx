@@ -10,7 +10,9 @@ export function requestOutcome({
   request,
   attachedLink,
   convertedLink,
-}: RequestDetailData): { title: string; detail: ReactNode } | undefined {
+}: Pick<RequestDetailData, 'request' | 'attachedLink' | 'convertedLink'>):
+  | { title: string; detail: ReactNode }
+  | undefined {
   if (attachedLink)
     return {
       title: 'Diese Anfrage wurde zu bestehender Arbeit hinzugefügt',
