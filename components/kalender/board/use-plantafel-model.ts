@@ -161,7 +161,6 @@ function useBoardRowCards(input: BoardRowCardsInput) {
       }),
     [dispatch, people, preferences.dispatchStates, groups, visibleJobs],
   );
-  const overlaps = useMemo(() => visitOverlaps(jobsByRow, columns), [jobsByRow, columns]);
   const summary = useMemo(() => {
     const ids = new Set<string>();
     for (const jobs of jobsByRow.values())
@@ -181,7 +180,7 @@ function useBoardRowCards(input: BoardRowCardsInput) {
     preferences.showJobs &&
     preferences.search.trim() !== '' &&
     [...jobsByRow.values()].every((row) => row.length === 0);
-  return { groups, rowModels, jobsByRow, summary, searchHidesVisits, overlaps };
+  return { groups, rowModels, jobsByRow, summary, searchHidesVisits };
 }
 
 /**
@@ -215,7 +214,7 @@ export function usePlantafelModel(input: PlantafelModelInput) {
     nowTick,
   });
 
-  const { groups, rowModels, jobsByRow, summary, searchHidesVisits, overlaps } = useBoardRowCards({
+  const { groups, rowModels, jobsByRow, summary, searchHidesVisits } = useBoardRowCards({
     preferences,
     board,
     jobs,
@@ -228,6 +227,10 @@ export function usePlantafelModel(input: PlantafelModelInput) {
     dispatch,
   });
 
+  const overlaps = useMemo(() => {
+    const visible = new Map(rowModels.map(({ key }) => [key, jobsByRow.get(key) ?? []] as const));
+    return visitOverlaps(visible, columns);
+  }, [jobsByRow, rowModels, columns]);
   const running = useMemo(
     () => runningVisits(entries, nowTick, rowModels, jobsByRow),
     [entries, nowTick, rowModels, jobsByRow],

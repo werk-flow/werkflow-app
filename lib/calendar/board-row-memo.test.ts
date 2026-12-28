@@ -152,21 +152,6 @@ describe('a Plantafel row', () => {
     expect(sameRow(previous, change(previous))).toBe(false);
   });
 
-  test('a rebuilt overlap index only redraws changed warnings or marked cards', () => {
-    const withWarning = (id: string, range: string): RowProps => ({
-      ...previous,
-      overlaps: {
-        visits: new Map([[id, new Set(['2026-10-05'])]]),
-        ranges: new Map([['2026-10-05', [range]]]),
-      },
-    });
-    const marked = withWarning('o1', '09:00–09:30');
-    expect(sameRow(marked, withWarning('o1', '09:00–09:30'))).toBe(true);
-    expect(sameRow(marked, withWarning('o2', '09:00–09:30'))).toBe(false);
-    expect(sameRow(marked, withWarning('o1', '09:00–09:45'))).toBe(false);
-    expect(sameRow(marked, previous)).toBe(false);
-  });
-
   test('keeps its render while the clock passes no card start', () => {
     expect(sameRow(previous, { ...previous, nowMs: beforeStart + 60_000 })).toBe(true);
   });

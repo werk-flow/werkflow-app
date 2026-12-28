@@ -1,4 +1,5 @@
 import { Profiler, useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { PageHeaderSlot, PageHeaderSlotProvider } from '@/components/shared/page-action';
 import { Plantafel } from '@/components/kalender/board/plantafel';
 import type { CalendarSurfaceActions } from '@/components/kalender/board/types';
 import { DayView } from '@/components/kalender/day-view/day-view';
@@ -312,7 +313,9 @@ function Providers({
           <BannerProvider>
             <CalendarLiveRegion>
               <CalendarDragProvider>
-                <CalendarFixtureNavigation>{children}</CalendarFixtureNavigation>
+                <PageHeaderSlotProvider>
+                  <CalendarFixtureNavigation>{children}</CalendarFixtureNavigation>
+                </PageHeaderSlotProvider>
               </CalendarDragProvider>
             </CalendarLiveRegion>
           </BannerProvider>
@@ -410,6 +413,16 @@ type BoardScenario = 'overlap' | 'none' | 'cards' | 'exit-week' | 'after-exit';
 const boardJobsFor: Record<BoardScenario, CalendarJob[]> = {
   none: boardJobs,
   overlap: [
+    {
+      ...visit('Nachtschicht', 'night', '2026-09-09', '23:00', ['r1'], ['worker']),
+      startAt: '2026-09-09T21:00Z',
+      endAt: '2026-09-10T00:00Z',
+    },
+    {
+      ...visit('Frühdienst', 'early', '2026-09-10', '01:00', ['r1'], ['worker']),
+      startAt: '2026-09-09T23:00Z',
+      endAt: '2026-09-10T01:00Z',
+    },
     {
       ...visit(
         'Heizung im Dachgeschoss kontrollieren',
@@ -572,6 +585,11 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
       <button type="button" onClick={() => setScenario('after-exit')}>
         Woche nach dem Austritt
       </button>
+      {scenario === 'overlap' && (
+        <div role="status" aria-label="Wochenübersicht">
+          <PageHeaderSlot />
+        </div>
+      )}
       <ViewHarness
         key={scenario}
         cardsOpen={scenario === 'cards' || scenario === 'overlap'}
@@ -795,8 +813,8 @@ export function CalendarDayContractFixture(): React.JSX.Element {
 const monthAnchor = new Date(2026, 5, 15, 12);
 const monthJobs = [
   visit('Monatsauftrag', 'm1', '2026-06-15', '09:00', ['r1'], ['worker']),
-  ...['Erster', 'Zweiter', 'Dritter', 'Vierter'].map((name, index) =>
-    visit(
+  ...['Erster', 'Zweiter', 'Dritter', 'Vierter'].map((name, index) => ({
+    ...visit(
       `${name} Termin`,
       `m-${index}`,
       '2026-06-17',
@@ -804,7 +822,10 @@ const monthJobs = [
       ['r1'],
       ['worker'],
     ),
-  ),
+    startAt: `2026-06-17T0${6 + index}:00:00Z`,
+    endAt: `2026-06-17T${String(8 + index).padStart(2, '0')}:00:00Z`,
+    estimatedDurationMinutes: 120,
+  })),
 ];
 
 export function CalendarMonthContractFixture(): React.JSX.Element {
@@ -923,6 +944,8 @@ export function CalendarMonthContractFixture(): React.JSX.Element {
                 return (
                   <MonthView
                     {...shared}
+                    boardRows={board.rows}
+                    memberUserIds={null}
                     date={date}
                     vacation={[]}
                     sickness={[]}

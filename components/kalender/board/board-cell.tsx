@@ -87,7 +87,7 @@ export const BoardCell = memo(function BoardCell({
     isWeekend: column.isWeekend,
   });
   const dateLabel = `${WEEKDAY_SHORT[column.weekday]} ${formatRefusalDate(column.date)}`;
-  const warning = ranges && `Überschneidung ${[...new Set(ranges)].join(', ')}`;
+  const warning = ranges && `Überschneidung ${ranges.join(', ')}`;
   const canAdd = actions.isManager && !unavailability;
   return (
     <CalendarDayCell
@@ -104,7 +104,7 @@ export const BoardCell = memo(function BoardCell({
       aria-label={`${row ? `${row.displayName}, ` : ''}${dateLabel}${warning ? ', ' + warning : ''}${description ? `: ${description}` : ''}`}
       title={description || undefined}
     >
-      {warning && overlapNotice(warning)}
+      {ranges && overlapNotice(ranges)}
       <div
         className="pointer-events-none flex min-w-0 flex-wrap items-end gap-x-1 self-end px-1"
         style={{ gridRow: -2 }}
@@ -146,12 +146,18 @@ export const BoardCell = memo(function BoardCell({
   );
 });
 
-function overlapNotice(warning: string) {
+function overlapNotice(ranges: readonly string[]) {
   return (
-    <div className="pointer-events-none min-w-0 wrap-anywhere px-1 pt-1" style={{ gridRow: 1 }}>
+    <div className="pointer-events-none min-w-0 px-1 pt-1 text-xs font-medium" style={{ gridRow: 1 }}>
       <Marker name="conflict" secondary wrap>
-        {warning}
-      </Marker>
+        Über&shy;schnei&shy;dung
+      </Marker>{' '}
+      {ranges.map((range, index) => (
+        <span key={index} className="inline-block whitespace-nowrap">
+          {range}
+          {index < ranges.length - 1 ? ', ' : ''}
+        </span>
+      ))}
     </div>
   );
 }

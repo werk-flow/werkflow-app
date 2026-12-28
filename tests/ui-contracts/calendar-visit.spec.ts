@@ -7,10 +7,17 @@ test('a time collision marks both visits, never their adjacent neighbour, and ke
 }) => {
   await openCalendarContract(page, 'calendar-board');
   await page.getByRole('button', { name: 'Gleichzeitige Termine' }).click();
+  const summary = page.getByRole('status', { name: 'Wochenübersicht' });
+  const team = page.getByRole('button', { name: /Ohne Team/ });
+  await expect(summary).toContainText('2 Konflikte');
+  await team.click();
+  await expect(summary).not.toContainText('Konflikt');
+  await expect(summary).toContainText('6 Einsätze');
+  await team.click();
   const first = card(page, 'Heizung im Dachgeschoss');
   const second = card(page, 'Zähler tauschen');
   const cell = boardCell(page, 'r1', '2026-09-08');
-  await expect(cell).toContainText('Überschneidung 10:00–11:00');
+  await expect(cell).toHaveAccessibleName(/Überschneidung 10:00–11:00/);
   await expect(first).toHaveAttribute('data-visit-family', 'problem');
   await expect(second).toHaveAttribute('data-visit-family', 'problem');
   await expect(card(page, 'Wartung')).toHaveAttribute('data-visit-family', 'waiting');
@@ -33,7 +40,10 @@ test('a time collision marks both visits, never their adjacent neighbour, and ke
   await expect(first.getByText(/Wohnungsbaugesellschaft/)).toBeVisible();
   const title = first.getByText('Heizung im Dachgeschoss kontrollieren', { exact: true });
   await expect(title).toHaveCSS('text-overflow', 'ellipsis');
-  const warning = await cell.getByText('Überschneidung 10:00–11:00').boundingBox();
+  await expect(cell.getByText('Über\u00adschnei\u00addung')).toBeVisible();
+  const interval = cell.getByText('10:00–11:00', { exact: true });
+  await expect(interval).toHaveCSS('white-space', 'nowrap');
+  const warning = await interval.boundingBox();
   const bounds = await first.boundingBox();
   if (!warning || !bounds) throw new Error('Missing collision or card');
   expect(warning.y + warning.height).toBeLessThanOrEqual(bounds.y);
@@ -47,5 +57,8 @@ test('a time collision marks both visits, never their adjacent neighbour, and ke
   await page.getByRole('button', { name: 'Telefonansicht' }).click();
   await expect(first).toHaveAccessibleName(/Konflikt/);
   await expect(second).toHaveAccessibleName(/Konflikt/);
+  const thursday = page.getByRole('region', { name: 'Do 10.9.', exact: true });
+  await expect(thursday.getByRole('button', { name: /Nachtschicht.*Konflikt/ })).toBeVisible();
+  await expect(thursday.getByRole('button', { name: /Frühdienst.*Konflikt/ })).toBeVisible();
   await expect(first.getByText('Konflikt', { exact: true })).toBeVisible();
 });

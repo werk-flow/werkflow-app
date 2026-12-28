@@ -10,6 +10,7 @@ import {
   calendarVisitTime,
   type VisitFamily,
 } from '@/components/shared/calendar-visit';
+import { visitInterval } from '@/lib/calendar/visit-overlaps';
 import { cn, formatBerlinTime } from '@/lib/utils';
 import {
   CALENDAR_DISPATCH_STATE_LABELS,
@@ -65,6 +66,7 @@ function cardSubtitle(
 
 export function cardTime(job: CalendarJob): string {
   if (!job.plannedTime) return 'ganztägig';
+  if (job.startAt && job.endAt) return visitInterval(new Date(job.startAt), new Date(job.endAt));
   if (job.endAt) return `${job.plannedTime}–${formatBerlinTime(job.endAt)}`;
   const minutes = job.estimatedDurationMinutes ?? 0;
   const hours = minutes / 60;
