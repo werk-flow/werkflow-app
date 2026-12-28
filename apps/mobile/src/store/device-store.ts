@@ -1,3 +1,4 @@
+import { createQueue } from '@/store/queue';
 import { z } from '@werkflow/contracts/zod';
 
 /** An open database, as far as the store uses one. */
@@ -74,6 +75,33 @@ const MIGRATIONS: readonly string[] = [
     pack TEXT NOT NULL,
     PRIMARY KEY (user_id, organization_id, job_id)
   ) STRICT`,
+  // Every operation that is not time (src/operations), and the photos (src/photos). A photo's file is
+  // named by its document id. `position` is the order in which the person made them.
+  `CREATE TABLE operations (
+    position INTEGER PRIMARY KEY AUTOINCREMENT,
+    operation_id TEXT NOT NULL UNIQUE,
+    user_id TEXT NOT NULL,
+    organization_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    captured_at TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    state TEXT NOT NULL,
+    answer TEXT
+  ) STRICT;
+  CREATE TABLE photo_cleanup (source TEXT PRIMARY KEY) STRICT;
+  CREATE TABLE photos (
+    position INTEGER PRIMARY KEY AUTOINCREMENT,
+    document_id TEXT NOT NULL UNIQUE,
+    user_id TEXT NOT NULL,
+    organization_id TEXT NOT NULL,
+    job_id TEXT NOT NULL,
+    file_name TEXT NOT NULL,
+    content_type TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    taken_at TEXT NOT NULL,
+    state TEXT NOT NULL,
+    reason TEXT
+  ) STRICT`,
 ];
 
 /** Stands before a key whose database is not finished yet: it holds nothing that could be lost. */
@@ -135,13 +163,7 @@ export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS)
   let damaged = false;
   const listeners = new Set<() => void>();
   /** Everything runs one after the other: the connection is shared, so a transaction would take in others' writes. */
-  let queue: Promise<unknown> = Promise.resolve();
-
-  function inTurn<T>(work: () => Promise<T>): Promise<T> {
-    const done = queue.then(work);
-    queue = done.catch(() => undefined);
-    return done;
-  }
+  const inTurn = createQueue();
 
   async function unlock(database: Database, key: string, finished: boolean): Promise<void> {
     await database.exec(`PRAGMA key = "x'${key}'"`);

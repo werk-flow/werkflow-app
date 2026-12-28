@@ -53,3 +53,10 @@ describe('adjustmentHoursError: a correction, expiry or payout takes the same ±
     expect(adjustmentHoursError('-0:00')).toBe('Eine Korrektur von 0:00 ändert den Saldo nicht.');
   });
 });
+
+test('balances retain their sign while target and credited hours omit only the plus', () => {
+  expect(formatMinutes(750)).toBe('+12:30 Std.');
+  expect(formatMinutes(750, { showPlus: false })).toBe('12:30 Std.');
+  expect(formatMinutes(-195, { showPlus: false })).toBe('−3:15 Std.');
+  expect(formatMinutes(0, { showPlus: false })).toBe('0:00 Std.');
+});

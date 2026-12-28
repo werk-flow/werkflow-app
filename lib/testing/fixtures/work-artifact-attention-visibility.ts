@@ -206,8 +206,12 @@ for (const [role, expected] of [
 responsibilitiesReadable = false;
 for (const role of ['admin', 'employee'] as const) {
   assert.deepEqual(
-    await derive(role),
-    { tasks: [], failed: true },
+    await derive(
+      role,
+      [{ ...waitingArtifact(ownInternalDraft, revisionOf(ownInternalDraft)), status: 'submitted' }],
+      [],
+    ),
+    { tasks: [], failed: true, missingSets: ['work_artifact_review'] },
     `${role}: a failed read looks like no task`,
   );
 }
