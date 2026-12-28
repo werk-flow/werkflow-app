@@ -247,12 +247,14 @@ export const DEFAULT_SETTINGS_SECTION_SLUG: SettingsSectionSlug = PROFILE.slug;
 const PAGE_FRAMES = new Set<string>([
   '/einstellungen', // The redirect already renders the profile loading view.
   '/einstellungen/profil',
+  '/einstellungen/konto-sicherheit',
   '/einstellungen/auftraege-projekte',
   '/einstellungen/organisation',
   '/einstellungen/dokumente',
   '/einstellungen/buchhaltung',
   '/einstellungen/mitarbeiter',
   '/einstellungen/rechnungen',
+  '/einstellungen/zeiterfassung',
 ]);
 
 export function getSettingsRoute(pathname: string): {

@@ -68,6 +68,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
     'organization',
     [
       'account-deletion',
+      'account-security',
       'accounting-settings',
       'ai-settings',
       'automations',
@@ -108,6 +109,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'foundation',
       'hidden-copy',
       'presentation',
+      'record-compare-facts',
       'table-columns',
     ],
     ['*'],
@@ -130,6 +132,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'interaction',
       'interaction-audit',
       'journey-clicks',
+      'job-list-filters',
       'list-navigation',
       'locator-observation',
       'markers',

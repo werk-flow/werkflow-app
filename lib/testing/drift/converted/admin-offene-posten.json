@@ -23,7 +23,7 @@
       "components": {
         "figures": ["plain-button"],
         "tools": ["input", "button"],
-        "filters": ["popover-trigger"]
+        "filters": ["button"]
       }
     },
     "1920": {
@@ -31,7 +31,7 @@
       "components": {
         "figures": ["plain-button"],
         "tools": ["input", "button"],
-        "filters": ["popover-trigger"]
+        "filters": ["button"]
       }
     }
   },

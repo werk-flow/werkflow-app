@@ -3,7 +3,8 @@
 import { StatusPill } from '@/components/ui/badge';
 import { ListRow } from '@/components/ui/list-row';
 import type { ActivityDay } from '@/lib/time-tracking/activity-days';
-import { intervalAnchor, type ActivityInterval } from '@/lib/time-tracking/activity-intervals';
+import { intervalActionEntry } from '@werkflow/domain/activity-intervals';
+import type { ActivityInterval } from '@/lib/time-tracking/activity-intervals';
 import { intervalDurationLabel, intervalSpanLabel } from '@/lib/time-tracking/activity-interval-labels';
 import { TIME_ACTIVITY_LABELS, TIME_ENTRY_STATUS_LABELS, type TimeEntry } from '@/lib/time-tracking/types';
 import { isEntryInClosedPeriod } from '@/lib/time-tracking/closed-period-dates';
@@ -21,19 +22,6 @@ export type EntryHistoryActivitiesProps = Omit<EntryHistoryRowActionProps, 'entr
   /** Number and title of each job the activities name, by id. */
   jobLabels: Readonly<Record<string, string>>;
 };
-
-/**
- * The entry the row's action works on: one with a correction in review, else
- * the viewer's pending submission, else the activity's start.
- */
-function actionEntry(interval: ActivityInterval): TimeEntry {
-  const edges = [interval.start, interval.end].filter((edge) => edge !== null);
-  return (
-    edges.find((edge) => edge.pendingCorrectionRequestId) ??
-    edges.find((edge) => edge.status === 'pending' && edge.isManual) ??
-    intervalAnchor(interval)
-  );
-}
 
 /**
  * The end, when a correction of the start leaves it as it is: a legacy
@@ -64,7 +52,7 @@ function ActivityRow({
   jobLabels,
   ...actionProps
 }: Omit<EntryHistoryActivitiesProps, 'days'> & { interval: ActivityInterval }) {
-  const entry = actionEntry(interval);
+  const entry = intervalActionEntry(interval, (edge) => Boolean(edge.pendingCorrectionRequestId));
   const end = separatelyCorrectedEnd(interval, entry, actionProps.closedPeriods);
   const jobLabel = interval.jobId ? jobLabels[interval.jobId] : undefined;
   const isManual = interval.start?.isManual === true || interval.end?.isManual === true;
