@@ -249,6 +249,38 @@ const visibleInStrip = (link: Locator) =>
     return bounds && row.left >= bounds.left - 1 && row.right <= bounds.right + 1;
   });
 
+async function expectLabelsToFit(links: Locator, layout: 'one line' | 'allow wrapping') {
+  const failures = await links.evaluateAll(
+    (items, layout) =>
+      items
+        .filter((link) => {
+          // Measure the label itself, without the description positioned at the foot of the rail.
+          const label = link.querySelector('span');
+          if (!label?.firstChild) throw new Error('Missing settings label');
+          const text = document.createRange();
+          text.selectNodeContents(label.firstChild);
+          const lines = [...text.getClientRects()];
+          const row = link.getBoundingClientRect();
+          return (
+            !lines.length ||
+            (layout === 'one line' && lines.length !== 1) ||
+            label.scrollWidth > label.clientWidth ||
+            label.scrollHeight > label.clientHeight ||
+            lines.some(
+              (line) =>
+                line.left < row.left ||
+                line.right > row.right ||
+                line.top < row.top ||
+                line.bottom > row.bottom,
+            )
+          );
+        })
+        .map((link) => link.getAttribute('aria-label')),
+    layout,
+  );
+  expect(failures, `Every settings label fits (${layout})`).toEqual([]);
+}
+
 for (const role of Constants.public.Enums.org_role) {
   test(`the ${role} settings column keeps Mitarbeiter in reach and shows only permitted entries`, async ({
     page,
@@ -256,8 +288,34 @@ for (const role of Constants.public.Enums.org_role) {
     await openSettings(page, role, 1280, ACCOUNT_PATH);
     const column = page.getByRole('complementary', { name: 'Einstellungsbereiche' });
     await expect(column).toHaveCSS('width', '224px');
-    await expect(column.getByRole('link')).toHaveCount(role === 'admin' ? 15 : role === 'buero' ? 13 : 4);
-    await expect(column.getByRole('link', { name: ACCOUNT })).toHaveAttribute('aria-current', 'page');
+    const links = column.getByRole('link');
+    await expect(links).toHaveCount(role === 'admin' ? 15 : role === 'buero' ? 13 : 4);
+    if (role === 'admin')
+      await expect(column.getByRole('link', { name: 'Abonnement & Abrechnung', exact: true })).toBeVisible();
+    const current = column.getByRole('link', { name: ACCOUNT });
+    await expect(current).toHaveAttribute('aria-current', 'page');
+    // The active background leaves room for the keyboard focus outline on both sides.
+    const inset = await current.evaluate((link) => {
+      const rail = link.closest('aside');
+      if (!rail) throw new Error('Missing settings column');
+      const left = rail.getBoundingClientRect().left;
+      const row = link.getBoundingClientRect();
+      return [row.left - left, left + rail.clientWidth - row.right];
+    });
+    expect(inset).toEqual([4, 4]);
+    await expectLabelsToFit(links, 'one line');
+    if (role === 'admin') {
+      await page.setViewportSize({ width: 1280, height: 680 });
+      // Headless Chromium hides scrollbars. Reserve the missing part of the 10 px desktop scrollbar.
+      await column.evaluate((rail) => {
+        const scroller = rail.firstElementChild;
+        if (!(scroller instanceof HTMLElement) || scroller.scrollHeight <= scroller.clientHeight)
+          throw new Error('Expected the settings list to scroll');
+        const gutter = scroller.offsetWidth - scroller.clientWidth;
+        if (gutter < 10) scroller.style.marginRight = `${10 - gutter}px`;
+      });
+      await expectLabelsToFit(links, 'allow wrapping');
+    }
     const people = column.getByRole('link', { name: 'Mitarbeiter', exact: true });
     await expect(people).toHaveCSS('min-height', '36px');
     await expect(people).toHaveAccessibleDescription('Freigaben und Vertretungen');
@@ -399,6 +457,7 @@ for (const [name, loadedControl] of [
   ['Organisation', 'Organisation speichern'],
   ['Profil', 'Profil speichern'],
   ['Rechnungen', 'Nummernkreis hinzufügen'],
+  ['Dokumente & Briefpapier', 'Angaben speichern'],
 ] as const)
   for (const width of [375, 1280, 1920]) {
     test(`„${name}“ draws its own title and keeps the navigation in place at ${width} px`, async ({
@@ -865,6 +924,19 @@ test('an unsaved name in the profile survives a visit to another settings page a
   await expect(title).toHaveText('Aufträge');
   await page.goBack();
   await expect(firstName).toHaveValue('Marlene');
+});
+
+test('the office keeps its company details draft on return from another settings page', async ({ page }) => {
+  await openSettings(page, 'buero', 1280, '/einstellungen/dokumente', 'section', 'Firmenangaben');
+  const city = page.getByLabel('Ort', { exact: true });
+  await city.fill('Sonnenstadt');
+  await page
+    .getByRole('complementary', { name: 'Einstellungsbereiche' })
+    .getByRole('link', { name: ACCOUNT })
+    .click();
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Einstellungen');
+  await page.goBack();
+  await expect(city).toHaveValue('Sonnenstadt');
 });
 
 test('Büro reads the organization and is offered neither a save, the switch nor the deletion', async ({
