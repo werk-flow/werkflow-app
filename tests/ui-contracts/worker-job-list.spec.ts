@@ -1,16 +1,18 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => {
+async function openAssigned(page: Page, project = false) {
+  await page.addInitScript((value) => {
     window.workerListContract = true;
-  });
-});
+    window.projectListContract = value;
+  }, project);
+  await openContractFixture(page, 'job-list-filters', { stylesheet: true, heading: 'Meine Aufträge' });
+}
 
 for (const width of [320, 375, 768, 1280, 1920]) {
   test(`assigned figures lead to the interrupted list and own calendar at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await openContractFixture(page, 'job-list-filters', { stylesheet: true, heading: 'Meine Aufträge' });
+    await openAssigned(page);
     const main = page.getByRole('main');
     await expect(main).toContainText('2 Einträge');
     const interrupted = main.getByRole('link', { name: '1 unterbrochen Ansehen' });
@@ -36,7 +38,7 @@ test('the preview keeps a direct link, returns focus on close and drops reassign
   page,
 }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
-  await openContractFixture(page, 'job-list-filters', { stylesheet: true, heading: 'Meine Aufträge' });
+  await openAssigned(page);
   const pane = page.getByRole('complementary');
   await expect(pane).toContainText('Hafenweg 12');
   await expect(pane).toContainText('Gärtnerei');
@@ -59,9 +61,9 @@ test('the preview keeps a direct link, returns focus on close and drops reassign
 test('a failed refresh holds assigned work inert and a failed organization change clears it', async ({
   page,
 }) => {
-  await openContractFixture(page, 'job-list-filters', { stylesheet: true, heading: 'Meine Aufträge' });
+  await openAssigned(page);
   const main = page.getByRole('main');
-  await page.getByRole('button', { name: 'Lesefehler' }).click();
+  await page.evaluate(() => window.failWorkRead());
   await expect(main).toContainText('Heizkörper entlüften');
   const stale = main.locator('[data-slot="stale-content"]');
   await expect(stale).toHaveJSProperty('inert', true);
@@ -74,7 +76,7 @@ test('a failed refresh holds assigned work inert and a failed organization chang
   await expect(main).not.toContainText('Heizkörper entlüften');
   await expect(main).not.toContainText('2 Einträge');
   await expect(retry).toBeVisible();
-  await expect(main.getByRole('textbox', { name: 'Aufträge durchsuchen' })).toHaveValue('Pumpe');
+  await expect(main.getByRole('textbox', { name: 'Aufträge durchsuchen' })).toHaveValue('');
   await expect(main.getByRole('tab', { name: 'Alle', exact: true })).toBeVisible();
 });
 
@@ -83,10 +85,7 @@ for (const width of [375, 768]) {
     page,
   }) => {
     await page.setViewportSize({ width, height: 950 });
-    await page.addInitScript(() => {
-      window.projectListContract = true;
-    });
-    await openContractFixture(page, 'job-list-filters', { stylesheet: true, heading: 'Meine Aufträge' });
+    await openAssigned(page, true);
     const main = page.getByRole('main');
     const project = main.getByRole('link', { name: 'Heizzentrale erneuern', exact: true });
     const job = main.getByRole('link', { name: 'Heizkörper entlüften', exact: true });
@@ -110,10 +109,7 @@ for (const width of [375, 768]) {
 
 test('project dates and names share the regular 14 px table type', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 950 });
-  await page.addInitScript(() => {
-    window.projectListContract = true;
-  });
-  await openContractFixture(page, 'job-list-filters', { stylesheet: true, heading: 'Meine Aufträge' });
+  await openAssigned(page, true);
   const row = page.getByRole('row').filter({ hasText: 'Heizzentrale erneuern' });
   for (const text of ['Lara', '28.12.2026 – 08.01.2027']) {
     const value = row.getByText(text, { exact: true });
@@ -122,25 +118,27 @@ test('project dates and names share the regular 14 px table type', async ({ page
   }
 });
 
-test('a failed search keeps the new query usable and drops the previous results', async ({ page }) => {
-  await openContractFixture(page, 'job-list-filters', { stylesheet: true, heading: 'Meine Aufträge' });
-  const main = page.getByRole('main');
-  await expect(main).toContainText('Heizkörper entlüften');
-  await page.getByRole('button', { name: 'Suche fehlgeschlagen' }).click();
-  const search = main.getByRole('textbox', { name: 'Aufträge durchsuchen' });
-  await expect(search).toHaveValue('Pumpe');
-  await search.focus();
-  await expect(search).toBeFocused();
-  await expect(main).not.toContainText('Heizkörper entlüften');
-  await expect(main.getByRole('alert')).toBeVisible();
-});
+const sectionLabels = { active: 'Aufträge', parked: 'Parkplatz', archived: 'Archiv' };
+for (const section of ['active', 'parked', 'archived'] as const) {
+  test(`a failed ${section} search keeps the new query usable and drops the previous results`, async ({
+    page,
+  }) => {
+    await openAssigned(page);
+    const main = page.getByRole('main');
+    await expect(main).toContainText('Heizkörper entlüften');
+    await page.evaluate((key) => window.failWorkRead(key), section);
+    const search = main.getByRole('textbox', { name: `${sectionLabels[section]} durchsuchen` });
+    await expect(search).toHaveValue('Pumpe');
+    await search.focus();
+    await expect(search).toBeFocused();
+    await expect(main).not.toContainText('Heizkörper entlüften');
+    await expect(main.getByRole('alert')).toBeVisible();
+  });
+}
 
 test('keyboard focus reopens the preview after close without following the title link', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 950 });
-  await page.addInitScript(() => {
-    window.projectListContract = true;
-  });
-  await openContractFixture(page, 'job-list-filters', { stylesheet: true, heading: 'Meine Aufträge' });
+  await openAssigned(page, true);
   const pane = page.getByRole('complementary');
   const close = pane.getByRole('button', { name: 'Vorschau schließen' });
   await close.focus();
@@ -153,24 +151,27 @@ test('keyboard focus reopens the preview after close without following the title
   await expect(pane).toContainText('Heizzentrale erneuern');
 });
 
+async function openOfficeMenu(page: Page, title: string) {
+  await page.setViewportSize({ width: 1280, height: 950 });
+  await page.addInitScript(() => {
+    window.officeListContract = true;
+    window.workerListContract = true;
+    window.projectListContract = true;
+  });
+  await openContractFixture(page, 'job-list-filters', {
+    stylesheet: true,
+    heading: 'Aktuelle Aufträge und Projekte',
+  });
+  await expect(page.getByRole('heading', { name: 'Aufträge', exact: true })).toBeVisible();
+  const row = page.getByRole('row').filter({ hasText: title });
+  await row.getByRole('button', { name: 'Aktionen öffnen' }).click();
+}
+
 for (const confirmation of [false, true]) {
   test(`a failed refresh disables portaled office actions with a confirmation ${confirmation ? 'open' : 'closed'}`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 1280, height: 950 });
-    await page.addInitScript(() => {
-      window.officeListContract = true;
-      window.projectListContract = true;
-    });
-    await openContractFixture(page, 'job-list-filters', {
-      stylesheet: true,
-      heading: 'Aktuelle Aufträge und Projekte',
-    });
-    await expect(page.getByRole('heading', { name: 'Aufträge', exact: true })).toBeVisible();
-    const row = page
-      .getByRole('row')
-      .filter({ hasText: confirmation ? 'Heizzentrale erneuern' : 'Heizkörper entlüften' });
-    await row.getByRole('button', { name: 'Aktionen öffnen' }).click();
+    await openOfficeMenu(page, confirmation ? 'Heizzentrale erneuern' : 'Heizkörper entlüften');
     const remove = page.getByRole('menuitem', { name: 'Löschen' });
     await expect(remove).toBeVisible();
     if (confirmation) await remove.click();
@@ -182,5 +183,28 @@ for (const confirmation of [false, true]) {
       await alert.getByRole('button', { name: 'Abbrechen' }).click();
     }
     await expect(page.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible();
+  });
+}
+
+for (const title of ['Heizzentrale erneuern', 'Heizkörper entlüften']) {
+  test(`a failed refresh blocks saving the draft for ${title} but keeps it cancellable`, async ({ page }) => {
+    await page.addInitScript(() => {
+      window.uiContractSavedRelations = true;
+    });
+    await openOfficeMenu(page, title);
+    await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
+    const dialog = page.getByRole('dialog');
+    const field = dialog.getByRole('textbox', { name: 'Titel', exact: true });
+    await field.fill('Pumpe');
+    const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
+    await expect(save).toBeEnabled();
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
+    await page.evaluate(() => window.failWorkRead());
+    await expect(save).toBeDisabled();
+    await expect(field).toHaveValue('Pumpe');
+    await dialog.getByRole('button', { name: 'Erneut versuchen' }).click();
+    expect(await page.evaluate(() => window.uiContractServices.navigation)).toContain('refresh');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
   });
 }

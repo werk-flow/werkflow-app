@@ -19,7 +19,8 @@ import { describeFailure } from '@werkflow/copy/action-messages';
 import { PROJECT_DELETE_HISTORY_MESSAGE, PROJECT_DELETE_MATERIAL_MESSAGE } from '@/lib/jobs/messages';
 import { deleteProject } from '@/lib/projects/actions';
 import { type Job, type Project, type ProjectWithDetails } from '@/lib/jobs/types';
-import { WorkRowMenu, StaleWorkList } from './job-actions-menu-items';
+import { StaleWorkList } from '../shared/stale-work-list';
+import { rowMenuActions, WorkRowMenu } from './job-actions-menu-items';
 
 // Only Admin and Büro see a row menu. The edit form downloads when one opens,
 // so the field worker's cold start never carries it (`lab.field.cold-start`).
@@ -68,7 +69,7 @@ function useProjectActionsMenuState({
   onDeleteRequested,
 }: ProjectDeleteStateInput) {
   const router = useRouter();
-  const stale = useContext(StaleWorkList);
+  const stale = useContext(StaleWorkList) !== null;
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   // Mount the form only for a row someone edits. Keep it mounted after closing
   // so its exit animation and focus return can finish.
@@ -157,9 +158,11 @@ export function ProjectActionsMenu({
       <WorkRowMenu
         onOpen={lazyEditProjectDialog.preload}
         disabled={isDeleting || editWaiting}
-        openDetails={() => router.push(detailHref)}
-        openEdit={() => setShowEditDialog(true)}
-        openDelete={() => setShowDeleteDialog(true)}
+        actions={rowMenuActions({
+          openDetails: () => router.push(detailHref),
+          openEdit: () => setShowEditDialog(true),
+          openDelete: () => setShowDeleteDialog(true),
+        })}
       />
 
       <AlertDialog open={showDeleteDialog} pending={isDeleting} onOpenChange={handleDeleteDialogOpenChange}>

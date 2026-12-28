@@ -25,7 +25,8 @@ import {
 } from '@/lib/jobs/messages';
 import { getJobDisplayTitle, type Job, type ProjectWithDetails } from '@/lib/jobs/types';
 import { knownProjectOption } from '../forms/job-form-options';
-import { WorkRowMenu, StaleWorkList } from './job-actions-menu-items';
+import { StaleWorkList } from '../shared/stale-work-list';
+import { rowMenuActions, WorkRowMenu } from './job-actions-menu-items';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 
 // Only Admin and Büro see a row menu. The edit form downloads when one opens,
@@ -69,7 +70,7 @@ type JobDeleteStateInput = Pick<JobActionsMenuProps, 'job' | 'onJobDeleted' | 'o
 /** The menu's dialog state and the delete, run here or handed to the optimistic list. */
 function useJobActionsMenuState({ job, onJobDeleted, onDeleteRequested }: JobDeleteStateInput) {
   const router = useRouter();
-  const stale = useContext(StaleWorkList);
+  const stale = useContext(StaleWorkList) !== null;
   const displayTitle = getJobDisplayTitle(job);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   // Mount the form only for a row someone edits. Keep it mounted after closing
@@ -162,9 +163,11 @@ export function JobActionsMenu({
       <WorkRowMenu
         onOpen={lazyEditJobDialog.preload}
         disabled={isDeleting || editWaiting}
-        openDetails={() => router.push(detailHref)}
-        openEdit={() => setShowEditDialog(true)}
-        openDelete={() => setShowDeleteDialog(true)}
+        actions={rowMenuActions({
+          openDetails: () => router.push(detailHref),
+          openEdit: () => setShowEditDialog(true),
+          openDelete: () => setShowDeleteDialog(true),
+        })}
       />
 
       <AlertDialog open={showDeleteDialog} pending={isDeleting} onOpenChange={handleDeleteDialogOpenChange}>

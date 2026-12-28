@@ -16,7 +16,7 @@ declare global {
     workerListContract?: boolean;
     projectListContract?: boolean;
     officeListContract?: boolean;
-    failWorkRead: () => void;
+    failWorkRead: (section?: keyof typeof queries) => void;
   }
 }
 
@@ -72,15 +72,16 @@ function AssignedEntries({ jobs }: { jobs: Job[] }) {
     statusCounts: { alle: 0, in_progress: 0, interrupted: 0, not_started: 0 },
   };
   const projects = window.projectListContract ? [project] : [];
+  const total = jobs.length + projects.length;
   const active = {
     entries: [
       ...projects.map(({ id }) => ({ id, type: 'project' as const, assignedUserIds: ['worker'] })),
       ...jobs.map(({ id }) => ({ id, type: 'standalone-job' as const, assignedUserIds: ['worker'] })),
     ],
-    total: jobs.length + projects.length,
-    sectionTotal: jobs.length + projects.length,
+    total,
+    sectionTotal: total,
     statusCounts: {
-      alle: jobs.length + projects.length,
+      alle: total,
       not_started: projects.length,
       in_progress: 1,
       interrupted: jobs.length - 1,
@@ -96,43 +97,25 @@ function AssignedEntries({ jobs }: { jobs: Job[] }) {
       visibleColumns={DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS}
       isAdminOrManager={Boolean(window.officeListContract)}
       interruptedHref={jobListHref({ active: { status: 'interrupted' } })}
-      pagination={{
-        pages: { active, parked: empty, archived: empty },
-        queries,
-      }}
+      pagination={{ pages: { active, parked: empty, archived: empty }, queries }}
     />
   );
 }
 
 export function WorkerJobListFixture() {
   const [jobs, setJobs] = useState([first, second]);
-  const [failed, setFailed] = useState(false);
+
   const [org, setOrg] = useState('first');
-  const [search, setSearch] = useState('');
+  const [failure, fail] = useState<typeof queries | null>(null);
   useEffect(() => {
-    window.failWorkRead = () => setFailed(true);
+    window.failWorkRead = (section) =>
+      fail(section ? { ...queries, [section]: jobListQuery({ search: 'Pumpe' }) } : queries);
   }, []);
-  const failedQueries = search ? { ...queries, active: jobListQuery({ search }) } : queries;
+
   return (
     <BannerProvider>
       <button onClick={() => setJobs([second])}>Neu zugeteilt</button>
-      <button onClick={() => setFailed(true)}>Lesefehler</button>
-      <button
-        onClick={() => {
-          setSearch('Pumpe');
-          setFailed(true);
-        }}
-      >
-        Suche fehlgeschlagen
-      </button>
-      <button
-        onClick={() => {
-          setSearch('Pumpe');
-          setOrg('second');
-        }}
-      >
-        Betrieb wechseln
-      </button>
+      <button onClick={() => setOrg('second')}>Betrieb wechseln</button>
       <div className="flex">
         {window.projectListContract && <div className="hidden w-62 shrink-0 md:block" />}
         <main className="min-w-0 flex-1" data-field-worker={window.officeListContract ? undefined : ''}>
@@ -145,8 +128,8 @@ export function WorkerJobListFixture() {
                 summary={<PageHeaderSlot />}
                 phoneRefresh={{ label: JOB_LIST_REFRESH }}
               >
-                {failed ? (
-                  <WorkListResults key={org} queries={failedQueries} failedMembers={[]}>
+                {failure ? (
+                  <WorkListResults key={org} queries={failure} failedMembers={[]}>
                     {null}
                   </WorkListResults>
                 ) : (

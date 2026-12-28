@@ -1,13 +1,15 @@
 'use client';
 
+import { SectionTitle } from '@/components/shared/section-title';
 import type { ReactElement } from 'react';
 import { PageActionUnavailable } from '@/components/shared/page-action';
 import type { JobListQueries } from '@/lib/jobs/list-page';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useAuftraegeSections } from './list/use-auftraege-section-query';
-import { useJobListFilterSlots } from './list/auftraege-list-sections';
-import { StaleWorkList } from './list/job-actions-menu-items';
-import { ActiveJobListFrame } from './list/job-list-frame';
+import { countActiveFilters } from '@/lib/jobs/unified-list';
+import { SecondaryJobListToolbar, useJobListFilterSlots } from './list/auftraege-list-sections';
+import { StaleWorkList } from './shared/stale-work-list';
+import { ActiveJobListFrame, JobListSections } from './list/job-list-frame';
 import type { OrgMemberOption } from './shared/employee-multi-select';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useGroupRead } from '@/hooks/use-group-read';
@@ -16,20 +18,32 @@ type FailedRead = { queries: JobListQueries; members: OrgMemberOption[] };
 
 /** Even without rows, the URL owns the filters. Leave unknown counts out of the tabs. */
 function FailedWorkList({ queries, members }: FailedRead) {
-  const { activeQuery, activeStatus, changeActiveStatus } = useAuftraegeSections(
-    { queries },
-    useListNavigation(),
-  );
+  const { activeQuery, activeStatus, changeActiveStatus, parkedQuery, archivedQuery, archiveOpen } =
+    useAuftraegeSections({ queries }, useListNavigation());
   const slots = useJobListFilterSlots(activeQuery, members, true);
   return (
-    <ActiveJobListFrame
-      tabs={{ value: activeStatus, onChange: changeActiveStatus }}
-      search={{ value: activeQuery.search, onChange: activeQuery.changeSearch }}
-      phoneFilter={slots.phoneFilter}
-      filters={slots.filters}
-      chips={slots.chips}
-      results={{ kind: 'failed', message: 'Aufträge konnten nicht geladen werden' }}
-    />
+    <JobListSections onIntent={undefined}>
+      <ActiveJobListFrame
+        tabs={{ value: activeStatus, onChange: changeActiveStatus }}
+        search={{ value: activeQuery.search, onChange: activeQuery.changeSearch }}
+        phoneFilter={slots.phoneFilter}
+        filters={slots.filters}
+        chips={slots.chips}
+        results={{ kind: 'failed', message: 'Aufträge konnten nicht geladen werden' }}
+      />
+      {(queries.parked.search || countActiveFilters(parkedQuery.filters) > 0) && (
+        <section>
+          <SectionTitle as="h2">Parkplatz</SectionTitle>
+          <SecondaryJobListToolbar title="Parkplatz" query={parkedQuery} members={members} />
+        </section>
+      )}
+      {archiveOpen && (
+        <section>
+          <SectionTitle as="h2">Archiv</SectionTitle>
+          <SecondaryJobListToolbar title="Archiv" query={archivedQuery} members={members} />
+        </section>
+      )}
+    </JobListSections>
   );
 }
 
@@ -54,7 +68,7 @@ export function WorkListResults({
     <>
       {stale.stale && <PageActionUnavailable />}
       <StaleRegion stale={stale.stale} onRetry={stale.onRetry}>
-        <StaleWorkList value={stale.stale}>{shown}</StaleWorkList>
+        <StaleWorkList value={stale.stale ? stale.onRetry : null}>{shown}</StaleWorkList>
       </StaleRegion>
     </>
   );

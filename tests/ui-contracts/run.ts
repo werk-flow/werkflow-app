@@ -156,14 +156,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               {
                 filter:
-                  /^(@\/lib\/(jobs|projects)\/actions|@\/components\/auftraege\/shared\/work-billing-parties-download|\.\/auftraege-create-dialogs|\.\.\/forms\/edit-project-dialog)$/,
+                  /^(@\/lib\/(jobs|projects)\/actions|@\/components\/auftraege\/shared\/work-billing-parties-download|\.\/auftraege-create-dialogs)$/,
               },
               (args) => {
-                if (
-                  (args.importer.endsWith('project-actions-menu.tsx') &&
-                    args.path === '../forms/edit-project-dialog') ||
-                  /(?:use-auftraege-(?:row|create)-actions|auftraege-content)\.tsx?$/.test(args.importer)
-                )
+                if (/(?:use-auftraege-(?:row|create)-actions|auftraege-content)\.tsx?$/.test(args.importer))
                   return { path: join(import.meta.dir, 'worker-job-list-boundaries.ts') };
               },
             );
@@ -996,7 +992,12 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/data\/background-read-client$/ }, (args) => ({
               path: args.importer.endsWith('use-maintenance-billing.ts')
                 ? join(repository, 'lib/data/background-read-client.ts')
-                : join(import.meta.dir, 'background-read-boundaries.ts'),
+                : join(
+                    import.meta.dir,
+                    args.importer.endsWith('use-edit-project-form.ts')
+                      ? 'worker-job-list-boundaries.ts'
+                      : 'background-read-boundaries.ts',
+                  ),
             }));
             builder.onResolve({ filter: /^@\/components\/realtime\/realtime-provider$/ }, () => ({
               path: join(repository, 'components/realtime/realtime-provider.tsx'),
