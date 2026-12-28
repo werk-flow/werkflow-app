@@ -1,6 +1,7 @@
-import { ClipboardCheck, Layers, MapPin, PackageCheck } from 'lucide-react';
+import { ClipboardCheck, Layers, MapPin, PackageCheck, Warehouse } from 'lucide-react';
 import { Children, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 
+import { Section, type RegionState } from '@/components/shared/section';
 import { ListFigures } from '@/components/shared/list-figures';
 import { ListContentFrame } from '@/components/shared/list-page-frame';
 import { ListRow } from '@/components/ui/list-row';
@@ -186,7 +187,7 @@ export function LocationsFrame({ create, children }: Record<'create' | 'children
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-action text-muted-foreground">
-          Suche und Filter ändern nur die angezeigten Artikel. Die Anzahl je Lager bleibt gleich.
+          Suche und Filter gelten für „Alle Artikel“ und „Geplant“. Die Lagerübersicht bleibt gleich.
         </p>
         {create}
       </div>
@@ -194,6 +195,32 @@ export function LocationsFrame({ create, children }: Record<'create' | 'children
         {children}
       </div>
     </div>
+  );
+}
+
+/** The place heading holds the same space for the count action during and after a read. */
+export function PlaceSection({
+  title,
+  note,
+  count,
+  action,
+  state,
+}: {
+  title: string;
+  note: string;
+  count?: string | null;
+  action?: ComponentProps<typeof Section>['action'];
+  state: RegionState;
+}) {
+  return (
+    <Section
+      title={title}
+      icon={Warehouse}
+      note={note}
+      {...(count !== undefined && { count })}
+      {...(action && { action })}
+      state={state}
+    />
   );
 }
 
