@@ -1,18 +1,15 @@
-Service
-Servicefälle
 Anlagen & Geräte
-Wartung
-Bereitschaft
-Anlagen & Geräte
+ANL-2026-001
 Gas-Brennwerttherme
 Aktiv
-ANL-2026-001
-·
 Wärmeerzeugung
+Familie Hoffmann
+Lindenstraße 4, 71032 Böblingen
+Anrufen
+Route
 Bearbeiten
-Ersetzen
-Zustand ändern
 Anlagendaten
+Zustand ändern
 Kategorie
 Wärmeerzeugung
 Untertyp
@@ -28,6 +25,11 @@ Nicht erfasst
 Inbetriebnahme
 Nicht erfasst
 Gewährleistungsgeber
+Nicht erfasst
+Gewährleistungszeitraum
+Nicht erfasst
+Verknüpfte Arbeit
+Verknüpfen
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen

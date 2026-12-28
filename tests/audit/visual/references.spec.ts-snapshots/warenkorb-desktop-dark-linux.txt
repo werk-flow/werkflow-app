@@ -31,26 +31,19 @@ Martin Krämer
 Admin
 Bestellungen
 Warenkorb
-Großhändler
-Rohrhandel Weserland
-Lager
-Hauptlager
-Rückgabe
+Warenkorb von Rohrhandel Weserland
 Im Shop bestellt
-Bestellnummer
-NR-4712
-Kommission
-Lager auffüllen
-Empfangen
-12.01.2026, 08:00
-Positionen
+Hauptlager
+Der Shop hat die Bestellung schon
+Nächster Schritt: Positionen prüfen
 Prüfe für jede Position den vorgeschlagenen Artikel. Mengen, Einheiten und Preise kommen unverändert aus dem Shop.
-1
-.
-Kupferrohr 15 mm
-Art.-Nr.
-NR-CU15
+Bestellung übernehmen
+Verwerfen
+Positionen
+2
+1. Kupferrohr 15 mm
 25 Meter
+Art.-Nr. NR-CU15
 Shop 4,30 € je Meter
 Enthält Metallzuschlag laut Großhandel
 Übernahme von Position 1
@@ -59,12 +52,9 @@ Artikel für Position 1
 *
 Pflichtfeld
 Artikel suchen…
-2
-.
-Rohrschelle 15 mm
-Art.-Nr.
-NR-RS15
+2. Rohrschelle 15 mm
 10 Stück
+Art.-Nr. NR-RS15
 Shop 1,29 € je Stück
 Übernahme von Position 2
 Artikel wählen
@@ -72,4 +62,14 @@ Artikel für Position 2
 *
 Pflichtfeld
 Artikel suchen…
+Großhändler
+Rohrhandel Weserland
+Lager
+Hauptlager
+Bestellnummer
+NR-4712
+Kommission
+Lager auffüllen
+Empfangen
+12.01.2026, 08:00
 Nicht eingestempelt

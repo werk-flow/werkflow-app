@@ -5,9 +5,8 @@ import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 
 /**
- * The column, h1 and route links of the area's routes that still render content only: the three
- * catalogs and one offer. The offer list brings its own (`ListPage`); a route that adopts a page frame
- * drops its `layout.tsx`, and the last one takes this file with it.
+ * The column, h1 and route links of one offer's page, which still renders content only. The area's
+ * lists bring their own (`ListPage`).
  */
 export function AngeboteAreaFrame({ children }: { children: ReactNode }) {
   return (

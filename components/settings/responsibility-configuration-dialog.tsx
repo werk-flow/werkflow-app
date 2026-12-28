@@ -5,10 +5,11 @@ import {
   ResponsibilityHolderChecklist,
 } from '@/components/settings/responsibility-configuration-sections';
 import { useResponsibilityConfigurationForm } from '@/components/settings/use-responsibility-configuration-form';
+import type { ResponsibilityDialogProps } from '@/components/settings/responsibility-settings';
+import { ResponsibilityFields } from '@/components/settings/personnel-settings-parts';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { Field } from '@/components/ui/field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import type { ResponsibilitySettingsData } from '@/lib/responsibilities/server';
 import {
   RESPONSIBILITY_LABELS,
   type OrganizationResponsibility,
@@ -30,19 +31,15 @@ function isConfigurationMode(value: string): value is ResponsibilityConfiguratio
 /** Changes who holds a responsibility: first the effect, then the save. Every further change needs a new preview. */
 export function ConfigurationDialog({
   data,
+  stale,
   responsibility,
   open,
   onOpenChange,
-}: {
-  data: ResponsibilitySettingsData;
-  responsibility: OrganizationResponsibility;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const form = useResponsibilityConfigurationForm({ data, responsibility, onOpenChange });
+}: ResponsibilityDialogProps) {
+  const form = useResponsibilityConfigurationForm({ data, stale: stale.stale, responsibility, onOpenChange });
   const { mode, preview } = form;
   const choice = (
-    <>
+    <ResponsibilityFields stale={stale}>
       <ModeField responsibility={responsibility} mode={mode} onChange={form.changeMode} />
       {mode === 'selected' ? (
         <ResponsibilityHolderChecklist
@@ -53,7 +50,7 @@ export function ConfigurationDialog({
           onToggle={form.togglePerson}
         />
       ) : null}
-    </>
+    </ResponsibilityFields>
   );
   const effect = preview && {
     title: 'Wirkung ab heute',
@@ -74,6 +71,7 @@ export function ConfigurationDialog({
           sections: [{ fields: choice }, ...(effect ? [effect] : [])],
           onSubmit: () => void (preview ? form.handleSave() : form.handlePreview()),
           submit: {
+            disabled: stale.stale,
             label: preview ? 'Änderung bestätigen' : 'Wirkung prüfen',
             requiresSeparateClick: preview !== null,
             pending: form.isSaving || form.isLoadingPreview,
