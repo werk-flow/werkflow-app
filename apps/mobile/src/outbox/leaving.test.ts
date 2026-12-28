@@ -1855,27 +1855,34 @@ test('sign-out asks again when a new photo replaces a registered one at the same
   expect(session.state().status).toBe('signedIn');
 });
 
-test('handover directs time and a report from two former organizations to their respective offices', async () => {
-  const { server, client, reportStore, leaves, questions } = await leavingPhone('stay');
+test('handover asks again when the final count finds time and a report in two newly lost organizations', async () => {
+  const { server, client, reportStore, store, leaves, questions } = await leavingPhone('leave', 'stay');
   const me = meOf(ANNA, OTHER_ORGANIZATION);
-  server.me = () => Response.json({ ...me, memberships: me.memberships.slice(1) });
+  const organizationId = crypto.randomUUID();
+  server.me = () =>
+    Response.json({
+      ...me,
+      memberships: [...me.memberships, { organizationId, name: 'Kälte Muster', role: 'employee' }],
+    });
   expect(await client.chooseOrganization(OTHER_ORGANIZATION)).toBe('chosen');
-  await reportStore.write(
-    { ...anna, organizationId: crypto.randomUUID() },
-    {
-      reportId: REPORT,
-      jobId: REPORT,
-      form: newReportForm(REPORT, 'Auftrag 1', new Date(0), null),
-    },
-  );
+  const form = newReportForm(REPORT, 'Auftrag 1', new Date(0), null);
+  await reportStore.write({ ...anna, organizationId }, { reportId: REPORT, jobId: REPORT, form });
+  const count = store.count;
+  let reads = 0;
+  store.count = async (...args) => {
+    if (++reads === 2) {
+      server.me = () => Response.json({ ...me, memberships: me.memberships.slice(1) });
+      await client.checkAccess();
+    }
+    return count(...args);
+  };
   expect(await leaves()).toBe(false);
-  const [question] = questions;
-  if (!question) throw new Error('Missing handover question.');
-  expect(leavingWords('handOver', question)).toMatchObject({
-    message:
-      'Für eine oder mehrere Organisationen, auf die du keinen Zugriff mehr hast, warten noch Zeiten und Arbeitsnachweise. Kläre sie mit dem jeweiligen Büro.',
-    propose: null,
-  });
+  const words = questions.map((question) => leavingWords('handOver', question));
+  expect(words.map(({ message }) => message)).toEqual([
+    'Für mindestens eine andere Organisation warten noch Zeiten und Arbeitsnachweise. Wechsle zum Senden in die jeweilige Organisation.',
+    'Für eine oder mehrere Organisationen, auf die du keinen Zugriff mehr hast, warten noch Zeiten und Arbeitsnachweise. Kläre sie mit dem jeweiligen Büro.',
+  ]);
+  expect(words.map(({ propose }) => propose)).toEqual([null, null]);
 });
 
 test('a replacement in a lost organization needs fresh consent even at the same count', async () => {

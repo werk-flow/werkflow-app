@@ -1,9 +1,11 @@
 import type { WorkKind, UnsentCount } from '@/outbox/unsent-work';
 import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import {
+  elsewhereMessage,
   lostAccessMessage,
   RETURN_TO_ORGANIZATION,
   RETURN_TO_SETTLE,
+  SWITCH_TO_SEND,
   TAP_NOT_SAVED,
   TIME_STOPPED,
   UPDATE_FIRST,
@@ -271,14 +273,15 @@ function workWords(
   const title = 'Noch nicht übertragen';
   const here = work.filter((count) => count.here > 0);
   const elsewhere = work.filter((row) => row.elsewhere > 0).map(({ kind }) => kind);
-  const what = namesOf((here.length ? here : work).map(({ kind }) => kind));
+  const away = elsewhere.length ? elsewhereMessage(namesOf(elsewhere)) : '';
   // An app that is too old changes no organization either.
   if (here.length === 0)
     return {
       title,
-      message: `Auf diesem Gerät warten noch ${what} für eine andere Organisation. ${outdated ? UPDATE_FIRST : 'Wechsle dorthin, um sie zu senden.'}`,
+      message: `${away} ${outdated ? UPDATE_FIRST : SWITCH_TO_SEND}`,
       propose: null,
     };
+  const what = namesOf(here.map(({ kind }) => kind));
   const stuck = here.flatMap(({ kind, sendable }) => {
     const { name, stuck: where } = WORK[kind];
     return sendable === 0 && where ? [{ name, ...where }] : [];
@@ -299,7 +302,7 @@ function workWords(
       stuck.length === 0 && here.every(({ kind }) => WORK[kind].goesByItself)
         ? `Sie werden erst gesendet, ${returnHere ? RETURN_TO_ORGANIZATION : SENT_LATER[way]}.`
         : `Sie bleiben auf diesem Gerät gespeichert und werden nicht gesendet, ${KEPT_WHILE[way]}.`,
-      ...(elsewhere.length ? [`Auch für eine andere Organisation warten noch ${namesOf(elsewhere)}.`] : []),
+      ...(away ? [away] : []),
       ...(outdated
         ? ['Aktualisiere vorher die App.']
         : stuck.map(({ name, open }) =>

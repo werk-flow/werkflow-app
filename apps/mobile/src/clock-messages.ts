@@ -72,6 +72,9 @@ export const RETURN_TO_SETTLE =
   'Wähle nach der nächsten Anmeldung wieder diese Organisation aus und öffne die Uhr, um die Zeiten zu klären.';
 export const RETURN_TO_ORGANIZATION = 'wenn du dich hier wieder anmeldest und diese Organisation auswählst';
 export const UPDATE_FIRST = 'Aktualisiere zuerst die App.';
+export const SWITCH_TO_SEND = 'Wechsle zum Senden in die jeweilige Organisation.';
+export const elsewhereMessage = (what: string): string =>
+  `Für mindestens eine andere Organisation warten noch ${what}.`;
 export const lostAccessMessage = (what: string): string =>
   `Für eine oder mehrere Organisationen, auf die du keinen Zugriff mehr hast, warten noch ${what}. Kläre sie mit dem jeweiligen Büro.`;
 export const WEB_OPEN_FAILED =

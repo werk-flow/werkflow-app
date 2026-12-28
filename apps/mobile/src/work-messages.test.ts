@@ -45,7 +45,7 @@ test('the question names every kind that waits, and offers „Jetzt senden“ on
   expect(stopped.propose).toBeNull();
   expect(words([waits('reports', 1)], { tried: true }).message).toStartWith('Noch nicht alles');
   expect(words([away('time'), away('reports'), away('photos')]).message).toBe(
-    'Auf diesem Gerät warten noch Zeiten, Arbeitsnachweise und Fotos für eine andere Organisation. Wechsle dorthin, um sie zu senden.',
+    'Für mindestens eine andere Organisation warten noch Zeiten, Arbeitsnachweise und Fotos. Wechsle zum Senden in die jeweilige Organisation.',
   );
   // What waits elsewhere is not named beside what waits here.
   expect(words([waits('time', 1), away('reports')]).message).toStartWith(
@@ -182,21 +182,21 @@ test('the same kind can wait in all three places before handover', () => {
   expect(message).toContain('Prüfe dein Netz');
   expect(message).toContain('Arbeitsnachweise, die das Büro nicht erreicht haben');
   expect(message).toEndWith(
-    `Auch für eine andere Organisation warten noch Arbeitsnachweise. ${office('Arbeitsnachweise')}`,
+    `Für mindestens eine andere Organisation warten noch Arbeitsnachweise. ${office('Arbeitsnachweise')}`,
   );
   expect(propose).toBe('Jetzt senden');
 });
 
 test('an update only helps work the person can still reach', () => {
   expect(words([away('reports'), lost('photos')], { outdated: true })).toMatchObject({
-    message: `Auf diesem Gerät warten noch Arbeitsnachweise für eine andere Organisation. Aktualisiere zuerst die App. ${office('Fotos')}`,
+    message: `Für mindestens eine andere Organisation warten noch Arbeitsnachweise. Aktualisiere zuerst die App. ${office('Fotos')}`,
     propose: null,
   });
 });
 
 test('a stopped booking here does not hide bookings elsewhere or without access', () => {
   const { message, propose } = words([{ ...waits('material', 1, 0, 1), lostAccess: 1 }]);
-  expect(message).toContain('Auch für eine andere Organisation warten noch Materialbuchungen.');
+  expect(message).toContain('Für mindestens eine andere Organisation warten noch Materialbuchungen.');
   expect(message).toEndWith(
     `Öffne den Einsatz, um die Materialbuchungen zu klären. ${office('Materialbuchungen')}`,
   );
