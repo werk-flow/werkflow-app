@@ -3,11 +3,16 @@ import type {
   DynamicPhoneRoute,
   InventoriedRoute,
 } from '../../../lib/testing/selection/mobile-route-inventory';
-import { periodListHeading, periodOpenLinks, PERIOD_COPY } from '../../golden/support/steps/time-area';
+import {
+  periodPreparationButton,
+  submitPeriodMonth,
+  periodOpenLinks,
+  PERIOD_COPY,
+} from '../../golden/support/steps/time-area';
 import type { TestWorld } from '../../golden/support/world';
 import { prepareMaintenanceContract } from './maintenance-contract-fixture';
 import { layoutNames, prepareLayoutDetails } from './layout-fixtures';
-import { AUDIT_ORDER_TITLE, ensureAuditBasket, ensureAuditOrder } from './order-fixtures';
+import { AUDIT_BASKET_TITLE, AUDIT_ORDER_TITLE, ensureAuditBasket, ensureAuditOrder } from './order-fixtures';
 import { ensurePhotoCases } from './photo-case-fixtures';
 
 /** A concrete page of the route inventory, with the heading that proves its record loaded. */
@@ -66,7 +71,7 @@ export async function detailDestination(
   if (pattern === '/zeiterfassung/perioden/[periodId]') {
     await page.goto('/zeiterfassung/perioden');
     const content = page.getByRole('main').locator('[data-page-body]');
-    await expect(periodListHeading(content)).toBeVisible();
+    await expect(periodPreparationButton(page)).toBeVisible();
     const open = periodOpenLinks(content);
     if ((await open.count()) === 0) {
       // Use the real preparation boundary to obtain a calculated period with
@@ -74,13 +79,7 @@ export async function detailDestination(
       // Seeded personnel starts in the business month. The default previous
       // month would produce an empty result and leave the mobile result cards unobserved.
       const month = businessDate.slice(0, 7);
-      const monthInput = content.getByRole('textbox', { name: PERIOD_COPY.month, exact: true });
-      await expect(monthInput).toHaveValue(/^\d{2}\.\d{4}$/);
-      await monthInput.fill(month);
-      // The picker commits a typed month and shows it in German order on blur.
-      await monthInput.blur();
-      await expect(monthInput).toHaveValue(`${month.slice(5)}.${month.slice(0, 4)}`);
-      await content.getByRole('button', { name: PERIOD_COPY.preparePeriod, exact: true }).click();
+      await submitPeriodMonth(page, month);
       // Successful preparation redirects directly to the saved period.
       await expect(page).toHaveURL(/\/zeiterfassung\/perioden\/[0-9a-f-]{36}$/);
       return { route: new URL(page.url()).pathname, heading: PERIOD_COPY.monthlyResults };
@@ -106,7 +105,10 @@ export async function detailDestination(
       heading: AUDIT_ORDER_TITLE,
     };
   if (pattern === '/inventar/warenkoerbe/[basketId]')
-    return { route: `/inventar/warenkoerbe/${(await ensureAuditBasket(world)).id}`, heading: 'Warenkorb' };
+    return {
+      route: `/inventar/warenkoerbe/${(await ensureAuditBasket(world)).id}`,
+      heading: AUDIT_BASKET_TITLE,
+    };
   const details = await prepareLayoutDetails(world);
   const names = layoutNames(world);
   switch (pattern) {

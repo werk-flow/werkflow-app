@@ -39,7 +39,7 @@ import {
 const TARGET_COLUMNS =
   'supplier:inventory_suppliers(name), job:jobs(id, job_number, title), project:projects(id, project_number, name), location:inventory_locations(id, name)';
 const BASKET_COLUMNS = `id, state, wholesaler_key, supplier_id, return_kind, return_flag_missing, header, lines, received_at, order_id, ${TARGET_COLUMNS}`;
-const WAITING_COLUMNS = `id, return_kind, line_count, received_at, ${TARGET_COLUMNS}`;
+const WAITING_COLUMNS = `id, return_kind, return_flag_missing, line_count, received_at, ${TARGET_COLUMNS}`;
 
 const returnKindSchema = z.enum(['warenkorb', 'bestellt']);
 
@@ -76,6 +76,7 @@ export async function readWaitingIdsBaskets(context: ActionContext): Promise<Ids
         supplierName: row.supplier.name,
         target,
         returnKind: returnKind.data,
+        returnFlagMissing: row.return_flag_missing === true,
         lineCount: row.line_count ?? 0,
         receivedAt: row.received_at,
       },

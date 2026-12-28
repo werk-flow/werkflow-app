@@ -21,6 +21,7 @@ import {
   equipmentArchiveButton,
   equipmentCorrectionButton,
   equipmentCreateButton,
+  equipmentMenuButton,
   equipmentReplaceButton,
   equipmentSourceButton,
   equipmentStateButton,
@@ -196,11 +197,7 @@ function prepareReplaceableEquipment(
 /** A fresh replacement per opening, because a saved replacement cannot be repeated. */
 async function replacementSubmit(context: SurfaceContext): Promise<Locator> {
   const number = await prepareReplaceableEquipment(context, `service.renewal-${crypto.randomUUID()}`);
-  const trigger = await onDetail(
-    context.page,
-    `/service/anlagen/${number}`,
-    equipmentReplaceButton(context.page),
-  );
+  const trigger = await onDetail(context.page, `/service/anlagen/${number}`, equipmentReplaceButton);
   await trigger.click();
   const dialog = serviceDialog(context.page, 'equipmentReplace');
   await dialog.getByRole('textbox', { name: 'Bezeichnung', exact: false }).fill('Neuer Gasbrennwertkessel');
@@ -357,8 +354,13 @@ function prepareEvidenceCase(world: TestWorld): Promise<string> {
 }
 
 /** Opens a seeded detail page and waits until the trigger is usable. */
-async function onDetail(page: Page, route: string, trigger: Locator): Promise<Locator> {
+async function onDetail(
+  page: Page,
+  route: string,
+  target: Locator | ((page: Page) => Promise<Locator>),
+): Promise<Locator> {
   await page.goto(route);
+  const trigger = typeof target === 'function' ? await target(page) : target;
   await expect(trigger).toBeEnabled();
   return trigger;
 }
@@ -424,9 +426,10 @@ export const SERVICE_OPENERS = {
       onDetail(
         context.page,
         `/service/anlagen/${await prepareReplaceableEquipment(context)}`,
-        equipmentReplaceButton(context.page),
+        equipmentReplaceButton,
       ),
     layer: (page) => serviceDialog(page, 'equipmentReplace'),
+    returnFocus: ({ page }) => equipmentMenuButton(page),
   },
   'service.replacement-result': {
     trigger: replacementSubmit,
@@ -472,21 +475,15 @@ export const SERVICE_OPENERS = {
   },
   'service.equipment-correction': {
     trigger: async ({ page, world }) =>
-      onDetail(
-        page,
-        `/service/anlagen/${await prepareReplacedEquipment(world)}`,
-        equipmentCorrectionButton(page),
-      ),
+      onDetail(page, `/service/anlagen/${await prepareReplacedEquipment(world)}`, equipmentCorrectionButton),
     layer: (page) => serviceDialog(page, 'equipmentCorrection'),
+    returnFocus: ({ page }) => equipmentMenuButton(page),
   },
   'service.equipment-archive': {
     trigger: async ({ page, world }) =>
-      onDetail(
-        page,
-        `/service/anlagen/${await prepareReplacedEquipment(world)}`,
-        equipmentArchiveButton(page),
-      ),
+      onDetail(page, `/service/anlagen/${await prepareReplacedEquipment(world)}`, equipmentArchiveButton),
     layer: (page) => serviceDialog(page, 'equipmentArchive'),
+    returnFocus: ({ page }) => equipmentMenuButton(page),
   },
   'service.case-form': {
     trigger: async ({ page }) => serviceCaseCaptureButton(page),

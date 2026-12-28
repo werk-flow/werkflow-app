@@ -153,6 +153,7 @@ type IdsWaitingBasket = {
   supplierName: string;
   target: PurchaseOrderTargetLabel;
   returnKind: 'warenkorb' | 'bestellt';
+  returnFlagMissing: boolean;
   lineCount: number;
   receivedAt: string;
 };

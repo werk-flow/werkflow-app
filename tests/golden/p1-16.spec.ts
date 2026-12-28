@@ -34,7 +34,7 @@ import {
   fieldPackAbsentTerms,
   fieldPackButton,
   fieldPackCallLink,
-  fieldPackHeading,
+  fieldPackTab,
   fieldPackNavigationLink,
   fieldPackTimeAction,
   fieldPrimaryNextAction,
@@ -122,7 +122,7 @@ test.describe('P1-16 focused field work pack @P1-16', () => {
 
       await employeePage.setViewportSize({ width: 390, height: 844 });
       const fieldPack = await openFieldWorkPack(employeePage, jobNumber);
-      await expect(fieldPackHeading(fieldPack, 'beforeVisit')).toBeVisible();
+      await expect(fieldPackTab(fieldPack, 'work')).toBeVisible();
       await expect(fieldPack).toContainText(customerName);
       await expect(fieldPack).toContainText(siteName);
       await expect(fieldPack).toContainText(siteAddress);

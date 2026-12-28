@@ -16,8 +16,9 @@ import {
   documentCategorySelect,
   documentCurrentVersion,
   documentDialog,
+  documentFolderPath,
+  documentFolderPathTop,
   documentLibraryCreateMenu,
-  documentLibraryFilterToggle,
   documentLibraryFoldersViewLink,
   documentLibraryNewFolderItem,
   documentLibrarySearch,
@@ -277,12 +278,9 @@ test.describe('A1 Dokumente @AUDIT-W1-A1', () => {
     const documentRows = documentTableRows(adminPage, fileName);
     await expect(documentRows).toHaveCount(1);
     for (const linkFilter of ['jobs', 'projects', 'clients', 'employees'] as const) {
-      await documentLibraryFilterToggle(adminPage).click();
       await chooseDocumentLinkFilter(adminPage, linkFilter);
       await expect(documentRows).toHaveCount(1);
-      await documentLibraryFilterToggle(adminPage).click();
     }
-    await documentLibraryFilterToggle(adminPage).click();
     await chooseDocumentCategoryFilter(adminPage, 'other');
     await expect(documentRows).toHaveCount(1);
     await chooseDocumentLinkFilter(adminPage, 'all');
@@ -304,6 +302,21 @@ test.describe('A1 Dokumente @AUDIT-W1-A1', () => {
 
     await chooseDocumentFileAction(adminPage, fileName, 'move');
     await submitDocumentDestination(adminPage, 'move', folderName);
+
+    // Only an opened folder has a path. Its first part leads back up and leaves the focus on the view.
+    const path = documentFolderPath(adminPage);
+    await expectGone(path);
+    await visibleDocumentName(adminPage, folderName).click();
+    await expect(path.getByRole('link', { name: folderName, exact: true })).toBeVisible();
+    await pressKey(adminPage, 'Enter', { into: documentFolderPathTop(adminPage) });
+    await expectGone(path);
+    await expect(documentLibraryFoldersViewLink(adminPage)).toBeFocused();
+
+    // The linked files take no upload, so that view offers none.
+    await expect(documentLibraryCreateMenu(adminPage)).toBeVisible();
+    await adminPage.goto('/dokumente?view=work');
+    await expect(documentLibrarySearch(adminPage)).toBeVisible();
+    await expectGone(documentLibraryCreateMenu(adminPage));
   });
 
   test('A1-36/A1-37: Papierkorb, Wiederherstellung, endgültiges Löschen, Version und Verlauf', async ({
