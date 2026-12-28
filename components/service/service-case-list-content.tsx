@@ -8,6 +8,7 @@ import { useOrganization } from '@/components/organization/organization-context'
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
 import { ListPageContent, ListPageRows } from '@/components/shared/list-page';
 import { ListResultRow } from '@/components/shared/list-rows';
+import { RegionContent, type RegionState } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -160,7 +161,13 @@ export function ServiceCaseListContent({
   const shownSearch = navigation.busy ? search : query.search;
   const shownStatus = navigation.busy ? status : query.status;
   const key = `${query.search}|${query.status}|${query.page}`;
-  const { page, commitPage, stale } = useCommittedPage(key, initialPage);
+  const { page, commitPage, stale, pastEnd, pagination } = useCommittedPage(
+    key,
+    initialPage,
+    query.page,
+    'Servicefälle',
+    navigation,
+  );
   const preview = useRowPreview(page?.cases ?? [], key);
 
   function changeStatus(next: ServiceCaseStatusFilter): void {
@@ -198,6 +205,7 @@ export function ServiceCaseListContent({
                   preview={preview}
                   onCommit={commitPage}
                   stale={stale.stale}
+                  pastEnd={pastEnd}
                   onResetFilters={() => {
                     setSearch('');
                     // Back to every status, not the fresh-visit default: open cases may be the very ones missing.
@@ -209,15 +217,7 @@ export function ServiceCaseListContent({
             }
           : { kind: 'failed', message: SERVICE_CASE_LIST.failure }
       }
-      {...(page && {
-        pagination: {
-          label: 'Servicefälle',
-          page: query.page,
-          total: page.total,
-          busy: navigation.busy,
-          onPageChange: (next: number) => navigation.navigate({ page: next }),
-        },
-      })}
+      {...(pagination && { pagination })}
       {...(preview.current && {
         detail: (
           <StaleRegion {...stale} notice={null}>
@@ -264,6 +264,7 @@ function ServiceCaseListResults({
   preview,
   onCommit,
   stale,
+  pastEnd,
   onResetFilters,
 }: {
   page: ServiceCasePage;
@@ -271,6 +272,7 @@ function ServiceCaseListResults({
   preview: RowPreview<ServiceCaseListItem>;
   onCommit: (page: ServiceCasePage | null) => void;
   stale: boolean;
+  pastEnd: RegionState | null;
   onResetFilters: () => void;
 }): ReactElement {
   const { activeOrgId } = useOrganization();
@@ -297,7 +299,9 @@ function ServiceCaseListResults({
   return (
     <>
       <StaleRegion stale={stale || live.isStale} onRetry={live.replace} notice={SERVICE_CASE_LIST.stale}>
-        {page.cases.length === 0 && pending.length === 0 ? (
+        {pastEnd && pending.length === 0 ? (
+          <RegionContent state={pastEnd} />
+        ) : page.cases.length === 0 && pending.length === 0 ? (
           <ServiceCaseEmptyState
             hasAnyCase={page.hasAnyCase}
             onResetFilters={onResetFilters}

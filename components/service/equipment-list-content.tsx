@@ -8,6 +8,7 @@ import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { useOrganization } from '@/components/organization/organization-context';
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
 import { ListPageContent, ListPageRows } from '@/components/shared/list-page';
+import { RegionContent, type RegionState } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { UsableContent } from '@/components/shared/usable-content';
 import { Button } from '@/components/ui/button';
@@ -139,6 +140,7 @@ function equipmentFilters(
   const archiveToggle = (
     <Button
       type="button"
+      data-list-filter="Archivierte"
       variant={includeArchived ? 'selected' : 'outline'}
       onClick={() => onChange({ includeArchived: !includeArchived })}
     >
@@ -198,7 +200,13 @@ export function EquipmentListContent({ initialPage, query }: EquipmentListConten
   const [filters, setFilters] = useState<EquipmentListFilters>(query);
   const shownFilters: EquipmentListFilters = navigation.busy ? filters : query;
   const key = `${query.search}|${query.category}|${query.includeArchived}|${query.page}`;
-  const { page, commitPage, stale } = useCommittedPage(key, initialPage);
+  const { page, commitPage, stale, pastEnd, pagination } = useCommittedPage(
+    key,
+    initialPage,
+    query.page,
+    'Anlagen',
+    navigation,
+  );
   const preview = useRowPreview(page?.equipment ?? [], key);
 
   function changeFilters(changes: Partial<EquipmentListFilters>): void {
@@ -241,21 +249,14 @@ export function EquipmentListContent({ initialPage, query }: EquipmentListConten
                   preview={preview}
                   onCommit={commitPage}
                   stale={stale.stale}
+                  pastEnd={pastEnd}
                   onChangeFilters={changeFilters}
                 />
               ),
             }
           : { kind: 'failed', message: EQUIPMENT_LIST.failure }
       }
-      {...(page && {
-        pagination: {
-          label: 'Anlagen',
-          page: query.page,
-          total: page.total,
-          busy: navigation.busy,
-          onPageChange: (next: number) => navigation.navigate({ page: next }),
-        },
-      })}
+      {...(pagination && { pagination })}
       {...(preview.current && {
         detail: (
           <StaleRegion {...stale} notice={null}>
@@ -324,6 +325,7 @@ type EquipmentListResultsProps = {
   preview: RowPreview<EquipmentListItem>;
   onCommit: (page: EquipmentPage | null) => void;
   stale: boolean;
+  pastEnd: RegionState | null;
   onChangeFilters: (changes: Partial<EquipmentListFilters>) => void;
 };
 
@@ -334,6 +336,7 @@ function EquipmentListResults({
   preview,
   onCommit,
   stale,
+  pastEnd,
   onChangeFilters,
 }: EquipmentListResultsProps): ReactElement {
   const { activeOrgId } = useOrganization();
@@ -360,7 +363,9 @@ function EquipmentListResults({
   return (
     <UsableContent name="anlagen" count={page.equipment.length}>
       <StaleRegion stale={stale || live.isStale} onRetry={live.replace} notice={EQUIPMENT_LIST.stale}>
-        {page.equipment.length === 0 && pending.length === 0 ? (
+        {pastEnd && pending.length === 0 ? (
+          <RegionContent state={pastEnd} />
+        ) : page.equipment.length === 0 && pending.length === 0 ? (
           <EquipmentEmptyState
             hasAnyEquipment={page.hasAnyEquipment}
             total={page.total}
