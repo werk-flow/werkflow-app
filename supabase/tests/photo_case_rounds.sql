@@ -458,8 +458,14 @@ select pg_temp.expect('the other one waits for the purge', pg_temp.is_queued(pg_
 select pg_temp.ask('jan', 'jan-fuenfter', 'Lüftung');
 select pg_temp.ask('jan', 'jan-sechster', 'Dachboden', 'Lüftung');
 select pg_temp.expect('the link of the replaced request before', pg_temp.state_of('jan-fuenfter'), 'asked: Dachboden');
+select pg_temp.store_photo('jan', 'jan-fuenfter', 23, 'eins');
 select pg_temp.withdraw('jan', 'Dachboden');
 select pg_temp.ask('jan', 'jan-siebter', 'Keller');
+select pg_temp.store_photo('jan', 'jan-siebter', 24, 'eins');
+select pg_temp.expect_refusal('a late registration through a link that followed the withdrawn request',
+  $sql$select pg_temp.store_photo('jan', 'jan-fuenfter', 23, 'eins')$sql$, 'photo_case_withdrawn');
+select pg_temp.expect('the new request keeps its photo after the retry', pg_temp.photos('jan'),
+  'Nachgereicht 1 21, Foto 24 offen');
 select pg_temp.expect('the link of the replaced request after', pg_temp.state_of('jan-fuenfter'), 'withdrawn');
 select pg_temp.expect_refusal('an answer to the replaced request after the withdrawal',
   $sql$select pg_temp.answer('jan-fuenfter', 'Lüftung', 'Hier')$sql$, 'photo_case_withdrawn');
