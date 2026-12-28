@@ -154,7 +154,12 @@ function planReason(repository: string, args: readonly string[]): Planned {
   );
   if (local) return local;
   // The recorded times this code was committed with, as the CI plan reads them.
-  return runLife(plan.stdout, groupSecondsOf(readGroupDurations(resolve(import.meta.dir, '../../..'))));
+  const seconds = groupSecondsOf(readGroupDurations(resolve(import.meta.dir, '../../..')));
+  return runLife(
+    plan.stdout,
+    seconds,
+    args.includes('--jobs') ? Number(args[args.indexOf('--jobs') + 1]) : undefined,
+  );
 }
 type Planned = string | { refused: string } | { life: number };
 

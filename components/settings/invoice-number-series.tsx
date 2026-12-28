@@ -8,9 +8,9 @@ import {
   NumberSeriesRow,
   SERIES_GROUP,
   SERIES_READ_GROUP,
-  SeriesActions,
   SeriesFieldsFrame,
 } from '@/components/settings/invoice-settings-parts';
+import { SettingsFormActions } from '@/components/settings/settings-form-actions';
 import { useSavedValues } from '@/components/settings/use-saved-values';
 import type { FormGroupProps } from '@/components/shared/form-body';
 import { StatusPill } from '@/components/ui/badge';
@@ -122,7 +122,7 @@ type SeriesDisclosureProps = {
   organizationId: string;
   series: InvoiceNumberSeries | null;
   numberYear: number;
-  /** Only for a series that never issued a number and serves no kind. */
+  /** A pending removal still blocks saving if a refresh takes away the remove button. */
   removal?: ReturnType<typeof useSeriesRemoval> | undefined;
 };
 
@@ -133,7 +133,15 @@ type SeriesEditorProps = SeriesDisclosureProps & {
 };
 
 /** The form's text, its errors, and the save of one series, or of a new one (`series` null). */
-function useSeriesSave({ organizationId, series, numberYear, run, isPending, onSaved }: SeriesEditorProps) {
+function useSeriesSave({
+  organizationId,
+  series,
+  numberYear,
+  removal,
+  run,
+  isPending,
+  onSaved,
+}: SeriesEditorProps) {
   const { showBanner } = useBanner();
   const [form, setForm] = useState(() => (series ? seriesFormOf(series) : NEW_SERIES));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -145,7 +153,7 @@ function useSeriesSave({ organizationId, series, numberYear, run, isPending, onS
   };
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (isPending || event.currentTarget.closest('[inert]')) return;
+    if (isPending || removal?.pending || event.currentTarget.closest('[inert]')) return;
     const parsed = parseSeriesForm(form, idOf, numberYear);
     setErrors({});
     if (!parsed.ok) return showErrors(parsed.errors);
@@ -284,7 +292,7 @@ function SeriesEditor(props: SeriesEditorProps) {
         saving={isPending}
         fixed={series?.numbersFixed ?? false}
       />
-      <SeriesActions
+      <SettingsFormActions
         label={series ? 'Nummernkreis speichern' : 'Nummernkreis anlegen'}
         pending={isPending}
         failure={failure}
@@ -315,7 +323,7 @@ function useSeriesRemoval(organizationId: string, series: InvoiceNumberSeries, e
     }
     showBanner({ variant: 'success', message: `Nummernkreis „${series.name}“ entfernt.` });
   };
-  return { pending: isPending, failure: values.failure, onClick: () => void remove() };
+  return { pending: isPending, failure: values.failure, onClick: eligible ? () => void remove() : null };
 }
 
 function SeriesRow({
@@ -352,7 +360,7 @@ function SeriesRow({
             organizationId={organizationId}
             series={series}
             numberYear={numberYear}
-            removal={eligible ? removal : undefined}
+            removal={removal}
           />
           <ErrorText>{removal.failure}</ErrorText>
         </>

@@ -225,7 +225,7 @@ function caseSections(
 }
 
 /** Under the header: a saved change on its way back, a refresh that failed, and why a withdrawal was refused. */
-function CaseFeedback({
+function PhotoCaseFeedback({
   settling,
   refreshFailed,
   failure,
@@ -410,7 +410,11 @@ function LoadedCase({
             : `${PHOTO_CASE_STAGE_DATE_WORDS[data.stage]} ${formatGermanDate(data.stageDate)}`,
           address,
           feedback: (
-            <CaseFeedback settling={settling} refreshFailed={refreshFailed} failure={request.goneError} />
+            <PhotoCaseFeedback
+              settling={settling}
+              refreshFailed={refreshFailed}
+              failure={request.goneError}
+            />
           ),
           quick: contactActions({
             person: data.customerName,
