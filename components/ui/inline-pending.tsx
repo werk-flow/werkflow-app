@@ -1,3 +1,5 @@
+import type { ReactElement } from 'react';
+
 import { Spinner } from '@/components/ui/spinner';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { cn } from '@/lib/utils';
@@ -10,22 +12,23 @@ import { cn } from '@/lib/utils';
  * appears. While active it carries the unconfirmed marker
  * (lib/ui/unconfirmed.ts): the row or section around it shows content no
  * authoritative read has confirmed yet, and a confirmed-outcome locator skips
- * a record that contains it.
+ * a record that contains it. With `children` it stands right of that control.
  */
 export function InlinePending({
   active,
   label = 'Wird gespeichert',
   keepSpace = false,
   className,
+  children,
 }: {
   active: boolean;
   /** German status text for assistive tech. */
   label?: string;
   keepSpace?: boolean;
   className?: string | undefined;
+  children?: ReactElement;
 }) {
-  if (!active && !keepSpace) return null;
-  return (
+  const slot = (active || keepSpace) && (
     <span
       role={active ? 'status' : undefined}
       aria-label={active ? label : undefined}
@@ -35,5 +38,13 @@ export function InlinePending({
     >
       {active && <Spinner className="text-muted-foreground" />}
     </span>
+  );
+  return children ? (
+    <div className="flex items-center gap-2">
+      {children}
+      {slot}
+    </div>
+  ) : (
+    slot || null
   );
 }
