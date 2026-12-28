@@ -153,19 +153,24 @@ export async function closeAccountingMonth(
     const actor = { p_actor_id: auth.context.userId, p_organization_id: auth.context.orgId };
     // A committed attempt can only replay. SQL checks its actor and entire payload even if
     // there is no longer a preview, or new documents have arrived since the first press.
-    const prior = await db
-      .from('accounting_exports')
-      .select('id')
-      .eq('organization_id', auth.context.orgId)
-      .eq('created_by', auth.context.userId)
-      .eq('attempt_key', attemptKey)
-      .maybeSingle();
-    if (prior.error) throw prior.error;
-    if (!prior.data) {
+    async function committed() {
+      const prior = await db
+        .from('accounting_exports')
+        .select('id')
+        .eq('organization_id', actor.p_organization_id)
+        .eq('created_by', actor.p_actor_id)
+        .eq('attempt_key', attemptKey)
+        .maybeSingle();
+      if (prior.error) throw prior.error;
+      return !!prior.data;
+    }
+    if (!(await committed())) {
       const { data, error } = await previewForPeriod(actor, period);
-      if (!data) return refusal(error, 'load_failed', 'closeAccountingMonth: preview failed');
-      if (data.closeBlocker) return { success: false, error: data.closeBlocker };
-      if (data.fingerprint !== fingerprint) return { success: false, error: 'accounting_export_changed' };
+      // The first request may have committed between the lookup and this preview.
+      if ((!data || data.closeBlocker || data.fingerprint !== fingerprint) && !(await committed())) {
+        if (!data) return refusal(error, 'load_failed', 'closeAccountingMonth: preview failed');
+        return { success: false, error: data.closeBlocker ?? 'accounting_export_changed' };
+      }
     }
     const { data, error } = await db.rpc('close_accounting_export', {
       ...actor,

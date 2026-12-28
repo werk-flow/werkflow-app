@@ -19,7 +19,7 @@ export async function readMonthPartners({ clientIds }: { clientIds: string[] }) 
     account: missing
       ? null
       : {
-          account_number: '10007',
+          account_number: window.monthView === 'reversal' ? '100025' : '10007',
           version: 2,
           holder_kind: 'company',
           name: null,
@@ -32,7 +32,11 @@ export async function readMonthPartners({ clientIds }: { clientIds: string[] }) 
           vat_id: 'DE123456789',
         },
   }));
-  return { success: true, rows, length: window.monthView === 'number' ? 5 : 4 };
+  return {
+    success: true,
+    rows,
+    length: window.monthView === 'number' || window.monthView === 'reversal' ? 5 : 4,
+  };
 }
 export async function saveMonthNumbers(input: unknown) {
   const error = await holdWrite('numbers', input);

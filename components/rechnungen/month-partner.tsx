@@ -53,10 +53,21 @@ export function useMonthPartner(preview: MonthRead | null) {
       return;
     }
     const batch = finding.repair?.kind === 'numbers';
-    if (result.rows.some((row) => (batch ? !!row.account : !row.account))) {
+    const differentNumber =
+      finding.repair?.kind === 'number' &&
+      result.rows.some((row) =>
+        finding.partners.some(
+          (partner) =>
+            partner.client_id === row.client_id && partner.account_number !== row.account?.account_number,
+        ),
+      );
+    if (differentNumber || result.rows.some((row) => (batch ? !!row.account : !row.account))) {
       showBanner({
         variant: 'error',
-        message: 'Jemand hat die Angaben inzwischen geändert. Lade die Seite neu.',
+        message:
+          differentNumber && finding.documents.some((d) => d.is_reversal)
+            ? 'Die aktuelle Debitorennummer weicht ab. Ist die Rechnung schon übergeben, gilt für das Storno die Nummer aus der früheren Übergabe. Sprich mit deiner Steuerberatung.'
+            : 'Jemand hat die Angaben inzwischen geändert. Lade die Seite neu.',
       });
       router.refresh();
       return;

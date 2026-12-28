@@ -8,7 +8,12 @@ import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 const longName = 'Wohnungsbaugenossenschaft Neuhausen und Umgebung eG';
 function exampleMonth(view: Window['monthView']) {
   const blocked = view === 'findings';
-  const single = view === 'characters' || view === 'name' || view === 'address' || view === 'number';
+  const single =
+    view === 'reversal' ||
+    view === 'characters' ||
+    view === 'name' ||
+    view === 'address' ||
+    view === 'number';
 
   const deposit = { purpose: 'deposit', tax_category: 'S', tax_rate_basis_points: 700 };
   const documents = Array.from({ length: 21 }, (_, i) => {
@@ -66,12 +71,13 @@ function exampleMonth(view: Window['monthView']) {
     characters: view === 'characters' ? ['ł'] : [],
     value: view === 'characters' ? 'Müłler' : longName,
   };
+  const index = view === 'reversal' ? 20 : 2;
   const issue =
     view === 'name' || view === 'characters'
       ? name
       : view === 'address'
         ? { ...cause('partner_address_not_allowed', 2, 3), fields: [{ field: 'address_lines' }] }
-        : { ...cause('partner_account_not_allowed', 2, 3), required_length: 6 };
+        : { ...cause('partner_account_not_allowed', index, index + 1), required_length: 6 };
   return {
     organizationId: 'office',
     ...parseMonthPreview({
@@ -114,6 +120,7 @@ declare global {
       | 'name'
       | 'characters'
       | 'address'
+      | 'reversal'
       | 'number'
       | 'changed'
       | 'list';

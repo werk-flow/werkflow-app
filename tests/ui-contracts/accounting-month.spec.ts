@@ -124,6 +124,17 @@ for (const width of [375, 1280, 1920])
       await main.getByRole('button', { name: 'Erneut versuchen' }).click();
       await expect(main.getByText('3 Punkte zu klären')).toBeVisible();
     });
+    test(`@ACCEPT accounting month reversal with an earlier number never edits today's customer account ${role} ${width}`, async ({
+      page,
+    }, info) => {
+      const { main, calls, capture } = await openMonth(page, info);
+      await monthView(page, 'reversal');
+      await main.getByRole('button', { name: 'Nummer ändern' }).click();
+      await expect(page.getByRole('alert').filter({ hasText: /früheren Übergabe/ })).toBeVisible();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      expect(await calls()).toEqual([]);
+      await capture('reversal');
+    });
     test(`@ACCEPT accounting month repairs ${role} ${width}`, async ({ page }, info) => {
       const { main, capture, assign, finish, calls, answer } = await openMonth(page, info);
       const dialog = page.getByRole('dialog');

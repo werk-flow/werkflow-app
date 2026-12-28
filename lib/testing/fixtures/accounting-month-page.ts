@@ -192,6 +192,13 @@ const proposal = {
   proposed_number: number.number,
 };
 let taken = false;
+let commitDuringPreview = false;
+const committed = {
+  id: export_id,
+  created_by: CALLER_ID,
+  organization_id: ORGANIZATION_A,
+  attempt_key: attemptKey,
+};
 let closeError: { message: string; code?: string } | null = null;
 world.rpc = ({ name, args }) => {
   assert.equal(args.p_actor_id, CALLER_ID);
@@ -202,7 +209,13 @@ world.rpc = ({ name, args }) => {
     return taken
       ? { data: null, error: { message: 'account_number_taken', details: '["10007","10008"]' } }
       : { data: [{ client_id: clientId, account_number: number.number, version: 1 }], error: null };
-  if (name === 'preview_accounting_export') return { data: answer, error: null };
+  if (name === 'preview_accounting_export') {
+    if (commitDuringPreview) {
+      world.tables.accounting_exports = [committed];
+      return { data: null, error: { message: 'accounting_export_empty' } };
+    }
+    return { data: answer, error: null };
+  }
   assert.equal(name, 'close_accounting_export');
   return closeError ? { data: null, error: closeError } : { data: export_id, error: null };
 };
@@ -252,9 +265,15 @@ for (const role of ['admin', 'buero'] as const) {
     },
   });
   assert.ok(world.revalidations.includes('/rechnungen/buchhaltung'));
-  world.tables.accounting_exports = [
-    { id: export_id, created_by: CALLER_ID, organization_id: ORGANIZATION_A, attempt_key: attemptKey },
-  ];
+  // A lost-response retry can see the first close commit between its two reads.
+  commitDuringPreview = true;
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await closeAccountingMonth(close), closed);
+  assert.deepEqual(
+    world.rpcCalls.map((c) => c.name),
+    ['preview_accounting_export', 'close_accounting_export'],
+  );
+  commitDuringPreview = false;
   world.rpcCalls.length = 0;
   answer = null;
   assert.deepEqual(await closeAccountingMonth(close), closed);
