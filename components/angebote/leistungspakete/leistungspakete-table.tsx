@@ -31,7 +31,11 @@ export function PackageTableRow({
     >
       <TableCell identity className="max-w-0">
         <div className="flex items-center gap-2 text-sm">
-          <RowNameButton name={entry.name} onOpen={() => actions.onEdit(entry)} />
+          <RowNameButton
+            disabled={actions.isBusy(entry.id)}
+            name={entry.name}
+            onOpen={() => actions.onEdit(entry)}
+          />
           {entry.archived && <ArchivedPill />}
         </div>
       </TableCell>

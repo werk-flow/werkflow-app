@@ -1,6 +1,8 @@
 'use client';
 
-import type { ComponentProps, ReactElement, ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ComponentProps, type ReactElement, type ReactNode } from 'react';
+import { Undo2 } from 'lucide-react';
+import { useBanner } from '@/components/ui/banner';
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
 import { ListPage, ListPagePager } from '@/components/shared/list-page';
 import { ListContentFrame } from '@/components/shared/list-page-frame';
@@ -15,15 +17,55 @@ import type { CatalogCopy } from './angebote-subpages';
 import { CatalogIntro } from './catalog-intro';
 
 // The page keys the organization. The preview and the last good read share the query.
-export function useCatalogRead<T>(read: T | null, query: LeistungListQuery) {
+export function useCatalogRead<T extends { entries: readonly { id: string }[] }>(
+  read: T | null,
+  query: LeistungListQuery,
+  editing: { id: string } | undefined,
+) {
   const scope = JSON.stringify(query);
   const { shown: page, stale } = useGroupRead(read, scope);
-  const retryStale = stale.stale
-    ? async () => {
-        await stale.onRetry();
-      }
-    : undefined;
+  // A successful retry can still lack the open record, for example after another session archived it.
+  const missing = editing && !read?.entries.some((entry) => entry.id === editing.id);
+  const retryStale =
+    stale.stale || missing
+      ? async () => {
+          await stale.onRetry();
+        }
+      : undefined;
   return { scope, page, stale, retryStale };
+}
+
+// Undo lives in the banner, outside StaleRegion. Keep the confirmation when the read fails,
+// including when the archive answer arrives after the failure.
+export function useCatalogBanners(current: boolean) {
+  const { showBanner, showBannerHandle } = useBanner();
+  type Undo = { dropAction?: () => void };
+  const undo = useRef<Undo | null>(null);
+  useLayoutEffect(() => {
+    if (!current) return;
+    const active: Undo = {};
+    undo.current = active;
+    return () => {
+      active.dropAction?.();
+      undo.current = null;
+    };
+  }, [current]);
+
+  function showArchive(name: string, archived: boolean, onAction: () => void) {
+    const message = archived ? `„${name}“ archiviert.` : `„${name}“ wiederhergestellt.`;
+    if (!undo.current) {
+      showBanner({ variant: 'success', message });
+      return;
+    }
+    undo.current.dropAction = showBannerHandle({
+      variant: 'success',
+      message,
+      actionLabel: 'Rückgängig',
+      actionIcon: <Undo2 size={16} />,
+      onAction,
+    }).dropAction;
+  }
+  return { showBanner, showArchive };
 }
 
 /** Keep the dialog outside the inert list so a failed refresh can be retried without losing edits. */

@@ -1,10 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { Undo2 } from 'lucide-react';
 
 import { ANGEBOTE_CATALOGS } from '@/components/angebote/angebote-subpages';
-import { CatalogList, useCatalogRead } from '@/components/angebote/catalog-list';
+import { CatalogList, useCatalogBanners, useCatalogRead } from '@/components/angebote/catalog-list';
 import { catalogArchiveFilter, catalogUrl } from '@/components/angebote/catalog-archive-filter';
 import { useNarrowing } from '@/components/angebote/use-narrowing';
 import { useRowPreview } from '@/components/shared/list-preview';
@@ -12,7 +11,6 @@ import type { RetryStale } from '@/components/dokumente/stale-record-guard';
 import { catalogEmpty } from '@/components/angebote/catalog-empty';
 import { usePageAction } from '@/components/shared/page-action';
 import type { RegionState } from '@/components/shared/section';
-import { useBanner } from '@/components/ui/banner';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
@@ -41,7 +39,7 @@ import { LeistungRows, type LeistungRowActions } from './leistungen-table';
 
 const { views } = ANGEBOTE_CATALOGS.leistungen;
 
-type OpenDialog = { kind: 'edit' | 'prices'; leistungId: string } | null;
+type OpenDialog = { kind: 'edit' | 'prices'; entry: LeistungListEntry } | null;
 
 /**
  * The writes of the list. Each action revalidates the route, so its response
@@ -49,8 +47,8 @@ type OpenDialog = { kind: 'edit' | 'prices'; leistungId: string } | null;
  * A change and an archive run through `ownWrites`, so their own Realtime echo
  * refreshes nothing; a new Leistung's or price's echo refreshes once more.
  */
-function useLeistungWrites(entries: readonly LeistungListEntry[]) {
-  const { showBanner } = useBanner();
+function useLeistungWrites(current: boolean, entries: readonly LeistungListEntry[]) {
+  const { showBanner, showArchive } = useCatalogBanners(current);
   const settle = useSettleOnChange(entries);
   const { run: runBusy, isBusy } = useBusyIds();
 
@@ -97,13 +95,7 @@ function useLeistungWrites(entries: readonly LeistungListEntry[]) {
         showBanner({ variant: 'error', message: `„${entry.name}“ konnte nicht geändert werden: ${reason}` });
         return;
       }
-      showBanner({
-        variant: 'success',
-        message: archived ? `„${entry.name}“ archiviert.` : `„${entry.name}“ wiederhergestellt.`,
-        actionLabel: 'Rückgängig',
-        actionIcon: <Undo2 size={16} />,
-        onAction: () => setArchived(entry, !archived),
-      });
+      showArchive(entry.name, archived, () => setArchived(entry, !archived));
       await settle(since);
     });
   };
@@ -146,15 +138,15 @@ export function LeistungenContent({
       'personnel_onboarding_requirements',
     ],
   });
-  const { scope, page, stale, retryStale } = useCatalogRead(read, query);
+  const [openDialog, setOpenDialog] = useState<OpenDialog>(null);
+  const { scope, page, stale, retryStale } = useCatalogRead(read, query, openDialog?.entry);
   const entries = page?.entries ?? NO_ENTRIES;
   const { navigation, shown, narrow } = useNarrowing(query, catalogUrl);
-  const [openDialog, setOpenDialog] = useState<OpenDialog>(null);
-  const writes = useLeistungWrites(entries);
+  const writes = useLeistungWrites(read !== null, entries);
   const preview = useRowPreview(page && entries, (entry) => entry.id, scope);
   const actions: LeistungRowActions = {
-    onOpenPrices: (entry) => setOpenDialog({ kind: 'prices', leistungId: entry.id }),
-    onEdit: (entry) => setOpenDialog({ kind: 'edit', leistungId: entry.id }),
+    onOpenPrices: (entry) => setOpenDialog({ kind: 'prices', entry }),
+    onEdit: (entry) => setOpenDialog({ kind: 'edit', entry }),
     onSetArchived: writes.setArchived,
     isBusy: writes.isBusy,
   };
@@ -224,7 +216,9 @@ function LeistungDialogs({
   onClose: () => void;
 }) {
   const createDialog = usePageAction();
-  const entry = openDialog ? entries.find((candidate) => candidate.id === openDialog.leistungId) : undefined;
+  const entry = openDialog
+    ? (entries.find((candidate) => candidate.id === openDialog.entry.id) ?? openDialog.entry)
+    : undefined;
   return (
     <>
       {createDialog.open && (

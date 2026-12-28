@@ -43,6 +43,7 @@ export function TextBlocksContractFixture() {
       >
         Gespeicherten Stand lesen
       </Button>
+      <Button onClick={() => setEntries([])}>Archivierten Stand lesen</Button>
       <Button onClick={() => setEntries(null)}>Fehler lesen</Button>
       {params.laedt ? (
         <TextBlockPageSkeleton />

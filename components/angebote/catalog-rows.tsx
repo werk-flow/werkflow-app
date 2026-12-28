@@ -72,7 +72,7 @@ export function CatalogPhoneRow({
         onClick={onOpen}
       >
         <div className="flex">
-          <RowNameButton name={entry.name} onOpen={onOpen} />
+          <RowNameButton disabled={unconfirmed} name={entry.name} onOpen={onOpen} />
         </div>
         {children}
       </ListRow>
@@ -107,6 +107,21 @@ export function CatalogRows<Entry extends { id: string }>({
       </ListTableFrame>
     </>
   );
+}
+
+// A projected row can be previewed, but the editor needs its confirmed version and line details.
+export function editableCatalogActions<Entry extends { id: string }>(
+  edit: (entry: Entry) => void,
+  onSetArchived: ArchivableRowActions<Entry>['onSetArchived'],
+  isBusy: ArchivableRowActions<Entry>['isBusy'],
+): ArchivableRowActions<Entry> {
+  return {
+    onEdit(entry) {
+      if (!isBusy(entry.id)) edit(entry);
+    },
+    onSetArchived,
+    isBusy,
+  };
 }
 
 export type EditableRowProps<Entry> = {

@@ -189,3 +189,21 @@ test('the phone shows every filter option whole, centred in its row and apart fr
   expect((button?.y ?? 0) - (places.at(-1)?.bottom ?? 0)).toBeGreaterThanOrEqual(28);
   expect(await sheet.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
 });
+
+test('the new text preview waits for the saved version before editing again', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await createTextBlock(page);
+  await answerHeldWrite(page, null);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Vorschau: Einleitung Wartung, Einleitung' }).click();
+  const edit = page.getByRole('complementary').getByRole('button', { name: 'Bearbeiten' });
+  await expect(edit).toBeDisabled();
+  await expect(newRow(page)).toBeDisabled();
+  await page.getByRole('button', { name: 'Gespeicherten Stand lesen' }).dispatchEvent('click');
+  await expect(edit).toBeEnabled();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await edit.click();
+  await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Name' })).toHaveValue(
+    'Einleitung Wartung',
+  );
+});

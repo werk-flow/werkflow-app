@@ -1,20 +1,17 @@
 'use client';
 
 import { useState } from 'react';
-import { Undo2 } from 'lucide-react';
 
 import { ANGEBOTE_CATALOGS, UNFILTERED } from '@/components/angebote/angebote-subpages';
 import { catalogArchiveFilter, catalogUrl } from '@/components/angebote/catalog-archive-filter';
 import { catalogEmpty } from '@/components/angebote/catalog-empty';
-import { CatalogList, useCatalogRead } from '@/components/angebote/catalog-list';
-import { EditableCatalogRows } from '@/components/angebote/catalog-rows';
+import { CatalogList, useCatalogBanners, useCatalogRead } from '@/components/angebote/catalog-list';
+import { editableCatalogActions, EditableCatalogRows } from '@/components/angebote/catalog-rows';
 import { useNarrowing } from '@/components/angebote/use-narrowing';
 import { useRowPreview } from '@/components/shared/list-preview';
 import type { RetryStale } from '@/components/dokumente/stale-record-guard';
-import type { ArchivableRowActions } from '@/components/shared/archivable-row';
 import { usePageAction } from '@/components/shared/page-action';
 import type { RegionState } from '@/components/shared/section';
-import { useBanner } from '@/components/ui/banner';
 import { Field } from '@/components/ui/field';
 import { RadioGroup } from '@/components/ui/radio-group';
 import { useBusyIds } from '@/hooks/use-busy-id';
@@ -104,11 +101,12 @@ function projectSave(
  * names the organization that rendered the page.
  */
 function useTextBlockWrites(
+  current: boolean,
   entries: readonly TextBlockListEntry[],
   query: TextBlockListQuery,
   organizationId: string,
 ) {
-  const { showBanner } = useBanner();
+  const { showBanner, showArchive } = useCatalogBanners(current);
   const settle = useSettleOnChange(entries);
   const list = useOptimisticList({
     items: entries,
@@ -174,13 +172,7 @@ function useTextBlockWrites(
         return;
       }
       list.settle(entry.id);
-      showBanner({
-        variant: 'success',
-        message: archived ? `„${entry.name}“ archiviert.` : `„${entry.name}“ wiederhergestellt.`,
-        actionLabel: 'Rückgängig',
-        actionIcon: <Undo2 size={16} />,
-        onAction: () => setArchived(entry, !archived),
-      });
+      showArchive(entry.name, archived, () => setArchived(entry, !archived));
       await settle(since);
     });
   };
@@ -222,19 +214,15 @@ export function TextBlocksContent({
 }) {
   // Another session's save or archive reaches this list through the route's new render.
   useRealtimeRouterRefresh({ tables: ['offer_text_blocks'] });
-  const { scope, page, stale, retryStale } = useCatalogRead(read, query);
+  const [editing, setEditing] = useState<TextBlockListEntry>();
+  const { scope, page, stale, retryStale } = useCatalogRead(read, query, editing);
   const entries = page?.entries ?? NO_ENTRIES;
   const { navigation, shown, narrow } = useNarrowing(query, textBlockUrl);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const writes = useTextBlockWrites(entries, query, organizationId);
+  const writes = useTextBlockWrites(read !== null, entries, query, organizationId);
   const visible = writes.list.items.map(({ item }) => item);
   const total = page && page.total + visible.length - entries.length;
   const preview = useRowPreview(page && visible, (entry) => entry.id, scope);
-  const actions: ArchivableRowActions<TextBlockListEntry> = {
-    onEdit: (entry) => setEditingId(entry.id),
-    onSetArchived: writes.setArchived,
-    isBusy: writes.isBusy,
-  };
+  const actions = editableCatalogActions<TextBlockListEntry>(setEditing, writes.setArchived, writes.isBusy);
   const filters = [
     catalogArchiveFilter({ views, view: shown.view, onChange: (view) => narrow({ view }) }),
     kindFilter(shown.kind, (kind) => narrow({ kind })),
@@ -277,16 +265,16 @@ export function TextBlocksContent({
       results={results}
       detail={
         preview.current && (
-          <TextBlockListPreview entry={preview.current} onEdit={actions.onEdit} onClose={preview.close} />
+          <TextBlockListPreview entry={preview.current} actions={actions} onClose={preview.close} />
         )
       }
     >
-      {page && (
+      {(page || editing) && (
         <TextBlockDialogs
           retryStale={retryStale}
-          editing={entries.find((entry) => entry.id === editingId)}
+          editing={editing}
           newKind={query.kind ?? 'einleitung'}
-          onCloseEdit={() => setEditingId(null)}
+          onCloseEdit={() => setEditing(undefined)}
           onSave={writes.save}
         />
       )}

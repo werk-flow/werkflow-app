@@ -1,20 +1,17 @@
 'use client';
 
 import { useState } from 'react';
-import { Undo2 } from 'lucide-react';
 
 import { ANGEBOTE_CATALOGS } from '@/components/angebote/angebote-subpages';
 import { catalogArchiveFilter, catalogUrl } from '@/components/angebote/catalog-archive-filter';
 import { catalogEmpty } from '@/components/angebote/catalog-empty';
-import { CatalogList, useCatalogRead } from '@/components/angebote/catalog-list';
-import { EditableCatalogRows } from '@/components/angebote/catalog-rows';
+import { CatalogList, useCatalogBanners, useCatalogRead } from '@/components/angebote/catalog-list';
+import { editableCatalogActions, EditableCatalogRows } from '@/components/angebote/catalog-rows';
 import { useNarrowing } from '@/components/angebote/use-narrowing';
 import { useRowPreview } from '@/components/shared/list-preview';
 import type { RetryStale } from '@/components/dokumente/stale-record-guard';
-import type { ArchivableRowActions } from '@/components/shared/archivable-row';
 import { usePageAction } from '@/components/shared/page-action';
 import type { RegionState } from '@/components/shared/section';
-import { useBanner } from '@/components/ui/banner';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
@@ -59,8 +56,8 @@ function projectedPackageLines(entry: PackageListEntry, input: SavePackageInput)
  * The writes of the list. Each action revalidates the route, so its response
  * carries the new page; a changed row stays marked until those props land.
  */
-function usePackageWrites(entries: readonly PackageListEntry[], view: LeistungListView) {
-  const { showBanner } = useBanner();
+function usePackageWrites(current: boolean, entries: readonly PackageListEntry[], view: LeistungListView) {
+  const { showBanner, showArchive } = useCatalogBanners(current);
   const settle = useSettleOnChange(entries);
   const list = useOptimisticList({
     items: entries,
@@ -126,13 +123,7 @@ function usePackageWrites(entries: readonly PackageListEntry[], view: LeistungLi
         return;
       }
       list.settle(entry.id);
-      showBanner({
-        variant: 'success',
-        message: archived ? `„${entry.name}“ archiviert.` : `„${entry.name}“ wiederhergestellt.`,
-        actionLabel: 'Rückgängig',
-        actionIcon: <Undo2 size={16} />,
-        onAction: () => setArchived(entry, !archived),
-      });
+      showArchive(entry.name, archived, () => setArchived(entry, !archived));
       await settle(since);
     });
   };
@@ -167,19 +158,15 @@ export function PackagesContent({
   page: PackagePage | null;
   query: LeistungListQuery;
 }) {
-  const { scope, page, stale, retryStale } = useCatalogRead(read, query);
+  const [editing, setEditing] = useState<PackageListEntry>();
+  const { scope, page, stale, retryStale } = useCatalogRead(read, query, editing);
   const entries = page?.entries ?? NO_ENTRIES;
   const { navigation, shown, narrow } = useNarrowing(query, catalogUrl);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const writes = usePackageWrites(entries, query.view);
+  const writes = usePackageWrites(read !== null, entries, query.view);
   const visible = writes.list.items.map(({ item }) => item);
   const total = page && page.total + visible.length - entries.length;
   const preview = useRowPreview(page && visible, (entry) => entry.id, scope);
-  const actions: ArchivableRowActions<PackageListEntry> = {
-    onEdit: (entry) => setEditingId(entry.id),
-    onSetArchived: writes.setArchived,
-    isBusy: writes.isBusy,
-  };
+  const actions = editableCatalogActions<PackageListEntry>(setEditing, writes.setArchived, writes.isBusy);
   const filters = [catalogArchiveFilter({ views, view: shown.view, onChange: (view) => narrow({ view }) })];
   const results: RegionState = !page
     ? { kind: 'failed', message: 'Leistungspakete konnten nicht geladen werden' }
@@ -219,15 +206,15 @@ export function PackagesContent({
       results={results}
       detail={
         preview.current && (
-          <PackageListPreview entry={preview.current} onEdit={actions.onEdit} onClose={preview.close} />
+          <PackageListPreview entry={preview.current} actions={actions} onClose={preview.close} />
         )
       }
     >
-      {page && (
+      {(page || editing) && (
         <PackageDialogs
           retryStale={retryStale}
-          editing={entries.find((entry) => entry.id === editingId)}
-          onClose={() => setEditingId(null)}
+          editing={editing}
+          onClose={() => setEditing(undefined)}
           onSave={writes.save}
         />
       )}

@@ -49,10 +49,19 @@ export function ArchivableRowMenu<Entry extends { id: string; archived: boolean 
 }
 
 /** The record's name, which opens it without the row's own click. */
-export function RowNameButton({ name, onOpen }: { name: string; onOpen: () => void }) {
+export function RowNameButton({
+  name,
+  onOpen,
+  disabled,
+}: {
+  name: string;
+  onOpen: () => void;
+  disabled?: boolean;
+}) {
   return (
     <PlainButton
       title={name}
+      disabled={disabled}
       className="press-link min-w-0 max-w-full truncate rounded-sm text-left font-semibold hover:underline"
       onClick={(event) => {
         event.stopPropagation();

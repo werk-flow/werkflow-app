@@ -1,7 +1,7 @@
 'use client';
 
 import { CatalogPreview } from '@/components/angebote/catalog-preview';
-import { ArchivedPill } from '@/components/shared/archivable-row';
+import { ArchivedPill, type ArchivableRowActions } from '@/components/shared/archivable-row';
 import { Section } from '@/components/shared/section';
 import type { PackageListEntry } from '@/lib/price-catalog/packages';
 import { lineQuantity, SkippedLines } from './leistungspaket-lines';
@@ -9,11 +9,11 @@ import { lineQuantity, SkippedLines } from './leistungspaket-lines';
 /** The package beside the table with every line, from the row the list already holds. */
 export function PackageListPreview({
   entry,
-  onEdit,
+  actions,
   onClose,
 }: {
   entry: PackageListEntry;
-  onEdit: (entry: PackageListEntry) => void;
+  actions: ArchivableRowActions<PackageListEntry>;
   onClose: () => void;
 }) {
   const lines = (
@@ -36,7 +36,7 @@ export function PackageListPreview({
     <CatalogPreview
       entry={entry}
       lead={`Fassung ${String(entry.version)}`}
-      onEdit={() => onEdit(entry)}
+      actions={actions}
       onClose={onClose}
     >
       <Section title="Inhalt" density="compact" state={{ kind: 'ready', content: lines }} />
