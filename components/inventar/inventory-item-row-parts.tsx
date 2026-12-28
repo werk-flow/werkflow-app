@@ -87,10 +87,10 @@ export function InventoryItemPhoneRow({
       <ListResultRow
         title={item.name}
         status={
-          <>
+          <span className="flex items-center gap-2 self-start">
             <InlinePending active={busy} />
             <StockStatusPill item={item} />
-          </>
+          </span>
         }
         meta={
           <>
@@ -164,7 +164,7 @@ export function InventoryItemCells({ item, busy, onEdit, onAdjust, locations }: 
         <Badge variant="muted">{INVENTORY_ITEM_TYPE_LABELS[item.itemType]}</Badge>
       </TableCell>
       <TableCell className={ITEM_COLUMN_CLASS.location}>
-        <StockPlaces item={item} locations={locations} className="flex-wrap xl:flex-nowrap 2xl:flex-wrap" />
+        <StockPlaces item={item} locations={locations} />
       </TableCell>
       <TableCell numeric className={cn(ITEM_COLUMN_CLASS.onHand, 'whitespace-normal 2xl:whitespace-nowrap')}>
         <TableOnHand quantity={item.totalOnHand} reserved={item.reservedQuantity} unit={item.unit} />
@@ -317,35 +317,26 @@ export function TransferStockButton({
   );
 }
 
-function StockPlaces({
-  item,
-  locations,
-  className = 'flex-wrap',
-}: {
-  item: InventoryOverviewItem;
-  locations: InventoryLocation[];
-  className?: string;
-}) {
+function StockPlaces({ item, locations }: { item: InventoryOverviewItem; locations: InventoryLocation[] }) {
   if (item.stockByLocation.length === 0)
     return <p className="text-xs text-muted-foreground">In keinem Lager</p>;
   return (
     <div className="space-y-2">
       {item.stockByLocation.map((stock) => (
-        <div key={stock.locationId} className={cn('flex items-center gap-2 text-xs', className)}>
-          <span>
-            {stock.locationName}{' '}
-            <span className="inline-block">
+        <div key={stock.locationId} className="flex items-center justify-between gap-2 text-xs">
+          <div className="min-w-0 wrap-anywhere">
+            <p className="font-medium">{stock.locationName}</p>
+            <p className="tabular-nums">
               {formatInventoryQuantity(stock.quantityOnHand, item.unit, 3)}
-            </span>
-            {stock.reservedQuantity > 0 && (
-              <span className="text-muted-foreground">
-                {' '}
-                · {formatInventoryQuantity(stock.reservedQuantity, item.unit, 3)} reserviert ·{' '}
-                {formatInventoryQuantity(stock.quantityOnHand - stock.reservedQuantity, item.unit, 3)}{' '}
-                verfügbar
-              </span>
-            )}
-          </span>
+              {stock.reservedQuantity > 0 && (
+                <span className="text-muted-foreground">
+                  {' '}
+                  · {stock.reservedQuantity.toLocaleString('de-DE')} reserviert ·{' '}
+                  {(stock.quantityOnHand - stock.reservedQuantity).toLocaleString('de-DE')} verfügbar
+                </span>
+              )}
+            </p>
+          </div>
           {item.isActive &&
             item.trackQuantity &&
             locations.some((location) => location.id === stock.locationId && location.isActive) && (

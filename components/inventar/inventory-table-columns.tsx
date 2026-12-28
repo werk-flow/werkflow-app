@@ -100,8 +100,11 @@ export const INVENTORY_ITEM_COLUMNS: readonly SkeletonColumn[] = [
 
 function TransferPlaceholder() {
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Skeleton className="h-4 w-20" />
+    <div className="flex items-center justify-between gap-2">
+      <div className="space-y-1">
+        <Skeleton className="h-3 w-20" />
+        <Skeleton className="h-3 w-16" />
+      </div>
       <ButtonSkeleton variant="outline" size="sm">
         {TRANSFER_STOCK}
       </ButtonSkeleton>

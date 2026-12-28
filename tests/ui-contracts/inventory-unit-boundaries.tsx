@@ -212,29 +212,40 @@ export function InventoryRefreshContractFixture(): React.JSX.Element {
 }
 
 function officeOverview(type = 'all'): InventoryOverview {
+  const valve = overviewItem(
+    'valve',
+    'Rückflussverhinderer mit Anschlussverschraubung für Trinkwasserleitungen',
+    'piece',
+  );
+  valve.itemType = 'consumable';
+  valve.stockByLocation = [
+    { locationId: 'bus', locationName: 'Bus 1', quantityOnHand: 4, reservedQuantity: 1 },
+  ];
+  valve.reservedQuantity = 1;
+  valve.availableQuantity = 3;
   return {
     page: {
       query: inventoryPageQuerySchema.parse({ type }),
-      ids: [listedItem.id],
-      total: 1,
+      ids: type === 'all' ? [listedItem.id, valve.id] : [listedItem.id],
+      total: type === 'all' ? 2 : 1,
       locationIds: [],
       locationCounts: {},
     },
     categories: [],
     locations: [place('lager', 'Hauptlager', true), place('bus', 'Bus 1', true)],
     suppliers: [],
-    items: [listedItem],
+    items: [listedItem, valve],
     articleTerms: { status: 'loaded', priceDate: '2026-11-13', byItem: {} },
     omdOffered: false,
     summary: {
-      totalItems: 1,
-      stockedItems: 1,
+      totalItems: 2,
+      stockedItems: 2,
       plannedItems: 0,
       shortfallItems: 0,
       lowStockItems: 0,
       outOfStockItems: 0,
       plannedQuantity: 0,
-      totalOnHand: 4,
+      totalOnHand: 8,
     },
   };
 }
