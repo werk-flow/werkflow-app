@@ -1,7 +1,9 @@
 'use client';
 
+import { NO_DEPENDENCIES } from './work-lifecycle-empty';
 import { Plus, Unlink } from 'lucide-react';
 
+import { SectionTitle } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -13,6 +15,7 @@ import {
 import type { WorkLifecycleDialogOpener } from './work-lifecycle-dialog-state';
 
 type WorkLifecycleDependenciesSectionProps = {
+  record?: boolean;
   snapshot: WorkLifecycleSnapshot;
   isManager: boolean;
   rowBusy: { isBusy: (id: string) => boolean };
@@ -76,6 +79,7 @@ function DependencyRowActions({
 }
 
 export function workLifecycleDependenciesSection({
+  record,
   snapshot,
   isManager,
   rowBusy,
@@ -84,7 +88,11 @@ export function workLifecycleDependenciesSection({
   return (
     <section>
       <div className="mb-1 flex min-h-9 flex-wrap items-center justify-between gap-x-2">
-        <h3 className="text-sm font-medium">Voraussetzungen</h3>
+        {record ? (
+          <SectionTitle className="text-foreground">Voraussetzungen</SectionTitle>
+        ) : (
+          <h3 className="text-sm font-medium">Voraussetzungen</h3>
+        )}
         {isManager && (
           <Button type="button" size="sm" variant="ghost" flushStart {...openDialog({ type: 'dependency' })}>
             <Plus className="size-4" />
@@ -95,11 +103,11 @@ export function workLifecycleDependenciesSection({
       {snapshot.dependencies.length === 0 ? (
         <EmptyState
           size="compact"
-          title="Keine zusätzlichen Voraussetzungen."
-          reason="Diese Arbeit wartet auf keine andere."
+          title={NO_DEPENDENCIES.title}
+          reason={NO_DEPENDENCIES.reason}
           nextStep={
             isManager
-              ? 'Muss vorher etwas fertig sein, trag es über „Voraussetzung hinzufügen“ ein.'
+              ? NO_DEPENDENCIES.nextStep
               : 'Das Büro trägt Voraussetzungen ein, wenn vorher etwas fertig sein muss.'
           }
         />
