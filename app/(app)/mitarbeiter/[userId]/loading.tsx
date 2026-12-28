@@ -5,7 +5,7 @@ import { DetailColumns } from '@/components/shared/detail-columns';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { Section } from '@/components/shared/section';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
 
 export default function MitarbeiterDetailLoading() {
   return (
@@ -14,7 +14,7 @@ export default function MitarbeiterDetailLoading() {
         breadcrumbs={[{ label: 'Mitarbeiter', href: '/mitarbeiter' }]}
         title={<Skeleton className="h-7 w-48 sm:h-8" />}
         badges={<Skeleton className="h-5 w-24 rounded-full" />}
-        subtitle={<Skeleton className="h-4 w-40" />}
+        subtitle={<span {...skeletonProps('block h-4 w-40')} />}
         actions={<Skeleton className="size-8" />}
       />
 

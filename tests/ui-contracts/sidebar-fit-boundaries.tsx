@@ -7,6 +7,8 @@ import { AccountingSettings } from '@/components/settings/accounting-settings';
 import { AccountingSettingsSkeleton } from '@/components/loading-states/accounting-settings-skeleton';
 import { accountingForm, invoiceCases } from '@/lib/settings/accounting';
 import { Activity, useEffect, useReducer, useState, type ReactElement } from 'react';
+import { TimeSettings } from '@/components/settings/time-settings';
+import { TimeSettingsSkeleton } from '@/components/loading-states/time-settings-skeleton';
 import { InvoiceSettingsPage } from '@/components/settings/invoice-settings';
 import { InvoiceSettingsSkeleton } from '@/components/loading-states/invoice-settings-skeleton';
 import { JobPreferences } from '@/components/settings/job-preferences';
@@ -248,6 +250,26 @@ const INVOICES = (
   />
 );
 
+function TimeRoute(): ReactElement {
+  return (
+    <TimeSettings
+      organizationId={ORGANIZATION}
+      role={window.sidebarFitRole}
+      breakRule={{
+        breakMode: 'manual',
+        autoBreakThresholdMinutes: 360,
+        autoBreakDurationMinutes: 30,
+        secondStepEnabled: false,
+        secondStepThresholdMinutes: 540,
+        secondStepDurationMinutes: 45,
+      }}
+      standbyRule={null}
+      standbyAllowance={null}
+      holidayRegion="NW"
+      closureDays={[]}
+    />
+  );
+}
 const DOCUMENTS = (
   <DocumentSettings
     organizationId={ORGANIZATION}
@@ -302,6 +324,8 @@ function SettingsRoute({ path, loading }: { path: string; loading: boolean }): R
   if (ownsFrame && section.slug === 'profil')
     return loading ? <ProfileSettingsSkeleton /> : <ProfileSettings />;
   if (ownsFrame && section.slug === 'rechnungen') return loading ? <InvoiceSettingsSkeleton /> : INVOICES;
+  if (ownsFrame && section.slug === 'zeiterfassung')
+    return loading ? <TimeSettingsSkeleton /> : <TimeRoute />;
   if (ownsFrame && section.slug === 'dokumente') return loading ? <DocumentSettingsSkeleton /> : DOCUMENTS;
   if (ownsFrame && loading) return <JobPreferencesSkeleton />;
   if (section.slug === 'auftraege-projekte')
