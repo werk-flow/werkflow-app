@@ -30,33 +30,12 @@ import {
   PHOTO_CASE_COLUMNS,
   photoCaseEntry,
   photoCaseProgressSchema,
+  readExpiredLinks,
   type PhotoCaseProgress,
 } from './list-page-server';
 import { PHOTO_READABILITIES } from './photo-check';
 import { isAutomationReleasedFor } from './release-gate';
 import { stageOf } from './stages';
-
-/**
- * Whether the last link for what is still to be sent ran out. While a request is open, only a link that leads to it
- * counts: none of the first round, of an answered request or of one the office took back. The codes end earlier and
- * only lead to a link.
- */
-async function readLinkExpired(admin: AdminClient, row: PhotoCaseProgress, readAt: Date): Promise<boolean> {
-  let links = admin
-    .from('photo_case_tokens')
-    .select('expires_at, photo_case_rounds(id)')
-    .eq('organization_id', row.organization_id)
-    .eq('case_id', row.id)
-    .eq('kind', 'link');
-  if (row.open_round_id)
-    links = links
-      .not('photo_case_rounds', 'is', null)
-      .is('photo_case_rounds.answered_at', null)
-      .is('photo_case_rounds.withdrawn_at', null);
-  const { data, error } = await links.order('expires_at', { ascending: false }).limit(1);
-  if (error) throw new Error('photo_case_link_read_failed');
-  return !data.some((link) => Date.parse(link.expires_at) > readAt.getTime());
-}
 
 const FILE_COLUMNS = 'title, document_id, created_at, documents(deleted_at, current_version_number)';
 
@@ -253,18 +232,17 @@ export async function readOfficeCase(
   const readAt = new Date();
   const stage = stageOf(row);
   const awaits = row.received_at === null;
-  const [photos, linkExpired, sent] = await Promise.all([
+  const [photos, expired, sent] = await Promise.all([
     awaits ? countUnsentPhotos(admin, organizationId, [row.id]) : null,
-    awaits && readLinkExpired(admin, row, readAt),
+    readExpiredLinks(admin, organizationId, [row], readAt),
     row.request_id !== null && row.sent_at !== null
       ? readSent(admin, row, destination, { requestId: row.request_id, sentAt: row.sent_at })
       : null,
   ]);
   return {
-    ...photoCaseEntry(row, stage, photos?.get(row.id) ?? 0, readAt),
+    ...photoCaseEntry(row, stage, photos?.get(row.id) ?? 0, readAt, expired),
     deletable: !sent || sent.deletionBlocker === null,
     stage,
-    linkExpired,
     sent,
   };
 }

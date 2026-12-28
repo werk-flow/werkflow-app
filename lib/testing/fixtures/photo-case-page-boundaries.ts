@@ -260,6 +260,19 @@ Object.assign(progress, {
   started_at: ANSWERED_AT,
   received_at: null,
 });
+const waitingList = () => readPhotoCasePage(ORGANIZATION_A, { stage: 'gesendet', page: 1 });
+for (const [at, expired] of [
+  ['2026-12-15T07:59:59.999Z', false],
+  ['2026-12-15T08:00:00.000Z', true],
+] as const) {
+  setSystemTime(new Date(at));
+  const listed = (await waitingList()).entries.find((entry) => entry.id === SENT_CASE);
+  assert.deepEqual([listed?.reminderDue, listed?.linkExpired], [true, expired], at);
+}
+world.failingTables.add('photo_case_tokens');
+await assert.rejects(waitingList(), /photo_case_link_read_failed/);
+world.failingTables.delete('photo_case_tokens');
+setSystemTime(new Date('2026-12-16T08:00:00.000Z'));
 const waiting = await readPhotoCaseDetail(ORGANIZATION_A, SENT_CASE);
 assert.deepEqual(
   [waiting?.stage, waiting?.awaitsCustomer, waiting?.unsentPhotos, waiting?.linkExpired],
@@ -284,7 +297,7 @@ for (const [office, left, shown] of [
 ] as const) {
   Object.assign(progress, { customer_phone: office, client_requests: { caller_phone: left } });
   assert.equal((await readPhotoCaseDetail(ORGANIZATION_A, SENT_CASE))?.customerPhone, shown);
-  const listed = await readPhotoCasePage(ORGANIZATION_A, { stage: 'gesendet', page: 1 });
+  const listed = await waitingList();
   assert.equal(listed.entries.find(({ id: listedId }) => listedId === SENT_CASE)?.customerPhone, shown);
 }
 

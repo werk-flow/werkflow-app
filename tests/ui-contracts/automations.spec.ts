@@ -202,6 +202,24 @@ test('„Erinnern“ stands only on a due customer and opens its link; a failure
   await expect(dialog.getByRole('link', { name: 'SMS', exact: true })).toHaveCount(0);
 });
 
+test('an expired link offers „Neuer Link“ once on the row and opens the customer’s link dialog', async ({
+  page,
+}) => {
+  await open(page, 375);
+  await page.evaluate(() => window.dispatchEvent(new Event('contract-automations-link-expired')));
+  const row = page.getByRole('group', { name: 'Renate Söllner', exact: true });
+  const link = row.getByRole('button', { name: 'Neuer Link', exact: true });
+  await expect(link).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Erinnern' })).toHaveCount(0);
+  await row.getByRole('button', { name: 'Aktionen öffnen' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Löschen' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Neuer Link' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await link.click();
+  await expect(page.getByRole('dialog', { name: 'Link für Renate Söllner', exact: true })).toBeVisible();
+  await expectHeldWrite(page, 'further-link');
+});
+
 test('„Löschen“ waits for the answer and keeps a refusal in its confirmation', async ({ page }) => {
   await open(page, 375);
   const row = page.getByRole('group', { name: 'Familie Oberländer', exact: true });

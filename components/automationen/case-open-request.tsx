@@ -69,7 +69,7 @@ export function OpenRequest({
   missing,
   words,
   unsentPhotos,
-  remind,
+  linkLabel,
   disabled,
   error,
   onFurtherLink,
@@ -78,7 +78,7 @@ export function OpenRequest({
   missing: FurtherRequest;
   words: string;
   unsentPhotos: number;
-  remind: boolean;
+  linkLabel: string;
   disabled: boolean;
   error: string | null;
   onFurtherLink: () => void;
@@ -94,7 +94,7 @@ export function OpenRequest({
       </div>
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="outline" disabled={disabled} onClick={onFurtherLink}>
-          {remind ? 'Erinnern' : 'Neuer Link'}
+          {linkLabel}
         </Button>
         <ConfirmActionDialog
           // Another request in its place closes the confirmation: the office has not read that one.
