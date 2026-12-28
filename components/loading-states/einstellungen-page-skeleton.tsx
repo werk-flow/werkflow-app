@@ -27,16 +27,6 @@ import {
 } from './settings-section-skeletons';
 import { KiOrganizationMemorySkeleton } from './ki-memory-skeleton';
 
-function TextLinesSkeleton({ lines }: { lines: number }): ReactElement {
-  return (
-    <div className="space-y-2 sm:col-span-2">
-      {Array.from({ length: lines }).map((_, index) => (
-        <Skeleton key={index} className="h-4 w-full max-w-2xl" />
-      ))}
-    </div>
-  );
-}
-
 /** An area without options yet. */
 const PLACEHOLDER = (
   <EmptyRegionSkeleton className="rounded-lg border bg-card">
