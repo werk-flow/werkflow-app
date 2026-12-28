@@ -25,7 +25,7 @@
         "tabs": ["button"],
         "tools": ["input"],
         "primary": ["dropdown-menu-trigger"],
-        "filters": ["popover-trigger"]
+        "filters": ["button"]
       }
     },
     "1920": {
@@ -35,7 +35,7 @@
         "tabs": ["button"],
         "tools": ["input"],
         "primary": ["dropdown-menu-trigger"],
-        "filters": ["popover-trigger"]
+        "filters": ["button"]
       }
     }
   }

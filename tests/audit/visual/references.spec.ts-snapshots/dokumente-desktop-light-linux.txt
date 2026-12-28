@@ -35,11 +35,9 @@ Dokumente
 Verknüpfungen
 Alle Dateien
 Papierkorb
-Kategorie
-:
+Kategorie:
 Alle
-Verknüpfung
-:
+Verknüpfung:
 Alle
 Name
 Typ
