@@ -8,7 +8,7 @@ import { FormPair } from '@/components/shared/form-layout';
 import { Button, BUTTON_WIDTH } from '@/components/ui/button';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Field } from '@/components/ui/field';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
 
 // Einstellungen → Zeiterfassung: what the page and its loading screen share.
 
@@ -348,10 +348,11 @@ export function ClosureDayRow({ date, label, action }: { date: string; label: st
   );
 }
 
+/** Unseen words inside a sentence or a paragraph, where a `Skeleton`, a block, may not stand. */
 export function LoadingWords({ words }: { words: string }) {
   return (
-    <Skeleton className="inline-block">
+    <span {...skeletonProps('inline-block')}>
       <span className="invisible">{words}</span>
-    </Skeleton>
+    </span>
   );
 }
