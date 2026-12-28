@@ -73,6 +73,16 @@ test('closing the request keeps the prepared PDF and a corrected phone refreshes
   await pdf.expectReplaced();
 });
 
+test('a late photo check without a reading refreshes both PDF links', async ({ page }) => {
+  await open(page, 1280, 'plate-unchecked');
+  await expect(visibleText(page, 'Nicht geprüft')).toBeVisible();
+  const pdf = await preparePdf(page);
+
+  await refreshCase(page, 'plate-blurry');
+  await expect(visibleText(page, 'Unscharf')).toBeVisible();
+  await pdf.expectReplaced();
+});
+
 test('a renewed photo URL keeps the prepared PDF and a new reading refreshes both links', async ({
   page,
 }) => {
