@@ -14,6 +14,7 @@ import { BannerProvider } from '@/components/ui/banner';
 import { UserProfileProvider } from '@/components/user/user-profile-context';
 import type { EmployeeDispatchCard } from '@/lib/dispatch/types';
 import type { Job, JobWithDetails, Project } from '@/lib/jobs/types';
+import { snapshot, openBlocker } from '@/lib/testing/fixtures/work-lifecycle';
 import { inertRouter } from '@/lib/testing/inert-router';
 import { correctionFact, recordedEntry } from '@/lib/testing/time-correction-arbitraries';
 import { correctionFactToEntry } from '@/lib/time-corrections/types';
@@ -67,10 +68,17 @@ function jobPage(work: JobWithDetails, manager = true) {
   );
 }
 
-function projectPage(executionStateOverride: Project['executionStateOverride'], jobs: Job[], manager = true) {
+function projectPage(
+  executionStateOverride: Project['executionStateOverride'],
+  jobs: Job[],
+  manager = true,
+  overrides: Partial<React.ComponentProps<typeof ProjectDetailContent>> = {},
+  siteId: string | null = null,
+) {
   const project: Project = {
     ...job,
     id: 'project',
+    siteId,
     name: 'Heizung erneuern',
     projectNumber: 'PRJ-2026-001',
     statusOverride: null,
@@ -93,9 +101,78 @@ function projectPage(executionStateOverride: Project['executionStateOverride'], 
       workLeadPanel={null}
       ledOverview={null}
       scopeSection={null}
+      {...overrides}
     />
   );
 }
+
+test('the office project shows the site access note and each job’s own team', () => {
+  const work = { ...job, jobNumber: 'A-42', plannedDate: null };
+  const jobs = [work, { ...work, id: 'other', jobNumber: 'A-43' }];
+  const facts = {
+    location: {
+      site: {
+        id: 'hof',
+        name: 'Werkstatt',
+        street: null,
+        postalCode: null,
+        city: null,
+        accessNotes: 'Seitentor',
+      },
+      contact: null,
+    },
+    names: { [job.id]: ['Team Nord'], other: ['Team Süd'] },
+  };
+  for (const manager of [true, false]) {
+    const page = renderDetails(projectPage(null, jobs, manager, { officeFacts: facts }, 'hof'));
+    expect(page.includes('Seitentor')).toBe(manager);
+    expect(page.includes('Team Nord')).toBe(manager);
+    if (manager) {
+      const first = page.split('href="/auftraege/projekt/PRJ-2026-001/A-42"')[1]?.split('</a>')[0];
+      expect(first).toContain('Team Nord');
+      expect(first).not.toContain('Team Süd');
+      expect(first).toContain('Ohne Termin');
+    }
+  }
+});
+
+test('a failed document read offers a retry inside project evidence for both views', () => {
+  for (const manager of [true, false]) {
+    const page = renderDetails(projectPage(null, [job], manager, { projectDocuments: null }));
+    const evidence = page
+      .split('id="arbeitsnachweise"')[1]
+      ?.split('Dokumente konnten nicht geladen werden')[0];
+    expect(evidence?.includes('Dokumente für Arbeitsnachweise konnten nicht geladen werden')).toBe(true);
+    expect(evidence?.includes('Erneut versuchen')).toBe(true);
+  }
+});
+
+test('a cancelled project offers no start or new points and keeps parking only in the list', () => {
+  const parking = { ...openBlocker('parking'), job_id: null, project_id: 'project', details: 'Gerät fehlt' };
+  const blocker = { ...parking, id: 'second', kind: 'blocker' as const };
+  for (const executionState of ['not_started', 'cancelled'] as const) {
+    const render = (blockers: (typeof parking)[]) =>
+      renderDetails(
+        projectPage(null, [job], true, {
+          lifecycleSnapshot: snapshot({
+            targetType: 'project',
+            targetId: 'project',
+            executionState,
+            blockers,
+          }),
+        }),
+      );
+    const active = executionState !== 'cancelled';
+    const empty = render([]);
+    for (const text of ['Startbereit', 'Blocker hinzufügen', 'Voraussetzung hinzufügen'])
+      expect(empty.includes(text)).toBe(active);
+    const page = render([parking, blocker]);
+    expect(page.includes('Gerät fehlt')).toBe(true);
+    expect(page.split('>Geparkt<').length - 1).toBe(active ? 2 : 1);
+    expect(page.includes('>1 Blocker<')).toBe(active);
+    expect(page.includes('Parkgrund prüfen')).toBe(active);
+  }
+});
 
 test('the project card counts work cancelled while running separately', () => {
   const done: Job = { ...job, status: 'fertig', executionState: 'execution_complete' };

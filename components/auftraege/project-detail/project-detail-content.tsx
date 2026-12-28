@@ -1,5 +1,9 @@
 'use client';
 
+import type { ProjectOfficeFacts } from '@/lib/projects/project-office-facts';
+import { JobRelations } from '../job-detail/job-record-facts';
+import { useGroupRead } from '@/hooks/use-group-read';
+import { StaleRegion } from '@/components/shared/stale-region';
 import type { OriginRequestLink } from '../shared/origin-request-line';
 import { useState, useMemo, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
@@ -48,6 +52,7 @@ import { workArtifactTimeOptions } from '@/lib/work-artifacts/time-options';
 
 interface ProjectDetailContentProps {
   project: Project;
+  officeFacts?: ProjectOfficeFacts | null;
   client: Client | null;
   jobs: Job[];
   derivedStatus: DerivedProjectStatus;
@@ -110,6 +115,9 @@ function useProjectDetailRealtime({ router, liveProjectId, isAdminOrManager }: P
 
   useRealtimeRouterRefresh({
     tables: [
+      'client_sites',
+      'client_contacts',
+      'profile_signals',
       'job_material_lines',
       'inventory_stock_levels',
       'inventory_movements',
@@ -234,27 +242,32 @@ function projectWorkLeadSection({ workLeadPanel, members }: ProjectDetailContent
   );
 }
 
+function ProjectRelations({ content, state }: ProjectDetailSectionProps) {
+  const { liveProject, liveClient, dialogState } = state;
+  const { shown, stale } = useGroupRead(
+    content.officeFacts?.location ?? null,
+    [liveProject.id, liveProject.siteId, liveProject.contactId].join('/'),
+  );
+  const site = shown?.site?.id === liveProject.siteId ? shown.site : null;
+  const contact = shown?.contact?.id === liveProject.contactId ? shown.contact : null;
+  return (
+    <>
+      {((!site && liveProject.siteId) || (!contact && liveProject.contactId)) && (
+        <RegionLoadError title="Einsatzort und Kontakt konnten nicht geladen werden" />
+      )}
+      <StaleRegion {...stale}>
+        <JobRelations
+          job={{ client: liveClient, site, contact }}
+          onClient={() => dialogState.setShowClientDialog(true)}
+        />
+      </StaleRegion>
+    </>
+  );
+}
+
 export function ProjectDetailContent(content: ProjectDetailContentProps) {
-  const {
-    project,
-    jobs,
-    client,
-    derivedStatus,
-    members,
-    isAdminOrManager,
-    instructionItems,
-    lifecycleSnapshot,
-    handoverWorkspace,
-    originRequest,
-  } = content;
-  const state = useProjectDetailState({
-    project,
-    jobs,
-    client,
-    derivedStatus,
-    isAdminOrManager,
-    instructionItems,
-  });
+  const { project, members, isAdminOrManager, lifecycleSnapshot, handoverWorkspace, originRequest } = content;
+  const state = useProjectDetailState(content);
   const { liveProject, setLiveProject, liveJobs, setLiveJobs, dialogState, liveClient, liveDerivedStatus } =
     state;
 
@@ -291,10 +304,11 @@ export function ProjectDetailContent(content: ProjectDetailContentProps) {
           <div className="min-w-0 space-y-6">
             <MetadataSection title="Details" fields={metadataFields} isEditable={isAdminOrManager} />
 
-            <ProjectDetailClientCard
-              liveClient={liveClient}
-              onAssignClient={isAdminOrManager ? () => dialogState.setShowClientDialog(true) : undefined}
-            />
+            {isAdminOrManager ? (
+              <ProjectRelations content={content} state={state} />
+            ) : (
+              <ProjectDetailClientCard liveClient={liveClient} onAssignClient={undefined} />
+            )}
 
             {projectWorkLeadSection(content, liveProject.id)}
 
@@ -337,6 +351,7 @@ function ProjectDetailWorkColumn({ content, state }: ProjectDetailSectionProps) 
         project={liveProject}
         isAdminOrManager={isAdminOrManager}
         onAssignJobs={() => dialogState.setShowAssignJobsDialog(true)}
+        names={isAdminOrManager ? (content.officeFacts?.names ?? null) : undefined}
         membersFailed={members === null}
       />
 
@@ -383,7 +398,7 @@ function ProjectDetailEvidenceSections({ content, state }: ProjectDetailSectionP
           initialArtifacts={initialArtifacts}
           isManager={isAdminOrManager}
           currentUserId={content.currentUserId}
-          documents={projectDocuments ?? []}
+          documents={projectDocuments}
           evidenceRequirements={state.artifactEvidenceRequirements}
           instructionOptions={state.artifactInstructionOptions}
           timeEntryOptions={state.artifactTimeEntryOptions}
@@ -400,6 +415,7 @@ function ProjectDetailEvidenceSections({ content, state }: ProjectDetailSectionP
           jobDocumentGroups={jobDocumentGroups}
           documentTarget={{ kind: 'project', projectId: liveProject.id }}
           contextLabel={liveProject.name}
+          emphasizeUpload={false}
           canUpload={isAdminOrManager}
           canManage={isAdminOrManager}
         />

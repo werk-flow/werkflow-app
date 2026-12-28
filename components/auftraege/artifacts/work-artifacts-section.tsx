@@ -1,6 +1,7 @@
 'use client';
 
 import { jobSectionHeading } from '@/components/auftraege/shared/job-section-heading';
+import { RegionLoadError } from '@/components/shared/region-load-error';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SectionError } from '@/components/ui/section-error';
@@ -38,7 +39,7 @@ type WorkArtifactsSectionProps = WorkArtifactTarget & {
   initialArtifacts: WorkArtifactSummary[];
   isManager: boolean;
   currentUserId: string;
-  documents: OrganizationDocument[];
+  documents: OrganizationDocument[] | null;
   evidenceRequirements?: WorkArtifactEvidenceRequirement[];
   timeEntryOptions?: WorkArtifactTimeSourceOption[];
   /** The viewer's recorded time of today on the job: a new work report's Beginn and Ende. */
@@ -56,6 +57,10 @@ type WorkArtifactsSectionProps = WorkArtifactTarget & {
   ownCode?: ArtifactCode;
   bare?: boolean;
 };
+
+const documentFailure = (
+  <RegionLoadError title="Dokumente für Arbeitsnachweise konnten nicht geladen werden" />
+);
 
 export function WorkArtifactsSection({
   targetType,
@@ -87,14 +92,15 @@ export function WorkArtifactsSection({
     { targetType, targetId, initialArtifacts, editing, setRemoteVersions },
     refreshOnLeadSignal,
   );
-  const artifacts = view.data ?? initialArtifacts;
 
+  const artifacts = view.data ?? initialArtifacts;
   return (
     <div
       id="arbeitsnachweise"
       data-testid="work-artifacts-section"
       className={bare ? undefined : 'rounded-lg border bg-card p-4 sm:p-5'}
     >
+      {documents === null && documentFailure}
       <WorkArtifactList
         artifacts={artifacts}
         readOnly={readOnly}
@@ -122,7 +128,7 @@ export function WorkArtifactsSection({
           initialSummary={artifacts.find((artifact) => artifact.id === selectedId) ?? null}
           isManager={isManager}
           currentUserId={currentUserId}
-          documents={documents}
+          documents={documents ?? []}
           evidenceRequirements={evidenceRequirements}
           timeEntryOptions={timeEntryOptions}
           recordedVisit={recordedVisit}
