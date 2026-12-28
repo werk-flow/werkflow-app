@@ -230,6 +230,19 @@ test('article preview and row keep confirmed stock through a refusal, a booking 
   for (const region of [pipe, pane]) await expect(region).toContainText('4 Meter');
 });
 
+test('the basket retry stays labelled after the last waiting basket disappears', async ({ page }) => {
+  await openContractFixture(page, 'inventory-refresh', office);
+  const baskets = page.getByRole('region', { name: 'Empfangene Warenkörbe', exact: true });
+  await page.evaluate(() => window.uiContractAnswerInventoryRead('orders'));
+  await expect(baskets.getByRole('link')).toBeVisible();
+  await page.evaluate(() => window.uiContractAnswerInventoryRead('orders-without-baskets'));
+  await expect(baskets).toHaveCount(0);
+  await page.evaluate(() => window.uiContractAnswerInventoryRead('basket-failed'));
+  await expect(baskets.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible();
+  await expect(baskets.getByRole('link')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /GM-20413/ })).toBeVisible();
+});
+
 test('a failed order or basket refresh keeps just that region inert', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 950 });
   await openContractFixture(page, 'inventory-refresh', office);

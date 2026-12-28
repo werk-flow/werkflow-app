@@ -59,7 +59,9 @@ export type OfficeRead = Omit<OfficeReads, 'overview'> & {
 export function useOfficeRead({ readKey, overview, history, orders, waitingBaskets }: OfficeReads) {
   const movements = useLastRead(readKey, history?.status === 'loaded' ? history : null);
   const purchases = useLastRead(readKey, orders?.status === 'loaded' ? orders : null);
-  const baskets = useLastRead(readKey, waitingBaskets?.status === 'loaded' ? waitingBaskets : null);
+  const lastBaskets = useLastRead(readKey, waitingBaskets?.status === 'loaded' ? waitingBaskets : null);
+  // An empty basket list has no heading. Keep the named failure and retry when no rows remain.
+  const baskets = lastBaskets?.baskets.length ? lastBaskets : null;
   const read = useMemo(
     () =>
       overview && {

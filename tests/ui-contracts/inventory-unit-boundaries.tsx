@@ -11,6 +11,7 @@ import { LocationsView } from '@/components/inventar/inventory-locations-view';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableRow } from '@/components/ui/table';
 import { inventoryPageQuerySchema } from '@/lib/inventory/list-page';
+import type { IdsWaitingBaskets } from '@/lib/ids/basket-schemas';
 import type { InventoryLocation, InventoryOverview, InventoryOverviewItem } from '@/lib/inventory/types';
 import { ENTRIES, basket, order } from './inventory-movements-boundaries';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
@@ -29,6 +30,7 @@ declare global {
         | 'loaded'
         | 'created'
         | 'orders'
+        | 'orders-without-baskets'
         | 'orders-failed'
         | 'basket-failed'
         | 'booked'
@@ -187,7 +189,7 @@ type OfficeRead = {
   readKey: string;
   historyFailed?: boolean;
   ordersFailed?: boolean;
-  basketFailed?: boolean;
+  waitingBaskets?: IdsWaitingBaskets;
   overview: InventoryOverview | null;
 };
 
@@ -214,7 +216,7 @@ export function InventoryRefreshContractFixture(): React.JSX.Element {
     window.addEventListener(ROUTE_REFRESH_EVENT, hold);
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, hold);
   }, []);
-  const { readKey, overview, historyFailed, ordersFailed, basketFailed } =
+  const { readKey, overview, historyFailed, ordersFailed, waitingBaskets } =
     read instanceof Promise ? use(read) : read;
   return (
     <main style={{ height: '100vh' }}>
@@ -242,13 +244,7 @@ export function InventoryRefreshContractFixture(): React.JSX.Element {
                     total: 2,
                   }
           }
-          waitingBaskets={
-            readKey !== 'orders'
-              ? null
-              : basketFailed
-                ? { status: 'failed' }
-                : { status: 'loaded', baskets: [basket] }
-          }
+          waitingBaskets={waitingBaskets ?? null}
         />
       )}
     </main>
@@ -362,6 +358,7 @@ function inventoryRead(answer: Parameters<Window['uiContractAnswerInventoryRead'
       return { readKey: 'movements', overview, historyFailed: answer === 'movements-failed' };
     }
     case 'orders':
+    case 'orders-without-baskets':
     case 'orders-failed':
     case 'basket-failed': {
       const overview = officeOverview();
@@ -370,7 +367,10 @@ function inventoryRead(answer: Parameters<Window['uiContractAnswerInventoryRead'
         readKey: 'orders',
         overview,
         ordersFailed: answer === 'orders-failed',
-        basketFailed: answer === 'basket-failed',
+        waitingBaskets:
+          answer === 'basket-failed'
+            ? { status: 'failed' }
+            : { status: 'loaded', baskets: answer === 'orders-without-baskets' ? [] : [basket] },
       };
     }
     case 'long-place': {
