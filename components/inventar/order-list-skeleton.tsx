@@ -1,34 +1,30 @@
 import { Building2, CircleCheck, ShoppingCart } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
-import { ListPageRows } from '@/components/shared/list-page-frame';
+import { InventoryPhoneList } from './inventory-parts';
 import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { SkeletonRows, ColumnsTableHeader } from '@/components/ui/skeleton-table';
-import { Table, TableBody } from '@/components/ui/table';
+import { Table, TableBody, TableCell } from '@/components/ui/table';
 import { PURCHASE_ORDER_COLUMNS } from './order-columns';
 
 /** The orders while they load: rows on a phone, the table from the tablet on. */
 export function PurchaseOrderListSkeleton() {
   return (
     <>
-      <ListPageRows composed>
+      <InventoryPhoneList label="Bestellungen">
         {Array.from({ length: 7 }, (_, index) => (
-          <ListResultSkeleton
-            key={index}
-            status={<span className="h-5 w-20" />}
-            subtitle=" "
-            meta={<span className="h-8" />}
-          />
+          <li key={index}>
+            <ListResultSkeleton
+              status={<span className="h-5 w-20" />}
+              subtitle=" "
+              meta={<span className="h-8" />}
+            />
+          </li>
         ))}
-      </ListPageRows>
-      <div className="hidden md:block">
-        <Table list>
-          <ColumnsTableHeader columns={PURCHASE_ORDER_COLUMNS} />
-          <TableBody>
-            <SkeletonRows columns={PURCHASE_ORDER_COLUMNS} rows={9} />
-          </TableBody>
-        </Table>
-      </div>
+      </InventoryPhoneList>
+      <OrderTable>
+        <SkeletonRows columns={PURCHASE_ORDER_COLUMNS} rows={9} />
+      </OrderTable>
     </>
   );
 }
@@ -62,5 +58,49 @@ export function OrderTools({
         </>
       )}
     </>
+  );
+}
+
+export function OrderGroup({ children, busy = false }: { children: ReactNode; busy?: boolean }) {
+  return (
+    <div className="space-y-4" inert={busy} aria-busy={busy}>
+      {children}
+    </div>
+  );
+}
+
+export function OrderTable({ children }: { children: ReactNode }) {
+  return (
+    <div className="hidden md:block">
+      <Table list scrollLabel="Bestellungen">
+        <ColumnsTableHeader columns={PURCHASE_ORDER_COLUMNS} />
+        <TableBody>{children}</TableBody>
+      </Table>
+    </div>
+  );
+}
+
+export function OrderTextCell({
+  column,
+  children,
+  open = false,
+}: {
+  open?: boolean;
+  column: 'order' | 'target' | 'commission';
+  children: ReactNode;
+}) {
+  const styles = {
+    order: 'sticky left-0 max-w-72 font-semibold wrap-anywhere bg-background data-[state=open]:bg-hover',
+    target: 'max-w-56 wrap-anywhere',
+    commission: 'max-w-40 wrap-anywhere',
+  };
+  return (
+    <TableCell
+      data-state={open ? 'open' : undefined}
+      identity={column === 'order'}
+      className={styles[column]}
+    >
+      {children}
+    </TableCell>
   );
 }

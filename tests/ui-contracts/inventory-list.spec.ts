@@ -68,6 +68,16 @@ for (const width of [320, 375, 768, 1280, 1920]) {
     await expect(place.getByRole('button', { name: 'Umlagern', exact: true })).toBeVisible();
     await checkLoading(page, count);
   });
+  test(`Bestellungen keeps its order link and tools at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openContractFixture(page, 'inventory-refresh', office);
+    await page.evaluate(() => window.uiContractAnswerInventoryRead('orders'));
+    const order = page.getByRole('link', { name: /GM-20413/ });
+    await expect(order).toHaveAttribute('href', '/inventar/bestellungen/order');
+    await expect(page.getByRole('link', { name: /Warenkorb von/ })).toBeVisible();
+    await checkLoading(page, order);
+    await expect(page.getByRole('complementary')).toHaveCount(width === 1920 ? 1 : 0);
+  });
   test(`Bewegungen keeps the history filters and rows in place at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await openContractFixture(page, 'inventory-refresh', office);
@@ -165,5 +175,75 @@ test('the pending article keeps all three decimals until confirmation on both la
         window.uiContractWrites.answer?.(null);
         window.uiContractAnswerInventoryRead('created');
       });
+  }
+});
+
+test('the preview follows the selected article and gives focus back to its row', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 950 });
+  await openContractFixture(page, 'inventory-refresh', office);
+  const pane = page.getByRole('complementary');
+  await expect(pane).toContainText('Kupferrohr');
+  const valve = page.getByRole('button', { name: /Vorschau für Rückfluss/ });
+  await valve.click();
+  await expect(pane).toContainText('Bus 1');
+  await pane.getByRole('button', { name: 'Vorschau schließen', exact: true }).click();
+  await expect(pane).toHaveCount(0);
+  await expect(valve).toBeFocused();
+  await valve.press('Enter');
+  await expect(pane).toContainText('Bus 1');
+  await page.evaluate(() => window.uiContractAnswerInventoryRead('planned'));
+  await expect(pane).toContainText('0,001 Meter');
+  await expect(pane).not.toContainText('Bogen 90°');
+  await page.evaluate(() => window.uiContractAnswerInventoryRead('planned-empty'));
+  await expect(pane).toHaveCount(0);
+  await page.evaluate(() => window.uiContractAnswerInventoryRead('long-place'));
+  await expect(pane).toContainText('1 Meter reserviert');
+  expect(await pane.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+});
+
+test('article preview and row keep confirmed stock through a refusal, a booking and a later read', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 950 });
+  await openContractFixture(page, 'inventory-refresh', office);
+  const pane = page.getByRole('complementary');
+  const pipe = page.getByRole('row', { name: /Kupferrohr/ });
+  await pane.getByRole('button', { name: 'Bestand ändern', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Bestand ändern', exact: true });
+  const quantity = dialog.locator('#inventory-stock-quantity');
+  await quantity.fill('1,125');
+  const submit = dialog.getByRole('button', { name: 'Speichern', exact: true });
+  await submit.click();
+  await page.evaluate(() => window.uiContractWrites.answer?.('save_failed'));
+  await expect(quantity).toHaveValue('1,125');
+  await expect(submit).toBeEnabled();
+  await submit.click();
+  await page.evaluate(() => window.uiContractWrites.answer?.(null));
+  await expect(dialog).toHaveCount(0);
+  for (const region of [pipe, pane]) await expect(region).toContainText('4 Meter');
+  await page.evaluate(() => window.uiContractAnswerInventoryRead('booked'));
+  for (const region of [pipe, pane]) await expect(region).toContainText('5,125 Meter');
+  await page.evaluate(() => window.uiContractAnswerInventoryRead('loaded'));
+  for (const region of [pipe, pane]) await expect(region).toContainText('4 Meter');
+});
+
+test('a failed order or basket refresh keeps just that region inert', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 950 });
+  await openContractFixture(page, 'inventory-refresh', office);
+  await page.evaluate(() => window.uiContractAnswerInventoryRead('orders'));
+  const pane = page.getByRole('complementary');
+  await page.getByRole('button', { name: /Vorschau für .*GM-20500/ }).click();
+  const open = pane.getByRole('link', { name: 'Öffnen', exact: true });
+  await expect(open).toHaveAttribute('href', '/inventar/bestellungen/second');
+  const stale = page.getByRole('main').locator('[data-slot=stale-content]');
+  for (const answer of ['orders-failed', 'basket-failed'] as const) {
+    await page.evaluate((key) => window.uiContractAnswerInventoryRead(key), answer);
+    await expect(stale).toHaveAttribute('inert', '');
+    await expect(stale).toContainText(answer === 'orders-failed' ? 'GM-20500' : 'Warenkorb von');
+    await expect(pane.locator('[inert]')).toHaveCount(answer === 'orders-failed' ? 1 : 0);
+    await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+    await page.evaluate(() => window.uiContractAnswerInventoryRead('orders'));
+    await expect(stale).toHaveCount(0);
+    await expect(open).toHaveAttribute('href', '/inventar/bestellungen/second');
   }
 });

@@ -10,6 +10,7 @@ import { isServerRow, withPendingDraft } from '@/lib/inventory/pending-drafts';
 import type { InventoryLocation, InventoryOverviewItem } from '@/lib/inventory/types';
 import {
   InventoryItemCells,
+  type InventoryPreview,
   InventoryItemPhoneRow,
   PendingItemPhoneRow,
   pendingItemRowCells,
@@ -27,11 +28,13 @@ export function InventoryItemsTab({
   locations,
   filters,
   editing,
+  preview,
 }: {
   list: ItemList;
   items: InventoryOverviewItem[];
   locations: InventoryLocation[];
   filters: ItemFilters;
+  preview: InventoryPreview;
   editing: ReturnType<typeof useInventoryEditing>;
 }) {
   const pendingDraft = list === 'all' ? editing.item.pendingDraft : null;
@@ -63,8 +66,9 @@ export function InventoryItemsTab({
       <ArticleTable>
         {rows.map((item) =>
           isServerRow(item) ? (
-            <TableRow key={item.id} className="group">
+            <TableRow key={item.id} className="group" open={preview?.id === item.id}>
               <InventoryItemCells
+                preview={preview}
                 item={item}
                 busy={isItemBusy(item.id)}
                 locations={locations}

@@ -231,6 +231,23 @@ export const ENTRIES = [
   }),
 ];
 
+export const basket = {
+  id: 'basket',
+  supplierName: 'Großhandel Nordrohr',
+  target: { kind: 'location', id: location.id, href: '/inventar', label: 'Lager Nord' },
+  returnKind: 'bestellt',
+  lineCount: 3,
+  receivedAt: '2026-12-01T08:00:00Z',
+} as const;
+export const order = {
+  ...basket,
+  id: 'order',
+  state: 'warenkorb',
+  supplierOrderNumber: 'GM-20413',
+  kommission: null,
+  createdAt: basket.receivedAt,
+} as const;
+
 function FilteredOrders() {
   const navigation = useListNavigation();
   const filters = useInventoryFilters(
@@ -238,22 +255,6 @@ function FilteredOrders() {
     navigation,
   );
   const filtered = filters.orderStateFilter !== 'all';
-  const basket = {
-    id: 'basket',
-    supplierName: 'Großhandel Nordrohr',
-    target: { kind: 'location', id: location.id, href: '/inventar', label: 'Lager Nord' },
-    returnKind: 'bestellt',
-    lineCount: 3,
-    receivedAt: '2026-12-01T08:00:00Z',
-  } as const;
-  const order = {
-    ...basket,
-    id: 'order',
-    state: 'warenkorb',
-    supplierOrderNumber: 'GM-20413',
-    kommission: null,
-    createdAt: basket.receivedAt,
-  } as const;
   const rows = filtered ? [] : [order];
   return (
     <section aria-label="Bestellungen" className="px-4">
