@@ -457,6 +457,7 @@ for (const [name, loadedControl] of [
   ['Organisation', 'Organisation speichern'],
   ['Profil', 'Profil speichern'],
   ['Rechnungen', 'Nummernkreis hinzufügen'],
+  ['Zeiterfassung', 'Zeiterfassung speichern'],
   ['Dokumente & Briefpapier', 'Angaben speichern'],
 ] as const)
   for (const width of [375, 1280, 1920]) {
