@@ -53,11 +53,14 @@ for (const width of [1280, 375]) {
     await expect(layer).toBeVisible();
     await expect(placeholders).not.toHaveCount(0);
     await expect(first).toHaveCount(0);
-    await expect(layer).toBeFocused();
+    // The sheet starts on its close button, which stays; the popover holds the focus for its field.
+    const start = phone ? layer.getByRole('button', { name: 'Schließen' }) : layer;
+    await expect(start).toBeFocused();
     const height = () => layer.evaluate((element) => element.scrollHeight);
     const waiting = await height();
     await answerFieldEditor(page, true);
-    await expect(first).toBeFocused();
+    await expect(first).toBeVisible();
+    await expect(phone ? start : first).toBeFocused();
     await expect(layer.locator('[data-slot="skeleton"]')).toHaveCount(0);
     expect(await height()).toBe(waiting);
     await page.keyboard.press('Escape');
@@ -78,7 +81,7 @@ for (const width of [1280, 375]) {
     await answerFieldEditor(page, false);
     await expect(layer.getByRole('alert')).toContainText('Filter konnten nicht geladen werden');
     const retry = layer.getByRole('button', { name: 'Erneut versuchen' });
-    await expect(retry).toBeFocused();
+    await expect(phone ? layer.getByRole('button', { name: 'Schließen' }) : retry).toBeFocused();
     await retry.press('Enter');
     expect(await fieldEditorLoads(page)).toBe(2);
     await answerFieldEditor(page, true);

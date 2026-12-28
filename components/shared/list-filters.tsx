@@ -27,7 +27,7 @@ type Props = { filters: readonly Filter[] };
 function FilterFields({ filter, first = true }: { filter: Filter; first?: boolean }) {
   const id = useId();
   return (
-    <div className="grid gap-3" data-filter-start={first && filter.preload ? id : undefined}>
+    <div className="grid gap-3" data-filter-start={filter.preload && id}>
       {filter.fields(id, first)}
       {filter.clear && (
         <Button type="button" variant="link" size="sm" onClick={filter.clear}>
@@ -53,7 +53,10 @@ function triggerProps(started: boolean, start: () => void, preload?: () => void)
   };
 }
 
-/** Keep focus in the layer while its first field downloads, even when a reset button is already there. */
+/**
+ * Keep focus in the popover while its field downloads, even when a reset button is already there.
+ * The phone sheet needs none of this: it starts on its close button, which never waits.
+ */
 function focusFilter(event: Event) {
   const layer = event.currentTarget;
   if (!(layer instanceof HTMLElement)) return;
@@ -121,7 +124,7 @@ export function ListFilterSheet({ filters }: Props) {
   return (
     <Sheet defaultOpen>
       <SheetTrigger asChild>{trigger}</SheetTrigger>
-      <SheetContent side="bottom" size="filter" aria-describedby={undefined} onOpenAutoFocus={focusFilter}>
+      <SheetContent side="bottom" size="filter" aria-describedby={undefined}>
         <SheetTitle className="mb-4">Filter</SheetTitle>
         <div className="grid gap-4">
           {filters.map((filter, index) => (
