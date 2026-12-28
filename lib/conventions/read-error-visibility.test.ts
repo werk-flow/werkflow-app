@@ -386,12 +386,6 @@ const ABSENCE = /not_found|not_a_member|_missing$|not_exist|no_longer|_gone$/;
 /** Existing breaches, keyed `file::function::binding`; shrink-only (docs/technical/testing.md). */
 const FAILED_READS_ANSWERED_AS_ABSENCE: readonly string[] = [
   'lib/personnel/actions.ts::requireManagerAndRecord::data',
-  'lib/planning/actions.ts::setPlanningOccurrenceStatus::occurrence',
-  'lib/planning/actions.ts::updatePlanningCalendarEntry::occurrence',
-  'lib/planning/edit-assignments.ts::resolveSelectedPlanningAssignments::records',
-  'lib/planning/series-sources.ts::loadRescheduleSeries::series',
-  'lib/planning/series-sources.ts::loadRescheduleVisit::selected',
-  'lib/planning/series-sources.ts::loadSeriesExtensionSource::series',
   'lib/problem-reports/handout.ts::readCurrentState::data',
   'lib/requests/actions.ts::requireManagerAndRequest::data',
   'lib/time-tracking/settings-actions.ts::updateTimeTrackingSettings::organization',

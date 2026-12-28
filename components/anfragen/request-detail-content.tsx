@@ -72,7 +72,7 @@ function requestSections(
     isOutdated,
     documentsOutdated,
   }: { isEditable: boolean; isOutdated: boolean; documentsOutdated: boolean },
-): Omit<RecordGroups, 'kind' | 'next'> {
+): Pick<RecordGroups, 'main' | 'side' | 'history'> {
   const { request, documents, events } = data;
   return {
     main: [

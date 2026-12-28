@@ -9,6 +9,7 @@ import type {
   WorkSessionBreak,
 } from '@/lib/time-tracking/types';
 import type { OrgRole } from '@/lib/roles';
+import { isMadeUpDayEnd } from '@/lib/time-tracking/calendar-blocks';
 import { sortTimeEntries } from '@/lib/time-tracking/effective-entries';
 import { deriveBreaksFromEntries } from './entry-details-timeline';
 
@@ -18,6 +19,8 @@ export type EntryDetailsSnapshot = {
   isAutomaticBreakMode: boolean;
   sessionBreaks: WorkSessionBreak[];
   actualClockOutEntry: TimeEntry | null;
+  /** The person clocked out: the block's end is recorded, not the one the calendar gives a forgotten day. */
+  isClockedOut: boolean;
   startEntry: TimeEntry | null;
   clockInTimestamp: string | null;
   clockOutTimestamp: string | null;
@@ -58,6 +61,8 @@ export function useEntryDetailsSession(session: WorkSession): EntryDetailsSnapsh
     return [...sourceEntries].reverse().find((entry) => entry.entryType === 'clock_out') ?? null;
   }, [sourceEntries]);
 
+  const isClockedOut = actualClockOutEntry !== null && !isMadeUpDayEnd(actualClockOutEntry);
+
   const startEntry = session.clockIn ?? null;
   const clockInTimestamp = startEntry?.timestamp ?? null;
   const clockOutTimestamp = actualClockOutEntry?.timestamp ?? null;
@@ -93,13 +98,14 @@ export function useEntryDetailsSession(session: WorkSession): EntryDetailsSnapsh
     session.clockOut?.organizationId ??
     null;
   const isOrphan = session.isOrphan || !session.clockIn;
-  const isActiveBlock = !isOrphan && !actualClockOutEntry;
+  const isActiveBlock = !isOrphan && !session.clockOut && !interactiveSession.boundaryAt;
 
   return {
     interactiveSession,
     isAutomaticBreakMode,
     sessionBreaks,
     actualClockOutEntry,
+    isClockedOut,
     startEntry,
     clockInTimestamp,
     clockOutTimestamp,

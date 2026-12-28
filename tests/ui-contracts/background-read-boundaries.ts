@@ -5,7 +5,11 @@ import { readEntityOptionContract } from './option-service-boundaries';
 import { readTimeCorrectionFormOptionsContract } from './calendar-views-service-boundaries';
 import { getWorkLifecycleSnapshot, readPredecessorsContract } from './lifecycle-boundaries';
 import { readApprovalContract } from './approval-service-boundaries';
-import { readTimeApprovalContract } from './time-approval-boundaries';
+import {
+  pendingDetailsContract,
+  readOwnCorrectionContract,
+  readTimeApprovalContract,
+} from './time-approval-boundaries';
 import { readMaterialLinesContract, readMaterialPickerContract } from './material-boundaries';
 import { readSupplierCatalogContract } from './supplier-catalog-boundaries';
 import { getOwnPersonnelActions, getPersonnelLifecycle } from './personnel-boundaries';
@@ -29,6 +33,7 @@ import {
   readBreakRuleWeekPolicy,
   readBreakRuleWeekTargetsLive,
 } from './break-rule-week-boundaries';
+import { customerSearch } from './accounting-boundaries';
 import { readGlobalSearchContract } from './global-search-boundaries';
 import { readOnCallOverviewContract } from './worker-start-service-boundaries';
 import { readKiThreadWindowContract, readKiToolDetailContract } from './ki-chat-boundaries';
@@ -43,16 +48,25 @@ import { readShopChoicesContract } from './ids-shop-boundaries';
 import { readParkedJobsContract, readParkingContextsContract } from './calendar-service-boundaries';
 import { readAttentionOverviewContract } from './aufgaben-boundaries';
 import { readEquipmentContract } from './equipment-actions-boundaries';
+import { readSubstituteAbsencesContract } from './personnel-settings-service-boundaries';
 import { absenceAffectedVisitsInputSchema } from '@/lib/calendar/absence-visits-types';
 
 declare global {
   interface Window {
     /** Answers the open read of the steps with the list as it was before every write. */
     uiContractReleaseInstructionRead: () => void;
+    answerDispatchRead?: (result: unknown) => void;
   }
 }
 
 export async function readInBackground(kind: string, input: unknown, signal?: AbortSignal): Promise<unknown> {
+  if (kind === 'dispatch-overview' || kind === 'dispatch-readiness')
+    return new Promise((resolve) => {
+      window.answerDispatchRead = (result) => {
+        delete window.answerDispatchRead;
+        resolve(result);
+      };
+    });
   if (kind === 'parking-responsible-options')
     return { success: true, options: [{ employeeRecordId: 'office-1', label: 'Alex Test' }] };
   if (kind === 'document-link-employees') return { success: true, employees: [] };
@@ -62,6 +76,7 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
       window.uiContractReleaseInstructionRead = () => resolve({ success: true, items: instructionSteps });
     });
   if (kind === 'closed-time-periods') return { success: true, periods: [] };
+  if (kind === 'pending-session-details') return pendingDetailsContract(input);
   if (kind === 'time-approval-holder') return { success: true, holder: null };
   if (kind === 'parked-jobs') return readParkedJobsContract();
   if (kind === 'job-parking-contexts') return readParkingContextsContract();
@@ -91,7 +106,9 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'published-work-templates') return { success: true, data: [] };
   if (kind === 'next-request-number') return { success: true, requestNumber: 'ANF-2026-0001' };
   if (kind === 'request-work-targets') return readRequestWorkTargetsContract(input);
+  if (kind === 'accounting-customers') return customerSearch(input);
   if (kind === 'global-search') return readGlobalSearchContract(input);
+  if (kind === 'time-correction-history') return readOwnCorrectionContract();
   if (kind === 'time-correction-form-options') return readTimeCorrectionFormOptionsContract();
   if (kind === 'work-lifecycle-snapshot') return getWorkLifecycleSnapshot();
   if (kind === 'work-predecessor-search') return readPredecessorsContract(input);
@@ -146,6 +163,7 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
     return getInvoiceDeliveryDefaults(String(input.invoiceId));
   if (kind === 'equipment-detail' || kind === 'equipment-sources') return readEquipmentContract(kind, input);
   if (kind === 'offer-revision-delivery') return readOfferRevisionDeliveryContract(input);
+  if (kind === 'responsibility-substitute-absences') return readSubstituteAbsencesContract();
   if (kind === 'site-billing-recipient') return readSiteBillingRecipientContract();
   if (kind === 'personnel-lifecycle' && input && typeof input === 'object' && 'employeeRecordId' in input)
     return getPersonnelLifecycle(String(input.employeeRecordId));

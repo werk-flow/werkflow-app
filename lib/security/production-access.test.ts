@@ -5,6 +5,7 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
+import { PRODUCTION_SUPABASE } from '../../scripts/phone-production';
 import { z } from '../zod';
 
 import {
@@ -23,9 +24,9 @@ import { WORKFLOWS_FOLDER } from '../testing/ci-workflow';
 
 const repositoryRoot = resolve(import.meta.dir, '../..');
 const PROD = 'prodprodprodprodprod';
-const DEV = 'devdevdevdevdevdevde';
+const STAGING = 'devdevdevdevdevdevde';
 const servers = new Map<string, unknown[]>([
-  ['supabase', [{ type: 'http', url: `https://mcp.supabase.com/mcp?project_ref=${DEV}` }]],
+  ['supabase', [{ type: 'http', url: `https://mcp.supabase.com/mcp?project_ref=${STAGING}` }]],
   ['database', [{ type: 'http', url: `https://mcp.supabase.com/mcp?project_ref=${PROD}&read_only=true` }]],
   ['pg', [{ command: 'npx', args: ['@supabase/mcp-server-supabase', `--project-ref=${PROD}`] }]],
   ['team__db', [{ type: 'http', url: `https://mcp.supabase.com/mcp?project_ref=${PROD}` }]],
@@ -33,9 +34,9 @@ const servers = new Map<string, unknown[]>([
   ['defaulted', [{ type: 'http', url: `https://mcp.supabase.com/mcp?project_ref=\${MISSING:-${PROD}}` }]],
   ['unresolved', [{ type: 'http', url: 'https://mcp.supabase.com/mcp?project_ref=${MISSING}' }]],
   ['supabase_alt', [{ type: 'http', url: '${ENDPOINT}' }]],
-  ['neutral', [{ type: 'http', url: `https://mcp.supabase.com/mcp?project_ref=${DEV}` }]],
+  ['neutral', [{ type: 'http', url: `https://mcp.supabase.com/mcp?project_ref=${STAGING}` }]],
   ['supabase_local', [{ type: 'http', url: 'http://127.0.0.1:54321/mcp' }]],
-  ['supabase_stdio', [{ command: 'npx', args: ['@supabase/mcp-server-supabase', '--project-ref', DEV] }]],
+  ['supabase_stdio', [{ command: 'npx', args: ['@supabase/mcp-server-supabase', '--project-ref', STAGING] }]],
   ['supabase_org', [{ type: 'http', url: 'https://mcp.supabase.com/mcp' }]],
   ['supabase_unscoped', [{ command: 'npx', args: ['@supabase/mcp-server-supabase'] }]],
   ['supabase_empty', [{}]],
@@ -54,16 +55,16 @@ test('the cloud-backend table of the environments doc yields both Supabase refs'
   expect(refs?.production).toMatch(/^[a-z]{20}$/);
   expect(refs?.dev).toMatch(/^[a-z]{20}$/);
   // The other homes of the production ref agree with the doc the guard reads.
+  expect(PRODUCTION_SUPABASE).toBe(`https://${refs?.production}.supabase.co`);
   for (const file of ['eslint.config.mjs', `${WORKFLOWS_FOLDER}/release.yml`])
     expect(readFileSync(resolve(repositoryRoot, file), 'utf8'), file).toContain(
       refs?.production ?? 'missing',
     );
 });
 
-test('DEV, local and unrelated MCP tools pass', () => {
+test('Staging, local and unrelated MCP tools pass', () => {
   expect(refusal('mcp__supabase__execute_sql', { query: 'select 1' })).toBeUndefined();
   expect(refusal('mcp__supabase__list_migrations')).toBeUndefined();
-  // The Vercel log-name rule leaves DEV Supabase logs alone.
   expect(refusal('mcp__supabase__get_logs', { service: 'api' })).toBeUndefined();
   expect(refusal('mcp__t3-code__task_status', { taskId: 'a' })).toBeUndefined();
   // "prod" in the tool part names no server.
@@ -73,7 +74,7 @@ test('DEV, local and unrelated MCP tools pass', () => {
 
 test('a Supabase server whose project the hook cannot establish is refused', () => {
   // No configuration entry: the org-wide connector or a server from a scope the hook does not read.
-  expect(refusal('mcp__claude_ai_Supabase__list_tables', { project_id: DEV })).toContain(
+  expect(refusal('mcp__claude_ai_Supabase__list_tables', { project_id: STAGING })).toContain(
     'cannot tell whether',
   );
   expect(refusal('mcp__supabase__execute_sql', {}, { ...context, servers: new Map() })).toContain(
@@ -134,7 +135,9 @@ test('a server configured for the production ref is refused under any name', () 
 test('a server configuration is judged as the agent expands its variables', () => {
   for (const tool of ['mcp__expanded__execute_sql', 'mcp__defaulted__execute_sql'])
     expect(refusal(tool), tool).toContain('configured for the production Supabase project');
-  expect(refusal('mcp__expanded__execute_sql', {}, { ...context, env: { TARGET_REF: DEV } })).toBeUndefined();
+  expect(
+    refusal('mcp__expanded__execute_sql', {}, { ...context, env: { TARGET_REF: STAGING } }),
+  ).toBeUndefined();
   expect(refusal('mcp__unresolved__execute_sql')).toContain('cannot tell whether');
   // The variable hides the whole target; the server name still marks it as Supabase.
   expect(refusal('mcp__supabase_alt__execute_sql')).toContain('cannot tell whether');
@@ -159,10 +162,10 @@ test('without the ref or the server configuration, every Supabase server is refu
   ).toContain('names the production Supabase project');
 });
 
-test('the refusal names the structure-only path and the DEV server', () => {
+test('the refusal names the structure-only path and the staging server', () => {
   const reason = refusal('mcp__supabase-prod-readonly__execute_sql');
   expect(reason).toContain('gh workflow run prod-inspect.yml');
-  expect(reason).toContain('the DEV server `supabase`');
+  expect(reason).toContain('the staging server `supabase`');
 });
 
 const VERCEL = 'mcp__claude_ai_Vercel__';
@@ -283,7 +286,7 @@ const DEPLOY = { event: 'workflow_dispatch', branch: 'main', job: 'Deploy stagin
 const RUNS = [
   { ...DEPLOY, annotations: ['Staging deployment dpl_staged of abc.'] },
   { ...DEPLOY, annotations: ['The staging build dpl_red ended ERROR.'] },
-  { ...DEPLOY, job: 'Migrate DEV', annotations: ['dpl_migrate'] },
+  { ...DEPLOY, job: 'Migrate staging', annotations: ['dpl_migrate'] },
 ];
 const STAGED = stagingAnswer(RUNS);
 const IDS = STAGED.data.nodes.map((run) => run.id);
@@ -292,7 +295,7 @@ const IDS = STAGED.data.nodes.map((run) => run.id);
 const MAIN_SHA = 'a'.repeat(40);
 const JOBS = {
   jobs: [
-    { id: 199, run_id: 100, name: 'Migrate DEV', head_branch: 'main', head_sha: MAIN_SHA },
+    { id: 199, run_id: 100, name: 'Migrate staging', head_branch: 'main', head_sha: MAIN_SHA },
     { id: 200, run_id: 100, name: 'Deploy staging', head_branch: 'main', head_sha: MAIN_SHA },
     { id: 201, run_id: 101, name: 'Deploy staging', head_branch: 'main', head_sha: MAIN_SHA },
   ],
@@ -477,7 +480,7 @@ test('servers come from every Claude Code and Codex scope, keyed as in tool name
   ).toThrow();
 });
 
-test('the hook refuses PROD MCP calls with the reason and lets DEV calls through', () => {
+test('the hook refuses PROD MCP calls with the reason and lets staging calls through', () => {
   const production = supabaseProjectRefs(repositoryRoot)?.production ?? 'missing';
   const home = temporaryDirectory('mcp-hook-');
   mkdirSync(join(home, 'project'));
@@ -729,12 +732,11 @@ test('both registered hook commands refuse when the guard itself fails', () => {
   }
 });
 
-test("the hook lets the DEV wrapper's Claude Code and Codex configurations through, and refuses them on PROD", () => {
+test("the hook lets the staging wrapper's Claude Code and Codex configurations through, and refuses them on PROD", () => {
   const refs = supabaseProjectRefs(repositoryRoot);
   if (!refs) throw new Error('The environments doc names no Supabase refs.');
   const script = resolve(repositoryRoot, '.claude/hooks/refuse-production-mcp.ts');
   const wrapper = join(repositoryRoot, 'scripts/mcp/supabase-dev.ts');
-  // The forms of docs/technical/machine-setup.md, step 4: one Claude Code server, one Codex server.
   const verdict = (ref: string, tool: 'claude' | 'codex') => {
     const home = temporaryDirectory('mcp-wrapper-');
     mkdirSync(join(home, 'project'));
@@ -772,11 +774,10 @@ test("the hook lets the DEV wrapper's Claude Code and Codex configurations throu
   }
 });
 
-test('the checked-in Claude Code and Codex configurations start only the DEV wrapper, and the hook lets them through', () => {
+test('the checked-in Claude Code and Codex configurations start only the staging wrapper, and the hook lets them through', () => {
   const refs = supabaseProjectRefs(repositoryRoot);
   if (!refs) throw new Error('The environments doc names no Supabase refs.');
-  // docs/technical/machine-setup.md, step 4: each checkout starts its own wrapper on DEV's ref, so a
-  // project outside this repository gets no server and a stale root checkout stalls no worktree.
+  // Each checkout starts its own wrapper so a stale root checkout cannot stall other worktrees.
   const expected = { command: 'bun', args: ['scripts/mcp/supabase-dev.ts', `--project-ref=${refs.dev}`] };
   const claude: unknown = JSON.parse(readFileSync(join(repositoryRoot, '.mcp.json'), 'utf8'));
   const codex: unknown = Bun.TOML.parse(readFileSync(join(repositoryRoot, '.codex/config.toml'), 'utf8'));

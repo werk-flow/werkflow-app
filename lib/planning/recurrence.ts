@@ -9,7 +9,12 @@ import type { MaterializedOccurrence, PlanningSeriesDraft } from './types';
 const MAX_OCCURRENCES = 730;
 const MAX_MONTH_OFFSET = 1200;
 
-function getCandidateDates(draft: PlanningSeriesDraft, horizonLocalDate: string): string[] {
+function getCandidateDates(
+  draft: PlanningSeriesDraft,
+  horizonLocalDate: string,
+  afterDate: string,
+  originalWeekday?: number,
+): string[] {
   if (!Number.isInteger(draft.interval) || draft.interval < 1) {
     throw new Error('invalid_recurrence_interval');
   }
@@ -24,7 +29,7 @@ function getCandidateDates(draft: PlanningSeriesDraft, horizonLocalDate: string)
 
   if (draft.frequency === 'daily') {
     for (let date = startDate; date <= endDate && dates.length < limit; ) {
-      dates.push(date);
+      if (date > afterDate) dates.push(date);
       date = addLocalDays(date, draft.interval);
     }
     return dates;
@@ -32,13 +37,15 @@ function getCandidateDates(draft: PlanningSeriesDraft, horizonLocalDate: string)
 
   if (draft.frequency === 'weekly') {
     const weekdays = new Set(draft.weekdays ?? [getLocalWeekday(startDate)]);
+    // The active week moves with its visits, even when they cross Monday.
+    const weekOffset = originalWeekday ?? getLocalWeekday(startDate);
     for (
       let date = startDate, offset = 0;
       date <= endDate && dates.length < limit;
       date = addLocalDays(date, 1), offset += 1
     ) {
-      const weekIndex = Math.floor((offset + getLocalWeekday(startDate)) / 7);
-      if (weekIndex % draft.interval === 0 && weekdays.has(getLocalWeekday(date))) {
+      const weekIndex = Math.floor((offset + weekOffset) / 7);
+      if (date > afterDate && weekIndex % draft.interval === 0 && weekdays.has(getLocalWeekday(date))) {
         dates.push(date);
       }
     }
@@ -54,13 +61,12 @@ function getCandidateDates(draft: PlanningSeriesDraft, horizonLocalDate: string)
   ) {
     const month = addLocalMonths(monthAnchor, monthOffset);
     if (!month) continue;
-    if (month > endDate) break;
     const candidate = `${month.slice(0, 8)}${String(monthDay).padStart(2, '0')}`;
-    const normalized = addLocalMonths(candidate, 0);
-    if (!normalized) continue;
-    if (candidate < startDate) continue;
-    if (candidate > endDate) break;
-    dates.push(candidate);
+    if (draft.untilLocalDate && candidate > draft.untilLocalDate) break;
+    // An extension with no valid day in its window needs one visit to advance the horizon.
+    if (candidate > horizonLocalDate && (!afterDate || dates.length > 0)) break;
+    if (candidate < startDate || candidate <= afterDate) continue;
+    if (addLocalMonths(candidate, 0)) dates.push(candidate);
   }
   return dates;
 }
@@ -68,9 +74,15 @@ function getCandidateDates(draft: PlanningSeriesDraft, horizonLocalDate: string)
 export function materializeSeries(
   draft: PlanningSeriesDraft,
   horizonLocalDate: string,
+  afterDate = '',
+  originalWeekday?: number,
 ): MaterializedOccurrence[] {
+  return materializeDates(draft, getCandidateDates(draft, horizonLocalDate, afterDate, originalWeekday));
+}
+
+export function materializeDates(draft: PlanningSeriesDraft, dates: string[]): MaterializedOccurrence[] {
   const localTime = draft.startsAtLocal.slice(11, 16);
-  return getCandidateDates(draft, horizonLocalDate).map((localDate) => {
+  return dates.map((localDate) => {
     const originalStartLocal = `${localDate}T${localTime}`;
     if (draft.timeKind === 'all_day') {
       return {

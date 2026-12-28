@@ -1,22 +1,40 @@
 import {
+  AlarmClock,
+  Bot,
+  CalendarClock,
+  CalendarCog,
+  CheckCheck,
+  BookCheck,
   CircleDashed,
+  ClipboardCheck,
   Clock,
   CreditCard,
+  Euro,
   File,
   FileArchive,
+  FileCheck,
   FileImage,
   FileSpreadsheet,
   FileText,
   FileType,
   Folder,
   House,
+  KeyRound,
   ListChecks,
   ListTodo,
   Lock,
+  MessageSquare,
+  Palmtree,
+  ParkingSquare,
+  PhoneCall,
   Receipt,
+  Send,
   Shield,
+  Smartphone,
+  TriangleAlert,
   Truck,
   User,
+  UserMinus,
   type LucideIcon,
 } from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
@@ -57,6 +75,27 @@ const FREE: Readonly<Record<StatusFamily, string>> = {
   problem: '2 Fotos fehlen',
 };
 
+/** The signs of the office's task list. A screen may only show an icon that this page shows. */
+const TASKS: readonly (readonly [LucideIcon, string])[] = [
+  [PhoneCall, 'Rückruf'],
+  [Bot, 'Änderungen der KI'],
+  [AlarmClock, 'Überfälliger Auftrag'],
+  [CalendarCog, 'Fällige Wartung'],
+  [CalendarClock, 'Nachfassaktion'],
+  [ClipboardCheck, 'Zu prüfen'],
+  [Send, 'Einsatz bestätigen'],
+  [MessageSquare, 'Offene Rückfrage'],
+  [ParkingSquare, 'Wiedervorlage'],
+  [Palmtree, 'Urlaubsantrag'],
+  [Smartphone, 'Vom Handy'],
+  [TriangleAlert, 'Fälliger Mangel'],
+  [UserMinus, 'Kontolöschung'],
+  [FileCheck, 'Übergabe'],
+  [Euro, 'Nachtrag'],
+  [KeyRound, 'Zugang prüfen'],
+  [CheckCheck, 'Alle gelesen'],
+];
+
 const KINDS: Readonly<Record<KindName, string>> = {
   vacation: 'Urlaub',
   sickness: 'Krankmeldung',
@@ -70,6 +109,7 @@ const FILES: Readonly<Record<FileKind, string>> = {
   offer: 'Angebot',
   photo: 'Foto',
   document: 'Dokument',
+  original: 'Original',
 };
 
 /** Areas of the settings navigation (lib/settings/sections.ts); the others' symbols stand elsewhere on this page. */
@@ -79,6 +119,7 @@ const SETTINGS_AREAS: Readonly<Record<string, LucideIcon>> = {
   'Abonnement & Abrechnung': CreditCard,
   Start: House,
   Rechnungen: Receipt,
+  Buchhaltung: BookCheck,
   Großhändler: Truck,
   Zeiterfassung: Clock,
 };
@@ -258,6 +299,21 @@ export function MarkerBlock(): ReactNode {
           </Example>
         </Row>
       </Group>
+    </Block>
+  );
+}
+
+/** A block of its own: `markers.spec.ts` measures every sign of `MarkerBlock` in one screenshot. */
+export function TaskSignBlock(): ReactNode {
+  return (
+    <Block title="Aufgaben-Symbole" purpose="Vor einer Aufgabe. Das Symbol sagt, worum es geht.">
+      <Row>
+        {TASKS.map(([Icon, label]) => (
+          <Example key={label} label={label}>
+            <KindIcon action={Icon} />
+          </Example>
+        ))}
+      </Row>
     </Block>
   );
 }

@@ -28,6 +28,8 @@ interface ClientContactDialogProps {
   contactDialog: ContactDialogState | null;
   onContactDialogChange: (next: ContactDialogState | null) => void;
   onSave: () => void;
+  /** Archives the opened stored contact; null while there is none to archive. */
+  onArchive: (() => void) | null;
 }
 
 /** Phone, e-mail, notes and the primary flag of the open contact draft. */
@@ -210,6 +212,7 @@ export function ClientContactDialog({
   contactDialog,
   onContactDialogChange,
   onSave,
+  onArchive,
 }: ClientContactDialogProps) {
   if (!contactDialog) return null;
   const fields = (
@@ -250,6 +253,7 @@ export function ClientContactDialog({
       size="form"
       state={{
         kind: 'form',
+        ...(onArchive && { secondaryAction: { label: 'Archivieren', onClick: onArchive } }),
         form: {
           kind: 'ready',
           onSubmit: onSave,

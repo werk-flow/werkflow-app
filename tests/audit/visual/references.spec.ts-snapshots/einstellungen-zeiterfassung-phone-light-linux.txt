@@ -1,12 +1,9 @@
-Einstellungen
-Rechnungen
+Zeiterfassung
+Buchhaltung
 Großhändler
 Kalender
 Zeiterfassung
 Mitarbeiter
-Zeiterfassung
-Definiert Regeln für Zeitbuchungen, Pausen und Freigabeprozesse.
-Gilt für Haustechnik Krämer GmbH
 Pausenregel
 Lege fest, ob Pausen weiter manuell gestempelt werden oder automatisch abgezogen werden.
 Art der Pausenbuchung
@@ -21,8 +18,9 @@ Ab dieser gesamten Anwesenheitszeit wird die automatische Pause berücksichtigt.
 Automatische Pausendauer (Minuten)
 Diese Minuten werden automatisch abgezogen, sobald die Schwelle erreicht ist.
 Zweite Stufe für lange Tage
-Ab der zweiten Schwelle gilt die längere Gesamtpause. Vorgabe nach ArbZG § 4: ab 9 Stunden insgesamt 45 Minuten.
-Sie gilt ab dem Speichern, frühere Tage behalten ihre Pause.
+Ab der zweiten Schwelle gilt die längere Gesamtpause. Vorgabe nach ArbZG § 4: ab 9 Stunden insgesamt 45 Minuten. Sie gilt ab dem Speichern, frühere Tage behalten ihre Pause.
+Zweite Schwelle (Minuten)
+Ab dieser gesamten Anwesenheitszeit gilt die längere Pause.
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen

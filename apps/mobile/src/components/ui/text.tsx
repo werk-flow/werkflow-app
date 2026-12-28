@@ -7,6 +7,10 @@ const TONES = {
   link: 'text-primary-text',
   danger: 'text-destructive',
   info: 'text-info-soft-foreground',
+  running: 'text-ongoing-soft-foreground',
+  waiting: 'text-warning-soft-foreground',
+  done: 'text-success-soft-foreground',
+  problem: 'text-destructive-soft-foreground',
   onPrimary: 'text-primary-foreground',
   bar: 'text-sidebar-foreground',
   barCurrent: 'text-sidebar-accent-foreground',
@@ -49,8 +53,14 @@ export function Text({
   );
 }
 
-/** A heading, which a screen reader can jump to: the header's title or the title of a page. */
-export function Heading({ size, children }: { size: 'header' | 'page'; children: ReactNode }) {
+/** A heading, which a screen reader can jump to: the header's title, the title of a page, of a section in it or of a card. */
+export function Heading({
+  size,
+  children,
+}: {
+  size: 'header' | 'page' | 'section' | 'card';
+  children: ReactNode;
+}) {
   const { fontScale } = useWindowDimensions();
   const fontsLine = Platform.OS === 'android' && fontScale > 1;
   return (
@@ -66,6 +76,15 @@ export function Heading({ size, children }: { size: 'header' | 'page'; children:
   );
 }
 
+/** The one number a page is about, in the web's font for figures (components/ui/figure.ts). */
+export function KeyFigure({ children }: { children: string }) {
+  return (
+    <NativeText className="font-figure font-bold text-foreground" style={styles.figure}>
+      {children}
+    </NativeText>
+  );
+}
+
 // The web's text steps on a phone (app/globals.css, `--text-*`).
 const styles = StyleSheet.create({
   bar: { fontSize: 11, lineHeight: 16.5 },
@@ -73,7 +92,10 @@ const styles = StyleSheet.create({
   button: { fontSize: 14, lineHeight: 20 },
   body: { fontSize: 15, lineHeight: 20 },
   header: { fontSize: 17, letterSpacing: -0.2 },
+  section: { fontSize: 14 },
+  card: { fontSize: 20, letterSpacing: -0.2 },
   page: { fontSize: 24, letterSpacing: -0.3 },
+  figure: { fontSize: 26, lineHeight: 32 },
 });
 
 // Android enlarges a large size less than a small one, and the line height as if it were a size. An enlarged
@@ -81,5 +103,7 @@ const styles = StyleSheet.create({
 // sends no style that is only `undefined` to a title already drawn, so the line is a style to leave out.
 const lines = StyleSheet.create({
   header: { lineHeight: 28 },
+  section: { lineHeight: 20 },
+  card: { lineHeight: 26 },
   page: { lineHeight: 32 },
 });

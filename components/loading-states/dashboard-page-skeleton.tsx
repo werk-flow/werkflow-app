@@ -5,6 +5,7 @@ import type { ReactElement } from 'react';
 import { WorkerStartSkeleton } from '@/components/dashboard/worker-start-skeleton';
 import { OfficeStartPageSkeleton } from '@/components/loading-states/office-start-page-skeleton';
 import { OnCallNowSkeleton } from '@/components/loading-states/on-call-now-skeleton';
+import { ListDay } from '@/components/shared/list-day';
 import { useOrganization } from '@/components/organization/organization-context';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
@@ -19,10 +20,9 @@ export function DashboardPageSkeleton(): ReactElement {
     <PageShell>
       <PageHeader title={<RoleName href="/dashboard" />} />
       <PageBody>
-        <div className="mx-auto max-w-3xl space-y-6">
+        <ListDay onCall={<OnCallNowSkeleton />}>
           <WorkerStartSkeleton />
-          <OnCallNowSkeleton />
-        </div>
+        </ListDay>
       </PageBody>
     </PageShell>
   );

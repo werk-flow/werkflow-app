@@ -7,13 +7,13 @@ import { formatBerlinLocalDateTime } from '@werkflow/domain/berlin';
 import { calendarCorrectionBoundaries } from '@/lib/time-corrections/calendar-draft';
 import {
   canChooseEntryCorrectionKind,
+  entryCorrectionSource,
   entryCorrectionTarget,
   entrySplitIntervals,
   recordedTypeOf,
 } from '@/lib/time-corrections/entry-source';
-import { summarizePendingCorrections } from '@/lib/time-corrections/provisional-summary';
-import type { TimeCorrectionSnapshot } from '@/lib/time-corrections/types';
 import { calculateCalendarWorkBlocks } from '@/lib/time-tracking/calendar-blocks';
+import { ORGANIZATION_A } from './action-boundary-world';
 import {
   adminRecordId,
   approveLatest,
@@ -24,18 +24,19 @@ import {
   boundary,
   clock,
   correctListed,
+  endAt,
   factsOf,
   fileRequest,
   goTo,
   jobId,
   jobMinutes,
   minutes,
-  now,
   onThePhone,
   onTheWeb,
   otherJobId,
   recordEntry,
   rowsOf,
+  startAt,
   startCase,
   text,
   weekEntries,
@@ -44,6 +45,8 @@ import {
   world,
   type Submission,
 } from './running-time-correction-world';
+
+const { getProvisionalTimeSummary } = await import('@/lib/time-corrections/read-actions');
 
 const wallTime = (value: string) => {
   const wall = formatBerlinLocalDateTime(value);
@@ -169,31 +172,12 @@ async function otherJobFrom(from: string): Promise<Submission> {
   };
 }
 
-const isSnapshot = (value: unknown): value is TimeCorrectionSnapshot => factsOf(value).length > 0;
-
-/** „Vorgemerkte Zeit“ of the newest request while it waits. */
-function pendingMinutes() {
-  const revision = rowsOf('time_correction_request_revisions').at(-1);
-  const [beforeSnapshot, proposedSnapshot] = [revision?.before_snapshot, revision?.proposed_snapshot];
-  assert.ok(isSnapshot(beforeSnapshot) && isSnapshot(proposedSnapshot));
-  const createdAt = now();
-  const { beforeMinutes, proposedMinutes } = summarizePendingCorrections(
-    [
-      {
-        kind: 'split',
-        revision: {
-          revision: 1,
-          reason: '',
-          beforeSnapshot,
-          proposedSnapshot,
-          createdBy: workerId,
-          createdAt,
-        },
-      },
-    ],
-    workerId,
-  );
-  return proposedMinutes - beforeMinutes;
+/** „Vorgemerkte Zeit“ while the newest request waits. */
+async function pendingMinutes() {
+  as('employee');
+  const summary = await getProvisionalTimeSummary({ organizationId: ORGANIZATION_A, userId: workerId });
+  assert.ok(summary.success);
+  return summary.proposedMinutes - summary.beforeMinutes;
 }
 
 const storedTimes = () =>
@@ -267,7 +251,7 @@ async function played([play, split]: (typeof cases)[string]) {
     as('employee');
     const answer = await onTheWeb(await splitOf(split));
     assert.equal(answer, 'accepted');
-    const filed = { stored: storedTimes(), pendingDifference: pendingMinutes() };
+    const filed = { stored: storedTimes(), pendingDifference: await pendingMinutes() };
     assert.equal(await approveLatest(), 'approved');
     return { before, blocksBefore, offered, filed };
   };
@@ -620,6 +604,48 @@ async function twoCorrectionsOfOneMorning() {
   return answers;
 }
 
+async function withoutBreak(first: 'split' | 'edit' | 'overlap') {
+  startCase();
+  if (first === 'overlap') await shift('07:30', ['06:00', WORK]);
+  await shift('16:00', ['08:00', WORK]);
+  goTo('17:00');
+  const { entry, source } = await rowAt('08:00');
+  const phoneSource = entryCorrectionSource(entry);
+  assert.ok(phoneSource);
+  if (first !== 'overlap') {
+    const answer =
+      first === 'split'
+        ? await decide(await splitOf(['08:00', '12:00', '16:00']))
+        : await correctListed('17:00', { entryType: 'clock_out', at: '16:00' }, endAt('15:45'));
+    assert.equal(answer, 'approved');
+  }
+  const before = await counted();
+  const edit = startAt(first === 'overlap' ? '07:00' : '08:15');
+  as('employee');
+  const web = await onTheWeb({ ...edit, source });
+  const phone = await onThePhone({ ...edit, source: phoneSource });
+  const requests = rowsOf('time_correction_requests').length;
+  const minutesStay = Bun.deepEquals(await counted(), before);
+  const fresh =
+    first === 'split' ? await decide({ ...edit, source: (await rowAt('08:00')).source }) : undefined;
+  return { web, phone, requests, minutesStay, fresh };
+}
+
+async function newTimes(file: typeof onTheWeb) {
+  const send = async (endId: string) => {
+    startCase();
+    goTo('17:00');
+    as('employee');
+    const proposedFacts = [
+      boundary('clock_in', '08:00', { factId: 'start' }),
+      boundary('clock_out', '16:00', { factId: endId }),
+    ];
+    const answer = await file({ kind: 'add', source: null, proposedFacts });
+    return { answer, requests: rowsOf('time_correction_requests').length };
+  };
+  return { repeated: await send('start'), distinct: await send('end') };
+}
+
 /** What stays refused: a time outside the activity, other bounds, the break itself and time that runs. */
 async function refusals() {
   const answers: Record<string, unknown> = {};
@@ -700,6 +726,12 @@ process.stdout.write(
     madeBreaks: await madeBreaks(),
     splitOfCorrectedBreak: await splitOfCorrectedBreak(),
     twoCorrections: await twoCorrectionsOfOneMorning(),
+    withoutBreak: {
+      split: await withoutBreak('split'),
+      edit: await withoutBreak('edit'),
+      overlap: await withoutBreak('overlap'),
+    },
+    newTimes: { web: await newTimes(onTheWeb), phone: await newTimes(onThePhone) },
     refusals: await refusals(),
     otherWays: await otherWays(),
   }),

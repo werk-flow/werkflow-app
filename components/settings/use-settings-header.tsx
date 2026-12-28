@@ -15,12 +15,21 @@ export function useSettingsNavigation(): ReturnType<typeof getSettingsNavigation
   return useMemo(() => getSettingsNavigation(role), [role]);
 }
 
+// Reads the role itself: the organization's value changes with every address, and the page that was left
+// stays mounted while hidden. Read in the page, it would draw the whole hidden page again.
+function OwnSettingsNav() {
+  return <SettingsNav {...useSettingsNavigation()} />;
+}
+
 /**
  * The header of a settings page that draws its own frame (`PAGE_FRAMES` in lib/settings/sections.ts), for the
  * page and its loading screen.
  */
 export function useSettingsHeader(slug: SettingsSectionSlug): Header {
-  const nav = useSettingsNavigation();
   const { section } = getSettingsRoute(getSettingsHref(slug));
-  return { title: section.label, nav: <SettingsNav {...nav} /> };
+  return {
+    title: section.label,
+    ...(slug === 'buchhaltung' && { description: section.description }),
+    nav: <OwnSettingsNav />,
+  };
 }

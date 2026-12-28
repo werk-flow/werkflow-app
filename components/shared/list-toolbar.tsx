@@ -137,20 +137,44 @@ function SearchTools({ search, phoneFilter }: { search: Search; phoneFilter: boo
 // from `sm`: the margin takes the difference to the row's gap.
 const FILTERS_UNDER_SEARCH = 'flex w-full -mt-1.5 sm:-mt-3 md:mt-0 md:w-auto';
 
+function toolbarRowClassName({
+  besideSearch,
+  stacked,
+  linksAndJump,
+  phoneFilter,
+}: {
+  besideSearch: boolean;
+  stacked: boolean;
+  linksAndJump: boolean;
+  phoneFilter: ReactNode;
+}) {
+  return cn(
+    besideSearch && 'md:gap-2',
+    'mb-1 flex flex-col sm:mb-3 sm:flex-wrap sm:items-end sm:gap-6',
+    stacked ? 'xl:flex-row' : 'sm:flex-row',
+    phoneFilter ? 'list-tools gap-1' : 'gap-2.5',
+    besideSearch && !phoneFilter && 'mb-3.5 sm:mb-3.5 md:mb-3',
+    linksAndJump && 'xl:gap-y-3',
+  );
+}
+
 function ListViews<Value extends string>({
   tabs,
   jump,
+  stacked,
 }: {
   tabs: ListPageToolbarProps<Value>['tabs'];
   jump: ReactNode;
+  stacked: boolean;
 }) {
   return (
     <div
       data-pattern-region="tabs"
       className={cn(
         'flex min-w-0 items-end sm:order-first sm:flex-1',
+        stacked && 'w-full',
         // The search takes its own line before it squeezes the views beside the control.
-        tabs && 'links' in tabs && jump && 'sm:basis-96',
+        tabs && 'links' in tabs && jump && 'xl:basis-96',
       )}
     >
       {tabs && (
@@ -182,17 +206,19 @@ export function ListPageToolbar<Value extends string>({
   // Tabs fill the search row, so only a list without them has room for its filters there.
   const besideSearch = Boolean(filters && search && !tabs && !filtersBelowSearch);
   const ownRefresh = search ? undefined : refresh;
+  // With the sidebar at tablet width, a search and the jump can leave less than one tab.
+  // Reserve the same row for the loading strip, before the jump and counts are known.
+  const stacked = Boolean(tabs && search);
   return (
     <>
       {(search || tabs || phoneFilter || jump || ownRefresh) && (
         <div
-          className={cn(
-            besideSearch && 'md:gap-2',
-            'mb-1 flex flex-col sm:mb-3 sm:flex-row sm:flex-wrap sm:items-end sm:gap-6',
-            phoneFilter ? 'list-tools gap-1' : 'gap-2.5',
-            tabs && 'links' in tabs && jump && 'sm:gap-y-3',
-            besideSearch && !phoneFilter && 'mb-3.5 sm:mb-3.5 md:mb-3',
-          )}
+          className={toolbarRowClassName({
+            besideSearch,
+            stacked,
+            linksAndJump: Boolean(tabs && 'links' in tabs && jump),
+            phoneFilter,
+          })}
         >
           {(search || phoneFilter || ownRefresh) && (
             <div
@@ -212,7 +238,7 @@ export function ListPageToolbar<Value extends string>({
               )}
             </div>
           )}
-          {(tabs || jump) && <ListViews tabs={tabs} jump={jump} />}
+          {(tabs || jump) && <ListViews tabs={tabs} jump={jump} stacked={stacked} />}
           {besideSearch && (
             <div
               data-pattern-region="filters"
