@@ -187,7 +187,11 @@ mock.module('@/lib/data/cached', () => ({
 const responsibilities = await import('@/lib/responsibilities/server');
 mock.module('@/lib/responsibilities/server', () => ({
   ...responsibilities,
-  authorizeResponsibilityForTarget: async () => ({ success: true }),
+  loadResponsibilityRuntimeState: async () => ({ roleByUser: new Map([[employeeId, 'employee']]) }),
+  findEffectiveResponsibilityHolder: () => ({
+    userId: world.callerId,
+    source: { kind: 'role_default', role: 'admin' },
+  }),
 }));
 const { getPendingVacationRequestsForApprover } = await import('@/lib/vacation/actions');
 const { loadActiveAbsences } = await import('@/lib/vacation/approver-targets');

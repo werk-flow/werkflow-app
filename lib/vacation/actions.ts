@@ -24,22 +24,20 @@ import {
 } from './balance';
 import { plannedVacationDays } from './planned';
 import {
-  createDecisionAuthorization,
+  loadDecidableTargets,
   loadActiveAbsences,
-  loadPlannedJobsForRequests,
-  loadRequestTargetMaps,
-  resolveDecidableTarget,
   spanOfRequests,
   type ActiveAbsence,
   type DecidableTarget,
   type PlannedAssignedJobs,
 } from './approver-targets';
 import {
-  createVacationCountingCache,
+  loadVacationCounting,
+  loadPlannedAssignedJobs,
   loadVacationCountingContext,
   VACATION_COUNTING_RECORD_COLUMNS,
   type VacationCountingRecord,
-  loadVacationRequestsForRecord,
+  loadVacationRequests,
   readOpenAbsences,
   type RecordVacationCounting,
 } from './server';
@@ -185,7 +183,7 @@ export async function getOwnVacationOverview(): Promise<OwnVacationOverviewResul
 
     const [context, requests] = await Promise.all([
       loadVacationCountingContext(orgId, record),
-      loadVacationRequestsForRecord(orgId, record.id),
+      loadVacationRequests(orgId, [record.id]),
     ]);
     if (!context || !requests) {
       return { success: false, error: 'load_failed' };
@@ -654,7 +652,7 @@ export async function getPendingVacationRequestsForApprover(): Promise<ApproverV
   try {
     const auth = await resolveActionContext();
     if (!auth.success) return auth;
-    const { userId, orgId } = auth.context;
+    const { orgId } = auth.context;
 
     const admin = createSupabaseAdminClient();
     // The planner's replan tasks share this read within one request.
@@ -664,33 +662,29 @@ export async function getPendingVacationRequestsForApprover(): Promise<ApproverV
       return { success: false, error: 'fetch_failed' };
     }
     const pendingRows = openAbsences.data.vacations.filter((row) => row.status === 'pending');
+    const recordIds = pendingRows.map((row) => row.employee_record_id);
+    const access = await loadDecidableTargets(admin, auth.context, recordIds);
+    if (!access.success) return access;
     const span = spanOfRequests(pendingRows);
     if (!span) {
       return { success: true, requests: [] };
     }
 
-    const recordIds = [...new Set(pendingRows.map((row) => row.employee_record_id))];
-    const maps = await loadRequestTargetMaps(admin, orgId, recordIds);
-    if (!maps) return { success: false, error: 'fetch_failed' };
-
-    const activeAbsenceRows = await loadActiveAbsences(admin, orgId, recordIds, span);
-    if (!activeAbsenceRows) return { success: false, error: 'fetch_failed' };
-
-    const planned = await loadPlannedJobsForRequests(orgId, span, recordIds, maps.recordById);
-    // A failed conflict read must not tell the approver there are no conflicts.
-    if (!planned) return { success: false, error: 'fetch_failed' };
-
-    // Per-record work is memoized so duplicate rows never re-query or re-count.
-    const isAuthorized = createDecisionAuthorization(orgId, userId);
-    const countingFor = createVacationCountingCache(orgId, pendingRows);
+    const { targets, userIds } = access;
+    const rows = pendingRows.filter((row) => targets.has(row.employee_record_id));
+    const records = [...targets.values()].map((target) => target.countingRecord);
+    const [activeAbsenceRows, planned, countingByRecord] = await Promise.all([
+      loadActiveAbsences(admin, orgId, recordIds, span),
+      loadPlannedAssignedJobs(orgId, userIds, span),
+      loadVacationCounting(orgId, records, rows),
+    ]);
+    if (!activeAbsenceRows || !planned || !countingByRecord) return { success: false, error: 'fetch_failed' };
 
     const results: ApproverVacationRequest[] = [];
-    for (const row of pendingRows) {
-      const target = await resolveDecidableTarget(row.employee_record_id, maps, isAuthorized);
-      if (!target) continue;
-
-      const counting = await countingFor(target.countingRecord);
-      if (!counting) continue;
+    for (const row of rows) {
+      const target = targets.get(row.employee_record_id);
+      const counting = countingByRecord.get(row.employee_record_id);
+      if (!target || !counting) return { success: false, error: 'fetch_failed' };
 
       results.push(toPendingApproverRequest(row, target, counting, activeAbsenceRows, planned));
     }
@@ -710,7 +704,7 @@ export async function getDecidableApprovedVacationRequests(): Promise<ApproverVa
   try {
     const auth = await resolveActionContext();
     if (!auth.success) return auth;
-    const { userId, orgId } = auth.context;
+    const { orgId } = auth.context;
 
     const admin = createSupabaseAdminClient();
     const businessDate = getBusinessTodayIso();
@@ -737,14 +731,12 @@ export async function getDecidableApprovedVacationRequests(): Promise<ApproverVa
       return { success: true, requests: [] };
     }
 
-    const recordIds = [...new Set(approvedRows.map((row) => row.employee_record_id))];
-    const maps = await loadRequestTargetMaps(admin, orgId, recordIds);
-    if (!maps) return { success: false, error: 'fetch_failed' };
-
-    const isAuthorized = createDecisionAuthorization(orgId, userId);
+    const recordIds = approvedRows.map((row) => row.employee_record_id);
+    const access = await loadDecidableTargets(admin, auth.context, recordIds);
+    if (!access.success) return access;
     const results: ApproverVacationRequest[] = [];
     for (const row of approvedRows) {
-      const target = await resolveDecidableTarget(row.employee_record_id, maps, isAuthorized);
+      const target = access.targets.get(row.employee_record_id);
       if (!target) continue;
 
       const request = toVacationRequest(row);
