@@ -1,5 +1,5 @@
-import { SettingsSectionSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
+import { DocumentSettingsSkeleton } from '@/components/loading-states/document-settings-skeleton';
 
 export default function DokumenteSettingsLoading() {
-  return <SettingsSectionSkeleton slug="dokumente" />;
+  return <DocumentSettingsSkeleton />;
 }

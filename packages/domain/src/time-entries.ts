@@ -18,7 +18,8 @@ export type RecordedTimeEntry = {
   timestamp: string;
   jobId: string | null;
   status: RecordedEntryStatus;
-  createdAt: string;
+  /** Absent on the phone, whose read already comes in this order: such a tie keeps the order it has. */
+  createdAt?: string | undefined;
   activityKind?: TimeActivitySelection['kind'] | undefined;
 };
 
@@ -36,12 +37,11 @@ export function compareTimeEntries(
   left: Omit<RecordedTimeEntry, 'userId' | 'jobId' | 'status'>,
   right: Omit<RecordedTimeEntry, 'userId' | 'jobId' | 'status'>,
 ): number {
-  return (
+  const order =
     Date.parse(left.timestamp) - Date.parse(right.timestamp) ||
-    boundaryOrder[left.entryType] - boundaryOrder[right.entryType] ||
-    Date.parse(left.createdAt) - Date.parse(right.createdAt) ||
-    left.id.localeCompare(right.id)
-  );
+    boundaryOrder[left.entryType] - boundaryOrder[right.entryType];
+  if (order || left.createdAt === undefined || right.createdAt === undefined) return order;
+  return Date.parse(left.createdAt) - Date.parse(right.createdAt) || left.id.localeCompare(right.id);
 }
 
 /** Whether the entry counts as time: neither a rejected one nor one whose deletion waits for approval. */
@@ -77,6 +77,33 @@ export function getEffectiveTimeEntries<Entry extends RecordedTimeEntry>(
 
       return true;
     }),
+  );
+}
+
+/** Whether a boundary lies at a Berlin midnight. */
+export const atMidnight = ({ timestamp }: Pick<RecordedTimeEntry, 'timestamp'>): boolean =>
+  Date.parse(timestamp) === getLocalDayStart(new Date(timestamp)).getTime();
+
+type BreakFact = Pick<RecordedTimeEntry, 'userId' | 'entryType' | 'timestamp'> & {
+  activityKind?: RecordedTimeEntry['activityKind'] | null;
+};
+
+const opensBreak = (fact: BreakFact | undefined) =>
+  fact?.entryType === 'break_start' || (fact?.entryType !== 'clock_out' && fact?.activityKind === 'break');
+
+/**
+ * A break in one correction can span midnight. Its clock-in and break start at 00:00 only continue it
+ * when the last fact strictly before midnight opened a break. The clock-out at midnight can name either activity.
+ */
+export function continuesBreakAtMidnight(facts: readonly BreakFact[], index: number): boolean {
+  const fact = facts[index];
+  if (!fact || (fact.entryType !== 'clock_in' && fact.entryType !== 'break_start')) return false;
+  const next = facts[index + 1];
+  const at = Date.parse(fact.timestamp);
+  return (
+    (opensBreak(fact) || (next !== undefined && at === Date.parse(next.timestamp) && opensBreak(next))) &&
+    atMidnight(fact) &&
+    opensBreak(facts.findLast((other) => other.userId === fact.userId && Date.parse(other.timestamp) < at))
   );
 }
 

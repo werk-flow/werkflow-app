@@ -1,0 +1,36 @@
+{
+  "screens": ["admin-einstellungen-zeiterfassung"],
+  "files": [
+    "app/(app)/einstellungen/zeiterfassung/page.tsx",
+    "app/(app)/einstellungen/zeiterfassung/loading.tsx",
+    "components/loading-states/time-settings-skeleton.tsx",
+    "components/settings/time-settings.tsx",
+    "components/settings/time-tracking-settings-form.tsx",
+    "components/settings/standby-rule-card.tsx",
+    "components/settings/standby-allowance-card.tsx",
+    "components/settings/holiday-region-card.tsx",
+    "components/settings/closure-days-card.tsx"
+  ],
+  "layout": {
+    "pattern": "form",
+    "375": {
+      "rows": ["header", "fields"],
+      "components": {
+        "fields": ["form-group-actions", "checkbox", "input"]
+      }
+    },
+    "1280": {
+      "rows": ["header", "fields"],
+      "components": {
+        "fields": ["form-group-actions", "checkbox", "input"]
+      }
+    },
+    "1920": {
+      "rows": ["header", "fields"],
+      "components": {
+        "fields": ["form-group-actions", "checkbox", "input"]
+      }
+    }
+  },
+  "note": "Each form saves on its own, so its button stands in fields, below its own form."
+}
