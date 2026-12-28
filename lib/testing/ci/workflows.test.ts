@@ -183,7 +183,10 @@ test('every checkout of the whole history has a time limit and one fresh try', (
   const jobSchema = z.object({ 'timeout-minutes': z.number().optional(), steps: z.array(recordSchema) });
   const historySchema = z.object({
     uses: z.string(),
-    with: z.looseObject({ 'fetch-depth': z.literal(0) }),
+    with: z.looseObject({
+      'fetch-depth': z.union([z.literal(0), z.literal('0')]),
+      'persist-credentials': z.boolean().optional(),
+    }),
   });
   const whole = Object.keys(WORKFLOWS).flatMap((file) =>
     Object.entries(recordSchema.parse(readWorkflow(file).at('jobs'))).flatMap(([job, value]) => {
@@ -194,36 +197,40 @@ test('every checkout of the whole history has a time limit and one fresh try', (
       return first === -1 ? [] : [{ name: `${file}#${job}`, limit, steps, first }];
     }),
   );
-  expect(whole.map(({ name }) => name)).toEqual([
-    'ci.yml#plan',
-    'ci.yml#fast',
-    'ci.yml#check',
-    'date-lookahead.yml#build',
-    'date-lookahead.yml#leg',
-    'main-full-run.yml#decide',
-    'phone-store.yml#build',
-    'phone-update.yml#export',
-    'release.yml#candidate',
-    'release.yml#select',
-    'release.yml#release',
-    'rollback.yml#plan',
-    'rollback.yml#rollback',
+  // The first try comes before every step that needs the files.
+  expect(whole.map(({ name, first }) => `${name} ${first}`)).toEqual([
+    'ci.yml#plan 0',
+    'ci.yml#fast 0',
+    'ci.yml#check 0',
+    'date-lookahead.yml#build 0',
+    'date-lookahead.yml#leg 1',
+    'main-full-run.yml#decide 0',
+    'phone-store.yml#build 1',
+    'phone-update.yml#export 0',
+    'release.yml#candidate 0',
+    'release.yml#select 0',
+    'release.yml#release 1',
+    'rollback.yml#plan 0',
+    'rollback.yml#rollback 0',
   ]);
+  const cutOff = "steps.checkout.outcome != 'success'";
   for (const { name, limit, steps, first } of whole) {
     const { uses, with: inputs } = historySchema.parse(steps[first]);
     // Both tries fit into the job's own limit.
     if (limit === undefined) throw new Error(`${name} has no time limit`);
     const fresh = limit > 6 ? 4 : 2;
     expect(2 + fresh, name).toBeLessThan(limit);
-    expect(
-      steps.filter((step) => historySchema.safeParse(step).success),
-      name,
-    ).toEqual([
+    // A job that must not keep the token also removes the one a cut-off try left behind.
+    const cleanup =
+      inputs['persist-credentials'] === false
+        ? [{ if: cutOff, run: 'rm -f "$RUNNER_TEMP"/git-credentials-*.config' }]
+        : [];
+    const pair = [
       { id: 'checkout', uses, with: inputs, 'timeout-minutes': 2, 'continue-on-error': true },
-      { if: "steps.checkout.outcome != 'success'", uses, with: inputs, 'timeout-minutes': fresh },
-    ]);
-    // Nothing runs between them on a checkout that may be missing.
-    expect(steps[first + 1]?.if, name).toBe("steps.checkout.outcome != 'success'");
+      ...cleanup,
+      { if: cutOff, uses, with: inputs, 'timeout-minutes': fresh },
+    ];
+    expect(steps.slice(first, first + pair.length), name).toEqual(pair);
   }
 });
 
