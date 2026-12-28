@@ -1,10 +1,11 @@
 'use client';
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import type { QualificationWorkspace, Team } from '@/lib/qualifications/types';
 import { useBusyIds } from '@/hooks/use-busy-id';
+import { useBusinessDayRefresh } from '@/hooks/use-business-day-refresh';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { MEMBERSHIP_PLACEMENT, TEAM_PLACEMENT } from './list-placements';
 import { useTeamManagementDissolve } from './use-team-management-dissolve';
@@ -25,7 +26,8 @@ export type TeamManagementController = ReturnType<typeof useTeamManagement>;
 export function useTeamManagement({ teams, teamMemberships, employees }: TeamManagementInput) {
   const router = useRouter();
   const busy = useBusyIds();
-  const today = getBusinessTodayIso();
+  const [today, setToday] = useState(getBusinessTodayIso);
+  useBusinessDayRefresh(useCallback(() => setToday(getBusinessTodayIso()), []));
   // A created team, a rename and a new member show in the first frame. The
   // echo ends when the refreshed workspace arrives; a refusal removes it and
   // shows the reason at the form.

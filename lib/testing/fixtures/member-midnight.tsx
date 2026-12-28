@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mock } from 'bun:test';
+import { mock, spyOn } from 'bun:test';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { act, createRef, useImperativeHandle, type ComponentProps, type ReactNode } from 'react';
 import { ORGANIZATION_A as organizationId } from './action-boundary-world';
@@ -43,7 +43,8 @@ function refresh() {
 }
 mock.module('next/navigation', () => ({ ...nav, useRouter: () => ({ refresh }) }));
 mock.module('@/hooks/use-realtime-router-refresh', () => ({ useRealtimeRouterRefresh: () => refresh }));
-mock.module('@/components/ui/banner', () => ({ useBanner: () => ({}), useOptionalBanner: () => null }));
+const useBanner = () => ({ showBanner: mock() });
+mock.module('@/components/ui/banner', () => ({ useBanner, useOptionalBanner: () => null }));
 let teamsOpen = false;
 mock.module('@/components/ui/tabs', () => ({
   Tabs: ({ children }: { children: ReactNode }) => children,
@@ -52,10 +53,26 @@ mock.module('@/components/ui/tabs', () => ({
 }));
 mock.module('@/components/mitarbeiter/quick-stats', () => ({ QuickStats: () => null }));
 mock.module('@/components/mitarbeiter/mitarbeiter-tabs-bar', () => ({ MitarbeiterTabsBar: () => null }));
+// Refuse the edit to keep its success refresh out of the rollover reads.
+const actions = await import('@/lib/qualifications/actions');
+const end = spyOn(actions, 'endTeamMembership').mockResolvedValue({ success: false, error: 'load_failed' });
 const { useTeamManagement } = await import('@/components/mitarbeiter/use-team-management');
-const teams = { teams: [], teamMemberships: [], employees: [] };
+const member = {
+  id: 'ongoing',
+  organizationId,
+  teamId: 'team',
+  employeeRecordId: workerId,
+  validFrom: '2026-11-08',
+  validUntil: null,
+  createdAt: '',
+  updatedAt: '',
+};
+const expired = { ...member, id: 'expired', employeeRecordId: adminId, validUntil: member.validFrom };
+const teams = { teams: [], teamMemberships: [member, expired], employees: [] };
+const team = createRef<ReturnType<typeof useTeamManagement>>();
 function Teams() {
-  useTeamManagement(teams);
+  const live = useTeamManagement(teams);
+  useImperativeHandle(team, () => live);
   return null;
 }
 mock.module('@/components/mitarbeiter/mitarbeiter-tabs-qualification-panels', () => ({
@@ -65,10 +82,7 @@ type Table = ComponentProps<typeof import('@/components/mitarbeiter/members-tabl
 const MembersTable = mock<(props: Table) => null>(() => null);
 mock.module('@/components/mitarbeiter/members-table', () => ({ MembersTable }));
 const { MitarbeiterTabs } = await import('@/components/mitarbeiter/mitarbeiter-tabs');
-const { useBusinessDayRefresh } = await import('@/hooks/use-business-day-refresh');
-const { useMitarbeiterDetailLiveTime } = await import(
-  '@/components/mitarbeiter/use-mitarbeiter-detail-live-time'
-);
+const detailTime = await import('@/components/mitarbeiter/use-mitarbeiter-detail-live-time');
 // Render the live hooks into an empty root. Drive the browser's minute callbacks by hand.
 const { createRoot } = await import('react-dom/client');
 const ticks = new Set<() => void>();
@@ -89,11 +103,10 @@ Object.assign(globalThis, {
   }),
 });
 const root = createRoot(window.document.body);
-const time = createRef<ReturnType<typeof useMitarbeiterDetailLiveTime>>();
-const immediate = mock(() => {});
+const time = createRef<ReturnType<typeof detailTime.useMitarbeiterDetailLiveTime>>();
+const detailInput = { organizationId, userId: workerId, breakPolicy, initialWeek };
 function Detail() {
-  useBusinessDayRefresh(immediate);
-  const live = useMitarbeiterDetailLiveTime({ organizationId, userId: workerId, breakPolicy, initialWeek });
+  const live = detailTime.useMitarbeiterDetailLiveTime(detailInput);
   useImperativeHandle(time, () => live);
   return null;
 }
@@ -160,7 +173,16 @@ assert.deepEqual(reads, ['time-entries', 'time-entries']);
 teamsOpen = onBreak;
 if (onBreak) await act(renderRoute);
 await tick('2026-11-09T00:00:00+01:00');
-assert.equal(immediate.mock.calls.length, 1);
+if (onBreak) {
+  goTo('2026-11-09T00:00:30+01:00');
+  const controller = team.current;
+  assert.ok(controller);
+  const active = controller.activeMembershipsByTeam.get(member.teamId)?.map(({ item }) => item.id);
+  await act(() => controller.handleEndMembership(member));
+  assert.equal(end.mock.lastCall?.[0].validUntil, '2026-11-09');
+  assert.deepEqual(active, [member.id]);
+}
+assert.deepEqual(reads, ['time-entries', 'time-entries']);
 await tick('2026-11-09T00:01:00+01:00');
 teamsOpen = false;
 if (onBreak) await act(renderRoute);
