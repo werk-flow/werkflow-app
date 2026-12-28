@@ -44,7 +44,7 @@ test('manual time takes one start, one end or the form’s ordered pair', () => 
     expect(accepts(entries)).toBe(false);
 });
 
-test('the calendar moves entries, adds and removes breaks, and converts only a removed break’s end to a clock-out', () => {
+test('the calendar moves entries, adds and removes breaks, and can request just one clock-out', () => {
   const ids = [1, 2, 3].map((n) => `8b000000-0000-4000-8000-00000000001${n}`);
   const [first, pause, id] = ids;
   const block = {
@@ -64,7 +64,9 @@ test('the calendar moves entries, adds and removes breaks, and converts only a r
     { ...removal, changes: [{ ...close, timestamp: to }] },
   ])
     expect(saveEntryBlockInputSchema.safeParse(edit).success).toBe(true);
-  expect(saveEntryBlockInputSchema.safeParse({ ...block, changes: [close] }).success).toBe(false);
+  expect(
+    saveEntryBlockInputSchema.safeParse({ ...removal, changes: [close, { ...close, id: first }] }).success,
+  ).toBe(false);
   for (const entryType of ['clock_in', 'break_start', 'break_end'])
     expect(
       saveEntryBlockInputSchema.safeParse({ ...removal, changes: [{ ...close, entryType }] }).success,

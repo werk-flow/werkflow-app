@@ -59,7 +59,7 @@ export const reviewEntriesInputSchema = z.object({
 const BLOCK_LIMIT = 200;
 
 /** A recorded block as the person saw it, and what the save changes in it. */
-const entryBlockInputSchema = z.object({
+export const saveEntryBlockInputSchema = z.object({
   organizationId: uuidSchema,
   userId: uuidSchema,
   entries: z
@@ -75,28 +75,18 @@ const entryBlockInputSchema = z.object({
         jobId: uuidSchema.nullable().optional(),
       }),
     )
-    .max(BLOCK_LIMIT),
+    .max(BLOCK_LIMIT)
+    // Only the final break end can become a clock-out. A deletion derives its own changes.
+    .refine((changes) => {
+      const typed = changes.filter((change) => change.entryType !== undefined);
+      return typed.length === 0 || (typed.length === 1 && typed[0]?.entryType === 'clock_out');
+    }),
   addedBreaks: z.array(z.object({ start: instantSchema, end: instantSchema })).max(BLOCK_LIMIT),
   removedIds: z.array(uuidSchema).max(BLOCK_LIMIT),
 });
 
-// Only removing the last break can change a type in the calendar. A deletion
-// computes its own conversions on the server, including starts of adjacent work.
-export const saveEntryBlockInputSchema = entryBlockInputSchema.refine(({ changes, removedIds }) => {
-  const conversions = changes.filter((change) => change.entryType !== undefined);
-  const [end] = conversions;
-  return (
-    !end ||
-    (conversions.length === 1 &&
-      end.entryType === 'clock_out' &&
-      end.jobId === null &&
-      removedIds.length > 0 &&
-      !removedIds.includes(end.id))
-  );
-});
-
 /** The recorded block to delete, as the person saw it. */
-export const deleteEntryBlockInputSchema = entryBlockInputSchema.pick({
+export const deleteEntryBlockInputSchema = saveEntryBlockInputSchema.pick({
   organizationId: true,
   userId: true,
   entries: true,

@@ -93,6 +93,10 @@ export function removesOnlyWholeBreaks(
   const inOrder = sortTimeEntries(recorded.filter(countsAsTime));
   const removed = new Set(removedIds);
   const closing = new Set(changes.flatMap(({ id, entryType }) => (entryType === 'clock_out' ? [id] : [])));
+  // Moving an existing clock-out is not a conversion. Every other closing
+  // must clear the job and match the end of a break removed below.
+  for (const entry of recorded) if (entry.entryType === 'clock_out') closing.delete(entry.id);
+  if (changes.some(({ id, jobId }) => closing.has(id) && jobId !== null)) return false;
   // The break end that starts the next block never goes, nor becomes the end of the one before. A start
   // still to come hides the block that runs now, so the day counts both as a whole and until now.
   const untilNow = getEffectiveTimeEntries(recorded, { referenceDate: now });
@@ -105,10 +109,10 @@ export function removesOnlyWholeBreaks(
     if (!end) return entryBusinessDate(breakStart) === formatBerlinLocalDate(now) ? [breakStart.id] : [];
     if (end.entryType === 'clock_out') return [breakStart.id];
     if (end.entryType !== 'break_end' || blockStarts.has(end.id)) return [];
-    return closing.has(end.id) ? [breakStart.id] : [breakStart.id, end.id];
+    return closing.delete(end.id) ? [breakStart.id] : [breakStart.id, end.id];
   });
   // Every removed entry belongs to such a break, and every such break goes whole.
-  return removed.symmetricDifference(new Set(inWholeBreaks)).size === 0;
+  return closing.size === 0 && removed.symmetricDifference(new Set(inWholeBreaks)).size === 0;
 }
 
 /** What deletes one block: the entries that go, and the ones another block needs, with their new type. */
