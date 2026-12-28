@@ -332,6 +332,15 @@ export function densityToggle(page: Page, target: 'compact' | 'comfortable'): Lo
   return page.getByRole('button', { name: BOARD_COPY[target] });
 }
 
+export async function chooseBoardDensity(page: Page, target: 'compact' | 'comfortable'): Promise<void> {
+  const board = plantafel(page);
+  if ((await board.getAttribute('data-density')) === target) return;
+  await openCalendarFilters(page);
+  await densityToggle(page, target).click();
+  await closeCalendarFilters(page);
+  await expect(board).toHaveAttribute('data-density', target);
+}
+
 export function shortcutsButton(page: Page): Locator {
   return page.getByRole('button', { name: BOARD_COPY.shortcuts });
 }

@@ -24,6 +24,7 @@ import { ownedBerlinWeekAtOffset } from '../../golden/support/date-ownership';
 import { createAdminClient } from '../../golden/support/db/shared';
 import type { TestWorld } from '../../golden/support/world';
 import { prepareMaintenanceContract } from './maintenance-contract-fixture';
+import { AUDIT_ORDER_TITLE } from './order-fixtures';
 import { detailDestination } from './surface-routes';
 import { prepareVisualCalendarWeek, VISUAL_NAMES, type VisualDetails } from './visual-fixtures';
 
@@ -218,7 +219,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     covers: ['/inventar/zaehlung/[countId]'],
     route: async (_details, page, world) =>
       (await detailDestination('/inventar/zaehlung/[countId]', page, world, '')).route,
-    heading: 'Zählung',
+    heading: 'Zählung: Hauptlager',
   },
   {
     id: 'bestellung',
@@ -226,7 +227,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     covers: ['/inventar/bestellungen/[orderId]'],
     route: async (_details, page, world) =>
       (await detailDestination('/inventar/bestellungen/[orderId]', page, world, '')).route,
-    heading: 'Bestellung',
+    heading: AUDIT_ORDER_TITLE,
   },
   {
     id: 'warenkorb',

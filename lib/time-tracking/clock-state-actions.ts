@@ -35,7 +35,7 @@ export async function clockOutBeforeSignOut(): Promise<
     }
 
     const admin = createSupabaseAdminClient();
-    const openOrgs = await getOpenSessionOrgsForUserOnDay(admin, user.id, new Date());
+    const openOrgs = await getOpenSessionOrgsForUserOnDay(admin, user.id, new Date(), 'entries-only');
     if (!openOrgs) return { success: false, error: 'fetch_failed' };
     // tenant-scope: cross-organization-by-design — sign-out ends the signed-in user's own open sessions in every organization they belong to.
     const { data: canonicalSessions, error: canonicalSessionsError } = await admin

@@ -108,6 +108,46 @@ test('a previewed request that leaves the list hands over to the one that takes 
   await expect(pane).toHaveCount(0);
 });
 
+test('a request preview shows after a narrow window what it showed before', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openContractFixture(page, 'request-list', { stylesheet: true });
+  const pane = page.getByRole('complementary');
+  const openers = page.getByRole('table').getByRole('button', { name: /^Vorschau:/ });
+  const narrowAndWiden = async () => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(openers).toHaveCount(0);
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await expect(openers).toHaveCount(2);
+  };
+  await page
+    .getByRole('table')
+    .getByRole('button', { name: /^Vorschau: Wartung bestätigen/ })
+    .click();
+  await expect(pane.getByRole('heading', { name: 'Wartung bestätigen' })).toBeVisible();
+  await narrowAndWiden();
+  await expect(pane.getByRole('heading', { name: 'Wartung bestätigen' })).toBeVisible();
+  await pane.getByRole('button', { name: 'Vorschau schließen' }).click();
+  await narrowAndWiden();
+  await expect(pane).toHaveCount(0);
+});
+
+test('a failed request list read keeps the chosen request for the next good one', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openContractFixture(page, 'request-list', { stylesheet: true });
+  const pane = page.getByRole('complementary');
+  await page
+    .getByRole('table')
+    .getByRole('button', { name: /^Vorschau: Wartung bestätigen/ })
+    .click();
+  await expect(pane.getByRole('heading', { name: 'Wartung bestätigen' })).toBeVisible();
+  await page.evaluate(() => window.listNavigationContract.commit('?fehler=1'));
+  await expect(visibleText(page, 'Die Anfragen konnten nicht geladen werden')).toBeVisible();
+  await expect(pane).toHaveCount(0);
+  await page.evaluate(() => window.listNavigationContract.commit('?neu=1'));
+  await expect(page.getByRole('table').getByRole('link')).toHaveCount(3);
+  await expect(pane.getByRole('heading', { name: 'Wartung bestätigen' })).toBeVisible();
+});
+
 for (const { read, url, shown } of [
   {
     read: 'an empty',
@@ -129,39 +169,59 @@ for (const { read, url, shown } of [
     await expect(pane).toHaveCount(0);
   });
 
-async function openServerList(page: Page, width: number) {
+async function openServerList(
+  page: Page,
+  width: number,
+  fixture: 'request-list-hydration' | 'offer-list-hydration' = 'request-list-hydration',
+) {
   await page.setViewportSize({ width, height: 900 });
-  await openHydrationFixture(page, 'request-list-hydration');
+  await openHydrationFixture(page, fixture);
   const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
   if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   await page.addStyleTag({ path: css });
 }
 
-for (const width of [1440, 1920])
-  for (const target of ['row', 'Vorschau'])
-    test(`a ${target} click during hydration ${width === 1440 ? 'opens' : 'previews'} the request at ${width} px`, async ({
-      page,
-    }) => {
-      await openServerList(page, width);
-      const row = page.getByRole('row', { name: /Wartung bestätigen/ });
-      const control =
-        target === 'row' ? row.getByText('Normal') : row.getByRole('button', { name: /^Vorschau:/ });
-      await control.evaluate((element) => {
-        if (!(element instanceof HTMLElement)) throw new Error('Expected a clickable request target');
-        window.hydrationContract.clickOnLayout = element;
-        window.hydrationContract.change();
+for (const { list, fixture, title, cell, ready, href } of [
+  {
+    list: 'request',
+    fixture: 'request-list-hydration',
+    title: /Wartung bestätigen/,
+    cell: 'Normal',
+    ready: 'Anfragen sind bedienbar',
+    href: '/anfragen/contract-request-due',
+  },
+  {
+    list: 'offer',
+    fixture: 'offer-list-hydration',
+    title: /Steigleitungen erneuern/,
+    cell: 'Entwurf',
+    ready: 'Angebote sind bedienbar',
+    href: '/angebote/offer-steigleitung',
+  },
+] as const)
+  for (const width of [1440, 1920])
+    for (const target of ['row', 'Vorschau'])
+      test(`a ${target} click during hydration ${width === 1440 ? 'opens' : 'previews'} the ${list} at ${width} px`, async ({
+        page,
+      }) => {
+        await openServerList(page, width, fixture);
+        const row = page.getByRole('row', { name: title });
+        const control =
+          target === 'row' ? row.getByText(cell) : row.getByRole('button', { name: /^Vorschau:/ });
+        await control.evaluate((element) => {
+          if (!(element instanceof HTMLElement)) throw new Error('Expected a clickable row target');
+          window.hydrationContract.clickOnLayout = element;
+          window.hydrationContract.change();
+        });
+        await expect(page).toHaveTitle(ready);
+        const requests = await page.evaluate(() => window.uiContractServices.navigation);
+        if (width === 1440) {
+          expect(requests).toEqual([href]);
+        } else {
+          expect(requests).toEqual([]);
+          await expect(page.getByRole('complementary').getByRole('heading', { name: title })).toBeVisible();
+        }
       });
-      await expect(page).toHaveTitle('Anfragen sind bedienbar');
-      const requests = await page.evaluate(() => window.uiContractServices.navigation);
-      if (width === 1440) {
-        expect(requests).toEqual(['/anfragen/contract-request-due']);
-      } else {
-        expect(requests).toEqual([]);
-        await expect(
-          page.getByRole('complementary').getByRole('heading', { name: 'Wartung bestätigen' }),
-        ).toBeVisible();
-      }
-    });
 
 test('the preview button stays in the tab order before hydration at 1440 px', async ({ page }) => {
   await openServerList(page, 1440);

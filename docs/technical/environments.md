@@ -1,8 +1,8 @@
 # Environments
 
-- **Local** is one machine's [Supabase stack](#the-local-test-stack), shared by its worktrees ([0006](../decisions/0006-testing-architecture.md)).
-- **Staging** is the shared test system. Its database and storage serve the deployed `main` build, which can lag behind migrations.
-- **Production** serves customers from the released `production` branch ([0003](../decisions/0003-dev-prod-environment-split.md)).
+- Worktrees share a [local stack](#the-local-test-stack) per machine ([0006](../decisions/0006-testing-architecture.md)).
+- Staging runs `main`. Migrations can precede deployment.
+- Customers use `production` ([0003](../decisions/0003-dev-prod-environment-split.md)).
 
 ## Names that stay
 
@@ -31,7 +31,7 @@ Both use Micro compute for one business. Latency rises with concurrency. Canary 
 
 - Set the matching project and bucket in each Vercel environment. For `NEXT_PUBLIC_SITE_URL` (the [IDS basket return](../features/inventory.md#opening-a-wholesalers-shop)), use the production domain in Production and the staging URL below in Preview.
 - Vercel Authentication protects `https://werkflow-app-git-main-werkflows-projects.vercel.app`. Allow staging Auth redirects there for invites and passwords. The phone app uses [another address](phone-setup.md).
-- Git builds `production` on [release](#release-and-rollback). At 17:00 Berlin the nightly dispatches `staging.yml` if no dispatch succeeded or `main` changed since the last success. [Manual deploy](../../.claude/skills/staging-journey/SKILL.md#before-you-start) with `gh workflow run staging.yml --ref main`.
+- Git builds `production` on [release](#release-and-rollback). At 17:00 Berlin the nightly dispatches `staging.yml` unless this commit already deployed. [Deploy manually](../../.claude/skills/staging-journey/SKILL.md#before-you-start) with `gh workflow run staging.yml --ref main`. A successful deploy starts [staging phone updates](phone-setup.md#staging-updates) with separate alerts.
 - The Ignored Build Step cancels other builds without failure mail, even without `vercel.json` (`git.deploymentEnabled`). Health fails if it differs from `.github/vercel/ignored-build-step.sh`. Update both together.
 - `SUPABASE_ACCESS_TOKEN` is never on Vercel.
 

@@ -43,6 +43,7 @@ import { instructionSteps } from './instruction-service-boundaries';
 import { readServiceReportDeliveryContract } from './service-report-delivery-boundaries';
 import { getInvoiceDeliveryDefaults } from './invoice-editor-service-boundaries';
 import { readOfferRevisionDeliveryContract } from './offer-delivery-boundaries';
+import { readOfferPreviewContract } from './offer-list-boundaries';
 import {
   readCaseBillingContract,
   readSiteBillingRecipientContract,
@@ -172,6 +173,7 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'work-billing-parties' && window.uiContractFixture === 'billing-parties')
     return readCaseBillingContract();
   if (kind === 'responsibility-substitute-absences') return readSubstituteAbsencesContract();
+  if (kind === 'offer-preview') return readOfferPreviewContract(input);
   if (kind === 'site-billing-recipient') return readSiteBillingRecipientContract();
   if (kind === 'personnel-lifecycle' && input && typeof input === 'object' && 'employeeRecordId' in input)
     return getPersonnelLifecycle(String(input.employeeRecordId));

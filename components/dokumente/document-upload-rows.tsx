@@ -36,6 +36,9 @@ export type DocumentUploadRow = DocumentUploadItem & {
   transferred: TransferredUpload | null;
 };
 
+export const UPLOAD_ORGANIZATION_CHANGED =
+  'Die Organisation hat gewechselt. Lade die Datei in der ursprünglichen Organisation erneut hoch.';
+
 const FAILURE_TEXT: Record<DocumentUploadFailure, string> = {
   interrupted: 'Die Übertragung wurde unterbrochen.',
   timeout: 'Die Übertragung hat zu lange gedauert.',
@@ -47,8 +50,7 @@ const FAILURE_TEXT: Record<DocumentUploadFailure, string> = {
   version_conflict: 'Inzwischen wurde eine neuere Version gespeichert. Prüfe die Versionen.',
   document_filed: 'Die Datei wurde inzwischen festgeschrieben und nimmt keine neue Version mehr an.',
   folder_failed: 'Der Zielordner konnte nicht angelegt werden.',
-  organization_changed:
-    'Die Organisation hat gewechselt. Lade die Datei in der ursprünglichen Organisation erneut hoch.',
+  organization_changed: UPLOAD_ORGANIZATION_CHANGED,
   uploader_changed: 'Inzwischen ist eine andere Person angemeldet. Die Datei wurde nicht gespeichert.',
 };
 

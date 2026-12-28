@@ -79,7 +79,7 @@ export const PAGE_TAB_SETS = [
     tabs: ['all', 'work', 'documents', 'internal'],
   },
   {
-    component: 'components/mitarbeiter/mitarbeiter-tabs-bar.tsx',
+    component: 'components/mitarbeiter/directory-frame.tsx',
     route: '/mitarbeiter',
     role: 'admin',
     tabs: ['members', 'invitations', 'teams', 'qualifications'],
