@@ -126,7 +126,30 @@ const laterAnswer: AnsweredRequest = {
     },
   ],
 };
+/** A refreshed address can restore the image before the check supplies its reading. */
+function plateCase(url: string, year: string | null): PhotoCaseDetail {
+  return {
+    ...sentCase,
+    sent: {
+      ...sent,
+      photos: [
+        {
+          documentId: 'schild',
+          title: 'Typenschild',
+          note: 'Gut zu erkennen',
+          reading: year ? [{ label: 'Baujahr', value: year }] : 'Keine Angaben abgelesen',
+          gone: null,
+          url,
+        },
+      ],
+    },
+  };
+}
+
 const READS: Readonly<Record<string, PhotoCaseDetail | null>> = {
+  'plate-expired': plateCase('data:image/gif,x', null),
+  'plate-renewed': plateCase(PHOTO, null),
+  'plate-year': plateCase(PHOTO, '2019'),
   open,
   due: { ...open, unsentPhotos: 0, stage: 'gesendet', reminderDue: true },
   expired: { ...open, unsentPhotos: 1, reminderDue: true, linkExpired: true },
