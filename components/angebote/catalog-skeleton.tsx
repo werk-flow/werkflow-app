@@ -1,7 +1,7 @@
 'use client';
 
 import { Archive } from 'lucide-react';
-import type { ReactElement } from 'react';
+import type { ComponentProps, ReactElement } from 'react';
 
 import { ListFiltersSkeleton, ListFilterSheetSkeleton } from '@/components/shared/list-filter-buttons';
 import { ListContentFrame, ListPageSkeleton } from '@/components/shared/list-page-frame';
@@ -11,6 +11,8 @@ import type { CatalogCopy } from './angebote-subpages';
 import { CatalogIntro } from './catalog-intro';
 
 // What a catalog's page and its skeleton share, without the rows', the dialogs' and the pickers' code.
+
+export type CatalogSkeletonProps = Pick<ComponentProps<typeof ListPageSkeleton>, 'nav'>;
 
 export const ARCHIVE_FILTER = { label: 'Ansicht', icon: Archive } as const;
 
@@ -36,7 +38,7 @@ export function CatalogPageSkeleton({
 }: {
   copy: CatalogCopy;
   rows: ReactElement;
-  nav?: ReactElement | undefined;
+  nav?: CatalogSkeletonProps['nav'];
 }) {
   return (
     <ListPageSkeleton

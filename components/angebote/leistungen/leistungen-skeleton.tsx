@@ -1,9 +1,7 @@
 'use client';
 
-import type { ReactElement } from 'react';
-
 import { ANGEBOTE_CATALOGS } from '@/components/angebote/angebote-subpages';
-import { CatalogPageSkeleton } from '@/components/angebote/catalog-skeleton';
+import { CatalogPageSkeleton, type CatalogSkeletonProps } from '@/components/angebote/catalog-skeleton';
 import { ListPageRows } from '@/components/shared/list-page-frame';
 import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { ListTableFrame, SkeletonRows } from '@/components/ui/skeleton-table';
@@ -30,6 +28,6 @@ const rows = (
   </>
 );
 
-export function LeistungenPageSkeleton({ nav }: { nav?: ReactElement }) {
+export function LeistungenPageSkeleton({ nav }: CatalogSkeletonProps) {
   return <CatalogPageSkeleton copy={ANGEBOTE_CATALOGS.leistungen} rows={rows} nav={nav} />;
 }
