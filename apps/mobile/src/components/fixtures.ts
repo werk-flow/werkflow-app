@@ -50,7 +50,7 @@ mock.module('react-native', () => ({
     return children;
   },
   useWindowDimensions: () => ({ width: 320, height: 568, fontScale: 2 }),
-  Keyboard: { dismiss: mock() },
+  Keyboard: { dismiss: mock(), addListener: () => ({ remove: mock() }) },
   AccessibilityInfo: { announceForAccessibility: mock() },
 }));
 mock.module('react-native-safe-area-context', () => ({ SafeAreaView: words }));

@@ -3,7 +3,7 @@ import { WORKING } from '@werkflow/domain/fixtures/clock-state';
 import { keptClockAt } from '@werkflow/domain/kept-clock';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { NEEDS_REVIEW, OPEN_ON_WEB, WEB_OPEN_FAILED, WITHOUT_JOB } from './clock-messages';
+import { NEEDS_REVIEW, OPEN_ON_WEB, STORAGE_FAILED, WEB_OPEN_FAILED, WITHOUT_JOB } from './clock-messages';
 import { STORE_OPEN_FAILED, UPDATE_APP } from './messages';
 import { settled } from './session/fixtures';
 import { APP_VARIANTS } from './variant';
@@ -27,6 +27,7 @@ if (process.env.PHONE_CLOCK_SHEET !== '1') {
     View: content,
     AccessibilityInfo: {},
     BackHandler: {},
+    Keyboard: {},
     Alert: {},
     ScrollView: content,
     Pressable: ({
@@ -49,20 +50,23 @@ if (process.env.PHONE_CLOCK_SHEET !== '1') {
   mock.module('./embedded-variant', () => ({ EMBEDDED_VARIANT: 'staging' }));
   mock.module('./role-color', () => ({ useRoleColor: () => 'black' }));
   let clock = WORKING;
+  let unreadable = false;
+  const retryTime = mock(async () => undefined);
+  const retryWork = mock(async () => undefined);
   mock.module('./session/phone-session', () => ({
     actOnClock: mock(),
     refreshClock: mock(),
-    retryClock: mock(),
+    retryClock: retryTime,
     saveTapAgain: mock(),
     watchClock: mock(),
     deleteUnsentTime: mock(),
     resendUnsentTime: mock(),
     sendUnsentTime: mock(),
     useClock: () => ({ shown: { state: clock }, ready: true, nothingWaits: true }),
-    useHeldWork: () => ({ held: [], failed: false, retry: async () => undefined }),
+    useHeldWork: () => ({ held: [], failed: unreadable, retry: retryWork }),
     signOutHere: mock(),
     useDay: () => ({ day: null }),
-    useUnsentTime: () => ({ view: null }),
+    useUnsentTime: () => ({ view: null, failed: unreadable }),
   }));
   const { default: ClockSheet } = await import('./app/uhr');
   const { StoreButton } = await import('./components/store-button');
@@ -134,6 +138,21 @@ if (process.env.PHONE_CLOCK_SHEET !== '1') {
     );
     expect(await openJobOnWeb('A-1')).toBeNull();
     expect(openURL).toHaveBeenLastCalledWith(`${APP_VARIANTS.staging.webUrl}/auftraege/A-1`);
+  });
+
+  test('one retry on the update screen repeats both failed store reads', async () => {
+    unreadable = true;
+    try {
+      presses.clear();
+      const page = renderToStaticMarkup(React.createElement(UpdateScreen));
+      expect(page.split(STORAGE_FAILED)).toHaveLength(2);
+      presses.get('Erneut versuchen')?.();
+      await settled();
+      expect(retryTime).toHaveBeenCalledTimes(1);
+      expect(retryWork).toHaveBeenCalledTimes(1);
+    } finally {
+      unreadable = false;
+    }
   });
 
   test('the update notice and requests name the installed app', () => {

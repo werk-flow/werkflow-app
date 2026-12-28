@@ -13,13 +13,14 @@ import { CustomerReview } from '@/components/customer-review';
 import type { CustomerPreview } from '@/customer-decisions/decisions';
 import { CHANGED, blockedPhotoMessage, REVIEW, UNSIGNED, WAIT_WRITES } from '@/decision-messages';
 import { confirmDeletion } from '@/components/questions';
-import { ReportFieldInput, type FieldHandles } from '@/components/report-field-input';
+import { ReportFieldInput } from '@/components/report-field-input';
 import { ReportLines } from '@/components/report-lines';
 import { ReportPhotos } from '@/components/report-photos';
 import { RetryBanner } from '@/components/retry-banner';
 import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { ChoiceField } from '@/components/ui/choice-field';
+import { useMarkedFields } from '@/components/ui/marked-fields';
 import { Icon } from '@/components/ui/icon';
 import { Heading, Text } from '@/components/ui/text';
 import { choosePictures, pickForReport, takePicture, type Picked } from '@/photos/phone-picker';
@@ -220,7 +221,7 @@ export function ReportEditor({
   const batch = reportImport(report);
   const adding = picking || Boolean(batch?.pending);
   const instruction = form.texts.instructionItemId ?? '';
-  const [inputs] = useState<FieldHandles>(() => new Map());
+  const { marked, requestFocus } = useMarkedFields();
 
   // The editor is keyed by report and keeps its opening revision until it closes.
   const [store] = useState(() => async (next: ReportForm) => {
@@ -258,7 +259,7 @@ export function ReportEditor({
         texts={form.texts}
         required={required.has(field.key)}
         error={problems[field.key] || undefined}
-        inputs={inputs}
+        marked={marked}
         change={changeText}
       />
     ));
@@ -293,10 +294,7 @@ export function ReportEditor({
     setProblems(checked.problems ?? {});
     if (checked.problems) {
       announceToWorker(formProblem(latest.current.kind, checked.problems));
-      const first = [...COMMON_FIELDS, ...shown.kind, ...shown.customer].find(
-        ({ key }) => checked.problems?.[key],
-      );
-      if (first) inputs.get(first.key)?.focus();
+      requestFocus();
       return;
     }
     saving.current = true;
@@ -364,6 +362,7 @@ export function ReportEditor({
           options={[['', NO_INSTRUCTION], ...instructions.map(({ id, content }) => [id, content] as const)]}
           value={instruction}
           placeholder={UNAVAILABLE_INSTRUCTION}
+          ref={problems.instructionItemId ? marked : null}
           error={problems.instructionItemId}
           optional
           onChange={(value) => changeText('instructionItemId', value)}
@@ -373,6 +372,7 @@ export function ReportEditor({
       {form.kind === 'measurement' && (
         <ReportLines
           editable={!busy}
+          marked={marked}
           lines={form.lines}
           problems={problems}
           change={(update) => {

@@ -42,22 +42,34 @@ export function signableDraft(report: StoredReport, authorId: string, writing: b
   );
 }
 
-// The native encoder owns the pixels. Reject a truncated stream or text and EXIF metadata.
-function completeDrawing(png: Uint8Array): boolean {
-  if (png.byteLength > DOCUMENT_MAX_FILE_SIZE_BYTES || imageTypeOf(png) !== 'image/png') return false;
+/** Only the native pad may supply metadata. Each PNG chunk has its own checksum,
+ * so removing a whole chunk leaves the encoded pixels and their checksums intact. */
+export function completeDrawing(png: Uint8Array, metadata: 'remove' | 'reject'): Uint8Array | null {
+  if (png.byteLength > DOCUMENT_MAX_FILE_SIZE_BYTES || imageTypeOf(png) !== 'image/png') return null;
   const bytes = new DataView(png.buffer, png.byteOffset, png.byteLength);
+  let clean: Uint8Array | undefined;
+  let removed = 0;
   let pixels = false;
   // Eight signature bytes, then chunks of length, type, data and checksum.
   for (let offset = 8; offset + 12 <= bytes.byteLength; ) {
     const length = bytes.getUint32(offset);
     const type = String.fromCharCode(...png.subarray(offset + 4, offset + 8));
-    if (offset === 8 && (type !== 'IHDR' || length !== 13)) return false;
-    if (['tEXt', 'iTXt', 'zTXt', 'eXIf'].includes(type)) return false;
+    if (offset === 8 && (type !== 'IHDR' || length !== 13)) return null;
+    const end = offset + length + 12;
+    if (end > bytes.byteLength) return null;
+    if (['tEXt', 'iTXt', 'zTXt', 'eXIf'].includes(type)) {
+      if (metadata !== 'remove') return null;
+      clean ??= new Uint8Array(png);
+      removed += length + 12;
+    } else if (clean) clean.copyWithin(offset - removed, offset, end);
     if (type === 'IDAT' && length > 0) pixels = true;
-    offset += length + 12;
-    if (type === 'IEND') return pixels && length === 0 && offset === bytes.byteLength;
+    if (type === 'IEND') {
+      if (!pixels || length !== 0 || end !== bytes.byteLength) return null;
+      return clean ? clean.slice(0, end - removed) : png;
+    }
+    offset = end;
   }
-  return false;
+  return null;
 }
 
 /** The drawing area supplies a finished PNG, never its strokes. An unsigned answer has neither id. */
@@ -71,7 +83,7 @@ export function decisionPayload(
   const keys = [ids.operationId, ids.draftOperationId];
   if (ink) {
     const { png, signature } = ink;
-    if (!completeDrawing(png)) return null;
+    if (!completeDrawing(png, 'reject')) return null;
     const ticket = jobPhotoUploadTicketRequestSchema.safeParse({
       documentId: signature.documentId,
       jobId,

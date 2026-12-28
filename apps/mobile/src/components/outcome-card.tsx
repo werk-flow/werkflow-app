@@ -11,7 +11,7 @@ import { confirmDeletion, tell } from '@/components/questions';
 import { RetryBanner } from '@/components/retry-banner';
 import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import { useShowPart } from '@/components/ui/screen';
+import { useShowPart } from '@/components/ui/form-scroll';
 import { StatusPill, type PillState } from '@/components/ui/status-pill';
 import { Text } from '@/components/ui/text';
 import { WaitingDecision } from '@/components/waiting-decision';

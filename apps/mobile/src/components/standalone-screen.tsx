@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
-import { Image, ScrollView, StyleSheet, useColorScheme, View } from 'react-native';
+import { Image, StyleSheet, useColorScheme, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import logoDark from '../../assets/logo-dark.png';
 import logoLight from '../../assets/logo-light.png';
+import { FormScroll } from '@/components/ui/form-scroll';
 
 /** A screen outside the app's navigation: WerkFlow's logo over its content, in one narrow column. */
 export function StandaloneScreen({ testID, children }: { testID: string; children: ReactNode }) {
@@ -11,15 +12,10 @@ export function StandaloneScreen({ testID, children }: { testID: string; childre
   return (
     // No header and no bar hold the phone's edges here, so the page itself ends before them.
     <View className="bg-background" style={[styles.edges, { paddingTop: top, paddingBottom: bottom }]}>
-      <ScrollView
-        testID={testID}
-        automaticallyAdjustKeyboardInsets
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={styles.page}
-      >
+      <FormScroll testID={testID} contentContainerStyle={styles.page}>
         <Image source={dark ? logoDark : logoLight} alt="WerkFlow" style={styles.logo} />
         <View style={styles.column}>{children}</View>
-      </ScrollView>
+      </FormScroll>
     </View>
   );
 }

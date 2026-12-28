@@ -44,7 +44,7 @@ if (process.env.PHONE_REVIEW_SWITCH !== '1') {
       Modal: words,
       useWindowDimensions: () => ({ fontScale: 2 }),
       AccessibilityInfo: { announceForAccessibility: announce },
-      Keyboard: { dismiss: mock() },
+      Keyboard: { dismiss: mock(), addListener: () => ({ remove: mock() }) },
     }));
     mock.module('expo', () => ({ requireNativeView: () => words }));
     mock.module('@/components/ui/text-field', () => ({ TextField: words }));

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, mock, setSystemTime, test } from 'bun:te
 import { WORK_ARTIFACT_LEGAL_NOTICE } from '@werkflow/copy/work-artifacts';
 import { act, createElement, Fragment, useImperativeHandle, useRef, type Ref } from 'react';
 import { refusedNotice } from '../material-messages';
-import { PNG, previewing } from '../customer-decisions/fixtures';
+import { ANSWER, PNG, previewing } from '../customer-decisions/fixtures';
 import type { CustomerPreview } from '../customer-decisions/decisions';
 import { quiet } from '../photos/fixtures';
 import { textHost, buttons, confirm, tap, systemBack } from './fixtures';
@@ -214,6 +214,41 @@ test('the frozen preview includes measurements, dates, pictures and wording but 
     expect(await decisions.status(open.reportId)).toBeNull();
   });
 });
+
+test.each(['complete', 'truncated'])(
+  'the iPhone pad strips EXIF and accepts only complete drawings (%s)',
+  async (kind) => {
+    // Two synthetic pixels in the iPhone encoder's chunk order. IHDR, sRGB, eXIf,
+    // pHYs, iDOT, two IDAT chunks and IEND. Each chunk includes its checksum.
+    const header = Uint8Array.fromBase64('iVBORw0KGgoAAAANSUhEUgAAAAEAAAACCAIAAAAW4yFwAAAAAXNSR0IArs4c6Q==');
+    const exif = Uint8Array.fromBase64('AAAADmVYSWZNTQAqAAAACAAAAAAAAADSU5M=');
+    const rest = Uint8Array.fromBase64(
+      'AAAACXBIWXMAAAsTAAALEwEAmpwYAAAAHGlET1QAAAACAAAAAAAAAAEAAAAoAAAAAQAAAAEAAABA4GwANQAAAAxJREFUeJxiYGBgAAAAAP//1/3Z3gAAAApJREFUY/j//z8ABgIC/jiyzgYAAAAASUVORK5CYII=',
+    );
+    const original = new Uint8Array([...header, ...exif, ...rest]);
+    const { preview } = await previewing();
+    expect(preview.capture(ANSWER, original)).toBeNull();
+    const capture = mock(preview.capture);
+    await review({ ...preview, capture }, async (read) => {
+      act(() => {
+        type('Name', 'Test');
+        type('Entscheidung', 'customer_acknowledged');
+        tap('Unterschrift starten');
+      });
+      act(() => stroke());
+      finish.mockResolvedValueOnce(kind === 'complete' ? original : original.slice(0, -1));
+      await press('Übernehmen');
+      if (kind === 'truncated') {
+        expect(read()).not.toContain('Speichern');
+        expect(read()).toContain('Bitte den Finger anheben und erneut versuchen.');
+        return;
+      }
+      await press('Speichern');
+      expect(capture.mock.calls[0]?.[1]).toEqual(new Uint8Array([...header, ...rest]));
+      expect(read()).toContain('Bitte das Gerät zurückgeben.');
+    });
+  },
+);
 
 test('a failed save keeps the accepted pad and retries one capture, including a double tap', async () => {
   const { preview, phone, decisions, id } = await previewing();
