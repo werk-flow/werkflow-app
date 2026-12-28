@@ -347,7 +347,12 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   /^@\/(?:lib\/(?:invites\/(?:actions|cancel-action|delete-action)|personnel\/actions)|hooks\/use-(?:suggested-record-number|member-status|realtime-router-refresh)|components\/realtime\/attention-count-provider)$/,
               },
               (args) => {
-                if (args.importer.includes('/components/mitarbeiter/'))
+                // Only the directory's own files: the live time of one person keeps its real status read.
+                if (
+                  /\/components\/mitarbeiter\/(?:mitarbeiter-tabs|invite-actions-menu|invite-dialog|personnel-invite-dialog|use-create-personnel-dialog-form)\.tsx?$/.test(
+                    args.importer,
+                  )
+                )
                   return { path: join(import.meta.dir, 'member-role-service-boundaries.ts') };
               },
             );
