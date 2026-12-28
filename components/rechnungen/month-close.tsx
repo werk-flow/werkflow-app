@@ -14,7 +14,7 @@ import { MONTHS_BACK } from './month-skeleton';
 
 const messages = {
   accounting_export_changed: 'Seit deiner Prüfung hat sich etwas geändert. Prüfe den Monat noch einmal.',
-  accounting_export_blocked: 'Seitdem ist noch etwas offen. Sieh dir die Punkte oben an.',
+  accounting_export_blocked: 'Inzwischen ist wieder etwas offen. Sieh dir die Punkte an.',
   accounting_export_empty: 'In diesem Monat gibt es nichts zu übergeben.',
   accounting_mapping_missing: 'Trag zuerst die Konten ein.',
   accounting_export_kind_not_supported:
@@ -50,14 +50,15 @@ export function useMonthClose(month: string, read: MonthRead | null, stale: bool
       return untilPageLeaves();
     }
     const code = result?.error ?? 'update_failed';
-    const message = describeFailure(code, messages, failed);
     if (code === 'update_failed') {
-      setError(message);
+      setError(
+        'Es kam keine Antwort. Drück noch einmal auf „Abschließen“, doppelt abgeschlossen wird nichts.',
+      );
       return;
     }
     attempt.settle();
     setPressed(null);
-    showBanner({ variant: 'error', message });
+    showBanner({ variant: 'error', message: describeFailure(code, messages, failed) });
     router.refresh();
   });
   let step: RecordStep | undefined;

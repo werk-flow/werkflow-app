@@ -225,10 +225,18 @@ for (const width of [375, 1280, 1920])
       await monthView(page, 'ready');
       await finish.click();
       await expect(finish).toBeDisabled();
+      await answer('ready', 'close_failed');
+      const refused = page
+        .getByRole('alert')
+        .filter({ hasText: /Der Monat konnte nicht abgeschlossen werden/ });
+      await expect(refused).toBeVisible();
+      await refused.getByRole('button', { name: 'Hinweis schließen' }).click();
+      await finish.click();
+      await expect(finish).toBeDisabled();
       await capture('closing');
       await answer('findings', 'accounting_export_blocked');
       await expect(assign).toBeVisible();
-      const blocked = page.getByRole('alert').filter({ hasText: /Seitdem ist noch etwas offen/ });
+      const blocked = page.getByRole('alert').filter({ hasText: /Inzwischen ist wieder etwas offen/ });
       await expect(blocked).toBeVisible();
       await capture('blocked');
       await blocked.getByRole('button', { name: 'Hinweis schließen' }).click();
@@ -244,7 +252,7 @@ for (const width of [375, 1280, 1920])
       await expect(finish).toBeDisabled();
       await answerHeldWrite(page, 'update_failed');
       await monthView(page, 'empty');
-      await expect(main.getByText(/Der Monat konnte nicht abgeschlossen werden/)).toBeVisible();
+      await expect(main.getByText(/Es kam keine Antwort.*doppelt abgeschlossen wird nichts/)).toBeVisible();
       await capture('retry');
       await finish.click();
       await expect(finish).toBeDisabled();

@@ -10,7 +10,7 @@ import { resolveActionContextFor } from '@/lib/org/action-context';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { customerNumberInputSchema, proposedCustomer } from '@/lib/settings/customer-number-read';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { writeRefusalFor } from '@/lib/supabase/write-refusal';
+import { isConfirmedWriteRefusal, writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import { endedAccountingMonth } from './month-preview';
@@ -175,7 +175,12 @@ export async function closeAccountingMonth(
       p_shown_fingerprint: fingerprint,
       p_tax_splits: [],
     });
-    if (error || !data) return refusal(error, 'update_failed', 'closeAccountingMonth: close failed');
+    if (error || !data)
+      return refusal(
+        error,
+        isConfirmedWriteRefusal(error) ? 'close_failed' : 'update_failed',
+        'closeAccountingMonth: close failed',
+      );
     revalidatePath('/rechnungen/buchhaltung');
     revalidatePath('/rechnungen/buchhaltung/' + month);
     return { success: true, month, export_id: uuidSchema.parse(data) };

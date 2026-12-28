@@ -192,6 +192,7 @@ const proposal = {
   proposed_number: number.number,
 };
 let taken = false;
+let closeError: { message: string; code?: string } | null = null;
 world.rpc = ({ name, args }) => {
   assert.equal(args.p_actor_id, CALLER_ID);
   assert.equal(args.p_organization_id, ORGANIZATION_A);
@@ -203,7 +204,7 @@ world.rpc = ({ name, args }) => {
       : { data: [{ client_id: clientId, account_number: number.number, version: 1 }], error: null };
   if (name === 'preview_accounting_export') return { data: answer, error: null };
   assert.equal(name, 'close_accounting_export');
-  return { data: export_id, error: null };
+  return closeError ? { data: null, error: closeError } : { data: export_id, error: null };
 };
 for (const role of ['admin', 'buero'] as const) {
   signInAs(world, role);
@@ -232,6 +233,11 @@ for (const role of ['admin', 'buero'] as const) {
   assert.deepEqual(await closeAccountingMonth(close), { success: false, error: 'accounting_export_changed' });
   assert.ok(world.rpcCalls.every((c) => c.name === 'preview_accounting_export'));
   answer = ready;
+  closeError = { message: 'connection failure' };
+  assert.deepEqual(await closeAccountingMonth(close), { success: false, error: 'update_failed' });
+  closeError = { message: 'constraint violation', code: '23514' };
+  assert.deepEqual(await closeAccountingMonth(close), { success: false, error: 'close_failed' });
+  closeError = null;
   const closed = { success: true, month, export_id };
   assert.deepEqual(await closeAccountingMonth(close), closed);
   assert.deepEqual(world.rpcCalls.at(-1), {
