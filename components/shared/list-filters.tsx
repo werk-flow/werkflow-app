@@ -14,7 +14,9 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 
 type Filter = FilterButton & {
-  fields: (id: string) => ReactNode;
+  fields: (id: string, first: boolean) => ReactNode;
+  /** The phone sheet and each popover can share one download. */
+  preload?: () => void;
   clear?: () => void;
   /** The list opens with this value, and it already hides rows. The phone's button counts it; only `clear` adds a chip. */
   opensNarrowed?: boolean;
@@ -22,11 +24,11 @@ type Filter = FilterButton & {
 
 type Props = { filters: readonly Filter[] };
 
-function FilterFields({ filter }: { filter: Filter }) {
+function FilterFields({ filter, first = true }: { filter: Filter; first?: boolean }) {
   const id = useId();
   return (
-    <div className="grid gap-3">
-      {filter.fields(id)}
+    <div className="grid gap-3" data-filter-start={first && filter.preload ? id : undefined}>
+      {filter.fields(id, first)}
       {filter.clear && (
         <Button type="button" variant="link" size="sm" onClick={filter.clear}>
           {filter.label} zurücksetzen
@@ -38,13 +40,33 @@ function FilterFields({ filter }: { filter: Filter }) {
 
 // Until the first press there is no layer to position or focus. Once opened, Radix owns
 // the same trigger for closing, returning focus and opening again.
-function firstPress(start: () => void) {
-  return { 'aria-haspopup': 'dialog' as const, 'aria-expanded': false, onClick: start };
+function triggerProps(started: boolean, start: () => void, preload?: () => void) {
+  return {
+    ...(!started && { 'aria-haspopup': 'dialog' as const, 'aria-expanded': false }),
+    ...(preload && { onPointerEnter: preload, onFocus: preload }),
+    onClick: started
+      ? preload
+      : () => {
+          preload?.();
+          start();
+        },
+  };
+}
+
+/** Keep focus in the layer while its first field downloads, even when a reset button is already there. */
+function focusFilter(event: Event) {
+  const layer = event.currentTarget;
+  if (!(layer instanceof HTMLElement)) return;
+  const id = layer.querySelector<HTMLElement>('[data-filter-start]')?.dataset.filterStart;
+  if (!id) return;
+  event.preventDefault();
+  const target = document.getElementById(id) ?? layer.querySelector<HTMLElement>('[role="alert"] button');
+  (target ?? layer).focus();
 }
 
 function FilterPopover({ filter }: { filter: Filter }) {
   const [started, setStarted] = useState(false);
-  const { label, icon, value } = filter;
+  const { label, icon, value, preload } = filter;
   const trigger = useMemo(
     () => (
       <Button
@@ -52,18 +74,18 @@ function FilterPopover({ filter }: { filter: Filter }) {
         variant="outline"
         className={FILTER_TRIGGER}
         data-list-filter={label}
-        {...(!started && firstPress(() => setStarted(true)))}
+        {...triggerProps(started, () => setStarted(true), preload)}
       >
         <FilterWords label={label} icon={icon} value={value} />
       </Button>
     ),
-    [started, label, icon, value],
+    [started, label, icon, value, preload],
   );
   if (!started) return trigger;
   return (
     <Popover defaultOpen>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      <PopoverContent align="start" aria-label={label}>
+      <PopoverContent align="start" aria-label={label} onOpenAutoFocus={focusFilter}>
         <FilterFields filter={filter} />
       </PopoverContent>
     </Popover>
@@ -78,6 +100,7 @@ export function ListFilterSheet({ filters }: Props) {
   // The sheet returns focus by key when its first press replaced the opener.
   const focusKey = useId();
   const [started, setStarted] = useState(false);
+  const preload = filters.find((filter) => filter.preload)?.preload;
   const count = filters.filter((filter) => filter.clear || filter.opensNarrowed).length;
   const trigger = useMemo(
     () => (
@@ -87,22 +110,22 @@ export function ListFilterSheet({ filters }: Props) {
         className={FILTER_TRIGGER}
         data-list-filter=""
         data-focus-key={focusKey}
-        {...(!started && firstPress(() => setStarted(true)))}
+        {...triggerProps(started, () => setStarted(true), preload)}
       >
         <FilterSheetWords count={count} />
       </Button>
     ),
-    [started, count, focusKey],
+    [started, count, focusKey, preload],
   );
   if (!started) return trigger;
   return (
     <Sheet defaultOpen>
       <SheetTrigger asChild>{trigger}</SheetTrigger>
-      <SheetContent side="bottom" size="filter" aria-describedby={undefined}>
+      <SheetContent side="bottom" size="filter" aria-describedby={undefined} onOpenAutoFocus={focusFilter}>
         <SheetTitle className="mb-4">Filter</SheetTitle>
         <div className="grid gap-4">
-          {filters.map((filter) => (
-            <FilterFields filter={filter} key={filter.label} />
+          {filters.map((filter, index) => (
+            <FilterFields filter={filter} first={index === 0} key={filter.label} />
           ))}
           <SheetClose asChild>
             <Button variant="outline">Ergebnisse anzeigen</Button>

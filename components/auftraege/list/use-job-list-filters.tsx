@@ -1,30 +1,28 @@
 'use client';
 
-import type { ComponentProps } from 'react';
+import { useLayoutEffect, useRef, type ComponentProps } from 'react';
 
 import type { ListFilters } from '@/components/shared/list-filters';
-import { Button } from '@/components/ui/button';
-import { DatePicker } from '@/components/ui/date-picker';
-import { Field } from '@/components/ui/field';
-import { RadioGroup } from '@/components/ui/radio-group';
-import { SearchableMultiSelect } from '@/components/ui/searchable-select';
+import { SectionError } from '@/components/ui/section-error';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
-import type { EntryTypeFilter, FilterState } from '@/lib/jobs/unified-list';
-import { formatGermanDate, toLocalDateString } from '@/lib/utils';
+import type { FilterState } from '@/lib/jobs/unified-list';
+import { focusLateArrival } from '@/lib/ui/focus-on-mount';
+import { moduleDownload } from '@/lib/ui/module-download';
+import { formatGermanDate } from '@/lib/utils';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
+import type { JobFilterFieldsProps } from './job-list-filter-fields';
 import { JOB_LIST_FILTERS } from './job-list-frame';
 
 const ANY = 'Alle';
 const UNDATED = 'Ohne Termin';
-const ENTRY_TYPES: readonly { value: EntryTypeFilter; label: string }[] = [
+const ENTRY_TYPES: JobFilterFieldsProps['entryTypes'] = [
   { value: 'alle', label: ANY },
   { value: 'jobs', label: 'Nur Aufträge' },
   { value: 'projekte', label: 'Nur Projekte' },
 ];
 
-type JobListFiltersInput = {
-  filters: FilterState;
-  onChange: (filters: FilterState) => void;
+type JobListFiltersInput = Pick<JobFilterFieldsProps, 'filters' | 'onChange'> & {
   members: OrgMemberOption[];
   /** Only the active list can ask for work without a date. */
   offersUndated: boolean;
@@ -43,39 +41,60 @@ function chosenDates({ undated, dateFrom, dateTo }: FilterState): string {
   return `${formatGermanDate(dateFrom, { empty: '…' })} – ${formatGermanDate(dateTo, { empty: '…' })}`;
 }
 
-function DateFields({
-  id,
-  filters,
-  onChange,
-  offersUndated,
-}: Omit<JobListFiltersInput, 'members'> & { id: string }) {
-  const bound = (label: string, key: 'dateFrom' | 'dateTo', controlId?: string) => (
-    <Field density="form" label={label} {...(controlId && { htmlFor: controlId })}>
-      <DatePicker
-        size="list-filter"
-        value={filters[key] ? new Date(`${filters[key]}T00:00:00`) : undefined}
-        onChange={(date) =>
-          onChange({ ...filters, undated: false, [key]: date ? toLocalDateString(date) : '' })
-        }
-      />
-    </Field>
-  );
+const fields = moduleDownload(() => import('./job-list-filter-fields'));
+
+/** Match the form label and let the radio choices wrap at their own widths. */
+function FieldPlaceholder({ type }: { type?: boolean }) {
   return (
-    <>
-      {bound('Datum von', 'dateFrom', id)}
-      {bound('Datum bis', 'dateTo')}
-      {offersUndated && (
-        <Button
-          type="button"
-          variant={filters.undated ? 'selected' : 'outline'}
-          aria-pressed={filters.undated}
-          onClick={() => onChange({ ...filters, undated: !filters.undated, dateFrom: '', dateTo: '' })}
-        >
-          {UNDATED}
-        </Button>
+    <div className="grid gap-1.5">
+      <Skeleton className="w-20 text-action leading-normal">&nbsp;</Skeleton>
+      {type ? (
+        <div className="flex flex-wrap gap-x-4.5 gap-y-1 sm:max-w-40">
+          {ENTRY_TYPES.map(({ label }) => (
+            <Skeleton key={label} className="h-11 pl-7 text-action md:h-9">
+              <span className="invisible">{label}</span>
+            </Skeleton>
+          ))}
+        </div>
+      ) : (
+        <Skeleton className="h-11 md:h-9" />
       )}
-    </>
+    </div>
   );
+}
+
+function LazyFields({ first, ...props }: JobFilterFieldsProps & { first: boolean }) {
+  const { id, kind, undatedLabel } = props;
+  const download = fields.useDownload();
+  const retry = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (!first || !document.activeElement?.matches('[role="dialog"][data-state="open"]')) return;
+    if (download.status === 'loaded') focusLateArrival(document.getElementById(id));
+    if (download.status === 'failed') focusLateArrival(retry.current);
+  }, [download.status, first, id]);
+
+  if (download.status === 'failed') {
+    return first ? (
+      <SectionError
+        title="Filter konnten nicht geladen werden"
+        retryRef={retry}
+        onRetry={() => {
+          retry.current?.closest<HTMLElement>('[role="dialog"]')?.focus();
+          fields.preload();
+        }}
+      />
+    ) : null;
+  }
+  if (download.status !== 'loaded') {
+    return (
+      <>
+        <FieldPlaceholder type={kind === 'type'} />
+        {kind === 'date' && <FieldPlaceholder />}
+        {kind === 'date' && undatedLabel && <Skeleton className="h-11 md:h-9" />}
+      </>
+    );
+  }
+  return <download.module.JobFilterFields {...props} />;
 }
 
 /** The filters of one list section, for its desktop row, its phone sheet and its chips. */
@@ -90,65 +109,40 @@ export function useJobListFilters({
     value: userId,
     label: `${firstName} ${lastName}`,
   }));
-  const { worker, date, customer, type } = JOB_LIST_FILTERS;
+  const common = {
+    filters,
+    onChange,
+    workers,
+    customers,
+    entryTypes: ENTRY_TYPES,
+    undatedLabel: offersUndated ? UNDATED : null,
+  };
+  const filter = (kind: JobFilterFieldsProps['kind']) => ({
+    ...JOB_LIST_FILTERS[kind],
+    preload: fields.preload,
+    fields: (id: string, first: boolean) => <LazyFields id={id} first={first} kind={kind} {...common} />,
+  });
   return [
     {
-      ...worker,
+      ...filter('worker'),
       value: chosenRecords(filters.employeeIds, workers),
-      fields: (id) => (
-        <Field density="form" label={worker.label} htmlFor={id}>
-          <SearchableMultiSelect
-            options={workers}
-            selectedIds={filters.employeeIds}
-            onSelectionChange={(employeeIds) => onChange({ ...filters, employeeIds })}
-            placeholder="Alle Mitarbeiter"
-            searchPlaceholder="Mitarbeiter suchen…"
-          />
-        </Field>
-      ),
       ...(filters.employeeIds.length > 0 && { clear: () => onChange({ ...filters, employeeIds: [] }) }),
     },
     {
-      ...date,
+      ...filter('date'),
       value: chosenDates(filters),
-      fields: (id) => (
-        <DateFields id={id} filters={filters} onChange={onChange} offersUndated={offersUndated} />
-      ),
       ...((filters.undated || filters.dateFrom || filters.dateTo) && {
         clear: () => onChange({ ...filters, undated: false, dateFrom: '', dateTo: '' }),
       }),
     },
     {
-      ...customer,
+      ...filter('customer'),
       value: chosenRecords(filters.clientIds, customers.options),
-      fields: (id) => (
-        <Field density="form" label={customer.label} htmlFor={id}>
-          <SearchableMultiSelect
-            {...customers}
-            selectedIds={filters.clientIds}
-            onSelectionChange={(clientIds) => onChange({ ...filters, clientIds })}
-            placeholder="Alle Kunden"
-            searchPlaceholder="Kunde suchen…"
-          />
-        </Field>
-      ),
       ...(filters.clientIds.length > 0 && { clear: () => onChange({ ...filters, clientIds: [] }) }),
     },
     {
-      ...type,
+      ...filter('type'),
       value: ENTRY_TYPES.find((option) => option.value === filters.entryType)?.label ?? ANY,
-      fields: (id) => (
-        <Field density="form" label={type.label} htmlFor={id}>
-          {/* The popover holds two choices in a row, not three: one per line. */}
-          <div className="sm:max-w-40">
-            <RadioGroup
-              options={ENTRY_TYPES}
-              value={filters.entryType}
-              onChange={(entryType) => onChange({ ...filters, entryType })}
-            />
-          </div>
-        </Field>
-      ),
       ...(filters.entryType !== 'alle' && { clear: () => onChange({ ...filters, entryType: 'alle' }) }),
     },
   ];
