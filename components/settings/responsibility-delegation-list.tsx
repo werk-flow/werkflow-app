@@ -1,6 +1,6 @@
 'use client';
 
-import { PersonnelRow, PersonnelRows } from '@/components/settings/personnel-settings-parts';
+import { personnelRows } from '@/components/settings/personnel-settings-parts';
 import {
   DELEGATION_LABELS,
   ERROR_MESSAGES,
@@ -55,39 +55,35 @@ export function DelegationList({
     });
   };
 
-  return (
-    <PersonnelRows>
-      {delegations.map((delegation) => {
-        const state = delegationWindowState(delegation, data.businessDate);
-        const action = state === 'planned' ? PLANNED_ACTION : state === 'active' ? ACTIVE_ACTION : null;
-        const delegator = personName(data.people, delegation.delegatorEmployeeRecordId);
-        const from = formatGermanDate(delegation.validFrom);
-        return (
-          <PersonnelRow
-            key={delegation.id}
-            title={personName(data.people, delegation.substituteEmployeeRecordId)}
-            status={
-              <StatusPill domain="delegation" state={state}>
-                {DELEGATION_LABELS[state]}
-              </StatusPill>
-            }
-            lines={[`Für ${delegator} · ${from}–${formatGermanDate(delegation.validUntil)}`]}
-            action={
-              canEdit && action ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  disabled={ending.anyBusy}
-                  onClick={() => void handleEnd(delegation.id, state)}
-                >
-                  {ending.isBusy(delegation.id) ? action.pending : action.label}
-                </Button>
-              ) : null
-            }
-          />
-        );
-      })}
-    </PersonnelRows>
+  return personnelRows(
+    delegations.map((delegation) => {
+      const state = delegationWindowState(delegation, data.businessDate);
+      const action = state === 'planned' ? PLANNED_ACTION : state === 'active' ? ACTIVE_ACTION : null;
+      const delegator = personName(data.people, delegation.delegatorEmployeeRecordId);
+      const from = formatGermanDate(delegation.validFrom);
+      return {
+        id: delegation.id,
+        title: personName(data.people, delegation.substituteEmployeeRecordId),
+        status: (
+          <StatusPill domain="delegation" state={state}>
+            {DELEGATION_LABELS[state]}
+          </StatusPill>
+        ),
+        lines: [`Für ${delegator} · ${from}–${formatGermanDate(delegation.validUntil)}`],
+        action:
+          canEdit && action ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              flushStart
+              disabled={ending.anyBusy}
+              onClick={() => void handleEnd(delegation.id, state)}
+            >
+              {ending.isBusy(delegation.id) ? action.pending : action.label}
+            </Button>
+          ) : null,
+      };
+    }),
   );
 }

@@ -2,12 +2,7 @@
 
 import { useState } from 'react';
 
-import {
-  noTemplates,
-  PersonnelRow,
-  PersonnelRows,
-  TEMPLATES_GROUP,
-} from '@/components/settings/personnel-settings-parts';
+import { noTemplates, personnelRows, TEMPLATES_GROUP } from '@/components/settings/personnel-settings-parts';
 import { SettingsCheckboxRow } from '@/components/settings/settings-checkbox-row';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { FormPair } from '@/components/shared/form-pair';
@@ -239,23 +234,19 @@ function templatesState(
   if (templates.length === 0) return { kind: 'empty', empty: { ...noTemplates(isAdmin), size: 'compact' } };
   return {
     kind: 'ready',
-    content: (
-      <PersonnelRows>
-        {templates.map((template) => (
-          <PersonnelRow
-            key={template.id}
-            title={template.name}
-            status={
-              <StatusPill domain="onboardingTemplate" state={template.state}>
-                {TEMPLATE_STATES[template.state]}
-              </StatusPill>
-            }
-            lines={[
-              `Version ${template.currentVersionNumber}${template.description ? ` · ${template.description}` : ''}`,
-            ]}
-          />
-        ))}
-      </PersonnelRows>
+    content: personnelRows(
+      templates.map((template) => ({
+        id: template.id,
+        title: template.name,
+        status: (
+          <StatusPill domain="onboardingTemplate" state={template.state}>
+            {TEMPLATE_STATES[template.state]}
+          </StatusPill>
+        ),
+        lines: [
+          `Version ${template.currentVersionNumber}${template.description ? ` · ${template.description}` : ''}`,
+        ],
+      })),
     ),
   };
 }

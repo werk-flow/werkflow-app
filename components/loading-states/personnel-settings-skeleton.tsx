@@ -1,28 +1,28 @@
 'use client';
 
-import type { ReactElement } from 'react';
+import { Fragment, type ReactElement } from 'react';
 
 import { useOrganization } from '@/components/organization/organization-context';
 import {
-  EmptyPlaceholder,
+  emptyPlaceholder,
   NO_OWN,
-  NoDelegations,
+  delegationsEmpty,
   noTemplates,
   OWN_GROUP,
-  PersonnelGroups,
+  personnelGroups,
   PersonnelPage,
-  PersonnelRow,
-  PersonnelRows,
-  RuleActionsPlaceholder,
-  RuleFrame,
-  RulesLead,
+  personnelRows,
+  RULE_ACTIONS,
+  ruleFrame,
+  RULES_LEAD,
   TEMPLATES_GROUP,
 } from '@/components/settings/personnel-settings-parts';
-import { OwnResponsibilitySummary } from '@/components/settings/own-responsibility-summary';
+import { ownResponsibilitySummary } from '@/components/settings/own-responsibility-summary';
+import { buttonSkeleton } from '@/components/ui/button-skeleton';
 import { Section } from '@/components/shared/section';
 import { canAdminister } from '@/lib/org/can-administer';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
-import { ORGANIZATION_RESPONSIBILITIES, type OrganizationResponsibility } from '@/lib/responsibilities/types';
+import { ORGANIZATION_RESPONSIBILITIES } from '@/lib/responsibilities/types';
 
 /** Most employees answer for nothing. */
 const OWN_EMPTY = (
@@ -30,52 +30,44 @@ const OWN_EMPTY = (
     title={OWN_GROUP.title}
     state={{
       kind: 'ready',
-      content: <EmptyPlaceholder empty={NO_OWN} />,
+      content: emptyPlaceholder(NO_OWN),
     }}
   />
 );
-const HOLDERS = (
-  <PersonnelRows>
-    {[0, 1].map((index) => (
-      <PersonnelRow key={index} loading title="" lines={['Standard: Admin']} />
-    ))}
-  </PersonnelRows>
+const HOLDERS = personnelRows(
+  ['admin', 'buero'].map((id) => ({ id, title: '', lines: ['Standard: Admin'] })),
+  true,
 );
 
-function RulePlaceholder({
-  responsibility,
-  canEdit,
-}: {
-  responsibility: OrganizationResponsibility;
-  canEdit: boolean;
-}) {
-  return (
-    <RuleFrame
-      loading
-      responsibility={responsibility}
-      mode="Standardrollen"
-      canEdit={canEdit}
-      actions={canEdit && <RuleActionsPlaceholder />}
-      holders={HOLDERS}
-      delegations={<NoDelegations canEdit={canEdit} loading />}
-    />
-  );
-}
+const RULE_ACTIONS_PLACEHOLDER = (
+  <>
+    {Object.values(RULE_ACTIONS).map((label) => (
+      <Fragment key={label}>
+        {buttonSkeleton({ variant: 'outline', className: 'max-md:w-full', children: label })}
+      </Fragment>
+    ))}
+  </>
+);
 
-/** One group, as on the page, where one read stands behind them all. */
-function ResponsibilitiesPlaceholder({ canEdit }: { canEdit: boolean }) {
+function responsibilitiesPlaceholder(canEdit: boolean) {
   return (
     <div>
-      <PersonnelGroups
-        groups={[
-          { id: 'own', content: <OwnResponsibilitySummary /> },
-          { id: 'lead', content: <RulesLead /> },
-          ...ORGANIZATION_RESPONSIBILITIES.map((responsibility) => ({
-            id: responsibility,
-            content: <RulePlaceholder responsibility={responsibility} canEdit={canEdit} />,
-          })),
-        ]}
-      />
+      {personnelGroups([
+        { id: 'own', content: ownResponsibilitySummary() },
+        { id: 'lead', content: RULES_LEAD },
+        ...ORGANIZATION_RESPONSIBILITIES.map((responsibility) => ({
+          id: responsibility,
+          content: ruleFrame({
+            responsibility,
+            mode: 'Standardrollen',
+            canEdit,
+            loading: true,
+            actions: canEdit && RULE_ACTIONS_PLACEHOLDER,
+            holders: HOLDERS,
+            delegations: delegationsEmpty(canEdit, true),
+          }),
+        })),
+      ])}
     </div>
   );
 }
@@ -98,11 +90,11 @@ export function PersonnelSettingsSkeleton(): ReactElement {
                   <Section
                     title={TEMPLATES_GROUP.title}
                     note={TEMPLATES_GROUP.note}
-                    state={{ kind: 'ready', content: <EmptyPlaceholder empty={noTemplates(canEdit)} /> }}
+                    state={{ kind: 'ready', content: emptyPlaceholder(noTemplates(canEdit)) }}
                   />
                 ),
               },
-              { id: 'responsibilities', content: <ResponsibilitiesPlaceholder canEdit={canEdit} /> },
+              { id: 'responsibilities', content: responsibilitiesPlaceholder(canEdit) },
             ]
           : [{ id: 'own', content: OWN_EMPTY }]
       }

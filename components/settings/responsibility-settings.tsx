@@ -4,16 +4,15 @@ import { useState } from 'react';
 
 import {
   NoOwnResponsibility,
-  OwnResponsibilitySummary,
+  ownResponsibilitySummary,
 } from '@/components/settings/own-responsibility-summary';
 import {
-  NoDelegations,
-  PersonnelGroups,
-  PersonnelRow,
-  PersonnelRows,
+  delegationsEmpty,
+  personnelGroups,
+  personnelRows,
   RULE_ACTIONS,
-  RuleFrame,
-  RulesLead,
+  ruleFrame,
+  RULES_LEAD,
 } from '@/components/settings/personnel-settings-parts';
 import { ConfigurationDialog } from '@/components/settings/responsibility-configuration-dialog';
 import { lazyDelegationDialog } from '@/components/settings/responsibility-delegation-lazy-dialog';
@@ -64,46 +63,32 @@ export function ResponsibilitySettings({ data, stale }: ResponsibilityRead) {
       ));
 
   if (data.currentUserRole === 'employee')
-    return isCurrentUserAffected ? <OwnResponsibilitySummary data={data} /> : <NoOwnResponsibility />;
+    return isCurrentUserAffected ? ownResponsibilitySummary(data) : <NoOwnResponsibility />;
 
-  return (
-    <PersonnelGroups
-      groups={[
-        ...(isCurrentUserAffected ? [{ id: 'own', content: <OwnResponsibilitySummary data={data} /> }] : []),
-        { id: 'lead', content: <RulesLead /> },
-        ...ORGANIZATION_RESPONSIBILITIES.map((responsibility) => ({
-          id: responsibility,
-          testId: `responsibility-${responsibility}`,
-          content: <ResponsibilityRule data={data} stale={stale} responsibility={responsibility} />,
-        })),
-      ]}
-    />
-  );
+  return personnelGroups([
+    ...(isCurrentUserAffected ? [{ id: 'own', content: ownResponsibilitySummary(data) }] : []),
+    { id: 'lead', content: RULES_LEAD },
+    ...ORGANIZATION_RESPONSIBILITIES.map((responsibility) => ({
+      id: responsibility,
+      testId: `responsibility-${responsibility}`,
+      content: <ResponsibilityRule data={data} stale={stale} responsibility={responsibility} />,
+    })),
+  ]);
 }
 
-function CurrentHolders({
-  people,
-  holders,
-}: {
-  people: ResponsibilityPerson[];
-  holders: EffectiveResponsibilityHolder[];
-}) {
+function currentHolders(people: ResponsibilityPerson[], holders: EffectiveResponsibilityHolder[]) {
   if (holders.length === 0)
     return (
       <p className="text-action text-warning-text">
         Aktuell ist keine aktive Person verfügbar. Bitte prüfe die Verantwortlichkeit.
       </p>
     );
-  return (
-    <PersonnelRows>
-      {orderByPersonName(holders, people).map((holder) => (
-        <PersonnelRow
-          key={holder.employeeRecordId}
-          title={personName(people, holder.employeeRecordId)}
-          lines={[holderSourceLabel(holder)]}
-        />
-      ))}
-    </PersonnelRows>
+  return personnelRows(
+    orderByPersonName(holders, people).map((holder) => ({
+      id: holder.employeeRecordId,
+      title: personName(people, holder.employeeRecordId),
+      lines: [holderSourceLabel(holder)],
+    })),
   );
 }
 
@@ -120,44 +105,41 @@ function ResponsibilityRule({
     .toSorted((left, right) => right.validFrom.localeCompare(left.validFrom));
   const canEdit = data.isOwner;
   const [configurationOpen, setConfigurationOpen] = useState<boolean>();
-  const [delegationOpen, setDelegationOpen] = useState(false);
+  const [delegationOpen, setDelegationOpen] = useState<boolean>();
   // The button waits while the delegation dialog downloads.
-  const delegationWaiting = lazyDelegationDialog.useWaiting(delegationOpen);
+  const delegationWaiting = lazyDelegationDialog.useWaiting(delegationOpen === true);
 
   return (
     <>
-      <RuleFrame
-        responsibility={responsibility}
-        mode={effective.mode === 'role_default' ? 'Standardrollen' : 'Bestimmte Personen'}
-        canEdit={canEdit}
-        actions={
-          canEdit && (
-            <>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={delegationWaiting}
-                onPointerEnter={lazyDelegationDialog.preload}
-                onFocus={lazyDelegationDialog.preload}
-                onClick={() => setDelegationOpen(true)}
-              >
-                {RULE_ACTIONS.delegate}
-              </Button>
-              <Button type="button" variant="outline" onClick={() => setConfigurationOpen(true)}>
-                {RULE_ACTIONS.change}
-              </Button>
-            </>
-          )
-        }
-        holders={<CurrentHolders people={data.people} holders={effective.holders} />}
-        delegations={
+      {ruleFrame({
+        responsibility,
+        mode: effective.mode === 'role_default' ? 'Standardrollen' : 'Bestimmte Personen',
+        canEdit,
+        actions: canEdit && (
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={delegationWaiting}
+              onPointerEnter={lazyDelegationDialog.preload}
+              onFocus={lazyDelegationDialog.preload}
+              onClick={() => setDelegationOpen(true)}
+            >
+              {RULE_ACTIONS.delegate}
+            </Button>
+            <Button type="button" variant="outline" onClick={() => setConfigurationOpen(true)}>
+              {RULE_ACTIONS.change}
+            </Button>
+          </>
+        ),
+        holders: currentHolders(data.people, effective.holders),
+        delegations:
           delegations.length === 0 ? (
-            <NoDelegations canEdit={canEdit} />
+            delegationsEmpty(canEdit)
           ) : (
             <DelegationList data={data} delegations={delegations} canEdit={canEdit} />
-          )
-        }
-      />
+          ),
+      })}
       {configurationOpen === undefined ? null : (
         <ConfigurationDialog
           stale={stale}
@@ -167,13 +149,15 @@ function ResponsibilityRule({
           onOpenChange={setConfigurationOpen}
         />
       )}
-      <lazyDelegationDialog.Dialog
-        stale={stale}
-        data={data}
-        responsibility={responsibility}
-        open={delegationOpen}
-        onOpenChange={setDelegationOpen}
-      />
+      {delegationOpen === undefined ? null : (
+        <lazyDelegationDialog.Dialog
+          stale={stale}
+          data={data}
+          responsibility={responsibility}
+          open={delegationOpen}
+          onOpenChange={setDelegationOpen}
+        />
+      )}
     </>
   );
 }

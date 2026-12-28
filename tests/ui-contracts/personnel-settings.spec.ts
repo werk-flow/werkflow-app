@@ -10,6 +10,7 @@ import {
   typeIntoDatePicker,
   visibleText,
 } from '../golden/support/steps/shared';
+import { recordRenders } from './render-recorder';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // The page's own sentences, so that a new wording cannot leave a "no longer says" check without meaning.
@@ -101,6 +102,24 @@ async function openHolderChecklist(page: Page) {
   await dialog.getByRole('combobox', { name: 'Verantwortliche Personen' }).click();
   await page.getByRole('option', { name: 'Bestimmte Personen' }).click();
   return dialog;
+}
+
+for (const [root, limit] of [
+  ['PersonnelSettingsSkeleton', 53],
+  ['PersonnelSettings', 79],
+] as const) {
+  test(`opening Mitarbeiter as Admin keeps ${root} within its render limit`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.addInitScript((loading) => {
+      window.uiContractPersonnelLoading = loading;
+    }, root === 'PersonnelSettingsSkeleton');
+    await recordRenders(page, { root });
+    await openPage(page);
+    await expect(page.getByRole('heading', { level: 3, name: 'Zeitfreigaben' })).toBeVisible();
+    const renders = await page.evaluate(() => window.uiContractRenders);
+    expect(renders).toContain(root);
+    expect(renders.length).toBeLessThanOrEqual(limit);
+  });
 }
 
 test('a changed responsibility is previewed first, and only the confirmation saves it', async ({ page }) => {
