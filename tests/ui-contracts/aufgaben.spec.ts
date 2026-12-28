@@ -301,11 +301,20 @@ test('a returned report shows the full correction and keeps its direct link on a
   ).toEqual([]);
 });
 
-test('an empty worker inbox has no approval figure or area filter', async ({ page }) => {
+test('a worker sees the empty count only after a failed first read succeeds on retry', async ({ page }) => {
   const main = await openWorkerInbox(page, 375);
   const header = main.locator('[data-page-header]');
   await expect(header).toHaveText('Aufgaben');
-  await page.evaluate(() => window.uiContractAufgaben.releaseOverview?.());
+  await page.evaluate(() => {
+    window.uiContractAttentionRead = { rejectRead: true, tasks: [] };
+    window.uiContractAufgaben.releaseOverview?.();
+  });
+  await expect(main.getByRole('alert')).toBeVisible();
+  await expect(header).toHaveText('Aufgaben');
+  await page.evaluate(() => {
+    window.uiContractAttentionRead = { rejectRead: false, tasks: [] };
+  });
+  await main.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect(main.getByText('Alles erledigt.')).toBeVisible();
   await expect(header).toHaveText('Aufgaben 0 offen', { useInnerText: true });
   await expect(main.getByRole('button', { name: /Bereich/ })).toHaveCount(0);

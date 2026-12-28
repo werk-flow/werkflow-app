@@ -40,13 +40,14 @@ const EMPTY_OVERVIEW: AttentionOverview = {
 export async function readAttentionOverviewContract(): Promise<
   { success: true; overview: AttentionOverview } | { success: false; error: string }
 > {
+  if (!window.uiContractAttentionRead) {
+    await new Promise<void>((resolve) => {
+      window.uiContractAufgaben.releaseOverview = resolve;
+    });
+  }
   const answer = window.uiContractAttentionRead;
   if (answer?.rejectRead) return { success: false, error: 'fetch_failed' };
-  if (answer) return { success: true, overview: { ...EMPTY_OVERVIEW, ...answer } };
-  await new Promise<void>((resolve) => {
-    window.uiContractAufgaben.releaseOverview = resolve;
-  });
-  return { success: true, overview: { ...EMPTY_OVERVIEW, ...window.uiContractAttentionRead } };
+  return { success: true, overview: { ...EMPTY_OVERVIEW, ...answer } };
 }
 
 let badge = { approvalsCount: 0 };
