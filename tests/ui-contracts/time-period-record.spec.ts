@@ -47,7 +47,12 @@ test('a blocked close sends nothing and a phone keeps both finding actions in on
   expect(second.y).toBe(first.y);
   expect(Math.abs(first.width - second.width)).toBeLessThan(1);
   const reason = entries.getByRole('textbox', { name: 'Begründung', exact: true });
+  await reason.fill('');
+  await reason.press('Tab');
+  await expect(approve).toBeFocused();
+  await expect(reason).toHaveAccessibleDescription('Gib eine Begründung an.');
   await reason.fill('Geprüft im Büro');
+  await expect(reason).not.toHaveAttribute('aria-invalid', 'true');
   await approve.click();
   await expectHeldWrite(page, 'decide-finding');
   expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toEqual({
@@ -90,6 +95,12 @@ for (const role of ['admin', 'office', 'approver'] as const) {
     await page.getByRole('menuitem', { name: 'Wieder öffnen', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Periode wieder öffnen', exact: true });
     const reason = dialog.getByRole('textbox', { name: 'Begründung', exact: true });
+    await reason.fill('');
+    await reason.press('Tab');
+    await expect(reason).not.toBeFocused();
+    await expect(reason).toHaveAccessibleDescription(
+      getTimeAccountFailureMessage('reopen', 'reason_required'),
+    );
     await reason.fill('Korrektur für November');
     await dialog.getByRole('button', { name: 'Wieder öffnen', exact: true }).click();
     await expectHeldWrite(page, 'reopen-period');

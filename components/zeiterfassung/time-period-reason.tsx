@@ -2,16 +2,18 @@
 import { useState } from 'react';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { useFormDraft } from '@/hooks/use-form-draft';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 /** Both period decisions keep the typed reason when the server refuses. */
 export function usePeriodReason(id: string, initial: string, requiredMessage: string) {
-  const [reason, setReason] = useState(initial);
+  const form = useFormDraft(() => ({ reason: initial }));
+  const { reason } = form.draft;
   const [reasonError, setReasonError] = useState<string>();
   const [error, setError] = useState<string | null>(null);
+  const missing = reason.trim() ? undefined : requiredMessage;
   function validate() {
     setError(null);
-    const missing = reason.trim() ? undefined : requiredMessage;
     setReasonError(missing);
     return !focusFirstInvalidField({ [id]: missing });
   }
@@ -21,10 +23,11 @@ export function usePeriodReason(id: string, initial: string, requiredMessage: st
         id={id}
         value={reason}
         onChange={(event) => {
-          setReason(event.target.value);
+          form.edit({ reason: event.target.value });
           setReasonError(undefined);
           setError(null);
         }}
+        onBlur={() => setReasonError(missing)}
       />
     </Field>
   );
