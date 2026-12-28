@@ -186,6 +186,7 @@ function memberRegions(
         { id: 'files', state: { kind: 'ready' as const, content: employeeFiles(data, fullName) } },
       ],
     },
+    groupHistory: true,
     history: sections.history,
   };
 }

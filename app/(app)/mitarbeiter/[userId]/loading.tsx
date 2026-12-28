@@ -1,4 +1,4 @@
-import { BarChart3, History, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 
 import { WorkListSkeleton } from '@/components/auftraege/list/work-list-skeleton';
 import { ContextualDocumentsSkeleton } from '@/components/dokumente/contextual-documents-layout';
@@ -94,7 +94,6 @@ export default function MitarbeiterDetailLoading() {
           {
             id: 'week',
             title: ATTENDANCE,
-            icon: BarChart3,
             state: { kind: 'loading', skeleton: <EmbeddedWeekChartSkeleton /> },
           },
           {
@@ -107,11 +106,11 @@ export default function MitarbeiterDetailLoading() {
           ...PERSONNEL_LOADING,
         ],
         side: SIDE,
+        groupHistory: true,
         history: [
           {
             id: 'history',
             title: EMPLOYEE_HISTORY,
-            icon: History,
             state: {
               kind: 'loading',
               skeleton: (
