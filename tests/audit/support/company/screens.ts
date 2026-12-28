@@ -17,7 +17,7 @@ import { shellSettlePlan } from '../acceptance-settle-plan';
 import type { DialogOpener } from '../dialog-opener';
 import { openLayerAt } from '../open-layer';
 import { settleShell } from '../settle-shell';
-import { detailDestination, openSurface } from '../surface-routes';
+import { openIncomingRecord, openSurface } from '../surface-routes';
 import { surfaceFixture } from '../surface-fixtures';
 import { startRunningAnswer } from './assistant';
 import { seedCompany } from './company';
@@ -73,11 +73,9 @@ async function withIncomingInvoice(page: Page, world: TestWorld): Promise<void> 
   });
 }
 
-async function withIncomingRecord(page: Page, world: TestWorld) {
-  await openSurface(
-    page,
-    await detailDestination('/rechnungen/eingang/[supplierInvoiceId]', page, world, ''),
-  );
+async function withIncomingRecord(page: Page, world: TestWorld): Promise<void> {
+  const { organizationId } = await kiOrganizationFor(world);
+  await openIncomingRecord(page, world, organizationId);
 }
 
 const withMonth = async (page: Page, world: TestWorld): Promise<void> => {
