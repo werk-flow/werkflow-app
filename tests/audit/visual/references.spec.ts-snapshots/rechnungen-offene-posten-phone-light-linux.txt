@@ -1,6 +1,7 @@
 Rechnungen
 0 offene Posten bei Kunden
 Ausgang
+Eingang
 Offene Posten
 0 €
 Offen bei Kunden

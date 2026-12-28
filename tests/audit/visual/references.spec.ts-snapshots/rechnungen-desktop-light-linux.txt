@@ -33,6 +33,7 @@ Rechnungen
 1 Rechnung
 Rechnung erstellen
 Ausgang
+Eingang
 Offene Posten
 Status:
 Alle

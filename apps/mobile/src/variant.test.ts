@@ -53,7 +53,10 @@ describe('app variants', () => {
       const { updates, runtimeVersion } = configWith('APP_VARIANT', variant);
       expect(runtimeVersion, variant).toEqual({ policy: 'fingerprint' });
       expect(updates, variant).toEqual({
-        enabled: variant === 'test',
+        enabled: variant !== 'development',
+        ...(variant === 'staging' || variant === 'production'
+          ? { url: 'https://u.expo.dev/bf08a3e9-a3ef-4ce4-bb22-8f9573a9cb79' }
+          : {}),
         ...(variant === 'test' ? { url: APP_VARIANTS.test.backendUrl } : {}),
         requestHeaders: { 'expo-channel-name': variant },
       });

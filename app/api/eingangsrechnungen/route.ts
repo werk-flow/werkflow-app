@@ -1,4 +1,5 @@
 import { getAuthorizedDocumentContext, requireManager } from '@/lib/documents/access';
+import { MAX_DUPLICATE_INVOICES } from '@/lib/incoming-invoices/model';
 import { receiveSupplierInvoice } from '@/lib/incoming-invoices/receive';
 import { logError } from '@/lib/logging';
 import { verifySameOriginJsonRequest } from '@/lib/security/same-origin';
@@ -16,7 +17,7 @@ const bodySchema = z.strictObject({
   /** Takes a duplicate anyway: the known invoices the person saw, and why. */
   duplicateOf: z
     .strictObject({
-      invoiceIds: z.array(uuidSchema).min(1).max(100),
+      invoiceIds: z.array(uuidSchema).min(1).max(MAX_DUPLICATE_INVOICES),
       reason: boundedText(1000).trim().min(1),
     })
     .optional(),
