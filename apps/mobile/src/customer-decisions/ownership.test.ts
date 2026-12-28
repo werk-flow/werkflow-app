@@ -18,12 +18,13 @@ test('handover names decisions and signatures without giving the next person acc
   expect(await capture.save()).toBe('on_device');
   await quiet();
   expect(heard.at(-1)).toEqual(['reports', 'decisions']);
+  phone.server.reply = (what) => (what === 'POST uploads' ? 'cut' : undefined);
   phone.server.away = false;
   await comeBack();
   expect(heard.at(-1)).toEqual(['decisions']);
   const work = await unsent.count(anna);
   expect(work).toEqual([
-    { kind: 'decisions', ids: [capture.operationId], here: 1, elsewhere: 0, sendable: 0 },
+    { kind: 'decisions', ids: [capture.operationId], here: 1, elsewhere: 0, sendable: 1 },
   ]);
   const words = leavingWords('handOver', {
     work,
@@ -33,7 +34,7 @@ test('handover names decisions and signatures without giving the next person acc
     stopped: false,
   });
   expect(words.message).toContain('Kundenentscheidungen und Unterschriften');
-  expect(words.propose).toBeNull();
+  expect(words.propose).toBe('Jetzt senden');
   session.signOutHere();
   await quiet();
   expect(await decisions.status(id)).toBeNull();
@@ -47,7 +48,7 @@ test('handover names decisions and signatures without giving the next person acc
   await signIn('anna');
   expect(await decisions.status(id)).toMatchObject({
     operationId: capture.operationId,
-    progress: 'draft_accepted',
+    progress: 'ticket',
   });
   notice.end();
 });
@@ -113,6 +114,8 @@ for (const stage of ['local', 'after acceptance', 'photo refused'])
       stage === 'photo refused',
     );
     expect(await capture.save()).toBe('on_device');
+    if (stage === 'after acceptance')
+      phone.server.reply = (what) => (what === 'POST uploads' ? 'cut' : undefined);
     if (stage === 'photo refused')
       phone.server.reply = (what) =>
         what === 'POST uploads'

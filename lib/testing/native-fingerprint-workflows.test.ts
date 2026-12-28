@@ -134,10 +134,10 @@ test('a rollback cannot take over a queue with visit outcomes', async () => {
   expect(await extraSources()).toContainEqual({ type: 'contents', id: 'visitOutcomeStore', contents: '1' });
 });
 
-test('a rollback cannot edit a frozen report or send an outcome past a customer decision', async () => {
+test('a rollback cannot edit frozen reports, bypass decisions or mistake a decision refusal for lost membership', async () => {
   expect(await extraSources()).toContainEqual({
     type: 'contents',
     id: 'customerDecisionStore',
-    contents: '1',
+    contents: '2',
   });
 });

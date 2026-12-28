@@ -1,4 +1,9 @@
-import { FIELD_SYNC_OPERATIONS_PATH, JOB_VISIT_OUTCOME_KIND } from '@werkflow/contracts/operations';
+import {
+  DOCUMENT_REGISTER_KIND,
+  FIELD_SYNC_OPERATIONS_PATH,
+  JOB_VISIT_OUTCOME_KIND,
+  WORK_ARTIFACT_DRAFT_KIND,
+} from '@werkflow/contracts/operations';
 import { WORK_ARTIFACT_DRAFT_REFERENCES } from '@werkflow/contracts/work-artifact-types';
 import { z } from '@werkflow/contracts/zod';
 import type { createFieldSyncClient } from '@/api/field-sync-client';
@@ -48,6 +53,44 @@ export function answerOf(
   return { ...verdict, means: wait ? 'waiting' : 'refused' };
 }
 
+/** One envelope and its own verdict. A decision keeps the operation in its evidence row. */
+export async function postOperation(
+  client: Pick<ReturnType<typeof createFieldSyncClient>, 'request'>,
+  binding: Binding,
+  owner: Owner,
+  operation: Omit<StoredOperation, 'state'>,
+  mayDispatch?: () => Promise<boolean>,
+): Promise<OperationAnswer | 'stop' | 'skip'> {
+  const { operationId, kind, capturedAt, payload } = operation;
+  const envelope = {
+    operationId,
+    kind,
+    capturedAt,
+    sentAt: new Date().toISOString(),
+    organizationId: owner.organizationId,
+    actorUserId: owner.userId,
+    payload,
+  };
+  const answer = await client.request(
+    binding,
+    {
+      path: FIELD_SYNC_OPERATIONS_PATH,
+      onlyOpen: true,
+      ...(mayDispatch && { mayDispatch }),
+      method: 'POST',
+      body: JSON.stringify({ operations: [envelope] }),
+    },
+    answerSchema,
+  );
+  if (answer.kind === 'failed') return 'skip';
+  // A refusal of the person says nothing about the operation. The client has asked who they are now.
+  if (answer.kind !== 'ok' && answer.kind !== 'refused') return 'stop';
+  if (answer.kind === 'refused' && answer.verdict.code === 'forbidden') return 'stop';
+  const [verdict] = answer.kind === 'ok' ? answer.value.results : [{ operationId, ...answer.verdict }];
+  if (verdict?.operationId?.toLowerCase() !== operationId.toLowerCase()) return 'skip';
+  return answerOf(verdict, answer.kind === 'ok' ? 200 : answer.status);
+}
+
 /**
  * The way of every operation that is not time to the server (decision 0010). Each goes alone and none
  * waits for another, so a refused one holds nothing back. An operation that names a photo is only put
@@ -70,34 +113,17 @@ export function createOperations({
 }) {
   /** Sends one operation. Answers whether the next one may still get through. */
   async function sendOne(binding: Binding, owner: Owner, operation: StoredOperation): Promise<boolean> {
-    const { operationId, kind, capturedAt, payload } = operation;
-    const envelope = {
-      operationId,
-      kind,
-      capturedAt,
-      sentAt: new Date().toISOString(),
-      organizationId: owner.organizationId,
-      actorUserId: owner.userId,
-      payload,
-    };
-    const answer = await client.request(
+    const { kind } = operation;
+    const guarded =
+      kind === JOB_VISIT_OUTCOME_KIND || kind === WORK_ARTIFACT_DRAFT_KIND || kind === DOCUMENT_REGISTER_KIND;
+    const settled = await postOperation(
+      client,
       binding,
-      {
-        path: FIELD_SYNC_OPERATIONS_PATH,
-        onlyOpen: true,
-        ...(kind === JOB_VISIT_OUTCOME_KIND && { mayDispatch: () => store.maySend(owner, operation) }),
-        method: 'POST',
-        body: JSON.stringify({ operations: [envelope] }),
-      },
-      answerSchema,
+      owner,
+      operation,
+      guarded ? () => store.maySend(owner, operation) : undefined,
     );
-    if (answer.kind === 'failed') return true;
-    // A refusal of the person says nothing about the operation. The client has asked who they are now.
-    if (answer.kind !== 'ok' && answer.kind !== 'refused') return false;
-    if (answer.kind === 'refused' && answer.verdict.code === 'forbidden') return false;
-    const [verdict] = answer.kind === 'ok' ? answer.value.results : [{ operationId, ...answer.verdict }];
-    if (verdict?.operationId?.toLowerCase() !== operationId.toLowerCase()) return true;
-    const settled = answerOf(verdict, answer.kind === 'ok' ? 200 : answer.status);
+    if (typeof settled === 'string') return settled === 'skip';
     await store.settle(owner, operation, settled, rules[kind], () => {
       if (settled.means !== 'waiting' && session.isLive(binding)) onSettled(operation, settled);
     });

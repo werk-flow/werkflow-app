@@ -1,5 +1,6 @@
 // The stand-in server of the device flows gives the app's own session and client every answer the flows show.
 import { afterAll, beforeAll, beforeEach, expect, setSystemTime, test } from 'bun:test';
+import { ANSWER, PNG, WORDING } from './customer-decisions/fixtures';
 import { createStandInReports } from '../e2e/stand-in-reports';
 import { PASSWORD, passwordDifference, startStandIn } from '../e2e/stand-in';
 import {
@@ -356,7 +357,7 @@ test('the clock starts clocked out, records each tap once, and refuses while the
   expect(await recorded()).toEqual({ recorded: 1 });
 });
 
-test('a report with a photo arrives once, and the flow can count it', async () => {
+async function phoneWithReport() {
   await network(true);
   const { session, client } = await phoneOf('funkloch');
   const device = createDeviceStore(memoryDatabase().parts);
@@ -402,23 +403,101 @@ test('a report with a photo arrives once, and the flow can count it', async () =
   });
   if (!report) throw new Error('Nobody is signed in.');
   Object.assign(report.form, { texts: { title: 'Pumpe getauscht', performedWork: 'Pumpe ersetzt.' } });
+  return { client, session, reports, report, disk, arrived };
+}
+
+for (const used of [false, true])
+  test(`discarding a registered signature over HTTP ${used ? 'protects a decision' : 'removes an unused drawing once'}`, async () => {
+    const { client, session, reports, report, arrived } = await phoneWithReport();
+    let documentId: string | undefined;
+    const put = client.putSignature;
+    client.putSignature = async (binding, url, bytes) => {
+      documentId = new URL(url).pathname.split('/').at(-1);
+      return put(binding, url, bytes);
+    };
+    const request = client.request;
+    client.request = (binding, call, schema) => {
+      if (!used && call.body?.includes('work_artifact.customer_decision'))
+        return Promise.resolve({ kind: 'offline' });
+      return request(binding, call, schema);
+    };
+    report.form.visibility = 'customer_facing';
+    expect(await reports.write(report)).toBe(true);
+    const preview = await reports.decisions.preview(report, WORDING);
+    expect(await preview?.capture(ANSWER, PNG)?.save()).toBe('on_device');
+    await reports.send();
+    expect(await arrived()).toMatchObject({ signatures: 1, decisions: used ? 1 : 0 });
+    const binding = session.binding();
+    if (!binding || !documentId) throw new Error('Missing signature upload');
+    const discard = () =>
+      client.request(
+        binding,
+        {
+          path: '/api/field-sync/v1/uploads/discard-signature',
+          method: 'POST',
+          body: JSON.stringify({ documentId }),
+        },
+        z.object({ code: z.string() }),
+      );
+    if (used)
+      expect(await discard()).toMatchObject({
+        kind: 'refused',
+        status: 409,
+        verdict: { code: 'version_conflict' },
+      });
+    else {
+      expect(await discard()).toMatchObject({ kind: 'ok', value: { code: 'accepted' } });
+      expect(await discard()).toMatchObject({ kind: 'ok', value: { code: 'replayed' } });
+      await network(true, '&revoked=true');
+      expect(await discard()).toMatchObject({ kind: 'refused', status: 403 });
+      await network(true);
+    }
+    expect(await arrived()).toMatchObject({ signatures: used ? 1 : 0 });
+  });
+
+for (const changed of [false, true])
+  test(`the signature flow ${changed ? 'sees a changed office revision' : 'receives one PNG and decision'} over HTTP`, async () => {
+    const { reports, report, arrived } = await phoneWithReport();
+    await network(true, `&changeRevision=${changed}`);
+    report.form.visibility = 'customer_facing';
+    expect(await reports.write(report)).toBe(true);
+    const preview = await reports.decisions.preview(report, WORDING);
+    expect(await preview?.capture(ANSWER, PNG)?.save()).toBe('on_device');
+    await reports.send();
+    expect(await arrived()).toEqual({
+      reports: [{ title: 'Pumpe getauscht', photos: 0 }],
+      photos: 0,
+      jpeg: true,
+      signatures: changed ? 0 : 1,
+      decisions: changed ? 0 : 1,
+      changed: changed ? 1 : 0,
+    });
+    const status = await reports.decisions.status(report.reportId);
+    if (changed)
+      expect(status).toMatchObject({ progress: 'office_changed', revisionId: report.form.revisionId });
+    else expect(status).toBeNull();
+  });
+
+test('a report with a photo arrives once, and the flow can count it', async () => {
+  const { client, session, reports, report, disk, arrived } = await phoneWithReport();
   disk.cache.set('file:///cache/1.jpg', 4);
   await reports.addPhotos(report, [{ uri: 'file:///cache/1.jpg', name: '1.jpg' }]);
   await reports.send();
-  expect(await arrived()).toEqual({ reports: [], photos: 0, jpeg: true });
+  const empty = { reports: [], photos: 0, jpeg: true, decisions: 0, signatures: 0, changed: 0 };
+  expect(await arrived()).toEqual(empty);
   await reports.finish(report);
   await reports.send();
   await reports.send();
   expect(await arrived()).toEqual({
+    ...empty,
     reports: [{ title: 'Pumpe getauscht', photos: 1 }],
     photos: 1,
-    jpeg: true,
   });
   expect(reports.state()).toMatchObject({ reports: [], arrived: [{ title: 'Pumpe getauscht' }] });
   // The office still has the photo and the report when the same person comes back.
   session.signOutHere();
   await phoneOf('zweibetriebe');
-  expect(await arrived()).toEqual({ reports: [], photos: 0, jpeg: true });
+  expect(await arrived()).toEqual(empty);
   await session.signIn('funkloch@example.com', PASSWORD);
   await client.checkAccess();
   expect(await arrived()).toMatchObject({ reports: [{ title: 'Pumpe getauscht', photos: 1 }], photos: 1 });

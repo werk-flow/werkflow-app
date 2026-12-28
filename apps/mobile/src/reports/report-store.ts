@@ -1,9 +1,11 @@
 import {
   createDecisionStore,
   forgetLostDecisions,
+  renewDecision,
   sealDecisionDraft,
   settleDecisionDraft,
 } from '@/customer-decisions/decision-store';
+import { deliveryStore } from '@/customer-decisions/delivery-store';
 import { decisionEdit } from '@/customer-decisions/rules';
 import { schedulePhotoCleanup } from '@/photos/photo-store';
 import { NO_ACCESS } from '@/store/refusals';
@@ -168,13 +170,13 @@ async function forget(database: Database, id: string): Promise<void> {
 }
 
 /** Only an unsigned draft can lose a refused reference without confirmation. */
-export const reportAnswered: AnswerRule = async (database, owner, operation, answer) => {
+export async function reportAnswered(...[database, owner, operation, answer]: Parameters<AnswerRule>) {
   if (answer.means === 'waiting') return 'keep';
   const { artifactId } = draftIdSchema.parse(operation.payload);
-  await settleDecisionDraft(database, owner, artifactId, operation.operationId, answer);
+  const decisionId = await settleDecisionDraft(database, owner, artifactId, operation.operationId, answer);
   if (answer.means === 'done') {
     await forget(database, artifactId);
-    return 'drop';
+    return { decisionId };
   }
   const report = (await readReports(database, owner)).find(({ reportId }) => reportId === artifactId);
   const dead = report?.decision ? undefined : answer.reference;
@@ -187,7 +189,7 @@ export const reportAnswered: AnswerRule = async (database, owner, operation, ans
   }
   await move(database, owner, artifactId, 'stopped', dead ? REFERENCE_GONE : answer.code, "state = 'sent'");
   return 'drop';
-};
+}
 
 export class ReportUnavailable extends Error {}
 
@@ -198,6 +200,7 @@ export function createReportStore(device: DeviceStore) {
 
   return {
     decisions: createDecisionStore(device, readReports),
+    deliveries: deliveryStore(device),
     read: (owner: Owner): Promise<StoredReport[]> =>
       device.useAfterRefusals((database) => readReports(database, owner)),
     /** An older app may have left more than one claim on Android's single pending result. */
@@ -262,27 +265,44 @@ export function createReportStore(device: DeviceStore) {
       return reports;
     },
     /** Its person saved it, or sends it again: it goes, and so does each photo that stopped. */
-    release: (owner: Owner, id: string, snapshot?: ReportForm): Promise<void> =>
+    release: (owner: Owner, id: string, request: ReportForm | (() => boolean)): Promise<void> =>
       changing(async (database) => {
         const report = (await readReports(database, owner)).find((row) => row.reportId === id);
-        if (!report?.form || report.reason === NO_ACCESS || (!snapshot && report.state === 'draft'))
+        const resendIsCurrent = typeof request === 'function' ? request : null;
+        if (!report && resendIsCurrent) {
+          await renewDecision(database, owner, id);
+          if (!resendIsCurrent()) throw new Error('Session ended');
+          return;
+        }
+        if (!report?.form || report.reason === NO_ACCESS || (resendIsCurrent && report.state === 'draft'))
           throw new Error('Report unavailable');
         if (
-          snapshot &&
+          !resendIsCurrent &&
           !(await database.first(`SELECT 1 FROM reports WHERE ${MINE} AND state = 'draft' AND form = ?`, [
             ...keyOf(id, owner),
-            JSON.stringify(snapshot),
+            JSON.stringify(request),
           ]))
         )
           throw new Error('Report changed while saving');
         // Replay the original envelope. It may have reached the server already.
-        if (report.state === 'sent') return move(database, owner, id, 'sent', '', "state = 'sent'");
-        if (report.decision && !report.decision.canResend) throw new Error('Decision needs reconciliation');
-        await move(database, owner, id, 'ready');
-        await database.run(
-          `UPDATE photos SET state = 'uploading', reason = NULL WHERE ${MINE} AND state = 'stopped'`,
-          keyOf(id, owner),
-        );
+        if (report.state === 'sent') await move(database, owner, id, 'sent', '', "state = 'sent'");
+        else {
+          if (report.decision && !report.decision.canResend) throw new Error('Decision needs reconciliation');
+          await move(database, owner, id, 'ready');
+          await database.run(
+            `UPDATE photos SET state = 'uploading', reason = NULL WHERE ${MINE} AND state = 'stopped'`,
+            keyOf(id, owner),
+          );
+        }
+        if (report.decision && resendIsCurrent) {
+          await database.run(
+            `UPDATE customer_decisions SET resent_at=(SELECT since FROM reports WHERE report_id=customer_decisions.report_id)
+             WHERE ${MINE} AND lost_at IS NULL AND progress=?`,
+            [...keyOf(id, owner), report.state === 'sent' ? 'draft_sealed' : 'local'],
+          );
+          if (!(await database.first('SELECT 1 WHERE changes()=1'))) throw new Error('Decision unavailable');
+        }
+        if (resendIsCurrent && !resendIsCurrent()) throw new Error('Session ended');
       }),
     stop: (owner: Owner, id: string, reason: string): Promise<void> =>
       device.useAfterRefusals((database) => move(database, owner, id, 'stopped', reason)),
@@ -305,29 +325,31 @@ export function createReportStore(device: DeviceStore) {
      * Puts a saved report into the box, once the server has each of its photos. The step reads the report
      * anew: its person may have opened it since. Answers whether it lies there.
      */
-    async attach(owner: Owner, id: string, operationId: string, current: () => boolean): Promise<boolean> {
+    async attach(owner: Owner, id: string, createId: () => string, current: () => boolean): Promise<boolean> {
       let attached = false;
       await changing(async (database) => {
         const report = (await readReports(database, owner)).find(({ reportId }) => reportId === id);
         if (report?.state !== 'ready' || !report.photos.every(({ state }) => state === 'registered')) return;
-        const draft =
-          report.form &&
-          reportDraft(
-            {
-              reportId: report.reportId,
-              jobId: report.jobId,
-              form: report.form,
-              changedAt: report.changedAt,
-            },
-            owner.userId,
-            report.photos.map(({ linkId, documentId }) => ({ linkId, documentId })),
-          );
-        if (!draft) return move(database, owner, id, 'stopped', 'invalid');
         if (!current() || isPastUnsentLimit({ updatedAt: report.since })) return;
-        const frozenId = await sealDecisionDraft(database, owner, draft, report.changedAt);
+        const frozen = report.decision ? await sealDecisionDraft(database, owner, report) : null;
+        const draft = frozen
+          ? frozen.payload
+          : report.form &&
+            reportDraft(
+              {
+                reportId: report.reportId,
+                jobId: report.jobId,
+                form: report.form,
+                changedAt: report.changedAt,
+              },
+              owner.userId,
+              report.photos.map(({ linkId, documentId }) => ({ linkId, documentId })),
+            );
+        if (!draft) return move(database, owner, id, 'stopped', 'invalid');
+
         await database.run(`UPDATE reports SET state = 'sent' WHERE ${MINE}`, keyOf(id, owner));
         await addOperation(database, owner, {
-          operationId: frozenId ?? operationId,
+          operationId: frozen?.operationId ?? createId(),
           kind: WORK_ARTIFACT_DRAFT_KIND,
           capturedAt: report.changedAt,
           payload: draft,
