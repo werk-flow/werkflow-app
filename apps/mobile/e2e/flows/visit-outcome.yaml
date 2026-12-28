@@ -46,8 +46,9 @@ tags:
     centerElement: true
 - tapOn: Teilweise erledigt melden
 - assertVisible: Bitte beschreibe kurz, was noch offen ist.*
-- tapOn: Was ist noch offen\?, Pflichtfeld
+- assertVisible: Was ist noch offen\?, Pflichtfeld
 - inputText: Dichtung fehlt noch
+- assertVisible: Dichtung fehlt noch
 # The drag closes the keyboard, which may lie over the button.
 - scroll
 - scrollUntilVisible:

@@ -1,6 +1,6 @@
 import { STORAGE_FAILED } from '@/clock-messages';
 import { announceToWorker } from '@/components/worker-feedback';
-import { Linking, StyleSheet, View } from 'react-native';
+import { Keyboard, Linking, StyleSheet, View } from 'react-native';
 import { LegalLinks } from '@/components/legal-links';
 import { RetryBanner } from '@/components/retry-banner';
 import { useSignInForm } from '@/components/sign-in-form';
@@ -31,7 +31,10 @@ export function SignInScreen({
   const { held, failed, retry } = useHeldWork();
   const outdated = useOutdated();
   const { email, password, bind, busy, tried, failure, submit } = useSignInForm({
-    signIn,
+    signIn: (...values) => {
+      Keyboard.dismiss();
+      return signIn(...values);
+    },
     announce: announceToWorker,
   });
   const notice = failure ?? (reason && !busy && !tried ? END_REASONS[reason] : null);

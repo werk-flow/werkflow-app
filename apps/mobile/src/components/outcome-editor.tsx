@@ -3,15 +3,17 @@ import type { FieldWorkPack } from '@werkflow/contracts/work-pack';
 import { reportButton, VISIT_NOT_POSSIBLE_LABELS, VISIT_OUTCOME_LABELS } from '@werkflow/copy/visit-outcome';
 import { ownClockCountsOnJob } from '@werkflow/domain/own-job-clock';
 import { useRouter } from 'expo-router';
-import { useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useRef, useState, type ReactNode, type Ref } from 'react';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { needsReview } from '@/clock/clock';
 import { OutcomeGates } from '@/components/outcome-gates';
-import { forWorker } from '@/components/worker-feedback';
+import { announceToWorker, forWorker } from '@/components/worker-feedback';
 import { tell } from '@/components/questions';
 import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import { useFieldFocus, type FieldHandle } from '@/components/ui/form-scroll';
 import { ChoiceRow } from '@/components/ui/list-row';
+import { useMarkedFields } from '@/components/ui/marked-fields';
 import { Text } from '@/components/ui/text';
 import { TextField } from '@/components/ui/text-field';
 import { VisitSection } from '@/components/visit-section';
@@ -44,6 +46,7 @@ const TEXT_LIMIT = 1000;
 
 /** Rows to choose from. Each takes the tap over the whole width of the screen. */
 function Choices<Choice extends string>({
+  ref,
   title,
   choices,
   words,
@@ -52,6 +55,7 @@ function Choices<Choice extends string>({
   choose,
   children,
 }: {
+  ref?: Ref<FieldHandle>;
   title: string;
   choices: readonly Choice[];
   words: Record<Choice, string>;
@@ -60,12 +64,14 @@ function Choices<Choice extends string>({
   choose: (choice: Choice) => void;
   children?: ReactNode;
 }) {
+  const { field, control } = useFieldFocus<ViewInstance>(ref, 'choice');
   return (
-    <VisitSection title={title}>
+    <VisitSection ref={field} title={title}>
       <View style={styles.wholeWidth}>
-        {choices.map((choice) => (
+        {choices.map((choice, index) => (
           <ChoiceRow
             key={choice}
+            ref={index === 0 ? control : null}
             label={words[choice]}
             selected={choice === chosen}
             busy={busy}
@@ -101,6 +107,7 @@ export function OutcomeEditor({
   const pressed = useRef<NewOutcome | null>(null);
   const running = useRef(false);
   const [busy, setBusy] = useState(false);
+  const { marked, requestFocus } = useMarkedFields();
   const [problem, setProblem] = useState<OutcomeProblem | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const { outcome, reason } = form;
@@ -130,7 +137,11 @@ export function OutcomeEditor({
     if (!canSubmit || running.current) return;
     const { report, problem: missing } = reportOf(jobId, latest.current);
     setProblem(missing);
-    if (!report) return;
+    if (!report) {
+      if (missing === 'reason') announceToWorker(OUTCOME_PROBLEMS.reason);
+      if (missing) requestFocus();
+      return;
+    }
     running.current = true;
     setBusy(true);
     setFailure(null);
@@ -154,6 +165,7 @@ export function OutcomeEditor({
       </Choices>
       {outcome === 'partial' && (
         <TextField
+          ref={problem === 'openPoint' ? marked : null}
           label={OPEN_POINT}
           kind="lines"
           editable={!busy}
@@ -165,6 +177,7 @@ export function OutcomeEditor({
       )}
       {outcome === 'not_possible' && (
         <Choices
+          ref={problem === 'reason' ? marked : null}
           title={REASON}
           choices={JOB_VISIT_NOT_POSSIBLE_REASONS}
           words={VISIT_NOT_POSSIBLE_LABELS}
@@ -175,6 +188,7 @@ export function OutcomeEditor({
           {problem === 'reason' && <Text tone="danger">{OUTCOME_PROBLEMS.reason}</Text>}
           {reason && (
             <TextField
+              ref={problem === 'note' ? marked : null}
               label={NOTE}
               kind="lines"
               editable={!busy}

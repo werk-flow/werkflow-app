@@ -35,16 +35,18 @@ tags:
     id: screen-zeitkonto
 - assertVisible: .*\+12:30 Std\..*
 - assertVisible: .*Abgeschlossen.*
+# Cached figures appear while the screen is still sliding in. Pull from inside the settled page.
+- waitForAnimationToEnd
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
 - swipe:
-    start: 50%,35%
-    end: 50%,85%
+    start: 50%,25%
+    end: 50%,80%
 - assertVisible: Gerade kein Netz
 - assertVisible: .*\+12:30 Std\..*
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
 - swipe:
-    start: 50%,35%
-    end: 50%,85%
+    start: 50%,25%
+    end: 50%,80%
 - assertNotVisible: Gerade kein Netz
 - scrollUntilVisible:
     element: .*Auszahlung von Überstunden.*

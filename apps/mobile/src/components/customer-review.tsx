@@ -3,13 +3,14 @@ import { AccessibilityInfo, Modal, ScrollView, StyleSheet, View } from 'react-na
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCustomerView } from '@/components/worker-feedback';
 import { CustomerAnswerForm } from '@/components/customer-answer';
+import { FormScroll } from '@/components/ui/form-scroll';
 import { CustomerReport } from '@/components/customer-report';
 import { confirmDeletion } from '@/components/questions';
 import { Button } from '@/components/ui/button';
 import { SignaturePad, type PadHandle } from '@/components/ui/signature-pad';
 import { Heading, Text } from '@/components/ui/text';
 import type { CustomerPreview } from '@/customer-decisions/decisions';
-import type { CustomerAnswer } from '@/customer-decisions/rules';
+import { completeDrawing, type CustomerAnswer } from '@/customer-decisions/rules';
 import {
   BACK,
   REVIEW_CHANGED,
@@ -68,12 +69,7 @@ export function CustomerReview({
               <Button label={FINISHED} onPress={close} />
             </ScrollView>
           ) : step.kind === 'review' ? (
-            <ScrollView
-              automaticallyAdjustKeyboardInsets
-              keyboardShouldPersistTaps="handled"
-              keyboardDismissMode="on-drag"
-              contentContainerStyle={styles.content}
-            >
+            <FormScroll keyboardDismissMode="on-drag" contentContainerStyle={styles.content}>
               <CustomerReport draft={preview.draft} />
               <Heading size="section">{DECISION}</Heading>
               <CustomerAnswerForm
@@ -87,7 +83,7 @@ export function CustomerReview({
                 }}
               />
               <Button variant="quiet" label={LEAVE} onPress={() => void leave()} />
-            </ScrollView>
+            </FormScroll>
           ) : (
             <SaveAnswer
               preview={preview}
@@ -139,7 +135,8 @@ function SaveAnswer({
     };
     try {
       if (!ready) {
-        const image = await pad.current?.finish();
+        const drawing = await pad.current?.finish();
+        const image = drawing && completeDrawing(drawing, 'remove');
         if (!image) return fail(DRAW_FAILED);
         setPng(image);
         setFailure(null);

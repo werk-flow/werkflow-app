@@ -39,4 +39,16 @@ test('a part comes to the top of its screen, a gap below it, without motion, and
   y = 160;
   parts.contentChanged();
   expect(scrolled).toHaveLength(3);
+  const pending: ((x: number, y: number) => void)[] = [];
+  const slow = {
+    measureLayout: (_content: string, found: (x: number, y: number) => void) => void pending.push(found),
+  };
+  parts.show(slow);
+  parts.touched();
+  parts.show(slow);
+  parts.contentChanged();
+  pending[2]?.(0, 320);
+  pending[1]?.(0, 480);
+  pending[0]?.(0, 800);
+  expect(scrolled.slice(3)).toEqual([{ y: 304, animated: false }]);
 });

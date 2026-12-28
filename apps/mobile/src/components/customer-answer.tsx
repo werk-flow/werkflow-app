@@ -9,6 +9,7 @@ import { useRef, useState } from 'react';
 import { AccessibilityInfo, Keyboard } from 'react-native';
 import { Button } from '@/components/ui/button';
 import { ChoiceField } from '@/components/ui/choice-field';
+import { useMarkedFields } from '@/components/ui/marked-fields';
 import { Text } from '@/components/ui/text';
 import { TextField } from '@/components/ui/text-field';
 import type { CustomerPreview } from '@/customer-decisions/decisions';
@@ -39,6 +40,7 @@ export function CustomerAnswerForm({
   changed: () => void;
   proceed: (answer: CustomerAnswer, draw: boolean) => void;
 }) {
+  const { marked, requestFocus } = useMarkedFields();
   const [values, setValues] = useState({
     name: '',
     role: '',
@@ -82,6 +84,7 @@ export function CustomerAnswerForm({
       }
       for (const [key, value] of Object.entries(latest.current))
         if (!isStorableText(value)) problems[key] = INVALID.field;
+      requestFocus();
       setErrors(problems);
       AccessibilityInfo.announceForAccessibility(Object.values(problems).join(' '));
       return;
@@ -98,6 +101,7 @@ export function CustomerAnswerForm({
         initial={values[key]}
         optional={key === 'role'}
         {...(maxLength && { maxLength })}
+        ref={errors[key] ? marked : null}
         error={errors[key]}
         onChange={(value) => change(key, value)}
       />
@@ -111,6 +115,7 @@ export function CustomerAnswerForm({
       {field('role', ROLE)}
       {field('relationship', RELATION)}
       <ChoiceField
+        ref={errors.decision ? marked : null}
         label={CHOICE}
         value={values.decision}
         options={options}

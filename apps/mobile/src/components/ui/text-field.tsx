@@ -1,4 +1,4 @@
-import { useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { useState, type Ref } from 'react';
 import {
   Platform,
   Pressable,
@@ -8,6 +8,7 @@ import {
   type TextInputInstance,
   type TextInputProps,
 } from 'react-native';
+import { useFieldFocus, type FieldHandle } from '@/components/ui/form-scroll';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { useRoleColor } from '@/role-color';
@@ -50,10 +51,6 @@ const KINDS = {
   lines: { autoComplete: 'off', multiline: true },
 } as const satisfies Record<string, TextInputProps>;
 
-const SUBMIT_BEHAVIORS = { next: 'submit', go: 'blurAndSubmit' } as const;
-
-export type TextFieldHandle = { focus: () => void };
-
 /**
  * A labelled field with its problem under it. The password form hides its text until the eye is tapped.
  * It is only read: the phone holds the text and `onChange` tells it, but nothing writes it back. While
@@ -73,7 +70,7 @@ export function TextField({
   submit,
   onSubmit,
 }: {
-  ref?: Ref<TextFieldHandle>;
+  ref?: Ref<FieldHandle>;
   label: string;
   kind: keyof typeof KINDS;
   /** What stands in the field when it opens, locks or unlocks. */
@@ -89,7 +86,7 @@ export function TextField({
   submit?: 'next' | 'go';
   onSubmit?: () => void;
 }) {
-  const input = useRef<TextInputInstance>(null);
+  const { field, control } = useFieldFocus<TextInputInstance>(ref, 'text');
   const [focused, setFocused] = useState(false);
   // React Native writes a changed defaultValue back to the keyboard. Freeze it for this input's
   // lifetime. Lock and unlock mount a new input, and the old one reports no blur.
@@ -99,14 +96,13 @@ export function TextField({
     setFocused(false);
   }
   const [shown, setShown] = useState(false);
-  useImperativeHandle(ref, () => ({ focus: () => input.current?.focus() }), []);
   const ring = useRoleColor('ring');
   // iOS takes this colour for the cursor and pales it behind the text. Android paints it as it is.
   const selection = useRoleColor(Platform.OS === 'ios' ? 'ring' : 'selection');
   const isPassword = kind === 'password';
   const border = focused ? 'border-ring' : error ? 'border-destructive' : 'border-input';
   return (
-    <View style={styles.field}>
+    <View ref={field} collapsable={false} style={styles.field}>
       {/* A screen reader reads the label with the field, so it skips the one above it. */}
       <View aria-hidden>
         <Text weight="medium">
@@ -122,8 +118,8 @@ export function TextField({
           {...KINDS[kind]}
           {...(placeholder && { placeholder })}
           {...(maxLength && { maxLength })}
-          {...(submit && { returnKeyType: submit, submitBehavior: SUBMIT_BEHAVIORS[submit] })}
-          ref={input}
+          {...(submit && { returnKeyType: submit, submitBehavior: 'submit' })}
+          ref={control}
           defaultValue={snapshot.initial}
           onChangeText={onChange}
           onFocus={() => setFocused(true)}

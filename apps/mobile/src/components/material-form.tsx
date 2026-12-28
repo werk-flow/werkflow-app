@@ -1,17 +1,20 @@
 import { getInventoryUnitLabel } from '@werkflow/copy/inventory-units';
 import { formatDecimalDe } from '@werkflow/domain/decimal';
 import { proposedMaterialQuantity } from '@werkflow/domain/material-line';
-import { useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useRef, useState, type Ref } from 'react';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { STORAGE_FAILED } from '@/clock-messages';
 import { RetryBanner } from '@/components/retry-banner';
 import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import { useFieldFocus, type FieldHandle } from '@/components/ui/form-scroll';
 import { ChoiceRow } from '@/components/ui/list-row';
+import { useMarkedFields } from '@/components/ui/marked-fields';
 import { QuantityStepper } from '@/components/ui/quantity-stepper';
 import { SkeletonLine } from '@/components/ui/skeleton';
 import { Heading, Text } from '@/components/ui/text';
 import { TextField } from '@/components/ui/text-field';
+import { announceToWorker } from '@/components/worker-feedback';
 import { useStock } from '@/components/use-articles';
 import type { StoredBooking } from '@/material/booking-store';
 import type { BookingTarget } from '@/material/choices';
@@ -42,6 +45,7 @@ const proposedPlace = (places: Place[], old: StoredBooking | null, stockKnown: b
 
 /** The Lager to choose, or why there is none. */
 function Places({
+  ref,
   places,
   unit,
   chosen,
@@ -49,6 +53,7 @@ function Places({
   stockKnown,
   onChoose,
 }: {
+  ref: Ref<FieldHandle>;
   places: Place[];
   unit: string;
   chosen: Place | null;
@@ -56,17 +61,19 @@ function Places({
   stockKnown: boolean;
   onChoose: (id: string) => void;
 }) {
+  const { field, control } = useFieldFocus<ViewInstance>(ref, 'choice');
   return (
-    <View style={styles.part}>
+    <View ref={field} collapsable={false} style={styles.part}>
       <Text weight="medium">
         {PLACE}
         <Text tone="quiet"> *</Text>
       </Text>
       {places.length > 0 ? (
         <View style={styles.wholeWidth}>
-          {places.map((place) => (
+          {places.map((place, index) => (
             <ChoiceRow
               key={place.id}
+              ref={index === 0 ? control : null}
               label={placeLabel(place, unit)}
               selected={place.id === chosen?.id}
               busy={false}
@@ -103,6 +110,7 @@ export function MaterialForm({
   const typed = useRef(initial);
   const oldNote = replaces?.note ?? '';
   const note = useRef(oldNote);
+  const { marked, requestFocus, cancelFocus } = useMarkedFields();
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [failure, setFailure] = useState<'invalid_note' | 'not_saved' | null>(null);
@@ -122,17 +130,24 @@ export function MaterialForm({
       : (places.find(({ id }) => id === chosenId) ?? null);
 
   const save = async (): Promise<void> => {
+    cancelFocus();
     const quantity = quantityOf(typed.current);
     const missing =
       quantity === null ? QUANTITY_REQUIRED : action !== 'use' && !place ? PLACE_REQUIRED : null;
     setProblem(missing);
     setFailure(null);
-    if (missing !== null || quantity === null || !draft) return;
+    if (missing !== null || quantity === null) {
+      if (missing) announceToWorker(missing);
+      requestFocus();
+      return;
+    }
+    if (!draft) return;
     const current = bindQuestion();
     setSaving(true);
     const result = await saveBooking(draft, { quantity, place, note: note.current });
     if (!current()) return;
     if (result === 'on_device') return onSaved();
+    if (result === 'invalid_note') requestFocus();
     setFailure(result);
     setSaving(false);
   };
@@ -154,6 +169,7 @@ export function MaterialForm({
         ) : null}
       </View>
       <QuantityStepper
+        ref={problem === QUANTITY_REQUIRED ? marked : null}
         label={`${QUANTITY} (${getInventoryUnitLabel(unit)})`}
         less={LESS}
         more={MORE}
@@ -162,6 +178,7 @@ export function MaterialForm({
       />
       {action === 'use' ? null : (
         <Places
+          ref={problem === PLACE_REQUIRED && places.length > 0 ? marked : null}
           places={places}
           unit={unit}
           chosen={place}
@@ -186,6 +203,7 @@ export function MaterialForm({
         </Text>
       ) : null}
       <TextField
+        ref={failure === 'invalid_note' ? marked : null}
         label={NOTE}
         kind="lines"
         optional
