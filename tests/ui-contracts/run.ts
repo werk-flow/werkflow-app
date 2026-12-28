@@ -521,6 +521,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^next\/navigation$/ }, (args) => {
               if (
                 args.importer.endsWith('use-list-navigation.ts') ||
+                args.importer.endsWith('/incoming/values-form.tsx') ||
                 args.importer.endsWith('use-document-library-navigation.ts') ||
                 args.importer.endsWith('job-event-popover.tsx') ||
                 args.importer.endsWith('support-filing-form.tsx') ||

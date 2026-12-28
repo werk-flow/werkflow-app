@@ -34,14 +34,12 @@ for (const scenario of ['save', 'discard', 'return to a stale draft'])
     const font = (name: string) =>
       page.getByRole('heading', { name, exact: true }).evaluate((el) => getComputedStyle(el).font);
     expect(await font('Rechnungsdaten')).toEqual(await font('Original'));
-    const form = page.getByRole('main').locator('form');
+    const main = page.getByRole('main');
+    const form = main.locator('form');
     await expect(form.getByRole('combobox', { name: 'USt.-Satz' })).toHaveText('19 %');
-    expect(
-      await page
-        .getByRole('main')
-        .locator('[data-pattern-region="original"],[data-pattern-region="facts"]')
-        .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-pattern-region'))),
-    ).toEqual(['original', 'facts']);
+    const regions = main.locator('[data-pattern-region="original"],[data-pattern-region="facts"]');
+    const order = await regions.evaluateAll((els) => els.map((el) => el.getAttribute('data-pattern-region')));
+    expect(order).toEqual(['original', 'facts']);
     await form.getByText('Werte speichern').click();
     await expect(form.getByText('Trage den Bruttobetrag ein.')).toBeVisible();
     expect(await writes(page)).toEqual([]);
@@ -59,11 +57,19 @@ for (const scenario of ['save', 'discard', 'return to a stale draft'])
     if (scenario === 'return to a stale draft') {
       await expect(form.getByText('Neu-3')).toBeVisible();
       await refreshInvoice(page);
-      await expect(page.getByRole('main').getByText(clearCheck)).toBeVisible();
+      await expect(main.getByText(clearCheck)).toBeVisible();
       await refreshInvoice(page, true);
       await expect(number).toBeHidden();
       await refreshInvoice(page, false);
       await expect(number).toHaveValue('E-1');
+      await page.getByRole('link', { name: 'Eingangsrechnungen' }).click();
+      await page.getByRole('alertdialog').getByText('Verwerfen', { exact: true }).click();
+      const requests = await page.evaluate(() => window.listNavigationContract.requests);
+      expect(requests).toEqual(['http://localhost/rechnungen/eingang']);
+      await refreshInvoice(page, true);
+      await expect(page.getByRole('heading', { name: 'Handel Nord' })).toBeHidden();
+      await refreshInvoice(page, false);
+      await expect(page.getByRole('button', { name: 'Freigeben' })).toBeEnabled();
       return;
     }
     if (scenario === 'discard') {
@@ -100,11 +106,8 @@ test('a retry keeps edits, version and key across resizes and shows the new vers
   await save.click();
   await expectHeldWrite(page, 'review', 'review');
   const [original, retry] = await writes(page);
-  expect(original).toMatchObject({
-    version: 2,
-    attemptKey: expect.any(String),
-    edits: { invoiceNumber: 'E-2' },
-  });
+  const edits = { invoiceNumber: 'E-2' };
+  expect(original).toMatchObject({ version: 2, attemptKey: expect.any(String), edits });
   expect(retry).toEqual(original);
   await answerHeldWrite(page, 'stale_version');
   await expect(page.getByRole('main').getByText('Neu-3')).toBeVisible();

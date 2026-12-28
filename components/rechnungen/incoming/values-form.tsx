@@ -19,8 +19,8 @@ import { InvoiceSupplierDialog } from './supplier-dialog';
 import { IncomingValues } from './values';
 import { invoiceFields, changedInvoiceFields, InvoiceFields, type ReviewErrors } from './values-form-fields';
 
-function useReviewExit(dirty: boolean, close: () => void) {
-  const [leave, setLeave] = useState<{ go: () => void; latest?: boolean } | null>(null);
+function useReviewExit(dirty: boolean, close: () => void, finish: () => void) {
+  const [leave, setLeave] = useState<{ href?: string; latest?: boolean } | null>(null);
   const router = useRouter();
   useLeavePageWarning(dirty);
   useEffect(() => {
@@ -31,13 +31,13 @@ function useReviewExit(dirty: boolean, close: () => void) {
       if (!link || link.target || link.download || link.origin !== location.origin) return;
       e.preventDefault();
       e.stopPropagation();
-      setLeave({ go: () => router.push(link.href) });
+      setLeave({ href: link.href });
     }
     document.addEventListener('click', guard, true);
     return () => document.removeEventListener('click', guard, true);
-  }, [dirty, router]);
+  }, [dirty]);
   return {
-    cancel: (latest = false) => (dirty ? setLeave({ go: close, latest }) : close()),
+    cancel: (latest = false) => (dirty ? setLeave({ latest }) : finish()),
     question: (
       <ConfirmActionDialog
         title="Ungespeicherte Änderungen verwerfen?"
@@ -50,7 +50,11 @@ function useReviewExit(dirty: boolean, close: () => void) {
         closesAtOnce
         open={!!leave}
         onOpenChange={(open) => !open && setLeave(null)}
-        onConfirm={() => leave?.go()}
+        onConfirm={() => {
+          if (!leave?.href) return finish();
+          close();
+          router.push(leave.href);
+        }}
       />
     ),
   };
@@ -83,7 +87,7 @@ function useReviewForm(props: {
   const [matches, setMatches] = useState<ReviewMatches>([]);
   const [current, setCurrent] = useState<InvoiceRecord | null>(null);
   const finish = () => (current ? setTargetVersion(current.version) : close());
-  const { cancel, question } = useReviewExit(edited && !targetVersion, finish);
+  const { cancel, question } = useReviewExit(edited && !targetVersion, close, finish);
   const override = matches.length > 0;
   function change(patch: Partial<typeof draft>) {
     edit(patch);
@@ -131,6 +135,23 @@ export function InvoiceValuesForm(props: Parameters<typeof useReviewForm>[0]) {
   const { draft, change, save, cancel, errors, error, isPending, current, matches } = review;
   const override = matches.length > 0;
   const canCancel = snapshot.record.values || review.edited;
+  const duplicate = { matches, reason: draft.reason, pending: isPending, error: errors.reason };
+  const fields = (
+    <>
+      <InvoiceFields {...{ snapshot, draft, errors }} edit={change} disabled={isPending} />
+      {override && <InvoiceDuplicateNotice {...duplicate} change={(reason) => change({ reason })} />}
+      {current && (
+        <>
+          <strong>Jetzt gespeichert</strong>
+          {current.values?.supplier_name && <span>{current.values.supplier_name}</span>}
+          {current.values && <IncomingValues values={current.values} />}
+          <Button type="button" variant="outline" pending={isPending} onClick={() => cancel(true)}>
+            Neue Fassung öffnen
+          </Button>
+        </>
+      )}
+    </>
+  );
   const form: EmbeddedFormState = {
     kind: 'ready',
     onSubmit: () => void save(),
@@ -141,34 +162,7 @@ export function InvoiceValuesForm(props: Parameters<typeof useReviewForm>[0]) {
       disabled: !!current,
     },
     error: current ? invoiceRefusalText('stale_version') : error,
-    sections: [
-      {
-        fields: (
-          <>
-            <InvoiceFields {...{ snapshot, draft, errors }} edit={change} disabled={isPending} />
-            {override && (
-              <InvoiceDuplicateNotice
-                matches={matches}
-                reason={draft.reason}
-                change={(reason) => change({ reason })}
-                pending={isPending}
-                error={errors.reason}
-              />
-            )}
-            {current && (
-              <>
-                <strong>Jetzt gespeichert</strong>
-                {current.values?.supplier_name && <span>{current.values.supplier_name}</span>}
-                {current.values && <IncomingValues values={current.values} />}
-                <Button type="button" variant="outline" pending={isPending} onClick={() => cancel(true)}>
-                  Neue Fassung öffnen
-                </Button>
-              </>
-            )}
-          </>
-        ),
-      },
-    ],
+    sections: [{ fields }],
   };
   return (
     <>
