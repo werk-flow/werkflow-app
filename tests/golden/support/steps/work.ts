@@ -1325,10 +1325,7 @@ export function handoverReleaseHistory(count: number): string {
 
 /** The link on the work page's handover summary that opens the review. */
 export function handoverReviewLink(page: Page): Locator {
-  return page
-    .getByRole('main')
-    .getByTestId('work-handover-summary')
-    .getByRole('link', { name: HANDOVER_COPY.reviewLink });
+  return page.getByRole('main').getByRole('link', { name: HANDOVER_COPY.reviewLink, exact: true });
 }
 
 export async function selectAllHandoverSources(section: Locator): Promise<void> {

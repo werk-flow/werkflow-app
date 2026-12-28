@@ -1,0 +1,112 @@
+import { expect, test, type Page } from '@playwright/test';
+import type { ReadinessDimension } from '@/lib/dispatch/types';
+import { workTransitionActionLabel } from '@/lib/work-lifecycle/types';
+import { nextStepPanel, openContractFixture } from './open-fixture';
+
+async function openOffice(
+  page: Page,
+  seed: {
+    readinessLoadFailed?: boolean;
+    readiness?: { dimensions: ReadinessDimension[]; unplannedReason: null; snapshot: [] };
+    executionState?: 'in_progress' | 'cancelled';
+  },
+) {
+  await page.addInitScript((snapshot) => {
+    window.uiContractLifecycleSeed = snapshot;
+  }, seed);
+  await openContractFixture(page, 'lifecycle', { stylesheet: true });
+}
+
+test('office start opens the existing transition exactly once and leaves the other steps available', async ({
+  page,
+}) => {
+  await openOffice(page, {});
+  const name = workTransitionActionLabel('not_started', 'in_progress');
+  await expect(page.getByRole('button', { name, exact: true })).toHaveCount(1);
+  await nextStepPanel(page).getByRole('button', { name, exact: true }).click();
+  const dialog = page.getByRole('dialog', { name, exact: true });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Stornieren', exact: true })).toBeEnabled();
+});
+
+test('office readiness counts only assessed successes, keeps distinct warnings and leaves history visible', async ({
+  page,
+}) => {
+  const warning = 'Team Nord: Termin überschneidet sich.';
+  const other = 'Team Süd: Termin überschneidet sich.';
+  await openOffice(page, {
+    readiness: {
+      dimensions: [
+        { key: 'capacity', label: 'Kapazität', state: 'warning', details: [warning, other, warning] },
+        { key: 'site', label: 'Einsatzort', state: 'ok', details: ['Werkhalle'] },
+        {
+          key: 'tools',
+          label: 'Werkzeuge',
+          state: 'unknown',
+          details: ['Werkzeugverfügbarkeit nicht bewertet.'],
+        },
+      ],
+      unplannedReason: null,
+      snapshot: [],
+    },
+  });
+  const region = page.getByRole('region', { name: 'Einsatzbereitschaft', exact: true });
+  await expect(region.getByText('1 von 3 erfüllt', { exact: true })).toBeVisible();
+  await expect(region.getByText(warning, { exact: true })).toBeVisible();
+  await expect(region.getByText(other, { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Verlauf', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('main').getByText('Noch keine Änderung protokolliert.', { exact: true }),
+  ).toBeVisible();
+});
+
+test('an assessment failure offers recovery before recommending a start', async ({ page }) => {
+  await openOffice(page, { readinessLoadFailed: true });
+  await expect(
+    nextStepPanel(page).getByRole('heading', {
+      name: 'Nächster Schritt: Einsatzbereitschaft prüfen',
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    nextStepPanel(page).getByRole('button', { name: 'Ausführung starten', exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page
+      .getByRole('region', { name: 'Einsatzbereitschaft', exact: true })
+      .getByRole('button', { name: 'Erneut versuchen' }),
+  ).toBeEnabled();
+});
+
+test('a live completion gate sends the office to the failing check and keeps its exception dialog', async ({
+  page,
+}) => {
+  await openOffice(page, { executionState: 'in_progress' });
+  const name = workTransitionActionLabel('in_progress', 'execution_complete');
+  const panel = nextStepPanel(page);
+  await expect(panel.getByRole('button', { name, exact: true })).toBeEnabled();
+  await page.evaluate(() => {
+    const state = window.uiContractLifecycle;
+    state.snapshot = {
+      ...state.snapshot,
+      gates: { ...state.snapshot.gates, incompleteRequiredInstructions: 1 },
+    };
+    window.calendarContract.emit('job_instruction_items');
+  });
+  const link = panel.getByRole('link', { name: 'Offene Punkte prüfen', exact: true });
+  await link.click();
+  const checks = page.getByRole('region', { name: 'Vor dem Abschließen offen', exact: true });
+  await expect(checks).toBeFocused();
+  await expect(checks).toContainText('1 erforderlicher Arbeitsschritt offen');
+  await page.getByRole('button', { name, exact: true }).click();
+  await expect(page.getByRole('dialog', { name, exact: true }).getByRole('checkbox')).toBeVisible();
+});
+
+test('the cancellation step opens history and never reopens the job', async ({ page }) => {
+  await openOffice(page, { executionState: 'cancelled' });
+  await nextStepPanel(page).getByRole('link', { name: 'Verlauf ansehen', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Verlauf', exact: true })).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Wieder öffnen', exact: true })).toBeEnabled();
+  expect(await page.evaluate(() => window.uiContractLifecycle.transitions)).toBe(0);
+});

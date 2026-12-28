@@ -15,7 +15,7 @@ import type { WorkArtifactSummary } from '@/lib/work-artifacts/types';
 import type { WorkBillingParties } from '@/lib/billing-parties/types';
 // Static here: the office job page is a daily journey, and its own chunk group
 // would cost a request and the section's script on every open (lab.office.job-open).
-import { WorkBillingPartiesSection } from '../shared/work-billing-parties-loaders';
+import { BareWorkBillingPartiesSection } from '../shared/work-billing-parties-bare-loader';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { recordedVisitWindow } from '@/lib/work-artifacts/visit-window';
 import { resolveChildState } from '@/lib/work-handover/project-state';
@@ -158,7 +158,8 @@ function JobDetailClientCard({ client, isAdminOrManager, setShowClientDialog }: 
 /** The office's Auftraggeber and Rechnungsempfänger, with the site and customer the job already holds. */
 function jobBillingSection(liveJob: JobWithDetails, billingParties: WorkBillingParties | undefined) {
   return (
-    <WorkBillingPartiesSection
+    <BareWorkBillingPartiesSection
+      bare
       kind="job"
       id={liveJob.id}
       initialParties={billingParties}
@@ -338,19 +339,7 @@ export function JobDetailSideColumn({
       )}
       {isAdminOrManager && <JobQualificationSection jobId={liveJob.id} canEdit={isAdminOrManager} />}
 
-      {documents ? (
-        <ContextualDocumentsSection
-          title="Dokumente & Bilder"
-          description="Lade Dateien zu diesem Auftrag hoch oder verknüpfe vorhandene Dokumente."
-          documents={documents}
-          documentTarget={{ kind: 'job', jobId: liveJob.id }}
-          contextLabel={liveJob.title}
-          canUpload
-          canManage={isAdminOrManager}
-        />
-      ) : (
-        <RegionLoadError title="Dokumente und Bilder konnten nicht geladen werden" />
-      )}
+      {jobDocuments({ documents, liveJob, isAdminOrManager })}
 
       {/* Zeiterfassung und Aktivität */}
       <JobDetailTimeCard
@@ -361,5 +350,28 @@ export function JobDetailSideColumn({
         timeSummary={timeSummary}
       />
     </div>
+  );
+}
+
+function jobDocuments({
+  documents,
+  liveJob,
+  isAdminOrManager,
+}: Pick<JobDetailSideColumnProps, 'documents' | 'liveJob' | 'isAdminOrManager'>) {
+  return documents ? (
+    <ContextualDocumentsSection
+      bare
+      showCount
+      emphasizeUpload={false}
+      title="Dokumente & Bilder"
+      description="Lade Dateien zu diesem Auftrag hoch oder verknüpfe vorhandene Dokumente."
+      documents={documents}
+      documentTarget={{ kind: 'job', jobId: liveJob.id }}
+      contextLabel={liveJob.title}
+      canUpload
+      canManage={isAdminOrManager}
+    />
+  ) : (
+    <RegionLoadError title="Dokumente und Bilder konnten nicht geladen werden" />
   );
 }
