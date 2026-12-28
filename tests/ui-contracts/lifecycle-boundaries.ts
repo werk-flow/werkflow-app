@@ -136,6 +136,7 @@ declare global {
       | 'live-view'
       | 'route-refresh'
       | 'office-job-refresh'
+      | 'office-job-transition'
       | 'live-read-cause'
       | 'offer-work-link'
       | 'customer'
@@ -309,6 +310,13 @@ export async function transitionWorkExecution(
   input: Parameters<LifecycleActions['transitionWorkExecution']>[0],
 ): ReturnType<LifecycleActions['transitionWorkExecution']> {
   const state = window.uiContractLifecycle;
+  const held = window.uiContractFixture === 'office-job-transition';
+  if (held) {
+    // Playwright also imports ROUTE_REFRESH_EVENT in Node, where the write gate has no window.
+    const { holdWrite } = await import('./held-write-boundary');
+    const error = await holdWrite('transitionWorkExecution', input);
+    if (error) return { success: false, error };
+  }
   if (state.rejectTransition) return { success: false, error: 'work_transition_not_authorized' };
   if (
     input.targetType !== state.snapshot.targetType ||
@@ -326,9 +334,11 @@ export async function transitionWorkExecution(
   // The real action revalidates (revalidateWork), so its response renders the
   // route; the stub delivers that render. No Realtime event: it can be absent.
   window.uiContractServices.navigation.push('action-render');
-  window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
+  // The held case lets the test commit the new route props after the action settles.
+  if (!held) window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
   return {
     success: true,
+    jobUpdatedAt: '2026-10-04T08:00:00.123456+00:00',
     transition: {
       event_id: 'contract-transition',
       execution_state: state.snapshot.executionState,
