@@ -3,7 +3,7 @@
 import { EXPORT_LOCKED } from './time-period-record-frame';
 import { Download, FileArchive } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { ListResultRow } from '@/components/shared/list-rows';
+import { PeriodExportRow } from './time-period-rows';
 import { formatGermanDate } from '@/lib/utils';
 import { PAYROLL_EXPORT_STATE_LABELS } from '@/lib/time-accounts/presentation';
 import type { TimePeriodDetail } from '@/lib/time-accounts/queries';
@@ -113,10 +113,13 @@ export function TimePeriodExportStep({
 function ExportRow({ item }: { item: PayrollFile }) {
   const { download, downloading, downloadError } = useDownloadExport();
   return (
-    <ListResultRow
-      title={`Version ${item.version} · ${PAYROLL_EXPORT_STATE_LABELS[item.state]}`}
-      meta={formatGermanDate(item.createdAt)}
-    >
+    <PeriodExportRow>
+      <div>
+        <p className="text-sm font-semibold">
+          Version {item.version} · {PAYROLL_EXPORT_STATE_LABELS[item.state]}
+        </p>
+        <p className="text-xs text-muted-foreground">{formatGermanDate(item.createdAt)}</p>
+      </div>
       {item.state === 'ready' && (
         <Button
           type="button"
@@ -129,7 +132,7 @@ function ExportRow({ item }: { item: PayrollFile }) {
         </Button>
       )}
       <ErrorText>{downloadError}</ErrorText>
-    </ListResultRow>
+    </PeriodExportRow>
   );
 }
 export function TimePeriodExports({

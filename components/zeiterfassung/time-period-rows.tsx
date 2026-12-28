@@ -1,4 +1,5 @@
 import { AlertTriangle, Info } from 'lucide-react';
+import { ListRow } from '@/components/ui/list-row';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import {
   PERIOD_FINDING_FIXES,
@@ -8,6 +9,14 @@ import {
 import { FINDING_LABELS } from '@/lib/time-accounts/presentation';
 import type { ReactNode } from 'react';
 import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
+
+export function PeriodExportRow({ children }: { children: ReactNode }) {
+  return (
+    <ListRow variant="result" className="space-y-2 first:pt-0">
+      {children}
+    </ListRow>
+  );
+}
 
 export function PeriodNumbers({ rows }: { rows: { label: string; value?: ReactNode }[] }) {
   return (
@@ -24,7 +33,7 @@ export function PeriodNumbers({ rows }: { rows: { label: string; value?: ReactNo
 export function DecisionRow({ field, children }: { field: ReactNode; children: ReactNode }) {
   return (
     <div className="flex flex-wrap items-end gap-2">
-      <div className="w-full md:w-50">{field}</div>
+      <div className="w-50 max-md:w-full">{field}</div>
       <div className="grid w-full grid-cols-2 gap-2 md:w-auto">{children}</div>
     </div>
   );
@@ -60,7 +69,7 @@ export function FindingGroup({
           {instruction}
         </div>
       </div>
-      {children}
+      <div className="md:pl-7">{children}</div>
     </article>
   );
 }
@@ -105,19 +114,20 @@ export function FindingPlaceholders() {
           <PersonRow>
             <PersonDetails>
               <div>{findingPlaceholderLine('Anna Beispiel')}</div>
-              <div className="space-y-1 text-sm">
-                <div>{findingPlaceholderLine('4 Zeiten · 5:00 Std.')}</div>
-                <div className="space-y-0.5 tabular-nums">
-                  {[0, 1, 2].map((key) => (
-                    <div key={key}>
-                      {findingPlaceholderLine('Mo., 02.11.2026 · 07:00–08:15 · Arbeit · 1:15 Std.')}
-                    </div>
-                  ))}
-                </div>
-                <ButtonSkeleton size="sm" variant="outline">
-                  Alle anzeigen
-                </ButtonSkeleton>
-              </div>
+              <EntryList
+                summary={findingPlaceholderLine('4 Zeiten · 5 Std.')}
+                toggle={
+                  <ButtonSkeleton size="sm" variant="outline">
+                    Alle anzeigen
+                  </ButtonSkeleton>
+                }
+              >
+                {[0, 1, 2].map((key) => (
+                  <li key={key}>
+                    {findingPlaceholderLine('Mo., 02.11.2026 · 07:00–08:15 · Arbeit · 1 Std. 15 Min.')}
+                  </li>
+                ))}
+              </EntryList>
             </PersonDetails>
             <DecisionRow
               field={
@@ -127,13 +137,11 @@ export function FindingPlaceholders() {
                 </div>
               }
             >
-              <ButtonSkeleton size="sm" variant="outline">
+              <ButtonSkeleton variant="outline">
                 <svg />
                 Freigeben
               </ButtonSkeleton>
-              <ButtonSkeleton size="sm" variant="outline">
-                Ablehnen
-              </ButtonSkeleton>
+              <ButtonSkeleton variant="outline">Ablehnen</ButtonSkeleton>
             </DecisionRow>
           </PersonRow>
         </ul>
@@ -175,10 +183,10 @@ export function EntryList({
   toggle: ReactNode;
 }) {
   return (
-    <div className="space-y-1 text-sm">
+    <div className="text-sm">
       {summary}
-      <ul className="space-y-0.5 tabular-nums">{children}</ul>
-      {toggle}
+      <ul className="mt-1 space-y-0.5 tabular-nums">{children}</ul>
+      {toggle && <div className="mt-2">{toggle}</div>}
     </div>
   );
 }

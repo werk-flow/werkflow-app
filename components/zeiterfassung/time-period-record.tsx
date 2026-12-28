@@ -21,6 +21,7 @@ const {
 } = lazyDialog(() => import('./time-period-reopen-form').then((mod) => mod.TimePeriodReopenForm));
 type PeriodView = {
   period: TimePeriodDetail['period'];
+  canPrepare: boolean;
   canReopen: boolean;
   badge: ReactElement;
   next?: { region: ReactElement };
@@ -116,7 +117,7 @@ function usePeriodTools(detail: PeriodView | null) {
         },
       },
     ];
-  } else if (detail && detail.period.state !== 'closed') {
+  } else if (detail?.canPrepare) {
     tools.action = {
       id: 'prepare',
       label: PREPARE_PERIOD,

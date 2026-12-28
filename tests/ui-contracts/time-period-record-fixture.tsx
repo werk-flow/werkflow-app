@@ -52,21 +52,24 @@ export function PeriodRecordFixture({ name }: { name: RecordCase }) {
   const detail: TimePeriodDetail = {
     period: { id: 'saved', startDate: date, endDate: '2026-11-30', state: closed ? 'closed' : 'prepared' },
     calculation: { id: String(version), version, sourceFingerprint: 'test' },
-    results: ['Anna Beispiel', 'Jonas Muster', 'Lea Test', 'Klara Demo', 'Timo Probe'].map(
-      (employeeName, i) => ({
-        employeeName,
-        employeeRecordId: i ? String(i) : account,
-        authoritativeTargets: true,
-        schoolMinutes: 0,
-        outcome: {
-          computed: true,
-          targetMinutes: 9600,
-          creditedMinutes: 9600 + version * 60,
-          periodDeltaMinutes: version * 60,
-          closingBalanceMinutes: 480,
-        },
-      }),
-    ),
+    results:
+      name === 'period-record-ready' || name === 'period-record-approver'
+        ? []
+        : ['Anna Beispiel', 'Jonas Muster', 'Lea Test', 'Klara Demo', 'Timo Probe'].map(
+            (employeeName, i) => ({
+              employeeName,
+              employeeRecordId: i ? String(i) : account,
+              authoritativeTargets: true,
+              schoolMinutes: 0,
+              outcome: {
+                computed: true,
+                targetMinutes: 9600,
+                creditedMinutes: 9600 + version * 60,
+                periodDeltaMinutes: version * 60,
+                closingBalanceMinutes: 480,
+              },
+            }),
+          ),
     findings:
       closed || name === 'period-record-ready'
         ? []

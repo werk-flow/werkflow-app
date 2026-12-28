@@ -28,7 +28,15 @@ test('a blocked close sends nothing and a phone keeps both finding actions in on
   await expect(main.getByRole('alert')).toContainText('Ein blockierender Hinweis');
   const entries = main.getByRole('article', { name: 'Zeit ohne Zuordnung', exact: true });
   await expect(entries.getByText(/· Arbeit ·/)).toHaveCount(3);
-  await entries.getByRole('button', { name: 'Alle anzeigen', exact: true }).click();
+  const showAll = entries.getByRole('button', { name: 'Alle anzeigen', exact: true });
+  const lastEntry = entries.getByText(/^Di\., 03\.11\.2026 ·/);
+  const duration = lastEntry.getByText('1 Std. 15 Min.', { exact: true });
+  expect(await duration.evaluate((node) => node.getClientRects().length)).toBe(1);
+  const lastBox = await lastEntry.boundingBox();
+  const toggleBox = await showAll.boundingBox();
+  if (!lastBox || !toggleBox) throw new Error('Missing entry or toggle');
+  expect(toggleBox.y - lastBox.y - lastBox.height).toBe(8);
+  await showAll.click();
   await expect(entries.getByText(/· Arbeit ·/)).toHaveCount(4);
   const approve = entries.getByRole('button', { name: 'Freigeben', exact: true });
   const reject = entries.getByRole('button', { name: 'Ablehnen', exact: true });
@@ -59,6 +67,11 @@ for (const role of ['admin', 'office', 'approver'] as const) {
     await expect(main.getByRole('heading', { name: 'November 2026', exact: true })).toBeVisible();
     await expect(main.getByRole('button', { name: 'Monat abschließen', exact: true })).toHaveCount(0);
     await expect(main.getByText('Periodenabschluss', { exact: true })).toHaveCount(0);
+    await expect(main.getByRole('button', { name: 'Periode vorbereiten', exact: true })).toHaveCount(0);
+    if (role === 'approver') {
+      await expect(main).toContainText('Für diesen Monat sind keine Werte gespeichert.');
+      await expect(main).not.toContainText('Bereite die Periode neu vor.');
+    }
     await expect(
       main.getByRole('button', { name: 'Deterministisches ZIP erzeugen', exact: true }),
     ).toHaveCount(role === 'approver' ? 0 : 1);
@@ -117,6 +130,19 @@ for (const width of [320, 375, 768, 1280, 1920]) {
     await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:route-refresh')));
     await expect(page.getByRole('heading', { name: 'Prüfhinweise', exact: true })).toBeVisible();
     const ready = await measure();
+    if (width >= 768) {
+      const group = page.getByRole('article', { name: 'Zeit ohne Zuordnung', exact: true });
+      const reason = await group.getByRole('textbox', { name: 'Begründung', exact: true }).boundingBox();
+      if (!reason) throw new Error('Missing decision reason');
+      for (const name of ['Freigeben', 'Ablehnen']) {
+        const button = await group.getByRole('button', { name, exact: true }).boundingBox();
+        expect(button).toMatchObject({ y: reason.y, height: reason.height });
+      }
+      const person = await group.getByText('Anna Beispiel', { exact: true }).boundingBox();
+      const label = await group.getByText('Zeit ohne Zuordnung · 1 Person', { exact: true }).boundingBox();
+      if (!label || !person) throw new Error('Missing finding label or person');
+      expect(person.x).toBe(label.x);
+    }
     if (width < 1024) expect(ready['facts']?.top).toBeLessThan(ready['export']?.top ?? 0);
     for (const key of ['header', 'next', 'findings', 'results', 'facts', 'export']) {
       const after = ready[key];
@@ -138,6 +164,7 @@ test('the close remains pending until the server answers and names a running clo
   page,
 }) => {
   await openContractFixture(page, 'period-record-ready', settings);
+  await expect(page.getByRole('main')).toContainText('Bereite die Periode neu vor.');
   const panel = nextStepPanel(page);
   const button = panel.getByRole('button', { name: 'Monat abschließen', exact: true });
   await button.click();

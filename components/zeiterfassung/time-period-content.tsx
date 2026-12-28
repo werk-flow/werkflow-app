@@ -35,12 +35,14 @@ function periodStep(detail: TimePeriodDetail, access: Access, counts: ReturnType
 /** Render findings and result rows on the server. No source fingerprint, document id or raw explanation crosses the read boundary. */
 export function TimePeriodContent({ read, access }: { read: TimePeriodDetail | null; access: Access }) {
   const counts = read && periodCloseState(read);
+  const canPrepare = access.canManage && read?.period.state !== 'closed';
   return (
     <TimePeriodRecord
       read={
         read && counts
           ? {
               period: read.period,
+              canPrepare,
               canReopen: access.isAdmin && read.period.state === 'closed',
               badge: <TimePeriodStateBadge state={read.period.state} />,
               ...periodStep(read, access, counts),
@@ -53,7 +55,7 @@ export function TimePeriodContent({ read, access }: { read: TimePeriodDetail | n
                   viewer={access}
                 />
               ),
-              results: <TimePeriodResults results={read.results} />,
+              results: <TimePeriodResults results={read.results} canPrepare={canPrepare} />,
               employeeCount: read.results.length,
               facts: <PeriodFacts counts={{ ...counts, employeeCount: read.results.length }} />,
               payroll: access.canExportPayroll ? (

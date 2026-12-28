@@ -49,7 +49,8 @@ function SchoolNote({ result }: { result: PeriodResultRow }) {
   if (result.schoolMinutes === 0) return null;
   return (
     <p className="text-xs text-muted-foreground">
-      Berufsschule: {formatDuration(result.schoolMinutes)} als Tagesziel angerechnet
+      Berufsschule: <span className="whitespace-nowrap">{formatDuration(result.schoolMinutes)}</span> als
+      Tagesziel angerechnet
     </p>
   );
 }
@@ -113,16 +114,22 @@ function resultRow(result: PeriodResultRow) {
   };
 }
 const COUNT = 5;
-export function TimePeriodResults({ results }: { results: readonly PeriodResultRow[] | null }) {
-  if (results?.length === 0)
-    return (
-      <EmptyState
-        size="compact"
-        title="Keine Monatswerte"
-        reason="Für diesen Monat sind keine Werte gespeichert."
-        nextStep="Prüfe mit dem Büro, wer in diesem Monat beschäftigt war."
-      />
+export function TimePeriodResults({
+  results,
+  canPrepare = false,
+}: {
+  results: readonly PeriodResultRow[] | null;
+  canPrepare?: boolean;
+}) {
+  if (results?.length === 0) {
+    const title = 'Keine Monatswerte';
+    const reason = 'Für diesen Monat sind keine Werte gespeichert.';
+    return canPrepare ? (
+      <EmptyState size="compact" title={title} reason={reason} nextStep="Bereite die Periode neu vor." />
+    ) : (
+      <EmptyState size="compact" title={title} reason={reason} done />
     );
+  }
   const rows = results?.map(resultRow);
   return (
     <TimeTable

@@ -13,7 +13,7 @@ export function RecordedTimeEntries({ recorded }: { recorded: RecordedTimeExplan
       summary={
         <p className="text-muted-foreground">
           {recorded.entries.length === 1 ? '1 Zeit' : `${recorded.entries.length} Zeiten`} ·{' '}
-          {formatDuration(recorded.minutes)}
+          <span className="whitespace-nowrap">{formatDuration(recorded.minutes)}</span>
         </p>
       }
       toggle={
@@ -34,7 +34,7 @@ export function RecordedTimeEntries({ recorded }: { recorded: RecordedTimeExplan
         <li key={`${entry.startedAt}:${entry.endedAt}:${entry.activityKind}`}>
           {formatBerlin(entry.date, 'weekdayDate')} · {formatBerlin(entry.startedAt, 'time')}–
           {formatBerlin(entry.endedAt, 'time')} · {activityLabel(entry.activityKind)} ·{' '}
-          {formatDuration(entry.minutes)}
+          <span className="whitespace-nowrap">{formatDuration(entry.minutes)}</span>
         </li>
       ))}
     </EntryList>

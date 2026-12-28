@@ -76,7 +76,6 @@ export function TimePeriodFindingDecisionForm({
         <Button
           type="submit"
           variant="outline"
-          size="sm"
           disabled={isPending}
           pending={isPending && decisionPending === 'approved'}
           data-testid={`approve-finding-${findingId}`}
@@ -87,7 +86,6 @@ export function TimePeriodFindingDecisionForm({
         <Button
           type="button"
           variant="outline"
-          size="sm"
           disabled={isPending}
           pending={isPending && decisionPending === 'rejected'}
           onClick={() => void decide('rejected')}
