@@ -88,15 +88,14 @@ function useEmailChangeTasks() {
   };
 }
 
-/** A local action can change the pending address before the next page read catches up. */
+/** EmailChangeCard starts a new form for a different verification. Matching reads keep the draft. */
 function useNewEmailForm(
   initialState: EmailChangeWizardState,
-  pendingEmail: string | null,
   setWizardState: (state: EmailChangeWizardState) => void,
 ): UseFormReturn<NewEmailValues> {
   const emailForm = useForm<NewEmailValues>({
     resolver: zodResolver(newEmailSchema),
-    values: { email: pendingEmail ?? '' },
+    defaultValues: { email: initialState.newEmail ?? '' },
   });
 
   // Adopted during render, never in an effect (realtime-and-caching checklist).
@@ -127,7 +126,7 @@ export function useEmailChangeWizard(initialState: EmailChangeWizardState): Emai
   );
   const tasks = useEmailChangeTasks();
   const now = useWallClockTick(1000, true, countdownEnd(wizardState));
-  const emailForm = useNewEmailForm(initialState, wizardState.newEmail, (serverState) => {
+  const emailForm = useNewEmailForm(initialState, (serverState) => {
     setWizardState(serverState);
     // What went wrong in a step the server has left since no longer holds.
     if (serverState.step !== wizardState.step) setFormError(null);
@@ -143,10 +142,6 @@ export function useEmailChangeWizard(initialState: EmailChangeWizardState): Emai
     );
   }
 
-  function dismissCompletion(): void {
-    setCompletionState(null);
-  }
-
   const stepContext = {
     ...tasks,
     emailForm,
@@ -157,7 +152,11 @@ export function useEmailChangeWizard(initialState: EmailChangeWizardState): Emai
     supabase,
     refreshProfile,
     showBanner,
-    setWizardState,
+    setWizardState(next: EmailChangeWizardState) {
+      // An ended change can have an unsaved draft even when there was never a pending address.
+      if (next.step === 'idle') emailForm.reset({ email: '' });
+      setWizardState(next);
+    },
     setFormError,
     refuseCode,
     setCompletionState,
@@ -192,7 +191,7 @@ export function useEmailChangeWizard(initialState: EmailChangeWizardState): Emai
     currentEmail,
     pendingNewEmail,
     timers,
-    dismissCompletion,
+    dismissCompletion: () => setCompletionState(null),
     ...createFlowHandlers(stepContext),
     ...createNewEmailStepHandlers(stepContext),
   };

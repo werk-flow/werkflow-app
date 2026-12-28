@@ -68,5 +68,15 @@ export const resetEmailChangeWizard: EmailChangeActions['resetEmailChangeWizard'
   if (!window.allowEmailRestart || (await holdWrite('cancel', null)) !== null) return unexpectedWrite();
   return { success: true, state: emailChangeState('idle') };
 };
-export const savePendingNewEmailVerification = unexpectedWrite;
+export const savePendingNewEmailVerification: EmailChangeActions['savePendingNewEmailVerification'] = async (
+  email,
+) => {
+  if (!window.allowEmailRestart) return unexpectedWrite();
+  const refusal = await holdWrite('save', email);
+  if (refusal === 'expired')
+    return { success: false, error: 'verification_window_expired', state: emailChangeState('idle') };
+  if (refusal === 'fault')
+    return { success: false, error: 'unexpected_error', state: emailChangeState('enter_new') };
+  return unexpectedWrite();
+};
 export const touchPendingNewEmailVerification = unexpectedWrite;

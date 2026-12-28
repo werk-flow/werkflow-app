@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import { filledPrimaryActions } from '@/lib/testing/primary-actions';
 import { openContractFixture, answerHeldWrite, expectHeldWrite } from './open-fixture';
 
@@ -176,9 +177,10 @@ test('a failed initial mail read offers a retry without a restart or blocking th
 test('a fresh read keeps the typed address until the saved pending address changes', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-04-15T10:00:00Z'));
   await openAccount(page);
-  await page.evaluate(() =>
-    window.readAccountMail?.({ step: 'enter_new', currentEmailVerifiedExpiresAt: '2026-04-15T10:10:00Z' }),
-  );
+  await page.evaluate(() => {
+    window.allowEmailRestart = true;
+    window.readAccountMail?.({ step: 'enter_new', currentEmailVerifiedExpiresAt: '2026-04-15T10:10:00Z' });
+  });
   const email = page.getByRole('textbox', { name: 'Neue E-Mail-Adresse', exact: true });
   await email.fill('entwurf@example.test');
   await page.evaluate(() =>
@@ -193,6 +195,13 @@ test('a fresh read keeps the typed address until the saved pending address chang
   await expect(page.getByRole('heading', { name: 'Profil', level: 1, exact: true })).toBeVisible();
   await page.goBack();
   await expect(email).toHaveValue('entwurf@example.test');
+  await email.press('Enter');
+  await expectHeldWrite(page, 'save');
+  await answerHeldWrite(page, 'fault');
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText(
+    SHARED_FAILURE_MESSAGES.unexpected_error,
+  );
+  await expect(email).toHaveValue('entwurf@example.test');
   await page.evaluate(() =>
     window.readAccountMail?.({
       step: 'verify_new',
@@ -205,28 +214,43 @@ test('a fresh read keeps the typed address until the saved pending address chang
   ).toBeVisible();
 });
 
-for (const end of ['cancellation', 'too many wrong codes'] as const) {
+for (const [end, first, refusal] of [
+  ['cancellation', 'cancel', null],
+  ['too many wrong codes', 'verify_new', 'attempts'],
+  ['expiry during submission', 'save', 'expired'],
+] as const) {
   test(`a new change starts blank and keeps its draft after ${end}`, async ({ page }) => {
     await page.clock.setFixedTime(new Date('2026-04-15T10:00:00Z'));
     await page.addInitScript(() => {
       window.allowEmailRestart = true;
     });
-    await openAccount(page, 'verify_new');
+    await openAccount(page, first === 'save' ? undefined : 'verify_new');
     const code = page.getByRole('textbox', { name: 'Bestätigungscode', exact: true });
+    const email = page.getByRole('textbox', { name: 'Neue E-Mail-Adresse', exact: true });
     const start = page.getByRole('button', { name: 'E-Mail-Adresse ändern', exact: true });
-    const cancelled = end === 'cancellation';
-    const first = cancelled ? 'cancel' : 'verify_new';
-    if (cancelled) {
+    if (first === 'cancel') {
       await page.getByRole('button', { name: 'E-Mail-Änderung abbrechen', exact: true }).click();
-    } else {
+    } else if (first === 'verify_new') {
       await code.fill('123456');
       await code.press('Enter');
+    } else {
+      await page.evaluate(() =>
+        window.readAccountMail?.({
+          step: 'enter_new',
+          currentEmailVerifiedExpiresAt: '2026-04-15T10:10:00Z',
+        }),
+      );
+      await email.fill('altentwurf@example.test');
+      await email.press('Enter');
     }
     await expectHeldWrite(page, first);
-    await answerHeldWrite(page, cancelled ? null : 'attempts');
+    await answerHeldWrite(page, refusal);
     await expect(start).toBeEnabled();
     // In the cancellation case the page read catches up only after the next verification.
-    if (!cancelled) await page.evaluate(() => window.readAccountMail?.({ step: 'idle' }));
+    if (refusal) {
+      await page.evaluate(() => window.readAccountMail?.({ step: 'idle' }));
+      await expect(page.getByRole('main').getByRole('alert')).toHaveText(/\S/);
+    }
     await start.click();
     await expectHeldWrite(page, first, 'start');
     await answerHeldWrite(page, null);
@@ -234,7 +258,6 @@ for (const end of ['cancellation', 'too many wrong codes'] as const) {
     await code.press('Enter');
     await expectHeldWrite(page, first, 'start', 'verify_current');
     await answerHeldWrite(page, null);
-    const email = page.getByRole('textbox', { name: 'Neue E-Mail-Adresse', exact: true });
     await expect(email).toHaveValue('');
     await email.fill('entwurf@example.test');
     await page.evaluate(() =>
