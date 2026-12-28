@@ -87,7 +87,7 @@ const WORKFLOWS: Readonly<Record<string, { on: Record<string, unknown>; jobs: re
   'production-alert.yml': { on: { workflow_dispatch: ANY }, jobs: ['alert'] },
   'release.yml': {
     on: { workflow_dispatch: ANY },
-    jobs: ['candidate', 'full', 'dev', 'audit', 'release', 'smoke', 'proof', 'alert'],
+    jobs: ['candidate', 'full', 'select', 'dev', 'audit', 'release', 'smoke', 'proof', 'alert'],
   },
   'retarget-notice.yml': { on: { pull_request: { types: ['edited'] } }, jobs: ['notice'] },
   'rollback.yml': { on: { workflow_dispatch: ANY }, jobs: ['plan', 'rollback', 'alert'] },
