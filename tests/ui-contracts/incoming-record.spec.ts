@@ -26,12 +26,15 @@ async function mountRecord(page: Page, width: number, mode: Window['recordMode']
   });
 }
 for (const width of [375, 1280, 1920]) {
-  test('read-only invoice keeps the facts through a failed refresh at ' + width, async ({ page }) => {
+  test('invoice keeps the facts through a failed refresh at ' + width, async ({ page }) => {
     await mountRecord(page, width);
     await expect(page.getByRole('main').getByText('1.487,50 €', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Freigeben|Ablehnen|Zahlung erfassen|Werte/ })).toHaveCount(
-      0,
-    );
+    await expect(
+      page.getByRole('button', { name: /Freigeben|Ablehnen|Zahlung erfassen|Werte speichern/ }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: width === 375 ? 'Weitere Aktionen' : 'Werte korrigieren' }),
+    ).toBeVisible();
     await expect(page.getByRole('link', { name: 'Ansehen' })).toHaveAttribute('href', /eingang\/.*2$/);
     await expect(page.getByRole('main').getByText(/Skonto bis .* eingetragen/)).toBeVisible();
     await expect(page.getByRole('main').getByText('Kupferrohr')).toBeVisible();
@@ -53,7 +56,7 @@ for (const width of [375, 1280, 1920]) {
     await retry.click();
     await expect(retry).toHaveCount(0);
     await displayRecord(page, 'scan');
-    await expect(page.getByRole('main').getByText('Werte fehlen')).toBeVisible();
+    await expect(page.getByRole('main').getByRole('button', { name: 'Werte speichern' })).toBeVisible();
     await expect(page.getByRole('main').getByText('Kupferrohr')).toHaveCount(0);
     await displayRecord(page, 'missing');
     await expect(page.getByRole('main').getByText('Keine Rechnung gefunden')).toBeVisible();

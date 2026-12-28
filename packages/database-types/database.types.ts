@@ -28393,6 +28393,20 @@ export type Database = {
         };
         Returns: number;
       };
+      review_supplier_invoice: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_duplicate_of_ids?: string[];
+          p_duplicate_reason?: string;
+          p_expected_version: number;
+          p_organization_id: string;
+          p_supplier_invoice_id: string;
+          p_value_source: string;
+          p_values: Json;
+        };
+        Returns: number;
+      };
       review_time_entries: {
         Args: {
           p_actor_id: string;

@@ -1,5 +1,6 @@
 'use client';
 
+import { useInvoiceReview } from './review-step';
 import type { ReactNode } from 'react';
 import { IncomingRecordFacts } from './record-skeleton';
 import type { StandardRecord } from '@/components/shared/record-page-frame';
@@ -39,16 +40,20 @@ export function IncomingRecord({ invoiceId, organizationId, read }: Props) {
     ],
   });
   const { shown, stale } = useGroupRead(read, organizationId + invoiceId);
+  const review = useInvoiceReview(shown, organizationId, stale.stale);
   const back = { label: 'Eingangsrechnungen', href: '/rechnungen/eingang' };
   const number = shown && shown !== 'missing' ? shown.record.values?.invoice_number : null;
   return (
-    <RecordPage
-      back={back}
-      fallback="Eingangsrechnung"
-      number={number ?? ''}
-      variant="standard"
-      state={invoiceRecordState(shown, stale, organizationId)}
-    />
+    <>
+      <RecordPage
+        back={back}
+        fallback="Eingangsrechnung"
+        number={number ?? ''}
+        variant="standard"
+        state={invoiceRecordState(shown, stale, organizationId, review)}
+      />
+      {review.dialog}
+    </>
   );
 }
 
@@ -56,6 +61,7 @@ function invoiceRecordState(
   shown: Props['read'],
   stale: ReturnType<typeof useGroupRead>['stale'],
   organizationId: string,
+  review: ReturnType<typeof useInvoiceReview>,
 ): StandardRecord['state'] {
   if (!shown || shown === 'missing') return unavailableInvoice(shown);
   const { record } = shown;
@@ -72,8 +78,8 @@ function invoiceRecordState(
       ),
     } as const,
   });
-  return {
-    kind: 'ready',
+  const page = {
+    kind: 'ready' as const,
     title: values?.supplier_name ?? values?.seller_name ?? record.document.name,
     customer: values?.supplier_proposed
       ? 'Lieferant vorgeschlagen'
@@ -83,10 +89,14 @@ function invoiceRecordState(
         {incomingLabels[state]}
       </StatusPill>
     ),
-    main: [group('pruefung', 'Prüfung', <InvoiceChecks record={record} />)],
-    facts: [group('daten', '', values ? <IncomingValues values={values} /> : 'Werte fehlen')],
+    ...(review.next && { next: review.next }),
+    ...(review.action && { action: review.action }),
+    main: !values && review.form ? [] : [group('pruefung', 'Prüfung', <InvoiceChecks record={record} />)],
+    facts: [
+      group('daten', '', review.form || (values ? <IncomingValues values={values} /> : 'Werte fehlen')),
+    ],
     compareFacts: {
-      mode: 'read',
+      mode: 'read' as const,
       pane: IncomingRecordFacts,
       original: [
         {
@@ -115,6 +125,7 @@ function invoiceRecordState(
     }),
     history: [group('verlauf', 'Verlauf', <InvoiceHistory history={history} />)],
   };
+  return review.form ? { ...page, compareFacts: { ...page.compareFacts, mode: 'form' } } : page;
 }
 
 function unavailableInvoice(shown: 'missing' | null): StandardRecord['state'] {

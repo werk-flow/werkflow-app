@@ -198,7 +198,7 @@ begin
 
   -- A correction counts its own prepaid amount; the version before keeps what was stated.
   perform pg_temp.decide(invoice, 'reopen');
-  perform app_private.review_supplier_invoice('10650000-0000-4000-8000-000000000002', '10650000-0000-4000-8000-000000000010',
+  perform public.review_supplier_invoice('10650000-0000-4000-8000-000000000002', '10650000-0000-4000-8000-000000000010',
     invoice, 3, gen_random_uuid(), 'typed', pg_temp.values_of(102, 1, '{"prepaid_cents":4000}'));
   perform pg_temp.decide(invoice, 'approve');
   perform pg_temp.expect('a corrected prepaid amount', invoice, '{"prepaid_cents":4000,"open_cents":7900}');

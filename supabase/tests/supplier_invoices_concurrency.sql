@@ -87,7 +87,7 @@ declare
     '10631000-0000-4000-8000-000000000010', gen_random_uuid(), '10631000-0000-4000-8000-000000000%1$s',
     '10631000-0000-4000-8000-000000000010/%1$s', encode(sha256('%1$s'), 'hex'), 'structured',
     '{"kind":"invoice","invoice_number":"R %1$s"%2$s}')::text$q$;
-  assign constant text := $q$select app_private.review_supplier_invoice('10631000-0000-4000-8000-000000000001',
+  assign constant text := $q$select public.review_supplier_invoice('10631000-0000-4000-8000-000000000001',
     '10631000-0000-4000-8000-000000000010', (select i.id from public.supplier_invoices i
       where i.original_document_id = '10631000-0000-4000-8000-000000000%1$s'), %2$s, gen_random_uuid(), 'typed',
     '{"kind":"invoice","invoice_number":"R %1$s","supplier_name":"%3$s"%4$s}')::text$q$;

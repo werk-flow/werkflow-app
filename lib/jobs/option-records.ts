@@ -9,8 +9,14 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { readInBatches } from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
-import type { AuthContext } from './auth';
-import type { JobEntityOption, JobOptionResult, jobOptionRequestSchema } from './option-types';
+import { authenticateAndAuthorize, type AuthContext } from './auth';
+import {
+  supplierOptionSchema,
+  type JobEntityOption,
+  type JobOptionResult,
+  type JobOptionRequest,
+  type jobOptionRequestSchema,
+} from './option-types';
 
 // The picker kinds that a service-only SQL search serves (managers only; the
 // dispatcher in option-server.ts checks the role). Each SQL reader applies its
@@ -423,5 +429,37 @@ export async function loadCoverageOptions(
       }),
     ),
     hasMore: parsed.data.hasMore,
+  };
+}
+
+export async function readSupplierOptions(raw: JobOptionRequest): Promise<JobOptionResult> {
+  const auth = await authenticateAndAuthorize();
+  if (!auth.success) return { success: false, error: auth.error };
+  const { context } = auth;
+  const parsed = supplierOptionSchema.safeParse(raw);
+  if (!parsed.success) return { success: false, error: 'invalid_input' };
+  const input = parsed.data;
+  if (input.organizationId !== context.orgId) return { success: false, error: 'organization_changed' };
+  if (!context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
+  const admin = createSupabaseAdminClient();
+  const base = () => admin.from('inventory_suppliers').select('id,name').eq('organization_id', context.orgId);
+  const search = input.query.replace(/[\\%_*]/g, ' ').trim();
+  const [page, selected] = await Promise.all([
+    (search ? base().ilike('name', '%' + search + '%') : base())
+      .order('name')
+      .order('id')
+      .range(input.offset, input.offset + PAGE_SIZE),
+    readInBatches(input.selectedIds, (ids) => base().in('id', [...ids])),
+  ]);
+  if (page.error || selected.error) {
+    logReadErrors('readSupplierOptions: read failed', page.error, selected.error);
+    return FAILED;
+  }
+  const option = (row: { id: string; name: string }) => ({ value: row.id, label: row.name });
+  return {
+    success: true,
+    options: page.data.slice(0, PAGE_SIZE).map(option),
+    selected: selected.data.map(option),
+    hasMore: page.data.length > PAGE_SIZE,
   };
 }

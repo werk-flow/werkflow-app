@@ -11,6 +11,7 @@ import { invoiceRecordSchema, type InvoiceRecord } from './record-schema';
 
 export type IncomingSnapshot = {
   record: InvoiceRecord;
+  supplierMatch?: { id: string; name: string };
   original: SupplierInvoiceValues | 'failed' | null;
 };
 
@@ -41,11 +42,32 @@ async function readInvoiceOriginal(
   }
 }
 
-export async function readIncomingRecord(
+async function matchingSupplier(orgId: string, values: InvoiceRecord['values']) {
+  const name = values?.seller_name?.trim();
+  if (!name || values?.supplier_id || name.length > 300) return null;
+  try {
+    const query = createSupabaseAdminClient()
+      .from('inventory_suppliers')
+      .select('id,name')
+      .eq('organization_id', orgId);
+    // PostgREST treats a star as a wildcard too. Match special characters literally.
+    const match = /[\\%_*]/.test(name)
+      ? query.filter('name', 'imatch', '^' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$')
+      : query.ilike('name', name);
+    const { data, error } = await match.maybeSingle();
+    if (error) throw error;
+    return data;
+  } catch (error) {
+    logError('incoming supplier match failed', error);
+    return null;
+  }
+}
+
+export async function readInvoiceForReview(
   actorId: string,
   orgId: string,
   invoiceId: string,
-): Promise<IncomingSnapshot | 'missing'> {
+): Promise<InvoiceRecord | 'missing'> {
   const id = uuidSchema.safeParse(invoiceId.toLowerCase());
   if (!id.success) return 'missing';
   const { data, error } = await createSupabaseAdminClient().rpc('get_supplier_invoice', {
@@ -57,6 +79,19 @@ export async function readIncomingRecord(
     return 'missing';
   const parsed = invoiceRecordSchema.safeParse(data);
   if (error || !parsed.success || parsed.data.id !== id.data) throw new Error('incoming_record_failed');
-  const record = parsed.data;
-  return { record, original: await readInvoiceOriginal(actorId, orgId, record) };
+  return parsed.data;
+}
+
+export async function readIncomingRecord(
+  actorId: string,
+  orgId: string,
+  invoiceId: string,
+): Promise<IncomingSnapshot | 'missing'> {
+  const record = await readInvoiceForReview(actorId, orgId, invoiceId);
+  if (record === 'missing') return record;
+  const [original, supplierMatch] = await Promise.all([
+    readInvoiceOriginal(actorId, orgId, record),
+    matchingSupplier(orgId, record.values),
+  ]);
+  return { record, original, ...(supplierMatch && { supplierMatch }) };
 }

@@ -562,6 +562,11 @@ export const COMMERCIAL_OPENERS = {
     trigger: (context) => offerDecisionButton(context, 'angenommen', 'In Arbeit übernehmen'),
     layer: (page) => page.getByRole('dialog', { name: 'In Arbeit übernehmen', exact: true }),
   },
+  'commercial.incoming-supplier': {
+    trigger: async ({ page }) =>
+      page.getByRole('main').getByRole('button', { name: 'Lieferant zuordnen', exact: true }),
+    layer: (page) => page.getByRole('dialog', { name: 'Lieferant zuordnen' }),
+  },
   'commercial.incoming-duplicate': {
     trigger: ({ page }) => offerDuplicate(page),
     layer: (page) => page.getByRole('dialog', { name: 'Rechnung trotzdem aufnehmen?' }),

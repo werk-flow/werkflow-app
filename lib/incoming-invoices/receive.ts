@@ -238,7 +238,10 @@ async function queueStaged(context: AuthorizedDocumentContext, uploadPath: strin
   if (error) logError('receiveSupplierInvoice: staged file not queued', error);
 }
 
-async function duplicateRefusal(context: AuthorizedDocumentContext, detail: string): Promise<ReceiveResult> {
+export async function duplicateRefusal(
+  context: Pick<AuthorizedDocumentContext, 'admin' | 'orgId' | 'userId'>,
+  detail: string,
+): Promise<DuplicateRefusal | ActionFailure> {
   const { data, error } = await context.admin.rpc('get_known_supplier_invoices', {
     p_actor_id: context.userId,
     p_organization_id: context.orgId,

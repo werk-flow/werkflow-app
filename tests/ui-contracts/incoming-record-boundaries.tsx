@@ -1,3 +1,4 @@
+import { holdWrite } from './held-write-boundary';
 import { useEffect, useState } from 'react';
 import { IncomingRecord } from '@/components/rechnungen/incoming/record';
 import { IncomingRecordSkeleton } from '@/components/rechnungen/incoming/record-skeleton';
@@ -20,6 +21,7 @@ declare global {
       | 'unsupported'
       | 'clean'
       | 'proposal'
+      | 'mismatch'
       | 'standard'
       | 'pdf-scan'
       | 'xml'
@@ -164,6 +166,11 @@ export function IncomingRecordFixture() {
   const original = mode === 'xml-failed' ? 'failed' : mode === 'xml' ? record.values : null;
   if (mode === 'xml' && invoice.values) invoice.values = { ...invoice.values, supplier_id: null };
   if (mode === 'unsupported') invoice.document = { id, name: 'Beleg.xml', mime_type: 'application/xml' };
+  if (mode === 'mismatch' && invoice.values) {
+    invoice.approval_refusal = 'amounts_do_not_add_up';
+    invoice.values = { ...invoice.values, gross_cents: 149000 };
+    invoice.reading = { rule_check: 'passed', findings: [{ kind: 'amounts', code: 'gross_total' }] };
+  }
   if (mode === 'standard' && invoice.values) {
     invoice.values = {
       ...invoice.values,
@@ -202,4 +209,31 @@ export function IncomingRecordFixture() {
       </ContractPathname>
     </BannerProvider>
   );
+}
+
+export async function reviewIncomingInvoice(input: unknown) {
+  const error = await holdWrite('review', input);
+  if (error === 'supplier_invoice_duplicate')
+    return {
+      success: false,
+      error,
+      knownInvoices: [id, other].map((id, index) => ({
+        id,
+        invoiceNumber: 'E-' + index,
+        supplierName: 'Nord',
+        grossCents: 11900,
+        registeredAt: registered_at,
+        state: 'to_check',
+      })),
+    };
+  if (error === 'stale_version')
+    return {
+      success: false,
+      error,
+      current: { ...record, version: 3, values: { ...record.values, invoice_number: 'Neu-3' } },
+    };
+  if (error) return { success: false, error };
+  window.recordMode = 'clean';
+  window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
+  return { success: true, version: 3 };
 }

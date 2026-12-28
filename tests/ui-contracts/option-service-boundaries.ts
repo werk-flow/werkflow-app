@@ -1,9 +1,9 @@
-import { jobOptionRequestSchema } from '@/lib/jobs/option-types';
+import { pickerOptionSchema } from '@/lib/jobs/option-types';
 import type { JobEntityOption, JobOptionRequest, JobOptionResult } from '@/lib/jobs/option-types';
 import { z } from '@/lib/zod';
 
 // The fixtures send readable ids ('org-a', 'second'), so only the id format stays unchecked.
-const contractRequestSchema = jobOptionRequestSchema.extend({
+const contractRequestSchema = pickerOptionSchema.extend({
   organizationId: z.string(),
   selectedIds: z.array(z.string()).optional(),
   clientId: z.string().optional(),
