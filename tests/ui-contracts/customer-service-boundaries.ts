@@ -132,3 +132,8 @@ const unanswered = (): Promise<never> => new Promise(() => {});
 export const updateJob = unanswered;
 export const createProject = unanswered;
 export const deleteProject = unanswered;
+export const updateProject = unanswered;
+export const nameWorkLead = unanswered;
+export const endWorkLead = unanswered;
+export const setProjectCapabilityRequirements = unanswered;
+export const applyWorkTemplate = unanswered;

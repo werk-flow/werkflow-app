@@ -29,7 +29,13 @@ export type JobSteps = {
   details: string;
 };
 
+export type ProjectSteps = {
+  firstJob: RecordAction | null;
+  record: (parts: OfficeRecord & { controls?: ReactElement; firstJobPromoted?: boolean }) => ReactElement;
+};
+
 export type OfficeStep = {
+  projectSteps?: ProjectSteps | undefined;
   step: ReturnType<typeof workNextStep>;
   jobSteps: JobSteps | undefined;
   blockingCount: number;
@@ -53,8 +59,11 @@ type Recommendation = {
   unpark?: string;
 };
 
+function readinessFailed(snapshot: WorkLifecycleSnapshot) {
+  return snapshot.readinessLoadFailed || snapshot.readiness?.dimensions.some((check) => check.loadFailed);
+}
 function recommendation({
-  office: { step, jobSteps },
+  office: { step, jobSteps, projectSteps },
   snapshot,
   transitions,
   pendingState,
@@ -101,11 +110,9 @@ function recommendation({
     case 'not_started':
     case 'interrupted': {
       const completing = step.kind === 'in_progress';
-      if (
-        !completing &&
-        (snapshot.readinessLoadFailed || snapshot.readiness?.dimensions.some((check) => check.loadFailed))
-      ) {
-        return { label: 'Einsatzbereitschaft prüfen' };
+      if (!completing && readinessFailed(snapshot)) return { label: 'Einsatzbereitschaft prüfen' };
+      if (step.kind === 'not_started' && projectSteps?.firstJob) {
+        return { label: projectSteps.firstJob.label, action: projectSteps.firstJob };
       }
       if (completing && failingCompletionGates(snapshot.gates).length)
         return {
@@ -153,5 +160,11 @@ export function officeWorkStep(props: OfficeControls, readiness: ReactElement) {
       {!jobSteps?.record && workStatusBadges({ snapshot, canStart, parking, blockingCount })}
     </div>
   );
-  return { panel, promoted, unpark, handoverPromoted: action?.id === 'handover' };
+  return {
+    panel,
+    promoted,
+    unpark,
+    firstJobPromoted: action?.id === 'first-job',
+    handoverPromoted: action?.id === 'handover',
+  };
 }

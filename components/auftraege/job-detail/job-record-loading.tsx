@@ -55,7 +55,18 @@ function jobFactPlaceholder(id: string, title: string, children: ReactNode) {
   return { id, region };
 }
 
-function jobLoadingFacts(nested: boolean) {
+export function jobLoadingFacts(nested: boolean, project = false) {
+  const fields = project
+    ? [
+        'Projektnummer',
+        'Titel',
+        'Beschreibung',
+        'Status',
+        'Geplanter Beginn',
+        'Geplantes Ende',
+        'Erstellt am',
+      ].map((label) => ({ label, value: '' }))
+    : facts;
   return [
     jobFactPlaceholder(
       'client',
@@ -89,11 +100,11 @@ function jobLoadingFacts(nested: boolean) {
         <ButtonSkeleton variant="outline">{labels.NO_PROJECT}</ButtonSkeleton>
       ),
     ),
-    jobPlaceholder('details', 'Details', <MetadataFacts fields={facts} loading />),
+    jobPlaceholder('details', project ? 'Projekt' : 'Details', <MetadataFacts fields={fields} loading />),
     jobPlaceholder(
       'lead',
       'Projektleitung',
-      nested ? (
+      nested && !project ? (
         workPlaceholder('Alex Beispiel', 'w-fit text-action')
       ) : (
         <div className="space-y-3">
@@ -108,7 +119,7 @@ function jobLoadingFacts(nested: boolean) {
   ];
 }
 
-const loading = {
+export const workRecordLoading = {
   kind: 'loading',
   action: labels.JOB_EDIT,
   menu: true,
@@ -213,7 +224,7 @@ export function JobRecordLoading({ nested = false }: { nested?: boolean }) {
       variant="standard"
       back={labels.JOB_BACK}
       number="Auftrag"
-      state={{ ...loading, facts: jobLoadingFacts(nested) }}
+      state={{ ...workRecordLoading, facts: jobLoadingFacts(nested) }}
     />
   );
 }

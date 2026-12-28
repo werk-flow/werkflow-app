@@ -16,7 +16,7 @@ type ProjectDetailOverviewProps = {
   originRequest: OriginRequestLink | undefined;
 };
 
-/** Above the columns: the originating Anfrage, the lifecycle, the handover and the attached requests. */
+/** The office record places the lifecycle above the jobs. Employees read it here. */
 export function ProjectDetailOverview({
   liveProject,
   lifecycleSnapshot,
@@ -28,23 +28,25 @@ export function ProjectDetailOverview({
     <>
       {isAdminOrManager ? <OriginRequestLine originRequest={originRequest} /> : null}
       <div className="mb-6">
-        {lifecycleSnapshot ? (
-          <WorkLifecycleCard
-            initialSnapshot={lifecycleSnapshot}
-            targetLabel={liveProject.name}
-            isManager={isAdminOrManager}
-            // An assigned employee reads the project's work state; every project transition is a manager's.
-            readOnly={!isAdminOrManager}
-          />
-        ) : (
-          <WorkLifecycleLoadError />
-        )}
+        {!isAdminOrManager &&
+          (lifecycleSnapshot ? (
+            <WorkLifecycleCard
+              initialSnapshot={lifecycleSnapshot}
+              targetLabel={liveProject.name}
+              isManager={isAdminOrManager}
+              // An assigned employee reads the project's work state; every project transition is a manager's.
+              readOnly={!isAdminOrManager}
+            />
+          ) : (
+            <WorkLifecycleLoadError />
+          ))}
         {handoverWorkspace === null && (
           <RegionLoadError title="Die Übergabe konnte nicht geladen werden" className="mt-4" />
         )}
         {handoverWorkspace !== null && handoverWorkspace !== 'not_reviewer' && (
           <div className="mt-4">
             <WorkHandoverSummary
+              {...(isAdminOrManager && { office: 'secondary' })}
               workspace={handoverWorkspace}
               href={
                 liveProject.projectNumber

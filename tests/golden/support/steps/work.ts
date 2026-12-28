@@ -1200,7 +1200,8 @@ export function projectScheduleIndicators(page: Page): Locator {
   return page.getByTitle(PROJECT_COPY.scheduleIndicator).filter({ visible: true });
 }
 
-export function projectDeleteMenuItem(page: Page): Locator {
+export async function projectDeleteAction(page: Page): Promise<Locator> {
+  await jobDetailTrigger(page, 'delete').click();
   return page.getByRole('menuitem', { name: PROJECT_COPY.deleteProject });
 }
 
@@ -1212,17 +1213,13 @@ const PROJECT_DIALOG_COPY = {
   deleteTitle: 'Projekt löschen?',
 } as const;
 
-/** The project header's button that creates a job inside the project. */
+/** A project's first step or the jobs section creates a job inside it. */
 export function projectAddJobButton(page: Page): Locator {
   return page.getByRole('main').getByRole('button', { name: PROJECT_DIALOG_COPY.addJob, exact: true });
 }
 
 export function projectCreateJobDialog(page: Page): Locator {
   return page.getByRole('dialog', { name: PROJECT_DIALOG_COPY.createJobTitle, exact: true });
-}
-
-export function projectEditMenuItem(page: Page): Locator {
-  return page.getByRole('menuitem', { name: SHARED_COPY.action.edit, exact: true });
 }
 
 export function projectEditDialog(page: Page): Locator {

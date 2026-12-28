@@ -127,6 +127,9 @@ function shopTargetOf(
   return null;
 }
 
+export function materialLineCount(direct: number, groups: ProjectMaterialSummary['jobGroups']) {
+  return groups.reduce((count, group) => count + group.lines.length, direct);
+}
 export function JobMaterialsSection({
   jobId,
   projectId,
@@ -153,7 +156,7 @@ export function JobMaterialsSection({
         shopTarget: workCancelled ? null : shopTargetOf(jobId, projectId),
         waitingIdsBaskets,
         isUpdating: isSettling && !busyLines.anyBusy,
-        lineCount: isProjectContext ? 0 : lines.items.length,
+        lineCount: materialLineCount(lines.items.length, inheritedJobGroups),
         totalCount: isProjectContext ? totals.length : 0,
         isAdminOrManager,
         readOnly,

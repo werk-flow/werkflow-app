@@ -1,6 +1,8 @@
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { useEffect, useState } from 'react';
 
+import ProjectDetailLoading from '@/app/(app)/auftraege/projekt/[projectNumber]/(page)/loading';
+import { ProjectDetailContent } from '@/components/auftraege/project-detail/project-detail-content';
 import { JobRecord } from '@/components/auftraege/job-detail/job-record';
 import { useJobDetailRefreshGate } from '@/components/auftraege/job-detail/use-job-detail-refresh-gate';
 import { JobRecordLoading } from '@/components/auftraege/job-detail/job-record-loading';
@@ -21,7 +23,14 @@ import type { JobWithDetails } from '@/lib/jobs/types';
 declare global {
   interface Window {
     uiContractJobReadFailed?: boolean;
-    uiContractJobRecord?: 'loading' | 'ready' | 'project' | 'project-loading' | 'project-failed';
+    uiContractJobRecord?:
+      | 'loading'
+      | 'ready'
+      | 'project'
+      | 'project-loading'
+      | 'project-failed'
+      | 'office-project'
+      | 'office-project-loading';
     uiContractVisit?: Pick<JobWithDetails, 'plannedDate' | 'scheduledVisitCount'>;
     uiContractSavedRelations?: boolean;
     uiContractRelationsFailure?: boolean;
@@ -74,7 +83,11 @@ export function EditJobContractFixture({ client }: OfficeFixtureProps): React.JS
             initialActiveOrgCookieNeedsSync={false}
           >
             <RealtimeProvider>
-              {window.uiContractJobRecord.endsWith('loading') ? (
+              {window.uiContractJobRecord === 'office-project-loading' ? (
+                <ProjectDetailLoading />
+              ) : window.uiContractJobRecord === 'office-project' ? (
+                <ProjectFixture client={client} />
+              ) : window.uiContractJobRecord.endsWith('loading') ? (
                 <JobRecordLoading nested={window.uiContractJobRecord === 'project-loading'} />
               ) : (
                 <OfficeRecordFixture client={client} />
@@ -230,6 +243,70 @@ function OfficeRecordFixture({ client }: OfficeFixtureProps) {
           }}
         />
       )}
+    />
+  );
+}
+
+function ProjectFixture({ client }: OfficeFixtureProps) {
+  const project = {
+    ...job,
+    id: 'project',
+    name: 'Heizzentrale Nord',
+    clientId: client.id,
+    siteId: 'site',
+    projectNumber: 'PRO-2026-007',
+    statusOverride: null,
+    executionStateOverride: null,
+    executionOverrideReason: null,
+    plannedStartDate: '2027-01-15',
+    plannedEndDate: '2027-02-22',
+  };
+  const jobs = ['1', '2', '3'].map(
+    (id): JobWithDetails => ({
+      ...job,
+      id,
+      projectId: project.id,
+      executionState: id === '1' ? 'execution_complete' : 'in_progress',
+      status: id === '1' ? 'fertig' : 'in_bearbeitung',
+    }),
+  );
+  const site = {
+    id: 'site',
+    street: 'Musterweg 1',
+    postalCode: '10115',
+    city: 'Berlin',
+    name: 'Werkhalle Nord',
+    accessNotes: null,
+  };
+  return (
+    <ProjectDetailContent
+      project={project}
+      jobs={jobs}
+      currentUserId={job.createdBy}
+      client={{ ...client, name: 'Familie Beispiel', phone: '030 000000' }}
+      officeFacts={{ location: { site, contact: null }, names: {} }}
+      isAdminOrManager
+      derivedStatus={{ statusByJobs: 'nicht_begonnen', progress: 0, trafficLight: 'green' }}
+      members={[]}
+      projectDocuments={[]}
+      jobDocumentGroups={[]}
+      lifecycleSnapshot={{
+        ...window.uiContractLifecycle.snapshot,
+        targetType: 'project',
+        targetId: project.id,
+        isLegacy: true,
+        executionState: 'in_progress',
+        readiness: null,
+      }}
+      workLeadPanel={{ current: null, history: [] }}
+      ledOverview={null}
+      scopeSection={null}
+      handoverWorkspace="not_reviewer"
+      instructionItems={null}
+      initialArtifacts={null}
+      materialSummary={null}
+      inventoryItems={null}
+      inventoryLocations={null}
     />
   );
 }

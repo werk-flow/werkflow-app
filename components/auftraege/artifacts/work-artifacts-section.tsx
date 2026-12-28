@@ -97,8 +97,8 @@ export function WorkArtifactsSection({
       data-testid="work-artifacts-section"
       className={bare ? undefined : 'rounded-lg border bg-card p-4 sm:p-5'}
     >
-      {documents === null && documentFailure}
       <WorkArtifactList
+        documentsFailed={documents === null}
         artifacts={artifacts}
         readOnly={readOnly}
         isStale={view.isStale}
@@ -240,6 +240,7 @@ function useWorkArtifactsLiveView(
 
 /** Loading the draft and dialog code in the background does not change the saved proofs. */
 const WorkArtifactList = memo(function WorkArtifactList({
+  documentsFailed,
   artifacts,
   readOnly,
   isStale,
@@ -248,6 +249,7 @@ const WorkArtifactList = memo(function WorkArtifactList({
   onCreate,
   onSelect,
 }: {
+  documentsFailed: boolean;
   artifacts: WorkArtifactSummary[];
   readOnly: boolean;
   isStale: boolean;
@@ -305,6 +307,7 @@ const WorkArtifactList = memo(function WorkArtifactList({
         refreshing: isRefreshing && 'Arbeitsnachweise werden aktualisiert',
         action: readOnly ? undefined : { label: 'Neu', icon: Plus, disabled: !hydrated, onClick: onCreate },
       })}
+      {documentsFailed && documentFailure}
       <StaleRegion stale={isStale} onRetry={onRetry}>
         {list}
       </StaleRegion>

@@ -33,19 +33,35 @@ async function layout(page: Page) {
       const { x, y, width, height } = node.getBoundingClientRect();
       // The material and document lists precede the facts on small screens.
       boxes[key] = key === 'facts' ? [x, width] : [x, y, width, height];
+      if (
+        key === 'main' &&
+        window.uiContractJobRecord?.startsWith('office-project') &&
+        node.querySelector('[data-slot="list-row"]')
+      ) {
+        boxes[key] = [x, y, width];
+        boxes.progress = [
+          ...Array.from(node.children)
+            .slice(1)
+            .map((child) => child.getBoundingClientRect().y),
+        ];
+      }
     }
     return boxes;
   });
 }
 
-for (const project of [false, true])
-  test(`the ${project ? 'project' : 'standalone'} office record holds its header, next action, readiness and visit in place as it loads`, async ({
+for (const [project, placeholder] of [
+  ['ready', 'loading'],
+  ['project', 'project-loading'],
+  ['office-project', 'office-project-loading'],
+] as const)
+  test(`the ${project} office record holds its header, next action and work in place as it loads`, async ({
     page,
     context,
   }) => {
     const ready = await context.newPage();
-    await openRecord(page, project ? 'project-loading' : 'loading');
-    await openRecord(ready, project ? 'project' : 'ready');
+    await openRecord(page, placeholder);
+    await openRecord(ready, project);
     for (const width of [320, 375, 768, 1280, 1920]) {
       const size = { width, height: 900 };
       await page.setViewportSize(size);

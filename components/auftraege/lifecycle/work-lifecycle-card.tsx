@@ -2,6 +2,7 @@
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 
+import { useFieldTab } from '@/components/shared/field-record-slots';
 import { useLiveView } from '@/hooks/use-live-view';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useBanner } from '@/components/ui/banner';
@@ -21,7 +22,7 @@ import {
   type WorkLifecycleSnapshot,
 } from '@/lib/work-lifecycle/types';
 import type { WorkLifecycleCardDialogsProps } from './work-lifecycle-card-dialogs';
-import { WorkLifecycleCardSections, WorkLifecycleRemoteUpdateHint } from './work-lifecycle-card-sections';
+import { workLifecycleCardSections, WorkLifecycleRemoteUpdateHint } from './work-lifecycle-card-sections';
 import {
   workLifecycleDialogKey,
   type WorkLifecycleDialogOpener,
@@ -78,6 +79,7 @@ type WorkLifecycleCardProps = {
   fieldMode?: boolean;
   hasPendingDispatch?: boolean;
   readOnly?: boolean;
+  projectSteps?: import('./work-lifecycle-office').ProjectSteps;
   jobSteps?: import('./work-lifecycle-office').JobSteps | undefined;
 };
 
@@ -333,28 +335,49 @@ export function WorkLifecycleCard({
   hasPendingDispatch = false,
   readOnly = false,
   jobSteps,
+  projectSteps,
 }: WorkLifecycleCardProps): ReactElement {
   const state = useWorkLifecycleCardState({ initialSnapshot, fieldMode });
+  const tab = useFieldTab();
   const failure = initialSnapshot ? null : <WorkLifecycleLoadError />;
-  if (!state)
-    return jobSteps?.record?.({ overview: <WorkLifecycleLoadError /> }) ?? <WorkLifecycleLoadError />;
-  const { dialog, setDialog, setRemoteUpdateDialog, rowBusy, view, pendingState, snapshot, refresh } = state;
+  if (!state) {
+    const overview = <WorkLifecycleLoadError />;
+    return (projectSteps ?? jobSteps)?.record?.({ overview }) ?? overview;
+  }
+  const { setRemoteUpdateDialog, view, pendingState, snapshot } = state;
   const summary = workLifecycleCardSummary(snapshot, isManager);
-  const { parking, blockingCount, unmetDependencies, canStart, nextAction } = summary;
+  const { parking, blockingCount, canStart, nextAction } = summary;
   const header = { snapshot, pendingState, nextAction: nextAction.label, canStart, parking, blockingCount };
-  const officeJob = isManager && !fieldMode && !readOnly && snapshot.targetType === 'job';
+  const office = isManager && !fieldMode && !readOnly && (snapshot.targetType === 'job' || !!projectSteps);
 
-  const ownOwnerId = isManager ? null : snapshot.ownOwnerId;
-  const { openDialog, dialogOpen, ownerNames } = state;
+  const parts = workLifecycleCardSections(
+    {
+      failure,
+      office: office ? { step: nextAction, jobSteps, projectSteps, blockingCount } : null,
+      ...state,
+      transitions: getAllowedWorkTransitions(snapshot.executionState, isManager),
+      isManager,
+      fieldMode,
+      hasPendingDispatch,
+      readOnly,
+      ...summary,
+      ownOwnerId: isManager ? null : snapshot.ownOwnerId,
+      completeExecution: () => state.transition({ toState: 'execution_complete', overrideGates: false }),
+    },
+    tab,
+  );
+  const lifecycleProps = {
+    'data-testid': 'work-lifecycle-card',
+    ...CARD_DIALOG_INTENT,
+    ...unconfirmedMarker(pendingState !== null),
+  };
   const overview = (
     <section
-      {...(fieldMode || officeJob ? { className: 'flex flex-col gap-4' } : cardProps('gap-4 p-4'))}
+      {...(fieldMode || office ? { className: 'flex flex-col gap-4' } : cardProps('gap-4 p-4'))}
       id="arbeitsstand"
-      data-testid="work-lifecycle-card"
-      {...unconfirmedMarker(pendingState !== null)}
-      {...CARD_DIALOG_INTENT}
+      {...lifecycleProps}
     >
-      {!failure && !officeJob && workLifecycleStatusHeader(header)}
+      {!failure && !office && workLifecycleStatusHeader(header)}
       {!failure && state.showRemoteUpdateHint && (
         <WorkLifecycleRemoteUpdateHint
           view={view}
@@ -364,43 +387,19 @@ export function WorkLifecycleCard({
           }}
         />
       )}
-      <WorkLifecycleCardSections
-        failure={failure}
-        office={officeJob ? { step: nextAction, jobSteps, blockingCount } : null}
-        snapshot={snapshot}
-        transitions={getAllowedWorkTransitions(snapshot.executionState, isManager)}
-        view={view}
-        refresh={refresh}
-        isManager={isManager}
-        fieldMode={fieldMode}
-        hasPendingDispatch={hasPendingDispatch}
-        readOnly={readOnly}
-        canStart={canStart}
-        parking={parking}
-        unmetDependencies={unmetDependencies}
-        pendingState={pendingState}
-        ownerNames={ownerNames}
-        ownOwnerId={ownOwnerId}
-        rowBusy={rowBusy}
-        openDialog={openDialog}
-        completeExecution={() => state.transition({ toState: 'execution_complete', overrideGates: false })}
-      />
-      <lazyCardDialogs.Dialog
-        {...dialogOpen}
-        failure={failure}
-        dialog={dialog}
-        setDialog={setDialog}
-        snapshot={snapshot}
-        confirmedSnapshot={state.confirmedSnapshot}
-        targetLabel={targetLabel}
-        isManager={isManager}
-        changed={state.changed}
-        changedRow={state.changedRow}
-        setSnapshot={state.setSnapshot}
-        transition={state.transition}
-      />
+      {parts.overview}
+      <lazyCardDialogs.Dialog {...state} {...state.dialogOpen} {...{ failure, targetLabel, isManager }} />
     </section>
   );
+  if (projectSteps)
+    return projectSteps.record({
+      overview,
+      ...(parts.controls && {
+        controls: <div {...lifecycleProps}>{parts.controls}</div>,
+        firstJobPromoted: parts.firstJobPromoted,
+      }),
+      ...(!failure && { history: recordHistory(state) }),
+    });
   if (!jobSteps?.record) return overview;
   if (failure) return jobSteps.record({ overview });
   const badges = workStatusBadges({ ...header, record: { status: jobSteps.status, pendingState } });
@@ -410,9 +409,10 @@ export function WorkLifecycleCard({
 /** One live read owns the record's header, next action and history, including on the server. */
 function recordParts(
   overview: ReactElement,
-  { snapshot, pendingState, view }: NonNullable<ReturnType<typeof useWorkLifecycleCardState>>,
+  state: NonNullable<ReturnType<typeof useWorkLifecycleCardState>>,
   badges: ReactElement,
 ) {
+  const { pendingState, view } = state;
   return {
     overview,
     status: (
@@ -422,10 +422,13 @@ function recordParts(
         </div>
       </StaleRegion>
     ),
-    history: (
-      <StaleRegion stale={view.isStale} onRetry={view.replace}>
-        {officeHistory(snapshot)}
-      </StaleRegion>
-    ),
+    history: recordHistory(state),
   };
+}
+function recordHistory({ snapshot, view }: NonNullable<ReturnType<typeof useWorkLifecycleCardState>>) {
+  return (
+    <StaleRegion stale={view.isStale} onRetry={view.replace}>
+      {officeHistory(snapshot)}
+    </StaleRegion>
+  );
 }
