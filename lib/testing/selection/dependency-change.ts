@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import ts from 'typescript';
 import { z } from 'zod';
 import { PHONE_FOLDER, PHONE_WORKSPACE } from './device-selection';
@@ -227,6 +228,8 @@ function entryRequirements(
   return lock.workspaces[workspaceFolder(entry) ?? ''] ?? {};
 }
 
+const load = createRequire(import.meta.url);
+
 // A missing nested dependency can resolve to an incompatible hoisted development copy.
 // Only a matching edge can establish production use. The candidate counts every possible use.
 function provesInstall(lock: Lock, key: string, name: string, requirement: unknown): boolean {
@@ -236,10 +239,21 @@ function provesInstall(lock: Lock, key: string, name: string, requirement: unkno
   if (range === 'workspace:*') return resolvedName(entry) === name && Boolean(workspaceFolder(entry));
   const alias = /^npm:(@?[^@]+)@(.+)$/.exec(range);
   const effective = alias?.[2] ?? range;
-  // Bun treats unrecognized strings such as a registry tag as wildcards.
-  if (!effective.split('||').every((part) => /^[~^<>=]*\s*[0-9*x]/i.test(part.trim()))) return false;
+  // Bun treats registry tags as wildcards. Next's bundled semver rejects unrecognized ranges.
+  const semver: unknown = load('next/dist/compiled/semver');
+  if (
+    !semver ||
+    typeof semver !== 'object' ||
+    !('satisfies' in semver) ||
+    typeof semver.satisfies !== 'function'
+  )
+    throw new Error('Missing semver parser');
   const version = entry[0].slice(entry[0].lastIndexOf('@') + 1);
-  return resolvedName(entry) === (alias?.[1] ?? name) && Bun.semver.satisfies(version, effective);
+  return (
+    resolvedName(entry) === (alias?.[1] ?? name) &&
+    effective.split('||').every((part) => part.trim()) &&
+    semver.satisfies(version, effective) === true
+  );
 }
 
 /** Every lock key the package at `root` installs, itself and peers included. */

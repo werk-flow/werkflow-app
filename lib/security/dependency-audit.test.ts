@@ -412,7 +412,7 @@ test('a missing nested version cannot make an incompatible development copy coun
   const missing = tree()
     .replace('"tool":"1.2.3"', '"tool":"^2.0.0"')
     .replace('"name":"fixture"', '"name":"fixture","devDependencies":{"tool":"1.2.3"}');
-  for (const range of ['^2.0.0', 'latest'])
+  for (const range of ['^2.0.0', 'latest', 'x-next', 'x64'])
     expect(inspectDependencyAudit(releaseInput(tree(), missing.replace('^2.0.0', range))).passed).toBe(false);
 });
 
