@@ -38,7 +38,7 @@ const selected = selectedUnitFiles(
   repositoryRoot,
 );
 if (isBroadUnitRun(selected)) (await acquireHeavySlot('test:unit'))?.enterUnitPhase();
-await withWorkspaceTestLock({ operation: 'unit suite' }, async () => {
+await withWorkspaceTestLock({ operation: 'unit suite', repositoryRoot }, async () => {
   const runStartedAt = Date.now();
   const { exitCode, leftovers } = await withRunTemporaryFolder(async () => {
     const runTests = async (testArguments: readonly string[]): Promise<number> => {
