@@ -128,7 +128,7 @@ export function ProjectLeadFact({ projectId, lead }: { projectId: string; lead: 
         <EmptyState
           size="compact"
           title="Noch keine Projektleitung."
-          reason="Die Leitung gilt für alle Aufträge des Projekts."
+          reason="Für dieses Projekt wurde noch niemand benannt."
           nextStep="Öffne das Projekt, um die Leitung zu benennen."
         />
       ) : (
