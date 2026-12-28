@@ -1,3 +1,4 @@
+import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { RequestResults } from '@/components/anfragen/request-list-frame';
 import { OffersContent } from '@/components/angebote/offers-content';
 import { InvoiceResults } from '@/components/rechnungen/invoices-columns';
@@ -64,7 +65,12 @@ function JobListControls(): React.JSX.Element {
 
 /** The job list's tabs, search and filters on their real query state; the URL is the route state. */
 export function JobListFiltersFixture(): React.JSX.Element {
-  if (window.workerListContract) return <WorkerJobListFixture />;
+  if (window.workerListContract)
+    return (
+      <RealtimeProvider>
+        <WorkerJobListFixture />
+      </RealtimeProvider>
+    );
   return (
     <BannerProvider>
       <main className="p-4">

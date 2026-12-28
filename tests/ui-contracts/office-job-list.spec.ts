@@ -93,9 +93,68 @@ test('a later count failure keeps the last figure inert without blocking the new
   });
   await page.getByRole('button', { name: 'Neu zugeteilt' }).click();
   const stale = page.getByRole('main').locator('[data-stale]');
-  await expect(stale.locator('[inert]')).toContainText('7ohne Termin');
+  await expect(stale.locator('[inert]')).toContainText(/7\s*ohne Termin/);
+  await expect(stale.locator('[inert]')).not.toContainText(/Ansehen|Im Kalender/);
+  await expect(page.getByRole('link', { name: '0 unterbrochen Ansehen' })).toHaveAttribute(
+    'href',
+    '/auftraege?active_status=interrupted',
+  );
+  await expect(page.getByRole('link', { name: '1 in Ausführung Im Kalender' })).toHaveAttribute(
+    'href',
+    '/kalender',
+  );
   await expect(page.getByRole('row').filter({ hasText: 'Pumpe prüfen' })).toBeVisible();
   await expect(page.getByRole('row').filter({ hasText: 'Heizkörper entlüften' })).toHaveCount(0);
   await stale.getByRole('button', { name: 'Erneut versuchen' }).click();
   expect(await page.evaluate(() => window.uiContractServices.navigation)).toContain('refresh');
+});
+
+test('the open preview follows lead changes and keeps stale facts until retry', async ({ page }) => {
+  await openOffice(page, 1920);
+  const pane = page.getByRole('complementary');
+  await expect(pane).toContainText('Bauleitung Kim Muster');
+  await page.evaluate(() => {
+    window.workLead = 'Lou Beispiel';
+    window.calendarContract.emit('work_leads', { project_id: 'project' });
+  });
+  await expect(pane).toContainText('Bauleitung Lou Beispiel');
+  await page.evaluate(() => {
+    window.failWorkPreview = true;
+    window.calendarContract.emit('client_sites');
+  });
+  await expect(pane.locator('[inert]')).toContainText('Musterweg 1');
+  await pane.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(pane.locator('[inert]')).toHaveCount(0);
+  await expect(pane).toContainText('Bauleitung Lou Beispiel');
+});
+
+test('a job waiting for the saved version cannot reopen the preview on a different row', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.uiContractSavedRelations = true;
+    window.uiContractWarnings = {
+      warning: 'qualification',
+      downloads: 'work',
+      reasons: [],
+      createdNumbers: [],
+    };
+  });
+  await openOffice(page, 1920);
+  const pane = page.getByRole('complementary');
+  await pane.getByRole('button', { name: 'Vorschau schließen' }).click();
+  await page
+    .getByRole('row')
+    .filter({ hasText: 'Heizkörper entlüften' })
+    .getByRole('button', { name: 'Aktionen öffnen' })
+    .click();
+  await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
+  const form = page.getByRole('dialog', { name: 'Auftrag bearbeiten' });
+  await form.getByRole('textbox', { name: 'Titel', exact: true }).fill('Pumpe erneuern');
+  await form.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Kurze Begründung' }).fill('Abgesprochen');
+  await page.getByRole('button', { name: 'Trotz Hinweis zuweisen' }).click();
+  const row = page.getByRole('row').filter({ hasText: 'Pumpe erneuern' });
+  await expect(row).toHaveAttribute('data-unconfirmed', '');
+  await expect(pane).toHaveCount(0);
+  await row.getByRole('cell').filter({ hasText: 'Nicht begonnen' }).click();
+  await expect(pane).toHaveCount(0);
 });

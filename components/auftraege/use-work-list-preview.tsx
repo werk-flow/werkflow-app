@@ -30,14 +30,15 @@ export function useWorkListPreview(
   const link = useRef<HTMLAnchorElement>(null);
   const open = useCallback(
     (id: string) => {
+      if (localPendingIds?.has(id)) return;
       choose(id);
       setClosed(false);
     },
-    [choose],
+    [choose, localPendingIds],
   );
   const selected = wide && !closed ? current : undefined;
   return {
-    onPreview: wide && confirmed.length ? open : undefined,
+    onPreview: wide && entries.length ? open : undefined,
     selectedId: selected && entryId(selected),
     link,
     detail: selected ? (

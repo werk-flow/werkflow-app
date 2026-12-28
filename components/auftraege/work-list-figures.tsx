@@ -31,25 +31,23 @@ function OfficeFigures({ figures, office }: { figures: Figures; office: OfficeLi
     office.organizationId,
   );
   return (
-    <StaleRegion stale={stale.stale} onRetry={stale.onRetry}>
+    <>
       {shown === null && <RegionLoadError title={UNDATED_COUNT_FAILED} />}
-      <FigureStrip figures={figures} showUndated undated={shown} />
-    </StaleRegion>
+      {stale.stale && (
+        <StaleRegion stale onRetry={stale.onRetry}>
+          {shown} ohne Termin
+        </StaleRegion>
+      )}
+      <FigureStrip figures={figures} showUndated={typeof office.undated === 'number'} />
+    </>
   );
 }
 
 /** The counts cover all active entries, independently of the search and page. */
-function FigureStrip({
-  figures,
-  showUndated,
-  undated,
-}: {
-  figures: Figures | null;
-  showUndated: boolean;
-  undated?: number | null;
-}) {
+function FigureStrip({ figures, showUndated }: { figures: Figures | null; showUndated: boolean }) {
   const counts = figures?.counts;
   const current = figures?.office?.undated;
+  const undated = typeof current === 'number' ? current : undefined;
   const first = showUndated
     ? [
         {
@@ -67,7 +65,7 @@ function FigureStrip({
           <JobListSummary
             total={counts.alle === 1 ? '1 Eintrag' : `${counts.alle} Einträge`}
             running={counts.in_progress}
-            undated={typeof current === 'number' ? current : undefined}
+            undated={undated}
           />
         ) : (
           <JobListSummarySkeleton />

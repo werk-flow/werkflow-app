@@ -18,7 +18,7 @@ export async function readInBackground(...args: Parameters<typeof readFixture>) 
     }
     return type === 'job'
       ? { success: true, address: 'Hafenweg 12', lead: null }
-      : { success: true, address: 'Musterweg 1', lead: 'Kim Muster' };
+      : { success: true, address: 'Musterweg 1', lead: window.workLead ?? 'Kim Muster' };
   }
 
   if (kind === 'next-project-number') return { success: true, projectNumber: 'P1' };
@@ -29,6 +29,7 @@ export async function readInBackground(...args: Parameters<typeof readFixture>) 
 declare global {
   interface Window {
     workPreviewReads: string[];
+    workLead?: string;
     failWorkPreview?: boolean;
     failedWorkCount?: boolean;
   }

@@ -69,15 +69,18 @@ export async function readWorkListPreview(
     return { success: false, error: 'load_failed' };
   }
   if (!record.data) return { success: false, error: 'not_found' };
-  const row = record.data;
-  const projectId = 'project_id' in row ? row.project_id : null;
+  const {
+    site_id: siteId,
+    project_id: projectId,
+    location,
+  } = { project_id: null, location: null, ...record.data };
   const [site, lead] = await Promise.all([
-    row.site_id
+    siteId
       ? admin
           .from('client_sites')
           .select('street,postal_code,city')
           .eq('organization_id', orgId)
-          .eq('id', row.site_id)
+          .eq('id', siteId)
           .maybeSingle()
       : null,
     readCurrentWorkLeadName(
@@ -89,10 +92,9 @@ export async function readWorkListPreview(
     logReadErrors('Work preview site read failed', site?.error);
     return { success: false, error: 'load_failed' };
   }
-  const snapshot = 'location' in row ? row.location : null;
   return {
     success: true,
-    address: (site?.data && formatSiteRowAddress(site.data)) || snapshot || null,
+    address: (site?.data && formatSiteRowAddress(site.data)) || location || null,
     lead: lead.name,
   };
 }
