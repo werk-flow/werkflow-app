@@ -80,13 +80,14 @@ function ExpandableTitle({ title }: { title: string }) {
   );
 }
 
-export function RecordTitle({ title }: { title: string | null }) {
+/** Without a title the placeholder leaves room for two lines on a phone, or for one with `short`. */
+export function RecordTitle({ title, short }: { title: string | null; short?: boolean | undefined }) {
   const preview = useContext(PreviewContext);
   const name = title ?? preview?.title;
   return name ? (
     <ExpandableTitle key={name} title={name} />
   ) : (
-    <span className="block h-14 md:h-8">
+    <span className={cn('block md:h-8', short ? 'h-7' : 'h-14')}>
       <span {...skeletonProps('block h-7 w-64 max-w-full md:h-8')} />
     </span>
   );

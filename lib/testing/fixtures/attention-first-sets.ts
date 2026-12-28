@@ -60,7 +60,11 @@ function pendingRecipients(rows: (table: string) => Row[], employeeRecordId: unk
   const latestAnswers = new Map(
     rows('planning_dispatch_acknowledgements')
       .filter(isTheirs)
-      .toSorted((left, right) => String(left.created_at).localeCompare(String(right.created_at)))
+      .toSorted(
+        (left, right) =>
+          Date.parse(String(left.created_at)) - Date.parse(String(right.created_at)) ||
+          String(left.id).localeCompare(String(right.id)),
+      )
       .map((answer) => [answer.revision_id, answer.state]),
   );
   return rows('planning_dispatch_recipients').filter((recipient) => {
@@ -113,7 +117,7 @@ function openAbsences(rows: (table: string) => Row[], today: string) {
 }
 
 /**
- * `read_attention_first_sets` as migration 20271222120010 defines it, from the rows of one organization. The sets of
+ * `read_attention_first_sets` from the rows of one organization. The sets of
  * overdue jobs, due maintenance, Nachträge, visit reports, certifications, account deletions, refused phone
  * work and WerkFlow KI changes stay empty here: supabase/tests/hot_read_volume.sql measures what the function reads, attention_pending_sets.sql
  * proves its answer.
@@ -124,6 +128,11 @@ export function attentionSetsOf(rows: (table: string) => Row[], args: Row): Row 
   const noticesFrom = String(args.p_notices_from);
   const where = (table: string, term: string): Row[] => rows(table).filter(termFilter(term));
   const ownRecord = rows('employee_records').find((row) => row.user_id === args.p_user_id)?.id;
+  const current = new Set(
+    rows('work_artifacts')
+      .filter((row) => row.status !== 'voided')
+      .map((row) => row.current_revision_id),
+  );
   const person = {
     ...emptyAttentionSets(isOffice),
     own_record_id: ownRecord,
@@ -136,7 +145,10 @@ export function attentionSetsOf(rows: (table: string) => Row[], args: Row): Row 
       (row) => isOffice || row.employee_record_id === ownRecord,
     ),
     artifacts: where('work_artifacts', 'status.in.(submitted,correction_requested)'),
-    due_defects: where('work_artifact_defect_details', `and(state.neq.resolved,due_date.lte.${today})`),
+    due_defects: where(
+      'work_artifact_defect_details',
+      `and(state.neq.resolved,due_date.lte.${today})`,
+    ).filter((row) => current.has(row.revision_id)),
   };
   // Nobody named the field worker here, so they hold no approval.
   if (!isOffice) return person;

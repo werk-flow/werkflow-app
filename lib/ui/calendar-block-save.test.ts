@@ -192,7 +192,6 @@ async function setUp(
         },
         onRefresh: nothing,
       },
-      session,
       snapshot,
       draft,
       displayedBreaks: draft.editedBreaks,
@@ -235,6 +234,16 @@ const EVENING = [
 ];
 
 const CASES: Record<string, () => Promise<void>> = {
+  'an edited end without a recorded clock-out refuses the entire save': async () => {
+    const { formatActionError } = await import('@/components/kalender/entry-details-labels');
+    const { save, calls } = await setUp(EVENING.slice(0, 3));
+    const editedClockOut = new Date('2026-07-15T22:00:00.000Z');
+    for (const editedClockIn of [undefined, new Date('2026-07-15T16:30:00.000Z')]) {
+      const message = await save({ editedClockOut, ...(editedClockIn && { editedClockIn }) });
+      assert.equal(message, formatActionError('invalid_input'));
+      assert.equal(calls(), 0);
+    }
+  },
   'only open blocks are live, never a job switch or a midnight break end': async () => {
     const switched = BLOCK.map((row) => (row.id === breakEndId ? { ...row, job_id: caller } : row));
     const open = [entry(clockInId, 'clock_in', '2026-07-17T06:00:00.000Z')];

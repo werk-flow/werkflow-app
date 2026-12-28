@@ -72,8 +72,9 @@ const PAIRS = [
     'components/inventar/inventory-table-columns.tsx',
   ],
   ['components/inventar/order-list-view.tsx', 'components/inventar/order-list-skeleton.tsx'],
-  ['components/inventar/order-detail-view.tsx', 'components/loading-states/purchase-order-page-skeleton.tsx'],
+  ['components/shared/record-table.tsx'],
   ['components/kunden/clients-table.tsx', 'components/kunden/clients-table-frame.tsx'],
+  ['components/mitarbeiter/invitations-table.tsx', 'components/mitarbeiter/invitations-table-columns.tsx'],
   ['components/mitarbeiter/members-table.tsx', 'components/mitarbeiter/members-table-columns.tsx'],
   ['components/mitarbeiter/own-qualification-rows.tsx'],
   [
@@ -89,8 +90,11 @@ const PAIRS = [
   ['components/service/maintenance-lists.tsx'],
   ['components/zeiterfassung/entry-history.tsx', 'components/zeiterfassung/entry-history-skeleton.tsx'],
   ['components/zeiterfassung/time-period-results.tsx'],
-  ['components/zeiterfassung/time-period-list.tsx'],
-  ['components/zeiterfassung/time-account-overview-lists.tsx'],
+  ['components/zeiterfassung/time-period-list.tsx', 'components/zeiterfassung/time-list-frame.tsx'],
+  [
+    'components/zeiterfassung/time-account-overview-lists.tsx',
+    'components/zeiterfassung/time-list-frame.tsx',
+  ],
   ['components/kennzahlen/weekly-numbers-view.tsx', 'components/loading-states/kennzahlen-page-skeleton.tsx'],
 ] as const;
 
@@ -101,8 +105,6 @@ const SYNCHRONOUS_TABLES = [
   // list's skeleton fills the same frame from the same columns.
   'components/service/maintenance-rows.tsx',
   'components/mitarbeiter/personnel-records-section.tsx',
-  // Renders from the members page payload; its unused skeleton was removed on 2026-09-14.
-  'components/mitarbeiter/invitations-table.tsx',
   // A table of input fields, rendered from its page's payload; the route's
   // loading.tsx owns the skeleton of the whole page.
   'components/shared/field-table.tsx',
@@ -157,11 +159,20 @@ function rowInteractions(source: string): Array<{ kind: string; skeleton: boolea
         const optimistic =
           Boolean(attribute(node, 'data-pending-row')) ||
           attribute(node, 'role')?.initializer?.getText() === '"status"';
-        // Header/empty rows are not records. Data TableRow owners have a key
-        // or click handler, even when their per-row action buttons are quiet.
+        // Extracted rows carry their key on the parent component. An identity
+        // cell still distinguishes the record from headers and empty rows.
+        const hasIdentity =
+          ts.isJsxElement(node.parent) &&
+          node.parent.children.some(
+            (child) => ts.isJsxElement(child) && attribute(child.openingElement, 'identity'),
+          );
         if (
           !optimistic &&
-          (name !== 'TableRow' || skeleton || attribute(node, 'key') || attribute(node, 'onClick'))
+          (name !== 'TableRow' ||
+            skeleton ||
+            hasIdentity ||
+            attribute(node, 'key') ||
+            attribute(node, 'onClick'))
         ) {
           rows.push({
             kind: ['ListRow', 'SkeletonList'].includes(name) ? 'card' : 'table',

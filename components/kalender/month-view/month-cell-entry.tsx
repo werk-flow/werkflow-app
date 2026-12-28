@@ -23,6 +23,7 @@ import { figureClass } from '@/components/ui/figure';
 
 type MonthCellEntryProps = {
   item: MonthCellItem;
+  conflict?: boolean;
   /** The popover's full list uses taller rows than the cell. */
   full: boolean;
   lane?: number | undefined;
@@ -39,13 +40,14 @@ type MonthCellEntryProps = {
 
 /** A visit's line: the card, a drag source that keeps the first assigned person. */
 function monthVisitCard(
-  { draggable, full, lane, nowTick, actions, startDrag }: MonthCellEntryProps,
+  { conflict = false, draggable, full, lane, nowTick, actions, startDrag }: MonthCellEntryProps,
   { job }: Extract<MonthCellItem, { kind: 'job' }>,
 ): React.JSX.Element {
   const sourceUserId = job.assignedUserIds[0] ?? null;
   return (
     <CalendarCard
       job={job}
+      conflict={conflict}
       style={{ gridRow: lane === undefined ? undefined : lane + 1 }}
       size="month"
       compact={!full}

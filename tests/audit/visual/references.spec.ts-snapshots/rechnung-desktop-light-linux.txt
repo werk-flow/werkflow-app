@@ -30,9 +30,9 @@ MK
 Martin Krämer
 Admin
 Rechnungen
+Entwurf löschen
 Rechnungsentwurf
 Entwurf
-Entwurf löschen
 Kunde
 Familie Hoffmann
 Rechnungsempfänger

@@ -6,10 +6,6 @@ import { openContractFixture } from './open-fixture';
 // click. Every surface that offers it now asks first, with the effect in one
 // line; nothing reaches the role change before the confirmation, and a
 // downgrade still applies at once.
-test.beforeEach(async ({ page }) => {
-  await openContractFixture(page, 'member-role');
-});
-
 const ESCALATION_TITLE = 'Hanna Handwerk zu Büro machen?';
 const ESCALATION_EFFECT =
   'Als Büro sieht Hanna Handwerk Personalakten, Krankmeldungen, die Arbeitszeiten aller Handwerker/innen und die Perioden.';
@@ -32,9 +28,117 @@ async function chooseRole(page: Page, menuTrigger: Locator, role: string): Promi
   await page.getByRole('menuitem', { name: role, exact: true }).click();
 }
 
+async function directory(page: Page, query = '') {
+  await page.clock.setFixedTime(new Date('2026-12-14T09:00:00Z'));
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.addInitScript((search) => {
+    if (location.pathname === '/ui-contracts') history.replaceState(null, '', location.pathname + search);
+  }, query);
+  await openContractFixture(page, 'directory', { stylesheet: true });
+}
+for (const query of ['', '?tab=teams&tab=teams', '?tab=other']) {
+  test('the directory defaults to members for ' + (query || 'no tab'), async ({ page }) => {
+    await directory(page, query);
+    await expect(page.getByRole('tab', { name: /Mitglieder/, selected: true })).toBeVisible();
+  });
+}
+test('the tab URL survives history and the join anchor stays outside search', async ({ page }) => {
+  await directory(page, '?tab=qualifications&removed_member=Eva#beitrittsanfragen');
+  await expect(page.getByRole('alert')).toContainText('„Eva“ wurde aus der Organisation entfernt.');
+  await expect(page.getByRole('complementary').getByText('Eintrag zuordnen')).toBeVisible();
+  await page.getByRole('tab', { name: 'Teams', exact: true }).click();
+  await expect(page).toHaveURL(/tab=teams.*#beitrittsanfragen/);
+  await page.goBack();
+  await expect(page.getByRole('tab', { name: 'Qualifikationen', selected: true })).toBeVisible();
+  await page.goForward();
+  await expect(page.getByRole('tab', { name: 'Teams', selected: true })).toBeVisible();
+  await page.getByLabel('Teams suchen').fill('Nirgendwo');
+  await expect(page.getByRole('main').locator('#beitrittsanfragen')).toContainText('Rita Requester');
+  await expect(page.getByRole('main').getByText('Keine Treffer gefunden')).toBeVisible();
+  await page.getByRole('button', { name: 'Filter zurücksetzen' }).click();
+  await expect(page.getByLabel('Teams suchen')).toHaveValue('');
+});
+test('one press on a tab adds one step to go back', async ({ page }) => {
+  await directory(page);
+  const steps = await page.evaluate(() => history.length);
+  await page.getByRole('tab', { name: /Einladungen/ }).click();
+  await expect(page.getByRole('tab', { name: /Einladungen/, selected: true })).toBeVisible();
+  expect(await page.evaluate(() => history.length)).toBe(steps + 1);
+  await page.goBack();
+  await expect(page.getByRole('tab', { name: /Mitglieder/, selected: true })).toBeVisible();
+});
+test('a pressed tab keeps the focus when the invitation action leaves the header', async ({ page }) => {
+  await directory(page);
+  await page.getByRole('tab', { name: /Teams/ }).click();
+  await expect(page.getByRole('tab', { name: /Teams/, selected: true })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('tab', { name: /Qualifikationen/, selected: true })).toBeFocused();
+});
+test('keyboard focus follows the tab when the invitation action leaves the header', async ({ page }) => {
+  await directory(page, '?tab=invitations');
+  const invites = page.getByRole('tab', { name: /Einladungen/ });
+  await invites.focus();
+  await invites.press('ArrowRight');
+  await expect(page.getByRole('tab', { name: 'Teams', selected: true })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('tab', { name: 'Qualifikationen', selected: true })).toBeFocused();
+});
+test('a failed qualification refresh leaves the open member confirmation in place', async ({ page }) => {
+  await directory(page);
+  await chooseRole(
+    page,
+    page.getByRole('row').filter({ hasText: 'Tim Tanner' }).getByRole('button', { name: 'Aktionen öffnen' }),
+    'Büro',
+  );
+  const dialog = page.getByRole('alertdialog', { name: 'Tim Tanner zu Büro machen?' });
+  await expect(dialog).toBeVisible();
+  await page.evaluate(() => {
+    window.directoryContract.qualificationWorkspace = null;
+    window.directoryContract.failedRegions = ['Tagesziele'];
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  await expect(
+    page.getByRole('main', { includeHidden: true }).getByText('Nicht geladen: Tagesziele'),
+  ).toBeAttached();
+  await expect(dialog).toBeVisible();
+});
+test('the preview follows visible rows, closes and forgets a previous organization', async ({ page }) => {
+  await directory(page);
+  const pane = page.getByRole('complementary');
+  await expect(pane).toContainText('Ada Adler');
+  await pane.getByRole('button', { name: 'Vorschau schließen' }).click();
+  await expect(pane).toHaveCount(0);
+  await page.getByRole('button', { name: 'Vorschau: Tim Tanner' }).click();
+  await expect(pane).toContainText('Tim Tanner');
+  await page.evaluate(() => {
+    window.directoryContract.members.pop();
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  await expect(pane).toContainText('Ada Adler');
+  await page.getByLabel('Mitglieder suchen').fill('Tim');
+  await expect(pane).toHaveCount(0);
+  await page.evaluate(() => {
+    Object.assign(window.directoryContract, { organizationId: 'other', members: [], membersFailed: true });
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  await expect(page.getByLabel('Mitglieder suchen')).toHaveValue('');
+  await expect(page.getByRole('alert')).toContainText('Mitarbeiter konnten nicht geladen');
+  await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+  await expect(page.getByRole('main').getByText('Noch keine Mitarbeiter')).toHaveCount(0);
+  await page.getByRole('tab', { name: /Einladungen/ }).click();
+  await page.evaluate(() => {
+    window.directoryContract.failedRegions = ['Personalakten', 'Beitrittsanfragen'];
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  const failure = page.getByRole('alert');
+  await expect(failure).toHaveText(/Nicht geladen: Personalakten, Beitrittsanfragen/);
+  await expect(failure.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'einladung@example.test' })).toBeVisible();
+});
 test('an escalation from the list menu waits for the confirmation and a cancel changes nothing', async ({
   page,
 }) => {
+  await openContractFixture(page, 'member-role');
   const trigger = page
     .getByRole('region', { name: 'Zeile Hanna Handwerk', exact: true })
     .getByRole('button', { name: 'Aktionen öffnen', exact: true });
@@ -72,6 +176,7 @@ test('an escalation from the list menu waits for the confirmation and a cancel c
 });
 
 test('a downgrade from the list menu applies at once', async ({ page }) => {
+  await openContractFixture(page, 'member-role');
   const trigger = page
     .getByRole('region', { name: 'Zeile Bea Büro', exact: true })
     .getByRole('button', { name: 'Aktionen öffnen', exact: true });
@@ -93,6 +198,7 @@ test('a long reason for a day without target wraps inside the row on a phone', a
 });
 
 test('an escalation from the detail header menu waits for the confirmation', async ({ page }) => {
+  await openContractFixture(page, 'member-role');
   const trigger = page
     .getByRole('region', { name: 'Detailkopf', exact: true })
     .getByRole('button', { name: 'Aktionen', exact: true });
@@ -109,6 +215,7 @@ test('an escalation from the detail header menu waits for the confirmation', asy
 });
 
 test('an escalation from the profile role field waits for the confirmation', async ({ page }) => {
+  await openContractFixture(page, 'member-role');
   const profile = page.getByRole('region', { name: 'Profil', exact: true });
   await profile.getByRole('button', { name: 'Rolle bearbeiten', exact: true }).click();
   await profile.getByRole('group', { name: 'Rolle', exact: true }).getByRole('combobox').click();

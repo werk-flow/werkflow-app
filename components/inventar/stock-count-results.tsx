@@ -1,9 +1,13 @@
 'use client';
 
 import { useState } from 'react';
+import { ArrowLeft, ClipboardCheck, RotateCw } from 'lucide-react';
 
+import type { RecordAction, StepAction } from '@/components/shared/record-actions';
+import type { RecordStep } from '@/components/shared/record-groups';
+import { RecordBody, RecordRow } from '@/components/shared/record-rows';
+import type { ConfirmationClick } from '@/components/shared/use-confirmation-click';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
 import { useServerAction } from '@/hooks/use-server-action';
@@ -14,6 +18,7 @@ import { reviewStockCount, type StockCount, type StockCountLine } from '@/lib/in
 import { bookInventoryStockCount, reviewInventoryStockCount } from '@/lib/inventory/stock-count-actions';
 import { formatInventoryQuantity } from '@/lib/inventory/types';
 import { formatBerlinDateTime } from '@/lib/utils';
+import { CountRecord } from './stock-count-record';
 
 // The review and the result of a stock count: its differences as on hand →
 // counted, the booking of the reviewed revision, and the booked count.
@@ -49,36 +54,32 @@ function DifferenceList({
   changedItemIds?: readonly string[];
 }) {
   return (
-    <ul className="divide-y rounded-lg border">
+    <ul className="divide-y" aria-label="Differenzen">
       {differences.map((line) => (
-        <li
-          key={line.itemId}
-          className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-3 py-3"
-        >
-          <div className="min-w-0 flex-1 basis-48">
-            <p className="font-medium wrap-anywhere">{line.name}</p>
-            {changedItemIds.includes(line.itemId) ? (
-              <ErrorText>Der Bestand hat sich seit der Prüfung geändert. Prüfe die neue Differenz.</ErrorText>
-            ) : null}
-          </div>
-          <p className="text-sm tabular-nums">
-            {formatInventoryQuantity(line.reviewedOnHand ?? line.onHand, line.unit, 3)} →{' '}
-            {formatInventoryQuantity(line.counted ?? 0, line.unit, 3)}
-            <span className="ml-3 font-medium">{formatDifference(line)}</span>
-          </p>
+        <li key={line.itemId}>
+          <RecordRow
+            kind="line"
+            title={line.name}
+            amount={`${formatInventoryQuantity(line.reviewedOnHand ?? line.onHand, line.unit, 3)} → ${formatInventoryQuantity(line.counted ?? 0, line.unit, 3)}`}
+            change={formatDifference(line)}
+            details={[
+              changedItemIds.includes(line.itemId) && (
+                <ErrorText>
+                  Der Bestand hat sich seit der Prüfung geändert. Prüfe die neue Differenz.
+                </ErrorText>
+              ),
+            ]}
+          />
         </li>
       ))}
     </ul>
   );
 }
 
-function ReviewSummary({ count }: { count: StockCount }) {
+/** „2 Differenzen · 1 stimmen · 3 nicht gezählt“. */
+function reviewSummary(count: StockCount): string {
   const { differences, matching, uncounted } = reviewStockCount(count.lines);
-  return (
-    <p className="text-sm text-muted-foreground">
-      {`${differences.length} ${differences.length === 1 ? 'Differenz' : 'Differenzen'} · ${matching} stimmen · ${uncounted} nicht gezählt`}
-    </p>
-  );
+  return `${differences.length} ${differences.length === 1 ? 'Differenz' : 'Differenzen'} · ${matching} stimmen · ${uncounted} nicht gezählt`;
 }
 
 /**
@@ -138,78 +139,8 @@ function useCountBooking(
   return { book, confirm, error, needsReview: unreviewedRevision === count.revision };
 }
 
-export function CountReview({
-  count,
-  reviewedRevision,
-  onReviewed,
-  changedItemIds,
-  onChanged,
-  onBack,
-}: {
-  count: StockCount;
-  reviewedRevision: number | null;
-  onReviewed: (revision: number) => void;
-  changedItemIds: readonly string[];
-  onChanged: (itemIds: readonly string[]) => void;
-  onBack: () => void;
-}) {
-  const { differences } = reviewStockCount(count.lines);
-  // An article whose stock changed stays listed with its mark, also when it now matches.
-  const listed = count.lines.filter(
-    (line) => differences.includes(line) || (line.counted !== null && changedItemIds.includes(line.itemId)),
-  );
-  const { book, confirm, error, needsReview } = useCountBooking(
-    count,
-    reviewedRevision,
-    onReviewed,
-    onChanged,
-  );
-  // Another entry or review since this screen's review shows here first; the booking would refuse it.
-  const stale = count.revision !== reviewedRevision || needsReview;
-
-  return (
-    <section className="space-y-4" aria-labelledby="stock-count-review">
-      <div className="space-y-1">
-        <h3 id="stock-count-review" className="font-semibold">
-          Differenzen prüfen
-        </h3>
-        <ReviewSummary count={count} />
-      </div>
-      {stale ? (
-        <ErrorText>Die Zählung wurde seit der Prüfung geändert. Prüfe die Differenzen erneut.</ErrorText>
-      ) : listed.length === 0 ? (
-        <EmptyState
-          size="compact"
-          title="Keine Differenzen."
-          reason="Jede gezählte Menge stimmt mit dem Bestand."
-          nextStep="Die Buchung schließt die Zählung ohne Korrektur."
-        />
-      ) : (
-        <>
-          <p className="text-sm">
-            {`„Zählung buchen“ setzt den Bestand in ${count.locationName} für ${differences.length} Artikel auf die gezählte Menge. Nicht gezählte Artikel bleiben, wie sie sind.`}
-          </p>
-          <DifferenceList differences={listed} changedItemIds={changedItemIds} />
-        </>
-      )}
-      <ErrorText>{error}</ErrorText>
-      <div className="flex flex-wrap gap-2">
-        {stale ? (
-          <ReviewAgain count={count} onReviewed={onReviewed} />
-        ) : (
-          <Button onClick={() => void confirm()} pending={book.isPending}>
-            Zählung buchen
-          </Button>
-        )}
-        <Button variant="outline" onClick={onBack} disabled={book.isPending}>
-          Weiter zählen
-        </Button>
-      </div>
-    </section>
-  );
-}
-
-function ReviewAgain({ count, onReviewed }: { count: StockCount; onReviewed: (revision: number) => void }) {
+/** „Erneut prüfen“: takes the place of the booking once the count moved on. */
+function useReviewAgain(count: StockCount, onReviewed: (revision: number) => void) {
   const settle = useSettleOnChange(count);
   const [error, setError] = useState<string | null>(null);
   const review = useServerAction(async () => {
@@ -221,20 +152,139 @@ function ReviewAgain({ count, onReviewed }: { count: StockCount; onReviewed: (re
     }
     return result;
   });
-  return (
-    <>
-      <Button
-        onClick={() =>
-          void review.run().then((result) => {
-            setError(result?.success ? null : describeCountFailure(result?.error ?? ''));
-          })
+  const run = () =>
+    void review.run().then((result) => {
+      setError(result?.success ? null : describeCountFailure(result?.error ?? ''));
+    });
+  return { run, error, isPending: review.isPending };
+}
+
+/** The booking, or the new review once the count moved on, and what the booking changes. */
+function reviewStep(
+  count: StockCount,
+  state: { stale: boolean; differences: number; error: string | null },
+  action: StepAction,
+  back: RecordAction,
+): RecordStep {
+  const { stale, differences } = state;
+  const errors = [
+    stale ? 'Die Zählung wurde seit der Prüfung geändert. Prüfe die Differenzen erneut.' : null,
+    state.error,
+  ].filter((error) => error !== null);
+  return {
+    title: `Nächster Schritt: ${action.label}`,
+    detail: (
+      <>
+        <p>{reviewSummary(count)}</p>
+        {!stale && differences > 0 && (
+          <p>
+            {`„Zählung buchen“ setzt den Bestand in ${count.locationName} für ${differences} Artikel auf die gezählte Menge. Nicht gezählte Artikel bleiben, wie sie sind.`}
+          </p>
+        )}
+      </>
+    ),
+    action,
+    secondary: [back],
+    docked: true,
+    ...(errors.length > 0 && {
+      feedback: (
+        <>
+          {errors.map((error) => (
+            <ErrorText key={error}>{error}</ErrorText>
+          ))}
+        </>
+      ),
+    }),
+  };
+}
+
+type CountReviewProps = {
+  count: StockCount;
+  reviewedRevision: number | null;
+  onReviewed: (revision: number) => void;
+  changedItemIds: readonly string[];
+  onChanged: (itemIds: readonly string[]) => void;
+  guard: ConfirmationClick;
+  onBack: () => void;
+};
+
+export function CountReview({
+  guard,
+  count,
+  reviewedRevision,
+  onReviewed,
+  changedItemIds,
+  onChanged,
+  onBack,
+}: CountReviewProps) {
+  const { differences } = reviewStockCount(count.lines);
+  // An article whose stock changed stays listed with its mark, also when it now matches.
+  const listed = count.lines.filter(
+    (line) => differences.includes(line) || (line.counted !== null && changedItemIds.includes(line.itemId)),
+  );
+  const { book, confirm, error, needsReview } = useCountBooking(
+    count,
+    reviewedRevision,
+    onReviewed,
+    onChanged,
+  );
+  const again = useReviewAgain(count, onReviewed);
+  // Another entry or review since this screen's review shows here first; the booking would refuse it.
+  const stale = count.revision !== reviewedRevision || needsReview;
+  const step = reviewStep(
+    count,
+    // Once the count moved on, the answer to the earlier booking no longer holds.
+    { stale, differences: differences.length, error: stale ? again.error : error },
+    stale
+      ? {
+          id: 'erneut-pruefen',
+          confirmation: guard(false),
+          label: 'Erneut prüfen',
+          icon: RotateCw,
+          onClick: again.run,
+          pending: again.isPending,
         }
-        pending={review.isPending}
-      >
-        Erneut prüfen
-      </Button>
-      <ErrorText>{error}</ErrorText>
-    </>
+      : {
+          id: 'zaehlung-buchen',
+          confirmation: guard(true),
+          label: 'Zählung buchen',
+          icon: ClipboardCheck,
+          onClick: () => void confirm(),
+          pending: book.isPending,
+        },
+    {
+      id: 'weiter-zaehlen',
+      label: 'Weiter zählen',
+      icon: ArrowLeft,
+      onClick: onBack,
+      disabled: book.isPending,
+    },
+  );
+
+  return (
+    <CountRecord
+      count={count}
+      next={step}
+      section={
+        stale
+          ? undefined
+          : {
+              title: 'Differenzen',
+              count: differences.length,
+              content:
+                listed.length === 0 ? (
+                  <EmptyState
+                    size="compact"
+                    title="Keine Differenzen."
+                    reason="Jede gezählte Menge stimmt mit dem Bestand."
+                    nextStep="Die Buchung schließt die Zählung ohne Korrektur."
+                  />
+                ) : (
+                  <DifferenceList differences={listed} changedItemIds={changedItemIds} />
+                ),
+            }
+      }
+    />
   );
 }
 
@@ -248,26 +298,29 @@ export function BookedCount({ count }: { count: StockCount }) {
       })
     : 'Unbekannt';
   return (
-    <section className="space-y-4" aria-labelledby="stock-count-result">
-      <div className="space-y-1">
-        <h3 id="stock-count-result" className="font-semibold">
-          Ergebnis
-        </h3>
-        <p className="text-sm text-muted-foreground">
-          {count.bookedAt ? `Gebucht am ${formatBerlinDateTime(count.bookedAt)} von ${bookedBy}.` : null}
-        </p>
-        <ReviewSummary count={count} />
-      </div>
-      {differences.length === 0 ? (
-        <EmptyState
-          size="compact"
-          title="Keine Differenzen."
-          reason="Der Bestand stimmte mit der Zählung."
-          done
-        />
-      ) : (
-        <DifferenceList differences={differences} />
-      )}
-    </section>
+    <CountRecord
+      count={count}
+      section={{
+        title: 'Ergebnis',
+        ...(count.bookedAt && {
+          note: `Gebucht am ${formatBerlinDateTime(count.bookedAt)} von ${bookedBy}.`,
+        }),
+        content: (
+          <RecordBody>
+            <p className="text-action text-muted-foreground">{reviewSummary(count)}</p>
+            {differences.length === 0 ? (
+              <EmptyState
+                size="compact"
+                title="Keine Differenzen."
+                reason="Der Bestand stimmte mit der Zählung."
+                done
+              />
+            ) : (
+              <DifferenceList differences={differences} />
+            )}
+          </RecordBody>
+        ),
+      }}
+    />
   );
 }

@@ -289,6 +289,31 @@ test('a block another person moves while its edit form is open keeps the day and
   await expectShown(dialog, '17.07.2026', ['00:15', '05:50', '06:20', '15:10']);
 });
 
+test('a calendar edit keeps the original end and versions when a refresh splits the block', async ({
+  page,
+}) => {
+  const version = '2026-10-01T16:00:00.000Z';
+  const dialog = await editBlock(page, { ...SUMMER_BLOCK, version });
+  const end = field(dialog, 'Arbeitsende');
+  await typeInto(page, end, ['ArrowRight', '4', '5']);
+  await readBlock(page, { ...SUMMER_BLOCK, jobAfterBreak: 'new-job', version: '2026-10-02T08:00:00Z' });
+  await expect(end).toHaveText('15:45');
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'save-entry-block');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    entries: [1, 2, 3, 4].map((index) => ({ id: `40000000-0000-4000-8000-00000000000${index}`, version })),
+    changes: [{ id: '40000000-0000-4000-8000-000000000004', timestamp: '2026-07-15T13:45:00.000Z' }],
+  });
+  await answerHeldWrite(page, null);
+  await expect(dialog.getByRole('alert')).toContainText(
+    'Dieser Eintrag wurde gerade von jemand anderem geändert.',
+  );
+  await expect(end).toHaveText('15:45');
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText('Arbeitsende', { exact: true })).toHaveCount(0);
+});
+
 test('a save refused because another person changed the block keeps the typed times, and the reopened block saves', async ({
   page,
 }) => {

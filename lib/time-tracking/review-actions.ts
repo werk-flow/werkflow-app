@@ -275,16 +275,18 @@ export async function getPendingSessionDetails(
     const titles = await readApprovalJobTitles(admin, orgId, [...new Set(jobIds)]);
     if (!titles) return { success: false, error: 'fetch_failed' };
     if (primaryJob && session.jobTitle) titles.set(primaryJob, session.jobTitle);
-    // Take only the automatic break from the calendar. No proposal becomes an editable boundary.
+    // The projected day's last entry sets its rule. No proposal becomes an editable boundary.
     const extra = proposals?.entries.filter((entry) => entry.userId === session.userId);
     if (extra?.length) {
       const calendar = approvalBlocks(session, [...recorded, ...extra], settings);
       for (const block of blocks) {
         const shown = calendar.find((item) => item.calendarBlockId === block.calendarBlockId);
-        if (shown?.breakPolicy?.breakMode !== 'automatic') continue;
+        if (!shown?.breakPolicy) continue;
+        if (shown.breakPolicy.breakMode === 'automatic') block.breaks = shown.breaks ?? [];
+        // Drop synthetic breaks so the dialog derives manual ones from the recorded source entries.
+        else if (block.breakPolicy?.breakMode === 'automatic') block.breaks = [];
         block.breakPolicy = shown.breakPolicy;
         block.breakDayPosition = shown.breakDayPosition;
-        block.breaks = shown.breaks ?? [];
       }
     }
     return {

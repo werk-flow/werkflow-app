@@ -7,20 +7,32 @@ function grouped(digits: string): string {
   return groupedInteger.format(BigInt(digits));
 }
 
-/** `-123456` → `-1.234,56 €`. */
-export function formatEuroCents(cents: number): string {
+/** The number alone, also used to prefill a payment field. */
+export function formatGroupedEuroAmount(cents: number): string {
   if (!Number.isSafeInteger(cents)) throw new Error('document_amount_not_integer_cents');
   const absolute = Math.abs(cents);
   const euros = grouped(String(Math.trunc(absolute / 100)));
   const rest = String(absolute % 100).padStart(2, '0');
-  return `${cents < 0 ? '-' : ''}${euros},${rest} €`;
+  return `${cents < 0 ? '-' : ''}${euros},${rest}`;
+}
+
+/** Keep the print renderer's plain-text spacing. */
+export function formatEuroCents(cents: number): string {
+  return `${formatGroupedEuroAmount(cents)} €`;
+}
+
+// In wrapping screen text the currency sign belongs on the same line as the number.
+const EURO_SUFFIX = '\u00a0€';
+
+export function formatScreenEuroCents(cents: number): string {
+  return formatGroupedEuroAmount(cents) + EURO_SUFFIX;
 }
 
 /** `1286509` → `12.865 €`: a figure on a screen, rounded to the nearest euro and half away from zero. */
 export function formatWholeEuros(cents: number): string {
   if (!Number.isSafeInteger(cents)) throw new Error('document_amount_not_integer_cents');
   const euros = Math.round(Math.abs(cents) / 100);
-  return `${cents < 0 && euros > 0 ? '-' : ''}${grouped(String(euros))} €`;
+  return `${cents < 0 && euros > 0 ? '-' : ''}${grouped(String(euros))}${EURO_SUFFIX}`;
 }
 
 const QUANTITY = /^(-?)(\d+)(?:\.(\d{1,3}))?$/;

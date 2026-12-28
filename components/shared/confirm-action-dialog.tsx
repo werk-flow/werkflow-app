@@ -89,8 +89,8 @@ export function ConfirmActionDialog({
   confirmDisabled = false,
   ...step
 }: ConfirmActionStep & {
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
+  open?: boolean | undefined;
+  onOpenChange?: ((open: boolean) => void) | undefined;
   /** The control that opens the dialog; it takes the trigger's role through `asChild`. */
   trigger?: ReactNode;
   title: ReactNode;

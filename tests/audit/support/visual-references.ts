@@ -120,18 +120,24 @@ async function normalizeText(
       const compiled = patterns.map(
         ([source, replacement]) => [new RegExp(source, 'g'), replacement] as const,
       );
+      const shortDate = (date: string) => date.replace(/\b0/g, '');
       const rewrite = (value: string, node: Node): string => {
         const segment = node.parentElement?.getAttribute('data-segment');
         const part = segment && segmentStandIns[segment];
         if (part && value.trim()) return part;
-        // The board's head and the phone's list both pair „Mo“ with „12.01.“.
+        if (boardDates && /^heute (Mo|Di|Mi|Do|Fr|Sa|So) \d{1,2}\.\d{1,2}\.$/.test(value))
+          return 'heute Mo ' + shortDate(boardDates.Mo ?? '');
+        if (boardDates && /^\d{1,2}$/.test(value) && node.parentElement?.closest('button[data-week-date]')) {
+          const weekday = node.parentElement.closest('button')?.textContent?.slice(0, 2);
+          const date = weekday && boardDates[weekday];
+          if (date) return String(Number(date.slice(0, 2)));
+        }
+        // Preserve the short dates on the phone and padded dates on the board.
         if (boardDates && /^\d{1,2}\.\d{1,2}\.$/.test(value.trim())) {
-          const heading = node.parentElement?.closest(
-            '[data-board-column], [data-plantafel][data-layout="list"] h2',
-          );
+          const heading = node.parentElement?.closest('[data-board-column], [data-week-date]');
           const weekday = heading?.textContent?.slice(0, 2);
           const date = weekday && boardDates[weekday];
-          if (date) return date;
+          if (date) return heading?.hasAttribute('data-week-date') ? shortDate(date) : date;
         }
         let next = value;
         for (const [from, to] of exact) next = next.split(from).join(to);
