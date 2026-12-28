@@ -323,9 +323,10 @@ test('other list toolbars keep their tabs and search fields usable at 768 px', a
   const searchBox = await invoices.boundingBox();
   const button = await status.boundingBox();
   if (!searchBox || !button) throw new Error('Missing invoice search or filter');
-  // Beside the sidebar the toolbar is too narrow for both, so the filter takes the next line.
-  expect(button.y).toBeGreaterThanOrEqual(searchBox.y + searchBox.height);
-  expect(button.x).toBe(searchBox.x);
+  // The width of the machine's font decides whether the filter fits beside the search or takes the next line.
+  const beside = button.x >= searchBox.x + searchBox.width;
+  const below = button.y >= searchBox.y + searchBox.height;
+  expect(beside || below).toBe(true);
 
   // The offer list has a status select beside search.
   await expect(page.getByRole('combobox', { name: 'Status' })).toBeInViewport({ ratio: 1 });
