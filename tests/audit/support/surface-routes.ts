@@ -13,7 +13,7 @@ import {
 import type { TestWorld } from '../../golden/support/world';
 import { prepareMaintenanceContract } from './maintenance-contract-fixture';
 import { layoutNames, prepareLayoutDetails } from './layout-fixtures';
-import { AUDIT_ORDER_TITLE, ensureAuditBasket, ensureAuditOrder } from './order-fixtures';
+import { AUDIT_BASKET_TITLE, AUDIT_ORDER_TITLE, ensureAuditBasket, ensureAuditOrder } from './order-fixtures';
 import { ensurePhotoCases } from './photo-case-fixtures';
 import { surfaceFixture } from './surface-fixtures';
 
@@ -132,7 +132,10 @@ export async function detailDestination(
       heading: AUDIT_ORDER_TITLE,
     };
   if (pattern === '/inventar/warenkoerbe/[basketId]')
-    return { route: `/inventar/warenkoerbe/${(await ensureAuditBasket(world)).id}`, heading: 'Warenkorb' };
+    return {
+      route: `/inventar/warenkoerbe/${(await ensureAuditBasket(world)).id}`,
+      heading: AUDIT_BASKET_TITLE,
+    };
   const details = await prepareLayoutDetails(world);
   const names = layoutNames(world);
   switch (pattern) {

@@ -10,9 +10,6 @@ export const OFFER_FILTERS = {
   client: { label: 'Kunde', icon: UserRound },
 } as const;
 
-/** A filter that narrows nothing. */
-export const UNFILTERED = 'Alle';
-
 export const OFFER_COLUMNS: readonly SkeletonColumn[] = [
   {
     id: 'offer',

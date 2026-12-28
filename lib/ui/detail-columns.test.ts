@@ -77,7 +77,7 @@ const DETAIL_PAGES: readonly DetailPage[] = [
   {
     route: '/service/anlagen/[equipmentNumber]',
     pages: ['components/service/equipment-detail-content.tsx'],
-    skeleton: 'components/loading-states/equipment-page-skeleton.tsx',
+    skeleton: 'components/loading-states/equipment-detail-skeleton.tsx',
   },
   {
     // The status is known only once the invoice is read, so the skeleton mirrors an issued one. A draft's
@@ -99,6 +99,14 @@ const DETAIL_PAGES: readonly DetailPage[] = [
     pages: ['components/inventar/stock-count-record.tsx', 'app/(app)/inventar/zaehlung/[countId]/page.tsx'],
     skeleton: 'components/loading-states/stock-count-page-skeleton.tsx',
   },
+  {
+    route: '/inventar/warenkoerbe/[basketId]',
+    pages: [
+      'components/inventar/ids-basket-record.tsx',
+      'app/(app)/inventar/warenkoerbe/[basketId]/page.tsx',
+    ],
+    skeleton: 'components/loading-states/ids-basket-page-skeleton.tsx',
+  },
 ];
 
 /** Detail pages outside the app shell, which the phone route inventory of the shell does not hold. */
@@ -109,7 +117,15 @@ const OUTSIDE_SHELL_DETAIL_PAGES: readonly (Omit<DetailPage, 'route'> & { route:
     skeleton: 'components/loading-states/support-report-skeleton.tsx',
   },
 ];
-const ALL_DETAIL_PAGES = [...DETAIL_PAGES, ...OUTSIDE_SHELL_DETAIL_PAGES];
+const FIELD_RECORD = 'components/shared/field-record-frame.tsx';
+const ALL_DETAIL_PAGES = [
+  ...DETAIL_PAGES,
+  ...OUTSIDE_SHELL_DETAIL_PAGES,
+  {
+    pages: [FIELD_RECORD],
+    skeleton: 'components/auftraege/work-pack/field-job-loading.tsx',
+  },
+];
 
 // The static time overviews use the same frame for their page and loading state.
 const TIME_OVERVIEWS = [
@@ -134,7 +150,6 @@ const SINGLE_COLUMN_DETAILS: Readonly<Partial<Record<(typeof DYNAMIC_PHONE_ROUTE
   '/auftraege/projekt/[projectNumber]/[jobNumber]/uebergabe': 'the handover workspace is one column',
   '/auftraege/uebergaben/[targetType]/[targetId]': 'the handover workspace is one column',
   '/zeiterfassung/perioden/[periodId]': 'the period result is one column of cards and lists',
-  '/inventar/warenkoerbe/[basketId]': 'a basket is its facts above one list of lines to decide',
 };
 
 /** The `DetailColumns` layouts a source renders, in order. */
@@ -170,7 +185,11 @@ function layoutsOf(source: string): string[] {
 }
 
 function columnsOf(source: string): string[] {
-  return [...source.matchAll(/<DetailColumns\s+layout="([a-z-]+)"/g)].map((match) => match[1] ?? '');
+  if (source.includes('detailGridClass(') && !source.includes('className={DETAIL_CONTAINER}'))
+    throw new Error('The grid needs the detail size container.');
+  return [...source.matchAll(/<DetailColumns\s+layout="([a-z-]+)"|detailGridClass\('([a-z-]+)'\)/g)].map(
+    (match) => match[1] ?? match[2] ?? '',
+  );
 }
 
 function read(file: string): string {
@@ -213,7 +232,9 @@ test('every file that renders DetailColumns is a paired page, its skeleton or a 
     ...TIME_OVERVIEWS,
     ...Object.keys(VARIANT_PAGES),
   ]);
-  const unpaired = sourceFiles().filter((file) => !known.has(file) && read(file).includes('<DetailColumns'));
+  const unpaired = sourceFiles().filter(
+    (file) => !known.has(file) && /<DetailColumns|detailGridClass\(/.test(read(file)),
+  );
   expect(unpaired).toEqual([]);
   for (const file of Object.keys(VARIANT_PAGES))
     expect(layoutsOf(read(file)).length, file).toBeGreaterThan(0);
@@ -246,4 +267,11 @@ test('a loading boundary cannot silently fall back to the original record column
   expect(layoutsOf('<RecordPage />')).toEqual(['record']);
   expect(() => layoutsOf('<RecordPage {...standard} />')).toThrow('Declare the RecordPage variant');
   expect(layoutsOf('<RecordPage {...props} variant="standard" />')).toEqual(['standard']);
+});
+
+test('the first screen of the visit uses the live field tracks in their size container', () => {
+  expect(
+    layoutsOf(`<div className={DETAIL_CONTAINER}><div className={detailGridClass('field')} /></div>`),
+  ).toEqual(['field']);
+  expect(() => layoutsOf(`<div className={detailGridClass('field')} />`)).toThrow('size container');
 });

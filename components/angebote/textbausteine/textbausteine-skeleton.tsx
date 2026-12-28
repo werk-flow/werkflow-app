@@ -1,27 +1,31 @@
 'use client';
 
-import { ANGEBOTE_SUBPAGES } from '@/components/angebote/angebote-subpages';
-import { ListSubpageSkeleton } from '@/components/shared/list-subpage';
-import { SearchableListSkeleton } from '@/components/shared/searchable-list-skeleton';
-import { TEXT_BLOCK_COLUMNS } from './textbausteine-columns';
+import { ANGEBOTE_CATALOGS } from '@/components/angebote/angebote-subpages';
+import {
+  CatalogPageSkeleton,
+  CatalogPhoneSkeleton,
+  type CatalogSkeletonProps,
+  CATALOG_SKELETON_ROWS,
+} from '@/components/angebote/catalog-skeleton';
+import { ListTableFrame, SkeletonRows } from '@/components/ui/skeleton-table';
+import { KIND_FILTER, TEXT_BLOCK_COLUMNS } from './textbausteine-columns';
 
-// Content-only skeletons: the Angebote layout keeps the h1 and the area nav
-// on screen. Client module because the columns live in the client table.
+const rows = (
+  <>
+    <CatalogPhoneSkeleton />
+    <ListTableFrame columns={TEXT_BLOCK_COLUMNS}>
+      <SkeletonRows columns={TEXT_BLOCK_COLUMNS} rows={CATALOG_SKELETON_ROWS} interactive />
+    </ListTableFrame>
+  </>
+);
 
-export function TextBlockListSkeleton() {
+export function TextBlockPageSkeleton({ nav }: CatalogSkeletonProps) {
   return (
-    <SearchableListSkeleton
-      label="Textbausteine werden geladen."
-      columns={TEXT_BLOCK_COLUMNS}
-      filters={['view', 'kind']}
+    <CatalogPageSkeleton
+      copy={ANGEBOTE_CATALOGS.textBlocks}
+      moreFilters={[KIND_FILTER]}
+      rows={rows}
+      nav={nav}
     />
-  );
-}
-
-export function TextBlockPageSkeleton() {
-  return (
-    <ListSubpageSkeleton copy={ANGEBOTE_SUBPAGES.textBlocks}>
-      <TextBlockListSkeleton />
-    </ListSubpageSkeleton>
   );
 }
