@@ -35,6 +35,8 @@ type StandardState =
   | (RecordGroups &
       LoadingTools & {
         kind: 'loading';
+        /** On a phone the title takes one line, as a person's name usually does. */
+        shortTitle?: boolean;
         badges?: boolean;
         /** `own-line`: on a phone the name takes a line of its own, as a company's usually does. */
         customer?: boolean | 'own-line';
@@ -126,7 +128,7 @@ export function RecordPageFrame({ tools, ...props }: StandardRecord & { tools?: 
               <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{eyebrow}</p>
             )}
             <RecordHeading standard>
-              <RecordTitle title={title} />
+              <RecordTitle title={title} short={state.kind === 'loading' && state.shortTitle} />
             </RecordHeading>
             <Summary state={state} />
             {state.kind === 'ready' && state.utility}
