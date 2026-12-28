@@ -1,0 +1,15 @@
+{
+  "screens": ["admin-anlage"],
+  "files": [
+    "app/(app)/service/anlagen/[equipmentNumber]/page.tsx",
+    "app/(app)/service/anlagen/[equipmentNumber]/loading.tsx",
+    "components/service/equipment-detail-content.tsx"
+  ],
+  "layout": {
+    "pattern": "record-page",
+    "375": { "rows": ["header", "quick", "main", "facts"] },
+    "1280": { "rows": ["header", ["facts", "main"]] },
+    "1920": { "rows": ["header", ["facts", "main", "side"]] }
+  },
+  "note": "Documents join the facts on desktop and move to the right on wide screens. Relations appear only for linked equipment."
+}

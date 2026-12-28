@@ -2,107 +2,96 @@
 
 import Link from 'next/link';
 import type { ReactElement } from 'react';
-import { ArrowRight, ExternalLink, LinkIcon, MapPin, RefreshCw, Unlink } from 'lucide-react';
+import { ArrowRight, ExternalLink, MapPin, Phone, Unlink } from 'lucide-react';
 
+import { noIdentifiers, noWork } from './equipment-record';
+import { linkRelation } from './service-case-record';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { InlinePending } from '@/components/ui/inline-pending';
+import { Section } from '@/components/shared/section';
+import { TextLink } from '@/components/ui/text-link';
 import { ListRow } from '@/components/ui/list-row';
 import { setInstalledEquipmentWorkLink } from '@/lib/installed-equipment/actions';
 import { EQUIPMENT_IDENTIFIER_TYPE_LABELS, type EquipmentDetail } from '@/lib/installed-equipment/types';
-import { Fact } from './fact';
+import { caseContactLinks } from '@/lib/service-cases/contact-links';
 import type { EquipmentDetailActions } from './use-equipment-detail-actions';
 
-function EquipmentClientSection({ item }: { item: EquipmentDetail }): ReactElement {
+export function EquipmentCustomer({ item, stale }: { item: EquipmentDetail; stale: boolean }) {
+  const { phone, route } = caseContactLinks(item, stale);
   return (
-    <section className="rounded-lg border p-4">
-      <h2 className="text-base font-semibold">Kunde & Einsatzort</h2>
-      <ListRow asChild interactive className="mt-3">
-        <Link href={`/kunden/${encodeURIComponent(item.clientId)}`}>
-          <span className="min-w-0">
-            <span className="block text-sm font-medium">{item.clientName}</span>
-            <span className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
-              <MapPin className="size-3" />
-              {item.siteName}
-            </span>
-            <span className="mt-1 block text-xs text-muted-foreground">{item.siteAddress}</span>
-          </span>
-        </Link>
-      </ListRow>
-    </section>
-  );
-}
-
-function EquipmentIdentifiersSection({ item }: { item: EquipmentDetail }): ReactElement {
-  return (
-    <section className="rounded-lg border p-4">
-      <h2 className="text-base font-semibold">Kennungen</h2>
-      {item.identifiers.length ? (
-        <dl className="mt-3 space-y-3">
-          {item.identifiers.map((identifier) => (
-            <Fact
-              key={identifier.id}
-              label={EQUIPMENT_IDENTIFIER_TYPE_LABELS[identifier.identifierType]}
-              value={identifier.issuer ? `${identifier.value} · ${identifier.issuer}` : identifier.value}
-            />
-          ))}
-        </dl>
+    <>
+      <TextLink href={`/kunden/${encodeURIComponent(item.clientId)}`} className="font-semibold">
+        {item.clientName}
+      </TextLink>
+      <p>
+        <MapPin aria-hidden className="inline size-4" /> {item.siteName}
+        <br />
+        {route ? <TextLink href={route}>{item.siteAddress}</TextLink> : item.siteAddress}
+      </p>
+      {!stale && item.contactPhone && item.contactName && <p>Ansprechpartner: {item.contactName}</p>}
+      {phone ? (
+        <TextLink href={phone}>
+          <Phone aria-hidden className="inline size-4" /> {item.contactPhone}
+        </TextLink>
       ) : (
-        <EmptyState
-          size="compact"
-          className="mt-2"
-          title="Keine Kennung erfasst."
-          reason="Seriennummer, Zählernummer oder ein anderes Kennzeichen fehlt noch."
-          nextStep="Trag sie über „Bearbeiten“ ein, damit die Anlage vor Ort eindeutig ist."
-        />
+        !stale && item.contactPhone
       )}
-    </section>
+    </>
   );
 }
 
-function EquipmentRelationsSection({ item }: { item: EquipmentDetail }): ReactElement {
+export function EquipmentIdentifiersSection({ item }: { item: EquipmentDetail }) {
+  return item.identifiers.length ? (
+    <dl>
+      {item.identifiers.map((identifier) => (
+        <div key={identifier.id}>
+          <dt className="text-xs text-muted-foreground">
+            {EQUIPMENT_IDENTIFIER_TYPE_LABELS[identifier.identifierType]}
+          </dt>
+          <dd>
+            {identifier.value}
+            {identifier.issuer && ` · ${identifier.issuer}`}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  ) : (
+    <EmptyState size="compact" {...noIdentifiers} />
+  );
+}
+
+export function EquipmentRelations({ item }: { item: EquipmentDetail }) {
+  function relation(label: string, related: EquipmentDetail['parent']) {
+    return (
+      related && (
+        <ListRow
+          key={related.id}
+          asChild
+          interactive
+          variant="record"
+          className="flex items-center justify-between gap-2"
+        >
+          <Link href={`/service/anlagen/${encodeURIComponent(related.equipmentNumber)}`}>
+            <span>
+              {label}: {related.name}
+            </span>
+            <ArrowRight aria-hidden className="size-4 shrink-0" />
+          </Link>
+        </ListRow>
+      )
+    );
+  }
   return (
-    <section className="rounded-lg border p-4">
-      <h2 className="text-base font-semibold">Anlagenbeziehungen</h2>
-      <div className="mt-3 space-y-2">
-        {item.parent && (
-          <ListRow asChild interactive className="text-sm">
-            <Link href={`/service/anlagen/${item.parent.equipmentNumber}`}>
-              <span>Übergeordnet: {item.parent.name}</span>
-              <ArrowRight className="size-4" />
-            </Link>
-          </ListRow>
-        )}
-        {item.components.map((component) => (
-          <ListRow key={component.id} asChild interactive className="text-sm">
-            <Link href={`/service/anlagen/${component.equipmentNumber}`}>
-              <span>Komponente: {component.name}</span>
-              <ArrowRight className="size-4" />
-            </Link>
-          </ListRow>
-        ))}
-        {item.predecessor && (
-          <ListRow asChild interactive className="text-sm">
-            <Link href={`/service/anlagen/${item.predecessor.equipmentNumber}`}>
-              <span>Vorgänger: {item.predecessor.name}</span>
-              <ArrowRight className="size-4" />
-            </Link>
-          </ListRow>
-        )}
-        {item.successor && (
-          <ListRow asChild interactive className="text-sm">
-            <Link href={`/service/anlagen/${item.successor.equipmentNumber}`}>
-              <span>Nachfolger: {item.successor.name}</span>
-              <ArrowRight className="size-4" />
-            </Link>
-          </ListRow>
-        )}
-      </div>
-    </section>
+    <div className="divide-y">
+      {relation('Übergeordnet', item.parent)}
+      {item.components.map((component) => relation('Komponente', component))}
+      {relation('Vorgänger', item.predecessor)}
+      {relation('Nachfolger', item.successor)}
+    </div>
   );
 }
 
-function EquipmentWorkLinksSection({
+export function EquipmentWorkLinksSection({
   actions,
   onOpenWorkLink,
 }: {
@@ -117,111 +106,61 @@ function EquipmentWorkLinksSection({
   // with the reason.
   const shownWorkLinks = item.workLinks.filter((link) => !busy.isBusy(`unlink:${link.id}`));
   return (
-    <section className="rounded-lg border p-4">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-base font-semibold">Verknüpfte Arbeit</h2>
-        <span className="flex items-center gap-2">
-          <InlinePending active={workBusy} label="Änderungen werden übernommen" />
-          <Button type="button" variant="ghost" size="sm" onClick={onOpenWorkLink}>
-            <LinkIcon className="size-4" />
-            Verknüpfen
-          </Button>
-        </span>
-      </div>
-      {shownWorkLinks.length > 0 ? (
-        <div className="mt-3 space-y-2">
-          {shownWorkLinks.map((link) => (
-            <div key={link.id} className="flex items-center gap-1">
-              <ListRow asChild interactive className="min-w-0 flex-1 text-sm">
-                <Link href={link.href}>
-                  <span className="truncate">{link.label}</span>
-                  <ExternalLink className="size-4 shrink-0" />
-                </Link>
-              </ListRow>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                label={`Verknüpfung ${link.label} entfernen`}
-                disabled={workBusy}
-                onClick={() =>
-                  perform(`unlink:${link.id}`, () =>
-                    setInstalledEquipmentWorkLink({
-                      equipmentId: item.id,
-                      expectedVersion: item.version,
-                      jobId: link.jobId,
-                      projectId: link.projectId,
-                      linked: false,
-                      reason: 'Verknüpfung entfernt',
-                      idempotencyKey: crypto.randomUUID(),
-                    }),
-                  )
-                }
-              >
-                <Unlink className="size-4" />
-              </Button>
+    <Section
+      title="Verknüpfte Arbeit"
+      action={{
+        ...linkRelation,
+        onClick: onOpenWorkLink,
+        disabled: actions.live.isStale,
+        pending: workBusy,
+      }}
+      state={{
+        kind: 'ready',
+        content:
+          shownWorkLinks.length > 0 ? (
+            <div className="divide-y">
+              {shownWorkLinks.map((link) => (
+                <div key={link.id} className="flex items-center gap-1">
+                  <ListRow
+                    asChild
+                    interactive
+                    variant="record"
+                    className="flex min-w-0 flex-1 items-center gap-2"
+                  >
+                    <Link href={link.href}>
+                      <span>{link.label}</span>
+                      <ExternalLink className="size-4 shrink-0" />
+                    </Link>
+                  </ListRow>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    label={`Verknüpfung ${link.label} entfernen`}
+                    disabled={workBusy || actions.live.isStale}
+                    onClick={() =>
+                      perform(`unlink:${link.id}`, () =>
+                        setInstalledEquipmentWorkLink({
+                          equipmentId: item.id,
+                          expectedVersion: item.version,
+                          jobId: link.jobId,
+                          projectId: link.projectId,
+                          linked: false,
+                          reason: 'Verknüpfung entfernt',
+                          idempotencyKey: crypto.randomUUID(),
+                        }),
+                      )
+                    }
+                  >
+                    <Unlink className="size-4" />
+                  </Button>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      ) : (
-        <EmptyState
-          size="compact"
-          className="mt-2"
-          title="Noch kein Auftrag oder Projekt verknüpft."
-          reason="An dieser Anlage lief noch keine Arbeit in WerkFlow."
-          nextStep="Verbinde Arbeit über „Verknüpfen“."
-        />
-      )}
-    </section>
-  );
-}
-
-type EquipmentDetailSidebarProps = {
-  actions: EquipmentDetailActions;
-  canCorrectTerminalAction: boolean;
-  onOpenWorkLink: () => void;
-  onOpenSource: () => void;
-  onOpenCorrection: () => void;
-  onOpenArchive: () => void;
-};
-
-/** Right column of the equipment detail page: context cards and the secondary actions. */
-export function EquipmentDetailSidebar({
-  actions,
-  canCorrectTerminalAction,
-  onOpenWorkLink,
-  onOpenSource,
-  onOpenCorrection,
-  onOpenArchive,
-}: EquipmentDetailSidebarProps): ReactElement {
-  const { item } = actions;
-  return (
-    <div className="min-w-0 space-y-6">
-      <EquipmentClientSection item={item} />
-      <EquipmentIdentifiersSection item={item} />
-      {(item.parent || item.components.length || item.predecessor || item.successor) && (
-        <EquipmentRelationsSection item={item} />
-      )}
-      <EquipmentWorkLinksSection actions={actions} onOpenWorkLink={onOpenWorkLink} />
-      <Button type="button" variant="outline" className="w-full" onClick={onOpenSource}>
-        <LinkIcon className="size-4" />
-        Herkunftsnachweis verknüpfen
-      </Button>
-      {canCorrectTerminalAction && (
-        <Button type="button" variant="outline" className="w-full" onClick={onOpenCorrection}>
-          <RefreshCw className="size-4" />
-          Abschlussaktion korrigieren
-        </Button>
-      )}
-      <Button
-        type="button"
-        variant="ghost"
-        className="w-full text-muted-foreground"
-        onClick={onOpenArchive}
-        disabled={!item.archivedAt && !['removed', 'replaced', 'decommissioned'].includes(item.state)}
-      >
-        {item.archivedAt ? 'Aus Archiv wiederherstellen' : 'Archivieren'}
-      </Button>
-    </div>
+          ) : (
+            <EmptyState size="compact" {...noWork} />
+          ),
+      }}
+    />
   );
 }
