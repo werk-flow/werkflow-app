@@ -97,7 +97,7 @@ function TargetPicker({
   disabled: boolean;
 }) {
   const work = useJobEntityOptions(
-    kind === 'project' ? { kind: 'projects' } : { kind: 'jobs', purpose: 'order-work' },
+    { kind: kind === 'project' ? 'projects' : 'jobs', purpose: 'order-work' },
     value ? [value] : [],
   );
   if (kind === 'location')

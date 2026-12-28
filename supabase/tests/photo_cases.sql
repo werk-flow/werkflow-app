@@ -7,7 +7,7 @@
 -- (migration 20271222120045_let_a_customer_add_photos_to_a_case.sql). A program checks each photo once, against the
 -- month's budget of the chat (migration 20271222120051_check_a_customers_photos_on_the_spot.sql). The office deletes a
 -- sent case with its Anfrage and photos while nothing came from it
--- (migration 20271222120116_delete_a_sent_case_with_its_photos_and_anfrage.sql).
+-- (migration 20271222120121_delete_a_sent_case_with_its_photos_and_anfrage.sql).
 begin;
 
 insert into auth.users (
