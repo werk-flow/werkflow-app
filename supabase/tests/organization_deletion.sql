@@ -101,6 +101,38 @@ insert into public.time_period_close_versions (
   opening_balance_total_minutes, period_delta_total_minutes, closing_balance_total_minutes
 ) values ('27900000-0000-0000-0000-000000000013', '27900000-0000-0000-0000-000000000030',
   '27900000-0000-0000-0000-000000000031', '27900000-0000-0000-0000-000000000001', 1, repeat('a', 64), 0, 0, 0);
+-- Seed as in the backfill. The insert triggers would already hold the same
+-- transaction lock that the deletion must avoid.
+alter table public.planning_occurrences disable trigger refresh_visit_reviews;
+alter table public.work_blockers disable trigger refresh_visit_reviews;
+alter table public.maintenance_due_work disable trigger refresh_visit_reviews;
+alter table public.job_visit_reports disable trigger refresh_visit_reviews;
+do $$
+declare
+  org uuid := '27900000-0000-0000-0000-000000000010';
+  owner_id uuid := '27900000-0000-0000-0000-000000000001';
+  job uuid := gen_random_uuid();
+  visit uuid := gen_random_uuid();
+begin
+  insert into public.jobs (id, organization_id, title, job_number, created_by)
+  values (job, org, 'Wartung', 'ODEL-10', owner_id);
+  insert into public.planning_occurrences (id, organization_id, job_id, entry_kind, time_kind, start_at, end_at)
+  values (visit, org, job, 'job_visit', 'timed', now(), now() + interval '1 hour');
+  insert into public.work_blockers (organization_id, job_id, kind, is_legacy) values (org, job, 'parking', true);
+  insert into public.maintenance_due_work (id, organization_id, maintenance_plan_id, maintenance_plan_revision_id,
+    original_due_date, due_date, window_start_date, window_end_date, status, job_id, planning_occurrence_id, created_by, updated_by)
+  values (gen_random_uuid(), org, gen_random_uuid(), gen_random_uuid(), current_date, current_date, current_date,
+    current_date, 'visit_created', job, visit, owner_id, owner_id);
+  insert into public.job_visit_reports (organization_id, job_id, visit_id, operation_id, outcome, not_possible_reason,
+    reported_by, captured_at, execution_version, maintenance_visit)
+  values (org, job, visit, gen_random_uuid(), 'not_possible', 'no_access', owner_id, now(), 0, true);
+  perform app_private.index_visit_reviews(org, job);
+end;
+$$;
+alter table public.planning_occurrences enable always trigger refresh_visit_reviews;
+alter table public.work_blockers enable always trigger refresh_visit_reviews;
+alter table public.maintenance_due_work enable always trigger refresh_visit_reviews;
+alter table public.job_visit_reports enable always trigger refresh_visit_reviews;
 set local session_replication_role = origin;
 
 create function pg_temp.expect_delete_refusal(
@@ -181,6 +213,8 @@ select pg_temp.expect_delete_refusal('a missing organization', '27900000-0000-00
   '27900000-0000-0000-0000-000000000001', 'Ohne Zeiten', 'org_not_found');
 
 do $$
+declare
+  v_locks bigint;
 begin
   if not exists (select 1 from public.time_entries where organization_id = '27900000-0000-0000-0000-000000000011')
     or not exists (select 1 from public.time_sessions where organization_id = '27900000-0000-0000-0000-000000000012')
@@ -196,8 +230,15 @@ begin
   if exists (select 1 from public.documents where organization_id = '27900000-0000-0000-0000-000000000017')
   then raise exception 'the deletion of an organization left its filed document whose period ended'; end if;
 
+  if not exists (select from app_private.open_visit_reviews where organization_id = '27900000-0000-0000-0000-000000000010')
+  then raise exception 'open visit review missing before organization deletion'; end if;
+  select count(*) into v_locks from pg_locks where pid = pg_backend_pid() and locktype = 'advisory';
   perform public.delete_organization(
     '27900000-0000-0000-0000-000000000010', '27900000-0000-0000-0000-000000000001', '  Ohne Zeiten ');
+  if (select count(*) from pg_locks where pid = pg_backend_pid() and locktype = 'advisory') is distinct from v_locks
+  then raise exception 'organization deletion took a visit-review advisory lock'; end if;
+  if exists (select from app_private.open_visit_reviews where organization_id = '27900000-0000-0000-0000-000000000010')
+  then raise exception 'organization deletion left an open visit review'; end if;
   if exists (select 1 from public.organizations where id = '27900000-0000-0000-0000-000000000010')
     or exists (select 1 from public.organization_members where organization_id = '27900000-0000-0000-0000-000000000010')
     or exists (select 1 from public.clients where organization_id = '27900000-0000-0000-0000-000000000010')
