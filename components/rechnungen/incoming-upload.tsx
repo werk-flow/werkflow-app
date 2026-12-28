@@ -101,7 +101,7 @@ function question(row: InvoiceUpload, busy: boolean, choose: () => void) {
   );
 }
 
-function description(rows: InvoiceUpload[]) {
+function uploadResult(rows: InvoiceUpload[]) {
   const done = rows.filter((row) => row.status === 'done').length;
   const count = rows.filter((row) => row.status === 'decision').length;
   const saved = done === 1 ? '1 Rechnung ist aufgenommen.' : done + ' Rechnungen sind aufgenommen.';
@@ -159,7 +159,7 @@ export function IncomingUpload({ organizationId, items, onClose }: IncomingUploa
       <DocumentUploadDialog
         open
         title="Rechnungen hochladen"
-        description={isPending ? 'Die Dateien werden automatisch hochgeladen.' : description(rows)}
+        description={isPending ? 'Die Dateien werden automatisch hochgeladen.' : uploadResult(rows)}
         rows={shown.map((row) =>
           row.status === 'decision'
             ? { ...row, decision: question(row, isPending, () => setChosen(row)) }
