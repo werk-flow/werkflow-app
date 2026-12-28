@@ -99,13 +99,14 @@ export function itemDialogPickerCreateAction(page: Page, picker: ItemDialogPicke
 }
 
 /** The /inventar views in tab order. */
-export const INVENTORY_VIEWS = ['items', 'locations', 'planned', 'movements'] as const;
+export const INVENTORY_VIEWS = ['items', 'locations', 'planned', 'movements', 'orders'] as const;
 type InventoryView = (typeof INVENTORY_VIEWS)[number];
 const INVENTORY_TABS = {
   items: 'Alle Artikel',
   locations: 'Lager',
   planned: 'Geplant',
   movements: 'Bewegungen',
+  orders: 'Bestellungen',
 } as const satisfies Record<InventoryView, string>;
 
 /** The row actions menu of an item on /inventar. */
