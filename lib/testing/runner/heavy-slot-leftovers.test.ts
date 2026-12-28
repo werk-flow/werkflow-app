@@ -1,7 +1,9 @@
+// check:changed scans scripts/{build,run-unit-tests}.ts
 import { afterEach, expect, test } from 'bun:test';
-import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { isAlive } from '../notified-run';
 import { groupExists } from '../local-stack/test-session';
 import { hasFlock, tryFlock } from './heavy-slot';
 import {
@@ -14,7 +16,7 @@ import {
   slotDirectory,
   slotScript,
 } from '../fixtures/heavy-slot-processes';
-import { HEAVY_SLOT_VARIABLE } from './unit-run-weight';
+import { BROAD_CONVENTION_FILES, HEAVY_SLOT_VARIABLE } from './unit-run-weight';
 
 // What a killed command leaves running ends before its heavy slot frees.
 
@@ -43,15 +45,74 @@ if (hasFlock()) {
     expect(groupExists(command)).toBe(true);
     return command;
   }
-  /** Whether the command still runs once the slot is free again. */
-  async function outlivesSlot(directory: string, command: number): Promise<boolean> {
+  async function waitForFreeSlot(directory: string): Promise<void> {
     const next = spawn('flock', [join(directory, 'slot-0'), 'true'], { stdio: 'ignore' });
     processes.push(next);
     expect(await exited(next)).toBe(0);
+  }
+  /** Whether the command still runs once the slot is free again. */
+  async function outlivesSlot(directory: string, command: number): Promise<boolean> {
+    await waitForFreeSlot(directory);
     const outlived = groupExists(command);
     if (outlived) process.kill(-command, 'SIGKILL');
     return outlived;
   }
+
+  // Run each launcher in a disposable tree. A planted test and a stand-in Next process
+  // both hold a socket open so only a signal ends them.
+  test.each(['run-unit-tests', 'build'])(
+    'after SIGKILL on %s alone its command ends before the slot frees',
+    async (launcher) => {
+      const directory = slotDirectory();
+      const probe = `require('node:net').createServer().listen(0, '127.0.0.1', () => console.info('ready ' + process.pid + ' now'));`;
+      const script = `scripts/${launcher}.ts`;
+      mkdirSync(join(directory, 'scripts'));
+      copyFileSync(script, join(directory, script));
+      if (launcher === 'run-unit-tests') {
+        for (const folder of ['lib/conventions', 'packages', 'apps/mobile/src'])
+          mkdirSync(join(directory, folder), { recursive: true });
+        symlinkSync(resolve('lib/testing'), join(directory, 'lib/testing'));
+        symlinkSync(resolve('scripts/unit-test-timeout.ts'), join(directory, 'scripts/unit-test-timeout.ts'));
+        for (let i = 0; i <= BROAD_CONVENTION_FILES; i++)
+          writeFileSync(
+            join(directory, `lib/conventions/${i}.test.ts`),
+            probe + 'await new Promise(() => {});',
+          );
+      } else {
+        mkdirSync(join(directory, 'node_modules/next/dist/bin'), { recursive: true });
+        symlinkSync(resolve('lib'), join(directory, 'lib'));
+        symlinkSync(resolve('scripts/check-stylesheet.ts'), join(directory, 'scripts/check-stylesheet.ts'));
+        writeFileSync(join(directory, 'node_modules/next/dist/bin/next'), probe);
+      }
+      const run = slotScript(
+        directory,
+        `
+        const { mock } = await import('bun:test');
+        mock.module('./lib/testing/runner/app-port', () => ({ workspacePorts: () => ({}), assertAppPortFree: () => {} }));
+        process.env.TMPDIR = process.env.WERKFLOW_HEAVY_SLOT_DIR;
+        process.argv = [process.execPath, '${script}'];
+        await import(${JSON.stringify(join(directory, script))});`,
+      );
+      const pid = Number(/ready (\d+) now/.exec(await printed(run, ' now'))?.[1]);
+      expect(isAlive(pid)).toBe(true);
+      try {
+        expect(readFileSync(join(directory, 'slot-0'), 'utf8').split('\n')[0]).toBe(String(run.pid));
+        if (launcher === 'run-unit-tests') {
+          // A terminal sends Ctrl+C to the foreground process group.
+          const groups = execFileSync('ps', ['-o', 'pgid=', '-p', `${run.pid},${pid}`], { encoding: 'utf8' })
+            .trim()
+            .split(/\s+/);
+          expect(groups).toHaveLength(2);
+          expect(groups[0]).toBe(groups[1]);
+        }
+        run.kill('SIGKILL');
+        await waitForFreeSlot(directory);
+        expect(isAlive(pid)).toBe(false);
+      } finally {
+        if (isAlive(pid)) process.kill(pid, 'SIGKILL');
+      }
+    },
+  );
 
   // werk-flow/werkflow-app#1681: SIGKILL ended `scripts/heavy.ts` with the shell around it. Its tsc lived on
   // without a slot, and the next command started beside it.

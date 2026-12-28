@@ -66,20 +66,20 @@ export async function groupGone(groupId: number, withinMs = 5_000): Promise<bool
 }
 
 /**
- * Records a command's group in the heavy slot this process runs in, and returns how to remove the record.
- * SIGKILL ends this process without its cleanup; the slot's holder then ends the groups it recorded.
+ * Records a command in this process's heavy slot. A command sharing the terminal group records only its pid.
+ * SIGKILL ends this process without its cleanup; the slot's holder then ends the commands it recorded.
  */
-function recordInHeavySlot(groupId: number): () => void {
+export function recordInHeavySlot(id: number, target: 'group' | 'process'): () => void {
   const slot = process.env[HEAVY_SLOT_VARIABLE];
   if (!slot) return () => undefined;
   const groups = heavySlotGroups(heavySlotDirectory(process.env), slot);
-  const record = join(groups, String(groupId));
+  const record = join(groups, target === 'group' ? String(id) : `pid-${id}`);
   try {
     mkdirSync(groups, { recursive: true });
     writeFileSync(record, `${process.pid}\n`);
   } catch (error) {
     // -- The command already runs. Without a record it only misses the cleanup after a SIGKILL.
-    console.warn(`[werkflow-test] Could not record process group ${groupId} in its heavy slot:`, error);
+    console.warn(`[werkflow-test] Could not record ${target} ${id} in its heavy slot:`, error);
     return () => undefined;
   }
   return () => rmSync(record, { force: true });
@@ -110,7 +110,7 @@ export async function runSessionCommand(
     stdio: options.onStdout || options.onStderr ? ['ignore', 'pipe', 'pipe'] : (options.stdio ?? 'inherit'),
     detached: ownsGroup,
   });
-  const forget = ownsGroup && child.pid !== undefined ? recordInHeavySlot(child.pid) : undefined;
+  const forget = ownsGroup && child.pid !== undefined ? recordInHeavySlot(child.pid, 'group') : undefined;
   if (options.onStdout) child.stdout?.on('data', options.onStdout);
   else child.stdout?.resume();
   if (options.onStderr) child.stderr?.on('data', options.onStderr);

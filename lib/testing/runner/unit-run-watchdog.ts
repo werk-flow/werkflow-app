@@ -1,6 +1,7 @@
 import { closeSync, mkdtempSync, openSync, readSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
+import { recordInHeavySlot } from '../local-stack/test-session';
 
 // The wall-clock bound of a unit run (scripts/run-unit-tests.ts). Bun's
 // per-test timeout fires on the test process's own event loop, so a test that
@@ -110,6 +111,8 @@ export async function runWatchedUnitTests(
     stdio: ['inherit', 'inherit', 'inherit'],
     env: { ...process.env, [UNIT_PROGRESS_ENVIRONMENT]: progressFile },
   });
+  // Keep bun test in the foreground group for Ctrl+C. Its slot may signal only this child.
+  const forget = recordInHeavySlot(child.pid, 'process');
   const verdict: { stopped: string | null } = { stopped: null };
   // A chain of timeouts, not an interval: the check runs in this process, which no test blocks.
   let watch: ReturnType<typeof setTimeout> | undefined;
@@ -125,6 +128,7 @@ export async function runWatchedUnitTests(
     return { exitCode: verdict.stopped === null ? exitCode : 1, stopped: verdict.stopped };
   } finally {
     clearTimeout(watch);
+    forget();
     progress.close();
     rmSync(folder, { recursive: true, force: true });
   }

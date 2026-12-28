@@ -1,10 +1,10 @@
-import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { buildWithCurrentStylesheet } from '../lib/build/stylesheet-drift';
 import { checkBuiltStylesheet } from './check-stylesheet';
 import { calculateBuildInputs, type BuildReceipt } from '../lib/testing/evidence/build-identity';
+import { runSessionCommand, withTestSession } from '../lib/testing/local-stack/test-session';
 import { assertAppPortFree, workspacePorts } from '../lib/testing/runner/app-port';
 import { NEXT_BUILD_HEAP_MB, withHeavyNodeHeap } from '../lib/testing/runner/heavy-command';
 import { acquireHeavySlot } from '../lib/testing/runner/heavy-slot';
@@ -17,13 +17,12 @@ import { withWorkspaceTestLock } from '../lib/testing/runner/workspace-test-lock
 const repositoryRoot = realpathSync(resolve(import.meta.dir, '..'));
 
 function runNextBuild(buildId: string): Promise<number> {
-  return new Promise<number>((resolveExit, reject) => {
-    const child = spawn(
-      'node',
-      [resolve(repositoryRoot, 'node_modules/next/dist/bin/next'), 'build', ...process.argv.slice(2)],
+  return withTestSession((signal) =>
+    runSessionCommand(
+      ['node', resolve(repositoryRoot, 'node_modules/next/dist/bin/next'), 'build', ...process.argv.slice(2)],
       {
+        signal,
         cwd: repositoryRoot,
-        stdio: 'inherit',
         env: {
           ...process.env,
           NODE_ENV: 'production',
@@ -31,10 +30,8 @@ function runNextBuild(buildId: string): Promise<number> {
           WERKFLOW_BUILD_ID: buildId,
         },
       },
-    );
-    child.once('error', reject);
-    child.once('exit', (code) => resolveExit(code ?? 1));
-  });
+    ),
+  );
 }
 
 // Moved aside, never deleted: the next build starts cold, and the last stale cache stays for a look.
