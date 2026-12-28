@@ -259,8 +259,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('work-charging-basis-dialog.tsx'))
                 return { path: join(import.meta.dir, 'charging-basis-service-boundaries.ts') };
             });
-            // The conditions section saves through its contract's stand-in.
+            // The conditions section and the Leistungen list save through their contracts' stand-ins.
             builder.onResolve({ filter: /^@\/lib\/price-catalog\/actions$/ }, (args) => {
+              if (args.importer.endsWith('leistungen-content.tsx'))
+                return { path: join(import.meta.dir, 'leistungen-service-boundaries.ts') };
               if (args.importer.endsWith('client-conditions-section.tsx'))
                 return { path: join(import.meta.dir, 'customer-conditions-service-boundaries.ts') };
             });
@@ -549,6 +551,12 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               )
                 return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
             });
+            builder.onResolve(
+              { filter: /^@\/lib\/invoices\/(?:open-item-actions|reverse-payment-action)$/ },
+              () => ({
+                path: join(import.meta.dir, 'open-item-service-boundaries.ts'),
+              }),
+            );
             // „Offene Posten“ runs its real list on the address; the spec plays the other session's writes.
             builder.onResolve(
               { filter: /^(?:next\/navigation|next\/link|@\/hooks\/use-realtime-router-refresh)$/ },

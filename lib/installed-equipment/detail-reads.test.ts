@@ -57,7 +57,16 @@ const tableRows: Record<string, unknown[]> = {
   installed_equipment_work_links: [{ id: 'work-link-1', job_id: 'job-1', project_id: null }],
   installed_equipment_identifiers: [],
   clients: [{ id: 'client-1', name: 'Kunde' }],
-  client_sites: [{ id: 'site-1', name: 'Heizraum', street: null, postal_code: null, city: null }],
+  client_sites: [
+    {
+      id: 'site-1',
+      primary_contact_id: 'chosen',
+      name: 'Heizraum',
+      street: null,
+      postal_code: null,
+      city: null,
+    },
+  ],
   profiles: [{ id: 'user-1', first_name: 'Erika', last_name: 'Muster', email: null }],
   jobs: [{ id: 'job-1', job_number: 'AUF-1', title: 'Wartung' }],
   maintenance_plans: [planScopeRow('plan-1', 'coverage-1')],
@@ -102,7 +111,12 @@ const admin = {
       order: () => builder,
       range: () => builder,
       maybeSingle: async () =>
-        failing === `${table}:lookup` ? { data: null, error: failure } : { data: lookupRow, error: null },
+        failing === `${table}:lookup`
+          ? { data: null, error: failure }
+          : {
+              data: table === 'installed_equipment' ? lookupRow : (tableRows[table]?.[0] ?? null),
+              error: null,
+            },
       then: (resolve: (result: { data: unknown[] | null; error: typeof failure | null }) => void) =>
         resolve(
           failing === table ? { data: null, error: failure } : { data: tableRows[table] ?? [], error: null },
@@ -223,6 +237,8 @@ test('a failed lookup is a load failure, while a missing row is not found', asyn
 
 test('a failed related read fails the detail and is logged', async () => {
   for (const table of [
+    'client_sites:lookup',
+    'client_contacts:lookup',
     'installed_equipment_events',
     'installed_equipment_event_links',
     'installed_equipment_work_links',

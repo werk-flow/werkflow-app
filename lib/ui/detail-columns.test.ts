@@ -72,7 +72,7 @@ const DETAIL_PAGES: readonly DetailPage[] = [
   {
     route: '/service/anlagen/[equipmentNumber]',
     pages: ['components/service/equipment-detail-content.tsx'],
-    skeleton: 'components/loading-states/equipment-page-skeleton.tsx',
+    skeleton: 'components/loading-states/equipment-detail-skeleton.tsx',
   },
   {
     // The status is known only once the invoice is read, so the skeleton mirrors an issued one. A draft's

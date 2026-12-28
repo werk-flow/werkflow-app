@@ -264,10 +264,7 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   },
   {
     path: 'scripts/mcp/supabase-dev.ts',
-    coveredBy: [
-      { module: 'lib/security/supabase-dev-mcp.ts', test: 'lib/security/supabase-dev-mcp.test.ts' },
-      { module: 'lib/security/production-access.ts', test: 'lib/security/production-access.test.ts' },
-    ],
+    tests: ['lib/security/supabase-dev-mcp.test.ts'],
   },
   {
     path: 'scripts/migration/profile-export.ts',
