@@ -311,7 +311,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               },
               (args) => {
                 if (
-                  /components\/inventar\/(?:inventory-content|order-list-view|order-create-dialog|use-inventory-editing|use-article-terms)\.tsx?$/.test(
+                  /components\/inventar\/(?:inventory-content|order-list-view|order-detail-view|order-create-dialog|use-inventory-editing|use-article-terms)\.tsx?$/.test(
                     args.importer,
                   )
                 )

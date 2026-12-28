@@ -1,5 +1,8 @@
+import { useState } from 'react';
+
 import { StockCountView } from '@/components/inventar/stock-count-view';
 import { BannerProvider } from '@/components/ui/banner';
+import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import type { StockCount } from '@/lib/inventory/stock-count';
@@ -18,7 +21,7 @@ const ARTICLES = [
   { itemId: '33400000-0000-4000-8000-000000000003', name: 'Siphon', sku: 'S-3' },
 ];
 
-const COUNT: StockCount = {
+export const COUNT: StockCount = {
   id: '33400000-0000-4000-8000-000000000004',
   status: 'open',
   locationId: '33400000-0000-4000-8000-000000000005',
@@ -38,6 +41,7 @@ const COUNT: StockCount = {
 };
 
 export function InventoryStockCountContractFixture() {
+  const [count, setCount] = useState(COUNT);
   return (
     <BannerProvider>
       <main>
@@ -45,7 +49,18 @@ export function InventoryStockCountContractFixture() {
         <Field label="Andere Eingabe" htmlFor="other-invalid" error="Prüfe diese Eingabe.">
           <Input id="other-invalid" defaultValue="falsch" readOnly />
         </Field>
-        <StockCountView count={COUNT} />
+        <Button
+          type="button"
+          onClick={() =>
+            setCount((shown) => ({
+              ...shown,
+              lines: shown.lines.map((line) => ({ ...line, onHand: line.onHand + 1 })),
+            }))
+          }
+        >
+          Neuen Stand laden
+        </Button>
+        <StockCountView count={count} />
       </main>
     </BannerProvider>
   );
