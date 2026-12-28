@@ -30,7 +30,26 @@ test('the running clock goes on from the activity that a correction gave it', as
     aDayLater: { ...pause('22:00', BATH), shown: minutes(0, 60) },
   };
   const works = (names: string, job: string) => ({ names, offers: ['Pause', 'Fahrt starten', job] });
+  const running = (since: string, activity: string, presence: number) => ({
+    since,
+    activity,
+    resume: activity,
+    presence,
+  });
   expect(JSON.parse(stdout)).toEqual({
+    legacy: {
+      'later start': { ...running('08:30', 'work', 270), shift: '08:30', shown: minutes(270, 0) },
+      'call-out': { ...running('11:30', 'callout', 300), shift: '08:00', shown: minutes(300, 0, 90) },
+      'job before a break': {
+        ...running('12:00', 'break', 300),
+        shift: '08:00',
+        breakSince: '12:00',
+        resume: 'work',
+        job: 'Bad',
+        shown: minutes(240, 60),
+      },
+      'added end': { presence: 90, since: null, shift: null, shown: minutes(90, 0) },
+    },
     results: {
       'a job that was a break, and on with the first button': {
         ...pause('12:00'),

@@ -60,7 +60,11 @@ mock.module('@/lib/personnel/targets', () => ({
 const responsibilities = await import('@/lib/responsibilities/server');
 mock.module('@/lib/responsibilities/server', () => ({
   ...responsibilities,
-  authorizeResponsibilityForTarget: async () => ({ success: true }),
+  loadResponsibilityRuntimeState: async () => ({ roleByUser: new Map([[employeeId, 'employee']]) }),
+  findEffectiveResponsibilityHolder: () => ({
+    userId: world.callerId,
+    source: { kind: 'role_default', role: 'admin' },
+  }),
 }));
 const { getPendingVacationRequestsForApprover, previewVacationRequest, createVacationRequest } = await import(
   '@/lib/vacation/actions'

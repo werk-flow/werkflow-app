@@ -23,6 +23,7 @@ import {
   type LinkTargetType,
 } from './document-link-dialog-state';
 import { DocumentLinkTargetList } from './document-link-target-list';
+import { useStaleRecordGuard, type RetryStale } from './stale-record-guard';
 
 function formatChangeCount(count: number): string {
   return count === 1 ? '1 Änderung' : `${count} Änderungen`;
@@ -81,13 +82,45 @@ function DocumentLinkSearchField({
     />
   );
 }
+function DocumentLinkFooter({
+  dialog,
+  onCancel,
+  onSave,
+}: {
+  dialog: ReturnType<typeof useDocumentLinkDialogState>;
+  onCancel: () => void;
+  onSave: () => void;
+}): ReactElement {
+  return (
+    <DialogFooter>
+      <p className="mr-auto text-sm text-muted-foreground">
+        {dialog.selectedCount} verknüpft
+        {dialog.changeCount > 0 ? ` · ${formatChangeCount(dialog.changeCount)}` : ''}
+      </p>
+      <Button type="button" variant="outline" onClick={onCancel} disabled={dialog.isSaving}>
+        Abbrechen
+      </Button>
+      <Button
+        pending={dialog.isSaving}
+        type="button"
+        onClick={onSave}
+        disabled={dialog.isSaving || !dialog.isDirty}
+      >
+        <LinkIcon className="size-4" />
+        Speichern
+      </Button>
+    </DialogFooter>
+  );
+}
 export function DocumentLinkDialog({
   document,
   open,
   onOpenChange,
   onComplete,
-}: DocumentLinkDialogProps): ReactElement {
+  retryStale,
+}: DocumentLinkDialogProps & { retryStale?: RetryStale }): ReactElement {
   const dialog = useDocumentLinkDialogState({ document, open, onOpenChange, onComplete });
+  const guard = useStaleRecordGuard(retryStale, dialog.handleSave, 'Deine Auswahl bleibt erhalten.');
 
   const activeTarget = dialog.targets.find((target) => target.type === dialog.targetType);
 
@@ -137,32 +170,11 @@ export function DocumentLinkDialog({
             />
           )}
 
+          {guard.feedback}
           <ErrorText>{dialog.saveError}</ErrorText>
         </div>
 
-        <DialogFooter>
-          <p className="mr-auto text-sm text-muted-foreground">
-            {dialog.selectedCount} verknüpft
-            {dialog.changeCount > 0 ? ` · ${formatChangeCount(dialog.changeCount)}` : ''}
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-            disabled={dialog.isSaving}
-          >
-            Abbrechen
-          </Button>
-          <Button
-            pending={dialog.isSaving}
-            type="button"
-            onClick={dialog.handleSave}
-            disabled={dialog.isSaving || !dialog.isDirty}
-          >
-            <LinkIcon className="size-4" />
-            Speichern
-          </Button>
-        </DialogFooter>
+        <DocumentLinkFooter dialog={dialog} onCancel={() => onOpenChange(false)} onSave={guard.onWrite} />
       </DialogContent>
     </Dialog>
   );
