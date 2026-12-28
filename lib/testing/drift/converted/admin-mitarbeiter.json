@@ -1,0 +1,43 @@
+{
+  "screens": ["admin-mitarbeiter"],
+  "files": [
+    "app/(app)/mitarbeiter/(page)/page.tsx",
+    "app/(app)/mitarbeiter/(page)/loading.tsx",
+    "components/mitarbeiter/mitarbeiter-tabs.tsx",
+    "components/mitarbeiter/directory-frame.tsx",
+    "components/loading-states/mitarbeiter-page-skeleton.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "figures", "tools", "tabs", "results", "primary"],
+      "docked": ["primary"],
+      "components": {
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "tools": ["input", "button"],
+        "primary": ["button"],
+        "results": ["list-row"]
+      }
+    },
+    "1280": {
+      "rows": ["header", "figures", ["tabs", "tools"], "filters", "results"],
+      "inside": { "header": ["primary"] },
+      "components": {
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "tools": ["input", "button"],
+        "primary": ["button"]
+      }
+    },
+    "1920": {
+      "rows": ["header", "figures", ["tabs", "tools"], "filters", "results"],
+      "detailBeside": ["figures", "tabs", "filters", "results"],
+      "inside": { "header": ["primary"] },
+      "components": {
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "tools": ["input", "button"],
+        "primary": ["button"],
+        "detail": ["button"]
+      }
+    }
+  }
+}
