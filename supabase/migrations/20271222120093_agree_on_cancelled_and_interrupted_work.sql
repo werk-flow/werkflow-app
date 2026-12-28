@@ -22,28 +22,29 @@ returns public.work_execution_state language sql stable security definer set sea
   from public.projects p where p.id = p_project_id;
 $$;
 
--- Keep the previous section indexes for rollback. These expressions match the new lookups.
+-- Give parked cancellations their own index key. Each release reads them only
+-- in its section, without scanning the archive to find them in the Parkplatz.
 create index jobs_work_section_idx on public.jobs ((
   case when project_id is null then organization_id::text || case
-    when execution_state = 'cancelled' then 'archived'
+    when status = 'geparkt' and execution_state = 'cancelled' then 'cancelled_parked'
     when status = 'geparkt' then 'parked'
     when coalesce(execution_state, case status when 'fertig' then 'execution_complete'::public.work_execution_state else 'not_started' end)
-      in ('execution_complete', 'handed_over') then 'archived'
+      in ('execution_complete', 'handed_over', 'cancelled') then 'archived'
     else 'active' end end
 )) include (id, organization_id, project_id, status, execution_state) where (
   case when project_id is null then organization_id::text || case
-    when execution_state = 'cancelled' then 'archived'
+    when status = 'geparkt' and execution_state = 'cancelled' then 'cancelled_parked'
     when status = 'geparkt' then 'parked'
     when coalesce(execution_state, case status when 'fertig' then 'execution_complete'::public.work_execution_state else 'not_started' end)
-      in ('execution_complete', 'handed_over') then 'archived'
+      in ('execution_complete', 'handed_over', 'cancelled') then 'archived'
     else 'active' end end
 ) is not null;
 create index projects_work_section_idx on public.projects ((
   organization_id::text || case
-    when execution_state_override = 'cancelled' then 'archived'
+    when status_override = 'geparkt' and execution_state_override = 'cancelled' then 'cancelled_parked'
     when execution_state_override is null and status_override is distinct from 'abgeschlossen' then 'by_jobs'
     when status_override = 'geparkt' then 'parked'
-    when execution_state_override in ('execution_complete', 'handed_over') then 'archived'
+    when execution_state_override in ('execution_complete', 'handed_over', 'cancelled') then 'archived'
     when execution_state_override is not null then 'active'
     else 'archived' end
 ));
@@ -60,6 +61,10 @@ AS $function$
 begin return (
   with queries as materialized (
     select key section, coalesce(value->>'status','alle') status, coalesce(value->>'entryType','alle') entry_type,
+      -- The previous build partitions the returned rows again. Keep its split until it can no longer roll back.
+      opt.work_states,
+      case when key = (case when opt.work_states then 'archived' else 'parked' end)
+        then array[key, 'cancelled_parked'] else array[key] end sections,
       lower(coalesce(value->>'search','')) search,
       array(select jsonb_array_elements_text(value->'clientIds')) client_ids,
       array(select jsonb_array_elements_text(value->'employeeIds')) employee_ids,
@@ -70,15 +75,16 @@ begin return (
       least(greatest(coalesce((value->>'pageSize')::int,50),1),100) page_size,
       greatest(coalesce((value->>'page')::bigint,1),1) page,
       -- Without a filter the total is the section's count. A key missing here counts as a filter: slower, never wrong.
-      not value - array['page','pageSize','sort','direction','enabled'] <@ '{"search":"","status":"alle","entryType":"alle","clientIds":[],"employeeIds":[],"dateFrom":"","dateTo":"","undated":false,"withClient":false}' filtered
+      not value - array['page','pageSize','sort','direction','enabled','workStates'] <@ '{"search":"","status":"alle","entryType":"alle","clientIds":[],"employeeIds":[],"dateFrom":"","dateTo":"","undated":false,"withClient":false}' filtered
     from jsonb_each(p_queries)
+    cross join lateral (select coalesce(value->'workStates' = 'true'::jsonb, false) work_states) opt
   ), visible_jobs as not materialized (
     select j.*,
       case when j.project_id is null then j.organization_id::text || case
-        when j.execution_state = 'cancelled' then 'archived'
+        when j.status = 'geparkt' and j.execution_state = 'cancelled' then 'cancelled_parked'
         when j.status = 'geparkt' then 'parked'
         when coalesce(j.execution_state, case j.status when 'fertig' then 'execution_complete'::public.work_execution_state else 'not_started' end)
-          in ('execution_complete', 'handed_over') then 'archived'
+          in ('execution_complete', 'handed_over', 'cancelled') then 'archived'
         else 'active' end end list_key,
       case when j.execution_state = 'cancelled' then 'cancelled' when j.status = 'geparkt' then 'parked' else coalesce(j.execution_state::text,
         case j.status when 'nicht_bearbeitet' then 'not_started' when 'in_bearbeitung' then 'in_progress' else 'execution_complete' end) end unified_status
@@ -88,10 +94,10 @@ begin return (
     select p.*, own.section own_section, p.organization_id::text || own.section list_key
     from public.projects p
     cross join lateral (select case
-      when p.execution_state_override = 'cancelled' then 'archived'
+      when p.status_override = 'geparkt' and p.execution_state_override = 'cancelled' then 'cancelled_parked'
       when p.execution_state_override is null and p.status_override is distinct from 'abgeschlossen' then 'by_jobs'
       when p.status_override = 'geparkt' then 'parked'
-      when p.execution_state_override in ('execution_complete', 'handed_over') then 'archived'
+      when p.execution_state_override in ('execution_complete', 'handed_over', 'cancelled') then 'archived'
       when p.execution_state_override is not null then 'active'
       else 'archived' end section) own
     where p.organization_id is not distinct from p_organization_id
@@ -104,24 +110,25 @@ begin return (
       cross join lateral (select * from visible_jobs j where j.id = own.job_id offset 0) j
       where not p_is_manager and q.section = 'archived'
     ), single_jobs as not materialized (
-      select j.* from visible_jobs j
-      where j.list_key = p_organization_id::text || q.section and (p_is_manager or q.section <> 'archived')
+      select j.* from unnest(q.sections) wanted(section)
+      cross join lateral (select * from visible_jobs j where j.list_key = p_organization_id::text || wanted.section offset 0) j
+      where p_is_manager or q.section <> 'archived'
       union all
-      select * from own_jobs where list_key = p_organization_id::text || q.section
+      select j.* from own_jobs j join unnest(q.sections) wanted(section) on j.list_key = p_organization_id::text || wanted.section
     ), section_projects as not materialized (
-      select p.*, null::uuid[] own_job_ids from unnest(array[q.section, 'by_jobs']) wanted(section)
+      select p.*, null::uuid[] own_job_ids from unnest(array_append(q.sections, 'by_jobs')) wanted(section)
       cross join lateral (select * from organization_projects o where o.list_key = p_organization_id::text || wanted.section offset 0) p
       where p_is_manager or q.section <> 'archived'
       union all
       select p.*, own.job_ids from (select project_id, array_agg(id) job_ids from own_jobs group by project_id) own
       cross join lateral (select * from organization_projects o where o.id = own.project_id offset 0) p
-      where p.own_section in (q.section, 'by_jobs')
+      where p.own_section = any(array_append(q.sections, 'by_jobs'))
     ), project_entries as materialized (
       select p.id, 'project' kind, p.client_id, p.planned_start_date entry_date, p.created_at, p.project_number number,
         p.name title, p.description, concat_ws(' ',p.name,p.project_number,p.description) search_text,
         case when q.section = 'parked' then 'parked' else coalesce(p.execution_state_override::text,
-          case when work.total > 0 and work.cancelled = work.total then 'cancelled'
-            when p.status_override is null and effective.status <> 'abgeschlossen' and work.interrupted then 'interrupted' end,
+          case when (q.work_states or p.status_override is null) and work.total > 0 and work.cancelled = work.total then 'cancelled'
+            when q.work_states and p.status_override is null and effective.status <> 'abgeschlossen' and work.interrupted then 'interrupted' end,
           case effective.status when 'nicht_begonnen' then 'not_started' when 'in_bearbeitung' then 'in_progress' else 'execution_complete' end) end unified_status,
         case effective.status when 'nicht_begonnen' then 0 when 'in_bearbeitung' then 1 when 'abgeschlossen' then 2 else 3 end status_sort,
         -1 priority_sort, work.*
@@ -147,7 +154,7 @@ begin return (
       ) work
       cross join lateral (select coalesce(p.status_override::text, case when work.total=0 then 'nicht_begonnen' when work.parked>0 and work.parked+work.cancelled=work.total then 'geparkt' when work.completed+work.cancelled=work.total then 'abgeschlossen' when work.completed>0 or work.in_progress>0 then 'in_bearbeitung' else 'nicht_begonnen' end) status) effective
       where (p.own_section <> 'by_jobs' or case
-          when work.total > 0 and work.cancelled = work.total then 'archived'
+          when q.work_states and work.total > 0 and work.cancelled = work.total then 'archived'
           when effective.status = 'geparkt' then 'parked' when effective.status = 'abgeschlossen' then 'archived'
           else 'active' end = q.section)
         and (p_is_manager or work.total > 0)
@@ -160,7 +167,8 @@ begin return (
       select e.*, client.name client_name
       from (
         select j.id, 'standalone-job' kind, j.client_id, j.planned_date entry_date, j.created_at, j.job_number number,
-          j.title, j.description, concat_ws(' ',j.title,j.job_number,j.source_number,j.description,j.location) search_text, j.unified_status,
+          j.title, j.description, concat_ws(' ',j.title,j.job_number,j.source_number,j.description,j.location) search_text,
+          case when q.section = 'parked' then 'parked' else j.unified_status end unified_status,
           case j.status when 'nicht_bearbeitet' then 0 when 'in_bearbeitung' then 1 when 'fertig' then 2 else 3 end status_sort,
           case j.priority when 'niedrig' then 0 when 'mittel' then 1 else 2 end priority_sort,
           0::bigint total, 0::bigint completed, 0::bigint in_progress, 0::bigint parked, 0::bigint cancelled, false interrupted, array[j.id] job_ids, false job_found, false job_of_client
@@ -212,9 +220,9 @@ begin return (
       -- completedJobCount holds the cancelled jobs too, and so does parkedJobCount where they and the parked jobs are
       -- all: the previous release knows no cancelledJobCount and draws a project only in the section these counts give it.
       'entries', (select coalesce(jsonb_agg(jsonb_build_object('id',id,'type',kind,'jobCount',total,'completedJobCount',completed+cancelled,'inProgressJobCount',in_progress,'parkedJobCount',case when parked>0 and parked+cancelled=total then total else parked end,'cancelledJobCount',cancelled,
-        'interruptedByJobs',interrupted,
         'assignedUserIds',coalesce((select jsonb_agg(distinct a.user_id) from unnest(page.job_ids) assigned(job_id)
-          cross join lateral (select a.user_id from public.job_assignments a where a.job_id = assigned.job_id and a.organization_id is not distinct from p_organization_id offset 0) a),'[]'))),'[]') from page)
+          cross join lateral (select a.user_id from public.job_assignments a where a.job_id = assigned.job_id and a.organization_id is not distinct from p_organization_id offset 0) a),'[]'))
+        || case when q.work_states then jsonb_build_object('interruptedByJobs',interrupted) else '{}'::jsonb end),'[]') from page)
     ) page from counts
   ) result
 ); end $function$;

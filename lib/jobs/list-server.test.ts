@@ -113,14 +113,15 @@ async function runFixture(): Promise<void> {
               .then(onFulfilled, onRejected);
           return query;
         },
-        rpc: async (name: string) => {
+        rpc: async (name: string, args: { p_queries: Record<string, { workStates?: boolean }> }) => {
+          for (const query of Object.values(args.p_queries)) assert.equal(query.workStates, true);
           await answered(name);
           return failing === name ? lost : { data: pages, error: null };
         },
       };
     },
   }));
-  const { readJobListPage } = await import('./list-server');
+  const { countJobListEntries, readJobListPage } = await import('./list-server');
   const { jobListQuery } = await import('./list-page');
   const queries = { active: jobListQuery(), parked: jobListQuery(), archived: jobListQuery() };
 
@@ -197,10 +198,9 @@ async function runFixture(): Promise<void> {
 
   failing = null;
   pages.active.entries = [{ ...entry('project')(projects.named), jobCount: 1, interruptedByJobs: true }];
-  const interrupted = await readJobListPage(
-    { userId: callerId, orgId: ORGANIZATION_A, role: 'buero', isManagerOrAbove: true },
-    queries,
-  );
+  const office = { userId: callerId, orgId: ORGANIZATION_A, role: 'buero', isManagerOrAbove: true } as const;
+  assert.equal(await countJobListEntries(office, 'active', queries.active), pages.active.total);
+  const interrupted = await readJobListPage(office, queries);
   assert.ok(interrupted !== 'load_failed' && interrupted.projects[0]?.interruptedByJobs);
 }
 

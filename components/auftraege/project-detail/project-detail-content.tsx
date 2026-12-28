@@ -17,7 +17,6 @@ import { useRealtimeEvent } from '@/components/realtime/realtime-provider';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import {
   deriveProjectStatus,
-  progressJobCount,
   countProjectJobs,
   type Project,
   type Client,
@@ -185,7 +184,6 @@ function useProjectDetailState({
     useProjectArtifactOptions(instructionItems, projectTimeEntries);
 
   const counts = useMemo(() => countProjectJobs(liveJobs), [liveJobs]);
-  const total = progressJobCount(counts);
   // An employee holds only their own jobs. Keep the server's project-wide status.
   const liveDerivedStatus = isAdminOrManager ? deriveProjectStatus(liveProject, counts) : derivedStatus;
 
@@ -206,10 +204,7 @@ function useProjectDetailState({
     completedCount: counts.completedJobCount,
     inProgressCount: counts.inProgressJobCount,
     parkedCount: counts.parkedJobCount,
-    progressJobCounts:
-      isAdminOrManager && total > 0
-        ? { completed: counts.completedJobCount, inProgress: counts.inProgressJobCount, total }
-        : null,
+    progressJobCounts: isAdminOrManager && counts.jobCount > 0 ? counts : null,
     liveDerivedStatus,
   };
 }

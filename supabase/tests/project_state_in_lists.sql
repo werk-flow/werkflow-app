@@ -32,11 +32,39 @@ declare
   v_worker constant uuid := '12600000-0000-4000-8000-000000000002';
   v_case record;
   v_project uuid;
+  v_job uuid;
+  v_query jsonb;
   v_is_manager boolean;
   v_found jsonb;
   v_expected jsonb;
   v_failures text[] := '{}';
 begin
+  -- A rolled-back browser puts both rows back in the Parkplatz. If the RPC
+  -- sends either in the archive instead, the browser drops it from both lists.
+  insert into public.jobs (organization_id, title, created_by, status, execution_state)
+  values (v_org, 'B Montage', v_admin, 'geparkt', 'cancelled') returning id into v_job;
+  insert into public.projects (organization_id, name, created_by, status_override, execution_state_override)
+  values (v_org, 'A Heizung', v_admin, 'geparkt', 'cancelled') returning id into v_project;
+  foreach v_query in array array['{}'::jsonb, '{"workStates":"true"}'::jsonb] loop
+    v_found := public.list_job_entries_page(v_org, v_admin, true, jsonb_build_object(
+      'parked', v_query || '{"sort":"bezeichnung","direction":"asc","status":"parked"}',
+      'archived', v_query));
+    if v_found #> '{parked,statusCounts}' is distinct from '{"alle":2,"not_started":0,"in_progress":0,"interrupted":0}'::jsonb
+      or v_found #>> '{parked,total}' is distinct from '2'
+      or v_found #>> '{parked,entries,0,id}' is distinct from v_project::text
+      or v_found #>> '{parked,entries,1,id}' is distinct from v_job::text
+      or v_found #> '{parked,entries,0}' ? 'interruptedByJobs'
+      or v_found #>> '{archived,sectionTotal}' is distinct from '0'
+      or v_found #> '{archived,entries}' is distinct from '[]'::jsonb then
+      raise exception 'The previous build lost its parked rows or counts: %', v_found;
+    end if;
+  end loop;
+  v_found := public.list_job_entries_page(v_org, v_admin, true,
+    '{"archived":{"workStates":true,"status":"cancelled"},"parked":{"workStates":true}}');
+  if v_found #>> '{archived,total}' is distinct from '2' or v_found #>> '{parked,total}' is distinct from '0' then
+    raise exception 'A standalone job and project cancelled while parked must appear only in the archive as cancelled';
+  end if;
+
   for v_case in select * from jsonb_to_recordset($cases$[
     {"label": "every job cancelled before its start", "ownState": null, "setStatus": null,
      "jobs": [{"status": "nicht_bearbeitet", "state": "cancelled"}, {"status": "nicht_bearbeitet", "state": "cancelled"}],
@@ -135,7 +163,7 @@ begin
         'cancelledJobCount', entry.value -> 'cancelledJobCount', 'interruptedByJobs', entry.value -> 'interruptedByJobs'))
       into v_found
       from jsonb_each(public.list_job_entries_page(v_org, case when v_is_manager then v_admin else v_worker end,
-        v_is_manager, (select jsonb_object_agg(section, jsonb_build_object('status', v_case."listState", 'pageSize', 100))
+        v_is_manager, (select jsonb_object_agg(section, jsonb_build_object('workStates', true, 'status', v_case."listState", 'pageSize', 100))
           from unnest(array['active', 'parked', 'archived']) section))) page,
         jsonb_array_elements(page.value -> 'entries') entry
       where entry.value ->> 'id' = v_project::text;
@@ -171,14 +199,6 @@ begin
     end if;
   end loop;
 
-  insert into public.jobs (organization_id, title, created_by, status, execution_state)
-  values (v_org, 'Montage', v_admin, 'geparkt', 'cancelled');
-  v_found := public.list_job_entries_page(v_org, v_admin, true,
-    '{"archived":{"entryType":"jobs","status":"cancelled"},"parked":{"entryType":"jobs"}}');
-  if v_found #>> '{archived,total}' is distinct from '1' or v_found #>> '{parked,total}' is distinct from '0' then
-    raise exception 'A standalone job cancelled while parked must appear only in the archive as cancelled';
-  end if;
-
   -- An employee's list judges a project by their own jobs in it, the office's by all of them.
   v_project := gen_random_uuid();
   insert into public.projects (id, organization_id, name, created_by)
@@ -198,7 +218,7 @@ begin
     into v_found
     from unnest(array['not_started', 'in_progress', 'cancelled']) wanted(status),
       jsonb_each(public.list_job_entries_page(v_org, case when v_is_manager then v_admin else v_worker end,
-        v_is_manager, (select jsonb_object_agg(section, jsonb_build_object('status', wanted.status, 'pageSize', 100))
+        v_is_manager, (select jsonb_object_agg(section, jsonb_build_object('workStates', true, 'status', wanted.status, 'pageSize', 100))
           from unnest(array['active', 'parked', 'archived']) section))) page,
       jsonb_array_elements(page.value -> 'entries') entry
     where entry.value ->> 'id' = v_project::text;

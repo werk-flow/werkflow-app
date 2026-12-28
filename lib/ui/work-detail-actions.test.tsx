@@ -94,7 +94,7 @@ function projectPage(executionStateOverride: Project['executionStateOverride'], 
   );
 }
 
-test('the project card omits work cancelled while running from its counts', () => {
+test('the project card counts work cancelled while running separately', () => {
   const done: Job = { ...job, status: 'fertig', executionState: 'execution_complete' };
   const page = renderDetails(
     projectPage(null, [
@@ -107,11 +107,17 @@ test('the project card omits work cancelled while running from its counts', () =
   expect(page).toContain('100%');
   expect(page).toContain('Im Zeitplan');
   expect(page).not.toContain('1 in Bearbeitung');
+  expect(page).toContain('1 storniert');
 });
 
 test('a project with only cancelled jobs offers no shop and shows no zero of zero', () => {
-  expect(renderDetails(projectPage(null, [job]))).toContain('Im Shop bestellen');
-  const page = renderDetails(projectPage(null, [{ ...job, executionState: 'cancelled' }]));
+  const active = renderDetails(projectPage(null, [job]));
+  expect(active).toContain('Im Shop bestellen');
+  expect(active).not.toContain('0 storniert');
+  const cancelled: Job[] = [{ ...job, executionState: 'cancelled' }];
+  expect(renderDetails(projectPage(null, cancelled, false))).not.toContain('1 storniert');
+  const page = renderDetails(projectPage(null, cancelled));
+  expect(page).toContain('1 storniert');
   expect(page).not.toContain('Im Shop bestellen');
   expect(page).not.toContain('von 0 Aufträgen');
 });
