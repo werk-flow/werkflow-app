@@ -3,6 +3,10 @@ import { inScope } from '../../lib/testing/drift/patterns';
 import { expect, test, type Page } from '@playwright/test';
 import { fieldRecordLayout } from '../../lib/testing/drift/field-record-layout';
 import { layoutFindings } from '../../lib/testing/drift/layout-measure';
+import { measureInteractions } from '../../lib/testing/interaction-audit/measure';
+import { switchScheme } from '../../lib/testing/scheme';
+import { expectNoSidewaysOverflow } from '../audit/support/layout-measure';
+import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
 
 async function openField(page: Page, example: 'ready' | 'refused' = 'ready') {
@@ -11,6 +15,36 @@ async function openField(page: Page, example: 'ready' | 'refused' = 'ready') {
   }, example);
   await openContractFixture(page, 'drift-layouts', { stylesheet: true, heading: 'Wärmepumpe prüfen' });
 }
+
+test('the long job number fits beside the sidebar at 1280 px', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 812 });
+  await openField(page);
+  await page.getByRole('main').evaluate((main) => {
+    main.style.marginInlineStart = '248px';
+  });
+  await page.addStyleTag({ content: appFonts() });
+  await page.evaluate(() => document.fonts.ready);
+  const link = page.getByRole('link', { name: /^AUF-.*-LAYOUT$/ });
+  await expect(link).toBeVisible();
+  await expectNoSidewaysOverflow(page, 'field work with a long job number');
+  const facts = page.getByRole('main').locator('[data-pattern-region="facts"]');
+  expect(await facts.evaluate((column) => column.scrollWidth - column.clientWidth)).toBe(0);
+});
+
+test('the field action dock answers touch-down at 375 px in dark mode', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openField(page);
+  await switchScheme(page, 'dark');
+  const dock = page.getByRole('main').locator('[data-dock]');
+  await expect(dock.getByRole('button', { name: 'Einsatz abschließen' })).toBeVisible();
+  expect(
+    await measureInteractions(
+      page,
+      { role: 'employee', id: 'employee-record', width: 375, scheme: 'dark' },
+      dock,
+    ),
+  ).toEqual([]);
+});
 
 for (const width of [375, 768, 1280, 1920] as const) {
   test(`the field work at ${width} px keeps one action and preserves a draft across tabs and a direct link`, async ({

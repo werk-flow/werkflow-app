@@ -212,7 +212,7 @@ export function fieldVisit(
         {job.jobNumber && (
           <div className="mt-4 hidden border-t pt-4 md:block">
             <p className="text-xs font-medium text-muted-foreground">Auftrag</p>
-            <Button variant="link" size="sm" flushStart asChild>
+            <Button variant="link" size="choice" className="px-3" flushStart asChild>
               <a href="#auftrag">{job.jobNumber}</a>
             </Button>
           </div>

@@ -9,9 +9,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
 export function FieldRecordFixture({
+  contact = <p>Kontakt</p>,
   execution,
   failed = false,
 }: {
+  contact?: React.ReactNode;
   execution?: React.ReactNode;
   failed?: boolean;
 }) {
@@ -24,7 +26,7 @@ export function FieldRecordFixture({
       goal="Prüfe den Anlagendruck."
       place="Musterstraße 1"
       quick={<Button variant="outline">Route</Button>}
-      contact={<p>Kontakt</p>}
+      contact={contact}
       steps={
         failed ? (
           <BannerProvider>

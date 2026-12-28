@@ -47,6 +47,8 @@ function fieldTargets() {
   notice.className = 'mb-4 empty:hidden';
   const history = document.createElement('div');
   history.className = 'mb-6 empty:hidden';
+  // React installs a no-op click handler on portal hosts. Only their children are controls.
+  for (const host of [action, notice, history]) host.role = 'presentation';
   function place(element: HTMLElement) {
     return (parent: HTMLDivElement | null) => {
       parent?.append(element);
