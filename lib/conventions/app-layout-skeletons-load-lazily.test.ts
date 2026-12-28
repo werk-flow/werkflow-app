@@ -119,6 +119,16 @@ function staticallyReachedSkeletons(
   );
 }
 
+test('opening settings loads no list toolbar or search controls through its loading and error views', () => {
+  const listModules = new Set([
+    'components/shared/list-page-frame.tsx',
+    'components/shared/list-toolbar.tsx',
+    'components/ui/search-input.tsx',
+  ]);
+  const edges = staticEdges('app/(app)/einstellungen/layout.tsx', repositorySources);
+  expect(edges.filter(([, target]) => listModules.has(target))).toEqual([]);
+});
+
 describe('the (app) layout loads route skeletons lazily', () => {
   test("the layout's static imports reach no route's loading skeleton", () => {
     const loadingFiles = listProductSources(['app']).filter((file) =>

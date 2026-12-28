@@ -53,6 +53,24 @@ for (const width of [320, 375, 768, 1280, 1920]) {
   });
 }
 
+test('a failed membership read keeps the knowledge heading, scope and way back without editors', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.sidebarSettingsFailed = true;
+  });
+  await openKnowledge(page);
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText(ORGANIZATION_MEMORY_LINK);
+  await expect(main.getByText('Gilt für Musterbetrieb Haustechnik GmbH', { exact: true })).toBeVisible();
+  await expect(main.getByRole('link', { name: 'Zurück zu Organisation', exact: true })).toHaveAttribute(
+    'href',
+    '/einstellungen/organisation',
+  );
+  await expect(main.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeEnabled();
+  await expect(main.getByRole('textbox')).toHaveCount(0);
+});
+
 test('a refused approval stays at its proposal, leaving the other decision and the draft intact', async ({
   page,
 }) => {
@@ -80,6 +98,26 @@ test('a refused approval stays at its proposal, leaving the other decision and t
   await expect(rows).toHaveCount(1);
   await expect(rows.getByRole('alert')).toHaveCount(0);
   await expect(note(page)).toHaveValue('Unser Entwurf');
+});
+
+test('a refusal stays visible if a refresh removed its pending proposal', async ({ page }) => {
+  await openKnowledge(page);
+  const main = page.getByRole('main');
+  const business = main.getByRole('listitem').filter({ hasText: 'Über den Betrieb' });
+  await business.getByRole('button', { name: 'Übernehmen', exact: true }).click();
+  await expectHeldWrite(page, 'review-proposal');
+  await page.evaluate(() => {
+    const read = window.knowledgeRead;
+    window.knowledgeRead = {
+      ...read,
+      proposals: read.proposals.filter((item) => item.document !== 'betrieb'),
+    };
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  await expect(business).toHaveCount(0);
+  await answerHeldWrite(page, 'proposal_gone');
+  await expect(main.getByRole('alert')).toHaveText(REVIEW_FAILURES.proposal_gone);
+  await expect(main.getByRole('listitem').getByRole('alert')).toHaveCount(0);
 });
 
 test('a save validates the byte cap and keeps later edits through a failed refresh', async ({ page }) => {

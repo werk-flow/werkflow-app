@@ -47,7 +47,7 @@ export const decideOrganizationMemoryProposal: MemoryActions['decideOrganization
   input,
 ) => {
   const refusal = await holdWrite('review-proposal', input);
-  if (refusal === 'ai_disabled') return { success: false, error: refusal };
+  if (refusal === 'ai_disabled' || refusal === 'proposal_gone') return { success: false, error: refusal };
   const read = window.knowledgeRead;
   window.knowledgeRead = {
     ...read,

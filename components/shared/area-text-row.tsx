@@ -1,7 +1,31 @@
 import type { ReactNode } from 'react';
+import { PageHeader, type PageBreadcrumb } from '@/components/shared/page-header';
+import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { ErrorText } from '@/components/ui/error-text';
 import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
+
+/** An area's text and history share the list layout without loading search or list actions. */
+export function AreaTextPage({
+  title,
+  back,
+  summary,
+  nav,
+  children,
+}: {
+  title: string;
+  back: PageBreadcrumb;
+  summary: ReactNode;
+  nav: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <PageShell pattern="list-page">
+      <PageHeader pattern="list-page" title={title} breadcrumbs={[back]} nav={nav} subtitle={summary} />
+      <PageBody>{children}</PageBody>
+    </PageShell>
+  );
+}
 
 /** A divided text row. A short status shares the heading, decisions follow the full text. */
 export function AreaTextRow({

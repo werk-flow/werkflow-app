@@ -25,7 +25,7 @@ import {
   AreaFieldSkeleton,
   AreaChoiceSkeleton,
 } from '@/components/shared/area-form';
-import { AreaTextRow, AreaTextSkeleton } from '@/components/shared/area-text-row';
+import { AreaTextPage, AreaTextRow, AreaTextSkeleton } from '@/components/shared/area-text-row';
 import { FormPair } from '@/components/shared/form-body';
 import { FormGroupsLayout } from '@/components/shared/form-layout';
 import { FormLayout } from '@/components/shared/form-page';
@@ -214,27 +214,38 @@ export function FormBlock() {
             <AreaChoiceSkeleton labels={['Standardversion bestätigen', 'Neue Ausnahmeregel anlegen']} />
           </>
         </AreaLoadingGroup>
-        <AreaReadGroup title="Frühere Fassungen">
-          <ol className="divide-y">
-            <AreaTextRow meta="12.01.2027, 12:00" status="Aktuell">
-              Notfälle zuerst einplanen.
-            </AreaTextRow>
-            <AreaTextRow
-              meta="11.01.2027, 10:00"
-              actions={
-                <Button variant="outline" size="sm" disabled>
-                  Zurückholen
-                </Button>
-              }
-            >
-              Termine am Vortag bestätigen.
-            </AreaTextRow>
-          </ol>
-        </AreaReadGroup>
-        <AreaLoadingGroup title="Notiz">
-          <AreaTextSkeleton rows={8} />
-        </AreaLoadingGroup>
       </AreaForm>
+      <Stage height={650}>
+        <AreaTextPage
+          title="Notizen"
+          back={{ href: '/einstellungen/organisation', label: 'Zurück zu Organisation' }}
+          summary="Gilt für den ganzen Betrieb"
+          nav={SETTINGS_HEADER.nav}
+        >
+          <AreaForm description="Du kannst eine frühere Fassung zurückholen.">
+            <AreaReadGroup title="Frühere Fassungen">
+              <ol className="divide-y">
+                <AreaTextRow meta="12.01.2027, 12:00" status="Aktuell">
+                  Notfälle zuerst einplanen.
+                </AreaTextRow>
+                <AreaTextRow
+                  meta="11.01.2027, 10:00"
+                  actions={
+                    <Button variant="outline" size="sm" disabled>
+                      Zurückholen
+                    </Button>
+                  }
+                >
+                  Termine am Vortag bestätigen.
+                </AreaTextRow>
+              </ol>
+            </AreaReadGroup>
+            <AreaLoadingGroup title="Notiz">
+              <AreaTextSkeleton rows={8} />
+            </AreaLoadingGroup>
+          </AreaForm>
+        </AreaTextPage>
+      </Stage>
     </Group>
   );
 }

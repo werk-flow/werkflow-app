@@ -17,6 +17,7 @@ import { AreaTextRow } from '@/components/shared/area-text-row';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorText } from '@/components/ui/error-text';
 import { useGroupRead } from '@/hooks/use-group-read';
 import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { useBusyIds } from '@/hooks/use-busy-id';
@@ -59,13 +60,16 @@ function Proposal({
   organizationId,
   proposal,
   settle,
+  failure,
+  setFailure,
 }: {
   organizationId: string;
   proposal: OrganizationMemoryProposal;
   settle: SettleOnChange;
+  failure: string | null;
+  setFailure: (failure: string | null) => void;
 }) {
   const busy = useBusyIds<'accept' | 'decline'>();
-  const [failure, setFailure] = useState<string | null>(null);
 
   async function decide(approve: boolean): Promise<void> {
     setFailure(null);
@@ -133,8 +137,21 @@ function Proposals({
   proposals: OrganizationMemoryProposal[];
 }) {
   const settle = useSettleOnChange(proposals);
+  // A refusal can arrive after revalidation has already removed its row.
+  const [failures, setFailures] = useState(() => new Map<string, string>());
+  const present = (id: string) => proposals.some((proposal) => proposal.id === id);
+  const removedFailure = [...failures.keys()].some((id) => !present(id));
+
+  function report(id: string, message: string | null) {
+    setFailures((current) => {
+      if (message) return new Map(current).set(id, message);
+      return new Map([...current].filter(([key]) => key !== id && present(key)));
+    });
+  }
+
   return (
     <AreaReadGroup title={KNOWLEDGE.proposals}>
+      <ErrorText>{removedFailure && REVIEW_FAILURES.proposal_gone}</ErrorText>
       {proposals.length === 0 ? (
         <EmptyState
           size="compact"
@@ -145,7 +162,14 @@ function Proposals({
       ) : (
         <ol className="divide-y">
           {proposals.map((proposal) => (
-            <Proposal key={proposal.id} organizationId={organizationId} proposal={proposal} settle={settle} />
+            <Proposal
+              key={proposal.id}
+              organizationId={organizationId}
+              proposal={proposal}
+              settle={settle}
+              failure={failures.get(proposal.id) ?? null}
+              setFailure={(message) => report(proposal.id, message)}
+            />
           ))}
         </ol>
       )}
