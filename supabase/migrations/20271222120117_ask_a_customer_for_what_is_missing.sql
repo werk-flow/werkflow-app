@@ -648,7 +648,7 @@ grant execute on function public.send_photo_case_round(uuid, text, uuid, text, u
 
 -- @destructive: after release 01b1eca4ad8a8a826ccb4142f10b7f042e2e7bcf: that build does not know photo_cases, and the replacement keeps every parameter name and adds a trailing default, so each earlier call resolves to it and refuses a case with a further answer
 drop function public.delete_photo_case(uuid, uuid, uuid, boolean);
--- As in 20271222120053_delete_a_sent_case_with_its_photos_and_anfrage.sql. p_answers is how many further answers the
+-- As in 20271222120116_delete_a_sent_case_with_its_photos_and_anfrage.sql. p_answers is how many further answers the
 -- caller saw, so one that came while the office confirmed is not deleted unread.
 -- Refusals: not_authorized, automation_not_released, photo_case_not_found, photo_case_has_request,
 -- photo_case_has_work, photo_case_in_use.
