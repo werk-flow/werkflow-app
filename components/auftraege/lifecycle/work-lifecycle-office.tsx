@@ -31,7 +31,7 @@ export type JobSteps = {
 
 export type OfficeStep = {
   step: ReturnType<typeof workNextStep>;
-  jobSteps: JobSteps | undefined;
+  jobSteps?: JobSteps;
   blockingCount: number;
 };
 
