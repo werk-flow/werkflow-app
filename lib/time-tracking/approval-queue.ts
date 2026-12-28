@@ -62,34 +62,41 @@ export async function readPendingSessionQueue(input: {
   // authorization is resolved before any profile lookup.
   const groups = groupPendingEntries(approvableEntries);
   const jobIds = [...new Set(groups.map(pendingGroupJobId).filter((id): id is string => id !== null))];
-  const [profiles, jobs] = await Promise.all([
+  const [profiles, jobTitleById] = await Promise.all([
     readInBatches([...new Set(groups.map((group) => group.userId))], (batch) =>
       admin
         .from('profiles')
         .select('id, first_name, last_name')
         .in('id', [...batch]),
     ),
-    readInBatches(jobIds, (batch) =>
-      admin
-        .from('jobs')
-        .select('id, title, description')
-        .eq('organization_id', organizationId)
-        .in('id', [...batch]),
-    ),
+    readApprovalJobTitles(admin, organizationId, jobIds),
   ]);
-  const detailError = profiles.error ?? jobs.error;
-  if (detailError) {
-    logReadFailure('getPendingSessions: names or job titles failed', detailError);
-    return { success: false, error: 'fetch_failed' };
-  }
+  if (profiles.error) logReadFailure('getPendingSessions: names failed', profiles.error);
+  if (profiles.error || !jobTitleById) return { success: false, error: 'fetch_failed' };
   const profileById = new Map<string, PersonName>(profiles.data.map((profile) => [profile.id, profile]));
-  const jobTitleById = new Map(
-    jobs.data.map((job) => [job.id, getJobDisplayTitle({ title: job.title, description: job.description })]),
-  );
 
   // One session per manual submission; the grouping rule lives in pending-sessions.ts.
   const sessions = groups.map((group) => toPendingSession(group, profileById, jobTitleById));
   return { success: true, sessions };
+}
+
+export async function readApprovalJobTitles(
+  admin: AdminClient,
+  organizationId: string,
+  jobIds: string[],
+): Promise<Map<string, string> | null> {
+  const jobs = await readInBatches(jobIds, (batch) =>
+    admin
+      .from('jobs')
+      .select('id, title, description')
+      .eq('organization_id', organizationId)
+      .in('id', [...batch]),
+  );
+  if (jobs.error) {
+    logReadFailure('getPendingSessions: job titles failed', jobs.error);
+    return null;
+  }
+  return new Map(jobs.data.map((job) => [job.id, getJobDisplayTitle(job)]));
 }
 
 function pendingGroupJobId(group: PendingEntryGroup): string | null {
@@ -110,6 +117,9 @@ function toPendingSession(
     lastName: profile?.last_name || null,
     clockIn: group.clockIn ? toTimeEntry(group.clockIn) : null,
     clockOut: group.clockOut ? toTimeEntry(group.clockOut) : null,
+    breaks: group.entries
+      .filter((entry) => entry !== group.clockIn && entry !== group.clockOut)
+      .map(toTimeEntry),
     entryIds: group.entries.map((entry) => entry.id),
     date: group.date,
     createdAt: group.createdAt,

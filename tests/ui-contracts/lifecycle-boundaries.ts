@@ -2,6 +2,7 @@ import type { ActionResult } from '@/lib/action-result';
 import type { WorkEntityOption, WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import type { AuthUrlFixtureName } from './auth-url-boundaries';
 import type { FeedbackFixtureName } from './feedback-boundaries';
+import type { RecordExample } from './invoice-record-boundaries';
 import type { CheckoutFixtureName } from './organization-checkout-boundaries';
 
 type LifecycleActions = typeof import('@/lib/work-lifecycle/actions');
@@ -29,7 +30,7 @@ declare global {
     uiContractDriftConverted?: boolean;
     /** The page, planted fault and selection of the drift-layouts fixture (drift-layout-fixture.tsx). */
     uiContractDriftLayout?: {
-      page: 'list' | 'chat' | 'form' | 'dialog' | 'record';
+      page: import('./drift-layout-fixture').LayoutPage;
       example?: import('./foundation-record').RecordExample;
       fault?: string;
       selected?: boolean;
@@ -45,6 +46,7 @@ declare global {
       | 'foundation'
       | 'drift-measures'
       | 'drift-layouts'
+      | 'comparison'
       | 'chat-page'
       | 'entry-form'
       | 'form-page'
@@ -76,6 +78,8 @@ declare global {
       | 'calendar'
       | 'options'
       | 'list-navigation'
+      | 'other-list-toolbars'
+      | 'job-list-filters'
       | 'document-rows'
       | 'document-work-context'
       | 'document-search'
@@ -133,6 +137,8 @@ declare global {
       | 'offer-work-link'
       | 'customer'
       | 'customer-create'
+      | 'customer-work'
+      | 'employee-work'
       | 'customer-menu-edit'
       | 'customer-communication'
       | 'request-capture'
@@ -142,13 +148,14 @@ declare global {
       | 'billing-parties'
       | 'sickness-record'
       | 'sickness-sections'
+      | 'own-vacation'
       | 'absence-picker'
       | 'schedule-parked-picker'
-      | 'vacation-request'
       | 'problem-report'
       | 'own-problem-reports'
       | 'support-triage'
       | 'support-queue'
+      | 'open-items'
       | 'support-filing'
       | 'inventory-refresh'
       | 'inventory-unit'
@@ -169,6 +176,7 @@ declare global {
       | 'leistungen-packages'
       | 'textbausteine'
       | 'automations'
+      | 'customer-photos'
       | 'customer-conditions'
       | 'customer-conditions-section'
       | 'customer-payment-terms'
@@ -179,6 +187,8 @@ declare global {
       | 'invoice-editor'
       | 'invoice-settings'
       | 'invoice-list'
+      | 'invoice-release'
+      | `invoice-record-${RecordExample}`
       | 'invoice-deliveries-issued'
       | 'invoice-deliveries-cancelled'
       | 'invoice-deliveries-retry'
@@ -191,6 +201,9 @@ declare global {
       | 'maintenance-follow-up'
       | 'maintenance-create'
       | 'maintenance-settings'
+      | 'profile-settings'
+      | 'time-settings'
+      | 'personnel-settings'
       | 'service-report-delivery'
       | 'offer-delivery'
       | 'site-access-review'

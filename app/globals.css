@@ -12,7 +12,7 @@
 @source not '../lib/ai';
 @source not '../**/*.test.{ts,tsx,mjs}';
 /* Words and identifiers in our code that Tailwind also reads as utilities. No element uses them. */
-@source not inline('{collapse,container,invert,ordinal,ring,static,transform}');
+@source not inline('{!filter,blur,collapse,container,filter,invert,ordinal,ring,static,transform}');
 
 /* `theme(inline)` writes Tailwind's constants (container widths, transition timing) into the rules that use
    them: as a variable each costs every rule its long name. The ones below stay variables. The Grundlagen
@@ -303,7 +303,7 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
   }
 
   .list-figures {
-    --text-figure-key: --spacing(8);
+    --text-figure-key: var(--text-figure-key-full);
   }
   .list-sheet [data-slot='field'] > label {
     align-items: end;
@@ -613,7 +613,7 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
      row, a key figure, the running time. */
   --text-figure-entry: 0.875rem;
   --text-figure-row: 1rem;
-  --text-figure-key: 2rem;
+  --text-figure-key: var(--text-figure-key-full);
   --text-figure-running: 3.5rem;
 }
 
@@ -637,6 +637,8 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
 
 :root {
   --text-greeting-phone: 1.5rem;
+  /* List figures keep the desktop size on the phone. */
+  --text-figure-key-full: 2rem;
 }
 
 .narrow-column {
@@ -1132,11 +1134,28 @@ body.is-dragging * {
     row-gap: inherit;
     min-width: 0;
   }
-  .record-facts {
+  .record-check {
+    --file: auto;
+    scroll-padding: --spacing(16) 0 --spacing(24);
+  }
+  .record-pin [data-pattern-region='actions'] {
+    position: sticky;
+    bottom: 0;
+    padding-bottom: --spacing(3);
+    background: var(--background);
+  }
+  .record-facts:where(.record-stack) {
     order: 1;
   }
 
   @variant @4xl/detail {
+    .record-rail {
+      margin-bottom: --spacing(-10);
+    }
+    .record-pin {
+      position: sticky;
+      overflow-y: auto;
+    }
     .record-standard {
       row-gap: --spacing(7.5);
     }
@@ -1146,7 +1165,7 @@ body.is-dragging * {
     .record-columns:where(:has(.record-track)) {
       --record-facts: --spacing(70);
       column-gap: --spacing(8);
-      grid-template-rows: auto auto 1fr;
+      grid-template-rows: auto auto var(--file,) 1fr;
     }
     .record-track {
       display: grid;
@@ -1181,7 +1200,7 @@ body.is-dragging * {
 
     .record-columns,
     .record-sides {
-      grid-template-rows: auto 1fr;
+      grid-template-rows: auto var(--file,) 1fr;
     }
     .record-split {
       grid-area: 1/-3;

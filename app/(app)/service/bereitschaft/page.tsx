@@ -3,7 +3,6 @@ import { redirect } from 'next/navigation';
 
 import { OnCallWeekSkeleton } from '@/components/loading-states/on-call-skeletons';
 import { OnCallWeekContent } from '@/components/on-call/on-call-week-content';
-import { RegionLoadError } from '@/components/shared/region-load-error';
 import { isValidIsoDate } from '@/lib/calendar/date-range';
 import { readOnCallWeek } from '@/lib/on-call/reads';
 import { resolvePageMembership } from '@/lib/org/page-context';
@@ -28,8 +27,11 @@ async function OnCallWeek({ searchParams }: { searchParams: SearchParams }) {
   const { woche } = await searchParams;
   const day = typeof woche === 'string' && isValidIsoDate(woche) ? woche : null;
   const result = await readOnCallWeek(membership.orgId, day);
-  if (!result.success) {
-    return <RegionLoadError title="Die Bereitschaft konnte nicht geladen werden" />;
-  }
-  return <OnCallWeekContent key={membership.orgId} organizationId={membership.orgId} week={result.week} />;
+  return (
+    <OnCallWeekContent
+      key={`${membership.orgId}:${day ?? 'current'}`}
+      organizationId={membership.orgId}
+      week={result.success ? result.week : null}
+    />
+  );
 }

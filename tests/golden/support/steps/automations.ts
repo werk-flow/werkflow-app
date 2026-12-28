@@ -1,5 +1,6 @@
-import type { Locator, Page } from '@playwright/test';
-import { confirmed } from './shared';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { expectDefined } from '../../../../lib/testing/spec-support/expect-defined';
+import { confirmed, visibleText } from './shared';
 
 /** „Neuer Link“ in the header on a computer and at the bottom of a phone. */
 export const newPhotoLinkButton = (page: Page): Locator =>
@@ -26,3 +27,31 @@ export const photoCaseMenuButton = (page: Page, customer: string): Locator =>
 
 export const photoCaseDeletion = (page: Page, customer: string): Locator =>
   page.getByRole('alertdialog', { name: `Kunde „${customer}“ löschen?`, exact: true });
+
+/** A stage of the chart with its number of customers. */
+export const photoCaseStage = (page: Page, stage: string, count: number): Locator =>
+  page
+    .getByRole('button', { name: `${stage} ${count} ${count === 1 ? 'Kunde' : 'Kunden'}` })
+    .filter({ visible: true });
+
+/** How the row says that one photo came which the customer has not sent yet. */
+export const onePhotoArrived = (page: Page): Locator => visibleText(page, 'Ein Foto angekommen');
+
+/** Creates a link for the customer; the dialog with the finished message stays open. */
+export async function createPhotoLink(page: Page, customer: string): Promise<void> {
+  await newPhotoLinkButton(page).click();
+  const form = newPhotoLinkDialog(page);
+  await form.getByRole('textbox', { name: 'Name' }).fill(customer);
+  await form.getByRole('button', { name: 'Link erstellen', exact: true }).click();
+  await expect(photoLinkMessageButton(photoLinkDialog(page, customer), 'E-Mail')).toBeVisible();
+}
+
+/** The link's address on the tested server, from the address of a message button. */
+export const photoLinkAddress = (message: string | null): string =>
+  expectDefined(
+    /\/fotos#[A-Za-z0-9]{43}/.exec(decodeURIComponent(message ?? ''))?.[0],
+    'the link in the message',
+  );
+
+/** The code to read out, as the open dialog shows it. */
+export const photoLinkCode = (dialog: Locator): Locator => dialog.getByText(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/);

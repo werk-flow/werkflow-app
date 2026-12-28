@@ -6,11 +6,10 @@ import { newMigrationCompatibilityProblems } from './migration-compatibility';
 import { migrationVersionFromFileName } from './migration-history';
 import { type MigrationChanges, migrationChanges, sharedChanges } from './migration-targets';
 
-// DEV and PROD apply a merged migration with `supabase db push --include-all`, after main's
-// migrations that carry a higher version; a fresh database applies them in version order. Both
-// orders end in the same schema unless the two migrations change one object
-// (docs/technical/environments.md, "The migration rule"). This gate refuses that case and a
-// duplicate version, so a branch renames its migration only then.
+// Staging and production use `supabase db push --include-all`. A lower version can land
+// after a higher one, reversing the order on a fresh database. Refuse shared targets
+// in that case, and always refuse duplicate versions (docs/technical/environments.md,
+// "The migration rule").
 
 const MIGRATIONS = 'supabase/migrations';
 
@@ -50,12 +49,7 @@ const withVersion = (name: string): Migration[] => {
 };
 
 /** Check only added files; the base catalog supplies the function signatures old callers use. */
-function addedMigrationCompatibility(
-  root: string,
-  base: string,
-  added: readonly Migration[],
-  head: string | undefined,
-): string[] {
+function addedMigrationCompatibility(root: string, base: string, added: readonly Migration[]): string[] {
   const previous = added.length
     ? latestDatabaseFunctions(
         migrationsAt(root, base)
@@ -67,36 +61,30 @@ function addedMigrationCompatibility(
       )
     : [];
   return added.flatMap(({ name }) =>
-    newMigrationCompatibilityProblems(
-      head
-        ? git(root, ['show', `${head}:${MIGRATIONS}/${name}`])
-        : readFileSync(join(root, MIGRATIONS, name), 'utf8'),
-      previous,
-    ).map((problem) => `${MIGRATIONS}/${name}:${problem}`),
+    newMigrationCompatibilityProblems(readFileSync(join(root, MIGRATIONS, name), 'utf8'), previous).map(
+      (problem) => `${MIGRATIONS}/${name}:${problem}`,
+    ),
   );
 }
 
 /**
- * One problem per migration the working tree, or the commit `head`, adds since its merge base with
+ * One problem per migration the working tree adds since its merge base with
  * `mainRef` that shares its version with another migration on `mainRef` or in an open pull
  * request, or changes an object a migration on `mainRef` with a higher version also changes. Each
  * names the lowest free version that clears both. `openPullRequests` is null when GitHub could not
- * be read. The merge queue passes `head` to check a batch prefix against its parent without a
- * checkout (lib/testing/ci/queue.ts). Also refuses incompatible statements and function inputs in
+ * be read. Also refuses incompatible statements and function inputs in
  * added files, with the release marker or NOT VALID fix each requires.
  */
 export function migrationOrderProblems(input: {
   repositoryRoot: string;
   mainRef: string;
-  head?: string;
   openPullRequests: readonly OpenMigration[] | null;
 }): string[] {
   const root = input.repositoryRoot;
-  const { head } = input;
-  const base = git(root, ['merge-base', head ?? 'HEAD', input.mainRef]).trim();
+  const base = git(root, ['merge-base', 'HEAD', input.mainRef]).trim();
   const onMain = migrationsAt(root, input.mainRef).flatMap(withVersion);
   const known = new Set([...migrationsAt(root, base), ...onMain.map((migration) => migration.name)]);
-  const added = (head ? migrationsAt(root, head) : readdirSync(join(root, MIGRATIONS)))
+  const added = readdirSync(join(root, MIGRATIONS))
     .filter((name) => !known.has(name))
     .flatMap(withVersion)
     .sort((a, b) => (a.name < b.name ? -1 : 1));
@@ -128,13 +116,9 @@ export function migrationOrderProblems(input: {
         const shared = sharedChanges(mine, changesOnMain(other.name));
         return shared.length ? [{ ...other, shared }] : [];
       });
-  const compatibility = addedMigrationCompatibility(root, base, added, head);
+  const compatibility = addedMigrationCompatibility(root, base, added);
   const order = added.flatMap(({ name, version }) => {
-    const mine = migrationChanges(
-      head
-        ? git(root, ['show', `${head}:${MIGRATIONS}/${name}`])
-        : readFileSync(join(root, MIGRATIONS, name), 'utf8'),
-    );
+    const mine = migrationChanges(readFileSync(join(root, MIGRATIONS, name), 'utf8'));
     const twins = elsewhere.filter((other) => other.version === version).map((other) => other.where);
     const conflicts = twins.length ? [] : conflictsAt(version, mine);
     // The lowest version after the original that no other migration holds and no newer migration conflicts with.
@@ -153,7 +137,7 @@ export function migrationOrderProblems(input: {
     if (!conflicts.length) return [];
     const named = conflicts.map((other) => `${other.name} (${other.shared.join(', ')})`).join('; ');
     return [
-      `${MIGRATIONS}/${name} changes what a migration with a higher version on ${input.mainRef} also changes: ${named}. DEV and PROD applied that one first and a fresh database applies it after, so their schemas could differ. ${rename}`,
+      `${MIGRATIONS}/${name} changes what a migration with a higher version on ${input.mainRef} also changes: ${named}. Staging and production can apply these in the opposite order from a fresh database, producing different schemas. ${rename}`,
     ];
   });
   return [...order, ...compatibility];

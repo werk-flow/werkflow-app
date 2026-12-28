@@ -72,7 +72,9 @@ function useJobActionsMenuState({ job, onJobDeleted, onDeleteRequested }: JobDel
   const router = useRouter();
   const displayTitle = getJobDisplayTitle(job);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-  const [showEditDialog, setShowEditDialog] = useState(false);
+  // Mount the form only for a row someone edits. Keep it mounted after closing
+  // so its exit animation and focus return can finish.
+  const [showEditDialog, setShowEditDialog] = useState<boolean>();
   const { run: runDelete, isPending: isDeleting } = usePendingTask();
   const [error, setError] = useState<string | null>(null);
 
@@ -151,7 +153,7 @@ export function JobActionsMenu({
   } = useJobActionsMenuState({ job, onJobDeleted, onDeleteRequested });
 
   // The trigger shows a spinner while the edit form downloads for this row.
-  const editWaiting = lazyEditJobDialog.useWaiting(showEditDialog);
+  const editWaiting = lazyEditJobDialog.useWaiting(showEditDialog === true);
 
   return (
     <>
@@ -194,17 +196,19 @@ export function JobActionsMenu({
         </AlertDialogContent>
       </AlertDialog>
 
-      <lazyEditJobDialog.Dialog
-        job={job}
-        open={showEditDialog}
-        onOpenChange={setShowEditDialog}
-        selectedClient={job.clientId ? { id: job.clientId, name: clientName } : null}
-        members={members}
-        knownProject={
-          knownProject ? knownProjectOption(knownProject, job.clientId ? clientName : null) : undefined
-        }
-        onSuccess={onJobUpdated}
-      />
+      {showEditDialog !== undefined && (
+        <lazyEditJobDialog.Dialog
+          job={job}
+          open={showEditDialog}
+          onOpenChange={setShowEditDialog}
+          selectedClient={job.clientId ? { id: job.clientId, name: clientName } : null}
+          members={members}
+          knownProject={
+            knownProject ? knownProjectOption(knownProject, job.clientId ? clientName : null) : undefined
+          }
+          onSuccess={onJobUpdated}
+        />
+      )}
     </>
   );
 }

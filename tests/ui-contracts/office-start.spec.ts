@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { CalendarNavigationView } from '@/lib/calendar/navigation';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { expectNoSidewaysOverflow, expectTouchTargets } from '../audit/support/layout-measure';
+import { firstLoadingRow } from './calendar-panel-support';
 import { loadContractBundle } from './open-fixture';
 
 async function openStart(
@@ -86,6 +87,19 @@ test('with nothing open the office start says so, but only while its read is cur
   await expect(
     page.getByTestId('office-start-attention-stale-empty').getByText('Alles erledigt.'),
   ).toHaveCount(0);
+});
+
+test('with only personnel tasks open the office start leads to Aufgaben instead of saying that all is done', async ({
+  page,
+}) => {
+  await openStart(page);
+  const start = page.getByTestId('office-start-personnel-only');
+  await expect(
+    start.getByText('Hier steht gerade nichts an. Andere offene Aufgaben findest du unter „Aufgaben“.'),
+  ).toBeVisible();
+  await expect(start.getByRole('link', { name: 'Aufgaben öffnen' })).toHaveAttribute('href', '/aufgaben');
+  await expect(start.getByText('Alles erledigt.')).toHaveCount(0);
+  await expect(start.getByText('Max Mustermann')).toHaveCount(0);
 });
 
 test('a failed Aufgaben read shows its retry; a loading one its placeholder', async ({ page }) => {
@@ -264,6 +278,51 @@ async function expectDayInCalendar(day: Locator) {
     .toBe(true);
 }
 
+test('on a Sunday the focus on Monday lands beside the names, not behind them', async ({ page }) => {
+  await openStart(page, '2026-09-13T10:00:00Z', 800);
+  await resolveCalendarRead(page, 0, 'Rohrprüfung');
+  const scroller = page.getByRole('region', { name: 'Kalenderansicht' });
+  await expect(scroller).toHaveAttribute('data-calendar-state', 'ready');
+  const names = await page.getByRole('columnheader', { name: 'Mitarbeiter' }).boundingBox();
+  if (!names) throw new Error('Missing name column');
+  const add = page.getByRole('button', { name: 'Eintrag am Mo 7.9. anlegen', exact: true });
+  // The week opened on its last day, so Monday starts behind the names.
+  expect((await add.boundingBox())?.x).toBeLessThan(names.x + names.width);
+  await add.focus();
+  expect((await add.boundingBox())?.x).toBeGreaterThanOrEqual(names.x + names.width);
+});
+
+test('from a Sunday the next week opens on its Monday, not where today had scrolled the grid', async ({
+  page,
+}) => {
+  await openStart(page, '2026-09-13T10:00:00Z', 800);
+  await resolveCalendarRead(page, 0, 'Rohrprüfung');
+  const scroller = page.getByRole('region', { name: 'Kalenderansicht' });
+  await expect(scroller).toHaveAttribute('data-calendar-state', 'ready');
+  expect(await scroller.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+  await page.getByRole('button', { name: 'Nächste Woche', exact: true }).click();
+  await resolveCalendarRead(page, 1, 'Andere Woche');
+  await expect(page.getByRole('columnheader', { name: 'Mo 14.09.', exact: true })).toBeVisible();
+  await expect(scroller).toHaveJSProperty('scrollLeft', 0);
+});
+
+test('hiding the weekend on a Sunday leaves a manual scroll of the week alone', async ({ page }) => {
+  await openStart(page, '2026-09-13T10:00:00Z', 800);
+  await resolveCalendarRead(page, 0, 'Rohrprüfung');
+  const scroller = page.getByRole('region', { name: 'Kalenderansicht' });
+  await expect(scroller).toHaveAttribute('data-calendar-state', 'ready');
+  // Narrow enough that the five working days still scroll.
+  await scroller.evaluate((element) => {
+    element.style.width = '500px';
+    element.scrollLeft = 80;
+  });
+  await expect(scroller).toHaveJSProperty('scrollLeft', 80);
+  await page.getByRole('button', { name: /^Filter/ }).click();
+  await page.getByRole('checkbox', { name: 'Wochenende ausblenden' }).check();
+  await expect(page.getByRole('columnheader', { name: /^So 13\.09\./ })).toHaveCount(0);
+  await expect(scroller).toHaveJSProperty('scrollLeft', 80);
+});
+
 test('embedded calendar reveals today repeatedly and waits for an uncovered week', async ({ page }) => {
   await openStart(page, '2026-09-08T10:00:00Z');
   await resolveCalendarRead(page, 0, 'Rohrprüfung');
@@ -370,3 +429,121 @@ test('the placeholder the office sees first fits its column at 768 px, the calen
   ).toBeVisible();
   await expectNoSidewaysOverflow(page, 'the office start placeholder at 768 px');
 });
+
+async function answerVisit(page: Page) {
+  await expect.poll(() => page.evaluate(() => Boolean(window.answerDispatchRead))).toBe(true);
+  await page.evaluate(() =>
+    window.answerDispatchRead?.({
+      success: true,
+      overview: {
+        occurrences: [
+          {
+            occurrenceId: 'visit',
+            title: 'Wärmepumpe im Verwaltungsgebäude am Gewerbepark West einbauen',
+            startDate: '2026-09-10',
+            assignedEmployeeRecordIds: ['worker'],
+          },
+        ],
+        openChallengeCount: 0,
+        unscheduledJobs: [],
+        travelNotes: [],
+      },
+    }),
+  );
+}
+
+test('dispatch hides visits on first failure and keeps the last visits inert on a failed refresh', async ({
+  page,
+}) => {
+  await openStart(page, '2026-09-08T10:00:00Z', 1280);
+  await resolveCalendarRead(page, 0, 'Rohrprüfung');
+  await page.getByTestId('dispatch-panel-toggle').click();
+  const panel = page.getByRole('complementary', { name: 'Einsätze' });
+  const visit = panel.locator('[data-dispatch-occurrence]');
+  const failRead = async () => {
+    await expect.poll(() => page.evaluate(() => Boolean(window.answerDispatchRead))).toBe(true);
+    await page.evaluate(() => window.answerDispatchRead?.({ success: false, error: 'load_failed' }));
+  };
+  await failRead();
+  await expect(panel.getByRole('alert')).toContainText('Die Einsatzdaten konnten nicht geladen werden');
+  await expect(panel.getByText(/^Geplante Besuche/)).toHaveCount(0);
+  const retry = panel.getByRole('button', { name: 'Erneut versuchen' });
+  await retry.click();
+  await expect(retry).toBeDisabled();
+  await answerVisit(page);
+  await expect(visit).toBeVisible();
+  await page.evaluate(() => window.calendarContract.emit('planning_dispatches'));
+  await failRead();
+  await expect(panel.locator('[data-stale] [inert]')).toContainText('Wärmepumpe');
+  await expect(visit).toBeVisible();
+  await expect(retry).toBeEnabled();
+});
+
+async function rowGeometry(row: Locator, text: Locator) {
+  const box = await row.boundingBox();
+  const label = await text.boundingBox();
+  if (!box || !label) throw new Error('The row and its label must both be visible.');
+  return { height: box.height, inset: label.x - box.x };
+}
+
+for (const width of [375, 1280]) {
+  test(`dispatch visits and unknown readiness keep their icon slot and height at ${width}px`, async ({
+    page,
+  }) => {
+    await openStart(page, '2026-09-08T10:00:00Z', width);
+    await resolveCalendarRead(page, 0, 'Rohrprüfung');
+    const toggle = page.getByTestId('dispatch-panel-toggle');
+    await toggle.click();
+    const panel = page.getByRole('complementary', { name: 'Einsätze' });
+    const placeholder = firstLoadingRow(panel.getByRole('status').locator(':scope > div[aria-hidden]'));
+    await expect(placeholder.row).toBeVisible();
+    await panel.evaluate(async (element) => {
+      await Promise.all(element.getAnimations().map((animation) => animation.finished));
+    });
+    const pending = await rowGeometry(placeholder.row, placeholder.label);
+    expect(pending.inset).toBe(22);
+    if (width === 1280) {
+      const calendar = await page.getByRole('region', { name: 'Kalenderansicht' }).boundingBox();
+      const bounds = await panel.boundingBox();
+      if (!calendar || !bounds) throw new Error('Missing calendar or panel');
+      expect(calendar.x + calendar.width).toBeLessThanOrEqual(bounds.x);
+    }
+    await answerVisit(page);
+    const visit = panel.locator('[data-dispatch-occurrence]');
+    await expect(visit).toBeVisible();
+    expect(await rowGeometry(visit, visit.getByText(/^Wärmepumpe/))).toEqual(pending);
+    await visit.getByRole('button', { name: 'Einsatz senden' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Einsatz senden' });
+    const waiting = firstLoadingRow(dialog.getByRole('listitem'));
+    await expect(waiting.row).toBeVisible();
+    await dialog.evaluate(async (element) => {
+      await Promise.all(element.getAnimations().map((animation) => animation.finished));
+    });
+    const readiness = await rowGeometry(waiting.row, waiting.label);
+    expect(readiness.inset).toBe(22);
+    await page.evaluate(() =>
+      window.answerDispatchRead?.({
+        success: true,
+        readiness: {
+          dimensions: [
+            {
+              key: 'tools',
+              state: 'unknown',
+              label: 'Werkzeuge',
+              details: ['Werkzeugverfügbarkeit nicht bewertet.'],
+            },
+            { key: 'capacity', state: 'ok', label: 'Kapazität', details: ['Keine Konflikte.'] },
+          ],
+        },
+      }),
+    );
+    const unknown = dialog.locator('[data-readiness-state="unknown"]');
+    await expect(unknown).toContainText('nicht bewertet');
+    expect(await rowGeometry(unknown, unknown.getByText(/^Werkzeuge/))).toEqual(readiness);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(panel).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(toggle).toBeFocused();
+  });
+}

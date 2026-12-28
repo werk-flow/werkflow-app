@@ -24,7 +24,7 @@ A journey is a step one role repeats many times a day, measured from the user's 
 5. **Change, rebuild, measure again.** State the result as absolute numbers before and after, for count and time (`bun scripts/lab-counts.ts report --runs <run keys>`).
 6. **Refuse complexity for a tiny win.** When the gain is a few milliseconds or bytes and the code grows, drop the change and record the decision.
 7. **Lower the reference.** Run `bun scripts/lab-counts.ts ratchet --run <run key>` and commit the file with the change. An unlowered win is room for the next regression.
-8. **Let the owner feel it.** Under ["For the owner to look at"](../../AGENTS.md#decide-or-ask), name the journey and where to try it. [Deploy staging](environments.md#vercel) before the owner tries the change.
+8. **Let the owner feel it.** For a user-visible change, say where to try the journey under ["For the owner to look at"](../../AGENTS.md#decide-or-ask). [Deploy staging](environments.md#vercel) before the owner tries it.
 
 ### Read a lab table
 
@@ -133,7 +133,7 @@ Tier 3 defaults. Diverge after the owner tried the alternative.
 - Report a speedup as a percentage alone.
 - Re-export a library's whole namespace from a module the client imports. A namespace object keeps everything the library exports; name the members, as `packages/contracts/src/zod-members.ts` does.
 - Import `react-dom/client` in product code. Next's bootstrap owns it, and a second importer, even a lazy one, makes the bundler cut React's DOM renderer out of the start-up chunk: one more script on every cold start. Render into a host a layout mounts (`components/shared/unsent-work-host.tsx`).
-- Let a lazy dialog the app shell opens import a component the pages use but the shell does not, such as `ListRow`: the bundler regroups the shell's shared chunks, two more scripts on every cold start. Compare the `(app)` layout's `entryJSFiles` in a production build's client reference manifest before and after (`components/search/global-search-dialog.tsx`).
+- Let the app shell's lazy dialogs or skeletons import a component the pages use but the shell does not, such as `ListRow`: the bundler regroups the shell's shared chunks, two more scripts per cold start. Compare the `(app)` layout's `entryJSFiles` in a production build's client reference manifest before and after (`components/search/global-search-dialog.tsx`).
 - Render a client component inside a server primitive every page uses (`PageShell`, `PageBody`, the page headers). Its client reference and the route's chunk list ride in every route payload. Run page-wide client behavior once in the app shell.
 
 ## Verify your work

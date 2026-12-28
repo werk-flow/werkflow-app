@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, mock, setSystemTime, test } from 'bun:test';
+import { afterAll, beforeEach, describe, expect, mock, setSystemTime, test } from 'bun:test';
 import fc from 'fast-check';
 import { createInMemoryAdmin } from '@/lib/testing/fixtures/in-memory-admin';
 import { readerMinutes } from '@/lib/testing/fixtures/shift-ended-in-break';
@@ -20,7 +20,8 @@ import {
 import type { TimeCorrectionFact } from './types';
 
 // docs/features/time-tracking.md, "Corrections": a split changes no recorded minute. The activity
-// keeps its start and end, and its two pieces meet at one time between them.
+// keeps its start and end, and its two pieces meet at one time between them. A piece under a minute
+// counts on no job, so a split that leaves one is refused.
 
 const ORGANIZATION = '8b000000-0000-4000-8000-000000000001';
 const RECORD = '8b000000-0000-4000-8000-000000000002';
@@ -29,16 +30,19 @@ const SOURCE = '8b000000-0000-4000-8000-000000000004';
 const OPERATION = '8b000000-0000-4000-8000-000000000005';
 const JOB = '8b000000-0000-4000-8000-000000000006';
 
+/** The day as recorded, which a split reads only for a source without an end of its own. */
+const recordedSegments: Record<string, unknown>[] = [];
 const tables = {
   employee_records: [{ id: RECORD, organization_id: ORGANIZATION, user_id: USER }],
   organization_members: [{ organization_id: ORGANIZATION, user_id: USER, role: 'employee' }],
   jobs: [{ id: JOB, organization_id: ORGANIZATION }],
+  time_segments: recordedSegments,
 };
 mock.module('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => createInMemoryAdmin(tables) }));
 const { proposeSubmission } = await import('./submission');
 
-// The weekly view leaves out entries that lie in the future; the drawn dates run up to 2099.
-beforeAll(() => setSystemTime(new Date('2101-01-01T00:00:00Z')));
+// The week omits future entries. File each split after its shift and within the recording window.
+beforeEach(() => setSystemTime(new Date('2026-10-17T00:00:00Z')));
 afterAll(() => setSystemTime());
 
 const KEEPS_BOUNDS = { error: 'time_correction_split_keeps_session_bounds' };
@@ -159,6 +163,11 @@ describe('A split of recorded time without a break', () => {
     ]);
   });
 
+  test.each(sources)('cannot add a split point to %s more than ten years back', async (_, kind, facts) => {
+    setSystemTime(new Date('2036-10-15T00:00:00Z'));
+    expect(await split(kind, [...facts], wholeMorning)).toEqual({ error: 'recorded_time_too_old' });
+  });
+
   test.each(sources)('that ends %s earlier is refused', async (_, kind, facts) => {
     const change = { ...wholeMorning, firstEnd: at('05:30'), secondStart: at('05:30'), end: at('06:00') };
     expect(await split(kind, [...facts], change)).toEqual(KEEPS_BOUNDS);
@@ -189,6 +198,25 @@ describe('A split of recorded time without a break', () => {
     }
   });
 
+  test('that leaves 59 seconds before the split time is refused, and one that leaves a minute is not', async () => {
+    const change = { ...wholeMorning, firstEnd: at('05:01'), secondStart: at('05:01') };
+    for (const [start, isAccepted] of [
+      ['05:00:01', false],
+      ['05:00:00', true],
+    ] as const) {
+      const live = await split('canonical_segment', liveFacts(at(start), at('10:00'), work), change);
+      const approved = await split(
+        'correction_application',
+        approvedFacts(at(start), at('10:00'), work),
+        change,
+      );
+      for (const facts of [live, approved]) {
+        if (isAccepted) expect(facts).toHaveLength(4);
+        else expect(facts).toEqual(KEEPS_BOUNDS);
+      }
+    }
+  });
+
   test('over midnight keeps the start and end of the whole time, not of one day', async () => {
     // Berlin is UTC+2 on this date, so midnight is 22:00 here.
     const night = liveFacts(at('20:00'), at('02:00', '15'), work);
@@ -210,9 +238,51 @@ describe('A split of recorded time without a break', () => {
     expect(await split('canonical_segment', night, firstDay)).toEqual(KEEPS_BOUNDS);
   });
 
-  test('is refused for time that still runs, which has no end to keep', async () => {
+  test('of an approved shift over three days, around the 23 hours of the spring clock change, splits the middle day', async () => {
+    // From 23:59 on 28 March to one second into 30 March (Berlin).
+    const [start, end] = [Date.parse('2026-03-28T22:59:00Z'), Date.parse('2026-03-29T22:00:01Z')];
+    const recorded = splitCorrectionFactsAtMidnight(approvedFacts(start, end, work));
+    const middle = {
+      start: Date.parse('2026-03-28T23:00:00Z'),
+      firstEnd: Date.parse('2026-03-29T10:00:00Z'),
+      secondStart: Date.parse('2026-03-29T10:00:00Z'),
+      end: Date.parse('2026-03-29T22:00:00Z'),
+    };
+    expect(times(await split('correction_application', recorded, middle, work, recorded[2]))).toEqual([
+      ['clock_in', '03-28T22:59:00'],
+      ['clock_out', '03-28T23:00:00'],
+      ['clock_in', '03-28T23:00:00'],
+      ['clock_out', '03-29T10:00:00'],
+      ['clock_in', '03-29T10:00:00'],
+      ['clock_out', '03-29T22:00:00'],
+      ['clock_in', '03-29T22:00:00'],
+      ['clock_out', '03-29T22:00:01'],
+    ]);
+  });
+
+  test('is refused for time that still runs, which has no end to keep, and for time another correction replaced', async () => {
     const running = liveFacts(at('05:00'), null, work);
+    const startedAt = new Date(at('05:00')).toISOString();
+    const segment = {
+      id: SOURCE,
+      organization_id: ORGANIZATION,
+      session_id: 'session',
+      employee_record_id: RECORD,
+      kind: 'work',
+      allocation_kind: 'unallocated',
+      job_id: null,
+      started_at: startedAt,
+      ended_at: null,
+      created_at: startedAt,
+      updated_at: startedAt,
+    };
+    recordedSegments.push(segment);
     expect(await split('canonical_segment', running, wholeMorning)).toEqual(NO_RECORDED_PAIR);
+    recordedSegments.length = 0;
+    // An approved correction that replaced the time leaves nothing of it in the day.
+    expect(await split('canonical_segment', running, wholeMorning)).toEqual({
+      error: 'time_correction_stale_source',
+    });
   });
 
   test('is refused for a live-captured break right after midnight, which would become work in the week', async () => {
@@ -304,18 +374,20 @@ const minuteOf = (instant: number) => Math.floor(instant / MINUTE_MS) * MINUTE_M
 
 /**
  * Approved time as it is stored, one interval per day, and the interval of one day to split: the
- * second when `later` is drawn and it exists, and the longer one when that has no minute inside.
+ * first with a minute inside, or the last when `later` is drawn. A shift under 24 hours can touch
+ * three days, because the day of the spring clock change has 23 hours.
  */
 function approvedDay(start: number, end: number, activity: TimeActivitySelection, later: boolean) {
   const recorded = splitCorrectionFactsAtMidnight(approvedFacts(start, end, activity));
-  const days = [recorded.slice(0, 2), recorded.slice(-2)].map(([opening, closing]) => {
-    if (!opening || !closing) throw new Error('approved time has a start and an end per day');
-    return { opening, from: Date.parse(opening.timestamp), to: Date.parse(closing.timestamp) };
+  const days = recorded.flatMap((opening, index) => {
+    const closing = recorded[index + 1];
+    if (opening.entryType !== 'clock_in' || !closing) return [];
+    const [from, to] = [Date.parse(opening.timestamp), Date.parse(closing.timestamp)];
+    return minuteOf(to) - minuteOf(from) >= 2 * MINUTE_MS ? [{ opening, from, to }] : [];
   });
-  const [first, second] = later ? days.toReversed() : days;
-  if (!first || !second) throw new Error('unreachable');
-  const hasMinuteInside = minuteOf(first.to) - minuteOf(first.from) >= 2 * MINUTE_MS;
-  return { recorded, ...(hasMinuteInside ? first : second) };
+  const day = days.at(later ? -1 : 0);
+  if (!day) throw new Error('five minutes over at most three days leave a minute inside one of them');
+  return { recorded, ...day };
 }
 
 /**
@@ -330,7 +402,8 @@ const splitArbitrary = fc
     seconds: fc.tuple(fc.integer({ min: 0, max: 59 }), fc.integer({ min: 0, max: 59 })),
     minutes: fc.integer({ min: 5, max: DAY_MINUTES - 1 }),
     later: fc.boolean(),
-    splitDraw: fc.nat(),
+    // The first minute inside is drawn often: after a start with seconds it leaves too short a piece.
+    splitDraw: fc.oneof({ weight: 1, arbitrary: fc.constant(0) }, { weight: 4, arbitrary: fc.nat() }),
     // Most drawings keep a time, so accepted splits are common.
     moved: fc.record({
       start: fc.oneof({ weight: 4, arbitrary: fc.constant(0) }, fc.integer({ min: -90, max: 90 })),
@@ -360,7 +433,8 @@ const splitArbitrary = fc
         secondStart: splitAt + moved.gap * MINUTE_MS,
         end: toMinute + moved.end * MINUTE_MS,
       },
-      keepsBounds: moved.start === 0 && moved.gap === 0 && moved.end === 0,
+      isAccepted:
+        moved.start === 0 && moved.gap === 0 && moved.end === 0 && splitAt - source.from >= MINUTE_MS,
     };
   });
 
@@ -368,9 +442,10 @@ test('an accepted split keeps the minutes of the week and of the Zeitkonto, and 
   await fc.assert(
     fc.asyncProperty(
       splitArbitrary,
-      async ({ kind, activity, recorded, named, recordedMinutes, proposal, keepsBounds }) => {
+      async ({ kind, activity, recorded, named, recordedMinutes, proposal, isAccepted }) => {
+        setSystemTime(new Date(proposal.end + 2 * 24 * 60 * MINUTE_MS));
         const facts = await split(kind, recorded, proposal, activity, named);
-        expect(Array.isArray(facts)).toBe(keepsBounds);
+        expect(Array.isArray(facts)).toBe(isAccepted);
         if (!Array.isArray(facts)) return;
         for (const minutes of Object.values(readerMinutes(facts))) {
           expect(minutes.work).toBeCloseTo(recordedMinutes, 6);

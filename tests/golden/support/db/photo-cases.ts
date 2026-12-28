@@ -1,5 +1,7 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { TestWorld } from '../world';
+import { expectDefined } from '../../../../lib/testing/spec-support/expect-defined';
+import { getRequestById, type PersistedRequest } from './requests';
 import { createAdminClient } from './shared';
 
 const TIMES = ['link_opened_at', 'photos_at', 'checked_at', 'received_at'] as const;
@@ -59,4 +61,50 @@ export async function makeReminderDue(world: TestWorld): Promise<void> {
     .eq('organization_id', world.orgId)
     .eq('customer_name', REMINDED_CUSTOMER)
     .throwOnError();
+}
+
+/** The address of a fresh link to a case of its own; `received` is one whose customer already sent everything. */
+export async function seedPhotoLink(world: TestWorld, state: 'open' | 'received' = 'open'): Promise<string> {
+  await releaseAutomations(world.orgId);
+  const admin = createAdminClient();
+  const now = new Date().toISOString();
+  const { data } = await admin
+    .from('photo_cases')
+    .insert({
+      organization_id: world.orgId,
+      created_by: world.users.buero.id,
+      attempt_key: randomUUID(),
+      customer_name: 'Erika Beispiel',
+      ...(state === 'received' ? { link_opened_at: now, received_at: now } : {}),
+    })
+    .select('id')
+    .single()
+    .throwOnError();
+  const token = randomBytes(20).toString('hex');
+  await admin
+    .from('photo_case_tokens')
+    .insert({
+      organization_id: world.orgId,
+      case_id: data.id,
+      kind: 'link',
+      token_hash: createHash('sha256').update(token).digest('hex'),
+      expires_at: new Date(Date.now() + DAY_MS).toISOString(),
+    })
+    .throwOnError();
+  return `/fotos#${token}`;
+}
+
+/** The Anfrage that came out of the customer's case. */
+export async function readSentRequest(
+  organizationId: string,
+  customerName: string,
+): Promise<PersistedRequest> {
+  const { data } = await createAdminClient()
+    .from('photo_cases')
+    .select('request_id')
+    .eq('organization_id', organizationId)
+    .eq('customer_name', customerName)
+    .single()
+    .throwOnError();
+  return getRequestById(expectDefined(data.request_id, 'the Anfrage of the sent case'));
 }

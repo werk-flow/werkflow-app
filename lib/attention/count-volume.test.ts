@@ -69,6 +69,8 @@ function rosterRows(): Record<string, Row[]> {
       // The responsibility read embeds the access lifecycle and open access blockers as arrays.
       .map((record) => ({
         ...record,
+        entry_date: null,
+        employee_earlier_employments: [],
         personnel_access_lifecycles: [],
         personnel_onboarding_requirements: [],
       }))

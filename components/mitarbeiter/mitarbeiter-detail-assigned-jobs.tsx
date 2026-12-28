@@ -1,14 +1,11 @@
 'use client';
 
-import { Briefcase } from 'lucide-react';
-
 import { EmbeddedAuftraegeSection } from '@/components/shared/embedded-auftraege-section';
 import type { MemberDetail } from '@/lib/members/actions';
 import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
 import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
-import { RegionLoadError } from '@/components/shared/region-load-error';
-import { SectionTitle } from '@/components/shared/section-title';
+import { Section } from '@/components/shared/section';
 
 type MitarbeiterDetailAssignedJobsProps = {
   member: MemberDetail;
@@ -33,31 +30,27 @@ export function MitarbeiterDetailAssignedJobs({
   isAdminOrManager,
   visibleColumns,
 }: MitarbeiterDetailAssignedJobsProps) {
+  const title = 'Zugewiesene Aufträge';
+  if (!jobs)
+    return (
+      <Section title={title} state={{ kind: 'failed', message: 'Aufträge konnten nicht geladen werden' }} />
+    );
   return (
-    <div className="min-w-0 space-y-4">
-      <div className="flex items-center gap-2">
-        <Briefcase className="size-4 text-muted-foreground" />
-        <SectionTitle>Zugewiesene Aufträge</SectionTitle>
-      </div>
-      {jobs ? (
-        <EmbeddedAuftraegeSection
-          jobs={jobs}
-          projects={projects}
-          clientMap={clientMap}
-          jobAssignmentMap={jobAssignmentMap}
-          members={members}
-          lockedEmployeeLabel={`${member.firstName} ${member.lastName}`.trim()}
-          defaultEmployeeIds={[member.userId]}
-          isAdminOrManager={isAdminOrManager}
-          hideProjectCreation
-          hideEmptyProjects
-          visibleColumns={visibleColumns}
-          emptyTitle="Keine Aufträge zugewiesen"
-          emptyReason="Diesem Mitarbeiter sind derzeit keine Aufträge zugewiesen."
-        />
-      ) : (
-        <RegionLoadError title="Aufträge konnten nicht geladen werden" />
-      )}
-    </div>
+    <EmbeddedAuftraegeSection
+      title={title}
+      jobs={jobs}
+      projects={projects}
+      clientMap={clientMap}
+      jobAssignmentMap={jobAssignmentMap}
+      members={members}
+      listOf="employee"
+      defaultEmployeeIds={[member.userId]}
+      isAdminOrManager={isAdminOrManager}
+      hideProjectCreation
+      hideEmptyProjects
+      visibleColumns={visibleColumns}
+      emptyTitle="Keine Aufträge zugewiesen"
+      emptyReason="Diesem Mitarbeiter sind derzeit keine Aufträge zugewiesen."
+    />
   );
 }

@@ -1,4 +1,4 @@
-import { describe, expect, mock, test } from 'bun:test';
+import { afterEach, describe, expect, mock, setSystemTime, test } from 'bun:test';
 import fc from 'fast-check';
 import { createInMemoryAdmin } from '@/lib/testing/fixtures/in-memory-admin';
 import { MINUTE_MS, correctionStartArbitrary } from '@/lib/testing/time-correction-arbitraries';
@@ -77,10 +77,19 @@ async function refusalOf(kind: 'add' | 'missed_clock', facts: ProposedFact[]): P
 }
 
 describe('A proposal of added time', () => {
-  test('with its facts in time order is accepted', async () => {
+  afterEach(() => setSystemTime());
+
+  test('with ordered facts is accepted when recorded and refused more than ten years later', async () => {
     await fc.assert(
       fc.asyncProperty(addedKind, orderedFactsArbitrary, async (kind, facts) => {
+        const last = facts.at(-1);
+        if (!last) throw new Error('A drawn proposal has two facts or more.');
+        const filed = new Date(last.timestamp);
+        setSystemTime(filed);
         expect(await refusalOf(kind, facts)).toBe('accepted');
+        filed.setUTCFullYear(filed.getUTCFullYear() + 11);
+        setSystemTime(filed);
+        expect(await refusalOf(kind, facts)).toBe('recorded_time_too_old');
       }),
     );
   });

@@ -1,25 +1,11 @@
 'use client';
 
-// P1-12: Parkplatz context. Deliberate parking should record WHY, WHO is
-// responsible, and WHEN to review. Dismissing keeps the job parked with the
-// visible "Kontext fehlt" state — nothing is fabricated. The success banner
-// belongs to the calendar container (`onSaved`), which also owns the undo.
-
 import { useState } from 'react';
 
 import { useClientRead } from '@/hooks/use-client-read';
 import { usePendingTask } from '@/hooks/use-server-action';
-import { Button } from '@/components/ui/button';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { DatePicker } from '@/components/ui/date-picker';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { SectionError } from '@/components/ui/section-error';
@@ -52,7 +38,8 @@ type ParkingContextDialogProps = {
   isAlreadyParked: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSaveStart?: () => () => void;
+  /** A refused optimistic move has already explained why the write must stop. */
+  onSaveStart?: () => (() => void) | false | undefined;
   onSaveFailed?: () => void;
   /** Runs inside the pending save, so the dialog cannot be closed before it ends. */
   onSaved: () => Promise<void>;
@@ -161,6 +148,7 @@ function useParkingContextForm(props: ParkingContextDialogProps) {
     if (focusFirstInvalidField(nextFieldErrors)) return;
     await runSave(async () => {
       const releaseOperation = onSaveStart?.();
+      if (releaseOperation === false) return;
       try {
         const result = await writeParkingContext({
           jobId,
@@ -220,7 +208,7 @@ function ParkingReasonField({
   onReasonChange: (reason: JobParkingReason) => void;
 }): React.JSX.Element {
   return (
-    <Field label="Grund" htmlFor="parking-reason" required>
+    <Field density="form" label="Grund" htmlFor="parking-reason" required>
       {/* Ten reasons: at or above ten options the registry requires a searchable control. */}
       <SearchableSelect
         options={Object.entries(PARKING_REASON_LABELS).map(([value, label]) => ({
@@ -240,85 +228,92 @@ function ParkingReasonField({
   );
 }
 
+function ParkingFields({ form }: { form: ReturnType<typeof useParkingContextForm> }) {
+  const { note, setNote, responsibleId, reviewDate, fieldErrors, setFieldErrors } = form;
+
+  return (
+    <>
+      <ParkingReasonField reason={form.reason} onReasonChange={form.setReason} />
+
+      <Field density="form" label="Notiz (optional)" htmlFor="parking-note">
+        <Textarea
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          placeholder="z. B. Kunde meldet sich nach dem Urlaub"
+          maxLength={1000}
+        />
+      </Field>
+
+      <Field
+        density="form"
+        label="Verantwortlich (Büro)"
+        htmlFor="parking-responsible"
+        required
+        error={fieldErrors['parking-responsible']}
+      >
+        <SearchableSelect
+          options={form.selectableOptions.map((option) => ({
+            value: option.employeeRecordId,
+            label: option.label,
+          }))}
+          value={responsibleId}
+          onChange={(value) => {
+            form.setResponsibleId(value);
+            setFieldErrors({});
+          }}
+          placeholder="Person auswählen"
+          searchPlaceholder="Person suchen …"
+          emptyMessage="Keine Person gefunden"
+        />
+      </Field>
+      {form.responsibleOptions.failure && <SectionError failure={form.responsibleOptions.failure} />}
+
+      <Field
+        density="form"
+        label="Wiedervorlage"
+        htmlFor="parking-review-date"
+        required
+        error={fieldErrors['parking-review-date']}
+      >
+        <DatePicker
+          ariaLabel="Wiedervorlagedatum"
+          value={reviewDate}
+          onChange={(value) => {
+            form.setReviewDate(value);
+            setFieldErrors({});
+          }}
+          placeholder="Datum wählen"
+        />
+      </Field>
+    </>
+  );
+}
+
 export function ParkingContextDialog(props: ParkingContextDialogProps) {
   const { jobTitle, isAlreadyParked, open, onOpenChange } = props;
   const form = useParkingContextForm(props);
-  const { note, setNote, responsibleId, reviewDate, error, fieldErrors, setFieldErrors, isSaving } = form;
-
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} pending={isSaving}>
-      <DialogContent size="md">
-        <DialogHeader>
-          <DialogTitle>Parkplatz-Kontext</DialogTitle>
-          <DialogDescription>
-            {`Warum ist „${jobTitle}“ geparkt, wer kümmert sich und wann wird wieder geprüft?`}
-          </DialogDescription>
-        </DialogHeader>
-
-        <form onSubmit={form.handleSave} noValidate className="space-y-4">
-          <ParkingReasonField reason={form.reason} onReasonChange={form.setReason} />
-
-          <Field label="Notiz (optional)" htmlFor="parking-note">
-            <Textarea
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
-              placeholder="z. B. Kunde meldet sich nach dem Urlaub"
-              maxLength={1000}
-            />
-          </Field>
-
-          <Field
-            label="Verantwortlich (Büro)"
-            htmlFor="parking-responsible"
-            required
-            error={fieldErrors['parking-responsible']}
-          >
-            <SearchableSelect
-              options={form.selectableOptions.map((option) => ({
-                value: option.employeeRecordId,
-                label: option.label,
-              }))}
-              value={responsibleId}
-              onChange={(value) => {
-                form.setResponsibleId(value);
-                setFieldErrors({});
-              }}
-              placeholder="Person auswählen"
-              searchPlaceholder="Person suchen …"
-              emptyMessage="Keine Person gefunden"
-            />
-          </Field>
-          {form.responsibleOptions.failure && <SectionError failure={form.responsibleOptions.failure} />}
-
-          <Field
-            label="Wiedervorlage"
-            htmlFor="parking-review-date"
-            required
-            error={fieldErrors['parking-review-date']}
-          >
-            <DatePicker
-              ariaLabel="Wiedervorlagedatum"
-              value={reviewDate}
-              onChange={(value) => {
-                form.setReviewDate(value);
-                setFieldErrors({});
-              }}
-              placeholder="Datum wählen"
-            />
-          </Field>
-
-          <ErrorText>{error}</ErrorText>
-
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isSaving}>
-              {isAlreadyParked ? 'Ohne Kontext lassen' : 'Abbrechen'}
-            </Button>
-            <Button pending={isSaving} type="submit" disabled={isSaving}>
-              Kontext speichern
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      size="md"
+      title="Parkplatz-Kontext"
+      description={`Warum ist „${jobTitle}“ geparkt, wer kümmert sich und wann wird wieder geprüft?`}
+      state={{
+        kind: 'form',
+        cancel: false,
+        secondaryAction: {
+          label: isAlreadyParked ? 'Ohne Kontext lassen' : 'Abbrechen',
+          onClick: () => onOpenChange(false),
+        },
+        form: {
+          kind: 'ready',
+          sections: [{ fields: <ParkingFields form={form} /> }],
+          onSubmit: form.handleSave,
+          error: form.error,
+          submit: { label: 'Kontext speichern', pending: form.isSaving },
+        },
+      }}
+    />
   );
 }

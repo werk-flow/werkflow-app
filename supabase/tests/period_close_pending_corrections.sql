@@ -3,7 +3,8 @@
 -- moves time to another month (werk-flow/werkflow-planning#847). After the
 -- close nobody could approve it. Once it is decided, the month closes.
 -- A clock-out at 00:00 counts for the day it ends, as the guard of the
--- approval counts it.
+-- approval counts it. The same holds for entered time that waits for approval
+-- (werk-flow/werkflow-planning#1358).
 begin;
 
 insert into auth.users (
@@ -99,6 +100,40 @@ grant execute on all functions in schema pg_temp to service_role;
 
 set local role service_role;
 
+-- Time that waits for approval keeps June open, also when only one entry of a day waits.
+do $$
+declare
+  v_admin constant uuid := '84700000-0000-4000-8000-000000000001';
+  v_employee constant uuid := '84700000-0000-4000-8000-000000000002';
+  v_org constant uuid := '84700000-0000-4000-8000-000000000010';
+  v_case record;
+  v_entry uuid;
+  v_refusal text;
+begin
+  -- An end of 31 May at 00:00, a start of 1 July at 00:00 and an entry of the older status
+  -- pending_delete stay to the end and never hold June.
+  insert into public.time_entries (user_id, organization_id, entry_type, timestamp, is_manual, status) values
+    (v_employee, v_org, 'clock_out', '2026-06-01 00:00+02', true, 'pending'),
+    (v_employee, v_org, 'clock_in', '2026-07-01 00:00+02', true, 'pending'),
+    (v_employee, v_org, 'clock_in', '2026-06-10 08:00+02', true, 'pending_delete');
+
+  for v_case in select * from (values
+    ('a start', 'clock_in', '2026-06-01 00:00+02'::timestamptz),
+    ('a break start alone', 'break_start', '2026-06-15 10:00+02'),
+    ('the end of 30 June at 00:00', 'clock_out', '2026-07-01 00:00+02')
+  ) as cases(label, entry_type, recorded_at) loop
+    insert into public.time_entries (user_id, organization_id, entry_type, timestamp, is_manual, status)
+    values (v_employee, v_org, v_case.entry_type, v_case.recorded_at, true, 'pending')
+    returning id into v_entry;
+    v_refusal := pg_temp.close_june();
+    if v_refusal is distinct from 'period_pending_time' then
+      raise exception 'June with % waiting for approval answered %', v_case.label, coalesce(v_refusal, 'closed');
+    end if;
+    perform public.review_time_entries(v_admin, v_org, array[v_entry], 'rejected', array[v_employee]);
+  end loop;
+end;
+$$;
+
 do $$
 declare
   v_case record;
@@ -137,7 +172,7 @@ begin
   end if;
   v_refusal := pg_temp.close_june();
   if v_refusal is not null then
-    raise exception 'June did not close after the deletion was approved: %', v_refusal;
+    raise exception 'June did not close after every open decision was made: %', v_refusal;
   end if;
 end;
 $$;
@@ -255,18 +290,29 @@ exception when others then
 end;
 $$;
 
--- July's fingerprint as 20270111100007 built it, for a month without school days and standby rules.
-create function pg_temp.july_fingerprint_before() returns text language sql as $$
-  select encode(extensions.digest(jsonb_build_object(
+-- This fixture has no school days, standby rules, earlier employments or closures.
+create function pg_temp.month_fingerprint_before(p_start date, p_end date, p_extra jsonb default '{}')
+returns text language sql as $$
+  select encode(extensions.digest((jsonb_build_object(
     'period_sources', app_private.compute_p1_23_source_fingerprint_base(
-      '11730000-0000-4000-8000-000000000010', '2026-07-01', '2026-07-31'),
+      '11730000-0000-4000-8000-000000000010', p_start, p_end),
     'holiday_settings', coalesce((
       select jsonb_build_object('holiday_region', holiday_region, 'holiday_region_history', holiday_region_history)
       from public.organization_settings where organization_id = '11730000-0000-4000-8000-000000000010'
     ), '{}'::jsonb),
     'closure_days', '[]'::jsonb
-  )::text, 'sha256'), 'hex');
+  ) || p_extra)::text, 'sha256'), 'hex');
 $$;
+
+-- Omit only older_break_ends so the July cases still test that part in isolation.
+create function pg_temp.july_fingerprint_before() returns text language sql as $$
+  select pg_temp.month_fingerprint_before('2026-07-01', '2026-07-31',
+    jsonb_build_object('older_day_ends', jsonb_agg(id order by id)))
+  from public.time_entries
+  where organization_id = '11730000-0000-4000-8000-000000000010'
+    and status = 'approved' and timestamp >= '2026-06-30 00:00+02' and timestamp < '2026-08-01 00:00+02';
+$$;
+
 grant execute on all functions in schema pg_temp to service_role;
 
 set local role service_role;
@@ -371,6 +417,111 @@ begin
 end;
 $$;
 
+savepoint older_night;
+
+-- The evening identifies a night across the month boundary. September's own
+-- entries must not invalidate an August preparation.
+do $$
+declare
+  v_org constant uuid := '11730000-0000-4000-8000-000000000010';
+  v_employee constant uuid := '11730000-0000-4000-8000-000000000002';
+  v_august text;
+begin
+  insert into public.time_entries (user_id, organization_id, entry_type, timestamp, is_manual, status) values
+    (v_employee, v_org, 'clock_in', '2026-08-31 20:00+02', true, 'approved'),
+    (v_employee, v_org, 'clock_out', '2026-09-01 04:00+02', true, 'approved');
+  v_august := app_private.compute_p1_23_source_fingerprint(v_org, '2026-08-01', '2026-08-31');
+  if v_august is not distinct from pg_temp.month_fingerprint_before('2026-08-01', '2026-08-31') then
+    raise exception 'August with an older night into September kept its old fingerprint';
+  end if;
+
+  insert into public.time_entries (user_id, organization_id, entry_type, timestamp, is_manual, status)
+  values (v_employee, v_org, 'clock_in', '2026-09-01 09:00+02', true, 'approved');
+  if app_private.compute_p1_23_source_fingerprint(v_org, '2026-08-01', '2026-08-31') is distinct from v_august then
+    raise exception 'An approved start on 1 September changed the August fingerprint';
+  end if;
+end;
+$$;
+
+rollback to savepoint older_night;
+
+-- Each source alone must invalidate a calculation made under the old rule.
+do $$
+declare
+  v_org constant uuid := '11730000-0000-4000-8000-000000000010';
+  v_employee constant uuid := '11730000-0000-4000-8000-000000000002';
+  v_end public.time_entries%rowtype;
+  v_september text;
+  v_request uuid;
+begin
+  insert into public.time_entries (user_id, organization_id, entry_type, timestamp, is_manual, status)
+  values (v_employee, v_org, 'clock_out', '2026-10-01 00:00+02', true, 'approved')
+  returning * into v_end;
+  v_september := app_private.compute_p1_23_source_fingerprint(v_org, '2026-09-01', '2026-09-30');
+  if v_september is not distinct from pg_temp.month_fingerprint_before('2026-09-01', '2026-09-30',
+    jsonb_build_object('last_midnight_ends', jsonb_build_array(v_end))) then
+    raise exception 'September with only a clock-out at its closing midnight kept its old fingerprint';
+  end if;
+
+  insert into public.time_entries (user_id, organization_id, entry_type, timestamp, is_manual, status)
+  values (v_employee, v_org, 'clock_in', v_end.timestamp, true, 'approved');
+  if app_private.compute_p1_23_source_fingerprint(v_org, '2026-09-01', '2026-09-30') is distinct from v_september then
+    raise exception 'A start at midnight on 1 October changed the September fingerprint';
+  end if;
+
+  -- Move 10 July to 1 August. August has no recorded entry of its own.
+  v_request := pg_temp.file_request('{26,27}', '22 days');
+  perform public.decide_time_correction(v_request, '11730000-0000-4000-8000-000000000001',
+    gen_random_uuid(), 1, 'approve', null, pg_temp.timeline_fence());
+  if app_private.compute_p1_23_source_fingerprint(v_org, '2026-08-01', '2026-08-31')
+    is not distinct from pg_temp.month_fingerprint_before('2026-08-01', '2026-08-31') then
+    raise exception 'August with only a correction kept its old fingerprint';
+  end if;
+end;
+$$;
+
+rollback to savepoint older_night;
+
+-- The same rows gave an older night eight hours before the one-day rule.
+-- Only the fingerprint on the prepared calculation comes from the old rule.
+do $$
+declare
+  v_org constant uuid := '11730000-0000-4000-8000-000000000010';
+  v_employee constant uuid := '11730000-0000-4000-8000-000000000002';
+  v_period uuid;
+  v_before text;
+  v_answer text;
+begin
+  if app_private.compute_p1_23_source_fingerprint(v_org, '2026-08-01', '2026-08-31')
+    is distinct from pg_temp.month_fingerprint_before('2026-08-01', '2026-08-31') then
+    raise exception 'August without older entries changed its fingerprint';
+  end if;
+
+  insert into public.time_entries (user_id, organization_id, entry_type, timestamp, is_manual, status) values
+    (v_employee, v_org, 'clock_in', '2026-08-20 20:00+02', true, 'approved'),
+    (v_employee, v_org, 'clock_out', '2026-08-21 04:00+02', true, 'approved');
+  v_before := pg_temp.month_fingerprint_before('2026-08-01', '2026-08-31');
+  if app_private.compute_p1_23_source_fingerprint(v_org, '2026-08-01', '2026-08-31')
+    is not distinct from v_before then
+    raise exception 'August with an older night kept its old fingerprint';
+  end if;
+
+  v_period := pg_temp.prepare_month('2026-08-01');
+  set local role postgres;
+  set local session_replication_role = replica;
+  update public.time_period_calculations set source_fingerprint = v_before
+  where id = (select current_calculation_id from public.time_periods where id = v_period);
+  set local session_replication_role = origin;
+  set local role service_role;
+  v_answer := pg_temp.close_month(v_period);
+  if v_answer is distinct from 'stale_calculation' then
+    raise exception 'August prepared with an older night answered %', v_answer;
+  end if;
+end;
+$$;
+
+rollback to savepoint older_night;
+
 -- An older approved break end in the month or on the day before it changes the
 -- month's fingerprint. A month without one keeps the fingerprint it had.
 do $$
@@ -398,7 +549,7 @@ begin
         '11730000-0000-4000-8000-000000000010', '2026-07-01', '2026-07-31') = pg_temp.july_fingerprint_before();
       raise exception 'rolled back';
     exception when others then
-      if sqlerrm <> 'rolled back' then raise; end if;
+      if sqlerrm is distinct from 'rolled back' then raise; end if;
     end;
     if v_is_same is distinct from v_case.expected_same then
       v_wrong := v_wrong || format('%s: the fingerprint is the one from before: %s', v_case.label, v_is_same);

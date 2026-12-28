@@ -6,10 +6,10 @@ Every rule here is hard, even where only review enforces it; `AGENTS.md` virtue 
 
 ### Add a table
 
-1. Copy `supabase/migrations/20261001104036_limit_organization_join_attempts.sql`: RLS enabled, a full revoke, then exactly the grants the code uses. Follow [the migration rule](environments.md#the-migration-rule).
-2. Give the table `organization_id`, or add it to the global-table list in `supabase/tests/security_boundaries.sql`.
-3. Start server-only: grant `service_role` only. A client read grant comes with the policy that limits it and omits each column the server hides from that reader. A client write joins the reviewed inventory.
-4. A table that feeds the period calculation gets the closed-period trigger. A ledger refuses UPDATE and DELETE, and `security_boundaries.sql` asserts the denial.
+1. Copy `supabase/migrations/20261001104036_limit_organization_join_attempts.sql`: RLS enabled, full revoke, exactly the grants the code uses. Follow [the migration rule](environments.md#the-migration-rule).
+2. Give the table `organization_id`, or list it as global in `supabase/tests/security_boundaries.sql`.
+3. Start server-only: grant `service_role` only. A client read grant comes with its limiting policy and omits columns the server hides from that reader. A client write joins the reviewed inventory.
+4. A table feeding the period calculation gets the closed-period trigger unless it holds only facts [a closed month accepts](../features/time-tracking.md#current-product-baseline). A ledger refuses UPDATE and DELETE, and `security_boundaries.sql` asserts the denial.
 5. A table the UI shows live follows [add Realtime data](realtime-and-caching.md#add-realtime-data).
 6. Filter every service-role query on the table by the resolved `organization_id`, or add a reviewed `tenant-scope:` comment.
 7. Run step 2 of [Verify your work](#verify-your-work) and `bun run test:unit lib/conventions/tenant-scope.test.ts`.
@@ -62,7 +62,7 @@ Offline, the owner runs `bun scripts/migration/profile-export.ts <export-folder>
 - **Email in URLs.** No URL carries a provider message or email address. The next step reads the address from its page's httpOnly cookie (`lib/auth/address-cookies.ts`), the invite row, or the session.
 - **Page routing.** `proxy.ts` sends sessionless visitors away from every authenticated area; route new ones there. `app/(app)/layout.tsx` rechecks the session and is the authority.
 - **Identity failure.** An incomplete identity check is a failure, never a sign-out or access: pages show the error page, route handlers a private 500 or 503, the auth callback `/auth/unavailable`; the proxy passes on. `lib/auth/identity-errors.ts` classifies; `lib/supabase/session-guard.ts` keeps the session. auth-js retries each renewal about 25 seconds during an outage.
-- **Phone.** The app encrypts tokens and [stored day](phone-store.md), keys only in Keychain or Keystore, deletes both at sign-out and binds requests to person, organization and sign-in. Only Auth's or the server's refusal ends a session. Requests follow no redirect. A sign-out offline or with an ended access token leaves the session at Auth ([architecture](architecture.md#sign-in-and-session)).
+- **Phone.** Keychain or Keystore protects token and [day](phone-store.md) keys. Sign-out deletes tokens and day. A [damaged store](../decisions/0013-native-mobile-app.md#amendment-2026-12-25-leaving-with-unsent-time) keeps the encrypted day and key until manual reset. Requests bind person, organization and sign-in without redirects. Only Auth or server refusal ends access. [Offline or expired-token sign-out](architecture.md#sign-in-and-session) leaves Auth's session.
 - **Redirects.** A return destination goes through `resolveSafeReturnPath` (same-origin path), after sign-in (`?next=`) through `readReturnPath`. An invite code is a UUID before the app echoes it.
 - **Organization.** The cookie and `X-WerkFlow-Organization` are hints; the server selects only a current membership ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-03-selecting-an-organization-with-a-request-header)).
 - **Joining.** Join codes are cryptographically random and create only a join request; Admin or Büro approval there creates the membership in one database function.
@@ -132,7 +132,7 @@ Releases and dependency changes audit their commit for advisories; other changes
 1. `Check` is green.
 2. For a migration, a policy or a privileged function: `bun run test:verify --group sql:security`, plus the table's or function's SQL group. Then `bun run migrations:check` and `bun run types:check -- --local`.
 3. For a dependency change: `bun run security:dependencies`. A network failure proves nothing.
-4. `staging.yml` checks DEV's live grants, publication and deletion triggers per merge; failure opens `CI alert: staging`. Before releases, the [cloud canary](testing.md#commands) adds mail authorization and Realtime delivery to foreign or removed receivers.
+4. `staging.yml` checks staging's grants, publication and deletion triggers per merge. Failure opens `CI alert: staging`. Before releases, the [cloud canary](testing.md#commands) adds mail authorization and Realtime delivery to foreign or removed receivers.
 5. Record which permission check guards each new operation and why it fits, and every residual exposure with the owner's acceptance, in the slice record or the commit body.
 
 ## Known residual exposure
@@ -171,7 +171,7 @@ Owner-accepted, until closed.
 | --- | --- | --- |
 | Customer contacts and invoice delivery, sites, work, signatures | Operations, by role and assignment. | Keep history, trash and versions. The owner sets contractual retention and deletion before client import; guess none. |
 | Personnel, sickness, time, payroll and organization exports | Employment operations, through personnel access classes and releases. An export is a copy outside the app's access control. | The owner decides lawful purpose, recipients and retention. Ending access does not authorize deleting employment or time history. Export archives: [due for deletion](document-storage-and-access.md#storage-cleanup) 7 days after their build began. |
-| Photo cases | Caller's name and phone; Admin and Büro. | [Spec](../features/automations.md#current-limits). |
+| Photo cases | Caller's contact, answers, photos; Admin and Büro. | [Spec](../features/automations.md#current-limits). |
 | Refused phone operations | Refused phone work, for the office ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-11-the-refusal-record)). No free text; Admin and Büro only. | 90 days after settlement; erased with the person's account. |
 | Mail | Invitations, codes, business documents. | The provider keeps metadata; a delivery stays with its document. |
 | Account deletion requests | Who, where, when; Admin only. | Until withdrawal or ended access. One committed just after, or after an unwritten planned end, stays hidden in Aufgaben until access changes or membership ends. |

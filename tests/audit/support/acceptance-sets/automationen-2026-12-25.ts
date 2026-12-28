@@ -1,8 +1,27 @@
-import { expect, type Locator } from '@playwright/test';
-import { releaseAutomations } from '../../../golden/support/db/photo-cases';
+import { expect, type Locator, type Page } from '@playwright/test';
+import type { PhotoVerdict } from '../../../../lib/photo-cases/photo-check';
+import type { PhotoCaseStage } from '../../../../lib/photo-cases/stages';
+import { releaseAutomations, seedPhotoLink } from '../../../golden/support/db/photo-cases';
+import {
+  arrivedPhoto,
+  customerAnswer,
+  customerStep,
+  customerWords,
+  fillCustomerContact,
+  openCustomerContact,
+  openCustomerPhotos,
+  openCustomerQuestions,
+  redeemCustomerCode,
+  refusedCustomerCode,
+  sendCustomerEntry,
+  takeCustomerPhoto,
+} from '../../../golden/support/steps/customer-photos';
+import { visibleText } from '../../../golden/support/steps/shared';
+import type { TestWorld } from '../../../golden/support/world';
 import { stateCaptureId } from '../acceptance-state-plan';
+import type { StandaloneCapture } from '../acceptance-standalone';
 import { acceptanceSet, type SetCapture } from '../acceptance-sets';
-import { ensurePhotoCases } from '../photo-case-fixtures';
+import { ensureArrivedPhotos, ensureCustomerPhoto } from '../customer-photo-fixtures';
 
 const screen = {
   role: 'admin',
@@ -13,7 +32,7 @@ const screen = {
 const filled = {
   ...screen,
   destination: async (world) => {
-    await ensurePhotoCases(world);
+    await ensureArrivedPhotos(world);
     return { route: '/automationen' };
   },
 } as const satisfies Partial<SetCapture>;
@@ -24,14 +43,200 @@ async function refuseEmpty(scope: Locator): Promise<void> {
   await expect(scope.getByText('Bitte gib einen Namen ein.')).toBeVisible();
 }
 
-/** Shows the last stage, which the address names. */
-const lastStage = {
-  ...filled,
-  destination: async (world) => {
-    await ensurePhotoCases(world);
-    return { route: '/automationen?schritt=bereit' };
+/** Shows the customers of one stage, which the address names. */
+const inStage = (stage: PhotoCaseStage) =>
+  ({
+    ...filled,
+    destination: async (world) => {
+      await ensureArrivedPhotos(world);
+      return { route: `/automationen?schritt=${stage}` };
+    },
+  }) as const satisfies Partial<SetCapture>;
+
+const customerPage = {
+  screen: '/fotos',
+  widths: [375, 1280],
+  schemes: ['light', 'dark'],
+} as const satisfies Partial<StandaloneCapture>;
+
+const openLink = async (page: Page, world: TestWorld): Promise<void> => {
+  await page.goto(await seedPhotoLink(world));
+  await expect(customerStep(page, 'Was ist bei Ihnen los?')).toBeVisible();
+};
+const openPhotos = async (page: Page, world: TestWorld): Promise<void> =>
+  openCustomerPhotos(page, await seedPhotoLink(world), 'Heizung');
+const openQuestions = async (page: Page, world: TestWorld): Promise<void> => {
+  await openCustomerQuestions(page, await seedPhotoLink(world));
+  await customerAnswer(page, 'Das warme Wasser').click();
+  await customerWords(page).fill('Seit heute früh bleibt das Wasser kalt.');
+};
+const openContact = async (page: Page, world: TestWorld): Promise<void> => {
+  await openQuestions(page, world);
+  await openCustomerContact(page);
+};
+
+const CHECK = '**/api/fotos/foto-pruefen';
+/** Answers every check with `verdict`, once `after` holds. */
+const answerChecks = async (page: Page, verdict: PhotoVerdict, after?: Promise<void>): Promise<void> => {
+  await page.route(CHECK, async (route) => {
+    await after;
+    await route.fulfill({ json: { verdict } });
+  });
+};
+/** Takes the photo of the type plate, the second one of a heating. */
+const takePlate = async (page: Page, world: TestWorld): Promise<void> => {
+  await openPhotos(page, world);
+  await page.getByRole('button', { name: 'Ohne Foto weiter', exact: true }).click();
+  await expect(customerStep(page, 'Foto 2 von 3: Typenschild')).toBeVisible();
+  await takeCustomerPhoto(page);
+};
+
+// The page behind the link, step by step (werk-flow/werkflow-planning#1277). Every visit opens a link of its own.
+const customerSteps: readonly StandaloneCapture[] = [
+  { id: 'kunde-start', ...customerPage, visit: openLink },
+  {
+    id: 'kunde-thema',
+    ...customerPage,
+    visit: async (page, world) => {
+      await openLink(page, world);
+      await page.getByRole('button', { name: 'Los geht’s', exact: true }).click();
+    },
   },
-} as const satisfies Partial<SetCapture>;
+  { id: 'kunde-foto', ...customerPage, visit: openPhotos },
+  {
+    id: 'kunde-foto-angekommen',
+    ...customerPage,
+    visit: async (page, world) => {
+      await openPhotos(page, world);
+      await takeCustomerPhoto(page);
+      await expect(arrivedPhoto(page)).toBeVisible();
+    },
+  },
+  {
+    id: 'kunde-foto-nicht-angekommen',
+    ...customerPage,
+    visit: async (page, world) => {
+      await page.route('**/api/fotos/foto-ticket', (route) => route.abort());
+      await openPhotos(page, world);
+      await takeCustomerPhoto(page);
+      await expect(page.getByRole('button', { name: 'Noch einmal übertragen', exact: true })).toBeVisible();
+    },
+  },
+  {
+    id: 'kunde-foto-wird-geprueft',
+    ...customerPage,
+    visit: async (page, world) => {
+      await page.route(CHECK, () => undefined);
+      await openPhotos(page, world);
+      await takeCustomerPhoto(page);
+      await expect(visibleText(page, 'Dieses Foto ist da und wird noch geprüft.')).toBeVisible();
+    },
+    running: (page) =>
+      page
+        .getByRole('status')
+        .filter({ hasText: 'Dieses Foto ist da und wird noch geprüft.' })
+        .locator('[data-slot="spinner"]'),
+  },
+  {
+    id: 'kunde-foto-unscharf',
+    ...customerPage,
+    visit: async (page, world) => {
+      await answerChecks(page, 'unscharf');
+      await openPhotos(page, world);
+      await takeCustomerPhoto(page);
+      await expect(visibleText(page, 'Das Foto ist da, aber unscharf.')).toBeVisible();
+    },
+  },
+  {
+    id: 'kunde-foto-nicht-zu-sehen',
+    ...customerPage,
+    visit: async (page, world) => {
+      await answerChecks(page, 'nicht_zu_sehen');
+      await takePlate(page, world);
+      await expect(visibleText(page, 'aber das Typenschild ist nicht zu sehen.')).toBeVisible();
+    },
+  },
+  {
+    id: 'kunde-kontakt-besseres-foto',
+    ...customerPage,
+    visit: async (page, world) => {
+      // The answer comes after the customer went on, so the last step names the photo.
+      const leftTheStep = Promise.withResolvers<void>();
+      await answerChecks(page, 'nicht_zu_sehen', leftTheStep.promise);
+      await takePlate(page, world);
+      await expect(visibleText(page, 'Dieses Foto ist da und wird noch geprüft.')).toBeVisible();
+      await page.getByRole('button', { name: 'Weiter', exact: true }).click();
+      const answered = page.waitForResponse(CHECK);
+      leftTheStep.resolve();
+      await answered;
+      await page.getByRole('button', { name: 'Ohne Foto weiter', exact: true }).click();
+      await page.getByRole('button', { name: 'Trotzdem weiter', exact: true }).click();
+      await expect(visibleText(page, 'Das Typenschild ist auf dem Foto nicht zu sehen.')).toBeVisible();
+    },
+  },
+  { id: 'kunde-fragen', ...customerPage, visit: openQuestions },
+  {
+    id: 'kunde-kontakt',
+    ...customerPage,
+    visit: async (page, world) => {
+      await openContact(page, world);
+      await fillCustomerContact(page);
+    },
+  },
+  {
+    id: 'kunde-kontakt-luecke',
+    ...customerPage,
+    visit: async (page, world) => {
+      await openContact(page, world);
+      await sendCustomerEntry(page);
+      await expect(page.getByRole('button', { name: 'Trotzdem senden', exact: true })).toBeVisible();
+    },
+  },
+  {
+    id: 'kunde-gesendet',
+    ...customerPage,
+    visit: async (page, world) => {
+      await page.goto(await seedPhotoLink(world, 'received'));
+      await expect(customerStep(page, 'Alles ist angekommen')).toBeVisible();
+    },
+  },
+  {
+    id: 'kunde-unbekannter-link',
+    ...customerPage,
+    visit: async (page) => {
+      await page.goto(`/fotos#${'x'.repeat(43)}`);
+      await expect(customerStep(page, 'Dieser Link gilt nicht mehr')).toBeVisible();
+    },
+  },
+  { id: 'kunde-code', ...customerPage },
+  {
+    id: 'kunde-code-falsch',
+    ...customerPage,
+    visit: async (page) => {
+      await redeemCustomerCode(page, 'ACDE-FGHJ');
+      await expect(refusedCustomerCode(page)).toBeVisible();
+    },
+  },
+  {
+    id: stateCaptureId('kunde-start', 'loading'),
+    ...customerPage,
+    state: 'loading',
+    visit: async (page, world) => {
+      await page.route('**/api/fotos/oeffnen', () => undefined);
+      await page.goto(await seedPhotoLink(world));
+    },
+  },
+  {
+    id: stateCaptureId('kunde-start', 'error'),
+    ...customerPage,
+    state: 'error',
+    visit: async (page, world) => {
+      await page.route('**/api/fotos/oeffnen', (route) => route.abort());
+      await page.goto(await seedPhotoLink(world));
+    },
+  },
+  { id: 'kunde-datenschutz', ...customerPage, screen: '/fotos/datenschutz' },
+];
 
 // werk-flow/werkflow-planning#1276: „Automationen“ with its chart, a stage's customers and the photo link. The page
 // reads on the server, so its failed read is the server render's region error, which no browser capture can force.
@@ -39,7 +244,8 @@ acceptanceSet({
   id: 'automationen-2026-12-25',
   captures: [
     { id: 'admin-automationen', ...filled, view: { kind: 'page' } },
-    { id: 'buero-automationen-bereit', ...lastStage, role: 'buero', view: { kind: 'page' } },
+    { id: 'buero-automationen-fotos', ...inStage('fotos'), role: 'buero', view: { kind: 'page' } },
+    { id: 'buero-automationen-bereit', ...inStage('bereit'), role: 'buero', view: { kind: 'page' } },
     {
       id: stateCaptureId('admin-automationen', 'loading'),
       ...filled,
@@ -67,7 +273,17 @@ acceptanceSet({
       ...filled,
       view: { kind: 'dialog', opener: 'settings.photo-link-reminder' },
     },
+    {
+      id: 'buero-dokumente-vom-kunden',
+      ...screen,
+      role: 'buero',
+      view: { kind: 'page' },
+      destination: async (world) => {
+        await ensureCustomerPhoto(world);
+        return { route: '/dokumente?view=all' };
+      },
+    },
     { id: 'admin-kunde-loeschen', ...filled, view: { kind: 'dialog', opener: 'settings.photo-case-delete' } },
   ],
-  standalone: [],
+  standalone: customerSteps,
 });

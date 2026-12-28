@@ -20,5 +20,8 @@ export const photoCaseRow = (
   checked_at: null,
   received_at: null,
   request_id: null,
+  topic: null,
+  answers: null,
+  asked_again: [],
   ...times,
 });

@@ -28,6 +28,17 @@ export async function openAufgaben(page: Page): Promise<void> {
   });
 }
 
+export async function showOwnRequests(page: Page): Promise<void> {
+  const main = page.getByRole('main');
+  const own = main.getByRole('tab', { name: /Meine Anträge/ });
+  await ((await own.isVisible()) ? own : main.getByRole('tab', { name: /Zu erledigen/ })).click();
+}
+
+export async function showNotifications(page: Page): Promise<void> {
+  const main = page.getByRole('main');
+  await main.getByRole('tab', { name: /Benachrichtigungen|Mitteilungen/ }).click();
+}
+
 /** The start pages of /dashboard that show Aufgaben, by their heading (E8). */
 const START_PAGE_HEADINGS = {
   office: 'Was jetzt ansteht',
@@ -104,6 +115,7 @@ const ATTENTION_TASK_GROUPS = {
   workHandovers: 'attention-work-handover-tasks',
   time: 'attention-time-tasks',
   vacation: 'attention-vacation-tasks',
+  refusedPhoneWork: 'attention-refused-phone-tasks',
 } as const;
 
 type AttentionTaskGroup = keyof typeof ATTENTION_TASK_GROUPS;
@@ -145,6 +157,25 @@ export function challengeTaskLink(scope: Page | Locator, personName: string, tit
 /** The task link of a due Parkplatz review (P1-12). */
 export function parkingReviewTaskLink(scope: Page | Locator, title: string): Locator {
   return attentionTaskLink(scope, `Wiedervorlage für ${title} öffnen`);
+}
+
+/** One person's phone work of this kind that the server refused, on /aufgaben. */
+export function refusedPhoneWorkEntry(page: Page, workName: string, personName: string): Locator {
+  return confirmed(
+    attentionTaskGroup(page, 'refusedPhoneWork').getByRole('button', {
+      name: new RegExp(`^${workName} von ${personName} öffnen`),
+    }),
+  );
+}
+
+/** The opened entry of refused phone work, with its reason and its ways on. */
+export function refusedPhoneWorkDialog(page: Page, workName: string, personName: string): Locator {
+  return page.getByRole('dialog', { name: `${workName} von ${personName}`, exact: true });
+}
+
+/** The office's step that takes the opened entry off the list. */
+export function settleRefusedPhoneWorkButton(dialog: Locator): Locator {
+  return dialog.getByRole('button', { name: 'Als erledigt markieren', exact: true });
 }
 
 /** The derived age on a task row, worded as the row words it. */

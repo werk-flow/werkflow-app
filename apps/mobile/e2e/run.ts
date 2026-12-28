@@ -12,6 +12,7 @@ import {
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { z } from '@werkflow/contracts/zod';
 import { APP_VARIANTS } from '../src/variant.ts';
 import {
   androidDevice,
@@ -32,6 +33,7 @@ import {
   iosUsageDescriptions,
   permissionProblems,
 } from './permissions.ts';
+import { flowPlan } from './flow-parts.ts';
 import { ELSEWHERE_PORT, STAND_IN_PORT } from './stand-in.ts';
 import { androidStoredFiles, iosStoredFiles, storedFileProblems } from './stored-file.ts';
 import { MAESTRO } from './tools.ts';
@@ -40,13 +42,27 @@ import { MAESTRO } from './tools.ts';
 // once as a Release build with its JavaScript inside, checks its permissions, installs it, runs the
 // Maestro flows against the stand-in server of this machine and proves that what the app stored is
 // encrypted. No step signs with a secret or uses an account.
-// Usage: bun apps/mobile/e2e/run.ts <android|ios> [--no-build] [<flow file>]
+// Usage: bun apps/mobile/e2e/run.ts <android|ios> [--no-build] [<flow file> | --part=N [--queue]]
 // --no-build runs the flows on the build of an earlier call. One flow alone leaves the stored file unread.
-const [platform, ...rest] = process.argv.slice(2);
+// ios-device only compiles. The nightly checks the resulting bundle without installing it.
+const [target, ...rest] = process.argv.slice(2);
+const deviceBuild = target === 'ios-device';
+const platform = deviceBuild ? 'ios' : target;
 const build = !rest.includes('--no-build');
-const [flow, ...extra] = rest.filter((argument) => argument !== '--no-build');
-if ((platform !== 'android' && platform !== 'ios') || extra.length || flow?.startsWith('-')) {
-  console.error('Usage: bun apps/mobile/e2e/run.ts <android|ios> [--no-build] [<flow file>]');
+const queue = rest.includes('--queue');
+const [choice, ...extra] = rest.filter((argument) => argument !== '--no-build' && argument !== '--queue');
+const part = choice?.startsWith('--part=') ? Number(choice.slice('--part='.length)) : undefined;
+const flow = part === undefined ? choice : undefined;
+if (
+  (platform !== 'android' && platform !== 'ios') ||
+  (deviceBuild && rest.length) ||
+  (queue && (platform !== 'android' || part === undefined)) ||
+  extra.length ||
+  flow?.startsWith('-')
+) {
+  console.error(
+    'Usage: bun apps/mobile/e2e/run.ts <android|ios> [--no-build] [<flow file> | --part=N [--queue]] or ios-device',
+  );
   process.exit(2);
 }
 if (platform === 'ios' && process.platform !== 'darwin')
@@ -176,10 +192,11 @@ async function buildIos(): Promise<void> {
     'xcodebuild',
     [
       ...['-workspace', workspace, '-scheme', workspace.replace('.xcworkspace', '')],
-      ...['-configuration', 'Release', '-sdk', 'iphonesimulator'],
-      ...['-destination', 'generic/platform=iOS Simulator', '-derivedDataPath', 'build'],
-      // Signed with no account (`-`): iOS gives an app without any signature no place in the Keychain.
-      ...['ARCHS=arm64', 'CODE_SIGN_IDENTITY=-', 'COMPILER_INDEX_STORE_ENABLE=NO'],
+      ...['-configuration', 'Release', '-sdk', deviceBuild ? 'iphoneos' : 'iphonesimulator'],
+      ...['-destination', deviceBuild ? 'generic/platform=iOS' : 'generic/platform=iOS Simulator'],
+      ...['-derivedDataPath', 'build', 'ARCHS=arm64', 'COMPILER_INDEX_STORE_ENABLE=NO'],
+      // Only the simulator needs an ad hoc signature to use the Keychain.
+      deviceBuild ? 'CODE_SIGNING_ALLOWED=NO' : 'CODE_SIGN_IDENTITY=-',
       // Xcode's compilation cache, which the next build on the same toolchain reads.
       ...['COMPILATION_CACHE_ENABLE_CACHING=YES', `COMPILATION_CACHE_CAS_PATH=${XCODE_CACHE}`, 'build'],
     ],
@@ -202,11 +219,39 @@ async function cleanUp(what: string, step: () => void | Promise<void>): Promise<
   }
 }
 
+if (deviceBuild) {
+  await buildIos();
+  process.exit(0);
+}
+
+const folder = join(import.meta.dir, 'flows');
+const { flows, gestures, checkStore } = flow
+  ? { flows: [resolve(flow)], gestures: [resolve(flow)], checkStore: false }
+  : flowPlan(readdirSync(folder), part, queue);
+
 let device = platform === 'ios' ? iosSimulator() : undefined;
 let ownBar: ReturnType<typeof buttonBar> | undefined;
 let standIn: Awaited<ReturnType<typeof startStandIn>> | undefined;
 try {
-  if (build) await (platform === 'android' ? buildAndroid : buildIos)();
+  if (build) {
+    // Resolve before prebuild. An update is exported without the generated native project.
+    const resolved = output('env', [
+      `APP_VARIANT=${variant}`,
+      resolve(app, '../../node_modules/.bin/expo-updates'),
+      'runtimeversion:resolve',
+      '--platform',
+      platform,
+      app,
+    ]);
+    const { runtimeVersion } = z.object({ runtimeVersion: z.string().min(1) }).parse(JSON.parse(resolved));
+    await (platform === 'android' ? buildAndroid : buildIos)();
+    const embedded =
+      platform === 'android'
+        ? output('unzip', ['-p', APK, 'assets/fingerprint'])
+        : readFileSync(join(iosApp(), 'EXUpdates.bundle/fingerprint'), 'utf8');
+    console.info(`[mobile] runtime before prebuild: ${runtimeVersion}, in the app: ${embedded}`);
+    if (embedded !== runtimeVersion) throw new Error('The built app would miss its updates.');
+  }
 
   const problems =
     platform === 'android'
@@ -289,23 +334,23 @@ try {
       .flatMap((file) => readFileSync(join(results, file), 'utf8').match(/Inputting text: /g) ?? []);
     console.info(`[mobile] keyboard: ready after typing ${typed.length} time(s)`);
   };
-  const folder = join(import.meta.dir, 'flows');
-  // The last flow leaves its day on the phone, and the file proof below reads it.
-  const last = 'today-offline.yaml';
-  const flows = [...readdirSync(folder).filter((name) => name !== last), last].map((name) =>
-    join(folder, name),
-  );
-  const runFlows = (name: string): Promise<void> => maestro(name, flow ? [resolve(flow)] : flows);
-  if (platform === 'ios') await runFlows('flows');
+  const runFlows = (name: string, files: readonly string[]): Promise<void> =>
+    maestro(
+      name,
+      files.map((file) => resolve(folder, file)),
+    );
+  if (platform === 'ios') await runFlows('flows', flows);
   else {
-    // Android phones show three buttons or one gesture line at the edge where the app's bar stands.
     ownBar = buttonBar(id);
-    for (const bar of ['three-buttons', 'gestures'] as const) {
-      await setButtonBar(id, bar);
-      await runFlows(`flows-${bar}`);
+    // In the queue only the shell runs with gestures. Run it first so the offline day survives.
+    if (gestures.length) {
+      await setButtonBar(id, 'gestures');
+      await runFlows('flows-gestures', gestures);
     }
+    await setButtonBar(id, 'three-buttons');
+    await runFlows('flows-three-buttons', flows);
   }
-  if (!flow) {
+  if (checkStore) {
     const files = await (platform === 'android' ? androidStoredFiles : iosStoredFiles)(id, applicationId);
     for (const [name, { length }] of Object.entries(files)) console.info(`[mobile] ${name}: ${length} bytes`);
     const plain = storedFileProblems(files);

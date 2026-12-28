@@ -18,7 +18,7 @@ function counted(count: number, one: string, many: (count: number) => string): s
   return count === 1 ? one : many(count);
 }
 
-const INSTRUCTIONS_SECTION = '„Arbeitsanweisungen & Notizen“';
+const INSTRUCTIONS_SECTION = '„Arbeitsschritte“';
 
 /** What each gate says and how to clear it, except the running clock, which depends on whose time runs. */
 const GATE_COPY: Record<
@@ -28,16 +28,16 @@ const GATE_COPY: Record<
   incompleteRequiredInstructions: (count) => ({
     sentence: counted(
       count,
-      'Ein Pflichtpunkt der Arbeitsanweisungen ist offen.',
-      (n) => `${n} Pflichtpunkte der Arbeitsanweisungen sind offen.`,
+      'Ein erforderlicher Arbeitsschritt ist offen.',
+      (n) => `${n} erforderliche Arbeitsschritte sind offen.`,
     ),
     hint: `Hake ${count === 1 ? 'ihn' : 'sie'} unter ${INSTRUCTIONS_SECTION} ab.`,
   }),
   reopenedInstructionPredecessors: (count) => ({
     sentence: counted(
       count,
-      'Ein erledigter Punkt hängt an einem Vorgänger, der wieder offen ist.',
-      (n) => `${n} erledigte Punkte hängen an Vorgängern, die wieder offen sind.`,
+      'Ein erledigter Schritt hängt an einem Vorgänger, der wieder offen ist.',
+      (n) => `${n} erledigte Schritte hängen an Vorgängern, die wieder offen sind.`,
     ),
     hint: `Erledige ${count === 1 ? 'den Vorgänger' : 'die Vorgänger'} unter ${INSTRUCTIONS_SECTION}.`,
   }),
@@ -92,7 +92,7 @@ function runningClockSentence(owner: RunningClockOwner, count: number): string {
 
 function GateRow({ sentence, children }: { sentence: string; children?: ReactNode }): ReactElement {
   return (
-    <li className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md border px-3 py-2">
+    <li className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t py-3">
       <span className="font-medium">{sentence}</span>
       {children}
     </li>
@@ -163,13 +163,13 @@ function RunningClockGate({
       {owner === 'own' || owner === 'own-and-others' ? (
         <Button
           type="button"
-          size="sm"
+          size={isPrimary ? 'form-submit' : 'sm'}
           variant={isPrimary ? 'default' : 'outline'}
           data-testid={isPrimary ? 'field-primary-next-action' : undefined}
           pending={isPending}
           onClick={() => void run(endOwnTime)}
         >
-          <LogOut className="size-4" />
+          <LogOut />
           {endCompletes ? 'Zeit beenden und abschließen' : 'Zeit beenden'}
         </Button>
       ) : owner === 'others' ? (
@@ -179,7 +179,7 @@ function RunningClockGate({
             : 'Abschließen geht, sobald sie beendet sind.'}
         </span>
       ) : (
-        <Button asChild size="sm" variant="link">
+        <Button asChild size="sm" variant="link" flushStart>
           <a href="#zeit">Meine Zeit prüfen</a>
         </Button>
       )}
@@ -216,7 +216,7 @@ export function WorkLifecycleCompletionGateList({
   return (
     <section id={id} aria-label="Vor dem Abschließen offen" className="space-y-2 text-sm">
       <p className="text-muted-foreground">Vor dem Abschließen ist noch offen:</p>
-      <ul className="space-y-2">
+      <ul>
         {gates.map((gate) => {
           if (gate.key === 'activeJobClocks') {
             return (
@@ -237,7 +237,7 @@ export function WorkLifecycleCompletionGateList({
             <GateRow key={gate.key} sentence={copy.sentence}>
               {copy.hint && <span className="text-muted-foreground">{copy.hint}</span>}
               {copy.link && (
-                <Button asChild size="sm" variant="link">
+                <Button asChild size="sm" variant="link" flushStart>
                   <a href={copy.link.href}>{copy.link.label}</a>
                 </Button>
               )}

@@ -5,7 +5,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { cheapLocalReason, cheapPlanReason, prepareAndRun, uncommittedReason } from './verify-on-boat';
+import { cheapLocalReason, cheapPlanReason } from './boat-plan';
+import { prepareAndRun, uncommittedReason } from './verify-on-boat';
 import { boatArguments } from './boat-arguments';
 import { temporaryDirectory } from '../temporary-directory';
 
@@ -29,6 +30,13 @@ test('a single SQL or static group other than lint stays local; lint, the unit s
     'canary:security',
   ])
     expect(cheapPlanReason(plan(id)), id).toBeUndefined();
+});
+
+test('a machine that refuses the whole type check sends every plan with one to Boat', () => {
+  const none = () => undefined;
+  expect(cheapLocalReason(plan('static:typecheck'), none, true)).toBeUndefined();
+  expect(cheapLocalReason(plan('sql:security', 'static:typecheck'), none, true)).toBeUndefined();
+  expect(cheapLocalReason(plan('static:format'), none, true)).toBe('a single static:format is cheaper here.');
 });
 
 test('SQL groups with at most one other cheap group stay local, and a plan that runs nothing never starts a machine', () => {
@@ -176,7 +184,7 @@ test('a plan refused for its evidence ends as a refusal: no machine, no group ru
 // A 55-group verify outlived its machine on 2026-12-18 and brought no results back.
 test('a plan too long for one Boat machine is refused before a machine starts', async () => {
   const run = (index: number) => `RUN   audit:visual-${index} | Explicit selection | 788 proof inputs | x`;
-  const { repository } = refusingRepository(Array.from({ length: 70 }, (_, index) => run(index)).join('\n'));
+  const { repository } = refusingRepository(Array.from({ length: 100 }, (_, index) => run(index)).join('\n'));
   const lines: unknown[] = [];
   const info = spyOn(console, 'info').mockImplementation((line: unknown) => {
     lines.push(line);

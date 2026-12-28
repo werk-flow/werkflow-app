@@ -110,7 +110,11 @@ function readTree(): Tree {
     (route): [string, string] => {
       const file = `app/${route}`;
       if (!route.endsWith('.tsx')) return [route, ''];
-      const imported = codeImportedFiles(file, readFileSync(join(SOURCES, file), 'utf8'), SOURCES);
+      const source = readFileSync(join(SOURCES, file), 'utf8');
+      const imported = codeImportedFiles(file, source, SOURCES);
+      // A redirect shows its destination's screen. Follow only the fallback's direct return to Heute.
+      if (route === '+not-found.tsx' && /return <Redirect href="\/" \/>;\s*}\s*$/.test(source))
+        imported.push('app/(app)/(heute)/index.tsx');
       return [
         route,
         [file, ...imported.filter((module) => existsSync(join(SOURCES, module)))].map(codeOf).join('\n'),
@@ -246,19 +250,21 @@ test('every address a flow types is checked before the next step', () => {
     expect(uncheckedAddresses(`- inputText: ${typed}\n- pressKey: Enter\n`)).toEqual(['a@example.com']);
 });
 
-// "CI ran it on both platforms" needs no report: Maestro gets the whole folder on each platform, and
+// "CI ran it on both platforms" needs no report: the parts cover the folder (flow-parts.test.ts), and
 // its failure ends the job. These lines of run.ts carry that; a filter or a lost platform changes one.
 const RUNS_EVERY_FLOW = [
   "await logged( name, MAESTRO, [ ...['--device', id, 'test', '--test-output-dir', results], ...['-e', `APP_ID=${applicationId}`], ...(checks ? [join(import.meta.dir, 'steps/keyboard-ready.yaml')] : []), ...files, ],",
   '} catch (error) { const driver = driverErrors(',
   'if (!checks || !KEYBOARD_FAILED.test(says())) throw error;',
   "const folder = join(import.meta.dir, 'flows');",
-  'const flows = [...readdirSync(folder).filter((name) => name !== last), last].map((name) => join(folder, name), );',
-  'const runFlows = (name: string): Promise<void> => maestro(name, flow ? [resolve(flow)] : flows);',
-  "if (platform === 'ios') await runFlows('flows'); else {",
-  "for (const bar of ['three-buttons', 'gestures'] as const) { await setButtonBar(id, bar); await runFlows(`flows-${bar}`); }",
-  "const [flow, ...extra] = rest.filter((argument) => argument !== '--no-build');",
-  "if (!flow) { const files = await (platform === 'android' ? androidStoredFiles : iosStoredFiles)(id, applicationId);",
+  "const [choice, ...extra] = rest.filter((argument) => argument !== '--no-build' && argument !== '--queue');",
+  'const flow = part === undefined ? choice : undefined;',
+  'const { flows, gestures, checkStore } = flow ? { flows: [resolve(flow)], gestures: [resolve(flow)], checkStore: false } : flowPlan(readdirSync(folder), part, queue);',
+  'maestro( name, files.map((file) => resolve(folder, file)), );',
+  "if (platform === 'ios') await runFlows('flows', flows); else {",
+  "if (gestures.length) { await setButtonBar(id, 'gestures'); await runFlows('flows-gestures', gestures); }",
+  "await setButtonBar(id, 'three-buttons'); await runFlows('flows-three-buttons', flows);",
+  "if (checkStore) { const files = await (platform === 'android' ? androidStoredFiles : iosStoredFiles)(id, applicationId);",
   "const plain = storedFileProblems(files); if (plain.length) throw new Error(`The stored day is not proven encrypted: ${plain.join(', ')}.`);",
   "if (child.exitCode !== 0) { console.error(readFileSync(log, 'utf8').split('\\n').slice(-120).join('\\n')); throw new Error(",
 ];
@@ -272,9 +278,11 @@ test('both device jobs run every flow of the folder and fail with Maestro', () =
     'A pinned line of run.ts changed. Check that both jobs still run the whole folder and fail with Maestro, then update the line here.',
   ).toEqual([]);
   expect(lostLines(run.replace("id, 'test',", "id, 'test', '--include-tags', 'E16-F01',"))).toHaveLength(1);
-  expect(lostLines(run.replace("await runFlows('flows')", "void runFlows('flows')"))).toHaveLength(1);
+  expect(
+    lostLines(run.replace("await runFlows('flows', flows)", "void runFlows('flows', flows)")),
+  ).toHaveLength(1);
   expect(lostLines(run.replace("join(import.meta.dir, 'flows')", "'flows/shell.yaml'"))).toHaveLength(1);
-  expect(lostLines(run.replace('const [flow, ', "const [flow = 'shell.yaml', "))).toHaveLength(1);
+  expect(lostLines(run.replace('const [choice, ', "const [choice = 'shell.yaml', "))).toHaveLength(1);
   expect(
     lostLines(run.replace('throw new Error(`${name} ended', 'return void (`${name} ended')),
   ).toHaveLength(1);
@@ -282,15 +290,24 @@ test('both device jobs run every flow of the folder and fail with Maestro', () =
   expect(
     lostLines(run.replace('if (plain.length) throw new Error(', 'if (plain.length) console.warn(')),
   ).toHaveLength(1);
-  expect(lostLines(run.replace('if (!flow) {', 'if (flow) {'))).toHaveLength(1);
+  expect(lostLines(run.replace('if (checkStore) {', 'if (!checkStore) {'))).toHaveLength(1);
   // Neither the nightly's workflow nor a landing's job names one flow.
   const nightly = readWorkflow('mobile.yml');
-  for (const platform of ['android', 'ios'])
+  expect(nightly.at('jobs', 'parts', 'steps', 2, 'run')).toBe(
+    'bun apps/mobile/e2e/flow-parts.ts >> "$GITHUB_OUTPUT"',
+  );
+  for (const platform of ['android', 'ios']) {
+    expect(nightly.at('jobs', platform, 'strategy')).toEqual({
+      'fail-fast': false,
+      matrix: { part: '${{ fromJSON(needs.parts.outputs.parts) }}' },
+    });
     expect(nightly.step(platform, 'Build the app and run its flows')).toEqual({
       name: 'Build the app and run its flows',
-      run: `bun apps/mobile/e2e/run.ts ${platform}`,
+      run: `bun apps/mobile/e2e/run.ts ${platform} --part=\${{ matrix.part }}`,
     });
+    expect(String(nightly.step(platform, 'Keep the compiler caches').if)).toStartWith('matrix.part == 1 && ');
+  }
   expect(readFileSync(join(repositoryRoot, 'scripts/ci/job.ts'), 'utf8')).toContain(
-    "[[process.execPath, ['apps/mobile/e2e/run.ts', job]]]",
+    "[process.execPath, ['apps/mobile/e2e/run.ts', 'android', `--part=${shard}`, '--queue']]",
   );
 });

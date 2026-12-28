@@ -1,7 +1,7 @@
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { cn } from '@/lib/utils';
 import type { ReactNode } from 'react';
-import Image from 'next/image';
+import { LogoImage } from '@/components/shared/logo-image';
 import Link from 'next/link';
 
 /**
@@ -14,29 +14,28 @@ import Link from 'next/link';
  * page body). The content sets its own width (`max-w-md` for a form card)
  * and takes its title from `StandaloneTitle`.
  */
-export function StandaloneScreen({ children }: { children: ReactNode }) {
+export function StandaloneScreen({
+  children,
+  guest = false,
+}: {
+  children: ReactNode;
+  /** A page for a business's customer: no WerkFlow logo, and it starts at the top, so its steps do not jump. */
+  guest?: boolean;
+}) {
+  if (guest)
+    return (
+      <main data-page-body className="flex min-h-dvh flex-col items-center bg-background px-4 py-6 md:py-12">
+        {children}
+      </main>
+    );
   return (
     <main
       data-page-body
       className="flex min-h-dvh flex-col items-center justify-center bg-background px-4 py-12"
     >
       <Link href="/" className={cn('mb-8', PRESS_FEEDBACK_CLASS)}>
-        <Image
-          src="/logo-text-light.svg"
-          alt="WerkFlow"
-          width={180}
-          height={40}
-          className="h-10 w-auto dark:hidden"
-          priority
-        />
-        <Image
-          src="/logo-text-dark.svg"
-          alt="WerkFlow"
-          width={180}
-          height={40}
-          className="hidden h-10 w-auto dark:block"
-          priority
-        />
+        <LogoImage ground="light" className="h-10 dark:hidden" />
+        <LogoImage ground="dark" className="hidden h-10 dark:block" />
       </Link>
       {children}
     </main>

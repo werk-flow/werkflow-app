@@ -21,12 +21,8 @@ import { z } from '../../zod';
 import { captureInputSnapshot, changedInputs } from '../evidence/group-evidence';
 import { backendIdentity, backendValueDigests, proofEnvironmentDigest } from '../evidence/proof-environment';
 import { parseEnvironmentFile } from '../../env-file';
-import {
-  type MigrationDrift,
-  driftLine,
-  readMigrationDrift,
-  readsSharedStack,
-} from '../local-stack/migration-drift';
+import { readMigrationDrift } from '../local-stack/migration-drift';
+import { typeCheckRefusedHere } from '../runner/heavy-slot';
 import { withWorkspaceTestLock } from '../runner/workspace-test-lock';
 import { pruneRunArchive } from '../runs/run-retention';
 import { type BoatClient, BoatError, boatClient } from './boat-api';
@@ -37,6 +33,7 @@ import { type TransferContext, type TransferPolicy, transfer } from './boat-tran
 import { shellQuote, type Machine } from './boat-machine';
 import { testedCommit } from './boat-runs';
 import { boatArguments } from './boat-arguments';
+import { cheapLocalReason, WALL_CLOCK_GROUP, wallClockGroup } from './boat-plan';
 import { runOrFetchFinished } from './finished-groups';
 import { gitEnvironment } from './git-environment';
 import { acquireMachine, runLife, withMachine, withSecondMachine } from './run-machine';
@@ -57,22 +54,6 @@ const SETUP_FAILED = 90;
 /** Its exit code when a setup step ran out of time, which another machine may not. */
 const SETUP_TIMED_OUT = 91;
 /**
- * Groups whose medians measure this workstation's wall clock. Every other group may run on Boat:
- * lab groups count requests, payloads and renders, which repeat on any machine (CI gates on them),
- * layout groups check computed boxes, and visual groups render in the pinned Playwright image on
- * linux/amd64 (lib/testing/runner/visual-browser.ts). On a Boat `large` machine that image renders
- * the references as the workstation does: measured, at most 13 pixels an image differ, each by 1 of
- * 255, under the comparison's threshold (werk-flow/werkflow-planning#294).
- */
-const WALL_CLOCK_GROUP = /^audit:performance/;
-/**
- * Groups that cost this workstation less than a Boat run's fixed upload and setup, about 95 s of
- * machine time: a SQL group takes about 1 s against the shared stack and a static gate up to 35 s.
- * Type-aware lint takes 170 to 370 s and 3 to 4 GB, the load Boat takes off. `unit:all` took over
- * 20 min on netcup on 2026-12-20, past its watchdog, and 6 min on Boat.
- */
-const CHEAP_HERE = /^(?:sql:|static:(?!lint$))/;
-/**
  * Untracked files that may hold a credential or a local setting never leave the workstation: every
  * dotfile (`.env.*`, `.npmrc`, `.netrc`, `.git-credentials`, `.pgpass`), keys and certificates, and
  * names that say secret, credential, token or password.
@@ -83,7 +64,7 @@ const SECRET_NAME =
 const REPORT_FILES = ['report.json', 'diagnoses.json'];
 /**
  * The top-level files of a browser run that planning reads: its manifest and its latency and lab
- * archives. A run's world state, traces and screenshots stay home; a cloud run's world holds DEV
+ * archives. A run's world state, traces and screenshots stay home; a cloud run's world holds staging
  * passwords.
  */
 const RUN_FILE = /^(?:manifest\.json|latency-summary\.json|[\w.-]+\.ndjson)$/;
@@ -123,8 +104,7 @@ export function localReason(args: readonly string[], env: Environment): string |
   if (env.WERKFLOW_BOAT_MACHINE === '1' || env.CI === 'true') return '';
   if (env.WERKFLOW_VERIFY_LOCAL === '1') return 'WERKFLOW_VERIFY_LOCAL=1 asks for a local run.';
   const value = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
-  if (value('--target') === 'cloud')
-    return 'the cloud canary reaches DEV, whose secrets stay on this workstation.';
+  if (value('--target') === 'cloud') return 'staging credentials stay on this workstation.';
   if (value('--mode') === 'release')
     return "release mode measures wall-clock groups against this machine's references.";
   // `--untimed` judges no timing, so a wall-clock group's steps run on Boat like any browser group.
@@ -134,60 +114,6 @@ export function localReason(args: readonly string[], env: Environment): string |
   )
     return "the group measures this machine's wall clock.";
   return undefined;
-}
-
-/** The groups a printed plan runs. */
-function plannedRuns(plan: string): string[] {
-  return [...plan.matchAll(/^RUN +(\S+)/gm)].map((match) => match[1] ?? '');
-}
-
-/** The first group a printed plan runs that measures this workstation's wall clock. */
-export function wallClockGroup(plan: string): string | undefined {
-  return plannedRuns(plan).find((id) => WALL_CLOCK_GROUP.test(id));
-}
-
-/**
- * Why a printed plan costs less here than on Boat: it runs no group, or only cheap groups of which
- * at most one is not a SQL group. Undefined when Boat may run it.
- */
-export function cheapPlanReason(plan: string): string | undefined {
-  const runs = plannedRuns(plan);
-  if (!runs.every((id) => CHEAP_HERE.test(id))) return undefined;
-  const others = runs.filter((id) => !id.startsWith('sql:'));
-  if (others.length > 1) return undefined;
-  if (runs.length === 0) return 'the plan runs no group, which is cheaper here.';
-  if (runs.length === 1) return `a single ${runs.join('')} is cheaper here.`;
-  const sql = runs.length - others.length;
-  return `${sql} SQL groups${others.length ? ` and ${others.join('')}` : ''} are cheaper here.`;
-}
-
-/**
- * Why a cheap plan runs here, or undefined when Boat may run it. A cheap plan that reads the shared
- * stack goes to Boat while that stack's migrations drift from this tree's, with one line naming the
- * drift: Boat starts a fresh stack at this tree's migrations, so the plan tests this tree's schema.
- */
-export function cheapLocalReason(
-  plan: string,
-  readDrift: () => MigrationDrift | undefined,
-): string | undefined {
-  const cheap = cheapPlanReason(plan);
-  if (!cheap || !readsSharedStack(plannedRuns(plan))) return cheap;
-  const drift = driftLine(readDrift());
-  if (!drift) return cheap;
-  say(`${drift} Boat runs the plan on a fresh stack at this tree's migrations.`);
-  return undefined;
-}
-
-/**
- * Whether a group stays blocked on this workstation when Boat is unavailable: every group but the
- * cheap ones and the timed wall-clock groups, which run here by design. Type-aware lint,
- * `ui:contracts` and every other browser group, an untimed wall-clock group among them: run here
- * together, they overloaded the shared PC for hours. While the shared stack lacks a migration of this
- * tree, a group that reads the stack waits for Boat too: a pass or a failure would test the old schema.
- */
-export function heldBackHere(id: string, untimed: boolean, stackLacksMigration: boolean): boolean {
-  if (stackLacksMigration && readsSharedStack([id])) return true;
-  return !CHEAP_HERE.test(id) && (untimed || !WALL_CLOCK_GROUP.test(id));
 }
 
 /**
@@ -221,10 +147,19 @@ function planReason(repository: string, args: readonly string[]): Planned {
   if (refused) return { refused };
   const measured = args.includes('--untimed') ? undefined : wallClockGroup(plan.stdout);
   if (measured) return `the plan runs ${measured}, which measures this machine's wall clock.`;
-  const local = cheapLocalReason(plan.stdout, () => readMigrationDrift(repository));
+  const local = cheapLocalReason(
+    plan.stdout,
+    () => readMigrationDrift(repository),
+    typeCheckRefusedHere() !== undefined,
+  );
   if (local) return local;
   // The recorded times this code was committed with, as the CI plan reads them.
-  return runLife(plan.stdout, groupSecondsOf(readGroupDurations(resolve(import.meta.dir, '../../..'))));
+  const seconds = groupSecondsOf(readGroupDurations(resolve(import.meta.dir, '../../..')));
+  return runLife(
+    plan.stdout,
+    seconds,
+    args.includes('--jobs') ? Number(args[args.indexOf('--jobs') + 1]) : undefined,
+  );
 }
 type Planned = string | { refused: string } | { life: number };
 

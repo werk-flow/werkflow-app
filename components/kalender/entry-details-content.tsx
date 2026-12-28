@@ -126,22 +126,18 @@ function EntryDetailsNotices({
     !isOrphan &&
     !actualClockOutEntry &&
     !interactiveSession.isOnBreakBlock &&
-    (session.endEntryType === 'break_start' || session.clockOut !== null);
+    (session.endEntryType === 'break_start' || !snapshot.isActiveBlock);
 
   return (
     <>
-      {!actualClockOutEntry &&
-        !interactiveSession.isOnBreakBlock &&
-        !isOrphan &&
-        !hasActualBreaks &&
-        !isEditing && (
-          <div className="space-y-2 rounded-md border px-3 py-3">
-            <div className="flex items-center justify-between">
-              <Label>Arbeitsende</Label>
-            </div>
-            <p className="text-sm text-muted-foreground">Noch aktiv</p>
+      {snapshot.isActiveBlock && !interactiveSession.isOnBreakBlock && !hasActualBreaks && !isEditing && (
+        <div className="space-y-2 rounded-md border px-3 py-3">
+          <div className="flex items-center justify-between">
+            <Label>Arbeitsende</Label>
           </div>
-        )}
+          <p className="text-sm text-muted-foreground">Noch aktiv</p>
+        </div>
+      )}
 
       {showBoundaryExplanation && (
         <div className="rounded-md border border-info-line bg-info-soft px-3 py-3">
@@ -171,19 +167,25 @@ function EntryDetailsNotices({
 type EntryDetailsBreakCardsProps = {
   snapshot: EntryDetailsSnapshot;
   draft: EntryDetailsDraft;
-  displayedBreaks: EntryDetailsDisplayedBreaks['displayedBreaks'];
+  breaks: EntryDetailsDisplayedBreaks;
   canEdit: boolean;
 };
 
 /** One card per shown break, editable while the dialog edits. */
-function EntryDetailsBreakCards({ snapshot, draft, displayedBreaks, canEdit }: EntryDetailsBreakCardsProps) {
-  return displayedBreaks.map((workBreak, index) => (
+function EntryDetailsBreakCards({ snapshot, draft, breaks, canEdit }: EntryDetailsBreakCardsProps) {
+  return breaks.displayedBreaks.map((workBreak, index) => (
     <EntryDetailsBreakCard
       key={workBreak.key}
       workBreak={workBreak}
+      minutes={breaks.breakMinutes(workBreak)}
       index={index}
+      isClockedOut={snapshot.isClockedOut}
       isEditing={draft.isEditing}
-      canEdit={canEdit}
+      canRemove={
+        canEdit &&
+        (!workBreak.breakEndEntry ||
+          workBreak.breakEndEntry.id !== snapshot.interactiveSession.sharedBreakEndId)
+      }
       isAutomaticBreakMode={snapshot.isAutomaticBreakMode}
       entryUserId={snapshot.entryUserId}
       entryOrganizationId={snapshot.entryOrganizationId}
@@ -260,12 +262,7 @@ export function EntryDetailsContent({
         />
       )}
 
-      <EntryDetailsBreakCards
-        snapshot={snapshot}
-        draft={draft}
-        displayedBreaks={displayedBreaks}
-        canEdit={canEdit}
-      />
+      <EntryDetailsBreakCards snapshot={snapshot} draft={draft} breaks={breaks} canEdit={canEdit} />
 
       <EntryDetailsBreakControls snapshot={snapshot} draft={draft} breaks={breaks} canEdit={canEdit} />
 

@@ -1,11 +1,8 @@
 import { CircleDashed } from 'lucide-react';
-import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
-import { Field } from '@/components/ui/field';
-import { RadioGroup } from '@/components/ui/radio-group';
 import type { ComponentProps, ReactElement } from 'react';
+import { ListFiltersSkeleton, ListFilterSheetSkeleton } from '@/components/shared/list-filter-buttons';
 import { ListContentFrame, ListPageRows } from '@/components/shared/list-page-frame';
 import { ListResultSkeleton } from '@/components/shared/list-result-frame';
-import { invoiceListFilterSchema, INVOICE_STATUS_LABELS, type InvoiceListFilter } from '@/lib/invoices/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { Table, TableBody } from '@/components/ui/table';
@@ -33,64 +30,25 @@ export const INVOICE_COLUMNS: readonly SkeletonColumn[] = [
 export const INVOICE_PRIMARY = { label: 'Rechnung erstellen', docked: true };
 export const INVOICE_REFRESH = { label: 'Liste aktualisieren' };
 
-type Status = InvoiceListFilter | 'alle';
+export const INVOICE_STATUS_BUTTON = { label: 'Status', icon: CircleDashed, value: 'Alle' };
+
 type Content = ComponentProps<typeof ListContentFrame>;
 
 export function InvoiceResults({
   figures,
-  controls,
+  search,
   ...content
-}: Pick<Content, 'results' | 'resetKey' | 'pagination'> & {
+}: Pick<Content, 'results' | 'resetKey' | 'pagination' | 'phoneFilter' | 'filters' | 'chips'> & {
   figures?: ReactElement | null;
-  controls:
-    | { loading: true }
-    | {
-        loading?: false;
-        waitingCount: number;
-        status: InvoiceListFilter | null;
-        onStatusChange: (value: Status) => void;
-        search: string;
-        onSearchChange: (value: string) => void;
-      };
+  search: { loading: true } | { value: string; onChange: (value: string) => void };
 }) {
-  const status = controls.loading ? null : controls.status;
-  const filters: ComponentProps<typeof ListFilters>['filters'] = [
-    {
-      label: 'Status',
-      icon: CircleDashed,
-      value: status ? INVOICE_STATUS_LABELS[status] : 'Alle',
-      fields: (id) =>
-        !controls.loading && (
-          <Field label="Status" htmlFor={id}>
-            <RadioGroup<Status>
-              options={[
-                { value: 'alle', label: 'Alle' },
-                ...invoiceListFilterSchema.options.map((value) => ({
-                  value,
-                  label:
-                    value === 'zur_freigabe' && controls.waitingCount > 0
-                      ? `${INVOICE_STATUS_LABELS[value]} (${controls.waitingCount})`
-                      : INVOICE_STATUS_LABELS[value],
-                })),
-              ]}
-              value={status ?? 'alle'}
-              onChange={controls.onStatusChange}
-            />
-          </Field>
-        ),
-      ...(!controls.loading && status && { clear: () => controls.onStatusChange('alle') }),
-    },
-  ];
   return (
     <ListContentFrame
-      phoneFilter={<ListFilterSheet filters={filters} loading={Boolean(controls.loading)} />}
-      filters={<ListFilters filters={filters} loading={Boolean(controls.loading)} />}
-      chips={<ListFilterChips filters={filters} />}
       search={{
         label: 'Rechnungen durchsuchen',
         placeholder: 'Nummer, Kunde…',
         refresh: INVOICE_REFRESH.label,
-        ...(controls.loading ? controls : { value: controls.search, onChange: controls.onSearchChange }),
+        ...search,
       }}
       {...(figures && { figures })}
       {...content}
@@ -121,5 +79,12 @@ export function InvoicesListSkeleton() {
       </div>
     </div>
   );
-  return <InvoiceResults controls={{ loading: true }} results={{ kind: 'loading', skeleton: rows }} />;
+  return (
+    <InvoiceResults
+      phoneFilter={<ListFilterSheetSkeleton />}
+      filters={<ListFiltersSkeleton filters={[INVOICE_STATUS_BUTTON]} />}
+      search={{ loading: true }}
+      results={{ kind: 'loading', skeleton: rows }}
+    />
+  );
 }

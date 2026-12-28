@@ -1,19 +1,12 @@
 'use client';
 
+import { mappingDescription } from '@/components/zeiterfassung/time-account-settings-copy';
 import { useState, type FormEvent } from 'react';
 
+import { AreaFieldRow, AreaFormGroup } from '@/components/shared/area-form';
+import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { useBanner } from '@/components/ui/banner';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { ErrorText } from '@/components/ui/error-text';
-import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import {
-  focusFirstVisibleInvalid,
-  PersonRow,
-  PersonTable,
-  type PersonLayout,
-} from '@/components/zeiterfassung/time-account-person-table';
-import { TimeAccountSubmitButton } from '@/components/zeiterfassung/time-account-submit-button';
 import { useServerAction } from '@/hooks/use-server-action';
 import { savePayrollMapping } from '@/lib/time-accounts/actions';
 import { getTimeAccountFailureMessage } from '@/lib/time-accounts/messages';
@@ -23,68 +16,16 @@ import {
   PAYROLL_CODE_MAX_LENGTH,
   PAYROLL_CODE_ROWS,
   recordMappingSave,
-  type PayrollCodeRow,
   type PayrollMappingDraft,
 } from '@/lib/time-accounts/payroll-mapping';
 import type { TimeAccountSettingsData } from '@/lib/time-accounts/queries';
-import { formatBerlin } from '@/lib/utils';
 
 const CODE_ERROR = `Gib einen Lohnart-Code mit höchstens ${PAYROLL_CODE_MAX_LENGTH} Zeichen an.`;
 
-const codeInputId = (layout: PersonLayout, key: string): string => `payroll-code-${layout}-${key}`;
+const codeInputId = (key: string) => `payroll-code-${key}`;
 
-function PayrollCodeRowView({
-  codeRow,
-  layout,
-  code,
-  error,
-  onChange,
-}: {
-  codeRow: PayrollCodeRow;
-  layout: PersonLayout;
-  code: string;
-  error: boolean;
-  onChange: (code: string) => void;
-}) {
-  const input = (
-    <Input
-      id={codeInputId(layout, codeRow.key)}
-      value={code}
-      onChange={(event) => onChange(event.target.value)}
-      autoComplete="off"
-      aria-label={`Lohnart-Code für ${codeRow.label}`}
-      aria-invalid={error || undefined}
-    />
-  );
-  return (
-    <PersonRow
-      layout={layout}
-      name={codeRow.label}
-      form={null}
-      cells={[
-        {
-          key: 'code',
-          content:
-            layout === 'row' ? (
-              input
-            ) : (
-              <Field label="Lohnart-Code" htmlFor={codeInputId(layout, codeRow.key)} required>
-                {input}
-              </Field>
-            ),
-        },
-      ]}
-      error={error ? CODE_ERROR : null}
-    />
-  );
-}
-
-/**
- * The payroll code mapping as a table the Admin edits before confirming:
- * one Lohnart code per classification. Saving makes a new version; earlier
- * exports keep the version they were built from.
- */
-function PayrollMappingForm({ settings }: { settings: TimeAccountSettingsData }) {
+/** Saving creates a version. Earlier exports keep the version they were built from. */
+function usePayrollMapping(settings: TimeAccountSettingsData) {
   const { showBanner } = useBanner();
   const current = settings.payrollMapping;
   const read = { version: current?.version ?? null, codes: settings.payrollCodes };
@@ -94,7 +35,7 @@ function PayrollMappingForm({ settings }: { settings: TimeAccountSettingsData })
     codes: read.codes,
     saving: false,
   }));
-  // A refresh that brings a newer version replaces the table unless it holds unsaved edits or a save runs.
+  // A refresh that brings a newer version replaces the codes unless it holds unsaved edits or a save runs.
   const followed = followMappingVersion(draft, read);
   if (followed !== draft) setDraft(followed);
   const { codes } = followed;
@@ -108,11 +49,11 @@ function PayrollMappingForm({ settings }: { settings: TimeAccountSettingsData })
     const invalid = invalidPayrollCodeKeys(codes);
     setInvalidKeys(invalid);
     if (invalid.length > 0) {
-      focusFirstVisibleInvalid(invalid.flatMap((key) => [codeInputId('row', key), codeInputId('card', key)]));
+      focusFirstInvalidField(Object.fromEntries(invalid.map((key) => [codeInputId(key), CODE_ERROR])));
       return;
     }
     const endSave = () => setDraft((previous) => ({ ...previous, saving: false }));
-    // The table stays editable while the save runs; only these codes become saved.
+    // The form stays editable while the save runs; only these codes become saved.
     const submitted = codes;
     setDraft((previous) => ({ ...previous, saving: true }));
     try {
@@ -136,51 +77,49 @@ function PayrollMappingForm({ settings }: { settings: TimeAccountSettingsData })
     setInvalidKeys((previous) => previous.filter((invalidKey) => invalidKey !== key));
   };
 
-  return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-3" aria-label="Lohnarten-Zuordnung">
-      <PersonTable
-        heads={[{ label: 'Klassifikation' }, { label: 'Lohnart-Code', className: 'w-56' }]}
-        renderPeople={(layout) =>
-          PAYROLL_CODE_ROWS.map((codeRow) => (
-            <PayrollCodeRowView
-              key={codeRow.key}
-              codeRow={codeRow}
-              layout={layout}
-              code={codes[codeRow.key] ?? ''}
-              error={invalidKeys.includes(codeRow.key)}
-              onChange={(code) => changeCode(codeRow.key, code)}
-            />
-          ))
-        }
-      />
-      <TimeAccountSubmitButton
-        isPending={isPending}
-        pendingValue={null}
-        pendingLabel="Lohnarten-Zuordnung wird gespeichert"
-      >
-        {current ? 'Als neue Version speichern' : 'Zuordnung bestätigen'}
-      </TimeAccountSubmitButton>
-      <ErrorText>{error}</ErrorText>
-    </form>
-  );
+  return { current, handleSubmit, error, isPending, codes, invalidKeys, changeCode };
 }
 
-export function PayrollMappingCard({ settings }: { settings: TimeAccountSettingsData }) {
-  const current = settings.payrollMapping;
+export function PayrollMapping({ settings }: { settings: TimeAccountSettingsData }) {
+  const { current, handleSubmit, error, isPending, codes, invalidKeys, changeCode } =
+    usePayrollMapping(settings);
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">Lohnarten-Zuordnung</CardTitle>
-        <CardDescription>
-          {current
-            ? `Aktuell: Version ${current.version}, bestätigt am ${formatBerlin(current.confirmedAt, 'date')}. Eine Änderung speichert eine neue Version, frühere Lohnexporte behalten ihre.`
-            : 'Noch nicht bestätigt. Prüfe die vorgeschlagenen Codes, passe sie an deine Lohnabrechnung an und bestätige sie. Ohne Zuordnung gibt es keinen Lohnexport.'}{' '}
-          Jede Version übernimmt die Personalnummern aus den Personalien.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <PayrollMappingForm settings={settings} />
-      </CardContent>
-    </Card>
+    <AreaFormGroup
+      title="Lohnarten-Zuordnung"
+      description={mappingDescription(current)}
+      state={{
+        kind: 'ready',
+        onSubmit: handleSubmit,
+        error,
+        submit: {
+          label: current ? 'Als neue Version speichern' : 'Zuordnung bestätigen',
+          pending: isPending,
+          pendingLabel: 'Lohnarten-Zuordnung wird gespeichert',
+        },
+        sections: [
+          {
+            fields: (
+              <div className="divide-y">
+                {PAYROLL_CODE_ROWS.map(({ key, label }) => (
+                  <AreaFieldRow
+                    key={key}
+                    id={codeInputId(key)}
+                    label={label}
+                    error={invalidKeys.includes(key) && CODE_ERROR}
+                  >
+                    <Input
+                      value={codes[key] ?? ''}
+                      autoComplete="off"
+                      aria-label={`Lohnart-Code für ${label}`}
+                      onChange={(event) => changeCode(key, event.target.value)}
+                    />
+                  </AreaFieldRow>
+                ))}
+              </div>
+            ),
+          },
+        ],
+      }}
+    />
   );
 }

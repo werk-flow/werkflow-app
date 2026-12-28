@@ -93,7 +93,13 @@ test('renamed imports, re-exports, shorthand reads and the background registry r
   expect(
     plantedProbe({ ...indirectRead, 'lib/tables.ts': `export const TABLES = ['jobs', 'profiles'];` }).scan(
       'components/view.tsx',
-    ),
+    )[0]?.missing,
+  ).toEqual(['profiles']);
+  expect(
+    plantedProbe({
+      ...indirectRead,
+      'lib/tables.ts': `export const TABLES = ['jobs', 'profile_signals'];`,
+    }).scan('components/view.tsx'),
   ).toEqual([]);
 });
 
@@ -157,7 +163,7 @@ test('route listeners share coverage, including the LiveRouteRefresh prop forwar
   const sources = {
     'app/work/page.tsx': `import { One } from '@/components/one';
       import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
-      export default async function Page() { await admin.from('jobs').select('*'); await admin.from('profiles').select('*'); return <><One /><LiveRouteRefresh tables={['profiles']} /></>; }`,
+      export default async function Page() { await admin.from('jobs').select('*'); await admin.from('profiles').select('*'); return <><One /><LiveRouteRefresh tables={['profile_signals']} /></>; }`,
     'components/one.tsx': `'use client'; export function One() { useRealtimeRouterRefresh({ tables: ['jobs'] }); return null; }`,
     'components/shared/live-route-refresh.tsx': `'use client'; export function LiveRouteRefresh({ tables }) { useRealtimeRouterRefresh({ tables }); return null; }`,
   };
@@ -216,7 +222,7 @@ test('an inline type-only import cannot supply a route subscription', () => {
       import { type OtherProps } from '@/components/other';
       export default async function Page() { await admin.from('profiles').select('*'); return <One />; }`,
     'components/one.tsx': `'use client'; export function One() { useRealtimeRouterRefresh({ tables: ['jobs'] }); return null; }`,
-    'components/other.tsx': `'use client'; export type OtherProps = {}; export function Other() { useRealtimeRouterRefresh({ tables: ['profiles'] }); return null; }`,
+    'components/other.tsx': `'use client'; export type OtherProps = {}; export function Other() { useRealtimeRouterRefresh({ tables: ['profile_signals'] }); return null; }`,
   });
   expect(probe.scanRoutes()[0]?.missing).toEqual(['profiles']);
 });
@@ -245,7 +251,7 @@ test('an unrendered sibling component cannot cover the mounted component', () =>
     'app/work/page.tsx': `import { JobsPane } from '@/components/panes'; export default async function Page() { await admin.from('profiles').select('*'); return <JobsPane />; }`,
     'components/panes.tsx': `'use client';
       export function JobsPane() { useRealtimeRouterRefresh({ tables: ['jobs'] }); return null; }
-      export function ProfilesPane() { useRealtimeRouterRefresh({ tables: ['profiles'] }); return null; }`,
+      export function ProfilesPane() { useRealtimeRouterRefresh({ tables: ['profile_signals'] }); return null; }`,
   });
   expect(probe.scanRoutes()[0]?.missing).toEqual(['profiles']);
 });
@@ -263,15 +269,15 @@ test('moving named owners leaves their baseline identities unchanged', () => {
 
 test('a known table-map key gets no credit from another entry', () => {
   const probe = plantedProbe({
-    'components/view.tsx': `const TABLES = { approvals: ['jobs'], history: ['profiles'] };
+    'components/view.tsx': `const TABLES = { approvals: ['jobs'], history: ['profile_signals'] };
       function View() { useLiveView({ tables: TABLES['approvals'], read: () => admin.from('profiles').select('*') }); }`,
   });
   expect(probe.scan('components/view.tsx')[0]?.missing).toEqual(['profiles']);
 });
 
 test.each([
-  '() => useRealtimeRouterRefresh({ tables: ["profiles"] })',
-  'useCallback(() => useRealtimeRouterRefresh({ tables: ["profiles"] }), [])',
+  '() => useRealtimeRouterRefresh({ tables: ["profile_signals"] })',
+  'useCallback(() => useRealtimeRouterRefresh({ tables: ["profile_signals"] }), [])',
 ])('an unused local arrow cannot supply a route subscription: %s', (listener) => {
   const probe = plantedProbe({
     'app/work/page.tsx': `import { View } from '@/components/view'; export default async function Page() { await admin.from('profiles').select('*'); return <View />; }`,
@@ -287,7 +293,7 @@ test('destructured local names distinguish multiple live reads under one owner',
   const probe = plantedProbe({
     'components/view.tsx': `function View() {
       const { data: jobs } = useLiveView({ tables: ['jobs'], read: () => admin.from('jobs').select('*') });
-      const { data: profiles } = useLiveView({ tables: ['profiles'], read: () => admin.from('profiles').select('*') });
+      const { data: profiles } = useLiveView({ tables: ['profile_signals'], read: () => admin.from('profiles').select('*') });
     }`,
   });
   expect(probe.scan('components/view.tsx')).toEqual([]);
@@ -304,7 +310,7 @@ test('an immutable select binding keeps its embedded relation dependencies', () 
 
 test('an unresolved table-map mode includes shorthand entry values', () => {
   const probe = plantedProbe({
-    'components/view.tsx': `const jobs = ['jobs']; const profiles = ['profiles']; const TABLES = { jobs, profiles };
+    'components/view.tsx': `const jobs = ['jobs']; const profiles = ['profile_signals']; const TABLES = { jobs, profiles };
       function View(mode) { useLiveView({ tables: TABLES[mode], read: () => admin.from('jobs').select('*') }); }`,
   });
   expect(probe.scan('components/view.tsx')).toEqual([]);
@@ -323,7 +329,7 @@ test('called local arrows and default arrow pages retain their listeners', () =>
   const probe = plantedProbe({
     'app/work/page.tsx': `import { View } from '@/components/view'; export default async () => { await admin.from('profiles').select('*'); return <View />; };`,
     'components/view.tsx': `'use client'; export function View() {
-      const listen = () => useRealtimeRouterRefresh({ tables: ['profiles'] }); listen(); return null;
+      const listen = () => useRealtimeRouterRefresh({ tables: ['profile_signals'] }); listen(); return null;
     }`,
   });
   expect(probe.scanRoutes()).toEqual([]);

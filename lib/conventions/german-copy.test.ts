@@ -162,16 +162,24 @@ test('user-facing text uses the typographic ellipsis … instead of three dots',
 // are formal in every position the product uses them.
 const FORMAL_ADDRESS = /(?<=[a-zäöüß,;] )Sie\b|\b(?:Ihnen|Ihr(?:e[mnrs]?)?)\b/;
 
-// Texts the office sends to its customer, whom it addresses with "Sie".
-const CUSTOMER_MESSAGES: ReadonlySet<string> = new Set(['lib/photo-cases/link-message.ts']);
+// What the office's customer reads: the message with the photo link and the page behind it, all with "Sie".
+const CUSTOMER_COPY =
+  /^(?:app\/fotos\/|components\/fotos\/|lib\/photo-cases\/(?:link-message|customer-[a-z]+)\.ts$)/;
+const FAMILIAR_ADDRESS = /(?<![\p{L}-])(?:du|dich|dir|dein(?:e[mnrs]?)?)(?!\p{L})/iu;
 
 test('the app addresses the user with "du", never the formal "Sie" or "Ihr"', () => {
   expect(
     offenders(
-      [...uiStrings, ...libStrings].filter((entry) => !CUSTOMER_MESSAGES.has(entry.file)),
+      [...uiStrings, ...libStrings].filter((entry) => !CUSTOMER_COPY.test(entry.file)),
       (entry) => FORMAL_ADDRESS.test(entry.value),
     ),
   ).toEqual([]);
+});
+
+test('text for a customer never says "du"', () => {
+  const customerTexts = [...uiStrings, ...libStrings].filter((entry) => CUSTOMER_COPY.test(entry.file));
+  expect(customerTexts.length).toBeGreaterThan(0);
+  expect(offenders(customerTexts, (entry) => FAMILIAR_ADDRESS.test(entry.value))).toEqual([]);
 });
 
 // Slice, golden-test and audit codes (P1-14, GG-03, A2-06) are planning

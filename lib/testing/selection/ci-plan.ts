@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { CI_JOBS, type CiJob, isDeviceJob } from '../ci/dag';
+import { CI_JOBS, type CiJob } from '../ci/dag';
 import { UNKNOWN_IMPORT_DEPENDENCY } from '../evidence/group-evidence';
 import type { DependencyChange } from './dependency-change';
 import type { FastTierPlan } from './fast-tier';
@@ -62,14 +62,14 @@ export type CiPlan = {
 const EVERY_GROUP_INPUTS =
   /^(next\.config\.ts|postcss\.config\.mjs|tsconfig\.json|playwright[^/]*\.config\.ts|supabase\/config\.toml|patches\/.+)$/;
 /**
- * The CI workflow and the CI mirror's (ci/mirror/workflow.yml), the job bodies and logic
+ * The CI workflow, the job bodies and logic
  * (scripts/ci/, lib/testing/ci/, without their tests) and Bun's test configuration. With `runnerModules` they are the tooling inputs: a change to one runs
  * its affected groups, the runner pilots, one browser group of every shard kind, every fast-tier
  * group and the e-invoice check. Main's full run waits for the next daytime slot, every six hours,
  * or the nightly run (lib/testing/ci/full-run.ts).
  */
 const TOOLING_INPUTS =
-  /^(bunfig\.toml|\.github\/workflows\/ci\.yml|ci\/mirror\/workflow\.yml|(scripts|lib\/testing)\/ci\/[a-z-]+\.ts)$/;
+  /^(bunfig\.toml|\.github\/workflows\/ci\.yml|(scripts|lib\/testing)\/ci\/[a-z-]+\.ts)$/;
 const DEPENDENCY_FILES = ['package.json', 'bun.lock'];
 /** A file of a composite action: `.github/actions/<name>/…`. */
 const ACTION_FILE = /^\.github\/actions\/([^/]+)\//;
@@ -191,12 +191,15 @@ export function scriptsCiRuns(
  */
 export const EVERY_DECLARATION = 'every declaration';
 export const REGISTRY_ROWS: Readonly<Record<string, readonly string[] | typeof EVERY_DECLARATION>> = {
-  'lib/testing/selection/test-groups.ts': ['TEST_SCOPE_PREFIXES', 'auditDefinitions', 'sqlDefinitions'],
+  'lib/testing/selection/test-groups.ts': ['auditDefinitions', 'sqlDefinitions'],
+  'lib/testing/selection/test-scope-prefixes.ts': EVERY_DECLARATION,
   'lib/testing/selection/sql-file-lists.ts': EVERY_DECLARATION,
   'lib/testing/selection/skeleton-groups.ts': EVERY_DECLARATION,
   'lib/testing/selection/component-areas.ts': ['COMPONENT_AREAS'],
   'lib/testing/selection/dialog-inventory.ts': ['DIALOG_INVENTORY'],
   'lib/testing/selection/service-dialog-inventory.ts': EVERY_DECLARATION,
+  'lib/testing/selection/time-account-dialog-inventory.ts': EVERY_DECLARATION,
+  'lib/testing/selection/customer-dialog-inventory.ts': EVERY_DECLARATION,
   'lib/testing/selection/page-tab-inventory.ts': EVERY_DECLARATION,
   'lib/testing/selection/mobile-route-inventory.ts': EVERY_DECLARATION,
   'lib/testing/selection/surface-groups.ts': ['MANAGER_GROUPS', 'PART_GROUPS', 'FIELD_GROUPS'],
@@ -361,7 +364,7 @@ function toolingClass(input: {
       // Any other job's setup can change the build the browser shards serve, so the sample runs too.
       runs(
         `Tooling input changed: ${file}, used by ${jobs.join(', ')}`,
-        jobs.every(isDeviceJob) ? jobs : [...jobs, 'browser'],
+        jobs.every((job) => job === 'android') ? jobs : [...jobs, 'browser'],
       );
     } else if (TOOLING_INPUTS.test(file) || input.runnerModules.has(file))
       runs(`Tooling input changed: ${file}`, CI_JOBS);
@@ -614,15 +617,17 @@ function shardsOf(groupIds: readonly string[], durations: GroupDurations): CiSha
 
 /**
  * The selected component areas in the fewest jobs whose longest, packed like the browser shards,
- * holds at most `COMPONENT_SHARD_SECONDS`; one job per area when no fewer do. That packing balances
- * the jobs, and a partial selection it cannot fit may take one job more than an exact partition.
+ * holds at most `COMPONENT_SHARD_SECONDS`; an area above that takes a job of its own. That packing
+ * balances the jobs, and a partial selection it cannot fit may take one job more than an exact partition.
  */
 export function componentShards(groupIds: readonly string[], durations: GroupDurations): CiShard[] {
   if (!groupIds.length) return [];
   const seconds = groupSecondsOf(durations);
   const fits = (shards: readonly string[][]): boolean =>
-    shards.every((ids) => ids.reduce((sum, id) => sum + seconds(id), 0) <= COMPONENT_SHARD_SECONDS);
-  let count = shardCount(groupIds, seconds, COMPONENT_SHARD_SECONDS);
+    shards.every(
+      (ids) => ids.length === 1 || ids.reduce((sum, id) => sum + seconds(id), 0) <= COMPONENT_SHARD_SECONDS,
+    );
+  let count = 1;
   while (count < groupIds.length && !fits(pack(groupIds, count, seconds))) count += 1;
   return numbered(pack(groupIds, Math.min(count, groupIds.length), seconds));
 }
@@ -642,7 +647,7 @@ export function plannerOutputs(input: {
   fast: FastTierPlan;
   /** `step:e-invoices` when the run checks the reference e-invoices, else empty. */
   selectedInvoices: string;
-  /** Both device jobs' steps (dag.ts `DEVICE_STEPS`) when a change reaches the phone app, else empty. */
+  /** `step:android-app` when a change reaches the phone app, else empty. */
   selectedDevices: string;
   componentShards: readonly CiShard[];
 }): Record<string, string> {
