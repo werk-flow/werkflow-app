@@ -235,7 +235,7 @@ export function pendingItemRowCells(item: PendingItemDraft): Partial<Record<stri
     ),
     type: <Badge variant="muted">{INVENTORY_ITEM_TYPE_LABELS[item.itemType]}</Badge>,
     location: item.locationName ? (
-      <PlaceStock name={item.locationName} quantity={item.quantity} unit={item.unit} />
+      <ArticlePlaceStock name={item.locationName} quantity={item.quantity} unit={item.unit} />
     ) : (
       <span className="text-muted-foreground">-</span>
     ),
@@ -314,7 +314,7 @@ export function TransferStockButton({
   );
 }
 
-function PlaceStock({
+function ArticlePlaceStock({
   name,
   quantity,
   unit,
@@ -349,7 +349,7 @@ function StockPlaces({ item, locations }: { item: InventoryOverviewItem; locatio
     <div className="space-y-2">
       {item.stockByLocation.map((stock) => (
         <div key={stock.locationId} className="flex items-center justify-between gap-2">
-          <PlaceStock
+          <ArticlePlaceStock
             name={stock.locationName}
             quantity={stock.quantityOnHand}
             unit={item.unit}
