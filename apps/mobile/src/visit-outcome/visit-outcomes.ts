@@ -168,7 +168,6 @@ export function createVisitOutcomes({
   });
 
   const send = createPasses(session, async (binding, owner) => {
-    await store.forgetLost(new Date());
     await refresh();
     if (!session.isLive(binding)) return;
     // sendBefore causes notices itself. A failed opening read stops before it can cause one.

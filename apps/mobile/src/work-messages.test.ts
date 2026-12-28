@@ -87,8 +87,10 @@ test('the sign-in names every kind that waits, and promises a send only while th
   expect(unsentWorkNotice(['time'], false)).toBe(
     'Auf diesem Gerät liegen noch nicht gesendete Zeiten. Melde dich an, damit sie gesendet werden.',
   );
-  expect(unsentWorkNotice(['time', 'reports', 'photos', 'material', 'outcomes'], false)).toContain(
-    'noch nicht gesendete Zeiten, Arbeitsnachweise, Fotos, Materialbuchungen und Meldungen zu Einsätzen.',
+  expect(
+    unsentWorkNotice(['time', 'reports', 'photos', 'decisions', 'material', 'outcomes'], false),
+  ).toContain(
+    'noch nicht gesendete Zeiten, Arbeitsnachweise, Fotos, Kundenentscheidungen und Unterschriften, Materialbuchungen und Meldungen zu Einsätzen.',
   );
   expect(unsentWorkNotice(['time'], true)).toBe(
     'Auf diesem Gerät liegen noch nicht gesendete Zeiten. Sie bleiben auch nach dem Update gespeichert.',
@@ -97,7 +99,7 @@ test('the sign-in names every kind that waits, and promises a send only while th
 
 test('a new store costs every kind of work', () => {
   expect(NEW_STORE_QUESTION.message).toStartWith(
-    'Noch nicht übertragene Zeiten, Arbeitsnachweise, Fotos, Materialbuchungen und Meldungen zu Einsätzen gehen verloren,',
+    'Noch nicht übertragene Zeiten, Arbeitsnachweise, Fotos, Kundenentscheidungen und Unterschriften, Materialbuchungen und Meldungen zu Einsätzen gehen verloren,',
   );
 });
 

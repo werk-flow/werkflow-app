@@ -19,6 +19,7 @@ import { createPhotoStore, registrationAnswered } from '@/photos/photo-store';
 import { createPhotos, type PhotoFiles } from '@/photos/photos';
 import { createReportStore } from '@/reports/report-store';
 import { createReports } from '@/reports/reports';
+import { watchRetention } from '@/session/retention';
 import type { AppSession } from '@/session/session';
 import type { DeviceStore } from '@/store/device-store';
 import type { createPacks } from '@/store/packs';
@@ -121,6 +122,7 @@ export function createFieldWork({
     onAnswered: onOutcomeAnswered,
     renew: packs.renew,
   });
+  watchRetention(session, reports, outcomeStore);
   unsentTime.subscribe(visitOutcomes.prerequisitesChanged);
   // Only a change in retained taps needs a fresh read, not each tick of the clock.
   let retained = clock.retainedTaps().length;

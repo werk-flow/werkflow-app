@@ -65,7 +65,8 @@ test('the question says that something waits only when the phone counted it', ()
 });
 
 test('an unreadable store names every kind of work at sign-out, handover and deletion', () => {
-  const work = 'Zeiten, Arbeitsnachweise, Fotos, Materialbuchungen und Meldungen zu Einsätzen';
+  const work =
+    'Zeiten, Arbeitsnachweise, Fotos, Kundenentscheidungen und Unterschriften, Materialbuchungen und Meldungen zu Einsätzen';
   const loss = `${work}, die noch nicht übertragen sind, können verloren gehen.`;
   expect(STORE_UNREADABLE).toEndWith(loss);
   expect(NEW_STORE_QUESTION.message).toContain(`${work} gehen verloren`);

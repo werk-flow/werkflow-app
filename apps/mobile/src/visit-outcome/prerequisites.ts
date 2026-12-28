@@ -1,3 +1,4 @@
+import { isPastUnsentLimit } from '@werkflow/domain/draft-limits';
 import { z } from '@werkflow/contracts/zod';
 import type { createClock } from '@/clock/clock';
 import type { WorkKind } from '@/outbox/unsent-work';
@@ -8,7 +9,7 @@ import type { Database } from '@/store/device-store';
 export type RetainedTaps = ReturnType<typeof createClock>['retainedTaps'];
 
 /** The kinds of work that go before a report. */
-const BEFORE = ['time', 'reports', 'photos', 'material'] as const satisfies readonly WorkKind[];
+const BEFORE = ['time', 'reports', 'photos', 'decisions', 'material'] as const satisfies readonly WorkKind[];
 /** What the report waits for. A `stopped` part goes no further without its person. */
 export type Ahead = { what: (typeof BEFORE)[number]; stopped: boolean };
 const aheadSchema = z.array(z.object({ what: z.enum(BEFORE), unsent: z.number(), stopped: z.number() }));
@@ -24,6 +25,10 @@ const PLACES: Record<Exclude<WorkKind, 'outcomes'>, { from: string; stopped: str
     from: `photos WHERE lower(job_id) = ?3 AND state <> 'registered' AND NOT EXISTS
       (SELECT 1 FROM reports WHERE reports.report_id = photos.report_id AND reports.state = 'draft')`,
     stopped: "state = 'stopped'",
+  },
+  decisions: {
+    from: 'customer_decisions WHERE lower(job_id) = ?3',
+    stopped: "lost_at IS NOT NULL OR progress NOT IN ('local', 'draft_sealed', 'draft_accepted')",
   },
   material: {
     from: "material_bookings WHERE lower(json_extract(booking, '$.jobId')) = ?3 AND state <> 'recorded'",
@@ -60,6 +65,18 @@ export async function readAhead(
       ),
     );
     reports.stopped = rows.some((row) => !canSendReport(row));
+  }
+  const decisions = ahead.find((item) => item.what === 'decisions');
+  if (decisions && !decisions.stopped) {
+    const oldest = z
+      .object({ captured_at: z.string() })
+      .parse(
+        await database.first(
+          `SELECT min(captured_at) AS captured_at FROM ${PLACES.decisions.from} AND user_id=?1 AND organization_id=?2`,
+          values,
+        ),
+      );
+    decisions.stopped = isPastUnsentLimit({ updatedAt: oldest.captured_at });
   }
   // A tap SQLite did not take needs its person, even when earlier time is already in the outbox.
   if (

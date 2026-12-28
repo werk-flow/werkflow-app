@@ -59,7 +59,7 @@ export function ReportCard({
   const remove = async () => {
     const current = bindQuestion();
     if ((await confirmDeletion(deletionQuestion(report))) && current())
-      await run(() => deleteReport(reportId));
+      await run(() => deleteReport(reportId, report.decision?.operationId));
   };
   const about = [
     form && WORK_ARTIFACT_KIND_LABELS[form.kind],

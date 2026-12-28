@@ -51,6 +51,19 @@ test('it says what it waits for, and first what needs its person', () => {
   expect(waits([time, { what: 'material', stopped: true }]).hint).toContain('Kläre zuerst die Buchung.');
 });
 
+for (const state of ['saved', 'sent'])
+  test(`a ${state} visit waiting for a decision has no send button until decisions can go`, () => {
+    const waiting = outcome({ state, ahead: [{ what: 'decisions', stopped: false }] });
+    const view = outcomeView(waiting, false, JOB_OPEN);
+    expect(view.state).toBe('waiting');
+    expect(view.hint).toContain('Kundenentscheidungen');
+    expect(view.steps.send).toBeNull();
+    expect(
+      outcomeView(outcome({ state, ahead: [{ what: 'reports', stopped: false }] }), false, JOB_OPEN).steps
+        .send,
+    ).toBe('now');
+  });
+
 test('each refusal offers only the steps that can help', () => {
   const steps = (reason: string, state?: string | null) => {
     const { change, send, remove } = stopped(reason, state).steps;

@@ -212,7 +212,7 @@ export function createOutcomeStore(device: DeviceStore, retainedTaps?: RetainedT
         return true;
       }),
     /** Deletes what the server refused for lost access once its time is over, whoever uses the phone. */
-    forgetLost: (now: Date): Promise<void> =>
+    forgetLost: (now: Date): Promise<boolean> =>
       device.useAfterRefusals(async (database) => {
         const rows = lostSchema.parse(
           await database.all(
@@ -220,9 +220,12 @@ export function createOutcomeStore(device: DeviceStore, retainedTaps?: RetainedT
             [NO_ACCESS],
           ),
         );
-        for (const { operation_id: id, since } of rows)
-          if (noAccessTimeOver({ refusal: { kind: 'no_access', at: since } }, now))
-            await database.run('DELETE FROM visit_outcomes WHERE operation_id = ?', [id]);
+        const expired = rows.filter(({ since }) =>
+          noAccessTimeOver({ refusal: { kind: 'no_access', at: since } }, now),
+        );
+        for (const { operation_id: id } of expired)
+          await database.run('DELETE FROM visit_outcomes WHERE operation_id = ?', [id]);
+        return expired.length > 0;
       }),
   };
 }

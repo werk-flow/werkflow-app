@@ -86,6 +86,8 @@ const move = async (
 const editable = `document_id = ? AND user_id = ? AND organization_id = ?
             AND (report_id IS NULL OR EXISTS (SELECT 1 FROM reports WHERE report_id = photos.report_id AND state <> 'sent' AND reason IS NOT ?))`;
 
+const removable = `${editable} AND NOT EXISTS (SELECT 1 FROM customer_decisions WHERE report_id = photos.report_id)`;
+
 /**
  * What the answer to a photo's registration changes. A refusal goes to the photo and not to the box: the
  * server then deletes the bytes, so another try starts with the upload.
@@ -218,10 +220,10 @@ export function createPhotoStore(device: DeviceStore) {
         inTransaction(database, async () => {
           const mine = [documentId, owner.userId, owner.organizationId, NO_ACCESS];
           await database.run(
-            `DELETE FROM operations WHERE operation_id IN (SELECT document_id FROM photos WHERE ${editable})`,
+            `DELETE FROM operations WHERE operation_id IN (SELECT document_id FROM photos WHERE ${removable})`,
             mine,
           );
-          await database.run(`DELETE FROM photos WHERE ${editable}`, mine);
+          await database.run(`DELETE FROM photos WHERE ${removable}`, mine);
           if (!(await database.first('SELECT 1 WHERE changes()=1')))
             throw new Error('Photo cannot be removed');
         }),
