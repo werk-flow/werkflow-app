@@ -41,7 +41,7 @@ begin
   where organization_id = '13281000-0000-4000-8000-000000000010' and version = 0;
 end $$;
 create function pg_temp.page(page integer, size integer) returns jsonb language sql as $$
-  select app_private.list_supplier_invoice_page('13281000-0000-4000-8000-000000000001', '13281000-0000-4000-8000-000000000010',
+  select public.list_supplier_invoice_page('13281000-0000-4000-8000-000000000001', '13281000-0000-4000-8000-000000000010',
     'to_check', '', page, size, '2026-03-10');
 $$;
 -- How many single invoices' current versions a page of ten rows reads.
@@ -183,7 +183,7 @@ begin
       cross join lateral jsonb_array_elements(page -> 'rows') r) is distinct from '1001 1001 1001' then
     raise exception 'eleven pages must hold all 1001 orders once';
   end if;
-  if app_private.list_supplier_invoice_page(actor, org, 'credit_expected') @> '{"total":1,"credit_expected_count":1}'
+  if public.list_supplier_invoice_page(actor, org, 'credit_expected') @> '{"total":1,"credit_expected_count":1}'
     is not true then
     raise exception 'an invoice with 1001 expected credits is one invoice';
   end if;

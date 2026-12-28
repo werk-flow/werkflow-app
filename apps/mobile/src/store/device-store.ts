@@ -63,6 +63,17 @@ const MIGRATIONS: readonly string[] = [
     record TEXT NOT NULL,
     PRIMARY KEY (user_id, organization_id)
   ) STRICT`,
+  // The work packs of the day's jobs (pack-store.ts).
+  `CREATE TABLE work_packs (
+    user_id TEXT NOT NULL,
+    organization_id TEXT NOT NULL,
+    job_id TEXT NOT NULL,
+    valid_until INTEGER NOT NULL,
+    saved_at INTEGER NOT NULL,
+    day_version TEXT NOT NULL,
+    pack TEXT NOT NULL,
+    PRIMARY KEY (user_id, organization_id, job_id)
+  ) STRICT`,
 ];
 
 /** Stands before a key whose database is not finished yet: it holds nothing that could be lost. */

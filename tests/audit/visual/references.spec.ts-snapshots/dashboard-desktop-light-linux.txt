@@ -41,6 +41,11 @@ Heute
 Team:
 Alle
 Filter
+Geplant
+In Ausführung
+Wartet
+Abwesend
+Konflikt
 Mitarbeiter
 Mo
 12.01.
@@ -61,80 +66,20 @@ Ohne Team
 4
 JB
 Jonas Becker
-Handwerker/in
 0/56 Std.
 0 von 56 Std. geplant
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
 KS
 Kevin Schmid
-Handwerker/in
 0/56 Std.
 0 von 56 Std. geplant
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
 MK
 Martin Krämer
-Admin
 0/56 Std.
 0 von 56 Std. geplant
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
 SV
 Sabine Vogel
-Büro
 0/56 Std.
 0 von 56 Std. geplant
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
 Bereitschaft jetzt
 Bereitschaft planen
 Wer außerhalb der Arbeitszeit erreichbar ist.

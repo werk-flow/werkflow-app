@@ -17,13 +17,13 @@ import { temporaryDirectory } from './temporary-directory';
 
 const STEP = getLabStep('lab.field.checklist-tick');
 
-function observation(overrides: Partial<Record<LabMetric, number>> = {}): LabObservation {
+function observation(overrides: Partial<Record<LabMetric, number>> = {}, step = STEP): LabObservation {
   const counts = labObservationSchema.shape.counts.parse(
     Object.fromEntries(LAB_METRICS.map((metric) => [metric, 2])),
   );
   return {
-    stepId: STEP.id,
-    stepVersion: STEP.version,
+    stepId: step.id,
+    stepVersion: step.version,
     labMeasurementVersion: LAB_MEASUREMENT_VERSION,
     buildId: 'build',
     context: {
@@ -31,9 +31,9 @@ function observation(overrides: Partial<Record<LabMetric, number>> = {}): LabObs
       workloadDigest: 'b'.repeat(64),
       browser: 'chromium',
       browserVersion: '140',
-      viewport: STEP.viewport,
-      cpuThrottle: STEP.cpuThrottle,
-      role: STEP.role,
+      viewport: step.viewport,
+      cpuThrottle: step.cpuThrottle,
+      role: step.role,
       backend: 'local',
     },
     counts: { ...counts, routeRenders: 1, ...overrides },
@@ -57,15 +57,16 @@ function references(calibrated: LabObservation = observation()): LabReferences {
     version: 2,
     steps: [
       initialLabReference({
-        step: STEP,
+        step: getLabStep(calibrated.stepId),
         observations: runs.map(() => calibrated),
         runKeys: runs,
         buildId: 'build',
-        gated: ['requests', 'routeRenders'],
+        gated: ['requests', 'routeRenders', 'backgroundReads'],
         reason: 'five test runs',
       }).reference,
     ],
     gatedMetrics: [
+      { metric: 'backgroundReads', stability: 's', relevance: 'r', runKeys: ['r1'] },
       { metric: 'requests', stability: 's', relevance: 'r', runKeys: ['r1'] },
       { metric: 'routeRenders', stability: 's', relevance: 'r', runKeys: ['r1'] },
     ],
@@ -272,4 +273,111 @@ test('a required step that the registry does not know fails every mode', () => {
     enforceCeilings: false,
   });
   expect(result.problems.join()).toContain('not a registered lab step');
+});
+
+describe('the live channel in a failed lab step', () => {
+  const change = '438 jobs UPDATE, 120 ms after its commit';
+  const navigation = getLabStep('lab.office.job-open');
+  const cold = getLabStep('lab.office.cold-start');
+  const read = 'background:job-dispatch-cards';
+
+  function judge(input: {
+    channel?: string[];
+    step?: typeof STEP;
+    requests?: number;
+    reads?: number;
+    expectedReads?: number;
+    shape?: string;
+    bytes?: number;
+    enforceCeilings?: boolean;
+  }) {
+    const step = input.step ?? navigation;
+    const record = ({
+      requests = 2,
+      reads = 1,
+      bytes = 900,
+      shape = read,
+    }: typeof input): LabObservation => ({
+      ...observation({ requests, actionRoundTrips: 0, backgroundReads: reads }, step),
+      payloads: reads
+        ? [{ shape, requests: reads, encodedBytes: bytes, decodedBytes: null, rows: null }]
+        : [],
+    });
+    const directory = run([JSON.stringify(record(input))]);
+    writeFileSync(
+      join(directory, 'lab-diagnosis.ndjson'),
+      [
+        { stepId: 'lab.field.clock-in', channel: ['7 confirmed', change] },
+        { stepId: step.id, channel: input.channel },
+      ]
+        .map((line) => JSON.stringify(line))
+        .join('\n'),
+    );
+    return checkLabEvidence({
+      directory,
+      runKey: 'run-key',
+      requiredSteps: [step.id],
+      references: references(record({ reads: input.expectedReads ?? 1 })),
+      enforceCeilings: input.enforceCeilings ?? ENFORCED,
+    });
+  }
+
+  test('a cold load names only the second confirmation and keeps the count failure', () => {
+    const channel = ['650 confirmed', '4310 confirmed'];
+    const regression = `${cold.id} requests is regressed: 11 against reference 2 (ceiling 2)`;
+    expect(judge({ step: cold, requests: 11, channel: ['650 confirmed'] }).problems).toEqual([regression]);
+    expect(judge({ step: cold, requests: 11, channel }).problems).toEqual([
+      `${cold.id}: the live channel was confirmed again 4310 ms into the step`,
+      regression,
+    ]);
+  });
+
+  test('a settled page starts confirmed, and recorded regressions stay notes', () => {
+    const input = { step: STEP, requests: 11, channel: [change, '4310 confirmed'] };
+    const { problems } = judge(input);
+    expect(problems[0]).toContain('confirmed again 4310 ms into the step');
+    const recorded = judge({ ...input, enforceCeilings: RECORDED });
+    expect(recorded.problems).toEqual([]);
+    expect(recorded.overTarget).toEqual(problems);
+  });
+
+  test('without a data change a missing background read still fails every short count without advice to lower it', () => {
+    const { problems } = judge({ requests: 1, reads: 0, channel: ['900 error'] });
+    expect(problems).toEqual([
+      `${navigation.id}: an expected background read is missing. No data change arrived during the step.`,
+      `${navigation.id} requests fell to 1, below its floor 2 (reference 2)`,
+      `${navigation.id} backgroundReads fell to 0, below its floor 1 (reference 1)`,
+      `${navigation.id} ${read} is shape-removed: absent against reference 900 (ceiling —)`,
+    ]);
+  });
+
+  test('one of two reads is missing despite a data change and the usual advice stays', () => {
+    const { problems } = judge({ requests: 1, expectedReads: 2, channel: [change] });
+    expect(problems[0]).toBe(
+      `${navigation.id}: an expected background read is missing. A data change arrived during the step.`,
+    );
+    expect(problems.join()).toContain('ratchet --run run-key');
+  });
+
+  test('a different background read can mask the missing one in the total', () => {
+    const { problems } = judge({ shape: 'background:time-entries-for-job', channel: [] });
+    expect(problems[0]).toContain('No data change arrived during the step.');
+    expect(problems.join()).toContain(`${read} is shape-removed`);
+  });
+
+  test('a missing channel record cannot establish that no change arrived', () => {
+    const { problems } = judge({ requests: 1, reads: 0 });
+    expect(problems[0]).toContain('channel record is unavailable');
+    expect(problems.join()).not.toContain('lab-counts.ts');
+  });
+
+  test('unrelated failures and passing counts ignore the channel', () => {
+    const channel = ['4310 confirmed'];
+    for (const input of [{}, { requests: 1 }, { bytes: 9000 }, { step: STEP, reads: 0, requests: 1 }]) {
+      expect(judge({ ...input, channel })).toEqual(judge(input));
+    }
+    expect(judge({ requests: 11, channel: [change, '900 error'] }).problems).toEqual([
+      `${navigation.id} requests is regressed: 11 against reference 2 (ceiling 2)`,
+    ]);
+  });
 });

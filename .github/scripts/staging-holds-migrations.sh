@@ -17,7 +17,8 @@ unread() {
   fail "The staging migration ledger could not be read (HTTP $1): $2 The release applies nothing to PROD."
 }
 
-committed="$(ls supabase/migrations | sed -nE 's/^([0-9]{14})_.+\.sql$/\1/p' | sort -u)"
+# The workflow runs in its own checkout. Only the workspace root holds the selected migrations.
+committed="$(ls "${GITHUB_WORKSPACE:-.}/supabase/migrations" | sed -nE 's/^([0-9]{14})_.+\.sql$/\1/p' | sort -u)"
 test -n "$committed" || fail "supabase/migrations holds no migration."
 body="$(mktemp)"
 trap 'rm -f "$body"' EXIT

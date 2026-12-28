@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import type { Tables } from '@werkflow/database-types';
 import { EMPTY_COMPANY_PROFILE_DETAILS } from '../../../../lib/company-profile/profile';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
-import { createAdminClient } from './shared';
+import { createAdminClient, persisted, type Persisted } from './shared';
 
 // Issued invoices written through the office's database functions: create,
 // save, issue, register a stand-in original (which files it), and for a
@@ -270,4 +271,23 @@ export async function readStoredInvoiceChain(orgId: string, originalId: string) 
     linked('corrects_invoice_id'),
   ]);
   return { status: original.status, storno, correction };
+}
+
+export type PersistedSupplierRegistration = Persisted<
+  Pick<Tables<'supplier_invoice_events'>, 'supplier_invoice_id' | 'duplicate_of_ids' | 'reason'>
+>;
+
+export async function readSupplierRegistration(
+  orgId: string,
+  invoiceId: string,
+): Promise<PersistedSupplierRegistration> {
+  const { data } = await createAdminClient()
+    .from('supplier_invoice_events')
+    .select('supplier_invoice_id, duplicate_of_ids, reason')
+    .eq('organization_id', orgId)
+    .eq('supplier_invoice_id', invoiceId)
+    .eq('event_type', 'registered')
+    .single()
+    .throwOnError();
+  return persisted(data);
 }

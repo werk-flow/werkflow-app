@@ -132,6 +132,12 @@ function getUpdateMessage(result: UpdateDocumentLinksResult): {
         'Eine ausgestellte Rechnung bleibt nur mit ihrem Kunden verknüpft. Weitere Verknüpfungen sind nicht möglich.',
     };
   }
+  if (result.error === 'document_is_supplier_invoice') {
+    return {
+      variant: 'error',
+      message: 'Eine Eingangsrechnung kann nicht mit anderen Einträgen verknüpft werden.',
+    };
+  }
   if (result.error === 'document_is_offer_original') {
     return {
       variant: 'error',

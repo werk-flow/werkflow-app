@@ -238,6 +238,8 @@ test('a substitution error follows the submitted person and the current pair', a
   await expectHeldWrite(page, 'createResponsibilityDelegation');
   await selectFromSearchable(page, substitute, 'Berta Büro');
   const note = dialog.getByRole('textbox', { name: 'Hinweis (optional)' });
+  // The closed picker returns the focus to its field a timer later, which would take it from the note.
+  await expect(substitute).toBeFocused();
   await note.focus();
   await answerHeldWrite(page, 'responsibility_substitute_not_active_member');
   await expect(save).toBeEnabled();
