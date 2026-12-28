@@ -6,22 +6,26 @@ import type { ReactElement, ReactNode } from 'react';
 
 import { ListPageRows } from '@/components/shared/list-page-frame';
 import { ListResultRow } from '@/components/shared/list-rows';
+import { Button } from '@/components/ui/button';
+import { TableActionsCell } from '@/components/ui/row-actions';
+import { paymentTitle } from './open-item-payment';
 import { Marker } from '@/components/ui/marker';
 import { TableCell, TableRow } from '@/components/ui/table';
 import { TextLink } from '@/components/ui/text-link';
 import { incomingRecordHref } from '@/lib/incoming-invoices/list';
 import { contactTelHref } from '@/lib/clients/contact-phone';
-import { formatEuroCents } from '@/lib/document-rendering/format';
-import type { CustomerOpenItem, OpenItemPage, SupplierOpenItem } from '@/lib/invoices/open-items';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
+import type { CustomerOpenItem, OpenItem, OpenItemPage, SupplierOpenItem } from '@/lib/invoices/open-items';
 import { INVOICE_KIND_LABELS, INVOICE_STATUS_LABELS, billsWorkChain } from '@/lib/invoices/types';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { formatGermanDate } from '@/lib/utils';
 import { OpenItemTable } from './open-items-parts';
 
-type Item = CustomerOpenItem | SupplierOpenItem;
+type Open = (item: OpenItem) => void;
 
 /** What both the table row and the phone row say about one item, in words. */
 type Row = {
+  item: OpenItem;
   id: string;
   name: string;
   recipient: string | null;
@@ -45,19 +49,21 @@ type Row = {
   href: string;
 };
 
-function openItemRowOf(item: Item): Row {
+function openItemRowOf(item: OpenItem): Row {
   const customer = 'customerName' in item;
   const overdue = item.daysOverdue > 0 && item.openCents > 0;
   const skonto = !overdue && item.deadline !== null && item.deadline !== item.dueDate;
   const day = overdue ? item.dueDate : item.deadline;
   return {
+    item,
     id: item.id,
     name: customer ? item.customerName : (item.supplierName ?? 'Unbekannter Lieferant'),
     recipient: customer && item.recipientName ? `Rechnung an ${item.recipientName}` : null,
     number: item.number ?? 'Ohne Nummer',
     kind: customer ? customerKind(item) : supplierKind(item),
-    amount: formatEuroCents(item.creditCents > 0 ? -item.creditCents : item.openCents),
-    whole: item.openCents > 0 && item.openCents < item.owedCents ? formatEuroCents(item.owedCents) : null,
+    amount: formatScreenEuroCents(item.creditCents > 0 ? -item.creditCents : item.openCents),
+    whole:
+      item.openCents > 0 && item.openCents < item.owedCents ? formatScreenEuroCents(item.owedCents) : null,
     credit: item.creditCents > 0,
     day: day && formatGermanDate(day),
     skonto,
@@ -65,7 +71,7 @@ function openItemRowOf(item: Item): Row {
     overdue: overdue ? `${item.daysOverdue} ${item.daysOverdue === 1 ? 'Tag' : 'Tage'} überfällig` : null,
     expectedCredit:
       item.expectedCreditCents > 0
-        ? `Gutschrift über ${formatEuroCents(item.expectedCreditCents)} erwartet`
+        ? `Gutschrift über ${formatScreenEuroCents(item.expectedCreditCents)} erwartet`
         : null,
     phone: customer && overdue ? item.phone : null,
     href: customer ? `/rechnungen/${item.id}` : incomingRecordHref(item.id),
@@ -124,7 +130,7 @@ function Deadline({ row }: { row: Row }) {
   );
 }
 
-function OpenItemTableRow({ row }: { row: Row }) {
+function OpenItemTableRow({ row, onOpen }: { row: Row; onOpen: Open }) {
   const router = useRouter();
   const { href } = row;
   const cells = (
@@ -163,6 +169,13 @@ function OpenItemTableRow({ row }: { row: Row }) {
         {row.amount}
         {row.whole && <Note>von {row.whole}</Note>}
       </TableCell>
+      <TableActionsCell className="text-right">
+        {row.item.setOffInvoiceCount === 0 && (
+          <Button size="sm" variant="outline" onClick={() => onOpen(row.item)}>
+            {paymentTitle(row.item)}
+          </Button>
+        )}
+      </TableActionsCell>
     </>
   );
   return (
@@ -226,7 +239,7 @@ function OpenItemPhoneRow({ row }: { row: Row }) {
   );
 }
 
-export function OpenItemRows({ page }: { page: OpenItemPage }): ReactElement {
+export function OpenItemRows({ page, onOpen }: { page: OpenItemPage; onOpen: Open }): ReactElement {
   const rows = page.items.map(openItemRowOf);
   return (
     <>
@@ -237,7 +250,7 @@ export function OpenItemRows({ page }: { page: OpenItemPage }): ReactElement {
       </ListPageRows>
       <OpenItemTable side={page.side}>
         {rows.map((row) => (
-          <OpenItemTableRow key={row.id} row={row} />
+          <OpenItemTableRow key={row.id} row={row} onOpen={onOpen} />
         ))}
       </OpenItemTable>
     </>
