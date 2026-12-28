@@ -1,18 +1,18 @@
 Service
-Servicefälle
-Anlagen & Geräte
-Wartung
-Bereitschaft
-Servicefälle
 SRV-2026-001
+Therme zeigt Störung F.28
 Neu
 Normal
-Therme zeigt Störung F.28
+Familie Hoffmann
+Lindenstraße 4, 71032 Böblingen
 Direkt erfasst
 · Aktualisiert
 12.01.2026, 08:00
-Rechnung erstellen
+Route
 Bearbeiten
+Nächster Schritt
+Plane eine Büro-, Gewährleistungs- oder Kundenrückfrage als bestehende Nachfassaktion.
+Nachfassaktion anlegen
 Ursprüngliche Kundenaussage
 Die Therme geht nach dem Zünden wieder aus und zeigt F.28 an.
 Einschätzung
@@ -23,7 +23,6 @@ Bitte vorher anrufen, tagsüber ist niemand zu Hause.
 Interne Einschätzung
 Nicht erfasst
 Diese Einordnung dient nur der Einsatzplanung. Sie ist keine rechtliche Gewährleistungs- oder endgültige Kostenentscheidung.
-Dokumente & Bilder
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen

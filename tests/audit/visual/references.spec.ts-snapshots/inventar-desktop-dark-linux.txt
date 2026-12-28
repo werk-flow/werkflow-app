@@ -58,14 +58,11 @@ Geplant
 0
 Bewegungen
 Bestellungen
-Typ
-:
+Typ:
 Alle
-Bestand
-:
+Bestand:
 Alle
-Lager
-:
+Lager:
 Alle
 Artikel
 Lager

@@ -202,3 +202,7 @@ Rule 18 now uses `bun scripts/ci/queue-pr.ts <n>` at the [merge gate](../technic
 ## Amendment 2026-12-27: The review model list names every reviewer
 
 The 4-hour review of a rank 4 PR ("The queue builds 4, the minutes line only warns, and Opus relieves CodeRabbit", 2026-12-25) no longer names Claude Opus. The owner decided on 26 December that Claude usage is the scarcer one and that reviews go back to Astra. `ops/models.md` in `werk-flow/werkflow-planning` names the model, so a change there needs no change here. The review still runs in a fresh thread that took no part in the build or an earlier round.
+
+## Amendment 2026-12-28: CodeRabbit does not wait for `Check`
+
+Rule 15 asked for CodeRabbit only once `Check` was green. The wait was serial and took about 13 minutes per level 2 PR (werk-flow/werkflow-planning#1274). A thread now adds `needs-coderabbit` when Astra is done, its own read is done and no push is planned, while `Check` still runs. A `Check` that is already red is read first. If `Check` fails later, the fix comes after the review, and a fix larger than a few lines gets one Astra round, as after a CodeRabbit finding. The merge gate still needs a green `Check` on the final head.

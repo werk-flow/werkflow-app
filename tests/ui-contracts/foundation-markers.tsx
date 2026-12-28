@@ -10,9 +10,12 @@ import {
   Clock,
   CreditCard,
   Euro,
+  ExternalLink,
   FileCheck,
+  FileCheck2,
   House,
   KeyRound,
+  Link as LinkIcon,
   ListChecks,
   ListTodo,
   MessageSquare,
@@ -88,6 +91,13 @@ const TASKS: readonly (readonly [LucideIcon, string])[] = [
   [CheckCheck, 'Alle gelesen'],
 ];
 
+/** The signs beside a link from one record to another. */
+const LINKS: readonly (readonly [LucideIcon, string])[] = [
+  [LinkIcon, 'Dokument verknüpfen'],
+  [FileCheck2, 'Arbeitsnachweis verknüpfen'],
+  [ExternalLink, 'Verknüpften Datensatz öffnen'],
+];
+
 const KINDS: Readonly<Record<KindName, string>> = {
   vacation: 'Urlaub',
   sickness: 'Krankmeldung',
@@ -108,6 +118,7 @@ const FILES: Readonly<Record<FileKind, string>> = {
 const SETTINGS_AREAS: Readonly<Record<string, LucideIcon>> = {
   Profil: User,
   'Konto & Sicherheit': Shield,
+  Passwort: KeyRound,
   'Abonnement & Abrechnung': CreditCard,
   Start: House,
   Rechnungen: Receipt,
@@ -280,6 +291,20 @@ export function TaskSignBlock(): ReactNode {
         {TASKS.map(([Icon, label]) => (
           <Example key={label} label={label}>
             <KindIcon action={Icon} />
+          </Example>
+        ))}
+      </Row>
+    </Block>
+  );
+}
+
+export function LinkSignBlock(): ReactNode {
+  return (
+    <Block title="Verknüpfungs-Symbole" purpose="An einer Verknüpfung mit einem anderen Datensatz.">
+      <Row>
+        {LINKS.map(([Icon, label]) => (
+          <Example key={label} label={label}>
+            <Icon className="size-4" aria-hidden="true" />
           </Example>
         ))}
       </Row>

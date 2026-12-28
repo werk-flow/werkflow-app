@@ -1,11 +1,11 @@
 'use client';
 
 import { useState, type ReactElement } from 'react';
-import { FileCheck2 } from 'lucide-react';
 
 import { useBanner } from '@/components/ui/banner';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Button } from '@/components/ui/button';
+import { Section } from '@/components/shared/section';
+import { RecordRow } from '@/components/shared/record-rows';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
@@ -13,6 +13,7 @@ import { linkServiceCaseEvidence } from '@/lib/service-cases/actions';
 import type { ServiceCaseDetail, ServiceCaseEvidenceOption } from '@/lib/service-cases/types';
 import { WORK_ARTIFACT_KIND_LABELS } from '@/lib/work-artifacts/types';
 import { ServiceCaseEvidenceDialog, type ServiceCaseEvidenceFailure } from './service-case-detail-dialogs';
+import { evidenceHeading, linkEvidence } from './service-case-record';
 
 const EVIDENCE_ERRORS: Record<string, string> = {
   service_case_stale_version:
@@ -89,7 +90,7 @@ function EvidenceList({
   pendingShown: ServiceCaseEvidenceOption | null;
 }): ReactElement {
   return serviceCase.evidence.length || pendingShown ? (
-    <div className="mt-3 divide-y rounded-md border">
+    <div className="divide-y">
       {serviceCase.evidence.map((evidence) => (
         <EvidenceRow key={evidence.id} evidence={evidence} />
       ))}
@@ -98,13 +99,12 @@ function EvidenceList({
   ) : serviceCase.jobId ? (
     <EmptyState
       size="compact"
-      className="mt-3"
       title="Noch kein Arbeitsnachweis verknüpft."
       reason="Der Fall zeigt noch keinen Nachweis aus seinem Auftrag."
       nextStep="Wähle über „Verknüpfen“ die Version, die zu diesem Fall gehört."
     />
   ) : (
-    <p className="mt-3 text-sm text-muted-foreground">Ordne zuerst einen Auftrag zu.</p>
+    <p className="text-sm text-muted-foreground">Ordne zuerst einen Auftrag zu.</p>
   );
 }
 
@@ -133,31 +133,23 @@ export function ServiceCaseEvidenceLink({
       : null;
 
   return (
-    <section className="rounded-lg border p-4" data-testid="service-case-evidence">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold">Arbeitsnachweise</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Exakte Versionen aus dem zugeordneten Auftrag.</p>
-        </div>
-        <span className="flex items-center gap-2">
-          <InlinePending active={busy} label="Änderungen werden übernommen" />
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setError(null);
-              setOpen(true);
-            }}
-            // eslint-disable-next-line ui/action-disabled-only-while-pending -- availability: no job or no evidence to link
-            disabled={isStale || busy || !serviceCase.jobId || options.length === 0}
-          >
-            <FileCheck2 className="size-4" />
-            Verknüpfen
-          </Button>
-        </span>
-      </div>
-      <EvidenceList serviceCase={serviceCase} pendingShown={pendingShown} />
+    <div data-testid="service-case-evidence">
+      <Section
+        {...evidenceHeading}
+        action={{
+          ...linkEvidence,
+          pending: busy,
+          disabled: isStale || busy || !serviceCase.jobId || options.length === 0,
+          onClick: () => {
+            setError(null);
+            setOpen(true);
+          },
+        }}
+        state={{
+          kind: 'ready',
+          content: <EvidenceList serviceCase={serviceCase} pendingShown={pendingShown} />,
+        }}
+      />
       {(open || link.isPending) && (
         <ServiceCaseEvidenceDialog
           open={open}
@@ -168,7 +160,7 @@ export function ServiceCaseEvidenceLink({
           onLink={(option) => void link.run(option)}
         />
       )}
-    </section>
+    </div>
   );
 }
 
@@ -180,12 +172,14 @@ function EvidenceRow({
   pending?: boolean;
 }): ReactElement {
   return (
-    <div className="flex items-center gap-2 p-3 text-sm" data-testid="service-case-evidence-row">
-      <InlinePending active={pending} label="Wird verknüpft" />
-      <span className="font-medium">{evidence.title}</span>
-      <span className="text-xs text-muted-foreground">
-        {WORK_ARTIFACT_KIND_LABELS[evidence.kind]} · Version {evidence.revisionNumber}
-      </span>
+    <div data-testid="service-case-evidence-row">
+      <RecordRow
+        kind="file"
+        icon="document"
+        title={evidence.title}
+        meta={`${WORK_ARTIFACT_KIND_LABELS[evidence.kind]} · Version ${evidence.revisionNumber}`}
+        status={pending && <InlinePending active label="Wird verknüpft" />}
+      />
     </div>
   );
 }
