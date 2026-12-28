@@ -290,9 +290,12 @@ export function FurtherRequest({ token, business, request, stored, actions }: Fu
   const { error, isPending, send } = useAnswer(token, request.id, photos, actions.answer, setOutcome);
   const submit = useFocusOnMain(isPending);
   const isSent = outcome?.kind === 'sent';
+  const chosen = photosOf(photos);
+  const hasFurtherPhoto = chosen.length > 0;
   useEffect(
-    () => writeCustomerDraft(token, isSent ? null : { ...draft, text, requestId, unsettled }),
-    [token, draft, text, requestId, unsettled, isSent],
+    () =>
+      writeCustomerDraft(token, isSent ? null : { ...draft, text, requestId, hasFurtherPhoto, unsettled }),
+    [token, draft, text, requestId, hasFurtherPhoto, unsettled, isSent],
   );
   if (outcome?.kind === 'sent') return <Received business={business} moved repeated={outcome.repeated} />;
   if (outcome) return <NothingMissing business={business} unsent={text} moved />;
@@ -336,7 +339,7 @@ export function FurtherRequest({ token, business, request, stored, actions }: Fu
           {hasNotice && (
             <SendNotice
               isPending={isPending}
-              uploading={photosOf(photos).some(({ state }) => state === 'uploading')}
+              uploading={chosen.some(({ state }) => state === 'uploading')}
               error={error}
             />
           )}

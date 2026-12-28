@@ -216,7 +216,6 @@ function caseSections(
         <OpenRequest
           missing={missing}
           words={openCaseWords(data)}
-          unsentPhotos={data.unsentPhotos}
           remind={data.reminderDue && !data.linkExpired}
           disabled={disabled}
           error={request.error}

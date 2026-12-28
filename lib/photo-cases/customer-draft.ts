@@ -21,6 +21,8 @@ const draftSchema = z.object({
   text: typed,
   /** The further request the text answers; unset for the first sending. */
   requestId: z.string().optional().catch(undefined),
+  /** Finished uploads leave unsettled, but still belong to this tab's unsent answer. */
+  hasFurtherPhoto: z.boolean().catch(false),
   street: typed,
   postalCode: typed,
   city: typed,

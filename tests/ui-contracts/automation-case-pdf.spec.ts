@@ -8,6 +8,10 @@ import { switchScheme } from '../../lib/testing/scheme';
 async function open(page: Page, width: number, read: string) {
   await page.setViewportSize({ width, height: 900 });
   await openContractFixture(page, 'automation-case', { stylesheet: true, extraCss: appFonts() });
+  await refreshCase(page, read);
+}
+
+async function refreshCase(page: Page, read: string) {
   await page.evaluate(
     (detail) => window.dispatchEvent(new CustomEvent('contract-case-read', { detail })),
     read,
@@ -25,6 +29,36 @@ async function capture(page: Page, width: number, state: string) {
     });
   }
 }
+
+test('a renewed photo URL keeps the prepared PDF and a new reading refreshes both links', async ({
+  page,
+}) => {
+  await open(page, 1280, 'plate-expired');
+  await expect(visibleText(page, 'Das Foto konnte nicht geladen werden.')).toBeVisible();
+  let calls = 0;
+  await page.route('**/api/automationen/12790000-0000-4000-8000-000000000001/pdf', async (route) => {
+    calls++;
+    await route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.6' });
+  });
+  const link = page.getByRole('link', { name: 'PDF öffnen', exact: true });
+  const download = page.getByRole('link', { name: 'Herunterladen', exact: true });
+  await page.getByRole('button', { name: 'Als PDF', exact: true }).click();
+  await expect(link).toHaveAttribute('href', /^blob:/);
+  const first = await link.getAttribute('href');
+
+  await refreshCase(page, 'plate-renewed');
+  await expect(page.getByRole('img', { name: 'Typenschild' })).toBeVisible();
+  expect(await link.getAttribute('href')).toBe(first);
+  expect(calls).toBe(1);
+
+  await refreshCase(page, 'plate-year');
+  await expect(visibleText(page, '2019')).toBeVisible();
+  await expect.poll(() => calls).toBe(2);
+  await expect(link).toHaveAttribute('href', /^blob:/);
+  const latest = await link.getAttribute('href');
+  expect(latest).not.toBe(first);
+  expect(await download.getAttribute('href')).toBe(latest);
+});
 
 for (const width of [375, 1280]) {
   test(`an unsent case has no PDF action at ${width}px`, async ({ page }) => {
