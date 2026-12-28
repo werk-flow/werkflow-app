@@ -263,10 +263,8 @@ export function JobDetailContent(props: JobDetailContentProps) {
       <PageBody>
         <UsableContent name="auftrag">
           <JobDetailOverview
-            openAssignDialog={view.assignment.openAssignDialog}
             openEditDialog={() => dialogs.handleEditDialogOpenChange(true)}
             editing={dialogs.showEditDialog}
-            assigning={dialogs.showAssignDialog}
             liveJob={liveJob}
             parentProject={parentProject}
             displayTitle={displayTitle}

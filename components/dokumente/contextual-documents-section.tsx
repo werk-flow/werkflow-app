@@ -147,7 +147,7 @@ export function ContextualDocumentList({
       ))}
     </div>
   );
-  return rowProps.context.jobId ? jobDocumentFiles(documents, rows) : rows(documents);
+  return !groupJobId && rowProps.context.jobId ? jobDocumentFiles(documents, rows) : rows(documents);
 }
 
 /** A project's own documents, followed by its jobs as expandable groups. */

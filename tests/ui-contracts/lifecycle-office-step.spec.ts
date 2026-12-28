@@ -27,6 +27,23 @@ async function openOffice(
   await openContractFixture(page, 'lifecycle', { stylesheet: true });
 }
 
+test('an unstaffed all-day visit today opens planning because a team edit leaves it untouched', async ({
+  page,
+}) => {
+  const today = '2026-12-28';
+  await page.clock.setFixedTime(new Date(`${today}T10:00:00Z`));
+  await page.addInitScript((plannedDate) => {
+    window.uiContractVisit = { plannedDate, scheduledVisitCount: 1 };
+    window.uiContractLifecycleSeed = {
+      readiness: { dimensions: [], unplannedReason: 'no_assignees', snapshot: [] },
+    };
+  }, today);
+  await openContractFixture(page, 'edit-job');
+  await expect(
+    nextStepPanel(page).getByRole('link', { name: 'In der Plantafel planen', exact: true }),
+  ).toHaveAttribute('href', `/kalender?date=${today}`);
+});
+
 test('office start opens the existing transition exactly once and leaves the other steps available', async ({
   page,
 }) => {
