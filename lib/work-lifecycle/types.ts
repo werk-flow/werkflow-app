@@ -224,6 +224,16 @@ type WorkStep = { label: string } & (
   | { kind: 'blocker' | 'dependency' | UnplannedReason | WorkExecutionState }
 );
 export function workNextStep(snapshot: StepSnapshot, isManager: boolean): WorkStep {
+  const label = {
+    not_started: 'Arbeit starten',
+    in_progress: 'Arbeit fortführen oder Ausführung abschließen',
+    interrupted: 'Arbeit fortsetzen',
+    execution_complete: 'Übergabe prüfen',
+    handed_over: 'Keine offene Aktion',
+    cancelled: 'Stornierung prüfen',
+  }[snapshot.executionState];
+  const state = { kind: snapshot.executionState, label };
+  if (isTerminalWorkExecutionState(snapshot.executionState)) return state;
   const parking = snapshot.blockers.find((blocker) => blocker.state === 'open' && blocker.kind === 'parking');
   if (parking) return { kind: 'parking', parking, label: 'Parkgrund prüfen und Arbeit wieder einplanen' };
   if (snapshot.blockers.some((blocker) => blocker.state === 'open' && blocker.kind === 'blocker')) {
@@ -238,15 +248,7 @@ export function workNextStep(snapshot: StepSnapshot, isManager: boolean): WorkSt
   if (isManager && snapshot.executionState === 'not_started' && reason) {
     return { kind: reason, label: UNPLANNED_NEXT_ACTIONS[reason] };
   }
-  const label = {
-    not_started: 'Arbeit starten',
-    in_progress: 'Arbeit fortführen oder Ausführung abschließen',
-    interrupted: 'Arbeit fortsetzen',
-    execution_complete: 'Übergabe prüfen',
-    handed_over: 'Keine offene Aktion',
-    cancelled: 'Stornierung prüfen',
-  }[snapshot.executionState];
-  return { kind: snapshot.executionState, label };
+  return state;
 }
 
 type DatabaseWorkLifecycleSnapshot = Omit<

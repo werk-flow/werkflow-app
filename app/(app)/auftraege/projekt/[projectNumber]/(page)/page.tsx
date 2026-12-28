@@ -11,6 +11,7 @@ import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { getProjectDocumentsOverview } from '@/lib/documents/actions';
 import { getInventoryPickerPage, getProjectMaterialSummary } from '@/lib/inventory/actions';
 import { isWorkAbsent } from '@/lib/jobs/work-absence';
+import { readProjectOfficeFacts } from '@/lib/projects/project-office-facts';
 import { getProjectByNumber } from '@/lib/projects/actions';
 import { UrlFlashBanner } from '@/components/ui/banner';
 import { ProjectDetailContent } from '@/components/auftraege/project-detail/project-detail-content';
@@ -424,12 +425,15 @@ async function ProjectDetailData({ projectNumber }: { projectNumber: string }) {
 
   const regions = projectDetailRegions(reads, isAdminOrManager);
   const { project, client, jobs, derivedStatus } = result.details;
-  const originRequest = await readProjectOriginRequest({
-    admin,
-    activeOrgId,
-    projectId: project.id,
-    isAdminOrManager,
-  });
+  const [officeFacts, originRequest] = await Promise.all([
+    readProjectOfficeFacts(membership, result.details),
+    readProjectOriginRequest({
+      admin,
+      activeOrgId,
+      projectId: project.id,
+      isAdminOrManager,
+    }),
+  ]);
 
   return (
     <>
@@ -447,6 +451,7 @@ async function ProjectDetailData({ projectNumber }: { projectNumber: string }) {
         isAdminOrManager={isAdminOrManager}
         currentUserId={user.id}
         originRequest={originRequest}
+        officeFacts={officeFacts}
         {...regions}
       />
     </>

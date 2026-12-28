@@ -13,6 +13,7 @@ import { InlinePending } from '@/components/ui/inline-pending';
 import type { ReadinessDimension, UnplannedReason } from '@/lib/dispatch/types';
 import {
   WORK_EXECUTION_LABELS,
+  isTerminalWorkExecutionState,
   type WorkBlocker,
   type WorkExecutionState,
   type WorkLifecycleSnapshot,
@@ -85,6 +86,7 @@ export function workStatusBadges({
 }: Pick<WorkLifecycleStatusHeaderProps, 'snapshot' | 'canStart' | 'parking' | 'blockingCount'> & {
   record?: { status: JobStatus; pendingState: WorkExecutionState | null };
 }) {
+  const active = !isTerminalWorkExecutionState(snapshot.executionState);
   return (
     <div className="flex flex-wrap gap-2">
       {record && snapshot.isLegacy && !record.pendingState ? (
@@ -97,15 +99,15 @@ export function workStatusBadges({
       <StatusPill domain="planning" state={snapshot.isPlanned ? 'planned' : 'unplanned'}>
         {snapshot.isPlanned ? 'Geplant' : 'Nicht geplant'}
       </StatusPill>
-      {(!record || snapshot.readinessLoadFailed) && (
+      {active && (!record || snapshot.readinessLoadFailed) && (
         <StatusPill {...startReadinessPill(snapshot, canStart)} />
       )}
-      {parking && (
+      {active && parking && (
         <StatusPill domain="blocker" state="parking">
           Geparkt
         </StatusPill>
       )}
-      {blockingCount > 0 && (
+      {active && blockingCount > 0 && (
         <StatusPill domain="blocker" state="blocker">
           {blockingCount} Blocker
         </StatusPill>
