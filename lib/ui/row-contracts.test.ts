@@ -20,7 +20,7 @@ const PAIRS = [
   [
     'components/angebote/leistungen/leistungen-table.tsx',
     'components/angebote/leistungen/leistungen-skeleton.tsx',
-    'components/shared/searchable-list-skeleton.tsx',
+    'components/angebote/leistungen/leistungen-columns.tsx',
   ],
   [
     'components/angebote/leistungspakete/leistungspakete-table.tsx',
@@ -87,8 +87,11 @@ const PAIRS = [
   ['components/service/maintenance-lists.tsx'],
   ['components/zeiterfassung/entry-history.tsx', 'components/zeiterfassung/entry-history-skeleton.tsx'],
   ['components/zeiterfassung/time-period-results.tsx'],
-  ['components/zeiterfassung/time-period-list.tsx'],
-  ['components/zeiterfassung/time-account-overview-lists.tsx'],
+  ['components/zeiterfassung/time-period-list.tsx', 'components/zeiterfassung/time-list-frame.tsx'],
+  [
+    'components/zeiterfassung/time-account-overview-lists.tsx',
+    'components/zeiterfassung/time-list-frame.tsx',
+  ],
   ['components/kennzahlen/weekly-numbers-view.tsx', 'components/loading-states/kennzahlen-page-skeleton.tsx'],
 ] as const;
 

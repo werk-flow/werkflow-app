@@ -98,6 +98,7 @@ function useScopedCalendarReads({
   // the header and "Heute" take it from here.
   const todayIso = getBusinessTodayIso();
   const viewState = useCalendarViewState({
+    phone,
     organizationId,
     initialPreferences,
     initialView,
@@ -178,11 +179,11 @@ function useCalendarCommandKeys(
   isAdminOrManager: boolean,
   scrollContainerRef: React.RefObject<HTMLDivElement | null>,
 ): void {
-  const { currentDate, view, setView } = viewState;
+  const { actionDate, view, setView } = viewState;
   const { setAddEntry, setHelpOpen } = overlays;
   const handleCreateShortcut = useMemo(
-    () => (isAdminOrManager ? () => setAddEntry({ date: toLocalDateString(currentDate) }) : null),
-    [isAdminOrManager, currentDate, setAddEntry],
+    () => (isAdminOrManager ? () => setAddEntry({ date: toLocalDateString(actionDate) }) : null),
+    [isAdminOrManager, actionDate, setAddEntry],
   );
   const handleHelpShortcut = useCallback(() => setHelpOpen(true), [setHelpOpen]);
   useCalendarShortcuts({

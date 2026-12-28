@@ -3,7 +3,7 @@
 import { CalendarIcon, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useId, useState, type Dispatch, type SetStateAction } from 'react';
 
-import { useFieldContext } from '@/components/ui/field';
+import { formControlClass, useFieldContext } from '@/components/ui/field';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
 import { plainButtonClassName } from '@/components/ui/plain-button';
@@ -111,6 +111,7 @@ function MonthTextInput({
   setEditing,
   commit,
   handleBlur,
+  form,
 }: {
   controlId: string;
   displayText: string;
@@ -124,6 +125,7 @@ function MonthTextInput({
   setEditing: (editing: boolean) => void;
   commit: (next: string) => void;
   handleBlur: () => void;
+  form: boolean;
 }) {
   return (
     <input
@@ -163,7 +165,8 @@ function MonthTextInput({
         'border-input placeholder:text-muted-foreground h-9 w-full min-w-0 rounded-md border bg-background py-1 pr-9 pl-3 text-base transition-[color,box-shadow] outline-none md:text-sm',
         'focus-field field-worker-action-space',
         FIELD_WORKER_TARGET_CLASS,
-        'disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50',
+        'disabled:pointer-events-none disabled:cursor-not-allowed',
+        form ? [formControlClass(disabled, invalid), 'h-11 md:h-9'] : 'disabled:opacity-50',
       )}
     />
   );
@@ -311,6 +314,7 @@ export function MonthPicker({
         setEditing={setEditing}
         commit={commit}
         handleBlur={handleBlur}
+        form={Boolean(field?.form)}
       />
       <MonthGridPopover
         open={open}

@@ -15,9 +15,9 @@ import {
 import { DOCUMENT_LIBRARY_TITLE } from '../../golden/support/steps/documents';
 import { SERVICE_AREA_HEADER } from '../../golden/support/steps/service-area';
 import {
-  periodListHeading,
+  periodPreparationButton,
+  submitPeriodMonth,
   periodOpenLinks,
-  PERIOD_COPY,
   TIME_AREA_HEADER,
 } from '../../golden/support/steps/time-area';
 import { ownedBerlinWeekAtOffset } from '../../golden/support/date-ownership';
@@ -112,14 +112,10 @@ const fixed = (route: string) => (): string => route;
 async function visualPeriodRoute(page: Page): Promise<string> {
   await page.goto('/zeiterfassung/perioden');
   const content = page.getByRole('main').locator('[data-page-body]');
-  await expect(periodListHeading(content)).toBeVisible();
+  await expect(periodPreparationButton(page)).toBeVisible();
   const open = periodOpenLinks(content);
   if ((await open.count()) === 0) {
-    const monthInput = content.getByRole('textbox', { name: PERIOD_COPY.month, exact: true });
-    await expect(monthInput).toHaveValue(/^\d{2}\.\d{4}$/);
-    await monthInput.fill(PERIOD_MONTH);
-    await monthInput.blur();
-    await content.getByRole('button', { name: PERIOD_COPY.preparePeriod, exact: true }).click();
+    await submitPeriodMonth(page, PERIOD_MONTH);
     await expect(page).toHaveURL(/\/zeiterfassung\/perioden\/[0-9a-f-]{36}$/);
     return new URL(page.url()).pathname;
   }
@@ -298,7 +294,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'admin',
     covers: ['/angebote/leistungen'],
     route: fixed('/angebote/leistungen'),
-    heading: 'Angebote',
+    heading: 'Leistungen',
   },
   {
     id: 'angebote-leistungspakete',
@@ -393,8 +389,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'admin',
     covers: ['/service/anlagen/[equipmentNumber]'],
     route: (details) => `/service/anlagen/${details.equipmentNumber}`,
-    heading: SERVICE_AREA_HEADER.title,
-    title: VISUAL_NAMES.equipment,
+    heading: VISUAL_NAMES.equipment,
   },
   {
     id: 'service-wartung',

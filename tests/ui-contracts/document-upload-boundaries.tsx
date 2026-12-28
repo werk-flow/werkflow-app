@@ -58,6 +58,7 @@ declare global {
     uiContractFailFileContext: () => void;
     uiContractAttached: string[];
     uiContractRenamed: string[];
+    uiContractDeleted: string[];
     /** Another person deletes a file, and the page's next read arrives without it. */
     uiContractLoseFile: (name: string) => void;
     /** The real version upload of the upload client, for the version retry contracts. */
@@ -214,6 +215,7 @@ export const linkDocumentsToTarget: DocumentActions['linkDocumentsToTarget'] = a
   return { success: true, linkedCount: documentIds.length };
 };
 export const deleteDocument: LibraryActions['deleteDocument'] = async (documentId) => {
+  window.uiContractDeleted.push(documentId);
   window.uiContractLoseFile(documentId);
   return { success: true };
 };
@@ -357,6 +359,7 @@ export function OfficeFilesContractFixture({ project = false }: { project?: bool
     window.uiContractFailFileContext = () => setStale(true);
     window.uiContractAttached = [];
     window.uiContractRenamed = [];
+    window.uiContractDeleted = [];
   }, []);
   return (
     <BannerProvider>
