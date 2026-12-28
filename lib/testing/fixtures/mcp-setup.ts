@@ -17,6 +17,8 @@ spyOn(Bun, 'sleep').mockImplementation((milliseconds) => {
   elapsed += Number(milliseconds);
   if (elapsed >= 16_000 && scenario !== 'stuck') {
     if (scenario === 'done') {
+      // The restarted process has no --preload flag. Check its environment too.
+      writeFileSync('bunfig.toml', `preload = [${JSON.stringify(import.meta.path)}]\n`);
       writeFileSync('.env.local', 'HTTPS_PROXY=http://example.invalid\n');
       symlinkSync(resolve(import.meta.dir, '../../../node_modules'), 'node_modules', 'dir');
     }
