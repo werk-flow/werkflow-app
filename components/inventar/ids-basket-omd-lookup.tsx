@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { RecordBody, RecordBodySteps, RecordRow } from '@/components/shared/record-rows';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { Section } from '@/components/shared/section';
+import { useConfirmationClick } from '@/components/shared/use-confirmation-click';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
@@ -193,6 +194,8 @@ function LookupActions({
 }) {
   const { shown, isPending, lookUp, confirm, discard } = lookup;
   const preview = shown?.preview ?? null;
+  const guard = useConfirmationClick();
+  const confirmation = guard(true, preview?.prices.fingerprint);
   return preview ? (
     <>
       <Button
@@ -208,6 +211,9 @@ function LookupActions({
         variant="outline"
         pending={isPending}
         disabled={disabled || isPending}
+        onPointerDown={confirmation.onPointerDown}
+        onPointerUp={confirmation.onPointerUp}
+        onClickCapture={confirmation.onClickCapture}
         onClick={() => void confirm(preview)}
       >
         In den Katalog übernehmen
