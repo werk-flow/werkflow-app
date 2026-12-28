@@ -190,15 +190,13 @@ Classes:
 - **authoring**: test code that never passed on its current content fails. Refused for test inputs that passed.
 - **accepted-change**: an accepted design made an `audit:visual` reference stale.
 
-Only `environment` allows one retry on unchanged inputs: a browser group's after a passing diagnostic and the cleanup, any other group's at once. The diagnostic replays the failed test on its retained world (`--reuse-run`), or on a fresh one (`--fresh-for`) when the test wrote to it or ran on Boat. A second failure on those inputs needs a change.
+Only `environment` allows one retry on unchanged inputs: a browser group's after a passing diagnostic and the cleanup, any other group's at once. The diagnostic replays the failed test on its retained world (`--reuse-run`), or on a fresh one (`--fresh-for`) when the test wrote to it or ran on Boat. A lab run that failed only on a count has none: classify its run key, then retry once; the runner enforces neither. A second failure on those inputs needs a change.
 
 A failed preflight or a group held back [without Boat](boat-verification.md#fallback) blocks verification. After a host kill, stop its leftover processes, then run `bun run test:runs release-lock` and `recover-interrupted <run-key> "<observed interruption>"`.
 
 ## Recurring traps
 
-Check these first.
-
-- **The shared stack.** `test:verify` names migration drift and [sends cheap plans to Boat](boat-verification.md#how-a-run-picks-boat). If Docker cannot reach the SQL target, the group fails and logs the connection error. Classify that failure as `environment`. Classify a missing object as `environment` only if stack drift explains its absence.
+- **The shared stack.** `test:verify` names migration drift and [sends cheap plans to Boat](boat-verification.md#how-a-run-picks-boat). An SQL target that Docker cannot reach is `environment`; a missing object only if stack drift explains it.
 - **Stale fakes.** When a read changes its `select` shape, update every unit-test fake of that table. Embedded relations come back as arrays.
 - **The agent's tool killed the run.** A background limit or session end (SIGTERM, exit 137) is `environment`; [start it notified](#wait-for-a-long-run) next time.
 - **Host network.** `net::ERR_NETWORK_CHANGED`, or a Realtime socket that reconnects repeatedly, is `environment`. Start no container or heavy load beside a browser or measured group.

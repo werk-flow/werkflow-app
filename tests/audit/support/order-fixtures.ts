@@ -8,6 +8,9 @@ import type { TestWorld } from '../../golden/support/world';
 
 // Constant texts: the visual references compare them across runs, and each world is its own organization.
 const AUDIT_ORDER_NUMBER = 'NR-4711';
+// Not „Großhandel Nordrohr“: the Großhändler settings reference shows that wholesaler with no supplier of its name yet.
+const AUDIT_SUPPLIER = 'Rohrhandel Weserland';
+export const AUDIT_ORDER_TITLE = `Bestellung bei ${AUDIT_SUPPLIER}`;
 
 /**
  * One order of the audit world for its Lager, recorded once per world through
@@ -65,19 +68,17 @@ async function recordAuditOrder(world: TestWorld): Promise<void> {
 
 async function auditSupplierId(world: TestWorld): Promise<string> {
   const admin = createAdminClient();
-  // Not „Großhandel Nordrohr“: the Großhändler settings reference shows that wholesaler with no supplier of its name yet.
-  const name = 'Rohrhandel Weserland';
   const { data: existing, error: readError } = await admin
     .from('inventory_suppliers')
     .select('id')
     .eq('organization_id', world.orgId)
-    .eq('name', name)
+    .eq('name', AUDIT_SUPPLIER)
     .maybeSingle();
   if (readError) throw new Error(`Failed to read the order's supplier: ${readError.message}`);
   if (existing) return existing.id;
   const { data, error } = await admin
     .from('inventory_suppliers')
-    .insert({ organization_id: world.orgId, name })
+    .insert({ organization_id: world.orgId, name: AUDIT_SUPPLIER })
     .select('id')
     .single();
   if (error) throw new Error(`Failed to seed the order's supplier: ${error.message}`);

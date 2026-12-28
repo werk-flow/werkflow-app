@@ -48,6 +48,20 @@ async function runScenario(): Promise<void> {
   // A value outside a parameter type goes through Reflect.apply, which takes the arguments untyped
   // as a client's request does: a Server Action still receives whatever the client sends.
   const rejected: Array<[string, () => Promise<unknown>]> = [
+    [
+      'folder without the original organization',
+      () => Reflect.apply(documents.createDocumentFolder, undefined, [{ name: 'Pläne' }]),
+    ],
+    [
+      'blank owner cannot become a library upload',
+      () =>
+        documents.createDocumentUploadTicket({
+          kind: 'job',
+          jobId: '',
+          fileName: 'a.pdf',
+          fileSizeBytes: 10,
+        }),
+    ],
     ['deleteDocument', () => documents.deleteDocument('not-a-uuid')],
     ['getDocumentDetails', () => documents.getDocumentDetails("' or 1=1")],
     ['getJobDocuments', () => documents.getJobDocuments('')],
@@ -85,10 +99,30 @@ async function runScenario(): Promise<void> {
         }),
     ],
     [
+      'library ticket without the original organization',
+      () =>
+        Reflect.apply(documents.createDocumentUploadTicket, undefined, [
+          { kind: 'library', fileName: 'rechnung.pdf', fileSizeBytes: 10 },
+        ]),
+    ],
+    [
+      'library registration without the original organization',
+      () =>
+        Reflect.apply(documents.finalizeDocumentUpload, undefined, [
+          { kind: 'library', documentId: missingId, fileName: 'rechnung.pdf' },
+        ]),
+    ],
+    [
       'finalizeDocumentUpload',
       () =>
         Reflect.apply(documents.finalizeDocumentUpload, undefined, [
-          { kind: 'library', documentId: missingId, fileName: 'rechnung.pdf', category: 'receipt' },
+          {
+            kind: 'library',
+            documentId: missingId,
+            fileName: 'rechnung.pdf',
+            expectedOrganizationId: ownOrganization,
+            category: 'receipt',
+          },
         ]),
     ],
     [
@@ -124,7 +158,11 @@ async function runScenario(): Promise<void> {
     success: false,
     error: 'document_not_found',
   });
-  const created = await documents.createDocumentFolder({ name: ' Pläne ', parentFolderId: '' });
+  const created = await documents.createDocumentFolder({
+    expectedOrganizationId: ownOrganization,
+    name: ' Pläne ',
+    parentFolderId: '',
+  });
   assert.equal(created.success, true);
   assert.equal(tables.document_folders?.[0]?.name, 'Pläne');
   assert.equal(tables.document_folders?.[0]?.parent_folder_id, null);

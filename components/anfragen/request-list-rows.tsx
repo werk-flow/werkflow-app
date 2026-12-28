@@ -1,14 +1,15 @@
 import { Calendar, Mail, MapPin, Phone } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import type { Ref } from 'react';
 
 import { ListPageRows } from '@/components/shared/list-page-frame';
+import type { useRowPreview } from '@/components/shared/list-preview';
 import { ListPreview, ListResultRow } from '@/components/shared/list-rows';
 import { useRecordNavigation } from '@/components/shared/record-title';
 import { Section } from '@/components/shared/section';
 import { InitialsStack } from '@/components/ui/avatar';
 import { PlainButton } from '@/components/ui/plain-button';
+import { ListTableFrame } from '@/components/ui/skeleton-table';
 import { TableCell, TableRow } from '@/components/ui/table';
 import { getNameInitials } from '@/lib/members/profile-name';
 import type { RequestListEntry } from '@/lib/requests/list-page';
@@ -21,7 +22,7 @@ import {
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { formatBerlinDateTime } from '@/lib/utils';
 import { CallbackOverdueBadge, RequestStatusBadge, RequestUrgencyBadge } from './request-badges';
-import { RequestTable } from './request-list-frame';
+import { REQUEST_COLUMNS } from './request-list-frame';
 
 function caller({ clientName, request }: RequestListEntry) {
   if (clientName) return clientName;
@@ -34,14 +35,10 @@ function Assignee({ name }: { name: string | null }) {
   return <InitialsStack names people={[{ name, initials: getNameInitials(name) }]} />;
 }
 
-export const NARROW_REQUEST_LIST = '(width < 96rem)';
-
-type RowProps = {
+type RowProps = Pick<ReturnType<typeof useRowPreview<RequestListEntry>>, 'opener' | 'preview'> & {
   entry: RequestListEntry;
   overdue: boolean;
   current: boolean;
-  opener: Ref<HTMLButtonElement>;
-  preview: ((id: string) => void) | undefined;
 };
 
 function DesktopRow({ entry, overdue, current, opener, preview }: RowProps) {
@@ -64,8 +61,7 @@ function DesktopRow({ entry, overdue, current, opener, preview }: RowProps) {
       open={current}
       className="text-action"
       onClick={() => {
-        // During hydration the preview button can be present while CSS hides the pane.
-        if (preview && !window.matchMedia(NARROW_REQUEST_LIST).matches) return preview(request.id);
+        if (preview?.(request.id)) return;
         onNavigate();
         router.push(href);
       }}
@@ -175,7 +171,7 @@ export function RequestListRows({ entries, current, isOverdue, opener, preview }
           <RequestPhoneRow key={entry.request.id} entry={entry} overdue={isOverdue(entry)} />
         ))}
       </ListPageRows>
-      <RequestTable>
+      <ListTableFrame columns={REQUEST_COLUMNS}>
         {entries.map((entry) => (
           <DesktopRow
             key={entry.request.id}
@@ -186,7 +182,7 @@ export function RequestListRows({ entries, current, isOverdue, opener, preview }
             preview={preview}
           />
         ))}
-      </RequestTable>
+      </ListTableFrame>
     </>
   );
 }

@@ -1,3 +1,4 @@
+import type { VisitDetails } from '../surface/calendar-card';
 import type { CalendarBoardRow } from '@/lib/calendar/board';
 import type { CalendarJob } from '@/lib/jobs/types';
 import type { EffectiveResponsibilityHolder } from '@/lib/responsibilities/resolution';
@@ -7,7 +8,12 @@ import type { ClosedTimePeriod } from '@/lib/time-tracking/closed-period-dates';
 export type CalendarSurfaceActions = {
   isManager: boolean;
   /** Opens the card popover anchored to the element that was activated. */
-  onOpenCard: (job: CalendarJob, element: HTMLElement, row: CalendarBoardRow | null) => void;
+  onOpenCard: (
+    job: CalendarJob,
+    element: HTMLElement,
+    row: CalendarBoardRow | null,
+    details?: VisitDetails,
+  ) => void;
   /** Opens the create dialog preset to a person, a date and, from the day view, a time span. */
   onAddEntry: (input: {
     date: string;
