@@ -6,37 +6,50 @@ Einsätze
 Tag
 Woche
 Monat
-12.01.–18.01. · KW 3
+Mo
+12.1.
+KW 3
+·
+heute Mo 12.1.
 Heute
 Alle
 Mo
-12.01.
-Keine Termine.
-Der Tag ist frei.
+12
 Di
-13.01.
-Keine Termine.
-Der Tag ist frei.
+13
 Mi
-14.01.
-Keine Termine.
-Der Tag ist frei.
+14
 Do
-15.01.
-Keine Termine.
-Der Tag ist frei.
+15
 Fr
-16.01.
-Keine Termine.
-Der Tag ist frei.
-Sa
-17.01.
-Keine Termine.
-Der Tag ist frei.
-So
-18.01.
-Keine Termine.
-Der Tag ist frei.
+16
+Mo
+12.1.
+JB
+Jonas Becker
+0 von 56 Std.
+frei
+Ganzer Tag frei
+KS
+Kevin Schmid
+0 von 56 Std.
+frei
+Ganzer Tag frei
+MK
+Martin Krämer
+0 von 56 Std.
+frei
+Ganzer Tag frei
+SV
+Sabine Vogel
+0 von 56 Std.
+frei
+Ganzer Tag frei
+Di
+13.1.
+JB
+Jonas Becker
+0 von 56 Std.
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen

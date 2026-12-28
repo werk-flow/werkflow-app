@@ -1548,7 +1548,7 @@
     "reason": "money"
   },
   "components/zeiterfassung/time-period-prepare-form.tsx::prepareTimePeriod": {
-    "pending": "inline",
+    "pending": "dialog",
     "reason": "recorded-time"
   },
   "components/zeiterfassung/time-period-reopen-form.tsx::reopenTimePeriod": {

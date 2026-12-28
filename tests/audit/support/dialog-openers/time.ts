@@ -62,7 +62,11 @@ import {
   timeAccountAdjustmentDialog,
   timeAccountCorrectionButton,
 } from '../../../golden/support/steps/time-accounts';
-import { timeAccountSettings } from '../../../golden/support/steps/time-area';
+import {
+  timeAccountSettings,
+  periodPreparationButton,
+  periodPreparationDialog,
+} from '../../../golden/support/steps/time-area';
 import {
   addMissedTimeButton,
   TIME_CORRECTION_COPY,
@@ -320,6 +324,10 @@ export const TIME_OPENERS = {
       return enabled(employeeRuleButton(settings, employeeName(world)));
     },
     layer: (page) => page.getByRole('dialog', { name: 'Regel ändern', exact: true }),
+  },
+  'time.period-prepare': {
+    trigger: ({ page }) => enabled(periodPreparationButton(page)),
+    layer: periodPreparationDialog,
   },
   'time.account-adjustment': {
     trigger: (context) => timeAccountCorrection(context, 'correctAccount'),

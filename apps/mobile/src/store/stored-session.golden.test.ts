@@ -25,6 +25,9 @@ mock.module('expo-secure-store', () => ({
 }));
 mock.module('expo-file-system', () => ({
   Paths: { document },
+  // The photo tests in the same process replace these. A later mock cannot add a name.
+  Directory: class {},
+  UploadType: {},
   File: class {
     constructor(
       directory: unknown,
@@ -144,5 +147,10 @@ test('every native storage adapter is exercised by the golden files and keys', a
     if (imports.some(({ path }) => /^expo-(secure-store|file-system|sqlite)(\/|$)/.test(path)))
       adapters.push(file);
   }
-  expect(adapters.sort()).toEqual(['session/phone-vault.ts', 'store/phone-database.ts']);
+  // The first one's path is pinned in src/photos/stored-photo-files.golden.test.ts.
+  expect(adapters.sort()).toEqual([
+    'photos/phone-photo-files.ts',
+    'session/phone-vault.ts',
+    'store/phone-database.ts',
+  ]);
 });
