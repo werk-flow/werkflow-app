@@ -1134,11 +1134,28 @@ body.is-dragging * {
     row-gap: inherit;
     min-width: 0;
   }
-  .record-facts {
+  .record-check {
+    --file: auto;
+    scroll-padding: --spacing(16) 0 --spacing(24);
+  }
+  .record-pin [data-pattern-region='actions'] {
+    position: sticky;
+    bottom: 0;
+    padding-bottom: --spacing(3);
+    background: var(--background);
+  }
+  .record-facts:where(.record-stack) {
     order: 1;
   }
 
   @variant @4xl/detail {
+    .record-rail {
+      margin-bottom: --spacing(-10);
+    }
+    .record-pin {
+      position: sticky;
+      overflow-y: auto;
+    }
     .record-standard {
       row-gap: --spacing(7.5);
     }
@@ -1148,7 +1165,7 @@ body.is-dragging * {
     .record-columns:where(:has(.record-track)) {
       --record-facts: --spacing(70);
       column-gap: --spacing(8);
-      grid-template-rows: auto auto 1fr;
+      grid-template-rows: auto auto var(--file,) 1fr;
     }
     .record-track {
       display: grid;
@@ -1183,7 +1200,7 @@ body.is-dragging * {
 
     .record-columns,
     .record-sides {
-      grid-template-rows: auto 1fr;
+      grid-template-rows: auto var(--file,) 1fr;
     }
     .record-split {
       grid-area: 1/-3;

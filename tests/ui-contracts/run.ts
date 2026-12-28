@@ -89,6 +89,13 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               )
                 return { path: join(repository, 'lib/supabase/client.ts') };
             });
+            builder.onResolve(
+              { filter: /^@\/lib\/(auth\/actions|supabase\/(transient-client|client))$/ },
+              (args) => {
+                if (args.importer.endsWith('use-password-change-flow.ts'))
+                  return { path: join(import.meta.dir, 'password-change-service-boundaries.ts') };
+              },
+            );
             builder.onResolve({ filter: /^@\/lib\/settings\/email-change-actions$/ }, (args) => {
               if (/[/\\]components[/\\]settings[/\\]/.test(args.importer))
                 return { path: join(import.meta.dir, 'email-change-service-boundaries.ts') };
@@ -425,6 +432,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (
                 args.importer.endsWith('parkplatz-panel.tsx') ||
                 args.importer.endsWith('on-call-week-switch.tsx') ||
+                args.importer.endsWith('service-case-detail-sections.tsx') ||
                 args.importer.endsWith('clients-table.tsx') ||
                 args.importer.endsWith('unified-auftraege-row-cells.tsx') ||
                 args.importer.endsWith('billing-row.tsx') ||
@@ -435,10 +443,12 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('form-body.tsx') ||
                 args.importer.endsWith('area-nav.tsx') ||
                 args.importer.endsWith('settings-nav.tsx') ||
+                args.importer.endsWith('time-settings-parts.tsx') ||
                 args.importer.endsWith('list-figures.tsx') ||
                 args.importer.endsWith('list-rows.tsx') ||
                 args.importer.endsWith('list-page-frame.tsx') ||
                 args.importer.endsWith('invoices-list.tsx') ||
+                args.importer.endsWith('offers-list.tsx') ||
                 args.importer.endsWith('list-result-frame.tsx') ||
                 args.importer.endsWith('support-queue.tsx') ||
                 args.importer.endsWith('record-rows.tsx') ||
@@ -886,6 +896,14 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/time-tracking\/standby-rule-actions$/ }, () => ({
               path: join(import.meta.dir, 'standby-rule-service-boundaries.ts'),
             }));
+            // The other writes of Einstellungen → Zeiterfassung wait there as well.
+            builder.onResolve(
+              {
+                filter:
+                  /^@\/lib\/(?:time-tracking\/settings-actions|time-accounts\/standby-allowance-actions|org\/calendar-actions)$/,
+              },
+              () => ({ path: join(import.meta.dir, 'time-settings-service-boundaries.ts') }),
+            );
             // The writes of Einstellungen → Mitarbeiter wait there too, and its refresh names its tables.
             builder.onResolve(
               {

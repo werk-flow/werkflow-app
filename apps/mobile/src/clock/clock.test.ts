@@ -13,6 +13,7 @@ import {
 } from '../outbox/fixtures';
 import { ANNA, BEN, meOf, ORGANIZATION, OTHER_ORGANIZATION } from '../session/fixtures';
 import { chainPill, chainSteps, pillOf } from '../clock-messages';
+import { entryOf, ownTimeAnswer } from '../own-time/fixtures';
 import { ownClockAnswer } from './fixtures';
 import { readOwnClock } from './own-clock';
 
@@ -64,6 +65,32 @@ const cut = (): never => {
 };
 
 describe('with signal', () => {
+  test('an end recorded after history opens closes the row even if an earlier read answers last', async () => {
+    const { clock, server, ownTime, outbox } = await signedIn();
+    const end = Promise.withResolvers<ReturnType<typeof accepted>>();
+    server.reply = () => end.promise;
+    expect(await clock.act(null)).toBe(true);
+    server.history = () => Response.json(ownTimeAnswer());
+    ownTime.show();
+    await quiet();
+    const row = () => ownTime.state().time?.days[0]?.intervals[0]?.state;
+    expect(row()).toBe('running');
+    const old = Promise.withResolvers<Response>();
+    server.history = () => old.promise;
+    const pending = ownTime.reload();
+    await quiet();
+    server.clock = (...asked) => clockOf(...asked, 4, CLOCKED_OUT);
+    const history = ownTimeAnswer();
+    history.entries.push(entryOf('d', 'clock_out', history.confirmedAt));
+    server.history = () => Response.json(history);
+    end.resolve(accepted(4));
+    await outbox.send();
+    await quiet();
+    old.resolve(Response.json(ownTimeAnswer()));
+    await pending;
+    expect(row()).toBe('closed');
+  });
+
   test('a tap shows at once and stays until the server’s clock has it, without a step back', async () => {
     const phone = await signedIn();
     expect(phone.clock.state()).toMatchObject({ ready: true, failed: false, shown: { marker: null } });

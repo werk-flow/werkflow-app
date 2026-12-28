@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
+import { de } from 'react-day-picker/locale';
 import { DayPicker, getDefaultClassNames, type DayButton } from 'react-day-picker';
 
 import { cn, formatLocalCalendarDay, toLocalDateString } from '@/lib/utils';
@@ -91,6 +92,7 @@ function Calendar({
 }: CalendarProps) {
   return (
     <DayPicker
+      locale={de}
       showOutsideDays={showOutsideDays}
       className={cn(
         'group/calendar bg-background p-3 [--cell-size:--spacing(8)] [[data-slot=card-content]_&]:bg-transparent [[data-slot=popover-content]_&]:bg-transparent',

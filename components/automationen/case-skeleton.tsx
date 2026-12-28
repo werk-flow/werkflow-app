@@ -46,7 +46,7 @@ export function CasePageSkeleton() {
       state={{
         kind: 'loading',
         shortTitle: true,
-        badges: true,
+        badges: 'small',
         customer: true,
         address: true,
         menu: true,
