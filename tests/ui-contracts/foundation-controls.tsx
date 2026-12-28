@@ -1,5 +1,5 @@
 import type { VariantProps } from 'class-variance-authority';
-import { Archive, Pencil, Plus, Stamp } from 'lucide-react';
+import { Archive, FilePenLine, ImagePlus, Pencil, Plus, Stamp } from 'lucide-react';
 import { useState } from 'react';
 import { de } from 'react-day-picker/locale';
 import { AreaNav } from '@/components/shared/area-nav';
@@ -13,7 +13,7 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { DateTimeField } from '@/components/ui/date-time-field';
 import { DurationHoursInput } from '@/components/ui/duration-hours-input';
 import { Field } from '@/components/ui/field';
-import { FileInput } from '@/components/ui/file-input';
+import { FileDropTarget, FileInput } from '@/components/ui/file-input';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { Input } from '@/components/ui/input';
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp';
@@ -122,6 +122,12 @@ export function ButtonBlock() {
             <Button variant="outline">
               <Stamp />
               Freigeben
+            </Button>
+          </Example>
+          <Example label="default, Korrektur">
+            <Button variant="outline">
+              <FilePenLine />
+              Korrigieren
             </Button>
           </Example>
           <Example label="lg">
@@ -329,6 +335,14 @@ function TextFields() {
         <Field label="FileInput">
           <FileInput buttonLabel="Bild auswählen" fileName="anlage.jpg" onSelect={ignore} />
         </Field>
+        <Field label="Bild mit Ablage">
+          <Button type="button" variant="outline">
+            <ImagePlus aria-hidden="true" className="size-4" />
+            Profilbild hochladen
+          </Button>
+        </Field>
+        <FileDropTarget words="Bild hierher ziehen oder" onChoose={ignore} />
+        <FileDropTarget words="Bild hierher ziehen oder" over onChoose={ignore} />
       </Columns>
     </Group>
   );

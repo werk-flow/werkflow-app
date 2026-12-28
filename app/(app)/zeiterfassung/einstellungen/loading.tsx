@@ -1,4 +1,4 @@
-import { TimeAccountSettingsSkeleton } from '@/components/loading-states/zeiterfassung-time-account-skeletons';
+import { TimeAccountSettingsSkeleton } from '@/components/loading-states/time-account-settings-skeleton';
 
 export default function TimeAccountSettingsLoading() {
   return <TimeAccountSettingsSkeleton />;

@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
-import { BackHandler, ScrollView, StyleSheet, View } from 'react-native';
+import { BackHandler, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconButton } from '@/components/ui/icon-button';
 import { Heading, Text } from '@/components/ui/text';
@@ -33,28 +33,35 @@ export function Sheet({
     });
     return () => pressed.remove();
   }, [onBack]);
+  const ios = Platform.OS === 'ios';
   return (
-    <ScrollView
-      testID={testID}
-      nestedScrollEnabled
-      className="bg-background"
-      contentContainerStyle={{ paddingBottom: bottom + 16 }}
-    >
-      <View style={styles.header}>
-        {onBack && <IconButton symbol="arrow-left" label="Zurück" onPress={onBack} />}
-        <View style={[styles.title, !onBack && styles.start]}>
-          <Heading size="header">{title}</Heading>
-          {description && <Text tone="quiet">{description}</Text>}
+    <>
+      {/* The native sheet subtracts a fixed first sibling from the scroll view's height on iOS. */}
+      {ios && <View collapsable={false} style={styles.grabber} />}
+      <ScrollView
+        testID={testID}
+        nestedScrollEnabled
+        className="bg-background"
+        style={!ios && { marginBottom: bottom }}
+        contentContainerStyle={{ paddingBottom: ios ? bottom + 16 : 16 }}
+      >
+        <View style={styles.header}>
+          {onBack && <IconButton symbol="arrow-left" label="Zurück" onPress={onBack} />}
+          <View style={[styles.title, !onBack && styles.start]}>
+            <Heading size="header">{title}</Heading>
+            {description && <Text tone="quiet">{description}</Text>}
+          </View>
+          <IconButton symbol="x" label="Schließen" onPress={onClose} />
         </View>
-        <IconButton symbol="x" label="Schließen" onPress={onClose} />
-      </View>
-      <View style={styles.content}>{children}</View>
-    </ScrollView>
+        <View style={styles.content}>{children}</View>
+      </ScrollView>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'flex-start', paddingTop: 16 },
+  grabber: { height: 16 },
+  header: { flexDirection: 'row', alignItems: 'flex-start', paddingTop: Platform.OS === 'ios' ? 0 : 16 },
   title: { flex: 1, gap: 4, paddingTop: 12 },
   start: { paddingLeft: 16 },
   content: { gap: 12, paddingHorizontal: 16, paddingTop: 12 },

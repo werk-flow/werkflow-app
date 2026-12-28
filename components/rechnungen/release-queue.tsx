@@ -34,14 +34,17 @@ const ITEM_FAILURE_MESSAGES = {
   release_set_changed: 'Die Liste hat sich geändert. Prüfe sie, bevor du erneut freigibst.',
 };
 
-const NOTHING_WAITS: RegionState = {
+/** A notice can name an invoice that was not released, so the list below it does not say that all are. */
+const nothingWaits = (notices: PressNotices | null): RegionState => ({
   kind: 'empty',
   empty: {
     title: 'Keine Rechnung wartet auf Freigabe',
-    reason: 'Alles Vorgelegte ist freigegeben; legt das Büro eine neue Rechnung vor, steht sie hier.',
+    reason: notices
+      ? 'Legt das Büro eine neue Rechnung vor, steht sie hier.'
+      : 'Alles Vorgelegte ist freigegeben; legt das Büro eine neue Rechnung vor, steht sie hier.',
     done: true,
   },
-};
+});
 
 const NO_UNREMARKABLE: RegionState = {
   kind: 'empty',
@@ -147,7 +150,7 @@ export function ReleaseQueue({
             unavailable
               ? { kind: 'ready', content: unavailable }
               : entries.length === 0
-                ? NOTHING_WAITS
+                ? nothingWaits(notices)
                 : groupsOf(entries)
           }
         />
@@ -155,6 +158,7 @@ export function ReleaseQueue({
       {(pressed || batch.length > 0) && (
         <BatchReleaseDialog
           pressed={pressed}
+          unavailable={unavailable}
           next={{ entries: batch, waiting }}
           onClose={() => setPressed(null)}
           onNotices={setNotices}
@@ -183,11 +187,13 @@ function batchReleaseInputFor(entries: readonly ReleaseQueueEntry[]): BatchRelea
  */
 function BatchReleaseDialog({
   pressed,
+  unavailable,
   next,
   onClose,
   onNotices,
 }: {
   pressed: Press | null;
+  unavailable: ReactElement | undefined;
   /** What the next press would take, shown while the dialog fades out. */
   next: Pick<Press, 'entries' | 'waiting'>;
   onClose: () => void;
@@ -206,8 +212,9 @@ function BatchReleaseDialog({
       title={entries.length === 1 ? 'Eine Rechnung freigeben?' : `${entries.length} Rechnungen freigeben?`}
       description={<BatchReleaseDescription remaining={waiting - entries.length} />}
       confirmLabel="Freigeben"
+      confirmDisabled={Boolean(unavailable)}
       onConfirm={async () => {
-        if (!pressed) return RELEASE_FAILED;
+        if (!pressed || unavailable) return RELEASE_FAILED;
         const result = await run(pressed.input).catch(() => null);
         if (!result) return INVOICE_FAILURE_MESSAGES.batch_release_lost ?? RELEASE_FAILED;
         if (!result.success) {
@@ -229,6 +236,7 @@ function BatchReleaseDialog({
       }}
     >
       <BatchSkontoConfirmation entries={entries} />
+      {unavailable}
     </ConfirmActionDialog>
   );
 }

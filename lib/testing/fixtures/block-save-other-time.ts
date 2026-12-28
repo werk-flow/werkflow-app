@@ -151,10 +151,14 @@ begin();
 enter('clock_in', '20:00', jobId);
 const evening = work('22:00', '23:00', otherJobId);
 enter('clock_out', '26:00');
-await refused(evening, [
-  [evening[0], '08:00'],
-  [evening[1], '09:00'],
-]);
+// The clock-out after midnight ends no time of the day before, so the first start gains nothing.
+const beforeEvening = await counted();
+const morning = [
+  { id: evening[0], timestamp: at('08:00') },
+  { id: evening[1], timestamp: at('09:00') },
+];
+assert.equal(await save(evening, { changes: morning }), 'saved');
+assert.deepEqual(await counted(), beforeEvening);
 
 // Draw a day containing an earlier, possibly unfinished shift or a shared break.
 // Pair the other starts ourselves, by their next mark. The oracle reads only stored rows.
