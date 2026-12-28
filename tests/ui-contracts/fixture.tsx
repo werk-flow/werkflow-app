@@ -164,6 +164,7 @@ import {
 } from './invoice-editor-boundaries';
 import { InvoiceReleaseContractFixture } from './invoice-release-boundaries';
 import { InvoiceRecordContractFixture, recordExampleOf } from './invoice-record-boundaries';
+import { TimeSettingsContractFixture } from './time-settings-boundaries';
 import { AuthUrlContractFixture, isAuthUrlFixture } from './auth-url-boundaries';
 import { PersonnelSettingsContractFixture } from './personnel-settings-boundaries';
 import { MaintenanceBillingContractFixture } from './maintenance-billing-boundaries';
@@ -981,6 +982,8 @@ createRoot(root).render(
     <InvoiceRecordContractFixture />
   ) : window.uiContractFixture === 'invoice-settings' ? (
     <InvoiceSettingsContractFixture />
+  ) : window.uiContractFixture === 'time-settings' ? (
+    <TimeSettingsContractFixture />
   ) : window.uiContractFixture === 'personnel-settings' ? (
     <PersonnelSettingsContractFixture />
   ) : window.uiContractFixture === 'invoice-deliveries-issued' ? (

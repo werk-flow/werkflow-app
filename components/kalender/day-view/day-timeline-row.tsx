@@ -1,9 +1,11 @@
 'use client';
 
+import { InitialsStack } from '@/components/ui/avatar';
+import { getNameInitials } from '@/lib/members/profile-name';
 import { Plus } from 'lucide-react';
 import { PlainButton } from '@/components/ui/plain-button';
 import { isStartedOccurrence } from '@/lib/calendar/board';
-import { DAY_LANE_HEIGHT, DAY_NAME_COLUMN_PX, DAY_TRAY_HEIGHT, travelGaps } from '@/lib/calendar/day-layout';
+import { DAY_TRAY_HEIGHT, travelGaps } from '@/lib/calendar/day-layout';
 import { dayRowLabel, isDayRowOff } from '@/lib/calendar/day-row-status';
 import { formatRefusalDate } from '@/lib/calendar/messages';
 import type { OrgRole } from '@/lib/roles';
@@ -16,15 +18,22 @@ import type { useCalendarDrag } from '../drag-engine/drag-engine';
 import { useBoardAbsences } from '../board-absences-context';
 import { CalendarCard, unavailableAssigneeWarnings } from '../surface/calendar-card';
 import { CALENDAR_LAYER_CLASS } from '../surface/layers';
-import { DayLaneItem } from './day-lane-item';
-import { DAY_ROW_HEADING_CLASS, DAY_TIMELINE_CLASS, timelineStyle } from './day-parts';
+import { dayLaneItem } from './day-lane-item';
+import {
+  timelineNameProps,
+  DAY_TIMELINE_CLASS,
+  timelineStyle,
+  timelineTrayProps,
+  timelineLane,
+  timelineRowProps,
+} from '@/components/shared/calendar-timeline';
 import type { useDayCreateDrag } from './use-day-create-drag';
 
 /** What every row of the day timeline shares: the axis, the caller's rights and the gesture entry points. */
 export type DayTimelineProps = {
   dateIso: string;
   hourWidth: number;
-  timelineWidth: number;
+  headerLabel: string | null;
   canCreate: boolean;
   draggable: boolean;
   nowTick: number;
@@ -45,14 +54,28 @@ function dayRowHeader(
 ): React.JSX.Element {
   const { model } = row;
   return (
-    <div role="rowheader" className={DAY_ROW_HEADING_CLASS} style={{ width: DAY_NAME_COLUMN_PX }}>
-      <span className="flex min-w-0 items-center gap-1">
-        <span className="min-w-0 truncate text-sm font-medium">{model.name}</span>
+    <div role="rowheader" {...timelineNameProps}>
+      <span className="flex min-w-0 items-center gap-2">
+        {(model.row || model.userId) && (
+          <span aria-hidden="true" className="flex">
+            <InitialsStack people={[{ name: model.name, initials: getNameInitials(model.name) }]} />
+          </span>
+        )}
+        <span className="min-w-0">
+          <span title={model.name} className="block truncate font-semibold">
+            {model.name}
+          </span>
+          {label && (
+            <span title={label} className="block truncate text-muted-foreground">
+              {label}
+            </span>
+          )}
+        </span>
         {/* The button presets its person, which the entry dialog takes as a login. */}
         {canCreate && model.userId !== null && (
           <PlainButton
             type="button"
-            className="ml-auto rounded-md p-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-hover-ghost hover:text-foreground focus-visible:opacity-100 focus-control group-hover/row:opacity-100"
+            className="ml-auto shrink-0 rounded-md p-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-hover-ghost hover:text-foreground focus-visible:opacity-100 focus-control group-hover/row:opacity-100"
             aria-label={`Termin am ${formatRefusalDate(dateIso)} für ${model.name} planen`}
             onClick={() => actions.onAddEntry({ date: dateIso, userId: model.userId ?? undefined })}
           >
@@ -60,7 +83,6 @@ function dayRowHeader(
           </PlainButton>
         )}
       </span>
-      {label && <span className="truncate text-xs text-muted-foreground">{label}</span>}
     </div>
   );
 }
@@ -93,10 +115,9 @@ function travelGapLabel(
  * tray, the travel gaps between visits and the items in their lanes.
  */
 export function DayTimelineRow(props: DayTimelineProps & { row: DayRow }): React.JSX.Element {
-  const { row, dateIso, hourWidth, timelineWidth, canCreate, createDrag } = props;
+  const { row, dateIso, hourWidth, headerLabel, canCreate, createDrag } = props;
   const { model, boardDay, lanes, laneCount, untimed } = row;
   const trayHeight = untimed.length > 0 ? DAY_TRAY_HEIGHT : 0;
-  const height = trayHeight + laneCount * DAY_LANE_HEIGHT;
   const off = isDayRowOff(boardDay);
   const label = dayRowLabel(boardDay);
   const gaps = travelGaps(lanes.filter(({ item }) => item.kind === 'job').map(({ item }) => item));
@@ -106,20 +127,23 @@ export function DayTimelineRow(props: DayTimelineProps & { row: DayRow }): React
       data-day-row={model.key}
       data-day-row-user={model.userId ?? undefined}
       aria-label={model.name}
-      className="group/row flex flex-1"
-      style={{ minHeight: height, maxHeight: Math.max(height, DAY_LANE_HEIGHT * 3) }}
+      {...timelineRowProps(laneCount, trayHeight)}
     >
-      {dayRowHeader(props, label)}
+      {dayRowHeader(props, label === headerLabel ? null : label)}
       <div
         role="gridcell"
         data-day-timeline=""
         aria-label={`${model.name}, ${formatRefusalDate(dateIso)}${label ? `: ${label}` : ''}`}
         className={cn(
           DAY_TIMELINE_CLASS,
-          off ? 'bg-calendar-cell-off' : 'bg-background',
+          boardDay?.reason === 'holiday' || boardDay?.reason === 'closure'
+            ? 'bg-calendar-holiday'
+            : off
+              ? 'bg-calendar-cell-off'
+              : 'bg-background',
           canCreate && 'cursor-crosshair',
         )}
-        style={timelineStyle(timelineWidth, `${hourWidth}px`, `${hourWidth / (hourWidth >= 220 ? 4 : 2)}px`)}
+        style={timelineStyle(hourWidth)}
         onPointerDown={(event) => createDrag.handleCreatePointerDown(event, model.userId)}
         onPointerMove={createDrag.handleCreatePointerMove}
         onPointerUp={createDrag.handleCreatePointerUp}
@@ -136,15 +160,9 @@ export function DayTimelineRow(props: DayTimelineProps & { row: DayRow }): React
         />
         {untimed.length > 0 && <DayUntimedTray {...props} />}
         {gaps.map((gap) => travelGapLabel(gap, hourWidth))}
-        {lanes.map(({ item, lane }) => (
-          <DayLaneItem
-            key={item.key}
-            {...props}
-            item={item}
-            laneTop={`calc(${trayHeight}px + (100% - ${trayHeight}px) * ${lane / laneCount} + 3px)`}
-            laneHeight={`calc((100% - ${trayHeight}px) / ${laneCount} - 6px)`}
-          />
-        ))}
+        {lanes.map(({ item, lane }) =>
+          dayLaneItem({ ...props, item, ...timelineLane(lane, laneCount, trayHeight) }),
+        )}
       </div>
     </div>
   );
@@ -162,14 +180,7 @@ function DayUntimedTray({
   const { model, untimed } = row;
   const { people } = useBoardAbsences();
   return (
-    // The tray sticks beside the sticky name column, not under it: the day
-    // opens scrolled to the working hours, and at left 0 the name column
-    // covered all but the last letters of an all-day visit.
-    <div
-      className="sticky flex h-8 max-w-full items-center gap-1 overflow-x-hidden px-1"
-      style={{ left: DAY_NAME_COLUMN_PX, width: 'min(100%, 100vw)' }}
-      aria-label="Ohne Uhrzeit"
-    >
+    <div {...timelineTrayProps} aria-label="Ohne Uhrzeit">
       {untimed.map((job) => (
         <CalendarCard
           key={job.id}
