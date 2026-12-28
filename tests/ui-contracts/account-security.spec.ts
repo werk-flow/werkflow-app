@@ -172,3 +172,20 @@ test('a failed initial mail read offers a retry without a restart or blocking th
   await page.getByRole('button', { name: 'Passwort ändern' }).click();
   await expect(page.getByRole('button', { name: 'Weiter', exact: true })).toBeEnabled();
 });
+
+test('a fresh read keeps the typed address until the saved pending address changes', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-04-15T10:00:00Z'));
+  await openAccount(page);
+  await page.evaluate(() =>
+    window.readAccountMail?.({ step: 'enter_new', currentEmailVerifiedExpiresAt: '2026-04-15T10:10:00Z' }),
+  );
+  const email = page.getByRole('textbox', { name: 'Neue E-Mail-Adresse', exact: true });
+  await email.fill('entwurf@example.test');
+  await page.evaluate(() =>
+    window.readAccountMail?.({ currentEmailVerifiedExpiresAt: '2026-04-15T10:09:00Z' }),
+  );
+  await expect(page.getByRole('main').getByText('09:00', { exact: true })).toBeVisible();
+  await expect(email).toHaveValue('entwurf@example.test');
+  await page.evaluate(() => window.readAccountMail?.({ newEmail: 'gespeichert@example.test' }));
+  await expect(email).toHaveValue('gespeichert@example.test');
+});

@@ -88,19 +88,15 @@ function useEmailChangeTasks() {
   };
 }
 
-/**
- * The new-address form, and the adoption of a new server wizard state: it
- * replaces the local wizard state and resets the form.
- */
+/** Refresh the wizard on every read. Only a changed pending address replaces the draft. */
 function useNewEmailForm(
   initialState: EmailChangeWizardState,
   setWizardState: (state: EmailChangeWizardState) => void,
 ): UseFormReturn<NewEmailValues> {
+  const pendingEmail = initialState.newEmail ?? '';
   const emailForm = useForm<NewEmailValues>({
     resolver: zodResolver(newEmailSchema),
-    defaultValues: {
-      email: initialState.newEmail ?? '',
-    },
+    defaultValues: { email: pendingEmail },
   });
 
   // Adopted during render, never in an effect (realtime-and-caching checklist).
@@ -110,11 +106,10 @@ function useNewEmailForm(
     setWizardState(initialState);
   }
 
+  const { reset } = emailForm;
   useEffect(() => {
-    emailForm.reset({
-      email: initialState.newEmail ?? '',
-    });
-  }, [emailForm, initialState]);
+    reset({ email: pendingEmail });
+  }, [reset, pendingEmail]);
 
   return emailForm;
 }
