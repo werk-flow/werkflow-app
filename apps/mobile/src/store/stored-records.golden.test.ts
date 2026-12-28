@@ -20,7 +20,7 @@ import { NO_WIPE_SIGNAL } from '../outbox/outbox';
 import { createOutboxStore } from '../outbox/outbox-store';
 import { createDayStore, type Owner } from './day-store';
 import { createDeviceStore, type DeviceStore } from './device-store';
-import { memoryDatabase, todayOf } from './fixtures';
+import { keptOf, memoryDatabase, todayOf } from './fixtures';
 import golden from './stored-records.golden.json';
 
 // Append a sample for a new format. Never refresh an old one: a phone can still hold it.
@@ -100,7 +100,7 @@ function outboxWriters(device: DeviceStore) {
 }
 
 async function writeRows(device: DeviceStore) {
-  await createDayStore(device).save(todayOf(anna.userId));
+  await createDayStore(device).save(keptOf(anna.userId));
   const { tap, answer, keep } = outboxWriters(device);
   await keep(anna, idle);
   for (const selection of Object.values(selections).flat()) await tap(anna, selection);
@@ -230,7 +230,7 @@ function clockSamples() {
 }
 
 async function writeOtherRows(device: DeviceStore) {
-  await createDayStore(device).save(dayWithTimes());
+  await createDayStore(device).save({ day: dayWithTimes(), confirmedAt: CONFIRMED.toISOString() });
   const { keep, tap, answer } = outboxWriters(device);
   const { legacy, active, automatic, travel } = clockSamples();
   const other = { userId: ben.userId, organizationId: annaElsewhere.organizationId };
@@ -271,7 +271,7 @@ async function writeOtherRows(device: DeviceStore) {
 
 // A server read replaces the clock after a recorded end. It keeps what the end left, and where recovery starts.
 async function writeRereadRows(device: DeviceStore) {
-  await createDayStore(device).save(todayOf(anna.userId));
+  await createDayStore(device).save(keptOf(anna.userId));
   const { keep, tap, answer } = outboxWriters(device);
   const ended = await tap(anna, null, working);
   await answer(
@@ -319,6 +319,8 @@ test('earlier phone records and schemas are immutable: append new samples and th
     'dff799047b77f4dc60c2cb12ca31e3330dcae26e56508b541e65839343411ab6',
     'd9641c13cd02314483150b9d7dbc5dccde38d3e90fae9247f351d553b7215f8a',
     'e00b1700926ad756288eef0fc68b0e3e71cf655d9aacd229954af825fe33fdb0',
+    'aa280a122e4332d7841e79ecf416a21858cc4d1cfcd8e5880bbb8403cc158663',
+    '2c448088fcadd07f194d60d6b96240937d7de8e31cd2e2de4801cdc98fdfda27',
   ]);
   expect([...golden.sessions.legacy, ...golden.sessions.current].map(digest)).toEqual([
     '4a4d669d2242fdbfb920a84adfd12f24a6921bbe0896236d97fb36db7253154f',
@@ -348,21 +350,23 @@ async function writtenBy(write: typeof writeRows) {
   if (!sqlite) throw new Error('No database was written.');
   const query = "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT GLOB 'sqlite_*'";
   const tables = sqlite.query<{ name: string }, []>(query).all();
-  const written: unknown = Object.fromEntries(
-    tables.map(({ name }) => {
-      const samples = rows(sqlite, name);
-      expect(samples.length, `Exercise the writer for ${name}.`).toBeGreaterThan(0);
-      return [name, samples];
-    }),
-  );
-  return written;
+  return tables.flatMap(({ name }) => {
+    const samples = rows(sqlite, name);
+    expect(samples.length, `Exercise the writer for ${name}.`).toBeGreaterThan(0);
+    return samples.map((row) => ({ table: name, row }));
+  });
 }
 
 test('every table and every row written today has a matching golden record', async () => {
   const written = await Promise.all([writeRows, writeOtherRows, writeRereadRows].map(writtenBy));
-  expect(written, 'Append a new sample and its digest. Keep earlier records and their readers.').toEqual(
-    golden.records,
+  const known = golden.records.flatMap((records) =>
+    Object.entries<unknown[]>(records).flatMap(([table, entries]) => entries.map((row) => ({ table, row }))),
   );
+  for (const sample of written.flat())
+    expect<unknown[]>(
+      known,
+      'Append a new sample and its digest. Keep earlier records and their readers.',
+    ).toContainEqual(sample);
 });
 
 type Records = (typeof golden.records)[number];
@@ -441,9 +445,11 @@ for (const { user_version, structure } of golden.schemas)
         phone.key = golden.storage.keys['store-key'];
         phone.file = { sqlite, key: phone.key };
         const device = createDeviceStore(parts);
-        const day = records.day_snapshots[0]?.snapshot;
-        if (!day) throw new Error('Missing golden day.');
-        expect(await createDayStore(device).read(day)).toEqual<unknown>(day);
+        const stored = records.day_snapshots[0]?.snapshot;
+        if (!stored) throw new Error('Missing golden day.');
+        // The first versions kept no time of confirmation.
+        const { confirmedAt = null, ...day } = { confirmedAt: undefined, ...stored };
+        expect(await createDayStore(device).read(day)).toEqual<unknown>({ day, confirmedAt });
         expect(sqlite.query('PRAGMA user_version').get()).toEqual(latest);
         expect(golden.schemas.at(-1)?.structure).toEqual<unknown>(schema(sqlite));
         if (user_version >= 2) await expectTime(device, records);

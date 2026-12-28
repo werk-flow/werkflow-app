@@ -196,3 +196,8 @@ test("an invoice's loading page brings neither the record's menu nor an editor o
   for (const part of ['shared/record-page', 'shared/metadata-section', 'ui/dropdown-menu', 'ui/dialog'])
     expect(reached).not.toContain(`components/${part}.tsx`);
 });
+
+test('ordinary records leave the comparison script to the page that needs it', () => {
+  const reached = staticEdges('components/shared/record-page.tsx', repositorySources);
+  expect(reached.filter(([, target]) => target === 'components/shared/comparison-facts.tsx')).toEqual([]);
+});

@@ -17,3 +17,15 @@ export function useSavedValues<T extends object>(saved: string, start: () => T) 
     );
   return { values, change };
 }
+
+/**
+ * A successful action can answer before the route refresh renders. Use its value for the read the user
+ * submitted against. A different read wins, even if it restores the exact values from before the save.
+ */
+export function useConfirmedValue<T>(read: object, value: T) {
+  const [confirmed, setConfirmed] = useState<{ read: object; value: T } | null>(null);
+  if (confirmed && confirmed.read !== read) setConfirmed(null);
+  const saved = confirmed?.read === read ? confirmed.value : value;
+  const confirm = (submitted: T) => setConfirmed({ read, value: submitted });
+  return { saved, confirm };
+}

@@ -1,22 +1,26 @@
 import { Pressable, StyleSheet } from 'react-native';
 import { Icon, type SymbolName } from '@/components/ui/icon';
 
-/** A button that shows only a symbol. A screen reader says its label. */
+/** A button that shows only a symbol. A screen reader says its label. While it is `busy` it is dimmed, and no tap counts. */
 export function IconButton({
   symbol,
   label,
+  busy = false,
   onPress,
 }: {
   symbol: SymbolName;
   label: string;
+  busy?: boolean;
   onPress: () => void;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ busy, disabled: busy }}
+      disabled={busy}
       onPress={onPress}
-      className="rounded-md active:bg-muted"
+      className={`rounded-md active:bg-muted ${busy ? 'opacity-50' : ''}`}
       style={styles.button}
     >
       <Icon symbol={symbol} size={20} role="foreground" />

@@ -55,9 +55,24 @@ export const FIELD_FLOWS: Readonly<Record<`${string}-F${number}`, FieldFlow>> = 
     flows: ['update-required.yaml'],
   },
   'E16-F04': {
-    does: 'Sees how many visits they have today and taps their clock, also without signal and after a restart',
+    does: 'Sees the running time and the visits of today and taps their clock, also without signal and after a restart',
     platforms: BOTH,
     screens: { '(app)/(heute)/index.tsx': 'screen-heute' },
-    flows: ['today-offline.yaml'],
+    flows: ['heute.yaml', 'today-offline.yaml'],
+  },
+  'E16-F05': {
+    does: 'Sees their own recorded time and their Zeitkonto, and is told when there is no signal',
+    platforms: BOTH,
+    screens: {
+      '(app)/mehr/zeiteintraege.tsx': 'screen-zeiteintraege',
+      '(app)/mehr/zeitkonto.tsx': 'screen-zeitkonto',
+    },
+    flows: ['own-time.yaml'],
+  },
+  'E16-F06': {
+    does: 'Asks the office to correct a recorded time, and is told why when it cannot be sent or is refused',
+    platforms: BOTH,
+    screens: { '(app)/mehr/zeitkorrektur.tsx': 'screen-zeitkorrektur' },
+    flows: ['time-correction.yaml'],
   },
 };
