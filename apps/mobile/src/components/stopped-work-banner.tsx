@@ -10,9 +10,9 @@ export function useStoppedWork() {
   const { replaces } = useGlobalSearchParams<{ replaces?: string }>();
   const timeStopped = useUnsentTime().view?.status === 'stopped';
   const { bookings } = useMaterial();
-  const reports = useReports().reports ?? [];
+  const { reports, waiting } = useReports();
   const outcomes = useVisitOutcomes().outcomes ?? [];
-  return stoppedWork({ timeStopped, reports, bookings, outcomes }, path, replaces);
+  return stoppedWork({ timeStopped, reports: reports ?? [], waiting, bookings, outcomes }, path, replaces);
 }
 
 /** Says so, and leads there. */

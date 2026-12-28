@@ -5,7 +5,7 @@ import type { WorkKind } from '../outbox/unsent-work';
 import { anna, ben, quiet } from '../photos/fixtures';
 import { meOf, OTHER_ORGANIZATION } from '../session/fixtures';
 import { app } from '../visit-outcome/fixtures';
-import { ANSWER, PNG, previewing, WORDING } from './fixtures';
+import { ANSWER, PNG, previewing, waitingDecision, WORDING } from './fixtures';
 
 const NOW = new Date('2026-12-27T09:30:01.123Z');
 beforeEach(() => void setSystemTime(NOW));
@@ -39,6 +39,7 @@ test('handover names decisions and signatures without giving the next person acc
   await quiet();
   expect(await decisions.status(id)).toBeNull();
   await signIn('ben');
+  expect(reports.state().waiting).toEqual([]);
   expect(await unsent.held()).toEqual(['decisions']);
   expect(await unsent.count(ben)).toEqual([]);
   expect(await decisions.status(id)).toBeNull();
@@ -174,4 +175,41 @@ for (const mode of ['cold start', 'signed out', 'outdated'])
     } else await comeBack();
     expect(await unsent.held()).toEqual([]);
     expect(phone.disk.kept.size).toBe(0);
+  });
+
+for (const cause of ['forbidden', 'membership'])
+  test(`lost access after draft acceptance (${cause}) leaves only a redacted notice for its recorder`, async () => {
+    const { reports, wire, id, open, session, signIn, device } = await waitingDecision();
+    wire.intercept = ({ step }) =>
+      step === 'ticket'
+        ? cause === 'forbidden'
+          ? Response.json({ outcome: 'rejected', code: 'forbidden' }, { status: 403 })
+          : new Response(null, { status: 503 })
+        : undefined;
+    await reports.send();
+    if (cause === 'membership') {
+      await device.revokeReports(anna);
+      await reports.refresh();
+    }
+    const notice = [
+      {
+        reportId: id,
+        jobId: open.jobId,
+        title: '',
+        answer: null,
+        refusal: 'forbidden' as const,
+        canResend: false,
+      },
+    ];
+    expect(reports.state().waiting).toEqual(notice);
+    expect(reports.state().arrived).toEqual([]);
+    expect(await reports.resend(id)).toBe(false);
+    session.signOutHere();
+    await quiet();
+    await signIn('ben');
+    expect(reports.state().waiting).toEqual([]);
+    session.signOutHere();
+    await quiet();
+    await signIn('anna');
+    expect(reports.state().waiting).toEqual(notice);
   });

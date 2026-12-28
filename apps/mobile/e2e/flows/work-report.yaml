@@ -66,10 +66,26 @@ tags:
     file: ../steps/open-report.yaml
     env:
       BUTTON: Arbeitsnachweis öffnen
+# The stand-in already carries a customer-facing draft. No answer leaves the phone.
 - scrollUntilVisible:
-    element: Dichtung getauscht
+    element: Sichtbarkeit des Arbeitsnachweises.*Nur intern
+    centerElement: true
+- tapOn: Sichtbarkeit des Arbeitsnachweises.*Nur intern
+- tapOn: Für Kundendokumentation
+- scrollUntilVisible:
+    element: Als Entwurf speichern
+    speed: 70
+- tapOn: Unterschrift einholen
+- assertVisible: Dichtung getauscht
+- assertNotVisible: AUF-2026-1 · Heizung warten
+- scrollUntilVisible:
+    element: Die erfasste Bestätigung oder Unterschrift.*
+- scrollUntilVisible:
+    element: Ohne Aussage zurück zum Entwurf
+- tapOn: Ohne Aussage zurück zum Entwurf
 - scrollUntilVisible:
     element: Foto 1
+    direction: UP
 - scrollUntilVisible:
     element: Auf diesem Gerät gespeichert
 # The save button sits just above the last action. At the end of the page it cannot move to the centre.

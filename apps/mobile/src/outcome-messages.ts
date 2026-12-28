@@ -145,6 +145,7 @@ export type OutcomeView = {
   label: string;
   hint: string;
   gates: readonly string[];
+  stoppedBy?: StoredOutcome['ahead'][number]['what'];
   steps: { change: boolean; send: 'now' | 'again' | null; remove: boolean };
 };
 const ALL = { change: true, send: null, remove: true } as const;
@@ -181,7 +182,7 @@ function pendingView({ ahead, state }: StoredOutcome, sending: boolean, timeStop
   const [waits, stops] = first ? WAITS_FOR[first.what] : [GOES_WITH_SIGNAL, ''];
   const gates: string[] = [];
   const steps = state === 'sent' ? { change: false, remove: false, send: null } : ALL;
-  if (stop) return { state: 'problem', label: NOT_ARRIVED, hint: stops, gates, steps };
+  if (stop) return { state: 'problem', label: NOT_ARRIVED, hint: stops, stoppedBy: stop.what, gates, steps };
   if (sending && !first)
     return {
       state: 'sending',

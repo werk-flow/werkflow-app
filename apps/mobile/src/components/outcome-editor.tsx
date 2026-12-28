@@ -7,6 +7,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { needsReview } from '@/clock/clock';
 import { OutcomeGates } from '@/components/outcome-gates';
+import { forWorker } from '@/components/worker-feedback';
 import { tell } from '@/components/questions';
 import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
@@ -122,7 +123,7 @@ export function OutcomeEditor({
     const result = pressed.current ? await onSave(pressed.current) : 'not_saved';
     if (result === 'not_saved') return NOT_SAVED;
     if (result === 'decided') tell(ALREADY_SENT);
-    router.dismissTo(`/einsatz/${jobId}`);
+    forWorker(() => router.dismissTo(`/einsatz/${jobId}`));
     return null;
   };
   const submit = async (): Promise<void> => {

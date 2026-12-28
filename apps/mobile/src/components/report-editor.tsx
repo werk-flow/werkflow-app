@@ -3,11 +3,15 @@ import {
   WORK_ARTIFACT_DRAFT_PHOTO_LIMIT,
   WORK_ARTIFACT_KINDS,
 } from '@werkflow/contracts/work-artifact-types';
-import { WORK_ARTIFACT_KIND_LABELS } from '@werkflow/copy/work-artifacts';
+import { WORK_ARTIFACT_KIND_LABELS, WORK_ARTIFACT_LEGAL_NOTICE } from '@werkflow/copy/work-artifacts';
 import { useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Linking, StyleSheet, View } from 'react-native';
+import { announceToWorker } from '@/components/worker-feedback';
+import { Keyboard, Linking, StyleSheet, View } from 'react-native';
 import { DELETE, STORAGE_FAILED, UNAVAILABLE_INSTRUCTION } from '@/clock-messages';
+import { CustomerReview } from '@/components/customer-review';
+import type { CustomerPreview } from '@/customer-decisions/decisions';
+import { CHANGED, blockedPhotoMessage, REVIEW, UNSIGNED, WAIT_WRITES } from '@/decision-messages';
 import { confirmDeletion } from '@/components/questions';
 import { ReportFieldInput, type FieldHandles } from '@/components/report-field-input';
 import { ReportLines } from '@/components/report-lines';
@@ -27,7 +31,7 @@ import {
   CHOOSE_PHOTO,
   CREATE_REPORT,
   deletionQuestion,
-  FORM_INVALID,
+  formProblem,
   INSTRUCTION,
   KIND,
   KIND_SPOKEN,
@@ -56,6 +60,7 @@ import {
   deleteReport,
   discardReportPhotos,
   reportImport,
+  reportDecisions,
   finishReport,
   leftReport,
   bindQuestion,
@@ -91,7 +96,7 @@ function Photos({
   const settle = (taken: PhotosTaken) => {
     setProblem(taken.problem === 'not_saved' && !taken.left.length ? 'not_saved' : null);
 
-    if (taken.problem) AccessibilityInfo.announceForAccessibility(PHOTO_PROBLEMS[taken.problem]);
+    if (taken.problem) announceToWorker(PHOTO_PROBLEMS[taken.problem]);
   };
   const add = async (pick: (() => Promise<Picked>) | null) => {
     const current = bindQuestion();
@@ -205,6 +210,8 @@ export function ReportEditor({
   // Photos and letters come at the same time, and each writes the whole form.
   const latest = useRef<ReportForm>(form);
   const [storage, setStorage] = useState<'pending' | 'saved' | 'failed'>('saved');
+  const [preview, setPreview] = useState<CustomerPreview | null>(null);
+  const [previewFailure, setPreviewFailure] = useState<string | null>(null);
   const [notDeleted, setNotDeleted] = useState(false);
   const [problems, setProblems] = useState<ReportProblems>({});
   const saving = useRef(false);
@@ -228,6 +235,7 @@ export function ReportEditor({
   }, [report.unsaved, store]);
   const change = (part: Partial<ReportForm>) => {
     if (saving.current) return;
+    setPreviewFailure(null);
     const next = { ...latest.current, ...part };
     latest.current = next;
     setForm({ ...next, picking: undefined });
@@ -255,18 +263,45 @@ export function ReportEditor({
       />
     ));
 
-  const save = async () => {
+  const waiting = storage !== 'saved' || adding || Boolean(batch);
+  const review = async () => {
+    Keyboard.dismiss();
+    const open = { ...report, form: latest.current };
+    const current = bindQuestion();
+    setPreviewFailure(null);
+    try {
+      let failure: string = CHANGED;
+      const shown = await reportDecisions.preview(open, WORK_ARTIFACT_LEGAL_NOTICE, (position) => {
+        failure = blockedPhotoMessage(position);
+      });
+      if (shown && current() && navigation.isFocused() && open.form === latest.current) {
+        setPreview(shown);
+        return;
+      }
+      setPreviewFailure(failure);
+      announceToWorker(failure);
+    } catch {
+      setPreviewFailure(STORAGE_FAILED);
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
+  };
+  const save = async (sign = false) => {
     if (saving.current || picking || reportImport(report)) return;
     const checked = checkedForm(latest.current);
     setProblems(checked.problems ?? {});
     if (checked.problems) {
-      AccessibilityInfo.announceForAccessibility(FORM_INVALID);
-      const [first] = [...COMMON_FIELDS, ...shown.kind].filter(({ key }) => checked.problems?.[key]);
+      announceToWorker(formProblem(latest.current.kind, checked.problems));
+      const first = [...COMMON_FIELDS, ...shown.kind, ...shown.customer].find(
+        ({ key }) => checked.problems?.[key],
+      );
       if (first) inputs.get(first.key)?.focus();
       return;
     }
     saving.current = true;
     setBusy(true);
+    if (sign) return review();
     const saved = await finishReport({ ...report, form: latest.current });
     setBusy(false);
     if (!saved) {
@@ -329,6 +364,7 @@ export function ReportEditor({
           options={[['', NO_INSTRUCTION], ...instructions.map(({ id, content }) => [id, content] as const)]}
           value={instruction}
           placeholder={UNAVAILABLE_INSTRUCTION}
+          error={problems.instructionItemId}
           optional
           onChange={(value) => changeText('instructionItemId', value)}
         />
@@ -358,10 +394,26 @@ export function ReportEditor({
                 <Text tone="quiet">{SAVED_HERE}</Text>
               </View>
             )}
-            <Text tone="quiet">{SENT_AFTER_SAVING}</Text>
+            {form.visibility === 'internal_only' && <Text tone="quiet">{SENT_AFTER_SAVING}</Text>}
           </>
         )}
-        {Object.values(problems).some(Boolean) && <Text tone="danger">{FORM_INVALID}</Text>}
+        {Object.values(problems).some(Boolean) && (
+          <Text tone="danger">{formProblem(form.kind, problems)}</Text>
+        )}
+        {form.visibility === 'customer_facing' && (
+          <>
+            {waiting ? (
+              <Text tone="quiet">{WAIT_WRITES}</Text>
+            ) : (
+              <>
+                {previewFailure && <Banner tone="error" message={previewFailure} />}
+                <Button variant="outline" label={REVIEW} busy={busy} onPress={() => void save(true)} />
+              </>
+            )}
+            <Text tone="quiet">{UNSIGNED}</Text>
+          </>
+        )}
+        {preview && <CustomerReview preview={preview} back={() => setPreview(null)} close={close} />}
         {/* A saved report may leave at once, so its last picture must be in it. */}
         <Button label={SAVE_REPORT} busy={busy || adding || Boolean(batch)} onPress={() => void save()} />
         {notDeleted && <Banner tone="error" message={STORAGE_FAILED} />}

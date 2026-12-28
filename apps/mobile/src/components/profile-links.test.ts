@@ -21,6 +21,7 @@ if (process.env.PHONE_PROFILE_LINKS !== '1') {
     Text: view,
     StyleSheet: { create: Object },
     Platform: { OS: 'android' },
+    AccessibilityInfo: {},
     useWindowDimensions: () => ({ fontScale: 1 }),
     Pressable: ({
       accessibilityLabel,

@@ -79,6 +79,7 @@ for (const stage of ['ticket', 'register', 'decision'] as const)
         await device.use((db) => db.first('SELECT 1 AS held FROM customer_decisions WHERE png IS NOT NULL')),
       ).toEqual({ held: 1 });
       expect(next.reported()).toEqual([]);
+      expect(next.reports.state().waiting).toMatchObject([{ reportId: id, refusal: code, canResend: false }]);
     });
 
 for (const stage of ['register', 'decision'] as const)
@@ -156,6 +157,9 @@ for (const code of ['forbidden', 'office_changed'])
     await reports.send();
     session.setForeground(false);
     expect(await phone.database.parts.readRefusals()).toContain(capture.operationId);
+    expect(reports.state().failed).toBe(true);
+    expect(reports.state().waiting).toEqual([]);
+    expect(reports.state().arrived).toEqual([]);
     phone.database.phone.meddle = () => undefined;
     delete wire.intercept;
     const restart = app(phone);

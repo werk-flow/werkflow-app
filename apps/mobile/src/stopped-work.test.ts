@@ -40,7 +40,7 @@ const outcome = {
   since: new Date(0).toISOString(),
   ahead: [],
 } as const;
-const nothing = { timeStopped: false, reports: [], bookings: [], outcomes: [] };
+const nothing = { timeStopped: false, reports: [], waiting: [], bookings: [], outcomes: [] };
 
 test('one notice leads to the first work that stopped, time before all, and to the next one on its own screen', () => {
   expect(stoppedWork(nothing, '/')).toBeNull();
@@ -90,4 +90,17 @@ test('the report of a visit comes last, and its own Einsatz shows it', () => {
     expect(stoppedWork(refused, path)).toBeNull();
   expect(stoppedWork({ ...refused, bookings: [booking] }, '/')?.message).toContain('Materialbuchung');
   expect(stoppedWork({ ...nothing, outcomes: [{ ...outcome, state: 'saved' }] }, '/')).toBeNull();
+});
+
+test('only a renewable decision points to its own job’s report even from another job’s report', () => {
+  const decision = { jobId: JOB, canResend: true };
+  const work = { ...nothing, waiting: [decision] };
+  const to = `/einsatz/arbeitsnachweis/${JOB}`;
+  expect(stoppedWork(work, '/einsatz/arbeitsnachweis/another')).toEqual({
+    message: 'Eine Kundenentscheidung wurde nicht übertragen.',
+    label: 'Arbeitsnachweis öffnen',
+    to,
+  });
+  expect(stoppedWork(work, to)).toBeNull();
+  expect(stoppedWork({ ...nothing, waiting: [{ ...decision, canResend: false }] }, '/')).toBeNull();
 });

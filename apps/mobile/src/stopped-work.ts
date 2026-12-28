@@ -1,4 +1,6 @@
 import { OPEN_CLOCK, TIME_STOPPED } from '@/clock-messages';
+import { DECISION_STOPPED } from '@/decision-messages';
+import type { ReportsState } from '@/reports/reports';
 import type { StoredBooking } from '@/material/booking-store';
 import { refusedNotice } from '@/material-messages';
 import { OUTCOME_STOPPED } from '@/outcome-messages';
@@ -24,11 +26,13 @@ export function stoppedWork(
   {
     timeStopped,
     reports,
+    waiting,
     bookings,
     outcomes,
   }: {
     timeStopped: boolean;
     reports: readonly StoredReport[];
+    waiting: readonly Pick<ReportsState['waiting'][number], 'jobId' | 'canResend'>[];
     bookings: readonly StoredBooking[];
     outcomes: readonly StoredOutcome[];
   },
@@ -46,6 +50,16 @@ export function stoppedWork(
       // It lists the reports of every job.
       shownOn: (open: string) => open.startsWith('/einsatz/arbeitsnachweis/'),
     })),
+    ...waiting
+      .filter((row) => row.canResend)
+      .map(({ jobId }) => ({
+        message: DECISION_STOPPED,
+        label: OPEN_REPORT,
+        to: `/einsatz/arbeitsnachweis/${jobId}` as const,
+        // Unlike drafts, pending decisions appear only under their own job.
+        shownOn: (open: string) =>
+          open === `/einsatz/arbeitsnachweis/${jobId}` || open === `/einsatz/${jobId}`,
+      })),
     ...bookings
       .filter(({ state }) => state === 'refused')
       .map(({ jobId, jobLabel, operationId }) => ({

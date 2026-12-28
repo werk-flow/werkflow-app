@@ -1,4 +1,5 @@
 import type { StoredReport } from '@/reports/report-store';
+import type { ReportsState } from '@/reports/reports';
 import type { StoredOutcome } from '@/visit-outcome/outcome-store';
 import type { DayState } from '@/store/day';
 
@@ -9,6 +10,7 @@ import type { DayState } from '@/store/day';
 export const draftsElsewhere = <
   Report extends
     | Pick<StoredReport, 'jobId' | 'form' | 'state'>
+    | ReportsState['waiting'][number]
     | Pick<StoredOutcome, 'jobId' | 'operationId'>,
 >(
   reports: readonly Report[] | null,

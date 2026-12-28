@@ -25,14 +25,18 @@ const row = z.object({
   progress: z.enum(steps),
 });
 const windowRow = row.pick({ since: true }).nullable();
-const refusal = z.enum([
-  NO_ACCESS,
-  'office_changed',
-  'version_conflict',
-  'idempotency_conflict',
-  'invalid',
-  'not_found',
-]);
+export const decisionRefusal = z
+  .enum([
+    NO_ACCESS,
+    'office_changed',
+    'version_conflict',
+    'idempotency_conflict',
+    'invalid',
+    'not_found',
+    'refused',
+  ])
+  .catch('refused');
+export type DecisionRefusal = z.infer<typeof decisionRefusal>;
 
 /** Keep the operation and ink together through registration and the decision's own receipt. */
 export function deliveryStore(device: DeviceStore) {
@@ -113,7 +117,7 @@ export function deliveryStore(device: DeviceStore) {
           device.rememberRefusal({
             ...owner,
             decisionId: operationId,
-            reason: refusal.safeParse(code).data ?? 'refused',
+            reason: decisionRefusal.parse(code),
             since: new Date().toISOString(),
           }),
       };

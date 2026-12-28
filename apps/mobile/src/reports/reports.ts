@@ -44,10 +44,18 @@ export type ReportsState = {
   /** The phone's store did not answer. */
   failed: boolean;
   sending: boolean;
+  waiting: Awaited<ReturnType<ReportStore['list']>>['waiting'];
   /** What the server took since the app started. The phone holds nothing of it any more. */
   arrived: readonly { reportId: string; jobId: string; title: string }[];
 };
-const NOTHING: ReportsState = { person: '', reports: null, failed: false, sending: false, arrived: [] };
+const NOTHING: ReportsState = {
+  person: '',
+  reports: null,
+  failed: false,
+  sending: false,
+  arrived: [],
+  waiting: [],
+};
 
 /** Why a picture is not at the report. `left` can be saved again: their files are still there. */
 export type PhotosTaken = {
@@ -101,11 +109,21 @@ export function createReports({
     const binding = session.binding();
     const owner = binding && ownerOf(binding);
     if (!owner) return set(NOTHING);
-    const read = await store.read(owner).then(
-      (reports) => ({ reports, failed: false }),
-      () => ({ failed: true }),
+    const list = await store.list(owner).catch(() => null);
+    if (!session.isLive(binding)) return;
+    // A failed read can mean a refusal is still waiting for space on the phone.
+    // Never show a stale answer or let its draft receipt stand in for it.
+    const hidden = new Set(
+      (list ? list.waiting.filter((item) => item.refusal === NO_ACCESS) : state.waiting).map(
+        (item) => item.reportId,
+      ),
     );
-    if (session.isLive(binding)) set(read);
+    if (!list) {
+      // The report may have arrived just before the first read of its decision.
+      for (const report of state.reports ?? []) if (report.decision) hidden.add(report.reportId);
+    }
+    const arrived = state.arrived.filter((item) => !hidden.has(item.reportId));
+    set(list ? { ...list, failed: false, arrived } : { failed: true, waiting: [], arrived });
   }
   let previous = session.binding();
   session.subscribe(() => {
@@ -476,7 +494,8 @@ export function createReports({
       for (const { unsaved: report } of imports.values())
         if (report?.jobId === jobId && keyOf(report.owner) === keyOf(owner) && !isListed(report.reportId))
           return report;
-      return held.length > 0 || jobLabel === null ? null : start({ jobId, jobLabel, startedAt, ownTime });
+      if (held.length || state.waiting.some((row) => row.jobId === jobId) || jobLabel === null) return null;
+      return start({ jobId, jobLabel, startedAt, ownTime });
     },
     write,
     importOf,
@@ -533,7 +552,7 @@ export function createReports({
         await refresh();
         return null;
       }
-      set({ reports, failed: false });
+      set({ reports });
       const report = reports.find((candidate) => candidate.reportId === reportId);
       return report?.form ? reopen({ owner, reportId, jobId: report.jobId, form: report.form }) : null;
     },

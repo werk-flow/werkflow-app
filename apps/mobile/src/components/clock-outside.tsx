@@ -6,12 +6,14 @@ import { MARKER_LABELS } from '@/clock-messages';
 import { needsReview } from '@/clock/clock';
 import { withJobNames } from '@/clock/job-names';
 import { ClockNotices, ClockReview } from '@/components/clock-parts';
+import { forWorker } from '@/components/worker-feedback';
 import { confirmEnd, tell } from '@/components/questions';
 import { StatusPill } from '@/components/ui/status-pill';
 import { ChainPill } from '@/components/unsent-time-panel';
 import { endFailed, endQuestion } from '@/heute-messages';
 import {
   actOnClock,
+  bindQuestion,
   isOutdated,
   prepareEnd,
   watchClock,
@@ -38,9 +40,12 @@ export function useClockOutside(): {
   const clock = shown.state && withJobNames(shown.state, day);
   /** Behind a stopped time a tap waits. The sheet says so, and it would stay open for the same tap. */
   const settle: Settle = async (tap) => {
-    const stopped = view?.status === 'stopped';
+    const current = view?.status === 'stopped' ? bindQuestion() : null;
     const answer = await tap;
-    if (stopped) router.navigate('/uhr');
+    if (current)
+      forWorker(() => {
+        if (current()) router.navigate('/uhr');
+      });
     return answer;
   };
   const act = async (selection: TimeActivitySelection | null): Promise<void> => {

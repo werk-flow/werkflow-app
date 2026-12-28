@@ -47,6 +47,29 @@ test('a new report is of now, and begins when the clock on the job did', () => {
   });
 });
 
+test('before preview the editor marks every field containing text the server cannot store', () => {
+  const bad = 'Pumpe\0neu';
+  const message = 'Ein Zeichen lässt sich nicht speichern. Bitte gib den Text neu ein.';
+  const customer = form(
+    { ...GOOD, summary: bad, customerStatement: 'Teil\ud800' },
+    { visibility: 'customer_facing' },
+  );
+  expect(checkedForm(customer).problems).toEqual({ summary: message, customerStatement: message });
+  const measurement = form(
+    { ...GOOD, title: bad, performedWork: bad, measurementLocation: 'Bad' },
+    {
+      kind: 'measurement',
+      lines: [{ id: id(2), description: bad, location: bad, quantity: '1', unit: 'meter' }],
+    },
+  );
+  expect(checkedForm(measurement).problems).toEqual({
+    title: message,
+    performedWork: message,
+    'measurementLineDescription.0': message,
+    'measurementLineLocation.0': message,
+  });
+});
+
 test('a broken rule of a draft stands at its field, in the web’s words', () => {
   const problemsOf = (texts: Record<string, string>, more?: Partial<ReportForm>) =>
     checkedForm(form(texts, more)).problems;

@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { STORAGE_FAILED } from '@/clock-messages';
-import { StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 import { SEND_AGAIN } from '@/clock-messages';
 import { RetryBanner } from '@/components/retry-banner';
 import { confirmDeletion } from '@/components/questions';
 import { Banner } from '@/components/ui/banner';
+import { Text } from '@/components/ui/text';
 import { PhotoGrid, PhotoTile } from '@/components/ui/photo-tile';
 import { photoUri } from '@/photos/phone-photo-files';
 import {
@@ -82,4 +83,27 @@ export function ReportPhotos({
   );
 }
 
-const styles = StyleSheet.create({ photos: { gap: 12 } });
+export function ReportAttachment({ id, position }: { id: string; position: number }) {
+  const [unavailable, setUnavailable] = useState(false);
+  // A registered attachment may only exist on the server. Keep its place in the frozen list.
+  return (
+    <View>
+      <Text>{photoName(position)}</Text>
+      {unavailable ? (
+        <Text tone="quiet">{NO_PREVIEW}</Text>
+      ) : (
+        <Image
+          accessible
+          source={{ uri: photoUri(id) }}
+          alt={photoName(position)}
+          resizeMode="contain"
+          resizeMethod="resize"
+          style={styles.photo}
+          onError={() => setUnavailable(true)}
+        />
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({ photo: { width: '100%', aspectRatio: 4 / 3 }, photos: { gap: 12 } });
