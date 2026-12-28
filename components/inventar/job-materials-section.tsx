@@ -2,6 +2,7 @@
 
 import { useState, type ComponentProps, type ReactElement } from 'react';
 
+import { InlinePending } from '@/components/ui/inline-pending';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
 import { StaleRegion } from '@/components/shared/stale-region';
@@ -19,9 +20,9 @@ import type {
   JobMaterialLine,
   ProjectMaterialSummary,
 } from '@/lib/inventory/types';
-import { lazyMaterialReservationDialog, MaterialLineRow } from './job-material-line-row';
+import { lazyMaterialReservationDialog, materialLineRow } from './job-material-line-row';
 import { MaterialSelectionDialog } from './job-material-selection-dialog';
-import { JobMaterialsHeader } from './job-materials-header';
+import { jobMaterialsHeader } from './job-materials-header';
 import { InheritedJobMaterialGroups, ProjectMaterialTotals } from './project-material-sections';
 import { useJobMaterialDialog } from './use-job-material-dialog';
 import { useJobMaterialMutations } from './use-job-material-mutations';
@@ -119,7 +120,7 @@ function useJobMaterialLines({
 function shopTargetOf(
   jobId: string | undefined,
   projectId: string | undefined,
-): ComponentProps<typeof JobMaterialsHeader>['shopTarget'] {
+): ComponentProps<typeof jobMaterialsHeader>['shopTarget'] {
   if (jobId) return { kind: 'job', id: jobId };
   if (projectId) return { kind: 'project', id: projectId };
   return null;
@@ -147,19 +148,19 @@ export function JobMaterialsSection({
 
   return (
     <section aria-label="Material" className="min-w-0">
-      <JobMaterialsHeader
-        shopTarget={workCancelled ? null : shopTargetOf(jobId, projectId)}
-        waitingIdsBaskets={waitingIdsBaskets}
-        isUpdating={isSettling && !busyLines.anyBusy}
-        lineCount={isProjectContext ? 0 : lines.items.length}
-        totalCount={isProjectContext ? totals.length : 0}
-        isAdminOrManager={isAdminOrManager}
-        readOnly={readOnly}
-        isPickerLoading={materialDialog.isPickerLoading}
-        inventoryItemCount={inventoryItems.length}
-        onPlan={() => void materialDialog.openDialog('plan')}
-        onTake={() => void materialDialog.openDialog('take')}
-      />
+      {jobMaterialsHeader({
+        shopTarget: workCancelled ? null : shopTargetOf(jobId, projectId),
+        waitingIdsBaskets,
+        isUpdating: isSettling && !busyLines.anyBusy,
+        lineCount: isProjectContext ? 0 : lines.items.length,
+        totalCount: isProjectContext ? totals.length : 0,
+        isAdminOrManager,
+        readOnly,
+        isPickerLoading: materialDialog.isPickerLoading,
+        inventoryItemCount: inventoryItems.length,
+        onPlan: () => void materialDialog.openDialog('plan'),
+        onTake: () => void materialDialog.openDialog('take'),
+      })}
 
       <StaleRegion
         stale={fieldView.isStale}
@@ -251,22 +252,21 @@ function JobMaterialLineList({
   }
   return (
     <div>
-      {lines.items.map(({ item: line, isOptimistic }) => (
-        <MaterialLineRow
-          key={line.id}
-          line={line}
-          isAdminOrManager={isAdminOrManager}
-          isBusy={isOptimistic || busyLines.isBusy(line.id)}
-          locations={locations}
-          readOnly={readOnly}
-          onTake={() => void busyLines.run(line.id, () => openDialog('take', line))}
-          onUse={() => void busyLines.run(line.id, () => openDialog('use', line))}
-          onReturn={() => void busyLines.run(line.id, () => openDialog('return', line))}
-          onEdit={() => void busyLines.run(line.id, () => openDialog('edit', line))}
-          onDelete={() => onDelete(line.id)}
-          onReserve={() => setReservingLineId(line.id)}
-        />
-      ))}
+      {lines.items.map(({ item: line, isOptimistic }) =>
+        materialLineRow({
+          line,
+          isAdminOrManager,
+          pending: isOptimistic || busyLines.isBusy(line.id) ? <InlinePending active /> : null,
+          locations,
+          readOnly,
+          onTake: () => void busyLines.run(line.id, () => openDialog('take', line)),
+          onUse: () => void busyLines.run(line.id, () => openDialog('use', line)),
+          onReturn: () => void busyLines.run(line.id, () => openDialog('return', line)),
+          onEdit: () => void busyLines.run(line.id, () => openDialog('edit', line)),
+          onDelete: () => onDelete(line.id),
+          onReserve: () => setReservingLineId(line.id),
+        }),
+      )}
       {reservingLine && (
         <lazyMaterialReservationDialog.Dialog
           open

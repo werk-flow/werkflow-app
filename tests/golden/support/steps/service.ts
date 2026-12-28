@@ -342,9 +342,7 @@ export async function createInstalledEquipment(
 }
 
 function equipmentWorkLinkSection(page: Page): Locator {
-  return page.locator('section').filter({
-    has: page.getByRole('heading', { name: EQUIPMENT_COPY.workLinkSection }),
-  });
+  return page.getByRole('region', { name: EQUIPMENT_COPY.workLinkSection, exact: true });
 }
 
 export async function linkInstalledEquipmentToJob(page: Page, jobNumber: string): Promise<void> {
@@ -431,7 +429,7 @@ export async function replaceEquipmentWithPlans(
     contract: string;
   },
 ): Promise<PersistedEquipment> {
-  await equipmentReplaceButton(page).click();
+  await (await equipmentReplaceButton(page)).click();
   const dialog = serviceDialog(page, 'equipmentReplace');
   const name = dialog.getByLabel(SHARED_COPY.field.name);
   await name.fill(options.successorName);
@@ -484,7 +482,7 @@ export async function replaceInstalledEquipment(
   options: { orgId: string; successorName: string; serialNumber: string; reason: string },
 ): Promise<PersistedEquipment> {
   const predecessorUrl = page.url();
-  await page.getByRole('button', { name: EQUIPMENT_COPY.replace }).click();
+  await (await equipmentReplaceButton(page)).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel(SHARED_COPY.field.name).fill(options.successorName);
   await dialog.getByRole('button', { name: EQUIPMENT_FORM_COPY.technicalSection }).click();
@@ -523,7 +521,7 @@ export async function expectDuplicateInstalledEquipmentRejected(
 }
 
 export async function correctInstalledEquipmentTerminalAction(page: Page, reason: string): Promise<void> {
-  await page.getByRole('button', { name: EQUIPMENT_COPY.correctTerminalAction }).click();
+  await (await equipmentCorrectionButton(page)).click();
   const dialog = serviceDialog(page, 'equipmentCorrection');
   await dialog.getByLabel(EQUIPMENT_COPY.field.correctionReason).fill(reason);
   await dialog.getByRole('button', { name: EQUIPMENT_COPY.recordCorrection }).click();
@@ -1101,12 +1099,21 @@ export function equipmentCreateButton(page: Page): Locator {
   return page.getByRole('button', { name: EQUIPMENT_FORM_COPY.create, exact: true });
 }
 
-/** The „Ersetzen“ action of an equipment's detail. */
-export function equipmentReplaceButton(page: Page): Locator {
-  return page.getByRole('button', { name: EQUIPMENT_COPY.replace, exact: true });
+export function equipmentMenuButton(page: Page): Locator {
+  return page.getByRole('button', { name: 'Weitere Aktionen', exact: true });
 }
 
-/** The „Zustand ändern“ action of the equipment detail header. */
+async function equipmentMenuItem(page: Page, name: string): Promise<Locator> {
+  await equipmentMenuButton(page).click();
+  return page.getByRole('menuitem', { name, exact: true });
+}
+
+/** The „Ersetzen“ action of an equipment's detail. */
+export function equipmentReplaceButton(page: Page): Promise<Locator> {
+  return equipmentMenuItem(page, EQUIPMENT_COPY.replace);
+}
+
+/** The „Zustand ändern“ action of the equipment data section. */
 export function equipmentStateButton(page: Page): Locator {
   return page.getByRole('button', { name: EQUIPMENT_COPY.changeState, exact: true });
 }
@@ -1120,14 +1127,14 @@ export function equipmentSourceButton(page: Page): Locator {
   return page.getByRole('button', { name: EQUIPMENT_COPY.linkSource, exact: true });
 }
 
-/** The sidebar action of an equipment with a terminal action (replaced or decommissioned). */
-export function equipmentCorrectionButton(page: Page): Locator {
-  return page.getByRole('button', { name: EQUIPMENT_COPY.correctTerminalAction, exact: true });
+/** The menu action of an equipment with a terminal action (replaced or decommissioned). */
+export function equipmentCorrectionButton(page: Page): Promise<Locator> {
+  return equipmentMenuItem(page, EQUIPMENT_COPY.correctTerminalAction);
 }
 
-/** The sidebar action that archives a removed, replaced or decommissioned equipment. */
-export function equipmentArchiveButton(page: Page): Locator {
-  return page.getByRole('button', { name: EQUIPMENT_ARCHIVE_ACTION, exact: true });
+/** The menu action that archives a removed, replaced or decommissioned equipment. */
+export function equipmentArchiveButton(page: Page): Promise<Locator> {
+  return equipmentMenuItem(page, EQUIPMENT_ARCHIVE_ACTION);
 }
 
 /** The „Verknüpfen“ action of the case detail's relations section. */

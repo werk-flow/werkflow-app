@@ -9,13 +9,13 @@ import { AreaNav } from '@/components/shared/area-nav';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 
-// The case record owns its header and scroll area. Keep navigation context
+// Cases and equipment own their record headers and scroll areas. Keep navigation context
 // across the list and the record so either can supply the next title.
 export default function ServiceLayout({ children }: { children: ReactNode }) {
-  const caseNumber = useParams()?.caseNumber;
+  const params = useParams();
   return (
     <RecordNavigation>
-      {caseNumber ? (
+      {params?.caseNumber || params?.equipmentNumber ? (
         children
       ) : (
         <PageShell>

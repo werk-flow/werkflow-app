@@ -23,6 +23,16 @@ const DRAFT_TITLE = 'Rechnungsentwurf';
 const REASON_LABEL = 'Grund der Stornierung';
 const CHAIN_TITLE = 'Storno und Korrektur';
 
+export function invoicePhoneFilter(page: Page) {
+  const cancelled = INVOICE_STATUS_LABELS.storniert;
+  return {
+    open: page.getByRole('button', { name: 'Filter', exact: true }),
+    cancelled: page.getByRole('radio', { name: cancelled, exact: true }),
+    showResults: page.getByRole('button', { name: 'Ergebnisse anzeigen' }),
+    chip: page.getByRole('button', { name: `Status: ${cancelled} entfernen` }),
+  };
+}
+
 /** The title of an issued invoice („Rechnung RE-…“) or, without a number, of a draft. */
 export function invoiceTitle(invoiceNumber: string | null): string {
   return invoiceNumber === null ? DRAFT_TITLE : `Rechnung ${invoiceNumber}`;

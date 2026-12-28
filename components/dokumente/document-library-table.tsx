@@ -3,20 +3,13 @@
 import { useRef, type ReactElement, type RefObject } from 'react';
 
 import { ListSelectionSurface } from '@/components/shared/list-drop-surface';
-import { ColumnsTableHeader, SkeletonRows } from '@/components/ui/skeleton-table';
 import { Table, TableBody } from '@/components/ui/table';
 import type { DocumentFolder, OrganizationDocument } from '@/lib/documents/types';
-import {
-  DocumentLibraryEmptyState,
-  DocumentLibraryMobileListSkeleton,
-  type DocumentLibraryEmpty,
-} from './document-library-mobile-list';
+import { cn } from '@/lib/utils';
+import { DocumentLibraryEmptyState, type DocumentLibraryEmpty } from './document-library-mobile-list';
 import { DocumentLibraryTableDragBadge } from './document-library-table-drag-badge';
-import {
-  DOCUMENT_COLUMNS,
-  DOCUMENT_TABLE_CLASS,
-  DocumentLibraryTableHeader,
-} from './document-library-table-header';
+import { DOCUMENT_TABLE_CLASS } from './document-library-columns';
+import { DocumentLibraryTableHeader } from './document-library-table-header';
 import {
   getSingleItemSelection,
   isTableItemSelected,
@@ -49,6 +42,8 @@ type DocumentLibraryTableProps = DocumentRowActions & {
   isTrashView: boolean;
   empty: DocumentLibraryEmpty;
   isPending: boolean;
+  /** A pager follows the rows, so the area ends with them. */
+  paged: boolean;
   isItemPending: (itemId: string) => boolean;
   onOpenFolder: (folder: DocumentFolder) => void;
   onRenameFolder: (folder: DocumentFolder) => void;
@@ -79,8 +74,6 @@ type DocumentLibraryTableProps = DocumentRowActions & {
     targetFolderId: string | null,
   ) => boolean;
 };
-
-export const DOCUMENT_ROW_DRAG_MIME = 'application/x-werkflow-document-row';
 
 function getFolderActionHandlers(
   folder: DocumentFolder,
@@ -219,7 +212,7 @@ export function DocumentLibraryTable(props: DocumentLibraryTableProps): ReactEle
 
   return (
     <ListSelectionSurface
-      className="hidden md:block"
+      className={cn('hidden md:block', props.paged && 'min-h-0')}
       ref={tableContainerRef}
       rectangle={rectangleSelection.selectionBoxStyle}
       onPointerDown={rectangleSelection.handlePointerDown}
@@ -271,22 +264,5 @@ export function DocumentLibraryTable(props: DocumentLibraryTableProps): ReactEle
         />
       )}
     </ListSelectionSurface>
-  );
-}
-
-/** The library's loading frame: the desktop table and the phone rows from the same parts as the loaded ones. */
-export function DocumentTableSkeleton() {
-  return (
-    <>
-      <ListSelectionSurface className="hidden md:block">
-        <Table list className={DOCUMENT_TABLE_CLASS} scrollLabel="Dokumente">
-          <ColumnsTableHeader columns={DOCUMENT_COLUMNS} />
-          <TableBody>
-            <SkeletonRows columns={DOCUMENT_COLUMNS} rows={10} interactive="select" />
-          </TableBody>
-        </Table>
-      </ListSelectionSurface>
-      <DocumentLibraryMobileListSkeleton />
-    </>
   );
 }

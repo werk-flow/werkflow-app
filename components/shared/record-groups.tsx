@@ -100,8 +100,10 @@ export function RecordNextStep({ step }: { step: RecordStep }) {
               {step.title}
             </SectionTitle>
           ) : step.title ? (
-            <Skeleton className="w-fit text-base leading-5 font-semibold">
-              <span className="invisible">{step.title}</span>
+            <Skeleton className="w-fit">
+              <SectionTitle as="h2" className="invisible">
+                {step.title}
+              </SectionTitle>
             </Skeleton>
           ) : (
             <TextPlaceholder width="w-56" />

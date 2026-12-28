@@ -10,10 +10,10 @@ export function packageUnconfirmedRows(page: Page) {
   return page.locator('[data-row-id][data-unconfirmed]');
 }
 
-/** The visible catalog row containing the named record. */
+/** The visible row of the named record; a phone's row and its menu are one named group. */
 export function catalogRow(page: Page, name: string) {
   return page
-    .locator('[data-row-id]')
-    .filter({ has: page.getByRole('button', { name, exact: true }) })
-    .filter({ visible: true });
+    .getByRole('row')
+    .filter({ has: page.getByRole('button', { name, exact: true }), visible: true })
+    .or(page.getByRole('group', { name, exact: true }));
 }

@@ -105,6 +105,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'audit-measures',
       'drift-measures',
       'drift-layouts',
+      'field-record',
       'drift-fonts',
       'whole-height',
       'skeleton-geometry',

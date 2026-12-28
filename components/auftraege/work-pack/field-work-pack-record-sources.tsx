@@ -15,12 +15,13 @@ type FieldWorkPackRecordProps = {
 };
 
 /** Handover status, instructions, work artifacts and documents of the job. */
-export function FieldWorkPackRecordSources({ job, currentUserId, data }: FieldWorkPackRecordProps) {
+export function fieldRecordSources({ job, currentUserId, data }: FieldWorkPackRecordProps) {
   const { handoverStatusResult, instructionItemsResult, instructionItems, currentUserActor, readOnly } = data;
   const lifecycle = data.lifecycleResult;
   const workCompleted = readOnly && lifecycle.success && lifecycle.snapshot.executionState !== 'cancelled';
-  return (
-    <>
+  const { timeResult, timeEntries, materialLinesResult, materialLines } = data;
+  return {
+    handover: (
       <FieldWorkPackSource
         sourceId={`${job.id}:handover`}
         success={handoverStatusResult.success}
@@ -31,7 +32,8 @@ export function FieldWorkPackRecordSources({ job, currentUserId, data }: FieldWo
           <FieldWorkHandoverStatus status={handoverStatusResult.status} />
         ) : null}
       </FieldWorkPackSource>
-
+    ),
+    steps: (
       <FieldWorkPackSource
         sourceId={`${job.id}:instructions`}
         success={instructionItemsResult.success}
@@ -48,12 +50,42 @@ export function FieldWorkPackRecordSources({ job, currentUserId, data }: FieldWo
           />
         ) : null}
       </FieldWorkPackSource>
-
-      <FieldWorkPackArtifactsSource job={job} currentUserId={currentUserId} data={data} />
-
-      <FieldWorkPackDocumentsSource job={job} data={data} />
-    </>
-  );
+    ),
+    proofs: <FieldWorkPackArtifactsSource job={job} currentUserId={currentUserId} data={data} />,
+    photos: <FieldWorkPackDocumentsSource job={job} data={data} />,
+    // A failed history read keeps the independent clock usable.
+    time: (
+      <FieldWorkPackTimeSection
+        jobId={job.id}
+        currentUserId={currentUserId}
+        entries={timeEntries}
+        loadError={!timeResult.success}
+        readOnly={readOnly}
+      />
+    ),
+    material: (
+      <FieldWorkPackSource
+        sourceId={`${job.id}:materials`}
+        success={materialLinesResult.success}
+        title="Material nicht verfügbar"
+        description="Materialbedarf und Bewegungen konnten nicht geladen werden. Es wird kein Bestand als verfügbar angenommen."
+      >
+        {materialLinesResult.success ? (
+          // Not keyed by the booked quantities: the section's live view
+          // reads fresh lines itself, and a remount on the next route
+          // refresh closed a dialog the worker had just opened (A1-39).
+          <JobMaterialsSection
+            jobId={job.id}
+            initialLines={materialLines}
+            inventoryItems={[]}
+            locations={[]}
+            isAdminOrManager={false}
+            readOnly={readOnly}
+          />
+        ) : null}
+      </FieldWorkPackSource>
+    ),
+  };
 }
 
 /** Progress and evidence recorded on the job. */
@@ -112,43 +144,5 @@ function FieldWorkPackDocumentsSource({ job, data }: Omit<FieldWorkPackRecordPro
         <JobFilesSection jobId={job.id} documents={documents} readOnly={readOnly} />
       ) : null}
     </FieldWorkPackSource>
-  );
-}
-
-/** The worker's own time and the job's material, side by side. */
-export function FieldWorkPackTimeAndMaterials({ job, currentUserId, data }: FieldWorkPackRecordProps) {
-  const { timeResult, timeEntries, readOnly, materialLinesResult, materialLines } = data;
-  return (
-    <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
-      {/* The clock controls read the clock state, not this history, so a
-          failed history read shows its own retry and keeps them usable. */}
-      <FieldWorkPackTimeSection
-        jobId={job.id}
-        currentUserId={currentUserId}
-        entries={timeEntries}
-        loadError={!timeResult.success}
-        readOnly={readOnly}
-      />
-      <FieldWorkPackSource
-        sourceId={`${job.id}:materials`}
-        success={materialLinesResult.success}
-        title="Material nicht verfügbar"
-        description="Materialbedarf und Bewegungen konnten nicht geladen werden. Es wird kein Bestand als verfügbar angenommen."
-      >
-        {materialLinesResult.success ? (
-          // Not keyed by the booked quantities: the section's live view
-          // reads fresh lines itself, and a remount on the next route
-          // refresh closed a dialog the worker had just opened (A1-39).
-          <JobMaterialsSection
-            jobId={job.id}
-            initialLines={materialLines}
-            inventoryItems={[]}
-            locations={[]}
-            isAdminOrManager={false}
-            readOnly={readOnly}
-          />
-        ) : null}
-      </FieldWorkPackSource>
-    </div>
   );
 }

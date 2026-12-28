@@ -5,15 +5,30 @@ import { useState, type ReactElement } from 'react';
 import { ContextualDocumentsSection } from '@/components/dokumente/contextual-documents-section';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
+import { Archive, ArchiveRestore, RefreshCw, Replace } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { InlinePending } from '@/components/ui/inline-pending';
+import { SectionError } from '@/components/ui/section-error';
 import { StaleRegion } from '@/components/shared/stale-region';
+import { RecordPage } from '@/components/shared/record-page';
+import type { RecordAction } from '@/components/shared/record-actions';
+import { caseContactLinks } from '@/lib/service-cases/contact-links';
+import { callContact, routeToSite, editCase, caseDocumentNote } from './service-case-record';
+import {
+  changeState,
+  equipmentBack,
+  equipmentRecordActions,
+  historyHeading,
+  linkSource,
+} from './equipment-record';
 import { ErrorText } from '@/components/ui/error-text';
-import { DetailColumns } from '@/components/shared/detail-columns';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { Field } from '@/components/ui/field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { transitionInstalledEquipment } from '@/lib/installed-equipment/actions';
 import {
   EQUIPMENT_STATE_LABELS,
+  EQUIPMENT_CATEGORY_LABELS,
   getAllowedEquipmentTransitions,
   type EquipmentDetail,
   type EquipmentState,
@@ -21,14 +36,15 @@ import {
 import type { OrganizationDocument } from '@/lib/documents/types';
 import type { EquipmentOpenFinding } from '@/lib/installed-equipment/open-findings-reads';
 import { equipmentActionForm, EquipmentActionReasonField, useChoiceRefusal } from './equipment-action-form';
+import { EquipmentDataSection, EquipmentHistoryTimeline } from './equipment-detail-sections';
 import {
-  EquipmentDataSection,
-  EquipmentDetailHeader,
-  EquipmentHistorySection,
-} from './equipment-detail-sections';
-import { EquipmentDetailSidebar } from './equipment-detail-sidebar';
+  EquipmentWorkLinksSection,
+  EquipmentIdentifiersSection,
+  EquipmentCustomer,
+  EquipmentRelations,
+} from './equipment-detail-sidebar';
 import { EquipmentFormDialog } from './equipment-form-dialog';
-import { EquipmentOpenFindingsSection } from './equipment-open-findings';
+import { useEquipmentOpenFindings } from './equipment-open-findings';
 import { EquipmentPredecessorHistorySection } from './equipment-predecessor-history';
 import { EquipmentArchiveDialog, EquipmentCorrectionDialog } from './equipment-reason-confirm-dialogs';
 import { EquipmentSourceDialog } from './equipment-source-dialog';
@@ -174,29 +190,26 @@ type EquipmentDetailRegionProps = {
   documents: OrganizationDocument[];
   documentsLoadFailed: boolean;
   openFindings: EquipmentOpenFinding[] | null;
-  terminalEvent: EquipmentDetail['events'][number] | undefined;
+  allowed: ReturnType<typeof equipmentRecordActions>;
   transitionStates: EquipmentState[];
   onChangeState: () => void;
 };
 
 /** The documents linked to the Anlage, or the failure of their read. */
-function EquipmentDocuments({
-  item,
-  documents,
-  loadFailed,
-}: {
-  item: EquipmentDetail;
-  documents: OrganizationDocument[];
-  loadFailed: boolean;
-}): ReactElement {
-  if (loadFailed) {
+function equipmentDocuments(props: EquipmentDetailRegionProps): ReactElement {
+  const { item, live } = props.actions;
+  if (props.documentsLoadFailed) {
     return <RegionLoadError title="Dokumente und Bilder konnten nicht geladen werden" />;
   }
   return (
     <ContextualDocumentsSection
       title="Dokumente & Bilder"
-      description="Dokumente werden aus der zentralen Dokumentenablage verknüpft. Es entsteht keine Dateikopie."
-      documents={documents}
+      showCount
+      bare
+      retryStale={live.isStale ? live.replace : undefined}
+      emphasizeUpload={false}
+      description={caseDocumentNote}
+      documents={props.documents}
       documentTarget={{ kind: 'equipment', equipmentId: item.id }}
       contextLabel={item.name}
       canUpload
@@ -206,81 +219,202 @@ function EquipmentDocuments({
   );
 }
 
-/** The record's header, data, documents, history and sidebar, behind the live view's stale state. */
-function EquipmentDetailRegion({
-  actions,
-  dialogs,
-  documents,
-  documentsLoadFailed,
-  openFindings,
-  terminalEvent,
-  transitionStates,
-  onChangeState,
-}: EquipmentDetailRegionProps): ReactElement {
-  const { busy, live, item } = actions;
-  const headerBusy = busy.isBusy('state') || busy.isBusy('correction') || busy.isBusy('archive');
-  const replaceWaiting = ReplaceDialog.useWaiting(dialogs.replaceOpen);
-  return (
-    <StaleRegion stale={live.isStale} onRetry={live.replace} className="space-y-6">
-      <EquipmentDetailHeader
-        item={item}
-        headerBusy={headerBusy}
-        canChangeState={!(item.archivedAt || item.voidedAt || transitionStates.length === 0)}
-        onEdit={() => dialogs.setEditOpen(true)}
-        onReplace={() => dialogs.setReplaceOpen(true)}
-        onReplaceIntent={ReplaceDialog.preload}
-        replaceWaiting={replaceWaiting}
-        onChangeState={onChangeState}
-      />
+function equipmentTools({ actions, dialogs, allowed }: EquipmentDetailRegionProps, waiting: boolean) {
+  const { item, live, busy } = actions;
+  const stale = live.isStale;
+  const edit = {
+    ...editCase,
+    disabled: stale || !allowed.canEdit,
+    onClick: () => dialogs.setEditOpen(true),
+  };
+  const { phone, route } = caseContactLinks(item, stale);
+  const quick: RecordAction[] = [];
+  if (phone) quick.push({ ...callContact, href: phone });
+  if (route) quick.push({ ...routeToSite, href: route });
+  const menu: RecordAction[] = [];
+  if (allowed.canReplace)
+    menu.push({
+      id: 'ersetzen',
+      icon: Replace,
+      label: 'Ersetzen',
+      onClick: () => dialogs.setReplaceOpen(true),
+      preload: ReplaceDialog.preload,
+      pending: waiting,
+      disabled: stale,
+    });
+  if (allowed.terminalEvent)
+    menu.push({
+      id: 'korrektur',
+      icon: RefreshCw,
+      label: 'Abschlussaktion korrigieren',
+      disabled: stale,
+      onClick: () => {
+        startAction(actions);
+        dialogs.setCorrectionOpen(true);
+      },
+    });
+  if (allowed.canToggleArchive)
+    menu.push({
+      id: 'archiv',
+      label: item.archivedAt ? 'Aus Archiv wiederherstellen' : 'Archivieren',
+      icon: item.archivedAt ? ArchiveRestore : Archive,
+      disabled: stale,
+      onClick: () => {
+        startAction(actions);
+        dialogs.setArchiveOpen(true);
+      },
+    });
+  return {
+    action: edit,
+    quick: [...quick, edit],
+    menu,
+    badges: (
+      <>
+        <Badge variant="plain">{item.archivedAt ? 'Archiviert' : EQUIPMENT_STATE_LABELS[item.state]}</Badge>
+        <InlinePending
+          active={
+            busy.isBusy('state') ||
+            busy.isBusy('correction') ||
+            busy.isBusy('archive') ||
+            busy.isBusy('details')
+          }
+          label="Änderungen werden übernommen"
+        />
+        <span>{EQUIPMENT_CATEGORY_LABELS[item.category]}</span>
+      </>
+    ),
+  };
+}
 
-      {item.voidedAt && (
-        <p role="status" className="rounded-md border border-warning-line bg-warning-soft px-3 py-2 text-sm">
+function EquipmentFeedback({ actions }: { actions: EquipmentDetailActions }) {
+  return (
+    <>
+      {actions.live.isStale && (
+        <SectionError title="Die Anlage konnte nicht aktualisiert werden" onRetry={actions.live.replace}>
+          Angezeigt wird der letzte bekannte Stand.
+        </SectionError>
+      )}
+      {actions.item.voidedAt && (
+        <ErrorText className="text-warning-text">
           Dieser Nachfolger wurde durch eine Korrektur als irrtümlich erfasst markiert. Seine Historie bleibt
           erhalten.
-        </p>
+        </ErrorText>
       )}
       <ErrorText>{actions.pageError}</ErrorText>
+    </>
+  );
+}
 
-      <DetailColumns layout="main-and-wide-aside">
-        <div className="min-w-0 space-y-6">
-          <EquipmentDataSection item={item} detailsBusy={busy.isBusy('details')} />
-
-          <EquipmentDocuments item={item} documents={documents} loadFailed={documentsLoadFailed} />
-
-          <EquipmentOpenFindingsSection equipmentId={item.id} initial={openFindings} />
-
-          <EquipmentHistorySection events={item.events} sourceBusy={busy.isBusy('source')} />
-          {/* Another Anlage starts the paging over; the section itself drops older
-              pages when its refreshed first page changes. */}
-          <EquipmentPredecessorHistorySection
-            key={item.id}
-            equipmentId={item.id}
-            initial={item.predecessorHistory}
-          />
-        </div>
-
-        <EquipmentDetailSidebar
-          actions={actions}
-          canCorrectTerminalAction={Boolean(terminalEvent && !item.archivedAt)}
-          onOpenWorkLink={() => {
-            startAction(actions);
-            dialogs.setWorkLinkOpen(true);
-          }}
-          onOpenSource={() => {
-            startAction(actions);
-            dialogs.setSourceOpen(true);
-          }}
-          onOpenCorrection={() => {
-            startAction(actions);
-            dialogs.setCorrectionOpen(true);
-          }}
-          onOpenArchive={() => {
-            startAction(actions);
-            dialogs.setArchiveOpen(true);
-          }}
-        />
-      </DetailColumns>
+/** Links and commands depend on the current record. The header owns their shared retry. */
+function ready(content: ReactElement, live?: EquipmentDetailActions['live']) {
+  if (!live) return { kind: 'ready', content } as const;
+  const guarded = (
+    <StaleRegion stale={live.isStale} onRetry={live.replace} notice={null}>
+      {content}
     </StaleRegion>
+  );
+  return { kind: 'ready', content: guarded } as const;
+}
+
+function equipmentGroups(props: EquipmentDetailRegionProps) {
+  const { actions, dialogs } = props;
+  const { item, live, busy } = actions;
+  const stale = live.isStale;
+  const customer = ready(<EquipmentCustomer item={item} stale={stale} />, live);
+  const hasRelations = item.parent || item.components.length || item.predecessor || item.successor;
+  const relations = {
+    id: 'beziehungen',
+    title: 'Anlagenbeziehungen',
+    state: ready(<EquipmentRelations item={item} />, live),
+  };
+  const history = {
+    id: 'historie',
+    ...historyHeading,
+    action: {
+      ...linkSource,
+      pending: busy.isBusy('source'),
+      disabled: stale,
+      onClick: () => {
+        startAction(actions);
+        dialogs.setSourceOpen(true);
+      },
+    },
+    state: ready(<EquipmentHistoryTimeline events={item.events} />, live),
+  };
+  const previous = {
+    id: 'vorgaenger',
+    title: 'Historie beim Vorgänger',
+    note: 'Was an der ersetzten Anlage passiert ist, neueste zuerst.',
+    state: ready(
+      <EquipmentPredecessorHistorySection
+        key={item.id}
+        equipmentId={item.id}
+        initial={item.predecessorHistory}
+        stale={stale}
+      />,
+      live,
+    ),
+  };
+  return {
+    facts: [
+      { id: 'kunde', title: 'Kunde & Einsatzort', state: customer },
+      { id: 'kennungen', title: 'Kennungen', state: ready(<EquipmentIdentifiersSection item={item} />) },
+    ],
+    side: {
+      afterMain: hasRelations ? [relations] : [],
+      afterFacts: [{ id: 'dokumente', state: ready(equipmentDocuments(props), live) }],
+    },
+    history: [history, ...(item.predecessorHistory.events.length ? [previous] : [])],
+  };
+}
+
+function EquipmentDetailRegion(props: EquipmentDetailRegionProps): ReactElement {
+  const { actions, dialogs, openFindings, transitionStates, onChangeState } = props;
+  const { item, live } = actions;
+  const tools = equipmentTools(props, ReplaceDialog.useWaiting(dialogs.replaceOpen));
+  const findings = useEquipmentOpenFindings({ equipmentId: item.id, initial: openFindings });
+  const canChange = props.allowed.canEdit && transitionStates.length > 0;
+  const work = (
+    <EquipmentWorkLinksSection
+      actions={actions}
+      onOpenWorkLink={() => {
+        startAction(actions);
+        dialogs.setWorkLinkOpen(true);
+      }}
+    />
+  );
+  return (
+    <RecordPage
+      variant="standard"
+      back={equipmentBack}
+      number={item.equipmentNumber}
+      state={{
+        kind: 'ready',
+        title: item.name,
+        customer: item.clientName,
+        address: item.siteAddress,
+        ...tools,
+        feedback: <EquipmentFeedback actions={actions} />,
+        main: [
+          ...(findings ? [{ id: 'maengel', state: ready(findings, live) }] : []),
+          {
+            id: 'daten',
+            title: 'Anlagendaten',
+            stacked: true,
+            ...(canChange && {
+              action: {
+                ...changeState,
+                disabled: live.isStale,
+                onClick: onChangeState,
+              },
+            }),
+            state: ready(<EquipmentDataSection item={item} />),
+          },
+          { id: 'arbeit', state: ready(work, live) },
+        ],
+        ...equipmentGroups(props),
+      }}
+    />
   );
 }
 
@@ -305,9 +439,7 @@ export function EquipmentDetailContent({
   const { correctionOpen, setCorrectionOpen, archiveOpen, setArchiveOpen } = dialogs;
   const { workLinkOpen, setWorkLinkOpen, sourceOpen, setSourceOpen } = dialogs;
   const [targetState, setTargetState] = useState<EquipmentState>('inactive');
-  const terminalEvent = item.events.find(
-    (event) => event.eventType === 'replaced' || event.eventType === 'decommissioned',
-  );
+  const allowed = equipmentRecordActions(item);
   const transitionStates = getAllowedEquipmentTransitions(item.state);
 
   function openStatusDialog(): void {
@@ -326,7 +458,7 @@ export function EquipmentDetailContent({
         documents={documents}
         documentsLoadFailed={documentsLoadFailed}
         openFindings={openFindings}
-        terminalEvent={terminalEvent}
+        allowed={allowed}
         transitionStates={transitionStates}
         onChangeState={openStatusDialog}
       />
@@ -359,7 +491,7 @@ export function EquipmentDetailContent({
         open={correctionOpen}
         onOpenChange={setCorrectionOpen}
         actions={actions}
-        terminalEvent={terminalEvent}
+        terminalEvent={allowed.terminalEvent}
       />
 
       <EquipmentArchiveDialog open={archiveOpen} onOpenChange={setArchiveOpen} actions={actions} />

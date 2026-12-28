@@ -105,6 +105,8 @@ type LineRow = {
   change?: string;
   /** The muted lines below the title. An empty one is left out. */
   details?: readonly ReactNode[];
+  /** The fields that decide about the line. */
+  children?: ReactNode;
 };
 
 type RecordItem =
@@ -237,7 +239,11 @@ function QuantitySummary({
 function LineSummary({ item, loading }: { item: LineRow; loading: boolean }) {
   const details = Children.toArray(item.details);
   return (
-    <ListRow variant="record" skeleton={loading} className="flex min-h-13 flex-col justify-center">
+    <ListRow
+      variant="record"
+      skeleton={loading}
+      className={cn('flex min-h-13 flex-col justify-center', item.children && 'py-3')}
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
         <div className="min-w-0 flex-1 basis-48 font-semibold wrap-anywhere">
           {loading ? <LoadingBar className="h-3.5 w-3/4" /> : item.title}
@@ -260,6 +266,7 @@ function LineSummary({ item, loading }: { item: LineRow; loading: boolean }) {
           )}
         </div>
       )}
+      {item.children && <div className="mt-3">{item.children}</div>}
     </ListRow>
   );
 }
@@ -343,7 +350,12 @@ export function RecordRow({ loading = false, ...item }: RecordItem & { loading?:
   );
 }
 
-/** What a section holds besides its rows, one below the other. */
-export function RecordBody({ children }: { children: ReactNode }) {
-  return <div className="space-y-3">{children}</div>;
+/** What a section holds besides its rows, one below the other. An `apart` part stands clear of the sentence above. */
+export function RecordBody({ apart, children }: { apart?: boolean; children: ReactNode }) {
+  return <div className={cn('space-y-3', apart && 'pt-2.5')}>{children}</div>;
+}
+
+/** The quiet steps below a section's content. */
+export function RecordBodySteps({ children }: { children: ReactNode }) {
+  return <div className="flex flex-wrap gap-2">{children}</div>;
 }
