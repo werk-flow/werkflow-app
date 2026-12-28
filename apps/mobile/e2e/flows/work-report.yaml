@@ -179,8 +179,10 @@ tags:
     env:
       BUTTON: Arbeitsnachweis erstellen
 - runFlow: ../steps/fill-report.yaml
+# Filling the form leaves the page below this field.
 - scrollUntilVisible:
     element: Sichtbarkeit des Arbeitsnachweises.*Nur intern
+    direction: UP
     centerElement: true
 - tapOn: Sichtbarkeit des Arbeitsnachweises.*Nur intern
 - tapOn: Für Kundendokumentation
