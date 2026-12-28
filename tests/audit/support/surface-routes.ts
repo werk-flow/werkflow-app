@@ -22,7 +22,6 @@ import { prepareMaintenanceContract } from './maintenance-contract-fixture';
 import { layoutNames, prepareLayoutDetails } from './layout-fixtures';
 import { AUDIT_BASKET_TITLE, AUDIT_ORDER_TITLE, ensureAuditBasket, ensureAuditOrder } from './order-fixtures';
 import { ensurePhotoCases } from './photo-case-fixtures';
-import { surfaceFixture } from './surface-fixtures';
 
 /** A concrete page of the route inventory, with the heading that proves its record loaded. */
 export type SurfaceDestination = { route: string; heading?: string };
