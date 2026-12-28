@@ -133,6 +133,24 @@ test('a refresh keeps the break draft until saved values change and a late refus
   await expect(rule.mode).toContainText('Pause manuell stempeln');
 });
 
+test('a saved break duration stays visible until the next read', async ({ page }) => {
+  await openContractFixture(page, 'time-settings');
+  const rule = breakRule(page);
+  const original = { ...SAVED_RULE, breakMode: 'automatic' } as const;
+  await show(page, { breakRule: original });
+  await rule.duration.fill('35');
+  await rule.save.click();
+  await expectHeldWrite(page, 'updateTimeTrackingSettings');
+  await answerHeldWrite(page, null);
+  await expect(visibleText(page, 'Die Regeln für die Zeiterfassung wurden gespeichert.')).toBeVisible();
+  await expect(rule.duration).toHaveValue('35');
+  await rule.save.click();
+  await expect(visibleText(page, NOTHING_TO_SAVE)).toBeVisible();
+  expect(await inputs(page)).toHaveLength(1);
+  await show(page, { breakRule: { ...original, autoBreakDurationMinutes: 25 } });
+  await expect(rule.duration).toHaveValue('25');
+});
+
 test('a successful break save cannot overwrite a rule restored before the next read', async ({ page }) => {
   await openContractFixture(page, 'time-settings');
   const rule = breakRule(page);
@@ -319,6 +337,26 @@ test('the holiday calendar sends the region or none, and a refusal keeps the cho
   await save.click();
   await expect(textInDom(page, 'Der Feiertagskalender konnte nicht gespeichert werden.')).toHaveCount(0);
   expect(await inputs(page)).toEqual([{ region: null }]);
+});
+
+test('a saved holiday region stays visible until the next read restores the original region', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'time-settings');
+  const region = page.getByRole('combobox', { name: 'Bundesland' });
+  const save = page.getByRole('button', { name: 'Feiertagskalender speichern' });
+  await region.click();
+  await page.getByRole('option', { name: 'Kein Feiertagskalender' }).click();
+  await save.click();
+  await expectHeldWrite(page, 'setHolidayRegion');
+  await answerHeldWrite(page, null);
+  await expect(visibleText(page, 'Der Feiertagskalender wurde gespeichert.')).toBeVisible();
+  await expect(region).toContainText('Kein Feiertagskalender');
+  await save.click();
+  await expect(visibleText(page, NOTHING_TO_SAVE)).toBeVisible();
+  expect(await inputs(page)).toEqual([{ region: null }]);
+  await show(page, { holidayRegion: 'NW' });
+  await expect(region).toContainText('Nordrhein-Westfalen');
 });
 
 test('an untouched region follows another admin, and a chosen one stays', async ({ page }) => {

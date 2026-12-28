@@ -10,7 +10,7 @@ import {
   BreakRuleFrame,
   SECOND_STEP_NOTE_ID,
 } from '@/components/settings/time-settings-parts';
-import { useSavedValues } from '@/components/settings/use-saved-values';
+import { useConfirmedValue, useSavedValues } from '@/components/settings/use-saved-values';
 import type { FormGroupProps } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
 import { Field } from '@/components/ui/field';
@@ -45,7 +45,7 @@ const FIELD_IDS = {
 
 /** The first problem of each field by its control, in the order the fields stand. */
 type Errors = Readonly<Record<string, string | undefined>>;
-type Values = { form: TimeTrackingSettingsValues; errors: Errors };
+type Draft = { form: TimeTrackingSettingsValues | null; errors: Errors };
 
 function errorsOf(form: TimeTrackingSettingsValues): Errors {
   const issues = timeTrackingSettingsSchema.safeParse(form).error?.issues ?? [];
@@ -96,13 +96,15 @@ function BreakModeField({
 }
 
 function BreakRuleFields({
-  values: { form, errors },
+  form,
+  errors,
   update,
   saving,
   canEdit,
   startsWithSave,
 }: {
-  values: Values;
+  form: TimeTrackingSettingsValues;
+  errors: Errors;
   update: (patch: Partial<TimeTrackingSettingsValues>) => void;
   saving: boolean;
   canEdit: boolean;
@@ -168,9 +170,10 @@ export function useBreakRuleGroup({
   canEdit: boolean;
 }): FormGroupProps<typeof BREAK_GROUP.id> {
   const { showBanner } = useBanner();
-  const saved = JSON.stringify(settings);
-  const { values, change } = useSavedValues<Values>(saved, () => ({ form: settings, errors: {} }));
-  const { form, errors } = values;
+  const { saved, confirm } = useConfirmedValue(settings, settings);
+  const { values, change } = useSavedValues<Draft>(JSON.stringify(saved), () => ({ form: null, errors: {} }));
+  const form = values.form ?? saved;
+  const { errors } = values;
   // A refresh replaces the draft, but the pending save still owes the admin an answer.
   const [failure, setFailure] = useState<string | null>(null);
   const { run, isPending } = useServerAction(updateTimeTrackingSettings);
@@ -180,15 +183,14 @@ export function useBreakRuleGroup({
     const found = errorsOf(form);
     change({ errors: found });
     if (focusFirstInvalidField(found)) return;
-    if (JSON.stringify(form) === saved) {
+    if (JSON.stringify(form) === JSON.stringify(saved)) {
       showBanner(NOTHING_TO_SAVE);
       return;
     }
     const result = await run(form).catch(() => null);
     if (result?.success) {
-      // Retire the draft even if the next read already shows the original rule again.
-      // useSavedValues ignores this reset if a different rule arrived while saving.
-      change({ form: settings });
+      confirm(form);
+      change({ form: null });
       showBanner({ message: 'Die Regeln für die Zeiterfassung wurden gespeichert.', variant: 'success' });
       return;
     }
@@ -203,7 +205,8 @@ export function useBreakRuleGroup({
 
   const fields = (
     <BreakRuleFields
-      values={values}
+      form={form}
+      errors={errors}
       update={(patch) => {
         const next = { ...form, ...patch };
         // Once a save was refused, each change says at once whether it helped.
@@ -211,7 +214,7 @@ export function useBreakRuleGroup({
       }}
       saving={isPending}
       canEdit={canEdit}
-      startsWithSave={!settings.secondStepEnabled}
+      startsWithSave={!saved.secondStepEnabled}
     />
   );
   if (!canEdit) return { ...BREAK_READ_GROUP, state: { kind: 'read', content: fields } };

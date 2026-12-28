@@ -45,13 +45,13 @@ export function TimeSettings(read: TimeSettingsProps) {
 }
 
 function OrganizationTimeSettings({ read }: { read: TimeSettingsProps }) {
-  const { organizationId, role, breakRule, standbyRule, standbyAllowance, holidayRegion, closureDays } = read;
+  const { organizationId, role, breakRule, standbyRule, standbyAllowance, closureDays } = read;
   const header = useSettingsHeader('zeiterfassung');
   const canEdit = canAdminister(role);
   const rule = useGroupRead(standbyRule);
   const allowance = useGroupRead(standbyAllowance);
   const breaks = useBreakRuleGroup({ settings: breakRule, canEdit });
-  const region = useHolidayRegionGroup({ holidayRegion, canEdit });
+  const region = useHolidayRegionGroup({ read, canEdit });
   const closures = useClosureDaysGroup({ closureDays, canEdit: canDoOfficeWork(role) });
   return (
     <FormGroupsLayout

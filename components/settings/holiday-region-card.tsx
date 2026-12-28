@@ -10,6 +10,7 @@ import {
   HOLIDAY_SUBMIT,
   HolidayRegionFrame,
 } from '@/components/settings/time-settings-parts';
+import { useConfirmedValue } from '@/components/settings/use-saved-values';
 import type { FormGroupProps } from '@/components/shared/form-body';
 import { NOTHING_TO_SAVE } from '@/lib/settings/save-answers';
 import { useBanner } from '@/components/ui/banner';
@@ -65,14 +66,18 @@ function HolidayRegionField({
 
 /** The federal state whose holidays lower the target hours: the Admin's form, Büro's value to read. */
 export function useHolidayRegionGroup({
-  holidayRegion,
+  read,
   canEdit,
 }: {
-  holidayRegion: string | null;
+  read: { holidayRegion: string | null };
   canEdit: boolean;
 }): FormGroupProps<typeof HOLIDAY_GROUP.id> {
   const { showBanner } = useBanner();
-  const savedRegion = holidayRegion && isHolidayRegion(holidayRegion) ? holidayRegion : NO_REGION_VALUE;
+  const { holidayRegion } = read;
+  const { saved: savedRegion, confirm } = useConfirmedValue<string>(
+    read,
+    holidayRegion && isHolidayRegion(holidayRegion) ? holidayRegion : NO_REGION_VALUE,
+  );
   // Null while the field is untouched: it then shows the saved region, also one another admin saved meanwhile.
   const [choice, setChoice] = useState<string | null>(null);
   if (choice === savedRegion) setChoice(null);
@@ -92,7 +97,7 @@ export function useHolidayRegionGroup({
         setFailure(describeFailure(result.error, REGION_ERROR_MESSAGES, REGION_ERROR_MESSAGES.update_failed));
         return;
       }
-      // The next read may already show a newer save from another session.
+      confirm(selectedRegion);
       setChoice(null);
       showBanner({ message: 'Der Feiertagskalender wurde gespeichert.', variant: 'success' });
     } catch {
