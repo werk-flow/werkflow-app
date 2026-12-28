@@ -196,8 +196,6 @@ type EditDialogBeforeSave = {
 // ---------------------------------------------------------------------------
 // Installed equipment (P1-18)
 
-export { equipmentListSearch } from './service-area';
-
 /** Filters the equipment list by one category through its picker. */
 export async function filterEquipmentListByCategory(page: Page, category: EquipmentCategory): Promise<void> {
   const filter = page.getByRole('button', { name: EQUIPMENT_COPY.categoryButton });
