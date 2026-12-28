@@ -243,3 +243,23 @@ test('a refused save releases an unrelated update even while an older tick still
     jest.useRealTimers();
   }
 });
+
+test('a job transition covers only the named update at the exact transaction stamp', async () => {
+  const target = { table: 'jobs', id: 'transition-job' } as const;
+  const event = jobEvent('2026-10-22 11:15:00.123456+02', 'jobs', target.id);
+  const answer = Promise.withResolvers<{ success: true; jobUpdatedAt: string }>();
+  const saving = ownWrites.track(answer.promise, target);
+  const released: boolean[] = [];
+  expect(ownWrites.heldForSave(event, () => released.push(ownWrites.covers(event)))).toBe(true);
+  const insert = { ...event, eventType: 'INSERT' } as const;
+  const otherTable = jobEvent(saved, 'projects', target.id);
+  const otherJob = jobEvent(saved, 'jobs', 'another-job');
+  for (const change of [insert, otherTable, otherJob])
+    expect(ownWrites.heldForSave(change, () => undefined)).toBe(false);
+  answer.resolve({ success: true, jobUpdatedAt: saved });
+  await saving;
+  expect(released).toEqual([true]);
+  expect(ownWrites.covers(event)).toBe(true);
+  for (const change of [insert, otherTable, otherJob, jobEvent(null, 'jobs', target.id)])
+    expect(ownWrites.covers(change)).toBe(false);
+});

@@ -250,6 +250,7 @@ const PAGE_FRAMES = new Set<string>([
   '/einstellungen/konto-sicherheit',
   '/einstellungen/auftraege-projekte',
   '/einstellungen/organisation',
+  '/einstellungen/organisation/ki-wissen',
   '/einstellungen/dokumente',
   '/einstellungen/buchhaltung',
   '/einstellungen/datenexport',

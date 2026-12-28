@@ -1,0 +1,84 @@
+import { expect, mock, test } from 'bun:test';
+import { createElement, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { BookingTarget } from '../material/choices';
+import { articleOf, PIPE } from '../material/fixtures';
+
+// Keep the doubles for phone storage and native controls out of the other screens' tests.
+if (process.env.PHONE_MATERIAL_FORM !== '1') {
+  test('the booking form offers a retry where the phone could not read its Lager', () => {
+    const child = Bun.spawnSync([process.execPath, 'test', import.meta.path], {
+      env: { ...process.env, PHONE_MATERIAL_FORM: '1' },
+    });
+    expect(child.exitCode, child.stderr.toString()).toBe(0);
+  });
+} else {
+  const view = ({ children }: { children?: ReactNode }) => children;
+  const empty = () => null;
+  const retries: (() => Promise<void>)[] = [];
+  const retryRecent = mock(async () => undefined);
+  let recentFailed = true;
+  mock.module('react-native', () => ({ StyleSheet: { create: Object }, View: view }));
+  mock.module('@/components/ui/banner', () => ({ Banner: empty }));
+  mock.module('@/components/ui/button', () => ({ Button: empty }));
+  mock.module('@/components/ui/form-scroll', () => ({ useFieldFocus: () => ({}) }));
+  mock.module('@/components/ui/list-row', () => ({ ChoiceRow: empty }));
+  mock.module('@/components/ui/marked-fields', () => ({ useMarkedFields: () => ({}) }));
+  mock.module('@/components/ui/quantity-stepper', () => ({ QuantityStepper: empty }));
+  mock.module('@/components/ui/skeleton', () => ({ SkeletonLine: empty }));
+  mock.module('@/components/ui/text', () => ({ Text: view, Heading: view }));
+  mock.module('@/components/ui/text-field', () => ({ TextField: empty }));
+  mock.module('@/components/worker-feedback', () => ({ announceToWorker: empty }));
+  mock.module('@/components/retry-banner', () => ({
+    RetryBanner: ({ retry }: { retry: () => Promise<void> }) => {
+      retries.push(retry);
+      return null;
+    },
+  }));
+  mock.module('@/session/phone-session', () => ({
+    articleWithStock: mock(),
+    beginBooking: empty,
+    bindQuestion: mock(),
+    retryRecent,
+    saveBooking: mock(),
+    searchArticles: mock(),
+    useMaterial: () => ({ recent: null, recentFailed }),
+  }));
+
+  test('a planned take without signal retries the recent articles, a use needs no Lager', async () => {
+    const { MaterialForm } = await import('./material-form');
+    const show = (action: BookingTarget['action'], known: BookingTarget['known'] = null) => {
+      retries.length = 0;
+      renderToStaticMarkup(
+        createElement(MaterialForm, {
+          target: {
+            action,
+            jobId: 'site',
+            jobLabel: 'Auftrag 1',
+            lineId: 'line',
+            line: null,
+            known,
+            article: { itemId: 'item', name: 'Rohr', unit: 'meter' },
+            replaces: null,
+          },
+          offline: true,
+          onSaved: () => undefined,
+        }),
+      );
+    };
+    show('take');
+    expect(retries).toHaveLength(1);
+    await retries[0]?.();
+    expect(retryRecent).toHaveBeenCalledTimes(1);
+    show('use');
+    expect(retries).toEqual([]);
+    const empty = { ...articleOf(PIPE), stockByLocation: [] };
+    show('take', empty);
+    expect(retries).toEqual([]);
+    show('return', empty);
+    expect(retries).toHaveLength(1);
+    recentFailed = false;
+    show('take');
+    expect(retries).toEqual([]);
+  });
+}

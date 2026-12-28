@@ -170,6 +170,8 @@ export function createPacks({
     // A refused job has no access left that a later refusal could end.
     const authority = refused(jobId) ? null : accessTo(jobId);
     set(jobId, { loading: true });
+    // Queue this snapshot before sending the request. A later settlement cannot be in it.
+    const recorded = store.recorded(owner).catch(() => new Set<string>());
     const answer = await request(
       binding,
       {
@@ -200,15 +202,27 @@ export function createPacks({
     day.allowJob(jobId);
     const shown = open.get(jobId);
     if (shown) shown.visit = visit;
-    show(jobId, pack);
-    set(jobId, { loading: false, noAnswer: null });
-    if (!belongsHere(jobId)) return 'ok';
-    const notStored = await store.save(pack, version).then(
-      () => false,
-      () => true,
-    );
-    if (session.isLive(binding)) set(jobId, { notStored });
-    return 'ok';
+    const before = await recorded;
+    if (!session.isLive(binding) || !current()) return 'ended';
+    const previous = shown?.state.pack ?? null;
+    const saved = await store.save(pack, belongsHere(jobId) ? version : null, before, previous).catch(() => ({
+      pack: {
+        ...pack,
+        materialLines: previous?.materialLines ?? {
+          items: [],
+          overflow: pack.materialLines.overflow || pack.materialLines.items.length > 0,
+        },
+      },
+      notStored: true,
+    }));
+    if (!session.isLive(binding) || !current()) return 'ended';
+    if (Date.parse(saved.pack.validUntil) <= Date.now()) {
+      set(jobId, { loading: false, noAnswer: 'failed' });
+      return 'failed';
+    }
+    show(jobId, saved.pack);
+    set(jobId, { loading: false, noAnswer: null, notStored: saved.notStored });
+    return saved.notStored ? 'failed' : 'ok';
   }
 
   /** Asks the server for the pack of `jobId`. Whoever asks meanwhile waits for the same answer. */
@@ -440,6 +454,13 @@ export function createPacks({
     async reload(jobId: string): Promise<void> {
       const held = holder();
       if (held) await Promise.all([ask(jobId, held), readKept(jobId, held)]);
+    },
+    /** Reads the pack anew after the server recorded something: an answer already on its way may be from before. */
+    async renew(jobId: string): Promise<Outcome> {
+      const held = holder();
+      if (!held) return 'ended';
+      await asking.get(jobId)?.done;
+      return session.isLive(held.binding) ? ask(jobId, held) : 'ended';
     },
   };
 }

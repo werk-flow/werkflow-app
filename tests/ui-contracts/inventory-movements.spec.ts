@@ -252,7 +252,7 @@ test('a failed refresh keeps the open transfer with its entries and the last pla
   await expect(bus).toHaveCount(0);
 });
 
-for (const width of [375, 1280, 1920])
+for (const width of [320, 375, 768, 1280, 1920])
   test(`the field worker's „Lager“ keeps its loading geometry at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 812 });
     await openContractFixture(page, 'inventory-employee-loading', {

@@ -12,6 +12,10 @@ Expo sends updates to installed apps without a store release. The owner chose it
 - **Tokens.** GitHub environment `phone-staging` holds the staging robot's token, `production` the production robot's. Both environments accept only `main`, and both tokens are named `EXPO_TOKEN`. Expo names no expiry date.
 - **New token.** Under Access tokens, create a token for the same robot. Run `gh secret set EXPO_TOKEN --env <environment>`, then delete the old token.
 
+## Test an update without Expo access
+
+The nightly checks that unsent clock taps survive an Android upgrade, an over-the-air update, and its rollback. The stand-in must receive the original operation ids once each, in order. To run this check alone, use `gh workflow run phone-update-proof.yml --ref main`.
+
 ## Staging updates
 
 Before the first update, the owner runs `eas project:info` in `apps/mobile` with the CLI version in `phone-update.yml`. Check the full name and id above. If missing, create the staging channel with `eas channel:create staging`. Keep each channel on its own branch of the same name. When creating the customer channel, run `eas channel:protect production` immediately. To suspend delivery, run `eas channel:pause staging`. Resume with `eas channel:resume staging`.

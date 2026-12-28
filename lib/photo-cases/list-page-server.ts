@@ -3,7 +3,8 @@ import 'server-only';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { readInBatches } from '@/lib/supabase/query-batches';
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
-import type { PhotoCaseListQuery, PhotoCasePage } from './list-page';
+import type { Tables } from '@werkflow/database-types';
+import type { PhotoCaseListEntry, PhotoCaseListQuery, PhotoCasePage } from './list-page';
 import { isReminderDue, PHOTO_CASE_STAGES, stageColumns, stageDate, type PhotoCaseStage } from './stages';
 
 /** How many customers are in one stage, by the stored times that make it. */
@@ -39,7 +40,11 @@ async function readStage(admin: AdminClient, organizationId: string, { stage, pa
 }
 
 /** How many photos each unsent case of the page holds: at most one per motif, so no batch reaches the row cap. */
-async function countUnsentPhotos(admin: AdminClient, organizationId: string, caseIds: readonly string[]) {
+export async function countUnsentPhotos(
+  admin: AdminClient,
+  organizationId: string,
+  caseIds: readonly string[],
+): Promise<Map<string, number>> {
   const counts = new Map<string, number>();
   const { data, error } = await readInBatches(caseIds, (batch) =>
     admin
@@ -52,6 +57,23 @@ async function countUnsentPhotos(admin: AdminClient, organizationId: string, cas
   for (const { case_id } of data) counts.set(case_id, (counts.get(case_id) ?? 0) + 1);
   return counts;
 }
+
+/** A stored case as the office sees it in `stage`. */
+export const photoCaseEntry = (
+  row: Tables<'photo_cases'>,
+  stage: PhotoCaseStage,
+  unsentPhotos: number,
+  readAt: Date,
+): PhotoCaseListEntry => ({
+  id: row.id,
+  customerName: row.customer_name,
+  customerPhone: row.customer_phone,
+  stageDate: stageDate(stage, row),
+  awaitsCustomer: row.received_at === null,
+  reminderDue: isReminderDue(row, readAt),
+  unsentPhotos,
+  deletable: row.request_id === null,
+});
 
 /**
  * The number of customers in every stage, and one page of the asked one. Internal reader: the page
@@ -83,15 +105,6 @@ export async function readPhotoCasePage(
   };
   return {
     counts,
-    entries: listed.map((row) => ({
-      id: row.id,
-      customerName: row.customer_name,
-      customerPhone: row.customer_phone,
-      stageDate: stageDate(query.stage, row),
-      awaitsCustomer: row.received_at === null,
-      reminderDue: isReminderDue(row, readAt),
-      unsentPhotos: unsentPhotos.get(row.id) ?? 0,
-      deletable: row.request_id === null,
-    })),
+    entries: listed.map((row) => photoCaseEntry(row, query.stage, unsentPhotos.get(row.id) ?? 0, readAt)),
   };
 }

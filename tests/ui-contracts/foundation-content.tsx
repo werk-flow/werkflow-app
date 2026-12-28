@@ -48,7 +48,8 @@ import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { PhotoGrid } from '@/components/shared/photo-grid';
 import { StandaloneMessage, StandaloneMessageSkeleton } from '@/components/shared/standalone-message';
 import { RegionLoadError } from '@/components/shared/region-load-error';
-import { SearchableListSkeleton } from '@/components/shared/searchable-list-skeleton';
+import { WORK } from '@/components/shared/embedded-work-layout';
+import { ListPageToolbar } from '@/components/shared/list-toolbar';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { TimeFacts, TimeRing } from '@/components/shared/time-ring';
 import { WeekChart } from '@/components/shared/week-chart';
@@ -69,7 +70,7 @@ import { ScrollRegion } from '@/components/ui/scroll-region';
 import { Separator } from '@/components/ui/separator';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
-import { SkeletonList, type SkeletonColumn } from '@/components/ui/skeleton-table';
+import { SkeletonList, SkeletonTable, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { SortableTableHead } from '@/components/ui/sortable-table-head';
 import { Spinner } from '@/components/ui/spinner';
 import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
@@ -149,7 +150,10 @@ function RowTable() {
               </TableCell>
               <TableCell numeric>{hours}</TableCell>
               <TableActionsCell>
-                <ArchivableRowMenu busy={false} archived={false} onEdit={ignore} onSetArchived={ignore} />
+                <ArchivableRowMenu
+                  entry={{ id: label, archived: false }}
+                  actions={{ onEdit: ignore, onSetArchived: ignore, isBusy: () => false }}
+                />
               </TableActionsCell>
             </TableRow>
           ))}
@@ -313,7 +317,16 @@ export function RegionBlock() {
         </Columns>
       </Group>
       <Group title="Lädt" note="Der Platzhalter hat die Form dessen, was kommt.">
-        <SearchableListSkeleton label="Aufträge werden geladen." columns={COLUMNS.slice(0, 3)} />
+        <Example label="Aufträge und Projekte beim Kunden">{WORK}</Example>
+        <ListPageToolbar
+          search={{
+            label: 'Aufträge durchsuchen',
+            placeholder: 'Nummer, Titel, Kunde…',
+            refresh: 'Liste aktualisieren',
+            loading: true,
+          }}
+        />
+        <SkeletonTable columns={COLUMNS.slice(0, 3)} interactive className="hidden md:block" />
         <Columns width={280}>
           <Example label="SkeletonList">
             <SkeletonList count={2} className="w-full" />

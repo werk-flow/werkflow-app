@@ -5,7 +5,7 @@ import { surfaceFixture } from './surface-fixtures';
 
 /**
  * What the release list shows on a working day: two ordinary invoices for a job and one with a reason.
- * Only the release list's own checks import it, so a change here selects no other audit group.
+ * Only the commercial loading frame rounds and the release list's own checks import it.
  */
 export async function prepareReleaseQueue(world: TestWorld): Promise<void> {
   await surfaceFixture(world, 'commercial.release-queue', async () => {
