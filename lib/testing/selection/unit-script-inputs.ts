@@ -402,6 +402,16 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   {
+    path: 'scripts/staging/onboarding.ts',
+    coveredBy: [{ module: 'lib/testing/staging/runs.ts', test: 'lib/testing/staging/runs.test.ts' }],
+  },
+  {
+    path: 'scripts/staging/photo-link.ts',
+    coveredBy: [
+      { module: 'lib/testing/staging/photo-link.ts', test: 'lib/testing/staging/photo-link.test.ts' },
+    ],
+  },
+  {
     path: 'scripts/unit-test-preload.ts',
     coveredBy: [
       { module: 'lib/testing/property-runs.ts', test: 'lib/testing/property-runs.test.ts' },

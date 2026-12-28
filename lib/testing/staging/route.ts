@@ -4,7 +4,13 @@
 // again, so the route never hands it one: it follows a redirect itself, or turns a page's redirect into a
 // new navigation that comes back through the route.
 
-import { bypassHeaders, requestVerdict, type BrowserRequest } from './boundary';
+import {
+  bypassHeaders,
+  refusedOrigin,
+  requestVerdict,
+  STAGING_ORIGIN,
+  type BrowserRequest,
+} from './boundary';
 
 /** The parts of a Playwright route the handler uses; the kit adapts the real one. */
 export type RouteHop<R extends FetchedResponse = FetchedResponse> = {
@@ -29,9 +35,11 @@ export type FetchedResponse = { status(): number; headers(): Record<string, stri
 /** More hops than a sign-in or Checkout ever takes. */
 const MAX_HOPS = 5;
 
+const REDIRECTS = [301, 302, 303, 307, 308];
+
 /** A redirect's absolute target, or null when the answer is no redirect. */
 export function redirectTarget(from: string, status: number, location: string | undefined): string | null {
-  if (![301, 302, 303, 307, 308].includes(status) || !location) return null;
+  if (!REDIRECTS.includes(status) || !location) return null;
   return URL.parse(location, from)?.href ?? null;
 }
 
@@ -61,7 +69,7 @@ export async function sendThroughBoundary<R extends FetchedResponse>(
   route: RouteHop<R>,
   devRef: string,
   secret: string,
-  refuse: (request: BrowserRequest) => void,
+  refuse: (request: BrowserRequest, fatal?: boolean) => void,
   photoOrganizationId?: string,
 ): Promise<void> {
   let hop: BrowserRequest = route.request;
@@ -79,17 +87,30 @@ export async function sendThroughBoundary<R extends FetchedResponse>(
     const headers = Object.keys(bypass).length ? { headers: { ...route.request.headers, ...bypass } } : {};
     const response = await route.fetch({ ...override, ...headers, maxRedirects: 0 });
     const target = redirectTarget(hop.url, response.status(), response.headers().location);
+    // Playwright reuses the original headers on route.fetch. Only sign-in needs a fresh
+    // navigation in the photo browser, never a replay of the authenticated request.
+    const signIn =
+      hop.navigation &&
+      method === 'GET' &&
+      hop.url === STAGING_ORIGIN + '/' &&
+      target === STAGING_ORIGIN + '/dashboard';
+    if (
+      REDIRECTS.includes(response.status()) &&
+      ((photo && !signIn) ||
+        (!hop.navigation &&
+          Object.keys(route.request.headers).some((key) =>
+            /^(authorization|apikey|cookie|x-vercel-protection-bypass)$/i.test(key),
+          )))
+    ) {
+      refuse({ ...hop, url: refusedOrigin(target ?? hop.url) }, true);
+      await route.abort();
+      return;
+    }
     if (target === null) {
       await route.fulfill(response);
       return;
     }
     const next = { ...hop, url: target };
-    if (photo && method === 'POST' && new URL(target).origin !== new URL(hop.url).origin) {
-      // A customer POST carries its link token. Never replay that body on another origin.
-      refuse(next);
-      await route.abort();
-      return;
-    }
     if (hop.navigation) {
       if (requestVerdict(next, devRef, photo) === 'refused') {
         refuse(next);

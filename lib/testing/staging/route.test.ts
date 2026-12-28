@@ -52,9 +52,16 @@ function fakeRoute(
     },
   };
   const refused: string[] = [];
+  const fatal: string[] = [];
   const run = (organizationId?: string) =>
-    sendThroughBoundary(route, DEV, SECRET, (hop) => refused.push(hop.url), organizationId);
-  return { sent, outcome, refused, run };
+    sendThroughBoundary(
+      route,
+      DEV,
+      SECRET,
+      (hop, failed) => (failed ? fatal : refused).push(hop.url),
+      organizationId,
+    );
+  return { sent, outcome, refused, fatal, run, headers: route.request.headers };
 }
 
 const asset = (url: string, method = 'GET') => ({ url, method, navigation: false, mainFrame: true });
@@ -165,26 +172,32 @@ test('a redirect target resolves against its request, and the refresh page escap
   );
 });
 
-test('redirects check the actual method on each photo hop and leave the bypass on staging', async () => {
+test('a photo redirect fails with only the origin and never replays credentials or the link', async () => {
   const org = '470b20c3-c71e-4936-b88f-0531dcea1206';
   const file = 'f302c977-4980-4859-804d-e6e2d3122391';
-  const url = `https://${'ab'.repeat(16)}.eu.r2.cloudflarestorage.com/werkflow-documents-dev/${org}/staging/fotos/${file}/${file}.jpg?X-Amz-Signature=${'cd'.repeat(32)}`;
-  const start = `${STAGING_ORIGIN}/upload`;
-  const put = fakeRoute(asset(start, 'PUT'), { [start]: { status: 307, location: url } });
-  await put.run(org);
-  expect(put.sent.map((hop) => hop.url)).toEqual([start, url]);
-  expect(put.sent[1]?.headers).toBeUndefined();
-  const get = fakeRoute(asset(start, 'PUT'), { [start]: { status: 303, location: url } });
-  await get.run(org);
-  expect(get.sent.map((hop) => hop.url)).toEqual([start]);
-  expect(get.refused).toEqual([url]);
+  const bucket = `https://${'ab'.repeat(16)}.eu.r2.cloudflarestorage.com`;
+  const signed = `${bucket}/werkflow-documents-dev/${org}/staging/fotos/${file}/${file}.jpg?X-Amz-Signature=${'cd'.repeat(32)}`;
+  const auth = `https://${DEV}.supabase.co`;
+  for (const [request, location] of [
+    [asset(auth + '/rest/v1/files'), signed],
+    [asset(STAGING_ORIGIN + '/upload', 'PUT'), signed],
+    [asset(STAGING_ORIGIN + '/api/fotos/senden', 'POST'), auth + '/auth/v1/token'],
+    [asset(STAGING_ORIGIN + '/upload', 'PUT'), STAGING_ORIGIN + '/next?token=hidden'],
+  ] as const) {
+    const route = fakeRoute(request, { [request.url]: { status: 307, location } });
+    if (request.url.startsWith(auth))
+      Object.assign(route.headers, { authorization: 'Bearer made-up', apikey: 'made-up' });
+    await route.run(org);
+    expect(route.sent.map((hop) => hop.url)).toEqual([request.url]);
+    expect(route.outcome.aborted).toBe(true);
+    expect(route.fatal).toEqual([new URL(location).origin]);
+  }
 });
 
-test('a customer POST never forwards the link token on a redirect to another allowed origin', async () => {
-  const start = `${STAGING_ORIGIN}/api/fotos/senden`;
-  const target = `https://${DEV}.supabase.co/auth/v1/token`;
-  const route = fakeRoute(asset(start, 'POST'), { [start]: { status: 307, location: target } });
+test('photo sign-in opens the dashboard as a fresh navigation without replaying the request', async () => {
+  const start = STAGING_ORIGIN + '/';
+  const route = fakeRoute(page(start), { [start]: { status: 307, location: '/dashboard' } });
   await route.run('470b20c3-c71e-4936-b88f-0531dcea1206');
-  expect(route.sent.map((hop) => hop.url)).toEqual([start]);
-  expect(route.refused).toEqual([target]);
+  expect(route.sent).toHaveLength(1);
+  expect(route.outcome.fulfilled).toEqual({ html: navigationTo(STAGING_ORIGIN + '/dashboard') });
 });
