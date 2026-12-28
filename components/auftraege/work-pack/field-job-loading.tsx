@@ -5,12 +5,12 @@ import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { Skeleton } from '@/components/ui/skeleton';
 
 export default function FieldJobLoading({ office }: { office: ReactNode }) {
-  return <RoleLoading office={office} field={<FieldPlaceholder />} />;
+  return <RoleLoading office={office} field={<JobFieldPlaceholder />} />;
 }
 
 // The response to every checklist tick includes the loading boundary. Reserve
 // the first screen only, using the same column tracks and dock as the visit.
-function FieldPlaceholder() {
+function JobFieldPlaceholder() {
   const quickAction = <Skeleton className="h-11 flex-1 md:h-9" />;
   return (
     <PageShell pattern="record-page">
