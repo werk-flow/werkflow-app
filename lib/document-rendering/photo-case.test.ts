@@ -72,6 +72,31 @@ async function pages(bytes: Uint8Array) {
   return result;
 }
 
+test('the longest stored readings fit under their photo on narrow stationery', async () => {
+  const reading = [
+    { label: 'Hersteller', value: 'W'.repeat(60) },
+    { label: 'Modell', value: 'M'.repeat(60) },
+    { label: 'Baujahr', value: '2100' },
+    { label: 'Angezeigter Code', value: 'X'.repeat(20) },
+  ];
+  const model = await photoCaseDocument(
+    'Erika',
+    { ...sent, photos: [{ ...plate, reading }] },
+    letter,
+    source,
+  );
+  const file = { format: 'png' as const, bytes: stationeryPng() };
+  const margins = { topMm: 20, rightMm: 20, bottomMm: 20, leftMm: 70 };
+  model.stationery = { firstPage: { file, margins }, followingPages: { file, margins } };
+  const sheets = await readPages(await renderBusinessDocument(model));
+  const caption = sheets.find((lines) => lines.some((line) => line.text === plate.title));
+  const words = caption
+    ?.map((line) => line.text)
+    .join('')
+    .replaceAll(' ', '');
+  for (const { value } of reading) expect(words).toContain(value);
+});
+
 test('the case title clears a wrapped company name and its address beside the logo', async () => {
   const model = await photoCaseDocument('Erika', sent, letter, source);
   model.sender = {
