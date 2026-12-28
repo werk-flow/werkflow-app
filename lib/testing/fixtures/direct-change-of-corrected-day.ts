@@ -11,6 +11,7 @@ import {
   boundary,
   clock,
   correctListed,
+  correct as approveCorrection,
   goTo,
   jobId,
   jobMinutes,
@@ -213,7 +214,26 @@ const removeLastBreak = (block: [string, string, string]) =>
     changes: [{ id: block[2], entryType: 'clock_out', jobId: null }],
   });
 
+async function changeLaterWork(ended: boolean, action: 'move' | 'delete') {
+  enter('clock_in', '32:00');
+  if (ended)
+    await approveCorrection('36:30', {
+      kind: 'missed_clock',
+      source: null,
+      proposedFacts: [boundary('clock_out', '33:30', { activityKind: 'work' })],
+    });
+  const block = work('34:00', '36:00');
+  goTo('37:00');
+  const before = (await readClock()).shows;
+  const result = await (action === 'move' ? saveBlock(block, '10:00', '12:00') : remove(block));
+  const after = (await readClock()).shows;
+  return `${result}, clock ${before.since} then ${after.since}, minutes ${before.presence} then ${after.presence}`;
+}
+
 const cases: Record<string, () => Promise<string>> = {
+  'move after a missing end': () => changeLaterWork(false, 'move'),
+  'move after an added end': () => changeLaterWork(true, 'move'),
+  'delete after an added end': () => changeLaterWork(true, 'delete'),
   'start corrected, the end earlier': async () => saveTime((await startCorrected()).end, '11:00'),
   'start corrected, the end before it': async () => saveTime((await startCorrected()).end, '08:30'),
   'start corrected, the end on it': async () => saveTime((await startCorrected()).end, '09:00'),

@@ -12,8 +12,11 @@ import { deriveClockActions, describeActivity } from '@/lib/time-tracking/clock-
 import { todayRunningSince } from '@/lib/time-tracking/helpers';
 import { computeZeiterfassungLiveTotals } from '@/lib/time-tracking/live-totals';
 import { calendarCorrectionBoundaries } from '@/lib/time-corrections/calendar-draft';
+import { ORGANIZATION_A } from './action-boundary-world';
+import { enter } from './entered-day-world';
 import {
   at,
+  startAt,
   boundary,
   clock,
   correct,
@@ -205,6 +208,68 @@ const cases: Record<string, Case> = {
   },
 };
 
+const { readOwnClock } = await import('@/lib/time-tracking/own-clock-read');
+
+async function legacyClock() {
+  goTo('13:00');
+  const { state, shows } = await readClock();
+  const phone = await readOwnClock({
+    orgId: ORGANIZATION_A,
+    userId: workerId,
+    role: 'employee',
+    isManagerOrAbove: false,
+  });
+  assert.ok(phone.success);
+  const times = ['status', 'captureModel', 'clockInTime', 'statusStartedAt', 'todayMinutes'] as const;
+  for (const field of [...times, 'currentActivity', 'resumeActivity'] as const)
+    assert.deepEqual(phone.clock[field], state[field], field);
+  assert.equal(state.legacyOpen, state.captureModel === 'legacy');
+  assert.equal(state.dayBreakPolicy === null, state.isClockedIn);
+  return { state, shows };
+}
+
+const legacy: Record<string, unknown> = {};
+for (const name of ['later start', 'call-out', 'job before a break', 'added end']) {
+  startCase();
+  const source = { kind: 'legacy_entry', id: enter('clock_in', '08:00') } as const;
+  if (name === 'later start') await correct('12:10', { ...startAt('08:30'), source });
+  if (name === 'job before a break') {
+    enter('break_start', '12:00');
+    await correct('12:10', { ...toJob('08:00', otherJobId), source });
+  }
+  if (name === 'call-out') {
+    await correct('12:10', {
+      kind: 'reclassify',
+      source: { ...source, id: enter('break_start', '12:00') },
+      proposedFacts: [boundary('break_start', '12:00', { activityKind: 'callout' })],
+    });
+    const listed = { entryType: 'clock_in', at: '12:00' } as const;
+    const edit: Change = { kind: 'edit', proposedFacts: [boundary('break_start', '11:30')] };
+    assert.equal(await correctListed('12:20', listed, edit), 'approved');
+  }
+  if (name === 'added end')
+    await correct('12:10', {
+      kind: 'missed_clock',
+      source: null,
+      proposedFacts: [boundary('clock_out', '09:30', { activityKind: 'work' })],
+    });
+  const { state, shows } = await legacyClock();
+  assert.equal(state.captureModel, 'legacy');
+  const shown = shownMinutes(state);
+  const shift = state.clockInTime && formatBerlinLocalDateTime(state.clockInTime).slice(11, 16);
+  const activity = state.currentActivity?.kind;
+  const resume = state.resumeActivity?.kind;
+  legacy[name] = { ...shows, shift, activity, resume, job: state.resumeJobInfo?.title, shown };
+  if (name === 'added end') {
+    assert.equal(state.status, 'clocked_out');
+    continue;
+  }
+  enter('clock_out', '13:00');
+  const after = await legacyClock();
+  assert.equal(after.state.status, 'clocked_out');
+  assert.deepEqual(shownMinutes(after.state), shown, name);
+}
+
 const results: Record<string, unknown> = {};
 for (const [name, { play, next }] of Object.entries(cases)) {
   startCase();
@@ -331,6 +396,7 @@ const { week: automaticWeek } = await minutes();
 
 process.stdout.write(
   JSON.stringify({
+    legacy,
     results,
     afterMidnight,
     aDayLater,

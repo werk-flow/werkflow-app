@@ -12,7 +12,7 @@ import {
   sortTimeEntries,
 } from '@werkflow/domain/time-entries';
 import { calculateCalendarWorkBlocks, splitIntoBlocks, type CalendarWorkBlock } from './calendar-blocks';
-import { deriveCurrentClockState } from './helpers';
+import type { enteredTimeThatCounts } from '@/lib/time-corrections/entered-time';
 import type { TimeEntry } from './types';
 import {
   countingInOrder,
@@ -311,16 +311,6 @@ export function otherTimeRefusal(
   return preserved ? null : otherTimeReason(edit, blocks);
 }
 
-/** The entry since which the person's clock runs: it reads today's entries as they are recorded, without corrections. */
-function runningSince(recorded: readonly TimeEntry[]): TimeEntry | undefined {
-  const { isClockedIn, statusStartedAt } = deriveCurrentClockState([...recorded]);
-  return isClockedIn
-    ? getEffectiveTimeEntries(recorded, { sameLocalDayOnly: true }).findLast(
-        ({ entryType, timestamp }) => entryType !== 'clock_out' && timestamp === statusStartedAt,
-      )
-    : undefined;
-}
-
 /**
  * Why a change of one block may not leave the person's clock as it would, or null: it starts or stops
  * no time but that of the block. An earlier block of today that lacks its end would run again as soon
@@ -333,9 +323,17 @@ export function brokenClock(
     recorded,
     kept,
     shown,
-  }: { recorded: readonly TimeEntry[]; kept: readonly TimeEntry[]; shown: readonly TimeEntry[][] },
+    entered,
+  }: {
+    recorded: TimeEntry[];
+    kept: TimeEntry[];
+    shown: readonly TimeEntry[][];
+    entered: ReturnType<typeof enteredTimeThatCounts>;
+  },
 ): TimeValidationFailure | { error: 'invalid_input' } | null {
-  const [before, after] = [runningSince(recorded), runningSince(kept)];
+  const now = new Date();
+  const before = entered.clock(recorded, now).running;
+  const after = entered.clock(kept, now).running;
   if (before?.id === after?.id) return null;
   // What runs from the entry where a block ends is the work after it, also where that entry is the block's.
   const bounds = new Set(
