@@ -51,6 +51,7 @@ type WorkArtifactsSectionProps = WorkArtifactTarget & {
    * their lead holding is touched.
    */
   refreshOnLeadSignal?: boolean;
+  bare?: boolean;
 };
 
 export function WorkArtifactsSection({
@@ -66,6 +67,7 @@ export function WorkArtifactsSection({
   instructionOptions = [],
   defaultSiteId,
   readOnly = false,
+  bare = false,
   refreshOnLeadSignal = false,
 }: WorkArtifactsSectionProps): ReactElement {
   const { selectedId, editing, restoredDraft, draftDevice, ...open } = useOpenArtifact(initialArtifacts);
@@ -88,7 +90,7 @@ export function WorkArtifactsSection({
     <div
       id="arbeitsnachweise"
       data-testid="work-artifacts-section"
-      className="rounded-lg border bg-card p-4 sm:p-5"
+      className={bare ? undefined : 'rounded-lg border bg-card p-4 sm:p-5'}
     >
       <WorkArtifactList
         artifacts={artifacts}

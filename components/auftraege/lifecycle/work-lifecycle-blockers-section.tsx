@@ -1,6 +1,6 @@
 'use client';
 
-import { NO_BLOCKERS } from './work-lifecycle-empty';
+import { NO_BLOCKERS, pointHeader } from './work-lifecycle-empty';
 import { Plus } from 'lucide-react';
 
 import { SectionTitle } from '@/components/shared/section-title';
@@ -89,18 +89,19 @@ export function workLifecycleBlockersSection({
   rowBusy,
   openDialog,
 }: WorkLifecycleBlockersSectionProps) {
+  const add = { 'aria-label': 'Blocker hinzufügen', ...openDialog({ type: 'blocker' }) };
   return (
     <section>
-      <div className="mb-1 flex min-h-9 flex-wrap items-center justify-between gap-x-2">
+      <div className={pointHeader(record)}>
         {record ? (
           <SectionTitle className="text-foreground">Blocker & Parkplatz</SectionTitle>
         ) : (
           <h3 className="text-sm font-medium">Blocker & Parkplatz</h3>
         )}
         {!readOnly && (isManager || snapshot.targetType === 'job') && (
-          <Button type="button" size="sm" variant="ghost" flushStart {...openDialog({ type: 'blocker' })}>
+          <Button type="button" size="sm" variant="ghost" flushStart {...add}>
             <Plus className="size-4" />
-            Blocker hinzufügen
+            {record ? 'Hinzufügen' : 'Blocker hinzufügen'}
           </Button>
         )}
       </div>

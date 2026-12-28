@@ -1,19 +1,20 @@
 'use client';
 
+import { useState } from 'react';
+import { useMediaQuery } from '@/hooks/use-media-query';
 import { Trash2 } from 'lucide-react';
-import { JOB_BACK, JOB_CALL, JOB_EDIT, JOB_ROUTE } from './job-record-labels';
+import { JOB_BACK, JOB_BOARD, JOB_CALL, JOB_EDIT, JOB_INVOICE, JOB_ROUTE } from './job-record-labels';
 import type { ReactNode } from 'react';
 import { RecordRow } from '@/components/shared/record-rows';
-import { TextLink } from '@/components/ui/text-link';
-import { SectionTitle } from '@/components/shared/section-title';
-import { formatGermanDate } from '@/lib/utils';
+import { Section } from '@/components/shared/section';
+import { formatBerlin } from '@/lib/utils';
 import { jobFormEditsSchedule } from '@/lib/jobs/visit-schedule';
 import type { OfficeRecord } from '../lifecycle/work-lifecycle-office';
 import { RecordPage } from '@/components/shared/record-page';
 import { UsableContent } from '@/components/shared/usable-content';
 import { LiveDot } from '@/components/ui/live-dot';
 import { StatusPill } from '@/components/ui/badge';
-import { CreateInvoiceButton } from '@/components/rechnungen/create-invoice-button';
+import { lazyCreateInvoiceDialog } from '@/components/rechnungen/create-invoice-button';
 import { formatSiteAddress } from '@/lib/clients/types';
 import type { JobWithDetails } from '@/lib/jobs/types';
 import { phoneHref, routeHref } from '@/lib/ui/contact-links';
@@ -34,8 +35,25 @@ type JobRecordProps = OfficeRecord & {
   parts: JobSections;
 };
 
-function useRecordTools(dialogs: JobRecordProps['dialogs']) {
-  return {
+function useRecordTools({ dialogs, job }: JobRecordProps) {
+  const [open, setOpen] = useState(false);
+  const desktop = useMediaQuery('(min-width: 48rem)');
+  const invoice = {
+    id: 'invoice',
+    ...JOB_INVOICE,
+    onClick: () => setOpen(true),
+    preload: lazyCreateInvoiceDialog.preload,
+    pending: lazyCreateInvoiceDialog.useWaiting(open),
+  };
+  const dialog = job.client && (
+    <lazyCreateInvoiceDialog.Dialog
+      open={open}
+      onOpenChange={setOpen}
+      preset={{ client: { id: job.client.id, name: job.client.name }, work: { kind: 'job', id: job.id } }}
+    />
+  );
+  const tools = {
+    ...(job.client && { companion: invoice }),
     action: {
       id: 'edit',
       ...JOB_EDIT,
@@ -44,6 +62,7 @@ function useRecordTools(dialogs: JobRecordProps['dialogs']) {
       pending: lazyEditJobDialog.useWaiting(dialogs.showEditDialog),
     },
     menu: [
+      ...(job.client && !desktop ? [invoice] : []),
       {
         id: 'delete',
         label: 'Auftrag löschen',
@@ -55,6 +74,7 @@ function useRecordTools(dialogs: JobRecordProps['dialogs']) {
       },
     ],
   };
+  return { tools, dialog };
 }
 
 function jobIdentity({ job, title, active, kiPanel, status }: JobRecordProps) {
@@ -74,24 +94,13 @@ function jobIdentity({ job, title, active, kiPanel, status }: JobRecordProps) {
       ...(phone ? [{ id: 'call', ...JOB_CALL, href: phoneHref(phone) }] : []),
       ...(address ? [{ id: 'route', ...JOB_ROUTE, href: routeHref(address) }] : []),
     ],
-    ...(kiPanel || job.client
-      ? {
-          utility: (
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              {kiPanel}
-              {job.client && (
-                <CreateInvoiceButton
-                  preset={{
-                    client: { id: job.client.id, name: job.client.name },
-                    work: { kind: 'job', id: job.id },
-                  }}
-                />
-              )}
-            </div>
-          ),
-        }
-      : {}),
+    ...(kiPanel && { utility: <div className="mt-2">{kiPanel}</div> }),
   };
+}
+
+function visitDate(date: string) {
+  const sameYear = date.slice(0, 4) === formatBerlin(new Date(), 'date').slice(-4);
+  return formatBerlin(date, sameYear ? 'weekdayDayMonth' : 'weekdayDate').replace('., ', ' ');
 }
 
 function visits(job: JobWithDetails) {
@@ -99,26 +108,29 @@ function visits(job: JobWithDetails) {
   const several = count !== undefined && !jobFormEditsSchedule(count);
   const date = job.plannedDate;
   return (
-    <section className="space-y-2">
-      <SectionTitle as="h2" className="text-foreground">
-        Einsätze
-      </SectionTitle>
-      <RecordRow
-        kind="dated"
-        date={date ? formatGermanDate(date) : null}
-        {...(date && { time: job.plannedTime?.slice(0, 5) ?? 'Ganztägig' })}
-        title={several ? `${count} geplante Termine` : date ? 'Geplanter Termin' : 'Kein Termin geplant'}
-        status={
-          <TextLink href={!several && date ? `/kalender?date=${date}` : '/kalender'}>Zur Plantafel</TextLink>
-        }
-      />
-    </section>
+    <Section
+      title="Einsätze"
+      {...(count !== undefined && { count })}
+      action={{ ...JOB_BOARD, href: !several && date ? `/kalender?date=${date}` : '/kalender' }}
+      state={{
+        kind: 'ready',
+        content: (
+          <RecordRow
+            kind="dated"
+            date={date ? visitDate(date) : null}
+            title={date ? (job.plannedTime?.slice(0, 5) ?? 'Ganztägig') : 'Kein Termin geplant'}
+            {...(date && { meta: several ? 'Mehrere Termine' : 'Geplanter Termin' })}
+            status={null}
+          />
+        ),
+      }}
+    />
   );
 }
 
 export function JobRecord(props: JobRecordProps) {
-  const { job, dialogs, parts, overview } = props;
-  const tools = useRecordTools(dialogs);
+  const { job, parts, overview } = props;
+  const { tools, dialog } = useRecordTools(props);
   return (
     <UsableContent name="auftrag">
       <RecordPage
@@ -135,7 +147,7 @@ export function JobRecord(props: JobRecordProps) {
             { id: 'client', region: parts.client },
             { id: 'project', region: parts.project },
             { id: 'details', title: 'Details', state: { kind: 'ready', content: parts.details } },
-            { id: 'lead', region: <>{parts.lead}</> },
+            { id: 'lead', title: 'Projektleitung', state: { kind: 'ready', content: parts.lead } },
             { id: 'parties', state: { kind: 'ready', content: parts.billing } },
           ],
           side: {
@@ -155,6 +167,7 @@ export function JobRecord(props: JobRecordProps) {
           ...(props.history && { history: [{ id: 'history', region: props.history }] }),
         }}
       />
+      {dialog}
     </UsableContent>
   );
 }

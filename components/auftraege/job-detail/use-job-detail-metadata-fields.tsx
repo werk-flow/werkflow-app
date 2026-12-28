@@ -172,6 +172,7 @@ function buildJobDetailScheduleFields({
   return [
     {
       label: 'Geplantes Datum',
+      shortLabel: 'Datum',
       value: scheduleEditable ? (
         formatGermanDate(liveJob.plannedDate, { empty: '—' })
       ) : (
@@ -208,6 +209,7 @@ function buildJobDetailScheduleFields({
     },
     {
       label: 'Geplante Uhrzeit',
+      shortLabel: 'Uhrzeit',
       value: formatPlannedTime(liveJob.plannedTime),
       editableConfig: editsSchedule
         ? {
@@ -244,6 +246,7 @@ function buildJobDetailEffortFields({
   return [
     {
       label: 'Geschätzte Dauer',
+      shortLabel: 'Dauer',
       value: formatDurationOrDash(liveJob.estimatedDurationMinutes),
       editableConfig: editsSchedule
         ? {
@@ -261,9 +264,7 @@ function buildJobDetailEffortFields({
               });
               // Taken back in the planning dialog: the job keeps its duration.
               if (isPlanningWarning(result)) return;
-              if (!result.success) {
-                throw new Error('Failed to update estimated duration');
-              }
+              if (!result.success) throw new Error('Failed to update estimated duration');
               applyLiveJobPatch(result.job);
             },
             placeholder: 'z.B. 2.5',

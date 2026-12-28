@@ -33,7 +33,7 @@ import { workLifecycleErrorMessage } from './work-lifecycle-messages';
 import { officeHistory } from './work-lifecycle-gates-history';
 import { StatusPill } from '@/components/ui/badge';
 import { StaleRegion } from '@/components/shared/stale-region';
-import { workLifecycleStatusHeader } from './work-lifecycle-status';
+import { workLifecycleStatusHeader, workStatusBadges } from './work-lifecycle-status';
 
 // Every dialog of the card saves through the server, and the field worker's job list prefetches
 // the job page's code, so a static import put them into every field cold start
@@ -393,22 +393,26 @@ export function WorkLifecycleCard({
       />
     </section>
   );
-  return jobSteps?.record ? jobSteps.record(recordParts(overview, state)) : overview;
+  return jobSteps?.record
+    ? jobSteps.record(recordParts(overview, state, workStatusBadges(header, true)))
+    : overview;
 }
 
 /** One live read owns the record's header, next action and history, including on the server. */
 function recordParts(
   overview: ReactElement,
   { snapshot, pendingState, view }: ReturnType<typeof useWorkLifecycleCardState>,
+  badges: ReactElement,
 ) {
   return {
     overview,
     status: (
-      <span data-job-state="" {...unconfirmedMarker(pendingState !== null)}>
+      <div className="contents" data-job-state="" {...unconfirmedMarker(pendingState !== null)}>
         <StatusPill domain="work" state={snapshot.executionState}>
           {WORK_EXECUTION_LABELS[snapshot.executionState]}
         </StatusPill>
-      </span>
+        {badges}
+      </div>
     ),
     history: (
       <StaleRegion stale={view.isStale} onRetry={view.replace}>

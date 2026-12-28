@@ -1,3 +1,8 @@
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import { FactLine } from '@/components/shared/fact-line';
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { cn } from '@/lib/utils';
 import { formatSiteAddress } from '@/lib/clients/types';
 import { KeyRound, MapPin, Phone, UserRound } from 'lucide-react';
 import { Section } from '@/components/shared/section';
@@ -6,87 +11,74 @@ import { TextLink } from '@/components/ui/text-link';
 import { CLIENT_TYPE_LABELS, type JobWithDetails } from '@/lib/jobs/types';
 import { phoneHref } from '@/lib/ui/contact-links';
 
+function jobRelationFact(title: string, children: ReactNode) {
+  const content = <div className="space-y-1 text-action wrap-anywhere">{children}</div>;
+  return <Section title={title} density="fact" state={{ kind: 'ready', content }} />;
+}
+
 function phoneLine(phone: string) {
   return (
-    <p className="flex items-start gap-2">
-      <Phone className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-      <TextLink href={phoneHref(phone)}>{phone}</TextLink>
-    </p>
+    <FactLine className="mt-1" icon={Phone} name="Telefon">
+      <a
+        href={phoneHref(phone)}
+        className={cn(
+          'rounded-sm font-medium tabular-nums text-primary-text underline-offset-4 hover:underline focus-control',
+          PRESS_FEEDBACK_CLASS,
+        )}
+      >
+        {phone}
+      </a>
+    </FactLine>
   );
 }
 
-export function JobRelations({
-  job: { client, contact, site },
-  onClient,
-}: {
-  job: JobWithDetails;
-  onClient: () => void;
-}) {
+export function JobRelations({ job, onClient }: { job: JobWithDetails; onClient: () => void }) {
+  const { client, contact, site } = job;
   return (
     <>
-      <Section
-        title="Kunde"
-        density="fact"
-        state={{
-          kind: 'ready',
-          content: (
-            <div className="space-y-1 text-action wrap-anywhere">
-              {client ? (
-                <>
-                  <TextLink href={`/kunden/${client.id}`} className="press-link text-base font-semibold">
-                    {client.name}
-                  </TextLink>
-                  <p className="text-muted-foreground">{CLIENT_TYPE_LABELS[client.clientType]}</p>
-                  {client.email && <p>{client.email}</p>}
-                  {client.phone && client.phone !== contact?.phone && phoneLine(client.phone)}
-                </>
-              ) : (
-                <Button type="button" variant="outline" onClick={onClient}>
-                  Kein Kunde zugewiesen
-                </Button>
-              )}
-              {contact && (
-                <>
-                  <p className="flex items-start gap-2">
-                    <UserRound className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                    <span>
-                      {contact.name}
-                      {contact.role ? ' (' + contact.role + ')' : ''}
-                    </span>
-                  </p>
-                  {contact.phone && phoneLine(contact.phone)}
-                </>
-              )}
-            </div>
-          ),
-        }}
-      />
-      {site && (
-        <Section
-          title="Einsatzort"
-          density="fact"
-          state={{
-            kind: 'ready',
-            content: (
-              <div className="space-y-1 text-action wrap-anywhere">
-                <p>{site.name}</p>
-                {formatSiteAddress(site) && (
-                  <p className="flex items-start gap-2">
-                    <MapPin className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                    {formatSiteAddress(site)}
-                  </p>
+      {jobRelationFact(
+        'Kunde',
+        <>
+          {client ? (
+            <>
+              <Link
+                href={`/kunden/${client.id}`}
+                className={cn(
+                  'rounded-sm text-base font-semibold wrap-anywhere text-foreground underline-offset-4 hover:underline focus-control',
+                  PRESS_FEEDBACK_CLASS,
                 )}
-                {site.accessNotes && (
-                  <p className="flex items-start gap-2">
-                    <KeyRound className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                    Zugang: {site.accessNotes}
-                  </p>
-                )}
-              </div>
-            ),
-          }}
-        />
+              >
+                {client.name}
+              </Link>
+              <p className="text-muted-foreground">{CLIENT_TYPE_LABELS[client.clientType]}</p>
+              {client.email && <p>{client.email}</p>}
+              {client.phone && client.phone !== contact?.phone && phoneLine(client.phone)}
+            </>
+          ) : (
+            <Button type="button" variant="outline" onClick={onClient}>
+              Kein Kunde zugewiesen
+            </Button>
+          )}
+          {contact && (
+            <>
+              <FactLine icon={UserRound}>
+                {contact.name}
+                {contact.role ? ' (' + contact.role + ')' : ''}
+              </FactLine>
+              {contact.phone && phoneLine(contact.phone)}
+            </>
+          )}
+        </>,
       )}
+      {site &&
+        jobRelationFact(
+          'Einsatzort',
+          <>
+            <p>{site.name}</p>
+            {formatSiteAddress(site) && <FactLine icon={MapPin}>{formatSiteAddress(site)}</FactLine>}
+            {site.accessNotes && <FactLine icon={KeyRound}>Zugang: {site.accessNotes}</FactLine>}
+          </>,
+        )}
     </>
   );
 }
@@ -98,32 +90,22 @@ export function JobProjectFact({
   project: JobWithDetails['project'];
   onProject: () => void;
 }) {
-  return (
-    <Section
-      title="Projekt"
-      density="fact"
-      state={{
-        kind: 'ready',
-        content: (
-          <div className="space-y-1 text-action wrap-anywhere">
-            {project?.projectNumber ? (
-              <>
-                <TextLink
-                  href={`/auftraege/projekt/${encodeURIComponent(project.projectNumber)}`}
-                  className="press-link font-semibold"
-                >
-                  {project.name}
-                </TextLink>
-                <p className="text-muted-foreground">{project.projectNumber}</p>
-              </>
-            ) : (
-              <Button type="button" variant="outline" onClick={onProject}>
-                Keinem Projekt zugeordnet
-              </Button>
-            )}
-          </div>
-        ),
-      }}
-    />
+  return jobRelationFact(
+    'Projekt',
+    project?.projectNumber ? (
+      <>
+        <TextLink
+          href={`/auftraege/projekt/${encodeURIComponent(project.projectNumber)}`}
+          className="press-link font-semibold"
+        >
+          {project.name}
+        </TextLink>
+        <p className="text-muted-foreground">{project.projectNumber}</p>
+      </>
+    ) : (
+      <Button type="button" variant="outline" onClick={onProject}>
+        Keinem Projekt zugeordnet
+      </Button>
+    ),
   );
 }

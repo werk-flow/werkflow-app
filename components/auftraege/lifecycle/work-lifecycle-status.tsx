@@ -93,7 +93,9 @@ export function workStatusBadges(
       <StatusPill domain="planning" state={snapshot.isPlanned ? 'planned' : 'unplanned'}>
         {snapshot.isPlanned ? 'Geplant' : 'Nicht geplant'}
       </StatusPill>
-      <StatusPill {...startReadinessPill(snapshot, canStart)} />
+      {(!stateInHeader || snapshot.readinessLoadFailed) && (
+        <StatusPill {...startReadinessPill(snapshot, canStart)} />
+      )}
       {parking && (
         <StatusPill domain="blocker" state="parking">
           Geparkt
@@ -201,27 +203,31 @@ function officeCheck(check: ReadinessDimension, onRetry: () => Promise<unknown>)
   const unassessed = unknown && (check.key === 'travel' || check.key === 'tools');
   const state = READINESS_CHECK_LABELS[check.state];
   const details = unassessed ? [state] : checkDetails(check);
-  return (
-    <div key={check.key} className="flex min-w-0 flex-wrap items-start gap-x-2 text-action wrap-anywhere">
-      {unknown ? (
-        <span className="inline-flex items-start gap-1.5 font-medium">
-          <span aria-hidden className="-my-px size-5.5 shrink-0" />
-          {check.label}
+  const words = (
+    <span>
+      {check.label}
+      {!unassessed && <span className="sr-only">{state}</span>}
+      {details.map((detail) => (
+        <span key={detail} className="block font-normal text-muted-foreground">
+          {detail}
         </span>
+      ))}
+    </span>
+  );
+  return (
+    <div key={check.key} className="min-w-0 wrap-anywhere">
+      {unknown ? (
+        <Marker family="open" wrap>
+          {words}
+        </Marker>
       ) : (
         <Marker
           name={check.state === 'ok' ? 'fulfilled' : check.key === 'material' ? 'material' : 'review'}
           wrap
         >
-          {check.label}
+          {words}
         </Marker>
       )}
-      {!unassessed && <span className="sr-only">{state}</span>}
-      <div className="min-w-0 grow text-right text-muted-foreground sm:text-left">
-        {details.map((detail) => (
-          <p key={detail}>{detail}</p>
-        ))}
-      </div>
     </div>
   );
 }

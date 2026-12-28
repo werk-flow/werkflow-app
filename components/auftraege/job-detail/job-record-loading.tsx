@@ -2,21 +2,15 @@
 
 import { officeWorkLoading, workPlaceholder } from '../lifecycle/work-lifecycle-loading';
 import { WorkBillingPartiesSkeleton } from '../shared/work-billing-parties-skeleton';
-import { Link2, PackagePlus, Plus, ShoppingCart, Upload, UserPlus } from 'lucide-react';
+import { Link2, Plus, Upload, UserPlus } from 'lucide-react';
 import { RecordPageFrame, type StandardRecord } from '@/components/shared/record-page-frame';
 import { JOB_DISPATCH_CARD_SKELETON } from './job-dispatch-card';
 import { RecordRow } from '@/components/shared/record-rows';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { MetadataFacts } from '@/components/shared/metadata-value-row';
-import { JOB_BACK, JOB_CALL, JOB_EDIT, JOB_ROUTE } from './job-record-labels';
+import { JOB_BACK, JOB_BOARD, JOB_CALL, JOB_EDIT, JOB_INVOICE, JOB_ROUTE } from './job-record-labels';
 
-const visits = (
-  <div className="space-y-2">
-    {workPlaceholder('Einsätze', 'w-fit text-base leading-5 font-semibold')}
-    <RecordRow kind="dated" loading date="" time=" " title="" status="Zur Plantafel" />
-  </div>
-);
 const materialActions = (
   <div className="flex flex-wrap gap-2">
     {['Entnahme buchen', 'Verbraucht', 'Zurücklegen', 'Reservieren'].map((label) => (
@@ -25,10 +19,8 @@ const materialActions = (
         {label}
       </ButtonSkeleton>
     ))}
-    <div className="flex gap-2">
-      <IconButtonSkeleton />
-      <IconButtonSkeleton />
-    </div>
+    <IconButtonSkeleton />
+    <IconButtonSkeleton />
   </div>
 );
 const stock = Array.from({ length: 4 }, (_, index) => (
@@ -50,9 +42,9 @@ const facts = [
   'Titel',
   'Beschreibung',
   'Priorität',
-  'Geplantes Datum',
-  'Geplante Uhrzeit',
-  'Geschätzte Dauer',
+  'Datum',
+  'Uhrzeit',
+  'Dauer',
   'Aufwand',
   'Ort',
   'Erstellt am',
@@ -63,21 +55,23 @@ const loading: StandardRecord['state'] = {
   action: JOB_EDIT,
   menu: true,
   shortTitle: true,
-  badges: true,
+  badges: 'pair',
   customer: true,
   address: true,
   quick: [JOB_CALL, JOB_ROUTE],
-  feedback: (
-    <div className="mt-2 flex gap-2">
-      <ButtonSkeleton variant="outline" size="sm" buttonClassName="gap-1.5">
-        <span className="size-4" />
-        <span className="sr-only sm:not-sr-only">Rechnung erstellen</span>
-      </ButtonSkeleton>
-    </div>
-  ),
+  companion: JOB_INVOICE,
   main: [
     { id: 'overview', region: officeWorkLoading },
-    { id: 'visits', region: visits },
+    {
+      id: 'visits',
+      title: 'Einsätze',
+      count: null,
+      action: { ...JOB_BOARD, loading: true },
+      state: {
+        kind: 'loading',
+        skeleton: <RecordRow kind="dated" loading date="" title="" meta=" " status={null} />,
+      },
+    },
   ],
   facts: [
     {
@@ -139,14 +133,19 @@ const loading: StandardRecord['state'] = {
     afterMain: [
       {
         id: 'material',
-        title: 'Material',
-        actions: [
-          { label: 'Im Shop bestellen', icon: ShoppingCart, loading: true },
-          { label: 'Material planen', icon: Plus, loading: true },
-          { label: 'Aus Lager entnehmen', icon: PackagePlus, loading: true },
-        ],
-        count: null,
-        state: { kind: 'loading', skeleton: <>{stock}</> },
+        region: (
+          <>
+            <div className="mb-2.5 flex items-center gap-2">
+              {workPlaceholder('Material 4', 'mr-auto text-base font-semibold')}
+              <ButtonSkeleton variant="ghost" size="sm">
+                <span className="size-4" />
+                Material planen
+              </ButtonSkeleton>
+              <IconButtonSkeleton />
+            </div>
+            {stock}
+          </>
+        ),
       },
     ],
     afterFacts: [

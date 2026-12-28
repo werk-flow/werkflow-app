@@ -200,7 +200,8 @@ export function lifecycleState(page: Page, state: WorkExecutionState): Locator {
 }
 
 export function lifecycleBadge(page: Page, badge: LifecycleBadge): Locator {
-  return lifecycleHeader(page).getByText(LIFECYCLE_BADGES[badge], { exact: true });
+  const record = confirmed(page.getByRole('main').locator('[data-job-state]'));
+  return lifecycleHeader(page).or(record).getByText(LIFECYCLE_BADGES[badge], { exact: true });
 }
 
 /**

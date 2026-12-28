@@ -148,7 +148,7 @@ export function officeWorkStep(props: OfficeControls, readiness: ReactElement) {
       {unpark && <InlinePending active={props.rowBusy.isBusy(unpark)} label="Blocker wird aktualisiert" />}
       {pendingState && <InlinePending active label="Arbeitsstand wird gespeichert" />}
       {jobSteps?.record && <div className="pt-4">{readiness}</div>}
-      {workStatusBadges({ snapshot, canStart, parking, blockingCount }, !!jobSteps?.record)}
+      {!jobSteps?.record && workStatusBadges({ snapshot, canStart, parking, blockingCount })}
     </div>
   );
   return { panel, promoted, unpark, handoverPromoted: action?.id === 'handover' };

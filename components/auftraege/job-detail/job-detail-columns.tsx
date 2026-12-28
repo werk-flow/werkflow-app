@@ -219,6 +219,7 @@ export function useJobMainParts({
     ),
     evidence: initialArtifacts ? (
       <WorkArtifactsSection
+        bare={record}
         targetType="job"
         targetId={liveJob.id}
         initialArtifacts={initialArtifacts}

@@ -86,15 +86,20 @@ test('one live state heads the office record and the visit keeps the dated board
     '/kalender?date=2027-01-15',
   );
   await expect(main.getByRole('button', { name: 'Bearbeiten', exact: true })).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Rechnung erstellen', exact: true })).toBeVisible();
+  await expect(main.getByText('Startbereit', { exact: true })).toHaveCount(0);
+  await expect(main.getByText('Nicht bewertet', { exact: true })).toHaveCount(2);
   await page.setViewportSize({ width: 375, height: 844 });
+  await expect(main.getByRole('button', { name: 'Rechnung erstellen', exact: true })).toHaveCount(0);
   await main.getByRole('button', { name: 'Weitere Aktionen', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: 'Rechnung erstellen', exact: true })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'Bearbeiten', exact: true })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'Auftrag löschen', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await nextStepPanel(page).getByRole('button', { name: 'Ausführung starten', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Ausführung starten', exact: true });
   await dialog.getByRole('button', { name: 'Änderung speichern', exact: true }).click();
-  await expect(main.locator('[data-job-state]')).toHaveText('In Ausführung');
+  await expect(main.locator('[data-job-state]').getByText('In Ausführung', { exact: true })).toBeVisible();
   await expect(main.getByText('Nicht begonnen', { exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => window.uiContractLifecycle.transitions)).toBe(1);
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { NO_DEPENDENCIES } from './work-lifecycle-empty';
+import { NO_DEPENDENCIES, pointHeader } from './work-lifecycle-empty';
 import { Plus, Unlink } from 'lucide-react';
 
 import { SectionTitle } from '@/components/shared/section-title';
@@ -85,18 +85,19 @@ export function workLifecycleDependenciesSection({
   rowBusy,
   openDialog,
 }: WorkLifecycleDependenciesSectionProps) {
+  const add = { 'aria-label': 'Voraussetzung hinzufügen', ...openDialog({ type: 'dependency' }) };
   return (
     <section>
-      <div className="mb-1 flex min-h-9 flex-wrap items-center justify-between gap-x-2">
+      <div className={pointHeader(record)}>
         {record ? (
           <SectionTitle className="text-foreground">Voraussetzungen</SectionTitle>
         ) : (
           <h3 className="text-sm font-medium">Voraussetzungen</h3>
         )}
         {isManager && (
-          <Button type="button" size="sm" variant="ghost" flushStart {...openDialog({ type: 'dependency' })}>
+          <Button type="button" size="sm" variant="ghost" flushStart {...add}>
             <Plus className="size-4" />
-            Voraussetzung hinzufügen
+            {record ? 'Hinzufügen' : 'Voraussetzung hinzufügen'}
           </Button>
         )}
       </div>

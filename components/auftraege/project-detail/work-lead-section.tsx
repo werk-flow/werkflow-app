@@ -64,13 +64,15 @@ export function WorkLeadSection({
   const target = { targetType, targetId };
   return (
     <section
-      aria-labelledby="work-lead-title"
+      aria-labelledby={targetType === 'project' ? 'work-lead-title' : undefined}
       className="space-y-3 wrap-anywhere"
       data-testid="work-lead-section"
     >
-      <SectionTitle id="work-lead-title" as="h2" fact={targetType !== 'job'}>
-        Projektleitung
-      </SectionTitle>
+      {targetType === 'project' && (
+        <SectionTitle id="work-lead-title" as="h2" fact>
+          Projektleitung
+        </SectionTitle>
+      )}
       {panel ? (
         <WorkLeadSummary
           panel={panel}
