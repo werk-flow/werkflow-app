@@ -21,7 +21,7 @@ import type { CalendarJob } from '@/lib/jobs/types';
 import { MATERIAL_UNRESERVED_LABEL } from '@/lib/dispatch/readiness';
 import { unavailabilityLabel, unavailableAssignees, type BoardPeople } from '@/lib/calendar/board-model';
 
-type CalendarCardSize = 'board' | 'day' | 'month';
+type CalendarCardSize = 'phone' | 'board' | 'day' | 'month';
 export type VisitDetails = { dispatch: CalendarDispatchState; material: boolean };
 
 export function visitDetails(
@@ -148,64 +148,102 @@ function cardPresentation(props: CalendarCardProps) {
   ]
     .filter(Boolean)
     .join(', ');
-  const frame = visitFrame(family, oneLine ? 'line' : day ? 'day' : 'board', note, Boolean(inactive));
+  const frame = visitFrame(
+    family,
+    oneLine ? 'line' : size === 'phone' ? 'phone' : day ? 'day' : 'board',
+    note,
+    Boolean(inactive),
+  );
   return { name, frame, family, oneLine, day, note, signal, subtitle, time, inactive };
 }
 
+function visitExtras({ compact, chips = [], details, size }: CalendarCardProps) {
+  return (
+    !compact &&
+    (chips.length > 0 || details) && (
+      <span
+        className="flex min-w-0 flex-wrap gap-1 wrap-anywhere pt-0.5"
+        style={size === 'board' ? { marginInline: 'clamp(-6px, 100% - 96px, 0px)' } : undefined}
+      >
+        {chips.map((chip) => (
+          <span key={chip} className="text-warning-text">
+            {chip}
+          </span>
+        ))}
+        {details && visitChips(details)}
+      </span>
+    )
+  );
+}
+
 function cardContent(props: CalendarCardProps, presentation: ReturnType<typeof cardPresentation>) {
-  const { job, size, compact = false, locked = false, chips = [], details } = props;
+  const { job, size, compact = false, locked = false } = props;
   const { family, note, day, inactive, signal, oneLine, subtitle, time } = presentation;
   const place = job.location ?? job.clientAddress;
+
+  const title = calendarVisitTitle({
+    family,
+    title: job.title,
+    note,
+    day,
+    locked,
+    inactive,
+    series: Boolean(job.seriesId),
+    alert: day || compact || oneLine ? signal : undefined,
+    number: size === 'month' ? job.jobNumber : null,
+    compact,
+  });
+  if (oneLine) return title;
+  const extra = visitExtras(props);
+  const when = job.plannedTime ? (
+    calendarVisitTime(family, time, Boolean(inactive), size === 'phone')
+  ) : (
+    <span className="text-muted-foreground">{time}</span>
+  );
+  if (day)
+    return (
+      <>
+        {title}
+        {job.plannedTime && when}
+        <span className="flex min-w-0 flex-col text-muted-foreground">
+          {job.clientName && <span className="truncate">{job.clientName}</span>}
+          {place && <span className="truncate">{place}</span>}
+          {!place && !job.clientName && <span className="truncate">{subtitle}</span>}
+        </span>
+        {extra}
+      </>
+    );
+  const location = (
+    <span className="h-4 truncate text-muted-foreground" title={subtitle}>
+      {subtitle || job.jobNumber}
+    </span>
+  );
+  if (size === 'phone')
+    return (
+      <>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+          <span className="w-24 shrink-0">{when}</span>
+          <span className="flex w-28 min-w-0 grow flex-col">
+            <span className="text-action">{title}</span>
+            {location}
+          </span>
+          {props.conflict && (
+            <span className="ml-auto text-foreground">
+              <Marker name="conflict" secondary>
+                Konflikt
+              </Marker>
+            </span>
+          )}
+        </span>
+        {extra}
+      </>
+    );
   return (
     <>
-      {calendarVisitTitle({
-        family,
-        title: job.title,
-        note,
-        day,
-        locked,
-        inactive,
-        series: Boolean(job.seriesId),
-        alert: day || compact || oneLine ? signal : undefined,
-        number: size === 'month' ? job.jobNumber : null,
-        compact,
-      })}
-      {!oneLine && (
-        <>
-          {day && job.plannedTime && calendarVisitTime(family, time, Boolean(inactive))}
-          {day ? (
-            <span className="flex min-w-0 flex-col text-muted-foreground">
-              {job.clientName && <span className="truncate">{job.clientName}</span>}
-              {place && <span className="truncate">{place}</span>}
-              {!place && !job.clientName && <span className="truncate">{subtitle}</span>}
-            </span>
-          ) : (
-            <>
-              <span className="h-4 truncate text-muted-foreground" title={subtitle}>
-                {subtitle || job.jobNumber}
-              </span>
-              {job.plannedTime ? (
-                calendarVisitTime(family, time, Boolean(inactive))
-              ) : (
-                <span className="text-muted-foreground">{time}</span>
-              )}
-            </>
-          )}
-          {!compact && (chips.length > 0 || details) && (
-            <span
-              className="flex min-w-0 flex-wrap gap-1 wrap-anywhere pt-0.5"
-              style={size === 'board' ? { marginInline: 'clamp(-6px, 100% - 96px, 0px)' } : undefined}
-            >
-              {chips.map((chip) => (
-                <span key={chip} className="text-warning-text">
-                  {chip}
-                </span>
-              ))}
-              {details && visitChips(details)}
-            </span>
-          )}
-        </>
-      )}
+      {title}
+      {location}
+      {when}
+      {extra}
     </>
   );
 }

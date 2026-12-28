@@ -547,3 +547,26 @@ for (const width of [375, 1280]) {
     await expect(toggle).toBeFocused();
   });
 }
+
+test('the phone strip selects an existing date, keeps today separate and does not read the week again', async ({
+  page,
+}) => {
+  await openStart(page, '2026-09-08T10:00:00Z', 375);
+  await resolveCalendarRead(page, 0, 'Rohrprüfung');
+  const today = page.getByRole('button', { name: 'Heute, Di 8.9.', exact: true });
+  const sunday = page.getByRole('button', { name: 'So 13.9.', exact: true });
+  await expect(today).toHaveAttribute('aria-current', 'date');
+  await sunday.click();
+  await expect(sunday).toHaveAttribute('aria-pressed', 'true');
+  await expect(today).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('region', { name: 'So 13.9.', exact: true })).toBeFocused();
+  await page.getByRole('button', { name: 'Heute', exact: true }).click();
+  await expect(today).toHaveAttribute('aria-pressed', 'true');
+  const date = page.getByRole('region', { name: 'Di 8.9.', exact: true });
+  await expect(date).toBeFocused();
+  const top = await date.boundingBox();
+  const strip = await today.boundingBox();
+  if (!top || !strip) throw new Error('Missing day strip or day section');
+  expect(top.y).toBeGreaterThanOrEqual(strip.y + strip.height);
+  expect(await page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+});

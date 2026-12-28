@@ -1,0 +1,146 @@
+'use client';
+
+import { type ReactNode, useLayoutEffect, useRef } from 'react';
+import { PlainButton } from '@/components/ui/plain-button';
+import { ScrollRegion } from '@/components/ui/scroll-region';
+import { Skeleton } from '@/components/ui/skeleton';
+import { WEEKDAY_SHORT, type BoardColumn } from '@/lib/calendar/board-layout';
+import { formatRefusalDate } from '@/lib/calendar/messages';
+import { calendarWeekPeriod } from '@/lib/calendar/header-labels';
+import { inlineScrollDelta } from '@/lib/ui/tab-strip-scroll';
+import { cn, dayMonth } from '@/lib/utils';
+import { getLocalWeekday } from '@werkflow/domain/berlin';
+import { CALENDAR_LAYER_CLASS } from '../surface/layers';
+
+export type PhoneSelection = { date: string; select: (date: string) => void };
+export const PHONE_DAY_CLASS = 'px-4 pb-4';
+const GROUP = 'mt-4 flex min-w-0 flex-col gap-1.5';
+const HEADING = 'flex min-w-0 items-center gap-2 text-action';
+const DATE_STYLE = { height: 52, minWidth: 'max(44px, calc((100% - 24px) / 5))' };
+const DATE_STRIP = cn('sticky top-0 bg-background px-4 pb-3.5', CALENDAR_LAYER_CLASS.sticky);
+export const PHONE_DAY_OFFSET = DATE_STYLE.height + 14;
+
+export function phoneWeekPeriod(date: string, today: string, anchor: Date, weeks: number) {
+  return (
+    <div className="text-xs">
+      <div data-week-date="" className="text-sm font-semibold text-foreground">
+        {WEEKDAY_SHORT[getLocalWeekday(date)]} {dayMonth(date)}
+      </div>
+      {calendarWeekPeriod(anchor, weeks).label} ·{' '}
+      {`heute ${WEEKDAY_SHORT[getLocalWeekday(today)]} ${dayMonth(today)}`}
+    </div>
+  );
+}
+
+export function PhoneGroup({ heading, children }: { heading: ReactNode; children: ReactNode }) {
+  return (
+    <div className={GROUP}>
+      {heading && (
+        <div data-week-part="" className={HEADING}>
+          {heading}
+        </div>
+      )}
+      {children}
+    </div>
+  );
+}
+
+function dateButtonClass(active: boolean, today: boolean) {
+  return cn(
+    'flex flex-1 flex-col items-center justify-center gap-0.5 rounded-md border text-xs font-semibold',
+    active
+      ? 'border-transparent bg-foreground text-background'
+      : today
+        ? 'border-primary-text text-primary-text'
+        : 'bg-card text-muted-foreground',
+  );
+}
+
+type DatesProps = { columns: readonly BoardColumn[] } & (
+  | { id: string; selection: PhoneSelection; loading?: never; selectedDate?: never }
+  | { id?: never; selection?: never; loading: 'dates' | 'rows'; selectedDate?: string | undefined }
+);
+
+/** Only the strip scrolls sideways. Its buttons lead to the corresponding days in the single vertical list. */
+export function PhoneDates(props: DatesProps) {
+  const { columns, id, selection, loading } = props;
+  const selected = selection?.date ?? props.selectedDate ?? columns[0]?.date;
+  const strip = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const root = strip.current;
+    const tab = root?.querySelector<HTMLElement>('[aria-pressed=true]');
+    if (root && tab)
+      root.scrollLeft += inlineScrollDelta(root.getBoundingClientRect(), tab.getBoundingClientRect());
+  }, [selected, columns]);
+  return (
+    <div data-week-part="" className={DATE_STRIP}>
+      <ScrollRegion name="tab-strip" ref={strip} className="flex gap-1.5 [scrollbar-width:none]">
+        {columns.map(({ weekday, date, isToday }) => {
+          const active = date === selected;
+          const label = `${WEEKDAY_SHORT[weekday]} ${formatRefusalDate(date)}`;
+          if (loading === 'dates') return <Skeleton key={date} style={DATE_STYLE} />;
+          return (
+            <PlainButton
+              data-week-date=""
+              key={date}
+              style={DATE_STYLE}
+              className={dateButtonClass(active, isToday)}
+              aria-label={isToday ? `Heute, ${label}` : label}
+              aria-current={isToday ? 'date' : undefined}
+              aria-pressed={active}
+              aria-controls={id && id + date}
+              disabled={Boolean(loading)}
+              onClick={() => {
+                selection?.select(date);
+                const section = id && document.getElementById(id + date);
+                if (section) {
+                  section.focus({ preventScroll: true });
+                  section.scrollIntoView({ block: 'start', inline: 'nearest' });
+                }
+              }}
+            >
+              {WEEKDAY_SHORT[weekday]}
+              <span className={cn('text-sm', !active && !isToday && 'text-foreground')}>
+                {Number(date.slice(8))}
+              </span>
+            </PlainButton>
+          );
+        })}
+      </ScrollRegion>
+    </div>
+  );
+}
+
+export function loadingPhoneWeek(
+  days: readonly BoardColumn[],
+  dated: boolean,
+  people: number,
+  selectedDate: string | undefined,
+) {
+  return (
+    <div className="sm:hidden" aria-hidden>
+      <PhoneDates columns={days} loading={dated ? 'rows' : 'dates'} selectedDate={selectedDate} />
+      <div className={PHONE_DAY_CLASS}>
+        <div data-week-part="">
+          <Skeleton className="h-5 w-16" />
+        </div>
+        {[38, 30, 42, 34, 38, 30].slice(0, people).map((width, index) => (
+          <div key={index} className={GROUP}>
+            {people > 1 && (
+              <div data-week-part="" className={HEADING}>
+                <Skeleton className="size-6.5 rounded-full" />
+                <Skeleton className="h-3.5" style={{ width: width + '%' }} />
+                <Skeleton className="ml-auto h-3 w-20" />
+              </div>
+            )}
+            <Skeleton
+              data-loading-visit={index === 4 ? 'free' : 'planned'}
+              className="rounded-sm"
+              style={{ height: index === 4 ? 44 : 62 }}
+            />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

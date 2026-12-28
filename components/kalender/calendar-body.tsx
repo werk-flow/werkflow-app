@@ -164,6 +164,7 @@ function LoadingSurface({
   return (
     <KalenderContentSkeleton
       view={viewState.view}
+      selectedDate={viewState.phoneSelection.date}
       monthAnchor={toLocalDateString(viewState.currentDate)}
       isAdminOrManager={isAdminOrManager}
       density={density}
@@ -226,6 +227,7 @@ function CalendarSurface(props: CalendarSurfaceProps): React.JSX.Element {
       <Plantafel
         {...everyView}
         {...boardWeekAnchor(viewState, props.todayIso)}
+        phoneSelection={viewState.phoneSelection}
         preferences={preferences}
         showActualTime={viewScope.showActualTime}
         board={board}

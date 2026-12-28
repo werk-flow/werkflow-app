@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { CalendarPlus, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { calendarActionLabel, formatDateDisplay, calendarStepLabel } from '@/lib/calendar/header-labels';
+import { phoneWeekPeriod } from './board/phone-week-parts';
 import { PageHeaderSlot } from '@/components/shared/page-action';
 import { CalendarPageHeader } from '@/components/shared/calendar-page';
 import { Button } from '@/components/ui/button';
@@ -13,6 +14,7 @@ import type { TimeEntry } from '@/lib/time-tracking/types';
 import type { CalendarViewState } from './use-calendar-view-state';
 
 export function CalendarHeader({
+  phone,
   viewState,
   isAdminOrManager,
   onManualEntrySuccess,
@@ -21,6 +23,7 @@ export function CalendarHeader({
   tabs,
   tools,
 }: {
+  phone: boolean;
   viewState: CalendarViewState;
   isAdminOrManager: boolean;
   onManualEntrySuccess: (entries: TimeEntry[]) => void;
@@ -47,7 +50,11 @@ export function CalendarHeader({
             {view === 'week' && <PageHeaderSlot />}
           </>
         }
-        phonePeriod={formatDateDisplay(currentDate, view, horizonWeeks, true)}
+        phonePeriod={
+          phone && view === 'week'
+            ? phoneWeekPeriod(viewState.phoneSelection.date, viewState.todayIso, currentDate, horizonWeeks)
+            : formatDateDisplay(currentDate, view, horizonWeeks, true)
+        }
         action={
           <Button {...action}>
             <CalendarPlus aria-hidden />

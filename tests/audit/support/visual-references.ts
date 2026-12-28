@@ -124,11 +124,16 @@ async function normalizeText(
         const segment = node.parentElement?.getAttribute('data-segment');
         const part = segment && segmentStandIns[segment];
         if (part && value.trim()) return part;
+        if (boardDates && /^heute (Mo|Di|Mi|Do|Fr|Sa|So) \d{1,2}\.\d{1,2}\.$/.test(value))
+          return 'heute Mo ' + boardDates.Mo;
+        if (boardDates && /^\d{1,2}$/.test(value) && node.parentElement?.closest('button[data-week-date]')) {
+          const weekday = node.parentElement.closest('button')?.textContent?.slice(0, 2);
+          const date = weekday && boardDates[weekday];
+          if (date) return String(Number(date.slice(0, 2)));
+        }
         // The board's head and the phone's list both pair „Mo“ with „12.01.“.
         if (boardDates && /^\d{1,2}\.\d{1,2}\.$/.test(value.trim())) {
-          const heading = node.parentElement?.closest(
-            '[data-board-column], [data-plantafel][data-layout="list"] h2',
-          );
+          const heading = node.parentElement?.closest('[data-board-column], [data-week-date]');
           const weekday = heading?.textContent?.slice(0, 2);
           const date = weekday && boardDates[weekday];
           if (date) return date;

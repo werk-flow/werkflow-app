@@ -1,11 +1,43 @@
 'use client';
 
 import { useCallback, useMemo, useReducer, useState } from 'react';
+import { mondayOf } from '@/lib/calendar/board-layout';
+import { toLocalDateString } from '@/lib/utils';
 import { useBusinessDayRefresh } from '@/hooks/use-business-day-refresh';
 import { calendarAnchorDate, getCalendarFetchRange, shiftCalendarDate } from '@/lib/calendar/navigation';
 import type { CalendarPreferences } from '@/lib/calendar/preferences';
 import type { CalendarView } from './calendar-container';
 import { useCalendarPreferences } from './use-calendar-preferences';
+
+// The selected phone date is local to this anchor. Jumping within an
+// already loaded week must not shift the read window or the saved view.
+function useCalendarAnchor(initialDate: string | undefined, todayIso: string) {
+  const [currentDate, setCurrentDate] = useState(() => calendarAnchorDate(initialDate ?? todayIso));
+  const [picked, setPicked] = useState<{ anchor: Date; date: string } | null>(null);
+  const [jump, setJump] = useState<Date | null>(null);
+  const handleToday = useCallback(() => {
+    const date = calendarAnchorDate(todayIso);
+    setPicked(null);
+    setJump(date);
+    setCurrentDate(date);
+  }, [todayIso]);
+
+  const resetSelection = useCallback(() => {
+    setPicked(null);
+    setJump(null);
+  }, []);
+  const anchor = toLocalDateString(currentDate);
+  const todayJump = jump === currentDate && anchor === todayIso ? jump : null;
+  const selected = picked?.anchor === currentDate ? picked.date : todayJump ? todayIso : mondayOf(anchor);
+  return {
+    currentDate,
+    setCurrentDate,
+    todayJump,
+    handleToday,
+    resetSelection,
+    phoneSelection: { date: selected, select: (date: string) => setPicked({ anchor: currentDate, date }) },
+  };
+}
 
 /**
  * What the calendar shows: the saved preferences, the view (itself a
@@ -35,15 +67,16 @@ export function useCalendarViewState({
   // change, so the container's `todayIso` read moves to the new day.
   const [, renderNewBusinessDay] = useReducer((day: number) => day + 1, 0);
   useBusinessDayRefresh(renderNewBusinessDay);
-  const [currentDate, setCurrentDate] = useState(() => calendarAnchorDate(initialDate ?? todayIso));
-  const [jump, setJump] = useState<Date | null>(null);
+  const { currentDate, setCurrentDate, todayJump, handleToday, phoneSelection, resetSelection } =
+    useCalendarAnchor(initialDate, todayIso);
   const [view, setViewState] = useState<CalendarView>(initialView);
   const updatePreferences = useCallback(
     (update: Partial<CalendarPreferences>) => {
-      if (update.hideWeekends !== undefined || update.view !== undefined) setJump(null);
+      if (update.hideWeekends !== undefined || update.view !== undefined || update.horizonWeeks !== undefined)
+        resetSelection();
       savePreferences(update);
     },
-    [savePreferences],
+    [savePreferences, resetSelection],
   );
   const setView = useCallback(
     (next: CalendarView) => {
@@ -63,30 +96,27 @@ export function useCalendarViewState({
 
   const handlePrevious = useCallback(
     () => setCurrentDate((previous) => shiftCalendarDate(previous, view, -1, preferences.horizonWeeks)),
-    [view, preferences.horizonWeeks],
+    [setCurrentDate, view, preferences.horizonWeeks],
   );
   const handleNext = useCallback(
     () => setCurrentDate((previous) => shiftCalendarDate(previous, view, 1, preferences.horizonWeeks)),
-    [view, preferences.horizonWeeks],
+    [setCurrentDate, view, preferences.horizonWeeks],
   );
-  const handleToday = useCallback(() => {
-    const date = calendarAnchorDate(todayIso);
-    setJump(date);
-    setCurrentDate(date);
-  }, [todayIso]);
   const handleOpenDay = useCallback(
     (date: Date) => {
       setCurrentDate(date);
       setView('day');
     },
-    [setView],
+    [setCurrentDate, setView],
   );
 
   return {
+    todayIso,
+    phoneSelection,
     preferences,
     updatePreferences,
     currentDate,
-    todayJump: jump === currentDate ? jump : null,
+    todayJump,
     view,
     setView,
     needed,
