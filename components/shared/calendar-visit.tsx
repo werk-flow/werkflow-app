@@ -92,7 +92,7 @@ export function visitFrame(
 
 export function loadingVisit() {
   return (
-    <div className={cn(BOARD, 'flex h-full flex-col rounded-sm border border-transparent bg-muted')}>
+    <div className={cn(BOARD, 'flex h-full flex-col rounded-sm border bg-card')}>
       <div className={TITLE}>
         <Skeleton className={ICON} />
         <Skeleton className="h-4 w-2/3" />

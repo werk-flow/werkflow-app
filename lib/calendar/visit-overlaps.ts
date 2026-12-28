@@ -10,6 +10,16 @@ export type RowOverlaps = {
 
 type Interval = { start: number; end: number };
 
+/** The repeated autumn hour can put a later instant at or before the start on the Berlin clock. */
+export function visitInterval(start: Date, end: Date, dayEnd = false): string {
+  const from = formatBerlinLocalDateTime(start);
+  const to = formatBerlinLocalDateTime(end);
+  const clock = from.slice(11);
+  if (to <= from && end > start)
+    return `${clock} · ${Math.round((end.getTime() - start.getTime()) / 60_000)} min`;
+  return `${clock}–${dayEnd ? '24:00' : to.slice(11)}`;
+}
+
 /** Join intervals on the timeline before formatting the Berlin clock, including on a clock change. */
 function overlapLabels(intervals: Interval[]): string[] {
   const merged: Interval[] = [];
@@ -18,11 +28,9 @@ function overlapLabels(intervals: Interval[]): string[] {
     if (previous && interval.start <= previous.end) previous.end = Math.max(previous.end, interval.end);
     else merged.push(interval);
   }
-  const time = (instant: number) => formatBerlinLocalDateTime(new Date(instant)).slice(11, 16);
-  return merged.map(({ start, end }) => {
-    const until = end > getLocalDayEnd(new Date(start)).getTime() ? '24:00' : time(end);
-    return `${time(start)}–${until}`;
-  });
+  return merged.map(({ start, end }) =>
+    visitInterval(new Date(start), new Date(end), end > getLocalDayEnd(new Date(start)).getTime()),
+  );
 }
 
 /** Display only. The inputs have already passed the board's person and visit filters. */

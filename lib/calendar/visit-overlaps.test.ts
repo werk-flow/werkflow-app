@@ -62,3 +62,13 @@ test('one continuous warning covers touching and overlapping pairs but leaves ga
   expect(touching.count).toBe(2);
   expect(touching.rows.get('one')?.ranges.get('2026-09-07')).toEqual(['10:00–12:00']);
 });
+
+test('the repeated Berlin hour shows elapsed minutes instead of a backwards interval', () => {
+  const jobs = [
+    { id: 'outer', startAt: '2026-10-25T00:00Z', endAt: '2026-10-25T02:00Z' },
+    { id: 'inner', startAt: '2026-10-25T00:45Z', endAt: '2026-10-25T01:15Z' },
+  ];
+  const date = '2026-10-25';
+  const result = visitOverlaps(new Map([['one', jobs]]), [{ date }]);
+  expect(result.rows.get('one')?.ranges.get(date)).toEqual(['02:45 · 30 min']);
+});

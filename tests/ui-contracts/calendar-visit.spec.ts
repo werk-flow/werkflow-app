@@ -7,6 +7,13 @@ test('a time collision marks both visits, never their adjacent neighbour, and ke
 }) => {
   await openCalendarContract(page, 'calendar-board');
   await page.getByRole('button', { name: 'Gleichzeitige Termine' }).click();
+  const summary = page.getByRole('status', { name: 'Wochenübersicht' });
+  const team = page.getByRole('button', { name: /Ohne Team/ });
+  await expect(summary).toContainText('2 Konflikte');
+  await team.click();
+  await expect(summary).not.toContainText('Konflikt');
+  await expect(summary).toContainText('6 Einsätze');
+  await team.click();
   const first = card(page, 'Heizung im Dachgeschoss');
   const second = card(page, 'Zähler tauschen');
   const cell = boardCell(page, 'r1', '2026-09-08');
@@ -50,5 +57,8 @@ test('a time collision marks both visits, never their adjacent neighbour, and ke
   await page.getByRole('button', { name: 'Telefonansicht' }).click();
   await expect(first).toHaveAccessibleName(/Konflikt/);
   await expect(second).toHaveAccessibleName(/Konflikt/);
+  const thursday = page.getByRole('region', { name: 'Do 10.9.', exact: true });
+  await expect(thursday.getByRole('button', { name: /Nachtschicht.*Konflikt/ })).toBeVisible();
+  await expect(thursday.getByRole('button', { name: /Frühdienst.*Konflikt/ })).toBeVisible();
   await expect(first.getByText('Konflikt', { exact: true })).toBeVisible();
 });

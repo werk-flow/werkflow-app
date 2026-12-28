@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { WEEKDAY_SHORT, type BoardColumn } from '@/lib/calendar/board-layout';
 import {
   absenceItems,
+  occurrenceSpan,
   type BoardAbsenceItem,
   type BoardRowModel,
   type SchoolCalendarEntry,
@@ -78,12 +79,10 @@ export function PhoneBoard({
           )}
           visits={rowModels.flatMap((model) =>
             (jobsByRow.get(model.key) ?? [])
-              .filter(
-                (job) =>
-                  job.plannedDate &&
-                  column.date >= job.plannedDate &&
-                  column.date < (job.endDateExclusive ?? `${job.plannedDate}!`),
-              )
+              .filter((job) => {
+                const span = occurrenceSpan(job);
+                return span && span.startDate <= column.date && column.date < span.endDateExclusive;
+              })
               .map((job) => ({ job, model })),
           )}
           // A manager's phone list carries the person's name on each card.
