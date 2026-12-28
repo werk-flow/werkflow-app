@@ -8,6 +8,7 @@ import { loadContractBundle } from './open-fixture';
 
 declare global {
   interface Window {
+    uiContractFieldTabs?: true | 'dispatch-error' | 'pending' | 'two-pending' | 'changed' | 'empty';
     markClockTransitioned: () => Promise<void>;
   }
 }
@@ -263,6 +264,10 @@ test('a refused clock end shows inline and the worker retries at the same button
     page,
     'Deine Zeit konnte nicht beendet werden. Prüfe sie unter „Meine Zeit“ und versuche es erneut.',
   );
+  // On a phone the other transition buttons can push the refusal below the fold.
+  expect(await openGates(page).evaluate((gates) => gates.nextElementSibling?.getAttribute('role'))).toBe(
+    'alert',
+  );
   expect(await page.evaluate(() => window.uiContractLifecycle.transitions)).toBe(0);
   await page.evaluate(() => {
     window.clockContract.refuse = false;
@@ -291,4 +296,153 @@ test('a refused completion after the clock ended shows inline', async ({ page })
     window.clockContract.resolveTransition?.();
   });
   await expectInlineRefusal(page, workLifecycleErrorMessage('work_transition_not_authorized'));
+});
+
+test('the dock reports a refused clock end on Details and Auftrag, then clears it on retry', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractFieldTabs = true;
+  });
+  await mountFieldCard(page, { ...OPEN_GATES, activeJobClocks: 1 }, { initial: OWN_CLOCK_ON_JOB });
+  await page.evaluate(() => {
+    window.clockContract.refuse = true;
+  });
+  await page.getByRole('tab', { name: 'Details' }).click();
+  const action = page.getByTestId('field-primary-next-action');
+  await action.click();
+  await page.evaluate(() => window.clockContract.resolveTransition?.());
+  const refusal = page.getByRole('alert').filter({ hasText: 'Deine Zeit konnte nicht beendet werden.' });
+  await expect(refusal).toBeVisible();
+  await page.getByRole('tab', { name: 'Auftrag', exact: true }).click();
+  await expect(refusal).toBeVisible();
+  await action.click();
+  await expect(refusal).toHaveCount(0);
+});
+
+test('retrying a failed dispatch refreshes the route before the job offers completion as primary', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractFieldTabs = 'dispatch-error';
+  });
+  await mountFieldCard(page, OPEN_GATES, { initial: CLOCKED_OUT });
+  const primary = page.getByTestId('field-primary-next-action');
+  const error = page.getByRole('alert').filter({ hasText: 'Die Einsatzdaten konnten nicht geladen werden' });
+  await expect(error).toBeVisible();
+  await expect(primary).toHaveCount(0);
+  await error.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(error).toHaveCount(0);
+  await expect(
+    primary.and(page.getByRole('button', { name: 'Einsatz abschließen', exact: true })),
+  ).toBeVisible();
+  expect(await page.evaluate(() => window.uiContractServices.navigation)).toContain('refresh');
+});
+
+test('a failed live read of a newly dispatched job keeps the retry even after an empty list', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractFieldTabs = 'empty';
+  });
+  await mountFieldCard(page, OPEN_GATES, { initial: CLOCKED_OUT });
+  const primary = page.getByTestId('field-primary-next-action');
+  await expect(primary).toHaveText('Einsatz abschließen');
+  await page.evaluate(() => {
+    window.uiContractFieldTabs = 'pending';
+    window.uiContractLifecycle.failDispatch = true;
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+    window.calendarContract.emit('planning_dispatches');
+  });
+  const retry = page
+    .getByRole('region', { name: 'Mein Einsatz' })
+    .getByRole('button', { name: 'Erneut versuchen' });
+  await expect(retry).toBeVisible();
+  await expect(primary).toHaveCount(0);
+  await page.evaluate(() => {
+    window.uiContractLifecycle.failDispatch = false;
+  });
+  await retry.click();
+  await expect(primary).toHaveText('Einsatz bestätigen');
+});
+
+test('a withdrawal reaching the route before the cards never offers both primary actions', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractFieldTabs = 'pending';
+  });
+  await mountFieldCard(page, OPEN_GATES, { initial: CLOCKED_OUT });
+  const primary = page.getByTestId('field-primary-next-action');
+  await expect(primary).toHaveText('Einsatz bestätigen');
+  const release = await page.evaluateHandle(() => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    window.uiContractLifecycle.readsHeld = promise;
+    window.uiContractFieldTabs = 'empty';
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+    window.calendarContract.emit('planning_dispatches');
+    return resolve;
+  });
+  await expect
+    .poll(() => page.evaluate(() => window.uiContractServices.navigation))
+    .toContain('read-dispatch');
+  await expect(primary).toHaveText(['Einsatz bestätigen']);
+  await page.getByRole('button', { name: 'Rückfrage stellen' }).click();
+  const reason = page.getByRole('textbox', { name: 'Begründung' });
+  await reason.fill('Termin bereits belegt');
+  // Move to the dialog buttons so the typing hold lets the in-flight response commit.
+  await reason.press('Tab');
+  await release.evaluate((resolve) => resolve());
+  await expect(primary).toHaveText(['Einsatz abschließen']);
+  await expect(reason).toHaveValue('Termin bereits belegt');
+  const dialog = page.getByRole('dialog', { name: 'Rückfrage zum Einsatz' });
+  await expect(dialog.getByText('Der Einsatz ist nicht mehr aktiv.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Rückfrage senden' })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Schließen' })).toHaveCount(2);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(primary).toBeVisible();
+});
+
+test('a visit the office changes during a Rückfrage keeps the text and takes the sending away', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractFieldTabs = 'pending';
+  });
+  await mountFieldCard(page, OPEN_GATES, { initial: CLOCKED_OUT });
+  await page.getByRole('button', { name: 'Rückfrage stellen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Rückfrage zum Einsatz' });
+  const reason = dialog.getByRole('textbox', { name: 'Begründung' });
+  await reason.fill('Termin bereits belegt');
+  await reason.press('Tab');
+  await expect(dialog.getByRole('button', { name: 'Rückfrage senden' })).toBeVisible();
+  await page.evaluate(() => {
+    window.uiContractFieldTabs = 'changed';
+    window.calendarContract.emit('planning_dispatches');
+  });
+  await expect(dialog.getByText('Der Einsatz wurde zwischenzeitlich geändert.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Rückfrage senden' })).toHaveCount(0);
+  await expect(reason).toHaveValue('Termin bereits belegt');
+});
+
+test('two waiting visits are each confirmed on their own card, a single one in the dock', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractFieldTabs = 'two-pending';
+  });
+  await mountFieldCard(page, OPEN_GATES, { initial: CLOCKED_OUT });
+  const visits = page.getByRole('region', { name: 'Mein Einsatz' });
+  const confirm = page.getByRole('button', { name: 'Einsatz bestätigen' });
+  await expect(visits.getByText('Ab 05.01.2001 (ganztägig)')).toBeVisible();
+  await expect(visits.getByText('Ab 06.01.2001 (ganztägig)')).toBeVisible();
+  await expect(confirm).toHaveCount(2);
+  await expect(visits.getByRole('button', { name: 'Einsatz bestätigen' })).toHaveCount(2);
+  await page.evaluate(() => {
+    window.uiContractFieldTabs = 'pending';
+    window.calendarContract.emit('planning_dispatches');
+  });
+  await expect(confirm).toHaveCount(1);
+  await expect(visits.getByRole('button', { name: 'Einsatz bestätigen' })).toHaveCount(0);
 });

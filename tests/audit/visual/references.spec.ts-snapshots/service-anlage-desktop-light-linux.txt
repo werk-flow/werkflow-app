@@ -29,21 +29,17 @@ Wochenzahlen
 MK
 Martin Krämer
 Admin
-Service
-Servicefälle
 Anlagen & Geräte
-Wartung
-Bereitschaft
-Anlagen & Geräte
+ANL-2026-001
+Bearbeiten
 Gas-Brennwerttherme
 Aktiv
-ANL-2026-001
-·
 Wärmeerzeugung
-Bearbeiten
-Ersetzen
-Zustand ändern
+Familie Hoffmann
+·
+Lindenstraße 4, 71032 Böblingen
 Anlagendaten
+Zustand ändern
 Kategorie
 Wärmeerzeugung
 Untertyp
@@ -62,30 +58,33 @@ Gewährleistungsgeber
 Nicht erfasst
 Gewährleistungszeitraum
 Nicht erfasst
-Dokumente & Bilder
-Dokumente werden aus der zentralen Dokumentenablage verknüpft. Es entsteht keine Dateikopie.
-Verknüpfen
-Hochladen
-Noch keine Dokumente vorhanden.
-Hier hat noch niemand eine Datei abgelegt. Lade Dateien hoch oder verknüpfe vorhandene Dokumente aus der Dokumentenablage.
-Servicehistorie
-Strukturierte Änderungen und exakte Bezüge, neueste zuerst.
-Anlage erfasst
-12.01.2026, 08:00
-Martin Krämer
-· erfasst
-12.01.2026, 08:00
-Kunde & Einsatzort
-Familie Hoffmann
-Einfamilienhaus
-Lindenstraße 4, 71032 Böblingen
-Kennungen
-Seriennummer
-VA-21-448812 · Vaillant
 Verknüpfte Arbeit
 Verknüpfen
 Noch kein Auftrag oder Projekt verknüpft.
 An dieser Anlage lief noch keine Arbeit in WerkFlow. Verbinde Arbeit über „Verknüpfen“.
+Dokumente & Bilder (0)
+Dokumente werden aus der zentralen Ablage verknüpft. Es entsteht keine Dateikopie.
+Verknüpfen
+Hochladen
+Noch keine Dokumente vorhanden.
+Hier hat noch niemand eine Datei abgelegt. Lade Dateien hoch oder verknüpfe vorhandene Dokumente aus der Dokumentenablage.
+Kunde & Einsatzort
+Familie Hoffmann
+Einfamilienhaus
+Lindenstraße 4, 71032 Böblingen
+Ansprechpartner:
+Jürgen Hoffmann
+07031 228190
+Kennungen
+Seriennummer
+VA-21-448812
+· Vaillant
+Servicehistorie
 Herkunftsnachweis verknüpfen
-Archivieren
+Strukturierte Änderungen und exakte Bezüge, neueste zuerst.
+12.01.2026, 08:00
+Anlage erfasst
+Martin Krämer
+· erfasst
+12.01.2026, 08:00
 Nicht eingestempelt

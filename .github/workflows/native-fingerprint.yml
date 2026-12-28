@@ -41,6 +41,9 @@ jobs:
           sparse-checkout: |
             lib/mobile
             scripts/ci
+      # A try that is cut off leaves its token file behind, and the fresh one no longer knows of it.
+      - if: steps.checkout.outcome != 'success'
+        run: rm -f "$RUNNER_TEMP"/git-credentials-*.config
       - if: steps.checkout.outcome != 'success'
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         timeout-minutes: 2

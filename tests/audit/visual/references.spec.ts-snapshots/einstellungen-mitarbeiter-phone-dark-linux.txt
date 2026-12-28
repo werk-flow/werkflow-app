@@ -1,15 +1,11 @@
-Einstellungen
+Mitarbeiter
 Großhändler
 Kalender
 Zeiterfassung
 Mitarbeiter
 Kunden
-Mitarbeiter
-Zeigt, wer Freigaben verantwortet und wer diese Verantwortung zeitlich begrenzt vertritt.
-Gilt für Haustechnik Krämer GmbH
 Onboardingvorlagen
 Wiederverwendbare Ausgangspunkte. Es gibt keine automatisch angelegte Standardvorlage.
-Vorlage
 Noch keine Vorlage eingerichtet.
 WerkFlow legt keine Standardvorlage an. Richte über „Vorlage“ die erste für neue Mitarbeiter ein.
 Meine Verantwortlichkeiten und Vertretungen
@@ -21,6 +17,14 @@ Urlaubsfreigaben
 Aktuell verantwortlich
 Standard: Admin
 Arbeitsnachweise freigeben
+Aktuell verantwortlich
+Standard: Admin
+Übergaben prüfen
+Aktuell verantwortlich
+Standard: Admin
+Verantwortlichkeiten und Freigaben
+Feste Rollen bleiben verständlich. Einzelne Freigaben können gezielt übertragen werden, ohne weitere Verwaltungsrechte zu vergeben.
+Vorlage
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen
