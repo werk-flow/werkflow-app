@@ -18,7 +18,12 @@ import { addLocalDays } from '@werkflow/domain/berlin';
 import { ID_BATCH_SIZE, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import type { ApproverVacationRequest } from '@/lib/vacation/actions';
 import { EMPTY_HOLIDAY_CALENDAR } from '@/lib/personnel/targets';
-import { currentBreakPolicy, getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
+import { correctionFact } from '@/lib/testing/time-correction-arbitraries';
+import {
+  currentBreakPolicy,
+  getAutomaticBreakRanges,
+  getDefaultTimeTrackingSettings,
+} from '@/lib/time-tracking/settings';
 import { ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
 import { installRequestWaits } from './request-waits';
 import { field, installPageWorld, renderTree } from './page-render';
@@ -117,13 +122,13 @@ const world = await installPageWorld({
     },
   ],
 });
+const settings = getDefaultTimeTrackingSettings(ORGANIZATION_A);
 // The vacation queue counts each request against the organization's holidays; it has none.
 const cached = { ...(await import('@/lib/data/cached')) };
 mock.module('@/lib/data/cached', () => ({
   ...cached,
   getCachedOrganizationCalendar: async () => EMPTY_HOLIDAY_CALENDAR,
-  getCachedOrganizationSettings: async (organizationId: string) =>
-    getDefaultTimeTrackingSettings(organizationId),
+  getCachedOrganizationSettings: async () => settings,
 }));
 const { default: ZeiterfassungPage } = await import('@/app/(app)/zeiterfassung/(page)/page');
 
@@ -311,9 +316,89 @@ world.failingTables = failingTables;
 assert.deepEqual(await queuedTimeUsers(), [bueroId]);
 // A substitute may open the submitted block, never the unrelated work on that day.
 const selection = bueroEntries.map((id) => ({ id, version: bueroIn.updated_at }));
-// The submission closes one job and the next job closes it. Only the latter's time crosses the boundary.
 const originalEntries = world.tables.time_entries;
 assert.ok(originalEntries);
+// The calendar counts proposed work (07–09) toward the automatic break on the submission (10–15).
+settings.breakMode = 'automatic';
+world.tables.time_entries = [
+  { ...bueroIn, timestamp: '2026-10-13T08:00:00.000Z' },
+  { ...bueroOut, timestamp: '2026-10-13T13:00:00.000Z' },
+];
+const limited = await getPendingSessionDetails(selection);
+assert.ok(limited.success);
+assert.equal(limited.blocks.length, 1);
+assert.deepEqual(limited.blocks[0]?.breaks, []);
+assert.equal(limited.blocks[0]?.dayEntries, undefined);
+assert.equal(limited.blocks[0]?.breakDayPosition, undefined);
+assert.deepEqual(
+  limited.blocks[0]?.sourceEntries?.map(({ id }) => id),
+  bueroEntries,
+);
+const proposalId = '6d000000-0000-4000-8000-000000000144';
+const subject = { employeeRecordId: bueroRecordId, userId: bueroId };
+world.tables.time_correction_requests = [
+  {
+    id: proposalId,
+    organization_id: ORGANIZATION_A,
+    subject_user_id: bueroId,
+    subject_employee_record_id: bueroRecordId,
+    requested_by: bueroId,
+    kind: 'add',
+    status: 'submitted',
+    updated_at: bueroIn.updated_at,
+    current_revision: 1,
+  },
+];
+world.tables.time_correction_request_revisions = [
+  {
+    organization_id: ORGANIZATION_A,
+    request_id: proposalId,
+    revision: 1,
+    proposed_snapshot: {
+      schemaVersion: 1,
+      facts: [
+        correctionFact('start', 'clock_in', Date.parse('2026-10-13T05:00:00Z'), subject),
+        correctionFact('end', 'clock_out', Date.parse('2026-10-13T07:00:00Z'), subject),
+      ],
+    },
+  },
+];
+assert.deepEqual(
+  await getPendingSessionDetails(selection),
+  limited,
+  'a proposal reveals nothing to a delegate',
+);
+actAs(adminId, 'admin');
+const card = await getPendingSessionDetails(selection);
+assert.ok(card.success);
+assert.equal(card.blocks.length, 1);
+const [block] = card.blocks;
+assert.ok(block?.clockIn && block.clockOut && block.durationMinutes);
+assert.deepEqual(
+  block.sourceEntries?.map(({ id }) => id),
+  bueroEntries,
+);
+const breaks = getAutomaticBreakRanges(
+  block.clockIn.timestamp,
+  block.clockOut.timestamp,
+  block.breakPolicy,
+  block.breakDayPosition,
+);
+const rest = breaks.reduce(
+  (sum, range) => sum + (range.breakEnd.getTime() - range.breakStart.getTime()) / 60_000,
+  0,
+);
+assert.equal(
+  block.durationMinutes - rest,
+  270,
+  'approval details count proposed work toward the automatic break',
+);
+world.tables.time_correction_requests = [];
+world.tables.time_correction_request_revisions = [];
+settings.breakMode = 'manual';
+actAs(employeeId, 'employee');
+
+// The submission closes one job and the next job closes it. Only the latter's time crosses the boundary.
 const job = (id: string, title: string) => ({ id, title, organization_id: ORGANIZATION_A });
 const before = job('6d000000-0000-4000-8000-000000000141', 'Bad');
 const middle = job('6d000000-0000-4000-8000-000000000142', 'Heizung');
