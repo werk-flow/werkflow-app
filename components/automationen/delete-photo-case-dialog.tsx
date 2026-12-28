@@ -35,22 +35,24 @@ function deletionEffect({ unsentPhotos }: DeletedCase, sent: DeletedContent | nu
  */
 export function DeletePhotoCaseDialog({
   organizationId,
-  onClose,
+  open,
+  onOpenChange,
   onDeleted,
   ...current
 }: {
   organizationId: string;
   photoCase: DeletedCase;
   sent: DeletedContent | null;
-  onClose: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onDeleted: () => void | Promise<never>;
 }) {
   const [{ photoCase, sent }] = useState(current);
   const { run } = useServerAction(deletePhotoCase);
   return (
     <ConfirmActionDialog
-      open
-      onOpenChange={(open) => !open && onClose()}
+      open={open}
+      onOpenChange={onOpenChange}
       title={`${sent ? 'Anfrage von' : 'Link für'} „${photoCase.customerName}“ löschen?`}
       description={`${deletionEffect(photoCase, sent)} Das lässt sich nicht rückgängig machen.`}
       confirmLabel="Endgültig löschen"

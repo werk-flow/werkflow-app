@@ -21,6 +21,23 @@
           "sql": "CREATE TABLE time_clocks (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    record TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id)\n  ) STRICT"
         }
       ]
+    },
+    {
+      "user_version": 3,
+      "structure": [
+        {
+          "sql": "CREATE TABLE day_snapshots (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    valid_until INTEGER NOT NULL,\n    snapshot TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE time_events (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    operation_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    captured_at TEXT NOT NULL,\n    record TEXT NOT NULL\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE time_clocks (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    record TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE work_packs (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    valid_until INTEGER NOT NULL,\n    saved_at INTEGER NOT NULL,\n    day_version TEXT NOT NULL,\n    pack TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id, job_id)\n  ) STRICT"
+        }
+      ]
     }
   ],
   "records": [
@@ -1515,6 +1532,436 @@
       ],
       "time_events": [],
       "time_clocks": []
+    },
+    {
+      "day_snapshots": [
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "valid_until": 1798066800000,
+          "snapshot": {
+            "version": "1",
+            "berlinDate": "2026-12-23",
+            "validUntil": "2026-12-23T23:00:00.000Z",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "assignments": [
+              {
+                "jobId": "c0000000-0000-4000-8000-000000000001",
+                "jobNumber": null,
+                "title": "Heizung warten",
+                "requestedOutcome": null,
+                "plannedWorkingMinutes": null,
+                "visits": [
+                  {
+                    "startAt": null,
+                    "endAt": null
+                  }
+                ],
+                "customerName": null,
+                "customerPhone": null,
+                "siteName": null,
+                "siteAddress": null,
+                "accessNotes": null,
+                "contactName": null,
+                "contactRole": null,
+                "contactPhone": null,
+                "project": {
+                  "name": "Neubau",
+                  "projectNumber": "PRJ-1"
+                },
+                "instructions": [
+                  {
+                    "id": "d0000000-0000-4000-8000-000000000001",
+                    "content": "Filter wechseln",
+                    "groupLabel": null,
+                    "notes": null,
+                    "required": true,
+                    "done": false
+                  }
+                ]
+              }
+            ],
+            "confirmedAt": "2026-12-23T07:30:00.000Z",
+            "refusedJobs": []
+          }
+        }
+      ],
+      "time_events": [],
+      "time_clocks": [],
+      "work_packs": [
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "valid_until": 1798066800000,
+          "saved_at": 1798023600000,
+          "day_version": "1",
+          "pack": {
+            "version": "1",
+            "confirmedAt": "2026-12-23T08:00:00.000Z",
+            "validUntil": "2026-12-23T23:00:00.000Z",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "job": {
+              "id": "c0000000-0000-4000-8000-000000000001",
+              "jobNumber": null,
+              "title": "Heizung warten",
+              "requestedOutcome": null,
+              "priority": "mittel",
+              "plannedDate": null,
+              "plannedTime": null,
+              "plannedWorkingMinutes": null,
+              "customerName": null,
+              "customerPhone": null,
+              "siteName": null,
+              "siteAddress": null,
+              "accessNotes": null,
+              "contactName": null,
+              "contactRole": null,
+              "contactPhone": null,
+              "project": null
+            },
+            "executionState": "not_started",
+            "executionVersion": 0,
+            "nextAction": "start",
+            "instructions": {
+              "items": [],
+              "overflow": false
+            },
+            "evidence": {
+              "items": [],
+              "overflow": false
+            },
+            "documents": {
+              "items": [],
+              "overflow": false
+            },
+            "materialLines": {
+              "items": [],
+              "overflow": false
+            },
+            "ownTime": {
+              "items": [],
+              "overflow": false
+            },
+            "blockers": {
+              "items": [],
+              "overflow": false
+            }
+          }
+        },
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000002",
+          "valid_until": 1798066800000,
+          "saved_at": 1798023600000,
+          "day_version": "1",
+          "pack": {
+            "version": "2",
+            "confirmedAt": "2026-12-23T08:00:00.000Z",
+            "validUntil": "2026-12-23T23:00:00.000Z",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "job": {
+              "id": "c0000000-0000-4000-8000-000000000002",
+              "jobNumber": "AUF-42",
+              "title": "Heizung warten",
+              "requestedOutcome": "Filter erneuern",
+              "priority": "hoch",
+              "plannedDate": "2026-12-23",
+              "plannedTime": "09:00",
+              "plannedWorkingMinutes": 75,
+              "customerName": "Musterbetrieb",
+              "customerPhone": "00000 123",
+              "siteName": "Werkstatt",
+              "siteAddress": "Testweg 4, 00000 Musterstadt",
+              "accessNotes": "Eingang am Hof",
+              "contactName": "Alex Beispiel",
+              "contactRole": "Hausmeister",
+              "contactPhone": "00000 456",
+              "project": {
+                "id": "c1000000-0000-4000-8000-000000000001",
+                "name": "Neubau",
+                "projectNumber": "PRJ-1"
+              },
+              "sourceNumber": "ALT-7"
+            },
+            "executionState": "in_progress",
+            "executionVersion": 3,
+            "nextAction": "finish",
+            "instructions": {
+              "items": [
+                {
+                  "id": "d0000000-0000-4000-8000-000000000001",
+                  "content": "Filter wechseln",
+                  "itemKind": "instruction",
+                  "groupLabel": "Wartung",
+                  "notes": "Ersatz liegt bereit",
+                  "requirementState": "required",
+                  "isCompleted": true,
+                  "completionVersion": 2
+                }
+              ],
+              "overflow": false
+            },
+            "evidence": {
+              "items": [
+                {
+                  "id": "d1000000-0000-4000-8000-000000000001",
+                  "revisionId": "d2000000-0000-4000-8000-000000000001",
+                  "kind": "work_report",
+                  "status": "submitted",
+                  "title": "Arbeitsnachweis"
+                }
+              ],
+              "overflow": false
+            },
+            "documents": {
+              "items": [
+                {
+                  "id": "d3000000-0000-4000-8000-000000000001",
+                  "name": "Plan.pdf"
+                }
+              ],
+              "overflow": false
+            },
+            "materialLines": {
+              "items": [
+                {
+                  "id": "d4000000-0000-4000-8000-000000000001",
+                  "itemId": "d5000000-0000-4000-8000-000000000001",
+                  "name": "Filter",
+                  "unit": "Stk",
+                  "plannedQuantity": 2.5,
+                  "takenQuantity": 1,
+                  "usedQuantity": 1,
+                  "returnedQuantity": 0,
+                  "jobTakenQuantity": 2,
+                  "jobUsedQuantity": 1,
+                  "jobReturnedQuantity": 1,
+                  "preferredLocation": {
+                    "id": "d6000000-0000-4000-8000-000000000001",
+                    "name": "Hauptlager"
+                  }
+                }
+              ],
+              "overflow": false
+            },
+            "ownTime": {
+              "items": [
+                {
+                  "id": "d7000000-0000-4000-8000-000000000001",
+                  "entryType": "clock_in",
+                  "timestamp": "2026-12-23T06:00:00.000Z",
+                  "jobId": "c0000000-0000-4000-8000-000000000002"
+                }
+              ],
+              "overflow": false
+            },
+            "blockers": {
+              "items": [
+                {
+                  "id": "d8000000-0000-4000-8000-000000000001",
+                  "kind": "material",
+                  "reason": "Filter fehlt",
+                  "details": "Lieferung am Montag",
+                  "nextReviewDate": "2026-12-28"
+                }
+              ],
+              "overflow": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "day_snapshots": [
+        {
+          "user_id": "b0000000-0000-4000-8000-000000000002",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "valid_until": 1798066800000,
+          "snapshot": {
+            "version": "2",
+            "berlinDate": "2026-12-23",
+            "validUntil": "2026-12-23T23:00:00.000Z",
+            "userId": "b0000000-0000-4000-8000-000000000002",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "assignments": [
+              {
+                "jobId": "c0000000-0000-4000-8000-000000000001",
+                "jobNumber": "AUF-42",
+                "title": "Heizung warten",
+                "requestedOutcome": "Filter erneuern",
+                "plannedWorkingMinutes": 75,
+                "visits": [
+                  {
+                    "startAt": "2026-12-23T08:00:00.000Z",
+                    "endAt": "2026-12-23T09:15:00.000Z"
+                  }
+                ],
+                "customerName": "Musterbetrieb",
+                "customerPhone": "00000 123",
+                "siteName": "Werkstatt",
+                "siteAddress": "Testweg 4, 00000 Musterstadt",
+                "accessNotes": "Eingang am Hof",
+                "contactName": "Alex Beispiel",
+                "contactRole": "Hausmeister",
+                "contactPhone": "00000 456",
+                "project": {
+                  "name": "Neubau",
+                  "projectNumber": "PRJ-1"
+                },
+                "instructions": [
+                  {
+                    "id": "d0000000-0000-4000-8000-000000000001",
+                    "content": "Filter wechseln",
+                    "groupLabel": "Wartung",
+                    "notes": "Ersatz liegt bereit",
+                    "required": false,
+                    "done": true
+                  }
+                ]
+              },
+              {
+                "jobId": "c0000000-0000-4000-8000-000000000002",
+                "jobNumber": null,
+                "title": "Heizung warten",
+                "requestedOutcome": null,
+                "plannedWorkingMinutes": null,
+                "visits": [
+                  {
+                    "startAt": null,
+                    "endAt": null
+                  }
+                ],
+                "customerName": null,
+                "customerPhone": null,
+                "siteName": null,
+                "siteAddress": null,
+                "accessNotes": null,
+                "contactName": null,
+                "contactRole": null,
+                "contactPhone": null,
+                "project": null,
+                "instructions": []
+              }
+            ],
+            "confirmedAt": "2026-12-23T11:00:00.000Z",
+            "refusedJobs": []
+          }
+        }
+      ],
+      "time_events": [],
+      "time_clocks": [],
+      "work_packs": []
+    },
+    {
+      "day_snapshots": [
+        {
+          "user_id": "b0000000-0000-4000-8000-000000000002",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "valid_until": 1798066800000,
+          "snapshot": {
+            "version": "2",
+            "berlinDate": "2026-12-23",
+            "validUntil": "2026-12-23T23:00:00.000Z",
+            "userId": "b0000000-0000-4000-8000-000000000002",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "assignments": [
+              {
+                "jobId": "c0000000-0000-4000-8000-000000000001",
+                "jobNumber": "AUF-42",
+                "title": "Heizung warten",
+                "requestedOutcome": "Filter erneuern",
+                "plannedWorkingMinutes": 75,
+                "visits": [
+                  {
+                    "startAt": "2026-12-23T08:00:00.000Z",
+                    "endAt": "2026-12-23T09:15:00.000Z"
+                  }
+                ],
+                "customerName": "Musterbetrieb",
+                "customerPhone": "00000 123",
+                "siteName": "Werkstatt",
+                "siteAddress": "Testweg 4, 00000 Musterstadt",
+                "accessNotes": "Eingang am Hof",
+                "contactName": "Alex Beispiel",
+                "contactRole": "Hausmeister",
+                "contactPhone": "00000 456",
+                "project": {
+                  "name": "Neubau",
+                  "projectNumber": "PRJ-1"
+                },
+                "instructions": [
+                  {
+                    "id": "d0000000-0000-4000-8000-000000000001",
+                    "content": "Filter wechseln",
+                    "groupLabel": "Wartung",
+                    "notes": "Ersatz liegt bereit",
+                    "required": false,
+                    "done": true
+                  }
+                ]
+              },
+              {
+                "jobId": "c0000000-0000-4000-8000-000000000002",
+                "jobNumber": null,
+                "title": "Heizung warten",
+                "requestedOutcome": null,
+                "plannedWorkingMinutes": null,
+                "visits": [
+                  {
+                    "startAt": null,
+                    "endAt": null
+                  }
+                ],
+                "customerName": null,
+                "customerPhone": null,
+                "siteName": null,
+                "siteAddress": null,
+                "accessNotes": null,
+                "contactName": null,
+                "contactRole": null,
+                "contactPhone": null,
+                "project": null,
+                "instructions": []
+              }
+            ],
+            "confirmedAt": "2026-12-23T11:00:00.000Z",
+            "refusedJobs": ["c0000000-0000-4000-8000-000000000002"]
+          }
+        }
+      ],
+      "time_events": [],
+      "time_clocks": [],
+      "work_packs": [
+        {
+          "user_id": "b0000000-0000-4000-8000-000000000002",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000002",
+          "valid_until": 0,
+          "saved_at": 1798023600000,
+          "day_version": "2",
+          "pack": null
+        }
+      ]
+    },
+    {
+      "day_snapshots": [
+        {
+          "user_id": "b0000000-0000-4000-8000-000000000002",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "valid_until": 1798066800000,
+          "snapshot": {
+            "refusedJobs": ["c0000000-0000-4000-8000-000000000001"]
+          }
+        }
+      ],
+      "time_events": [],
+      "time_clocks": [],
+      "work_packs": []
     }
   ],
   "sessions": {

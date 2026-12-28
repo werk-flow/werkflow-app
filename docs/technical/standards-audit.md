@@ -60,7 +60,7 @@ The skeleton sweeps give a record page's record a name of ordinary length, the m
 - A capture id ending in `-loading` or `-error` captures that state.
 - Capture a changed screen before and after the change, so the reviewer judges a pair.
 - Images land under `.agent-logs/playwright-runs/<run>/acceptance/<set>/`. Only a capture whose entry in `acceptance/index.json` says `passed` is evidence. Cite it as `` `capture:<run-key>/<set>/<capture>-<width>-<scheme>` ``.
-- An image shown in a PR goes to the `pr-screenshots` prerelease ([file a PR](../../.claude/skills/file-pr/SKILL.md)), never into a branch.
+- Upload PR images to `pr-screenshots-<digit>` using the PR number’s last digit ([file a PR](../../.claude/skills/file-pr/SKILL.md)), never into a branch.
 - `.github/workflows/pr-screenshots.yml` deletes a PR's images when it closes. Commit a capture for the owner to look at to `werk-flow/werkflow-planning`, which is private, and link that copy.
 
 ### Hold each screen to Grundlagen and its pattern

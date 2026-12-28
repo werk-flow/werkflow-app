@@ -2,13 +2,9 @@
 # The release decision for .github/workflows/release.yml, on the checked-out main commit.
 # Usage: release-candidate.sh <manual|scheduled|dry-run>
 #
-# Writes sha, verified (a green full run exists), release (the run goes on) and, for a run
-# that stops, skip and skip_reason to $GITHUB_OUTPUT. A manual release always goes on. A scheduled one goes on only when
-# main moved since production, no rollback is in place, and its newest full run is green, or it has none yet and
-# the release runs its own. A dry run decides like a scheduled run and changes nothing.
-# Needs GITHUB_REF and origin/production fetched. It reads GitHub without a token through
-# full-run-verdict.sh, so a machine that holds none, such as a CI runner's release user
-# (werk-flow/werkflow-planning#517), decides too.
+# Check the starting commit before spending a full run. release-select.sh makes the
+# final decision after that run, or uses red_run to look for an older green commit.
+# Needs GITHUB_REF and origin/production fetched. GH_TOKEN is optional.
 set -euo pipefail
 
 mode="$1"
@@ -20,19 +16,18 @@ test "$GITHUB_REF" = refs/heads/main \
 sha="$(git rev-parse HEAD)"
 echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
-# Ends the run green. The skip, no-change or red-run, tells alert-issue.sh whether to speak.
+# Stop testing this commit. Only a red_run permits a scheduled fallback.
 skip() {
   {
     echo "release=false"
     echo "skip=$1"
     echo "skip_reason=$2"
   } >> "$GITHUB_OUTPUT"
-  echo "::notice title=No release::$2"
+  echo "::notice title=Candidate held::$2"
   exit 0
 }
 
-# A scheduled run ships the commit it started on. A release that started later, or a rerun days
-# on, may find production already past it: that run has nothing to do, and it is no failure.
+# A later release may already have shipped this commit or a descendant.
 if test "$mode" != manual && git merge-base --is-ancestor "$sha" origin/production; then
   if test "$sha" = "$(git rev-parse origin/production)"; then
     skip no-change "main (${sha}) equals production; nothing to release."
@@ -58,8 +53,9 @@ conclusion="$(echo "$latest" | cut -d ' ' -f 2)"
 if test "$conclusion" = success; then
   verified=true
   plan="reuses its green full run"
-elif test "$mode" != manual && test -n "$latest"; then
+elif [[ "$mode" != manual && -n "$conclusion" && "$conclusion" != unfinished && "$conclusion" != incomplete ]]; then
   # A scheduled release never reruns a red full run until it passes; main is repaired through a PR.
+  echo "red_run=$(cut -d ' ' -f 4 <<< "$latest")" >> "$GITHUB_OUTPUT"
   skip red-run "The newest full run on main (${sha}) ended ${conclusion}: $(echo "$latest" | cut -d ' ' -f 3)"
 else
   verified=false

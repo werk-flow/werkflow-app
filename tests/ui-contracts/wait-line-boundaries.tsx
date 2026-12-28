@@ -3,9 +3,10 @@
 // only when the spec calls its resolver. Below them a page that Next keeps
 // mounted but hidden after a navigation (cacheComponents), as an <Activity>.
 import { Activity, useState } from 'react';
-import { BannerProvider } from '@/components/ui/banner';
+import { BannerProvider, useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { untilPageLeaves, usePendingTask, useServerAction } from '@/hooks/use-server-action';
+import { ContractPathname } from './service-boundaries';
 
 declare global {
   interface Window {
@@ -67,11 +68,18 @@ function SettlingAction() {
   );
 }
 
-function KeptPage() {
-  const [shown, setShown] = useState(true);
+function KeptPage({ shown, toggle }: { shown: boolean; toggle: () => void }) {
+  const { showBanner } = useBanner();
   return (
     <>
-      <Button onClick={() => setShown(!shown)}>{shown ? 'Seite verlassen' : 'Zurück zur Seite'}</Button>
+      <Button onClick={toggle}>{shown ? 'Seite verlassen' : 'Zurück zur Seite'}</Button>
+      <Button
+        onClick={() =>
+          showBanner({ variant: 'info', page: '/auftrag', message: 'Erster Hinweis', autoDismissMs: null })
+        }
+      >
+        Hinweis anzeigen
+      </Button>
       <Activity mode={shown ? 'visible' : 'hidden'}>
         <LeavingAction />
         <SlowAction name="C" />
@@ -82,14 +90,17 @@ function KeptPage() {
 }
 
 export function WaitLineContractFixture() {
+  const [shown, setShown] = useState(true);
   return (
-    <BannerProvider>
-      <main>
-        <h1>Komponentenverträge</h1>
-        <SlowAction name="A" />
-        <SlowAction name="B" />
-        <KeptPage />
-      </main>
-    </BannerProvider>
+    <ContractPathname value={shown ? '/auftrag' : '/projekt'}>
+      <BannerProvider>
+        <main>
+          <h1>Komponentenverträge</h1>
+          <SlowAction name="A" />
+          <SlowAction name="B" />
+          <KeptPage shown={shown} toggle={() => setShown(!shown)} />
+        </main>
+      </BannerProvider>
+    </ContractPathname>
   );
 }

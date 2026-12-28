@@ -29,7 +29,7 @@ lock table public.inventory_items, public.job_material_lines, public.inventory_r
   public.clients, public.projects, public.jobs, public.job_assignments, public.documents, public.document_links,
   public.personnel_documents, public.time_entries, public.planning_occurrences, public.account_deletion_requests,
   public.planning_occurrence_assignments, public.maintenance_due_work,
-  public.time_correction_applications, public.time_correction_application_spans, public.time_correction_requests,
+  public.time_correction_request_sources, public.time_correction_applications, public.time_correction_application_spans, public.time_correction_requests,
   public.ai_organization_settings, public.ai_thread_items, public.ai_approvals, public.vacation_requests,
   public.sickness_reports, public.work_artifacts, public.work_artifact_defect_details,
   public.field_sync_refusals, public.job_visit_reports, public.time_sessions, public.time_segments in share row exclusive mode;
@@ -109,8 +109,8 @@ create function pg_temp.seed() returns void language sql as $$
   where document.organization_id=pg_temp.org(o) and document.deleted_at is null;
   -- A year of the worker's approved days from 2025-11-02 (days 337 to 343 are the measured week,
   -- 2026-10-05 to 2026-10-11), and four entries waiting for approval.
-  insert into public.time_entries(organization_id,user_id,entry_type,timestamp,status,is_manual)
-  select pg_temp.org(o),pg_temp.worker(o),kind,
+  insert into public.time_entries(id,organization_id,user_id,entry_type,timestamp,status,is_manual)
+  select case when kind='clock_in' then pg_temp.id('correction',o,d) else gen_random_uuid() end,pg_temp.org(o),pg_temp.worker(o),kind,
     '2025-11-02T07:00:00Z'::timestamptz+d*interval '1 day'+case kind when 'clock_in' then interval '0' else interval '8 hours' end,'approved',true
   from generate_series(1,2) o, generate_series(0,364) d, unnest(array['clock_in','clock_out']) kind
   where extract(isodow from '2025-11-02'::date+d)<6 and (o=1 or d between 337 and 343);
@@ -178,9 +178,9 @@ create function pg_temp.seed_corrections() returns void language plpgsql as $$ b
     md5(pg_temp.id('correction',o,d)::text)||md5(pg_temp.org(o)::text) fingerprint,
     jsonb_build_object('schemaVersion',1,'facts',jsonb_build_array(
       jsonb_build_object('factId','in','employeeRecordId',record.id,'userId',pg_temp.worker(o),'entryType','clock_in',
-        'timestamp','2025-11-02T07:00:00Z'::timestamptz+d*interval '1 day'+shift,'jobId',null,'activityKind','work','isManual',true),
+        'timestamp','2025-11-02T07:00:00Z'::timestamptz+d*interval '1 day'+shift,'jobId',case when d=339 then pg_temp.id('job',o,2000) end,'activityKind','work','isManual',true),
       jsonb_build_object('factId','out','employeeRecordId',record.id,'userId',pg_temp.worker(o),'entryType','clock_out',
-        'timestamp','2025-11-02T15:00:00Z'::timestamptz+d*interval '1 day','jobId',null,'activityKind','work','isManual',true))) snapshot,
+        'timestamp','2025-11-02T15:00:00Z'::timestamptz+d*interval '1 day','jobId',case when d=339 then pg_temp.id('job',o,2000) end,'activityKind','work','isManual',true))) snapshot,
     shift
   from generate_series(1,2) o, generate_series(0,364) d, (values (interval '0'), (interval '30 minutes')) shifts(shift),
     lateral (select id from public.employee_records where organization_id=pg_temp.org(o) and user_id=pg_temp.worker(o)) record
@@ -194,6 +194,8 @@ create function pg_temp.seed_corrections() returns void language plpgsql as $$ b
   select before.id,before.organization_id,1,'Arbeitsbeginn',before.fingerprint,before.snapshot,after.snapshot,before.worker
   from hot_corrections before join hot_corrections after on after.id=before.id and after.shift > before.shift
   where before.shift = interval '0';
+  insert into public.time_correction_request_sources(organization_id,request_id,revision,ordinal,source_kind,time_entry_id,source_version)
+  select organization_id,id,1,0,'legacy_entry',id,'1' from hot_corrections where shift = interval '0';
   insert into public.time_correction_applications(organization_id,request_id,revision,applied_by,operation_id,source_fingerprint,
     before_snapshot,applied_snapshot,responsibility_snapshot)
   select before.organization_id,before.id,1,owner,gen_random_uuid(),before.fingerprint,before.snapshot,after.snapshot,'{}'
@@ -330,6 +332,8 @@ insert into public.time_correction_requests(id,organization_id,subject_employee_
   reviewed_by,reviewed_at,created_at)
 select id,company,person,person,person,'edit',case when waits then 'submitted' else 'approved' end::public.time_correction_status,
   md5(id::text)||md5(id::text),case when not waits then person end,case when not waits then at end,at from young;
+insert into public.time_correction_request_sources(organization_id,request_id,revision,ordinal,source_kind,time_entry_id,source_version)
+select company,id,1,0,'legacy_entry',id,'1' from young;
 insert into public.time_correction_applications(id,organization_id,request_id,revision,applied_by,operation_id,source_fingerprint,
   before_snapshot,applied_snapshot,responsibility_snapshot)
 select id,company,id,1,person,id,md5(n::text)||md5(n::text),'{}','{}','{}' from young;
@@ -369,6 +373,7 @@ analyze public.sickness_reports;
 analyze public.work_artifacts;
 analyze public.work_artifact_defect_details;
 analyze public.job_visit_reports;
+analyze public.time_correction_request_sources;
 analyze public.time_correction_requests;
 analyze public.time_correction_applications;
 analyze public.time_correction_application_spans;
@@ -420,7 +425,7 @@ do $$ declare
   -- The planner's index-end probes (get_actual_variable_range) read a few entries that change with
   -- the statistics; every history in the seed is at least ten times larger.
   probe_noise constant integer := 10;
-  job_query constant text := '{"page":1,"pageSize":50,"search":"","status":"alle","entryType":"alle","clientIds":[],"employeeIds":[],"dateFrom":"","dateTo":"","sort":"datum","direction":"desc","enabled":true}';
+  job_query constant jsonb := '{"workStates":true,"page":1,"pageSize":50,"search":"","status":"alle","entryType":"alle","clientIds":[],"employeeIds":[],"dateFrom":"","dateTo":"","sort":"datum","direction":"desc","enabled":true}';
   -- The first read of Aufgaben for the worker, %s: whether they do office work.
   first_sets constant text := $q$select public.read_attention_first_sets(%%1$L,%%3$L,%s,(now() at time zone 'Europe/Berlin')::date,
     now()-interval '60 days',now()+interval '90 days',10000)$q$;
@@ -452,10 +457,12 @@ do $$ declare
     'aufgaben-worker-sets', jsonb_build_array('{sickness_reports,work_artifacts}', format(first_sets, 'false')),
     -- Aufträge: the first page of active and of parked work for a manager and an employee
     -- (lib/jobs/list-server.ts). The page also counts the archive, which grows with it by design.
+    'auftraege-manager-legacy', jsonb_build_array('{jobs,projects}',
+      format('select public.list_job_entries_page(%%1$L,%%2$L,true,jsonb_build_object(''active'',%1$L::jsonb,''parked'',%1$L::jsonb))', job_query - 'workStates')),
     'auftraege-manager', jsonb_build_array('{jobs,projects}',
       format('select public.list_job_entries_page(%%1$L,%%2$L,true,jsonb_build_object(''active'',%1$L::jsonb,''parked'',%1$L::jsonb))', job_query)),
     'auftraege-search', jsonb_build_array('{jobs,projects,clients}',
-      format('select public.list_job_entries_page(%%1$L,%%2$L,true,jsonb_build_object(''active'',%L::jsonb))', job_query::jsonb||'{"search":"Kunde"}')),
+      format('select public.list_job_entries_page(%%1$L,%%2$L,true,jsonb_build_object(''active'',%L::jsonb))', job_query||'{"search":"Kunde"}')),
     'auftraege-employee', jsonb_build_array('{jobs,projects}',
       format('select public.list_job_entries_page(%%1$L,%%3$L,false,jsonb_build_object(''active'',%1$L::jsonb,''parked'',%1$L::jsonb))', job_query)),
     -- Aufträge: an employee's archive grows with their own past only. Here the owner is the employee with one closed job.
@@ -468,6 +475,13 @@ do $$ declare
     -- The clock: the approved corrections of the worker's day and the day before (lib/time-tracking/current-clock-state.ts, readTodaysCorrections).
     'clock-day-corrections', jsonb_build_array('{time_correction_applications,time_correction_application_spans}',
       $q$select id from public.read_time_correction_applications(%1$L,array[%3$L]::uuid[],'2026-10-05T22:00:00Z','2026-10-07T21:59:59.999Z')$q$),
+    -- Job time, including the neighbours of a corrected day, for the office and the assigned worker.
+    'job-time-office', jsonb_build_array('{time_correction_applications,time_correction_application_spans,time_correction_request_sources,time_entries,time_segments}',
+      $q$select id from public.read_job_time_correction_applications(%1$L,
+        array[pg_temp.id('job',case %1$L when pg_temp.org(1)::text then 1 else 2 end,2000)],null,'epoch','2026-10-31')$q$),
+    'job-time-worker', jsonb_build_array('{time_correction_applications,time_correction_application_spans,time_correction_request_sources,time_entries,time_segments}',
+      $q$select id from public.read_job_time_correction_applications(%1$L,
+        array[pg_temp.id('job',case %1$L when pg_temp.org(1)::text then 1 else 2 end,2000)],array[%3$L]::uuid[],'epoch','2026-10-31')$q$),
     -- Kalender: the approved corrections of the whole organization's week (getTimeEntries without a person).
     'kalender-week-corrections', jsonb_build_array('{time_correction_applications,time_correction_application_spans}',
       $q$select id from public.read_time_correction_applications(%1$L,null,'2026-10-03T22:00:00Z','2026-10-11T22:00:00Z')$q$),

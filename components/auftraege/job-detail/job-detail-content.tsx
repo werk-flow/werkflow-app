@@ -3,6 +3,7 @@
 import type { OriginRequestLink } from '../shared/origin-request-line';
 import { useState, useCallback, useMemo, type ReactNode } from 'react';
 import { useActiveJobs } from '@/hooks/use-active-jobs';
+import { useBusinessDayRefresh } from '@/hooks/use-business-day-refresh';
 
 import { DetailColumns } from '@/components/shared/detail-columns';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
@@ -77,6 +78,7 @@ function useJobDetailTimeEntries(jobId: string) {
     },
     resetKey: jobId,
   });
+  useBusinessDayRefresh(timeView.refresh, 'afterFirstMinute');
   const timeEntries = useMemo(() => timeView.data?.entries ?? [], [timeView.data]);
 
   return {

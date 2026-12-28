@@ -187,18 +187,16 @@ export async function issuePhotoCaseLink(
         );
         return { error, occasion: 'missing' };
       }
-      // tenant-scope: built-from-context — issueLink builds these arguments from the resolved context
-      const { error } = await admin.rpc('issue_photo_case_link', { ...issue, p_case_id: caseId });
       const progress = await admin
         .from('photo_case_progress')
         .select('open_round_id')
         .eq('organization_id', issue.p_organization_id)
         .eq('id', caseId)
         .maybeSingle();
-      return {
-        error: error ?? progress.error,
-        occasion: progress.data?.open_round_id ? 'missing' : 'further',
-      };
+      if (progress.error) return { error: progress.error, occasion: 'further' };
+      // tenant-scope: built-from-context — issueLink builds these arguments from the resolved context
+      const { error } = await admin.rpc('issue_photo_case_link', { ...issue, p_case_id: caseId });
+      return { error, occasion: progress.data?.open_round_id ? 'missing' : 'further' };
     });
   } catch (error) {
     logError('issuePhotoCaseLink: unexpected error', error);

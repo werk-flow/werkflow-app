@@ -31,18 +31,22 @@ Martin Krämer
 Admin
 Lager
 Zählung
-Hauptlager
-Lager
+Zählung: Hauptlager
 Offen
-Zählen
+0 von 1 Artikeln gezählt
+Nächster Schritt: Mengen zählen
+Jede Menge wird gespeichert, sobald du ihr Feld verlässt.
+Differenzen prüfen
+Zählung verwerfen
+Artikel
+1
+Artikel in der Zählung suchen
 Artikel hinzufügen
 Artikel suchen …
 Kupferrohr 15 mm
-Bestand
-20 Stück
-· nicht gezählt
-Gezählte Menge
+Bestand 20 Stück · nicht gezählt
+Menge
 Stück
-Differenzen prüfen
-Zählung verwerfen
+Typ
+Lager
 Nicht eingestempelt
