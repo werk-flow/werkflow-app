@@ -109,10 +109,11 @@ language sql stable security invoker set search_path = '' as $$
   select a.* from related candidate
   join lateral (select * from public.time_correction_applications where id = candidate.id offset 0) a
     on a.organization_id = p_organization_id
-  where exists (select from public.time_correction_application_spans span
-      where span.organization_id = a.organization_id and span.application_id = a.id
-        and (p_user_ids is null or span.user_id = any(p_user_ids))
-        and span.span && tstzrange(p_from, p_to, '[]') offset 0);
+  -- The job window covers all history. Seek this application's spans before testing that window.
+  where exists (
+    select from (select * from public.time_correction_application_spans where application_id = a.id offset 0) span
+    where span.organization_id = a.organization_id and (p_user_ids is null or span.user_id = any(p_user_ids))
+      and span.span && tstzrange(p_from, p_to, '[]'));
 $$;
 revoke all on function public.read_job_time_correction_applications(uuid,uuid[],uuid[],timestamptz,timestamptz)
   from public, anon, authenticated;
