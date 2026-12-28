@@ -93,7 +93,7 @@ function deliveryPhone() {
       });
     if (documentId === 'discard-signature')
       return ask({ step: 'discard', init }, () => {
-        const result = office.discard(body);
+        const result = office.discardSignature(body);
         return Response.json(result, {
           status: result.code === 'forbidden' ? 403 : result.outcome === 'conflict' ? 409 : 200,
         });
