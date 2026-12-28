@@ -180,28 +180,36 @@ function officeChecks(dimensions: ReadinessDimension[]) {
       >
         {fulfilled} von {dimensions.length} erfüllt
       </ReadinessStrip>
-      <div className="grid gap-2.5 gap-x-5 lg:grid-cols-3">
-        {dimensions.map((check) => (
-          <div key={check.key} className="min-w-0 wrap-anywhere text-action">
-            <div className="flex flex-wrap items-start justify-between gap-1.5">
-              {check.state === 'unknown' ? (
-                <span className="font-medium">{check.label}</span>
-              ) : (
-                <Marker
-                  name={check.state === 'ok' ? 'fulfilled' : check.key === 'material' ? 'material' : 'review'}
-                  wrap
-                >
-                  {check.label}
-                </Marker>
-              )}
-              <span>{READINESS_CHECK_LABELS[check.state]}</span>
-            </div>
-            {checkDetails(check).map((detail) => (
-              <p key={detail} className="text-muted-foreground">
-                {detail}
-              </p>
-            ))}
-          </div>
+      <div className="grid gap-2.5 gap-x-5 lg:grid-cols-3">{dimensions.map(officeCheck)}</div>
+    </div>
+  );
+}
+
+function officeCheck(check: ReadinessDimension) {
+  const unknown = check.state === 'unknown';
+  // Travel and tools have no further fact when unassessed. Other checks can name a missing plan or failed read.
+  const unassessed = unknown && (check.key === 'travel' || check.key === 'tools');
+  const state = READINESS_CHECK_LABELS[check.state];
+  const details = unassessed ? [state] : checkDetails(check);
+  return (
+    <div key={check.key} className="flex min-w-0 flex-wrap items-start gap-x-2 text-action wrap-anywhere">
+      {unknown ? (
+        <span className="inline-flex items-start gap-1.5 font-medium">
+          <span aria-hidden className="-my-px size-5.5 shrink-0" />
+          {check.label}
+        </span>
+      ) : (
+        <Marker
+          name={check.state === 'ok' ? 'fulfilled' : check.key === 'material' ? 'material' : 'review'}
+          wrap
+        >
+          {check.label}
+        </Marker>
+      )}
+      {!unassessed && <span className="sr-only">{state}</span>}
+      <div className="min-w-0 grow text-right text-muted-foreground sm:text-left">
+        {details.map((detail) => (
+          <p key={detail}>{detail}</p>
         ))}
       </div>
     </div>

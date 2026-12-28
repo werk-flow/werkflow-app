@@ -76,7 +76,7 @@ const LIFECYCLE_CARD_ACTIONS = {
   reopenBlocker: 'Wieder öffnen',
   addDependency: 'Voraussetzung hinzufügen',
   deriveAutomatically: 'Automatisch ableiten',
-  gatesAndHistory: 'Abschlussprüfungen und Verlauf',
+  completionChecks: 'Abschlussprüfungen',
 } as const;
 
 /** The submit button of the reason dialog that each card action opens. */
@@ -589,7 +589,7 @@ export async function linkWorkDependencyApproval(
   return dialog;
 }
 
-/** The gate line of the opened „Abschlussprüfungen und Verlauf“ that counts open formal approvals. */
+/** The gate line of the opened „Abschlussprüfungen“ that counts open formal approvals. */
 export function lifecyclePendingFormalApprovals(page: Page): Locator {
   return workLifecycleCard(page).getByText(/formale Freigaben offen/);
 }
