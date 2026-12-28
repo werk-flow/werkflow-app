@@ -1,11 +1,8 @@
-Einstellungen
+Konto & Sicherheit
 Profil
 Konto & Sicherheit
 Aufträge & Projekte
 Abonnement & Abrechnung
-Konto & Sicherheit
-Kontobezogene Informationen sowie sicherheitsrelevante Einstellungen.
-Persönliche Einstellungen
 E-Mail-Adresse
 Verifiziere zuerst deine aktuelle Adresse, hinterlege danach die neue E-Mail-Adresse und bestätige sie mit einem zweiten Code.
 Aktuelle E-Mail-Adresse
@@ -14,6 +11,15 @@ Diese Adresse ist aktuell mit deinem Konto verknüpft.
 E-Mail-Adresse ändern
 Passwort
 Bestätige zuerst dein aktuelles Passwort und hinterlege danach ein neues. Wenn du dein aktuelles Passwort nicht mehr kennst, kannst du den bestehenden Zurücksetzen-Flow verwenden.
+Sicherheit
+Passwort aktualisieren
+Ändere dein Passwort und halte andere Sitzungen aktuell.
+Passwort ändern
+Konto löschen
+So läuft es ab, wenn du dein Konto bei WerkFlow löschen lassen willst.
+Du bist Admin von
+Haustechnik Krämer GmbH
+. Dein Konto lässt sich erst löschen, wenn es die Organisation nicht mehr gibt.
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen
