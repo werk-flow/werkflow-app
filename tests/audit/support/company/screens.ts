@@ -278,6 +278,22 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     shows: ['Per Post an Familie Hartmann-Lindner.', 'USt. 19 % auf 3.468,00 €'],
   },
   {
+    id: 'admin-buchhaltung-monat',
+    role: 'admin',
+    route: '/rechnungen/buchhaltung/[monat]',
+    at: () => '/rechnungen/buchhaltung/2025-11',
+    state: 'loading',
+    shows: ['Kontrollsummen'],
+  },
+  {
+    id: 'buero-buchhaltung-monat',
+    role: 'buero',
+    route: '/rechnungen/buchhaltung/[monat]',
+    at: () => '/rechnungen/buchhaltung/2025-11',
+    state: 'loading',
+    shows: ['Kontrollsummen'],
+  },
+  {
     id: 'admin-buchhaltung',
     role: 'admin',
     route: '/rechnungen/buchhaltung',
