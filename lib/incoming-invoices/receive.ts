@@ -70,7 +70,7 @@ const knownInvoicesSchema = z.array(knownInvoiceSchema);
 /** The ids a refused duplicate carries in its detail. */
 const knownIdsSchema = z.array(uuidSchema);
 
-type DuplicateRefusal = ActionFailure<'supplier_invoice_duplicate'> & {
+export type DuplicateRefusal = ActionFailure<'supplier_invoice_duplicate'> & {
   knownInvoices: z.output<typeof knownInvoicesSchema>;
 };
 type ReceiveResult = ActionResult<{ received: ReceivedInvoice }> | DuplicateRefusal;

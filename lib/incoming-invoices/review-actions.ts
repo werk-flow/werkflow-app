@@ -9,7 +9,7 @@ import { readCompleteRows, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { incomingRecordHref } from './list';
-import { duplicateRefusal } from './receive';
+import { duplicateRefusal, type DuplicateRefusal } from './receive';
 import { readInvoiceForReview } from './record-read';
 import { invoiceRecordSchema, type InvoiceRecord } from './record-schema';
 import { invoiceReviewSchema } from './review-input';
@@ -28,7 +28,7 @@ const refusal = writeRefusalFor(
 );
 type Result =
   | ActionResult<{ version: number }>
-  | Awaited<ReturnType<typeof duplicateRefusal>>
+  | DuplicateRefusal
   | (ActionFailure<'stale_version'> & { current: InvoiceRecord });
 
 // Only a committed attempt can replay on an older version. Rebuild its original arguments so

@@ -74,7 +74,7 @@ function invoiceDay(
 }
 
 type MoneyField = 'gross' | 'prepaid' | 'net19' | 'tax19' | 'net7' | 'tax7';
-function amount(text: string, field: MoneyField, errors: Errors): number | null {
+function typedInvoiceAmount(text: string, field: MoneyField, errors: Errors): number | null {
   if (!text.trim()) return null;
   const cents = parseEuroCents(text, Number.MAX_SAFE_INTEGER);
   if (cents == null)
@@ -90,8 +90,8 @@ function printedRows(input: PrintedPairs, errors: Errors): SupplierInvoiceTax[] 
     ['net19', 'tax19', 1900],
     ['net7', 'tax7', 700],
   ] as const) {
-    const net = amount(input[netField], netField, errors);
-    const tax = amount(input[taxField], taxField, errors);
+    const net = typedInvoiceAmount(input[netField], netField, errors);
+    const tax = typedInvoiceAmount(input[taxField], taxField, errors);
     if (net === null && tax === null) continue;
     if (net === null || tax === null) {
       errors[net === null ? netField : taxField] ??= 'Trage für diesen Satz Netto und USt. ein.';
@@ -134,7 +134,7 @@ function revisionAmounts(saved: Saved, input: AmountInput | undefined, errors: E
   }
   if (saved && !editableTaxes(saved.taxes))
     errors.rate = 'Diese Steueraufteilung lässt sich hier nicht ändern. Lass die Beträge unverändert.';
-  const gross = amount(input.gross, 'gross', errors);
+  const gross = typedInvoiceAmount(input.gross, 'gross', errors);
   if (gross === null) errors.gross ??= 'Trage den Bruttobetrag ein.';
   const taxes = input.rate === 'multiple' ? printedRows(input, errors) : [singleRow(gross ?? 0, input.rate)];
   const net = taxes.reduce((sum, row) => sum + row.net_cents, 0);
@@ -181,7 +181,9 @@ export function buildInvoiceRevision(saved: Saved, edits: InvoiceEdits): Result 
   if (edits.kind === 'credit_note' && saved?.kind === 'invoice' && (amounts.gross_cents ?? 0) < 0)
     errors.gross = 'Trage den Betrag ohne Minus ein.';
   const prepaid =
-    edits.prepaid === undefined ? (saved?.prepaid_cents ?? null) : amount(edits.prepaid, 'prepaid', errors);
+    edits.prepaid === undefined
+      ? (saved?.prepaid_cents ?? null)
+      : typedInvoiceAmount(edits.prepaid, 'prepaid', errors);
   if (Object.keys(errors).length) return { ok: false, errors };
   return {
     ok: true,

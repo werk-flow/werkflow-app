@@ -70,17 +70,18 @@ function useReviewForm(props: {
   const { showBanner } = useBanner();
   const { run, isPending: writing } = useServerAction(reviewIncomingInvoice);
   const settle = useSettleOnChange(shownVersion);
-  const [saved, setSaved] = useState(0);
-  const isPending = writing || !!saved;
+  const [targetVersion, setTargetVersion] = useState(0);
+  const isPending = writing || !!targetVersion;
   useEffect(() => {
-    if (saved && shownVersion >= saved) close();
-  }, [saved, shownVersion, close]);
+    if (targetVersion && shownVersion >= targetVersion) close();
+  }, [targetVersion, shownVersion, close]);
   const [attemptKey] = useState(() => crypto.randomUUID());
   const [errors, setErrors] = useState<ReviewErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [matches, setMatches] = useState<ReviewMatches>([]);
   const [current, setCurrent] = useState<InvoiceRecord | null>(null);
-  const { cancel, question } = useReviewExit(edited && !saved, close);
+  const finish = () => (current ? setTargetVersion(current.version) : close());
+  const { cancel, question } = useReviewExit(edited && !targetVersion, finish);
   const override = matches.length > 0;
   function change(patch: Partial<typeof draft>) {
     edit(patch);
@@ -111,7 +112,7 @@ function useReviewForm(props: {
     }).catch(() => null);
     if (result?.success) {
       showBanner({ variant: 'success', message: assign ? 'Lieferant zugeordnet.' : 'Werte gespeichert.' });
-      setSaved(result.version);
+      setTargetVersion(result.version);
       if (shownVersion < result.version) void settle(mark);
       return;
     }
@@ -124,7 +125,6 @@ function useReviewForm(props: {
 
 export function InvoiceValuesForm(props: Parameters<typeof useReviewForm>[0]) {
   const { snapshot, assign } = props;
-  const { record } = snapshot;
   const { draft, change, save, cancel, question, override, errors, error, isPending, current, matches } =
     useReviewForm(props);
   const form: EmbeddedFormState = {
@@ -132,7 +132,7 @@ export function InvoiceValuesForm(props: Parameters<typeof useReviewForm>[0]) {
     onSubmit: () => void save(),
     submit: {
       label: override ? 'Trotzdem aufnehmen' : assign ? 'Zuordnen' : 'Werte speichern',
-      pending: isPending,
+      pending: isPending && !current,
       requiresSeparateClick: override,
       disabled: !!current,
     },
@@ -154,13 +154,9 @@ export function InvoiceValuesForm(props: Parameters<typeof useReviewForm>[0]) {
             {current && (
               <>
                 <strong>Jetzt gespeichert</strong>
-                {current.values && (
-                  <>
-                    <span>{current.values.supplier_name}</span>
-                    <IncomingValues values={current.values} />
-                  </>
-                )}
-                <Button type="button" variant="outline" onClick={() => cancel(true)}>
+                {current.values?.supplier_name && <span>{current.values.supplier_name}</span>}
+                {current.values && <IncomingValues values={current.values} />}
+                <Button type="button" variant="outline" pending={isPending} onClick={() => cancel(true)}>
                   Neue Fassung öffnen
                 </Button>
               </>
@@ -173,9 +169,9 @@ export function InvoiceValuesForm(props: Parameters<typeof useReviewForm>[0]) {
   return (
     <>
       {assign ? (
-        <InvoiceSupplierDialog values={record.values} close={cancel} form={form} />
+        <InvoiceSupplierDialog values={snapshot.record.values} close={cancel} form={form} />
       ) : (
-        <FormLayout state={form} {...(record.values && { cancel: () => cancel() })} />
+        <FormLayout state={form} {...(snapshot.record.values && { cancel: () => cancel() })} />
       )}
       {question}
     </>

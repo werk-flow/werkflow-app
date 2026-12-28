@@ -24,39 +24,43 @@ async function refreshInvoice(page: Page) {
   });
 }
 
-test('a phone scan validates after the original and stays saved until refresh', async ({ page }) => {
-  await mount(page, 'pdf-scan', 375);
-  const font = (name: string) =>
-    page.getByRole('heading', { name, exact: true }).evaluate((el) => getComputedStyle(el).font);
-  expect(await font('Rechnungsdaten')).toEqual(await font('Original'));
-  const form = page.getByRole('main').locator('form');
-  await expect(form.getByRole('combobox', { name: 'USt.-Satz' })).toHaveText('19 %');
-  expect(
-    await page
-      .getByRole('main')
-      .locator('[data-pattern-region="original"],[data-pattern-region="facts"]')
-      .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-pattern-region'))),
-  ).toEqual(['original', 'facts']);
-  await form.getByText('Werte speichern').click();
-  await expect(form.getByText('Trage den Bruttobetrag ein.')).toBeVisible();
-  expect(await writes(page)).toEqual([]);
-  await form.getByLabel('Brutto').fill('119');
-  const number = form.getByLabel('Rechnungsnummer');
-  await number.fill('E-1');
-  await typeIntoDatePickerById(form, 'issueDate', '2026-03-10');
-  await form.getByRole('combobox', { name: 'Lieferant' }).click();
-  await page.getByRole('button', { name: 'Neuen Lieferanten anlegen' }).click();
-  await page.getByRole('dialog').getByLabel('Name').fill('Nord');
-  await page.getByRole('button', { name: 'Übernehmen' }).click();
-  await form.getByText('Werte speichern').click();
-  await expectHeldWrite(page, 'review');
-  await answerHeldWrite(page, null);
-  await expect(page.getByRole('alert').getByText('Werte gespeichert.')).toBeVisible();
-  await expect(number).toBeDisabled();
-  await expect(number).toHaveValue('E-1');
-  await refreshInvoice(page);
-  await expect(form).toHaveCount(0);
-});
+for (const result of [null, 'stale_version'] as const)
+  test('a scan waits for refreshed values after ' + (result ? 'discard' : 'save'), async ({ page }) => {
+    await mount(page, 'pdf-scan', 375);
+    const font = (name: string) =>
+      page.getByRole('heading', { name, exact: true }).evaluate((el) => getComputedStyle(el).font);
+    expect(await font('Rechnungsdaten')).toEqual(await font('Original'));
+    const form = page.getByRole('main').locator('form');
+    await expect(form.getByRole('combobox', { name: 'USt.-Satz' })).toHaveText('19 %');
+    expect(
+      await page
+        .getByRole('main')
+        .locator('[data-pattern-region="original"],[data-pattern-region="facts"]')
+        .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-pattern-region'))),
+    ).toEqual(['original', 'facts']);
+    await form.getByText('Werte speichern').click();
+    await expect(form.getByText('Trage den Bruttobetrag ein.')).toBeVisible();
+    expect(await writes(page)).toEqual([]);
+    await form.getByLabel('Brutto').fill('119');
+    const number = form.getByLabel('Rechnungsnummer');
+    await number.fill('E-1');
+    await typeIntoDatePickerById(form, 'issueDate', '2026-03-10');
+    await form.getByRole('combobox', { name: 'Lieferant' }).click();
+    await page.getByRole('button', { name: 'Neuen Lieferanten anlegen' }).click();
+    await page.getByRole('dialog').getByLabel('Name').fill('Nord');
+    await page.getByRole('button', { name: 'Übernehmen' }).click();
+    await form.getByText('Werte speichern').click();
+    await expectHeldWrite(page, 'review');
+    await answerHeldWrite(page, result);
+    if (result) {
+      await form.getByText('Neue Fassung öffnen').click();
+      await page.getByRole('alertdialog').getByText('Verwerfen und öffnen').click();
+    } else await expect(page.getByRole('alert').getByText('Werte gespeichert.')).toBeVisible();
+    await expect(number).toBeDisabled();
+    await expect(number).toHaveValue('E-1');
+    await refreshInvoice(page);
+    await expect(form).toHaveCount(0);
+  });
 
 test('a retry keeps edits, version and key across resizes and shows the new version', async ({ page }) => {
   await mount(page, 'mismatch');

@@ -5,13 +5,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { TextLink } from '@/components/ui/text-link';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { incomingRecordHref } from '@/lib/incoming-invoices/list';
-import type { reviewIncomingInvoice } from '@/lib/incoming-invoices/review-actions';
+import type { DuplicateRefusal } from '@/lib/incoming-invoices/receive';
 import { formatBerlinDateTime } from '@/lib/utils';
 
-export type ReviewMatches = Extract<
-  Awaited<ReturnType<typeof reviewIncomingInvoice>>,
-  { knownInvoices: unknown }
->['knownInvoices'];
+export type ReviewMatches = DuplicateRefusal['knownInvoices'];
 export function InvoiceDuplicateNotice(props: {
   matches: ReviewMatches;
   reason: string;
