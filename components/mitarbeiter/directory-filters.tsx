@@ -42,9 +42,11 @@ export function useDirectoryFilters() {
     if (selected?.dataset.value === tab) selected.focus({ preventScroll: true });
   }, [tab]);
   function changeTab(next: DirectoryTab) {
-    if (next === tab) return;
-    restoreTab.current = document.activeElement?.closest('[role="tab"]')?.closest('main') ?? null;
     const url = new URL(window.location.href);
+    // One press asks twice, on pointer down and on focus. The address already holds the first answer,
+    // while Next still renders the old tab.
+    if (next === directoryTab(url.searchParams.getAll('tab'))) return;
+    restoreTab.current = document.activeElement?.closest('[role="tab"]')?.closest('main') ?? null;
     url.searchParams.set('tab', next);
     window.history.pushState(null, '', url);
   }

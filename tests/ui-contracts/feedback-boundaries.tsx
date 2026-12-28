@@ -4,7 +4,7 @@
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { AreaNav } from '@/components/shared/area-nav';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
-import { useEffect, useState } from 'react';
+import { startTransition, useEffect, useState } from 'react';
 import { AnfragenContent } from '@/components/anfragen/anfragen-content';
 import { KiMemory } from '@/components/ki/ki-memory';
 import { RequestFactsCard } from '@/components/anfragen/request-facts-card';
@@ -601,14 +601,14 @@ function readDirectory(): DirectoryContract {
 }
 function DirectoryHost() {
   const props = useRouteProps(readDirectory);
-  // Next updates its search parameter context after a native history push.
+  // Next updates its search parameter context after a native history push, in a transition.
   useEffect(() => {
+    const back = () => window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
     const push = history.pushState.bind(history);
     history.pushState = (...args) => {
       push(...args);
-      window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
+      startTransition(back);
     };
-    const back = () => window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
     window.addEventListener('popstate', back);
     return () => {
       history.pushState = push;
