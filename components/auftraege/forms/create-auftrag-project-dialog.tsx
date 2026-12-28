@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { StaleWorkList, WorkEditRetry } from '../shared/stale-work-list';
+import { useContext, useState } from 'react';
 import { Plus } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -65,8 +66,6 @@ function CreationDialog({
   setOpen: (open: boolean) => void;
 }) {
   const {
-    members,
-    jobs,
     defaultClient,
     defaultEmployeeIds,
     readOnlyClient,
@@ -78,7 +77,7 @@ function CreationDialog({
   const [activeTab, setActiveTab] = useState('job');
   const jobActive = activeTab === 'job';
   const job = useJobCreation({
-    members,
+    members: options.members,
     defaultClient,
     defaultEmployeeIds,
     readOnlyClient,
@@ -95,7 +94,7 @@ function CreationDialog({
     },
   });
   const project = useProjectCreation({
-    jobs,
+    jobs: options.jobs,
     defaultClient,
     readOnlyClient,
     isActive: !jobActive,
@@ -110,7 +109,10 @@ function CreationDialog({
       await onProjectCreated?.(payload);
     },
   });
-  const form = jobActive ? job.state : project;
+  const draft = jobActive ? job.state : project;
+  const form = useContext(StaleWorkList)
+    ? { ...draft, submit: { ...draft.submit, disabled: true }, feedback: <WorkEditRetry /> }
+    : draft;
   const tabs = (
     <PageTabs
       label="Auftrag oder Projekt"

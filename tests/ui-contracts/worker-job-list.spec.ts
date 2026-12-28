@@ -151,7 +151,7 @@ test('keyboard focus reopens the preview after close without following the title
   await expect(pane).toContainText('Heizzentrale erneuern');
 });
 
-async function openOfficeMenu(page: Page, title: string) {
+async function openOffice(page: Page) {
   await page.setViewportSize({ width: 1280, height: 950 });
   await page.addInitScript(() => {
     window.officeListContract = true;
@@ -163,6 +163,9 @@ async function openOfficeMenu(page: Page, title: string) {
     heading: 'Aktuelle Aufträge und Projekte',
   });
   await expect(page.getByRole('heading', { name: 'Aufträge', exact: true })).toBeVisible();
+}
+async function openOfficeMenu(page: Page, title: string) {
+  await openOffice(page);
   const row = page.getByRole('row').filter({ hasText: title });
   await row.getByRole('button', { name: 'Aktionen öffnen' }).click();
 }
@@ -205,6 +208,128 @@ for (const title of ['Heizzentrale erneuern', 'Heizkörper entlüften']) {
     await dialog.getByRole('button', { name: 'Erneut versuchen' }).click();
     expect(await page.evaluate(() => window.uiContractServices.navigation)).toContain('refresh');
     await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  });
+}
+
+for (const kind of ['Auftrag', 'Projekt']) {
+  test(`stale creation preserves the ${kind} draft and blocks submission`, async ({ page }) => {
+    await openOffice(page);
+    await page.getByRole('button', { name: 'Erstellen', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: kind + ' anlegen' });
+    if (kind === 'Projekt') {
+      await page.getByRole('tab', { name: 'Projekt', exact: true }).click();
+      await expect(dialog.getByRole('textbox', { name: 'Projektnummer' })).toHaveValue('P1');
+      await dialog.getByRole('combobox', { name: 'Aufträge zuweisen' }).click();
+      await expect
+        .poll(() => page.evaluate(() => window.optionContract.requests.findIndex((r) => r.kind === 'jobs')))
+        .toBeGreaterThanOrEqual(0);
+      await page.evaluate(() =>
+        window.optionContract.resolve(
+          window.optionContract.requests.findIndex((r) => r.kind === 'jobs'),
+          [{ value: 'other', label: 'Pumpe prüfen' }],
+        ),
+      );
+      await page.getByRole('option', { name: /Pumpe prüfen/ }).click();
+      await dialog.getByRole('heading', { name: 'Projekt anlegen' }).click();
+    }
+    const field = dialog.getByRole('textbox', { name: 'Titel', exact: true });
+    await field.fill('Heizung');
+    const save = dialog.getByRole('button', { name: kind + ' anlegen', exact: true });
+    await expect(save).toBeEnabled();
+    await page.evaluate(() => window.failWorkRead());
+    await expect(save).toBeDisabled();
+    await field.press('Enter');
+    await expect(field).toHaveValue('Heizung');
+    await dialog.getByRole('button', { name: 'Erneut versuchen' }).click();
+    await page.evaluate(() => window.restoreWorkRead());
+    await expect(save).toBeEnabled();
+    await expect(field).toHaveValue('Heizung');
+    if (kind === 'Projekt')
+      await expect(dialog.getByRole('combobox', { name: 'Aufträge zuweisen' })).toContainText('1 Auftrag');
+  });
+}
+
+async function editWork(page: Page) {
+  await page.addInitScript(() => {
+    window.uiContractSavedRelations = true;
+  });
+  await openOfficeMenu(page, 'Heizkörper entlüften');
+  await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
+  return page.getByRole('dialog', { name: 'Auftrag bearbeiten' });
+}
+
+for (const source of ['create', 'edit'])
+  for (const warning of ['qualification', 'planning'] as const) {
+    test(`stale ${source} ${warning} warning keeps its reason through retry`, async ({ page }) => {
+      await page.addInitScript((value) => {
+        window.uiContractWarnings = { warning: value, downloads: 'work', reasons: [], createdNumbers: [] };
+      }, warning);
+      if (source === 'create') {
+        await openOffice(page);
+        await page.getByRole('button', { name: 'Erstellen', exact: true }).click();
+      } else await editWork(page);
+      const form = page.getByRole('dialog');
+      await form.getByRole('textbox', { name: 'Titel', exact: true }).fill('Pumpe');
+      await form
+        .getByRole('button', { name: source === 'create' ? 'Auftrag anlegen' : 'Speichern', exact: true })
+        .click();
+      const plan = warning === 'planning';
+      const dialog = page.getByRole('dialog', {
+        name: plan ? 'Planungshinweise prüfen' : 'Zuweisung prüfen',
+      });
+      const field = dialog.getByRole('textbox', { name: 'Kurze Begründung' });
+      const confirm = dialog.getByRole('button', {
+        name: plan ? 'Mit Begründung speichern' : 'Trotz Hinweis zuweisen',
+      });
+      await field.fill('Mit dem Team abgestimmt');
+      await expect(confirm).toBeEnabled();
+      await page.evaluate(() => window.failWorkRead());
+      if (plan) await expect(dialog).toBeHidden();
+      else await expect(confirm).toBeDisabled();
+      await page.getByRole('button', { name: 'Erneut versuchen' }).click();
+      await page.evaluate(() => window.restoreWorkRead());
+      await expect(field).toHaveValue('Mit dem Team abgestimmt');
+      await expect(confirm).toBeEnabled();
+      expect(await page.evaluate(() => window.uiContractWarnings?.reasons)).toEqual([null]);
+    });
+  }
+
+test('stale site creation keeps the draft for the selected customer', async ({ page }) => {
+  const edit = await editWork(page);
+  await edit.getByRole('button', { name: 'Einsatzort anlegen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Einsatzort anlegen' });
+  const field = dialog.getByRole('textbox', { name: 'Ort', exact: true });
+  await field.fill('Berlin');
+  await page.evaluate(() => window.failWorkRead());
+  await expect(dialog.getByRole('button', { name: 'Einsatzort anlegen' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(field).toHaveValue('Berlin');
+});
+test('stale date removal stays cancellable', async ({ page }) => {
+  const edit = await editWork(page);
+  await edit
+    .getByRole('group', { name: 'Geplantes Datum' })
+    .getByRole('button', { name: 'Kalender öffnen' })
+    .click();
+  await page.getByRole('gridcell', { selected: true }).getByRole('button').click();
+  await edit.getByRole('button', { name: 'Speichern', exact: true }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Datum entfernen?' });
+  const confirm = dialog.getByRole('button', { name: 'Datum entfernen' });
+  await expect(confirm).toBeEnabled();
+  await page.evaluate(() => window.failWorkRead());
+  await expect(confirm).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(edit).toBeVisible();
+});
+for (const width of [375, 1280]) {
+  test(`stale filters close their portal at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openAssigned(page);
+    await page.getByRole('button', { name: width === 375 ? /^Filter$/ : /^Termin:/ }).click();
+    const dialog = page.getByRole('dialog', { name: width === 375 ? 'Filter' : 'Termin' });
+    await expect(dialog).toBeVisible();
+    await page.evaluate(() => window.failWorkRead());
     await expect(dialog).toHaveCount(0);
   });
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { WorkEditRetry } from '../shared/stale-work-list';
+import { WorkEditRetry, WorkPlanningWarning } from '../shared/stale-work-list';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -135,7 +135,7 @@ export function EditJobDialog({
         }}
         onConfirm={(approval) => submitChanges(confirmedDateRemovalForWarning, approval)}
       />
-      {planningWarningDialog}
+      <WorkPlanningWarning>{planningWarningDialog}</WorkPlanningWarning>
     </>
   );
 }

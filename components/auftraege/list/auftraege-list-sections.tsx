@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, type ComponentProps, type ReactNode, type Ref } from 'react';
+import { StaleWorkList } from '../shared/stale-work-list';
+import { useContext, useMemo, type ComponentProps, type ReactNode, type Ref } from 'react';
 import { ChevronRight } from 'lucide-react';
 
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
@@ -95,6 +96,7 @@ export function useJobListFilterSlots(
   members: OrgMemberOption[],
   offersUndated = false,
 ) {
+  const key = useContext(StaleWorkList) ? 'stale' : 'current';
   const filters = useJobListFilters({
     filters: query.filters,
     onChange: query.changeFilters,
@@ -102,8 +104,8 @@ export function useJobListFilterSlots(
     offersUndated,
   });
   return {
-    phoneFilter: <ListFilterSheet filters={filters} />,
-    filters: <ListFilters filters={filters} />,
+    phoneFilter: <ListFilterSheet key={key} filters={filters} />,
+    filters: <ListFilters key={key} filters={filters} />,
     chips: <ListFilterChips filters={filters} onReset={() => query.changeFilters(EMPTY_FILTER_STATE)} />,
   };
 }

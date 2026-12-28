@@ -156,7 +156,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               {
                 filter:
-                  /^(@\/lib\/(jobs|projects)\/actions|@\/components\/auftraege\/shared\/work-billing-parties-download|\.\/auftraege-create-dialogs)$/,
+                  /^(@\/lib\/(jobs|projects)\/actions|@\/components\/auftraege\/shared\/work-billing-parties-download)$/,
               },
               (args) => {
                 if (/(?:use-auftraege-(?:row|create)-actions|auftraege-content)\.tsx?$/.test(args.importer))
@@ -994,7 +994,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 ? join(repository, 'lib/data/background-read-client.ts')
                 : join(
                     import.meta.dir,
-                    args.importer.endsWith('use-edit-project-form.ts')
+                    args.importer.endsWith('use-edit-project-form.ts') ||
+                      args.importer.endsWith('use-suggested-record-number.ts')
                       ? 'worker-job-list-boundaries.ts'
                       : 'background-read-boundaries.ts',
                   ),
