@@ -1,7 +1,6 @@
 import { Plus } from 'lucide-react';
-import { Suspense, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
-import { PageActionButton, PageActionProvider } from '@/components/shared/page-action';
 import { SubpageHeader } from '@/components/shared/subpage-header';
 import { Button } from '@/components/ui/button';
 
@@ -10,7 +9,7 @@ export type ListSubpageCopy = { title: string; description: string; action: stri
 
 /**
  * The one layout of a list subpage: the title row with its create button, and the list. `button`
- * draws the button around the copy's icon and label; `ListSubpage` and `ListSubpageSkeleton` fill it.
+ * draws the button around the copy's icon and label; the page and `ListSubpageSkeleton` fill it.
  */
 export function ListSubpageFrame({
   copy: { title, description, action },
@@ -35,25 +34,6 @@ export function ListSubpageFrame({
       />
       {children}
     </div>
-  );
-}
-
-/** A subpage with one list and the button that creates a record; `skeleton` shows until the list is read. */
-export function ListSubpage({
-  copy,
-  skeleton,
-  children,
-}: {
-  copy: ListSubpageCopy;
-  skeleton: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <PageActionProvider>
-      <ListSubpageFrame copy={copy} button={(label) => <PageActionButton>{label}</PageActionButton>}>
-        <Suspense fallback={skeleton}>{children}</Suspense>
-      </ListSubpageFrame>
-    </PageActionProvider>
   );
 }
 

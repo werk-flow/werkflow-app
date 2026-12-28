@@ -5,7 +5,7 @@ import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { formatBerlinDateTime } from '@/lib/utils';
 import { WORK_EXECUTION_LABELS, type WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 
-export function WorkLifecycleGatesAndHistory({ snapshot }: { snapshot: WorkLifecycleSnapshot }) {
+export function workLifecycleGatesAndHistory({ snapshot }: { snapshot: WorkLifecycleSnapshot }) {
   return (
     <FormDisclosure label="Abschlussprüfungen und Verlauf">
       <div className="grid gap-4 pt-3 md:grid-cols-2">

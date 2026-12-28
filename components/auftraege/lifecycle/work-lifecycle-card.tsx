@@ -29,7 +29,7 @@ import {
   type WorkTransitionInput,
 } from './work-lifecycle-dialog-state';
 import { workLifecycleErrorMessage } from './work-lifecycle-messages';
-import { WorkLifecycleStatusHeader } from './work-lifecycle-status';
+import { workLifecycleStatusHeader } from './work-lifecycle-status';
 
 // Every dialog of the card saves through the server, and the field worker's job list prefetches
 // the job page's code, so a static import put them into every field cold start
@@ -341,14 +341,7 @@ export function WorkLifecycleCard({
       {...unconfirmedMarker(pendingState !== null)}
       {...CARD_DIALOG_INTENT}
     >
-      <WorkLifecycleStatusHeader
-        snapshot={snapshot}
-        pendingState={pendingState}
-        nextAction={nextAction}
-        canStart={canStart}
-        parking={parking}
-        blockingCount={blockingCount}
-      />
+      {workLifecycleStatusHeader({ snapshot, pendingState, nextAction, canStart, parking, blockingCount })}
       {state.showRemoteUpdateHint && (
         <WorkLifecycleRemoteUpdateHint
           view={view}

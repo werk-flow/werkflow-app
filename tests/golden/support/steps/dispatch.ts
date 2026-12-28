@@ -191,7 +191,13 @@ export function jobDispatchSection(page: Page): Locator {
 export const DISPATCH_ACKNOWLEDGE_ACTION = DISPATCH_COPY.acknowledge;
 
 export function acknowledgeDispatchButton(section: Locator): Locator {
-  return section.getByRole('button', { name: DISPATCH_COPY.acknowledge });
+  const page = section.page();
+  return section.getByRole('button', { name: DISPATCH_COPY.acknowledge }).or(
+    page
+      .getByRole('main')
+      .getByTestId('field-primary-next-action')
+      .and(page.getByRole('button', { name: DISPATCH_COPY.acknowledge })),
+  );
 }
 
 /** The challenge action of the dispatch card; pass the section or the page. */

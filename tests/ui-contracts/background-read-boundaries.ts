@@ -3,7 +3,11 @@
 import { readPlanningOptionContract } from './planning-option-service-boundaries';
 import { readEntityOptionContract } from './option-service-boundaries';
 import { readTimeCorrectionFormOptionsContract } from './calendar-views-service-boundaries';
-import { getWorkLifecycleSnapshot, readPredecessorsContract } from './lifecycle-boundaries';
+import {
+  contractDispatchCards,
+  getWorkLifecycleSnapshot,
+  readPredecessorsContract,
+} from './lifecycle-boundaries';
 import { readApprovalContract } from './approval-service-boundaries';
 import {
   pendingDetailsContract,
@@ -115,6 +119,13 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'global-search') return readGlobalSearchContract(input);
   if (kind === 'time-correction-history') return readOwnCorrectionContract();
   if (kind === 'time-correction-form-options') return readTimeCorrectionFormOptionsContract();
+  if (kind === 'job-dispatch-cards') {
+    window.uiContractServices.navigation.push('read-dispatch');
+    await window.uiContractLifecycle.readsHeld;
+    return window.uiContractLifecycle.failDispatch
+      ? { success: false, error: 'load_failed' }
+      : { success: true, cards: contractDispatchCards() };
+  }
   if (kind === 'work-lifecycle-snapshot') return getWorkLifecycleSnapshot();
   if (kind === 'work-predecessor-search') return readPredecessorsContract(input);
   if (kind === 'pending-vacation-for-approver' || kind === 'decidable-approved-vacation')

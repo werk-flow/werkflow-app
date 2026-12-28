@@ -25,7 +25,7 @@ import { ownedBerlinWeekAtOffset } from '../../golden/support/date-ownership';
 import { createAdminClient } from '../../golden/support/db/shared';
 import type { TestWorld } from '../../golden/support/world';
 import { prepareMaintenanceContract } from './maintenance-contract-fixture';
-import { AUDIT_ORDER_TITLE } from './order-fixtures';
+import { AUDIT_BASKET_TITLE, AUDIT_ORDER_TITLE } from './order-fixtures';
 import { detailDestination } from './surface-routes';
 import { prepareVisualCalendarWeek, VISUAL_NAMES, type VisualDetails } from './visual-fixtures';
 
@@ -236,7 +236,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     covers: ['/inventar/warenkoerbe/[basketId]'],
     route: async (_details, page, world) =>
       (await detailDestination('/inventar/warenkoerbe/[basketId]', page, world, '')).route,
-    heading: 'Warenkorb',
+    heading: AUDIT_BASKET_TITLE,
   },
   {
     id: 'angebote',
@@ -302,14 +302,14 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'admin',
     covers: ['/angebote/leistungspakete'],
     route: fixed('/angebote/leistungspakete'),
-    heading: 'Angebote',
+    heading: 'Leistungspakete',
   },
   {
     id: 'angebote-textbausteine',
     role: 'admin',
     covers: ['/angebote/textbausteine'],
     route: fixed('/angebote/textbausteine'),
-    heading: 'Angebote',
+    heading: 'Textbausteine',
   },
   {
     id: 'qualifikationen',

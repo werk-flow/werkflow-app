@@ -1,6 +1,8 @@
 import { jsonRecordOrEmpty } from '@/lib/supabase/json';
 
-import { DOCUMENT_ROW_DRAG_MIME, type DocumentTableDragSelection } from './document-library-table';
+import type { DocumentTableDragSelection } from './document-library-table-items';
+
+const DOCUMENT_ROW_DRAG_MIME = 'application/x-werkflow-document-row';
 
 /**
  * Reads what a drag carries into the document library: files and folders from

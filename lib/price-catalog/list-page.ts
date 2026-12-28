@@ -5,7 +5,7 @@ import type { LeistungListEntry } from './types';
 
 const LEISTUNG_LIST_VIEWS = ['aktiv', 'archiviert'] as const;
 export type LeistungListView = (typeof LEISTUNG_LIST_VIEWS)[number];
-export const leistungListViewSchema = z.enum(LEISTUNG_LIST_VIEWS);
+const leistungListViewSchema = z.enum(LEISTUNG_LIST_VIEWS);
 
 export type LeistungListQuery = {
   view: LeistungListView;
