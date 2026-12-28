@@ -168,6 +168,134 @@ for (const width of [375, 1280, 1920])
       await expect(main.getByRole('link', { name: 'Konten öffnen' })).toBeVisible();
       await capture('rejected');
     });
+    const review = path + batch.id + '&korrektur=1';
+    async function compare(page: Page, mode: Window['comparison']) {
+      await page.evaluate((value) => {
+        if (value) window.comparison = value;
+        else delete window.comparison;
+      }, mode);
+      await view(page, 'rejected');
+    }
+    const navigate = (page: Page, url: string) =>
+      page.evaluate((to) => window.listNavigationContract.commit(to, true), url);
+    test(
+      prefix + ' checks a correction against the saved handover and returns to it',
+      async ({ page }, info) => {
+        const { main, button, capture } = await setup(page, info);
+        const check = main.getByRole('link', { name: 'Korrektur prüfen' });
+        const primary = () => page.evaluate(filledPrimaryActions, 'main');
+        await compare(page, undefined);
+        await expect(check).toHaveAttribute('href', review);
+        expect(await primary()).toEqual([{ region: 'main', actions: ['Konten öffnen'] }]);
+        await navigate(page, review);
+        await expect(main.getByText(/Es hat sich noch nichts geändert/)).toBeVisible();
+        await expect(button('Abschließen')).toHaveCount(0);
+        await capture('checked');
+        await navigate(page, path + batch.id);
+        await compare(page, 'changed');
+        await expect(main.getByText(/Gegenüber der Übergabe hat sich etwas geändert/)).toBeVisible();
+        expect(await primary()).toEqual([{ region: 'main', actions: ['Korrektur prüfen'] }]);
+        await capture('changed');
+        await navigate(page, review);
+        await expect(main.getByText('Konto 1718 statt 8400')).toBeVisible();
+        await expect(main.getByText(/1 Beleg ändert sich, 0 bleiben gleich/)).toBeVisible();
+        await expect(main.getByText(/„Abschlagsrechnungen bitte/)).toBeVisible();
+        await capture('review');
+        await expectNoAxeViolations(page, 'correction', { include: 'main' });
+        await compare(page, 'failed');
+        await expect(button('Erneut versuchen')).toBeVisible();
+        await expect(main.getByText('Konto 1718 statt 8400')).toBeVisible();
+        await expect(button('Abschließen')).toHaveCount(0);
+        await capture('comparison-stale');
+      },
+    );
+    test(
+      prefix + ' retries a failed correction and repairs findings in the month editor',
+      async ({ page }, info) => {
+        const { main, button, capture } = await setup(page, info);
+        await navigate(page, review);
+        await compare(page, 'failed');
+        await expect(button('Erneut versuchen')).toBeVisible();
+        await expect(main.getByText(/noch nichts geändert/)).toHaveCount(0);
+        await capture('comparison-failed');
+        await page.evaluate(() => {
+          window.comparison = 'blocked';
+        });
+        await button('Erneut versuchen').click();
+        await expect(button('Name kürzen')).toBeEnabled();
+        await expect(button('Abschließen')).toHaveCount(0);
+        await capture('blocked');
+        await button('Name kürzen').click();
+        const dialog = page.getByRole('dialog', { name: 'Name für DATEV kürzen' });
+        await expect(dialog).toBeVisible();
+        await capture('repair');
+        await page.keyboard.press('Escape');
+        await compare(page, 'entries');
+        await expect(main.getByText(/Neu:.*1718/)).toBeVisible();
+        await expect(main.getByText(/Entfällt:.*8400/)).toBeVisible();
+        await capture('entries');
+      },
+    );
+    test(
+      prefix + ' closes only the reviewed correction and replays after replacement',
+      async ({ page }, info) => {
+        const { main, button, capture } = await setup(page, info);
+        await navigate(page, review);
+        await compare(page, 'changed');
+        const finish = button('Abschließen');
+        await finish.click();
+        await expectHeldWrite(page, 'close');
+        await expect(finish).toBeDisabled();
+        await capture('closing');
+        await page.evaluate(() => {
+          window.comparison = 'settings';
+        });
+        await answerHeldWrite(page, 'accounting_export_changed');
+        await expect(page.getByRole('alert').filter({ hasText: /Seit deiner Prüfung/ })).toBeVisible();
+        await expect(main.getByText(/Beraternummer.*1002 statt 1001/)).toBeVisible();
+        await expect(main.getByText('Name Hausverwaltung Birke statt Hausverwaltung Eiche')).toBeVisible();
+        await expect(main.getByText(/0 Belege ändern sich, 1 bleibt gleich/)).toBeVisible();
+        await capture('settings');
+        await page.getByRole('button', { name: 'Hinweis schließen' }).click();
+        await finish.click();
+        await expectHeldWrite(page, 'close', 'close');
+        await answerHeldWrite(page, 'update_failed');
+        await view(page, 'replaced');
+        await expect(main.getByText(/Es kam keine Antwort/)).toBeVisible();
+        await capture('retry');
+        await finish.click();
+        await expectHeldWrite(page, 'close', 'close', 'close');
+        const attempts = await page.evaluate(() => window.uiContractWrites.calls.map((c) => c.input));
+        expect(attempts).toHaveLength(3);
+        expect(attempts[0]).toMatchObject({ replacesExportId: batch.id, fingerprint: 'ab'.repeat(32) });
+        expect(attempts[1]).toMatchObject({ replacesExportId: batch.id, fingerprint: 'ef'.repeat(32) });
+        expect(attempts[2]).toEqual(attempts[1]);
+        await answerHeldWrite(page, null);
+        await expect
+          .poll(() => page.evaluate(() => window.listNavigationContract.requests))
+          .toEqual([path + '40110000-0000-4000-8000-000000000003']);
+      },
+    );
+    test(prefix + ' matches the correction loading frame', async ({ page }, info) => {
+      const { button, capture } = await setup(page, info);
+      await navigate(page, review);
+      await compare(page, 'changed');
+      await expect(button('Abschließen')).toBeVisible();
+      await startSkeletonGeometry(page);
+      const ready = await readSkeletonGeometry(page);
+      await view(page, 'loading');
+      await expect(button('Abschließen')).toHaveCount(0);
+      const loading = await readSkeletonGeometry(page);
+      await stopSkeletonGeometry(page);
+      await capture('review-loading');
+      expect(
+        frameBreaches(loading, ready).map((key) => ({
+          key,
+          loading: loading.parts[key],
+          ready: ready.parts[key],
+        })),
+      ).toEqual([]);
+    });
     test(prefix + ' links to the successor and keeps only download in the menu', async ({ page }, info) => {
       const { main, button, capture } = await setup(page, info);
       await view(page, 'replaced');

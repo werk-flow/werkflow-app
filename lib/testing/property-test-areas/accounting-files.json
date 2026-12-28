@@ -1,8 +1,14 @@
 {
   "area": "Accounting files",
   "rule": "a booking's amount, side, accounts and date in the DATEV-format file, the file's sums and the batch's control totals",
-  "roots": ["lib/datev", "lib/accounting/handover-detail.ts", "lib/accounting/month-preview.ts"],
+  "roots": [
+    "lib/datev",
+    "lib/accounting/handover-changes.ts",
+    "lib/accounting/handover-detail.ts",
+    "lib/accounting/month-preview.ts"
+  ],
   "covered": [
+    "lib/accounting/handover-changes.ts",
     "lib/accounting/handover-detail.ts",
     "lib/accounting/month-preview.ts",
     "lib/datev/booking-batch.ts",

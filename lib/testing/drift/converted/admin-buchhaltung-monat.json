@@ -5,6 +5,8 @@
     "app/(app)/rechnungen/(record)/buchhaltung/[monat]/loading.tsx",
     "components/rechnungen/handover-record.tsx",
     "components/rechnungen/handover-answer.tsx",
+    "components/rechnungen/handover-correction.tsx",
+    "components/rechnungen/handover-changes.tsx",
     "components/rechnungen/handover-history.tsx",
     "components/rechnungen/handover-download.tsx",
     "components/rechnungen/handover-skeleton.tsx",

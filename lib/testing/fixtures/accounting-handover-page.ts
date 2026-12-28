@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { setSystemTime } from 'bun:test';
 import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
 import { field, installPageWorld, refusal, renderTree } from './page-render';
-import { batch, event, target } from './accounting-handover';
+import { batch, event, target, correctionPreview } from './accounting-handover';
 
 setSystemTime(new Date('2026-12-01T10:00:00Z'));
 const world = await installPageWorld({});
@@ -16,6 +16,14 @@ const page =
 const input = { organizationId: ORGANIZATION_A, exportId: batch.id, attemptKey: CALLER_ID };
 const read = (org = ORGANIZATION_A, id = batch.id, month = target.month) =>
   readAccountingHandover(org, month, id);
+const { closeAccountingMonth } = await import('@/lib/accounting/month-actions');
+const correction = {
+  organizationId: ORGANIZATION_A,
+  replacesExportId: batch.id,
+  month: target.month,
+  fingerprint: correctionPreview(true).fingerprint,
+  attemptKey: CALLER_ID,
+};
 const answers = [
   { state: 'handed_over' },
   { state: 'accepted' },
@@ -23,6 +31,7 @@ const answers = [
 ] as const;
 async function expectDenied(organizationId = ORGANIZATION_A) {
   assert.equal(await read(organizationId), 'not_authorized');
+  assert.equal((await closeAccountingMonth({ ...correction, organizationId })).success, false);
   for (const answer of answers)
     assert.equal((await recordAccountingAnswer({ ...input, organizationId, ...answer })).success, false);
 }
@@ -104,3 +113,72 @@ rows = [
   { ...next, export_id: batch.id, number: 3, replaces_number: 1, replaces_export_id: CALLER_ID },
 ];
 assert.deepEqual(field(await read(), 'predecessor'), { id: CALLER_ID, number: 1 });
+
+// A correction can cover a shorter frozen period even in the current month.
+setSystemTime(new Date('2026-01-31T12:00:00Z'));
+const frozen = {
+  ...batch,
+  period_from: '2026-01-03',
+  state: 'rejected',
+  events: [...batch.events, event('rejected')],
+};
+const preview = { ...correctionPreview(true), period_from: frozen.period_from };
+let comparison: unknown = preview;
+let closes = 0;
+world.rpc = ({ name, args }) => {
+  assert.equal(args.p_organization_id, ORGANIZATION_A);
+  assert.equal(args.p_actor_id, CALLER_ID);
+  if (name === 'get_accounting_export')
+    return args.p_export_id === batch.id
+      ? { data, error: null }
+      : { data: null, error: { message: missing } };
+  assert.equal(args.p_replaces_export_id, batch.id);
+  assert.equal(args.p_period_from, frozen.period_from);
+  assert.equal(args.p_period_to, frozen.period_to);
+  if (name === 'preview_accounting_export') return { data: comparison, error: null };
+  assert.equal(name, 'close_accounting_export');
+  assert.equal(args.p_shown_fingerprint, preview.fingerprint);
+  assert.equal(args.p_attempt_key, CALLER_ID);
+  closes++;
+  return { data: CALLER_ID, error: null };
+};
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  closes = 0;
+  data = batch;
+  assert.deepEqual(await closeAccountingMonth(correction), {
+    success: false,
+    error: 'accounting_export_not_rejected',
+  });
+  data = frozen;
+  assert.deepEqual(await closeAccountingMonth({ ...correction, replacesExportId: ORGANIZATION_B }), {
+    success: false,
+    error: missing,
+  });
+  assert.equal(await read(ORGANIZATION_A, ORGANIZATION_B), 'invalid');
+  assert.equal((await closeAccountingMonth({ ...correction, month: '2026-02' })).success, false);
+  comparison = { ...preview, changes: null };
+  assert.equal(field(await read(), 'correction'), null);
+  comparison = { ...correctionPreview(false), period_from: frozen.period_from };
+  assert.deepEqual(
+    await closeAccountingMonth({ ...correction, fingerprint: correctionPreview(false).fingerprint }),
+    { success: false, error: 'unchanged' },
+  );
+  comparison = preview;
+  assert.equal(field(await read(), 'correction', 'fingerprint'), preview.fingerprint);
+  assert.deepEqual(await closeAccountingMonth({ ...correction, fingerprint: 'ff'.repeat(32) }), {
+    success: false,
+    error: 'accounting_export_changed',
+  });
+  assert.equal(closes, 0);
+  const closed = { success: true, month: target.month, export_id: CALLER_ID };
+  assert.deepEqual(await closeAccountingMonth(correction), closed);
+  data = { ...frozen, state: 'replaced', events: [...frozen.events, event('replaced')] };
+  world.tables.accounting_exports = [
+    { id: CALLER_ID, created_by: CALLER_ID, organization_id: ORGANIZATION_A, attempt_key: CALLER_ID },
+  ];
+  comparison = null;
+  assert.deepEqual(await closeAccountingMonth(correction), closed);
+  assert.equal(closes, 2);
+  world.tables.accounting_exports = [];
+}

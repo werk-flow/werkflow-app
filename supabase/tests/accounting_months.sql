@@ -300,12 +300,25 @@ declare
   first constant uuid := (select id from public.accounting_exports where organization_id = pg_temp.id(10));
   shown constant jsonb := pg_temp.preview('2026-01-01', first);
   second uuid;
+  saved constant jsonb := pg_temp.batch(first);
 begin
+  perform pg_temp.refused('a replacement with a different end date', format(
+    $q$select public.close_accounting_export(%L,%L,gen_random_uuid(),'2026-01-01','2026-01-30',%L,%L)$q$,
+    pg_temp.id(1), pg_temp.id(10), shown ->> 'fingerprint', first), 'invalid_input');
+  perform pg_temp.refused('a replacement by an employee', format(
+    $q$select public.close_accounting_export(%L,%L,gen_random_uuid(),'2026-01-01','2026-01-31',%L,%L)$q$,
+    pg_temp.id(3), pg_temp.id(10), shown ->> 'fingerprint', first), 'not_authorized');
   perform pg_temp.expect('a Storno that came later', (select document #> '{bookings,0,before}'
     from jsonb_array_elements(shown #> '{changes,documents}') document where document ->> 'document_number' = 'RE-112'), 'null');
   perform pg_temp.refused('a correction with the fingerprint of the open month', format(
     $q$select pg_temp.close('2026-01-01', pg_temp.fingerprint('2026-01-01'), %L)$q$, first), 'accounting_export_changed');
+  perform pg_temp.expect('a refused correction moves no fact',
+    (select to_jsonb(count(*)) from public.accounting_export_facts where organization_id = pg_temp.id(10) and export_id = first), '5');
   second := pg_temp.close('2026-01-01', shown ->> 'fingerprint', first);
+  if (pg_temp.batch(first) - array['state','events']) is distinct from (saved - array['state','events'])
+      or not (pg_temp.batch(first) -> 'events' @> (saved -> 'events')) then
+    raise exception 'a correction must preserve the original file and every earlier event';
+  end if;
   perform pg_temp.expect('the totals of the correction', pg_temp.batch(second) -> 'totals', shown -> 'totals');
   perform pg_temp.expect('the correction and what it replaced', pg_temp.short(pg_temp.months()),
     '[["2026-02-01","open",2,23800,2,null,null],["2026-01-01","open",1,11900,0,null,null],["2026-01-01","draft",6,34500,null,2,1],

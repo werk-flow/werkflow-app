@@ -1,5 +1,5 @@
 'use client';
-import { BookCheck } from 'lucide-react';
+import { useHandoverCorrection } from './handover-correction';
 import type { ReactElement } from 'react';
 import { RecordPage } from '@/components/shared/record-page';
 import { RecordNextStep, type RecordStep } from '@/components/shared/record-groups';
@@ -49,12 +49,6 @@ function handoverStep(
       feedback,
     };
   }
-  if (batch.state === 'rejected')
-    return {
-      title: 'Übergabe korrigieren',
-      detail: `„${batch.events.find((e) => e.state === 'rejected')?.reason}“ Ändere zuerst das Konto und prüfe dann die korrigierte Übergabe.`,
-      action: { id: 'settings', icon: BookCheck, label: 'Konten öffnen', href: '/einstellungen/buchhaltung' },
-    };
   return null;
 }
 
@@ -92,7 +86,8 @@ function SavedHandover(props: {
   const files = useHandoverDownload(batch);
   const answer = useHandoverAnswer(organizationId, batch, title, read);
   const stale = { ...read, stale: read.stale || answer.unseen };
-  const step = handoverStep(batch, answer, files);
+  const correction = useHandoverCorrection(batch, title, stale.stale);
+  const step = correction.step ?? handoverStep(batch, answer, files);
   const menu = [];
   if (batch.canDownload && batch.state !== 'draft' && batch.state !== 'handed_over') menu.push(files.action);
   if (batch.state !== 'handed_over' && answer.canReject) menu.push(answer.reject);
@@ -107,36 +102,39 @@ function SavedHandover(props: {
         variant="standard"
         back={MONTHS_BACK}
         number={`${title}, ${label}`}
-        state={{
-          kind: 'ready',
-          title,
-          badges: (
-            <StatusPill domain="accountingHandover" state={batch.state}>
-              {ACCOUNTING_HANDOVER_LABELS[batch.state]}
-            </StatusPill>
-          ),
-          customer: (
-            <>
-              {label}
-              {batch.predecessor && <>, {related(batch.predecessor, 'ersetzt')}</>}
-              {batch.successor && <> · {related(batch.successor, 'Ersetzt durch')}</>}
-            </>
-          ),
-          menu: stale.stale ? [] : menu,
-          ...savedGroups(batch, stale),
-          ...((step || stale.stale || files.error) && {
-            next: {
-              region: (
-                <StaleRegion stale={stale.stale} onRetry={stale.onRetry}>
-                  {step && <RecordNextStep step={step} />}
-                  {(!step || batch.state === 'rejected') && <ErrorText>{files.error}</ErrorText>}
-                </StaleRegion>
-              ),
-            },
-          }),
-        }}
+        state={
+          correction.state ?? {
+            kind: 'ready',
+            title,
+            badges: (
+              <StatusPill domain="accountingHandover" state={batch.state}>
+                {ACCOUNTING_HANDOVER_LABELS[batch.state]}
+              </StatusPill>
+            ),
+            customer: (
+              <>
+                {label}
+                {batch.predecessor && <>, {related(batch.predecessor, 'ersetzt')}</>}
+                {batch.successor && <> · {related(batch.successor, 'Ersetzt durch')}</>}
+              </>
+            ),
+            menu: stale.stale ? [] : menu,
+            ...savedGroups(batch, stale),
+            ...((step || stale.stale || files.error) && {
+              next: {
+                region: (
+                  <StaleRegion stale={stale.stale || !!correction.failed} onRetry={stale.onRetry}>
+                    {step && <RecordNextStep step={step} />}
+                    {(!step || batch.state === 'rejected') && <ErrorText>{files.error}</ErrorText>}
+                  </StaleRegion>
+                ),
+              },
+            }),
+          }
+        }
       />
       {answer.dialog}
+      {correction.dialog}
     </>
   );
 }
@@ -152,6 +150,10 @@ export function HandoverRecord({
 }) {
   useRealtimeRouterRefresh({
     tables: [
+      'invoices',
+      'documents',
+      'clients',
+      'inventory_suppliers',
       'open_item_signals',
       'organization_members',
       'employee_records',

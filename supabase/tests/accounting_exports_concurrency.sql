@@ -131,6 +131,12 @@ declare
   office constant uuid := '10671000-0000-4000-8000-000000000002';
   batch uuid;
   second_pid integer;
+  day date;
+  shown text;
+  successor uuid;
+  retry uuid;
+  key constant uuid := gen_random_uuid();
+  correction constant text := 'select public.close_accounting_export(%L,%L,%L,%L,%L,%L,%L)';
   answer constant text := 'select public.record_accounting_export_state(%L,%L,%L,gen_random_uuid(),%L,%L)::text';
 begin
   select id into strict batch from public.accounting_exports where organization_id = org;
@@ -149,6 +155,37 @@ begin
       and ((state = 'accepted' and actor_id = admin_id) or
         (state = 'rejected' and actor_id = office and reason = 'Konto falsch'))) is distinct from 2::bigint then
     raise exception 'both simultaneous answers must remain on the batch';
+  end if;
+
+  -- Both offices see one changed file. Only the first can take its facts, even with late invoices alongside.
+  perform * from dblink('export_first', format($map$select public.save_accounting_mapping(%L,%L,1,gen_random_uuid(),
+    '{"chart":"SKR03","adviser_number":1001,"client_number":1,"account_length":4,"fiscal_year_start_month":1,
+      "reversal_style":"general_reversal","customer_invoices_from":"2026-01-01"}',
+    '[{"purpose":"revenue","tax_category":"S","tax_rate_basis_points":1900,"account_number":"8401"}]')$map$,
+    admin_id, org)) as saved(version integer);
+  select period_from into strict day from public.accounting_exports where organization_id = org and id = batch;
+  shown := public.preview_accounting_export(admin_id, org, day, day, batch) ->> 'fingerprint';
+  perform dblink_exec('export_first', 'begin');
+  select id into strict successor from dblink('export_first',
+    format(correction, admin_id, org, key, day, day, shown, batch)) as winner(id uuid);
+  perform dblink_send_query('export_second', format(correction, office, org, gen_random_uuid(), day, day, shown, batch));
+  while cardinality(pg_blocking_pids(second_pid)) = 0 loop
+    if dblink_is_busy('export_second') = 0 then raise exception 'the other correction never waited'; end if;
+  end loop;
+  perform dblink_exec('export_first', 'commit');
+  perform * from dblink_get_result('export_second', false) as lost(id uuid);
+  if dblink_error_message('export_second') !~ 'accounting_export_not_rejected' then
+    raise exception 'only a rejected batch can be replaced: %', dblink_error_message('export_second');
+  end if;
+  perform * from dblink_get_result('export_second', false) as done(id uuid);
+  select id into strict retry from dblink('export_first',
+    format(correction, admin_id, org, key, day, day, shown, batch)) as replay(id uuid);
+  if retry is distinct from successor
+    or (select count(*) from public.accounting_exports where organization_id = org and replaces_export_id = batch)
+      is distinct from 1::bigint
+    or (select array_agg(export_id) from public.accounting_export_facts where organization_id = org)
+      is distinct from array[successor] then
+    raise exception 'the correction and its replay must leave exactly one owner and one successor';
   end if;
 end $$;
 

@@ -1,3 +1,4 @@
+import { isDatevDate } from '@/lib/datev/format';
 import { formatBerlin } from '@/lib/utils';
 import { endedAccountingMonth } from '@/lib/accounting/month-preview';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
@@ -41,25 +42,28 @@ export default async function AccountingMonthPage({
   searchParams,
 }: {
   params: Promise<{ monat: string }>;
-  searchParams?: Promise<{ stapel?: string | string[] }>;
+  searchParams?: Promise<{ stapel?: string | string[]; korrektur?: string | string[] }>;
 }) {
   const { membership } = await resolvePageMembership();
   if (!membership || !canDoOfficeWork(membership.role)) redirect('/dashboard');
   const { monat } = await params;
-  if (!endedAccountingMonth(monat, getBusinessTodayIso())) notFound();
-  const stapel = (await searchParams)?.stapel;
+  const { stapel, korrektur } = (await searchParams) ?? {};
   if (stapel !== undefined) {
+    if (!isDatevDate(monat + '-01')) notFound();
     if (typeof stapel !== 'string' || !isUuid(stapel)) notFound();
     const exportId = stapel.toLowerCase();
     return (
       <Suspense
         key={exportId}
-        fallback={<HandoverPageSkeleton title={formatBerlin(monat + '-01', 'monthYear')} />}
+        fallback={
+          <HandoverPageSkeleton review={korrektur === '1'} title={formatBerlin(monat + '-01', 'monthYear')} />
+        }
       >
         <AccountingHandoverContent organizationId={membership.orgId} month={monat} exportId={exportId} />
       </Suspense>
     );
   }
+  if (!endedAccountingMonth(monat, getBusinessTodayIso())) notFound();
   return (
     <Suspense fallback={<MonthPageSkeleton title={formatBerlin(monat + '-01', 'monthYear')} />}>
       <AccountingMonthContent organizationId={membership.orgId} month={monat} />

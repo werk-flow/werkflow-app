@@ -12,7 +12,10 @@ import type { MonthRead } from '@/lib/accounting/month-read';
 import { formatBerlin } from '@/lib/utils';
 import { accountingMonthHref } from '@/lib/accounting/months';
 
-const messages = {
+export const monthCloseMessages = {
+  unchanged: 'Es hat sich noch nichts geändert. Ändere zuerst, was die Steuerberatung bemängelt hat.',
+  accounting_export_not_rejected: 'Jemand hat diese Übergabe inzwischen geändert. Lade die Seite neu.',
+  accounting_export_not_found: 'Diese Übergabe gibt es nicht mehr. Lade die Seite neu.',
   accounting_export_changed: 'Seit deiner Prüfung hat sich etwas geändert. Prüfe den Monat noch einmal.',
   accounting_export_blocked: 'Inzwischen ist wieder etwas offen. Sieh dir die Punkte an.',
   accounting_export_empty: 'In diesem Monat gibt es nichts zu übergeben.',
@@ -40,6 +43,7 @@ export function useMonthClose(month: string, read: MonthRead | null, stale: bool
     const result = await closeAccountingMonth({
       organizationId,
       fingerprint,
+      ...(shown.replaces_export_id && { replacesExportId: shown.replaces_export_id }),
       month,
       attemptKey: attempt.keyFor(fingerprint),
     }).catch(() => null);
@@ -58,7 +62,7 @@ export function useMonthClose(month: string, read: MonthRead | null, stale: bool
     }
     attempt.settle();
     setPressed(null);
-    showBanner({ variant: 'error', message: describeFailure(code, messages, failed) });
+    showBanner({ variant: 'error', message: describeFailure(code, monthCloseMessages, failed) });
   });
   let step: RecordStep | undefined;
   if (shown && typeof shown !== 'string' && !shown.closeBlocker) {
@@ -79,5 +83,5 @@ export function useMonthClose(month: string, read: MonthRead | null, stale: bool
       feedback: <ErrorText>{error}</ErrorText>,
     };
   }
-  return { shown, step };
+  return { shown, step, pressed };
 }

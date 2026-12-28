@@ -3,6 +3,8 @@ import { isValidIsoDate } from '@/lib/calendar/date-range';
 import { isDatevDate } from '@/lib/datev/format';
 import { invoiceKindSchema } from '@/lib/invoices/types';
 import { z } from '@/lib/zod';
+import { uuidSchema } from '@/lib/validation/uuid';
+import { handoverChangesSchema } from './handover-changes';
 import { bookedValues, previewBooking } from './booking-schema';
 import {
   bookingProblem,
@@ -25,7 +27,7 @@ export const exportPeriod = z.object({
   period_from: day,
   period_to: day,
   covered_kinds: z.array(exportKind).min(1),
-  replaces_export_id: z.null(),
+  replaces_export_id: uuidSchema.nullable(),
   totals: z.partialRecord(exportKind, total),
 });
 
@@ -51,7 +53,7 @@ const preview = exportPeriod.extend({
   fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
   documents: z.array(previewDocument),
   findings: z.array(monthFindingSchema),
-  changes: z.null(),
+  changes: handoverChangesSchema.nullable(),
 });
 type Preview = z.output<typeof preview>;
 type Document = z.output<typeof previewDocument>;
@@ -184,6 +186,7 @@ function closeBlocker(p: Preview) {
   if (p.findings.length) return 'accounting_export_blocked';
   if (!p.documents.length) return 'accounting_export_empty';
   if ((p.totals.customer_invoice?.bookings ?? 0) > 99999) return 'accounting_export_too_large';
+  if (p.changes && !p.changes.is_changed) return 'unchanged';
   return null;
 }
 export type MonthPreview = Omit<Preview, 'documents'> & {
@@ -192,9 +195,15 @@ export type MonthPreview = Omit<Preview, 'documents'> & {
 };
 
 /** A broken RPC answer fails the entire read. Never send schema errors or raw input to the page. */
-export function parseMonthPreview(answer: unknown): MonthPreview {
+export function parseMonthPreview(answer: unknown, replaces: string | null = null): MonthPreview {
   const parsed = preview.safeParse(answer);
-  if (!parsed.success || !validPreview(parsed.data)) throw new Error('accounting_preview_invalid');
+  if (
+    !parsed.success ||
+    parsed.data.replaces_export_id !== replaces ||
+    !!parsed.data.changes !== !!replaces ||
+    !validPreview(parsed.data)
+  )
+    throw new Error('accounting_preview_invalid');
   const data = parsed.data;
   return {
     ...data,

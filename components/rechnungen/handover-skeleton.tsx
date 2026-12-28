@@ -1,4 +1,4 @@
-import { Download, Send } from 'lucide-react';
+import { BookCheck, Check, Download, Send } from 'lucide-react';
 import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { MetadataFacts } from '@/components/shared/metadata-value-row';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
@@ -15,13 +15,38 @@ const rows = Array.from({ length: 5 }, (_, i) => (
   <ListResultSkeleton key={i} meta={i === 1 || i === 3 ? split : '…'} />
 ));
 
-export function HandoverPageSkeleton({ title }: { title: string }) {
+function HandoverStepSkeleton({ review }: { review: boolean }) {
+  return (
+    <RecordNextStep
+      step={
+        review
+          ? {
+              kind: 'loading',
+              title: 'Korrigierte Übergabe abschließen',
+              detail:
+                '1 Beleg ändert sich, 0 bleiben gleich. Übergabe 1 gilt danach als ersetzt. „Bitte prüfe das Buchungskonto für unsere Abschlagsrechnungen.“',
+              action: { icon: Check, label: 'Abschließen' },
+              secondary: [{ icon: BookCheck, label: 'Konten öffnen' }],
+            }
+          : {
+              kind: 'loading',
+              title: 'Dateien an die Steuerberatung geben',
+              detail: 'Lade die Dateien herunter und schick sie deiner Steuerberatung.',
+              secondary: [{ label: 'Als übergeben eintragen', icon: Send }],
+              action: { label: 'Dateien herunterladen', icon: Download },
+            }
+      }
+    />
+  );
+}
+
+export function HandoverPageSkeleton({ title, review = false }: { title: string; review?: boolean }) {
   return (
     <RecordPageFrame
       variant="standard"
       back={MONTHS_BACK}
       number={title}
-      tools={<IconButtonSkeleton />}
+      tools={review ? null : <IconButtonSkeleton />}
       state={{
         kind: 'ready',
         title,
@@ -36,18 +61,18 @@ export function HandoverPageSkeleton({ title }: { title: string }) {
           </Skeleton>
         ),
         next: {
-          region: (
-            <RecordNextStep
-              step={{
-                kind: 'loading',
-                title: 'Dateien an die Steuerberatung geben',
-                detail: 'Lade die Dateien herunter und schick sie deiner Steuerberatung.',
-                secondary: [{ label: 'Als übergeben eintragen', icon: Send }],
-                action: { label: 'Dateien herunterladen', icon: Download },
-              }}
-            />
-          ),
+          region: <HandoverStepSkeleton review={review} />,
         },
+        main: review
+          ? [
+              {
+                id: 'aenderungen',
+                title: 'Das ändert sich gegenüber Übergabe 1',
+                count: null,
+                state: { kind: 'loading', skeleton: <ListResultSkeleton meta="…" /> },
+              },
+            ]
+          : [],
         facts: [
           {
             id: 'summen',
@@ -61,11 +86,22 @@ export function HandoverPageSkeleton({ title }: { title: string }) {
           },
         ],
         continuation: [
-          { id: 'belege', title: 'Belege', count: null, state: { kind: 'loading', skeleton: <>{rows}</> } },
+          {
+            id: 'belege',
+            title: 'Belege',
+            count: null,
+            state: { kind: 'loading', skeleton: review ? <ListResultSkeleton meta={split} /> : <>{rows}</> },
+          },
         ],
-        history: [
-          { id: 'verlauf', title: 'Verlauf', state: { kind: 'loading', skeleton: <ListResultSkeleton /> } },
-        ],
+        history: review
+          ? []
+          : [
+              {
+                id: 'verlauf',
+                title: 'Verlauf',
+                state: { kind: 'loading', skeleton: <ListResultSkeleton /> },
+              },
+            ],
       }}
     />
   );
