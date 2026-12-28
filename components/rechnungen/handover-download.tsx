@@ -59,7 +59,7 @@ export function useHandoverDownload(batch: HandoverRead) {
   }
   return {
     downloaded,
-    error,
+    error: batch.canDownload ? error : downloadFailure({ error: 'accounting_export_kind_not_supported' }),
     action: {
       id: 'download',
       label: 'Dateien herunterladen',

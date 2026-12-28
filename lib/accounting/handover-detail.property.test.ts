@@ -28,6 +28,13 @@ test('supplier debit subtracts, credit adds and the reversal stays separate on t
         account_number: '70023',
         amount_cents,
       };
+      const supplier_invoice = {
+        documents: 2,
+        bookings: 2,
+        debit_cents: amount_cents,
+        credit_cents: amount_cents,
+        open_change_cents: 0,
+      };
       const result = parseSaved({
         ...batch,
         covered_kinds: ['supplier_invoice'],
@@ -36,23 +43,9 @@ test('supplier debit subtracts, credit adds and the reversal stays separate on t
           { ...item, side: 'credit' },
           { ...item, is_reversal: true, side: 'debit', position: 2 },
         ],
-        totals: {
-          supplier_invoice: {
-            documents: 2,
-            bookings: 2,
-            debit_cents: amount_cents,
-            credit_cents: amount_cents,
-            open_change_cents: 0,
-          },
-        },
+        totals: { supplier_invoice },
       });
-      expect(result.controls).toMatchObject({
-        documents: 2,
-        bookings: 2,
-        debit_cents: amount_cents,
-        credit_cents: amount_cents,
-        open_change_cents: 0,
-      });
+      expect(result.controls).toEqual(supplier_invoice);
       expect(result.documents.map((d) => d.sum_cents)).toEqual([amount_cents, -amount_cents]);
     }),
   );

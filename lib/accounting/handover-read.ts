@@ -11,14 +11,15 @@ import { endedAccountingMonth } from './month-preview';
 import { accountingMonthsPage } from './months-read';
 
 type Related = Pick<HandoverDetail, 'id' | 'number'>;
-export type HandoverRead = Pick<
-  HandoverDetail,
-  'id' | 'number' | 'state' | 'controls' | 'events' | 'allowedAnswers' | 'period_from' | 'period_to'
-> & {
-  documents: Omit<HandoverDetail['documents'][number], 'bookings' | 'source_id'>[];
-  predecessor: Related | null;
-  successor: Related | null;
-};
+export type HandoverRead = Related &
+  Pick<
+    HandoverDetail,
+    'state' | 'controls' | 'canDownload' | 'events' | 'allowedAnswers' | 'period_from' | 'period_to'
+  > & {
+    documents: Omit<HandoverDetail['documents'][number], 'bookings' | 'source_id'>[];
+    predecessor: Related | null;
+    successor: Related | null;
+  };
 
 function relatives(batch: HandoverDetail, month: string, answer: unknown) {
   const { rows } = accountingMonthsPage.parse(answer);
@@ -92,6 +93,7 @@ export async function readAccountingHandover(
       period_to,
       events,
       controls,
+      canDownload: batch.canDownload,
       allowedAnswers,
       ...links,
       documents: batch.documents.map(

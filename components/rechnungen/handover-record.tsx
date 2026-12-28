@@ -23,7 +23,14 @@ function handoverStep(
   answer: ReturnType<typeof useHandoverAnswer>,
   files: ReturnType<typeof useHandoverDownload>,
 ): RecordStep | null {
-  const feedback = <ErrorText>{answer.error ?? files.error}</ErrorText>;
+  const feedback = (
+    <>
+      <ErrorText>{answer.error}</ErrorText>
+      <ErrorText>{files.error}</ErrorText>
+    </>
+  );
+  if (batch.state === 'draft' && !batch.canDownload)
+    return { title: 'Dateien an die Steuerberatung geben', secondary: [answer.handover], feedback };
   if (batch.state === 'draft')
     return {
       title: 'Dateien an die Steuerberatung geben',
@@ -38,7 +45,7 @@ function handoverStep(
       title: 'Antwort der Steuerberatung eintragen',
       detail: `Übergeben am ${formatGermanDate(sent?.created_at, { empty: '—' })}. Hat sie die Dateien übernommen?`,
       action: answer.accept,
-      secondary: [answer.reject, files.action],
+      secondary: batch.canDownload ? [answer.reject, files.action] : [answer.reject],
       feedback,
     };
   }
@@ -93,12 +100,11 @@ function SavedHandover({
 }) {
   const label = `Übergabe ${batch.number}`;
   const files = useHandoverDownload(batch);
-  const answer = useHandoverAnswer(organizationId, batch, title);
+  const answer = useHandoverAnswer(organizationId, batch, title, stale);
   const step = handoverStep(batch, answer, files);
   const menu = [];
-  if (batch.state !== 'draft' && batch.state !== 'handed_over') menu.push(files.action);
-  if (batch.state !== 'handed_over' && batch.allowedAnswers.some((state) => state === 'rejected'))
-    menu.push(answer.reject);
+  if (batch.canDownload && batch.state !== 'draft' && batch.state !== 'handed_over') menu.push(files.action);
+  if (batch.state !== 'handed_over' && answer.canReject) menu.push(answer.reject);
   const related = (link: NonNullable<HandoverRead['successor']>, text: string) => (
     <TextLink
       href={`${MONTHS_BACK.href}/${batch.period_from.slice(0, 7)}?stapel=${link.id}`}
@@ -129,17 +135,13 @@ function SavedHandover({
             </>
           ),
           menu: stale.stale ? [] : menu,
-          feedback: (
-            <StaleRegion stale={stale.stale} onRetry={stale.onRetry}>
-              <ErrorText>{!step || batch.state === 'rejected' ? files.error : null}</ErrorText>
-            </StaleRegion>
-          ),
           ...savedGroups(batch, stale),
-          ...(step && {
+          ...((step || stale.stale || files.error) && {
             next: {
               region: (
-                <StaleRegion stale={stale.stale} onRetry={stale.onRetry} notice={null}>
-                  <RecordNextStep step={step} />
+                <StaleRegion stale={stale.stale} onRetry={stale.onRetry}>
+                  {step && <RecordNextStep step={step} />}
+                  {(!step || batch.state === 'rejected') && <ErrorText>{files.error}</ErrorText>}
                 </StaleRegion>
               ),
             },

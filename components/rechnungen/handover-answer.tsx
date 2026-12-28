@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Check, Send, MessageSquare } from 'lucide-react';
 import { ANSWER_LOST, describeFailure } from '@werkflow/copy/action-messages';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { useBanner } from '@/components/ui/banner';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
+import { useSettleOnChange } from '@/hooks/use-settle-on-change';
+import type { useGroupRead } from '@/hooks/use-group-read';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { useServerAction } from '@/hooks/use-server-action';
 import { useFormDraft } from '@/hooks/use-form-draft';
 import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
@@ -19,19 +22,17 @@ const errors = {
   accounting_export_not_found: 'Diese Übergabe gibt es nicht mehr. Lade die Seite neu.',
 };
 
-function HandoverAnswerDialog({
-  description,
-  pending,
-  error,
-  close,
-  submit,
-}: {
+type ReadStatus = ReturnType<typeof useGroupRead>['stale'];
+function HandoverAnswerDialog(props: {
+  stale: ReadStatus;
+  canReject: boolean;
   description: string;
   pending: boolean;
   error: string | null;
   close: () => void;
   submit: (reason: string) => void;
 }) {
+  const { stale, canReject, description, pending, error, close, submit } = props;
   const form = useFormDraft(() => ({ reason: '' }));
   const [invalid, setInvalid] = useState(false);
   const reason = form.draft.reason.trim();
@@ -59,7 +60,17 @@ function HandoverAnswerDialog({
           kind: 'ready',
           error,
           onSubmit,
-          submit: { label: 'Als abgelehnt eintragen', pending },
+          feedback: stale.stale && (
+            <StaleRegion stale onRetry={stale.onRetry}>
+              {null}
+            </StaleRegion>
+          ),
+          submit: {
+            label: 'Als abgelehnt eintragen',
+            pending,
+            disabled: stale.stale,
+            ...(!canReject && { blockedReason: errors.state_not_allowed }),
+          },
           sections: [
             {
               fields: (
@@ -90,8 +101,19 @@ function HandoverAnswerDialog({
   );
 }
 
-export function useHandoverAnswer(organizationId: string, batch: HandoverRead, title: string) {
-  const { run, isPending } = useServerAction(recordAccountingAnswer);
+export function useHandoverAnswer(
+  organizationId: string,
+  batch: HandoverRead,
+  title: string,
+  stale: ReadStatus,
+) {
+  const settle = useSettleOnChange(batch.state);
+  const since = useRef(0);
+  const { run, isPending, isSettling } = useServerAction(recordAccountingAnswer, {
+    settle: (result) => (result.success ? settle(since.current) : Promise.resolve()),
+  });
+  const busy = isPending || isSettling;
+  const canReject = batch.allowedAnswers.some((state) => state === 'rejected');
   const attempt = usePayloadAttemptKey();
   const { showBanner } = useBanner();
   const [dialog, setDialog] = useState<string | null>(null);
@@ -102,6 +124,7 @@ export function useHandoverAnswer(organizationId: string, batch: HandoverRead, t
   }
   async function save(state: HandoverRead['allowedAnswers'][number], reason?: string) {
     setError(null);
+    since.current = settle.markChange();
     const payload = { organizationId, exportId: batch.id, state, ...(reason && { reason }) };
     const result = await run({ ...payload, attemptKey: attempt.keyFor(JSON.stringify(payload)) }).catch(
       () => null,
@@ -118,7 +141,7 @@ export function useHandoverAnswer(organizationId: string, batch: HandoverRead, t
     id: 'reject',
     icon: MessageSquare,
     label: batch.state === 'accepted' ? 'Doch abgelehnt' : 'Abgelehnt',
-    disabled: isPending,
+    disabled: busy,
     onClick: () => {
       setError(null);
       setDialog(
@@ -126,28 +149,24 @@ export function useHandoverAnswer(organizationId: string, batch: HandoverRead, t
       );
     },
   };
-  const pending = isPending && !dialog;
+  const action = (id: 'handed_over' | 'accepted', label: string, icon: typeof Send) => ({
+    id,
+    label,
+    icon,
+    pending: busy && !dialog,
+    disabled: busy,
+    onClick: () => save(id),
+  });
   return {
+    canReject,
     error: dialog ? null : error,
     reject,
-    handover: {
-      id: 'send',
-      icon: Send,
-      label: 'Als übergeben eintragen',
-      pending,
-      disabled: isPending,
-      onClick: () => save('handed_over'),
-    },
-    accept: {
-      id: 'accept',
-      icon: Check,
-      label: 'Angenommen',
-      pending,
-      disabled: isPending,
-      onClick: () => save('accepted'),
-    },
+    handover: action('handed_over', 'Als übergeben eintragen', Send),
+    accept: action('accepted', 'Angenommen', Check),
     dialog: dialog && (
       <HandoverAnswerDialog
+        canReject={canReject}
+        stale={stale}
         description={dialog}
         close={close}
         pending={isPending}

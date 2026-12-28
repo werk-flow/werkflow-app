@@ -85,6 +85,6 @@ export async function recordAccountingAnswer(input: {
   if (refusal) return { success: false, error: refusal };
   if (input.reason) window.handoverReason = input.reason;
   window.handoverView = input.state;
-  window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  if (!window.deferHandoverRefresh) window.dispatchEvent(new Event('ui-contract:route-refresh'));
   return { success: true };
 }

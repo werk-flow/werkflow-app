@@ -8,7 +8,8 @@ import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 
 declare global {
   interface Window {
-    handoverView: HandoverRead['state'] | 'loading' | 'failed' | 'replacement';
+    handoverView: HandoverRead['state'] | 'loading' | 'failed' | 'replacement' | 'unsupported';
+    deferHandoverRefresh?: boolean;
     handoverReason?: string;
   }
 }
@@ -20,7 +21,7 @@ export function AccountingHandoverFixture() {
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, refresh);
   }, []);
   if (view === 'loading') return <HandoverPageSkeleton title="Januar 2026" />;
-  const state = view === 'replacement' || view === 'failed' ? 'draft' : view;
+  const state = view === 'unsupported' || view === 'replacement' || view === 'failed' ? 'draft' : view;
   const events = [...batch.events];
   if (state !== 'draft') events.push(event('handed_over', 'Max Test'));
   if (state !== 'draft' && state !== 'handed_over') events.push(event('accepted'));
@@ -30,11 +31,17 @@ export function AccountingHandoverFixture() {
       reason: window.handoverReason ?? 'Abschlagsrechnungen bitte auf 1718 buchen, nicht auf 8400.',
     });
   if (state === 'replaced') events.push(event('replaced'));
+  const empty = { documents: 0, bookings: 0, debit_cents: 0, credit_cents: 0, open_change_cents: 0 };
+  const mixed = {
+    covered_kinds: ['customer_invoice', 'customer_payment'],
+    totals: { ...batch.totals, customer_payment: empty },
+  };
+  const saved = view === 'unsupported' ? { ...batch, ...mixed } : batch;
   const result =
     view === 'failed'
       ? null
       : {
-          ...parseHandoverDetail({ ...batch, state, events }, target),
+          ...parseHandoverDetail({ ...saved, state, events }, target),
           predecessor: view === 'replacement' ? { id: batch.id.slice(0, -1) + '2', number: 2 } : null,
           successor: view === 'replaced' ? { id: batch.id.slice(0, -1) + '7', number: 7 } : null,
         };

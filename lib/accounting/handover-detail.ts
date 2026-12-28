@@ -141,6 +141,7 @@ export type HandoverDetail = Omit<
   Batch,
   'organization_id' | 'items' | 'partners' | 'events' | 'mapping' | 'mapping_id'
 > & {
+  canDownload: boolean;
   controls: NonNullable<Batch['totals']['customer_invoice']>;
   documents: ReturnType<typeof frozenDocuments>;
   events: Omit<Batch['events'][number], keyof typeof link>[];
@@ -180,6 +181,7 @@ export function parseHandoverDetail(
   }));
   return {
     ...header,
+    canDownload: batch.covered_kinds.every((kind) => kind === 'customer_invoice'),
     controls,
     documents,
     events: events.map(({ state, created_at, reason, actor_name }) => ({

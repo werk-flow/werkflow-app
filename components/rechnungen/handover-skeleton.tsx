@@ -3,27 +3,16 @@ import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { MetadataFacts } from '@/components/shared/metadata-value-row';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
 import { RecordNextStep } from '@/components/shared/record-groups';
-import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
+import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CONTROL_LABELS, MONTHS_BACK } from './month-skeleton';
 
 // Two split bookings also wrap the metadata on a phone.
+const split = ['Vorname Nachname', '01.01.2026', '10001 an 8400', '10001 an 8300'].map((text) => (
+  <span key={text}>{text}</span>
+));
 const rows = Array.from({ length: 5 }, (_, i) => (
-  <ListResultSkeleton
-    key={i}
-    meta={
-      i === 1 || i === 3 ? (
-        <>
-          <span>Vorname Nachname</span>
-          <span>01.01.2026</span>
-          <span>10001 an 8400</span>
-          <span>10001 an 8300</span>
-        </>
-      ) : (
-        '…'
-      )
-    }
-  />
+  <ListResultSkeleton key={i} meta={i === 1 || i === 3 ? split : '…'} />
 ));
 
 export function HandoverPageSkeleton({ title }: { title: string }) {
@@ -51,20 +40,9 @@ export function HandoverPageSkeleton({ title }: { title: string }) {
             <RecordNextStep
               step={{
                 kind: 'loading',
-                content: (
-                  <div>
-                    <Skeleton>
-                      <div className="invisible text-xs">
-                        Lade die Dateien herunter und schick sie deiner Steuerberatung. Anschließend kannst du
-                        die Übergabe eintragen und später die Antwort festhalten.
-                      </div>
-                    </Skeleton>
-                    <ButtonSkeleton size="inline" variant="outline">
-                      <Send />
-                      Als übergeben eintragen
-                    </ButtonSkeleton>
-                  </div>
-                ),
+                title: 'Dateien an die Steuerberatung geben',
+                detail: 'Lade die Dateien herunter und schick sie deiner Steuerberatung.',
+                secondary: [{ label: 'Als übergeben eintragen', icon: Send }],
                 action: { label: 'Dateien herunterladen', icon: Download },
               }}
             />

@@ -159,7 +159,7 @@ for (const width of [375, 1280, 1920])
       );
       await expect(main.getByText('„Konto falsch“', { exact: false })).toBeVisible();
     });
-    test(prefix + ' keeps both the reason and the link to the successor', async ({ page }, info) => {
+    test(prefix + ' permits early rejection and links to the accounts', async ({ page }, info) => {
       const { main, button, capture } = await setup(page, info);
       await button(menu).click();
       await expect(page.getByRole('menuitem', { name: 'Abgelehnt' })).toBeVisible();
@@ -167,6 +167,9 @@ for (const width of [375, 1280, 1920])
       await view(page, 'rejected');
       await expect(main.getByRole('link', { name: 'Konten öffnen' })).toBeVisible();
       await capture('rejected');
+    });
+    test(prefix + ' links to the successor and keeps only download in the menu', async ({ page }, info) => {
+      const { main, button, capture } = await setup(page, info);
       await view(page, 'replaced');
       await expect(main.getByRole('link', { name: 'Ersetzt durch Übergabe 7' })).toHaveAttribute(
         'href',
@@ -212,7 +215,7 @@ test('only a whole ZIP promotes handover, a transfer never writes and an unanswe
   let presses = 0;
   await page.route('**/api/buchhaltung?stapel=' + batch.id, async (route) => {
     presses++;
-    if (presses === 1) {
+    if (presses === 1 || presses === 4) {
       await held.promise;
       return route.fulfill({ status: 500, json: { error: 'accounting_export_totals_differ' } });
     }
@@ -242,14 +245,48 @@ test('only a whole ZIP promotes handover, a transfer never writes and an unanswe
   await expect(button('Angenommen')).toHaveCount(0);
   await answerHeldWrite(page, 'update_failed');
   await expect(main.getByRole('alert')).toContainText('Antwort');
+  await files.click();
+  await expect(main.getByRole('alert').filter({ hasText: 'Kontrollsummen' })).toBeVisible();
   await transfer.click();
   await expectHeldWrite(page, 'handed_over', 'handed_over');
   const calls = await page.evaluate(() => window.uiContractWrites.calls);
   expect(calls[0]).toEqual(calls[1]);
+  await page.evaluate(() => {
+    window.deferHandoverRefresh = true;
+  });
   await answerHeldWrite(page, null);
+  await expect(page.getByRole('button', { name: 'Hinweis schließen' })).toBeVisible();
+  await expect(transfer).toBeDisabled();
+  await page.evaluate(() => {
+    window.deferHandoverRefresh = false;
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
   await button('Angenommen').click();
   await expectHeldWrite(page, 'handed_over', 'handed_over', 'accepted');
   await expect(button('Abgelehnt')).toBeDisabled();
   await answerHeldWrite(page, null);
   await expect(main.locator('[data-slot="badge"]').filter({ hasText: 'Angenommen' })).toBeVisible();
+});
+
+test('a stale or already rejected handover keeps the reason but blocks submission', async ({ page }) => {
+  await open(page, 375, 'admin');
+  await view(page, 'handed_over');
+  await page.getByRole('main').getByRole('button', { name: 'Abgelehnt' }).click();
+  const dialog = page.getByRole('dialog', { name: rejection });
+  const field = dialog.getByRole('textbox');
+  const submit = dialog.getByRole('button', { name: rejection });
+  await field.fill('Konto falsch');
+  for (const state of ['failed', 'accepted', 'rejected'] as const) {
+    await view(page, state);
+    if (state === 'accepted') await expect(submit).toBeEnabled();
+    else await expect(submit).toBeDisabled();
+    await expect(field).toHaveValue('Konto falsch');
+  }
+});
+test('a covered payment kind without bookings still excludes the ZIP', async ({ page }) => {
+  await open(page, 1280, 'buero');
+  await view(page, 'unsupported');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('alert')).toContainText('Zahlungen');
+  await expect(main.getByRole('button', { name: download })).toHaveCount(0);
 });
