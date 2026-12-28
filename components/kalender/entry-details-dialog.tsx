@@ -134,14 +134,14 @@ function useEntryDetailsDialog({
 }
 
 /** A refresh can split the selected block or leave no selection at all. Only an edit keeps its target. */
-export function EntryDetailsDialog(
+function EntryDetailsHost(
   props: Omit<EntryDetailsDialogProps, 'session'> & { session: WorkSession | undefined },
 ) {
   const [edit, setEdit] = useState<Pick<EntryDetailsDialogProps, 'session' | 'jobName'>>();
   const { session, jobName } = edit ?? props;
   if (!session) return null;
   return (
-    <EntryDetailsView
+    <EntryDetailsDialog
       {...props}
       session={session}
       jobName={jobName}
@@ -153,7 +153,9 @@ export function EntryDetailsDialog(
   );
 }
 
-function EntryDetailsView(props: EntryDetailsDialogProps) {
+export { EntryDetailsHost as EntryDetailsDialog };
+
+function EntryDetailsDialog(props: EntryDetailsDialogProps) {
   const { open, onOpenChange, session } = props;
   const details = useEntryDetailsDialog(props);
   const { isBusy, isPending, snapshot, editFormId, canEdit, canApprove, draft, handleSaveEdit } = details;
