@@ -183,17 +183,15 @@ test('every checkout of the whole history has a time limit and one fresh try', (
   const jobSchema = z.object({ 'timeout-minutes': z.number().optional(), steps: z.array(recordSchema) });
   const historySchema = z.object({
     uses: z.string(),
-    with: z.looseObject({
-      'fetch-depth': z.union([z.literal(0), z.literal('0')]),
-      'persist-credentials': z.boolean().optional(),
-    }),
+    with: z.looseObject({ 'fetch-depth': z.union([z.literal(0), z.literal('0')]) }),
   });
+  const isWhole = (step: unknown) => historySchema.safeParse(step).success;
   const whole = Object.keys(WORKFLOWS).flatMap((file) =>
     Object.entries(recordSchema.parse(readWorkflow(file).at('jobs'))).flatMap(([job, value]) => {
       // A job that calls another workflow has no steps.
       if (!('steps' in recordSchema.parse(value))) return [];
       const { steps, 'timeout-minutes': limit } = jobSchema.parse(value);
-      const first = steps.findIndex((step) => historySchema.safeParse(step).success);
+      const first = steps.findIndex(isWhole);
       return first === -1 ? [] : [{ name: `${file}#${job}`, limit, steps, first }];
     }),
   );
@@ -222,7 +220,7 @@ test('every checkout of the whole history has a time limit and one fresh try', (
     expect(2 + fresh, name).toBeLessThan(limit);
     // A job that must not keep the token also removes the one a cut-off try left behind.
     const cleanup =
-      inputs['persist-credentials'] === false
+      String(inputs['persist-credentials']) === 'false'
         ? [{ if: cutOff, run: 'rm -f "$RUNNER_TEMP"/git-credentials-*.config' }]
         : [];
     const pair = [
@@ -231,6 +229,7 @@ test('every checkout of the whole history has a time limit and one fresh try', (
       { if: cutOff, uses, with: inputs, 'timeout-minutes': fresh },
     ];
     expect(steps.slice(first, first + pair.length), name).toEqual(pair);
+    expect(steps.filter(isWhole), name).toHaveLength(2);
   }
 });
 
