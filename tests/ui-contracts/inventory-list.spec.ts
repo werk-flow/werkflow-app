@@ -53,6 +53,21 @@ for (const width of [320, 375, 768, 1280, 1920]) {
     await expect(planned).not.toContainText('Bogen 90°');
     await checkLoading(page, transfer);
   });
+  test(`Lager keeps its count, reservations and transfer when loading at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openContractFixture(page, 'inventory-refresh', office);
+    await page.evaluate(() => window.uiContractAnswerInventoryRead('locations'));
+    const places = page.getByRole('region', { name: 'Lager', exact: true });
+    const place = places.getByRole('region', { name: 'Hauptlager', exact: true });
+    const count = place.getByRole('button', { name: 'Hauptlager zählen', exact: true });
+    await expect(count).toBeVisible();
+    await expect(places).toContainText('Die Lagerübersicht bleibt gleich.');
+    await expect(place).toContainText('7 Artikel');
+    await expect(place).toContainText('1 Meter reserviert');
+    await expect(place).toContainText('3 Meter verfügbar');
+    await expect(place.getByRole('button', { name: 'Umlagern', exact: true })).toBeVisible();
+    await checkLoading(page, count);
+  });
 }
 
 test('planning guidance covers both jobs and projects when nothing awaits withdrawal', async ({ page }) => {

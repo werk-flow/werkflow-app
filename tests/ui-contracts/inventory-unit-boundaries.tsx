@@ -29,6 +29,7 @@ declare global {
         | 'created'
         | 'material'
         | 'planned'
+        | 'locations'
         | 'planned-empty'
         | 'failed'
         | 'other-query-failed',
@@ -189,17 +190,26 @@ export function InventoryRefreshContractFixture(): React.JSX.Element {
     let settle: ((read: OfficeRead) => void) | null = null;
     window.uiContractAnswerInventoryRead = (answer) => {
       const planned = answer === 'planned' || answer === 'planned-empty';
+      const locations = answer === 'locations';
       const next = {
-        readKey: planned ? 'planned' : answer === 'other-query-failed' ? 'planned' : 'all',
-        overview: planned
-          ? plannedOverview(answer === 'planned-empty')
-          : answer === 'created'
-            ? createdOverview()
-            : answer === 'material'
-              ? officeOverview('material')
-              : answer === 'loaded'
-                ? officeOverview()
-                : null,
+        readKey: locations
+          ? 'locations'
+          : planned
+            ? 'planned'
+            : answer === 'other-query-failed'
+              ? 'planned'
+              : 'all',
+        overview: locations
+          ? locationOverview()
+          : planned
+            ? plannedOverview(answer === 'planned-empty')
+            : answer === 'created'
+              ? createdOverview()
+              : answer === 'material'
+                ? officeOverview('material')
+                : answer === 'loaded'
+                  ? officeOverview()
+                  : null,
       };
       window.uiContractInventoryTab = next.readKey;
       if (settle) settle(next);
@@ -303,5 +313,26 @@ function plannedOverview(empty: boolean): InventoryOverview {
     },
     items: [legacyItem, item],
     summary: { ...overview.summary, totalItems: 2, plannedItems: ids.length, shortfallItems: ids.length },
+  };
+}
+
+function locationOverview(): InventoryOverview {
+  const overview = officeOverview();
+  return {
+    ...overview,
+    page: {
+      ...overview.page,
+      query: inventoryPageQuerySchema.parse({ tab: 'locations' }),
+      locationIds: ['lager', 'bus'],
+      locationCounts: { lager: 7, bus: 0 },
+    },
+    items: [
+      {
+        ...listedItem,
+        reservedQuantity: 1,
+        availableQuantity: 3,
+        stockByLocation: listedItem.stockByLocation.map((stock) => ({ ...stock, reservedQuantity: 1 })),
+      },
+    ],
   };
 }
