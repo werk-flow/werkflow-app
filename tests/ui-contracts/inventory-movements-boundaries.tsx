@@ -210,7 +210,7 @@ function entry(changes: Partial<InventoryMovementHistoryEntry>): InventoryMoveme
 }
 
 /** A removal with its reason, and a use, which moves no stock and names nobody. */
-const ENTRIES = [
+export const ENTRIES = [
   entry({}),
   entry({
     id: 'use',

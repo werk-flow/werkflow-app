@@ -2,18 +2,17 @@
 
 import type { ReactElement } from 'react';
 
-import { ListPageRows } from '@/components/shared/list-page-frame';
+import { InventoryPhoneList, InventoryRowDetails } from './inventory-parts';
 import { ListResultRow } from '@/components/shared/list-rows';
 import { DatePicker } from '@/components/ui/date-picker';
 import { EmptyState } from '@/components/ui/empty-state';
-import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
-import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
+import { TableCell, TableRow } from '@/components/ui/table';
 import { TextLink } from '@/components/ui/text-link';
 import type { InventoryMovementHistoryEntry, InventoryMovementPage } from '@/lib/inventory/types';
 import { INVENTORY_HISTORY_KIND_LABELS, formatInventoryQuantity } from '@/lib/inventory/types';
 import { formatBerlinDateTime, parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
 import { LinkNumber } from './link-number';
-import { INVENTORY_MOVEMENT_COLUMNS } from './inventory-movement-columns';
+import { MovementTable, MovementTextCell, StockChange } from './inventory-movement-columns';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { formatMovementTarget, movesStock, type MovementEnd } from './inventory-row-format';
@@ -54,27 +53,20 @@ export function InventoryMovementsView({
 function MovementRows({ entries }: { entries: InventoryMovementHistoryEntry[] }) {
   return (
     <>
-      <ListPageRows composed>
-        <ul className="divide-y" aria-label="Bewegungen">
-          {entries.map((entry) => (
-            <li key={entry.id}>
-              <MovementPhoneRow entry={entry} />
-            </li>
-          ))}
-        </ul>
-      </ListPageRows>
-      <div className="hidden md:block">
-        <Table list scrollLabel="Bewegungen">
-          <ColumnsTableHeader columns={INVENTORY_MOVEMENT_COLUMNS} />
-          <TableBody>
-            {entries.map((entry) => (
-              <TableRow key={entry.id}>
-                <MovementCells entry={entry} />
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+      <InventoryPhoneList label="Bewegungen">
+        {entries.map((entry) => (
+          <li key={entry.id}>
+            <MovementPhoneRow entry={entry} />
+          </li>
+        ))}
+      </InventoryPhoneList>
+      <MovementTable>
+        {entries.map((entry) => (
+          <TableRow key={entry.id}>
+            <MovementCells entry={entry} />
+          </TableRow>
+        ))}
+      </MovementTable>
     </>
   );
 }
@@ -83,7 +75,8 @@ function MovementRows({ entries }: { entries: InventoryMovementHistoryEntry[] })
 export function MovementDate({
   value,
   onChange,
-  ...picker
+  id,
+  ariaLabel,
 }: {
   id: string;
   ariaLabel: string;
@@ -92,7 +85,8 @@ export function MovementDate({
 }): ReactElement {
   return (
     <DatePicker
-      {...picker}
+      id={id}
+      ariaLabel={ariaLabel}
       value={value ? parseIsoLocalDate(value) : undefined}
       onChange={(date) => onChange(date ? toLocalDateString(date) : '')}
     />
@@ -144,36 +138,31 @@ function movementQuantity(entry: InventoryMovementHistoryEntry): string {
 const formatStockQuantity = (quantity: number | null): string =>
   quantity === null ? '—' : quantity.toLocaleString('de-DE');
 
-/** The stock around a movement; only a long amount takes a line of its own. A use's „Nach“ already says that the stock stays the same. */
-function stockChange(entry: InventoryMovementHistoryEntry): ReactElement | null {
-  if (!movesStock(entry)) return null;
-  return (
-    <span className="tabular-nums">
-      <span className="inline-block">Vorher {formatStockQuantity(entry.quantityBefore)}</span> ·{' '}
-      <span className="inline-block">Danach {formatStockQuantity(entry.quantityAfter)}</span>
-    </span>
-  );
-}
-
 function MovementPhoneRow({ entry }: { entry: InventoryMovementHistoryEntry }): ReactElement {
   const { from, to } = formatMovementTarget(entry);
-  const change = stockChange(entry);
   return (
     <ListResultRow
       title={entry.itemName}
-      status={<span className="shrink-0 text-sm font-semibold tabular-nums">{movementQuantity(entry)}</span>}
+      status={<span className="text-sm font-semibold tabular-nums">{movementQuantity(entry)}</span>}
       meta={
-        <div className="min-w-0 space-y-0.5 wrap-anywhere">
+        <InventoryRowDetails>
           <p>
             {INVENTORY_HISTORY_KIND_LABELS[entry.kind]} · {formatBerlinDateTime(entry.createdAt)}
           </p>
           <p>
             <MovementEndLabel end={from} /> → <MovementEndLabel end={to} />
           </p>
-          {change && <p>{change}</p>}
+          {movesStock(entry) && (
+            <p>
+              <StockChange
+                before={formatStockQuantity(entry.quantityBefore)}
+                after={formatStockQuantity(entry.quantityAfter)}
+              />
+            </p>
+          )}
           {entry.actorName && <p>Von {entry.actorName}</p>}
           {entry.reason && <p>Grund: {entry.reason}</p>}
-        </div>
+        </InventoryRowDetails>
       }
     />
   );
@@ -184,21 +173,19 @@ function MovementCells({ entry }: { entry: InventoryMovementHistoryEntry }) {
   return (
     <>
       <TableCell className="text-muted-foreground">{formatBerlinDateTime(entry.createdAt)}</TableCell>
-      <TableCell identity className="sticky left-0 max-w-56 bg-background font-semibold break-words">
-        {entry.itemName}
-      </TableCell>
-      <TableCell className="max-w-40 text-muted-foreground break-words">
+      <MovementTextCell column="item">{entry.itemName}</MovementTextCell>
+      <MovementTextCell column="place">
         <MovementEndLabel end={from} />
-      </TableCell>
-      <TableCell className="max-w-40 text-muted-foreground break-words">
+      </MovementTextCell>
+      <MovementTextCell column="place">
         <MovementEndLabel end={to} />
-      </TableCell>
+      </MovementTextCell>
       <TableCell>{INVENTORY_HISTORY_KIND_LABELS[entry.kind]}</TableCell>
       <TableCell numeric>{formatStockQuantity(entry.quantityBefore)}</TableCell>
       <TableCell numeric>{movementQuantity(entry)}</TableCell>
       <TableCell numeric>{formatStockQuantity(entry.quantityAfter)}</TableCell>
-      <TableCell className="max-w-40 break-words">{entry.actorName ?? '—'}</TableCell>
-      <TableCell className="max-w-56 break-words">{entry.reason ?? '—'}</TableCell>
+      <MovementTextCell column="person">{entry.actorName ?? '—'}</MovementTextCell>
+      <MovementTextCell column="reason">{entry.reason ?? '—'}</MovementTextCell>
     </>
   );
 }
