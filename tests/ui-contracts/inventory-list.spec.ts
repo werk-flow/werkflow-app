@@ -142,7 +142,9 @@ test('numbered places separate their names from stock and align transfers and st
   expect(Math.abs(status - title)).toBeLessThan(4);
 });
 
-test('the pending article keeps all three decimals until confirmation on both layouts', async ({ page }) => {
+test('the article shows all three decimals from the form through confirmation on both layouts', async ({
+  page,
+}) => {
   await openContractFixture(page, 'inventory-refresh', office);
   await page.getByRole('button', { name: 'Artikel anlegen', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Artikel anlegen' });
@@ -152,6 +154,7 @@ test('the pending article keeps all three decimals until confirmation on both la
   await dialog.locator('#inventory-item-initial-location').click();
   await page.getByRole('option', { name: /Bus 1/ }).click();
   await dialog.locator('#inventory-item-initial-quantity').fill('7,125');
+  await expect(dialog).toContainText('Beim Speichern werden 7,125 Meter in das gewählte Lager gebucht.');
   await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
   for (const pending of [true, false]) {
     for (const width of [375, 1280]) {
