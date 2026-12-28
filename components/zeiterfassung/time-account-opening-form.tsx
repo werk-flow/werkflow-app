@@ -351,7 +351,9 @@ export function MissingTimeAccountsCard({
       <div className="space-y-5">
         {settings.missingAccounts.length === 0 ? (
           <div>
-            <p className="text-sm text-muted-foreground">Alle Zeitkonten sind eröffnet.</p>
+            {settings.openAccountCount > 0 && (
+              <p className="text-sm text-muted-foreground">Alle Zeitkonten sind eröffnet.</p>
+            )}
             <ErrorText className="mt-2">{error}</ErrorText>
           </div>
         ) : (
@@ -362,12 +364,14 @@ export function MissingTimeAccountsCard({
             onError={setError}
           />
         )}
-        <TimeAccountList
-          accounts={settings.accounts}
-          today={today}
-          suggestedStartDate={settings.suggestedStartDate}
-          isAdmin
-        />
+        {settings.accounts.length > 0 || settings.openAccountCount === 0 ? (
+          <TimeAccountList
+            accounts={settings.accounts}
+            today={today}
+            suggestedStartDate={settings.suggestedStartDate}
+            isAdmin
+          />
+        ) : null}
       </div>
     </AreaReadGroup>
   );

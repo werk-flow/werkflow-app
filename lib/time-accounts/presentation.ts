@@ -44,3 +44,13 @@ export type TimePeriodState = Database['public']['Enums']['time_period_state'];
 export type TimeFindingKind = Database['public']['Enums']['time_period_finding_kind'];
 export type TimeFindingDecision = Database['public']['Enums']['time_period_finding_decision'];
 export type PayrollExportState = Database['public']['Enums']['payroll_export_state'];
+
+/** The kinds a balance changes by, as the dialog offers them and an open request names its own. */
+export const ADJUSTMENT_KIND_LABELS = {
+  manual_adjustment: 'Korrektur',
+  expiry: 'Verfall',
+  payout: 'Auszahlung',
+} as const satisfies Record<
+  Database['public']['Tables']['time_account_adjustment_requests']['Row']['adjustment_kind'],
+  string
+>;

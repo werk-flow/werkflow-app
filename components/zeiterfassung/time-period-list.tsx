@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { ReactElement } from 'react';
 
-import { StatusPill } from '@/components/ui/badge';
+import { TimePeriodStateBadge } from './time-period-state-badge';
 import { TableActionsCell } from '@/components/ui/row-actions';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -15,7 +15,7 @@ import {
   type SkeletonColumn,
 } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
-import { formatPeriod, PERIOD_STATE_LABELS, type TimePeriodState } from '@/lib/time-accounts/presentation';
+import { formatPeriod } from '@/lib/time-accounts/presentation';
 import type { TimePeriodListItem } from '@/lib/time-accounts/queries';
 import { formatGermanDate } from '@/lib/utils';
 
@@ -52,15 +52,6 @@ function PeriodRange({ period }: { period: TimePeriodListItem }): ReactElement {
         {formatGermanDate(period.startDate)} – {formatGermanDate(period.endDate)}
       </span>
     </>
-  );
-}
-
-/** A period's state as its badge: yellow while it waits for the close, green once closed. */
-export function TimePeriodStateBadge({ state }: { state: TimePeriodState }): ReactElement {
-  return (
-    <StatusPill domain="timePeriod" state={state}>
-      {PERIOD_STATE_LABELS[state]}
-    </StatusPill>
   );
 }
 

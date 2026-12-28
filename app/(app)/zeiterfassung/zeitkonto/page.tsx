@@ -1,26 +1,18 @@
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
-import { RegionLoadError } from '@/components/shared/region-load-error';
-import { SubpageHeader } from '@/components/shared/subpage-header';
-import {
-  TimeAccountEventList,
-  TimeAccountPeriodList,
-} from '@/components/zeiterfassung/time-account-overview-lists';
-import { formatMinutes } from '@/lib/time-accounts/presentation';
-import { formatGermanDate } from '@/lib/utils';
+import { TimeAccountOverviewContent } from '@/components/zeiterfassung/time-account-overview-lists';
+import { TimeListRead } from '@/components/zeiterfassung/time-list-read';
+import { canAdminister } from '@/lib/org/can-administer';
+import { requireAuth } from '@/lib/time-accounts/access';
 import {
   getTimeAccountOverview,
   OVERVIEW_EVENT_LIMIT,
   OVERVIEW_PERIOD_LIMIT,
-  type TimeAccountOverview,
 } from '@/lib/time-accounts/overview-queries';
-import { EmptyState } from '@/components/ui/empty-state';
-import { figureClass } from '@/components/ui/figure';
 
 export default async function TimeAccountPage() {
-  const overview = await getTimeAccountOverview();
+  const [context, overview] = await Promise.all([requireAuth(), getTimeAccountOverview()]);
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6">
+    <>
       <LiveRouteRefresh
         tables={[
           'time_accounts',
@@ -29,60 +21,27 @@ export default async function TimeAccountPage() {
           'time_periods',
         ]}
       />
-      <SubpageHeader
-        title="Zeitkonto"
-        description="Abgeschlossene Monatswerte und nachvollziehbare Kontobewegungen."
-      />
-      {overview.success ? (
-        <TimeAccountOverviewContent overview={overview.data} />
-      ) : (
-        <RegionLoadError title="Dein Zeitkonto konnte nicht geladen werden" />
-      )}
-    </div>
-  );
-}
-
-function TimeAccountOverviewContent({ overview }: { overview: TimeAccountOverview }) {
-  return (
-    <>
-      {!overview.account ? (
-        <EmptyState
-          title="Noch kein Zeitkonto"
-          reason="Dein Zeitkonto wurde noch nicht eröffnet. Deine Zeiten werden trotzdem erfasst."
-          nextStep="Ein Admin eröffnet es unter „Zeitregeln & Lohnexport“."
-        />
-      ) : (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Aktueller Saldo</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className={figureClass('key')}>{formatMinutes(overview.account.currentBalanceMinutes)}</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Eröffnet am {formatGermanDate(overview.account.openedOn)}
-            </p>
-          </CardContent>
-        </Card>
-      )}
-      <section className="space-y-3">
-        <h3 className="font-semibold">Monatsabschlüsse</h3>
-        <TimeAccountPeriodList periods={overview.periods} />
-        {overview.hasMorePeriods ? (
-          <p className="text-sm text-muted-foreground">
-            Hier stehen die letzten {OVERVIEW_PERIOD_LIMIT} Monate. Ältere Monate sind im Saldo enthalten.
-          </p>
+      <TimeListRead
+        key={`${context.orgId}:${context.userId}:${context.role}`}
+        failure="Dein Zeitkonto konnte nicht geladen werden"
+      >
+        {overview.success ? (
+          <TimeAccountOverviewContent
+            overview={overview.data}
+            isAdmin={canAdminister(context.role)}
+            olderMonths={
+              overview.data.hasMorePeriods
+                ? `Hier stehen die letzten ${OVERVIEW_PERIOD_LIMIT} Monate. Ältere Monate sind im Saldo enthalten.`
+                : ''
+            }
+            olderEvents={
+              overview.data.hasMoreEvents
+                ? `Hier stehen die letzten ${OVERVIEW_EVENT_LIMIT} Kontobewegungen. Ältere Bewegungen sind im Saldo enthalten.`
+                : ''
+            }
+          />
         ) : null}
-      </section>
-      <section className="space-y-3">
-        <h3 className="font-semibold">Kontobewegungen</h3>
-        <TimeAccountEventList events={overview.events} />
-        {overview.hasMoreEvents ? (
-          <p className="text-sm text-muted-foreground">
-            Hier stehen die letzten {OVERVIEW_EVENT_LIMIT} Kontobewegungen. Ältere Bewegungen sind im Saldo
-            enthalten.
-          </p>
-        ) : null}
-      </section>
+      </TimeListRead>
     </>
   );
 }

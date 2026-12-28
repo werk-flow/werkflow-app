@@ -1,0 +1,22 @@
+{
+  "screens": ["admin-zeitkonto"],
+  "files": [
+    "app/(app)/zeiterfassung/zeitkonto/page.tsx",
+    "app/(app)/zeiterfassung/zeitkonto/loading.tsx",
+    "components/zeiterfassung/time-account-overview-lists.tsx",
+    "components/zeiterfassung/time-list-read.tsx",
+    "components/zeiterfassung/time-period-state-badge.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "figures", "results", "detail"],
+      "components": { "results": ["list-row"], "detail": ["list-row"] }
+    },
+    "1280": {
+      "rows": ["header", "figures", ["results", "detail"]],
+      "components": { "detail": ["list-row"] }
+    },
+    "1920": { "rows": ["header", "figures", ["results", "detail"]], "components": { "detail": ["list-row"] } }
+  }
+}

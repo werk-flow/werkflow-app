@@ -69,6 +69,7 @@ test('„Alle eröffnen“ is busy in its first frame and sends every person in 
   await answerHeldWrite(page, null);
   await expect(page.getByRole('alert')).toContainText('2 Zeitkonten sind eröffnet.');
   await expect(textInDom(page, 'Alle Zeitkonten sind eröffnet.')).toBeVisible();
+  await expect(textInDom(page, 'Noch keine Zeitkonten.')).toHaveCount(0);
 });
 
 test("one person's refusal shows in their row, and stays once the row or the form is gone", async ({
@@ -105,6 +106,7 @@ test("one person's refusal shows in their row, and stays once the row or the for
     window.dispatchEvent(new Event('ui-contract:route-refresh'));
   });
   await expect(textInDom(page, 'Alle Zeitkonten sind eröffnet.')).toBeVisible();
+  await expect(textInDom(page, 'Noch keine Zeitkonten.')).toHaveCount(0);
   await expect(page.getByRole('alert')).toContainText(
     'Ein abgeschlossener Monat endet an oder nach diesem Datum.',
   );

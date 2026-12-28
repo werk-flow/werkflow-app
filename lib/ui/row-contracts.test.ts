@@ -86,7 +86,10 @@ const PAIRS = [
   ['components/zeiterfassung/entry-history.tsx', 'components/zeiterfassung/entry-history-skeleton.tsx'],
   ['components/zeiterfassung/time-period-results.tsx'],
   ['components/zeiterfassung/time-period-list.tsx'],
-  ['components/zeiterfassung/time-account-overview-lists.tsx'],
+  [
+    'components/zeiterfassung/time-account-overview-lists.tsx',
+    'components/zeiterfassung/time-list-frame.tsx',
+  ],
   ['components/kennzahlen/weekly-numbers-view.tsx', 'components/loading-states/kennzahlen-page-skeleton.tsx'],
 ] as const;
 

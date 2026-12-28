@@ -1,15 +1,7 @@
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-  TimeAccountEventListSkeleton,
-  TimeAccountPeriodListSkeleton,
-} from '@/components/zeiterfassung/time-account-overview-lists';
+export { TimeAccountSkeleton } from '@/components/zeiterfassung/time-account-overview-lists';
 import { TimePeriodListSkeleton } from '@/components/zeiterfassung/time-period-list';
 import { TimePeriodResultsSkeleton } from '@/components/zeiterfassung/time-period-results';
-
-// Content-only skeletons for the Zeiterfassung subpages. The area layout keeps
-// the header and `AreaNav` on screen, so each one mirrors only what its page
-// renders below: the `h2` title, then cards or lists shaped like the data.
-// Every list renders its placeholder from its own column definition.
 
 function SubpageTitle() {
   return (
@@ -22,23 +14,6 @@ function SubpageTitle() {
 
 function SectionTitleSkeleton() {
   return <Skeleton className="h-6 w-40" />;
-}
-
-export function TimeAccountSkeleton() {
-  return (
-    <div className="mx-auto w-full max-w-6xl space-y-6">
-      <SubpageTitle />
-      <Skeleton className="h-28 w-full rounded-lg" />
-      <div className="space-y-3">
-        <SectionTitleSkeleton />
-        <TimeAccountPeriodListSkeleton />
-      </div>
-      <div className="space-y-3">
-        <SectionTitleSkeleton />
-        <TimeAccountEventListSkeleton />
-      </div>
-    </div>
-  );
 }
 
 export function TimePeriodsSkeleton() {
