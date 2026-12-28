@@ -26,7 +26,7 @@ export function CountRecord({
       number="Zählung"
       state={{
         kind: 'ready',
-        title: `Zählung in ${count.locationName}`,
+        title: `Zählung: ${count.locationName}`,
         badges: (
           <StatusPill domain="stockCount" state={count.status}>
             {count.status === 'booked' ? 'Gebucht' : 'Offen'}

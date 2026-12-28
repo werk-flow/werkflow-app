@@ -98,7 +98,7 @@ export async function detailDestination(
     const place = (await start.getAttribute('aria-label'))?.replace(/ zählen$/, '');
     await start.click();
     await expect(page).toHaveURL(/\/inventar\/zaehlung\/[0-9a-f-]{36}$/);
-    return { route: new URL(page.url()).pathname, heading: `Zählung in ${place}` };
+    return { route: new URL(page.url()).pathname, heading: `Zählung: ${place}` };
   }
   if (pattern === '/inventar/bestellungen/[orderId]')
     return {

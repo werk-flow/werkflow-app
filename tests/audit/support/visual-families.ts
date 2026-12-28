@@ -223,7 +223,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     covers: ['/inventar/zaehlung/[countId]'],
     route: async (_details, page, world) =>
       (await detailDestination('/inventar/zaehlung/[countId]', page, world, '')).route,
-    heading: 'Zählung in Hauptlager',
+    heading: 'Zählung: Hauptlager',
   },
   {
     id: 'bestellung',
