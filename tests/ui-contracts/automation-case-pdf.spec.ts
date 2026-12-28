@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectDefined } from '@/lib/testing/spec-support/expect-defined';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { openContractFixture } from './open-fixture';
 import { appFonts } from './app-fonts';
@@ -40,7 +41,7 @@ async function preparePdf(page: Page) {
   const download = page.getByRole('link', { name: 'Herunterladen', exact: true });
   await page.getByRole('button', { name: 'Als PDF', exact: true }).click();
   await expect(link).toHaveAttribute('href', /^blob:/);
-  const first = await link.getAttribute('href');
+  const first = expectDefined(await link.getAttribute('href'), 'the prepared PDF URL');
   expect(await download.getAttribute('href')).toBe(first);
   return {
     async expectKept() {
@@ -49,11 +50,12 @@ async function preparePdf(page: Page) {
       expect(calls).toBe(1);
     },
     async expectReplaced() {
-      await expect.poll(() => calls).toBe(2);
+      await expect(link).not.toHaveAttribute('href', first);
       await expect(link).toHaveAttribute('href', /^blob:/);
-      const latest = await link.getAttribute('href');
+      const latest = expectDefined(await link.getAttribute('href'), 'the replacement PDF URL');
       expect(latest).not.toBe(first);
-      expect(await download.getAttribute('href')).toBe(latest);
+      await expect(download).toHaveAttribute('href', latest);
+      expect(calls).toBe(2);
     },
   };
 }
