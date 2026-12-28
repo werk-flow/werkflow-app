@@ -126,3 +126,8 @@ for (const role of ['admin', 'buero'] as const) {
   assert.doesNotMatch(text, /Gut zu erkennen|Altmodell/);
 }
 assert.equal(reads, 4);
+
+// The case still reports the original, but it was replaced before the document lookup.
+world.tables.documents = world.tables.documents.map((row) => ({ ...row, current_version_number: 2 }));
+await refused(id(1), 500);
+assert.equal(reads, 4, 'a replacement must never reach storage');

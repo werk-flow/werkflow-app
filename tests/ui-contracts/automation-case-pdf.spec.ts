@@ -30,11 +30,7 @@ async function capture(page: Page, width: number, state: string) {
   }
 }
 
-test('a renewed photo URL keeps the prepared PDF and a new reading refreshes both links', async ({
-  page,
-}) => {
-  await open(page, 1280, 'plate-expired');
-  await expect(visibleText(page, 'Das Foto konnte nicht geladen werden.')).toBeVisible();
+async function preparePdf(page: Page) {
   let calls = 0;
   await page.route('**/api/automationen/12790000-0000-4000-8000-000000000001/pdf', async (route) => {
     calls++;
@@ -45,19 +41,62 @@ test('a renewed photo URL keeps the prepared PDF and a new reading refreshes bot
   await page.getByRole('button', { name: 'Als PDF', exact: true }).click();
   await expect(link).toHaveAttribute('href', /^blob:/);
   const first = await link.getAttribute('href');
+  expect(await download.getAttribute('href')).toBe(first);
+  return {
+    async expectKept() {
+      expect(await link.getAttribute('href')).toBe(first);
+      expect(await download.getAttribute('href')).toBe(first);
+      expect(calls).toBe(1);
+    },
+    async expectReplaced() {
+      await expect.poll(() => calls).toBe(2);
+      await expect(link).toHaveAttribute('href', /^blob:/);
+      const latest = await link.getAttribute('href');
+      expect(latest).not.toBe(first);
+      expect(await download.getAttribute('href')).toBe(latest);
+    },
+  };
+}
+
+test('closing the request keeps the prepared PDF and a corrected phone refreshes both links', async ({
+  page,
+}) => {
+  await open(page, 1280, 'sent');
+  const pdf = await preparePdf(page);
+
+  await refreshCase(page, 'closed');
+  await expect(visibleText(page, 'Geschlossen')).toBeVisible();
+  await pdf.expectKept();
+
+  await refreshCase(page, 'corrected-phone');
+  await expect(visibleText(page, '0170 5550110')).toBeVisible();
+  await pdf.expectReplaced();
+});
+
+test('a late photo check without a reading refreshes both PDF links', async ({ page }) => {
+  await open(page, 1280, 'plate-unchecked');
+  await expect(visibleText(page, 'Nicht geprüft')).toBeVisible();
+  const pdf = await preparePdf(page);
+
+  await refreshCase(page, 'plate-blurry');
+  await expect(visibleText(page, 'Unscharf')).toBeVisible();
+  await pdf.expectReplaced();
+});
+
+test('a renewed photo URL keeps the prepared PDF and a new reading refreshes both links', async ({
+  page,
+}) => {
+  await open(page, 1280, 'plate-expired');
+  await expect(visibleText(page, 'Das Foto konnte nicht geladen werden.')).toBeVisible();
+  const pdf = await preparePdf(page);
 
   await refreshCase(page, 'plate-renewed');
   await expect(page.getByRole('img', { name: 'Typenschild' })).toBeVisible();
-  expect(await link.getAttribute('href')).toBe(first);
-  expect(calls).toBe(1);
+  await pdf.expectKept();
 
   await refreshCase(page, 'plate-year');
   await expect(visibleText(page, '2019')).toBeVisible();
-  await expect.poll(() => calls).toBe(2);
-  await expect(link).toHaveAttribute('href', /^blob:/);
-  const latest = await link.getAttribute('href');
-  expect(latest).not.toBe(first);
-  expect(await download.getAttribute('href')).toBe(latest);
+  await pdf.expectReplaced();
 });
 
 for (const width of [375, 1280]) {

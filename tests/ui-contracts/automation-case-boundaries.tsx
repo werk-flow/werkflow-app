@@ -93,6 +93,11 @@ const sentCase: PhotoCaseDetail = {
   stageDate: '2026-12-24T08:00:00.000Z',
   sent,
 };
+const closedRequest: SentPhotoCase['request'] = {
+  ...sent.request,
+  status: 'geschlossen',
+  updatedAt: '2026-12-25T09:00:00.000Z',
+};
 /** The office asked for something further, and the customer has not answered. */
 const asked: PhotoCaseDetail = {
   ...sentCase,
@@ -126,6 +131,7 @@ const laterAnswer: AnsweredRequest = {
     },
   ],
 };
+const plate = { documentId: 'schild', title: 'Typenschild', gone: null, url: PHOTO, reading: null };
 /** A refreshed address can restore the image before the check supplies its reading. */
 function plateCase(url: string, year: string | null): PhotoCaseDetail {
   return {
@@ -134,11 +140,9 @@ function plateCase(url: string, year: string | null): PhotoCaseDetail {
       ...sent,
       photos: [
         {
-          documentId: 'schild',
-          title: 'Typenschild',
+          ...plate,
           note: 'Gut zu erkennen',
           reading: year ? [{ label: 'Baujahr', value: year }] : 'Keine Angaben abgelesen',
-          gone: null,
           url,
         },
       ],
@@ -147,6 +151,14 @@ function plateCase(url: string, year: string | null): PhotoCaseDetail {
 }
 
 const READS: Readonly<Record<string, PhotoCaseDetail | null>> = {
+  'plate-unchecked': {
+    ...sentCase,
+    sent: { ...sent, checked: false, photos: [{ ...plate, note: 'Nicht geprüft' }] },
+  },
+  'plate-blurry': {
+    ...sentCase,
+    sent: { ...sent, photos: [{ ...plate, note: 'Unscharf' }] },
+  },
   'plate-expired': plateCase('data:image/gif,x', null),
   'plate-renewed': plateCase(PHOTO, null),
   'plate-year': plateCase(PHOTO, '2019'),
@@ -154,6 +166,11 @@ const READS: Readonly<Record<string, PhotoCaseDetail | null>> = {
   due: { ...open, unsentPhotos: 0, stage: 'gesendet', reminderDue: true },
   expired: { ...open, unsentPhotos: 1, reminderDue: true, linkExpired: true },
   sent: sentCase,
+  closed: { ...sentCase, sent: { ...sent, request: closedRequest } },
+  'corrected-phone': {
+    ...sentCase,
+    sent: { ...sent, request: { ...closedRequest, callerPhone: '0170 5550110' } },
+  },
   checked: {
     ...sentCase,
     sent: {
