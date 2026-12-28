@@ -13,7 +13,7 @@
       "rows": ["header", "tabs", "filters", "results"],
       "components": {
         "tabs": ["tabs-list", "tabs-trigger"],
-        "filters": ["popover-trigger"],
+        "filters": ["button"],
         "results": ["list-row"]
       }
     },

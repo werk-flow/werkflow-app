@@ -4,6 +4,7 @@ import * as React from 'react';
 import * as TabsPrimitive from '@radix-ui/react-tabs';
 
 import { INTERACTIVE_TAB, tabStripClass } from '@/components/ui/page-tab-classes';
+import { pageTabOrderClass, type PageTabOrder } from '@/components/ui/page-tab-label';
 import { cn } from '@/lib/utils';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { scrollRegion } from '@/components/ui/scroll-region';
@@ -74,8 +75,9 @@ function keepActiveTriggerInView(trigger: HTMLButtonElement | null): (() => void
 
 function TabsTrigger({
   disabled,
+  phoneLast = false,
   ...props
-}: Omit<React.ComponentProps<typeof TabsPrimitive.Trigger>, 'ref' | 'className' | 'style'>) {
+}: Omit<React.ComponentProps<typeof TabsPrimitive.Trigger>, 'ref' | 'className' | 'style'> & PageTabOrder) {
   const hydrated = useHydrated();
   const panels = React.useContext(TabsPanelsContext);
   return (
@@ -89,6 +91,7 @@ function TabsTrigger({
         INTERACTIVE_TAB,
         'disabled:pointer-events-none disabled:opacity-50',
         "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        pageTabOrderClass({ phoneLast }),
       )}
       {...props}
       {...(panels ? {} : { 'aria-controls': undefined })}
