@@ -17,9 +17,11 @@ export function useWorkListPreview(
   entries: UnifiedListEntry[],
   clientMap: Record<string, string>,
   scope: string,
+  organizationId?: string, pendingIds?: ReadonlySet<string>,
 ) {
   const wide = useMediaQuery('(min-width: 96rem)');
-  const { current, choose } = useKeptRow(entries, entryId, scope);
+  const confirmed = pendingIds?.size ? entries.filter(entry=>!pendingIds.has(entryId(entry))) : entries;
+  const { current, choose } = useKeptRow(confirmed, entryId, scope);
   const [closed, setClosed] = useState(false);
   const link = useRef<HTMLAnchorElement>(null);
   const open = useCallback(
@@ -38,6 +40,7 @@ export function useWorkListPreview(
       <Suspense fallback={<ListPreviewSkeleton />}>
         <Preview
           entry={selected}
+          organizationId={organizationId}
           clientMap={clientMap}
           onClose={() => {
             link.current?.focus({ preventScroll: true });

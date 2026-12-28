@@ -99,8 +99,6 @@ interface ListPageFrameProps {
   /** The list this one belongs to: its path above the title. */
   back?: PageBreadcrumb;
   title: ReactNode;
-  /** A short header action that keeps its place beside the phone title. */
-  compactAction?: ReactNode;
   /** The area above the title, for a list outside the app shell. */
   eyebrow?: string;
   /** The area's one `AreaNav`. The page passes it, so a list outside an area does not load it. */
@@ -121,7 +119,6 @@ interface ListPageFrameProps {
 /** One create dialog and one visible trigger. On phones the trigger follows the scroll region. */
 export function ListPageFrame({
   icon,
-  compactAction,
   back,
   title,
   eyebrow,
@@ -145,7 +142,7 @@ export function ListPageFrame({
   const frame = (
     <PageShell pattern="list-page">
       <PageHeader
-        {...(!compactAction && { pattern: 'list-page' as const })}
+        pattern="list-page"
         title={title}
         {...(back && { breadcrumbs: [back] })}
         {...(eyebrow && { eyebrow })}
@@ -168,13 +165,12 @@ export function ListPageFrame({
           )
         }
         actions={
-          compactAction ||
-          ((menu || primary) && (
+          (menu || primary) && (
             <>
               {menu}
               {primary && <ListAction icon={icon} primary={primary} phone={false} />}
             </>
-          ))
+          )
         }
       />
       {primary !== undefined ? (

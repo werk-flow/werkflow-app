@@ -44,11 +44,10 @@ export function ParkedJump({
 
 type Content = ComponentProps<typeof ListContentFrame<AuftraegeActiveStatusFilter>>;
 
-/** The active list: on a phone its title with the refresh, then the status tabs, search, filters and entries. */
+/** The heading names the active section. Refresh shares the page summary on phones. */
 export function ActiveJobListFrame({
   titleId,
   title,
-  refresh,
   counts,
   tabs,
   search,
@@ -61,8 +60,6 @@ export function ActiveJobListFrame({
   title?: ReactNode;
   figures?: ReactElement | undefined;
   detail?: ReactElement | undefined;
-  /** The phone's refresh. From the tablet on it stands beside the search. */
-  refresh?: ReactNode;
   counts?: Record<AuftraegeActiveStatusFilter, number>;
   tabs:
     | { loading: true }
@@ -71,12 +68,7 @@ export function ActiveJobListFrame({
 }) {
   return (
     <section aria-labelledby={titleId}>
-      {(title || refresh) && (
-        <div className={figures ? 'sr-only' : 'mb-3 flex items-center justify-between gap-2 md:sr-only'}>
-          {title ?? <Skeleton className="h-6 w-64 max-w-full" />}
-          {!figures && <div className="md:hidden">{refresh}</div>}
-        </div>
-      )}
+      {title && <div className="sr-only">{title}</div>}
       <ListContentFrame<AuftraegeActiveStatusFilter>
         tabs={{
           label: 'Status',
@@ -102,7 +94,7 @@ export function ActiveJobListFrame({
               hidePhoneCount: true,
             },
           ],
-          ...('loading' in tabs ? { loading: true as const, reserveCountGap: Boolean(figures) } : tabs),
+          ...('loading' in tabs ? { loading: true as const, reserveCountGap: true } : tabs),
         }}
         search={{
           label: 'Aufträge durchsuchen',
@@ -132,11 +124,11 @@ export function JobListSections({
   );
 }
 
-export function JobListSummary({ total, running }: { total: string; running: number }) {
+export function JobListSummary({ total, running,undated }: { total: string; running: number;undated?:number|undefined }) {
   return (
     <>
       {total}
-      <span className="hidden md:inline"> · {running} in Ausführung</span>
+      <span className="hidden md:inline">{undated !== undefined && ` · ${undated} ohne Termin`} · {running} in Ausführung</span>
     </>
   );
 }

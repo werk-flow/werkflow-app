@@ -40,7 +40,6 @@ function JobListControls(): React.JSX.Element {
       <ActiveJobListFrame
         titleId="active-title"
         title={<h2 id="active-title">Aktuelle Aufträge und Projekte</h2>}
-        refresh={null}
         counts={COUNTS}
         tabs={{ value: sections.activeStatus, onChange: sections.changeActiveStatus }}
         jump={<ParkedJump count={4} onJump={() => undefined} />}

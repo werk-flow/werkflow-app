@@ -120,3 +120,92 @@ assert.deepEqual(await getProjectJobPage({ projectId, page: 1 }), {
 });
 signInAs(world, 'employee');
 assert.deepEqual(await childReason(), [[jobId, undefined]]);
+
+const { readWorkList, readWorkListPreview } = await import('@/lib/jobs/work-list-read');
+world.failingTables.clear();
+const filtered = { ...queries, active: jobListQuery({ search: 'Wartung', entryType: 'jobs', page: 3 }) };
+world.rpc = ({ args }) => ({
+  data: JSON.stringify(args.p_queries).includes('"undated":true')
+    ? { active: { total: 9 } }
+    : { active: empty, parked: empty, archived: empty },
+  error: null,
+});
+const fieldStart = world.rpcCalls.length;
+assert.equal((await readWorkList(filtered, ORGANIZATION_A))?.undated, null);
+assert.equal(world.rpcCalls.length - fieldStart, 1, 'employees never request an office figure');
+signInAs(world, 'admin');
+assert.equal((await readWorkList(filtered, ORGANIZATION_A))?.undated, 9);
+assert.deepEqual(
+  world.rpcCalls.at(-1)?.args.p_queries,
+  { active: jobListQuery({ undated: true, enabled: false }) },
+  'the undated figure includes projects and ignores search, page and type',
+);
+assert.equal(await readWorkList(filtered, ORGANIZATION_B), null);
+
+const target = { organizationId: ORGANIZATION_A, targetType: 'job', targetId: jobId } as const;
+const projectTarget = { ...target, targetType: 'project', targetId: projectId } as const;
+const siteId = '8b000000-0000-4000-8000-000000000005';
+const recordId = '8b000000-0000-4000-8000-000000000006';
+const job = world.tables.jobs?.find((row) => row.id === jobId);
+assert.ok(job);
+Object.assign(job, { site_id: siteId, location: 'Frühere Adresse' });
+world.tables.client_sites = [
+  {
+    organization_id: ORGANIZATION_A,
+    id: siteId,
+    street: 'Musterweg 1',
+    postal_code: '12345',
+    city: 'Musterstadt',
+  },
+];
+world.tables.work_leads = [
+  {
+    organization_id: ORGANIZATION_A,
+    project_id: projectId,
+    ended_at: '2026-03-01',
+    employee_record_id: 'old',
+  },
+  { organization_id: ORGANIZATION_A, project_id: projectId, ended_at: null, employee_record_id: recordId },
+];
+world.tables.employee_records = [
+  { organization_id: ORGANIZATION_A, id: recordId, user_id: null, first_name: 'Kim', last_name: 'Muster' },
+];
+signInAs(world, 'employee');
+const beforePreview = world.adminClientRequests;
+assert.deepEqual(await readWorkListPreview(target), { success: false, error: 'not_authorized' });
+assert.deepEqual(await readWorkListPreview(projectTarget), { success: false, error: 'not_authorized' });
+assert.equal(world.adminClientRequests, beforePreview, 'no preview table is read for an employee');
+signInAs(world, 'buero');
+assert.deepEqual(await readWorkListPreview({ ...target, organizationId: ORGANIZATION_B }), {
+  success: false,
+  error: 'not_authorized',
+});
+assert.deepEqual(await readWorkListPreview({ ...target, targetId: foreignJobId }), {
+  success: false,
+  error: 'not_found',
+});
+world.tables.projects?.push({ id: foreignProjectId, organization_id: ORGANIZATION_B });
+assert.deepEqual(await readWorkListPreview({ ...projectTarget, targetId: foreignProjectId }), {
+  success: false,
+  error: 'not_found',
+});
+assert.deepEqual(await readWorkListPreview(target), {
+  success: true,
+  address: 'Musterweg 1, 12345 Musterstadt',
+  lead: 'Kim Muster',
+});
+assert.deepEqual(await readWorkListPreview(projectTarget), {
+  success: true,
+  address: null,
+  lead: 'Kim Muster',
+});
+world.failingTables.add('client_sites');
+assert.deepEqual(await readWorkListPreview(target), { success: false, error: 'load_failed' });
+world.failingTables.clear();
+world.tables.client_sites = [{ id: siteId, organization_id: ORGANIZATION_B, street: 'Fremder Ort' }];
+job.project_id = null;
+assert.deepEqual(await readWorkListPreview(target), {
+  success: true,
+  address: 'Frühere Adresse',
+  lead: null,
+});

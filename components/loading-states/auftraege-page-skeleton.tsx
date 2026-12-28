@@ -2,40 +2,23 @@
 
 import { AuftraegeContentSkeleton } from '@/components/loading-states/auftraege-content-skeleton';
 import { useOrganization } from '@/components/organization/organization-context';
-import { WORK_CREATE_LABEL, WorkAreaNav } from '@/components/auftraege/work-area-nav';
 import { JOB_LIST_REFRESH } from '@/components/auftraege/list/job-list-frame';
 import { ListPageSkeleton } from '@/components/shared/list-page-frame';
-import { ROLE_NAMES } from '@/lib/ui/nav-names';
 import { RoleName } from '@/components/sidebar/role-name';
-import { ButtonSkeleton } from '@/components/ui/button-skeleton';
+import { WORK_PRIMARY, WorkAreaNav } from '@/components/auftraege/work-area-nav';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 /** A client component, like the content it frames: the first response carries its markup once, not twice. */
 export function AuftraegePageSkeleton() {
   const { activeOrg } = useOrganization();
   const creates = activeOrg !== null && canDoOfficeWork(activeOrg.role);
-  if (activeOrg && !creates)
-    return (
-      <ListPageSkeleton
-        title={ROLE_NAMES['/auftraege'].field}
-        summary={null}
-        phoneRefresh={{ label: JOB_LIST_REFRESH }}
-      >
-        <AuftraegeContentSkeleton />
-      </ListPageSkeleton>
-    );
   return (
     <ListPageSkeleton
       title={<RoleName href="/auftraege" />}
-      {...(creates && { nav: <WorkAreaNav /> })}
-        compactAction={
-        creates && (
-          <ButtonSkeleton>
-            <svg />
-            <span className="sr-only sm:not-sr-only">{WORK_CREATE_LABEL}</span>
-          </ButtonSkeleton>
-        )
-      }
+      summary={null}
+      phoneRefresh={{label:JOB_LIST_REFRESH}}
+      nav={creates ? <WorkAreaNav/> : undefined}
+      primary={creates ? WORK_PRIMARY : undefined}
     >
       <AuftraegeContentSkeleton />
     </ListPageSkeleton>
