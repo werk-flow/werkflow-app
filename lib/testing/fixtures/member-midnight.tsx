@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { mock, spyOn } from 'bun:test';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
-import { act, createRef, useImperativeHandle, type ComponentProps, type ReactNode } from 'react';
+import { act, createRef, useImperativeHandle, type ReactNode } from 'react';
 import { ORGANIZATION_A as organizationId } from './action-boundary-world';
 import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import { memberLiveDay } from '@/lib/time-tracking/member-day';
+import type { QualificationWorkspace } from '@/lib/qualifications/types';
 import { computeWeekLabel, getWeekBounds } from '@/lib/time-tracking/weekly';
 
 const nav = { ...(await import('next/navigation')) };
@@ -43,16 +44,44 @@ function refresh() {
 }
 mock.module('next/navigation', () => ({ ...nav, useRouter: () => ({ refresh }) }));
 mock.module('@/hooks/use-realtime-router-refresh', () => ({ useRealtimeRouterRefresh: () => refresh }));
+const nothing = () => null;
 const useBanner = () => ({ showBanner: mock() });
-mock.module('@/components/ui/banner', () => ({ useBanner, useOptionalBanner: () => null }));
-let teamsOpen = false;
-mock.module('@/components/ui/tabs', () => ({
-  Tabs: ({ children }: { children: ReactNode }) => children,
-  TabsContent: (props: { value: string; children: ReactNode }) =>
-    props.value === 'members' && !teamsOpen ? props.children : null,
+mock.module('@/components/ui/banner', () => ({
+  useBanner,
+  useOptionalBanner: nothing,
+  UrlFlashBanner: nothing,
 }));
-mock.module('@/components/mitarbeiter/quick-stats', () => ({ QuickStats: () => null }));
-mock.module('@/components/mitarbeiter/mitarbeiter-tabs-bar', () => ({ MitarbeiterTabsBar: () => null }));
+let teamsOpen = false;
+mock.module('@/components/realtime/attention-count-provider', () => ({
+  useAttentionCounts: () => ({ approvalsCount: 0 }),
+}));
+mock.module('@/components/shared/list-page', () => ({
+  ListPage: ({ children }: { children: ReactNode }) => children,
+}));
+const frame = { ...(await import('@/components/mitarbeiter/directory-frame')) };
+mock.module('@/components/mitarbeiter/directory-frame', () => ({
+  ...frame,
+  DirectoryContent: ({ results }: { results: { content: ReactNode } }) => results.content,
+}));
+mock.module('@/components/mitarbeiter/directory-filters', () => ({
+  useDirectoryFilters: () => ({
+    tab: teamsOpen ? 'teams' : 'members',
+    query: {},
+    matches: () => true,
+    miss: null,
+    search: {},
+    tools: {},
+  }),
+}));
+mock.module('@/components/mitarbeiter/personnel-preview', () => ({
+  usePersonnelPreview: () => ({}),
+  PreviewTrigger: nothing,
+}));
+mock.module('@/components/mitarbeiter/invite-dialog', () => ({ InviteDialog: nothing }));
+mock.module('@/components/mitarbeiter/use-create-personnel-dialog-form', () => ({
+  useCreatePersonnelDialogForm: () => ({}),
+}));
+mock.module('@/components/mitarbeiter/create-personnel-dialog', () => ({ CreatePersonnelDialog: nothing }));
 // Refuse the edit to keep its success refresh out of the rollover reads.
 const actions = await import('@/lib/qualifications/actions');
 const end = spyOn(actions, 'endTeamMembership').mockResolvedValue({ success: false, error: 'load_failed' });
@@ -68,19 +97,25 @@ const member = {
   updatedAt: '',
 };
 const expired = { ...member, id: 'expired', employeeRecordId: adminId, validUntil: member.validFrom };
-const teams = { teams: [], teamMemberships: [member, expired], employees: [] };
+const workspace: QualificationWorkspace = {
+  isAdmin: true,
+  teams: [],
+  teamMemberships: [member, expired],
+  employees: [],
+  capabilities: [],
+  employeeCapabilities: [],
+  apprenticeWarningEnabled: false,
+};
 const team = createRef<ReturnType<typeof useTeamManagement>>();
-function Teams() {
-  const live = useTeamManagement(teams);
+function TeamManagementSection(input: Parameters<typeof useTeamManagement>[0]) {
+  const live = useTeamManagement(input);
   useImperativeHandle(team, () => live);
   return null;
 }
-mock.module('@/components/mitarbeiter/mitarbeiter-tabs-qualification-panels', () => ({
-  MitarbeiterTabsQualificationPanels: () => (teamsOpen ? <Teams /> : null),
-}));
-type Table = ComponentProps<typeof import('@/components/mitarbeiter/members-table').MembersTable>;
-const MembersTable = mock<(props: Table) => null>(() => null);
-mock.module('@/components/mitarbeiter/members-table', () => ({ MembersTable }));
+mock.module('@/components/mitarbeiter/team-management-section', () => ({ TeamManagementSection }));
+const membersTable = { ...(await import('@/components/mitarbeiter/members-table')) };
+const memberRow = mock(membersTable.memberRow);
+mock.module('@/components/mitarbeiter/members-table', () => ({ memberRow, MembersTable: nothing }));
 const { MitarbeiterTabs } = await import('@/components/mitarbeiter/mitarbeiter-tabs');
 const detailTime = await import('@/components/mitarbeiter/use-mitarbeiter-detail-live-time');
 // Render the live hooks into an empty root. Drive the browser's minute callbacks by hand.
@@ -118,6 +153,9 @@ async function renderRoute() {
     <>
       <Detail />
       <MitarbeiterTabs
+        membersFailed={false}
+        invitesFailed={false}
+        failedRegions={[]}
         members={[{ ...profile, user_id: workerId, role: 'employee' }]}
         invites={[]}
         joinRequests={[]}
@@ -130,7 +168,7 @@ async function renderRoute() {
         currentUserRole="admin"
         organizationId={organizationId}
         breakPolicy={breakPolicy}
-        qualificationWorkspace={null}
+        qualificationWorkspace={workspace}
       />
     </>,
   );
@@ -151,9 +189,9 @@ async function tick(time: string) {
 function checkDay(minutes: number, target: number) {
   const detail = time.current;
   assert.ok(detail);
-  const table = MembersTable.mock.lastCall?.[0];
-  const row = table?.statusMap?.[workerId];
-  const goal = table?.targetsByUserId?.[workerId];
+  const options = memberRow.mock.lastCall?.[1];
+  const row = options?.statusMap?.[workerId];
+  const goal = options?.targetsByUserId?.[workerId];
   assert.equal(detail.status?.status, onBreak ? 'on_break' : 'working');
   assert.equal(row?.status, detail.status?.status);
   assert.equal(detail.todayTarget?.date, getBusinessTodayIso());
