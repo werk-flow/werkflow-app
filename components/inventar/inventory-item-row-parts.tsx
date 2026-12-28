@@ -137,7 +137,7 @@ export function PendingItemPhoneRow({ item, label }: { item: PendingItemDraft; l
               {item.internalSku && ` · SKU ${item.internalSku}`}
             </span>
             <span className="basis-full tabular-nums">
-              Bestand {formatInventoryQuantity(item.quantity, item.unit)}
+              Bestand {formatInventoryQuantity(item.quantity, item.unit, 3)}
               {item.locationName && ` · ${item.locationName}`}
             </span>
           </>
@@ -235,10 +235,7 @@ export function pendingItemRowCells(item: PendingItemDraft): Partial<Record<stri
     ),
     type: <Badge variant="muted">{INVENTORY_ITEM_TYPE_LABELS[item.itemType]}</Badge>,
     location: item.locationName ? (
-      <span className="text-xs">
-        <span className="font-medium">{item.locationName}</span>{' '}
-        <span className="text-muted-foreground">{formatInventoryQuantity(item.quantity, item.unit)}</span>
-      </span>
+      <PlaceStock name={item.locationName} quantity={item.quantity} unit={item.unit} />
     ) : (
       <span className="text-muted-foreground">-</span>
     ),
@@ -259,7 +256,7 @@ export function pendingItemRowCells(item: PendingItemDraft): Partial<Record<stri
     ),
     available: (
       <span className="ml-auto tabular-nums font-medium">
-        {formatInventoryQuantity(item.quantity, item.unit)}
+        {formatInventoryQuantity(item.quantity, item.unit, 3)}
       </span>
     ),
   };
@@ -317,26 +314,47 @@ export function TransferStockButton({
   );
 }
 
+function PlaceStock({
+  name,
+  quantity,
+  unit,
+  reserved = 0,
+}: {
+  name: string;
+  quantity: number;
+  unit: string;
+  reserved?: number;
+}) {
+  return (
+    <div className="min-w-0 text-xs wrap-anywhere">
+      <p className="font-medium">{name}</p>
+      <p className="tabular-nums">
+        {formatInventoryQuantity(quantity, unit, 3)}
+        {reserved > 0 && (
+          <span className="text-muted-foreground">
+            {' '}
+            · {reserved.toLocaleString('de-DE')} reserviert · {(quantity - reserved).toLocaleString('de-DE')}{' '}
+            verfügbar
+          </span>
+        )}
+      </p>
+    </div>
+  );
+}
+
 function StockPlaces({ item, locations }: { item: InventoryOverviewItem; locations: InventoryLocation[] }) {
   if (item.stockByLocation.length === 0)
     return <p className="text-xs text-muted-foreground">In keinem Lager</p>;
   return (
     <div className="space-y-2">
       {item.stockByLocation.map((stock) => (
-        <div key={stock.locationId} className="flex items-center justify-between gap-2 text-xs">
-          <div className="min-w-0 wrap-anywhere">
-            <p className="font-medium">{stock.locationName}</p>
-            <p className="tabular-nums">
-              {formatInventoryQuantity(stock.quantityOnHand, item.unit, 3)}
-              {stock.reservedQuantity > 0 && (
-                <span className="text-muted-foreground">
-                  {' '}
-                  · {stock.reservedQuantity.toLocaleString('de-DE')} reserviert ·{' '}
-                  {(stock.quantityOnHand - stock.reservedQuantity).toLocaleString('de-DE')} verfügbar
-                </span>
-              )}
-            </p>
-          </div>
+        <div key={stock.locationId} className="flex items-center justify-between gap-2">
+          <PlaceStock
+            name={stock.locationName}
+            quantity={stock.quantityOnHand}
+            unit={item.unit}
+            reserved={stock.reservedQuantity}
+          />
           {item.isActive &&
             item.trackQuantity &&
             locations.some((location) => location.id === stock.locationId && location.isActive) && (
