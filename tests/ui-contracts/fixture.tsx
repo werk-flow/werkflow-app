@@ -35,6 +35,7 @@ import {
   CustomerWorkContractFixture,
   EmployeeWorkContractFixture,
 } from './customer-boundaries';
+import { ServiceListContractFixture } from './service-list-boundaries';
 import { RequestCaptureContractFixture } from './request-capture-boundaries';
 import { RequestAttachContractFixture } from './request-attach-boundaries';
 import { RequestRecordContractFixture } from './request-record-boundaries';
@@ -986,6 +987,10 @@ createRoot(root).render(
     <PresentationFixture />
   ) : window.uiContractFixture === 'customer' ? (
     <CustomerContractFixture />
+  ) : window.uiContractFixture === 'service-case-list' ? (
+    <ServiceListContractFixture list="cases" />
+  ) : window.uiContractFixture === 'equipment-list' ? (
+    <ServiceListContractFixture list="equipment" />
   ) : window.uiContractFixture === 'customer-create' ? (
     <CreateClientContractFixture />
   ) : window.uiContractFixture === 'customer-work' ? (

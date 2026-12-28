@@ -5,6 +5,7 @@ import type { MemberDetail } from '@/lib/members/actions';
 import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
 import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
+import { ASSIGNED_JOBS as title } from './mitarbeiter-detail-labels';
 import { Section } from '@/components/shared/section';
 
 type MitarbeiterDetailAssignedJobsProps = {
@@ -19,7 +20,7 @@ type MitarbeiterDetailAssignedJobsProps = {
   visibleColumns: AuftraegeColumnId[];
 };
 
-/** Right column of the member detail page: the jobs assigned to the member. */
+/** Work assigned to this member, below the current week. */
 export function MitarbeiterDetailAssignedJobs({
   member,
   jobs,
@@ -30,7 +31,6 @@ export function MitarbeiterDetailAssignedJobs({
   isAdminOrManager,
   visibleColumns,
 }: MitarbeiterDetailAssignedJobsProps) {
-  const title = 'Zugewiesene Aufträge';
   if (!jobs)
     return (
       <Section title={title} state={{ kind: 'failed', message: 'Aufträge konnten nicht geladen werden' }} />

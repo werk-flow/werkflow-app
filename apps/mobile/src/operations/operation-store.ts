@@ -1,7 +1,13 @@
-import { DOCUMENT_REGISTER_KIND, MATERIAL_BOOKING_KIND } from '@werkflow/contracts/operations';
+import {
+  DOCUMENT_REGISTER_KIND,
+  JOB_VISIT_OUTCOME_KIND,
+  MATERIAL_BOOKING_KIND,
+  WORK_ARTIFACT_DRAFT_KIND,
+} from '@werkflow/contracts/operations';
 import { NO_ACCESS } from '@/store/refusals';
 import type { WorkArtifactDraftReference } from '@werkflow/contracts/work-artifact-types';
 import { z } from '@werkflow/contracts/zod';
+import { maySendOutcome, type RetainedTaps } from '@/visit-outcome/prerequisites';
 import { maySendOperation } from '@/reports/report-send';
 import type { Owner } from '@/store/day-store';
 import { inTransaction, type Database, type DeviceStore } from '@/store/device-store';
@@ -17,6 +23,8 @@ export type OperationVerdict = {
   code: string;
   /** What a report draft names and the server does not hold. */
   reference?: WorkArtifactDraftReference | undefined;
+  /** What keeps the job of a visit reported as done from completing. */
+  gates?: readonly string[] | undefined;
 };
 /** What the word means for the phone: the server has it, it goes again, or it needs its person. */
 export type OperationAnswer = OperationVerdict & { means: 'done' | 'waiting' | 'refused' };
@@ -64,7 +72,7 @@ export const addOperation = (
   );
 
 /** Every unsent operation that is not time. They are work, not a cache: no wipe names them. */
-export function createOperationStore(device: DeviceStore) {
+export function createOperationStore(device: DeviceStore, retainedTaps?: RetainedTaps) {
   return {
     /** What `owner` has in the box, in the order it was made. */
     read: ({ userId, organizationId }: Owner): Promise<StoredOperation[]> =>
@@ -82,7 +90,12 @@ export function createOperationStore(device: DeviceStore) {
             return { ...row, payload };
           }),
       ),
-    maySend: (owner: Owner, operation: StoredOperation) => maySendOperation(device, owner, operation),
+    maySend: (owner: Owner, operation: StoredOperation) =>
+      operation.kind === JOB_VISIT_OUTCOME_KIND
+        ? device.useAfterRefusals((database) =>
+            maySendOutcome(database, owner, operation.operationId, retainedTaps),
+          )
+        : maySendOperation(device, owner, operation),
     /** Applies the server's answer to one operation of `owner`, with what `rule` changes beside it. */
     settle: (
       owner: Owner,
@@ -111,9 +124,29 @@ export function createOperationStore(device: DeviceStore) {
           notify?.();
         })
         .then(onSettled, async (error: unknown) => {
-          if (operation.kind === MATERIAL_BOOKING_KIND && answer.means === 'refused')
+          if (operation.kind === JOB_VISIT_OUTCOME_KIND && answer.means === 'refused')
+            await device.rememberRefusal(
+              {
+                ...owner,
+                outcomeId: operation.operationId,
+                code: answer.code,
+                gates: [...(answer.gates ?? [])],
+                since: new Date().toISOString(),
+              },
+              onSettled,
+            );
+          else if (operation.kind === MATERIAL_BOOKING_KIND && answer.means === 'refused')
             await device.rememberRefusal(
               { ...owner, bookingId: operation.operationId, code: answer.code },
+              onSettled,
+            );
+          else if (
+            operation.kind === WORK_ARTIFACT_DRAFT_KIND &&
+            answer.means === 'refused' &&
+            answer.code === NO_ACCESS
+          )
+            await device.rememberRefusal(
+              { ...owner, draftOperationId: operation.operationId, since: new Date().toISOString() },
               onSettled,
             );
           else if (

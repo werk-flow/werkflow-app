@@ -109,9 +109,15 @@ tags:
 - scrollUntilVisible:
     element: Arbeitsnachweis erstellen
     centerElement: true
-- assertVisible: Dichtung getauscht
+# The office's list starts with the newest one, so it can lie above the part of the page that shows.
+- scrollUntilVisible:
+    element: Dichtung getauscht
+    direction: UP
 - assertVisible: Entwurf
 # One its person deletes in the form leads back to the Einsatz and is gone.
+- scrollUntilVisible:
+    element: Arbeitsnachweis erstellen
+    centerElement: true
 - tapOn: Arbeitsnachweis erstellen
 - assertVisible:
     id: screen-arbeitsnachweis

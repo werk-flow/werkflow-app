@@ -1,3 +1,4 @@
+import { createDecisions } from '@/customer-decisions/decisions';
 import type { FieldWorkPack } from '@werkflow/contracts/work-pack';
 import { visitWindow } from '@/reports/visit-window';
 import { z } from '@werkflow/contracts/zod';
@@ -137,8 +138,8 @@ export function createReports({
     return (await store.read(owner)).filter(({ state: stands }) => stands === 'ready' || stands === 'sent');
   }
 
-  const send = createPasses(session, async (binding, owner) => {
-    const expired = await store.forgetLost(new Date(), (id) => {
+  async function forgetLost(now: Date) {
+    const { expired, decisions } = await store.forgetLost(now, (id) => {
       for (const batch of imports.values())
         if (batch.reportId === id) return batch.left.map((photo) => photo.source);
       return [];
@@ -150,6 +151,10 @@ export function createReports({
       for (const [key, batch] of imports) if (batch.reportId === id) imports.delete(key);
     }
     if (expired.length) await photos.tidy();
+    return expired.length > 0 || decisions;
+  }
+
+  const send = createPasses(session, async (binding, owner) => {
     if ((await stopOverdue(owner)).length === 0) return refresh();
     set({ sending: true });
     try {
@@ -390,8 +395,17 @@ export function createReports({
     },
     state: (): ReportsState => state,
     refresh,
+    forgetLost,
     send,
     start,
+    decisions: createDecisions(
+      session,
+      store,
+      photos.hasFiles,
+      createId,
+      (report) => !!writing || !!importOf(report) || deleted.has(report.reportId),
+      refresh,
+    ),
     /**
      * What a job's screen opens with: the report its person was writing, else an empty one. Null while the
      * job's reports wait on the phone: then its person decides. Null too for a job nobody here can name.
@@ -486,7 +500,7 @@ export function createReports({
       if (!owner || imports.has(importKey(owner, reportId))) return Promise.resolve(false);
       return change((current) => store.release(current, reportId));
     },
-    async remove(reportId: string): Promise<boolean> {
+    async remove(reportId: string, decisionId?: string): Promise<boolean> {
       const binding = session.binding();
       if (!binding || session.isOutdated() || deleted.has(reportId)) return false;
       const owner = ownerOf(binding);
@@ -504,6 +518,7 @@ export function createReports({
             owner,
             reportId,
             batch?.left.map((photo) => photo.source),
+            decisionId,
           ),
         ));
       if (removed) {

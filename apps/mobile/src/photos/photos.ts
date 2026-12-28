@@ -165,6 +165,9 @@ export function createPhotos({
     }
   }
 
+  const hasFile = async ({ documentId, sizeBytes }: Pick<StoredPhoto, 'documentId' | 'sizeBytes'>) =>
+    (await files.size(documentId)) === sizeBytes;
+
   /** Brings one photo as far as it gets now. */
   async function sendOne(binding: Binding, owner: Owner, photo: StoredPhoto): Promise<Step> {
     const { documentId, jobId, contentType, sizeBytes } = photo;
@@ -174,10 +177,7 @@ export function createPhotos({
       const step = await learn(binding, owner, photo);
       if (step !== 'upload') return step;
     }
-    const readable = await files.size(documentId).then(
-      (size) => size === sizeBytes,
-      () => null,
-    );
+    const readable = await hasFile(photo).catch(() => null);
     if (readable === null) return 'next';
     if (!readable) {
       await store.stop(owner, documentId, 'file_missing');
@@ -310,6 +310,13 @@ export function createPhotos({
     save,
     send,
     tidy,
+    /** An interrupted upload still needs its local copy until the server confirms the bytes. */
+    async hasFiles(photos: readonly Pick<StoredPhoto, 'documentId' | 'sizeBytes' | 'state'>[]) {
+      for (const photo of photos)
+        if (photo.state !== 'uploaded' && photo.state !== 'registered' && !(await hasFile(photo)))
+          return false;
+      return true;
+    },
     /** A failed picker file is due for cleanup on restart, but a live editor can still retry it. */
     protectImports(using: (source: string) => boolean) {
       inUse = using;

@@ -3,7 +3,7 @@ import type { InventoryMovementHistoryEntry } from '@/lib/inventory/types';
 import { INVENTORY_STOCK_UNCHANGED_LABEL } from '@/lib/inventory/types';
 
 /** One end of a movement: a place, or the job or project it links to. */
-export type MovementEnd = { label: string; href: string | null };
+export type MovementEnd = { label: string; href: string | null; projectLabel?: string };
 
 const place = (label: string): MovementEnd => ({ label, href: null });
 
@@ -14,7 +14,8 @@ function movementWork(entry: InventoryMovementHistoryEntry): MovementEnd | null 
   if (entry.jobId) {
     const jobLabel = `Auftrag ${entry.jobNumber ?? entry.jobTitle ?? ''}`.trim();
     return {
-      label: project ? `${jobLabel} · ${projectLabel}` : jobLabel,
+      label: jobLabel,
+      ...(project && { projectLabel }),
       href: jobDetailHref({ id: entry.jobId, jobNumber: entry.jobNumber }, project),
     };
   }

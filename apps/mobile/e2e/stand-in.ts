@@ -13,11 +13,13 @@ import {
   MATERIAL_RECENT_PATH,
   MATERIAL_SEARCH_PATH,
 } from './stand-in-material';
+import { createStandInOutcomes } from './stand-in-outcomes';
 import { documentsOf, packOf } from './stand-in-packs';
 import { createStandInReports } from './stand-in-reports';
 
 // The server of the device flows: Supabase Auth's sign-in, refresh and sign-out, and field sync's reads
-// of the person, their day and their clock, and its record of their time, their photos, their Arbeitsnachweise and their material, as far as the app asks them. Only the `test` app knows it
+// of the person, their day and their clock, and its record of their time, their photos, their Arbeitsnachweise,
+// their material and of how their visits ended, as far as the app asks them. Only the `test` app knows it
 // (src/variant.ts). It holds made-up people, one for each answer a flow needs, and keeps their sessions in memory.
 // Usage: bun apps/mobile/e2e/stand-in.ts
 
@@ -194,6 +196,19 @@ const bodyOf = async (request: IncomingMessage): Promise<unknown> =>
 export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHERE_PORT) {
   const sessions = new Map<string, SignedIn>();
   const claims = new Map<string, string>();
+  const visits = new Map<string, ReturnType<typeof createStandInOutcomes>>();
+  function outcomesFor(owner: ReturnType<typeof meOf>, name: string) {
+    const key = `${owner.userId}-${owner.organizationId}`;
+    const outcomes =
+      visits.get(key) ??
+      createStandInOutcomes(
+        owner,
+        (jobId) =>
+          !revoked && JOBS_OF[name] === owner.organizationId && JOBS.some((job) => job.jobId === jobId),
+      );
+    visits.set(key, outcomes);
+    return outcomes;
+  }
   const materials = new Map<string, ReturnType<typeof createStandInMaterial>>();
   function materialFor({ userId, organizationId }: ReturnType<typeof meOf>) {
     const key = `${userId}-${organizationId}`;
@@ -224,6 +239,8 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
   let outdated = false;
   /** Whether each job was taken from its person: the day is empty, and no pack is theirs. */
   let revoked = false;
+  /** Whether something keeps each job from completing. */
+  let blocked: boolean | 'changed' = false;
   /** How often a phone asked for documents. */
   let documentsAsked = 0;
   /** Who signed in last. */
@@ -265,6 +282,7 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
     refuses = false;
     outdated = false;
     revoked = false;
+    blocked = false;
     grant(response, id, session);
   }
   async function refresh(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -290,7 +308,8 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
       const pack = packOf(job, owner, full, reportsFor(owner, name).evidenceOf(job.jobId));
       const { items, overflow } = pack.materialLines;
       const materialLines = { items: materialFor(owner).counted(job.jobId, items), overflow };
-      return json(response, 200, { ...pack, materialLines });
+      const executionState = outcomesFor(owner, name).stateOf(job.jobId, pack.executionState);
+      return json(response, 200, { ...pack, materialLines, executionState });
     }
     documentsAsked += 1;
     json(response, 200, documentsOf(`http://localhost:${port}`, full));
@@ -331,6 +350,8 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
           return json(response, 200, clock.read({ userId, organizationId }));
         const body = await bodyOf(request);
         if (reports.takes(body)) return json(response, 200, reports.take(body));
+        const outcomes = outcomesFor(owner, session.name);
+        if (outcomes.takes(body)) return json(response, 200, outcomes.take(body, blocked, clock.runsOn));
         const taker = isMaterialBooking(body) ? material : clock;
         return json(response, 200, session.corrections.take(body, refuses) ?? taker.take(body, refuses));
       }
@@ -379,6 +400,7 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
         return void response.writeHead(stored ? 200 : 403).end();
       }
       if (pathname === '/stand-in/reset-reports') {
+        visits.clear();
         materials.clear();
         evidence.clear();
         claims.clear();
@@ -398,6 +420,8 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
         refuses = searchParams.get('refuses') === 'true';
         outdated = searchParams.get('outdated') === 'true';
         revoked = searchParams.get('revoked') === 'true';
+        const block = searchParams.get('blocked');
+        blocked = block === 'changed' ? block : block === 'true';
         return json(response, 200, {});
       }
       if (pathname === '/stand-in/documents') return json(response, 200, { asked: documentsAsked });
@@ -411,6 +435,10 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
       if (pathname === '/stand-in/material')
         return json(response, 200, {
           recorded: latest ? materialFor(meOf(latest.name, undefined)).recorded().join(', ') : '',
+        });
+      if (pathname === '/stand-in/outcomes')
+        return json(response, 200, {
+          taken: latest ? outcomesFor(meOf(latest.name, undefined), latest.name).taken() : [],
         });
       if (pathname !== '/auth/v1/token') return json(response, 404, {});
       return searchParams.get('grant_type') === 'password'

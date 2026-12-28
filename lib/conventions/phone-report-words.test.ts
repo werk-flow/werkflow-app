@@ -53,6 +53,8 @@ const PHONES_OWN = [
   'Wird übertragen, sobald du wieder Netz hast und die App offen ist.',
   'Etwas, worauf sich der Entwurf bezogen hat, gibt es nicht mehr.',
   'Der Entwurf wurde so nicht angenommen.',
+  'Du löschst auch die Kundenentscheidung',
+  'Der Entwurf und die Kundenentscheidung bleiben',
 ];
 
 /** Words the web writes around a value, and how they stand there. */

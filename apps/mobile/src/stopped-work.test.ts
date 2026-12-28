@@ -11,6 +11,7 @@ const report = {
   reason: 'invalid',
   since: new Date(0).toISOString(),
   changedAt: new Date(0).toISOString(),
+  decision: null,
   photos: [],
 };
 const booking = {
@@ -28,7 +29,18 @@ const booking = {
   state: 'refused',
   reason: 'version_conflict',
 } as const;
-const nothing = { timeStopped: false, reports: [], bookings: [] };
+const outcome = {
+  jobId: JOB,
+  operationId: 'f0000000-0000-4000-8000-000000000004',
+  capturedAt: new Date(0).toISOString(),
+  report: { outcome: 'done', jobId: JOB },
+  state: 'stopped',
+  reason: 'completion_blocked',
+  gates: ['running_clock'],
+  since: new Date(0).toISOString(),
+  ahead: [],
+} as const;
+const nothing = { timeStopped: false, reports: [], bookings: [], outcomes: [] };
 
 test('one notice leads to the first work that stopped, time before all, and to the next one on its own screen', () => {
   expect(stoppedWork(nothing, '/')).toBeNull();
@@ -65,4 +77,17 @@ test('a retry form hides only its own refusal, leaving the next job in the notic
   const other = { ...booking, operationId: 'other', jobId: 'another' };
   const work = { ...nothing, bookings: [booking, other] };
   expect(stoppedWork(work, '/einsatz/material', booking.operationId)?.to).toBe('/einsatz/another');
+});
+
+test('the report of a visit comes last, and its own Einsatz shows it', () => {
+  const refused = { ...nothing, outcomes: [outcome] };
+  expect(stoppedWork(refused, '/')).toEqual({
+    message: 'Eine Meldung zu einem Einsatz wurde nicht übertragen.',
+    label: 'Einsatz öffnen',
+    to: `/einsatz/${JOB}`,
+  });
+  for (const path of [`/einsatz/${JOB}`, `/einsatz/abschluss/${JOB}`])
+    expect(stoppedWork(refused, path)).toBeNull();
+  expect(stoppedWork({ ...refused, bookings: [booking] }, '/')?.message).toContain('Materialbuchung');
+  expect(stoppedWork({ ...nothing, outcomes: [{ ...outcome, state: 'saved' }] }, '/')).toBeNull();
 });

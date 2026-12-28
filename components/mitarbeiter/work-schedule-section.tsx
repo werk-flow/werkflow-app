@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CalendarClock, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 
 import { useServerAction } from '@/hooks/use-server-action';
 import { useBanner } from '@/components/ui/banner';
@@ -115,9 +115,7 @@ export function WorkScheduleSection({ recordId, schedules, conditions, canEdit }
   return (
     <div className="min-w-0">
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-        <SectionTitle className="text-foreground" icon={<CalendarClock className="size-4" />}>
-          Arbeitszeitmodell
-        </SectionTitle>
+        <SectionTitle className="text-foreground">Arbeitszeitmodell</SectionTitle>
         {canEdit && (
           <Button
             variant="ghost"

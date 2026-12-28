@@ -104,6 +104,7 @@ export function createDayStore(device: DeviceStore) {
         await database.exec('DELETE FROM day_snapshots');
         await database.exec('DELETE FROM work_packs');
         await database.exec("DELETE FROM material_bookings WHERE state = 'recorded'");
+        await database.exec("DELETE FROM visit_outcomes WHERE state = 'recorded'");
         await database.exec('DELETE FROM material_recent');
         await database.exec(
           'DELETE FROM time_clocks WHERE (user_id, organization_id) NOT IN (SELECT user_id, organization_id FROM time_events)',

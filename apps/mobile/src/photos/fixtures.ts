@@ -14,6 +14,8 @@ import {
   type WorkArtifactDraftInput,
 } from '@werkflow/contracts/work-artifact-draft';
 import type { z } from '@werkflow/contracts/zod';
+import { watchRetention } from '../session/retention';
+import { createOutcomeStore } from '../visit-outcome/outcome-store';
 import { createFieldSyncClient } from '../api/field-sync-client';
 import { createOperationStore, type AnswerRule } from '../operations/operation-store';
 import { createOperations } from '../operations/operations';
@@ -207,12 +209,8 @@ export function newPhone() {
   return { database: memoryDatabase(), vault: memoryVault().vault, server, send, ...memoryFiles(put) };
 }
 
-/** The app on `phone`. Another one on the same phone is a restart: only what was stored is left. */
-export function app(
-  phone = newPhone(),
-  rules: Record<string, AnswerRule> = {},
-  onSettled?: Parameters<typeof createOperations>[0]['onSettled'],
-) {
+/** A person's session on `phone` and its way to the server, without any work yet. */
+export function sessionOn(phone: ReturnType<typeof newPhone>) {
   const device = createDeviceStore(phone.database.parts);
   const { auth } = scriptedAuth({
     signIn: async (email) => ({
@@ -230,6 +228,34 @@ export function app(
     backendUrl: 'https://server.example.test',
     send: phone.send,
   });
+  const signIn = async (name: 'anna' | 'ben'): Promise<void> => {
+    await session.signIn(`${name}@example.test`, 'x');
+    await client.checkAccess();
+    await quiet();
+  };
+  /** A picture the camera just left in the cache. */
+  const cached = (bytes = 2_000_000, ending = 'jpg') => {
+    const uri = `file:///cache/${crypto.randomUUID()}.${ending}`;
+    phone.disk.cache.set(uri, bytes);
+    return { uri, name: `IMG_1.${ending}` };
+  };
+  /** Leaves the app and comes back, which is a trigger. */
+  const comeBack = async (): Promise<void> => {
+    session.setForeground(false);
+    session.setForeground(true);
+    await quiet();
+  };
+  return { device, session, client, signIn, cached, comeBack };
+}
+
+/** The app on `phone`. Another one on the same phone is a restart: only what was stored is left. */
+export function app(
+  phone = newPhone(),
+  rules: Record<string, AnswerRule> = {},
+  onSettled?: Parameters<typeof createOperations>[0]['onSettled'],
+) {
+  const base = sessionOn(phone);
+  const { device, session, client, cached } = base;
   const store = createPhotoStore(device);
   const box = createOperationStore(device);
   const operations = createOperations({
@@ -266,34 +292,16 @@ export function app(
     createId: () => crypto.randomUUID(),
     onArrived: (jobId) => void arrivals.push(jobId),
   });
-  const signIn = async (name: 'anna' | 'ben'): Promise<void> => {
-    await session.signIn(`${name}@example.test`, 'x');
-    await client.checkAccess();
-    await quiet();
-  };
-  /** A picture the camera just left in the cache. */
-  const cached = (bytes = 2_000_000, ending = 'jpg') => {
-    const uri = `file:///cache/${crypto.randomUUID()}.${ending}`;
-    phone.disk.cache.set(uri, bytes);
-    return { uri, name: `IMG_1.${ending}` };
-  };
+  watchRetention(session, reports, createOutcomeStore(device));
   /** A picture for a report nobody writes any more, so nothing holds it back. */
   const picture = (...picked: Parameters<typeof cached>) => {
     const taken = photos.take({ owner: anna, reportId: crypto.randomUUID(), jobId: JOB }, cached(...picked));
     if (!taken) throw new Error('Photo capture blocked');
     return { ...taken, reportId: null };
   };
-  /** Leaves the app and comes back, which is a trigger. */
-  const comeBack = async (): Promise<void> => {
-    session.setForeground(false);
-    session.setForeground(true);
-    await quiet();
-  };
   return {
+    ...base,
     phone,
-    device,
-    session,
-    client,
     store,
     box,
     operations,
@@ -301,10 +309,7 @@ export function app(
     reports,
     arrivals,
     reportStore,
-    signIn,
-    cached,
     picture,
-    comeBack,
   };
 }
 

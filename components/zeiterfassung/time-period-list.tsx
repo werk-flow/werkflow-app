@@ -63,13 +63,21 @@ function periodRow(period: TimePeriodListItem) {
   };
 }
 const ROWS = 5;
-export function TimePeriodList({ periods }: { periods: TimePeriodListItem[] | null }) {
+export function TimePeriodList({
+  periods,
+  isOffice,
+}: {
+  periods: TimePeriodListItem[] | null;
+  isOffice: boolean;
+}) {
   if (periods?.length === 0)
     return (
       <EmptyState
         title="Noch keine Perioden"
         reason="Eine Periode ist ein Monat, den du prüfst und für die Lohnabrechnung abschließt."
-        nextStep="Bereite den ersten Monat vor."
+        nextStep={
+          isOffice ? 'Bereite den ersten Monat vor.' : 'Bitte das Büro, den ersten Monat vorzubereiten.'
+        }
       />
     );
   const rows = periods?.map(periodRow);
@@ -111,7 +119,7 @@ export function TimePeriodsSkeleton() {
           {PREPARE_PERIOD}
         </ButtonSkeleton>
       </TimeListAction>
-      <TimePeriodList periods={null} />
+      <TimePeriodList periods={null} isOffice={false} />
     </TimeListFrame>
   );
 }

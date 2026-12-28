@@ -56,6 +56,10 @@ const TOOLING = [
   'apps/mobile/src/clock/fixtures.ts',
   // The server's answer to a read of own time, for the tests of the app's own time.
   'apps/mobile/src/own-time/fixtures.ts',
+  // The unit tests' visit reports.
+  'apps/mobile/src/visit-outcome/fixtures.ts',
+  // A report preview and test drawing for the decision store.
+  'apps/mobile/src/customer-decisions/fixtures.ts',
 ];
 
 const config: KnipConfig = {
@@ -98,6 +102,7 @@ const config: KnipConfig = {
         // Loaded by directory from tests/audit/support/acceptance-sets.ts, never imported.
         'tests/audit/support/acceptance-sets/*.ts!',
         'tests/ui-contracts/fixture.tsx!',
+        'tests/ui-contracts/next-queue.tsx!',
         'tests/ui-contracts/playwright.config.ts!',
         // Substituted for product modules by the component-contract bundler.
         'tests/ui-contracts/*boundar*.{ts,tsx}!',

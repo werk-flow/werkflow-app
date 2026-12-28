@@ -93,4 +93,10 @@ export const FIELD_FLOWS: Readonly<Record<`${string}-F${number}`, FieldFlow>> = 
     screens: { '(app)/(heute)/einsatz/material.tsx': 'screen-material' },
     flows: ['material.yaml'],
   },
+  'E16-F10': {
+    does: 'Reports how an Einsatz ended, also without signal',
+    platforms: BOTH,
+    screens: { '(app)/(heute)/einsatz/abschluss/[jobId].tsx': 'screen-abschluss' },
+    flows: ['visit-outcome.yaml'],
+  },
 };

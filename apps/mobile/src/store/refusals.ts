@@ -6,7 +6,21 @@ export const NO_ACCESS = 'forbidden';
 
 const refusals = z.array(
   z.union([
+    z.object({
+      userId: z.string(),
+      organizationId: z.string(),
+      outcomeId: z.string(),
+      code: z.string(),
+      gates: z.array(z.string()),
+      since: z.string(),
+    }),
     z.object({ userId: z.string(), organizationId: z.string(), bookingId: z.string(), code: z.string() }),
+    z.object({
+      userId: z.string(),
+      organizationId: z.string(),
+      draftOperationId: z.string(),
+      since: z.string(),
+    }),
     z.object({
       userId: z.string(),
       organizationId: z.string().nullable(),
@@ -16,6 +30,20 @@ const refusals = z.array(
   ]),
 );
 export type Refusal = z.infer<typeof refusals>[number];
+
+export async function refuseOutcome(
+  database: Database,
+  owner: Owner,
+  id: string,
+  code: string,
+  gates: readonly string[],
+  since: string,
+) {
+  await database.run(
+    "UPDATE visit_outcomes SET state='stopped', reason=?, gates=?, since=? WHERE operation_id=? AND user_id=? AND organization_id=? AND state='sent'",
+    [code, JSON.stringify(gates), since, id, owner.userId, owner.organizationId],
+  );
+}
 
 export async function refuseBooking(database: Database, owner: Owner, id: string, code: string) {
   await database.run(
@@ -67,11 +95,28 @@ export function createRefusals(parts: DatabaseParts, transact: typeof inTransact
           await transact(database, async () => {
             for (const refusal of pending) {
               const { userId, organizationId } = refusal;
-              if ('bookingId' in refusal) {
-                await refuseBooking(database, refusal, refusal.bookingId, refusal.code);
+              if ('bookingId' in refusal || 'outcomeId' in refusal) {
+                const id = 'bookingId' in refusal ? refusal.bookingId : refusal.outcomeId;
+                if ('bookingId' in refusal) await refuseBooking(database, refusal, id, refusal.code);
+                else await refuseOutcome(database, refusal, id, refusal.code, refusal.gates, refusal.since);
                 await database.run(
                   'DELETE FROM operations WHERE operation_id=? AND user_id=? AND organization_id=?',
-                  [refusal.bookingId, userId, organizationId ?? ''],
+                  [id, userId, refusal.organizationId],
+                );
+                continue;
+              }
+              if ('draftOperationId' in refusal) {
+                const key = [refusal.draftOperationId, userId, refusal.organizationId];
+                await database.run(
+                  `UPDATE reports SET state='stopped', reason=?1, since=?2
+                   WHERE report_id=(SELECT json_extract(payload,'$.artifactId') FROM operations
+                     WHERE operation_id=?3 AND user_id=?4 AND organization_id=?5)
+                   AND user_id=?4 AND organization_id=?5 AND state='sent'`,
+                  [NO_ACCESS, refusal.since, ...key],
+                );
+                await database.run(
+                  'DELETE FROM operations WHERE operation_id=? AND user_id=? AND organization_id=?',
+                  key,
                 );
                 continue;
               }
@@ -82,12 +127,30 @@ export function createRefusals(parts: DatabaseParts, transact: typeof inTransact
                   'DELETE FROM operations WHERE operation_id=? AND user_id=? AND organization_id=?',
                   [documentId, userId, organizationId ?? ''],
                 );
-              } else
+              } else {
+                // A membership refusal also stops decisions whose reports already arrived.
+                const scope = [userId, organizationId ?? ''];
+                await database.run(
+                  `UPDATE customer_decisions SET lost_at=?1
+                   WHERE user_id=?2 AND (?3='' OR organization_id=?3) AND lost_at IS NULL`,
+                  [since, ...scope],
+                );
+                await database.run(
+                  `DELETE FROM operations WHERE operation_id IN (SELECT operation_id FROM visit_outcomes
+                   WHERE user_id = ?1 AND (?2 = '' OR organization_id = ?2) AND state = 'sent')`,
+                  scope,
+                );
+                await database.run(
+                  `UPDATE visit_outcomes SET state='stopped', reason=?1, since=?2, gates=NULL
+                   WHERE user_id=?3 AND (?4='' OR organization_id=?4) AND state <> 'recorded' AND reason IS NOT ?1`,
+                  [NO_ACCESS, since, ...scope],
+                );
                 await database.run(
                   `UPDATE reports SET state = 'stopped', reason = ?, since = ?
                WHERE user_id = ? AND (?4 = '' OR organization_id = ?4) AND reason IS NOT ?1`,
-                  [NO_ACCESS, since, userId, organizationId ?? ''],
+                  [NO_ACCESS, since, ...scope],
                 );
+              }
             }
           });
         for (const notify of afterCommit) notify();
