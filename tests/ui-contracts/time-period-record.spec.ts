@@ -58,7 +58,7 @@ for (const role of ['admin', 'office', 'approver'] as const) {
     const main = page.getByRole('main');
     await expect(main.getByRole('heading', { name: 'November 2026', exact: true })).toBeVisible();
     await expect(main.getByRole('button', { name: 'Monat abschließen', exact: true })).toHaveCount(0);
-    await expect(main.getByRole('heading', { name: 'Periodenabschluss', exact: true })).toHaveCount(0);
+    await expect(main.getByText('Periodenabschluss', { exact: true })).toHaveCount(0);
     await expect(
       main.getByRole('button', { name: 'Deterministisches ZIP erzeugen', exact: true }),
     ).toHaveCount(role === 'approver' ? 0 : 1);
