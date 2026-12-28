@@ -44,6 +44,7 @@ const world = installActionWorld({
     token_hash: hash(token),
     organization_id: ORGANIZATION_A,
     case_id,
+    round_id: null,
     expires_at: '2999-01-01T00:00:00.000Z',
   })),
 });
@@ -317,6 +318,16 @@ assert.deepEqual(
   [callsOf('start_photo_check')[0]?.p_link_hash, requests.length, callsOf('save_photo_check')],
   [hash(OTHER), 0, []],
 );
+// A photo the office asked for later follows no motif: no program looks at it, and no budget is held for it.
+reset();
+const [ownToken] = world.tables.photo_case_tokens ?? [];
+assert.ok(ownToken);
+ownToken.round_id = RUN;
+world.rpcCalls.length = 0;
+requests.length = 0;
+assert.deepEqual(await call(check, { token: TOKEN, id: PHOTO }), MISSING);
+assert.deepEqual([requests, callsOf('start_photo_check')], [[], []]);
+ownToken.round_id = null;
 // The day's limit of the organization, also when the limiter cannot decide.
 reset();
 answers.consume_rate_limit = false;
