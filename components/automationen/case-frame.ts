@@ -7,3 +7,4 @@ export const CONVERT_CASE = { label: 'Umwandeln', icon: ArrowRightLeft } as cons
 export const CLOSE_CASE = { label: 'Ohne Auftrag schließen', icon: XCircle } as const;
 /** Under „Fotos“ of a case with a checked photo, which most of them are. */
 export const PHOTO_CHECK_NOTE = 'Die Hinweise unter den Fotos kommen von der KI.';
+export const CASE_PHOTOS_GRID = 'grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4';

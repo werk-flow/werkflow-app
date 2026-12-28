@@ -29,7 +29,6 @@ import { describeFailure } from '@werkflow/copy/action-messages';
 import { caseBack, CLOSE_CASE, CONVERT_CASE, PHOTO_CHECK_NOTE } from './case-frame';
 import { CaseFailed } from './case-failed';
 import { CasePhotos } from './case-photos';
-import { DeletePhotoCaseDialog } from './delete-photo-case-dialog';
 import { PHOTO_CASE_LIVE_TABLES } from './live-tables';
 import { PhotoLinkDialog, usePhotoLinkDialog } from './photo-link-dialog';
 import { useLastGoodData } from './use-last-good-data';
@@ -39,6 +38,9 @@ const lazyConvertDialog = lazyDialog(() =>
 );
 const lazyCloseDialog = lazyDialog(() =>
   import('@/components/anfragen/close-request-dialog').then((mod) => mod.CloseRequestDialog),
+);
+const lazyDeleteDialog = lazyDialog(() =>
+  import('./delete-photo-case-dialog').then((mod) => mod.DeletePhotoCaseDialog),
 );
 
 /** The case, the Anfrage it became with the customer and the work it names, what can keep it, and its photos. */
@@ -219,11 +221,12 @@ function CaseDialogs({
         </>
       )}
       {open === 'delete' && (
-        <DeletePhotoCaseDialog
+        <lazyDeleteDialog.Dialog
           organizationId={organizationId}
           photoCase={data}
           sent={sent}
-          onClose={() => onOpenChange(null)}
+          open
+          onOpenChange={change('delete')}
           onDeleted={() => {
             // The page of a deleted case is not found, so it is left with a full load.
             loadDocument(`${caseBack.href}?geloescht=1`);
@@ -328,6 +331,7 @@ function LoadedCase({
                   icon: Trash2,
                   danger: true,
                   disabled,
+                  preload: lazyDeleteDialog.preload,
                   onClick: () => setOpen('delete'),
                 },
               ]
