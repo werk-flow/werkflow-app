@@ -46,6 +46,7 @@ declare global {
       | 'foundation'
       | 'drift-measures'
       | 'drift-layouts'
+      | 'comparison'
       | 'chat-page'
       | 'entry-form'
       | 'form-page'

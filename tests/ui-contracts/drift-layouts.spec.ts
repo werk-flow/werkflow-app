@@ -1,3 +1,4 @@
+import { openComparison } from './open-comparison';
 import { join } from 'node:path';
 import { showAppFonts } from '../audit/support/app-fonts';
 import { switchScheme } from '../../lib/testing/scheme';
@@ -1890,3 +1891,48 @@ test.describe('list results with long names', () => {
     });
   }
 });
+for (const width of [375, 1280, 1920] as const) {
+  for (const mode of ['read', 'form'] as const) {
+    test(`comparison keeps the original in place in ${mode} mode at ${width} px`, async ({ page }) => {
+      await openComparison(page, width, mode);
+      const onPhone = mode === 'read' ? ['facts', 'original'] : ['original', 'facts'];
+      const arrangement: Arrangement<string> = {
+        rows:
+          width === 375
+            ? ['header', 'main', ...onPhone, 'side', 'history']
+            : width === 1280
+              ? ['header', ['facts', 'main'], 'original', 'side', 'history']
+              : ['header', ['facts', 'main', 'side'], 'original', 'history'],
+        inside: { main: ['next'] },
+        ...(mode === 'form' && { nested: { facts: { pattern: 'form', rows: ['fields', 'actions'] } } }),
+      };
+      const findings = () =>
+        inScope(page, 'main', async () =>
+          layoutFindings(page, { pattern: 'record-page', arrangement, selected: false }),
+        );
+      expect(await findings()).toEqual([]);
+      const body = page.getByRole('main').locator('[data-page-body]');
+      await body.evaluate((node) => (node.scrollTop = 400));
+      expect(await findings()).toEqual([]);
+      expect(await body.evaluate((node) => node.scrollTop)).toBe(400);
+      if (mode === 'form') {
+        const scroll = width === 375 ? body : page.getByRole('region', { name: 'Angaben' });
+        await scroll.evaluate((node) => (node.scrollTop = 100));
+        const overlap = await page.addStyleTag({
+          content: 'form > [data-pattern-region="actions"] { transform: translateY(-96px); }',
+        });
+        expect((await findings()).map((finding) => finding.found)).toContainEqual(
+          expect.stringContaining('actions starts above'),
+        );
+        expect(await scroll.evaluate((node) => node.scrollTop)).toBe(100);
+        await overlap.evaluate((node) => node.parentNode?.removeChild(node));
+      }
+      await page.addStyleTag({
+        content: '[data-pattern-region="original"] { transform: translateY(-10rem); }',
+      });
+      expect((await findings()).map((finding) => finding.found)).toContainEqual(
+        expect.stringContaining('original starts above'),
+      );
+    });
+  }
+}
