@@ -9,12 +9,11 @@ import type { WorkArtifactKind, WorkArtifactVisibility } from '@/lib/work-artifa
 import type { WorkArtifactContentDraft } from './work-artifact-content';
 
 // The report drafts of a device as a job page sees them (decision record
-// 0010, the report draft amendment). This module is all of it that a job page
-// loads with its own code, and it imports nothing a job page did not load
-// before: the job list prefetches a job page's code, so that code counts
-// toward the field cold start. Every other part (the device store, the
+// 0010, the report draft amendment). This module is all of it that an office
+// job page loads with its own code. Every other part (the device store, the
 // sender, the list, the photo field, the dialog's draft keeper, the active
-// organization) loads with the dialog's module (work-artifact-dialog.tsx).
+// organization) loads with the dialog's module (work-artifact-dialog.tsx),
+// which a field worker's job page brings along.
 
 /** What the artifact screens ask of the device, for the signed-in person in the active organization. */
 export type DraftDevice = {
@@ -103,8 +102,8 @@ function draftHintKey(holder: DraftHolder): string {
 
 /**
  * Remembers that the holder wrote a draft on this device, or forgets it once none is left. The page
- * hands it to the lazily loaded draft code (DeviceDrafts), which never imports this module: a module
- * the job page and that code both import would become a script file of its own in the cold start.
+ * hands it to the draft code (DeviceDrafts), which never imports this module: the office pages load
+ * that code lazily, and a module both import would become a script file of its own.
  */
 export function noteDraftsOnDevice(holder: DraftHolder, held: boolean): void {
   try {
@@ -141,19 +140,27 @@ function mayHoldDrafts(userId: string): boolean {
 }
 
 /** The lazily loaded part of the section: the dialog and the list of the device's drafts. */
-type ArtifactCode = Pick<typeof import('./work-artifact-dialog'), 'DeviceDrafts' | 'WorkArtifactDialogHost'>;
+export type ArtifactCode = Pick<
+  typeof import('./work-artifact-dialog'),
+  'DeviceDrafts' | 'WorkArtifactDialogHost'
+>;
+
+async function downloadArtifactCode(): Promise<ArtifactCode> {
+  const { DeviceDrafts, WorkArtifactDialogHost } = await import('./work-artifact-dialog');
+  return { DeviceDrafts, WorkArtifactDialogHost };
+}
 
 /**
- * The dialog's module. A field worker's job page loads it once the page is idle, so a first open
- * without signal still finds it; otherwise it loads on the first open, or once the device may hold
- * a draft of the person. The section loads it with this read instead of a shared lazy-dialog
- * helper, so the job page's own code names no module it did not name before. An idle load that
- * fails stays silent; the next open loads again and shows a failure that persists.
+ * The dialog's module. A field worker's job page brings it along (`loadCode`) and takes it up once
+ * the page is idle; otherwise it downloads on the first open, or once the device may hold a draft
+ * of the person. The section loads it with this read instead of a shared lazy-dialog helper. An
+ * idle load that fails stays silent; the next open loads again and shows a failure that persists.
  */
 export function useArtifactCode(
   currentUserId: string,
   wanted: boolean,
   loadWhenIdle: boolean,
+  loadCode: () => Promise<ArtifactCode> = downloadArtifactCode,
 ): { code: ArtifactCode | null; failure: ReadFailure | null } {
   // Once wanted, the section keeps the code: a draft written since must show.
   const [everWanted, setEverWanted] = useState(wanted);
@@ -161,10 +168,7 @@ export function useArtifactCode(
   const [hinted] = useState(() => mayHoldDrafts(currentUserId));
   const idle = usePageIdle(loadWhenIdle);
   const load = useClientRead({
-    read: async () => {
-      const { DeviceDrafts, WorkArtifactDialogHost } = await import('./work-artifact-dialog');
-      return { success: true as const, code: { DeviceDrafts, WorkArtifactDialogHost } };
-    },
+    read: async () => ({ success: true as const, code: await loadCode() }),
     deps: [currentUserId],
     enabled: everWanted || hinted || idle,
     failureMessage: 'Der Arbeitsnachweis konnte nicht geladen werden. Prüfe deine Verbindung.',

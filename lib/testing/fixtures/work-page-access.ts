@@ -388,6 +388,9 @@ assert.ok(
 const { RegionLoadError } = await import('@/components/shared/region-load-error');
 const { RouteRedirect } = await import('@/components/shared/route-redirect');
 const { LedProjectPage } = await import('@/components/auftraege/project-detail/led-project-overview');
+const { JobDetailContentDownload } = await import(
+  '@/components/auftraege/job-detail/job-detail-content-loader'
+);
 type Shown = 'work' | 'lead page' | 'sent away' | 'failed';
 let readCount = 0;
 let failingRead = 0;
@@ -411,7 +414,8 @@ async function shownWhile(page: Render, failing: number): Promise<Shown> {
   failingRead = failing;
   let root: ReactElement | undefined;
   try {
-    [root] = await renderTree(page);
+    // The download beside a job page draws nothing.
+    root = (await renderTree(page)).find((element) => element.type !== JobDetailContentDownload);
   } catch (error) {
     if (error instanceof Error && error.message.startsWith('redirect:')) return 'sent away';
     throw error;

@@ -106,8 +106,11 @@ export async function renderTree(
 /** How the page refused: a redirect, a not-found, or a client-side route redirect. */
 export async function refusal(page: Render, sync?: SyncServerComponents): Promise<string> {
   try {
-    const [root] = await renderTree(page, sync);
-    const href = field(root, 'props', 'href');
+    const elements = await renderTree(page, sync);
+    // Imported here: a fixture replaces modules before the first component loads.
+    const { RouteRedirect } = await import('@/components/shared/route-redirect');
+    const redirect = elements.find((element) => element.type === RouteRedirect);
+    const href = field(redirect, 'props', 'href');
     assert.equal(typeof href, 'string', 'the page rendered');
     return `route-redirect:${String(href)}`;
   } catch (error) {

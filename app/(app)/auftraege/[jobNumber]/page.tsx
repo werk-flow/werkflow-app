@@ -10,7 +10,10 @@ import { getJobDocuments } from '@/lib/documents/actions';
 import { getInventoryPickerPage, getJobMaterialLines } from '@/lib/inventory/actions';
 import { getOrgMembersForUser } from '@/lib/members/queries';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { JobDetailContent } from '@/components/auftraege/job-detail/job-detail-content';
+import {
+  JobDetailContent,
+  JobDetailContentDownload,
+} from '@/components/auftraege/job-detail/job-detail-content-loader';
 import { WorkOrdersSection } from '@/components/auftraege/job-detail/work-orders-section';
 import { FieldWorkPackPage } from '@/components/auftraege/work-pack/field-work-pack-page';
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
@@ -276,5 +279,10 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
 export default async function JobDetailPage({ params }: JobDetailPageProps) {
   const { jobNumber } = await params;
 
-  return <JobDetailData jobNumber={jobNumber} />;
+  return (
+    <>
+      <JobDetailContentDownload />
+      <JobDetailData jobNumber={jobNumber} />
+    </>
+  );
 }

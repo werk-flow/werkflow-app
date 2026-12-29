@@ -12,6 +12,7 @@ import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
 import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import { memoPropsEqual } from '@/lib/ui/memo-equality';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
+import { downloadJobDetailContent } from '../job-detail/job-detail-content-download';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import type { AuftraegeTableColumn } from './unified-auftraege-columns';
 import type { AuftraegeRowFeedback, UnifiedAuftraegeEntryListProps } from './unified-auftraege-entry-list';
@@ -30,11 +31,16 @@ import {
 } from './unified-auftraege-row-memo';
 import { useUnifiedAuftraegeProjectEntry } from './use-unified-auftraege-project-entry';
 
-type JobTableRowProps = Omit<UnifiedAuftraegeJobRowCellsProps, 'detailHref'>;
+type JobPageDownload = {
+  /** Starts the job page's code beside its data; `undefined` for a worker, whose job page is another one. */
+  downloadPage: (() => void) | undefined;
+};
+
+type JobTableRowProps = JobPageDownload & Omit<UnifiedAuftraegeJobRowCellsProps, 'detailHref'>;
 
 /** One job's table row: a standalone job, or an indented child job of an expanded project. */
 const JobTableRow = memo(
-  function JobTableRow({ job, project, ...cellProps }: JobTableRowProps) {
+  function JobTableRow({ job, project, downloadPage, ...cellProps }: JobTableRowProps) {
     const router = useRouter();
     const detailHref = jobDetailHref(job, project);
 
@@ -43,7 +49,10 @@ const JobTableRow = memo(
         interactive
         unconfirmed={cellProps.isSettling}
         onClick={() => router.push(detailHref)}
-        {...rowIntentPrefetch(() => router.prefetch(detailHref))}
+        {...rowIntentPrefetch(() => {
+          router.prefetch(detailHref);
+          downloadPage?.();
+        })}
       >
         <UnifiedAuftraegeJobRowCells job={job} project={project} detailHref={detailHref} {...cellProps} />
       </TableRow>
@@ -71,7 +80,8 @@ export function UnifiedAuftraegeChildPagination({ childPage }: UnifiedAuftraegeC
   );
 }
 
-type ProjectRowProps = UnifiedAuftraegeJobMenuProps &
+type ProjectRowProps = JobPageDownload &
+  UnifiedAuftraegeJobMenuProps &
   UnifiedAuftraegeProjectMenuProps & {
     project: ProjectWithDetails;
     childJobs: Job[];
@@ -129,7 +139,8 @@ function ProjectHeaderRow({
   );
 }
 
-type ProjectExpandedRowsProps = UnifiedAuftraegeJobMenuProps &
+type ProjectExpandedRowsProps = JobPageDownload &
+  UnifiedAuftraegeJobMenuProps &
   Pick<
     ProjectRowProps,
     | 'project'
@@ -292,6 +303,7 @@ export function UnifiedAuftraegeDesktopRows({
   rowFeedback,
   memberLookup,
   jobAssignmentMap,
+  isAdminOrManager,
   jobMenuProps,
   projectMenuProps,
   columns,
@@ -299,6 +311,8 @@ export function UnifiedAuftraegeDesktopRows({
   expandedProjects,
   toggleProject,
 }: UnifiedAuftraegeDesktopRowsProps) {
+  const downloadPage = isAdminOrManager ? downloadJobDetailContent : undefined;
+  const rowProps = { columns, memberLookup, visibleColumns: effectiveVisibleColumns, downloadPage };
   return entries.map((entry) => {
     if (entry.type === 'standalone-job') {
       const clientName = entry.job.clientId ? clientMap[entry.job.clientId] || '—' : '—';
@@ -317,12 +331,10 @@ export function UnifiedAuftraegeDesktopRows({
           key={`job-${entry.job.id}`}
           job={entry.job}
           clientName={clientName}
-          columns={columns}
           isActive={activeJobIds.has(entry.job.id)}
           isSettling={rowFeedback.settlingIds.has(entry.job.id)}
-          memberLookup={memberLookup}
           assignedUserIds={jobAssignmentMap[entry.job.id] ?? []}
-          visibleColumns={effectiveVisibleColumns}
+          {...rowProps}
           {...jobMenuProps}
         />
       );
@@ -351,10 +363,8 @@ export function UnifiedAuftraegeDesktopRows({
         clientMap={clientMap}
         activeJobIds={activeJobIds}
         rowFeedback={rowFeedback}
-        columns={columns}
-        memberLookup={memberLookup}
         jobAssignmentMap={jobAssignmentMap}
-        visibleColumns={effectiveVisibleColumns}
+        {...rowProps}
         {...jobMenuProps}
         {...projectMenuProps}
       />

@@ -27,6 +27,7 @@ import {
 import {
   noteDraftsOnDevice,
   useArtifactCode,
+  type ArtifactCode,
   type DraftDevice,
   type RestoredDraft,
 } from './use-device-drafts';
@@ -51,6 +52,8 @@ type WorkArtifactsSectionProps = WorkArtifactTarget & {
    * their lead holding is touched.
    */
   refreshOnLeadSignal?: boolean;
+  /** Where the dialog's code comes from when the page brings it along; otherwise the section downloads it. */
+  loadCode?: () => Promise<ArtifactCode>;
 };
 
 export function WorkArtifactsSection({
@@ -67,6 +70,7 @@ export function WorkArtifactsSection({
   defaultSiteId,
   readOnly = false,
   refreshOnLeadSignal = false,
+  loadCode,
 }: WorkArtifactsSectionProps): ReactElement {
   const { selectedId, editing, restoredDraft, draftDevice, ...open } = useOpenArtifact(initialArtifacts);
   // Newest version seen per artifact while the dialog is open. The dialog
@@ -74,10 +78,9 @@ export function WorkArtifactsSection({
   // raise the remote-change hint.
   const [remoteVersions, setRemoteVersions] = useState<Record<string, number>>({});
 
-  // The dialog and everything only it needs load apart from the job page's own code: the job list
-  // prefetches that code, so a dialog in it would count toward the field cold start. A field
-  // worker's page loads it once idle, so a first open without signal finds it.
-  const { code, failure } = useArtifactCode(currentUserId, editing, !isManager && !readOnly);
+  // The dialog and everything only it needs load apart from the office pages' own code. A field
+  // worker's page brings it along (`FieldWorkArtifactsSection`) and takes it up once idle.
+  const { code, failure } = useArtifactCode(currentUserId, editing, !isManager && !readOnly, loadCode);
   const view = useWorkArtifactsLiveView(
     { targetType, targetId, initialArtifacts, editing, setRemoteVersions },
     refreshOnLeadSignal,

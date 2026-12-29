@@ -11,7 +11,10 @@ import { getInventoryPickerPage, getJobMaterialLines } from '@/lib/inventory/act
 import { getProjectByNumber } from '@/lib/projects/actions';
 import { getOrgMembersForUser } from '@/lib/members/queries';
 import type { OrgMemberInfo } from '@/lib/members/actions';
-import { JobDetailContent } from '@/components/auftraege/job-detail/job-detail-content';
+import {
+  JobDetailContent,
+  JobDetailContentDownload,
+} from '@/components/auftraege/job-detail/job-detail-content-loader';
 import { WorkOrdersSection } from '@/components/auftraege/job-detail/work-orders-section';
 import { FieldWorkPackPage } from '@/components/auftraege/work-pack/field-work-pack-page';
 import { kiPanelProps } from '@/components/ki/ki-panel-entry';
@@ -283,5 +286,10 @@ async function NestedJobDetailData({
 export default async function NestedJobDetailPage({ params }: NestedJobDetailPageProps) {
   const { projectNumber, jobNumber } = await params;
 
-  return <NestedJobDetailData projectNumber={projectNumber} jobNumber={jobNumber} />;
+  return (
+    <>
+      <JobDetailContentDownload />
+      <NestedJobDetailData projectNumber={projectNumber} jobNumber={jobNumber} />
+    </>
+  );
 }

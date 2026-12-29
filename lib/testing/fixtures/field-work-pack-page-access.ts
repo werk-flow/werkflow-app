@@ -378,7 +378,7 @@ const { default: JobDetailPage } = await import('@/app/(app)/auftraege/[jobNumbe
 const { default: ProjectJobPage } = await import(
   '@/app/(app)/auftraege/projekt/[projectNumber]/[jobNumber]/page'
 );
-const { JobDetailContent } = await import('@/components/auftraege/job-detail/job-detail-content');
+const { JobDetailContent } = await import('@/components/auftraege/job-detail/job-detail-content-loader');
 const { FieldWorkPackEquipmentSource } = await import(
   '@/components/auftraege/work-pack/field-work-pack-context-sources'
 );

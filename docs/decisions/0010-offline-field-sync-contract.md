@@ -739,3 +739,7 @@ Decided for werk-flow/werkflow-planning#1243. It adds two fields to [reading the
 The web and phone show the same approved corrections on a `legacy` clock. `clockInTime` marks the start of uninterrupted time today. The current activity and `statusStartedAt` tell the phone what to count from then on, just as on a live session.
 
 A correction can supply the missing end. The phone then shows `clocked_out` and adds no minutes. It still uses `captureModel` for the next command because the server requires `continue_legacy` while the recorded clock remains open. A correction alone cannot open a recorded clock.
+
+## Amendment 2026-12-29: the job page brings the report dialog's code
+
+It replaces the way the **Dialog code** rule loads the code; what the field worker gets stays the same. The report dialog's code is now part of a field worker's job page, which their job list prefetches. The first open without signal therefore finds it, and opening a job downloads no code. The page takes the code up once it is idle. An office page still downloads it on the first open, and the next open loads again after a failure and shows one that persists.
