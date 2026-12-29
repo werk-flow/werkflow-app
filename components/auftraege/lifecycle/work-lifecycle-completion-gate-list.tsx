@@ -219,7 +219,19 @@ export function WorkLifecycleCompletionGateList({
   onRefusal: (message: string | null) => void;
 }): ReactElement {
   return (
-    <section id={id} aria-label="Vor dem Abschließen offen" className="space-y-2 text-sm max-md:scroll-mt-32">
+    <section
+      id={id}
+      aria-label="Vor dem Abschließen offen"
+      // The field anchor focuses before scrolling. Reserve the sticky header, clearance and gap
+      // (14 + 3 + 4 spacing units), plus the actual height of the preceding action rows.
+      className="space-y-2 text-sm max-md:scroll-mt-[calc(--spacing(21)+var(--field-actions,--spacing(11)))]"
+      onFocus={({ target, currentTarget }) => {
+        const actions = currentTarget.previousElementSibling;
+        if (target === currentTarget && actions) {
+          currentTarget.style.setProperty('--field-actions', `${actions.getBoundingClientRect().height}px`);
+        }
+      }}
+    >
       <p className="text-muted-foreground">Vor dem Abschließen ist noch offen:</p>
       <ul>
         {gates.map((gate) => {

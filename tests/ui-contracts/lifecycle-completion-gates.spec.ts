@@ -1,8 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
+import { switchScheme } from '@/lib/testing/scheme';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import type { LiveClockState } from '@/lib/time-tracking/types';
 import { workTransitionActionLabel, type WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import { workLifecycleErrorMessage } from '@/components/auftraege/lifecycle/work-lifecycle-messages';
+import { appFonts } from './app-fonts';
 import { RUNNING_CLOCK_STATE } from './clock-state-fixture';
 import { loadContractBundle } from './open-fixture';
 
@@ -153,43 +155,74 @@ test('a waiting completion names every failing gate with the step that clears it
   );
 });
 
-test('the phone dock focuses open points with both actions and the reason below the sticky header', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 375, height: 600 });
-  await page.addInitScript(() => {
-    window.uiContractFieldTabs = 'empty';
-  });
-  await mountFieldCard(
-    page,
-    { ...OPEN_GATES, incompleteRequiredInstructions: 2, incompleteInstructionEvidence: 1, openBlockers: 1 },
-    { initial: CLOCKED_OUT },
-  );
-  const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
-  if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
-  await page.addStyleTag({ path: css });
-  await page.addStyleTag({ content: 'main { height: 100dvh; display: flex; flex-direction: column; }' });
-  await page.getByRole('tab', { name: 'Details' }).click();
-  await page.getByRole('link', { name: 'Offene Punkte prüfen' }).press('Enter');
+test.describe('phone completion landing', () => {
+  test.use({ hasTouch: true });
 
-  const gates = openGates(page);
-  await expect(gates).toBeFocused();
-  await expect(gates.getByText('Vor dem Abschließen ist noch offen:')).toBeInViewport({ ratio: 1 });
-  const reason = gates
-    .getByRole('listitem')
-    .filter({ hasText: '2 erforderliche Arbeitsschritte sind offen.' });
-  await expect(reason).toBeInViewport({ ratio: 1 });
-  const headerBottom = await page
-    .getByRole('main')
-    .locator('[data-page-header]')
-    .evaluate((el) => el.getBoundingClientRect().bottom);
-  expect(headerBottom).toBeGreaterThan(0);
-  for (const name of ['Unterbrechen', 'Einsatz abschließen']) {
-    const action = page.getByRole('button', { name, exact: true });
-    await expect(action).toBeInViewport({ ratio: 1 });
-    expect(await action.evaluate((el) => el.getBoundingClientRect().top), name).toBeGreaterThan(headerBottom);
+  // With the app fonts the two actions first fit side by side at 354 px.
+  for (const [width, wrapped, input, scheme] of [
+    [320, true, 'Enter', 'light'],
+    [353, true, 'tap', 'dark'],
+    [354, false, 'tap', 'light'],
+    [375, false, 'Enter', 'dark'],
+  ] as const) {
+    test(`${input} at ${width} keeps both actions and the focused reason clear of the header and dock`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 600 });
+      await page.addInitScript(() => {
+        window.uiContractFieldTabs = 'empty';
+      });
+      await mountFieldCard(
+        page,
+        {
+          ...OPEN_GATES,
+          incompleteRequiredInstructions: 2,
+          incompleteInstructionEvidence: 1,
+          openBlockers: 1,
+        },
+        { initial: CLOCKED_OUT },
+      );
+      const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
+      if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
+      await page.addStyleTag({ path: css });
+      await page.addStyleTag({ content: 'main { height: 100dvh; display: flex; flex-direction: column; }' });
+      await page.addStyleTag({ content: appFonts() });
+      await page.getByRole('main').evaluate((main) => main.setAttribute('data-field-worker', ''));
+      await switchScheme(page, scheme);
+      await page.evaluate(() => document.fonts.ready);
+      await page.getByRole('tab', { name: 'Details' }).click();
+      const link = page.getByRole('link', { name: 'Offene Punkte prüfen' });
+      if (input === 'tap') await link.tap();
+      else await link.press('Enter');
+
+      const gates = openGates(page);
+      await expect(gates).toBeFocused();
+      expect(await gates.evaluate((el) => el.matches(':focus-visible'))).toBe(input === 'Enter');
+      await expect(gates.getByText('Vor dem Abschließen ist noch offen:')).toBeInViewport({ ratio: 1 });
+      const reason = gates
+        .getByRole('listitem')
+        .filter({ hasText: '2 erforderliche Arbeitsschritte sind offen.' });
+      await expect(reason).toBeInViewport({ ratio: 1 });
+      const headerBottom = await page
+        .getByRole('main')
+        .locator('[data-page-header]')
+        .evaluate((el) => el.getBoundingClientRect().bottom);
+      expect(headerBottom).toBeGreaterThan(0);
+      const interrupt = page.getByRole('button', { name: 'Unterbrechen', exact: true });
+      const complete = page.getByRole('button', { name: 'Einsatz abschließen', exact: true });
+      await expect(interrupt).toBeInViewport({ ratio: 1 });
+      await expect(complete).toBeInViewport({ ratio: 1 });
+      const first = await interrupt.evaluate((el) => el.getBoundingClientRect().top);
+      const second = await complete.evaluate((el) => el.getBoundingClientRect().top);
+      expect(second > first, 'action wrap').toBe(wrapped);
+      expect(first - headerBottom, 'clearance above Unterbrechen').toBe(12);
+      expect(second, 'Einsatz abschließen').toBeGreaterThan(headerBottom);
+      expect(await gates.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThan(second);
+      expect(await reason.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThan(
+        await link.evaluate((el) => el.getBoundingClientRect().top),
+      );
+    });
   }
-  expect(await gates.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(headerBottom);
 });
 
 for (const [viewer, clock] of [
