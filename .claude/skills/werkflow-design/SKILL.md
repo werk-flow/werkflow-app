@@ -87,7 +87,7 @@ Tier 3. Diverge when one clearly does not fit, and record why.
 ## Shape, type and focus
 
 - Corners: `rounded-xs` a ticked box or a key cap, `rounded-sm` a pill or a calendar entry, `rounded-md` a control, `rounded-lg` a card, a menu or a dialog. Only what floats casts a shadow: `shadow-float` a message or a button, `shadow-pop` a menu, a panel or a dialog.
-- Size steps carry hierarchy; the smallest size for a sentence is `text-xs`, and `text-2xs` is only for counters, initials and key caps. The tokens adapt to phones, so add no phone size variant.
+- Use at least `text-xs` for sentences. Reserve `text-2xs` for counters, initials, key caps and [week grid place labels](calendar.md). Tokens adapt to phones, so add no phone size variant.
 - A page never names a font. Text is the default, a heading element or `CardTitle` takes the heading font, and a key figure, a running time or a calendar time takes `figureClass(step)` (`components/ui/figure.ts`). Numbers in a table or a sentence stay in the text font with `tabular-nums`.
 - The fonts live in `fonts/`, built by `fonts/build.py`. Both hold every character the interface draws (`lib/conventions/font-characters.test.ts`); add a new one in the script.
 - Every font is `optional` and preloaded, so a late font never moves the page (`lib/conventions/root-font-wiring.test.ts`). A font that misses the first paint leaves its stand-in until the next load: keep it as wide and high as its font (`tests/ui-contracts/foundation.spec.ts`).
