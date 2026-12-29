@@ -102,7 +102,7 @@ const loading = {
       action: { ...labels.JOB_BOARD, loading: true },
       state: {
         kind: 'loading',
-        skeleton: <RecordRow kind="dated" loading date="" time=" " title="" status={null} />,
+        skeleton: <RecordRow kind="dated" visit loading date="" time=" " title="" status={null} />,
       },
     },
   ],

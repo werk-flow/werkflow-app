@@ -126,6 +126,7 @@ function visits(job: JobWithDetails) {
         content: (
           <RecordRow
             kind="dated"
+            visit
             date={date}
             {...(date && { dateContent: visitDate(date), time: job.plannedTime?.slice(0, 5) ?? 'Ganztägig' })}
             title={date ? schedule : 'Kein Termin geplant'}

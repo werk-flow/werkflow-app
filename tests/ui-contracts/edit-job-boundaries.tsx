@@ -154,6 +154,7 @@ function OfficeRecordFixture({ client }: OfficeFixtureProps) {
     plannedDate: '2027-01-15',
     plannedTime: '08:30',
     scheduledVisitCount: 1,
+    ...window.uiContractVisit,
     assignments: [
       {
         id: 'one',

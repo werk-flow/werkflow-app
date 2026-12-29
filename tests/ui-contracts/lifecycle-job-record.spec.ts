@@ -40,6 +40,29 @@ async function layout(page: Page) {
   });
 }
 
+test('the first visit opens its date without sending the staffing action to a past visit', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2027-01-16T10:00:00Z'));
+  await page.addInitScript(() => {
+    window.uiContractJobRecord = 'ready';
+    window.uiContractVisit = { plannedDate: '2027-01-15', scheduledVisitCount: 3 };
+    window.uiContractLifecycleSeed = {
+      readiness: { dimensions: [], unplannedReason: 'no_assignees', snapshot: [] },
+    };
+  });
+  await openContractFixture(page, 'edit-job');
+  const visits = page.getByRole('region', { name: 'Einsätze', exact: true });
+  await expect(visits.getByRole('link', { name: 'Zur Plantafel' })).toHaveAttribute(
+    'href',
+    '/kalender?date=2027-01-15',
+  );
+  await expect(nextStepPanel(page).getByRole('link', { name: 'In der Plantafel planen' })).toHaveAttribute(
+    'href',
+    '/kalender',
+  );
+});
+
 test('the office record holds its header, next action, readiness and visit in place as it loads', async ({
   page,
   context,
@@ -63,9 +86,19 @@ test('the office record holds its header, next action, readiness and visit in pl
       const day = node.previousElementSibling?.getBoundingClientRect();
       if (!day) throw Error('Missing date above the scheduled start');
       const start = node.getBoundingClientRect();
-      return { offset: start.left - day.left, gap: start.top - day.bottom, height: day.height };
+      return {
+        offset: start.left - day.left,
+        gap: start.top - day.bottom,
+        height: day.height,
+        width: start.width,
+      };
     });
-    expect(lines, 'date and time at ' + width).toEqual({ offset: 0, gap: 2, height: 20 });
+    expect(lines, 'date and time at ' + width).toEqual({
+      offset: 0,
+      gap: 2,
+      height: 20,
+      width: width < 640 ? 92 : 110,
+    });
     for (const [name, box] of Object.entries(loaded)) {
       for (const [i, n] of box.entries()) {
         expect(Math.abs(n - (loading[name]?.[i] ?? NaN)), name + ' at ' + width).toBeLessThanOrEqual(8);
