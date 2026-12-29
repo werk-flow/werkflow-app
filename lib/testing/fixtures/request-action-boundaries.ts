@@ -145,9 +145,10 @@ const initialDatabase = databaseSnapshot();
 
 // Signed-out callers, callers without an organization and field workers are
 // denied by every action before the database is touched.
+const summaryEdit = { summary: 'Geändert', expected: { summary: 'Heizung fällt aus' } };
 const everyAction = (requestId: string): Array<Promise<{ success: boolean; error?: string }>> => [
   actions.createClientRequest({ summary: 'Neue Anfrage' }),
-  actions.updateClientRequest(requestId, { summary: 'Geändert' }),
+  actions.updateClientRequest(requestId, summaryEdit),
   actions.promoteCallerToClient(requestId),
   actions.getCallerMatches(requestId),
   actions.closeClientRequest(requestId, { reason: 'kein_bedarf' }),
@@ -171,7 +172,7 @@ assert.equal(world.adminClientRequests, 0);
 // A manager of this organization cannot reach a request of another organization through any action.
 signInAs(world, 'buero');
 const foreignResults = await Promise.all([
-  actions.updateClientRequest(foreignRequestId, { summary: 'Geändert' }),
+  actions.updateClientRequest(foreignRequestId, summaryEdit),
   actions.promoteCallerToClient(foreignRequestId),
   actions.closeClientRequest(foreignRequestId, { reason: 'kein_bedarf' }),
   actions.reopenClientRequest(foreignRequestId),
@@ -282,7 +283,7 @@ for (const [input, expectedError] of [
 }
 
 // Edits of closed requests, empty edits and invalid edits change nothing.
-assert.deepEqual(await actions.updateClientRequest(closedRequestId, { summary: 'Neu' }), {
+assert.deepEqual(await actions.updateClientRequest(closedRequestId, summaryEdit), {
   success: false,
   error: 'request_not_editable',
 });
@@ -298,14 +299,17 @@ assert.deepEqual(await actions.updateClientRequest(openRequestId, {}), {
   success: false,
   error: 'no_changes',
 });
-assert.deepEqual(await actions.updateClientRequest(openRequestId, { summary: ' ' }), {
+assert.deepEqual(await actions.updateClientRequest(openRequestId, { ...summaryEdit, summary: ' ' }), {
   success: false,
   error: 'summary_required',
 });
-assert.deepEqual(await actions.updateClientRequest(openRequestId, { receivedAt: 'gestern' }), {
-  success: false,
-  error: 'invalid_received_at',
-});
+assert.deepEqual(
+  await actions.updateClientRequest(openRequestId, { receivedAt: 'gestern', expected: { receivedAt: now } }),
+  {
+    success: false,
+    error: 'invalid_received_at',
+  },
+);
 assert.deepEqual(await actions.reopenClientRequest(openRequestId), {
   success: false,
   error: 'request_not_closed',
@@ -360,8 +364,8 @@ const requestWrites = await Promise.all([
     assignedTo: CALLER_ID,
   }),
   actions.updateClientRequest(openRequestId, { clientId, siteId }),
-  actions.updateClientRequest(openRequestId, { clientId: secondClientId, assignedTo: ` ${CALLER_ID} ` }),
-  actions.updateClientRequest(openRequestId, { status: 'in_klaerung', requestNumber: ' ' }),
+  actions.updateClientRequest(openRequestId, { clientId: secondClientId }),
+  actions.updateClientRequest(openRequestId, { status: 'in_klaerung' }),
   actions.closeClientRequest(openRequestId, { reason: 'kein_bedarf', note: '  erledigt sich  ' }),
   actions.reopenClientRequest(closedRequestId),
 ]);
@@ -408,7 +412,7 @@ assert.deepEqual(world.rpcCalls, [
     args: {
       ...writeArgs,
       p_request_id: openRequestId,
-      p_changes: { assigned_to: CALLER_ID, client_id: secondClientId, site_id: null, contact_id: null },
+      p_changes: { client_id: secondClientId, site_id: null, contact_id: null },
     },
   },
   {
@@ -416,7 +420,7 @@ assert.deepEqual(world.rpcCalls, [
     args: {
       ...writeArgs,
       p_request_id: openRequestId,
-      p_changes: { status: 'in_klaerung', request_number: null },
+      p_changes: { status: 'in_klaerung' },
     },
   },
   {
@@ -452,7 +456,7 @@ world.rpc = () => ({ data: null, error: { message: 'history refused' } });
 assert.deepEqual(
   await Promise.all([
     actions.createClientRequest({ summary: 'Anfrage' }),
-    actions.updateClientRequest(openRequestId, { summary: 'Geändert' }),
+    actions.updateClientRequest(openRequestId, summaryEdit),
     actions.closeClientRequest(openRequestId, { reason: 'abgelehnt' }),
     actions.reopenClientRequest(closedRequestId),
   ]),
@@ -539,10 +543,16 @@ assert.deepEqual(await actions.createClientRequest({ summary: 'Kessel stört' },
   success: false,
   error: 'invalid_input',
 });
-assert.deepEqual(await actions.updateClientRequest(openRequestId, { callbackDueAt: 'morgen' }), {
-  success: false,
-  error: 'invalid_callback_due_at',
-});
+assert.deepEqual(
+  await actions.updateClientRequest(openRequestId, {
+    callbackDueAt: 'morgen',
+    expected: { callbackDueAt: null },
+  }),
+  {
+    success: false,
+    error: 'invalid_callback_due_at',
+  },
+);
 assert.deepEqual(await actions.createClientRequest({ summary: 'Anfrage', callbackDueAt: 'morgen' }), {
   success: false,
   error: 'invalid_callback_due_at',
@@ -742,7 +752,7 @@ for (const refused of [
   assert.deepEqual(await refused, { success: false, error: 'already_converted' });
 assert.equal(world.rpcCalls.length, 1);
 assert.equal(world.revalidations.length, 1);
-assert.deepEqual(await actions.updateClientRequest(openRequestId, { summary: 'Nachtrag' }), {
+assert.deepEqual(await actions.updateClientRequest(openRequestId, summaryEdit), {
   success: false,
   error: 'request_not_editable',
 });

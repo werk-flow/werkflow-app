@@ -7,7 +7,8 @@ import { useBanner } from '@/components/ui/banner';
 import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { formatBerlinDateTimeInput } from '@werkflow/domain/berlin';
-import { updateClientRequest, type UpdateClientRequestInput } from '@/lib/requests/actions';
+import { updateClientRequest } from '@/lib/requests/actions';
+import { editRequestInput } from '@/lib/requests/edit';
 import type { ClientRequest, RequestCategory, RequestSource, RequestUrgency } from '@/lib/requests/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import {
@@ -26,11 +27,13 @@ const ERROR_MESSAGES = {
   request_number_taken: 'Diese Anfragenummer ist bereits vergeben.',
   invalid_received_at: INVALID_RECEIVED_AT_MESSAGE,
   update_failed: 'Die Änderungen konnten nicht gespeichert werden.',
-  no_changes: 'Es gibt keine Änderungen zu speichern.',
+  stale_request:
+    'Die Anfrage hat sich inzwischen geändert. Kopiere deine Änderungen und öffne die Anfrage erneut.',
   ...REQUEST_EQUIPMENT_ERROR_MESSAGES,
 } satisfies Record<string, string>;
 
 export interface EditRequestForm {
+  opening: ClientRequest;
   summary: string;
   setSummary: (summary: string) => void;
   details: string;
@@ -71,7 +74,13 @@ export interface EditRequestForm {
 /** The fields the edit dialog changes, with their setters. */
 type EditableRequestFields = Omit<
   EditRequestForm,
-  'isLoading' | 'summaryError' | 'receivedAtError' | 'callbackDueAtError' | 'formError' | 'handleSubmit'
+  | 'opening'
+  | 'isLoading'
+  | 'summaryError'
+  | 'receivedAtError'
+  | 'callbackDueAtError'
+  | 'formError'
+  | 'handleSubmit'
 >;
 
 function callbackInput(request: ClientRequest): string {
@@ -150,40 +159,6 @@ function useEditableRequestFields(request: ClientRequest): {
   };
 }
 
-/** The action input: every edit field, and the Anlage only for a request with a site. */
-function editRequestInput(
-  request: ClientRequest,
-  fields: EditableRequestFields,
-  { receivedAtDate, callbackDueAtDate }: { receivedAtDate: Date | null; callbackDueAtDate: Date | null },
-): UpdateClientRequestInput {
-  const { summary, details, requestNumber, callerName, callerPhone, callerEmail, callerAddress } = fields;
-  const { category, urgency, source, assignedTo, equipmentId } = fields;
-  return {
-    summary: summary.trim(),
-    details,
-    requestNumber,
-    callerName,
-    callerPhone,
-    callerEmail,
-    callerAddress,
-    category,
-    urgency,
-    source,
-    ...(receivedAtDate ? { receivedAt: receivedAtDate.toISOString() } : {}),
-    // An untouched field keeps the saved instant: its Berlin wall-clock text
-    // names two instants in the hour the clocks go back.
-    callbackDueAt:
-      fields.callbackDueAt === callbackInput(request)
-        ? request.callbackDueAt
-        : callbackDueAtDate
-          ? callbackDueAtDate.toISOString()
-          : null,
-    // The Anlage hangs off the request's site; without one there is none to name.
-    ...(request.siteId ? { equipmentId: equipmentId || null } : {}),
-    assignedTo,
-  };
-}
-
 /** Form state of the edit dialog: prefill on open, validation and save. */
 export function useEditRequestForm({
   request,
@@ -203,17 +178,15 @@ export function useEditRequestForm({
   const [error, setError] = useState<string | null>(null);
   const [attempted, setAttempted] = useState(false);
 
-  // Refilled during render, never in an effect. Keyed on open and request.id
-  // only: Realtime refreshes replace the request object with equal content, and
-  // a refill would wipe edits.
-  const [prefilledFor, setPrefilledFor] = useState({ open: false, requestId: request.id });
-  if (open !== prefilledFor.open || request.id !== prefilledFor.requestId) {
-    setPrefilledFor({ open, requestId: request.id });
-    if (open) {
-      prefill();
-      setError(null);
-      setAttempted(false);
-    }
+  // The draft and its originals belong to one opening, even across route refreshes.
+  const [opening, setOpening] = useState<ClientRequest | null>(null);
+  if (open && opening?.id !== request.id) {
+    setOpening(request);
+    prefill();
+    setError(null);
+    setAttempted(false);
+  } else if (!open && opening) {
+    setOpening(null);
   }
 
   const checks = checkRequestFields({
@@ -232,9 +205,13 @@ export function useEditRequestForm({
     if (focusFirstInvalidField(checks.errors)) return;
 
     try {
-      const result = await runUpdate(request.id, editRequestInput(request, fields, checks));
-
-      if (!result.success && result.error !== 'no_changes') {
+      if (!opening) return;
+      const input = editRequestInput(opening, fields, checks);
+      if (!input) return onOpenChange(false);
+      const result = await runUpdate(opening.id, input);
+      if (!result.success) {
+        if (result.error === 'no_changes') return onOpenChange(false);
+        if (result.error === 'stale_request') router.refresh();
         setError(describeFailure(result.error, ERROR_MESSAGES, 'Unbekannter Fehler'));
         return;
       }
@@ -250,6 +227,7 @@ export function useEditRequestForm({
 
   return {
     ...fields,
+    opening: opening ?? request,
     isLoading,
     summaryError: checks.summaryError,
     receivedAtError: checks.receivedAtError,

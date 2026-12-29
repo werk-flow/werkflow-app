@@ -57,7 +57,7 @@ export function EditRequestDialog({
   onSaved,
 }: EditRequestDialogProps) {
   const form = useEditRequestForm({ request, open, onOpenChange, onSaved });
-  const { clientId, siteId } = request;
+  const { clientId, siteId } = form.opening;
   // The customer changes on the page. Without one the captured caller is still open to corrections.
   const who = !clientId
     ? [{ title: 'Anrufer', fields: <RequestCallerFields idPrefix="edit-request" form={form} /> }]
