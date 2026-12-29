@@ -4,7 +4,7 @@ import {
   EmployeeInventoryFrame,
 } from '@/components/inventar/employee-inventory-content';
 import { InventoryMovementsView } from '@/components/inventar/inventory-movements-view';
-import { PurchaseOrderListView } from '@/components/inventar/order-list-view';
+import { PurchaseOrderListView } from '@/components/inventar/inventory-content';
 import { ListFilterSheet } from '@/components/shared/list-filters';
 import { inventoryMovementFilters, inventoryOrderFilters } from '@/components/inventar/inventory-filter-bar';
 import { inventoryPageQuerySchema } from '@/lib/inventory/list-page';

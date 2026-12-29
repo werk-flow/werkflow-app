@@ -17,9 +17,6 @@ import { formatGermanDate } from '@/lib/utils';
 import { LinkNumber } from './link-number';
 import { PurchaseOrderStateBadge, OrderTarget, positionCount, orderTitle } from './order-state-badge';
 
-// The standalone list and the inventory tab share the same read boundaries.
-export { PurchaseOrderListView } from './inventory-content';
-
 export type PurchaseOrderControls = {
   preview?: InventoryPreview;
   filtered: boolean;
