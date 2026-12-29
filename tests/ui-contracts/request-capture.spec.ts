@@ -389,3 +389,49 @@ for (const width of [375, 1280]) {
     }
   });
 }
+
+test('Beschreibung links to the case even without text and names photos only when present', async ({
+  page,
+}) => {
+  await openRequest(page, { read: 'photo-case', stylesheet: true });
+  const link = page.getByRole('link', { name: 'Fotos und Angaben ansehen', exact: true });
+  await expect(link).toHaveAttribute('href', '/automationen/contract-case');
+  const description = page
+    .getByRole('main')
+    .getByText('Seit heute früh kein warmes Wasser.', { exact: true });
+  await expect(description).toBeVisible();
+  // The failure notice moves the whole section down. The link stays on the same line below the text.
+  const gap = async () =>
+    (await link.evaluate((node) => node.getBoundingClientRect().top)) -
+    (await description.evaluate((node) => node.getBoundingClientRect().bottom));
+  const before = await gap();
+  expect(before).toBeGreaterThanOrEqual(0);
+  await refreshRequest(page, 'failed');
+  await expect(visibleText(page, 'Die Anfrage konnte nicht aktualisiert werden')).toBeVisible();
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute('href', '/automationen/contract-case');
+  await expect(description).toBeVisible();
+  expect(await gap()).toBe(before);
+  await refreshRequest(page, 'case-without-photos');
+  await expect(page.getByRole('link', { name: 'Angaben ansehen', exact: true })).toHaveAttribute(
+    'href',
+    '/automationen/contract-case',
+  );
+  await expect(page.getByRole('main').getByText('Beschreibung', { exact: true })).toBeVisible();
+  await expect(description).toHaveCount(0);
+  await refreshRequest(page, 'caller');
+  await expect(description).toBeVisible();
+  await expect(page.getByRole('link', { name: /Angaben ansehen/ })).toHaveCount(0);
+});
+
+for (const table of ['organization_members', 'personnel_access_lifecycles', 'photo_cases'])
+  test(`the link to the case leaves after a change in ${table} that ends the access`, async ({ page }) => {
+    await openRequest(page, { read: 'photo-case' });
+    const link = page.getByRole('link', { name: 'Fotos und Angaben ansehen', exact: true });
+    await expect(link).toBeVisible();
+    await page.evaluate((changed) => {
+      window.uiContractRequestRead = 'caller';
+      window.dispatchEvent(new CustomEvent('ui-contract:realtime', { detail: changed }));
+    }, table);
+    await expect(link).toHaveCount(0);
+  });
