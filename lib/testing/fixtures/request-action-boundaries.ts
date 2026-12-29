@@ -24,6 +24,7 @@ const matchingClientId = '70000000-0000-4000-8000-000000000003';
 const foreignTwinClientId = '70000000-0000-4000-8000-000000000008';
 const matchingRequestId = '60000000-0000-4000-8000-000000000009';
 const siteId = '80000000-0000-4000-8000-000000000001';
+const contactId = '82000000-0000-4000-8000-000000000001';
 const foreignEquipmentId = '81000000-0000-4000-8000-000000000009';
 const now = '2026-10-01T08:00:00.000Z';
 
@@ -361,7 +362,7 @@ const requestWrites = await Promise.all([
     siteId,
     assignedTo: CALLER_ID,
   }),
-  actions.updateClientRequest(openRequestId, { clientId, siteId }),
+  actions.updateClientRequest(openRequestId, { clientId, siteId, contactId }),
   actions.updateClientRequest(openRequestId, { clientId: secondClientId }),
   actions.updateClientRequest(openRequestId, { status: 'in_klaerung' }),
   actions.closeClientRequest(openRequestId, { reason: 'kein_bedarf', note: '  erledigt sich  ' }),
@@ -402,7 +403,7 @@ assert.deepEqual(world.rpcCalls, [
     args: {
       ...writeArgs,
       p_request_id: openRequestId,
-      p_changes: { client_id: clientId, site_id: siteId, contact_id: null },
+      p_changes: { client_id: clientId, site_id: siteId, contact_id: contactId },
     },
   },
   {
