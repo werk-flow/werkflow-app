@@ -123,42 +123,43 @@ function sharedRowProps(
   };
 }
 
-/** The team groups with their headers and rows; the row index runs across the groups for the arrow keys. */
-function boardTeamGroups(
-  { groups, jobsByRow, overlaps, running }: PlantafelModel,
+/** Only the office groups rows. Arrow keys count visible people across team boundaries. */
+function boardRows(
+  { groups, rowModels, jobsByRow, overlaps, running }: PlantafelModel,
   collapsedTeams: ReadonlySet<string>,
   setCollapsedTeams: React.Dispatch<React.SetStateAction<ReadonlySet<string>>>,
   shared: BoardRowShared,
 ): React.JSX.Element[] {
-  let rowCounter = 0;
+  function renderRow(model: BoardRowProps['model'], rowIndex: number) {
+    return (
+      <BoardRow
+        key={model.key}
+        {...shared}
+        model={model}
+        rowIndex={rowIndex}
+        jobs={jobsByRow.get(model.key) ?? []}
+        overlaps={overlaps.rows.get(model.key)}
+        running={running.get(model.key)}
+      />
+    );
+  }
+  if (!shared.actions.isManager) return rowModels.map(renderRow);
+
+  let rowIndex = 0;
   return groups.map((group) => {
     const collapsed = collapsedTeams.has(group.key);
-    const showHeader = group.key !== 'unassigned';
     return (
       <div key={group.key} data-board-team={group.key}>
-        {showHeader && (
+        {group.key !== 'unassigned' && (
           <BoardTeamHeader group={group} collapsed={collapsed} setCollapsedTeams={setCollapsedTeams} />
         )}
-        {!collapsed &&
-          group.rows.map((model) => {
-            const rowIndex = rowCounter;
-            rowCounter += 1;
-            return (
-              <BoardRow
-                key={model.key}
-                {...shared}
-                model={model}
-                rowIndex={rowIndex}
-                jobs={jobsByRow.get(model.key) ?? []}
-                overlaps={overlaps.rows.get(model.key)}
-                running={running.get(model.key)}
-              />
-            );
-          })}
+        {!collapsed && group.rows.map((model) => renderRow(model, rowIndex++))}
       </div>
     );
   });
 }
+
+const NO_COLLAPSED_TEAMS: ReadonlySet<string> = new Set();
 
 /** The Plantafel's state, derived data and drag surface, in the order the board renders them. */
 function usePlantafelView(props: PlantafelProps) {
@@ -166,7 +167,7 @@ function usePlantafelView(props: PlantafelProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const highlightRef = useRef<HTMLDivElement>(null);
   const { startDrag } = useCalendarDrag();
-  const [collapsedTeams, setCollapsedTeams] = useState<ReadonlySet<string>>(() => new Set());
+  const [collapsedTeams, setCollapsedTeams] = useState(NO_COLLAPSED_TEAMS);
   const [hoveredOccurrenceId, setHoveredOccurrenceId] = useState<string | null>(null);
   const nowTick = useNowTick();
   const clock = useClock();
@@ -178,7 +179,7 @@ function usePlantafelView(props: PlantafelProps) {
     showActualTime: props.phone || props.showActualTime,
     nowTick,
     isManager: actions.isManager,
-    collapsedTeams,
+    collapsedTeams: actions.isManager ? collapsedTeams : NO_COLLAPSED_TEAMS,
   });
   const { columns, days, rowModels } = model;
   const { people } = useBoardAbsences();
@@ -297,7 +298,7 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
       >
         <CalendarGridHead columns={columns} labels={headerLabels} />
         <CalendarGridRows columns={columns}>
-          {boardTeamGroups(model, collapsedTeams, setCollapsedTeams, shared)}
+          {boardRows(model, collapsedTeams, setCollapsedTeams, shared)}
         </CalendarGridRows>
         <div
           ref={highlightRef}
