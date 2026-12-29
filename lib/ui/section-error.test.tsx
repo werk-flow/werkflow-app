@@ -35,6 +35,18 @@ test('a title alone says that the rest works', () => {
   expect(html).toContain('glyph-load-failed');
 });
 
+test('the title and explanation use normal leading and the explanation wraps at 52ch', () => {
+  const html = renderToStaticMarkup(
+    <SectionError title="Die Termine fehlen" onRetry={retry}>
+      Die Uhr läuft weiter.
+    </SectionError>,
+  );
+  const title = html.match(/class="([^"]*)">Die Termine fehlen/)?.[1]?.split(' ');
+  const detail = html.match(/class="([^"]*)">Die Uhr läuft weiter\./)?.[1]?.split(' ');
+  expect(title).toContain('leading-normal');
+  expect(detail).toEqual(expect.arrayContaining(['leading-normal', 'max-w-[52ch]']));
+});
+
 test.each([
   ['Das Tagesziel fehlt. Die Uhr läuft weiter.', 'Das Tagesziel fehlt', 'Die Uhr läuft weiter.'],
   [

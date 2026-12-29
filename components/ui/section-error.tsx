@@ -75,8 +75,8 @@ export function SectionError({
     <>
       <FailureIcon blocked={!onRetry && !held} />
       <div className="min-w-0 flex-1 wrap-anywhere">
-        <p className="text-sm font-semibold">{what}</p>
-        <div className="mt-0.5 max-w-md text-action text-muted-foreground">
+        <p className="text-sm leading-normal font-semibold">{what}</p>
+        <div className="mt-0.5 max-w-[52ch] text-action leading-normal text-muted-foreground">
           {content.children ?? (detail || rest || REST_WORKS)}
         </div>
         {onRetry && (
