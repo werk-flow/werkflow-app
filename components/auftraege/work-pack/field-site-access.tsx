@@ -21,28 +21,45 @@ export type FieldSiteAccessSlots = { action: ReactNode; readError?: ReactNode };
  * nothing at the Einsatzort until the office accepts it.
  */
 export function fieldSiteAccessSlots(jobId: string, access: FieldSiteAccess): FieldSiteAccessSlots {
-  const proposal = access.proposal ?? null;
-  const ownOpenValues = proposal?.status === 'open' ? proposal.values : null;
-  const label = proposal && PROPOSAL_LABELS[proposal.status];
-  const notice = proposal ? proposalNotice(proposal) : null;
-  const action = (
+  const action = siteAccessButton(jobId, access);
+  return access.failed ? { action, readError: <FieldSiteAccessReadError /> } : { action };
+}
+
+/** Keep unused notice and prefill props out of the field page's payload. */
+function siteAccessButton(jobId: string, { siteId, proposal }: FieldSiteAccess) {
+  if (!proposal) {
+    return (
+      <FieldSiteAccessButton jobId={jobId} siteId={siteId} label="Zugang korrigieren" stateKey="">
+        {null}
+      </FieldSiteAccessButton>
+    );
+  }
+  const status = PROPOSAL_LABELS[proposal.status];
+  const label = `Zugang korrigieren (${status})`;
+  // Changes with every sent or decided proposal, so the button's save can wait for it.
+  const stateKey = `${proposal.id}:${proposal.status}:${proposal.proposedAt}`;
+  const notice = proposalNotice(proposal);
+  const badge = (
+    <StatusPill domain="siteAccessProposal" state={proposal.status}>
+      {status}
+    </StatusPill>
+  );
+  return proposal.status === 'open' && proposal.values ? (
     <FieldSiteAccessButton
       jobId={jobId}
-      siteId={access.siteId}
-      label={label ? `Zugang korrigieren (${label})` : 'Zugang korrigieren'}
-      // Changes with every sent or decided proposal, so the button's save can wait for it.
-      stateKey={proposal ? `${proposal.id}:${proposal.status}:${proposal.proposedAt}` : ''}
-      {...(notice ? { notice } : {})}
-      {...(ownOpenValues ? { ownOpenValues } : {})}
+      siteId={siteId}
+      label={label}
+      stateKey={stateKey}
+      notice={notice}
+      ownOpenValues={proposal.values}
     >
-      {proposal && (
-        <StatusPill domain="siteAccessProposal" state={proposal.status}>
-          {label}
-        </StatusPill>
-      )}
+      {badge}
+    </FieldSiteAccessButton>
+  ) : (
+    <FieldSiteAccessButton jobId={jobId} siteId={siteId} label={label} stateKey={stateKey} notice={notice}>
+      {badge}
     </FieldSiteAccessButton>
   );
-  return access.failed ? { action, readError: <FieldSiteAccessReadError /> } : { action };
 }
 
 const PROPOSAL_LABELS = {
