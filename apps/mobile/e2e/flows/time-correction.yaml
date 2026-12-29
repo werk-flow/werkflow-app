@@ -26,11 +26,13 @@ tags:
 - waitForAnimationToEnd
 - eraseText: 5
 - inputText: "1130"
+- assertVisible: "1130"
 # An iPhone reads an empty field's hint with its name.
 - tapOn: Grund, Pflichtfeld.*
 - waitForAnimationToEnd
 # Words no phone's keyboard corrects.
 - inputText: Pause 1130
+- assertVisible: Pause 1130
 - assertNotVisible: Bitte gib einen Grund an\.
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
 # The keyboard covers the button, which an iPhone's tree still calls visible.
@@ -52,9 +54,11 @@ tags:
 - waitForAnimationToEnd
 - eraseText: 5
 - inputText: "0645"
+- assertVisible: "0645"
 - tapOn: Grund, Pflichtfeld.*
 - waitForAnimationToEnd
 - inputText: Fahrt 0645
+- assertVisible: Fahrt 0645
 - swipe:
     start: 50%,45%
     end: 50%,15%
@@ -68,9 +72,11 @@ tags:
 - waitForAnimationToEnd
 - eraseText: 5
 - inputText: "0645"
+- assertVisible: "0645"
 - tapOn: Grund, Pflichtfeld.*
 - waitForAnimationToEnd
 - inputText: Fahrt 0645
+- assertVisible: Fahrt 0645
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true&changeTravel=true')}
 - swipe:
     start: 50%,45%

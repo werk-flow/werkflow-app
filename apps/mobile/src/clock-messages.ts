@@ -75,6 +75,7 @@ export const LOST_ACCESS =
   'Für eine Organisation, auf die du keinen Zugriff mehr hast, warten noch Zeiten. Kläre sie mit dem Büro dieser Organisation.';
 export const WEB_OPEN_FAILED =
   'Du kannst die Zeiterfassung gerade nicht im Browser öffnen. Versuche es erneut.';
+export const PAGE_OPEN_FAILED = 'Du kannst die Seite gerade nicht im Browser öffnen. Versuche es erneut.';
 /** New words, for every screen: a stop must not wait until somebody opens the clock. */
 export const TIME_STOPPED = 'Auf diesem Gerät liegen noch Zeiten, die nicht erfasst wurden.';
 export const OPEN_CLOCK = 'Zeiterfassung öffnen';
@@ -220,3 +221,5 @@ export function deletionQuestion(
       chainIsOnlyNotes(view) || chainSessionRuns(view, confirmed) ? [said, '', ...times].join('\n') : said,
   };
 }
+
+export const UNAVAILABLE_INSTRUCTION = 'Zugehöriger Arbeitsschritt nicht verfügbar';

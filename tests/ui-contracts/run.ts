@@ -45,7 +45,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
   const directory = await mkdtemp(join(tmpdir(), 'werkflow-ui-contracts-'));
   try {
     const build = await Bun.build({
-      entrypoints: [join(import.meta.dir, 'fixture.tsx')],
+      entrypoints: [join(import.meta.dir, 'fixture.tsx'), join(import.meta.dir, 'next-queue.tsx')],
       outdir: directory,
       target: 'browser',
       format: 'iife',
@@ -60,6 +60,13 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
         {
           name: 'isolated-service-boundaries',
           setup(builder) {
+            // Next aliases its Flight client to the Turbopack build.
+            builder.onResolve({ filter: /^react-server-dom-webpack\/client$/ }, () => ({
+              path: Bun.resolveSync(
+                'next/dist/compiled/react-server-dom-turbopack/client.browser',
+                import.meta.dir,
+              ),
+            }));
             builder.onResolve(
               {
                 filter:
@@ -146,6 +153,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             }));
             builder.onResolve({ filter: /^@\/lib\/customer-relationships\/actions$/ }, (args) => {
               if (
+                /(?:use-customer-timeline|use-follow-up-editor)\.ts$/.test(args.importer) ||
                 /(?:communication-preferences-section|use-communication-contact-guard)\.tsx$/.test(
                   args.importer,
                 )
@@ -197,6 +205,17 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   )
                 )
                   return { path: join(import.meta.dir, 'request-record-boundaries.tsx') };
+              },
+            );
+            // The service lists open rows and create records through their contract's stand-ins.
+            builder.onResolve(
+              {
+                filter:
+                  /^(?:@\/components\/organization\/organization-context|next\/navigation|\.\/(?:service-case|equipment)-form-dialog)$/,
+              },
+              (args) => {
+                if (/(?:(?:service-case|equipment)-list-content|service-list-rows)\.tsx$/.test(args.importer))
+                  return { path: join(import.meta.dir, 'service-list-boundaries.tsx') };
               },
             );
             // The shop dialog reads the caller's role from its contract.
@@ -307,11 +326,14 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   return { path: join(import.meta.dir, 'inventory-movements-boundaries.tsx') };
               },
             );
-            // Its loading view reads the role from the same contract.
-            builder.onResolve({ filter: /^@\/components\/organization\/organization-context$/ }, (args) => {
-              if (args.importer.endsWith('inventar-page-skeleton.tsx'))
-                return { path: join(import.meta.dir, 'inventory-movements-boundaries.tsx') };
-            });
+            // The stock and office loading views read the role and tab from their contract.
+            builder.onResolve(
+              { filter: /^(?:@\/components\/organization\/organization-context|next\/navigation)$/ },
+              (args) => {
+                if (args.importer.endsWith('inventar-page-skeleton.tsx'))
+                  return { path: join(import.meta.dir, 'inventory-movements-boundaries.tsx') };
+              },
+            );
             // The office's /inventar takes each read from its contract and writes nothing there.
             builder.onResolve(
               {
@@ -445,7 +467,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               },
             );
             builder.onResolve({ filter: /^(next\/navigation|@\/lib\/org\/actions)$/ }, (args) => {
-              if (args.importer.endsWith('time-period-prepare-form.tsx'))
+              if (/time-period-(prepare-dialog|record)\.tsx$/.test(args.importer))
                 return { path: join(import.meta.dir, 'time-account-boundaries.ts') };
               if (args.importer.endsWith('organization-context.tsx'))
                 return { path: join(import.meta.dir, 'organization-service-boundaries.ts') };
@@ -456,8 +478,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('on-call-week-switch.tsx') ||
                 args.importer.endsWith('service-case-detail-sections.tsx') ||
                 args.importer.endsWith('clients-table.tsx') ||
+                args.importer.endsWith('client-offers-section.tsx') ||
                 args.importer.endsWith('unified-auftraege-row-cells.tsx') ||
                 args.importer.endsWith('billing-row.tsx') ||
+                args.importer.endsWith('service-list-rows.tsx') ||
                 /\/offers-(?:list|rows)\.tsx$/.test(args.importer) ||
                 args.importer.endsWith('work-handover-next-step.tsx') ||
                 args.importer.endsWith('page-header.tsx') ||
@@ -470,6 +494,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('time-settings-parts.tsx') ||
                 args.importer.endsWith('time-account-overview-lists.tsx') ||
                 args.importer.endsWith('time-list-frame.tsx') ||
+                args.importer.endsWith('time-period-findings.tsx') ||
                 args.importer.endsWith('list-figures.tsx') ||
                 args.importer.endsWith('list-rows.tsx') ||
                 args.importer.endsWith('list-page-frame.tsx') ||
@@ -806,8 +831,13 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               path: join(import.meta.dir, 'ai-settings-service-boundaries.ts'),
             }));
             // „Was WerkFlow KI sich merkt“ saves through a held stand-in whose response renders the route.
-            builder.onResolve({ filter: /^@\/lib\/ai\/memory\/actions$/ }, () => ({
-              path: join(import.meta.dir, 'memory-service-boundaries.ts'),
+            builder.onResolve({ filter: /^@\/lib\/ai\/memory\/actions$/ }, (args) => ({
+              path: join(
+                import.meta.dir,
+                args.importer.endsWith('ki-organization-memory.tsx')
+                  ? 'knowledge-service-boundaries.ts'
+                  : 'memory-service-boundaries.ts',
+              ),
             }));
             builder.onResolve({ filter: /^@\/lib\/invoices\/actions$/ }, () => ({
               path: join(import.meta.dir, 'invoice-service-boundaries.ts'),
@@ -1134,7 +1164,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
       ],
     });
     if (!build.success) throw new AggregateError(build.logs, 'UI contract fixture compilation failed.');
-    const bundle = build.outputs.find((output) => output.path.endsWith('.js'));
+    const bundle = build.outputs.find((output) => output.path.endsWith('/fixture.js'));
     if (!bundle) throw new Error('UI contract fixture bundle is missing.');
     // Refuse an empty bundle before Playwright launches a browser.
     const bundleSource = await readFile(bundle.path, 'utf8');

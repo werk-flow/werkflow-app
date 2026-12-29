@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["SignaturePadModule"] },
+  "android": { "modules": ["werkflow.signature.SignaturePadModule"] }
+}

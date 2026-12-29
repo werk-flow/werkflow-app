@@ -1,5 +1,7 @@
 'use client';
 
+import { RecordBody } from '@/components/shared/record-rows';
+import { FactGroup, SiteReference } from './fact-parts';
 import { Section } from '@/components/shared/section';
 import { TextLink } from '@/components/ui/text-link';
 import {
@@ -14,17 +16,18 @@ import { formatGermanDate } from '@/lib/utils';
 
 function HeldRoleLine({ role, today }: { role: ClientSiteRole; today: string }) {
   return (
-    <li className="grid gap-0.5">
-      <p className="flex flex-wrap gap-x-2">
-        <TextLink href={`/kunden/${role.siteClientId}#einsatzorte`}>{role.siteName}</TextLink>
-        {role.siteAddress && <span className="text-muted-foreground">{role.siteAddress}</span>}
-      </p>
-      <p className="flex flex-wrap gap-x-2 text-muted-foreground">
-        <span>bei {role.siteClientName}</span>
-        <span>{describeSiteRolePeriod(role, today, formatGermanDate)}</span>
-        {role.siteSourceNumber && <span>Objektnr. {role.siteSourceNumber}</span>}
-      </p>
-    </li>
+    <SiteReference
+      name={
+        <>
+          <TextLink href={`/kunden/${role.siteClientId}#einsatzorte`}>{role.siteName}</TextLink>
+          {role.siteAddress && <span className="text-muted-foreground">{role.siteAddress}</span>}
+        </>
+      }
+    >
+      <span>bei {role.siteClientName}</span>
+      <span>{describeSiteRolePeriod(role, today, formatGermanDate)}</span>
+      {role.siteSourceNumber && <span>Objektnr. {role.siteSourceNumber}</span>}
+    </SiteReference>
   );
 }
 
@@ -48,35 +51,31 @@ function renderHeldRoles(held: ClientSiteRole[]) {
   const today = berlinToday();
   const ended = held.filter((role) => siteRoleState(role, today) === 'ended');
   return (
-    <div className="grid gap-4 text-action">
-      {SITE_ROLE_KINDS.map((kind) => {
-        const open = held.filter((role) => role.role === kind && siteRoleState(role, today) !== 'ended');
-        if (open.length === 0) return null;
-        return (
-          <div key={kind} className="grid gap-1.5">
-            <p className="text-sm font-semibold">{SITE_ROLE_LABELS[kind]}</p>
-            <ul className="grid gap-2">
+    <div className="text-action">
+      <RecordBody>
+        {SITE_ROLE_KINDS.map((kind) => {
+          const open = held.filter((role) => role.role === kind && siteRoleState(role, today) !== 'ended');
+          if (open.length === 0) return null;
+          return (
+            <FactGroup key={kind} title={SITE_ROLE_LABELS[kind]}>
               {open.map((role) => (
                 <HeldRoleLine key={role.id} role={role} today={today} />
               ))}
-            </ul>
-          </div>
-        );
-      })}
-      {ended.length > 0 && (
-        <div className="grid gap-1.5">
-          <p className="text-sm font-semibold">Früher</p>
-          <ul className="grid gap-2">
+            </FactGroup>
+          );
+        })}
+        {ended.length > 0 && (
+          <FactGroup title="Früher">
             {ended.map((role) => (
-              <li key={role.id} className="flex flex-wrap gap-x-2 text-muted-foreground">
+              <SiteReference key={role.id}>
                 <span>{SITE_ROLE_LABELS[role.role]}:</span>
                 <TextLink href={`/kunden/${role.siteClientId}#einsatzorte`}>{role.siteName}</TextLink>
                 <span>{describeSiteRolePeriod(role, today, formatGermanDate)}</span>
-              </li>
+              </SiteReference>
             ))}
-          </ul>
-        </div>
-      )}
+          </FactGroup>
+        )}
+      </RecordBody>
     </div>
   );
 }

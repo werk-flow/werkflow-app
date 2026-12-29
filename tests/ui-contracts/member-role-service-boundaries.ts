@@ -9,6 +9,7 @@ export async function removeMember(): Promise<RemoveMemberResult> {
 export {
   unexpectedWrite as updateMemberRole,
   unexpectedWrite as createPersonnelRecord,
+  unexpectedWrite as sendPersonnelInvite,
   unexpectedWrite as sendOrgInvite,
   unexpectedWrite as cancelInvite,
   unexpectedWrite as deleteInvite,
