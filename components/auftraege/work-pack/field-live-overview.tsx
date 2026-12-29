@@ -40,7 +40,7 @@ export function FieldLiveOverview({ children }: { children: ReactNode }) {
   );
 }
 
-export function CopyFieldAddress({ address, compact = false }: { address: string; compact?: boolean }) {
+export function CopyFieldAddress({ address }: { address: string }) {
   const { showBanner } = useBanner();
   async function copyAddress(): Promise<void> {
     try {
@@ -51,15 +51,16 @@ export function CopyFieldAddress({ address, compact = false }: { address: string
     }
   }
 
-  const icon = <ClipboardCopy className="size-4" />;
-  const props = { variant: 'ghost', type: 'button', onClick: () => void copyAddress() } as const;
-  return compact ? (
-    <Button {...props} size="icon" className="min-w-11 shrink-0" label="Adresse kopieren">
-      {icon}
-    </Button>
-  ) : (
-    <Button {...props} className="min-w-0 flex-1 px-2 sm:flex-none sm:px-4" aria-label="Adresse kopieren">
-      {icon}Adresse
+  return (
+    <Button
+      variant="ghost"
+      type="button"
+      onClick={() => void copyAddress()}
+      size="icon"
+      className="min-w-11 shrink-0"
+      label="Adresse kopieren"
+    >
+      <ClipboardCopy className="size-4" />
     </Button>
   );
 }

@@ -1,0 +1,164 @@
+import { expect, spyOn, test } from 'bun:test';
+import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
+import { SearchParamsContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
+import type { ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { JobDetailLoading } from '@/app/(app)/auftraege/[jobNumber]/loading';
+import NestedJobLoading from '@/app/(app)/auftraege/projekt/[projectNumber]/[jobNumber]/loading';
+import * as sources from '@/components/auftraege/work-pack/field-work-pack-data';
+import { FieldWorkPackPage } from '@/components/auftraege/work-pack/field-work-pack-page';
+import * as clock from '@/components/auftraege/work-pack/field-work-pack-time-section';
+import { OrganizationProvider } from '@/components/organization/organization-context';
+import { BannerProvider } from '@/components/ui/banner';
+import * as jobs from '@/lib/jobs/actions';
+import { projectFieldWorkPackJob } from '@/lib/jobs/field-work-pack';
+import * as orders from '@/lib/orders/reads';
+import type { OrgRole } from '@/lib/roles';
+import { inertRouter } from '@/lib/testing/inert-router';
+import { NO_RECORDED_VISIT } from '@/lib/work-artifacts/types';
+import { job } from '../../tests/ui-contracts/edit-job-boundaries';
+
+function renderJob(role: OrgRole, page: ReactElement) {
+  const orgId = job.organizationId;
+  return renderToStaticMarkup(
+    <AppRouterContext.Provider value={inertRouter}>
+      <SearchParamsContext.Provider value={new URLSearchParams()}>
+        <BannerProvider>
+          <OrganizationProvider
+            initialMemberships={[
+              { orgId, role, name: 'Werkstatt', uniqueCode: 'test', joinedAt: job.createdAt },
+            ]}
+            initialActiveOrgId={orgId}
+            initialActiveOrgCookieNeedsSync={false}
+          >
+            {page}
+          </OrganizationProvider>
+        </BannerProvider>
+      </SearchParamsContext.Provider>
+    </AppRouterContext.Provider>,
+  );
+}
+
+test('the assigned project job reserves the field record and its next action while loading', () => {
+  const html = renderJob('employee', <NestedJobLoading />);
+  expect(html).toContain('data-pattern="record-page"');
+  expect(html).toContain('data-pattern-region="quick"');
+  expect(html).toContain('data-pattern-region="next"');
+});
+
+for (const role of ['admin', 'buero'] as const) {
+  test(`the project job keeps the office loading view for ${role}`, () => {
+    expect(renderJob(role, <NestedJobLoading />)).toBe(renderJob(role, <JobDetailLoading />));
+  });
+}
+
+const project = { id: 'parent', name: 'Heizzentrale', projectNumber: 'PR/007' };
+const assignment = {
+  id: 'assignment',
+  jobId: job.id,
+  userId: job.createdBy,
+  assignedBy: job.createdBy,
+  assignedAt: job.createdAt,
+  firstName: null,
+  lastName: null,
+  email: null,
+  avatarPath: null,
+};
+const child = { ...job, sourceNumber: 'ALT-5', projectId: project.id, project, assignments: [assignment] };
+const route = {
+  currentUserId: assignment.userId,
+  jobNumber: 'AUF-2026-155',
+  expectedProjectNumber: 'PR%2F007',
+};
+
+test('wrong parent and unassigned requests leave before reading work or scope, standalone redirects to the child', async () => {
+  const lookup = spyOn(jobs, 'getJobByNumber').mockResolvedValue({ success: true, job: child });
+  const pack = spyOn(sources, 'loadFieldWorkPackData').mockRejectedValue(new Error('unexpected pack read'));
+  const scope = spyOn(orders, 'readJobScope').mockRejectedValue(new Error('unexpected scope read'));
+  try {
+    for (const [request, destination] of [
+      [{ ...route, expectedProjectNumber: 'PR-008' }, '/auftraege'],
+      [{ ...route, currentUserId: 'other' }, '/auftraege'],
+      [
+        { currentUserId: route.currentUserId, jobNumber: route.jobNumber },
+        '/auftraege/projekt/PR%2F007/AUF-2026-155',
+      ],
+    ] as const) {
+      await expect(FieldWorkPackPage(request)).rejects.toMatchObject({
+        digest: `NEXT_REDIRECT;replace;${destination};307;`,
+      });
+    }
+    expect(pack).not.toHaveBeenCalled();
+    expect(scope).not.toHaveBeenCalled();
+  } finally {
+    scope.mockRestore();
+    pack.mockRestore();
+    lookup.mockRestore();
+  }
+});
+
+test('the field record keeps its parent link, job scope and reference when a section fails', async () => {
+  const presence = { job: true, project: false, extras: false };
+  const lookup = spyOn(jobs, 'getJobByNumber').mockResolvedValue({
+    success: true,
+    job: child,
+    orders: presence,
+  });
+  const failed = { success: false, error: 'load_failed' } as const;
+  const pack = spyOn(sources, 'loadFieldWorkPackData').mockResolvedValue({
+    fieldJob: projectFieldWorkPackJob(child),
+    instructionItemsResult: failed,
+    documentsResult: failed,
+    materialLinesResult: failed,
+    lifecycleResult: failed,
+    artifactsResult: failed,
+    timeResult: failed,
+    dispatchResult: failed,
+    handoverStatusResult: failed,
+    equipmentResult: failed,
+    serviceContextResult: failed,
+    maintenanceContextResult: failed,
+    siteAccessProposalRead: { ok: false },
+    instructionItems: [],
+    documents: [],
+    materialLines: [],
+    timeEntries: [],
+    currentUserActor: assignment,
+    readOnly: true,
+    dispatchCards: undefined,
+    evidenceRequirements: [],
+    timeEntryOptions: [],
+    recordedVisit: NO_RECORDED_VISIT,
+  });
+  const scope = spyOn(orders, 'readJobScope').mockResolvedValue({
+    success: true,
+    scope: [
+      {
+        workKind: 'job',
+        offerNumber: 'A-1',
+        change: false,
+        timeAndMaterial: false,
+        sections: [{ number: '1', title: 'Thermostat tauschen', lines: [] }],
+      },
+    ],
+  });
+  const time = spyOn(clock, 'FieldWorkPackTimeSection').mockImplementation(() => <></>);
+  try {
+    const html = renderJob('employee', await FieldWorkPackPage(route));
+    expect(pack).toHaveBeenCalledWith(child, assignment.userId, assignment);
+    expect(scope).toHaveBeenCalledWith(child.id, presence);
+    expect(html).toContain('data-pattern="record-page"');
+    expect(html).toContain('href="/auftraege/projekt/PR%2F007"');
+    expect(html).toContain('href="/auftraege"');
+    expect(html).toContain(project.name);
+    expect(html).toContain(project.projectNumber);
+    expect(html).toContain(child.sourceNumber);
+    expect(html).toContain('Thermostat tauschen');
+    expect(html).toContain('Erneut versuchen');
+  } finally {
+    time.mockRestore();
+    scope.mockRestore();
+    pack.mockRestore();
+    lookup.mockRestore();
+  }
+});

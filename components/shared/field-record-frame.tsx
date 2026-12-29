@@ -14,10 +14,11 @@ import {
   type FieldTab,
 } from './field-record-slots';
 import { DetailColumns } from './detail-columns';
-import { StandardRecordHeader } from './page-header';
+import { StandardRecordHeader, type PageBreadcrumb } from './page-header';
 import { PageBody, PageShell } from './page-shell';
 
 export type FieldSections = {
+  project?: Required<PageBreadcrumb> | undefined;
   tools?: ReactNode;
   place: ReactNode;
   quick: ReactNode;
@@ -128,7 +129,11 @@ export function FieldRecordFrame(parts: FieldSections & { summary: ReactNode }) 
       <PageBody className="p-0 sm:p-0">
         <div className="record-body mx-auto px-4 wrap-anywhere sm:px-6 md:px-8 md:pt-7 2xl:px-10 2xl:pt-8">
           <StandardRecordHeader
-            breadcrumbs={[{ label: 'Aufträge', href: '/auftraege' }, { label: 'Einsatz' }]}
+            breadcrumbs={[
+              { label: 'Aufträge', href: '/auftraege' },
+              ...(parts.project ? [parts.project] : []),
+              { label: 'Einsatz' },
+            ]}
             actions={
               <>
                 {parts.tools}
