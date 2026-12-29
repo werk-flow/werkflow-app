@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { StoredToday } from '@/lib/field-sync/device/today-store';
 import type { LiveClockState } from '@/lib/time-tracking/types';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
@@ -118,7 +118,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('http://localhost/ui-contracts**', (route) =>
     route.fulfill({
       contentType: 'text/html',
-      body: '<html lang="de"><body><div id="root"></div></body></html>',
+      body: '<!doctype html><html lang="de"><body><div id="root"></div></body></html>',
     }),
   );
   await page.goto('http://localhost/ui-contracts');
@@ -183,6 +183,8 @@ test('an empty day says that nothing is planned today', async ({ page }) => {
   await openStart(page, { stored: EMPTY_DAY });
   await expect(MAIN(page).getByText('Keine Einsätze heute')).toBeVisible();
   await expect(MAIN(page).getByText('Heute ist nichts für dich geplant.')).toBeVisible();
+  await expect(MAIN(page).getByText('0 Einsätze', { exact: true })).toBeVisible();
+  await expect(MAIN(page).getByRole('link', { name: 'Einsatz öffnen' })).toHaveCount(0);
 });
 
 test('without signal the stored day stays listed under „Offline · Stand“', async ({ page }) => {
@@ -384,9 +386,13 @@ test('the own open Aufgaben show their count and lead to the Aufgaben', async ({
   await openStart(page, { stored: EMPTY_DAY });
   const tasks = MAIN(page).getByTestId('worker-start-tasks');
   await expect(tasks).toHaveAttribute('href', '/aufgaben');
-  await expect(tasks).toHaveText('Deine Aufgaben');
+  await expect(tasks).toHaveText('Alle Aufgaben');
+  await expect(tasks).toHaveAttribute('data-automatic-prefetch', 'false');
+  const personal = MAIN(page).getByRole('region', { name: 'Für dich', exact: true });
+  await expect(personal.getByText(/offen/)).toHaveCount(0);
   await page.evaluate(() => window.workerStartContract.setActionableCount(3));
-  await expect(tasks).toContainText('3 offen');
+  await expect(personal.getByText('3 offen', { exact: true })).toBeVisible();
+  await expect(personal.getByRole('link', { name: 'Alle Aufgaben', exact: true })).toBeVisible();
 });
 
 test('„Bereitschaft jetzt“ follows the day, the clock and the Aufgaben, with who is on call and the own next shift', async ({
@@ -424,10 +430,10 @@ test('„Bereitschaft jetzt“ follows the day, the clock and the Aufgaben, with
   await expect(MAIN(page)).toContainText('Max Mustermann');
   const phone = MAIN(page).getByRole('link', { name: /0711 9876543/ });
   await expect(phone).toHaveAttribute('href', 'tel:07119876543');
-  // This page renders without the stylesheet: the registry's contract proves what the class paints.
+  // The registry's contract proves what the class paints.
   await expect(phone).toHaveClass(/(^| )press-feedback( |$)/);
   await expect(MAIN(page).getByText('Deine nächste Bereitschaft')).toBeVisible();
-  // Below today's Einsätze, the clock and the Aufgaben: the day comes first on a field worker's phone.
+  // The on-call details follow the personal tasks.
   const tasks = await MAIN(page).getByTestId('worker-start-tasks').boundingBox();
   const card = await onCall.boundingBox();
   expect(tasks && card && card.y > tasks.y).toBe(true);
@@ -522,6 +528,8 @@ test('one work pack shows all visit windows and loses its planned label at the f
   };
   await openStart(page, { stored }, '2026-11-17T06:59:30Z');
   const row = einsaetze(page).getByRole('link', { name: /Heizung tauschen/ });
+  await expect(MAIN(page).getByText('4 Einsätze', { exact: true })).toBeVisible();
+  await expect(einsaetze(page).getByRole('link')).toHaveCount(2);
   await expect(row).toContainText('Geplant');
   await expect(row).toContainText('08:00 Uhr');
   await expect(row).toContainText('14:00 Uhr');
@@ -529,4 +537,124 @@ test('one work pack shows all visit windows and loses its planned label at the f
   await page.clock.fastForward(60_000);
   await expect(row).not.toContainText('Geplant');
   await expect(row).toBeVisible();
+});
+
+test('the greeting follows Berlin time and the profile, and the calendar is reachable before a day arrives', async ({
+  page,
+}) => {
+  await openStart(page, { stored: null }, '2026-11-17T22:59:30Z');
+  const main = MAIN(page);
+  await expect(main.getByRole('heading', { name: 'Guten Abend.', exact: true })).toBeVisible();
+  await expect(main.getByText('Dienstag, 17. November', { exact: true })).toBeVisible();
+  const calendar = main.getByRole('link', { name: 'Kalender', exact: true });
+  await expect(calendar).toHaveAttribute('href', '/kalender');
+  await expect(calendar).toHaveAttribute('data-automatic-prefetch', 'false');
+  await expect(main.getByText('0 Einsätze', { exact: true })).toHaveCount(0);
+  await page.evaluate(
+    ({ userId, organizationId }) =>
+      window.workerStartContract.setScope({ userId, organizationId, firstName: 'Kim', role: 'employee' }),
+    EMPTY_DAY.snapshot,
+  );
+  await page.clock.fastForward(60_000);
+  await expect(main.getByText('Mittwoch, 18. November', { exact: true })).toBeVisible();
+  await page.clock.fastForward(5 * 60 * 60 * 1000);
+  await expect(main.getByRole('heading', { name: 'Guten Morgen, Kim.', exact: true })).toBeVisible();
+});
+
+test('one project link stays above the phone clock, moves into the desktop panel and leaves on expiry', async ({
+  page,
+}) => {
+  await loadWorkerStyles(page);
+  await page.setViewportSize({ width: 375, height: 550 });
+  const snapshot = ENDING_DAY.snapshot;
+  const job = snapshot.assignments.find((item) => item.project);
+  if (!job) throw new Error('Missing project job');
+  await openStart(
+    page,
+    { stored: { ...ENDING_DAY, snapshot: { ...snapshot, assignments: [job] } } },
+    '2026-11-17T22:59:00Z',
+  );
+  const state: LiveClockState = {
+    ...RUNNING_CLOCK_STATE,
+    organizationId: snapshot.organizationId,
+    activeJobId: job.jobId,
+    currentActivity: { kind: 'work', allocationKind: 'job', jobId: job.jobId },
+    fetchedAt: '2026-11-17T22:59:00Z',
+  };
+  await page.evaluate(
+    (clock) =>
+      window.workerStartContract.setClock({
+        state: clock,
+        confirmed: clock,
+        isReady: true,
+        statusError: null,
+      }),
+    state,
+  );
+  const main = MAIN(page);
+  const open = main.getByRole('link', { name: 'Einsatz öffnen', exact: true });
+  const caption = main.getByText('Jetzt: Wartung Gastherme', { exact: true });
+  await expect(main.getByText('1 Einsatz', { exact: true })).toBeVisible();
+  await expect(open).toHaveAttribute('href', '/auftraege/projekt/PRJ-2026-3/AUF-2026-22');
+  await expect(main.getByRole('link', { name: 'Route', exact: true })).toHaveCount(0);
+  await expect(main.getByRole('link', { name: 'Anrufen', exact: true })).toHaveCount(0);
+  for (const width of [320, 375, 768, 1279, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 550 });
+    await expect(caption).toHaveCount(width < 768 ? 1 : 0);
+    await expect(open).toHaveCount(1);
+    const box = await open.boundingBox();
+    if (!box) throw new Error('Missing current job action');
+    if (width < 768) {
+      expect(box.width).toBe(width - 32);
+      expect(box.height).toBe(52);
+      expect(box.y + box.height).toBe(550 - 12);
+      const tasks = main.getByRole('link', { name: 'Alle Aufgaben', exact: true });
+      await tasks.focus();
+      await expect(tasks).toBeInViewport({ ratio: 1 });
+      expect((await open.boundingBox())?.y).toBe(box.y);
+    } else {
+      expect(box.height).toBe(44);
+      expect(box.y + box.height).toBeLessThan(550 - 12);
+    }
+  }
+  await page.setViewportSize({ width: 375, height: 550 });
+  await expect(caption).toBeVisible();
+  await page.evaluate(() => {
+    window.workerStartContract.device = { stored: null };
+  });
+  await page.clock.fastForward(61_000);
+  await expect(open).toHaveCount(0);
+  await expect(caption).toHaveCount(0);
+  await expect(einsaetze(page)).toHaveCount(0);
+});
+
+async function loadWorkerStyles(page: Page) {
+  const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
+  if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
+  await page.addStyleTag({ path: css });
+}
+
+test('the first visit replaces its loading row without moving the day or its calendar link', async ({
+  page,
+}) => {
+  await loadWorkerStyles(page);
+  await openStart(page, { stored: null }, '2026-11-17T07:00:00Z');
+  const main = MAIN(page);
+  const placeholder = main.getByTestId('worker-start-einsaetze-loading');
+  const calendar = main.getByRole('link', { name: 'Kalender', exact: true });
+  await expect(placeholder).toBeVisible();
+  const widths = [320, 375, 768, 1280, 1920];
+  const positions = async (rows: Locator) => {
+    const tops = [];
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 800 });
+      tops.push(await rows.evaluate((element) => element.getBoundingClientRect().top));
+      tops.push(await calendar.evaluate((element) => element.getBoundingClientRect().top));
+    }
+    return tops;
+  };
+  const loading = await positions(placeholder);
+  await page.evaluate((day) => window.workerStartContract.save(day), TWO_EINSAETZE);
+  await expect(einsaetze(page)).toBeVisible();
+  expect(await positions(einsaetze(page))).toEqual(loading);
 });

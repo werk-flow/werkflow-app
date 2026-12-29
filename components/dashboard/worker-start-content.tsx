@@ -12,7 +12,6 @@ import { workerStartClockView } from './worker-start-clock';
 import { useWorkerStartDay } from './worker-start-day';
 import {
   clockLines,
-  taskCount,
   WorkerStartClock,
   WorkerStartEinsaetze,
   WorkerStartTasks,
@@ -35,8 +34,8 @@ export type WorkerStartSources = {
 type SourcesProps = { sources: WorkerStartSources };
 
 /** The only component that follows the attention counts. */
-function TaskCount({ sources }: SourcesProps): ReactElement | null {
-  return taskCount(sources.useActionableCount());
+function PersonalTasks({ sources }: SourcesProps): ReactElement {
+  return <WorkerStartTasks count={sources.useActionableCount()} />;
 }
 
 /** The clock identifies the current job. Only the scoped device snapshot supplies its details. */
@@ -58,11 +57,7 @@ export const WorkerStartContent = memo(function WorkerStartContent({ sources }: 
           </>
         }
         schedule={<WorkerStartEinsaetze {...day} online={online} current={current} />}
-        personal={
-          <WorkerStartTasks>
-            <TaskCount sources={sources} />
-          </WorkerStartTasks>
-        }
+        personal={<PersonalTasks sources={sources} />}
       />
     </div>
   );

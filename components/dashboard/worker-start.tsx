@@ -1,9 +1,15 @@
 'use client';
 
-import { lazy, Suspense, type ComponentType, type ReactElement } from 'react';
+import { lazy, Suspense, useState, type ComponentType, type ReactElement } from 'react';
 
 import { TodayRefreshOnStart } from '@/components/auftraege/work-pack/today-refresh-on-start';
 import { useClockState } from '@/components/clock-state-context';
+import { FieldActionSlot } from '@/components/shared/field-record-slots';
+import { PageBody } from '@/components/shared/page-shell';
+import { SectionTitle } from '@/components/shared/section-title';
+import { useMountedWallClockTick } from '@/hooks/use-wall-clock-tick';
+import { greeting } from '@/lib/ui/greeting';
+import { cn, formatBerlin } from '@/lib/utils';
 import { ListDay } from '@/components/shared/list-day';
 import { useOrganization } from '@/components/organization/organization-context';
 import { OnCallNowCard } from '@/components/on-call/on-call-now-card';
@@ -12,7 +18,7 @@ import { SectionError } from '@/components/ui/section-error';
 import { useUserProfile } from '@/components/user/user-profile-context';
 import { logError } from '@/lib/logging';
 import type { WorkerStartSources } from './worker-start-content';
-import { WorkerStartSkeleton } from './worker-start-skeleton';
+import { GREETING_CLASS, GreetingSkeleton, WorkerStartSkeleton } from './worker-start-skeleton';
 
 /** The shell state the lazily loaded part follows; fixed, so that part's memo holds. */
 const SOURCES: WorkerStartSources = {
@@ -53,21 +59,49 @@ async function loadWorkerStartContent(): Promise<{
 
 const WorkerStartContent = lazy(loadWorkerStartContent);
 
-/**
- * The start page of a field worker (`employee`): today, the clock and the own Aufgaben, then
- * „Bereitschaft jetzt“, which every role's dashboard shows (on-call-now-card.tsx). It also mounts
- * E7's refresh of the day the phone keeps, so the page references one client module for the role:
- * the phone tab bar's link prefetches this page's code on every cold start.
- */
+/** Only the greeting follows the hour. The recorded time and saved day have their own refresh rules. */
+function WorkerGreeting() {
+  const { profile } = useUserProfile();
+  const instant = useMountedWallClockTick(60 * 60 * 1000);
+  if (instant === null) return <GreetingSkeleton />;
+  const now = new Date(instant);
+  const [weekday] = formatBerlin(now, 'longWeekdayDate').split(',');
+  const date = formatBerlin(now, 'longDate').replace(/\s+\d{4}$/, '');
+  return (
+    <div className="mb-6">
+      <SectionTitle as="h2" className={cn(GREETING_CLASS, 'text-foreground wrap-anywhere')}>
+        {greeting(now, profile?.firstName ?? null)}
+      </SectionTitle>
+      <p className="mt-1 text-action text-muted-foreground">
+        {weekday}, {date}
+      </p>
+    </div>
+  );
+}
+
+/** Keep the action outside the scroller, above the room the shell reserves for the clock. */
 export function WorkerStart(): ReactElement {
+  const [dock, setDock] = useState<HTMLDivElement | null>(null);
   return (
     <>
       <TodayRefreshOnStart />
-      <ListDay onCall={<OnCallNowCard />}>
-        <Suspense fallback={<WorkerStartSkeleton />}>
-          <WorkerStartContent sources={SOURCES} />
-        </Suspense>
-      </ListDay>
+      <PageBody className="pt-3 md:px-8 md:pt-7 2xl:px-10 2xl:pt-8">
+        <WorkerGreeting />
+        <div data-pattern-region="results">
+          <ListDay onCall={<OnCallNowCard />}>
+            <FieldActionSlot.Provider value={dock}>
+              <Suspense fallback={<WorkerStartSkeleton embedded />}>
+                <WorkerStartContent sources={SOURCES} />
+              </Suspense>
+            </FieldActionSlot.Provider>
+          </ListDay>
+        </div>
+      </PageBody>
+      <div
+        ref={setDock}
+        data-pattern-region="primary"
+        className="shrink-0 border-t px-4 py-2.5 pb-3 empty:hidden md:hidden"
+      />
     </>
   );
 }
