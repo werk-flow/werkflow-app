@@ -32,8 +32,8 @@ import { type BoatUnavailable, retryingStart } from './boat-unavailable';
 import { type TransferContext, type TransferPolicy, transfer } from './boat-transfer';
 import { shellQuote, type Machine } from './boat-machine';
 import { testedCommit } from './boat-runs';
-import { boatArguments } from './boat-arguments';
-import { cheapLocalReason, WALL_CLOCK_GROUP, wallClockGroup } from './boat-plan';
+import { boatArguments, BOAT_SQL_ONLY } from './boat-arguments';
+import { cheapLocalReason, singleSqlRun, WALL_CLOCK_GROUP, wallClockGroup } from './boat-plan';
 import { runOrFetchFinished } from './finished-groups';
 import { gitEnvironment } from './git-environment';
 import { acquireMachine, runLife, withMachine, withSecondMachine } from './run-machine';
@@ -141,18 +141,27 @@ function planReason(repository: string, args: readonly string[]): Planned {
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
   });
-  if (plan.status !== 0) return 'the plan could not be read here; the local run reports why.';
+  const boatSqlOnly = args.includes(BOAT_SQL_ONLY);
+  if (plan.status !== 0 || (boatSqlOnly && plan.error))
+    return boatSqlOnly
+      ? { refused: `${BOAT_SQL_ONLY} could not read the plan. No local fallback.` }
+      : 'the plan could not be read here; the local run reports why.';
   // The evidence history's refusal, which Boat would print too; free disk space here is no refusal there.
   const refused = /^\[verify\] refused: (.+)$/m.exec(plan.stdout)?.[1];
   if (refused) return { refused };
-  const measured = args.includes('--untimed') ? undefined : wallClockGroup(plan.stdout);
-  if (measured) return `the plan runs ${measured}, which measures this machine's wall clock.`;
-  const local = cheapLocalReason(
-    plan.stdout,
-    () => readMigrationDrift(repository),
-    typeCheckRefusedHere() !== undefined,
-  );
-  if (local) return local;
+  if (boatSqlOnly) {
+    if (!singleSqlRun(plan.stdout, args))
+      return { refused: `${BOAT_SQL_ONLY} expected exactly one RUN for the requested SQL group.` };
+  } else {
+    const measured = args.includes('--untimed') ? undefined : wallClockGroup(plan.stdout);
+    if (measured) return `the plan runs ${measured}, which measures this machine's wall clock.`;
+    const local = cheapLocalReason(
+      plan.stdout,
+      () => readMigrationDrift(repository),
+      typeCheckRefusedHere() !== undefined,
+    );
+    if (local) return local;
+  }
   // The recorded times this code was committed with, as the CI plan reads them.
   const seconds = groupSecondsOf(readGroupDurations(resolve(import.meta.dir, '../../..')));
   return runLife(
@@ -409,6 +418,7 @@ export async function prepareAndRun(
   repository: string,
   key: string,
   signal: AbortSignal,
+  dispatch: typeof runOnBoat = runOnBoat,
 ): Promise<BoatOutcome> {
   const planned = planReason(repository, args);
   await honorInterrupt(signal);
@@ -429,7 +439,14 @@ export async function prepareAndRun(
     } catch (error) {
       return unavailable(error, signal);
     }
-    return runOnBoat({ args, repository, folder, key, signal, use: 'finished' });
+    return dispatch({
+      args: args.filter((arg) => arg !== BOAT_SQL_ONLY),
+      repository,
+      folder,
+      key,
+      signal,
+      use: args.includes(BOAT_SQL_ONLY) ? 'other' : 'finished',
+    });
   });
 }
 

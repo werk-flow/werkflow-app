@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { cheapLocalReason, cheapPlanReason } from './boat-plan';
-import { prepareAndRun, uncommittedReason } from './verify-on-boat';
+import { prepareAndRun, uncommittedReason, verifyOnBoat } from './verify-on-boat';
 import { boatArguments } from './boat-arguments';
 import { temporaryDirectory } from '../temporary-directory';
 
@@ -125,10 +125,14 @@ test('a cheap plan prints its reason and runs locally before anything is packed 
 
 /**
  * A stand-in `scripts/verify.ts` in a fresh git checkout without a local stack, so packing refuses
- * before any Boat call. Its plan runs a browser group; the first read adds `firstOnly`, later
+ * before any Boat call. The first read adds `firstOnly`, later
  * reads do not, as when another agent classifies a failed run between two reads. `reads` counts them.
  */
-function refusingRepository(firstOnly: string) {
+function refusingRepository(
+  firstOnly: string,
+  output = 'RUN   golden:gg-00 | Explicit selection | 58 proof inputs | no pass since selection',
+  status = 0,
+) {
   const repository = temporaryDirectory('boat-refused-');
   const git = (...args: string[]) => execFileSync('git', args, { cwd: repository });
   git('init', '-q');
@@ -140,8 +144,9 @@ function refusingRepository(firstOnly: string) {
       "import { existsSync, readFileSync, writeFileSync } from 'node:fs';",
       "const reads = existsSync('reads') ? Number(readFileSync('reads', 'utf8')) + 1 : 1;",
       "writeFileSync('reads', String(reads));",
-      "console.log('RUN   golden:gg-00 | Explicit selection | 58 proof inputs | no pass since selection');",
+      `console.log(${JSON.stringify(output)});`,
       `if (reads === 1) console.log(${JSON.stringify(firstOnly)});`,
+      `process.exitCode = ${status};`,
     ].join('\n'),
   );
   // Committed, with the plan's counter and the workspace lock ignored as in the repository, so only
@@ -151,6 +156,76 @@ function refusingRepository(firstOnly: string) {
   git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'plan');
   return { repository, reads: () => Number(readFileSync(join(repository, 'reads'), 'utf8')) };
 }
+
+const sqlArgs = ['--group', 'sql:security', '--fresh', '--boat-sql-only'];
+const sqlRun = 'RUN   sql:security | Explicit selection | 9 proof inputs | missing or changed proof';
+
+test('a missing or unusable key leaves Boat-only SQL unavailable before planning', async () => {
+  for (const key of [{ kind: 'absent' }, { kind: 'unusable', reason: 'expired' }] as const) {
+    const result = await verifyOnBoat(sqlArgs, '/nowhere', {}, () => key);
+    expect(typeof result === 'object' && result.unavailable).toContain(
+      key.kind === 'absent' ? 'no Boat key' : 'expired',
+    );
+  }
+});
+
+test('Boat-only SQL sends the fresh group without the workstation flag at ordinary priority and returns the remote status', async () => {
+  const { repository } = refusingRepository('', sqlRun);
+  const sent: unknown[] = [];
+  for (const result of [0, 7, { unavailable: 'transfer failed' }]) {
+    const outcome = await prepareAndRun(
+      sqlArgs,
+      repository,
+      'fake',
+      new AbortController().signal,
+      async ({ args, use }) => {
+        sent.push({ args, use });
+        return result;
+      },
+    );
+    expect(outcome).toEqual(result);
+  }
+  expect(sent).toEqual(Array(3).fill({ args: ['--group', 'sql:security', '--fresh'], use: 'other' }));
+});
+
+test('Boat-only SQL stops on a failed, refused, missing, reused, extra or mismatched plan without replanning', async () => {
+  for (const [output, status] of [
+    [sqlRun, 2],
+    [sqlRun + '\n[verify] refused: classify first', 0],
+    ['', 0],
+    ['RUN   sql:security', 0],
+    [sqlRun.replace('RUN', 'REUSE'), 0],
+    [sqlRun + '\nREUSE static:lint | prior proof', 0],
+    [sqlRun + '\n' + sqlRun, 0],
+    [sqlRun.replace('sql:security', 'sql:other'), 0],
+    [sqlRun.replace('sql:security', 'unit:all'), 0],
+    [sqlRun.replace('sql:security', 'audit:performance'), 0],
+  ] as const) {
+    const { repository, reads } = refusingRepository('', output, status);
+    const result = await prepareAndRun(
+      sqlArgs,
+      repository,
+      'fake',
+      new AbortController().signal,
+      async () => 77,
+    );
+    expect(result, output).toBe(1);
+    expect(reads()).toBe(1);
+  }
+});
+
+test('a valid Boat-only SQL plan still needs a committed tree', async () => {
+  const { repository } = refusingRepository('', sqlRun);
+  writeFileSync(join(repository, 'edited.ts'), 'export {};\n');
+  const result = await prepareAndRun(
+    sqlArgs,
+    repository,
+    'fake',
+    new AbortController().signal,
+    async () => 77,
+  );
+  expect(typeof result === 'object' && result.unavailable).toContain('only committed trees');
+});
 
 test('a plan refused for its evidence ends as a refusal: no machine, no group run here, the plan read once', async () => {
   const classify =
