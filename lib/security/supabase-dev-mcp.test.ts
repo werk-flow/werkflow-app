@@ -106,7 +106,7 @@ function queuedWorktree(scenario = 'queued') {
   const git = (...args: string[]) =>
     execFileSync('git', ['-c', 'user.name=Made Up', '-c', 'user.email=test@example.invalid', ...args], {
       cwd: main,
-      env: { HOME: home, PATH: process.env.PATH },
+      env: { NODE_ENV: 'test', HOME: home, PATH: process.env.PATH },
       stdio: 'ignore',
     });
   mkdirSync(main);

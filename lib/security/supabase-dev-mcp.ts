@@ -116,7 +116,7 @@ export function mainWorktreeServer(checkout: string, deadline: number): string |
       ['rev-parse', '--path-format=absolute', '--absolute-git-dir', '--git-common-dir'],
       {
         cwd: checkout,
-        env: { PATH: '/usr/bin:/bin' },
+        env: { NODE_ENV: 'development', PATH: '/usr/bin:/bin' },
         stdio: ['ignore', 'pipe', 'ignore'],
         timeout,
         killSignal: 'SIGKILL',
