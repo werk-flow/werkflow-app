@@ -210,6 +210,29 @@ test('the tablet scrollbar leaves the next action and visit in place', async ({ 
 });
 
 for (const theme of ['light', 'dark'] as const) {
+  test(`the project number label fits one line and retains its full accessible text in ${theme}`, async ({
+    page,
+    context,
+  }) => {
+    const loading = await context.newPage();
+    await Promise.all([openRecord(page, 'office-project'), openRecord(loading, 'office-project-loading')]);
+    for (const view of [loading, page]) {
+      await switchScheme(view, theme);
+      const label = view.getByRole('term').filter({ hasText: 'Projektnummer' });
+      const state = view === loading ? 'loading' : 'ready';
+      for (const width of [320, 375, 768, 1280, 1920]) {
+        await officeHeader(view, width);
+        await expect(label).toMatchAriaSnapshot('- term: Projektnummer');
+        const geometry = await label.evaluate((term) => ({
+          lines: term.getBoundingClientRect().height / parseFloat(getComputedStyle(term).lineHeight),
+          overflow: term.scrollWidth - term.clientWidth,
+        }));
+        expect.soft(geometry, state + ' project number at ' + width).toEqual({ lines: 1, overflow: 0 });
+        await expect(label.getByText('Projektnr.', { exact: true })).toBeVisible();
+      }
+    }
+  });
+
   test(`office job identity and actions fit beside the sidebar in ${theme}`, async ({ page, context }) => {
     const loading = await context.newPage();
     await Promise.all([openRecord(page, 'ready'), openRecord(loading, 'loading')]);

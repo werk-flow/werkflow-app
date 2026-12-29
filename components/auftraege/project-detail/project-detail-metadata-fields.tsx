@@ -21,6 +21,7 @@ export function buildProjectDetailMetadataFields(options: ProjectDetailMetadataO
   return [
     {
       label: 'Projektnummer',
+      shortLabel: 'Projektnr.',
       value: <span className="tabular-nums text-xs">{liveProject.projectNumber}</span>,
     },
     ...projectTextFields(options),

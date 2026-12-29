@@ -69,14 +69,11 @@ function JobKiPlaceholder() {
 export function jobLoadingFacts(nested: boolean, project = false) {
   const fields = project
     ? [
-        'Projektnummer',
-        'Titel',
-        'Beschreibung',
-        'Status',
-        'Geplanter Beginn',
-        'Geplantes Ende',
-        'Erstellt am',
-      ].map((label) => ({ label, value: '' }))
+        { label: 'Projektnummer', shortLabel: 'Projektnr.', value: '' },
+        ...['Titel', 'Beschreibung', 'Status', 'Geplanter Beginn', 'Geplantes Ende', 'Erstellt am'].map(
+          (label) => ({ label, value: '' }),
+        ),
+      ]
     : facts;
   return [
     jobFactPlaceholder(
