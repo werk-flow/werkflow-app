@@ -9,12 +9,12 @@ import { StatusPill } from '@/components/ui/badge';
 import { LiveDot } from '@/components/ui/live-dot';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Button } from '@/components/ui/button';
-import { ListRow, LIST_ROW_INTERACTIVE_CLASS } from '@/components/ui/list-row';
+import { ListRow } from '@/components/ui/list-row';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { useActiveJobs } from '@/hooks/use-active-jobs';
 import { getJobDisplayTitle, type Job, type Project } from '@/lib/jobs/types';
 import { jobDetailHref } from '@/lib/jobs/routes';
-import { cn, formatGermanDate } from '@/lib/utils';
+import { formatGermanDate } from '@/lib/utils';
 import { jobPriorityMark } from '@/components/auftraege/job-priority';
 import { jobStatusPill } from '@/components/auftraege/job-status';
 
@@ -115,22 +115,22 @@ function OfficeChildJobRow({ job, project, active, team }: RowProps & { team: st
   const title = [job.jobNumber, getJobDisplayTitle(job)].filter(Boolean).join(' · ');
   const names = team?.join(', ');
   return (
-    <Link href={jobDetailHref(job, project)} className={cn('block', LIST_ROW_INTERACTIVE_CLASS)}>
-      <RecordRow
-        kind="dated"
-        date={formatGermanDate(job.plannedDate, { empty: 'Ohne Termin' })}
-        {...(job.plannedDate && job.plannedTime && { time: job.plannedTime.slice(0, 5) })}
-        title={title}
-        {...(names && { meta: names })}
-        status={
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusPill {...jobStatusPill(job)} />
-            {jobPriorityMark(job.priority)}
-            {active && <LiveDot />}
-          </div>
-        }
-      />
-    </Link>
+    <RecordRow
+      kind="dated"
+      projectJob
+      link={{ href: jobDetailHref(job, project) }}
+      date={formatGermanDate(job.plannedDate, { empty: 'Ohne Termin' })}
+      {...(job.plannedDate && job.plannedTime && { time: job.plannedTime.slice(0, 5) })}
+      title={title}
+      {...(names && { meta: names })}
+      status={
+        <div className="flex max-w-full flex-wrap items-center gap-0.5 @xs:gap-2">
+          <StatusPill {...jobStatusPill(job)} wrap />
+          {jobPriorityMark(job.priority)}
+          {active && <LiveDot />}
+        </div>
+      }
+    />
   );
 }
 function ChildJobRow({ job, project, active }: RowProps) {

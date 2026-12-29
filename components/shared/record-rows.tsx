@@ -82,10 +82,16 @@ type Summary = {
   /** A sentence or link of its own under the summary, such as why it failed. A linked row takes none. */
   below?: ReactNode;
 };
+
+// Reserve both text lines even for an unassigned job, and the status line in narrow columns.
+export const PROJECT_JOB_ROW_HEIGHT = 'min-h-20 @xl:min-h-13.5';
+
 type DatedRow = Summary & {
   kind: 'dated';
   /** A job visit keeps a wider gap after its two-line date on phones. */
   visit?: boolean;
+  /** A project job shares the visit date track but stacks its status by column width. */
+  projectJob?: boolean;
   date: string | null;
   /** A formatted visit in place of the plain date, or false for a hidden date column. */
   dateContent?: ReactNode;
@@ -179,6 +185,14 @@ function RowState({ loading, children }: { loading: boolean; children: ReactNode
   );
 }
 
+function datedRowClass(item: DatedRow) {
+  return cn(
+    'items-start sm:gap-4',
+    item.visit || item.projectJob ? 'gap-2.5' : 'gap-1.5',
+    item.projectJob ? [PROJECT_JOB_ROW_HEIGHT, '@xl:items-center'] : !item.below && 'sm:items-center',
+  );
+}
+
 /** The date stays beside the work even when its state moves to a second line. */
 function DatedSummary({ item, loading }: { item: DatedRow; loading: boolean }) {
   const date = item.dateContent ?? item.date;
@@ -188,7 +202,7 @@ function DatedSummary({ item, loading }: { item: DatedRow; loading: boolean }) {
         <div
           className={cn(
             'w-27.5 flex-1 text-action tabular-nums wrap-anywhere sm:flex-none',
-            item.visit ? 'min-w-23' : 'min-w-24',
+            item.visit || item.projectJob ? 'min-w-23' : 'min-w-24',
           )}
         >
           {loading ? (
@@ -205,13 +219,20 @@ function DatedSummary({ item, loading }: { item: DatedRow; loading: boolean }) {
       )}
       <div
         className={cn(
-          'flex w-full min-w-0 flex-col items-start gap-1 sm:flex-1 sm:flex-row sm:gap-4',
-          !item.below && 'sm:items-center',
+          'flex w-full min-w-0 flex-col items-start gap-1 sm:flex-1',
+          item.projectJob ? 'gap-x-4 @xl:flex-row @xl:items-center' : 'sm:flex-row sm:gap-4',
+          !item.projectJob && !item.below && 'sm:items-center',
           // In a narrow dialog the row's step moves under the text, which keeps a readable width.
           item.action && 'sm:flex-wrap sm:gap-y-2',
         )}
       >
-        <div className={cn('w-full min-w-0 sm:flex-1', item.action && 'min-w-40')}>
+        <div
+          className={cn(
+            'w-full min-w-0',
+            item.projectJob ? 'flex-1' : 'sm:flex-1',
+            item.action && 'min-w-40',
+          )}
+        >
           <RecordSummary item={item} loading={loading} />
         </div>
         <RowState loading={loading}>{item.status}</RowState>
@@ -340,7 +361,7 @@ export function RecordRow({ loading = false, ...item }: RecordItem & { loading?:
         className={cn(
           'flex min-h-13 min-w-0 flex-1',
           item.kind === 'dated'
-            ? cn('items-start sm:gap-4', item.visit ? 'gap-2.5' : 'gap-1.5', !item.below && 'sm:items-center')
+            ? datedRowClass(item)
             : 'items-center gap-3 [&>svg]:size-5 md:[&>svg]:size-4.5',
         )}
       >

@@ -8,12 +8,10 @@ import { Check } from 'lucide-react';
 import { jobLoadingFacts, workRecordLoading } from '@/components/auftraege/job-detail/job-record-loading';
 import { JOB_BACK } from '@/components/auftraege/job-detail/job-record-labels';
 import { workPlaceholder } from '@/components/auftraege/lifecycle/work-lifecycle-loading';
-import { RoleLoading } from '@/components/organization/organization-context';
+import { ProjectJobRowsLoading } from '@/components/auftraege/project-detail/project-job-rows-loading';
 import { RecordNextStep } from '@/components/shared/record-groups';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
-import { RecordRow } from '@/components/shared/record-rows';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
-import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
 
 const next = (
@@ -67,30 +65,6 @@ const progress = (
     </div>
   </div>
 );
-const status = <span className="h-5.5 w-20" />;
-// Reserve the wrapped title and status while the job column is narrow.
-const officeRows = (
-  <div className="@container divide-y">
-    {[
-      ['64%', '40%'],
-      ['48%', '52%'],
-      ['72%', '34%'],
-    ].map(([title, detail]) => (
-      <ListRow
-        key={title}
-        variant="record"
-        skeleton
-        className="flex min-h-20.5 items-center gap-3 @sm:min-h-19 @lg:min-h-13"
-      >
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <Skeleton className="h-3.5" style={{ width: title }} />
-          <Skeleton className="h-3" style={{ width: detail }} />
-        </div>
-        <Skeleton className="h-5.5 w-21 shrink-0 rounded-sm" />
-      </ListRow>
-    ))}
-  </div>
-);
 const jobs = (
   <div>
     <div className="mb-2.5 flex flex-wrap items-center gap-x-2.5">
@@ -105,16 +79,7 @@ const jobs = (
         </ButtonSkeleton>
       </div>
     </div>
-    <RoleLoading
-      office={officeRows}
-      field={
-        <div className="divide-y">
-          {Array.from({ length: 3 }, (_, i) => (
-            <RecordRow key={i} kind="dated" loading date="" time=" " title="" meta=" " status={status} />
-          ))}
-        </div>
-      }
-    />
+    <ProjectJobRowsLoading />
   </div>
 );
 export default function ProjectDetailLoading() {
