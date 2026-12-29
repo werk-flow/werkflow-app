@@ -3,6 +3,7 @@ import fc from 'fast-check';
 import { addLocalDays, getLocalWeekday } from '@werkflow/domain/berlin';
 import { berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import { automaticBreakRuleArbitrary } from '@/lib/testing/break-rule-arbitraries';
+import { recordedEntry } from '@/lib/testing/time-correction-arbitraries';
 import { RECORDED_DAY_CLOCK, recordedDayArbitrary } from '@/lib/testing/time-entry-arbitraries';
 import { calculateCalendarWorkBlocks, getCalendarBlockDisplaySegments } from './calendar-blocks';
 import type { BreakPolicyValues } from '@werkflow/domain/clock-state';
@@ -60,7 +61,79 @@ function expectedSpans(presence: number, rule: BreakPolicyValues): Span[] {
   return joined(spans);
 }
 
+const twoSteps: BreakPolicyValues = {
+  breakMode: 'automatic',
+  autoBreakThresholdMinutes: 360,
+  autoBreakDurationMinutes: 30,
+  secondStep: { thresholdMinutes: 540, durationMinutes: 45 },
+};
+
 describe('The calendar of a recorded day under the automatic break', () => {
+  test('skips standby inside a block when placing both steps across the day under either standby rule', () => {
+    const minutes = fc.integer({ min: 120, max: 360 * 60 }).map((seconds) => seconds / 60);
+    const mixedDay = fc.record({
+      before: minutes,
+      standby: fc.integer({ min: 1, max: 120 }),
+      after: minutes,
+      later: minutes,
+    });
+    fc.assert(
+      fc.property(mixedDay, automaticBreakRuleArbitrary, ({ before, standby, after, later }, rule) => {
+        const monday = berlinMidnightMs('2026-09-14');
+        const at = (minute: number) => monday + Math.round(minute * MINUTE_MS);
+        const resume = before + standby;
+        const end = resume + after;
+        const entries = [
+          recordedEntry('in', 'clock_in', at(0)),
+          recordedEntry('pause', 'break_start', at(before - 1)),
+          recordedEntry('standby', 'break_end', at(before), { activityKind: 'standby' }),
+          recordedEntry('pause-again', 'break_start', at(resume)),
+          recordedEntry('work', 'break_end', at(resume + 1)),
+          recordedEntry('out', 'clock_out', at(end)),
+          recordedEntry('later', 'clock_in', at(end + 10), { jobId: 'other' }),
+          recordedEntry('finish', 'clock_out', at(end + 10 + later)),
+        ];
+        // Locate each edge on the counted timeline, skipping standby and the gap before the next job.
+        const position = (time: number) => {
+          const gap = time >= at(end + 10) ? 10 : 0;
+          const excluded = gap + (time >= at(resume) ? standby : 0);
+          return (time - at(excluded)) / MINUTE_MS;
+        };
+        const expected = expectedSpans((at(before + after + later) - monday) / MINUTE_MS, rule);
+        const blocks = calculateCalendarWorkBlocks(entries);
+        for (const countsAsWorkingTime of [true, false]) {
+          const settings = settingsOf(rule);
+          settings.standbyRules = [
+            {
+              effectiveFrom: '2026-09-14',
+              recordedAt: new Date(monday).toISOString(),
+              carriedOver: false,
+              countsAsWorkingTime,
+            },
+          ];
+          const [day] = buildWeeklyTimeData(entries, new Date(monday), settings);
+          if (!day) throw new Error('The week must include the recorded Monday.');
+          const shown = blocks.flatMap((block) =>
+            getCalendarBlockDisplaySegments(block, RECORDED_DAY_CLOCK, settings)
+              .filter(({ type }) => type === 'break')
+              .map(({ start, end }) => ({ from: Date.parse(start), to: Date.parse(end ?? start) })),
+          );
+          for (const { from, to } of shown) {
+            expect(to <= at(before) || from >= at(resume)).toBe(true);
+          }
+          const shownMs = shown.reduce((sum, { from, to }) => sum + (to - from), 0);
+          expect(shownMs / MINUTE_MS).toBe(day.breakMinutes);
+          expect(joined(shown.map(({ from, to }) => ({ from: position(from), to: position(to) })))).toEqual(
+            expected,
+          );
+        }
+      }),
+      {
+        examples: [[{ before: 330.75, standby: 60, after: 45, later: 200 }, twoSteps]],
+      },
+    );
+  });
+
   test('shows the break the totals deduct, inside the blocks, each share ending at its threshold', () => {
     fc.assert(
       fc.property(recordedDayArbitrary, automaticBreakRuleArbitrary, (day, rule) => {
@@ -118,18 +191,12 @@ describe('The calendar of a recorded day under the automatic break', () => {
       createdAt: timestamp,
       updatedAt: timestamp,
     });
-    const rule: BreakPolicyValues = {
-      breakMode: 'automatic',
-      autoBreakThresholdMinutes: 360,
-      autoBreakDurationMinutes: 30,
-      secondStep: { thresholdMinutes: 540, durationMinutes: 45 },
-    };
     const [block] = calculateCalendarWorkBlocks([
       entry('in', 'clock_in', at(0)),
       entry('out', 'clock_out', at(600)),
     ]);
     if (!block) throw new Error('one block');
-    const breaks = getCalendarBlockDisplaySegments(block, RECORDED_DAY_CLOCK, settingsOf(rule)).filter(
+    const breaks = getCalendarBlockDisplaySegments(block, RECORDED_DAY_CLOCK, settingsOf(twoSteps)).filter(
       (segment) => segment.type === 'break',
     );
     expect(breaks.map((segment) => [segment.start, segment.end])).toEqual([

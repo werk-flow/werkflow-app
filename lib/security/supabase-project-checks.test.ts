@@ -1,4 +1,7 @@
+// check:changed scans supabase/config.toml supabase/templates/*_notification.html
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 import {
   ADVISOR_EXCEPTIONS,
@@ -39,6 +42,29 @@ describe('Auth configuration posture', () => {
   test('the reviewed posture passes', () => {
     expect(authConfigProblems(reviewedConfig())).toEqual([]);
   });
+
+  for (const event of ['password_changed', 'email_changed']) {
+    test(`${event} notifications cannot be disabled or omitted`, () => {
+      const key = `mailer_notifications_${event}_enabled`;
+      const config = reviewedConfig();
+      config[key] = false;
+      expect(authConfigProblems(config)).toEqual([`${key}: expected true, found false.`]);
+      delete config[key];
+      expect(authConfigProblems(config)).toEqual([`${key}: expected true, found missing.`]);
+    });
+
+    test(`local ${event} mail gives advice without a link or template data`, () => {
+      const root = resolve(import.meta.dir, '../..');
+      const config = Bun.TOML.parse(readFileSync(resolve(root, 'supabase/config.toml'), 'utf8'));
+      const path = `./supabase/templates/${event}_notification.html`;
+      expect(config).toMatchObject({
+        auth: { email: { notification: { [event]: { enabled: true, content_path: path } } } },
+      });
+      const body = readFileSync(resolve(root, path), 'utf8');
+      expect(body).toContain('Admin');
+      expect(body).not.toMatch(/{{|<a\b|href|https?:/i);
+    });
+  }
 
   test('a weakened setting fails and names the key', () => {
     const config = { ...reviewedConfig(), mailer_autoconfirm: true, password_min_length: 6 };

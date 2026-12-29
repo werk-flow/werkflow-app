@@ -142,6 +142,7 @@ function ItemInitialStockFields({
             ? `Beim Speichern werden ${formatInventoryQuantity(
                 initialQuantity,
                 form.unit,
+                3,
               )} in das gewählte Lager gebucht.`
             : 'Ohne Startbestand wird nur der Artikel angelegt.'
         }

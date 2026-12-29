@@ -380,12 +380,8 @@ begin
 end;
 $$;
 
--- P1-17: a release registers its package under the storage key of its own
--- attempt, `<release folder>/<attempt id>-<renderer>-<content hash>.html`, so
--- two attempts never share a key. A key outside that form is refused before
--- anything is written. The previous release's shared key still passes the
--- check. A replay with another attempt's key answers with the registered
--- package and registers nothing.
+-- P1-17: a new release requires its own attempt key. A replay returns the
+-- registered package without registering another key.
 do $$
 declare
   v_org constant uuid := '14170000-0000-0000-0000-000000000010';
@@ -427,7 +423,7 @@ begin
   -- The path check comes before the package version check: a refused key
   -- reads as invalid input, an accepted key on a stale version as stale.
   foreach v_case slice 1 in array array[
-    [v_folder || v_name, 'work_handover_stale_version'],
+    [v_folder || v_name, 'work_handover_invalid_input'],
     [v_attempt_path, 'work_handover_stale_version'],
     [v_org::text || '/work-handover-packages/14170000-0000-0000-0000-0000000000b7/'
       || '0f8fad5b-d9cb-469f-a165-70867728950e-' || v_name, 'work_handover_invalid_input'],

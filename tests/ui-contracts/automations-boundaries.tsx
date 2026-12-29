@@ -10,6 +10,7 @@ const entry = (id: string, customerName: string, reminderDue: boolean): PhotoCas
   stageDate: '2026-12-20T08:00:00.000Z',
   awaitsCustomer: true,
   reminderDue,
+  linkExpired: false,
   unsentPhotos: reminderDue ? 0 : 2,
   deletable: true,
 });
@@ -29,13 +30,19 @@ export function AutomationsContractFixture() {
   });
   useEffect(() => {
     const succeed = () => setRead({ page: 1, data: { ...customers } });
+    const expire = () => {
+      const entries = customers.entries.map((row) => ({ ...row, linkExpired: row.reminderDue }));
+      setRead({ page: 1, data: { ...customers, entries } });
+    };
     const fail = () => setRead({ page: 1, data: null });
     const vanish = () => setRead({ page: 2, data: vanishedPage });
     window.addEventListener(ROUTE_REFRESH_EVENT, succeed);
+    window.addEventListener('contract-automations-link-expired', expire);
     window.addEventListener('contract-automations-read-fails', fail);
     window.addEventListener('contract-automations-page-gone', vanish);
     return () => {
       window.removeEventListener(ROUTE_REFRESH_EVENT, succeed);
+      window.removeEventListener('contract-automations-link-expired', expire);
       window.removeEventListener('contract-automations-read-fails', fail);
       window.removeEventListener('contract-automations-page-gone', vanish);
     };

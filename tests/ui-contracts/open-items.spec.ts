@@ -47,6 +47,7 @@ test('a customer row names who owes what since when, and opens the invoice', asy
     'Ausgang',
     'Eingang',
     'Offene Posten',
+    'Buchhaltung',
   ]);
   await expect(page.getByRole('link', { name: 'Offene Posten', exact: true })).toHaveAttribute(
     'aria-current',
@@ -225,6 +226,7 @@ test('a figure, a filter and the search show at once, combine in the address and
   await page.getByRole('dialog').getByRole('radio', { name: 'Alle' }).click();
   await page.keyboard.press('Escape');
   await expect(filter(page, 'Frist: Alle')).toBeVisible();
+  await expect(filter(page, 'Frist: Alle')).toBeFocused();
   await commit(page);
   const search = page.getByRole('textbox', { name: 'Offene Posten durchsuchen' });
   await expect(search).toHaveAttribute('placeholder', 'Nummer, Kunde…');

@@ -222,3 +222,7 @@ The owner amended the 2026-12-25 advisory decision. Holding a verified release l
 The branch alone cannot prove what customers get. Promotion can fail after the branch advances, and rollback leaves it in place. A rollback or an unconfirmed live commit rules out carrying a finding. An expired or outgrown exception for that finding alone cannot hold the release. All other audit failures still stop it.
 
 Keep the alert and fix the dependency on `main`. PRs, the queue, and full runs keep their checks. A new full run can still fail before release selection. The change helps when an advisory arrives after the selected commit passed.
+
+## Amendment 2026-12-29: Use the scheduled staging build
+
+The scheduled nightly owns the [staging build](../technical/environments.md#vercel). This supersedes the manual build in the 26 December amendment. To avoid extra Vercel charges, agents wait for a build that includes their change before running a journey or inviting the owner to try it.

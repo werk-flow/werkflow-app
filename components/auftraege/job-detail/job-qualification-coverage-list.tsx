@@ -2,6 +2,7 @@
 
 import { X } from 'lucide-react';
 
+import { ListRow } from '@/components/ui/list-row';
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -47,15 +48,16 @@ export function JobQualificationCoverageList({
   }
 
   return (
-    <div className="space-y-2">
+    <div className="divide-y">
       {detail.evaluation.requirementCoverage.map((coverage) => (
-        <div
+        <ListRow
+          variant="record"
           key={coverage.requirement.id}
-          className="flex items-center justify-between gap-3 rounded-md border px-3 py-2"
+          className="flex flex-wrap items-center justify-between gap-3"
           data-testid="qualification-coverage-row"
           data-capability-name={coverage.requirement.capabilityName}
         >
-          <div>
+          <div className="min-w-0 wrap-anywhere">
             <p className="text-sm font-medium">{coverage.requirement.capabilityName}</p>
             <p className="text-xs text-muted-foreground">
               {coverage.contributor
@@ -90,7 +92,7 @@ export function JobQualificationCoverageList({
               </Button>
             )}
           </div>
-        </div>
+        </ListRow>
       ))}
     </div>
   );

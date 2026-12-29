@@ -1,13 +1,11 @@
 'use client';
 
-import { ListPageSkeleton } from '@/components/shared/list-page-frame';
+import { ListPageContent } from '@/components/shared/list-page';
+import { ListPageSkeleton, UnreleasedPageSkeleton } from '@/components/shared/list-page-frame';
 import { ListResultSkeleton } from '@/components/shared/list-result-frame';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { Section } from '@/components/shared/section';
-import { Skeleton } from '@/components/ui/skeleton';
 import { useShownServerNavEntries } from '@/components/sidebar/server-nav-entry';
-import { NEW_PHOTO_LINK, PhotoCasesFrame } from './automations-frame';
-import { StageChart } from './stage-chart';
+import { NEW_PHOTO_LINK, PhotoCaseFigures } from './automations-frame';
 
 const choosesNothing = () => undefined;
 
@@ -17,18 +15,11 @@ const choosesNothing = () => undefined;
  */
 export function AutomationsPageSkeleton() {
   const released = useShownServerNavEntries().some((entry) => entry.href === '/automationen');
-  if (!released)
-    return (
-      <PageShell>
-        <PageBody>
-          <Skeleton className="h-64 w-full" />
-        </PageBody>
-      </PageShell>
-    );
+  if (!released) return <UnreleasedPageSkeleton />;
   return (
     <ListPageSkeleton title="Automationen" primary={NEW_PHOTO_LINK} summary={null}>
-      <PhotoCasesFrame
-        chart={<StageChart counts={null} selected="gesendet" onSelect={choosesNothing} />}
+      <ListPageContent
+        figures={<PhotoCaseFigures counts={null} selected="gesendet" onSelect={choosesNothing} />}
         results={{
           kind: 'ready',
           content: (

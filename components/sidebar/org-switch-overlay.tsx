@@ -10,7 +10,7 @@ import { SERVICE_NAV_ITEMS } from '@/components/service/service-navigation';
 import { SwitchTargetScope, useOrganization } from '@/components/organization/organization-context';
 import { AreaPageSkeleton } from '@/components/loading-states/area-page-skeleton';
 import { PageHeader } from '@/components/shared/page-header';
-import { PageShell } from '@/components/shared/page-shell';
+import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RoleName } from '@/components/sidebar/role-name';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
@@ -130,18 +130,18 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
   ],
   [
     '/service/anlagen',
-    service(),
+    ServiceListSwitchPlaceholder,
     () =>
       import('@/components/loading-states/equipment-page-skeleton').then((m) =>
-        service(m.EquipmentPageSkeleton),
+        page(m.EquipmentSwitchSkeleton),
       ),
   ],
   [
     '/service',
-    service(),
+    ServiceListSwitchPlaceholder,
     () =>
       import('@/components/loading-states/service-cases-page-skeleton').then((m) =>
-        service(m.ServiceCasesPageSkeleton),
+        page(m.ServiceCasesSwitchSkeleton),
       ),
   ],
   [
@@ -238,6 +238,14 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
     () => import('@/components/angebote/offer-list-skeleton').then((m) => angebotePage(m.OffersPageSkeleton)),
   ],
   [
+    '/rechnungen/buchhaltung',
+    titled('Rechnungen'),
+    () =>
+      import('@/components/rechnungen/accounting-months-skeleton').then((m) =>
+        page(m.AccountingMonthsPageSkeleton),
+      ),
+  ],
+  [
     '/rechnungen/eingang',
     titled('Rechnungen'),
     () => import('@/components/rechnungen/incoming-page-skeleton').then((m) => page(m.IncomingPageSkeleton)),
@@ -294,6 +302,23 @@ function zeiterfassung(Content?: ComponentType): Shape {
 
 function service(Content?: ComponentType): Shape {
   return inArea('Service', SERVICE_NAV_ITEMS.length, Content);
+}
+
+/** Reserve the list summary before the route skeleton arrives, without loading list code in the shell. */
+export function ServiceListSwitchPlaceholder() {
+  return (
+    <PageShell pattern="list-page">
+      <PageHeader
+        pattern="list-page"
+        title="Service"
+        subtitle={<Skeleton className="h-5 w-24" />}
+        nav={<TabStripSkeleton count={SERVICE_NAV_ITEMS.length} />}
+      />
+      <PageBody>
+        <Skeleton className="h-64 w-full" />
+      </PageBody>
+    </PageShell>
+  );
 }
 
 function angebote(): Shape {

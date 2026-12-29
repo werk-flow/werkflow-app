@@ -8,7 +8,7 @@ import { ErrorText } from '@/components/ui/error-text';
 import { PlainButton } from '@/components/ui/plain-button';
 import { useServerAction } from '@/hooks/use-server-action';
 import { readInBackground } from '@/lib/data/background-read-client';
-import type { CasePhoto } from '@/lib/photo-cases/case-page';
+import { GONE_WORDS, type CasePhoto } from '@/lib/photo-cases/case-page';
 import { CASE_PHOTOS_GRID } from './case-frame';
 
 const lazyPhotoViewer = lazyDialog(() =>
@@ -85,11 +85,6 @@ function Picture({
     </>
   );
 }
-
-const GONE_WORDS: Readonly<Record<NonNullable<CasePhoto['gone']>, string>> = {
-  trash: 'Dieses Foto liegt im Papierkorb.',
-  replaced: 'Dieses Foto wurde ersetzt. Die neue Version liegt bei der Anfrage.',
-};
 
 function PhotoReading({ reading }: Pick<CasePhoto, 'reading'>) {
   if (!reading) return null;

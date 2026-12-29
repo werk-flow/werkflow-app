@@ -1,5 +1,5 @@
 {
-  "source": "The median of the browser shards of the 5 newest full runs of CI (2026-12-24 to 2026-12-27): https://github.com/werk-flow/werkflow-app/actions/runs/51548699317, https://github.com/werk-flow/werkflow-app/actions/runs/51757733448, https://github.com/werk-flow/werkflow-app/actions/runs/51900759435, https://github.com/werk-flow/werkflow-app/actions/runs/51939914772, https://github.com/werk-flow/werkflow-app/actions/runs/52060662409. The component areas: the median of the 34 passed queue runs with every area from 2026-12-27 04:08 to 08:41 UTC; `fields` and `shell` share the former `shell` group's 782 s by their specs' times in https://github.com/werk-flow/werkflow-app/actions/runs/52004133701 and https://github.com/werk-flow/werkflow-app/actions/runs/52018209244.",
+  "source": "The median of the browser shards of the 5 newest full runs of CI (2026-12-24 to 2026-12-27): https://github.com/werk-flow/werkflow-app/actions/runs/51548699317, https://github.com/werk-flow/werkflow-app/actions/runs/51757733448, https://github.com/werk-flow/werkflow-app/actions/runs/51900759435, https://github.com/werk-flow/werkflow-app/actions/runs/51939914772, https://github.com/werk-flow/werkflow-app/actions/runs/52060662409. The component areas: the median of the 34 passed queue runs with every area from 2026-12-27 04:08 to 08:41 UTC; `fields` and `shell` share the former `shell` group's 782 s by their specs' times in https://github.com/werk-flow/werkflow-app/actions/runs/52004133701 and https://github.com/werk-flow/werkflow-app/actions/runs/52018209244. Inventory and sales split the median 917 s of 12 completed inventory groups in the merge queue on 2026-12-29 (03:59 to 10:35 UTC) by their specs’ times in two full verification logs.",
   "defaultSeconds": 98,
   "groups": {
     "audit:lab:field": 104,
@@ -156,10 +156,11 @@
     "ui:contracts:customers": 232,
     "ui:contracts:design": 540,
     "ui:contracts:fields": 355,
-    "ui:contracts:inventory": 432,
+    "ui:contracts:inventory": 465,
     "ui:contracts:organization": 404,
     "ui:contracts:report-redraw": 16,
     "ui:contracts:reports": 93,
+    "ui:contracts:sales": 452,
     "ui:contracts:shell": 427,
     "ui:contracts:time": 474,
     "ui:contracts:work": 448
@@ -169,10 +170,11 @@
     "ui:contracts:customers": 148,
     "ui:contracts:design": 155,
     "ui:contracts:fields": 127,
-    "ui:contracts:inventory": 159,
+    "ui:contracts:inventory": 142,
     "ui:contracts:organization": 243,
     "ui:contracts:report-redraw": 15,
     "ui:contracts:reports": 41,
+    "ui:contracts:sales": 163,
     "ui:contracts:shell": 287,
     "ui:contracts:time": 219,
     "ui:contracts:work": 246

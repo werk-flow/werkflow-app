@@ -1,3 +1,4 @@
+import type { RequestWork } from '@/lib/requests/outcome';
 import type { Tables } from '@werkflow/database-types';
 import type { ClientRequest } from '@/lib/requests/types';
 import { formatGermanDate } from '@/lib/utils';
@@ -19,6 +20,11 @@ export type CasePhoto = {
   gone: 'trash' | 'replaced' | null;
   /** Where the browser loads the original for a short time; null when that address could not be made. */
   url: string | null;
+};
+
+export const GONE_WORDS: Readonly<Record<NonNullable<CasePhoto['gone']>, string>> = {
+  trash: 'Dieses Foto liegt im Papierkorb.',
+  replaced: 'Dieses Foto wurde ersetzt. Die neue Version liegt bei der Anfrage.',
 };
 
 /** What the office asked for after the first sending. */
@@ -50,7 +56,7 @@ export type SentPhotoCase = {
   client: { id: string; name: string } | null;
   siteAddress: string | null;
   /** The work the Anfrage became or was added to. */
-  work: { label: string; href: string } | null;
+  work: RequestWork | null;
   /** The refusal that keeps the case from being deleted, a key of `PHOTO_CASE_REFUSALS`. */
   deletionBlocker: string | null;
 };
@@ -58,8 +64,6 @@ export type SentPhotoCase = {
 /** One customer's case. Before it is sent, nothing of its content is here: only the stage and how many photos came. */
 export type PhotoCaseDetail = PhotoCaseListEntry & {
   stage: PhotoCaseStage;
-  /** Every link for what is still to be sent ran out, so the customer can open none. */
-  linkExpired: boolean;
   sent: SentPhotoCase | null;
 };
 
@@ -147,3 +151,7 @@ export function openCaseWords({
     ? 'Der Kunde hat den Link geöffnet, aber noch nichts geschickt.'
     : 'Der Kunde hat den Link geöffnet, aber noch kein Foto geschickt.';
 }
+
+/** Only the Anfrage number goes into the download name and HTTP header. */
+export const casePdfName = (number: string | null): string =>
+  `${number?.replace(/[^a-zA-Z0-9_-]/g, '-') || 'Anfrage'}.pdf`;

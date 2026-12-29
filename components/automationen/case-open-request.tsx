@@ -63,7 +63,7 @@ export function useOpenRequest(organizationId: string, caseId: string, missing: 
 export function OpenRequest({
   missing,
   words,
-  remind,
+  linkLabel,
   disabled,
   error,
   preloadLink,
@@ -72,7 +72,7 @@ export function OpenRequest({
 }: {
   missing: FurtherRequest;
   words: string;
-  remind: boolean;
+  linkLabel: string;
   disabled: boolean;
   error: string | null;
   preloadLink: () => void;
@@ -98,7 +98,7 @@ export function OpenRequest({
           onFocus={preloadLink}
           onClick={onFurtherLink}
         >
-          {remind ? 'Erinnern' : 'Neuer Link'}
+          {linkLabel}
         </Button>
         <Button
           type="button"

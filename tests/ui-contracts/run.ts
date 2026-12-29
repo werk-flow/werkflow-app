@@ -60,6 +60,9 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
         {
           name: 'isolated-service-boundaries',
           setup(builder) {
+            builder.onResolve({ filter: /^@\/lib\/incoming-invoices\/decision-actions$/ }, () => ({
+              path: join(import.meta.dir, 'incoming-record-boundaries.tsx'),
+            }));
             // Next aliases its Flight client to the Turbopack build.
             builder.onResolve({ filter: /^react-server-dom-webpack\/client$/ }, () => ({
               path: Bun.resolveSync(
@@ -501,6 +504,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('service-list-rows.tsx') ||
                 /\/offers-(?:list|rows)\.tsx$/.test(args.importer) ||
                 args.importer.endsWith('work-handover-next-step.tsx') ||
+                args.importer.endsWith('work-handover-section.tsx') ||
                 args.importer.endsWith('page-header.tsx') ||
                 args.importer.endsWith('record-actions.tsx') ||
                 args.importer.endsWith('ids-basket-takeover.tsx') ||
@@ -603,7 +607,12 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               { filter: /^(?:next\/navigation|next\/link|@\/hooks\/use-realtime-router-refresh)$/ },
               (args) => {
-                if (!/\/(?:(?:open-items|incoming)-[^/]+|incoming\/record)\.tsx$/.test(args.importer)) return;
+                if (
+                  !/\/(?:(?:open-items|incoming|accounting-months)-[^/]+|incoming\/(?:record|next-step))\.tsx$/.test(
+                    args.importer,
+                  )
+                )
+                  return;
                 if (args.path === 'next/navigation')
                   return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
                 return {

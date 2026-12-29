@@ -29,12 +29,11 @@ async function mountRecord(page: Page, width: number, mode: Window['recordMode']
   });
 }
 for (const width of [375, 1280, 1920] as const) {
-  test('read-only invoice keeps the facts through a failed refresh at ' + width, async ({ page }) => {
+  test('an invoice keeps the facts through a failed refresh at ' + width, async ({ page }) => {
     await mountRecord(page, width);
     await expect(page.getByRole('main').getByText('1.487,50 €', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Freigeben|Ablehnen|Zahlung erfassen|Werte/ })).toHaveCount(
-      0,
-    );
+    await expect(page.getByRole('button', { name: /Zahlung erfassen|Werte/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Freigeben' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Ansehen' })).toHaveAttribute('href', /eingang\/.*2$/);
     await expect(page.getByRole('main').getByText(/Skonto bis .* eingetragen/)).toBeVisible();
     await expect(page.getByRole('main').getByText('Kupferrohr')).toBeVisible();
@@ -104,13 +103,17 @@ test('a first failure retries the page', async ({ page }) => {
 });
 
 for (const width of [375, 1280])
-  test('the incoming loading frame holds a structured PDF at ' + width, async ({ page }) => {
+  test('the incoming loading frame holds an approvable structured PDF at ' + width, async ({ page }) => {
     await mountRecord(page, width);
-    await displayRecord(page, 'standard');
-    await expect(page.getByRole('main').getByText('Noch nicht zugeordnet')).toBeVisible();
+    await displayRecord(page, 'assigned');
+    await expect(page.getByRole('heading', { name: /Haustechnik Sonnenberg/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Freigeben' })).toBeVisible();
+    const card = page.getByRole('main').locator('[data-pattern-region="next"]');
+    const cardHeight = () => card.evaluate((node) => node.getBoundingClientRect().height);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await startSkeletonGeometry(page);
     const ready = await readSkeletonGeometry(page);
+    const height = await cardHeight();
     const historyRow = page
       .getByRole('main')
       .locator('[data-pattern-region="history"] [data-slot="list-row"]');
@@ -119,6 +122,8 @@ for (const width of [375, 1280])
     await expect(page.getByRole('main').locator('[data-slot="skeleton"]')).not.toHaveCount(0);
     const loading = await readSkeletonGeometry(page);
     await stopSkeletonGeometry(page);
+    await expect(card).toBeVisible();
+    expect(Math.abs(height - (await cardHeight()))).toBeLessThanOrEqual(8);
     expect(await historyRow.evaluate((row) => getComputedStyle(row).gridTemplateColumns)).toBe(columns);
     const timestamp = historyRow.locator(':scope > :first-child');
     await expect(timestamp.locator('[data-slot="skeleton"]')).toHaveCount(2);

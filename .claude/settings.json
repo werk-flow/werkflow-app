@@ -75,6 +75,16 @@
         ]
       },
       {
+        "matcher": "^mcp__t3[-_]code__t3_thread_send$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun --no-env-file \"$CLAUDE_PROJECT_DIR/.claude/hooks/queue-coordinator.ts\"",
+            "timeout": 20
+          }
+        ]
+      },
+      {
         "matcher": "mcp__.*__(delegate_task|t3_thread_launch|create_threads)",
         "hooks": [
           {

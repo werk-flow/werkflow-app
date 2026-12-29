@@ -35,6 +35,7 @@ Rechnung hochladen
 Ausgang
 Eingang
 Offene Posten
+Buchhaltung
 Status:
 Zu prüfen
 Noch keine Eingangsrechnungen

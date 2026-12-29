@@ -534,7 +534,10 @@ export async function uploadIntoDocumentsSection(
   const section = documentsRegion(documentsContainer);
   await expect(section).toHaveCount(1);
   await expect(section).toBeVisible();
-  await documentsRegionUploadInput(section).setInputFiles(filePath);
+  const upload = documentsRegionUploadInput(section);
+  // Handing over files asks for no enabled input, unlike the upload button a person presses.
+  await expect(upload).toBeEnabled();
+  await upload.setInputFiles(filePath);
   const uploadDialog = documentDialog(page, 'upload');
 
   // Direct-to-R2 upload dialog: the dialog closes itself 650 ms after a fully

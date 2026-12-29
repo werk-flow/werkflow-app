@@ -8,8 +8,9 @@ import {
   createSessionFromCalendarBlock,
   getCalendarBlockDisplaySegments,
   shownActivityKind,
+  splitIntoBlocks,
 } from './calendar-blocks';
-import { getDefaultTimeTrackingSettings } from './settings';
+import { getAutomaticBreakRanges, getDefaultTimeTrackingSettings } from './settings';
 import type { TimeEntry, TimeEntryType } from './types';
 import { dayBreakPolicy } from './weekly';
 
@@ -119,6 +120,7 @@ describe('a block that ends at midnight', () => {
       entry('resume', 'break_end', MIDNIGHT),
       entry('out', 'clock_out', '2026-09-18T00:00:00.000Z'),
     ]);
+    expect(blocks.map((block) => block.endEntry?.id)).toEqual(['resume']);
     expect(
       blocks.map((block) => block.segments.map((segment) => [segment.type, segment.start, segment.end])),
     ).toEqual([
@@ -205,6 +207,132 @@ test('a live shift on a job that ends in a break keeps its clock-out in its bloc
   expect(
     blocks.map(({ endEntry, sourceEntries }) => [endEntry?.id, sourceEntries.map((source) => source.id)]),
   ).toEqual([['out', ['in', 'pause', 'pause-end', 'out']]]);
+});
+
+test('a final break corrected to work keeps the simultaneous clock-out on the job', () => {
+  const corrected = { jobId: null, activityKind: 'work', correctionApplicationId: 'change' } as const;
+  const entries = [
+    entry('in', 'clock_in', '2026-09-17T06:00:00.000Z'),
+    { ...entry('pause', 'break_start', '2026-09-17T10:00:00.000Z'), ...corrected },
+    { ...entry('resume', 'break_end', '2026-09-17T12:30:00+02:00'), ...corrected },
+    { ...entry('out', 'clock_out', '2026-09-17T10:30:00.000Z'), ...corrected },
+  ];
+  const [block] = calculateCalendarWorkBlocks(entries);
+  expect(block?.endEntry?.id).toBe('out');
+  expect(block?.sourceEntries).toEqual(entries);
+  expect(block?.sharedBreakEndId).toBeUndefined();
+  // The split used by deletion must not leave a second, hidden block holding the end.
+  expect(splitIntoBlocks(entries)).toHaveLength(1);
+});
+
+test('a resumed job keeps its own clock-out even one second after the break end', () => {
+  const blocks = splitIntoBlocks([
+    entry('in', 'clock_in', '2026-09-17T06:00:00.000Z'),
+    entry('pause', 'break_start', '2026-09-17T10:00:00.000Z'),
+    { ...entry('resume', 'break_end', '2026-09-17T10:30:00.000Z'), jobId: null },
+    { ...entry('out', 'clock_out', '2026-09-17T10:30:01.000Z'), jobId: null },
+  ]);
+  expect(blocks.map(({ startEntry, endEntry }) => [startEntry.id, endEntry?.id])).toEqual([
+    ['in', 'resume'],
+    ['resume', 'out'],
+  ]);
+});
+
+const automatic = {
+  ...getDefaultTimeTrackingSettings('10000000-0000-4000-8000-000000000001'),
+  breakMode: 'automatic' as const,
+  autoBreakThresholdMinutes: 360,
+  autoBreakDurationMinutes: 30,
+};
+
+test('standby before a recorded break delays the automatic break by the standby time alone', () => {
+  const [block] = calculateCalendarWorkBlocks([
+    { ...entry('in', 'clock_in', '2026-09-17T06:00:00.000Z'), activityKind: 'standby' },
+    entry('pause', 'break_start', '2026-09-17T07:00:00.000Z'),
+    entry('resume', 'break_end', '2026-09-17T07:15:00.000Z'),
+    entry('out', 'clock_out', '2026-09-17T13:15:00.000Z'),
+  ]);
+  if (!block) throw new Error('The day keeps its block.');
+  const session = createSessionFromCalendarBlock(block, NOW, automatic);
+  expect(session.breakDayPosition).toBeUndefined();
+  expect(
+    session.breaks?.map(({ breakStart, breakEnd }) => [breakStart.timestamp, breakEnd?.timestamp]),
+  ).toEqual([['2026-09-17T12:30:00.000Z', '2026-09-17T13:00:00.000Z']]);
+  expect(createSessionFromCalendarBlock(block, NOW).breaks?.map(({ breakStart }) => breakStart.id)).toEqual([
+    'pause',
+  ]);
+});
+
+test.each([
+  { first: 4369, second: 10994, third: 6237, last: 0 },
+  { first: 603, second: 3006, third: 17870, last: 121 },
+])(
+  'details keep the third job’s share at exactly six hours, with $last seconds after it',
+  ({ first, second, third, last }) => {
+    const at = (seconds: number) => new Date(Date.UTC(2026, 8, 17, 6) + seconds * 1000).toISOString();
+    const start = first + second + 3600;
+    const end = start + third;
+    const block = calculateCalendarWorkBlocks([
+      entry('in', 'clock_in', at(0)),
+      entry('leave', 'clock_out', at(first)),
+      entry('next', 'clock_in', at(first)),
+      entry('pause', 'break_start', at(first + second - 60)),
+      { ...entry('resume', 'break_end', at(first + second)), activityKind: 'standby' },
+      entry('out', 'clock_out', at(start)),
+      entry('third', 'clock_in', at(start)),
+      entry('finish', 'clock_out', at(end)),
+      ...(last ? [entry('last', 'clock_in', at(end)), entry('done', 'clock_out', at(end + last))] : []),
+    ])[2];
+    if (!block) throw new Error('The day keeps the third job.');
+    const { breakPolicy, breakDayPosition } = createSessionFromCalendarBlock(block, NOW, automatic);
+    const ranges = getAutomaticBreakRanges(block.start, block.end, breakPolicy, breakDayPosition);
+    expect(ranges).toEqual([{ breakStart: new Date(at(end + last - 1800)), breakEnd: new Date(at(end)) }]);
+  },
+);
+
+test.each([
+  { hiddenMs: 1999, shareMs: 0 },
+  { hiddenMs: 2000, shareMs: 237_000 },
+])('a hidden $hiddenMs ms job counts toward the 30-minute threshold in details', ({ hiddenMs, shareMs }) => {
+  const at = (ms: number) => new Date(Date.UTC(2026, 8, 17, 6) + ms).toISOString();
+  const blocks = calculateCalendarWorkBlocks([
+    entry('in', 'clock_in', at(0)),
+    entry('out', 'clock_out', at(60_000)),
+    entry('second', 'clock_in', at(60_000)),
+    entry('leave', 'clock_out', at(835_000)),
+    entry('third', 'clock_in', at(835_000)),
+    entry('finish', 'clock_out', at(1_798_000)),
+    entry('last', 'clock_in', at(1_798_000)),
+    entry('done', 'clock_out', at(1_798_000 + hiddenMs)),
+  ]);
+  expect(blocks).toHaveLength(3);
+  const block = blocks[1];
+  if (!block) throw new Error('The day keeps the second job.');
+  const { breakPolicy, breakDayPosition } = createSessionFromCalendarBlock(block, NOW, {
+    ...automatic,
+    autoBreakThresholdMinutes: 30,
+    autoBreakDurationMinutes: 20,
+  });
+  const ranges = getAutomaticBreakRanges(block.start, block.end, breakPolicy, breakDayPosition);
+  expect(ranges.map(({ breakStart, breakEnd }) => breakEnd.getTime() - breakStart.getTime())).toEqual(
+    shareMs ? [shareMs] : [],
+  );
+});
+
+test.each([0, 1])('a break overlapping the edited block by %i ms has no empty share', (overlap) => {
+  const end = Date.UTC(2026, 8, 17, 6, 9, 44);
+  const ranges = getAutomaticBreakRanges(
+    new Date(end - 524_000),
+    new Date(end),
+    { ...automatic, autoBreakThresholdMinutes: 30, autoBreakDurationMinutes: 20 },
+    {
+      countsTowardBreak: true,
+      beforeMinutes: 72 / 60,
+      afterMinutes: 20 - overlap / 60_000,
+      hiddenMinutes: (4000 + overlap) / 60_000,
+    },
+  );
+  expect(ranges).toEqual(overlap ? [{ breakStart: new Date(end - overlap), breakEnd: new Date(end) }] : []);
 });
 
 test("a day counts by the rule at its last recorded entry, not at the calendar's own day end", () => {

@@ -71,11 +71,12 @@ export const RUN_ORGANIZATION_PATTERN = `${ORGANIZATION_PREFIX}%`;
  * Staging returns only actors whose run address matches their own marker. Only the secret key
  * writes the marker. No other user's id or address leaves the database.
  */
-export function runActorsQuery(): { query: string; parameters: string[] } {
+export function runActorsQuery(solo: string | null = null): { query: string; parameters: string[] } {
   const addresses = RUN_ADDRESSES.map((_, index) => `replace($${index + 1}, '${RUN_SLOT}', run.marker)`);
+  const scope = solo === null ? '' : ` and email = $${RUN_ADDRESSES.length + 1}`;
   return {
-    query: `select id, email, created_at, run.marker as run_marker, run.retired as retired_marker from auth.users cross join lateral (select raw_app_meta_data->>'werkflow_agent_run' as marker, raw_app_meta_data->>'${RETIRED_MARKER}' as retired) run where run.marker ~ '^20[0-9]{6}-[0-9]{4}-[0-9a-f]{6}$' and email in (${addresses.join(', ')})`,
-    parameters: [...RUN_ADDRESSES],
+    query: `select id, email, created_at, run.marker as run_marker, run.retired as retired_marker from auth.users cross join lateral (select raw_app_meta_data->>'werkflow_agent_run' as marker, raw_app_meta_data->>'${RETIRED_MARKER}' as retired) run where run.marker ~ '^20[0-9]{6}-[0-9]{4}-[0-9a-f]{6}$' and email in (${addresses.join(', ')})${scope}`,
+    parameters: solo === null ? [...RUN_ADDRESSES] : [...RUN_ADDRESSES, runActorEmail(solo)],
   };
 }
 
@@ -230,7 +231,7 @@ export function failureText(error: unknown, secrets: readonly string[]): string 
   if (!(error instanceof Error)) return 'unknown failure';
   const action = BROWSER_ACTION.exec(error.message.replace(/^Error: /, ''))?.[0];
   const kind = /^[A-Za-z]+$/.test(error.name) ? error.name : 'Error';
-  return action ? `${action} failed (${kind})` : `${kind}`;
+  return redact(action ? `${action} failed (${kind})` : kind, secrets);
 }
 
 /**
@@ -270,6 +271,8 @@ export function factLine(
   facts: Readonly<Record<string, Fact>> = {},
   secrets: readonly string[] = [],
 ): string {
+  if (redact(step, secrets) !== step || Object.keys(facts).some((name) => redact(name, secrets) !== name))
+    throw new StagingFailure('Print fixed step and field names only.');
   const parts = Object.entries(facts).map(([name, value]) => {
     if (typeof value === 'string' && redact(value, secrets) !== value)
       throw new StagingFailure(

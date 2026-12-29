@@ -1,7 +1,4 @@
-import { calculateInvoice } from '../../../lib/invoicing/calculate';
-import { pdfCarrying } from '../../../lib/invoicing/fixtures/e-invoice-pdf';
-import { STANDARD_RATE_INVOICE } from '../../../lib/invoicing/fixtures/reference-invoices';
-import { toEn16931 } from '../../../lib/invoicing/to-en16931';
+import { AUDIT_INCOMING_SUPPLIER, incomingPdf } from './incoming-pdf';
 import { nextSupplierRegistration, uploadInvoices, uploadLayer } from './invoice-steps';
 import { dismissDialog } from '../../golden/support/steps/interaction';
 import { surfaceFixture } from './surface-fixtures';
@@ -69,29 +66,16 @@ export async function surfaceDestination(
   return isDynamicRoute(route) ? detailDestination(route, page, world, businessDate) : { route };
 }
 
-/** Uploads one incoming invoice into the organization the page is signed in to, which need not be the world's own. */
+/** Keep the upload unassigned for the references and the dispute and rejection menus. */
 async function incomingRecordDestination(
   page: Page,
   world: TestWorld,
-  organizationId: string,
 ): Promise<{ route: string; heading: string }> {
-  const heading = 'Haustechnik Sonnenberg und Partner GmbH';
-  const id = await surfaceFixture(world, `incoming.record.${organizationId}`, async () => {
-    const draft = STANDARD_RATE_INVOICE;
-    const xml = toEn16931(
-      calculateInvoice({
-        ...draft,
-        number: 'RE-' + crypto.randomUUID().slice(0, 8),
-        seller: { ...draft.seller, name: heading },
-        delivery: { kind: 'date', date: '2026-11-10' },
-        paymentTerms: { ...draft.paymentTerms, discount: null },
-        lines: draft.lines.slice(1, 2),
-      }),
-    );
-    const buffer = Buffer.from(await pdfCarrying(xml, { zugferd: true }));
+  const id = await surfaceFixture(world, 'incoming.record', async () => {
+    const buffer = Buffer.from(await incomingPdf('RE-2026-0417'));
     await openSurface(page, { route: '/rechnungen/eingang' });
     const [saved] = await Promise.all([
-      nextSupplierRegistration(page, organizationId),
+      nextSupplierRegistration(page, world.orgId),
       uploadInvoices(page, ['Lieferung.pdf'], { mimeType: 'application/pdf', buffer }),
     ]);
     const layer = uploadLayer(page);
@@ -99,15 +83,7 @@ async function incomingRecordDestination(
     await dismissDialog(layer);
     return saved.supplier_invoice_id;
   });
-  return { route: '/rechnungen/eingang/' + id, heading };
-}
-
-export async function openIncomingRecord(
-  page: Page,
-  world: TestWorld,
-  organizationId: string,
-): Promise<void> {
-  await openSurface(page, await incomingRecordDestination(page, world, organizationId));
+  return { route: '/rechnungen/eingang/' + id, heading: AUDIT_INCOMING_SUPPLIER };
 }
 
 const SENT_CUSTOMER = 'Familie Brandstetter';
@@ -135,8 +111,7 @@ export async function detailDestination(
   world: TestWorld,
   businessDate: string,
 ): Promise<{ route: string; heading: string }> {
-  if (pattern === '/rechnungen/eingang/[supplierInvoiceId]')
-    return incomingRecordDestination(page, world, world.orgId);
+  if (pattern === '/rechnungen/eingang/[supplierInvoiceId]') return incomingRecordDestination(page, world);
   if (pattern === '/automationen/[caseId]') {
     // A sent case: the page with every section and action.
     const { id, customer } = await ensureSentPhotoCase(world);

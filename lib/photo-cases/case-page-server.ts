@@ -3,22 +3,15 @@ import 'server-only';
 import { photoCheckCopiesValues } from '@/lib/ai/extract/customer-photo';
 import { formatSiteAddress } from '@/lib/clients/types';
 import { getDocumentViewSignedUrl } from '@/lib/documents/actions';
-import {
-  anyLabelReadFailed,
-  readLabelWave,
-  readRequestRow,
-  type LabelWave,
-} from '@/lib/requests/detail-reads';
-import {
-  offerDetailHref,
-  requestWorkHref,
-  toClientRequest,
-  WORK_TARGET_KIND_LABELS,
-  type WorkTargetKind,
-} from '@/lib/requests/types';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import type { ActionContext } from '@/lib/org/action-context';
+import { anyLabelReadFailed, readLabelWave, readRequestRow } from '@/lib/requests/detail-reads';
+import { readFurtherWork, requestWorkOf } from '@/lib/requests/outcome';
+import { toClientRequest } from '@/lib/requests/types';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { readCompleteRows, ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
 import { formatGermanDate } from '@/lib/utils';
+import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import {
   concernOf,
@@ -37,32 +30,12 @@ import {
   PHOTO_CASE_COLUMNS,
   photoCaseEntry,
   photoCaseProgressSchema,
+  readExpiredLinks,
   type PhotoCaseProgress,
 } from './list-page-server';
 import { PHOTO_READABILITIES } from './photo-check';
+import { isAutomationReleasedFor } from './release-gate';
 import { stageOf } from './stages';
-
-/**
- * Whether the last link for what is still to be sent ran out. While a request is open, only a link that leads to it
- * counts: none of the first round, of an answered request or of one the office took back. The codes end earlier and
- * only lead to a link.
- */
-async function readLinkExpired(admin: AdminClient, row: PhotoCaseProgress, readAt: Date): Promise<boolean> {
-  let links = admin
-    .from('photo_case_tokens')
-    .select('expires_at, photo_case_rounds(id)')
-    .eq('organization_id', row.organization_id)
-    .eq('case_id', row.id)
-    .eq('kind', 'link');
-  if (row.open_round_id)
-    links = links
-      .not('photo_case_rounds', 'is', null)
-      .is('photo_case_rounds.answered_at', null)
-      .is('photo_case_rounds.withdrawn_at', null);
-  const { data, error } = await links.order('expires_at', { ascending: false }).limit(1);
-  if (error) throw new Error('photo_case_link_read_failed');
-  return !data.some((link) => Date.parse(link.expires_at) > readAt.getTime());
-}
 
 const FILE_COLUMNS = 'title, document_id, created_at, documents(deleted_at, current_version_number)';
 
@@ -109,8 +82,11 @@ function goneFrom(document: CaseFile['documents']): CasePhoto['gone'] {
   return document && document.current_version_number > 1 ? 'replaced' : null;
 }
 
-/** The sent photos among `files`, each with its address from the document access. */
+type Destination = 'page' | 'pdf';
+
+/** Only the browser needs signed URLs. The PDF checks document access when it reads an original. */
 const withAddresses = <File extends Pick<CaseFile, 'document_id' | 'documents' | 'title'>>(
+  destination: Destination,
   files: readonly File[],
   caption: (file: File, gone: CasePhoto['gone']) => Pick<CasePhoto, 'note' | 'reading'>,
 ): Promise<CasePhoto[]> =>
@@ -119,7 +95,7 @@ const withAddresses = <File extends Pick<CaseFile, 'document_id' | 'documents' |
       .flatMap((file) => (file.document_id ? [{ file, documentId: file.document_id }] : []))
       .map(async ({ file, documentId }) => {
         const gone = goneFrom(file.documents);
-        const access = gone ? null : await getDocumentViewSignedUrl(documentId);
+        const access = gone || destination === 'pdf' ? null : await getDocumentViewSignedUrl(documentId);
         return {
           documentId,
           title: file.title,
@@ -131,13 +107,18 @@ const withAddresses = <File extends Pick<CaseFile, 'document_id' | 'documents' |
   );
 
 /** The photos of the first round in the order the customer was asked for them. */
-function readPhotos(row: PhotoCaseProgress, files: readonly CaseFile[]): Promise<CasePhoto[]> {
+function readPhotos(
+  row: PhotoCaseProgress,
+  files: readonly CaseFile[],
+  destination: Destination,
+): Promise<CasePhoto[]> {
   const motifs = PHOTO_MOTIFS[storedTopic(row)];
   const position = (file: CaseFile) => {
     const index = motifs.findIndex(({ slot }) => slot === file.slot);
     return index < 0 ? motifs.length : index;
   };
   return withAddresses(
+    destination,
     files.toSorted((one, other) => position(one) - position(other)),
     (file, gone) => ({
       note: photoCheckWords(
@@ -150,7 +131,7 @@ function readPhotos(row: PhotoCaseProgress, files: readonly CaseFile[]): Promise
 }
 
 /** What the customer sent for each further request, also for one that was replaced while they answered. */
-function readAnswers(rounds: readonly CaseRound[]): Promise<AnsweredRequest[]> {
+function readAnswers(rounds: readonly CaseRound[], destination: Destination): Promise<AnsweredRequest[]> {
   return Promise.all(
     rounds
       .flatMap(({ answered_at: answeredAt, ...round }) => (answeredAt ? [{ ...round, answeredAt }] : []))
@@ -158,6 +139,7 @@ function readAnswers(rounds: readonly CaseRound[]): Promise<AnsweredRequest[]> {
       .map(async ({ id, wanted, asked_at: askedAt, answeredAt, answer, photo_case_files: files }) => {
         const day = formatGermanDate(answeredAt);
         const photos = await withAddresses(
+          destination,
           files.toSorted((one, other) => one.title.localeCompare(other.title, 'de', { numeric: true })),
           // The section names the day everything was sent; a photo may have come before.
           ({ created_at }) => {
@@ -170,48 +152,11 @@ function readAnswers(rounds: readonly CaseRound[]): Promise<AnsweredRequest[]> {
   );
 }
 
-/** The Servicefall made of the Anfrage, and the existing work it was added to; it has one of each at most. */
-const readFurtherWork = (admin: AdminClient, organizationId: string, requestId: string) =>
-  Promise.all([
-    admin
-      .from('service_cases')
-      .select('id, case_number')
-      .eq('organization_id', organizationId)
-      .eq('source_request_id', requestId)
-      .maybeSingle(),
-    admin
-      .from('work_request_entries')
-      .select(
-        'jobs(id, job_number, title), projects(id, project_number, name), service_cases(id, case_number)',
-      )
-      .eq('organization_id', organizationId)
-      .eq('request_id', requestId)
-      .maybeSingle(),
-  ]);
-
-/** What the Anfrage became, linked under the name its own page gives it. */
-function workOf(
-  [, , , , , convertedJob, convertedProject, convertedOffer]: LabelWave,
-  [convertedServiceCase, attached]: Awaited<ReturnType<typeof readFurtherWork>>,
-): SentPhotoCase['work'] {
-  const link = (kind: WorkTargetKind, id: string, number: string | null, name: string) => ({
-    label: `${WORK_TARGET_KIND_LABELS[kind]} ${number ?? name}`,
-    href: requestWorkHref({ kind, id, number }),
-  });
-  const offer = convertedOffer.data;
-  if (offer) return { label: `Angebot ${offer.offer_number}`, href: offerDetailHref(offer.id) };
-  const job = attached.data?.jobs ?? convertedJob.data;
-  if (job) return link('job', job.id, job.job_number, job.title);
-  const project = attached.data?.projects ?? convertedProject.data;
-  if (project) return link('project', project.id, project.project_number, project.name);
-  const serviceCase = attached.data?.service_cases ?? convertedServiceCase.data;
-  return serviceCase ? link('service_case', serviceCase.id, serviceCase.case_number, '') : null;
-}
-
 /** What the customer sent, with its Anfrage as that one's own page reads it. */
 async function readSent(
   admin: AdminClient,
   row: PhotoCaseProgress,
+  destination: Destination,
   { requestId, sentAt }: { requestId: string; sentAt: string },
 ): Promise<SentPhotoCase> {
   const organizationId = row.organization_id;
@@ -226,8 +171,8 @@ async function readSent(
     throw new Error('sent_photo_case_read_failed');
   const request = toClientRequest(stored.data);
   const [photos, answers, labels] = await Promise.all([
-    readPhotos(row, files.data),
-    readAnswers(rounds.data),
+    readPhotos(row, files.data, destination),
+    readAnswers(rounds.data, destination),
     readLabelWave(admin, organizationId, request, []),
   ]);
   if (anyLabelReadFailed(labels, furtherWork[0])) throw new Error('photo_case_request_labels_failed');
@@ -259,20 +204,21 @@ async function readSent(
           city: site.data.city,
         })) ||
       null,
-    work: workOf(labels, furtherWork),
+    work: requestWorkOf(labels, furtherWork),
     deletionBlocker: blocker.data,
   };
 }
 
-/**
- * One customer's case, or null when the organization has none under this id. Internal reader: the page established
- * Admin or Büro of the released organization. A failed read throws, except for the address of a photo, which the
- * page can ask for again.
- */
-export async function readPhotoCaseDetail(
-  organizationId: string,
+/** The page redirects a non-office member. The PDF answers every refusal like an unknown case. */
+export async function readOfficeCase(
+  membership: Pick<ActionContext, 'role' | 'orgId'>,
   caseId: string,
+  destination: Destination,
 ): Promise<PhotoCaseDetail | null> {
+  if (!canDoOfficeWork(membership.role)) return null;
+  if (!uuidSchema.safeParse(caseId).success || !(await isAutomationReleasedFor(membership.orgId)))
+    return null;
+  const organizationId = membership.orgId;
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin
     .from('photo_case_progress')
@@ -283,22 +229,22 @@ export async function readPhotoCaseDetail(
   if (error) throw new Error('photo_case_read_failed');
   if (!data) return null;
   const row = photoCaseProgressSchema.parse(data);
+  if (destination === 'pdf' && row.sent_at === null) return null;
   if (row.sent_at !== null && row.request_id === null) throw new Error('sent_photo_case_without_request');
   const readAt = new Date();
   const stage = stageOf(row);
   const awaits = row.received_at === null;
-  const [photos, linkExpired, sent] = await Promise.all([
+  const [photos, expired, sent] = await Promise.all([
     awaits ? countUnsentPhotos(admin, organizationId, [row.id]) : null,
-    awaits && readLinkExpired(admin, row, readAt),
+    readExpiredLinks(admin, organizationId, [row], readAt),
     row.request_id !== null && row.sent_at !== null
-      ? readSent(admin, row, { requestId: row.request_id, sentAt: row.sent_at })
+      ? readSent(admin, row, destination, { requestId: row.request_id, sentAt: row.sent_at })
       : null,
   ]);
   return {
-    ...photoCaseEntry(row, stage, photos?.get(row.id) ?? 0, readAt),
+    ...photoCaseEntry(row, stage, photos?.get(row.id) ?? 0, readAt, expired),
     deletable: !sent || sent.deletionBlocker === null,
     stage,
-    linkExpired,
     sent,
   };
 }

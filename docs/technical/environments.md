@@ -31,7 +31,7 @@ Both use Micro compute for one business. Latency rises with concurrency. Canary 
 
 - Set the matching project and bucket in each Vercel environment. For `NEXT_PUBLIC_SITE_URL` (the [IDS basket return](../features/inventory.md#opening-a-wholesalers-shop)), use the production domain in Production and the staging URL below in Preview.
 - Vercel Authentication protects `https://werkflow-app-git-main-werkflows-projects.vercel.app`. Allow staging Auth redirects there for invites and passwords. The phone app uses [another address](phone-setup.md).
-- Git builds `production` on [release](#release-and-rollback). At 17:00 Berlin the nightly dispatches `staging.yml` unless this commit already deployed. [Deploy manually](../../.claude/skills/staging-journey/SKILL.md#before-you-start) with `gh workflow run staging.yml --ref main`. A successful deploy starts [staging phone updates](phone-setup.md#staging-updates) with separate alerts.
+- Git builds `production` on [release](#release-and-rollback). The 17:00 Berlin nightly dispatches `staging.yml` when `main` differs from the last successful deployment. [Check the deployed commit](../../.claude/skills/staging-journey/SKILL.md#before-you-start) before testing or sharing staging. A successful deploy starts [staging phone updates](phone-setup.md#staging-updates) with separate alerts.
 - The Ignored Build Step cancels other builds without failure mail, even without `vercel.json` (`git.deploymentEnabled`). Health fails if it differs from `.github/vercel/ignored-build-step.sh`. Update both together.
 - `SUPABASE_ACCESS_TOKEN` is never on Vercel.
 
@@ -39,7 +39,7 @@ Both use Micro compute for one business. Latency rises with concurrency. Canary 
 
 Document each dashboard change in its owner doc the same day. Whoever requested it records what, where, why and how to undo it.
 
-Match Auth settings, mail templates, SMTP and rate limits across projects in their dashboards.
+Match Auth settings, mail templates, SMTP and rate limits across projects. The owner [sets up account change notifications](auth-notifications.md) on staging first.
 
 - After production Auth changes, run [PROD inspection](#which-tool-reaches-what) with `-f auth=compare`. `-f auth=apply` copies mail settings and selected Auth flags to staging.
 - `bun run auth:check` compares staging Auth with `lib/security/supabase-project-checks.ts`. Update both together.
@@ -143,7 +143,7 @@ Agents never read production data. Tool results reach the model provider. Claude
 7. Never edit the `*baseline*` repair migrations.
 8. A Realtime transport change has no expand step: pause writes, drain requests from the old app, change the database, deploy the compatible app, make open tabs reload, verify an authorized receiver, then reopen writes.
 
-Between releases, a `@destructive` migration waits only for a production release and can break older staging builds until redeployment, so [deploy staging](#vercel) before use. `migrations:check`, `types:check` and `realtime:check` omit whole schemas and function bodies. `lib/testing/local-stack/migration-targets.ts` names order gate limits. [PROD inspection](#which-tool-reaches-what) fails on drift by comparing app object hashes once both ledgers match.
+Between releases, a `@destructive` migration waits only for a production release and can break older staging builds until the [daily build](#vercel) includes the migration. `migrations:check`, `types:check` and `realtime:check` omit whole schemas and function bodies. `lib/testing/local-stack/migration-targets.ts` names order gate limits. [PROD inspection](#which-tool-reaches-what) fails on drift by comparing app object hashes once both ledgers match.
 
 ## Work in a worktree
 
