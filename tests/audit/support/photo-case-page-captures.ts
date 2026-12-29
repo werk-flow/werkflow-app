@@ -1,6 +1,11 @@
 import { expect } from '@playwright/test';
 import { putStorageObject } from '../../../lib/storage/r2';
-import { makeReminderDue, REMINDED_CUSTOMER, seedSentPhotoCase } from '../../golden/support/db/photo-cases';
+import {
+  makeReminderDue,
+  readSentRequest,
+  REMINDED_CUSTOMER,
+  seedSentPhotoCase,
+} from '../../golden/support/db/photo-cases';
 import { seedPhotoReadings } from '../../golden/support/db/photo-case-readings';
 import { seedFurtherRequest } from '../../golden/support/db/photo-case-rounds';
 import { createAdminClient } from '../../golden/support/db/shared';
@@ -128,6 +133,26 @@ const waiting: SetCapture['destination'] = async (world) => {
 
 /** Captures of the set `automationen-2026-12-25`, which the page's slice adds to it. */
 export const CASE_PAGE_CAPTURES: readonly SetCapture[] = [
+  {
+    ...screen,
+    id: 'anfrage-fotolink',
+    route: '/anfragen/[requestId]',
+    destination: async (world) => {
+      const customer = 'Familie Mustertal';
+      await ensureDrawnCase(world, 'anfrage-fotolink', {
+        customer,
+        requestNumber: 'ANF-2026-0991',
+        ...ONE_PHOTO,
+      });
+      const request = await readSentRequest(world.orgId, customer);
+      return { route: `/anfragen/${request.id}` };
+    },
+    act: async (scope) => {
+      const link = scope.getByRole('link', { name: 'Fotos und Angaben ansehen' });
+      await expect(link).toBeVisible();
+      await link.scrollIntoViewIfNeeded();
+    },
+  },
   {
     id: 'fall-viele-fotos',
     ...screen,

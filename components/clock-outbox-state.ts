@@ -116,31 +116,33 @@ type FirstLook = 'closed' | 'open' | 'failed';
  */
 const FIRST_LOOK_WAIT_MS = 10_000;
 
-/**
- * How often one ask loads the outbox's code while the page is online. The code is two files, and a load
- * fails with the first of them: the other one's request from before the signal returned may still run,
- * and its failure ends the next load too.
- */
-const LOADS_PER_ASK = 2;
+/** Bound recovery even if a loader reports a different error on every attempt. */
+const MAX_OUTBOX_RETRIES = 8;
 
 /**
- * The page's asks for the outbox's code. An ask during a load, such as `online` while it still fails,
- * joins that load and renews its tries. Without signal an ask loads once, and nothing repeats by itself.
+ * An import fails on the first failed script. Each remaining script from before reconnect can
+ * still reject a later import. Next names the script in the error, so retry each failure once.
+ * An ask during a load renews that allowance without starting a second load.
  */
 function outboxAsks(isEnded: () => boolean): () => Promise<ClockOutboxModule | 'none' | 'joined'> {
   let loading = false;
-  let loadsLeft = 0;
+  let failures: Set<string>;
   const load = async (): Promise<ClockOutboxModule | 'none'> => {
-    loadsLeft -= 1;
+    const ask = failures;
     try {
       return await loadClockOutbox();
-    } catch {
-      // No signal is the expected cause: `online`, a retry or the next start asks again.
-      return loadsLeft > 0 && navigator.onLine && !isEnded() ? load() : 'none';
+    } catch (error) {
+      if (!navigator.onLine || isEnded()) return 'none';
+      // A load already in flight when the latest ask arrived does not spend its retries.
+      if (ask !== failures) return load();
+      const reason = error instanceof Error ? error.message : '';
+      if (ask.has(reason) || ask.size >= MAX_OUTBOX_RETRIES) return 'none';
+      ask.add(reason);
+      return load();
     }
   };
   return async () => {
-    loadsLeft = LOADS_PER_ASK;
+    failures = new Set();
     if (loading) return 'joined';
     loading = true;
     const outbox = await load();

@@ -14,7 +14,6 @@ import type { SicknessCalendarEntry } from '@/lib/sickness/actions';
 import { calculateCalendarWorkBlocks } from '@/lib/time-tracking/calendar-blocks';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { unavailabilityOn, type Unavailability } from '@/lib/planning/availability';
-import { toLocalDateString } from '@/lib/utils';
 import type { VacationCalendarEntry } from '@/lib/vacation/calendar-actions';
 
 /**
@@ -294,7 +293,7 @@ export function absenceItems(input: {
   return items;
 }
 
-/** Recorded time per person and local date, with the provisional flag, for the actual-time strip. */
+/** Recorded time per person and Berlin date, with the provisional flag, for the actual-time strip. */
 export function actualMinutesByUserDate(
   entries: readonly TimeEntry[],
   now = new Date(),
@@ -310,7 +309,7 @@ export function actualMinutesByUserDate(
     for (const block of calculateCalendarWorkBlocks(userEntries)) {
       const start = new Date(block.start);
       const end = block.end ? new Date(block.end) : now;
-      const date = toLocalDateString(start);
+      const date = formatBerlinLocalDate(start);
       const key = `${userId}:${date}`;
       const current = totals.get(key) ?? { minutes: 0, pending: false };
       current.minutes += Math.max(0, (end.getTime() - start.getTime()) / 60_000);

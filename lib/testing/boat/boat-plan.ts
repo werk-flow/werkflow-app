@@ -26,6 +26,15 @@ function plannedRuns(plan: string): string[] {
   return [...plan.matchAll(/^RUN +(\S+)/gm)].map((match) => match[1] ?? '');
 }
 
+/** Match the planner's one explicit execution to the exact group the machine will receive. */
+export function singleSqlRun(plan: string, args: readonly string[]): boolean {
+  const group = args.indexOf('--group');
+  if (group < 0 || !args.includes('--fresh')) return false;
+  const rows = plan.split('\n').filter((line) => /^\s*(RUN|REUSE)\b/.test(line));
+  const id = /^RUN +(sql:[^,\s]+) \| Explicit selection \| \d+ proof inputs \| .+$/.exec(rows[0] ?? '')?.[1];
+  return rows.length === 1 && id !== undefined && id === args[group + 1];
+}
+
 /** The first group a printed plan runs that measures this workstation's wall clock. */
 export function wallClockGroup(plan: string): string | undefined {
   return plannedRuns(plan).find((id) => WALL_CLOCK_GROUP.test(id));

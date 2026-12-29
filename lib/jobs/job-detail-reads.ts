@@ -18,7 +18,7 @@ import type { ActionContext } from '@/lib/org/action-context';
 import { JOB_ORDERS_EMBED, type JobOrderPresence } from '@/lib/orders/types';
 import { JOB_WORK_LEADS_EMBED, type WorkLeadHoldingRow } from '@/lib/projects/work-lead-types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches, ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
-import { establishJobAccess } from './job-access-reads';
+import { establishJobAccess, establishOfficeJob } from './job-access-reads';
 import { projectFieldJobDetails } from './field-work-pack';
 import {
   toClient,
@@ -536,5 +536,6 @@ async function readJob(
   if (!context.isManagerOrAbove) return withOrders;
   const waitingIdsBaskets = await waitingIdsBasketLinks(admin, context.orgId, jobData.id, idsBaskets ?? []);
   if (!waitingIdsBaskets) return { success: false, error: 'load_failed' };
+  establishOfficeJob(context.orgId, details.job);
   return { ...withOrders, workLeads, hasChargingBasis: (chargingBases?.length ?? 0) > 0, waitingIdsBaskets };
 }

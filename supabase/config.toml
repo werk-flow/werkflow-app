@@ -261,11 +261,16 @@ content_path = "./supabase/templates/recovery.html"
 # subject = "You have been invited"
 # content_path = "./supabase/templates/invite.html"
 
-# Uncomment to customize notification email template
-# [auth.email.notification.password_changed]
-# enabled = true
-# subject = "Your password has been changed"
-# content_path = "./supabase/templates/password_changed_notification.html"
+# WerkFlow has no phone sign-in, linked providers or MFA factors.
+[auth.email.notification.password_changed]
+enabled = true
+subject = "Dein WerkFlow-Passwort wurde geändert"
+content_path = "./supabase/templates/password_changed_notification.html"
+
+[auth.email.notification.email_changed]
+enabled = true
+subject = "Die E-Mail-Adresse für dein WerkFlow-Konto wurde geändert"
+content_path = "./supabase/templates/email_changed_notification.html"
 
 [auth.sms]
 # Allow/disallow new user signups via SMS to your project.

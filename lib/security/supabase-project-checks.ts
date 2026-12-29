@@ -25,6 +25,14 @@ export const AUTH_POSTURE: Record<string, AuthExpectation> = {
     value: true,
     reason: 'An email change needs confirmation from both mailboxes.',
   },
+  mailer_notifications_password_changed_enabled: {
+    value: true,
+    reason: 'The account owner gets a notice after a password change or reset.',
+  },
+  mailer_notifications_email_changed_enabled: {
+    value: true,
+    reason: 'Supabase notifies the old mailbox when it verifies an email change.',
+  },
   mailer_otp_exp: { value: 300, reason: 'A sign-up or recovery code expires after five minutes.' },
   mailer_otp_length: { value: 6, reason: 'The code forms accept exactly six digits.' },
   password_min_length: { value: 8, reason: 'The password forms require eight characters.' },
