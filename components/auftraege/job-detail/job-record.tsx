@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { Trash2 } from 'lucide-react';
 import { JOB_BACK, JOB_BOARD, JOB_CALL, JOB_EDIT, JOB_INVOICE, JOB_ROUTE } from './job-record-labels';
+import { section } from '@/components/shared/record-groups';
 import { RecordRow } from '@/components/shared/record-rows';
 import { Section } from '@/components/shared/section';
 import { formatBerlin } from '@/lib/utils';
@@ -162,8 +163,18 @@ export function JobRecord(props: JobRecordProps) {
           facts: [
             { id: 'client', region: parts.client },
             { id: 'project', region: parts.project },
-            { id: 'details', title: 'Details', state: { kind: 'ready', content: parts.details } },
-            { id: 'lead', title: 'Projektleitung', state: { kind: 'ready', content: parts.lead } },
+            section(
+              'details',
+              'Auftrag',
+              <div className="space-y-1.5">
+                <section aria-label="Details">{parts.details}</section>
+                {parts.lead && (
+                  <section id="lead" tabIndex={-1} aria-label="Projektleitung">
+                    {parts.lead}
+                  </section>
+                )}
+              </div>,
+            ),
             { id: 'parties', state: { kind: 'ready', content: parts.billing } },
           ],
           side: {

@@ -5,6 +5,7 @@ import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { NO_CLIENT, NO_PROJECT } from './job-record-labels';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { MetadataFacts } from '@/components/shared/metadata-value-row';
 import { FactLine } from '@/components/shared/fact-line';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { cn } from '@/lib/utils';
@@ -132,7 +133,7 @@ export function ProjectLeadFact({ projectId, lead }: { projectId: string; lead: 
           nextStep="Öffne das Projekt, um die Leitung zu benennen."
         />
       ) : (
-        <p className="text-action wrap-anywhere">{shown.name}</p>
+        <MetadataFacts fields={[{ label: 'Projektleitung', value: shown.name }]} />
       )}
     </StaleRegion>
   );

@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent, type ReactElement } from 'react';
 
+import { MetadataFacts } from '@/components/shared/metadata-value-row';
 import { SectionTitle } from '@/components/shared/section-title';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { useBanner } from '@/components/ui/banner';
@@ -33,7 +34,7 @@ import {
   type WorkLeadTarget,
 } from '@/lib/projects/work-lead-types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { formatGermanDate } from '@/lib/utils';
+import { cn, formatGermanDate } from '@/lib/utils';
 
 const LEAD_FIELD_ID = 'work-lead-person';
 const SAVE_FAILED = 'Die Projektleitung wurde nicht gespeichert. Versuche es erneut.';
@@ -109,8 +110,14 @@ function WorkLeadSummary({
     <div className="space-y-3">
       {current ? (
         <div>
-          <p className="text-sm font-medium">{current.name}</p>
-          <p className="text-xs text-muted-foreground">seit {formatGermanDate(current.startedAt)}</p>
+          {targetType === 'job' ? (
+            <MetadataFacts fields={[{ label: 'Projektleitung', value: current.name }]} />
+          ) : (
+            <p className="text-sm font-medium">{current.name}</p>
+          )}
+          <p className={cn('text-xs text-muted-foreground', targetType === 'job' && 'ml-27')}>
+            seit {formatGermanDate(current.startedAt)}
+          </p>
         </div>
       ) : (
         <EmptyState
