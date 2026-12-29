@@ -2,13 +2,9 @@ import { useEffect, useState } from 'react';
 import { AuftraegeContent } from '@/components/auftraege/list/auftraege-content';
 import { WorkListResults } from '@/components/auftraege/work-list-results';
 import { DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS } from '@/lib/jobs/auftraege-table-columns';
+import { OfficeJobList } from '@/components/loading-states/auftraege-page-skeleton';
 import { ListPage } from '@/components/shared/list-page';
-import {
-  PageActionButton,
-  PageActionProvider,
-  PageHeaderSlot,
-  PageHeaderSlotProvider,
-} from '@/components/shared/page-action';
+import { PageActionProvider, PageHeaderSlot, PageHeaderSlotProvider } from '@/components/shared/page-action';
 import { BannerProvider } from '@/components/ui/banner';
 import { jobListHref, jobListQuery } from '@/lib/jobs/list-page';
 import { JOB_LIST_REFRESH } from '@/components/auftraege/list/job-list-frame';
@@ -103,6 +99,15 @@ function AssignedEntries({ jobs }: { jobs: Job[] }) {
       clientMap={{ customer: 'Gärtnerei' }}
       visibleColumns={DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS}
       isAdminOrManager={Boolean(window.officeListContract)}
+      office={
+        window.officeListContract
+          ? {
+              organizationId: first.organizationId,
+              undated: window.failedWorkCount ? 'load_failed' : 7,
+              planHref: jobListHref({ active: { undated: true } }),
+            }
+          : undefined
+      }
       interruptedHref={jobListHref({ active: { status: 'interrupted' } })}
       pagination={{ pages: { active, parked: empty, archived: empty }, queries }}
     />
@@ -120,6 +125,15 @@ export function WorkerJobListFixture() {
       fail(section ? { ...queries, [section]: jobListQuery({ search: 'Pumpe' }) } : queries);
   }, []);
 
+  const results = failure ? (
+    <WorkListResults key={org} queries={failure} failedMembers={[]}>
+      {null}
+    </WorkListResults>
+  ) : (
+    <WorkListResults key={org} queries={queries}>
+      <AssignedEntries jobs={jobs} />
+    </WorkListResults>
+  );
   return (
     <BannerProvider>
       <button onClick={() => setJobs([second])}>Neu zugeteilt</button>
@@ -127,28 +141,21 @@ export function WorkerJobListFixture() {
       <div className="flex">
         {window.projectListContract && <div className="hidden w-62 shrink-0 md:block" />}
         <main className="min-w-0 flex-1" data-field-worker={window.officeListContract ? undefined : ''}>
-          <PageActionProvider>
-            <PageHeaderSlotProvider>
-              <ListPage
-                title={
-                  window.officeListContract ? ROLE_NAMES['/auftraege'].office : ROLE_NAMES['/auftraege'].field
-                }
-                compactAction={window.officeListContract && <PageActionButton>Erstellen</PageActionButton>}
-                summary={<PageHeaderSlot />}
-                phoneRefresh={{ label: JOB_LIST_REFRESH }}
-              >
-                {failure ? (
-                  <WorkListResults key={org} queries={failure} failedMembers={[]}>
-                    {null}
-                  </WorkListResults>
-                ) : (
-                  <WorkListResults key={org} queries={queries}>
-                    <AssignedEntries jobs={jobs} />
-                  </WorkListResults>
-                )}
-              </ListPage>
-            </PageHeaderSlotProvider>
-          </PageActionProvider>
+          <PageHeaderSlotProvider>
+            {window.officeListContract ? (
+              <OfficeJobList>{results}</OfficeJobList>
+            ) : (
+              <PageActionProvider>
+                <ListPage
+                  title={ROLE_NAMES['/auftraege'].field}
+                  summary={<PageHeaderSlot />}
+                  phoneRefresh={{ label: JOB_LIST_REFRESH }}
+                >
+                  {results}
+                </ListPage>
+              </PageActionProvider>
+            )}
+          </PageHeaderSlotProvider>
         </main>
       </div>
     </BannerProvider>

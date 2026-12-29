@@ -1,3 +1,4 @@
+import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { RequestResults } from '@/components/anfragen/request-list-frame';
 import { OffersContent } from '@/components/angebote/offers-content';
 import { InvoicesContent } from '@/components/rechnungen/invoices-content';
@@ -41,7 +42,6 @@ function JobListControls(): React.JSX.Element {
       <ActiveJobListFrame
         titleId="active-title"
         title={<h2 id="active-title">Aktuelle Aufträge und Projekte</h2>}
-        refresh={null}
         counts={COUNTS}
         tabs={{ value: sections.activeStatus, onChange: sections.changeActiveStatus }}
         jump={<ParkedJump count={4} onJump={() => undefined} />}
@@ -66,7 +66,12 @@ function JobListControls(): React.JSX.Element {
 
 /** The job list's tabs, search and filters on their real query state; the URL is the route state. */
 export function JobListFiltersFixture(): React.JSX.Element {
-  if (window.workerListContract) return <WorkerJobListFixture />;
+  if (window.workerListContract)
+    return (
+      <RealtimeProvider>
+        <WorkerJobListFixture />
+      </RealtimeProvider>
+    );
   return (
     <BannerProvider>
       <main className="p-4">

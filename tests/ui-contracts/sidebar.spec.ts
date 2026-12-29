@@ -1142,7 +1142,9 @@ test("the phone's search and report icons are 22 px", async ({ page }) => {
 for (const [role, title, actions, width] of [
   ['employee', 'Meine Aufträge', 0, 320],
   ['employee', 'Meine Aufträge', 0, 375],
+  ['admin', 'Aufträge', 1, 320],
   ['admin', 'Aufträge', 1, 375],
+  ['buero', 'Aufträge', 1, 375],
 ] as const) {
   test(`the loading jobs page keeps its title on one line on ${ROLE_LABELS[role]}'s phone at ${width} px`, async ({
     page,
@@ -1156,16 +1158,15 @@ for (const [role, title, actions, width] of [
     const header = page.getByRole('main').locator('[data-page-header]');
     await expect(header.getByRole('heading', { name: title, exact: true })).toHaveCSS('height', '28px');
     const placeholders = header.locator('[data-slot="skeleton"]');
-    await expect(placeholders).toHaveCount(role === 'employee' ? 2 : 1);
-    await expect(placeholders.filter({ hasText: 'Erstellen' })).toHaveCount(actions);
+    await expect(placeholders).toHaveCount(2 + actions);
+    await expect(placeholders.filter({ hasText: 'Auftrag' })).toHaveCount(actions);
     await expect(header.getByRole('link', { name: 'Arbeitsvorlagen', exact: true })).toHaveCount(actions);
-    if (role === 'employee') {
-      const figures = page.getByRole('main').locator('[data-pattern-region="figures"]');
-      await expect(figures).toContainText('unterbrochen');
-      await expect(figures).toContainText('in Ausführung');
-      await expect(figures).not.toContainText('Planen');
-      await expect(figures.getByRole('link')).toHaveCount(0);
-    }
+    const figures = page.getByRole('main').locator('[data-pattern-region="figures"]');
+    await expect(figures).toContainText('unterbrochen');
+    await expect(figures).toContainText('in Ausführung');
+    await expect(figures.getByText('ohne Termin', { exact: true })).toHaveCount(actions);
+    if (role === 'employee') await expect(figures).not.toContainText('Planen');
+    await expect(figures.getByRole('link')).toHaveCount(0);
     // The status filters share the real control's box, not its corners.
     const filter = page
       .getByRole('main')
