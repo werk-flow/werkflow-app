@@ -155,7 +155,7 @@ test('a waiting completion names every failing gate with the step that clears it
   );
 });
 
-test.describe('phone completion landing', () => {
+test.describe('field completion landing', () => {
   test.use({ hasTouch: true });
 
   // With the app fonts the two actions first fit side by side at 354 px.
@@ -164,11 +164,16 @@ test.describe('phone completion landing', () => {
     [353, true, 'tap', 'dark'],
     [354, false, 'tap', 'light'],
     [375, false, 'Enter', 'dark'],
+    [768, false, 'tap', 'light'],
+    [1280, false, 'Enter', 'light'],
+    [1280, false, 'tap', 'dark'],
   ] as const) {
     test(`${input} at ${width} keeps both actions and the focused reason clear of the header and dock`, async ({
       page,
     }) => {
-      await page.setViewportSize({ width, height: 600 });
+      const phone = width < 768;
+      // The short desktop fixture needs enough scroll range to reach the gate.
+      await page.setViewportSize({ width, height: phone ? 600 : 400 });
       await page.addInitScript(() => {
         window.uiContractFieldTabs = 'empty';
       });
@@ -186,7 +191,8 @@ test.describe('phone completion landing', () => {
       if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
       await page.addStyleTag({ path: css });
       await page.addStyleTag({ content: 'main { height: 100dvh; display: flex; flex-direction: column; }' });
-      await page.addStyleTag({ content: appFonts() });
+      // Whole-pixel glyph rounding on Linux shifts the phone wrap boundary by 3 px.
+      await page.addStyleTag({ content: `${appFonts()} button { text-rendering: geometricPrecision; }` });
       await page.getByRole('main').evaluate((main) => main.setAttribute('data-field-worker', ''));
       await switchScheme(page, scheme);
       await page.evaluate(() => document.fonts.ready);
@@ -203,11 +209,11 @@ test.describe('phone completion landing', () => {
         .getByRole('listitem')
         .filter({ hasText: '2 erforderliche Arbeitsschritte sind offen.' });
       await expect(reason).toBeInViewport({ ratio: 1 });
-      const headerBottom = await page
-        .getByRole('main')
-        .locator('[data-page-header]')
-        .evaluate((el) => el.getBoundingClientRect().bottom);
-      expect(headerBottom).toBeGreaterThan(0);
+      const main = page.getByRole('main');
+      const topEdge = phone
+        ? await main.locator('[data-page-header]').evaluate((el) => el.getBoundingClientRect().bottom)
+        : await main.locator('[data-page-body]').evaluate((el) => el.getBoundingClientRect().top);
+      if (phone) expect(topEdge).toBeGreaterThan(0);
       const interrupt = page.getByRole('button', { name: 'Unterbrechen', exact: true });
       const complete = page.getByRole('button', { name: 'Einsatz abschließen', exact: true });
       await expect(interrupt).toBeInViewport({ ratio: 1 });
@@ -215,12 +221,15 @@ test.describe('phone completion landing', () => {
       const first = await interrupt.evaluate((el) => el.getBoundingClientRect().top);
       const second = await complete.evaluate((el) => el.getBoundingClientRect().top);
       expect(second > first, 'action wrap').toBe(wrapped);
-      expect(first - headerBottom, 'clearance above Unterbrechen').toBe(12);
-      expect(second, 'Einsatz abschließen').toBeGreaterThan(headerBottom);
+      expect(first - topEdge, 'clearance above Unterbrechen').toBe(12);
+      expect(second, 'Einsatz abschließen').toBeGreaterThan(topEdge);
       expect(await gates.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThan(second);
-      expect(await reason.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThan(
-        await link.evaluate((el) => el.getBoundingClientRect().top),
-      );
+      // On wide screens the link moves from the dock to the scrolling header.
+      if (width < 1152) {
+        expect(await reason.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThan(
+          await link.evaluate((el) => el.getBoundingClientRect().top),
+        );
+      }
     });
   }
 });
