@@ -18,7 +18,7 @@ import {
 } from '@/lib/inventory/types';
 import { openMaterialQuantity } from './job-material-dialog-model';
 import { ARCHIVED_PLACE } from './job-material-reservation-model';
-import { officeBookedQuantities, materialQuantityPills } from './material-movement-pill';
+import { officeQuantityFacts, materialQuantityPills } from './material-movement-pill';
 
 type MaterialRow = {
   line: JobMaterialLine;
@@ -32,12 +32,10 @@ export function materialLineRow(props: MaterialRow) {
   const controls = props.readOnly ? null : props;
   if (isAdminOrManager) {
     const supply = materialSupply(line);
+    // Projects show both their own lines and read-only lines inherited from jobs.
+    const jobRow = line.jobId !== null && !props.readOnly;
     return (
-      <div
-        key={line.id}
-        data-testid="job-material-line"
-        className="border-b pb-2 wrap-anywhere last:border-b-0"
-      >
+      <div key={line.id} data-testid="job-material-line" className="border-b wrap-anywhere last:border-b-0">
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
             <RecordRow
@@ -52,7 +50,7 @@ export function materialLineRow(props: MaterialRow) {
             <OfficeMaterialActions line={line} locations={locations} commands={controls} isBusy={!!pending} />
           )}
         </div>
-        {officeMaterialDetails(line, locations, !!supply)}
+        {officeMaterialDetails(line, locations, { showMovement: !!supply, jobRow })}
       </div>
     );
   }
@@ -98,19 +96,30 @@ function officeQuantity(line: JobMaterialLine) {
   );
 }
 
-function officeMaterialDetails(line: JobMaterialLine, locations: InventoryLocation[], showMovement: boolean) {
+type OfficeDetails = { showMovement: boolean; jobRow: boolean };
+
+function officeMaterialDetails(line: JobMaterialLine, locations: InventoryLocation[], office: OfficeDetails) {
   const plan =
+    !office.jobRow &&
     line.plannedQuantity > 0 &&
     line.takenQuantity > 0 &&
     'Bedarf ' + formatInventoryQuantity(line.plannedQuantity, line.unit, 3);
-  const details = [plan, officeBookedQuantities(line)].filter(Boolean).join(' · ');
+  const { booked, billable } = officeQuantityFacts(line);
+  const details = office.jobRow ? booked : [plan, booked, billable].filter(Boolean).join(' · ');
   return (
-    <div className="text-xs text-muted-foreground">
+    <div
+      className={
+        office.jobRow
+          ? '-mt-1 flex flex-wrap items-baseline gap-x-3 pb-1 text-xs text-muted-foreground'
+          : 'pb-2 text-xs text-muted-foreground'
+      }
+    >
       {(line.isUnplanned || line.reservationShortened) && (
         <div className="flex flex-wrap gap-2">{materialExceptions(line)}</div>
       )}
       {details && <p className="tabular-nums">{details}</p>}
-      {materialOrigin(line, locations, { showMovement })}
+      {office.jobRow && billable && <p className="tabular-nums">{billable}</p>}
+      {materialOrigin(line, locations, office)}
     </div>
   );
 }
@@ -132,11 +141,9 @@ function materialExceptions(line: JobMaterialLine) {
   );
 }
 
-function materialOrigin(
-  line: JobMaterialLine,
-  locations: InventoryLocation[],
-  office?: { showMovement: boolean },
-) {
+function materialOrigin(line: JobMaterialLine, locations: InventoryLocation[], office?: OfficeDetails) {
+  const detailClass = office?.jobRow ? 'tabular-nums' : 'mt-1 text-xs text-muted-foreground';
+  const reservationUnit = office?.jobRow ? unitShortLabelOrStored(line.unit) : line.unit;
   return (
     <>
       <p className={office ? undefined : 'mt-2 text-xs text-muted-foreground'}>
@@ -144,7 +151,7 @@ function materialOrigin(
         {`${INVENTORY_ITEM_TYPE_LABELS[line.itemType]} · Lager: ${line.preferredLocationName ?? 'Nicht festgelegt'}`}
       </p>
       {line.order && (
-        <p className="mt-1 text-xs text-muted-foreground">
+        <p className={detailClass}>
           {`Bestellt bei ${line.order.supplierName} · `}
           {(!office?.showMovement || line.reservations.length > 0) &&
             PURCHASE_ORDER_STATE_LABELS[line.order.state] + ' · '}
@@ -154,19 +161,21 @@ function materialOrigin(
         </p>
       )}
       {line.reservations.length > 0 && (
-        <p className="mt-1 text-xs text-muted-foreground">
+        <p className={detailClass}>
           Reserviert:{' '}
           {line.reservations
             .map(
               (reservation) =>
-                `${formatInventoryQuantity(reservation.quantity, line.unit, 3)} in ${
+                `${formatInventoryQuantity(reservation.quantity, reservationUnit, 3)} in ${
                   locations.find((location) => location.id === reservation.locationId)?.name ?? ARCHIVED_PLACE
                 }`,
             )
             .join(', ')}
         </p>
       )}
-      {line.notes && <p className="mt-2 text-xs text-muted-foreground">{line.notes}</p>}
+      {line.notes && (
+        <p className={office?.jobRow ? 'w-full' : 'mt-2 text-xs text-muted-foreground'}>{line.notes}</p>
+      )}
     </>
   );
 }

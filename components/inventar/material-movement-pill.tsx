@@ -29,11 +29,16 @@ function bookedMaterialFacts({ unit, takenQuantity, usedQuantity, returnedQuanti
   return facts.join(' · ');
 }
 
-export function officeBookedQuantities(amounts: MaterialAmounts & { billableQuantity: number }) {
+export function officeQuantityFacts(amounts: MaterialAmounts & { billableQuantity: number }) {
   const booked = bookedMaterialFacts(amounts);
   const billable =
     amounts.billableQuantity > 0 &&
     'Abrechenbar ' + formatInventoryQuantity(amounts.billableQuantity, amounts.unit, 3);
+  return { booked, billable };
+}
+
+export function officeBookedQuantities(amounts: MaterialAmounts & { billableQuantity: number }) {
+  const { booked, billable } = officeQuantityFacts(amounts);
   return [booked, billable].filter(Boolean).join(' · ');
 }
 

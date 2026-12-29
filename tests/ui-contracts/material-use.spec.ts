@@ -122,7 +122,8 @@ test('the office can put back an open take and edit its plan from the row menu',
   await openContractFixture(page, 'material-use', { stylesheet: true });
   const line = page.getByTestId('job-material-line');
   const amount = line.getByText('2 Stk', { exact: true });
-  await expect(line).toContainText('Bedarf 2 Stück · 2 Stück entnommen');
+  await expect(line.getByText(/2 Stück entnommen/)).toBeVisible();
+  await expect(line).not.toContainText('Bedarf 2 Stück');
   await expect(amount).toBeVisible();
   for (const width of [320, 375, 768, 1280, 1920]) {
     await page.setViewportSize({ width, height: 844 });
