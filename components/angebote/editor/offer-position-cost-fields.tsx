@@ -64,7 +64,7 @@ export function PositionCostFields({
           disabled={disabled}
         />
       </Field>
-      <p className="min-w-0 text-right text-sm wrap-anywhere text-muted-foreground tabular-nums lg:col-span-3 self-start lg:mt-8">
+      <p className="min-w-0 text-right text-sm text-balance wrap-anywhere text-muted-foreground tabular-nums lg:col-span-3 self-start lg:mt-8">
         {positionMarginSentence(figures)}
       </p>
     </>
