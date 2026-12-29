@@ -80,7 +80,7 @@ function useProjectLocation({ content, state }: ProjectDetailSectionProps) {
       {((!site && liveProject.siteId) || (!contact && liveProject.contactId)) && (
         <RegionLoadError title="Einsatzort und Kontakt konnten nicht geladen werden" />
       )}
-      <StaleRegion {...stale} className="space-y-6">
+      <StaleRegion {...stale}>
         <JobRelations
           job={{ client: liveClient, site, contact }}
           onClient={() => dialogState.setShowClientDialog(true)}
