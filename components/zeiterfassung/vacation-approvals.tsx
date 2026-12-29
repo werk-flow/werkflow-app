@@ -1,5 +1,7 @@
 'use client';
 
+import { useEmptyQueue } from './use-empty-queue';
+
 import { SavedAbsenceNote } from '@/components/zeiterfassung/saved-absence-note';
 import { StaleRegion } from '@/components/shared/stale-region';
 import type { ReactNode } from 'react';
@@ -70,8 +72,10 @@ function reasonDialogCopy(reasonDialog: Exclude<VacationReasonDialogState, { mod
 export function VacationApprovals({
   plansWork,
   placeApproved,
+  onEmptyChange,
 }: {
   plansWork: boolean;
+  onEmptyChange?: (empty: boolean) => void;
   /** The combined queue places approved leave after the time decisions. */
   placeApproved?: ((section: ReactNode) => ReactNode) | undefined;
 }) {
@@ -97,6 +101,7 @@ export function VacationApprovals({
     getId: getVacationRequestId,
     placement: { strategy: 'no-inserts' },
   });
+  useEmptyQueue(view.data?.pending.length === 0 && !view.isStale, onEmptyChange);
   const pending = pendingList.items.map((row) => row.item);
   const approved = approvedList.items.map((row) => row.item);
   const decisions = useVacationApprovalDecisions({ view, busy, pendingList, approvedList, plansWork });

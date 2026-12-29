@@ -46,11 +46,25 @@ async function checkApprovalOrder() {
   const { BannerProvider } = await import('@/components/ui/banner');
   const { VacationApprovals } = await import('@/components/zeiterfassung/vacation-approvals');
   const { PendingApprovals } = await import('@/components/zeiterfassung/pending-approvals');
+  const { SectionPlaceholder } = await import('@/components/zeiterfassung/zeiterfassung-lazy-sections');
+  const { ApprovalSections } = await import('@/components/zeiterfassung/approval-sections');
+  const leaveOnly = renderToStaticMarkup(
+    <ApprovalSections
+      organizationId="organization"
+      userId="employee"
+      canApproveLeave
+      canApproveTime={false}
+      isAdmin={false}
+      currentUserRole="employee"
+    />,
+  );
+  assert.match(leaveOnly, /Genehmigter Urlaub/);
+  assert.equal(leaveOnly.match(/data-slot="list-row"/g)?.length, 6);
   mock.module('@/components/zeiterfassung/zeiterfassung-lazy-sections', () => ({
+    SectionPlaceholder,
     VacationApprovals,
     PendingApprovals,
   }));
-  const { ApprovalSections } = await import('@/components/zeiterfassung/approval-sections');
   const screen = renderToStaticMarkup(
     <BannerProvider>
       <ApprovalSections
@@ -139,11 +153,10 @@ async function runFixture(): Promise<void> {
     assert.equal(screen.includes(own), entry.view === 'history', `the own corrections: ${words}`);
     if (entry.view === 'approvals') {
       assert.ok(screen.includes('Urlaubsanträge') && screen.includes('Genehmigter Urlaub'), words);
-      assert.equal(screen.match(/data-slot="list-row"/g)?.length, 8, words);
-      assert.equal(screen.split('Ablehnen').length, 6, words);
-      for (const action of ['Genehmigen', 'Stornieren']) {
-        assert.equal(screen.split(action).length, 4, words);
-      }
+      assert.equal(screen.match(/data-slot="list-row"/g)?.length, 11, words);
+      assert.equal(screen.split('Ablehnen').length, 10, words);
+      assert.equal(screen.split('Genehmigen').length, 8, words);
+      assert.equal(screen.split('Stornieren').length, 4, words);
     }
     const history = entry.view === 'history';
     assert.equal(screen.includes(table), history && entry.role !== 'employee', `the table: ${words}`);
