@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { PhotoVerdict } from '@/lib/photo-cases/photo-check';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
-import { visibleText } from '../golden/support/steps/shared';
+import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { appFonts } from './app-fonts';
 import { choosePhoto, photoInput } from './customer-photo-steps';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
@@ -37,13 +37,31 @@ async function open(page: Page, width = 375): Promise<void> {
   });
 }
 
+/** Starts the next visit of a spec that compares several, without the draft, the link and the calls of the last one. */
+async function visitAgain(page: Page): Promise<void> {
+  const turn = (isVisiting: boolean) =>
+    page.evaluate(
+      (detail) => window.dispatchEvent(new CustomEvent('contract-photo-visit', { detail })),
+      isVisiting,
+    );
+  await turn(false);
+  await expect(page.getByRole('main')).toHaveCount(0);
+  await page.evaluate(() => {
+    window.sessionStorage.clear();
+    window.history.replaceState(null, '', window.location.pathname);
+    delete document.documentElement.dataset.heldChecks;
+    window.uiContractWrites = { calls: [], answer: null };
+  });
+  await turn(true);
+  await expect(heading(page, 'Geben Sie Ihren Code ein')).toBeVisible();
+}
+
 const DRAFT_KEY = 'werkflow:fotos:firstLink';
 /** The last step without a gap. */
 const CONTACT = { street: 'Musterweg 5', postalCode: '12345', city: 'Musterstadt', phone: '0170 5550109' };
 
-/** The first screen while its link still opens. With `draft` this tab holds an entry from before a reload. */
-async function followLink(page: Page, width?: number, draft?: object): Promise<void> {
-  await open(page, width);
+/** Follows a link on the open page. With `draft` this tab holds an entry from before a reload. */
+async function enterLink(page: Page, draft?: object): Promise<void> {
   await page.evaluate(
     ([key, kept]) => {
       if (kept) window.sessionStorage.setItem(key, kept);
@@ -53,6 +71,12 @@ async function followLink(page: Page, width?: number, draft?: object): Promise<v
   );
   await expectHeldWrite(page, 'open');
   await expect(visibleText(page, 'Riecht es nach Gas?')).toBeVisible();
+}
+
+/** The first screen while its link still opens. */
+async function followLink(page: Page, width?: number, draft?: object): Promise<void> {
+  await open(page, width);
+  await enterLink(page, draft);
 }
 
 async function openLink(page: Page, answer: string | null, width?: number, draft?: object): Promise<void> {
@@ -82,11 +106,16 @@ async function skipPhotos(page: Page, count: number): Promise<void> {
   }
 }
 
-async function openPhotos(page: Page, answer: string | null = null, width?: number): Promise<void> {
-  await openLink(page, answer, width);
+/** From the first screen to the first photo of a heating. */
+async function passToPhotos(page: Page): Promise<void> {
   await press(page, 'Los geht’s');
   await press(page, 'Heizung');
   await expect(photoStep(page, 1)).toBeVisible();
+}
+
+async function openPhotos(page: Page, answer: string | null = null, width?: number): Promise<void> {
+  await openLink(page, answer, width);
+  await passToPhotos(page);
 }
 
 /** Chooses a photo and answers its upload with a failure. */
@@ -248,10 +277,21 @@ test('a link that opens nothing leads to the code, whose repeat is the same atte
   await expectHeldWrite(page, 'open', 'redeem', 'redeem');
   const [, first, repeat] = await inputs(page);
   expect(repeat).toEqual(first);
+  // A refused code is marked where it stands, until it changes.
+  await answerHeldWrite(page, 'photo_link_invalid');
+  const code = page.getByRole('textbox', { name: 'Code' });
+  await expect(code).toBeFocused();
+  await expect(code).toHaveAttribute('aria-invalid', 'true');
+  await expect(code).toHaveAccessibleDescription(/^Dieser Code passt nicht\./);
+  await code.fill('ACDEFGHK');
+  await expect(code).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(textInDom(page, 'Dieser Code passt nicht.')).toHaveCount(0);
+  await press(page, 'Weiter');
+  await expectHeldWrite(page, 'open', 'redeem', 'redeem', 'redeem');
   await answerHeldWrite(page, null);
   // The link takes the code's place in the address, so a reload keeps the customer in.
   await expect(page).toHaveURL(/#fromCode$/);
-  await expectHeldWrite(page, 'open', 'redeem', 'redeem', 'open');
+  await expectHeldWrite(page, 'open', 'redeem', 'redeem', 'redeem', 'open');
   await answerHeldWrite(page, null);
   await expect(heading(page, 'Was ist bei Ihnen los?')).toBeVisible();
 });
@@ -438,12 +478,18 @@ for (const width of [320, 375, 1280]) {
   });
 
   // A tap that was meant for the button before must never take the photo back.
-  for (const again of [false, true])
-    for (const answer of [null, 'unavailable', 'photo_refused', 'too_many_photos_for_link'])
-      test(`„Foto entfernen“ never stands where a button was when ${again ? 'another try' : 'an upload'} ends (${answer ?? 'arrived'}) at ${width} px`, async ({
-        page,
-      }) => {
-        await openPhotos(page, null, width);
+  for (const [again, end, answers] of [
+    [false, 'an upload arrives or fails', [null, 'unavailable']],
+    [false, 'an upload is refused', ['photo_refused', 'too_many_photos_for_link']],
+    [true, 'another try arrives or fails', [null, 'unavailable']],
+    [true, 'another try is refused', ['photo_refused', 'too_many_photos_for_link']],
+  ] as const)
+    test(`„Foto entfernen“ never stands where a button was when ${end} at ${width} px`, async ({ page }) => {
+      await open(page, width);
+      for (const answer of answers) {
+        await enterLink(page);
+        await answerHeldWrite(page, null);
+        await passToPhotos(page);
         if (again) {
           await failPhoto(page, 'unavailable');
           await press(page, 'Noch einmal übertragen');
@@ -459,8 +505,11 @@ for (const width of [320, 375, 1280]) {
         const remove = page.getByRole('button', { name: 'Foto entfernen', exact: true });
         await expect(remove).toBeEnabled();
         const place = await boxOf(remove);
-        for (const [name, box] of before) expect(overlap(place, box), name).toBe(false);
-      });
+        for (const [name, box] of before)
+          expect(overlap(place, box), `${name}, ${answer ?? 'arrived'}`).toBe(false);
+        await visitAgain(page);
+      }
+    });
 }
 
 /** The ids of the photo calls in their order, each after its kind. */
@@ -539,7 +588,10 @@ test('the returning connection repeats the removal of a photo, never its upload'
   await expectHeldWrite(page, 'open', 'storePhoto', 'removePhoto', 'removePhoto');
   await answerHeldWrite(page, null);
   await expect(
-    visibleText(page, 'Bitte ohne Personen. Ein Programm prüft gleich, ob alles zu erkennen ist.'),
+    visibleText(
+      page,
+      'Bitte ohne Personen und ohne Papiere. Eine KI prüft gleich, ob alles zu erkennen ist.',
+    ),
   ).toBeVisible();
 });
 
@@ -565,7 +617,10 @@ test('a photo that was taken back is still removed after the one in its place fa
   await expect.poll(async () => (await photoCalls(page)).length).toBe(6);
   await answerHeldWrite(page, null);
   await expect(
-    visibleText(page, 'Bitte ohne Personen. Ein Programm prüft gleich, ob alles zu erkennen ist.'),
+    visibleText(
+      page,
+      'Bitte ohne Personen und ohne Papiere. Eine KI prüft gleich, ob alles zu erkennen ist.',
+    ),
   ).toBeVisible();
   const calls = await photoCalls(page);
   const [first, second] = [calls[0]?.[1], calls[2]?.[1]];
@@ -1258,53 +1313,81 @@ async function storeForCheck(page: Page): Promise<string> {
   return id;
 }
 
-/** Opens the step of the type plate, whose request is the longest, with every check held. */
-async function openPlate(page: Page, width = 375): Promise<void> {
-  await openLink(page, null, width, { step: 'photos', topic: 'heizung', photo: 1, ...CONTACT });
+/** Follows a link to the step of the type plate, whose request is the longest, with every check held. */
+async function enterPlate(page: Page): Promise<void> {
+  await enterLink(page, { step: 'photos', topic: 'heizung', photo: 1, ...CONTACT });
+  await answerHeldWrite(page, null);
   await expect(photoStep(page, 2)).toBeVisible();
   await holdChecks(page);
 }
 
-const ANSWERS = [
-  ['lesbar', 'Dieses Foto ist da und gut zu erkennen.'],
-  ['unscharf', BLURRED],
-  ['zu_dunkel', 'Das Foto ist da, aber zu dunkel. Geht es noch einmal, mit mehr Licht?'],
-  ['spiegelt', 'Das Foto ist da, aber es spiegelt. Geht es noch einmal, etwas von der Seite?'],
-  ['abgeschnitten', 'Das Foto ist da, aber etwas ist abgeschnitten. Geht es noch einmal, mit mehr Abstand?'],
+async function openPlate(page: Page): Promise<void> {
+  await open(page);
+  await enterPlate(page);
+}
+
+const CHECK_ANSWERS: [string, [PhotoVerdict | null, string][]][] = [
   [
-    'nicht_zu_sehen',
-    'Das Foto ist da, aber das Typenschild ist nicht zu sehen. Finden Sie es nicht, gehen Sie einfach weiter.',
+    'that asks for nothing',
+    [
+      ['lesbar', 'Dieses Foto ist da und gut zu erkennen.'],
+      [null, 'Dieses Foto ist da.'],
+    ],
   ],
-  [null, 'Dieses Foto ist da.'],
-] as const;
+  ['about focus', [['unscharf', BLURRED]]],
+  [
+    'about light',
+    [
+      ['zu_dunkel', 'Das Foto ist da, aber zu dunkel. Geht es noch einmal, mit mehr Licht?'],
+      ['spiegelt', 'Das Foto ist da, aber es spiegelt. Geht es noch einmal, etwas von der Seite?'],
+    ],
+  ],
+  [
+    'about what is in the picture',
+    [
+      [
+        'abgeschnitten',
+        'Das Foto ist da, aber etwas ist abgeschnitten. Geht es noch einmal, mit mehr Abstand?',
+      ],
+      [
+        'nicht_zu_sehen',
+        'Das Foto ist da, aber das Typenschild ist nicht zu sehen. Finden Sie es nicht, gehen Sie einfach weiter.',
+      ],
+    ],
+  ],
+];
 
 for (const width of [320, 375, 1280])
-  for (const [verdict, sentence] of ANSWERS)
-    test(`the answer ${verdict ?? 'of a missing check'} changes one sentence and no button at ${width} px`, async ({
+  for (const [kind, answers] of CHECK_ANSWERS)
+    test(`the answer of a check ${kind} changes one sentence and no button at ${width} px`, async ({
       page,
     }) => {
-      await openPlate(page, width);
-      const id = await storeForCheck(page);
-      await expect(visibleText(page, RUNNING_CHECK)).toBeVisible();
-      const buttons = await buttonsOf(page);
-      expect(buttons).toEqual([
-        ['Weiter', 'filled'],
-        ['Anderes Foto', 'quiet'],
-        ['Foto entfernen', 'quiet'],
-        ['Zurück', 'quiet'],
-      ]);
-      const places = await placesOf(page);
-      await answerCheck(page, id, verdict);
-      const words = page.getByRole('status').filter({ hasText: sentence });
-      await expect(words).toBeVisible();
-      await expect(words).toHaveText(sentence);
-      expect(await buttonsOf(page), String(verdict)).toEqual(buttons);
-      expect(await placesOf(page), String(verdict)).toEqual(places);
-      // The sentence stands whole above the first button, and nobody is led to open the device.
-      const [box, first] = [await boxOf(words), places[0]?.[1]];
-      expect(box.y + box.height).toBeLessThanOrEqual(first?.y ?? 0);
-      await expect(visibleText(page, 'Bitte öffnen Sie nichts.')).toBeVisible();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await open(page, width);
+      for (const [verdict, sentence] of answers) {
+        await enterPlate(page);
+        const id = await storeForCheck(page);
+        await expect(visibleText(page, RUNNING_CHECK)).toBeVisible();
+        const buttons = await buttonsOf(page);
+        expect(buttons).toEqual([
+          ['Weiter', 'filled'],
+          ['Anderes Foto', 'quiet'],
+          ['Foto entfernen', 'quiet'],
+          ['Zurück', 'quiet'],
+        ]);
+        const places = await placesOf(page);
+        await answerCheck(page, id, verdict);
+        const words = page.getByRole('status').filter({ hasText: sentence });
+        await expect(words).toBeVisible();
+        await expect(words).toHaveText(sentence);
+        expect(await buttonsOf(page), String(verdict)).toEqual(buttons);
+        expect(await placesOf(page), String(verdict)).toEqual(places);
+        // The sentence stands whole above the first button, and nobody is led to open the device.
+        const [box, first] = [await boxOf(words), places[0]?.[1]];
+        expect(box.y + box.height).toBeLessThanOrEqual(first?.y ?? 0);
+        await expect(visibleText(page, 'Bitte öffnen Sie nichts.')).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        await visitAgain(page);
+      }
     });
 
 test('one spinner runs from the upload through the check', async ({ page }) => {
@@ -1353,7 +1436,7 @@ test('the late answer to a replaced or removed photo shows on no step', async ({
   await expect(visibleText(page, RUNNING_CHECK)).toBeVisible();
   await press(page, 'Foto entfernen');
   await answerCheck(page, second, 'unscharf');
-  await expect(visibleText(page, 'Bitte ohne Personen.')).toBeVisible();
+  await expect(visibleText(page, 'Bitte ohne Personen und ohne Papiere.')).toBeVisible();
   await press(page, 'Ohne Foto weiter');
   await press(page, 'Ohne Foto weiter');
   await press(page, 'Trotzdem weiter');
@@ -1371,7 +1454,8 @@ async function passPlate(page: Page): Promise<void> {
 
 for (const width of [375, 1280])
   test(`the last step names a photo to take again only when it opens at ${width} px`, async ({ page }) => {
-    await openPlate(page, width);
+    await open(page, width);
+    await enterPlate(page);
     const id = await storeForCheck(page);
     await passPlate(page);
     // Too late for this visit of the step: nothing may appear under a finger, and the sending waits for no check.

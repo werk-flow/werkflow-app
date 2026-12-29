@@ -100,7 +100,7 @@ test('a customer row names who owes what since when, and opens the invoice', asy
   await expectNoAxeViolations(page, 'open items of customers', { include: 'main' });
 });
 
-test('a supplier row names the next deadline and the expected credit, and opens no invoice', async ({
+test('a supplier row names the next deadline and the expected credit, and opens its invoice', async ({
   page,
 }) => {
   await open(page);
@@ -135,11 +135,16 @@ test('a supplier row names the next deadline and the expected credit, and opens 
   ]);
 
   const rows = page.getByRole('row');
-  await expect(rows.getByRole('link')).toHaveCount(0);
+  const id = await page.evaluate(
+    () => window.uiContractOpenItems.suppliers.find((item) => item.number === 'NL-204377')?.id,
+  );
+  await expect(rowOf(page, 'NL-204377').getByRole('link')).toHaveAttribute(
+    'href',
+    `/rechnungen/eingang/${id}`,
+  );
   await expect(rows.getByRole('button')).toHaveCount(5);
   await rowOf(page, 'NL-204377').click();
-  await expect(rowOf(page, 'NL-204377')).not.toHaveCSS('cursor', 'pointer');
-  expect(await request(page)).toBeUndefined();
+  expect(await request(page)).toBe(`/rechnungen/eingang/${id}`);
 
   // A payment on a rejected invoice is due back, with no deadline.
   await change(page, {
@@ -424,7 +429,13 @@ test('on a phone the whole row opens the invoice, and the filters open in a shee
   await commit(page);
   await expect(page.getByRole('button', { name: 'Filter 1' })).toBeVisible();
   await expect(main(page).getByText('Skonto bis 30.12.2026').filter({ visible: true })).toBeVisible();
-  await expect(region(page, 'results').getByRole('link')).toHaveCount(0);
+  const id = await page.evaluate(
+    () => window.uiContractOpenItems.suppliers.find((item) => item.number === 'NL-204518')?.id,
+  );
+  await expect(region(page, 'results').getByRole('link', { name: /NL-204518/ })).toHaveAttribute(
+    'href',
+    `/rechnungen/eingang/${id}`,
+  );
 });
 
 for (const width of [375, 768, 1280])

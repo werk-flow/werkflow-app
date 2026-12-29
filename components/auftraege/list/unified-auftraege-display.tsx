@@ -33,7 +33,7 @@ export function team(userIds: string[], lookup: Map<string, OrgMemberOption>, li
     <span className="flex items-center gap-2">
       <InitialsStack people={people} limit={limit} />
       {people.length <= 2 && (
-        <span className="hidden w-px flex-1 truncate 2xl:block">
+        <span className="hidden w-px flex-1 truncate text-sm font-normal 2xl:block">
           {people.map((person) => person.firstName).join(', ')}
         </span>
       )}
@@ -90,13 +90,13 @@ export function phoneSummary(
   date: ReactNode,
   active?: boolean,
   progress?: ReactNode,
+  compactRow = false,
 ) {
   const { pill, source, priority } = workState(record, 'xs');
   const parts = Object.entries({
     number: 'jobNumber' in record ? record.jobNumber : record.projectNumber,
     reason: record.parkingReason,
-    date,
-    source,
+    ...(compactRow ? { source, date } : { date, source }),
     priority,
   }).filter(([, value]) => value);
   // Each separator hangs left of its item, so the edge hides it where a line starts.
@@ -109,7 +109,13 @@ export function phoneSummary(
             <span>{value}</span>
           </span>
         ))}
-        {progress && <div className="ml-1 flex items-center gap-1.5">{progress}</div>}
+        {progress && (
+          <div
+            className={cn('ml-1 flex items-center gap-1.5', compactRow && 'w-full min-h-9 flex-wrap pr-12')}
+          >
+            {progress}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -133,14 +139,25 @@ export function projectProgress(project: ProjectWithDetails, trafficLight: 'gree
   );
 }
 
-export function ProjectToggle({ expanded, onToggle }: { expanded: boolean; onToggle: () => void }) {
+export function ProjectToggle({
+  expanded,
+  onToggle,
+  card = false,
+}: {
+  expanded: boolean;
+  onToggle: () => void;
+  card?: boolean;
+}) {
   return (
     <PlainButton
       onClick={(event) => {
         event.stopPropagation();
         onToggle();
       }}
-      className="flex size-11 shrink-0 items-center justify-center rounded-sm hover:bg-hover md:size-9"
+      className={cn(
+        'flex size-11 shrink-0 items-center justify-center rounded-sm hover:bg-hover',
+        !card && 'md:size-9',
+      )}
       aria-label={expanded ? 'Projekt zuklappen' : 'Projekt aufklappen'}
       aria-expanded={expanded}
     >

@@ -71,8 +71,14 @@ export const OPEN_ON_WEB = 'Im Browser öffnen';
 export const RETURN_TO_SETTLE =
   'Wähle nach der nächsten Anmeldung wieder diese Organisation aus und öffne die Uhr, um die Zeiten zu klären.';
 export const RETURN_TO_ORGANIZATION = 'wenn du dich hier wieder anmeldest und diese Organisation auswählst';
-export const LOST_ACCESS =
-  'Für eine Organisation, auf die du keinen Zugriff mehr hast, warten noch Zeiten. Kläre sie mit dem Büro dieser Organisation.';
+export const UPDATE_FIRST = 'Aktualisiere zuerst die App.';
+export const SWITCH_TO_CLOCK = 'Wechsle in die jeweilige Organisation und öffne dort die Uhr.';
+export const SETTLE_HERE_AFTER_UPDATE = 'Öffne dann hier die Uhr und kläre die nicht erfassten Zeiten.';
+export const SWITCH_TO_SEND = 'Wechsle zum Senden in die jeweilige Organisation.';
+export const elsewhereMessage = (what: string): string =>
+  `Für mindestens eine andere Organisation warten noch ${what}.`;
+export const lostAccessMessage = (what: string): string =>
+  `Für eine oder mehrere Organisationen, auf die du keinen Zugriff mehr hast, warten noch ${what}. Kläre sie mit dem jeweiligen Büro.`;
 export const WEB_OPEN_FAILED =
   'Du kannst die Zeiterfassung gerade nicht im Browser öffnen. Versuche es erneut.';
 export const PAGE_OPEN_FAILED = 'Du kannst die Seite gerade nicht im Browser öffnen. Versuche es erneut.';

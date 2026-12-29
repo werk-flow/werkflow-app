@@ -22768,6 +22768,10 @@ export type Database = {
           item_sequence: number;
         }[];
       };
+      apply_photo_case_retention: {
+        Args: { p_case_id: string; p_organization_id: string };
+        Returns: string;
+      };
       apply_problem_report_retention: {
         Args: { p_organization_id: string; p_report_id: string };
         Returns: string;
@@ -25712,6 +25716,15 @@ export type Database = {
         Args: { p_organization_id: string; p_site_id: string };
         Returns: Json;
       };
+      get_supplier_invoice: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_supplier_invoice_id: string;
+          p_today?: string;
+        };
+        Returns: Json;
+      };
       get_time_period_source_fingerprint: {
         Args: {
           p_actor_id: string;
@@ -26571,6 +26584,13 @@ export type Database = {
         Returns: {
           dispatch_id: string;
           revision_id: string;
+        }[];
+      };
+      list_photo_cases_due_for_retention: {
+        Args: { p_after?: string; p_limit: number };
+        Returns: {
+          id: string;
+          organization_id: string;
         }[];
       };
       list_planning_occurrences_in_period: {

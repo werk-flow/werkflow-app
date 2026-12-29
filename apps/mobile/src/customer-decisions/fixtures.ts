@@ -38,6 +38,8 @@ export async function previewing(photo = false, running = app()) {
 }
 
 type Step =
+  | 'current'
+  | 'discard'
   | 'photo ticket'
   | 'photo PUT'
   | 'photo register'
@@ -55,7 +57,7 @@ function deliveryPhone() {
   const base = newMaterialPhone();
   const wire: {
     requests: Request[];
-    changeRevision: boolean;
+    changeRevision: boolean | 'void';
     intercept?: (request: Request, deliver: () => Response) => Promise<Response> | Response | undefined;
   } = { requests: [], changeRevision: false };
   const office = createStandInReports(
@@ -82,6 +84,20 @@ function deliveryPhone() {
       );
     }
     const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
+    if (address.pathname.includes('/artifacts/'))
+      return ask({ step: 'current', init }, () => {
+        const result = office.current(address.pathname.split('/').at(-3) ?? '', documentId);
+        return Response.json(result, {
+          status: 'code' in result ? (result.code === 'forbidden' ? 403 : 409) : 200,
+        });
+      });
+    if (documentId === 'discard-signature')
+      return ask({ step: 'discard', init }, () => {
+        const result = office.discardSignature(body);
+        return Response.json(result, {
+          status: result.code === 'forbidden' ? 403 : result.outcome === 'conflict' ? 409 : 200,
+        });
+      });
     if (documentId === 'uploads') {
       const ticket = jobPhotoUploadTicketRequestSchema.parse(body);
       if (!ticket.signature) pictures.add(ticket.documentId);

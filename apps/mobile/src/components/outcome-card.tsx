@@ -1,3 +1,6 @@
+import { CompareButton, draftConflict } from '@/components/compare-button';
+import { canCompare } from '@/customer-decisions/rules';
+import { titleOf } from '@/report-messages';
 import type { JobVisitOutcomePayload } from '@werkflow/contracts/visit-outcome';
 import type { FieldWorkPack } from '@werkflow/contracts/work-pack';
 import { VISIT_OUTCOME_LABELS, visitNotPossibleLine } from '@werkflow/copy/visit-outcome';
@@ -89,7 +92,7 @@ function HeldOutcome({
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const { sending } = useVisitOutcomes();
-  const { waiting } = useReports();
+  const { reports, waiting, failed: unreadable } = useReports();
   const { operationId, jobId, report } = outcome;
   const { state, label, hint, gates, steps } = view;
 
@@ -116,9 +119,21 @@ function HeldOutcome({
   };
   return (
     <Card report={report} pill={{ state, label }} hint={hint}>
-      {view.stoppedBy === 'decisions' &&
+      {!unreadable &&
+        view.stoppedBy === 'reports' &&
+        reports
+          ?.filter((item) => item.jobId === jobId && draftConflict(item))
+          .map((item) => (
+            <CompareButton
+              key={item.reportId}
+              reportId={item.reportId}
+              title={titleOf(item.form?.texts.title ?? '')}
+            />
+          ))}
+      {!unreadable &&
+        view.stoppedBy === 'decisions' &&
         waiting
-          .filter((item) => item.jobId === jobId && item.canResend)
+          .filter((item) => item.jobId === jobId && (item.canResend || canCompare(item.refusal)))
           .map((decision) => <WaitingDecision key={decision.reportId} decision={decision} />)}
       <OutcomeGates gates={gates} jobId={jobId} jobNumber={pack?.job.jobNumber ?? null} />
       {failed && <Banner tone="error" message={STORAGE_FAILED} />}

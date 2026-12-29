@@ -8,7 +8,12 @@ import { PHOTO_READABILITIES, type PhotoVerdict } from './photo-check';
 // The page behind a photo link talks to the server through these calls. The token travels only in the body, and a
 // photo goes straight to the storage.
 
-const businessSchema = z.object({ name: z.string(), phone: z.string().nullable() });
+const businessSchema = z.object({
+  name: z.string(),
+  /** Its lines, without an empty one. Only the privacy page shows them. */
+  address: z.array(z.string()),
+  phone: z.string().nullable(),
+});
 export type CustomerBusiness = z.output<typeof businessSchema>;
 
 export const photoNameSchema = z.object({

@@ -172,3 +172,57 @@ tags:
 - evalScript: ${output.after = json(http.get('http://localhost:4698/stand-in/reports').body)}
 - assertTrue: ${output.after.reports.length === 1 && output.after.reports[0].photos === 1 && output.after.photos === 1 && output.after.jpeg}
 - assertTrue: ${output.after.signatures === 1 && output.after.decisions === 1}
+# The office replaces the second draft's revision before the signature ticket.
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true&changeRevision=true')}
+- tapOn: Arbeitsnachweis erstellen
+- assertVisible:
+    id: screen-arbeitsnachweis
+- runFlow: ../steps/fill-report.yaml
+# Filling the form leaves the page below this field.
+- scrollUntilVisible:
+    element: Sichtbarkeit des Arbeitsnachweises.*Nur intern
+    direction: UP
+    centerElement: true
+- tapOn: Sichtbarkeit des Arbeitsnachweises.*Nur intern
+- tapOn: Für Kundendokumentation
+- scrollUntilVisible:
+    element: Als Entwurf speichern
+    speed: 70
+- tapOn: Unterschrift einholen
+- runFlow: ../steps/sign-report.yaml
+- scrollUntilVisible:
+    element: Versionen vergleichen.*
+- stopApp
+- evalScript: ${output.conflict = json(http.get('http://localhost:4698/stand-in/reports').body)}
+- assertTrue: ${output.conflict.changed === 1 && output.conflict.decisions === 1 && output.conflict.signatures === 1}
+- launchApp
+- runFlow:
+    file: ../steps/open-report.yaml
+    env:
+      BUTTON: Arbeitsnachweis öffnen
+- scrollUntilVisible:
+    element: Versionen vergleichen.*
+- tapOn: Versionen vergleichen.*
+- assertVisible:
+    id: screen-vergleich
+- assertVisible: Unterschriebene Version · Version 1
+- assertVisible: Aktuelle Version · Version 2
+- scrollUntilVisible:
+    element: Ventil und Dichtung ersetzt
+- assertVisible: Ventil ersetzt
+- takeScreenshot: report-comparison
+- scrollUntilVisible:
+    element: Aktuelle Version vorlegen
+- tapOn: Aktuelle Version vorlegen
+- assertVisible: Arbeitsbericht · Version 2
+- assertVisible: Ventil und Dichtung ersetzt
+- assertNotVisible: Ventil ersetzt
+- assertNotVisible: Unterschriebene Version
+- runFlow: ../steps/sign-report.yaml
+- assertVisible:
+    id: screen-arbeitsnachweis
+- extendedWaitUntil:
+    visible: Übertragen
+    timeout: 60000
+- evalScript: ${output.final = json(http.get('http://localhost:4698/stand-in/reports').body)}
+- assertTrue: ${output.final.signedChanges === 1 && output.final.decisions === 2 && output.final.signatures === 2 && output.final.reports.length === 2}

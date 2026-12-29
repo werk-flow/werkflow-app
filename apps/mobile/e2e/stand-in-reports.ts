@@ -1,3 +1,4 @@
+import { fieldArtifactSchema } from '@werkflow/contracts/field-artifact';
 import {
   customerDecisionPayloadSchema,
   WORK_ARTIFACT_CUSTOMER_DECISION_KIND,
@@ -45,7 +46,7 @@ export function createStandInReports(
   owner: { userId: string; organizationId: string },
   allowed: (jobId: string) => boolean,
   claims: Map<string, string>,
-  changeRevision = () => false,
+  changeRevision: () => boolean | 'void' = () => false,
 ) {
   const key = (id: string) => `${owner.organizationId}/${id}`;
   function claimedByAnother(id: string) {
@@ -55,7 +56,11 @@ export function createStandInReports(
   const uploads = new Map<string, Upload>();
   const reports = new Map<string, { capturedAt: string; draft: WorkArtifactDraftInput }>();
 
-  const changed = new Map<string, string>();
+  const changed = new Map<string, { id: string; number: number }>();
+  function change(artifactId: string) {
+    changed.set(artifactId, { id: crypto.randomUUID(), number: (changed.get(artifactId)?.number ?? 1) + 1 });
+  }
+  const voided = new Set<string>();
   /** The job of each discarded signature. */
   const discarded = new Map<string, string>();
   const decisions = new Map<string, ReturnType<typeof customerDecisionPayloadSchema.parse>>();
@@ -68,7 +73,7 @@ export function createStandInReports(
       draft.visibility !== 'customer_facing'
     )
       return FORBIDDEN;
-    if ((changed.get(artifactId) ?? draft.revisionId) !== revisionId)
+    if (voided.has(artifactId) || (changed.get(artifactId)?.id ?? draft.revisionId) !== revisionId)
       return { outcome: 'conflict', code: 'office_changed' };
     if ([...decisions.values()].some((decision) => decision.revisionId === revisionId))
       return { outcome: 'conflict', code: 'version_conflict' };
@@ -142,12 +147,58 @@ export function createStandInReports(
     )
       return { operationId, ...INVALID };
     reports.set(operationId, { capturedAt, draft });
-    if (changeRevision() && draft.visibility === 'customer_facing')
-      changed.set(draft.artifactId, crypto.randomUUID());
+    const edit = changeRevision();
+    if (edit && draft.visibility === 'customer_facing') {
+      if (edit === 'void') voided.add(draft.artifactId);
+      else change(draft.artifactId);
+    }
     return { operationId, ...ACCEPTED };
   }
 
   return {
+    change,
+    current(jobId: string, artifactId: string) {
+      const draft = [...reports.values()].find((item) => item.draft.artifactId === artifactId)?.draft;
+      if (
+        !draft ||
+        draft.kind !== 'work_report' ||
+        draft.jobId !== jobId ||
+        !allowed(jobId) ||
+        draft.visibility !== 'customer_facing'
+      )
+        return FORBIDDEN;
+      if (voided.has(artifactId)) return { outcome: 'conflict', code: 'office_changed' } as const;
+      const revisionId = changed.get(artifactId)?.id ?? draft.revisionId;
+      const { content } = draft;
+      return fieldArtifactSchema.parse({
+        artifactId,
+        revisionId,
+        revisionNumber: changed.get(artifactId)?.number ?? 1,
+        title: draft.title,
+        capturedAt: draft.capturedAt,
+        summary: content.summary ?? null,
+        customerStatement: content.customerStatement ?? null,
+        requiresSignature: content.requiresSignature ?? false,
+        requiresCustomerResponse: content.requiresCustomerResponse ?? false,
+        decision: [...decisions.values()].find((item) => item.revisionId === revisionId)?.decision ?? null,
+        attachments: draft.photos.map(({ documentId }) => ({
+          documentId,
+          name: uploads.get(documentId)?.request?.fileName,
+          kind: 'supporting_evidence',
+        })),
+        content: {
+          kind: draft.kind,
+          visitStartedAt: content.visitStartedAt ?? null,
+          visitEndedAt: content.visitEndedAt ?? null,
+          performedWork: changed.has(artifactId)
+            ? 'Ventil und Dichtung ersetzt'
+            : (content.performedWork ?? null),
+          outstandingWork: content.outstandingWork ?? null,
+          materialsSummary: content.materialsSummary ?? null,
+          nextVisitAt: content.nextVisitAt ?? null,
+        },
+      });
+    },
     discardSignature(body: unknown): FieldSyncVerdict {
       const parsed = discardSignatureRequestSchema.safeParse(body);
       if (!parsed.success) return INVALID;
@@ -229,7 +280,7 @@ export function createStandInReports(
         .filter(({ draft }) => draft.jobId === jobId)
         .map(({ draft: { artifactId, revisionId, kind, title } }) => ({
           id: artifactId,
-          revisionId: changed.get(artifactId) ?? revisionId,
+          revisionId: changed.get(artifactId)?.id ?? revisionId,
           kind,
           status: 'draft',
           title,
@@ -243,6 +294,9 @@ export function createStandInReports(
       decisions: decisions.size,
       signatures: [...uploads.values()].filter((upload) => upload.signature && upload.registered).length,
       changed: changed.size,
+      signedChanges: [...decisions.values()].filter(
+        (item) => item.signature && changed.get(item.artifactId)?.id === item.revisionId,
+      ).length,
       photos: [...uploads.values()].filter(({ registered, signature }) => registered && !signature).length,
       jpeg: [...uploads.values()]
         .filter((upload) => !upload.signature)

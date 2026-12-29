@@ -36,6 +36,12 @@ export const decisionRefusal = z
     'refused',
   ])
   .catch('refused');
+// A conflict can come from the ticket or registration too. Keep proof that it was
+// the decision itself that was refused before discarding a registered signature.
+const REGISTERED = 'registered:';
+export const refusalCode = (progress: string) =>
+  progress.startsWith(REGISTERED) ? progress.slice(REGISTERED.length) : progress;
+
 export type DecisionRefusal = z.infer<typeof decisionRefusal>;
 
 /** Keep the operation and ink together through registration and the decision's own receipt. */
@@ -113,11 +119,14 @@ export function deliveryStore(device: DeviceStore) {
           );
           if (next !== 'accepted') progress = next;
         },
-        stop: (code: string) =>
+        stop: (code: string, confirmed = false) =>
           device.rememberRefusal({
             ...owner,
             decisionId: operationId,
-            reason: decisionRefusal.parse(code),
+            reason:
+              confirmed && progress === 'deciding' && payload.signature
+                ? REGISTERED + decisionRefusal.parse(code)
+                : decisionRefusal.parse(code),
             since: new Date().toISOString(),
           }),
       };

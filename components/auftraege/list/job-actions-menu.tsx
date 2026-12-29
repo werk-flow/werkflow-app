@@ -1,9 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
 import {
@@ -26,6 +25,8 @@ import {
 } from '@/lib/jobs/messages';
 import { getJobDisplayTitle, type Job, type ProjectWithDetails } from '@/lib/jobs/types';
 import { knownProjectOption } from '../forms/job-form-options';
+import { StaleWorkList } from '../shared/stale-work-list';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { rowMenuActions } from './job-actions-menu-items';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 
@@ -70,16 +71,17 @@ type JobDeleteStateInput = Pick<JobActionsMenuProps, 'job' | 'onJobDeleted' | 'o
 /** The menu's dialog state and the delete, run here or handed to the optimistic list. */
 function useJobActionsMenuState({ job, onJobDeleted, onDeleteRequested }: JobDeleteStateInput) {
   const router = useRouter();
+  const stale = useContext(StaleWorkList) !== null;
   const displayTitle = getJobDisplayTitle(job);
-  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-  // Mount the form only for a row someone edits. Keep it mounted after closing
-  // so its exit animation and focus return can finish.
+  // Mount a dialog only for a row someone deletes or edits: a closed one per row costs every list
+  // refresh. Keep it mounted after closing so its exit animation and focus return can finish.
+  const [showDeleteDialog, setShowDeleteDialog] = useState<boolean>();
   const [showEditDialog, setShowEditDialog] = useState<boolean>();
   const { run: runDelete, isPending: isDeleting } = usePendingTask();
   const [error, setError] = useState<string | null>(null);
 
   const handleDelete = async () => {
-    if (isDeleting) return;
+    if (isDeleting || stale) return;
     if (onDeleteRequested) {
       setShowDeleteDialog(false);
       onDeleteRequested(job.id);
@@ -117,6 +119,7 @@ function useJobActionsMenuState({ job, onJobDeleted, onDeleteRequested }: JobDel
 
   return {
     router,
+    stale,
     displayTitle,
     showDeleteDialog,
     setShowDeleteDialog,
@@ -127,6 +130,52 @@ function useJobActionsMenuState({ job, onJobDeleted, onDeleteRequested }: JobDel
     handleDeleteDialogOpenChange,
     handleDelete,
   };
+}
+
+function DeleteJobDialog({
+  jobName,
+  open,
+  stale,
+  isDeleting,
+  error,
+  onOpenChange,
+  onDelete,
+}: {
+  jobName: string;
+  open: boolean;
+  stale: boolean;
+  isDeleting: boolean;
+  error: string | null;
+  onOpenChange: (open: boolean) => void;
+  onDelete: () => void;
+}) {
+  return (
+    <AlertDialog open={open} pending={isDeleting} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Auftrag löschen?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Bist du sicher, dass du den Auftrag <span className="font-medium">{jobName}</span> löschen
+            möchtest? Diese Aktion kann nicht rückgängig gemacht werden.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter error={error}>
+          <AlertDialogCancel disabled={isDeleting}>Abbrechen</AlertDialogCancel>
+          <AlertDialogAction
+            disabled={stale}
+            onClick={(event) => {
+              event.preventDefault();
+              onDelete();
+            }}
+            pending={isDeleting}
+            variant="destructive"
+          >
+            {isDeleting ? 'Wird gelöscht…' : 'Löschen'}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
 }
 
 export function JobActionsMenu({
@@ -141,6 +190,7 @@ export function JobActionsMenu({
 }: JobActionsMenuProps) {
   const {
     router,
+    stale,
     displayTitle,
     showDeleteDialog,
     setShowDeleteDialog,
@@ -157,44 +207,29 @@ export function JobActionsMenu({
 
   return (
     <>
-      <RowActionsMenu
-        onOpen={lazyEditJobDialog.preload}
-        disabled={isDeleting || editWaiting}
-        actions={rowMenuActions({
-          openDetails: () => router.push(detailHref),
-          openEdit: () => setShowEditDialog(true),
-          openDelete: () => setShowDeleteDialog(true),
-        })}
-      />
+      {!stale && (
+        <RowActionsMenu
+          onOpen={lazyEditJobDialog.preload}
+          disabled={isDeleting || editWaiting}
+          actions={rowMenuActions({
+            openDetails: () => router.push(detailHref),
+            openEdit: () => setShowEditDialog(true),
+            openDelete: () => setShowDeleteDialog(true),
+          })}
+        />
+      )}
 
-      <AlertDialog open={showDeleteDialog} pending={isDeleting} onOpenChange={handleDeleteDialogOpenChange}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Auftrag löschen?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Bist du sicher, dass du den Auftrag{' '}
-              <span className="font-medium">
-                {job.jobNumber ? `${job.jobNumber} – ` : ''}
-                {displayTitle}
-              </span>{' '}
-              löschen möchtest? Diese Aktion kann nicht rückgängig gemacht werden.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter error={error}>
-            <AlertDialogCancel disabled={isDeleting}>Abbrechen</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={(event) => {
-                event.preventDefault();
-                void handleDelete();
-              }}
-              pending={isDeleting}
-              variant="destructive"
-            >
-              {isDeleting ? 'Wird gelöscht…' : 'Löschen'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {showDeleteDialog !== undefined && (
+        <DeleteJobDialog
+          jobName={`${job.jobNumber ? `${job.jobNumber} – ` : ''}${displayTitle}`}
+          open={showDeleteDialog}
+          stale={stale}
+          isDeleting={isDeleting}
+          error={error}
+          onOpenChange={handleDeleteDialogOpenChange}
+          onDelete={() => void handleDelete()}
+        />
+      )}
 
       {showEditDialog !== undefined && (
         <lazyEditJobDialog.Dialog

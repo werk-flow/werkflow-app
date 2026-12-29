@@ -12,6 +12,7 @@ import { paymentTitle } from './open-item-payment';
 import { Marker } from '@/components/ui/marker';
 import { TableCell, TableRow } from '@/components/ui/table';
 import { TextLink } from '@/components/ui/text-link';
+import { incomingRecordHref } from '@/lib/incoming-invoices/list';
 import { contactTelHref } from '@/lib/clients/contact-phone';
 import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import type { CustomerOpenItem, OpenItem, OpenItemPage, SupplierOpenItem } from '@/lib/invoices/open-items';
@@ -45,8 +46,7 @@ type Row = {
   overdue: string | null;
   expectedCredit: string | null;
   phone: string | null;
-  /** Null while no page shows the document. */
-  href: string | null;
+  href: string;
 };
 
 function openItemRowOf(item: OpenItem): Row {
@@ -74,7 +74,7 @@ function openItemRowOf(item: OpenItem): Row {
         ? `Gutschrift über ${formatScreenEuroCents(item.expectedCreditCents)} erwartet`
         : null,
     phone: customer && overdue ? item.phone : null,
-    href: customer ? `/rechnungen/${item.id}` : null,
+    href: customer ? `/rechnungen/${item.id}` : incomingRecordHref(item.id),
   };
 }
 
@@ -130,28 +130,22 @@ function Deadline({ row }: { row: Row }) {
   );
 }
 
-function OpenItemTableRow({ row, side, onOpen }: { row: Row; side: OpenItemPage['side']; onOpen: Open }) {
+function OpenItemTableRow({ row, onOpen }: { row: Row; onOpen: Open }) {
   const router = useRouter();
   const { href } = row;
   const cells = (
     <>
       <TableCell identity className="max-w-0">
-        {href ? (
-          // A real link inside the clickable row for keyboard users and middle-click.
-          <Link
-            href={href}
-            title={row.name}
-            aria-label={openLabel(row)}
-            onClick={(event) => event.stopPropagation()}
-            className="block w-fit max-w-full truncate rounded-sm font-semibold focus-control"
-          >
-            {row.name}
-          </Link>
-        ) : (
-          <p className="truncate font-semibold" title={row.name}>
-            {row.name}
-          </p>
-        )}
+        <Link
+          href={href}
+          title={row.name}
+          aria-label={openLabel(row)}
+          onClick={(event) => event.stopPropagation()}
+          className="block w-fit max-w-full truncate rounded-sm font-semibold focus-control"
+        >
+          {row.name}
+        </Link>
+
         {row.recipient && (
           <p className="truncate text-xs text-muted-foreground" title={row.recipient}>
             {row.recipient}
@@ -187,9 +181,9 @@ function OpenItemTableRow({ row, side, onOpen }: { row: Row; side: OpenItemPage[
   return (
     <TableRow
       rowId={row.id}
-      interactive={side === 'customer'}
-      onClick={href ? () => router.push(href) : undefined}
-      {...(href && rowIntentPrefetch(() => router.prefetch(href)))}
+      interactive
+      onClick={() => router.push(href)}
+      {...rowIntentPrefetch(() => router.prefetch(href))}
     >
       {cells}
     </TableRow>
@@ -216,7 +210,7 @@ function OpenItemPhoneRow({ row }: { row: Row }) {
   return (
     <ListResultRow
       title={row.name}
-      {...(row.href && { link: { href: row.href, title: row.name, 'aria-label': openLabel(row) } })}
+      link={{ href: row.href, title: row.name, 'aria-label': openLabel(row) }}
       status={<span className="text-sm font-semibold whitespace-nowrap tabular-nums">{row.amount}</span>}
       {...(row.recipient && { subtitle: row.recipient })}
       meta={
@@ -245,7 +239,6 @@ function OpenItemPhoneRow({ row }: { row: Row }) {
   );
 }
 
-/** A customer's row opens its invoice. A supplier's row opens nothing: no page shows a supplier's invoice yet. */
 export function OpenItemRows({ page, onOpen }: { page: OpenItemPage; onOpen: Open }): ReactElement {
   const rows = page.items.map(openItemRowOf);
   return (
@@ -257,7 +250,7 @@ export function OpenItemRows({ page, onOpen }: { page: OpenItemPage; onOpen: Ope
       </ListPageRows>
       <OpenItemTable side={page.side}>
         {rows.map((row) => (
-          <OpenItemTableRow key={row.id} row={row} side={page.side} onOpen={onOpen} />
+          <OpenItemTableRow key={row.id} row={row} onOpen={onOpen} />
         ))}
       </OpenItemTable>
     </>
