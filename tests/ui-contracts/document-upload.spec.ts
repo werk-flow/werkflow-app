@@ -665,7 +665,7 @@ test('a record counts a fresh upload while the server list is still empty', asyn
     buffer: Buffer.from('Bericht'),
   });
   await expect(files.getByRole('button', { name: /^Bericht\.pdf/ })).toBeVisible();
-  await expect(files.getByRole('heading')).toHaveText('Dokumente & Bilder (1)');
+  await expect(files.getByText('1', { exact: true })).toBeVisible();
 });
 
 test('deleting a file focuses the next row, then the heading of the empty list', async ({ page }) => {

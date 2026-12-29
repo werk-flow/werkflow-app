@@ -7,6 +7,10 @@ import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fi
 test('a refused material plan removes its line and reopens the dialog with the reason', async ({ page }) => {
   await openContractFixture(page, 'material-plan');
   const main = page.getByRole('main');
+  await main.getByRole('button', { name: /Im Shop bestellen oder aus Lager entnehmen/ }).click();
+  await expect(page.getByRole('menuitem', { name: 'Im Shop bestellen', exact: true })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Aus Lager entnehmen', exact: true })).toBeEnabled();
+  await page.keyboard.press('Escape');
   await main.getByRole('button', { name: 'Material planen', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Material planen', exact: true });
   await dialog.getByRole('button', { name: /^Kupferrohr 15 mm/ }).click();

@@ -1,4 +1,5 @@
 import { Fragment } from 'react';
+import { JobRecordLoading } from '@/components/auftraege/job-detail/job-record-loading';
 import FieldJobLoading from '@/components/auftraege/work-pack/field-job-loading';
 import { DetailColumns } from '@/components/shared/detail-columns';
 import { PageHeader } from '@/components/shared/page-header';
@@ -6,7 +7,7 @@ import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { Skeleton } from '@/components/ui/skeleton';
 
 export default function StandaloneJobLoading() {
-  return <FieldJobLoading office={<JobDetailLoading />} />;
+  return <FieldJobLoading office={<JobRecordLoading />} />;
 }
 
 // Every save includes this boundary. The repeated rows can share their

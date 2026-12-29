@@ -28,6 +28,7 @@ import { FoundationPage, initializeFoundationPage } from './foundation-page';
 import { DriftFixture } from './drift-fixture';
 import { DriftLayoutFixture } from './drift-layout-fixture';
 import {
+  customerContractRow,
   CreateClientContractFixture,
   CustomerContractFixture,
   CustomerCommunicationContractFixture,
@@ -1177,7 +1178,7 @@ createRoot(root).render(
   ) : window.uiContractFixture === 'work-handover' ? (
     <WorkHandoverContractFixture />
   ) : window.uiContractFixture === 'edit-job' ? (
-    <EditJobContractFixture />
+    <EditJobContractFixture client={{ ...customerContractRow('Familie Beispiel'), phone: '030 000000' }} />
   ) : window.uiContractFixture === 'site-access-review' ? (
     <SiteAccessReviewContractFixture />
   ) : window.uiContractFixture === 'site-access-proposal' ? (

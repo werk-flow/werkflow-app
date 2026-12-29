@@ -255,7 +255,7 @@ async function checkAttention() {
 }
 
 async function checkJob() {
-  mock.module('@/components/shared/page-shell', () => ({ PageShell: () => null, PageBody: () => null }));
+  mock.module('@/components/auftraege/job-detail/job-record', () => ({ JobRecord: () => null }));
   mock.module('@/components/auftraege/job-detail/held-until-hydrated', () => ({
     HeldUntilHydrated: () => null,
   }));

@@ -40,26 +40,24 @@ export function jobMaterialsHeader({
   onPlan: () => void;
   onTake: () => void;
 }) {
+  const hideTake = readOnly || isAdminOrManager;
   return (
     <>
       {jobSectionHeading({
         title: 'Material',
         count: lineCount,
         note: totalCount > 0 ? `${totalCount} zusammengefasste Artikel aus Projekt und Aufträgen` : null,
-        action: readOnly
+        action: hideTake
           ? undefined
           : {
               label: isPickerLoading ? 'Material wird geladen…' : 'Aus Lager entnehmen',
               icon: PackagePlus,
               onClick: onTake,
               pending: isPickerLoading,
-              // The office's stock holds no item to take.
-              disabled: isAdminOrManager && inventoryItemCount === 0,
             },
         children: (
           <>
             {isUpdating && <InlinePending active label="Material wird aktualisiert" />}
-            {isAdminOrManager && !readOnly && shopTarget && <IdsShopAction target={shopTarget} compact />}
             {isAdminOrManager && (
               <Button
                 variant="ghost"
@@ -72,6 +70,12 @@ export function jobMaterialsHeader({
                 <Plus />
                 Material planen
               </Button>
+            )}
+            {isAdminOrManager && !readOnly && (
+              <IdsShopAction
+                target={shopTarget ?? undefined}
+                take={{ onClick: onTake, disabled: inventoryItemCount === 0, pending: isPickerLoading }}
+              />
             )}
           </>
         ),
