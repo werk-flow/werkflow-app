@@ -5,7 +5,14 @@ import { BOARD_FILTER_LABEL } from '@/components/kalender/board/board-parts';
 import { CalendarViewTabs, MemberFilterLabel } from '@/components/kalender/calendar-view-tabs';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
 import { useOrganization } from '@/components/organization/organization-context';
-import { CalendarPage, CalendarColumn, CalendarPageHeader } from '@/components/shared/calendar-page';
+import { CalendarUndatedSkeleton } from '@/components/kalender/calendar-undated-skeleton';
+import {
+  CalendarPage,
+  CalendarColumn,
+  CalendarPageHeader,
+  CalendarQueueContext,
+  useCalendarQueue,
+} from '@/components/shared/calendar-page';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { ScrollRegion } from '@/components/ui/scroll-region';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -22,28 +29,42 @@ export function KalenderPageSkeleton({ embedded = false }: { embedded?: boolean 
   const office = activeOrg !== null && canDoOfficeWork(activeOrg.role);
   const view = firstCalendarView(office);
   const hydrated = useHydrated();
+  const queue = useCalendarQueue(office, useMediaQuery('(max-width: 639px)'));
   const todayIso = hydrated ? getBusinessTodayIso() : null;
   const columns =
     todayIso === null
       ? undefined
       : boardColumns({ anchorIso: todayIso, horizonWeeks: 1, hideWeekends: false, todayIso });
   return (
-    <CalendarPage embedded={embedded}>
-      <CalendarHeaderSkeleton office={office} />
-      <CalendarColumn>
-        {/* The live calendar's own region, so a week wider than the column stays inside it. */}
-        <ScrollRegion name="calendar" className="flex-1 overflow-hidden">
-          <KalenderContentSkeleton view={view} isAdminOrManager={office} columns={columns} />
-        </ScrollRegion>
-      </CalendarColumn>
-    </CalendarPage>
+    <CalendarQueueContext value={queue}>
+      <CalendarPage embedded={embedded}>
+        <CalendarHeaderSkeleton office={office} layout={queue.layout} />
+        <CalendarColumn>
+          {/* The live calendar's own region, so a week wider than the column stays inside it. */}
+          <ScrollRegion name="calendar" className="flex-1 overflow-hidden">
+            <KalenderContentSkeleton view={view} isAdminOrManager={office} columns={columns} />
+          </ScrollRegion>
+        </CalendarColumn>
+      </CalendarPage>
+    </CalendarQueueContext>
   );
 }
 
-export function CalendarHeaderSkeleton({ office }: { office: boolean }) {
+export function CalendarHeaderSkeleton({ office, layout }: { office: boolean; layout?: 'row' | 'rail' }) {
   const view = firstCalendarView(office);
   const date = calendarAnchorDate(useHydrated() ? getBusinessTodayIso() : '2026-12-16');
   const wide = useMediaQuery('(min-width: 1536px)');
+  const actions = (
+    <>
+      <ButtonSkeleton size="sm" variant="ghost">
+        <Send />
+        Einsätze
+      </ButtonSkeleton>
+      <ButtonSkeleton size="sm" variant="link" className="*:px-0">
+        0 geparkt
+      </ButtonSkeleton>
+    </>
+  );
   const period = (compact: boolean) => (
     <Skeleton className="w-fit">
       <span className="invisible">{formatDateDisplay(date, view, 1, compact)}</span>
@@ -70,17 +91,8 @@ export function CalendarHeaderSkeleton({ office }: { office: boolean }) {
         )
       }
       queue={
-        office && (
-          <>
-            <ButtonSkeleton size="sm" variant="ghost">
-              <Send />
-              Einsätze
-            </ButtonSkeleton>
-            <ButtonSkeleton size="sm" variant="link" className="*:px-0">
-              0 geparkt
-            </ButtonSkeleton>
-          </>
-        )
+        office &&
+        (layout ? <CalendarUndatedSkeleton layout={layout}>{actions}</CalendarUndatedSkeleton> : actions)
       }
       tabs={<CalendarViewTabs loading />}
       navigation={

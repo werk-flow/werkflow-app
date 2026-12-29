@@ -1,6 +1,76 @@
-import type { ReactNode, Ref } from 'react';
+'use client';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { createPortal } from 'react-dom';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { PageHeader } from './page-header';
 import { PageBody, PageShell } from './page-shell';
+
+/** A single queue follows the calendar pane, including Start's narrower column. */
+export function useCalendarQueue(active: boolean, phone: boolean, total?: number) {
+  const [wide, setWide] = useState(false);
+  const [target, setTarget] = useState<HTMLDivElement | null>(null);
+  const header = useCallback(
+    (pane: HTMLDivElement | null) => {
+      if (!active || phone || !pane) return;
+      function measure(node: HTMLDivElement) {
+        if (node.clientWidth) setWide(node.clientWidth >= 1536);
+      }
+      measure(pane);
+      const observer = new ResizeObserver(() => measure(pane));
+      observer.observe(pane);
+      return () => observer.disconnect();
+    },
+    [active, phone],
+  );
+  const layout: 'rail' | 'row' = active && !phone && wide ? 'rail' : 'row';
+  return useMemo(
+    () => ({
+      layout,
+      header,
+      target,
+      setTarget,
+      phone: active && phone,
+      total: active ? total : undefined,
+    }),
+    [active, header, layout, target, phone, total],
+  );
+}
+
+export const CalendarQueueContext = createContext<ReturnType<typeof useCalendarQueue> | null>(null);
+
+/** Outside the sticky dates and their hidden loading placeholders. */
+export function CalendarPhoneQueueSlot() {
+  const { phone, setTarget } = useContext(CalendarQueueContext) ?? {};
+  return phone ? <div ref={setTarget} className="px-4 pb-4" /> : null;
+}
+
+/** Keep the same portal host as the week replaces its loading strip. A new host
+ * would discard an open planning dialog and the queue's last successful read. */
+function CalendarQueuePosition({ children }: { children: ReactNode }) {
+  const target = useContext(CalendarQueueContext)?.target;
+  const inline = useRef<HTMLDivElement>(null);
+  const hydrated = useHydrated();
+  const host = useMemo(() => (hydrated ? document.createElement('div') : null), [hydrated]);
+  useLayoutEffect(() => {
+    if (!host) return;
+    (target ?? inline.current)?.appendChild(host);
+    return () => host.remove();
+  }, [target, host]);
+  return (
+    <div ref={inline} hidden={!!target} className="order-last md:order-first">
+      {host ? createPortal(children, host) : children}
+    </div>
+  );
+}
 
 export function CalendarPage({ embedded, children }: { embedded: boolean; children: ReactNode }) {
   // One scrollbar gutter for the title, tools and results. Start already provides it.
@@ -14,7 +84,6 @@ export function CalendarPage({ embedded, children }: { embedded: boolean; childr
 
 /** The period belongs to the title. On narrow screens it shares the arrows' line. */
 export function CalendarPageHeader({
-  headerRef,
   summary,
   phonePeriod,
   action,
@@ -24,7 +93,6 @@ export function CalendarPageHeader({
   navigation,
   tools,
 }: {
-  headerRef?: Ref<HTMLDivElement>;
   summary: ReactNode;
   phonePeriod: ReactNode;
   action: ReactNode;
@@ -34,15 +102,21 @@ export function CalendarPageHeader({
   navigation: ReactNode;
   tools: ReactNode;
 }) {
+  const slot = useContext(CalendarQueueContext);
+  const figures = queue && <div className="flex items-center justify-end gap-2">{queue}</div>;
+  const period = (
+    <>
+      {summary}
+      {slot?.total != null && <> · {slot.total} ohne Termin</>}
+    </>
+  );
   return (
-    <div ref={headerRef} className="shrink-0">
-      <PageHeader title="Kalender" actions={action} phoneAction={phoneAction} subtitle={summary} />
+    <div ref={slot?.header} className="@container shrink-0">
+      <PageHeader title="Kalender" actions={action} phoneAction={phoneAction} subtitle={period} />
       <div className="flex flex-col gap-2 px-4 py-2 sm:px-6 md:px-8 md:pt-4 2xl:px-10">
-        {queue && (
-          <div className="flex items-center justify-end gap-2 order-last md:order-first">{queue}</div>
-        )}
+        {figures && <CalendarQueuePosition>{figures}</CalendarQueuePosition>}
         <div className="@container flex flex-wrap items-center gap-2">
-          {tabs}
+          <div className="min-w-0">{tabs}</div>
           <div className="flex items-center gap-0.5 max-md:order-first max-md:w-full">
             <div className="mr-auto text-action text-muted-foreground md:hidden">{phonePeriod}</div>
             {navigation}
@@ -56,9 +130,11 @@ export function CalendarPageHeader({
 
 /** Phone lists have their own inset. A desktop calendar lines up with its tools. */
 export function CalendarColumn({ children }: { children: ReactNode }) {
+  const { layout, setTarget } = useContext(CalendarQueueContext) ?? {};
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden sm:px-6 md:px-8 2xl:px-10">
-      {children}
+    <div className="flex min-h-0 min-w-0 flex-1 md:gap-7 overflow-hidden sm:px-6 md:px-8 2xl:px-10">
+      {layout === 'rail' && <div className="w-72 shrink-0 overflow-y-auto" ref={setTarget} />}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{children}</div>
     </div>
   );
 }
