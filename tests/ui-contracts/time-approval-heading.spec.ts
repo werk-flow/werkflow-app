@@ -9,6 +9,7 @@ for (const { width, submissions } of [
   { width: 375, submissions: 2 },
   { width: 375, submissions: 123 },
   { width: 375, submissions: 1234 },
+  { width: 1280, submissions: 2 },
 ]) {
   test(`the padded heading at ${width} px keeps its height and keyboard actions with ${submissions} pending`, async ({
     page,
@@ -29,10 +30,20 @@ for (const { width, submissions } of [
       title.evaluate((heading) => {
         const row = heading.parentElement;
         if (!row) throw new Error('Missing submission heading');
-        const { top, height } = row.getBoundingClientRect();
+        const counter = heading.nextElementSibling;
+        const notes = row.nextElementSibling;
+        const action = row.lastElementChild?.firstElementChild;
+        if (!counter || !notes || !action) throw new Error('Missing count, explanation or action');
+        const { top, bottom, height } = row.getBoundingClientRect();
+        const titleBox = heading.getBoundingClientRect();
+        const actionBox = action.getBoundingClientRect();
         return {
           height,
-          titleOffset: heading.getBoundingClientRect().top - top,
+          titleOffset: titleBox.top - top,
+          countGap: counter.getBoundingClientRect().left - titleBox.right,
+          below: notes.getBoundingClientRect().top - bottom,
+          actionWidth: actionBox.width,
+          actionHeight: actionBox.height,
           overflow: row.scrollWidth - row.clientWidth,
         };
       });
@@ -50,20 +61,27 @@ for (const { width, submissions } of [
       for (const release of window.holdApprovalDownloads ?? []) release();
     }, submissions);
     const panel = main.getByTestId('pending-approvals-panel');
+    await expect(panel).toHaveAttribute('data-loaded', 'true');
     const refresh = panel.getByRole('button', { name: 'Anträge aktualisieren' });
     const bulk = panel.getByRole('button', { name: 'Alle genehmigen' });
     await expect(refresh).toBeEnabled();
     await expect(panel.getByText(String(submissions), { exact: true })).toBeVisible();
     expect(await measure()).toEqual(loading);
     expect(loading.overflow).toBe(0);
+    expect(loading.countGap).toBe(10);
+    expect(loading.below).toBe(10);
+    const phone = width < 768;
+    expect(loading.actionHeight).toBe(phone ? 44 : 30);
     const target = await refresh.boundingBox();
-    expect(target?.height).toBe(44);
-    expect(target?.width).toBe(44);
-    if (width === 375) expect(loading.height).toBe(target?.height);
+    expect(target?.height).toBe(phone ? 44 : 36);
+    expect(target?.width).toBe(phone ? 44 : 36);
+    if (width >= 375) expect(loading.height).toBe(target?.height);
     if (submissions === 1) {
       await expect(bulk).toHaveCount(0);
       await refresh.focus();
     } else {
+      await expect(bulk).toHaveCSS('font-size', phone ? '14px' : '13px');
+      await expect(bulk).toHaveCSS('padding-inline-start', '10px');
       await bulk.focus();
       await page.keyboard.press('Enter');
       const dialog = page.getByRole('alertdialog', { name: 'Alle Zeiteinträge genehmigen?', exact: true });

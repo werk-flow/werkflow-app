@@ -36,6 +36,7 @@ export function PendingApprovalsHeader({
           {sessions.length > 1 ? (
             <Button
               variant="outline"
+              size="sm"
               onClick={() =>
                 setConfirmed({
                   count: sessions.length,
@@ -49,7 +50,7 @@ export function PendingApprovalsHeader({
             // Keep the loading row's wrap point without mounting a bulk action.
             <span
               aria-hidden
-              className={cn(buttonVariants({ variant: 'outline' }), 'invisible px-3 md:hidden')}
+              className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'invisible px-2.5 md:hidden')}
             >
               <span className="size-4" />
               {APPROVE_ALL}
