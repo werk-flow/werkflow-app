@@ -51,6 +51,7 @@ function invoiceNextStep(
   advance: RecordAction,
 ): RecordStep | null {
   const { state, values, other_to_check_count: count, next_to_check_id: next } = record;
+  if (review.assignment) return { title: 'Lieferant', content: review.assignment };
   if (review.form && (values || review.busy)) return review.step;
   if (state === 'approved' || state === 'rejected' || justDisputed)
     return next && count > 0
@@ -242,8 +243,8 @@ export function useInvoiceDecision(
         },
       }),
     },
-    dialog: review.dialog || dialog,
+    dialog,
     form: justDisputed && !record.values && !review.busy ? null : review.form,
-    canEditDay: !review.form && !review.dialog && (!locked || savingDay),
+    canEditDay: !review.form && !review.assignment && (!locked || savingDay),
   };
 }

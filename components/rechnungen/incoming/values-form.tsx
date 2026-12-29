@@ -19,7 +19,12 @@ import { InvoiceSupplierDialog } from './supplier-dialog';
 import { IncomingValues } from './values';
 import { invoiceFields, changedInvoiceFields, InvoiceFields, type ReviewErrors } from './values-form-fields';
 
-function useReviewExit(dirty: boolean, pending: boolean, close: () => void, finish: () => void) {
+function useReviewExit(
+  dirty: boolean,
+  pending: boolean,
+  close: () => void,
+  finish: (latest: boolean) => void,
+) {
   const [leave, setLeave] = useState<{ href?: string; latest?: boolean } | null>(null);
   const router = useRouter();
   useLeavePageWarning(dirty);
@@ -37,7 +42,7 @@ function useReviewExit(dirty: boolean, pending: boolean, close: () => void, fini
     return () => document.removeEventListener('click', guard, true);
   }, [dirty]);
   return {
-    cancel: (latest = false) => (dirty ? setLeave({ latest }) : finish()),
+    cancel: (latest = false) => (dirty ? setLeave({ latest }) : finish(latest)),
     question: (
       <ConfirmActionDialog
         title="Ungespeicherte Änderungen verwerfen?"
@@ -52,7 +57,7 @@ function useReviewExit(dirty: boolean, pending: boolean, close: () => void, fini
         open={!!leave && dirty}
         onOpenChange={(open) => !open && setLeave(null)}
         onConfirm={() => {
-          if (!leave?.href) return finish();
+          if (!leave?.href) return finish(!!leave?.latest);
           close();
           router.push(leave.href);
         }}
@@ -119,12 +124,15 @@ function useReviewForm(props: {
   const [error, setError] = useState<string | null>(null);
   const [matches, setMatches] = useState<ReviewMatches>([]);
   const [current, setCurrent] = useState<InvoiceRecord | null>(null);
-  function finish() {
-    if (locked) return;
+  const [dismissed, setDismissed] = useState(false);
+  function finish(latest: boolean) {
+    if (writing) return;
     if (current) refresh.waitFor(current.version);
-    else close();
+    else if (!refresh.targetVersion) return close();
+    // Dismiss only the dialog. The step keeps the same revision lock and refresh deadline.
+    if (assign && !latest) setDismissed(true);
   }
-  const { cancel, question } = useReviewExit(edited && !refresh.targetVersion, locked, close, finish);
+  const exit = useReviewExit(edited && !refresh.targetVersion, locked, close, finish);
   const override = matches.length > 0;
   function change(patch: Partial<typeof draft>) {
     edit(patch);
@@ -166,14 +174,34 @@ function useReviewForm(props: {
     if (result && 'current' in result) setCurrent(result.current);
     setError(result && 'knownInvoices' in result ? null : invoiceRefusalText(result?.error ?? 'save_failed'));
   }
-  return { draft, change, save, cancel, question, errors, error, locked, current, matches, edited, refresh };
+  return { exit, draft, change, save, errors, error, locked, current, matches, edited, refresh, dismissed };
 }
 
 export function InvoiceValuesForm(props: Parameters<typeof useReviewForm>[0]) {
   const { snapshot, assign } = props;
   const review = useReviewForm(props);
-  const { draft, change, save, cancel, errors, error, locked, current, matches, refresh } = review;
+  const { draft, change, save, errors, error, locked, current, matches, refresh } = review;
+  const { cancel, question } = review.exit;
   const { retry, targetVersion } = refresh;
+  const showRefresh = !!current || !!retry || (assign && !!targetVersion);
+  const refreshButton = (
+    <Button
+      type="button"
+      variant="outline"
+      data-focus-key={assign ? 'invoice-supplier' : undefined}
+      pending={locked && !retry}
+      onClick={retry ?? (() => cancel(true))}
+    >
+      {retry ? 'Erneut versuchen' : 'Neue Fassung öffnen'}
+    </Button>
+  );
+  if (review.dismissed)
+    return (
+      <>
+        <p role="status">{refresh.error ?? 'Die Rechnung wird aktualisiert.'}</p>
+        {refreshButton}
+      </>
+    );
   const override = matches.length > 0;
   const canCancel = !targetVersion && (snapshot.record.values || review.edited);
   const duplicate = { matches, reason: draft.reason, pending: locked, error: errors.reason };
@@ -188,16 +216,7 @@ export function InvoiceValuesForm(props: Parameters<typeof useReviewForm>[0]) {
           {current.values && <IncomingValues values={current.values} />}
         </>
       )}
-      {(current || retry) && (
-        <Button
-          type="button"
-          variant="outline"
-          pending={locked && !retry}
-          onClick={retry ?? (() => cancel(true))}
-        >
-          {retry ? 'Erneut versuchen' : 'Neue Fassung öffnen'}
-        </Button>
-      )}
+      {showRefresh && refreshButton}
     </>
   );
   const form: EmbeddedFormState = {
@@ -205,9 +224,9 @@ export function InvoiceValuesForm(props: Parameters<typeof useReviewForm>[0]) {
     onSubmit: () => void save(),
     submit: {
       label: override ? 'Trotzdem aufnehmen' : assign ? 'Zuordnen' : 'Werte speichern',
-      pending: locked && !current && !retry,
+      pending: locked && !showRefresh,
       requiresSeparateClick: override,
-      disabled: !!current || !!retry,
+      disabled: showRefresh,
     },
     error: targetVersion ? refresh.error : current ? invoiceRefusalText('stale_version') : error,
     sections: [{ fields }],
@@ -219,7 +238,7 @@ export function InvoiceValuesForm(props: Parameters<typeof useReviewForm>[0]) {
       ) : (
         <FormLayout state={form} {...(canCancel && { cancel: () => cancel() })} />
       )}
-      {review.question}
+      {question}
     </>
   );
 }

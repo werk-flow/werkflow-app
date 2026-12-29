@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 import { appFonts } from './app-fonts';
 
-async function mount(page: Page, mode: 'standard' | 'pdf-scan' | 'mismatch', width = 1280) {
+async function mount(page: Page, mode: 'standard' | 'pdf-scan' | 'mismatch' | 'unnumbered', width = 1280) {
   await page.setViewportSize({ width, height: 820 });
   await page.addInitScript((value) => {
     window.recordMode = value;
@@ -12,6 +12,7 @@ async function mount(page: Page, mode: 'standard' | 'pdf-scan' | 'mismatch', wid
     'pdf-scan': 'NL-204518.pdf',
     standard: 'Haustechnik Sonnenberg und Partner GmbH',
     mismatch: 'Handel Nord',
+    unnumbered: 'Handel Nord',
   }[mode];
   await openContractFixture(page, 'incoming-record', { stylesheet: true, extraCss: appFonts(), heading });
 }
@@ -98,6 +99,38 @@ for (const scenario of ['save', 'unchanged replay', 'discard', 'return to a stal
     await refreshInvoice(page);
     await expect(form).toHaveCount(0);
   });
+
+test('an unchanged missing imported number allows an order correction, but changed whitespace is invalid', async ({
+  page,
+}) => {
+  await mount(page, 'unnumbered');
+  await page.getByRole('button', { name: 'Weitere Aktionen' }).click();
+  await page.getByRole('menuitem', { name: 'Werte korrigieren' }).click();
+  const number = page.getByLabel('Rechnungsnummer');
+  await expect(number).toHaveValue('');
+  await number.press('Tab');
+  await expect(number).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(number).not.toHaveAttribute('aria-required', 'true');
+  await number.fill('  ');
+  await number.press('Tab');
+  await expect(number).toHaveAccessibleDescription('Trage die Rechnungsnummer ein.');
+  await number.clear();
+  await expect(number).not.toHaveAttribute('aria-invalid', 'true');
+  await page.getByRole('button', { name: 'Weitere Angaben' }).click();
+  await page.getByLabel('Bestellnummer').fill('B-11');
+  await page.getByRole('button', { name: 'Werte speichern' }).click();
+  await expectHeldWrite(page, 'review');
+  expect(await writes(page)).toEqual([expect.objectContaining({ edits: { orderNumber: 'B-11' } })]);
+  await answerHeldWrite(page, null);
+  await expect(number).toHaveCount(0);
+});
+
+test('a new scan requires a number on blur', async ({ page }) => {
+  await mount(page, 'pdf-scan');
+  const number = page.getByLabel('Rechnungsnummer');
+  await number.press('Tab');
+  await expect(number).toHaveAccessibleDescription('Trage die Rechnungsnummer ein.');
+});
 
 test('leaving a cleared invoice number reports the problem before submit and correcting it clears it', async ({
   page,
@@ -229,6 +262,67 @@ test('a retry keeps edits, version and key across resizes and shows the new vers
   await expect(page.getByRole('alertdialog').getByText('Verwerfen und öffnen')).toBeVisible();
 });
 
+for (const [result, exit] of [
+  ['stale_version', 'Abbrechen'],
+  ['stale_version', 'Escape'],
+  ['replayed', 'Schließen'],
+  ['replayed', 'Escape'],
+] as const)
+  test('supplier refresh after ' + result + ' stays read-only after ' + exit, async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-03-10T10:00:00Z') });
+    await mount(page, 'standard', exit === 'Escape' ? 375 : 1280);
+    await page.getByRole('button', { name: 'Lieferant zuordnen' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Zuordnen', exact: true }).click();
+    await expectHeldWrite(page, 'review');
+    await expect(dialog.getByRole('button', { name: 'Schließen' })).toBeDisabled();
+    if (exit !== 'Escape') await expect(dialog.getByRole('button', { name: 'Abbrechen' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await answerHeldWrite(page, result);
+    if (result === 'stale_version') {
+      const reopen = dialog.getByRole('button', { name: 'Neue Fassung öffnen' });
+      await reopen.click();
+      await expect(reopen).toHaveAttribute('aria-busy', 'true');
+    } else
+      await expect(
+        page.getByRole('alert', { includeHidden: true }).getByText('Lieferant zugeordnet.'),
+      ).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Schließen' })).toBeEnabled();
+    await expect(dialog.getByRole('button', { name: 'Zuordnen', exact: true })).toBeDisabled();
+    const retry = page.getByRole('button', { name: 'Erneut versuchen' });
+    if (exit === 'Escape') {
+      await page.clock.fastForward(10_000);
+      await page.keyboard.press('Escape');
+    } else {
+      await page.clock.fastForward(16_000);
+      await expect(retry).toBeEnabled();
+      await dialog.getByRole('button', { name: exit, exact: true }).click();
+    }
+    await expect(dialog).toHaveCount(0);
+    const competing =
+      /Lieferant zuordnen|Werte korrigieren|Freigeben|Ablehnen|Strittig|Weitere Aktionen|Skonto bis bearbeiten/i;
+    await expect(page.getByRole('button', { name: competing })).toHaveCount(0);
+    if (exit === 'Escape') await page.clock.fastForward(6_000);
+    await expect(page.getByRole('main').getByText(/Die Ansicht ist noch nicht aktuell/)).toBeVisible();
+    await expect(retry).toBeEnabled();
+    await expect(retry).toBeFocused();
+    await page.evaluate(() => {
+      window.recordMode = 'clean';
+    });
+    await retry.click();
+    await expect(page.getByRole('main').getByText(clearCheck)).toBeVisible();
+    await expect(page.getByRole('button', { name: competing })).toHaveCount(0);
+    await page.clock.fastForward(16_000);
+    await page.evaluate(() => {
+      window.invoiceRevision = 3;
+    });
+    await retry.click();
+    await expect(retry).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Freigeben' })).toBeEnabled();
+    expect(await writes(page)).toHaveLength(1);
+  });
+
 test('assignment names every duplicate and needs a reason before sending all ids', async ({ page }) => {
   await mount(page, 'standard');
   await page.getByRole('button', { name: 'Lieferant zuordnen' }).click();
@@ -243,6 +337,9 @@ test('assignment names every duplicate and needs a reason before sending all ids
   await accept.click();
   await expect(dialog.getByLabel('Grund')).toBeFocused();
   await dialog.getByLabel('Grund').fill('Zweite Lieferung');
+  await page.keyboard.press('Escape');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(dialog.getByLabel('Grund')).toHaveValue('Zweite Lieferung');
   await accept.click();
   await expectHeldWrite(page, 'review', 'review');
   const invoiceIds = ['40000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000002'];

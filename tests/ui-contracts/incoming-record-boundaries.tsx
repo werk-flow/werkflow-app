@@ -28,6 +28,7 @@ declare global {
       | 'clean'
       | 'proposal'
       | 'mismatch'
+      | 'unnumbered'
       | 'standard'
       | 'assigned'
       | 'pdf-scan'
@@ -195,6 +196,7 @@ export function IncomingRecordFixture() {
   const original = mode === 'xml-failed' ? 'failed' : mode === 'xml' ? record.values : null;
   if (mode === 'xml' && invoice.values) invoice.values = { ...invoice.values, supplier_id: null };
   if (mode === 'unsupported') invoice.document = { id, name: 'Beleg.xml', mime_type: 'application/xml' };
+  if (mode === 'unnumbered' && invoice.values) invoice.values = { ...invoice.values, invoice_number: null };
   if (mode === 'mismatch' && invoice.values) {
     invoice.approval_refusal = 'amounts_do_not_add_up';
     invoice.values = { ...invoice.values, gross_cents: 149000 };
@@ -274,6 +276,7 @@ export function IncomingRecordFixture() {
 
 export async function reviewIncomingInvoice(input: unknown) {
   const error = await holdWrite('review', input);
+  if (error === 'replayed') return { success: true, version: 3 };
   if (error === 'supplier_invoice_duplicate')
     return {
       success: false,

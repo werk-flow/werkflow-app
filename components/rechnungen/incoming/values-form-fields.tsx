@@ -20,10 +20,6 @@ import { InvoiceSupplierField } from './supplier-dialog';
 import { IncomingValues } from './values';
 
 type Rate = NonNullable<InvoiceEdits['amounts']>['rate'];
-const invoiceNumberKind = inputKind({}, (value) => {
-  const invalid = invoiceNumberProblem(value);
-  return invalid ? { value, invalid } : { value };
-});
 
 function euros(cents: number | null | undefined) {
   return cents == null ? '' : (cents < 0 ? '-' : '') + centsToEuroInput(Math.abs(cents));
@@ -107,7 +103,12 @@ type FieldProps = {
   errors: ReviewErrors;
   disabled: boolean;
 };
-function invoiceControls({ draft, edit, errors, disabled }: FieldProps) {
+function invoiceControls({ snapshot, draft, edit, errors, disabled }: FieldProps) {
+  const saved = snapshot.record.values;
+  const invoiceNumberKind = inputKind({}, (value) => {
+    const invalid = invoiceNumberProblem(saved, value === (saved?.invoice_number ?? '') ? undefined : value);
+    return invalid ? { value, invalid } : { value };
+  });
   type TextField = Exclude<keyof Fields, 'supplier' | 'assign' | 'locked'>;
   function text(key: TextField, label: string, money = false) {
     return (
@@ -115,7 +116,7 @@ function invoiceControls({ draft, edit, errors, disabled }: FieldProps) {
         density="form"
         label={label}
         htmlFor={key}
-        required={key === 'invoiceNumber' || (money && key !== 'prepaid')}
+        required={key === 'invoiceNumber' ? !saved || !!saved.invoice_number : money && key !== 'prepaid'}
         error={errors[key]}
       >
         <Input
