@@ -3,6 +3,8 @@ import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared
 import { SearchParamsContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import * as lifecycle from '@/components/auftraege/lifecycle/work-lifecycle-card-sections';
+import { firstOpenWorkspace } from '../../tests/ui-contracts/work-handover-boundaries';
 import * as artifacts from '@/components/auftraege/artifacts/work-artifacts-section';
 import * as projectTime from '@/components/auftraege/project-detail/use-project-detail-time';
 import { fieldVisit } from '@/components/auftraege/work-pack/field-work-pack-overview';
@@ -106,6 +108,84 @@ function projectPage(
   );
 }
 
+test('the office project record keeps the next step, jobs, files, material and history together', () => {
+  const view = (manager: boolean, members: [] | null, jobs = [job]) =>
+    renderDetails(
+      projectPage(null, jobs, manager, {
+        members,
+        lifecycleSnapshot: snapshot({ targetType: 'project', targetId: 'project' }),
+      }),
+    );
+  const page = view(true, []);
+  for (const item of [
+    'data-pattern="record-page"',
+    'data-pattern-region="next"',
+    'Auftrag hinzufügen',
+    'Zuweisen',
+    'id="arbeitsverlauf"',
+    'href="#projektmaterial"',
+    'id="projektmaterial"',
+    'href="#qualifikationen"',
+    'id="qualifikationen"',
+  ])
+    expect(page.includes(item), item).toBe(true);
+  expect(page.split('>Ausführung starten<')).toHaveLength(2);
+  const empty = view(true, [], []);
+  expect(empty).toContain('Nächster Schritt: Auftrag hinzufügen');
+  expect(empty.split('>Auftrag hinzufügen<')).toHaveLength(2);
+  expect(empty).toContain('>Ausführung starten<');
+  const failed = view(true, null, []);
+  expect(failed.includes('Auftrag hinzufügen')).toBe(false);
+  expect(failed.includes('Zuweisen')).toBe(true);
+  const employee = view(false, []);
+  expect(employee.includes('Deine Aufträge in diesem Projekt')).toBe(true);
+  expect(employee.includes('Auftrag hinzufügen')).toBe(false);
+});
+
+test('a stale project step leaves first-job creation and handover available outside the stale region', () => {
+  const sections = lifecycle.workLifecycleCardSections;
+  const stale = spyOn(lifecycle, 'workLifecycleCardSections').mockImplementation((props, tab) =>
+    sections({ ...props, view: { ...props.view, isStale: true } }, tab),
+  );
+  try {
+    const page = renderDetails(
+      projectPage(null, [], true, {
+        lifecycleSnapshot: snapshot({ targetType: 'project', targetId: 'project' }),
+      }),
+    );
+    expect(page.split('Aufträge in diesem Projekt')[1]?.includes('>Auftrag hinzufügen<')).toBe(true);
+    expect(
+      completedProject(true).split('data-testid="work-handover-summary"')[1]?.includes('>Übergabe prüfen<'),
+    ).toBe(true);
+  } finally {
+    stale.mockRestore();
+  }
+});
+
+function completedProject(reviewer: boolean) {
+  return renderDetails(
+    projectPage('execution_complete', [job], true, {
+      lifecycleSnapshot: snapshot({
+        targetType: 'project',
+        targetId: 'project',
+        executionState: 'execution_complete',
+      }),
+      handoverWorkspace: reviewer
+        ? { ...firstOpenWorkspace(false), targetType: 'project', targetId: 'project' }
+        : 'not_reviewer',
+    }),
+  );
+}
+
+test('only the project reviewer sees the handover link as the next step, exactly once', () => {
+  const page = completedProject(true);
+  const href = 'href="/auftraege/projekt/PRJ-2026-001/uebergabe"';
+  expect(page.includes('Nächster Schritt: Übergabe prüfen')).toBe(true);
+  expect(page.split(href)).toHaveLength(2);
+  expect(page.indexOf(href)).toBeLessThan(page.indexOf('Aufträge in diesem Projekt'));
+  expect(completedProject(false).includes(href)).toBe(false);
+});
+
 test('the office project shows the site access note and each job’s own team', () => {
   const work = { ...job, jobNumber: 'A-42', plannedDate: null };
   const jobs = [work, { ...work, id: 'other', jobNumber: 'A-43' }];
@@ -139,9 +219,7 @@ test('the office project shows the site access note and each job’s own team', 
 test('a failed document read offers a retry inside project evidence for both views', () => {
   for (const manager of [true, false]) {
     const page = renderDetails(projectPage(null, [job], manager, { projectDocuments: null }));
-    const evidence = page
-      .split('id="arbeitsnachweise"')[1]
-      ?.split('Dokumente konnten nicht geladen werden')[0];
+    const evidence = page.split('aria-label="Arbeitsnachweise"')[1]?.split('</section>')[0];
     expect(evidence?.includes('Dokumente für Arbeitsnachweise konnten nicht geladen werden')).toBe(true);
     expect(evidence?.includes('Erneut versuchen')).toBe(true);
   }

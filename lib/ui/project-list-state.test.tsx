@@ -147,15 +147,7 @@ function pageOf(project: Project, jobs: Job[]): { header: string; field: string 
   });
   return {
     header: renderToStaticMarkup(
-      <ProjectDetailHeader
-        liveProject={project}
-        liveDerivedStatus={liveDerivedStatus}
-        liveClient={null}
-        isAdminOrManager={false}
-        setShowCreateJob={null}
-        setShowEditDialog={() => {}}
-        setShowDeleteDialog={() => {}}
-      />,
+      <ProjectDetailHeader liveProject={project} liveDerivedStatus={liveDerivedStatus} />,
     ),
     field: renderToStaticMarkup(fields.find((field) => field.label === 'Status')?.value),
   };

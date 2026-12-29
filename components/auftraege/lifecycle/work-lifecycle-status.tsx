@@ -1,5 +1,7 @@
 'use client';
 
+import { PROJECT_READINESS } from '../project-detail/project-detail-status';
+
 import { useId, type ReactElement } from 'react';
 
 import { SectionTitle, sectionTitleProps } from '@/components/shared/section-title';
@@ -166,9 +168,7 @@ export function WorkLifecycleReadinessSection({
           ))}
         </div>
       ) : (
-        <p className="text-sm text-muted-foreground">
-          Projektweite Einsatzbereitschaft wird aus den einzelnen Aufträgen beurteilt.
-        </p>
+        <p className="text-sm text-muted-foreground">{PROJECT_READINESS}</p>
       )}
     </section>
   );

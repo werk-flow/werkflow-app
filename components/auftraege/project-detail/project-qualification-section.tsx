@@ -5,7 +5,7 @@ import { Award, Trash2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Card } from '@/components/ui/card';
+import { SectionTitle } from '@/components/shared/section-title';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
@@ -111,13 +111,13 @@ export function ProjectQualificationSection({ projectId }: { projectId: string }
   }
   const byId = new Map(capabilities.map((capability) => [capability.id, capability]));
   return (
-    <Card className="gap-4 p-4">
+    <div className="flex flex-col gap-4">
       <div>
-        <h3 className="flex items-center gap-2 text-sm font-semibold">
+        <SectionTitle as="h2" className="flex items-center gap-2">
           <Award className="size-4" />
           Geplante Qualifikationen
           <InlinePending active={isBusy(ADD_BUSY_ID)} label="Qualifikation wird gespeichert" />
-        </h3>
+        </SectionTitle>
         <p className="mt-1 text-xs text-muted-foreground">
           Projektweite Rollenplanung; noch keine Einsatz- oder Terminentscheidung.
         </p>
@@ -154,13 +154,13 @@ export function ProjectQualificationSection({ projectId }: { projectId: string }
           />
         ))
       )}
-    </Card>
+    </div>
   );
 }
 
 function ProjectQualificationSkeleton(): ReactElement {
   return (
-    <Card className="gap-4 p-4" role="status" aria-busy="true">
+    <div className="flex flex-col gap-4" role="status" aria-busy="true">
       <span className="sr-only">Qualifikationen werden geladen.</span>
       <div className="flex items-center gap-2">
         <Skeleton className="size-4" />
@@ -168,7 +168,7 @@ function ProjectQualificationSkeleton(): ReactElement {
       </div>
       <Skeleton className="h-9 w-full" />
       <Skeleton className="h-10 w-full" />
-    </Card>
+    </div>
   );
 }
 

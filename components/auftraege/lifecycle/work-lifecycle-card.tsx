@@ -2,6 +2,7 @@
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 
+import { useFieldTab } from '@/components/shared/field-record-slots';
 import { useLiveView } from '@/hooks/use-live-view';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useBanner } from '@/components/ui/banner';
@@ -22,14 +23,14 @@ import {
   type WorkLifecycleSnapshot,
 } from '@/lib/work-lifecycle/types';
 import type { WorkLifecycleCardDialogsProps } from './work-lifecycle-card-dialogs';
-import { WorkLifecycleCardSections } from './work-lifecycle-card-sections';
+import { workLifecycleCardSections } from './work-lifecycle-card-sections';
 import {
   workLifecycleDialogKey,
   type WorkLifecycleDialogOpener,
   type WorkLifecycleDialogState,
   type WorkTransitionInput,
 } from './work-lifecycle-dialog-state';
-import type { JobSteps, OfficeWork } from './work-lifecycle-office';
+import type { JobSteps, OfficeWork, ProjectSteps } from './work-lifecycle-office';
 import { workLifecycleErrorMessage } from './work-lifecycle-messages';
 import { workLifecycleStatusHeader } from './work-lifecycle-status';
 
@@ -78,8 +79,8 @@ type WorkLifecycleCardProps = {
   fieldMode?: boolean;
   hasPendingDispatch?: boolean;
   readOnly?: boolean;
-  /** The office job page's own parts and steps. */
-  office?: { work: OfficeWork; jobSteps?: JobSteps } | undefined;
+  /** The office record's own parts and steps. */
+  office?: { work: OfficeWork; jobSteps?: JobSteps; projectSteps?: ProjectSteps } | undefined;
 };
 
 export function WorkLifecycleLoadError(): ReactElement {
@@ -110,7 +111,8 @@ function useWorkLifecycleLiveView({
 }) {
   return useLiveView<WorkLifecycleSnapshot>({
     tables: [
-      initialSnapshot?.targetType === 'job' ? 'jobs' : 'projects',
+      'jobs',
+      ...(initialSnapshot?.targetType === 'project' ? ['projects' as const] : []),
       'work_blockers',
       'work_dependencies',
       'job_instruction_items',
@@ -337,69 +339,71 @@ export function WorkLifecycleCard({
   office,
 }: WorkLifecycleCardProps): ReactElement {
   const state = useWorkLifecycleCardState({ initialSnapshot, fieldMode });
+  const tab = useFieldTab();
   const failure = initialSnapshot ? null : <WorkLifecycleLoadError />;
-  if (!state)
-    return office?.jobSteps?.record?.({ overview: <WorkLifecycleLoadError /> }) ?? <WorkLifecycleLoadError />;
-  const { dialog, setDialog, rowBusy, view, pendingState, snapshot, refresh } = state;
+  const recordOffice = isManager && !fieldMode && !readOnly ? office : undefined;
+  const { projectSteps, jobSteps } = recordOffice ?? {};
+  if (!state) {
+    const overview = <WorkLifecycleLoadError />;
+    return (projectSteps ?? jobSteps)?.record?.({ overview }) ?? overview;
+  }
+  const { view, pendingState, snapshot } = state;
   const summary = workLifecycleCardSummary(snapshot, isManager);
-  const { parking, blockingCount, unmetDependencies, canStart, nextAction } = summary;
+  const { parking, blockingCount, canStart, nextAction } = summary;
   const header = { snapshot, pendingState, nextAction: nextAction.label, canStart, parking, blockingCount };
-  const officeJob = isManager && snapshot.targetType === 'job' ? office : undefined;
+  const showOffice = recordOffice && (snapshot.targetType === 'job' || projectSteps);
 
-  const ownOwnerId = isManager ? null : snapshot.ownOwnerId;
-  const { openDialog, dialogOpen, ownerNames } = state;
+  const parts = workLifecycleCardSections(
+    {
+      failure,
+      office: showOffice ? { ...recordOffice, step: nextAction, blockingCount } : null,
+      ...state,
+      transitions: getAllowedWorkTransitions(snapshot.executionState, isManager),
+      isManager,
+      fieldMode,
+      hasPendingDispatch,
+      readOnly,
+      ...summary,
+      ownOwnerId: isManager ? null : snapshot.ownOwnerId,
+      completeExecution: () => state.transition({ toState: 'execution_complete', overrideGates: false }),
+    },
+    tab,
+  );
+  const lifecycleProps = {
+    'data-testid': 'work-lifecycle-card',
+    ...CARD_DIALOG_INTENT,
+    ...unconfirmedMarker(pendingState !== null),
+  };
   const overview = (
     <section
-      {...(fieldMode || officeJob ? { className: 'flex flex-col gap-4' } : cardProps('gap-4 p-4'))}
+      {...(fieldMode || showOffice ? { className: 'flex flex-col gap-4' } : cardProps('gap-4 p-4'))}
       id="arbeitsstand"
-      data-testid="work-lifecycle-card"
-      {...unconfirmedMarker(pendingState !== null)}
-      {...CARD_DIALOG_INTENT}
+      {...lifecycleProps}
     >
-      {!failure && !officeJob && workLifecycleStatusHeader(header)}
-      <WorkLifecycleCardSections
-        failure={failure}
-        office={officeJob ? { ...officeJob, step: nextAction, blockingCount } : null}
-        snapshot={snapshot}
-        transitions={getAllowedWorkTransitions(snapshot.executionState, isManager)}
-        view={view}
-        refresh={refresh}
-        isManager={isManager}
-        fieldMode={fieldMode}
-        hasPendingDispatch={hasPendingDispatch}
-        readOnly={readOnly}
-        canStart={canStart}
-        parking={parking}
-        unmetDependencies={unmetDependencies}
-        pendingState={pendingState}
-        ownerNames={ownerNames}
-        ownOwnerId={ownOwnerId}
-        rowBusy={rowBusy}
-        openDialog={openDialog}
-        completeExecution={() => state.transition({ toState: 'execution_complete', overrideGates: false })}
-      />
+      {!failure && !showOffice && workLifecycleStatusHeader(header)}
+      {parts.overview}
       <lazyCardDialogs.Dialog
-        {...dialogOpen}
+        {...state}
+        {...state.dialogOpen}
+        targetLabel={targetLabel}
+        isManager={isManager}
         failure={
           failure ??
           (view.isStale ? <SectionError title="Arbeitsstand nicht verfügbar" onRetry={view.replace} /> : null)
         }
-        remoteUpdate={state.remoteUpdate}
-        dialog={dialog}
-        setDialog={setDialog}
-        snapshot={snapshot}
-        confirmedSnapshot={state.confirmedSnapshot}
-        targetLabel={targetLabel}
-        isManager={isManager}
-        changed={state.changed}
-        changedRow={state.changedRow}
-        setSnapshot={state.setSnapshot}
-        transition={state.transition}
       />
     </section>
   );
-  const jobSteps = officeJob?.jobSteps;
-  if (!officeJob || !jobSteps?.record) return overview;
+  if (recordOffice && projectSteps)
+    return projectSteps.record({
+      overview,
+      ...(parts.controls && {
+        controls: <div {...lifecycleProps}>{parts.controls}</div>,
+        ...(parts.promotedAction && { promotedAction: parts.promotedAction }),
+      }),
+      ...(parts.history && { history: parts.history }),
+    });
+  if (!recordOffice || !jobSteps?.record) return overview;
   if (failure) return jobSteps.record({ overview });
-  return jobSteps.record(officeJob.work.recordParts(overview, header, view, jobSteps.status));
+  return jobSteps.record(recordOffice.work.recordParts(overview, header, view, jobSteps.status));
 }

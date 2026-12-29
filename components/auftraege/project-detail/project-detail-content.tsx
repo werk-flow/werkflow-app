@@ -1,9 +1,12 @@
 'use client';
 
 import type { ProjectOfficeFacts } from '@/lib/projects/project-office-facts';
-import { JobRelations } from '../job-detail/job-record-facts';
-import { useGroupRead } from '@/hooks/use-group-read';
-import { StaleRegion } from '@/components/shared/stale-region';
+import { WorkLeadSection } from './work-lead-section';
+import { BareWorkBillingPartiesSection } from '../shared/work-billing-parties-bare-loader';
+import { Plus } from 'lucide-react';
+import { ProjectRecord } from './project-record';
+import { OFFICE_WORK, type ProjectSteps } from '../lifecycle/work-lifecycle-office';
+import { WorkLifecycleCard } from '../lifecycle/work-lifecycle-card';
 import type { OriginRequestLink } from '../shared/origin-request-line';
 import { useState, useMemo, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
@@ -35,20 +38,22 @@ import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import type { LedProjectOverview, WorkLeadPanel } from '@/lib/projects/work-lead-types';
 import { ProjectDetailChildJobsCard } from './project-detail-child-jobs-card';
 import { ProjectDetailClientCard } from './project-detail-client-card';
-import { WorkBillingPartiesSection } from '../shared/work-billing-parties-loaders';
 
-import { ProjectDetailDialogs } from './project-detail-dialogs';
+import { lazyDialog } from '@/components/shared/lazy-dialog';
+import type { ProjectDetailDialogs } from './project-detail-dialogs';
 import { ProjectDetailHeader } from './project-detail-header';
-import { ProjectDetailManagerSections } from './project-detail-manager-sections';
 import { buildProjectDetailMetadataFields } from './project-detail-metadata-fields';
-import { ProjectDetailOverview } from './project-detail-overview';
+import { projectOverview } from './project-detail-overview';
 import { ProjectDetailProgressCard } from './project-detail-progress-card';
 import { ProjectDetailTimeSummaryCard } from './project-detail-time-summary-card';
 import { LedJobsSection } from './led-project-overview';
-import { WorkLeadSection } from './work-lead-section';
 import { useProjectDetailDialogState } from './use-project-detail-dialog-state';
 import { useProjectDetailTime } from './use-project-detail-time';
 import { workArtifactTimeOptions } from '@/lib/work-artifacts/time-options';
+
+const dialogs = lazyDialog<
+  React.ComponentProps<typeof ProjectDetailDialogs> & { open: boolean; onOpenChange: (open: boolean) => void }
+>(() => import('./project-detail-dialogs').then((module) => module.ProjectDetailDialogs));
 
 interface ProjectDetailContentProps {
   project: Project;
@@ -219,14 +224,14 @@ function useProjectDetailState({
 
 type ProjectDetailState = ReturnType<typeof useProjectDetailState>;
 
-type ProjectDetailSectionProps = {
+export type ProjectDetailSectionProps = {
   content: ProjectDetailContentProps;
   state: ProjectDetailState;
 };
 
 /** The office's Auftraggeber and Rechnungsempfänger of the project; its customer card links the customer already. */
 function projectBillingSection(projectId: string, clientId: string | null) {
-  return <WorkBillingPartiesSection kind="project" id={projectId} workClientId={clientId} />;
+  return <BareWorkBillingPartiesSection bare kind="project" id={projectId} workClientId={clientId} />;
 }
 
 /** The project's „Projektleitung“ for Admin and Büro; nothing for everyone else. */
@@ -242,34 +247,10 @@ function projectWorkLeadSection({ workLeadPanel, members }: ProjectDetailContent
   );
 }
 
-function ProjectRelations({ content, state }: ProjectDetailSectionProps) {
-  const { liveProject, liveClient, dialogState } = state;
-  const { shown, stale } = useGroupRead(
-    content.officeFacts?.location ?? null,
-    [liveProject.id, liveProject.siteId, liveProject.contactId].join('/'),
-  );
-  const site = shown?.site?.id === liveProject.siteId ? shown.site : null;
-  const contact = shown?.contact?.id === liveProject.contactId ? shown.contact : null;
-  return (
-    <>
-      {((!site && liveProject.siteId) || (!contact && liveProject.contactId)) && (
-        <RegionLoadError title="Einsatzort und Kontakt konnten nicht geladen werden" />
-      )}
-      <StaleRegion {...stale}>
-        <JobRelations
-          job={{ client: liveClient, site, contact }}
-          onClient={() => dialogState.setShowClientDialog(true)}
-        />
-      </StaleRegion>
-    </>
-  );
-}
-
 export function ProjectDetailContent(content: ProjectDetailContentProps) {
-  const { project, members, isAdminOrManager, lifecycleSnapshot, handoverWorkspace, originRequest } = content;
+  const { project, members, isAdminOrManager, lifecycleSnapshot } = content;
   const state = useProjectDetailState(content);
-  const { liveProject, setLiveProject, liveJobs, setLiveJobs, dialogState, liveClient, liveDerivedStatus } =
-    state;
+  const { liveProject, setLiveProject, liveJobs, dialogState, liveClient, liveDerivedStatus } = state;
 
   const metadataFields = buildProjectDetailMetadataFields({
     project,
@@ -279,120 +260,93 @@ export function ProjectDetailContent(content: ProjectDetailContentProps) {
     setLiveProject,
   });
 
-  return (
-    <PageShell>
-      <ProjectDetailHeader
-        liveProject={liveProject}
-        liveDerivedStatus={liveDerivedStatus}
-        liveClient={liveClient}
-        isAdminOrManager={isAdminOrManager}
-        setShowCreateJob={members ? dialogState.setShowCreateJob : null}
-        setShowEditDialog={dialogState.setShowEditDialog}
-        setShowDeleteDialog={dialogState.setShowDeleteDialog}
-      />
-
-      <PageBody>
-        <ProjectDetailOverview
-          liveProject={liveProject}
-          lifecycleSnapshot={lifecycleSnapshot}
-          handoverWorkspace={handoverWorkspace}
-          isAdminOrManager={isAdminOrManager}
-          originRequest={originRequest}
-        />
-        <DetailColumns layout="facts-and-work">
-          {/* Left Column: Metadata + Client */}
-          <div className="min-w-0 space-y-6">
-            <MetadataSection title="Details" fields={metadataFields} isEditable={isAdminOrManager} />
-
-            {isAdminOrManager ? (
-              <ProjectRelations content={content} state={state} />
-            ) : (
+  const shared = { content, state };
+  const overview = projectOverview(shared);
+  const createJob = () => dialogState.setShowCreateJob(true);
+  const jobs = (promoted = false) => (
+    <ProjectDetailChildJobsCard
+      jobs={liveJobs}
+      project={liveProject}
+      isAdminOrManager={isAdminOrManager}
+      onAssignJobs={() => dialogState.setShowAssignJobsDialog(true)}
+      onCreateJob={isAdminOrManager && members && !promoted ? createJob : undefined}
+      names={isAdminOrManager ? (content.officeFacts?.names ?? null) : undefined}
+      membersFailed={members === null}
+    />
+  );
+  const files = <ProjectFiles {...shared} />;
+  if (!isAdminOrManager)
+    return (
+      <PageShell>
+        <ProjectDetailHeader liveProject={liveProject} liveDerivedStatus={liveDerivedStatus} />
+        <PageBody>
+          {overview.render()}
+          <DetailColumns layout="facts-and-work">
+            <div className="min-w-0 space-y-6">
+              <MetadataSection title="Details" fields={metadataFields} isEditable={false} />
               <ProjectDetailClientCard liveClient={liveClient} onAssignClient={undefined} />
-            )}
-
-            {projectWorkLeadSection(content, liveProject.id)}
-
-            {isAdminOrManager && projectBillingSection(liveProject.id, liveClient?.id ?? null)}
-          </div>
-
-          {/* Right Column: Progress + Jobs + Placeholders */}
-          <ProjectDetailWorkColumn content={content} state={state} />
-        </DetailColumns>
-      </PageBody>
-
-      <ProjectDetailDialogs
-        project={project}
-        liveProject={liveProject}
-        liveClient={liveClient}
-        liveJobs={liveJobs}
-        completedCount={state.completedCount}
-        inProgressCount={state.inProgressCount}
-        parkedCount={state.parkedCount}
-        setLiveProject={setLiveProject}
-        setLiveJobs={setLiveJobs}
-        dialogState={dialogState}
-        members={members}
+            </div>
+            <div className="min-w-0 space-y-6">
+              <ProjectDetailProgressCard liveDerivedStatus={liveDerivedStatus} jobCounts={null} />
+              {jobs()}
+              <ProjectDetailWorkColumn {...shared} files={files} />
+            </div>
+          </DetailColumns>
+        </PageBody>
+      </PageShell>
+    );
+  const projectSteps: ProjectSteps = {
+    handover: overview.handover,
+    firstJob:
+      !liveJobs.length && members
+        ? { id: 'first-job', label: 'Auftrag hinzufügen', icon: Plus, onClick: createJob }
+        : null,
+    record: (work) => (
+      <ProjectRecord
+        {...shared}
+        work={work}
+        jobs={jobs(work.promotedAction === 'first-job')}
+        files={files}
+        lead={projectWorkLeadSection(content, liveProject.id)}
+        parties={projectBillingSection(liveProject.id, liveClient?.id ?? null)}
+        details={<MetadataSection fields={metadataFields} variant="compact" isEditable />}
+      >
+        {overview.render(work.promotedAction === 'handover')}
+        <ProjectDetailWorkColumn {...shared} />
+      </ProjectRecord>
+    ),
+  };
+  return (
+    <>
+      <WorkLifecycleCard
+        initialSnapshot={lifecycleSnapshot}
+        targetLabel={liveProject.name}
+        isManager
+        office={{ work: OFFICE_WORK, projectSteps }}
       />
-    </PageShell>
+      {projectDialogs(shared)}
+    </>
   );
 }
 
-function ProjectDetailWorkColumn({ content, state }: ProjectDetailSectionProps) {
-  const { isAdminOrManager, members, instructionItems, materialSummary, inventoryItems, inventoryLocations } =
-    content;
-  const { liveProject, liveJobs, liveDerivedStatus, dialogState, timeView } = state;
-
+function ProjectDetailWorkColumn({
+  content,
+  state,
+  files,
+}: ProjectDetailSectionProps & { files?: ReactNode }) {
+  const { isAdminOrManager, initialArtifacts, projectDocuments } = content;
+  const { liveProject, timeView } = state;
   return (
-    <div className="min-w-0 space-y-6">
-      <ProjectDetailProgressCard liveDerivedStatus={liveDerivedStatus} jobCounts={state.progressJobCounts} />
-
-      <ProjectDetailChildJobsCard
-        jobs={liveJobs}
-        project={liveProject}
-        isAdminOrManager={isAdminOrManager}
-        onAssignJobs={() => dialogState.setShowAssignJobsDialog(true)}
-        names={isAdminOrManager ? (content.officeFacts?.names ?? null) : undefined}
-        membersFailed={members === null}
-      />
-
+    <>
       {content.scopeSection}
 
       {content.ledOverview && (
         <LedJobsSection overview={content.ledOverview} currentUserId={content.currentUserId} />
       )}
 
-      {isAdminOrManager ? (
-        <ProjectDetailManagerSections
-          liveProject={liveProject}
-          liveJobs={liveJobs}
-          instructionItems={instructionItems}
-          materialSummary={materialSummary}
-          inventoryItems={inventoryItems}
-          inventoryLocations={inventoryLocations}
-        />
-      ) : null}
-
-      <ProjectDetailEvidenceSections content={content} state={state} />
-
-      <ProjectDetailTimeSummaryCard
-        isLoadingTime={state.isLoadingTime}
-        timeLoadError={state.timeLoadError}
-        timeStale={timeView.isStale}
-        onRetry={timeView.replace}
-        projectTimeSummary={state.projectTimeSummary}
-      />
-    </div>
-  );
-}
-
-function ProjectDetailEvidenceSections({ content, state }: ProjectDetailSectionProps) {
-  const { isAdminOrManager, initialArtifacts, projectDocuments, jobDocumentGroups } = content;
-  const { liveProject } = state;
-
-  return (
-    <>
       {initialArtifacts ? (
         <WorkArtifactsSection
+          bare={isAdminOrManager}
           targetType="project"
           targetId={liveProject.id}
           initialArtifacts={initialArtifacts}
@@ -407,21 +361,69 @@ function ProjectDetailEvidenceSections({ content, state }: ProjectDetailSectionP
         <RegionLoadError title="Arbeitsnachweise konnten nicht geladen werden" />
       )}
 
-      {projectDocuments ? (
-        <ContextualDocumentsSection
-          title="Dokumente"
-          description="Projektdateien und verknüpfte Auftragsdokumente an einem Ort."
-          documents={projectDocuments}
-          jobDocumentGroups={jobDocumentGroups}
-          documentTarget={{ kind: 'project', projectId: liveProject.id }}
-          contextLabel={liveProject.name}
-          emphasizeUpload={false}
-          canUpload={isAdminOrManager}
-          canManage={isAdminOrManager}
-        />
-      ) : (
-        <RegionLoadError title="Dokumente konnten nicht geladen werden" />
-      )}
+      {files}
+      <ProjectDetailTimeSummaryCard
+        bare={isAdminOrManager}
+        isLoadingTime={state.isLoadingTime}
+        timeLoadError={state.timeLoadError}
+        timeStale={timeView.isStale}
+        onRetry={timeView.replace}
+        projectTimeSummary={state.projectTimeSummary}
+      />
     </>
   );
+}
+function ProjectFiles({ content, state }: ProjectDetailSectionProps) {
+  const { projectDocuments, jobDocumentGroups, isAdminOrManager } = content;
+  const { liveProject } = state;
+  return projectDocuments ? (
+    <ContextualDocumentsSection
+      showCount={isAdminOrManager}
+      bare={isAdminOrManager}
+      title="Dokumente"
+      {...(!isAdminOrManager && {
+        description: 'Projektdateien und verknüpfte Auftragsdokumente an einem Ort.',
+      })}
+      documents={projectDocuments}
+      jobDocumentGroups={jobDocumentGroups}
+      documentTarget={{ kind: 'project', projectId: liveProject.id }}
+      contextLabel={liveProject.name}
+      emphasizeUpload={false}
+      canUpload={isAdminOrManager}
+      canManage={isAdminOrManager}
+    />
+  ) : (
+    <RegionLoadError title="Dokumente konnten nicht geladen werden" />
+  );
+}
+
+function projectDialogs({ content, state }: ProjectDetailSectionProps) {
+  const { project, members } = content;
+  const { liveProject, liveClient, liveJobs, dialogState, setLiveProject } = state;
+  const open =
+    dialogState.showAssignJobsDialog ||
+    dialogState.showClientDialog ||
+    dialogState.showCreateJob ||
+    dialogState.showDeleteDialog ||
+    dialogState.showEditDialog;
+  return (
+    <dialogs.Dialog
+      open={open}
+      onOpenChange={(open) => {
+        if (!open) closeProjectDialogs(dialogState);
+      }}
+      {...{ project, liveProject, liveClient, liveJobs, members, dialogState, setLiveProject }}
+      completedCount={state.completedCount}
+      inProgressCount={state.inProgressCount}
+      parkedCount={state.parkedCount}
+      setLiveJobs={state.setLiveJobs}
+    />
+  );
+}
+function closeProjectDialogs(state: ProjectDetailState['dialogState']) {
+  state.setShowAssignJobsDialog(false);
+  state.setShowClientDialog(false);
+  state.setShowCreateJob(false);
+  state.setShowDeleteDialog(false);
+  state.setShowEditDialog(false);
 }

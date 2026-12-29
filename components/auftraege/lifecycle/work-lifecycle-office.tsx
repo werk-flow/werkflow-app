@@ -44,7 +44,14 @@ export type JobSteps = {
   details: string;
 };
 
+export type ProjectSteps = {
+  firstJob: RecordAction | null;
+  handover: RecordAction | null;
+  record: (parts: OfficeRecord & { controls?: ReactElement; promotedAction?: string }) => ReactElement;
+};
+
 export type OfficeStep = {
+  projectSteps?: ProjectSteps | undefined;
   step: ReturnType<typeof workNextStep>;
   jobSteps?: JobSteps;
   blockingCount: number;
@@ -68,8 +75,11 @@ type Recommendation = {
   unpark?: string;
 };
 
+function readinessFailed(snapshot: WorkLifecycleSnapshot) {
+  return snapshot.readinessLoadFailed || snapshot.readiness?.dimensions.some((check) => check.loadFailed);
+}
 function recommendation({
-  office: { step, jobSteps },
+  office: { step, jobSteps, projectSteps },
   snapshot,
   transitions,
   pendingState,
@@ -101,10 +111,10 @@ function recommendation({
       return { label, action: jobSteps?.plan };
     case 'no_assignees':
       return { label, action: jobSteps?.assign };
-    case 'execution_complete':
-      return jobSteps?.handover
-        ? { label: jobSteps.handover.label, action: jobSteps.handover }
-        : { label: 'Ausführung abgeschlossen' };
+    case 'execution_complete': {
+      const action = jobSteps?.handover ?? projectSteps?.handover;
+      return action ? { label: action.label, action } : { label: 'Ausführung abgeschlossen' };
+    }
     case 'handed_over':
       return { label };
     case 'cancelled':
@@ -116,11 +126,9 @@ function recommendation({
     case 'not_started':
     case 'interrupted': {
       const completing = step.kind === 'in_progress';
-      if (
-        !completing &&
-        (snapshot.readinessLoadFailed || snapshot.readiness?.dimensions.some((check) => check.loadFailed))
-      ) {
-        return { label: 'Einsatzbereitschaft prüfen' };
+      if (!completing && readinessFailed(snapshot)) return { label: 'Einsatzbereitschaft prüfen' };
+      if (step.kind === 'not_started' && projectSteps?.firstJob) {
+        return { label: projectSteps.firstJob.label, action: projectSteps.firstJob };
       }
       if (completing && failingCompletionGates(snapshot.gates).length)
         return {
@@ -175,7 +183,12 @@ function officeWorkStep(
       {!jobSteps?.record && workStatusBadges({ snapshot, canStart, parking, blockingCount })}
     </div>
   );
-  return { panel, promoted, unpark, handoverPromoted: action?.id === 'handover' };
+  return {
+    panel,
+    promoted,
+    unpark,
+    actionId: action?.id,
+  };
 }
 
 // Only standalone jobs put readiness inside the next-step panel. Project jobs keep their own layout.
@@ -425,13 +438,14 @@ function recordParts(
 }
 
 /**
- * What only the office's job page draws. That page hands it to the card: the worker's phone
+ * What only office records draw. The page hands it to the card: the worker's phone
  * preloads the card, so a static import there would put it into every field cold start.
  */
 export const OFFICE_WORK = {
   step: officeWorkStep,
   checks: officeChecks,
   completion: officeCompletion,
+  history: officeHistory,
   recordParts,
 };
 export type OfficeWork = typeof OFFICE_WORK;

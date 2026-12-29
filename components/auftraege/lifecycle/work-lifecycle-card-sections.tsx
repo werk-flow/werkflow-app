@@ -1,7 +1,7 @@
 'use client';
 
 import { StaleRegion } from '@/components/shared/stale-region';
-import { FieldStale, useFieldTab } from '@/components/shared/field-record-slots';
+import { FieldStale, type useFieldTab } from '@/components/shared/field-record-slots';
 import { type ReactElement } from 'react';
 import { LockKeyhole } from 'lucide-react';
 
@@ -126,20 +126,22 @@ function UnmetDependencies({ count }: { count: number }): ReactElement {
 }
 
 /** The live regions stay mounted as the field worker changes tabs. */
-export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps): ReactElement {
+export function workLifecycleCardSections(
+  props: WorkLifecycleCardSectionsProps,
+  tab: ReturnType<typeof useFieldTab>,
+) {
   const {
     snapshot,
     view,
     isManager,
-    readOnly,
+    openDialog,
     unmetDependencies,
+    readOnly,
     ownerNames,
     ownOwnerId,
     rowBusy,
-    openDialog,
   } = props;
-  const tab = useFieldTab();
-  if (props.failure) return props.failure;
+  if (props.failure) return { overview: props.failure };
   const readiness = (
     <WorkLifecycleReadinessSection
       officeChecks={props.office?.work.checks}
@@ -147,7 +149,8 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
       onRetry={view.replace}
     />
   );
-  const record = !!props.office?.jobSteps?.record;
+  const project = props.office?.projectSteps;
+  const record = !!props.office?.jobSteps?.record || !!project;
   const next = props.office && props.office.work.step({ ...props, office: props.office }, readiness);
   const actions = transitionActions(
     next?.promoted
@@ -157,7 +160,7 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
   const history = (props.office?.work.completion ?? workLifecycleGatesAndHistory)(snapshot, record);
   const lifecycle = (
     <StaleRegion stale={view.isStale} onRetry={view.replace} className="flex flex-col gap-4">
-      {next?.panel}
+      {!project && next?.panel}
       {tab ? (
         <div data-field-tab="work" hidden={tab !== 'work'} className="space-y-4">
           <FieldStale.Provider value={view.isStale}>{actions}</FieldStale.Provider>
@@ -168,7 +171,7 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
       {tab ? (
         <div hidden={tab !== 'details' && !(tab === 'work' && snapshot.readinessLoadFailed)}>{readiness}</div>
       ) : (
-        !record && readiness
+        (!record || (project && (snapshot.readiness || snapshot.readinessLoadFailed))) && readiness
       )}
       <div
         data-field-tab="work"
@@ -198,10 +201,35 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
       {next && history}
     </StaleRegion>
   );
-  return (
-    <>
-      {lifecycle}
-      {props.office?.jobSteps?.handover?.summary(!view.isStale && !!next?.handoverPromoted)}
-    </>
-  );
+  return lifecycleParts(props, lifecycle, next);
+}
+function lifecycleParts(
+  props: WorkLifecycleCardSectionsProps,
+  lifecycle: ReactElement,
+  next: ReturnType<OfficeWork['step']> | null,
+) {
+  const promotedAction = props.view.isStale ? undefined : next?.actionId;
+  if (props.office?.projectSteps && next)
+    return {
+      overview: (
+        <StaleRegion stale={props.view.isStale} onRetry={props.view.replace}>
+          {next.panel}
+        </StaleRegion>
+      ),
+      controls: lifecycle,
+      history: (
+        <StaleRegion stale={props.view.isStale} onRetry={props.view.replace}>
+          {props.office.work.history(props.snapshot)}
+        </StaleRegion>
+      ),
+      promotedAction,
+    };
+  return {
+    overview: (
+      <>
+        {lifecycle}
+        {props.office?.jobSteps?.handover?.summary(promotedAction === 'handover')}
+      </>
+    ),
+  };
 }

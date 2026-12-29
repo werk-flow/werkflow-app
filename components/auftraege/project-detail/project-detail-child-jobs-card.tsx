@@ -3,6 +3,7 @@ import { useGroupRead } from '@/hooks/use-group-read';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { RecordRow } from '@/components/shared/record-rows';
 import Link from 'next/link';
+import { jobSectionHeading } from '../shared/job-section-heading';
 import { Plus } from 'lucide-react';
 import { StatusPill } from '@/components/ui/badge';
 import { LiveDot } from '@/components/ui/live-dot';
@@ -23,6 +24,7 @@ type ProjectDetailChildJobsCardProps = {
   project: Pick<Project, 'id' | 'projectNumber'>;
   isAdminOrManager: boolean;
   onAssignJobs: () => void;
+  onCreateJob?: (() => void) | undefined;
   /** The member read failed: a new job cannot be created until it loads. */
   membersFailed: boolean;
 };
@@ -33,25 +35,38 @@ export function ProjectDetailChildJobsCard({
   project,
   isAdminOrManager,
   onAssignJobs,
+  onCreateJob,
   membersFailed,
 }: ProjectDetailChildJobsCardProps) {
   const team = useGroupRead(names ?? null, project.id);
   const { activeJobIds } = useActiveJobs();
   return (
-    <div className="rounded-lg border bg-card">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
-        <h3 className="text-sm font-semibold">
-          {isAdminOrManager ? 'Aufträge in diesem Projekt' : 'Deine Aufträge in diesem Projekt'}{' '}
-          <span className="text-muted-foreground">({jobs.length})</span>
-        </h3>
-        {isAdminOrManager && (
-          <Button variant="ghost" size="sm" className="gap-1 text-xs" onClick={() => onAssignJobs()}>
-            <Plus className="size-3" />
-            Zuweisen
-          </Button>
-        )}
-      </div>
-
+    <div className={isAdminOrManager ? undefined : 'rounded-lg border bg-card'}>
+      {isAdminOrManager ? (
+        jobSectionHeading({
+          title: 'Aufträge in diesem Projekt',
+          count: jobs.length,
+          children: (
+            <>
+              {onCreateJob && (
+                <Button variant="ghost" size="sm" flushStart onClick={onCreateJob}>
+                  <Plus aria-hidden />
+                  Auftrag hinzufügen
+                </Button>
+              )}
+              <Button variant="ghost" size="sm" flushStart onClick={onAssignJobs}>
+                Zuweisen
+              </Button>
+            </>
+          ),
+        })
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+          <h3 className="text-sm font-semibold">
+            Deine Aufträge in diesem Projekt <span className="text-muted-foreground">({jobs.length})</span>
+          </h3>
+        </div>
+      )}
       {membersFailed && (
         <RegionLoadError title="Die Mitarbeiterliste konnte nicht geladen werden" className="m-3">
           Neue Aufträge kannst du anlegen, sobald sie wieder geladen ist.
@@ -71,9 +86,9 @@ export function ProjectDetailChildJobsCard({
       ) : (
         <StaleRegion {...team.stale}>
           {isAdminOrManager && !team.shown && (
-            <RegionLoadError title="Die Zuweisungen konnten nicht geladen werden" />
+            <RegionLoadError title="Die Zuweisungen konnten nicht geladen werden" className="mb-3" />
           )}
-          <div className={isAdminOrManager ? 'divide-y px-3' : 'space-y-2 p-3'}>
+          <div className={isAdminOrManager ? 'divide-y' : 'space-y-2 p-3'}>
             {jobs.map((job) => {
               const active = activeJobIds.has(job.id);
               if (!isAdminOrManager)

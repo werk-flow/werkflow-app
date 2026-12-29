@@ -177,6 +177,21 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('unified-auftraege-desktop-rows.tsx'))
                 return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
             });
+            // The project record measures the real page without submitting any form.
+            builder.onResolve(
+              {
+                filter:
+                  /^@\/lib\/(?:jobs|projects|work-templates|qualifications)\/(?:work-lead-|requirement-)?actions$/,
+              },
+              (args) => {
+                if (
+                  /\/(?:project-detail-(?:dialogs|metadata-fields)|work-lead-section|project-qualification-section|use-apply-work-template)\.tsx?$/.test(
+                    args.importer,
+                  )
+                )
+                  return { path: join(import.meta.dir, 'customer-service-boundaries.ts') };
+              },
+            );
             // The work list's project menu and create form write through these; no contract answers them.
             builder.onResolve({ filter: /^@\/lib\/(jobs|projects)\/actions$/ }, (args) => {
               if (
@@ -538,6 +553,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('office-start-sections.tsx') ||
                 args.importer.endsWith('owner-start.tsx') ||
                 args.importer.endsWith('job-record-facts.tsx') ||
+                args.importer.endsWith('project-detail-child-jobs-card.tsx') ||
                 args.importer.endsWith('text-link.tsx') ||
                 args.importer.endsWith('delete-org-dialog.tsx') ||
                 args.importer.endsWith('shared/section.tsx') ||
