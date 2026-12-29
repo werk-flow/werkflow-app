@@ -2,7 +2,7 @@
 
 import { useId } from 'react';
 
-import { sectionTitleProps } from '@/components/shared/section-title';
+import { SectionTitle, sectionTitleProps } from '@/components/shared/section-title';
 import { Badge, StatusPill, type StatusPillProps } from '@/components/ui/badge';
 import { SectionError } from '@/components/ui/section-error';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -13,6 +13,7 @@ import {
   type WorkExecutionState,
   type WorkLifecycleSnapshot,
 } from '@/lib/work-lifecycle/types';
+import type { OfficeWork } from './work-lifecycle-office';
 
 /** What unstarted work lacks before it can start: nothing blocks it, but nobody is planned on it. */
 const UNPLANNED_START_LABELS: Record<UnplannedReason, string> = {
@@ -20,7 +21,7 @@ const UNPLANNED_START_LABELS: Record<UnplannedReason, string> = {
   no_assignees: 'Niemand zugewiesen',
 };
 
-const READINESS_CHECK_LABELS: Record<ReadinessDimension['state'], string> = {
+export const READINESS_CHECK_LABELS: Record<ReadinessDimension['state'], string> = {
   ok: 'Erfüllt',
   warning: 'Prüfen',
   unknown: 'Nicht bewertet',
@@ -67,31 +68,42 @@ export function workLifecycleStatusHeader({
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">Nächster Schritt: {nextAction}</p>
       </div>
-      <div className="flex flex-wrap gap-2">
-        <StatusPill domain="work" state={snapshot.executionState}>
-          {WORK_EXECUTION_LABELS[snapshot.executionState]}
+      {workStatusBadges({ snapshot, canStart, parking, blockingCount })}
+    </div>
+  );
+}
+
+export function workStatusBadges({
+  snapshot,
+  canStart,
+  parking,
+  blockingCount,
+}: Pick<WorkLifecycleStatusHeaderProps, 'snapshot' | 'canStart' | 'parking' | 'blockingCount'>) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      <StatusPill domain="work" state={snapshot.executionState}>
+        {WORK_EXECUTION_LABELS[snapshot.executionState]}
+      </StatusPill>
+      <StatusPill domain="planning" state={snapshot.isPlanned ? 'planned' : 'unplanned'}>
+        {snapshot.isPlanned ? 'Geplant' : 'Nicht geplant'}
+      </StatusPill>
+      <StatusPill {...startReadinessPill(snapshot, canStart)} />
+      {parking && (
+        <StatusPill domain="blocker" state="parking">
+          Geparkt
         </StatusPill>
-        <StatusPill domain="planning" state={snapshot.isPlanned ? 'planned' : 'unplanned'}>
-          {snapshot.isPlanned ? 'Geplant' : 'Nicht geplant'}
+      )}
+      {blockingCount > 0 && (
+        <StatusPill domain="blocker" state="blocker">
+          {blockingCount} Blocker
         </StatusPill>
-        <StatusPill {...startReadinessPill(snapshot, canStart)} />
-        {parking && (
-          <StatusPill domain="blocker" state="parking">
-            Geparkt
-          </StatusPill>
-        )}
-        {blockingCount > 0 && (
-          <StatusPill domain="blocker" state="blocker">
-            {blockingCount} Blocker
-          </StatusPill>
-        )}
-        {snapshot.isLegacy && snapshot.targetType === 'job' && (
-          <Badge variant="outline">Altbestand · noch ohne Verlauf</Badge>
-        )}
-        {snapshot.isLegacy && snapshot.targetType === 'project' && (
-          <Badge variant="outline">Automatisch abgeleitet</Badge>
-        )}
-      </div>
+      )}
+      {snapshot.isLegacy && snapshot.targetType === 'job' && (
+        <Badge variant="outline">Altbestand · noch ohne Verlauf</Badge>
+      )}
+      {snapshot.isLegacy && snapshot.targetType === 'project' && (
+        <Badge variant="outline">Automatisch abgeleitet</Badge>
+      )}
     </div>
   );
 }
@@ -99,7 +111,10 @@ export function workLifecycleStatusHeader({
 export function WorkLifecycleReadinessSection({
   snapshot,
   onRetry,
+  officeChecks,
 }: {
+  /** The office page's own grid of checks. */
+  officeChecks?: OfficeWork['checks'] | undefined;
   snapshot: WorkLifecycleSnapshot;
   /** The awaited retry, such as a live view's `replace`: the button stays pending until it settles. */
   onRetry: () => Promise<unknown>;
@@ -107,13 +122,21 @@ export function WorkLifecycleReadinessSection({
   const titleId = useId();
   return (
     <section className="space-y-2" aria-labelledby={titleId}>
-      <h3 id={titleId} className="text-sm font-medium">
-        Einsatzbereitschaft
-      </h3>
+      {officeChecks ? (
+        <SectionTitle as="h2" id={titleId} className="text-foreground">
+          Einsatzbereitschaft
+        </SectionTitle>
+      ) : (
+        <h3 id={titleId} className="text-sm font-medium">
+          Einsatzbereitschaft
+        </h3>
+      )}
       {snapshot.readinessLoadFailed ? (
         <SectionError title="Die Einsatzbereitschaft konnte nicht geladen werden" onRetry={onRetry}>
           Es wird nichts als erfüllt angenommen.
         </SectionError>
+      ) : officeChecks && snapshot.readiness ? (
+        officeChecks(snapshot.readiness.dimensions, onRetry)
       ) : snapshot.readiness ? (
         <div className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
           {snapshot.readiness.dimensions.map((dimension) => (
@@ -125,9 +148,7 @@ export function WorkLifecycleReadinessSection({
                 </StatusPill>
               </div>
               {/* A warning lists every affected person once; a met or unassessed dimension says it once. */}
-              {[
-                ...new Set(dimension.state === 'warning' ? dimension.details : dimension.details.slice(0, 1)),
-              ].map((detail) => (
+              {checkDetails(dimension).map((detail) => (
                 <p key={detail} className="mt-1 text-xs wrap-anywhere text-muted-foreground">
                   {detail}
                 </p>
@@ -142,4 +163,8 @@ export function WorkLifecycleReadinessSection({
       )}
     </section>
   );
+}
+
+export function checkDetails(dimension: ReadinessDimension) {
+  return [...new Set(dimension.state === 'warning' ? dimension.details : dimension.details.slice(0, 1))];
 }

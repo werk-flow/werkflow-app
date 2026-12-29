@@ -4,9 +4,9 @@ Gastherme warten und Abgasmessung
 Nicht begonnen
 Mittel
 Rechnung erstellen
-Arbeitsstand
-Nächster Schritt:
-Mitarbeiter zuweisen und einplanen
+Nächster Schritt: Mitarbeiter zuweisen und einplanen
+Kein Termin · Kevin Schmid
+Einsatz planen
 Nicht begonnen
 Nicht geplant
 Kein Termin
@@ -14,6 +14,10 @@ Ausführung starten
 Stornieren
 Parken
 Einsatzbereitschaft
+2
+von
+6
+erfüllt
 Kapazität & Verfügbarkeit
 Nicht bewertet
 Kein Termin geplant.
@@ -25,10 +29,13 @@ Erfüllt
 Einfamilienhaus
 Fahrzeit
 Nicht bewertet
-Fahrzeit nicht bewertet.
 Material
 Erfüllt
 Kein Materialbedarf geplant.
+Werkzeuge
+Nicht bewertet
+Blocker & Parkplatz
+Blocker hinzufügen
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen

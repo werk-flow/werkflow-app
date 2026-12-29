@@ -256,6 +256,9 @@ async function checkAttention() {
 
 async function checkJob() {
   mock.module('@/components/shared/page-shell', () => ({ PageShell: () => null, PageBody: () => null }));
+  mock.module('@/components/auftraege/job-detail/held-until-hydrated', () => ({
+    HeldUntilHydrated: () => null,
+  }));
   const { job } = await import('../../../tests/ui-contracts/edit-job-boundaries');
   const summary = spyOn(
     await import('@/components/auftraege/job-detail/use-job-detail-time-summary'),

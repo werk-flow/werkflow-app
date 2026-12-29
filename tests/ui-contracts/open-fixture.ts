@@ -73,7 +73,8 @@ export async function openHydrationFixture(
     | 'invoice-deliveries-hydration'
     | 'invoice-editor-hydration'
     | 'request-list-hydration'
-    | 'offer-list-hydration',
+    | 'offer-list-hydration'
+    | 'late-code-hydration',
   beforeMount: () => void = () => undefined,
 ): Promise<void> {
   assertWorkspaceTestLock();

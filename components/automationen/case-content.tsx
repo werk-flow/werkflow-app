@@ -25,16 +25,17 @@ import {
   type PhotoCaseDetail,
   type SentPhotoCase,
 } from '@/lib/photo-cases/case-page';
-import { PHOTO_CASE_DELETE_FAILED, PHOTO_CASE_REFUSALS } from '@/lib/photo-cases/messages';
+import { PHOTO_CASE_DELETE_FAILED, PHOTO_CASE_REFUSALS, PHOTO_CHECK_NOTE } from '@/lib/photo-cases/messages';
 import { PHOTO_CASE_STAGE_DATE_WORDS } from '@/lib/photo-cases/stages';
 import { requestDetailHref } from '@/lib/requests/types';
 import { phoneHref } from '@/lib/ui/contact-links';
 import { PHONE_KIND } from '@/lib/ui/forgiving-input';
 import { cn, formatGermanDate } from '@/lib/utils';
 import { describeFailure } from '@werkflow/copy/action-messages';
-import { ASK_CUSTOMER, caseBack, CLOSE_CASE, CONVERT_CASE, PHOTO_CHECK_NOTE } from './case-frame';
+import { ASK_CUSTOMER, caseBack, CLOSE_CASE, CONVERT_CASE } from './case-frame';
 import { CaseFailed } from './case-failed';
 import { OPEN_REQUEST_FOCUS, OpenRequest, useOpenRequest } from './case-open-request';
+import { useCasePdf } from './case-pdf';
 import { CasePhotos } from './case-photos';
 import { PHOTO_CASE_LIVE_TABLES } from './live-tables';
 import { usePhotoLinkDialog } from './photo-link-dialog';
@@ -416,6 +417,7 @@ function LoadedCase({
   const sent = read.sent && { ...read.sent, missing: request.missing };
   const data = { ...read, sent };
   const disabled = settling || refreshFailed || request.withdrawing;
+  const pdf = useCasePdf(read, disabled);
   const address = sent && (sent.siteAddress ?? sent.request.callerAddress);
   const next = sent && caseNextStep(sent, disabled, setOpen);
   return (
@@ -427,6 +429,7 @@ function LoadedCase({
         state={{
           kind: 'ready',
           title: data.customerName,
+          ...pdf,
           ...(sent && { badges: <RequestStatusBadge status={sent.request.status} /> }),
           customer: sent
             ? `Abgeschickt am ${formatGermanDate(sent.sentAt)}`

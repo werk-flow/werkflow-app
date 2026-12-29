@@ -1,3 +1,7 @@
+/** Under „Fotos“ of a case with a checked photo, which most of them are. */
+export const PHOTO_CHECK_NOTE =
+  'Die Hinweise und Angaben unter den Fotos kommen von der KI und können falsch sein.';
+
 // Why a photo link or a deletion failed, in the words the office reads.
 
 export const PHOTO_LINK_FAILED = 'Der Link konnte nicht erstellt werden. Bitte versuche es erneut.';

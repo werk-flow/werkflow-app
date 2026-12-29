@@ -24,11 +24,19 @@ const sent: SentPhotoCase = {
   sentAt: '2026-12-24T08:00:00.000Z',
   topic: 'Heizung',
   photos: [
-    { documentId: 'geraet', title: 'Ganzes Gerät', note: 'Gut zu erkennen', gone: null, url: PHOTO },
+    {
+      documentId: 'geraet',
+      title: 'Ganzes Gerät',
+      note: 'Gut zu erkennen',
+      reading: null,
+      gone: null,
+      url: PHOTO,
+    },
     {
       documentId: 'schild',
       title: 'Typenschild',
       note: 'Unscharf',
+      reading: null,
       gone: null,
       url: 'data:image/gif,x',
     },
@@ -85,6 +93,11 @@ const sentCase: PhotoCaseDetail = {
   stageDate: '2026-12-24T08:00:00.000Z',
   sent,
 };
+const closedRequest: SentPhotoCase['request'] = {
+  ...sent.request,
+  status: 'geschlossen',
+  updatedAt: '2026-12-25T09:00:00.000Z',
+};
 /** The office asked for something further, and the customer has not answered. */
 const asked: PhotoCaseDetail = {
   ...sentCase,
@@ -112,16 +125,81 @@ const laterAnswer: AnsweredRequest = {
       documentId: 'spaeter',
       title: 'Nachgereicht 1',
       note: 'Vom 25.12.2026',
+      reading: null,
       gone: null,
       url: PHOTO,
     },
   ],
 };
+const plate = { documentId: 'schild', title: 'Typenschild', gone: null, url: PHOTO, reading: null };
+/** A refreshed address can restore the image before the check supplies its reading. */
+function plateCase(url: string, year: string | null): PhotoCaseDetail {
+  return {
+    ...sentCase,
+    sent: {
+      ...sent,
+      photos: [
+        {
+          ...plate,
+          note: 'Gut zu erkennen',
+          reading: year ? [{ label: 'Baujahr', value: year }] : 'Keine Angaben abgelesen',
+          url,
+        },
+      ],
+    },
+  };
+}
+
 const READS: Readonly<Record<string, PhotoCaseDetail | null>> = {
+  'plate-unchecked': {
+    ...sentCase,
+    sent: { ...sent, checked: false, photos: [{ ...plate, note: 'Nicht geprüft' }] },
+  },
+  'plate-blurry': {
+    ...sentCase,
+    sent: { ...sent, photos: [{ ...plate, note: 'Unscharf' }] },
+  },
+  'plate-expired': plateCase('data:image/gif,x', null),
+  'plate-renewed': plateCase(PHOTO, null),
+  'plate-year': plateCase(PHOTO, '2019'),
   open,
   due: { ...open, unsentPhotos: 0, stage: 'gesendet', reminderDue: true },
   expired: { ...open, unsentPhotos: 1, reminderDue: true, linkExpired: true },
   sent: sentCase,
+  closed: { ...sentCase, sent: { ...sent, request: closedRequest } },
+  'corrected-phone': {
+    ...sentCase,
+    sent: { ...sent, request: { ...closedRequest, callerPhone: '0170 5550110' } },
+  },
+  checked: {
+    ...sentCase,
+    sent: {
+      ...sent,
+      missingMotifs: [],
+      photos: [
+        {
+          documentId: 'schild',
+          title: 'Typenschild',
+          note: 'Gut zu erkennen',
+          gone: null,
+          url: PHOTO,
+          reading: [
+            { label: 'Hersteller', value: '<b>https://beispiel.test</b>' },
+            { label: 'Modell', value: 'MW320PlusX'.repeat(6) },
+            { label: 'Baujahr', value: '2019' },
+          ],
+        },
+        {
+          documentId: 'anzeige',
+          title: 'Anzeige oder nasse Stelle',
+          note: 'Gut zu erkennen',
+          gone: null,
+          url: PHOTO,
+          reading: [{ label: 'Angezeigter Code', value: 'F.28' }],
+        },
+      ],
+    },
+  },
   asked,
   'asked-due': { ...asked, stage: 'gesendet', reminderDue: true },
   'asked-by-another': {

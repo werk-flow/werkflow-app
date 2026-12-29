@@ -23,6 +23,14 @@ const AT = '2026-12-02T08:00:00.000Z';
 /** The office uploaded a new version of this photo. */
 const REPLACED = id('60');
 
+const plateReading = {
+  readability: 'lesbar',
+  manufacturer: 'Musterwärme',
+  model: 'MW 320 Plus',
+  built_year: 2019,
+  error_code: null,
+};
+
 const file = (
   caseId: string,
   slot: string,
@@ -37,6 +45,8 @@ const file = (
   slot,
   title,
   readability,
+  // Even a further photo with stored values must show only its date.
+  ...(documentId === LATER_PHOTO && plateReading),
   round_id: null,
   created_at: AT,
   document_id: caseId === SENT_CASE ? documentId : null,
@@ -80,6 +90,7 @@ const request = {
 const FORMER = Array.from({ length: 12 }, (_, index) => id(String(60 + index)));
 
 const world = installActionWorld({
+  automation_releases: [ORGANIZATION_A, ORGANIZATION_B].map((organization_id) => ({ organization_id })),
   photo_case_progress: [
     photoCaseRow(OPEN_CASE, ORGANIZATION_A, { link_opened_at: AT, photos_at: AT }),
     photoCaseRow(SENT_CASE, ORGANIZATION_A, { received_at: AT, request_id: REQUEST, topic: 'heizung' }),
@@ -168,7 +179,9 @@ mock.module('@/lib/storage/r2', () => ({
     return `https://storage.example.test/${path}`;
   },
 }));
-const { readPhotoCaseDetail } = await import('@/lib/photo-cases/case-page-server');
+const { readOfficeCase } = await import('@/lib/photo-cases/case-page-server');
+const readPhotoCaseDetail = (orgId: string, caseId: string) =>
+  readOfficeCase({ orgId, role: 'buero' }, caseId, 'page');
 const { readPhotoCasePage } = await import('@/lib/photo-cases/list-page-server');
 signInAs(world, 'buero');
 
@@ -194,6 +207,7 @@ assert.deepEqual(sent.photos.slice(0, 2), [
     documentId: id('31'),
     title: 'Ganzes Gerät',
     note: 'Nicht geprüft',
+    reading: null,
     gone: null,
     url: `https://storage.example.test/${ORGANIZATION_A}/${id('31')}.jpg`,
   },
@@ -201,6 +215,7 @@ assert.deepEqual(sent.photos.slice(0, 2), [
     documentId: id('32'),
     title: 'Typenschild',
     note: 'Das Typenschild ist nicht zu sehen',
+    reading: null,
     gone: 'trash',
     url: null,
   },
@@ -228,6 +243,7 @@ const answer = {
       documentId: LATER_PHOTO,
       title: 'Nachgereicht 1',
       note: 'Vom 02.12.2026',
+      reading: null,
       gone: null,
       url: `https://storage.example.test/${ORGANIZATION_A}/${LATER_PHOTO}.jpg`,
     },
@@ -279,6 +295,23 @@ for (const [office, left, shown] of [
   const listed = await readPhotoCasePage(ORGANIZATION_A, { stage: 'gesendet', page: 1 });
   assert.equal(listed.entries.find(({ id: listedId }) => listedId === SENT_CASE)?.customerPhone, shown);
 }
+
+// The reading belongs to the original alone, including after the office restores it from the trash.
+const plate = world.tables.photo_case_files?.find((row) => row.id === id('32'));
+const original = world.tables.documents?.find((row) => row.id === id('32'));
+assert.ok(plate && original);
+const readPlate = async () => (await readPhotoCaseDetail(ORGANIZATION_A, SENT_CASE))?.sent?.photos[1];
+Object.assign(plate, plateReading);
+assert.equal((await readPlate())?.reading, null);
+original.deleted_at = null;
+plate.documents = { deleted_at: null, current_version_number: 1 };
+assert.deepEqual((await readPlate())?.reading, [
+  { label: 'Hersteller', value: 'Musterwärme' },
+  { label: 'Modell', value: 'MW 320 Plus' },
+  { label: 'Baujahr', value: '2019' },
+]);
+plate.documents = { deleted_at: null, current_version_number: 2 };
+assert.equal((await readPlate())?.reading, null);
 
 // A photo whose address fails leaves the rest of the page; any other failed read fails it.
 storageAnswers = false;

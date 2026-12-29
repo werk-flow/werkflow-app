@@ -8,7 +8,7 @@ import { ErrorText } from '@/components/ui/error-text';
 import { PlainButton } from '@/components/ui/plain-button';
 import { useServerAction } from '@/hooks/use-server-action';
 import { readInBackground } from '@/lib/data/background-read-client';
-import type { CasePhoto } from '@/lib/photo-cases/case-page';
+import { GONE_WORDS, type CasePhoto } from '@/lib/photo-cases/case-page';
 import { CASE_PHOTOS_GRID } from './case-frame';
 
 const lazyPhotoViewer = lazyDialog(() =>
@@ -86,10 +86,20 @@ function Picture({
   );
 }
 
-const GONE_WORDS: Readonly<Record<NonNullable<CasePhoto['gone']>, string>> = {
-  trash: 'Dieses Foto liegt im Papierkorb.',
-  replaced: 'Dieses Foto wurde ersetzt. Die neue Version liegt bei der Anfrage.',
-};
+function PhotoReading({ reading }: Pick<CasePhoto, 'reading'>) {
+  if (!reading) return null;
+  if (typeof reading === 'string') return <p className="mt-1 text-action text-muted-foreground">{reading}</p>;
+  return (
+    <dl className="mt-2 grid gap-1.5 wrap-anywhere">
+      {reading.map(({ label, value }) => (
+        <div key={label}>
+          <dt className="mb-1 text-xs font-medium text-muted-foreground">{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 function CasePhotoTile({ organizationId, photo }: { organizationId: string; photo: CasePhoto }) {
   const { address, failed, retry, retrying } = usePhotoAddress(organizationId, photo);
@@ -122,6 +132,7 @@ function CasePhotoTile({ organizationId, photo }: { organizationId: string; phot
       )}
       <p className="mt-2 font-semibold">{photo.title}</p>
       {photo.note && <p className="mt-0.5 text-action text-muted-foreground">{photo.note}</p>}
+      <PhotoReading reading={photo.reading} />
     </li>
   );
 }

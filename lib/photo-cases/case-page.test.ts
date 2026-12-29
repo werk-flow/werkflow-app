@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { concernOf, missingMotifs, openCaseWords, photoCheckWords } from './case-page';
+import { photoCheckCopiesValues } from '@/lib/ai/extract/customer-photo';
+import { concernOf, missingMotifs, openCaseWords, photoCheckWords, photoReading } from './case-page';
 import { stageOf } from './stages';
 
 test('every result of the check reads in plain words, and a missing check says so', () => {
@@ -9,6 +10,47 @@ test('every result of the check reads in plain words, and a missing check says s
     'Die Anzeige oder die nasse Stelle ist nicht zu sehen',
   );
   expect(photoCheckWords(null, 'das Typenschild')).toBe('Nicht geprüft');
+});
+
+const readable = {
+  slot: 'typenschild',
+  readability: 'lesbar',
+  manufacturer: null,
+  model: null,
+  built_year: null,
+  error_code: null,
+};
+const plate = { ...readable, manufacturer: 'Musterwärme', model: 'MW Plus', built_year: 2019 };
+
+test('the words under a photo name only the values read, in label order', () => {
+  expect(photoReading(plate, null, true)).toEqual([
+    { label: 'Hersteller', value: 'Musterwärme' },
+    { label: 'Modell', value: 'MW Plus' },
+    { label: 'Baujahr', value: '2019' },
+  ]);
+  expect(photoReading({ ...readable, slot: 'anzeige', error_code: 'F.28' }, null, true)).toEqual([
+    { label: 'Angezeigter Code', value: 'F.28' },
+  ]);
+  expect(photoReading({ ...plate, model: null }, null, true)).toEqual([
+    { label: 'Hersteller', value: 'Musterwärme' },
+    { label: 'Baujahr', value: '2019' },
+  ]);
+});
+
+test('only a readable motif with something to copy says when the check copied nothing', () => {
+  const empty = (slot: string) => photoReading({ ...readable, slot }, null, photoCheckCopiesValues(slot));
+  expect(empty('typenschild')).toBe('Keine Angaben abgelesen');
+  expect(empty('anzeige')).toBe('Kein Code abgelesen');
+  expect(empty('geraet')).toBeNull();
+  expect(photoReading({ ...readable, readability: 'unscharf' }, null, true)).toBeNull();
+  expect(photoReading({ ...readable, readability: null }, null, true)).toBeNull();
+});
+
+test('a photo in the trash or replaced leaves neither values nor an empty reading', () => {
+  for (const gone of ['trash', 'replaced'] as const) {
+    expect(photoReading(plate, gone, true)).toBeNull();
+    expect(photoReading(readable, gone, true)).toBeNull();
+  }
 });
 
 test('a motif without a photo is named in the order the customer was asked', () => {

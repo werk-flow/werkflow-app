@@ -53,7 +53,7 @@ returns uuid language sql as $$
   from (select nextval('pg_temp.next_document') as n) document;
 $$;
 create function pg_temp.decide(invoice uuid, decision text) returns void language sql as $$
-  select app_private.decide_supplier_invoice('13334000-0000-4000-8000-000000000002',
+  select public.decide_supplier_invoice('13334000-0000-4000-8000-000000000002',
     '13334000-0000-4000-8000-000000000010', invoice, (select version from public.supplier_invoices where id = invoice),
     gen_random_uuid(), decision, 'Prüfung');
 $$;
