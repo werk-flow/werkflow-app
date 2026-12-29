@@ -53,7 +53,7 @@ test('a project inherits booked facts without job commands and keeps billing fig
   }
 });
 
-test('office lines and project totals show each thousandth of a metre', () => {
+test('office and field lines and project totals show each thousandth of a metre', () => {
   const pipe = {
     ...line,
     unit: 'meter',
@@ -68,6 +68,14 @@ test('office lines and project totals show each thousandth of a metre', () => {
     <InheritedJobMaterialGroups groups={groups} locations={[]} isAdminOrManager />,
   );
   const totals = renderToStaticMarkup(<ProjectMaterialTotals totals={[pipe]} isAdminOrManager />);
+  const field = renderToStaticMarkup(
+    <InheritedJobMaterialGroups groups={groups} locations={[]} isAdminOrManager={false} />,
+  );
+  expect(field).toContain('Bedarf 0,003 Meter');
+  expect(field).toContain(
+    '0,003 Meter entnommen · 0,001 Meter verbraucht · 0,001 Meter zurück · 0,001 Meter noch offen',
+  );
+  expect(field).not.toContain('Abrechenbar');
   expect(inherited).toContain('>0,003 m<');
   expect(inherited).toContain('Bedarf 0,003 Meter · 0,003 Meter entnommen');
   expect(totals).toContain('Bedarf 0,003 Meter');

@@ -226,18 +226,15 @@ function QuantitySummary({
   loading: boolean;
 }) {
   return (
-    <div className="flex flex-col gap-x-4 gap-y-0.5 @xl:flex-row">
+    <div className="flex flex-col gap-x-4 gap-y-0.5 @lg:flex-row @lg:items-center">
       <div className="min-w-0 flex-1 text-sm wrap-anywhere">
         {loading ? <LoadingBar className="h-3.5 w-2/3" /> : item.title}
       </div>
       <div className="flex items-center justify-between gap-4">
-        <div
-          className="flex min-w-0 flex-col justify-end text-action tabular-nums text-muted-foreground wrap-anywhere @xl:flex-row"
-          style={{ width: 56 }}
-        >
+        <div className="shrink-0 basis-14 text-action tabular-nums text-muted-foreground wrap-normal @lg:text-right">
           {loading ? <LoadingBar className="h-3 w-full" /> : item.quantity}
         </div>
-        <div className="flex min-w-0 flex-col items-end wrap-anywhere @xl:flex-row" style={{ width: 204 }}>
+        <div className="flex min-w-0 flex-col items-end wrap-anywhere @lg:flex-row" style={{ width: 204 }}>
           <RowState loading={loading}>{item.status}</RowState>
         </div>
       </div>
