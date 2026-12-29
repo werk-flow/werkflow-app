@@ -169,10 +169,6 @@ for (const theme of ['light', 'dark'] as const) {
     const loading = await context.newPage();
     await Promise.all([openRecord(page, 'ready'), openRecord(loading, 'loading')]);
     await Promise.all([switchScheme(page, theme), switchScheme(loading, theme)]);
-    const main = page.getByRole('main');
-    const menu = main.getByRole('button', { name: 'Weitere Aktionen', exact: true });
-    const path = main.getByRole('link', { name: 'Aufträge', exact: true });
-    await expect(path).toHaveAttribute('href', '/auftraege');
     for (const width of [320, 375, 768, 1280, 1920]) {
       const [pending, ready] = await Promise.all([officeHeader(loading, width), officeHeader(page, width)]);
       expect(frameBreaches(pending, ready), 'loading at ' + width).toEqual([]);
@@ -184,6 +180,18 @@ for (const theme of ['light', 'dark'] as const) {
         expect(title.y).toBe(tools.y);
         expect(title.x + title.width).toBeLessThan(tools.x);
       }
+    }
+  });
+
+  test(`office job actions keep keyboard order and return focus in ${theme}`, async ({ page }) => {
+    await openRecord(page, 'ready');
+    await switchScheme(page, theme);
+    const main = page.getByRole('main');
+    const menu = main.getByRole('button', { name: 'Weitere Aktionen', exact: true });
+    const path = main.getByRole('link', { name: 'Aufträge', exact: true });
+    await expect(path).toHaveAttribute('href', '/auftraege');
+    for (const width of [320, 375, 768, 1280, 1920]) {
+      await officeHeader(page, width);
       await expect(
         main.getByRole('heading', { name: 'Heizkörper entlüften', exact: true }).getByRole('button'),
       ).toHaveCount(0);

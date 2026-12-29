@@ -80,7 +80,7 @@ const facts = [
   editableFact('Titel', wrappedValue('Heizkörper im Obergeschoss austauschen')),
   editableFact(
     'Beschreibung',
-    wrappedValue('Die alten Heizkörper mitnehmen und den Betriebsdruck der Anlage kontrollieren.'),
+    wrappedValue('Die alten Heizkörper austauschen und den Betriebsdruck der Anlage kontrollieren.'),
   ),
   editableFact('Priorität', <Skeleton className="h-5.5 w-16" />),
   ...['Datum', 'Uhrzeit', 'Dauer', 'Aufwand', 'Ort'].map((label) => editableFact(label)),
