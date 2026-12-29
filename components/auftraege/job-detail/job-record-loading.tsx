@@ -55,30 +55,8 @@ function jobFactPlaceholder(id: string, title: string, children: ReactNode) {
   return { id, region };
 }
 
-const loading = {
-  kind: 'loading',
-  action: labels.JOB_EDIT,
-  menu: true,
-  shortTitle: true,
-  badges: 'pair',
-  customer: true,
-  address: true,
-  quick: [labels.JOB_CALL, labels.JOB_ROUTE],
-  companion: labels.JOB_INVOICE,
-  main: [
-    { id: 'overview', region: officeWorkLoading },
-    {
-      id: 'visits',
-      title: 'Einsätze',
-      count: null,
-      action: { ...labels.JOB_BOARD, loading: true },
-      state: {
-        kind: 'loading',
-        skeleton: <RecordRow kind="dated" loading date="" title="" meta=" " status={null} />,
-      },
-    },
-  ],
-  facts: [
+function jobLoadingFacts(nested: boolean) {
+  return [
     jobFactPlaceholder(
       'client',
       'Kunde',
@@ -102,20 +80,56 @@ const loading = {
     jobFactPlaceholder(
       'project',
       'Projekt',
-      <ButtonSkeleton variant="outline">{labels.NO_PROJECT}</ButtonSkeleton>,
+      nested ? (
+        <>
+          {workPlaceholder('Heizzentrale Nord', 'w-fit text-action font-semibold')}
+          {workPlaceholder('PRO-2026-007', 'w-fit text-action')}
+        </>
+      ) : (
+        <ButtonSkeleton variant="outline">{labels.NO_PROJECT}</ButtonSkeleton>
+      ),
     ),
     jobPlaceholder('details', 'Details', <MetadataFacts fields={facts} loading />),
     jobPlaceholder(
       'lead',
       'Projektleitung',
-      <div className="space-y-3">
-        <Skeleton className="h-16" />
-        <ButtonSkeleton variant="outline" size="sm">
-          Projektleitung benennen
-        </ButtonSkeleton>
-      </div>,
+      nested ? (
+        workPlaceholder('Alex Beispiel', 'w-fit text-action')
+      ) : (
+        <div className="space-y-3">
+          <Skeleton className="h-16" />
+          <ButtonSkeleton variant="outline" size="sm">
+            Projektleitung benennen
+          </ButtonSkeleton>
+        </div>
+      ),
     ),
     { id: 'parties', region: <WorkBillingPartiesSkeleton bare /> },
+  ];
+}
+
+const loading = {
+  kind: 'loading',
+  action: labels.JOB_EDIT,
+  menu: true,
+  shortTitle: true,
+  badges: 'pair',
+  customer: true,
+  address: true,
+  quick: [labels.JOB_CALL, labels.JOB_ROUTE],
+  companion: labels.JOB_INVOICE,
+  main: [
+    { id: 'overview', region: officeWorkLoading },
+    {
+      id: 'visits',
+      title: 'Einsätze',
+      count: null,
+      action: { ...labels.JOB_BOARD, loading: true },
+      state: {
+        kind: 'loading',
+        skeleton: <RecordRow kind="dated" loading date="" title="" meta=" " status={null} />,
+      },
+    },
   ],
   side: {
     afterMain: [
@@ -193,6 +207,13 @@ const loading = {
   history: [jobPlaceholder('history', 'Verlauf', <>{history}</>)],
 } satisfies StandardRecord['state'];
 
-export function JobRecordLoading() {
-  return <RecordPageFrame variant="standard" back={labels.JOB_BACK} number="Auftrag" state={loading} />;
+export function JobRecordLoading({ nested = false }: { nested?: boolean }) {
+  return (
+    <RecordPageFrame
+      variant="standard"
+      back={labels.JOB_BACK}
+      number="Auftrag"
+      state={{ ...loading, facts: jobLoadingFacts(nested) }}
+    />
+  );
 }

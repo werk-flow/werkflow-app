@@ -32,6 +32,7 @@ import { WorkLeadSection } from '../project-detail/work-lead-section';
 import type { WorkLeadPanel } from '@/lib/projects/work-lead-types';
 import { JobDetailContentDialogs, useJobDetailDialogVisibility } from './job-detail-content-dialogs';
 import { HeldUntilHydrated } from './held-until-hydrated';
+import { ProjectLeadFact, type ProjectLead } from './job-record-facts';
 import { JobRecord } from './job-record';
 import { JobDetailHeader } from './job-detail-header';
 import type { JobSteps } from '../lifecycle/work-lifecycle-office';
@@ -99,6 +100,7 @@ function useJobDetailTimeEntries(jobId: string) {
 
 interface JobDetailContentProps {
   job: JobWithDetails;
+  projectLead?: ProjectLead;
   parentProject?: Pick<Project, 'id' | 'name' | 'projectNumber'>;
   members: OrgMemberOption[];
   isAdminOrManager: boolean;
@@ -151,7 +153,7 @@ function useJobDetailContentView({
     liveJob,
     displayTitle,
     isAdminOrManager,
-    record: isAdminOrManager && !parentProject,
+    record: isAdminOrManager,
     applyLiveJobPatch,
   });
   const { recordedTime, timeEntries, isLoadingTime, isTimeStale, retryTime } = useJobDetailTimeEntries(
@@ -188,20 +190,23 @@ function useJobDetailContentView({
 
 type JobDetailContentView = ReturnType<typeof useJobDetailContentView>;
 
-function useJobSections(content: JobDetailContentProps, view: JobDetailContentView, record: boolean) {
-  const data = { ...content, ...view, ...view.dialogs, record };
+function useJobSections(content: JobDetailContentProps, view: JobDetailContentView) {
+  const data = { ...content, ...view, ...view.dialogs, record: content.isAdminOrManager };
   const { billingParties, ordersSection } = content;
   const main = useJobMainParts({ ...data, ...view.assignment, billingParties, ordersSection });
   const side = jobSideParts({
     ...data,
-    workLeadSection: content.workLeadPanel ? (
-      <WorkLeadSection
-        targetType="job"
-        targetId={view.liveJob.id}
-        panel={content.workLeadPanel === 'failed' ? null : content.workLeadPanel}
-        members={content.members}
-      />
-    ) : null,
+    workLeadSection:
+      content.parentProject && content.projectLead ? (
+        <ProjectLeadFact projectId={content.parentProject.id} lead={content.projectLead} />
+      ) : content.workLeadPanel ? (
+        <WorkLeadSection
+          targetType="job"
+          targetId={view.liveJob.id}
+          panel={content.workLeadPanel === 'failed' ? null : content.workLeadPanel}
+          members={content.members}
+        />
+      ) : null,
   });
   return { ...main, ...side };
 }
@@ -237,9 +242,9 @@ export function JobDetailContent(props: JobDetailContentProps) {
   const view = useJobDetailContentView(props);
   const { liveJob, displayTitle, dialogs, projectInfo } = view;
 
-  const record = isAdminOrManager && !parentProject;
-  const parts = useJobSections(props, view, record);
+  const parts = useJobSections(props, view);
   const recordProps = {
+    parentNumber: parentProject?.projectNumber,
     job: liveJob,
     title: displayTitle,
     active: view.isJobActive,
@@ -250,7 +255,7 @@ export function JobDetailContent(props: JobDetailContentProps) {
   const renderRecord: JobSteps['record'] = (work) => <JobRecord {...recordProps} {...work} />;
   const overview = (
     <JobDetailOverview
-      record={record ? renderRecord : undefined}
+      record={isAdminOrManager ? renderRecord : undefined}
       openEditDialog={() => dialogs.handleEditDialogOpenChange(true)}
       editing={dialogs.showEditDialog}
       liveJob={liveJob}
@@ -263,7 +268,7 @@ export function JobDetailContent(props: JobDetailContentProps) {
       requestEntries={props.requestEntries}
     />
   );
-  const page = record ? (
+  const page = isAdminOrManager ? (
     overview
   ) : (
     <PageShell>

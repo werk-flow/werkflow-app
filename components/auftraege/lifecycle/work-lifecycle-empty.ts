@@ -11,5 +11,5 @@ export const NO_BLOCKERS = {
 export const NO_DEPENDENCIES = {
   title: 'Keine zusätzlichen Voraussetzungen.',
   reason: 'Diese Arbeit wartet auf keine andere.',
-  nextStep: 'Muss vorher etwas fertig sein, trag es über „Voraussetzung hinzufügen“ ein.',
+  nextStep: (label: string) => `Muss vorher etwas fertig sein, trag es über „${label}“ ein.`,
 };

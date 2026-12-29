@@ -27,6 +27,7 @@ import {
 
 type JobRecordProps = OfficeRecord & {
   job: JobWithDetails;
+  parentNumber?: string | null | undefined;
   title: string;
   active: boolean;
   kiPanel: ReactNode;
@@ -128,13 +129,18 @@ function visits(job: JobWithDetails) {
 }
 
 export function JobRecord(props: JobRecordProps) {
-  const { job, parts, overview } = props;
+  const { job, parts, overview, parentNumber } = props;
   const { tools, dialog } = useRecordTools(props);
   return (
     <UsableContent name="auftrag">
       <RecordPage
         variant="standard"
         back={JOB_BACK}
+        crumbs={
+          parentNumber
+            ? [{ label: parentNumber, href: `/auftraege/projekt/${encodeURIComponent(parentNumber)}` }]
+            : []
+        }
         number={job.jobNumber ?? 'Auftrag'}
         state={{
           kind: 'ready',
