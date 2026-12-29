@@ -38,14 +38,14 @@ function assertRouting(target: PlaywrightTarget): void {
     const projectRef = supabaseUrl.hostname.split('.')[0];
     if (projectRef !== STAGING_PROJECT_REF) {
       throw new Error(
-        `Expected staging Supabase project ${STAGING_PROJECT_REF}, found ${projectRef}. Switch with \`bun run env:dev\`.`,
+        `Expected staging project ${STAGING_PROJECT_REF}, found ${projectRef}. Switch with \`bun run env:staging\`.`,
       );
     }
     if (bucket !== STAGING_BUCKET) {
       throw new Error(`Expected staging R2 bucket ${STAGING_BUCKET}, found ${bucket}.`);
     }
     if (storageEndpointOverride) {
-      throw new Error('R2_ENDPOINT would bypass Cloudflare. Switch to staging with `bun run env:dev`.');
+      throw new Error('R2_ENDPOINT would bypass Cloudflare. Use `bun run env:staging`.');
     }
     return;
   }
