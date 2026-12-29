@@ -21,9 +21,7 @@ for (const width of [320, 375, 768, 1280, 1920]) {
         Math.abs(top - (loading[i] ?? Infinity)),
         JSON.stringify({ loading, ready }),
       ).toBeLessThanOrEqual(8);
-    const months = page
-      .getByRole('region', { name: 'Monatswerte', exact: true })
-      .filter({ has: page.getByRole('heading', { name: 'Monatswerte', exact: true }) });
+    const months = page.getByRole('region', { name: 'Monatswerte', exact: true });
     await expect(months.getByText('Vorbereitet', { exact: true }).filter({ visible: true })).toBeVisible();
     await expect(months).not.toContainText('+160:00');
     await expect(months).toContainText('+1:00 Std.');

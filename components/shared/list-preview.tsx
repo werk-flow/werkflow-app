@@ -34,26 +34,33 @@ const NARROW_LIST = '(width < 96rem)';
  * no row is open, and `preview` is missing: a row then opens its page. A window made narrow and wide again
  * shows what it showed before. `rows` is null after a failed read, and `scope` as for `useKeptRow`.
  */
-export function useRowPreview<T>(rows: readonly T[] | null, keyOf: (row: T) => string, scope: string) {
+export function useRowPreview<T, Opener extends HTMLElement = HTMLButtonElement>(
+  rows: readonly T[] | null,
+  keyOf: (row: T) => string,
+  scope: string,
+) {
   // The server cannot know the width: it draws the preview, and CSS hides it until the page hydrates.
   const narrow = useMediaQuery(NARROW_LIST);
-  const opener = useRef<HTMLButtonElement>(null);
+  const opener = useRef<Opener>(null);
   const { current, choose } = useKeptRow(rows, keyOf, scope);
   // A closed preview stays closed until the scope changes or a row is chosen.
   const [closed, setClosed] = useState<string>();
   if (closed !== undefined && closed !== scope) setClosed(undefined);
+  // One identity, so rows wrapped in `memo` do not draw again with their list.
+  const show = useCallback(
+    (id: string) => {
+      // During hydration CSS can hide the pane before the media query subscribes.
+      if (window.matchMedia(NARROW_LIST).matches) return false;
+      setClosed(undefined);
+      choose(id);
+      return true;
+    },
+    [choose],
+  );
   return {
     current: narrow || closed === scope ? undefined : current,
     opener,
-    preview: narrow
-      ? undefined
-      : (id: string) => {
-          // During hydration CSS can hide the pane before the media query subscribes.
-          if (window.matchMedia(NARROW_LIST).matches) return false;
-          setClosed(undefined);
-          choose(id);
-          return true;
-        },
+    preview: narrow ? undefined : show,
     close() {
       opener.current?.focus();
       setClosed(scope);

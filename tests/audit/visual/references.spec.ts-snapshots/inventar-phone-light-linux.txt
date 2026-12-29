@@ -14,7 +14,7 @@ Ansehen
 0
 Leer
 Ansehen
-Unterdeckt: mehr geplant als verfügbar
+Fehlt geplantes Material, zählt der Artikel nur als „Unterdeckt“, auch bei leerem Lager.
 Filter
 Alle Artikel
 1

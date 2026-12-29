@@ -18,7 +18,7 @@ import { shellSettlePlan } from '../acceptance-settle-plan';
 import type { DialogOpener } from '../dialog-opener';
 import { openLayerAt } from '../open-layer';
 import { settleShell } from '../settle-shell';
-import { openSurface } from '../surface-routes';
+import { openIncomingRecord, openSurface } from '../surface-routes';
 import { surfaceFixture } from '../surface-fixtures';
 import { startRunningAnswer } from './assistant';
 import { seedCompany } from './company';
@@ -74,6 +74,11 @@ async function withIncomingInvoice(page: Page, world: TestWorld): Promise<void> 
     await dismissDialog(layer);
     return incomingFile;
   });
+}
+
+async function withIncomingRecord(page: Page, world: TestWorld): Promise<void> {
+  const { organizationId } = await kiOrganizationFor(world);
+  await openIncomingRecord(page, world, organizationId);
 }
 
 const withMonth = async (page: Page, world: TestWorld): Promise<void> => {
@@ -302,6 +307,22 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/rechnungen/eingang',
     prepare: withIncomingInvoice,
     shows: [incomingFile],
+  },
+  {
+    id: 'admin-eingangsrechnung',
+    role: 'admin',
+    route: '/rechnungen/eingang/[supplierInvoiceId]',
+    at: () => '/rechnungen/eingang',
+    prepare: withIncomingRecord,
+    shows: ['Positionen', 'Verlauf'],
+  },
+  {
+    id: 'buero-eingangsrechnung',
+    role: 'buero',
+    route: '/rechnungen/eingang/[supplierInvoiceId]',
+    at: () => '/rechnungen/eingang',
+    prepare: withIncomingRecord,
+    shows: ['Positionen', 'Verlauf'],
   },
   {
     id: 'admin-offene-posten',

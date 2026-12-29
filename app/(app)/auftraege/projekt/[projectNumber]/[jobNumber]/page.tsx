@@ -11,8 +11,12 @@ import { getInventoryPickerPage, getJobMaterialLines } from '@/lib/inventory/act
 import { getProjectByNumber } from '@/lib/projects/actions';
 import { getOrgMembersForUser } from '@/lib/members/queries';
 import type { OrgMemberInfo } from '@/lib/members/actions';
-import { JobDetailContent } from '@/components/auftraege/job-detail/job-detail-content';
-import { WorkOrdersSection } from '@/components/auftraege/job-detail/work-orders-section';
+import {
+  JobDetailContentDownload,
+  OfficeJobPage,
+  WorkChargingBasisSection,
+  WorkOrdersSection,
+} from '@/components/auftraege/job-detail/job-detail-content-loader';
 import { FieldWorkPackPage } from '@/components/auftraege/work-pack/field-work-pack-page';
 import { kiPanelProps } from '@/components/ki/ki-panel-entry';
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
@@ -27,7 +31,6 @@ import { extraOfferWork } from '@/lib/orders/extra-types';
 import type { JobByNumber } from '@/lib/jobs/job-detail-reads';
 import { readJobChargingBases } from '@/lib/orders/charging-basis-reads';
 import { readWorkSkontoTerms } from '@/lib/offers/reads';
-import { WorkChargingBasisSection } from '@/components/auftraege/job-detail/work-charging-basis-section';
 import { workSkontoTermsState } from '@/components/auftraege/job-detail/work-skonto-terms';
 import NestedJobDetailLoading from './loading';
 
@@ -203,7 +206,7 @@ function nestedJobDetailRegions(
         />
       </>
     ),
-  } satisfies Partial<ComponentProps<typeof JobDetailContent>>;
+  } satisfies Partial<ComponentProps<typeof OfficeJobPage>>;
 }
 
 async function NestedJobDetailData({
@@ -263,7 +266,7 @@ async function NestedJobDetailData({
   }
 
   return (
-    <JobDetailContent
+    <OfficeJobPage
       job={job}
       parentProject={{
         id: project.id,
@@ -283,5 +286,10 @@ async function NestedJobDetailData({
 export default async function NestedJobDetailPage({ params }: NestedJobDetailPageProps) {
   const { projectNumber, jobNumber } = await params;
 
-  return <NestedJobDetailData projectNumber={projectNumber} jobNumber={jobNumber} />;
+  return (
+    <>
+      <JobDetailContentDownload />
+      <NestedJobDetailData projectNumber={projectNumber} jobNumber={jobNumber} />
+    </>
+  );
 }

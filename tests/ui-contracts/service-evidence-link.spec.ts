@@ -840,8 +840,10 @@ const HANDOVER = {
 
 const peopleOf = (dialog: Locator) => dialog.getByRole('combobox', { name: 'Wer hat Bereitschaft?' });
 
-/** Closes the open list of people and waits for its focus, which would otherwise arrive in the next step. */
+/** Closes the list of people and waits for its focus, which would otherwise arrive in the next step.
+ * The list may still be opening: an Escape sent before it is there would close nothing. */
 async function closePeople(page: Page, dialog: Locator): Promise<void> {
+  await expect(page.getByRole('listbox')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('listbox')).toHaveCount(0);
   await expect(peopleOf(dialog)).toBeFocused();

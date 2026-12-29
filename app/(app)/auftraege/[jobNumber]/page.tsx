@@ -10,8 +10,12 @@ import { getJobDocuments } from '@/lib/documents/actions';
 import { getInventoryPickerPage, getJobMaterialLines } from '@/lib/inventory/actions';
 import { getOrgMembersForUser } from '@/lib/members/queries';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { JobDetailContent } from '@/components/auftraege/job-detail/job-detail-content';
-import { WorkOrdersSection } from '@/components/auftraege/job-detail/work-orders-section';
+import {
+  JobDetailContentDownload,
+  OfficeJobPage,
+  WorkChargingBasisSection,
+  WorkOrdersSection,
+} from '@/components/auftraege/job-detail/job-detail-content-loader';
 import { FieldWorkPackPage } from '@/components/auftraege/work-pack/field-work-pack-page';
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
 import { RegionLoadError } from '@/components/shared/region-load-error';
@@ -27,7 +31,6 @@ import { extraOfferWork } from '@/lib/orders/extra-types';
 import type { JobByNumber } from '@/lib/jobs/job-detail-reads';
 import { readJobChargingBases } from '@/lib/orders/charging-basis-reads';
 import { readWorkSkontoTerms } from '@/lib/offers/reads';
-import { WorkChargingBasisSection } from '@/components/auftraege/job-detail/work-charging-basis-section';
 import { workSkontoTermsState } from '@/components/auftraege/job-detail/work-skonto-terms';
 import { kiPanelProps } from '@/components/ki/ki-panel-entry';
 import JobDetailLoading from './loading';
@@ -249,7 +252,7 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
   if (originRequest?.error) logError('Job detail: origin request read failed', originRequest.error);
 
   return (
-    <JobDetailContent
+    <OfficeJobPage
       job={job}
       members={members}
       isAdminOrManager={isAdminOrManager}
@@ -276,5 +279,10 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
 export default async function JobDetailPage({ params }: JobDetailPageProps) {
   const { jobNumber } = await params;
 
-  return <JobDetailData jobNumber={jobNumber} />;
+  return (
+    <>
+      <JobDetailContentDownload />
+      <JobDetailData jobNumber={jobNumber} />
+    </>
+  );
 }

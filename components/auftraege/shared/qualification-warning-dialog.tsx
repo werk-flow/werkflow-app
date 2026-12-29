@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { WorkEditRetry, StaleWorkList } from './stale-work-list';
+import { useContext, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -66,6 +67,7 @@ function QualificationWarningDialogContent({
 }: Omit<QualificationWarningDialogProps, 'evaluation'> & {
   evaluation: AssignmentEvaluation;
 }) {
+  const stale = useContext(StaleWorkList) !== null;
   const [reason, setReason] = useState('');
   const [showReasonError, setShowReasonError] = useState(false);
   // Covers a confirm handler that rejects; handlers that report through the
@@ -73,6 +75,7 @@ function QualificationWarningDialogContent({
   const [confirmError, setConfirmError] = useState<string | null>(null);
 
   const handleConfirm = async () => {
+    if (stale) return;
     const normalizedReason = reason.trim();
     const reasonError = normalizedReason.length < 3 ? REASON_MISSING_MESSAGE : undefined;
     if (focusFirstInvalidField({ [REASON_FIELD_ID]: reasonError })) {
@@ -81,10 +84,7 @@ function QualificationWarningDialogContent({
     }
     setConfirmError(null);
     try {
-      await onConfirm({
-        fingerprint: evaluation.fingerprint,
-        reason: normalizedReason,
-      });
+      await onConfirm({ fingerprint: evaluation.fingerprint, reason: normalizedReason });
     } catch {
       setConfirmError(CONFIRM_FAILED_MESSAGE);
     }
@@ -127,6 +127,7 @@ function QualificationWarningDialogContent({
             />
           </Field>
 
+          <WorkEditRetry />
           <ErrorText>{error ?? confirmError}</ErrorText>
         </div>
 
@@ -134,7 +135,7 @@ function QualificationWarningDialogContent({
           <Button variant="outline" onClick={onCancel} disabled={isSubmitting}>
             Auswahl ändern
           </Button>
-          <Button pending={isSubmitting} onClick={() => void handleConfirm()} disabled={isSubmitting}>
+          <Button pending={isSubmitting} onClick={handleConfirm} disabled={isSubmitting || stale}>
             Trotz Hinweis zuweisen
           </Button>
         </DialogFooter>

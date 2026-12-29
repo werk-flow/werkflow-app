@@ -201,7 +201,7 @@ test('an escalation from the detail header menu waits for the confirmation', asy
   await openContractFixture(page, 'member-role');
   const trigger = page
     .getByRole('region', { name: 'Detailkopf', exact: true })
-    .getByRole('button', { name: 'Aktionen', exact: true });
+    .getByRole('button', { name: 'Weitere Aktionen', exact: true });
   await chooseRole(page, trigger, 'Büro');
   const confirmation = page.getByRole('alertdialog', { name: ESCALATION_TITLE, exact: true });
   await expect(confirmation).toContainText(ESCALATION_EFFECT);
@@ -229,4 +229,28 @@ test('an escalation from the profile role field waits for the confirmation', asy
   await expect.poll(() => roleChanges(page)).toEqual(['profile:contract-hanna:buero']);
   await settleRoleChange(page);
   await expect(confirmation).toHaveCount(0);
+});
+
+test('the record invitation fills the phone panel and stands beside the desktop title', async ({ page }) => {
+  await openContractFixture(page, 'member-role', { stylesheet: true });
+  const title = page.getByRole('heading', { name: 'Organisationszugang', exact: true });
+  const invite = page.getByRole('button', { name: 'Zugang einladen', exact: true });
+  for (const width of [320, 375, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const text = await title.boundingBox();
+    const action = await invite.boundingBox();
+    if (!text || !action) throw new Error('Missing personnel invitation');
+    if (width < 768) {
+      expect(action.y).toBeGreaterThanOrEqual(text.y + text.height);
+      expect(action.width).toBeGreaterThanOrEqual(width - 48);
+    } else {
+      expect(action.x).toBeGreaterThanOrEqual(text.x + text.width);
+      expect(action.y).toBeLessThanOrEqual(text.y);
+    }
+  }
+  await invite.click();
+  const dialog = page.getByRole('dialog', { name: 'Zugang für Rainer Großmann einladen', exact: true });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
 });

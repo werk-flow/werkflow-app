@@ -57,13 +57,14 @@ export function TimeOverviewFixture() {
   );
 }
 
-export function TimePeriodsFixture({ loading }: { loading: boolean }) {
+export function TimePeriodsFixture({ loading, isOffice }: { loading: boolean; isOffice: boolean }) {
   return useLoading(loading) ? (
     <TimePeriodsSkeleton />
   ) : (
     <TimeListFrame>
-      <TimePeriodAction initialMonth="2026-11" unavailable={false} />
+      <TimePeriodAction initialMonth="2026-11" isOffice={isOffice} />
       <TimePeriodList
+        isOffice={isOffice}
         periods={ACCOUNT.periods.map((period) => ({
           ...period,
           employeeCount: 8,

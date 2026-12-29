@@ -17,87 +17,105 @@ import type { PersonnelDetail } from '@/lib/personnel/actions';
 import type { PersonnelLifecycleView } from '@/lib/personnel/lifecycle-actions';
 import type { ResponsibilitySettingsData } from '@/lib/responsibilities/server';
 
-type MitarbeiterDetailPersonnelSectionsProps = {
+type PersonnelSections = {
   personnel: PersonnelDetail | null;
-  personnelLoadFailed: boolean;
-  /** Null when the names could not be read: the history says so with a retry. */
   actorNames: Record<string, string> | null;
-  isAdminOrManager: boolean;
-  /** `null` when the responsibility settings failed to load. */
-  responsibilitySettings: ResponsibilitySettingsData | null;
+  canEdit: boolean;
   qualificationSummary: PersonnelQualificationSummaryData | null;
-  /** `null` when the lifecycle failed to load; read only with a record. */
   lifecycle: PersonnelLifecycleView | null;
   canAdministerAccess: boolean;
+  member?: { personnelLoadFailed: boolean; responsibilitySettings: ResponsibilitySettingsData | null };
 };
 
-/** The personnel-record sections of the left column; empty without a record, an error when its read failed. */
-export function MitarbeiterDetailPersonnelSections({
+function withoutFile(failed: boolean) {
+  return {
+    facts: failed
+      ? [
+          {
+            id: 'file-error',
+            region: <RegionLoadError title="Die Personalakte konnte nicht geladen werden" />,
+          },
+        ]
+      : [],
+    main: [],
+    afterMain: [],
+    history: [],
+  };
+}
+
+/** Only member records have a profile and responsibilities. A missing file leaves their work intact. */
+export function personnelSections({
   personnel,
-  personnelLoadFailed,
   actorNames,
-  isAdminOrManager,
-  responsibilitySettings,
+  canEdit,
   qualificationSummary,
   lifecycle,
   canAdministerAccess,
-}: MitarbeiterDetailPersonnelSectionsProps) {
-  if (personnelLoadFailed) {
-    return <RegionLoadError title="Die Personalakte konnte nicht geladen werden" />;
-  }
-
-  return (
-    <>
-      {personnel && <PersonalienSection record={personnel.record} canEdit={isAdminOrManager} />}
-
-      {personnel && (
-        <EmploymentConditionsSection
-          recordId={personnel.record.id}
-          conditions={personnel.conditions}
-          canEdit={isAdminOrManager}
-        />
-      )}
-
-      {personnel && (
-        <WorkScheduleSection
-          recordId={personnel.record.id}
-          schedules={personnel.schedules}
-          conditions={personnel.conditions}
-          canEdit={isAdminOrManager}
-        />
-      )}
-
-      {personnel && isAdminOrManager && (
-        <>
-          <SicknessReportsSection recordId={personnel.record.id} />
-          <SchoolDaysSection recordId={personnel.record.id} conditions={personnel.conditions} />
-          <PersonnelQualificationSummary data={qualificationSummary} />
-        </>
-      )}
-
-      {personnel &&
-        (responsibilitySettings ? (
-          <ResponsibilitySummarySection
-            employeeRecordId={personnel.record.id}
-            data={responsibilitySettings}
+  member,
+}: PersonnelSections) {
+  if (!personnel) return withoutFile(member?.personnelLoadFailed ?? false);
+  const { record, conditions, schedules, events } = personnel;
+  const showOfficeSections = !member || canEdit;
+  return {
+    facts: [{ id: 'personal', region: <PersonalienSection record={record} canEdit={canEdit} /> }],
+    main: [
+      {
+        id: 'conditions',
+        region: (
+          <EmploymentConditionsSection recordId={record.id} conditions={conditions} canEdit={canEdit} />
+        ),
+      },
+      {
+        id: 'schedule',
+        region: (
+          <WorkScheduleSection
+            recordId={record.id}
+            schedules={schedules}
+            conditions={conditions}
+            canEdit={canEdit}
           />
-        ) : (
-          <RegionLoadError title="Verantwortlichkeiten konnten nicht geladen werden" />
-        ))}
-
-      {personnel &&
-        (lifecycle ? (
+        ),
+      },
+      ...(showOfficeSections
+        ? [
+            { id: 'sickness', region: <SicknessReportsSection recordId={record.id} /> },
+            { id: 'school', region: <SchoolDaysSection recordId={record.id} conditions={conditions} /> },
+          ]
+        : []),
+      {
+        id: 'lifecycle',
+        region: lifecycle ? (
           <PersonnelLifecycleSection
             key={lifecycle.employeeRecordId}
             data={lifecycle}
-            canManage={isAdminOrManager}
+            canManage={canEdit}
             canAdministerAccess={canAdministerAccess}
           />
         ) : (
           <RegionLoadError title="Der Personalprozess konnte nicht geladen werden" />
-        ))}
-
-      {personnel && <PersonnelHistorySection events={personnel.events} actorNames={actorNames} />}
-    </>
-  );
+        ),
+      },
+    ],
+    afterMain: [
+      ...(showOfficeSections
+        ? [{ id: 'qualifications', region: <PersonnelQualificationSummary data={qualificationSummary} /> }]
+        : []),
+      ...(member
+        ? [
+            {
+              id: 'responsibilities',
+              region: member.responsibilitySettings ? (
+                <ResponsibilitySummarySection
+                  employeeRecordId={record.id}
+                  data={member.responsibilitySettings}
+                />
+              ) : (
+                <RegionLoadError title="Verantwortlichkeiten konnten nicht geladen werden" />
+              ),
+            },
+          ]
+        : []),
+    ],
+    history: [{ id: 'history', region: <PersonnelHistorySection events={events} actorNames={actorNames} /> }],
+  };
 }

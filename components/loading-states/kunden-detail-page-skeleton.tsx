@@ -1,22 +1,17 @@
 'use client';
 
-import { Pencil, Phone, Plus, Navigation, ReceiptText, UsersRound, type LucideIcon } from 'lucide-react';
+import { Check, Pencil, Phone, Plus, Navigation, ReceiptText, type LucideIcon } from 'lucide-react';
 import type { ReactElement } from 'react';
 
-import { WorkListSkeleton } from '@/components/auftraege/list/work-list-skeleton';
+import { WORK } from '@/components/shared/embedded-work-layout';
+import { SITE, FACT_LINES } from '@/components/kunden/fact-parts';
+import { CONDITIONS, DESCRIPTION, PAYMENT_TERMS } from '@/components/kunden/customer-terms-parts';
+import { loadingHistory, REQUESTS, OFFERS } from '@/components/kunden/customer-section-parts';
 import { ContextualDocumentsSkeleton } from '@/components/dokumente/contextual-documents-layout';
 import { TIMELINE_FILTERS } from '@/components/kunden/customer-timeline-section';
-import { MetadataSection } from '@/components/shared/metadata-section';
-import { RecordPage } from '@/components/shared/record-page';
-import { RecordRow } from '@/components/shared/record-rows';
-import { ButtonSkeleton } from '@/components/ui/button-skeleton';
-import { Skeleton } from '@/components/ui/skeleton';
-import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
-import {
-  DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS,
-  resolveVisibleAuftraegeColumns,
-} from '@/lib/jobs/auftraege-table-columns';
-
+import { MetadataFacts } from '@/components/shared/metadata-value-row';
+import { RecordPageFrame } from '@/components/shared/record-page-frame';
+const HISTORY = loadingHistory(TIMELINE_FILTERS.map(({ label }) => label));
 const ADD = { label: 'Hinzufügen', icon: Plus, loading: true } as const;
 const CHANGE = { label: 'Ändern', icon: Pencil, loading: true } as const;
 
@@ -34,97 +29,9 @@ function loadingGroup(
   return { id, title, ...options, state: { kind: 'loading', skeleton } as const };
 }
 
-/** A name, a role and the lines under it: one contact or one site. */
-const FACT_LINES = (
-  <div className="grid gap-2">
-    <Skeleton className="h-5 w-2/3" />
-    <Skeleton className="h-4 w-1/2" />
-    <Skeleton className="h-4 w-3/4" />
-    <Skeleton className="h-4 w-3/4" />
-  </div>
-);
-
-const SITE = (
-  <div className="grid gap-2">
-    {FACT_LINES}
-    <ButtonSkeleton size="sm" variant="ghost">
-      <UsersRound aria-hidden />
-      Rollen verwalten
-    </ButtonSkeleton>
-  </div>
-);
-
 const loadingFacts = (labels: readonly string[]) => (
   <div className="hyphens-auto">
-    <MetadataSection
-      variant="compact"
-      loading
-      isEditable={false}
-      fields={labels.map((label) => ({ label, value: null }))}
-    />
-  </div>
-);
-
-// The customer's own list leaves the customer out.
-const WORK_COLUMNS = resolveVisibleAuftraegeColumns(DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS, {
-  hideClientColumn: true,
-});
-
-const WORK = <WorkListSkeleton rows={3} visibleColumns={WORK_COLUMNS} />;
-
-// Requests only appear when open, so leave their heading unnamed until the read settles.
-const REQUESTS = (
-  <div className="grid gap-2.5">
-    <Skeleton className="h-5 w-32" />
-    <div className="border-y">
-      <RecordRow loading kind="dated" date="" title="" status={<span className="h-5 w-16" />} />
-    </div>
-  </div>
-);
-
-const OFFERS = (
-  <div className="border-y">
-    <RecordRow loading kind="file" icon="offer" title="" status={<span className="h-[22px] w-16" />} />
-  </div>
-);
-
-// The explanatory sentences wrap onto another line on a phone.
-const DESCRIPTION = (
-  <div className="grid w-full max-w-md gap-1">
-    <Skeleton className="h-5 w-full" />
-    <Skeleton className="h-4 w-1/2 sm:hidden" />
-  </div>
-);
-
-const CONDITIONS = (
-  <div className="flex flex-col items-start gap-1.5 py-4">
-    <Skeleton className="h-5 w-56" />
-    {DESCRIPTION}
-    <ButtonSkeleton variant="outline" className="mt-1.5">
-      Konditionen festlegen
-    </ButtonSkeleton>
-  </div>
-);
-
-const PAYMENT_TERMS = (
-  <div className="grid gap-1">
-    <Skeleton className="h-5 w-2/3" />
-    <Skeleton className="h-5 w-full" />
-    <Skeleton className="h-4 w-full sm:hidden" />
-    <Skeleton className="h-4 w-3/4" />
-  </div>
-);
-
-const HISTORY = (
-  <div className="grid gap-4">
-    <TabStripSkeleton labels={TIMELINE_FILTERS.map(({ label }) => label)} />
-    <div className="divide-y border-b">
-      {[0, 1, 2, 3].map((row) => (
-        <RecordRow key={row} loading kind="history" date="">
-          {null}
-        </RecordRow>
-      ))}
-    </div>
+    <MetadataFacts loading fields={labels.map((label) => ({ label, value: '' }))} />
   </div>
 );
 
@@ -135,13 +42,21 @@ const DOCUMENTS = (
 /** The customer page while it loads: the record's own frame, its sections as bars. */
 export function KundenDetailPageSkeleton() {
   return (
-    <RecordPage
+    <RecordPageFrame
       variant="standard"
       back={{ label: 'Kunden', href: '/kunden' }}
       fallback="Kunde"
       state={{
         kind: 'loading',
         customer: true,
+        address: true,
+        next: {
+          title: 'Nächster Schritt: Freigabe für die Arbeiten einholen',
+          detail:
+            'Zuständige Person · fällig am nächsten Arbeitstag · Bitte vor Beginn noch einmal telefonisch melden.',
+          action: { label: 'Erledigen', icon: Check },
+          secondary: [{ label: 'Bearbeiten', icon: Pencil }],
+        },
         action: { label: 'Rechnung erstellen', icon: ReceiptText },
         menu: true,
         quick: [
@@ -181,7 +96,6 @@ export function KundenDetailPageSkeleton() {
         ],
         main: [
           loadingGroup('arbeit', 'Aufträge & Projekte', WORK, {
-            count: null,
             action: { ...ADD, label: 'Erstellen' },
           }),
           { id: 'anfragen', state: { kind: 'loading', skeleton: REQUESTS } },
@@ -192,11 +106,12 @@ export function KundenDetailPageSkeleton() {
         ],
         side: {
           afterMain: [
-            loadingGroup('konditionen', 'Konditionen', CONDITIONS),
+            loadingGroup('konditionen', 'Konditionen', CONDITIONS, { action: CHANGE }),
             loadingGroup('zahlungsbedingungen', 'Zahlungsbedingungen', PAYMENT_TERMS, { action: CHANGE }),
           ],
           afterFacts: [{ id: 'dokumente', state: { kind: 'loading', skeleton: DOCUMENTS } }],
         },
+        groupHistory: true,
         history: [loadingGroup('kundenhistorie', 'Kundenhistorie', HISTORY)],
       }}
     />

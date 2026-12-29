@@ -1,12 +1,18 @@
 'use client';
 
+import { CalendarPlus, ClipboardCheck } from 'lucide-react';
+import { formatGermanDate } from '@/lib/utils';
+import { jobFormEditsSchedule } from '@/lib/jobs/visit-schedule';
+import { lazyEditJobDialog } from './job-detail-content-dialogs';
+import { getSessionPersonName } from './job-detail-person';
+import { OFFICE_WORK, type JobSteps } from '../lifecycle/work-lifecycle-office';
 import type { JobWithDetails, Project } from '@/lib/jobs/types';
 import type { WorkRequestEntry } from '@/lib/requests/types';
 import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import { WorkLifecycleCard, WorkLifecycleLoadError } from '../lifecycle/work-lifecycle-card';
 import { RegionLoadError } from '@/components/shared/region-load-error';
-import { WorkHandoverSummary } from '../handover/work-handover-section';
+import { WorkHandoverSummary, workHandoverActionLabel } from '../handover/work-handover-section';
 import { OriginRequestLine, type OriginRequestLink } from '../shared/origin-request-line';
 import { WorkRequestEntriesSection } from '../shared/work-request-entries-section';
 
@@ -14,6 +20,8 @@ type JobDetailOverviewProps = {
   liveJob: JobWithDetails;
   parentProject: Pick<Project, 'id' | 'name' | 'projectNumber'> | undefined;
   displayTitle: string;
+  openEditDialog: () => void;
+  editing: boolean;
   isAdminOrManager: boolean;
   lifecycleSnapshot: WorkLifecycleSnapshot | null;
   // Null: the read failed. 'not_reviewer': the user does not hold the handover review.
@@ -23,17 +31,82 @@ type JobDetailOverviewProps = {
   requestEntries: WorkRequestEntry[] | undefined;
 };
 
-/** Origin request, work lifecycle, handover summary and attached requests: the block above the two columns. */
-export function JobDetailOverview({
+function useJobSteps({
   liveJob,
   parentProject,
-  displayTitle,
-  isAdminOrManager,
-  lifecycleSnapshot,
   handoverWorkspace,
-  originRequest,
-  requestEntries,
-}: JobDetailOverviewProps) {
+  editing,
+  openEditDialog,
+}: JobDetailOverviewProps): JobSteps {
+  const editWaiting = lazyEditJobDialog.useWaiting(editing);
+  const multiple = !jobFormEditsSchedule(liveJob.scheduledVisitCount ?? 0);
+  const schedule = multiple
+    ? 'Mehrere Termine'
+    : [formatGermanDate(liveJob.plannedDate, { empty: 'Kein Termin' }), liveJob.plannedTime?.slice(0, 5)]
+        .filter(Boolean)
+        .join(', ');
+  const people = liveJob.assignments.map((person) => getSessionPersonName(person)).join(', ');
+  const handover =
+    handoverWorkspace && handoverWorkspace !== 'not_reviewer'
+      ? {
+          workspace: handoverWorkspace,
+          id: 'handover',
+          icon: ClipboardCheck,
+          label: workHandoverActionLabel(handoverWorkspace),
+          href:
+            liveJob.jobNumber && parentProject?.projectNumber
+              ? `/auftraege/projekt/${encodeURIComponent(parentProject.projectNumber)}/${encodeURIComponent(liveJob.jobNumber)}/uebergabe`
+              : liveJob.jobNumber
+                ? `/auftraege/${encodeURIComponent(liveJob.jobNumber)}/uebergabe`
+                : `/auftraege/uebergaben/auftrag/${handoverWorkspace.targetId}`,
+        }
+      : null;
+  const plan = { id: 'plan', icon: CalendarPlus };
+  // The job team only staffs an unstarted legacy visit. The job date alone cannot identify one.
+  const board = {
+    ...plan,
+    label: 'In der Plantafel planen',
+    href: !multiple && liveJob.plannedDate ? `/kalender?date=${liveJob.plannedDate}` : '/kalender',
+  };
+  return {
+    details: multiple ? schedule : [schedule, people || 'Niemand zugewiesen'].join(' · '),
+    plan: multiple
+      ? board
+      : {
+          ...plan,
+          label: 'Einsatz planen',
+          onClick: openEditDialog,
+          preload: lazyEditJobDialog.preload,
+          pending: editWaiting,
+        },
+    assign: board,
+    ...(handover && {
+      handover: {
+        ...handover,
+        summary: (promoted: boolean) => (
+          <WorkHandoverSummary
+            workspace={handover.workspace}
+            href={handover.href}
+            office={promoted ? 'promoted' : 'secondary'}
+          />
+        ),
+      },
+    }),
+  };
+}
+
+export function JobDetailOverview(props: JobDetailOverviewProps) {
+  const {
+    liveJob,
+    displayTitle,
+    isAdminOrManager,
+    lifecycleSnapshot,
+    handoverWorkspace,
+    originRequest,
+    requestEntries,
+  } = props;
+  const steps = useJobSteps(props);
+  const office = isAdminOrManager && lifecycleSnapshot?.targetType === 'job';
   return (
     <>
       {isAdminOrManager ? <OriginRequestLine originRequest={originRequest} /> : null}
@@ -41,6 +114,7 @@ export function JobDetailOverview({
         {lifecycleSnapshot ? (
           <WorkLifecycleCard
             initialSnapshot={lifecycleSnapshot}
+            office={office ? { work: OFFICE_WORK, jobSteps: steps } : undefined}
             targetLabel={displayTitle}
             isManager={isAdminOrManager}
           />
@@ -50,18 +124,9 @@ export function JobDetailOverview({
         {handoverWorkspace === null && (
           <RegionLoadError title="Die Übergabe konnte nicht geladen werden" className="mt-4" />
         )}
-        {handoverWorkspace !== null && handoverWorkspace !== 'not_reviewer' && (
+        {!office && steps.handover && handoverWorkspace && handoverWorkspace !== 'not_reviewer' && (
           <div className="mt-4">
-            <WorkHandoverSummary
-              workspace={handoverWorkspace}
-              href={
-                liveJob.jobNumber && parentProject?.projectNumber
-                  ? `/auftraege/projekt/${encodeURIComponent(parentProject.projectNumber)}/${encodeURIComponent(liveJob.jobNumber)}/uebergabe`
-                  : liveJob.jobNumber
-                    ? `/auftraege/${encodeURIComponent(liveJob.jobNumber)}/uebergabe`
-                    : `/auftraege/uebergaben/auftrag/${handoverWorkspace.targetId}`
-              }
-            />
+            <WorkHandoverSummary workspace={handoverWorkspace} href={steps.handover.href} />
           </div>
         )}
       </div>

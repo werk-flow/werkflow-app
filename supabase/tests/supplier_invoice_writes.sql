@@ -71,7 +71,7 @@ create function pg_temp.values_of(number text, hundreds integer, changed jsonb d
       "price_quantity":"100","net_cents":10000},{"name":"Bogen","net_cents":500}]'::jsonb) || changed;
 $$;
 create function pg_temp.detail(invoice uuid) returns jsonb language sql as $$
-  select app_private.get_supplier_invoice('13281000-0000-4000-8000-000000000002', '13281000-0000-4000-8000-000000000010',
+  select public.get_supplier_invoice('13281000-0000-4000-8000-000000000002', '13281000-0000-4000-8000-000000000010',
     invoice, '2026-03-10');
 $$;
 -- The version, the current supplier and whether it is a proposal.

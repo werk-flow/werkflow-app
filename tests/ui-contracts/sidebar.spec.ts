@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { Constants } from '@werkflow/database-types';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { ORGANIZATION_MEMORY_LINK } from '@/components/settings/settings-card-texts';
 import { ROLE_LABELS, type OrgRole } from '@/lib/roles';
 import { navItemsFor } from '@/components/sidebar/sidebar-nav-items';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
@@ -460,6 +461,7 @@ for (const [name, loadedControl] of [
   ['Rechnungen', 'Nummernkreis hinzufügen'],
   ['Zeiterfassung', 'Zeiterfassung speichern'],
   ['Dokumente & Briefpapier', 'Angaben speichern'],
+  ['Datenexport', 'Export starten'],
 ] as const)
   for (const width of [375, 1280, 1920]) {
     test(`„${name}“ draws its own title and keeps the navigation in place at ${width} px`, async ({
@@ -487,6 +489,10 @@ for (const [name, loadedControl] of [
       await link(name).click();
       await expect(title).toHaveText(name);
       await expect(loaded).toHaveCount(0);
+      if (name === 'Mitarbeiter' || name === 'Datenexport') {
+        // The HTML parser would close the paragraph before a block placeholder on the server-rendered page.
+        await expect(page.getByRole('main').locator('p div[data-slot="skeleton"]')).toHaveCount(0);
+      }
       expect(await navigation.boundingBox()).toEqual(place);
       if (width < 1024) await expect.poll(() => visibleInStrip(link(name))).toBe(true);
 
@@ -980,7 +986,14 @@ test('the settings loading screen of an organization switch shows its navigation
 test('the organization stays current on its knowledge page and Büro can edit notes and closure days', async ({
   page,
 }) => {
-  await openSettings(page, 'buero', 1280, '/einstellungen/organisation/ki-wissen');
+  await openSettings(
+    page,
+    'buero',
+    1280,
+    '/einstellungen/organisation/ki-wissen',
+    'section',
+    ORGANIZATION_MEMORY_LINK,
+  );
   const column = page.getByRole('complementary', { name: 'Einstellungsbereiche' });
   const org = column.getByRole('link', { name: 'Organisation', exact: true });
   await expect(org).toHaveAttribute('aria-current', 'page');
@@ -988,8 +1001,9 @@ test('the organization stays current on its knowledge page and Büro can edit no
     .getByRole('main')
     .getByText('Du kannst diesen Bereich einsehen, aber nur Admins können ihn bearbeiten.');
   await expect(notice).toHaveCount(0);
-  // The organization's page draws its own frame; its knowledge page below keeps the shared one.
-  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Einstellungen');
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText(
+    ORGANIZATION_MEMORY_LINK,
+  );
   await org.click();
   await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Organisation');
   await column.getByRole('link', { name: 'Großhändler' }).click();
@@ -1125,14 +1139,15 @@ test("the phone's search and report icons are 22 px", async ({ page }) => {
 });
 
 // The field worker's jobs page has no create button, and its longer title needs the row for itself.
-for (const [role, title, actions] of [
-  ['employee', 'Meine Aufträge', 0],
-  ['admin', 'Aufträge', 1],
+for (const [role, title, actions, width] of [
+  ['employee', 'Meine Aufträge', 0, 320],
+  ['employee', 'Meine Aufträge', 0, 375],
+  ['admin', 'Aufträge', 1, 375],
 ] as const) {
-  test(`the loading jobs page keeps its title on one line on ${ROLE_LABELS[role]}'s phone`, async ({
+  test(`the loading jobs page keeps its title on one line on ${ROLE_LABELS[role]}'s phone at ${width} px`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 375, height: 812 });
+    await page.setViewportSize({ width, height: 812 });
     await page.addInitScript((member: OrgRole) => {
       window.sidebarFitRole = member;
       window.sidebarJobsLoading = true;
@@ -1140,9 +1155,21 @@ for (const [role, title, actions] of [
     await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
     const header = page.getByRole('main').locator('[data-page-header]');
     await expect(header.getByRole('heading', { name: title, exact: true })).toHaveCSS('height', '28px');
-    await expect(header.locator('[data-slot="skeleton"]')).toHaveCount(actions);
+    const placeholders = header.locator('[data-slot="skeleton"]');
+    await expect(placeholders).toHaveCount(role === 'employee' ? 2 : 1);
+    await expect(placeholders.filter({ hasText: 'Erstellen' })).toHaveCount(actions);
+    await expect(header.getByRole('link', { name: 'Arbeitsvorlagen', exact: true })).toHaveCount(0);
+    if (role === 'employee') {
+      const figures = page.getByRole('main').locator('[data-pattern-region="figures"]');
+      await expect(figures).toContainText('unterbrochen');
+      await expect(figures).toContainText('in Ausführung');
+      await expect(figures).not.toContainText('Planen');
+      await expect(figures.getByRole('link')).toHaveCount(0);
+    }
     // The status filters share the real control's box, not its corners.
-    const filter = page.getByRole('main').locator('[data-slot="skeleton"]', { hasText: 'Unterbrochen' });
+    const filter = page
+      .getByRole('main')
+      .locator('[data-pattern-region="strip"] [data-slot="skeleton"]', { hasText: 'Unterbrochen' });
     await expect(filter).toHaveCSS('border-radius', '5px');
   });
 }

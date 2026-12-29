@@ -44,6 +44,7 @@ type WholesalerImportContract = {
   pricingError: string | null;
   /** Keeps the confirm waiting after it records its input, so the dialog stays pending. */
   confirmHeld: boolean;
+  releaseConfirm?: () => void;
   /** The refusal the next confirm answers; prices_changed also moves the valve's price. */
   confirmError: string | null;
   /** How often another session moved the valve's price, a cent each time. */
@@ -281,7 +282,13 @@ export async function confirmWholesalerImport(
 > {
   const contract = window.uiContractWholesalerImport;
   contract.confirmations.push(input);
-  if (contract.confirmHeld) return new Promise(() => undefined);
+  if (contract.confirmHeld)
+    await new Promise<void>((resolve) => {
+      contract.releaseConfirm = () => {
+        contract.confirmHeld = false;
+        resolve();
+      };
+    });
   if (contract.confirmError) {
     const error = contract.confirmError;
     contract.confirmError = null;

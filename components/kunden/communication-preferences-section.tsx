@@ -1,5 +1,7 @@
 'use client';
 
+import { RecordBody } from '@/components/shared/record-rows';
+import { PendingAction } from './customer-section-parts';
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { MetadataSection, type MetadataField } from '@/components/shared/metadata-section';
@@ -25,7 +27,7 @@ import { CommunicationPreferenceDialog } from './communication-preference-dialog
 import { CHANNEL_LABELS, PURPOSE_LABELS, STATE_LABELS } from './communication-preference-labels';
 import { CommunicationSettingsDialog } from './communication-settings-dialog';
 import { DoNotContactNotice } from './do-not-contact-notice';
-import { FactWords } from './fact-parts';
+import { FactItem, FactWords } from './fact-parts';
 
 function communicationTargetLabel(contactId: string | null, contacts: ClientContact[]): string {
   if (!contactId) return 'Kunde (Standard)';
@@ -75,7 +77,7 @@ function renderCommunicationPreferences(bundle: CustomerRelationshipBundle, cont
       {bundle.communicationPreferences.length > 0 && (
         <ul className="divide-y border-y text-action">
           {bundle.communicationPreferences.map((preference) => (
-            <li key={preference.id} className="grid justify-items-start gap-1 py-2">
+            <FactItem key={preference.id} divided>
               <p className="wrap-anywhere">
                 {communicationTargetLabel(preference.contactId, contacts)} ·{' '}
                 {CHANNEL_LABELS[preference.channel]}
@@ -89,7 +91,7 @@ function renderCommunicationPreferences(bundle: CustomerRelationshipBundle, cont
               <StatusPill domain="communicationPreference" state={preference.state}>
                 {STATE_LABELS[preference.state]}
               </StatusPill>
-            </li>
+            </FactItem>
           ))}
         </ul>
       )}
@@ -253,7 +255,7 @@ export function CommunicationPreferencesSection(props: CommunicationPreferencesS
         state={{
           kind: 'ready',
           content: (
-            <div className="grid gap-3">
+            <RecordBody>
               {unconfigured ? (
                 <EmptyState
                   size="compact"
@@ -264,13 +266,13 @@ export function CommunicationPreferencesSection(props: CommunicationPreferencesS
               ) : (
                 renderCommunicationPreferences(bundle, contacts)
               )}
-              <div className="flex items-center gap-2">
+              <PendingAction>
                 <Button variant="outline" size="sm" onClick={editors.openSettings}>
                   Allgemein bearbeiten
                 </Button>
                 <InlinePending active={isSettling} />
-              </div>
-            </div>
+              </PendingAction>
+            </RecordBody>
           ),
         }}
       />
