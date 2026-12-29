@@ -45,13 +45,15 @@ export function startupEvidence(
       // Rotate fixed names without reading old contents or opening an existing file for writing.
       const slot = (index: number) => join(markers, `supabase-mcp.${index}.json`);
       const oldest = 7;
+      const occupied: number[] = [];
       for (let index = oldest; index >= 0; index--) {
         const file = lstatSync(slot(index), { throwIfNoEntry: false });
         if (!file) continue;
         if (!file.isFile() || file.nlink !== 1 || file.uid !== process.getuid?.() || file.mode & 0o077)
           return;
-        if (index < oldest) renameSync(slot(index), slot(index + 1));
+        if (index < oldest) occupied.push(index);
       }
+      for (const index of occupied) renameSync(slot(index), slot(index + 1));
       writeFileSync(slot(0), JSON.stringify(event) + '\n', { flag: 'wx', mode: 0o600 });
     } catch {
       // best-effort: storage failure must leave the launch and both MCP streams alone.

@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 const scenario = process.env.MCP_SETUP ?? process.argv[2];
 if (process.env.HTTPS_PROXY) throw new Error('The wrapper loaded the proxy written during setup');
 if (scenario !== 'checkout' && !existsSync('.t3')) {
-  mkdirSync('.t3');
+  mkdirSync('.t3', { mode: 0o700 });
   writeFileSync('.t3/setup-running', '');
 }
 

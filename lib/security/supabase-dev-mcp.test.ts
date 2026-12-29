@@ -254,11 +254,14 @@ test.each(['folder', 'file', 'write-error'])(
     const outside = join(home, 'outside');
     mkdirSync(outside);
     if (kind === 'folder') symlinkSync(outside, folder, 'dir');
-    else mkdirSync(folder);
+    else mkdirSync(folder, { mode: 0o700 });
     writeFileSync(join(folder, 'setup-running'), '');
     const target = join(outside, 'untouched');
     writeFileSync(target, 'private');
-    if (kind === 'file') symlinkSync(target, join(folder, 'supabase-mcp.0.json'));
+    if (kind === 'file') {
+      symlinkSync(target, join(folder, 'supabase-mcp.0.json'));
+      writeFileSync(join(folder, 'supabase-mcp.1.json'), 'older event', { mode: 0o600 });
+    }
     const before = readdirSync(folder).sort();
     refused('Production ref refused', `--project-ref=${refs.production}`);
     const result = run(staging);
