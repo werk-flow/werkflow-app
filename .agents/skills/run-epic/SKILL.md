@@ -115,7 +115,7 @@ A question card freezes the thread that holds it: T3 refuses a steer into it, an
 
 ## Reach another lead
 
-Contact the lead or helper concerned directly. Record progress, merges and measurements in the epic's **State** section. Message the coordinator only to give an answer it requested or when several leads cannot resolve an issue together. Send one message with the result using `t3_thread_send` with `mode: "queue"`. Use question cards for Tamay's decisions.
+Keep progress, merges and measurements in the epic's **State** section. Coordinate directly with the lead or helper concerned, including when imposing or lifting shared limits. Message the coordinator once, with the result, only when the coordinator must act on a requested answer or an issue several leads cannot resolve together. Always use `t3_thread_send` with `mode: "queue"` so Tamay's request finishes first. Use question cards for Tamay's decisions.
 
 A comment on another lead's epic wakes nobody. Send the message to their thread, from a werkflow-planning checkout:
 
