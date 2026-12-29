@@ -18,15 +18,16 @@ test('the Android probe gates API 33 and asks only the on-device recognizer for 
   expect(source).toContain('RecognizerIntent.EXTRA_LANGUAGE, "de-DE"');
   expect(source).toContain('.checkRecognitionSupport(');
   expect(source).toContain('.destroy()');
-  for (const field of [
-    'installedOnDeviceLanguages',
-    'pendingOnDeviceLanguages',
-    'supportedOnDeviceLanguages',
-  ]) {
-    expect(source).toContain(`"${field}" to support.${field}`);
-  }
-  expect(source).not.toMatch(
-    /onlineLanguages|createSpeechRecognizer\(|startListening|triggerModelDownload|requestPermissions/,
+  expect(source).toContain('callback.close()');
+  const callback = readFileSync(
+    new URL(
+      '../../modules/dictation/android/src/main/java/werkflow/dictation/GermanModelCallback.java',
+      import.meta.url,
+    ),
+    'utf8',
+  );
+  expect(source + callback).not.toMatch(
+    /[Oo]nlineLanguages|createSpeechRecognizer\(|startListening|triggerModelDownload|requestPermissions/,
   );
 });
 
@@ -34,7 +35,7 @@ test('the iPhone probe checks the specified locale without starting recognition 
   const source = probe('ios/DictationModule.swift');
   expect(source).toContain('Locale(identifier: "de-DE")');
   expect(source).toContain('SFSpeechRecognizer(locale:');
-  expect(source).toContain('recognizer.locale');
+  expect(source).toContain('isGerman(recognizer.locale)');
   expect(source).toContain('recognizer.supportsOnDeviceRecognition');
   expect(source).toContain('DictationTranscriber.installedLocales');
   expect(source).toContain('AssetInventory.status(forModules:');
