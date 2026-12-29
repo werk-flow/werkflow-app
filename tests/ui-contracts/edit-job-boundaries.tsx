@@ -1,5 +1,10 @@
-import { useState } from 'react';
+import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { useEffect, useState } from 'react';
 
+import { JobRecord } from '@/components/auftraege/job-detail/job-record';
+import { JobRecordLoading } from '@/components/auftraege/job-detail/job-record-loading';
+import { JobProjectFact, JobRelations } from '@/components/auftraege/job-detail/job-record-facts';
+import { useJobDetailDialogVisibility } from '@/components/auftraege/job-detail/job-detail-content-dialogs';
 import { EditJobDialog } from '@/components/auftraege/forms/edit-job-dialog';
 import { JobDetailOverview } from '@/components/auftraege/job-detail/job-detail-overview';
 import { OrganizationProvider } from '@/components/organization/organization-context';
@@ -10,6 +15,8 @@ import type { JobWithDetails } from '@/lib/jobs/types';
 
 declare global {
   interface Window {
+    uiContractJobReadFailed?: boolean;
+    uiContractJobRecord?: 'loading' | 'ready';
     uiContractVisit?: Pick<JobWithDetails, 'plannedDate' | 'scheduledVisitCount'>;
     uiContractSavedRelations?: boolean;
     uiContractRelationsFailure?: boolean;
@@ -46,9 +53,32 @@ export const job: JobWithDetails = {
   project: null,
 };
 
+type OfficeFixtureProps = { client: NonNullable<JobWithDetails['client']> };
+
 /** The job page's header with its actions menu, and the edit dialog its „Bearbeiten“ opens. */
-export function EditJobContractFixture(): React.JSX.Element {
+export function EditJobContractFixture({ client }: OfficeFixtureProps): React.JSX.Element {
   const [editOpen, setEditOpen] = useState(false);
+  if (window.uiContractJobRecord)
+    return (
+      <BannerProvider>
+        <main>
+          <h1>Komponentenverträge</h1>
+          <OrganizationProvider
+            initialMemberships={[]}
+            initialActiveOrgId={null}
+            initialActiveOrgCookieNeedsSync={false}
+          >
+            <RealtimeProvider>
+              {window.uiContractJobRecord === 'loading' ? (
+                <JobRecordLoading />
+              ) : (
+                <OfficeRecordFixture client={client} />
+              )}
+            </RealtimeProvider>
+          </OrganizationProvider>
+        </main>
+      </BannerProvider>
+    );
   const shownJob = window.uiContractSavedRelations
     ? {
         ...job,
@@ -104,5 +134,79 @@ export function EditJobContractFixture(): React.JSX.Element {
         />
       </main>
     </BannerProvider>
+  );
+}
+
+function OfficeRecordFixture({ client }: OfficeFixtureProps) {
+  const dialogs = useJobDetailDialogVisibility();
+  const [failed, setFailed] = useState(!!window.uiContractJobReadFailed);
+  useEffect(() => {
+    const refresh = () => setFailed(!!window.uiContractJobReadFailed);
+    window.addEventListener(ROUTE_REFRESH_EVENT, refresh);
+    return () => window.removeEventListener(ROUTE_REFRESH_EVENT, refresh);
+  }, []);
+  const work: JobWithDetails = {
+    ...job,
+    ...(window.uiContractLifecycle.snapshot.isLegacy && { status: 'fertig', executionState: null }),
+    client,
+    clientId: client.id,
+    location: 'Musterweg 1, 10115 Berlin',
+    plannedDate: '2027-01-15',
+    plannedTime: '08:30',
+    scheduledVisitCount: 1,
+    assignments: [
+      {
+        id: 'one',
+        jobId: job.id,
+        userId: job.createdBy,
+        assignedBy: job.createdBy,
+        assignedAt: job.createdAt,
+        firstName: 'Team',
+        lastName: 'Nord',
+        email: null,
+        avatarPath: null,
+      },
+    ],
+  };
+  const empty = <></>;
+  return (
+    <JobDetailOverview
+      liveJob={work}
+      displayTitle={job.title}
+      parentProject={undefined}
+      editing={dialogs.showEditDialog}
+      openEditDialog={() => dialogs.handleEditDialogOpenChange(true)}
+      isAdminOrManager
+      lifecycleSnapshot={failed ? null : window.uiContractLifecycle.snapshot}
+      handoverWorkspace="not_reviewer"
+      originRequest={undefined}
+      requestEntries={[]}
+      record={(live) => (
+        <JobRecord
+          {...live}
+          job={work}
+          title={work.title}
+          active={false}
+          dialogs={dialogs}
+          kiPanel={null}
+          parts={{
+            client: <JobRelations job={work} onClient={() => dialogs.setShowClientDialog(true)} />,
+            project: <JobProjectFact project={null} onProject={() => dialogs.setShowProjectDialog(true)} />,
+            details: empty,
+            lead: null,
+            billing: empty,
+            stock: empty,
+            files: empty,
+            dispatch: empty,
+            team: empty,
+            qualification: false,
+            work: empty,
+            time: empty,
+            orders: null,
+            template: false,
+          }}
+        />
+      )}
+    />
   );
 }

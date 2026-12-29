@@ -28,6 +28,7 @@ type StandardState =
         badges?: ReactElement;
         customer?: ReactNode;
         address?: ReactNode;
+        companion?: RecordAction;
         utility?: ReactElement | string;
         feedback?: ReactNode;
         quick?: readonly RecordAction[];
@@ -35,10 +36,11 @@ type StandardState =
   | (RecordGroups &
       LoadingTools & {
         kind: 'loading';
+        companion?: RecordLabel;
         /** On a phone the title takes one line, as a person's name usually does. */
         shortTitle?: boolean;
         /** `small`: the page shows its state in the small pill. */
-        badges?: boolean | 'small';
+        badges?: boolean | 'small' | 'pair';
         /** `own-line`: on a phone the name takes a line of its own, as a company's usually does. */
         customer?: boolean | 'own-line';
         address?: boolean;
@@ -70,7 +72,13 @@ function Summary({ state }: { state: StandardState }) {
         (state.kind === 'ready' ? (
           badges
         ) : (
-          <Skeleton className={cn('w-20 rounded-sm', state.badges === 'small' ? 'h-5' : 'h-5.5')} />
+          <Skeleton
+            className={cn(
+              'w-20 rounded-sm',
+              state.badges === 'small' ? 'h-5' : 'h-5.5',
+              state.badges === 'pair' && 'w-48',
+            )}
+          />
         ))}
       {customer &&
         (state.kind === 'ready' ? (
@@ -126,11 +134,17 @@ export function RecordPageFrame({ tools, ...props }: StandardRecord & { tools?: 
             actions={
               state.kind === 'loading' ? (
                 <>
+                  {state.companion && <ActionPlaceholder item={state.companion} place="edit" />}
                   <ToolsPlaceholder {...state} />
                   {refresh && <IconButtonSkeleton />}
                 </>
               ) : (
-                tools
+                <>
+                  {state.kind === 'ready' && state.companion && (
+                    <RecordButton item={state.companion} place="edit" />
+                  )}
+                  {tools}
+                </>
               )
             }
           />

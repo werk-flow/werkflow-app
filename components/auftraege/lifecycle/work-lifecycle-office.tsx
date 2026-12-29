@@ -1,5 +1,11 @@
 import { Check, History, ListChecks, Play, RotateCw } from 'lucide-react';
 import type { ReactElement } from 'react';
+import type { LiveViewState } from '@/hooks/use-live-view';
+import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
+import { StaleRegion } from '@/components/shared/stale-region';
+import { StatusPill } from '@/components/ui/badge';
+import { jobStatusPill } from '../job-status';
+import type { JobStatus } from '@/lib/jobs/types';
 import type { RecordAction } from '@/components/shared/record-actions';
 import { RecordNextStep } from '@/components/shared/record-groups';
 import { ReadinessStrip, RecordRow } from '@/components/shared/record-rows';
@@ -22,7 +28,15 @@ import { failingCompletionGates } from './work-lifecycle-completion-gates';
 import { completionChecks, NO_HISTORY } from './work-lifecycle-gates-history';
 import { checkDetails, READINESS_CHECK_LABELS, workStatusBadges } from './work-lifecycle-status';
 
+export type OfficeRecord = {
+  overview: ReactElement;
+  status?: ReactElement;
+  history?: ReactElement;
+};
+
 export type JobSteps = {
+  status: JobStatus;
+  record?: (parts: OfficeRecord) => ReactElement;
   plan: RecordAction;
   assign: RecordAction;
   handover?: RecordAction & { href: string; summary: (promoted: boolean) => ReactElement };
@@ -133,7 +147,7 @@ function recommendation({
   }
 }
 
-function officeWorkStep(props: OfficeControls) {
+function officeWorkStep(props: OfficeControls, readiness: ReactElement) {
   const {
     office: { jobSteps, blockingCount },
     snapshot,
@@ -149,7 +163,8 @@ function officeWorkStep(props: OfficeControls) {
       />
       {unpark && <InlinePending active={props.rowBusy.isBusy(unpark)} label="Blocker wird aktualisiert" />}
       {pendingState && <InlinePending active label="Arbeitsstand wird gespeichert" />}
-      {workStatusBadges({ snapshot, canStart, parking, blockingCount })}
+      {jobSteps?.record && <div className="pt-4">{readiness}</div>}
+      {!jobSteps?.record && workStatusBadges({ snapshot, canStart, parking, blockingCount })}
     </div>
   );
   return { panel, promoted, unpark, handoverPromoted: action?.id === 'handover' };
@@ -182,33 +197,37 @@ function officeCheck(check: ReadinessDimension, onRetry: () => Promise<unknown>)
   const unassessed = unknown && (check.key === 'travel' || check.key === 'tools');
   const state = READINESS_CHECK_LABELS[check.state];
   const details = unassessed ? [state] : checkDetails(check);
-  return (
-    <div key={check.key} className="flex min-w-0 flex-wrap items-start gap-x-2 text-action wrap-anywhere">
-      {unknown ? (
-        <span className="inline-flex items-start gap-1.5 font-medium">
-          <span aria-hidden className="-my-px size-5.5 shrink-0" />
-          {check.label}
+  const words = (
+    <span>
+      {check.label}
+      {!unassessed && <span className="sr-only">{state}</span>}
+      {details.map((detail) => (
+        <span key={detail} className="block font-normal text-muted-foreground">
+          {detail}
         </span>
+      ))}
+    </span>
+  );
+  return (
+    <div key={check.key} className="min-w-0 wrap-anywhere">
+      {unknown ? (
+        <Marker family="open" wrap>
+          {words}
+        </Marker>
       ) : (
         <Marker
           name={check.state === 'ok' ? 'fulfilled' : check.key === 'material' ? 'material' : 'review'}
           wrap
         >
-          {check.label}
+          {words}
         </Marker>
       )}
-      {!unassessed && <span className="sr-only">{state}</span>}
-      <div className="min-w-0 grow text-right text-muted-foreground sm:text-left">
-        {details.map((detail) => (
-          <p key={detail}>{detail}</p>
-        ))}
-      </div>
     </div>
   );
 }
 
 /** A jump must land on the open checks even after someone closed the disclosure. */
-function officeCompletion(snapshot: WorkLifecycleSnapshot) {
+function officeCompletion(snapshot: WorkLifecycleSnapshot, separateHistory: boolean) {
   const { gates } = snapshot;
   const checks = completionChecks(
     snapshot,
@@ -248,34 +267,75 @@ function officeCompletion(snapshot: WorkLifecycleSnapshot) {
         </section>
       )}
       <FormDisclosure label="Abschlussprüfungen">{checks.rest}</FormDisclosure>
-      <section id="arbeitsverlauf" tabIndex={-1} className="scroll-mt-28 space-y-2">
-        <SectionTitle as="h2" className="text-foreground">
-          Verlauf
-        </SectionTitle>
-        <div className="divide-y">
-          {snapshot.history.length === 0
-            ? NO_HISTORY
-            : snapshot.history.map((event) => (
-                <RecordRow
-                  key={event.id}
-                  kind="history"
-                  date={formatGermanDate(event.created_at)}
-                  time={formatBerlinTime(event.created_at)}
-                  dateTime={event.created_at}
-                >
-                  {event.to_state ? WORK_EXECUTION_LABELS[event.to_state] : 'Automatische Ableitung'}
-                  {event.reason && <p className="text-muted-foreground">{event.reason}</p>}
-                </RecordRow>
-              ))}
-        </div>
-      </section>
+      {!separateHistory && officeHistory(snapshot)}
     </>
   );
+}
+
+function officeHistory(snapshot: WorkLifecycleSnapshot) {
+  return (
+    <section id="arbeitsverlauf" tabIndex={-1} className="scroll-mt-28 space-y-2">
+      <SectionTitle as="h2" className="text-foreground">
+        Verlauf
+      </SectionTitle>
+      <div className="divide-y">
+        {snapshot.history.length === 0
+          ? NO_HISTORY
+          : snapshot.history.map((event) => (
+              <RecordRow
+                key={event.id}
+                kind="history"
+                date={formatGermanDate(event.created_at)}
+                time={formatBerlinTime(event.created_at)}
+                dateTime={event.created_at}
+              >
+                {event.to_state ? WORK_EXECUTION_LABELS[event.to_state] : 'Automatische Ableitung'}
+                {event.reason && <p className="text-muted-foreground">{event.reason}</p>}
+              </RecordRow>
+            ))}
+      </div>
+    </section>
+  );
+}
+
+/** One live read owns the record's header, next action and history, including on the server. */
+function recordParts(
+  overview: ReactElement,
+  header: Parameters<typeof workStatusBadges>[0] & { pendingState: WorkExecutionState | null },
+  view: Pick<LiveViewState<WorkLifecycleSnapshot>, 'isStale' | 'replace'>,
+  status: JobStatus,
+): OfficeRecord {
+  const { snapshot, pendingState } = header;
+  const executionState = snapshot.isLegacy && !pendingState ? null : snapshot.executionState;
+  const badges = workStatusBadges({
+    ...header,
+    record: <StatusPill {...jobStatusPill({ status, executionState })} />,
+  });
+  return {
+    overview,
+    status: (
+      <StaleRegion stale={view.isStale} onRetry={view.replace} notice={null}>
+        <div data-job-state="" {...unconfirmedMarker(pendingState !== null)}>
+          {badges}
+        </div>
+      </StaleRegion>
+    ),
+    history: (
+      <StaleRegion stale={view.isStale} onRetry={view.replace}>
+        {officeHistory(snapshot)}
+      </StaleRegion>
+    ),
+  };
 }
 
 /**
  * What only the office's job page draws. That page hands it to the card: the worker's phone
  * preloads the card, so a static import there would put it into every field cold start.
  */
-export const OFFICE_WORK = { step: officeWorkStep, checks: officeChecks, completion: officeCompletion };
+export const OFFICE_WORK = {
+  step: officeWorkStep,
+  checks: officeChecks,
+  completion: officeCompletion,
+  recordParts,
+};
 export type OfficeWork = typeof OFFICE_WORK;

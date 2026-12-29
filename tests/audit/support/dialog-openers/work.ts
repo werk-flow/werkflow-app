@@ -37,7 +37,8 @@ import {
   createSiteButton,
   createSiteDialog,
   jobDeleteConfirmation,
-  jobDetailMenuItem,
+  jobDetailAction,
+  jobDetailTrigger,
   jobEditDialog,
   jobEditSave,
   jobInstructionDetailsDialog,
@@ -271,20 +272,15 @@ export const WORK_OPENERS = {
   'work.create-site': {
     trigger: async (context) => {
       await openSitelessCustomerJob(context);
-      await detailActionsButton(context.page).click();
-      await jobDetailMenuItem(context.page, 'edit').click();
-      return createSiteButton(jobEditDialog(context.page));
+      return createSiteButton(await openJobEditDialog(context.page));
     },
     layer: createSiteDialog,
     parents: (page) => [jobEditDialog(page)],
   },
   'work.delete-job': {
-    trigger: async ({ page }) => {
-      await detailActionsButton(page).click();
-      return jobDetailMenuItem(page, 'delete');
-    },
+    trigger: ({ page }) => jobDetailAction(page, 'delete'),
     layer: jobDeleteConfirmation,
-    returnFocus: ({ page }) => detailActionsButton(page),
+    returnFocus: ({ page }) => jobDetailTrigger(page, 'delete'),
   },
   'work.delete-project': {
     trigger: async ({ page }) => {
@@ -312,12 +308,9 @@ export const WORK_OPENERS = {
     layer: (page) => dispatchReasonDialog(page, 'challenge'),
   },
   'work.edit-job': {
-    trigger: async ({ page }) => {
-      await detailActionsButton(page).click();
-      return jobDetailMenuItem(page, 'edit');
-    },
+    trigger: ({ page }) => jobDetailAction(page, 'edit'),
     layer: jobEditDialog,
-    returnFocus: ({ page }) => detailActionsButton(page),
+    returnFocus: ({ page }) => jobDetailTrigger(page, 'edit'),
   },
   'work.edit-project': {
     trigger: async ({ page }) => {

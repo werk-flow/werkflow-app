@@ -438,7 +438,8 @@ export function ContextualDocumentsSection({
   return (
     <ContextualDocumentsFrame
       data-testid="contextual-documents-section"
-      title={showCount ? `${title} (${section.totalDocumentCount})` : title}
+      title={showCount && !bare ? `${title} (${section.totalDocumentCount})` : title}
+      {...(showCount && bare && { count: section.totalDocumentCount })}
       description={description}
       bare={bare}
       actions={

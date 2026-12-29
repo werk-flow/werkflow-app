@@ -5,18 +5,19 @@ import { formatGermanDate } from '@/lib/utils';
 import { jobFormEditsSchedule } from '@/lib/jobs/visit-schedule';
 import { lazyEditJobDialog } from './job-detail-content-dialogs';
 import { getSessionPersonName } from './job-detail-person';
-import { OFFICE_WORK, type JobSteps } from '../lifecycle/work-lifecycle-office';
+import { OFFICE_WORK, type JobSteps, type OfficeRecord } from '../lifecycle/work-lifecycle-office';
 import type { JobWithDetails, Project } from '@/lib/jobs/types';
 import type { WorkRequestEntry } from '@/lib/requests/types';
 import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
-import { WorkLifecycleCard, WorkLifecycleLoadError } from '../lifecycle/work-lifecycle-card';
+import { WorkLifecycleCard } from '../lifecycle/work-lifecycle-card';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { WorkHandoverSummary, workHandoverActionLabel } from '../handover/work-handover-section';
 import { OriginRequestLine, type OriginRequestLink } from '../shared/origin-request-line';
 import { WorkRequestEntriesSection } from '../shared/work-request-entries-section';
 
 type JobDetailOverviewProps = {
+  record?: JobSteps['record'];
   liveJob: JobWithDetails;
   parentProject: Pick<Project, 'id' | 'name' | 'projectNumber'> | undefined;
   displayTitle: string;
@@ -69,6 +70,7 @@ function useJobSteps({
     href: !multiple && liveJob.plannedDate ? `/kalender?date=${liveJob.plannedDate}` : '/kalender',
   };
   return {
+    status: liveJob.status,
     details: multiple ? schedule : [schedule, people || 'Niemand zugewiesen'].join(' · '),
     plan: multiple
       ? board
@@ -107,37 +109,32 @@ export function JobDetailOverview(props: JobDetailOverviewProps) {
   } = props;
   const steps = useJobSteps(props);
   const office = isAdminOrManager && lifecycleSnapshot?.targetType === 'job';
-  return (
-    <>
-      {isAdminOrManager ? <OriginRequestLine originRequest={originRequest} /> : null}
-      <div className="mb-6">
-        {lifecycleSnapshot ? (
-          <WorkLifecycleCard
-            initialSnapshot={lifecycleSnapshot}
-            office={office ? { work: OFFICE_WORK, jobSteps: steps } : undefined}
-            targetLabel={displayTitle}
-            isManager={isAdminOrManager}
-          />
-        ) : (
-          <WorkLifecycleLoadError />
+  const layout = (work: OfficeRecord) => {
+    const overview = (
+      <>
+        {isAdminOrManager && <OriginRequestLine originRequest={originRequest} />}
+        {work.overview}
+        {handoverWorkspace === null && <RegionLoadError title="Die Übergabe konnte nicht geladen werden" />}
+        {!office && steps.handover?.summary(false)}
+        {isAdminOrManager && (
+          <WorkRequestEntriesSection kind="job" id={liveJob.id} initialEntries={requestEntries} />
         )}
-        {handoverWorkspace === null && (
-          <RegionLoadError title="Die Übergabe konnte nicht geladen werden" className="mt-4" />
-        )}
-        {!office && steps.handover && handoverWorkspace && handoverWorkspace !== 'not_reviewer' && (
-          <div className="mt-4">
-            <WorkHandoverSummary workspace={handoverWorkspace} href={steps.handover.href} />
-          </div>
-        )}
-      </div>
-      {isAdminOrManager ? (
-        <WorkRequestEntriesSection
-          kind="job"
-          id={liveJob.id}
-          initialEntries={requestEntries}
-          className="mb-6"
-        />
-      ) : null}
-    </>
+      </>
+    );
+    return props.record ? (
+      props.record({ ...work, overview })
+    ) : (
+      <div className="mb-6 space-y-4">{overview}</div>
+    );
+  };
+  const jobSteps = props.record ? { ...steps, record: layout } : office ? steps : undefined;
+  const card = (
+    <WorkLifecycleCard
+      initialSnapshot={lifecycleSnapshot}
+      office={jobSteps ? { work: OFFICE_WORK, jobSteps } : undefined}
+      targetLabel={displayTitle}
+      isManager={isAdminOrManager}
+    />
   );
+  return props.record ? card : layout({ overview: card });
 }
