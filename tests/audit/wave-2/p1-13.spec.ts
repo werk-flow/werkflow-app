@@ -76,6 +76,7 @@ import {
   appendedTemplateItemCard,
   applyTemplateDialog,
   exactText,
+  filterTemplatesToProjects,
   materialArticlePicker,
   materialLocationPicker,
   materialPositionDialog,
@@ -88,7 +89,9 @@ import {
   templateQualificationRow,
   templateQuickCreateDialog,
   templateQuickCreateNameField,
+  templateStatusTab,
   visibleExactText,
+  workTemplatesLink,
 } from '../support/p1-13-steps';
 
 function digits(dateIso: string): string {
@@ -96,7 +99,7 @@ function digits(dateIso: string): string {
   return `${day}${month}${year}`;
 }
 
-const { list, filterOption, quickCreate, apply, context } = TEMPLATE_AUDIT_COPY;
+const { list, quickCreate, apply, context } = TEMPLATE_AUDIT_COPY;
 
 // The journey (publish, create from a template, field completion, new version
 // for future work only) lives in tests/golden/p1-13.spec.ts. Immutability,
@@ -123,9 +126,7 @@ test.describe('P1-13 exhaustive work-template flows @AUDIT-W2-P1-13 @AUDIT-W2', 
     await expect(bueroPage.getByRole('dialog')).toBeVisible();
 
     await adminPage.goto('/auftraege');
-    const templatesLink = adminPage
-      .getByRole('navigation', { name: list.area })
-      .getByRole('link', { name: list.templates, exact: true });
+    const templatesLink = workTemplatesLink(adminPage);
     await templatesLink.click();
     await expect(templatesLink).toHaveAttribute('aria-current', 'page');
     await adminPage.goBack();
@@ -156,13 +157,8 @@ test.describe('P1-13 exhaustive work-template flows @AUDIT-W2-P1-13 @AUDIT-W2', 
     await expect(visibleExactText(bueroPage, templateName)).toBeVisible();
     await workTemplateSearch(bueroPage).fill(`Wiederkehrende Projektarbeit ${world.runId}`);
     await expect(visibleExactText(bueroPage, templateName)).toBeVisible();
-    await bueroPage.getByRole('button', { name: list.targetFilter, exact: true }).click();
-    await bueroPage.getByRole('radio', { name: filterOption.onlyProjects }).check();
-    await pressKey(bueroPage, 'Escape');
-    await bueroPage
-      .getByRole('tablist', { name: list.statusFilter })
-      .getByRole('tab', { name: filterOption.drafts })
-      .click();
+    await filterTemplatesToProjects(bueroPage);
+    await templateStatusTab(bueroPage, 'drafts').click();
     await expect(visibleExactText(bueroPage, templateName)).toBeVisible();
     await workTemplateSearch(bueroPage).fill('nicht vorhanden');
     await expect(visibleExactText(bueroPage, list.noMatch)).toBeVisible();
@@ -450,10 +446,7 @@ test.describe('P1-13 exhaustive work-template flows @AUDIT-W2-P1-13 @AUDIT-W2', 
 
     await adminPage.goto('/arbeitsvorlagen');
     await workTemplateSearch(adminPage).fill(name);
-    await adminPage
-      .getByRole('tablist', { name: list.statusFilter })
-      .getByRole('tab', { name: filterOption.archive })
-      .click();
+    await templateStatusTab(adminPage, 'archive').click();
     await expect(visibleExactText(adminPage, name)).toBeVisible();
     await adminPage.getByRole('button', { name: list.reactivate }).click();
     await expect
@@ -463,10 +456,7 @@ test.describe('P1-13 exhaustive work-template flows @AUDIT-W2-P1-13 @AUDIT-W2', 
     expect(templateState.events.map((event) => event.event_type)).toEqual(
       expect.arrayContaining(['applied', 'archived', 'reactivated']),
     );
-    await adminPage
-      .getByRole('tablist', { name: list.statusFilter })
-      .getByRole('tab', { name: filterOption.active })
-      .click();
+    await templateStatusTab(adminPage, 'active').click();
     await workTemplateOpenButton(adminPage, name).click();
     await expect(
       adminPage.getByRole('dialog').getByText(`${jobNumber} · ${jobTitle}`, {

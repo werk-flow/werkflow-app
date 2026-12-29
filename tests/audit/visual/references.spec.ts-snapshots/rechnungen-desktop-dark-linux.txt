@@ -34,6 +34,7 @@ Rechnung erstellen
 Ausgang
 Eingang
 Offene Posten
+Buchhaltung
 Status:
 Alle
 Rechnungsnummer

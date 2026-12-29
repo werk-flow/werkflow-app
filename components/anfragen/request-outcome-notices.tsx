@@ -8,24 +8,15 @@ import type { RequestDetailData } from './request-detail-content';
 /** How the request ended: the work it joined, the record it was converted into, or the close reason. */
 export function requestOutcome({
   request,
-  attachedLink,
-  convertedLink,
-}: Pick<RequestDetailData, 'request' | 'attachedLink' | 'convertedLink'>):
-  | { title: string; detail: ReactNode }
-  | undefined {
-  if (attachedLink)
+  work,
+}: Pick<RequestDetailData, 'request' | 'work'>): { title: string; detail: ReactNode } | undefined {
+  if (work)
     return {
-      title: 'Diese Anfrage wurde zu bestehender Arbeit hinzugefügt',
-      detail: <TextLink href={attachedLink.href}>{attachedLink.label}</TextLink>,
-    };
-  if (convertedLink)
-    return {
-      title: 'Diese Anfrage wurde umgewandelt',
-      detail: convertedLink.href ? (
-        <TextLink href={convertedLink.href}>{convertedLink.label}</TextLink>
-      ) : (
-        convertedLink.label
-      ),
+      title:
+        request.status === 'hinzugefuegt'
+          ? 'Diese Anfrage wurde zu bestehender Arbeit hinzugefügt'
+          : 'Diese Anfrage wurde umgewandelt',
+      detail: work.href ? <TextLink href={work.href}>{work.label}</TextLink> : work.label,
     };
   if (request.status !== 'geschlossen' || !request.closedReason) return undefined;
   return {

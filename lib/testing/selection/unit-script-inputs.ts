@@ -291,6 +291,7 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     coveredBy: [{ module: 'lib/document-structure/probe.ts', test: 'lib/document-structure/probe.test.ts' }],
   },
 
+  { path: 'scripts/ops/create-upload-keys.sh', tests: ['lib/mobile/create-upload-keys.test.ts'] },
   {
     path: 'scripts/phone-production.ts',
     tests: ['lib/security/production-access.test.ts'],

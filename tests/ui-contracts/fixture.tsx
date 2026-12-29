@@ -121,6 +121,7 @@ import {
 } from './problem-report-boundaries';
 import { SupportFilingContractFixture } from './support-filing-boundaries';
 import { SupportQueueContractFixture } from './support-queue-boundaries';
+import { AccountingMonthsFixture } from './accounting-months-fixture';
 import { IncomingRecordFixture } from './incoming-record-boundaries';
 import { IncomingFixture } from './incoming-boundaries';
 import { OpenItemsContractFixture } from './open-items-boundaries';
@@ -859,6 +860,8 @@ createRoot(root).render(
     <SupportTriageContractFixture />
   ) : window.uiContractFixture === 'support-queue' ? (
     <SupportQueueContractFixture />
+  ) : window.uiContractFixture === 'accounting-months' ? (
+    <AccountingMonthsFixture />
   ) : window.uiContractFixture === 'incoming-record' ? (
     <IncomingRecordFixture />
   ) : window.uiContractFixture === 'incoming-invoices' ? (

@@ -42,6 +42,12 @@ for (const width of [375, 1280])
     await expect(page.getByRole('group', { name: 'Renate Söllner', exact: true })).not.toContainText('Foto');
   });
 
+test('stage counts keep a space before the singular and plural for screen readers', async ({ page }) => {
+  await open(page, 1280);
+  await expect(stage(page, 'Geöffnet')).toContainText(/1 Kunde\b/);
+  await expect(stage(page, 'Link gesendet')).toContainText('2 Kunden');
+});
+
 test('dragging moves the chart and chooses no stage, the arrow keys move it too', async ({ page }) => {
   await open(page, 1280);
   const start = await left(page, 'Fotos da');
@@ -98,6 +104,22 @@ test('a page whose last customer is gone says so and leads back', async ({ page 
   await page.evaluate(() => window.dispatchEvent(new Event('contract-automations-page-gone')));
   await expect(visibleText(page, 'Auf dieser Seite steht kein Kunde mehr')).toBeVisible();
   await expect(visibleText(page, 'Seite nicht mehr vorhanden')).toBeVisible();
+});
+
+test('a new link and a reminder both put the focus on WhatsApp', async ({ page }) => {
+  await open(page, 1280);
+  const whatsApp = page.getByRole('link', { name: 'WhatsApp', exact: true });
+  await page.getByRole('button', { name: 'Neuer Link', exact: true }).filter({ visible: true }).click();
+  await page.getByRole('textbox', { name: 'Name' }).fill('Erika Beispiel');
+  await page.getByRole('button', { name: 'Link erstellen' }).click();
+  await expectHeldWrite(page, 'create');
+  await answerHeldWrite(page, null);
+  await expect(whatsApp).toBeFocused();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Erinnern' }).click();
+  await expectHeldWrite(page, 'create', 'further-link');
+  await answerHeldWrite(page, null);
+  await expect(whatsApp).toBeFocused();
 });
 
 test('„Neuer Link“ keeps a refused name and number, then offers the finished message', async ({ page }) => {

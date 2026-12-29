@@ -239,6 +239,14 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
     () => import('@/components/angebote/offer-list-skeleton').then((m) => angebotePage(m.OffersPageSkeleton)),
   ],
   [
+    '/rechnungen/buchhaltung',
+    titled('Rechnungen'),
+    () =>
+      import('@/components/rechnungen/accounting-months-skeleton').then((m) =>
+        page(m.AccountingMonthsPageSkeleton),
+      ),
+  ],
+  [
     '/rechnungen/eingang',
     titled('Rechnungen'),
     () => import('@/components/rechnungen/incoming-page-skeleton').then((m) => page(m.IncomingPageSkeleton)),

@@ -23,6 +23,7 @@ import {
 } from './machine-room';
 import { temporaryDirectory } from '../temporary-directory';
 import { wholeCommands } from './heavy-command-fixture';
+import { offeredHeavySlots } from './heavy-slot';
 
 const GIB = 1024 ** 3;
 // A quiet PC: 15-minute load 2 on 14 cores, under the watch's normal line of 1.5 per core.
@@ -315,6 +316,37 @@ function watchAnswering(
   expect(calls).toEqual([['python3', '-I', script, '--room']]);
   return reading;
 }
+
+test.each([
+  'too little free space',
+  'could not measure free space',
+  'macOS reports memory pressure: warn plus another refusal',
+])('a stopped timer still blocks every start and small lint for "%s"', (blocked) => {
+  const reading = watchAnswering(
+    0,
+    JSON.stringify({ available: 20 * GIB, floor: GIB, blocked, alerted: false, watching: false }),
+  );
+  for (const start of ['heavy', 'setup', 'thread', 'device'] as const) {
+    const verdict = admission(start, reading, []);
+    expect(verdict, start).toMatchObject({ admitted: false, measured: false, unwatched: false });
+    expect(verdict.reason).toContain(blocked);
+  }
+  expect(offeredHeavySlots(reading, [], 2).slots).toEqual([]);
+  expect(smallLintFits(reading, [])).toBe(false);
+});
+
+test('a stopped timer without a hard refusal keeps the unwatched rules', () => {
+  for (const blocked of [null, 'macOS reports memory pressure: warn']) {
+    const reading = watchAnswering(
+      0,
+      JSON.stringify({ available: 1, floor: 2, blocked, alerted: false, watching: false }),
+    );
+    for (const start of ['heavy', 'setup', 'device'] as const)
+      expect(admission(start, reading, []), start).toMatchObject({ admitted: true, unwatched: true });
+    expect(admission('thread', reading, [])).toMatchObject({ admitted: false, unwatched: true });
+    expect(smallLintFits(reading, [])).toBe(true);
+  }
+});
 
 // The PC's agents share 9.6 GiB, the VM's 25.3, and the Mac's have no limit.
 test("a type check of the whole repository is refused where the agents' limit never holds a heavy command", () => {

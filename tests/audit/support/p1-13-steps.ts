@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import { pressKey } from '../../golden/support/steps/interaction';
 import { plannedQualificationsRegion } from '../../golden/support/steps/qualifications';
 import { confirmed, inputByValue, SHARED_COPY, visibleText } from '../../golden/support/steps/shared';
 
@@ -63,6 +64,27 @@ export const TEMPLATE_AUDIT_COPY = {
     referenceUnavailable: 'Die Arbeitsvorlage verweist auf nicht mehr aktive Stammdaten.',
   },
 } as const;
+
+export function workTemplatesLink(page: Page): Locator {
+  const { list } = TEMPLATE_AUDIT_COPY;
+  return page
+    .getByRole('navigation', { name: list.area })
+    .getByRole('link', { name: list.templates, exact: true });
+}
+
+export async function filterTemplatesToProjects(page: Page) {
+  const { list, filterOption } = TEMPLATE_AUDIT_COPY;
+  await page.getByRole('button', { name: list.targetFilter, exact: true }).click();
+  await page.getByRole('radio', { name: filterOption.onlyProjects }).check();
+  await pressKey(page, 'Escape');
+}
+
+export function templateStatusTab(page: Page, status: 'drafts' | 'archive' | 'active'): Locator {
+  const { list, filterOption } = TEMPLATE_AUDIT_COPY;
+  return page
+    .getByRole('tablist', { name: list.statusFilter })
+    .getByRole('tab', { name: filterOption[status] });
+}
 
 export function visibleExactText(page: Page, text: string): Locator {
   return visibleText(page, text, true);

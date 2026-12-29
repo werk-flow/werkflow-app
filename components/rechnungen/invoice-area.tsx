@@ -9,6 +9,7 @@ export const INVOICE_AREA_NAV = (
       { href: '/rechnungen', label: 'Ausgang', exact: true },
       { href: '/rechnungen/eingang', label: 'Eingang' },
       { href: '/rechnungen/offene-posten', label: 'Offene Posten' },
+      { href: '/rechnungen/buchhaltung', label: 'Buchhaltung' },
     ]}
   />
 );
@@ -20,5 +21,7 @@ export const OPEN_ITEMS_HEAD = {
   // On a phone the filter button stands beside the search, so the refresh goes to the summary line.
   phoneRefresh: { label: 'Liste aktualisieren' },
 };
+
+export const ACCOUNTING_MONTHS_HEAD = { title: 'Rechnungen', nav: INVOICE_AREA_NAV };
 
 export const INCOMING_HEAD = { ...OPEN_ITEMS_HEAD, primary: { label: 'Rechnung hochladen', docked: true } };
