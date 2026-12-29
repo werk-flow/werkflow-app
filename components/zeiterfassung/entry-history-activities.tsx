@@ -102,7 +102,11 @@ export function EntryHistoryActivities({ days, ...rowProps }: EntryHistoryActivi
   return (
     <div className="space-y-5">
       {days.map((day) => (
-        <section key={day.date} aria-labelledby={`history-day-${day.date}`}>
+        <section
+          key={day.date}
+          aria-labelledby={`history-day-${day.date}`}
+          className="[&>h3]:-top-4 sm:[&>h3]:-top-6"
+        >
           <ListDayTitle id={`history-day-${day.date}`}>{formatBerlin(day.date, 'fullDate')}</ListDayTitle>
           <div className="divide-y">
             {day.intervals.map((interval) => (

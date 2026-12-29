@@ -12,7 +12,7 @@ import { useRef, useState } from 'react';
 import { ErrorText } from '@/components/ui/error-text';
 import { ListRow } from '@/components/ui/list-row';
 import { SectionError } from '@/components/ui/section-error';
-import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components/ui/table';
+import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { formatBerlinDateTime } from '@/lib/utils';
 import { useOrganization } from '@/components/organization/organization-context';
 import { useUserProfile } from '@/components/user/user-profile-context';
@@ -33,7 +33,7 @@ import {
   ADD_TIME,
   HISTORY_TITLE,
   HistoryFrame,
-  EntryHistoryHeaderRow,
+  EntryHistoryHeader,
   EntryHistorySkeleton,
 } from './entry-history-skeleton';
 import { DirectEntryChanges } from './direct-entry-changes';
@@ -208,14 +208,12 @@ function EntryHistoryTable({ entries, intervals, ...actionProps }: OfficeRowsPro
   return (
     <div className="hidden md:block">
       <Table list>
-        <TableHeader>
-          <EntryHistoryHeaderRow />
-        </TableHeader>
+        <EntryHistoryHeader />
         <TableBody>
           {entries.map((entry) => (
             <TableRow key={entry.id} data-time-entry={entry.id} data-time-entry-status={entry.status}>
-              <TableCell className="max-w-50 font-semibold wrap-anywhere">
-                {getEntryHistoryDisplayName(entry)}
+              <TableCell className="font-semibold">
+                <div className="max-w-50 wrap-anywhere">{getEntryHistoryDisplayName(entry)}</div>
               </TableCell>
               <TableCell>{getEntryTypeLabel(entry)}</TableCell>
               <TableCell>

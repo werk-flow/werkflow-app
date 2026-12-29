@@ -29,15 +29,49 @@ const ENTRY_HISTORY_COLUMNS: readonly SkeletonColumn[] = [
   },
 ];
 
-export function EntryHistoryHeaderRow() {
+// A sideways scroller traps CSS sticky. Move the real head only vertically, leaving its
+// columns and horizontal scrolling to the table. Fitting tables keep native sticky.
+function pinOverflowHeader(head: HTMLTableSectionElement | null) {
+  const historyTable = head?.closest('table');
+  const region = historyTable?.closest('[data-scroll-region]');
+  const body = region?.closest('[data-page-body]');
+  if (!head || !historyTable || !region || !body) return;
+
+  const pin = () => {
+    const rect = historyTable.getBoundingClientRect();
+    const offset = Math.min(body.getBoundingClientRect().top - rect.top, rect.height - head.offsetHeight);
+    head.style.translate = offset > 0 ? `0 ${offset}px` : '';
+  };
+  const observer = new ResizeObserver(() => {
+    if (region.scrollWidth > region.clientWidth) {
+      body.addEventListener('scroll', pin);
+      pin();
+    } else {
+      body.removeEventListener('scroll', pin);
+      head.style.translate = '';
+    }
+  });
+  observer.observe(historyTable);
+  observer.observe(region);
+  // Resolving the corrections above the table can move it without resizing it.
+  if (body.firstElementChild) observer.observe(body.firstElementChild);
+  return () => {
+    observer.disconnect();
+    body.removeEventListener('scroll', pin);
+  };
+}
+
+export function EntryHistoryHeader() {
   return (
-    <TableRow>
-      {ENTRY_HISTORY_COLUMNS.map((column) => (
-        <TableHead key={column.id} className={column.className}>
-          {column.header}
-        </TableHead>
-      ))}
-    </TableRow>
+    <TableHeader ref={pinOverflowHeader} className="relative z-10 bg-background">
+      <TableRow>
+        {ENTRY_HISTORY_COLUMNS.map((column) => (
+          <TableHead key={column.id} className={column.className}>
+            {column.header}
+          </TableHead>
+        ))}
+      </TableRow>
+    </TableHeader>
   );
 }
 
@@ -176,9 +210,7 @@ export function EntryHistorySkeleton({ layout }: { layout: HistoryLayout }) {
       {office && (
         <div className="hidden md:block">
           <Table list>
-            <TableHeader>
-              <EntryHistoryHeaderRow />
-            </TableHeader>
+            <EntryHistoryHeader />
             <TableBody>
               <SkeletonRows columns={ENTRY_HISTORY_COLUMNS} rows={8} />
             </TableBody>

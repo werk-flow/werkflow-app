@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
 
@@ -123,3 +123,95 @@ for (const width of [320, 375, 768, 1280, 1920]) {
     ).toBeLessThanOrEqual(8);
   });
 }
+
+// The isolated fixture has a bare main. Give it PageBody's scrollport and responsive padding
+// before the rows mount, leaving room above it for the time area's navigation.
+async function scrollHistory(page: Page, role: 'employee' | 'admin', width: number) {
+  await page.setViewportSize({ width, height: 800 });
+  await page.addInitScript(() => {
+    window.holdHistory = true;
+    window.longHistory = true;
+  });
+  await openContractFixture(page, `entry-history-${role}`, { stylesheet: true, extraCss: appFonts() });
+  const body = page.getByRole('main');
+  const history = body.getByRole('region', { name: 'Zeiteinträge', exact: true });
+  await expect.poll(() => page.evaluate(() => typeof window.releaseHistory)).toBe('function');
+  const top = await body.evaluate((node) => {
+    node.dataset.pageBody = '';
+    node.classList.add('p-4', 'sm:p-6', 'overflow-y-auto', 'overflow-x-hidden');
+    node.style.height = '650px';
+    node.style.marginTop = '100px';
+    window.releaseHistory();
+    return node.getBoundingClientRect().top;
+  });
+  await expect(history.locator('[data-time-entry]:visible')).toHaveCount(50);
+  await body.evaluate((node) => node.scrollTo(0, 600));
+  return { history, top };
+}
+
+for (const width of [320, 375, 640]) {
+  test(`the sticky day covers the top of the scrolling history at ${width} px`, async ({ page }) => {
+    const { history, top } = await scrollHistory(page, 'employee', width);
+    const day = history.getByRole('heading', { name: 'Montag, 7. September 2026', exact: true });
+    expect(await day.evaluate((node) => node.getBoundingClientRect().top)).toBe(top);
+    expect(
+      await day.evaluate((node) => {
+        const box = node.getBoundingClientRect();
+        return node.contains(document.elementFromPoint(box.left + 5, box.top + 1));
+      }),
+    ).toBe(true);
+  });
+}
+
+test('office headings stay with their columns when the history scrolls on both axes', async ({ page }) => {
+  const { history, top } = await scrollHistory(page, 'admin', 768);
+  const region = history.getByRole('region', { name: 'Tabelle', exact: true });
+  const heading = region.getByRole('columnheader', { name: 'Aktionen' });
+  await region.press('ArrowRight');
+  await expect.poll(() => region.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
+  await region.evaluate((node) => node.scrollTo(node.scrollWidth, 0));
+  await expect.poll(() => heading.evaluate((node) => node.getBoundingClientRect().top)).toBe(top);
+  await expect(heading).toBeInViewport();
+  const actions = region.getByRole('cell', { name: 'Korrigieren', exact: true });
+  const left = await heading.evaluate((node) => node.getBoundingClientRect().left);
+  expect(
+    await actions.evaluateAll((cells) => [
+      ...new Set(cells.map((cell) => cell.getBoundingClientRect().left)),
+    ]),
+  ).toEqual([left]);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const table = history.getByRole('table');
+  await expect
+    .poll(() =>
+      table
+        .getByRole('columnheader', { name: 'Aktionen' })
+        .evaluate((node) => node.getBoundingClientRect().top),
+    )
+    .toBe(top);
+  await page.getByRole('main').evaluate((node) => node.scrollTo(0, node.scrollHeight));
+  await expect(history.getByRole('navigation', { name: 'Zeiteinträge' })).toBeInViewport();
+});
+
+test('the full employee name wraps within 200 px even in a wide history table', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 800 });
+  await openContractFixture(page, 'entry-history-admin', { stylesheet: true, extraCss: appFonts() });
+  const cell = page
+    .getByRole('table')
+    .locator('[data-time-entry="correction:day:start"]')
+    .getByRole('cell', { name: 'Alex Test', exact: true });
+  await expect(cell).toHaveText('Alex Test');
+  const name = 'Alexandria-Maria Musterperson-Beispielfamilie Test';
+  const lines = await cell.evaluate(async (node, value) => {
+    await document.fonts.ready;
+    // Keep the rendered markup intact while exercising a longer profile than the fixture's.
+    const text = document.createTreeWalker(node, NodeFilter.SHOW_TEXT).nextNode();
+    if (!text) throw new Error('Missing employee name');
+    text.nodeValue = value;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    return Array.from(range.getClientRects(), (line) => line.width);
+  }, name);
+  await expect(page.getByRole('table').getByRole('cell', { name, exact: true })).toBeVisible();
+  expect(Math.max(...lines)).toBeLessThanOrEqual(200);
+  expect(lines.length).toBeGreaterThan(1);
+});
