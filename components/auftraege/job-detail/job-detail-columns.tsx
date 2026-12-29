@@ -1,11 +1,11 @@
 'use client';
 
 import { useMemo, type ReactNode } from 'react';
+import { jobSectionHeading } from '../shared/job-section-heading';
 import { JobRelations, JobProjectFact } from './job-record-facts';
 
 import { MetadataFieldEditor } from '@/components/shared/metadata-field-editor';
 import { MetadataSection, type MetadataField } from '@/components/shared/metadata-section';
-import { SectionTitle } from '@/components/shared/section-title';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { ContextualDocumentsSection } from '@/components/dokumente/contextual-documents-section';
 import { JobMaterialsSection } from '@/components/inventar/job-materials-section';
@@ -283,7 +283,7 @@ export function jobSideParts({
           waitingIdsBaskets={waitingIdsBaskets}
         />
       ) : (
-        jobMaterialFailure(isAdminOrManager)
+        jobMaterialFailure(isAdminOrManager, materialLines?.length)
       ),
     qualification: isAdminOrManager && (
       <JobQualificationSection jobId={liveJob.id} canEdit={isAdminOrManager} />
@@ -301,15 +301,16 @@ export function jobSideParts({
   };
 }
 
-function jobMaterialFailure(isAdminOrManager: boolean) {
-  const error = <RegionLoadError title="Material und Inventar konnten nicht geladen werden" />;
-  if (!isAdminOrManager) return error;
+function jobMaterialFailure(isAdminOrManager: boolean, lineCount: number | undefined) {
+  if (!isAdminOrManager) {
+    return <RegionLoadError title="Material und Inventar konnten nicht geladen werden" />;
+  }
   return (
     <section aria-label="Material">
-      <SectionTitle as="h2" className="mb-2.5 text-foreground">
-        Material
-      </SectionTitle>
-      {error}
+      {jobSectionHeading({ title: 'Material', count: lineCount ?? 0 })}
+      <RegionLoadError title="Material konnte nicht geladen werden">
+        Du kannst den Auftrag weiter ansehen, aber hier gerade kein Material planen.
+      </RegionLoadError>
     </section>
   );
 }
