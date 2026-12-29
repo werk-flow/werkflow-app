@@ -1,0 +1,87 @@
+import { expect, test, type Locator } from '@playwright/test';
+import { clockDock, clockStatus, runningClockLauncher } from '../golden/support/steps/time-clock';
+import { appFonts } from './app-fonts';
+import { RUNNING_CLOCK_STATE } from './clock-state-fixture';
+import { mountClock, setNetwork } from './clock-unsent-support';
+
+const job = {
+  id: '40000000-0000-4000-8000-000000000001',
+  title: 'Heizungsanlage im Hinterhaus prüfen und Umwälzpumpe im Technikraum austauschen',
+  jobNumber: 'A-2026-0142',
+  status: 'in_bearbeitung',
+  projectName: null,
+  clientName: 'Hausverwaltung am Marktplatz',
+};
+
+async function expectDockFit(dock: Locator, width: number) {
+  const rail = width >= 768 ? 248 : 0;
+  const bottom = rail ? 900 : 900 - 72;
+  await expect
+    .poll(() =>
+      dock.evaluate((element) => {
+        const { left, right, bottom, height } = element.getBoundingClientRect();
+        const reserve = getComputedStyle(document.documentElement).getPropertyValue('--clock-dock-height');
+        return {
+          left,
+          right,
+          bottom,
+          overflow: element.scrollWidth - element.clientWidth,
+          reserved: reserve === `${height}px`,
+        };
+      }),
+    )
+    .toEqual({ left: rail, right: width, bottom, overflow: 0, reserved: true });
+
+  const targets = await dock.getByRole('button').evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return {
+        label: button.textContent || button.getAttribute('aria-label'),
+        size: Math.min(width, height),
+        reachable: button.contains(document.elementFromPoint(x + width / 2, y + height / 2)),
+        clipped: [...button.querySelectorAll('span')].some((label) => label.scrollWidth > label.clientWidth),
+      };
+    }),
+  );
+  expect(targets, `Clock actions at ${width}px`).toHaveLength(3);
+  for (const target of targets) {
+    const context = `${target.label} at ${width}px`;
+    expect(target.size, context).toBeGreaterThanOrEqual(44);
+    expect(target, context).toMatchObject({ reachable: true, clipped: false });
+  }
+}
+
+test('a long running job leaves both clock actions legible across the sidebar breakpoint', async ({
+  page,
+}) => {
+  const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
+  if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
+  const server = await mountClock(page, {
+    ...RUNNING_CLOCK_STATE,
+    activeJobId: job.id,
+    activeJobInfo: job,
+    currentActivity: { kind: 'work', allocationKind: 'job', jobId: job.id },
+  });
+  await page.addStyleTag({ path: css });
+  await page.addStyleTag({ content: appFonts() });
+  await page.evaluate(() => document.fonts.ready);
+  const dock = clockDock(page);
+  await expect(clockStatus(page)).toContainText(job.title);
+  await expect(runningClockLauncher(page)).toBeEnabled();
+  for (const name of ['Pause', 'Fahrt starten']) {
+    await expect(dock.getByRole('button', { name, exact: true })).toBeEnabled();
+  }
+  const marker = dock.getByText('Ohne Netz', { exact: true });
+  for (const offline of [false, true]) {
+    if (offline) {
+      await setNetwork(page, server, false);
+      await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+    }
+    for (const width of [768, 769, 767, 320, 375, 1280, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      if (offline) await expect(marker).toBeInViewport({ ratio: 1 });
+      await expectDockFit(dock, width);
+      await expect(clockStatus(page)).toBeInViewport({ ratio: 1 });
+    }
+  }
+});
