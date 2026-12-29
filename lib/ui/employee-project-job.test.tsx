@@ -67,6 +67,32 @@ for (const [route, Loading, nested] of [
   }
 }
 
+test('the field loader keeps the visit and the action in their phone and desktop tracks', () => {
+  const html = renderJob('employee', <StandaloneJobLoading />);
+  expect(html).toBe(renderJob('employee', <NestedJobLoading />));
+
+  function expectOne(selector: string) {
+    let count = 0;
+    new HTMLRewriter()
+      .on(selector, {
+        element() {
+          count += 1;
+        },
+      })
+      .transform(html);
+    expect(count, selector).toBe(1);
+  }
+
+  // The field frame shows the contact and header action at 72rem, before the grid fits two tracks.
+  const phone = '[class~="min-[72rem]:hidden"]';
+  const desktop = '[class~="min-[72rem]:block"]';
+  expectOne(`${phone} [data-pattern-region="quick"]`);
+  expectOne(`[data-pattern-region="facts"]${desktop} [data-pattern-region="quick"]`);
+  expectOne(`[data-pattern-region="header"] [data-pattern-region="next"]${desktop}`);
+  expectOne(`[data-pattern-region="next"]${phone} [data-slot="skeleton"][class~="md:h-9"]`);
+  expectOne('[data-pattern-region="side"][class~="@7xl/detail:block"]');
+});
+
 const project = { id: 'parent', name: 'Heizzentrale', projectNumber: 'PR/007' };
 const assignment = {
   id: 'assignment',
