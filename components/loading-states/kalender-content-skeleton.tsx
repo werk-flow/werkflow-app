@@ -21,6 +21,7 @@ import {
 } from '@/components/shared/calendar-grid';
 import { VisitLegend, loadingVisit } from '@/components/shared/calendar-visit';
 import { CalendarMonth, LoadingMonthWeek, useDesktopMonth } from '@/components/shared/calendar-month';
+import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DEFAULT_BOARD_DENSITY, type BoardColumn } from '@/lib/calendar/board-layout';
 import { FITTED_DAY_CSS } from '@/lib/calendar/day-layout';
@@ -175,7 +176,11 @@ function DaySkeleton({ rows }: { rows: number }): ReactElement {
       {rows === 1 ? (
         <>
           <div className="mx-4 mt-3 sm:hidden">{label}</div>
-          <div className="mx-4 mt-2 sm:hidden">{entry}</div>
+          <div className="mx-4 mt-2 sm:hidden">
+            <ListRow variant="record" skeleton className="py-0">
+              {loadingVisit()}
+            </ListRow>
+          </div>
         </>
       ) : (
         <div aria-hidden="true" className="divide-y px-4 sm:hidden">
