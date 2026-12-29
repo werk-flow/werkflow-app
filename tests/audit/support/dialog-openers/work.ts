@@ -1,4 +1,4 @@
-import { expect, type Locator, type Route } from '@playwright/test';
+import { expect, type Locator, type Request, type Route } from '@playwright/test';
 import type { DialogOpenerId } from '../../../../lib/testing/selection/dialog-inventory';
 import {
   workArtifactCreateButton,
@@ -235,8 +235,13 @@ export const WORK_OPENERS = {
         }
       };
       await page.route(chunks, holdCreation);
-      // Removing the last route earlier lets Chromium finish the held download.
-      page.once('framenavigated', () => page.unroute(chunks, holdCreation));
+      // The list updates its URL before Enter. Keep the hold across same-document navigation.
+      const releaseOnDocument = async (request: Request): Promise<void> => {
+        if (!request.isNavigationRequest() || request.frame() !== page.mainFrame()) return;
+        page.off('request', releaseOnDocument);
+        await page.unroute(chunks, holdCreation);
+      };
+      page.on('request', releaseOnDocument);
       return workCreateButton(page);
     },
     layer: (page) => page.getByRole('dialog', { name: 'Formular wird geladen', exact: true }),

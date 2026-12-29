@@ -3642,11 +3642,29 @@
               },
               "runKeys": ["2026-12-26T051705606Z-329b17"],
               "reason": "Intended: a page entry of the list of Aufträge no longer carries its five job counts, which no reader in the browser used; the project carries them once (werk-flow/werkflow-planning#1260). The four counts the reference included weigh 3,850 bytes for 50 entries. The page still has its 50 rows."
+            },
+            {
+              "kind": "floor-accept",
+              "target": "route:/auftraege",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 13371, "tolerance": { "relative": 0.9874, "absolute": 512 } },
+                "decodedBytes": { "reference": 60833, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 12813, "tolerance": { "relative": 0.9874, "absolute": 512 } },
+                "decodedBytes": { "reference": 59646, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-29T172545120Z-238389"],
+              "reason": "The office header now uses OfficeJobList from the loading bundle instead of serializing its action and icon separately. The route response still carries 50 job numbers, pagination, clients and assignments. All eight journeys passed and cold start still made 52 backend requests."
             }
           ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 13371, "tolerance": { "relative": 0.9874, "absolute": 512 } },
-          "decodedBytes": { "reference": 60833, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 12813, "tolerance": { "relative": 0.9874, "absolute": 512 } },
+          "decodedBytes": { "reference": 59646, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
@@ -5686,11 +5704,29 @@
               },
               "runKeys": ["2026-12-26T051705606Z-329b17"],
               "reason": "Intended: a page entry of the list of Aufträge no longer carries its five job counts, which no reader in the browser used; the project carries them once (werk-flow/werkflow-planning#1260). The four counts the reference included weigh 3,850 bytes for 50 entries. The page still has its 50 rows."
+            },
+            {
+              "kind": "floor-accept",
+              "target": "action:/auftraege",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 13705, "tolerance": { "relative": 0.0193, "absolute": 512 } },
+                "decodedBytes": { "reference": 60840, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 13102, "tolerance": { "relative": 0.0193, "absolute": 512 } },
+                "decodedBytes": { "reference": 59644, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-29T172545120Z-238389"],
+              "reason": "The same OfficeJobList header also shrinks the create response. The POST still includes the created job, the 50-row list, pagination, clients and assignments. The creation journey passed with one action round trip and 24 backend requests."
             }
           ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 13705, "tolerance": { "relative": 0.0193, "absolute": 512 } },
-          "decodedBytes": { "reference": 60840, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 13102, "tolerance": { "relative": 0.0193, "absolute": 512 } },
+          "decodedBytes": { "reference": 59644, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "api:/api/attention-counts": {
