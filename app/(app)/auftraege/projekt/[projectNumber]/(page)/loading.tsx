@@ -89,6 +89,7 @@ export default function ProjectDetailLoading() {
       number="Projekt"
       state={{
         ...workRecordLoading,
+        badges: true,
         side: {
           ...workRecordLoading.side,
           afterFacts: workRecordLoading.side.afterFacts.map((item) => ({ ...item, title: 'Dokumente' })),
