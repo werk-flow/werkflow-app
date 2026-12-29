@@ -219,6 +219,33 @@ for (const timing of ['before', 'during']) {
   });
 }
 
+test('both desktop history dates accept digits on the first click and share the keyboard path', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
+  await openContractFixture(page, 'entry-history-employee', { stylesheet: true, extraCss: appFonts() });
+  const start = page.getByRole('group', { name: 'Von', exact: true });
+  const end = page.getByRole('group', { name: 'Bis', exact: true });
+  for (const date of [end, start]) {
+    await expect(date).toHaveCSS('height', '36px');
+    await expect(date).toHaveCSS('border-top-width', '1px');
+    const day = date.locator('[data-segment="day"]');
+    await day.click();
+    await expect(date).toBeFocused();
+    await page.keyboard.type('15');
+    await expect(day).toHaveText('15');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowUp');
+    await expect(day).toHaveText('16');
+  }
+  // Day to month to year, then into the second field.
+  for (let step = 0; step < 3; step++) await page.keyboard.press('Tab');
+  await expect(end).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(start).toBeFocused();
+});
+
 /**
  * Measure both dates in the same frame. A date keeps the width of its digits, so a narrower
  * field pushes it over the gap towards the next one.
