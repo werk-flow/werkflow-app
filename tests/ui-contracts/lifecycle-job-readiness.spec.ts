@@ -182,3 +182,96 @@ test('stock quantities stay in the open and the readiness link lands on them', a
   await expect(section).toBeFocused();
   await expect(section).toBeInViewport();
 });
+
+function fourLines(availableQuantity: number) {
+  return {
+    state: 'demand',
+    lines: [
+      { itemName: 'Dichtring', plannedQuantity: 1, takenQuantity: 1, availableQuantity: 0 },
+      { itemName: 'Absperrventil', plannedQuantity: 2, takenQuantity: 2, availableQuantity: 0 },
+      { itemName: 'Kupferrohr', plannedQuantity: 2, takenQuantity: 0.625, availableQuantity },
+      { itemName: 'Rohrdämmung', plannedQuantity: 6, takenQuantity: 0, availableQuantity: 6 },
+    ],
+  } satisfies MaterialReadinessFacts;
+}
+
+async function changeStock(page: Page, availableQuantity: number) {
+  await page.evaluate(
+    (readiness) => {
+      const live = window.uiContractLifecycle;
+      live.snapshot = { ...live.snapshot, readiness };
+      window.calendarContract.emit('inventory_stock_levels');
+    },
+    assessment(fourLines(availableQuantity)),
+  );
+}
+
+async function openStockRecord(page: Page) {
+  await page.setViewportSize({ width: 375, height: 667 });
+  const checks = await openReadiness(page, fourLines(3));
+  const main = page.getByRole('main');
+  await main.evaluate((node) => {
+    node.style.height = '100dvh';
+  });
+  const start = nextStepPanel(page).getByRole('button', { name: 'Ausführung starten', exact: true });
+  return { checks, start, body: main.locator('[data-page-body]') };
+}
+
+for (const from of ['link', 'breakdown'] as const) {
+  test(`a live shortage moves focus from the ${from} to the inline quantities and back on restock`, async ({
+    page,
+  }) => {
+    const { checks, start } = await openStockRecord(page);
+    const shortage = assessment(fourLines(1)).dimensions.find((check) => check.key === 'material');
+    if (!shortage) throw Error('Missing material check');
+    const name = { name: shortage.label, exact: true };
+    const link = checks.getByRole('link', name);
+    const breakdown = page.getByRole('region', name);
+    const warning = checks.getByRole('group', name);
+    await start.press('Tab');
+    await expect(link).toBeFocused();
+    if (from === 'breakdown') {
+      await page.keyboard.press('Enter');
+      await expect(breakdown).toBeFocused();
+      await expect(link).not.toBeInViewport();
+    }
+
+    await changeStock(page, 1);
+    await expect(checks.getByText('3 von 6 erfüllt', { exact: true })).toBeVisible();
+    await expect(link).toHaveCount(0);
+    await expect(breakdown).toHaveCount(0);
+    await expect(warning).toBeFocused();
+    expect(await warning.evaluate((node) => node.matches(':focus-visible'))).toBe(true);
+    await expect(warning).toBeInViewport({ ratio: 1 });
+    for (const text of shortage.details) await expect(warning.getByText(text, { exact: true })).toBeVisible();
+
+    await changeStock(page, 3);
+    await expect(checks.getByText('4 von 6 erfüllt', { exact: true })).toBeVisible();
+    await expect(warning).toHaveCount(0);
+    await expect(link).toBeFocused();
+    await expect(link).toBeInViewport();
+    await page.keyboard.press('Enter');
+    await expect(breakdown).toBeFocused();
+  });
+}
+
+test('live material changes leave unrelated focus and scroll alone', async ({ page }) => {
+  const { checks, start, body } = await openStockRecord(page);
+  await checks.getByRole('link').press('Shift+Tab');
+  await expect(start).toBeFocused();
+  await body.evaluate((node) => {
+    node.scrollTop = 100;
+  });
+  const scroll = () => body.evaluate((node) => node.scrollTop);
+  const position = await scroll();
+  expect(position).toBeGreaterThan(0);
+  for (const [quantity, summary] of [
+    [1, '3 von 6 erfüllt'],
+    [3, '4 von 6 erfüllt'],
+  ] as const) {
+    await changeStock(page, quantity);
+    await expect(checks.getByText(summary, { exact: true })).toBeVisible();
+    await expect(start).toBeFocused();
+    expect(await scroll()).toBe(position);
+  }
+});

@@ -202,10 +202,37 @@ function officeChecks(dimensions: ReadinessDimension[], onRetry: () => Promise<u
   );
 }
 
+// A live shortage removes both the link and its destination. Check focus before removal,
+// then look for the replacement in the same record once React has committed both sections.
+function retainStockFocus(node: HTMLElement | null) {
+  if (!node) return;
+  return () => {
+    if (document.activeElement !== node) return;
+    const body = node.closest('[data-page-body]');
+    queueMicrotask(() => {
+      if (node.isConnected || document.activeElement !== document.body) return;
+      const replacement = body?.querySelector<HTMLElement>('[data-stock-check]');
+      replacement?.focus({ preventScroll: true });
+      if (replacement?.matches(':focus')) replacement.scrollIntoView({ block: 'center' });
+    });
+  };
+}
+
 function warningDetails(check: ReadinessDimension) {
   if (check.state !== 'warning' || check.loadFailed) return null;
+  const stock = check.key === 'material';
   return (
-    <div key={check.key} className="mt-3 space-y-1 text-action wrap-anywhere">
+    <div
+      key={check.key}
+      {...(stock && {
+        ref: retainStockFocus,
+        'data-stock-check': '',
+        role: 'group',
+        'aria-label': check.label,
+        tabIndex: -1,
+      })}
+      className={cn('mt-3 space-y-1 text-action wrap-anywhere', stock && 'focus-control')}
+    >
       <p className="font-medium">{check.label}</p>
       {checkDetails(check).map((detail) => (
         <p key={detail}>{detail}</p>
@@ -244,7 +271,7 @@ function officeCheck(check: ReadinessDimension, onRetry: () => Promise<unknown>,
   const words = (
     <span className={record ? 'flex flex-1 justify-between lg:block' : undefined}>
       {breakdown ? (
-        <TextLink className="wrap-normal" href="#materialpruefung">
+        <TextLink ref={retainStockFocus} data-stock-check="" className="wrap-normal" href="#materialpruefung">
           {check.label}
         </TextLink>
       ) : record ? (
@@ -377,6 +404,7 @@ function recordParts(
       <StaleRegion stale={view.isStale} onRetry={view.replace}>
         {stock && (
           <section
+            ref={retainStockFocus}
             id="materialpruefung"
             tabIndex={-1}
             aria-labelledby="materialpruefung-titel"
