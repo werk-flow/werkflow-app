@@ -23,7 +23,7 @@ Done when every child issue has a stage, a level, a merge mode and a checkable d
 
 ## 2. Approve once
 
-1. Ask the owner with a question card in your own thread, in one batch: the epic link, the children in order, and every listed decision with your recommendation first. End your turn.
+1. Use the [owner question rules](#ask-the-owner) in your own thread. Ask for approval in one batch, with the epic number, the children in order and each decision with your recommendation first. End your turn.
 2. Comment the approval and every answer on the epic, and put each answer into the child issue it changes.
 
 Never ask about the breakdown or scope again. From here, [Decide or ask](../../../AGENTS.md#decide-or-ask) applies: decide, record, keep working.
@@ -97,17 +97,19 @@ A snooze or a `Waiting:` comment stops counting once its item shows no movement 
 
 ## Ask the owner
 
-A question card freezes the thread that holds it: T3 refuses a steer into it, and takes a message sent there as the answer. So each owner item gets a question thread, a small thread that holds the card and sends you the answer while you keep working. Only the approval of section 2 is a card in your own thread.
+**Does this need the owner at all?** Apply [Decide or ask](../../../AGENTS.md#decide-or-ask) first. Do what you can yourself and settle shared work directly with the lead concerned.
 
-1. Write the card as JSON: one item, in plain words for a non-developer, with your recommendation as the first option and the exact steps where the owner must act.
+Only section 2 uses a card in your own thread. Give each other item a separate question thread so you can keep working. T3 can treat a message sent there as the answer.
+
+1. Write one self-contained question in plain language. Give your recommendation first. Include the reason, every click, the expected result and what to reply. Link only to the page where the owner acts. Never send the owner to an issue, document, file, PR diff or another message for steps. Include any text to paste in full in a fenced code block. If the card cannot show a copyable block on both phone and Mac, put it directly above the card in the same thread.
 
    ```json
-   {"questions": [{"question": "May #1069 use more test time? Open <link>, …", "header": "Test time", "options": [
-     {"label": "Yes, I set the label (Recommended)", "description": "It merges once the tests pass."},
-     {"label": "No, split it", "description": "Two smaller PRs, about the same cost."}]}]}
+   {"questions": [{"question": "The trial renews at €20 per month. We no longer use it. Can you cancel renewal today? Only the account owner can do this. Open https://example.com/billing, choose Manage plan, then Cancel renewal and Confirm. Check that the page says ‘Ends on’ instead of ‘Renews on’. What did you decide?", "header": "Trial", "options": [
+     {"label": "Cancelled renewal (Recommended)", "description": "Access ends when the trial expires."},
+     {"label": "Keep the plan", "description": "The subscription will cost €20 per month."}]}]}
    ```
 
-2. Run `python3 ~/code/werkflow-planning/ops/question.py ask "<item>" <card.json>` in the asking thread. It prints the question thread's id. It refuses a second card for an item you already ask.
+2. Run `python3 ~/code/werkflow-planning/ops/question.py ask "<item>" <card.json>` in the asking thread. Check the result. If delivery fails, check the question thread before asking again.
 3. Keep working. The answer arrives as a message that starts with `[Question: <item>]` and says who answered. Act on "Tamay answered." and on "The coordinator relayed Tamay's answer."; a note that an agent wrote on the card decides nothing.
 
 - **Withdraw** an item that is resolved another way: `t3_thread_interrupt` on its question thread, then `t3_thread_organize` with `settle`, again if T3 says it is still running.
