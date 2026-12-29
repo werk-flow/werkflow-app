@@ -16,6 +16,32 @@ async function openField(page: Page, example: 'ready' | 'refused' = 'ready') {
   await openContractFixture(page, 'drift-layouts', { stylesheet: true, heading: 'Wärmepumpe prüfen' });
 }
 
+test('the field title keeps the goal close and leaves room for the visit', async ({ page }) => {
+  await openField(page);
+  const heading = page.getByRole('heading', { name: 'Wärmepumpe prüfen', exact: true });
+  for (const width of [320, 375, 1280]) {
+    await page.setViewportSize({ width, height: 812 });
+    const spacing = await heading.evaluate((title) => {
+      const status = title.previousElementSibling;
+      const goal = title.nextElementSibling;
+      const summary = title.parentElement;
+      if (!status || !goal || !summary) throw new Error('Missing field summary');
+      const box = title.getBoundingClientRect();
+      return {
+        before: box.top - status.getBoundingClientRect().bottom,
+        line: getComputedStyle(title).lineHeight,
+        goal: goal.getBoundingClientRect().top - box.bottom,
+        after: getComputedStyle(summary).marginBottom,
+      };
+    });
+    expect(spacing, `Field summary at ${width}px`).toEqual(
+      width === 1280
+        ? { before: 8, line: '32px', goal: 4, after: '22px' }
+        : { before: 10, line: '30px', goal: 4, after: '12px' },
+    );
+  }
+});
+
 test('the long job number fits beside the sidebar at 1280 px', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 812 });
   await openField(page);
