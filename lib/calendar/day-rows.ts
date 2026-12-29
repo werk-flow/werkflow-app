@@ -3,7 +3,6 @@ import { groupBoardRows, rowOwnsJob, type BoardPeople } from './board-model';
 import {
   DAY_MIN_ITEM_WIDTH,
   DEFAULT_VISIT_MINUTES,
-  instantAtMinutes,
   jobStartMinutes,
   minutesIntoDay,
   packTimeLanes,
@@ -19,7 +18,7 @@ import {
 import { getNonNegativeElapsedMs } from '@/lib/time-tracking/helpers';
 import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { TimeEntry } from '@/lib/time-tracking/types';
-import { isInEntryWindow } from '@/lib/time-tracking/work-sessions';
+import { entryBusinessDate } from '@werkflow/domain/time-entries';
 
 /**
  * The day view's rows (P1-24a), keyed like the board: one row per employee
@@ -157,11 +156,7 @@ export function deriveDayRows(input: DayRowsInput): DayRow[] {
       job.plannedDate <= dateIso &&
       dateIso < (job.endDateExclusive ?? `${job.plannedDate}~`),
   );
-  const shownDay = {
-    fromMs: input.dayStart.getTime(),
-    toMs: instantAtMinutes(input.dayStart, 24 * 60) - 1,
-  };
-  const dayEntries = input.entries.filter((entry) => isInEntryWindow(entry, shownDay));
+  const dayEntries = input.entries.filter((entry) => entryBusinessDate(entry) === dateIso);
   const rows = [...boardPeople, ...memberPeople].map((person) =>
     buildDayRow(
       input,

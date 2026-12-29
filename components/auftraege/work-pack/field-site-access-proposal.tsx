@@ -1,6 +1,6 @@
 'use client';
 
-import { PencilLine } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 import { useState, type ReactElement, type ReactNode } from 'react';
 
 import { lazyDialog } from '@/components/shared/lazy-dialog';
@@ -71,7 +71,7 @@ export function FieldSiteAccessButton({
         onFocus={lazyProposalDialog.preload}
         onClick={() => setOpen(true)}
       >
-        <PencilLine className="text-muted-foreground" />
+        <Pencil className="text-muted-foreground" />
         {children}
       </Button>
       {open && (

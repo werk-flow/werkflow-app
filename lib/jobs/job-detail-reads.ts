@@ -18,7 +18,7 @@ import type { ActionContext } from '@/lib/org/action-context';
 import { JOB_ORDERS_EMBED, type JobOrderPresence } from '@/lib/orders/types';
 import { JOB_WORK_LEADS_EMBED, type WorkLeadHoldingRow } from '@/lib/projects/work-lead-types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches, ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
-import { establishJobAccess } from './job-access-reads';
+import { establishJobAccess, establishOfficeJob } from './job-access-reads';
 import { projectFieldJobDetails } from './field-work-pack';
 import {
   toClient,
@@ -38,24 +38,20 @@ import {
   type JobVisitPlan,
 } from './visit-schedule';
 
-// Site/contact context and the scheduled visit count for the job detail
-// surfaces (office and assigned field workers alike). Null when a read
-// failed: a missing site or contact would look like none, and a missing count
-// would offer a schedule edit the job action refuses.
+// A failed site or contact read must not look like the job has none.
 async function loadJobDetailRelations(
   admin: AdminClient,
   orgId: string,
-  job: { id: string; site_id: string | null; contact_id: string | null },
+  job: Pick<JobRow, 'site_id' | 'contact_id'>,
 ): Promise<{
   site: ClientSite | null;
   contact: ClientContact | null;
-  scheduledVisitCount: number;
   /** The site's contacts for the office's billing section; never part of the job. */
   siteContacts: unknown;
 } | null> {
   const siteId = job.site_id;
   const contactId = job.contact_id;
-  const [siteResult, contactResult, visitCountResult] = await Promise.all([
+  const [siteResult, contactResult] = await Promise.all([
     siteId
       ? admin
           .from('client_sites')
@@ -72,18 +68,16 @@ async function loadJobDetailRelations(
           .eq('id', contactId)
           .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
-    countScheduledVisits(admin, orgId, job.id),
   ]);
-  const error = siteResult.error ?? contactResult.error ?? visitCountResult.error;
+  const error = siteResult.error ?? contactResult.error;
   if (error) {
-    logReadFailure('loadJobDetailRelations: site, contact or visit count failed', error);
+    logReadFailure('loadJobDetailRelations: site or contact failed', error);
     return null;
   }
 
   return {
     site: siteResult.data ? toClientSite(siteResult.data) : null,
     contact: contactResult.data ? toClientContact(contactResult.data) : null,
-    scheduledVisitCount: visitCountResult.count ?? 0,
     siteContacts: siteResult.data?.site_contacts ?? [],
   };
 }
@@ -243,6 +237,7 @@ type JobDetailsInput = {
   admin: AdminClient;
   context: { userId: string; orgId: string; isManagerOrAbove: boolean };
   jobData: JobRow;
+  visitCount: number | undefined;
   /** The versions the job read embedded. */
   billingParties: unknown;
   operation: string;
@@ -257,7 +252,7 @@ async function loadJobDetails(
   input: JobDetailsInput,
   team: JobAssignmentRow[],
 ): Promise<ActionResult<{ job: JobWithDetails; billingParties?: WorkBillingParties | undefined }>> {
-  const { admin, jobData } = input;
+  const { admin, jobData, visitCount } = input;
   const { userId, orgId, isManagerOrAbove } = input.context;
 
   const [assignmentRowsResult, projectResult] = await Promise.all([
@@ -304,6 +299,11 @@ async function loadJobDetails(
     logReadFailure(`${input.operation}: project failed`, projectResult.error);
     return { success: false, error: 'load_failed' };
   }
+  // Defaulting a missing count to zero would offer a schedule edit the action refuses.
+  if (visitCount === undefined || !Number.isSafeInteger(visitCount) || visitCount < 0) {
+    logReadFailure(`${input.operation}: visit count failed`, { code: 'malformed_result' });
+    return { success: false, error: 'load_failed' };
+  }
   const { data: projectData } = projectResult;
   const effectiveClientId = projectData ? projectData.client_id : jobData.client_id;
   const [assignments, client, loadedRelations] = await Promise.all([
@@ -328,6 +328,7 @@ async function loadJobDetails(
     assignments,
     client,
     project,
+    scheduledVisitCount: visitCount,
     ...relations,
   };
 
@@ -387,6 +388,9 @@ export type JobByNumber = {
  * filters them, so closed baskets never count against the embed's row cap.
  */
 const JOB_IDS_BASKETS_EMBED = 'job_ids_baskets:inventory_ids_baskets(id, supplier:inventory_suppliers(name))';
+
+// Count before the gateway caps rows. The other FK names only the legacy source.
+const JOB_VISITS_EMBED = 'scheduled_visits:planning_occurrences!planning_occurrences_job_id_fkey(count)';
 
 type JobReadContext = Pick<ActionContext, 'userId' | 'orgId' | 'isManagerOrAbove'>;
 
@@ -461,11 +465,13 @@ async function readJob(
   const { data: jobRow, error: jobError } = await admin
     .from('jobs')
     .select(
-      `*, detail_team:job_assignments(*), ${JOB_BILLING_PARTIES_EMBED}, ${JOB_WORK_LEADS_EMBED}, ${JOB_ORDERS_EMBED}, ${JOB_IDS_BASKETS_EMBED}`,
+      `*, detail_team:job_assignments(*), ${JOB_VISITS_EMBED}, ${JOB_BILLING_PARTIES_EMBED}, ${JOB_WORK_LEADS_EMBED}, ${JOB_ORDERS_EMBED}, ${JOB_IDS_BASKETS_EMBED}`,
     )
     .eq('organization_id', context.orgId)
     .eq(key.column, key.value)
     .eq('detail_team.organization_id', context.orgId)
+    .eq('scheduled_visits.organization_id', context.orgId)
+    .eq('scheduled_visits.status', 'scheduled')
     .order('id', { referencedTable: 'detail_team' })
     // Newest first, so the current version leads whatever cuts the list.
     .order('version', { referencedTable: 'work_billing_parties', ascending: false })
@@ -488,6 +494,7 @@ async function readJob(
   }
   const {
     detail_team: team,
+    scheduled_visits: visits,
     work_billing_parties: billingParties,
     work_leads: workLeads,
     job_orders: jobOrders,
@@ -510,7 +517,11 @@ async function readJob(
     logReadFailure(`${operation}: job_assignments failed`, { code: 'malformed_result' });
     return { success: false, error: 'load_failed' };
   }
-  const details = await loadJobDetails({ admin, context, jobData, billingParties, operation }, team);
+  const visitCount = Array.isArray(visits) && visits.length === 1 ? visits[0]?.count : undefined;
+  const details = await loadJobDetails(
+    { admin, context, jobData, visitCount, billingParties, operation },
+    team,
+  );
   if (!details.success) return details;
   const orders = {
     job: (jobOrders?.length ?? 0) > 0,
@@ -525,5 +536,6 @@ async function readJob(
   if (!context.isManagerOrAbove) return withOrders;
   const waitingIdsBaskets = await waitingIdsBasketLinks(admin, context.orgId, jobData.id, idsBaskets ?? []);
   if (!waitingIdsBaskets) return { success: false, error: 'load_failed' };
+  establishOfficeJob(context.orgId, details.job);
   return { ...withOrders, workLeads, hasChargingBasis: (chargingBases?.length ?? 0) > 0, waitingIdsBaskets };
 }

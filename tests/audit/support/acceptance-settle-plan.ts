@@ -34,8 +34,9 @@ export function shellSettlePlan(
   view: 'page' | 'tab' | 'dialog' | 'framed-page',
   route?: string,
 ): ShellSettlePlan {
-  // Acceptance pages carry a route rather than the reference runner's explicit framed-page kind.
-  if (view === 'framed-page' || (view === 'page' && route === '/einstellungen/dokumente'))
+  // A signed PDF can arrive after the initial frame check. The page still waits for its own ready state.
+  const preview = route === '/einstellungen/dokumente' || route?.startsWith('/rechnungen/eingang/');
+  if (view === 'framed-page' || (view === 'page' && preview))
     return { beforeOpen: null, whenReady: 'live-markers' };
   return view === 'dialog'
     ? { beforeOpen: 'network-idle', whenReady: 'live-markers' }

@@ -133,19 +133,10 @@ const OUTSIDE_SHELL_DETAIL_PAGES: readonly (Omit<DetailPage, 'route'> & { route:
   },
 ];
 const FIELD_RECORD = 'components/shared/field-record-frame.tsx';
-// The nested employee fallback still lives in the standalone loading module.
-// Until it uses the field frame, pin its layout directly. Neither office page renders halves.
-const PROJECT_FIELD_LOADING = 'app/(app)/auftraege/[jobNumber]/loading.tsx';
-test('the nested employee fallback keeps its two halves', () => {
-  const source = read(PROJECT_FIELD_LOADING);
-  expect(source).toContain('field={<ProjectFieldLoading />}');
-  expect(layoutsOf(source)).toEqual(['halves']);
-});
 
 const ALL_DETAIL_PAGES = [
   ...DETAIL_PAGES,
   ...OUTSIDE_SHELL_DETAIL_PAGES,
-  { pages: [], skeleton: PROJECT_FIELD_LOADING },
   {
     pages: [FIELD_RECORD],
     skeleton: 'components/auftraege/work-pack/field-job-loading.tsx',

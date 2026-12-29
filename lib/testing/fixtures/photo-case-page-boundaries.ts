@@ -90,6 +90,7 @@ const request = {
 const FORMER = Array.from({ length: 12 }, (_, index) => id(String(60 + index)));
 
 const world = installActionWorld({
+  automation_releases: [ORGANIZATION_A, ORGANIZATION_B].map((organization_id) => ({ organization_id })),
   photo_case_progress: [
     photoCaseRow(OPEN_CASE, ORGANIZATION_A, { link_opened_at: AT, photos_at: AT }),
     photoCaseRow(SENT_CASE, ORGANIZATION_A, { received_at: AT, request_id: REQUEST, topic: 'heizung' }),
@@ -178,7 +179,9 @@ mock.module('@/lib/storage/r2', () => ({
     return `https://storage.example.test/${path}`;
   },
 }));
-const { readPhotoCaseDetail } = await import('@/lib/photo-cases/case-page-server');
+const { readOfficeCase } = await import('@/lib/photo-cases/case-page-server');
+const readPhotoCaseDetail = (orgId: string, caseId: string) =>
+  readOfficeCase({ orgId, role: 'buero' }, caseId, 'page');
 const { readPhotoCasePage } = await import('@/lib/photo-cases/list-page-server');
 signInAs(world, 'buero');
 
@@ -321,6 +324,7 @@ for (const table of [
   'photo_case_tokens',
   'client_requests',
   'service_cases',
+  'work_request_entries',
   'jobs',
 ]) {
   world.failingTables.add(table);
@@ -335,8 +339,48 @@ world.rpc = (call) =>
 await assert.rejects(readPhotoCaseDetail(ORGANIZATION_A, SENT_CASE), /sent_photo_case_read_failed/);
 world.rpc = successfulRpc;
 
+// The same outcome leads to a Servicefall whether it began here or the office added the request to it.
+const service = { id: id('23'), case_number: 'SF-2026-0023' };
+const work = { label: 'Servicefall SF-2026-0023', href: '/service/faelle/SF-2026-0023' };
+world.tables.client_requests = [{ ...request, converted_job_id: null }];
+world.tables.service_cases = [{ ...service, organization_id: ORGANIZATION_A, source_request_id: REQUEST }];
+assert.deepEqual((await readPhotoCaseDetail(ORGANIZATION_A, SENT_CASE))?.sent?.work, work);
+world.tables.service_cases = [];
+world.tables.client_requests = [{ ...request, status: 'hinzugefuegt', converted_job_id: null }];
+world.tables.work_request_entries = [
+  { organization_id: ORGANIZATION_A, request_id: REQUEST, service_cases: service },
+];
+assert.deepEqual((await readPhotoCaseDetail(ORGANIZATION_A, SENT_CASE))?.sent?.work, work);
+
 // Another organization's case is none, whoever asks for it.
 world.rpcCalls.length = 0;
 assert.equal(await readPhotoCaseDetail(ORGANIZATION_A, FOREIGN_CASE), null);
 assert.equal(await readPhotoCaseDetail(ORGANIZATION_B, SENT_CASE), null);
 assert.deepEqual(world.rpcCalls, []);
+
+// An Anfrage links only to its own case. Uploads of a further round count only once sent.
+const { readRequestPhotoCase } = await import('@/lib/requests/photo-case');
+const office = { orgId: ORGANIZATION_A, role: 'buero' } as const;
+const uploaded = { document_id: null };
+world.tables.photo_cases = [
+  {
+    id: SENT_CASE,
+    organization_id: ORGANIZATION_A,
+    request_id: REQUEST,
+    photo_case_files: [uploaded, { document_id: LATER_PHOTO }],
+  },
+  { id: FOREIGN_CASE, organization_id: ORGANIZATION_B, request_id: id('11'), photo_case_files: [uploaded] },
+];
+assert.deepEqual(await readRequestPhotoCase(office, REQUEST), { id: SENT_CASE, hasPhotos: true });
+assert.equal(await readRequestPhotoCase(office, id('11')), null);
+assert.equal(await readRequestPhotoCase({ ...office, role: 'employee' }, REQUEST), null);
+assert.equal(await readRequestPhotoCase(office, id('12')), null);
+const other = { orgId: ORGANIZATION_B, role: 'admin' } as const;
+assert.deepEqual(await readRequestPhotoCase(other, id('11')), { id: FOREIGN_CASE, hasPhotos: false });
+world.tables.automation_releases = [{ organization_id: ORGANIZATION_A }];
+assert.equal(await readRequestPhotoCase(other, id('11')), null);
+for (const table of ['automation_releases', 'photo_cases']) {
+  world.failingTables.add(table);
+  await assert.rejects(readRequestPhotoCase(office, REQUEST), table);
+  world.failingTables.delete(table);
+}

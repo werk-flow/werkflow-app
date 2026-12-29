@@ -39,4 +39,23 @@ export const INVOICE_DIALOG_INVENTORY = {
     {
       audits: [{ route: '/rechnungen/freigabe', role: 'admin', opener: 'commercial.invoice-batch-release' }],
     },
+  'components/rechnungen/incoming/decision-dialog.tsx#InvoiceDecisionDialog|{copy.title}': {
+    audits: [
+      {
+        route: '/rechnungen/eingang/[supplierInvoiceId]',
+        role: 'admin',
+        opener: 'commercial.incoming-dispute',
+      },
+      {
+        route: '/rechnungen/eingang/[supplierInvoiceId]',
+        role: 'admin',
+        opener: 'commercial.incoming-reject',
+      },
+      {
+        route: '/rechnungen/eingang/[supplierInvoiceId]',
+        role: 'admin',
+        opener: 'commercial.incoming-reopen',
+      },
+    ],
+  },
 } as const satisfies Record<string, DialogInventoryEntry>;

@@ -1,18 +1,12 @@
 'use client';
 
 import { CALL_CUSTOMER, ROUTE_TO_CUSTOMER } from '@/components/shared/contact-actions';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { UnreleasedPageSkeleton } from '@/components/shared/list-page-frame';
 import { RecordPage } from '@/components/shared/record-page';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useShownServerNavEntries } from '@/components/sidebar/server-nav-entry';
-import {
-  ASK_CUSTOMER,
-  CASE_PHOTOS_GRID,
-  caseBack,
-  CLOSE_CASE,
-  CONVERT_CASE,
-  PHOTO_CHECK_NOTE,
-} from './case-frame';
+import { PHOTO_CHECK_NOTE } from '@/lib/photo-cases/messages';
+import { ASK_CUSTOMER, caseBack, CASE_PDF, CASE_PHOTOS_GRID, CLOSE_CASE, CONVERT_CASE } from './case-frame';
 
 /** The topic, the customer's own words and, after an empty line, an answer: how most cases are sent. */
 function ConcernSkeleton() {
@@ -60,14 +54,7 @@ function CasePhotosSkeleton() {
 /** A sent case while it loads. Without the release the page is not found, so nothing here names the feature. */
 export function CasePageSkeleton() {
   const released = useShownServerNavEntries().some((entry) => entry.href === '/automationen');
-  if (!released)
-    return (
-      <PageShell>
-        <PageBody>
-          <Skeleton className="h-64 w-full" />
-        </PageBody>
-      </PageShell>
-    );
+  if (!released) return <UnreleasedPageSkeleton />;
   return (
     <RecordPage
       variant="standard"
@@ -79,6 +66,7 @@ export function CasePageSkeleton() {
         badges: 'small',
         customer: true,
         address: true,
+        action: CASE_PDF,
         menu: true,
         quick: [CALL_CUSTOMER, ROUTE_TO_CUSTOMER],
         next: { action: CONVERT_CASE, secondary: [ASK_CUSTOMER, CLOSE_CASE] },
