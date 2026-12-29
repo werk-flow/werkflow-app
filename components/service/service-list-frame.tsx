@@ -131,9 +131,6 @@ export function ServiceListSkeleton({
       <PageHeaderActions>
         <Skeleton className="h-5 w-24" />
       </PageHeaderActions>
-      <span role="status" className="sr-only">
-        {label}
-      </span>
       <ListContentFrame
         search={{ ...search, loading: true }}
         phoneFilter={<ListFilterSheetSkeleton count={cases ? 1 : 0} />}
@@ -146,19 +143,24 @@ export function ServiceListSkeleton({
         results={{
           kind: 'loading',
           skeleton: (
-            <ServiceRows
-              columns={columns}
-              compact={Array.from({ length: 6 }, (_, index) => (
-                <ListResultSkeleton
-                  key={index}
-                  status={<span className="h-5.5 w-21" />}
-                  subtitle=" "
-                  meta={<span className={phoneMetaHeight} />}
-                />
-              ))}
-            >
-              <SkeletonRows columns={columns} interactive />
-            </ServiceRows>
+            <>
+              <span role="status" className="sr-only">
+                {label}
+              </span>
+              <ServiceRows
+                columns={columns}
+                compact={Array.from({ length: 6 }, (_, index) => (
+                  <ListResultSkeleton
+                    key={index}
+                    status={<span className="h-5.5 w-21" />}
+                    subtitle=" "
+                    meta={<span className={phoneMetaHeight} />}
+                  />
+                ))}
+              >
+                <SkeletonRows columns={columns} interactive />
+              </ServiceRows>
+            </>
           ),
         }}
         detail={

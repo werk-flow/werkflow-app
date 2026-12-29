@@ -1,4 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
+import { frameBreaches } from '@/lib/testing/skeleton-geometry/geometry';
+import {
+  readSkeletonGeometry,
+  startSkeletonGeometry,
+  stopSkeletonGeometry,
+} from '@/lib/testing/skeleton-geometry/recorder';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
@@ -336,6 +342,25 @@ async function showRead(page: Page, loading: Window['serviceListContract']['load
 
 for (const list of ['service-case-list', 'equipment-list'] as const) {
   const cases = list === 'service-case-list';
+  test(list + ' keeps the same content regions while the route loads', async ({ page }) => {
+    await openList(page, list);
+    await startSkeletonGeometry(page);
+    for (const width of [1280, 375, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      await showRead(page, 'route');
+      await expect(
+        page.getByRole('main').locator('[data-pattern-region="results"]').getByRole('status'),
+      ).toHaveText(cases ? 'Servicefälle werden geladen.' : 'Anlagen und Geräte werden geladen.');
+      const loading = await readSkeletonGeometry(page);
+      await showRead(page, false);
+      const ready = await readSkeletonGeometry(page);
+      expect(
+        frameBreaches(loading, ready),
+        JSON.stringify({ width, loading: loading.parts, ready: ready.parts }),
+      ).toEqual([]);
+    }
+    await stopSkeletonGeometry(page);
+  });
   for (const failed of [false, true]) {
     test(
       list + ' signals a queued create until the read ' + (failed ? 'fails' : 'succeeds'),
