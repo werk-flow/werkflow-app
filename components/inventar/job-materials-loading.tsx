@@ -17,7 +17,7 @@ function materialRow(title: number, detail: number) {
 
 export const jobMaterialsLoading = (
   <section aria-label="Material">
-    <SectionTitle as="h2" className="mb-2.5 text-foreground">
+    <SectionTitle as="h2" className="mb-2.5 min-h-11 text-foreground md:min-h-9">
       Material
     </SectionTitle>
     {materialRow(64, 40)}
