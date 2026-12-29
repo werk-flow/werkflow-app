@@ -7,6 +7,9 @@ type FixedFinding = Exclude<InvoiceFinding, { kind: 'rule' }>;
 export const invoiceAmountMismatch =
   'Die Beträge passen nicht zusammen. Vergleiche die Werte mit dem Original.';
 
+export const skontoGuidance =
+  'Auf der Rechnung steht Skonto. Trage den letzten Tag ein, dann steht die Rechnung rechtzeitig oben in der Liste.';
+
 const messages = {
   no_structured_data:
     'In dieser Datei stehen keine Rechnungsdaten, die WerkFlow lesen kann. Prüfe die Angaben im Original.',
@@ -43,7 +46,7 @@ const messages = {
   several_delivery_dates: 'Die Rechnung nennt mehrere Liefertage. Prüfe den Zeitraum im Original.',
   rounding_amount:
     'Die Rechnung nennt einen Rundungsbetrag, den WerkFlow nicht übernimmt. Prüfe vor dem Bezahlen den Zahlbetrag im Original.',
-  skonto_terms: 'Auf der Rechnung steht Skonto. Prüfe im Original, bis wann du Skonto abziehen kannst.',
+  skonto_terms: skontoGuidance,
 } satisfies Record<Exclude<FixedFinding['code'], 'value_unreadable' | 'gross_total'>, string>;
 
 const checks = {

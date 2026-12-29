@@ -10,7 +10,7 @@ import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { buildWeeklyTimeData, getWeekBounds } from '@/lib/time-tracking/weekly';
 import { isInEntryWindow, windowReadEnd } from '@/lib/time-tracking/work-sessions';
-import { getBerlinDayFetchRange } from './business-range';
+import { calendarAnchorDate, getCalendarFetchRange } from './navigation';
 import { deriveDayRows } from './day-rows';
 
 // Property test (docs/technical/testing.md, "Property tests"). docs/features/calendar-and-resource-planning.md,
@@ -20,16 +20,13 @@ import { deriveDayRows } from './day-rows';
 /** After every drawn date, so all of the time is finished. */
 const NOW = new Date('2100-06-01T12:00:00.000Z');
 
-// The day view runs in the browser's zone; the test pins the German user's.
-const hostZone = process.env.TZ;
+const hostZone = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
 beforeAll(() => {
   setSystemTime(NOW);
-  process.env.TZ = 'Europe/Berlin';
 });
 afterAll(() => {
   setSystemTime();
-  if (hostZone === undefined) delete process.env.TZ;
-  else process.env.TZ = hostZone;
+  process.env.TZ = hostZone;
 });
 
 const MINUTE_MS = 60_000;
@@ -52,7 +49,7 @@ type Minutes = { work: number; break: number };
 
 /** The person's minutes in the day view, read with the window the day view loads. */
 function dayViewMinutes(segments: readonly TimeSegmentFact[], dateIso: string): Minutes {
-  const { start, end } = getBerlinDayFetchRange(dateIso);
+  const { start, end } = getCalendarFetchRange(calendarAnchorDate(dateIso), 'day');
   const [row] = deriveDayRows({
     boardRows: [],
     days: new Map(),
@@ -60,7 +57,7 @@ function dayViewMinutes(segments: readonly TimeSegmentFact[], dateIso: string): 
     jobs: [],
     entries: readWindow(segments, start, end),
     dateIso,
-    dayStart: new Date(berlinMidnightMs(dateIso)),
+    dayStart: new Date(`${dateIso}T00:00:00`),
     now: NOW,
     organizationSettings: MANUAL,
     hourWidth: 80,
@@ -110,9 +107,12 @@ const nightArbitrary = fc
     };
   });
 
+const deviceZone = fc.constantFrom('Europe/Berlin', 'America/New_York', 'Asia/Tokyo');
+
 test('the day view shows the week’s minutes on both days of live time around midnight', () => {
   fc.assert(
-    fc.property(nightArbitrary, ({ dates, segments }) => {
+    fc.property(nightArbitrary, deviceZone, ({ dates, segments }, zone) => {
+      process.env.TZ = zone;
       for (const date of dates)
         expect({ date, ...dayViewMinutes(segments, date) }).toEqual({
           date,

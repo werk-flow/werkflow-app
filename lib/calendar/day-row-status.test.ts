@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import type { CalendarBoardDay } from './board';
+import { replacedSegmentEnd } from '@/lib/field-sync/device/time-outbox-replacement';
 import type { EffectiveResponsibilityHolder } from '@/lib/responsibilities/resolution';
-import type { CalendarWorkBlock } from '@/lib/time-tracking/calendar-blocks';
+import { correctedShift } from '@/lib/testing/fixtures/corrected-break-shifts';
+import { boundary, effectiveEntries, liveShift } from '@/lib/testing/fixtures/recorded-days';
+import { approvedEntriesOf } from '@/lib/testing/fixtures/shift-ended-in-break';
+import { calculateCalendarWorkBlocks, type CalendarWorkBlock } from '@/lib/time-tracking/calendar-blocks';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { canManageBlock, dayRowLabel, isDayRowOff } from './day-row-status';
 
@@ -143,6 +147,43 @@ describe('canManageBlock: the time_approval holder decides, as submitTimeCorrect
     expect(manage({ currentUserId: 'owner', approvalHolder: null, entryUserRole: 'admin' })).toBe(true);
     expect(manage({ currentUserRole: 'employee', currentUserId: 'owner', approvalHolder: null })).toBe(false);
     expect(manage({ currentUserRole: 'employee', currentUserId: 'someone' })).toBe(false);
+  });
+
+  test('a break corrected to work prevents moving all three blocks but leaves a correction the next day movable', () => {
+    const { time } = correctedShift({
+      localDate: '2025-06-10',
+      start: 8 * 60,
+      startsWithBreak: false,
+      capture: 'live',
+      parts: [
+        { minutes: 240, becomes: 'work' },
+        { minutes: 60, becomes: 'work' },
+        { minutes: 60, becomes: 'work' },
+      ],
+    });
+    const nextDay = approvedEntriesOf([
+      boundary('clock_in', Date.parse('2025-06-11T06:00:00Z')),
+      boundary('clock_out', Date.parse('2025-06-11T08:00:00Z')),
+    ]);
+    const entries = [...effectiveEntries(time), ...nextDay];
+    const movable = (block: CalendarWorkBlock) => manage({ block });
+    expect(calculateCalendarWorkBlocks(time.entries).map(movable)).toEqual([true]);
+    expect(calculateCalendarWorkBlocks(entries).map(movable)).toEqual([false, false, false, true]);
+  });
+
+  test('a clock-out replaced by the phone still allows a move', () => {
+    const { entries } = liveShift('shift', Date.parse('2025-06-10T06:00:00Z'), [
+      { kind: 'work', until: Date.parse('2025-06-10T08:00:00Z') },
+    ]);
+    const end = replacedSegmentEnd(entries, {
+      events: [],
+      sessionId: 'shift',
+      segmentId: 'shift-0',
+      capturedEnd: '2025-06-10T07:45:00Z',
+    });
+    if (!end) throw new Error('Expected the phone to replace the clock-out.');
+    const blocks = calculateCalendarWorkBlocks([...entries.slice(0, -1), end]);
+    expect(blocks.map((block) => manage({ block }))).toEqual([true]);
   });
 
   test('a block with a pending deletion stays locked for everyone', () => {

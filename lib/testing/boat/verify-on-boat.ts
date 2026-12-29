@@ -32,8 +32,8 @@ import { type BoatUnavailable, retryingStart } from './boat-unavailable';
 import { type TransferContext, type TransferPolicy, transfer } from './boat-transfer';
 import { shellQuote, type Machine } from './boat-machine';
 import { testedCommit } from './boat-runs';
-import { boatArguments } from './boat-arguments';
-import { cheapLocalReason, WALL_CLOCK_GROUP, wallClockGroup } from './boat-plan';
+import { boatArguments, BOAT_SQL_ONLY } from './boat-arguments';
+import { cheapLocalReason, singleSqlRun, WALL_CLOCK_GROUP, wallClockGroup } from './boat-plan';
 import { runOrFetchFinished } from './finished-groups';
 import { gitEnvironment } from './git-environment';
 import { acquireMachine, runLife, withMachine, withSecondMachine } from './run-machine';
@@ -141,18 +141,27 @@ function planReason(repository: string, args: readonly string[]): Planned {
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
   });
-  if (plan.status !== 0) return 'the plan could not be read here; the local run reports why.';
+  const boatSqlOnly = args.includes(BOAT_SQL_ONLY);
+  if (plan.status !== 0 || (boatSqlOnly && plan.error))
+    return boatSqlOnly
+      ? { refused: `${BOAT_SQL_ONLY} could not read the plan. No local fallback.` }
+      : 'the plan could not be read here; the local run reports why.';
   // The evidence history's refusal, which Boat would print too; free disk space here is no refusal there.
   const refused = /^\[verify\] refused: (.+)$/m.exec(plan.stdout)?.[1];
   if (refused) return { refused };
-  const measured = args.includes('--untimed') ? undefined : wallClockGroup(plan.stdout);
-  if (measured) return `the plan runs ${measured}, which measures this machine's wall clock.`;
-  const local = cheapLocalReason(
-    plan.stdout,
-    () => readMigrationDrift(repository),
-    typeCheckRefusedHere() !== undefined,
-  );
-  if (local) return local;
+  if (boatSqlOnly) {
+    if (!singleSqlRun(plan.stdout, args))
+      return { refused: `${BOAT_SQL_ONLY} expected exactly one RUN for the requested SQL group.` };
+  } else {
+    const measured = args.includes('--untimed') ? undefined : wallClockGroup(plan.stdout);
+    if (measured) return `the plan runs ${measured}, which measures this machine's wall clock.`;
+    const local = cheapLocalReason(
+      plan.stdout,
+      () => readMigrationDrift(repository),
+      typeCheckRefusedHere() !== undefined,
+    );
+    if (local) return local;
+  }
   // The recorded times this code was committed with, as the CI plan reads them.
   const seconds = groupSecondsOf(readGroupDurations(resolve(import.meta.dir, '../../..')));
   return runLife(
@@ -293,6 +302,7 @@ export function tarPackArguments(version: string, archive: string, list: string)
 function packRun(
   repository: string,
   folder: string,
+  committedOnly: boolean,
 ): { head: string; tested: string | null; bundle: boolean } | { refused: string } {
   const list = (args: string[]) => git(repository, args).split('\0').filter(Boolean);
   const untracked = list(['ls-files', '--others', '--exclude-standard', '-z']);
@@ -302,6 +312,9 @@ function packRun(
       refused: `the untracked file ${secret} may hold a credential or a local setting, which Boat never gets.`,
     };
   const changed = changedSinceHead(repository);
+  // The workspace lock permits documentation edits. Check the actual upload list as well.
+  const uncommitted = committedOnly && uncommittedReason(changed);
+  if (uncommitted) return { refused: uncommitted };
   const tree = treeFiles(repository, changed);
   if ('hidden' in tree)
     return {
@@ -334,7 +347,7 @@ function packRun(
   };
   tar('tree', tree.files);
   // Against HEAD's tree, so a staged deletion or rename removes the old path on the machine too.
-  const committed = list(['ls-tree', '-r', '-z', '--name-only', 'HEAD']);
+  const committed = committedOnly ? [] : list(['ls-tree', '-r', '-z', '--name-only', 'HEAD']);
   writeFileSync(join(folder, 'deleted.txt'), committed.filter((file) => !exists(file)).join('\n'));
   writeFileSync(join(folder, 'changed.json'), JSON.stringify(changed));
   tar('evidence', evidenceFiles(repository));
@@ -409,6 +422,7 @@ export async function prepareAndRun(
   repository: string,
   key: string,
   signal: AbortSignal,
+  dispatch: typeof runOnBoat = runOnBoat,
 ): Promise<BoatOutcome> {
   const planned = planReason(repository, args);
   await honorInterrupt(signal);
@@ -421,7 +435,7 @@ export async function prepareAndRun(
     say(`Running locally: ${planned}`);
     return undefined;
   }
-  // Under the workspace lock, so the edit guard keeps the tree it checks until the run is packed.
+  // Reject existing edits before reading the input snapshot. Packing checks the upload list itself.
   return withRunFolder(repository, signal, 'verification on Boat', async (folder) => {
     try {
       const uncommitted = uncommittedReason(changedSinceHead(repository));
@@ -429,7 +443,15 @@ export async function prepareAndRun(
     } catch (error) {
       return unavailable(error, signal);
     }
-    return runOnBoat({ args, repository, folder, key, signal, use: 'finished' });
+    return dispatch({
+      args: args.filter((arg) => arg !== BOAT_SQL_ONLY),
+      repository,
+      folder,
+      key,
+      signal,
+      committedOnly: true,
+      use: args.includes(BOAT_SQL_ONLY) ? 'other' : 'finished',
+    });
   });
 }
 
@@ -673,13 +695,14 @@ export async function runOnBoat(input: {
   key: string;
   signal: AbortSignal;
   remoteExit?: (code: number) => void;
+  committedOnly?: true;
   use: OwnBoatUse;
 }): Promise<BoatOutcome> {
   const { args, repository, folder, signal } = input;
   const before = captureInputSnapshot(repository);
   let packed: ReturnType<typeof packRun>;
   try {
-    packed = packRun(repository, folder);
+    packed = packRun(repository, folder, input.committedOnly === true);
   } catch (error) {
     packed = { refused: `packing the run failed: ${boatFailure(error)}` };
   }
