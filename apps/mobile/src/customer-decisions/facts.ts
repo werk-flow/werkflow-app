@@ -70,6 +70,8 @@ function documents(draft: Draft) {
   return grouped;
 }
 
+const roleList = (doc: { roles: Set<string> }) => [...doc.roles].sort().join(', ');
+
 export function differences(before: Draft, after: Extract<Draft, { revisionNumber: number }>) {
   const old = reportFacts(before);
   const now = reportFacts(after);
@@ -89,20 +91,22 @@ export function differences(before: Draft, after: Extract<Draft, { revisionNumbe
     const original = previous.get(id);
     if (!original) added.push(doc);
     else {
-      const from = [...original.roles].sort().join(', ');
-      const to = [...doc.roles].sort().join(', ');
+      const from = roleList(original);
+      const to = roleList(doc);
       if (from !== to) result.push({ label: doc.name, before: from, after: to });
     }
   }
   const [from] = removed;
   const [to] = added;
-  if (from && to && removed.length === 1 && added.length === 1)
+  if (from && to && removed.length === 1 && added.length === 1) {
+    const oldRoles = roleList(from);
+    const newRoles = roleList(to);
     result.push({
       label: from.photo && to.photo ? REPLACED.photo : REPLACED.file,
-      before: from.name,
-      after: to.name,
+      before: oldRoles === newRoles ? from.name : `${from.name} · ${oldRoles}`,
+      after: oldRoles === newRoles ? to.name : `${to.name} · ${newRoles}`,
     });
-  else {
+  } else {
     for (const { name, photo } of removed)
       result.push({ label: photo ? REMOVED.photo : REMOVED.file, before: name });
     for (const { name, photo } of added)

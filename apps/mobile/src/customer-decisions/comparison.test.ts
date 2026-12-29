@@ -250,6 +250,16 @@ test('a stored second revision compares billing basis, requirements and document
   expect(differences(draft, both)).toEqual([{ label: 'Test.jpg', before: 'Nachweis', after: roles }]);
   expect(differences(both, empty)).toEqual([{ label: 'Foto entfernt', before: 'Test.jpg' }]);
   expect(differences(empty, both)).toEqual([{ label: 'Foto hinzugefügt', after: 'Test.jpg' }]);
+  const replaced = (from: typeof draft) => ({
+    ...from,
+    attachments: from.attachments.map((item) => ({ ...item, documentId: 'another-document' })),
+  });
+  expect(differences(draft, replaced(proof))).toEqual([
+    { label: 'Foto ersetzt', before: 'Test.jpg · Nachweis', after: 'Test.jpg · Abschlussnachweis' },
+  ]);
+  expect(differences(draft, replaced(draft))).toEqual([
+    { label: 'Foto ersetzt', before: 'Test.jpg', after: 'Test.jpg' },
+  ]);
   const pdf = {
     ...draft,
     attachments: draft.attachments.map((item) => ({ ...item, name: 'Prüfprotokoll.pdf' })),
