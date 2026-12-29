@@ -28,7 +28,13 @@ import { BarSegment } from '../surface/bar-segment';
 import { CalendarCard, unavailableAssigneeWarnings, visitDetails } from '../surface/calendar-card';
 import type { PlantafelProps } from './plantafel';
 import type { PlantafelModel } from './use-plantafel-model';
-import { PhoneDates, PhoneGroup, PHONE_DAY_CLASS, PHONE_DAY_OFFSET } from './phone-week-parts';
+import {
+  PhoneDates,
+  PhoneGroup,
+  PHONE_DAY_CLASS,
+  PHONE_DAY_OFFSET,
+  revealSelectedPhoneDate,
+} from './phone-week-parts';
 
 type PhoneProps = Pick<
   PlantafelProps,
@@ -203,7 +209,15 @@ export function PhoneBoard(props: PhoneProps) {
   const id = useId();
   const rows = phoneWeekRows(props);
   return (
-    <div data-plantafel="" data-layout="list" aria-label="Woche">
+    <div
+      data-plantafel=""
+      data-layout="list"
+      aria-label="Woche"
+      onFocus={(event) => {
+        // A second Heute jump focuses the same day without changing the selection.
+        if (event.target.id === id + phoneSelection.date) revealSelectedPhoneDate(event.currentTarget);
+      }}
+    >
       <PhoneDates columns={model.columns} id={id} selection={phoneSelection} />
       {model.columns.map((column) => {
         const label = headerLabels.get(column.date);
@@ -218,9 +232,12 @@ export function PhoneBoard(props: PhoneProps) {
             aria-label={`${WEEKDAY_SHORT[column.weekday]} ${formatRefusalDate(column.date)}`}
           >
             <div data-week-part="" className="flex flex-wrap items-baseline gap-2">
-              <span data-week-date="" className={cn('font-semibold', column.isToday && 'text-primary-text')}>
+              <b
+                data-week-date=""
+                className={cn('text-sm leading-normal', column.isToday && 'text-primary-text')}
+              >
                 {WEEKDAY_SHORT[column.weekday]} {formatRefusalDate(column.date)}
-              </span>
+              </b>
               {label && <span className="text-xs text-muted-foreground">{label}</span>}
             </div>
             {rows.map((row) => phonePersonDay(props, row, column))}
