@@ -2,7 +2,7 @@ import type { IdsWaitingBaskets } from '@/lib/ids/basket-schemas';
 import type { PurchaseOrderPage } from '@/lib/inventory/order-schemas';
 import type { InventoryMovementPage, InventoryOverview } from '@/lib/inventory/types';
 import { createContext, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
-import { StaleRegion } from '@/components/shared/stale-region';
+import { DEFAULT_STALE_NOTICE, StaleRegion } from '@/components/shared/stale-region';
 import { useRouterRefresh } from '@/components/ui/refresh-button';
 
 /**
@@ -26,12 +26,20 @@ type Retry = Pick<ComponentProps<typeof StaleRegion>, 'onRetry' | 'retryPending'
 // whose inert content cannot prevent the dialog from submitting.
 export const StaleStockContext = createContext<Retry | null>(null);
 
-export function InventoryReadRegion({ stale, children }: { stale: boolean; children: ReactNode }) {
+export function InventoryReadRegion({
+  stale,
+  children,
+  notice = DEFAULT_STALE_NOTICE,
+}: {
+  stale: boolean;
+  children: ReactNode;
+  notice?: string;
+}) {
   const { refresh, isPending } = useRouterRefresh();
   const retry = { onRetry: async () => refresh(), retryPending: isPending };
   return (
     <StaleStockContext value={stale ? retry : null}>
-      <StaleRegion stale={stale} onRetry={retry.onRetry} retryPending={retry.retryPending}>
+      <StaleRegion stale={stale} notice={notice} onRetry={retry.onRetry} retryPending={retry.retryPending}>
         {children}
       </StaleRegion>
     </StaleStockContext>

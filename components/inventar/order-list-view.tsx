@@ -55,7 +55,10 @@ export function PurchaseOrderListView({
   return (
     <OrderGroup>
       {basketsStale ? (
-        <InventoryReadRegion stale>
+        <InventoryReadRegion
+          stale
+          notice="Die empfangenen Warenkörbe konnten nicht aktualisiert werden und sind eventuell nicht mehr aktuell."
+        >
           <IdsWaitingBasketList baskets={waitingBaskets} />
         </InventoryReadRegion>
       ) : (
@@ -64,7 +67,10 @@ export function PurchaseOrderListView({
       {orders.status === 'failed' ? (
         <RegionLoadError title="Die Bestellungen konnten nicht geladen werden" />
       ) : (
-        <InventoryReadRegion stale={ordersStale}>
+        <InventoryReadRegion
+          stale={ordersStale}
+          notice="Die Bestellungen konnten nicht aktualisiert werden und sind eventuell nicht mehr aktuell."
+        >
           <OrderGroup busy={navigation.busy}>
             {orders.rows.length === 0 ? (
               // Past the last page only the pager speaks: the list is not empty.

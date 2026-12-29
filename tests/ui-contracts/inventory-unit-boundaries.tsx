@@ -33,6 +33,7 @@ declare global {
         | 'orders-without-baskets'
         | 'orders-failed'
         | 'basket-failed'
+        | 'orders-and-baskets-failed'
         | 'booked'
         | 'long-place'
         | 'material'
@@ -360,15 +361,16 @@ function inventoryRead(answer: Parameters<Window['uiContractAnswerInventoryRead'
     case 'orders':
     case 'orders-without-baskets':
     case 'orders-failed':
+    case 'orders-and-baskets-failed':
     case 'basket-failed': {
       const overview = officeOverview();
       overview.page.query = inventoryPageQuerySchema.parse({ tab: 'orders' });
       return {
         readKey: 'orders',
         overview,
-        ordersFailed: answer === 'orders-failed',
+        ordersFailed: answer === 'orders-failed' || answer === 'orders-and-baskets-failed',
         waitingBaskets:
-          answer === 'basket-failed'
+          answer === 'basket-failed' || answer === 'orders-and-baskets-failed'
             ? { status: 'failed' }
             : { status: 'loaded', baskets: answer === 'orders-without-baskets' ? [] : [basket] },
       };

@@ -243,6 +243,23 @@ test('the basket retry stays labelled after the last waiting basket disappears',
   await expect(page.getByRole('link', { name: /GM-20413/ })).toBeVisible();
 });
 
+test('simultaneous refresh failures name each retry outside the inert orders and baskets', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'inventory-refresh', office);
+  await page.evaluate(() => window.uiContractAnswerInventoryRead('orders'));
+  const main = page.getByRole('main');
+  await expect(main.getByRole('region', { name: 'Empfangene Warenkörbe' })).toBeVisible();
+  await page.evaluate(() => window.uiContractAnswerInventoryRead('orders-and-baskets-failed'));
+  const retained = main.locator('[data-slot=stale-content][inert]');
+  await expect(retained).toHaveCount(2);
+  await expect(retained).toContainText(['Warenkorb von', 'GM-20500']);
+  for (const section of ['Warenkörbe', 'Bestellungen']) {
+    const notice = main.getByRole('status').filter({ hasText: section });
+    await expect(notice.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible();
+  }
+});
+
 test('a failed order or basket refresh keeps just that region inert', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 950 });
   await openContractFixture(page, 'inventory-refresh', office);
