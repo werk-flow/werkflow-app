@@ -67,7 +67,7 @@ function memberFilter({ members, memberFilter, setMemberFilter }: Filters): Hist
   };
 }
 
-function statusFilter({ statusFilter, setStatusFilter }: Filters): HistoryFilter {
+function historyStatusFilter({ statusFilter, setStatusFilter }: Filters): HistoryFilter {
   return {
     ...STATUS_FILTER,
     value: statuses.find(([key]) => key === statusFilter)?.[1] ?? '–',
@@ -97,7 +97,7 @@ export function EntryHistoryFilters(props: Filters) {
     dateFilter('Von', dateFrom, setDateFrom, initialFrom),
     dateFilter('Bis', dateTo, setDateTo, initialTo),
   ];
-  const choices = [...(members.length ? [memberFilter(props)] : []), statusFilter(props)];
+  const choices = [...(members.length ? [memberFilter(props)] : []), historyStatusFilter(props)];
   const filters = [...dates, ...choices];
   return (
     <>
