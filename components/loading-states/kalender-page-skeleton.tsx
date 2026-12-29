@@ -1,7 +1,7 @@
 'use client';
 
 import { CalendarPlus, Send } from 'lucide-react';
-import { BOARD_FILTER_LABEL } from '@/components/kalender/board/board-parts';
+import { BOARD_FILTER_LABEL, BOARD_FILTER_WIDTH } from '@/components/kalender/board/board-parts';
 import { CalendarViewTabs, MemberFilterLabel } from '@/components/kalender/calendar-view-tabs';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
 import { useOrganization } from '@/components/organization/organization-context';
@@ -114,7 +114,7 @@ export function CalendarHeaderSkeleton({ office, layout }: { office: boolean; la
               </ButtonSkeleton>
             </>
           )}
-          <ButtonSkeleton variant="outline" className="min-w-11">
+          <ButtonSkeleton variant="outline" className={BOARD_FILTER_WIDTH}>
             {BOARD_FILTER_LABEL}
           </ButtonSkeleton>
         </>

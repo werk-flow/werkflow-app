@@ -6,12 +6,18 @@ import { BannerProvider } from '@/components/ui/banner';
 import { DEFAULT_CALENDAR_PREFERENCES } from '@/lib/calendar/preferences';
 import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import { OfficeStartView, type OfficeStartRead } from '@/components/dashboard/office-start-sections';
+import { KalenderPageSkeleton } from '@/components/loading-states/kalender-page-skeleton';
 import { OfficeStartPageSkeleton } from '@/components/loading-states/office-start-page-skeleton';
 import type { AttentionTask } from '@/lib/attention/types';
 
-/** The office member the start page's calendar placeholder draws for. */
-export function useOrganization(): { activeOrg: { orgId: string; role: 'buero' } } {
-  return { activeOrg: { orgId: 'org-1', role: 'buero' } };
+function calendarCase() {
+  const [view, preview, filterRole] = location.hash.slice(1).split(':');
+  const role = filterRole === 'admin' || filterRole === 'employee' ? filterRole : 'buero';
+  return { view, preview, role, saved: Boolean(filterRole) } as const;
+}
+
+export function useOrganization() {
+  return { activeOrg: { orgId: 'org-1', role: calendarCase().role } };
 }
 
 /**
@@ -103,15 +109,20 @@ const CASES = [
 const COLUMN_AT_768 = { width: 512, height: 900, display: 'flex', flexDirection: 'column' } as const;
 
 export function OfficeStartContractFixture() {
-  const [view, preview] = location.hash.slice(1).split(':');
+  const { view, preview, role, saved } = calendarCase();
+  const office = role !== 'employee';
   if (view === 'calendar' || view === 'week' || view === 'day' || view === 'month') {
     const calendar = (
       <CalendarContainer
         organizationId="org-a"
         currentUserId="contract-caller"
-        currentUserRole="buero"
-        isAdminOrManager
-        members={[]}
+        currentUserRole={role}
+        isAdminOrManager={office}
+        members={
+          saved && office
+            ? [{ user_id: 'contract-caller', first_name: 'Alex', last_name: 'Test', email: '', role }]
+            : []
+        }
         undatedJobs={
           preview === 'undated'
             ? {
@@ -126,25 +137,36 @@ export function OfficeStartContractFixture() {
             : undefined
         }
         organizationSettings={getDefaultTimeTrackingSettings('org-a')}
-        initialPreferences={DEFAULT_CALENDAR_PREFERENCES}
+        initialPreferences={{
+          ...DEFAULT_CALENDAR_PREFERENCES,
+          hideWeekends: saved && office,
+          showJobs: office,
+        }}
         initialView={view === 'calendar' ? 'week' : view}
       />
     );
     return (
-      <main className="flex h-dvh flex-col">
-        <RealtimeProvider>
-          <BannerProvider>
-            {view !== 'calendar' ? (
-              calendar
-            ) : (
-              <OfficeStartLayout
-                calendar={<EmbeddedCalendarContext value>{calendar}</EmbeddedCalendarContext>}
-                tasks="Offene Aufgaben"
-              />
-            )}
-          </BannerProvider>
-        </RealtimeProvider>
-      </main>
+      <>
+        {saved && (
+          <div className="h-dvh" data-testid="calendar-loading">
+            {view === 'calendar' ? <OfficeStartPageSkeleton /> : <KalenderPageSkeleton />}
+          </div>
+        )}
+        <main className="flex h-dvh flex-col" data-field-worker={office ? undefined : ''}>
+          <RealtimeProvider>
+            <BannerProvider>
+              {view !== 'calendar' ? (
+                calendar
+              ) : (
+                <OfficeStartLayout
+                  calendar={<EmbeddedCalendarContext value>{calendar}</EmbeddedCalendarContext>}
+                  tasks="Offene Aufgaben"
+                />
+              )}
+            </BannerProvider>
+          </RealtimeProvider>
+        </main>
+      </>
     );
   }
   return (
