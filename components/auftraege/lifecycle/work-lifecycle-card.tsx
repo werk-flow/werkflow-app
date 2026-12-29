@@ -22,7 +22,7 @@ import {
   type WorkLifecycleSnapshot,
 } from '@/lib/work-lifecycle/types';
 import type { WorkLifecycleCardDialogsProps } from './work-lifecycle-card-dialogs';
-import { WorkLifecycleCardSections, WorkLifecycleRemoteUpdateHint } from './work-lifecycle-card-sections';
+import { WorkLifecycleCardSections } from './work-lifecycle-card-sections';
 import {
   workLifecycleDialogKey,
   type WorkLifecycleDialogOpener,
@@ -94,7 +94,7 @@ export function WorkLifecycleLoadError(): ReactElement {
 
 /**
  * The card's live snapshot. An open dialog suspends the reads; a change that
- * arrives under it records that dialog for the in-card hint.
+ * arrives under it records that dialog for the in-dialog hint.
  */
 function useWorkLifecycleLiveView({
   initialSnapshot,
@@ -150,7 +150,7 @@ function useWorkLifecycleLiveView({
     enabled: !!initialSnapshot,
     initialData: initialSnapshot ?? undefined,
     resetKey: initialSnapshot && `${initialSnapshot.targetType}:${initialSnapshot.targetId}`,
-    // The card's ReasonDialog flows suspend reads; the in-card hint offers
+    // The card's ReasonDialog flows suspend reads; the in-dialog hint offers
     // an immediate refresh while typing continues.
     suspend: shownDialog !== null,
     eventFilter: () => {
@@ -189,12 +189,12 @@ function useShownWorkLifecycle({
     shownDialog,
     setRemoteUpdateDialog,
     onAnswer: (answer, onlyEvents) => {
+      if (!answer) return;
       const shown = shownRef.current;
       if (!onlyEvents || !shown) {
         setHeld(null);
         return;
       }
-      if (!answer) return;
       setHeld(shown);
       if (
         answer.executionVersion !== shown.snapshot.executionVersion ||
@@ -215,7 +215,11 @@ function useShownWorkLifecycle({
     setHeld(null);
     view.setData(updater);
   };
-  return { view, confirmedSnapshot, setSnapshot };
+  function refreshDialog() {
+    setRemoteUpdateDialog(null);
+    return view.replace();
+  }
+  return { view, confirmedSnapshot, setSnapshot, refreshDialog };
 }
 
 /** The live snapshot, the open dialog, the optimistic execution state and the writes that follow them. */
@@ -230,7 +234,7 @@ function useWorkLifecycleCardState({
   const [remoteUpdateDialog, setRemoteUpdateDialog] = useState<WorkLifecycleDialogState | null>(null);
   const { showBanner } = useBanner();
   const rowBusy = useBusyIds();
-  const { view, confirmedSnapshot, setSnapshot } = useShownWorkLifecycle({
+  const { view, confirmedSnapshot, setSnapshot, refreshDialog } = useShownWorkLifecycle({
     initialSnapshot,
     dialog,
     setRemoteUpdateDialog,
@@ -297,7 +301,6 @@ function useWorkLifecycleCardState({
     ownerNames,
     dialog,
     setDialog,
-    setRemoteUpdateDialog,
     rowBusy,
     view,
     pendingState,
@@ -305,7 +308,7 @@ function useWorkLifecycleCardState({
     snapshot,
     setSnapshot,
     refresh,
-    showRemoteUpdateHint,
+    remoteUpdate: showRemoteUpdateHint ? refreshDialog : null,
     changed,
     changedRow,
     transition,
@@ -337,7 +340,7 @@ export function WorkLifecycleCard({
   const failure = initialSnapshot ? null : <WorkLifecycleLoadError />;
   if (!state)
     return office?.jobSteps?.record?.({ overview: <WorkLifecycleLoadError /> }) ?? <WorkLifecycleLoadError />;
-  const { dialog, setDialog, setRemoteUpdateDialog, rowBusy, view, pendingState, snapshot, refresh } = state;
+  const { dialog, setDialog, rowBusy, view, pendingState, snapshot, refresh } = state;
   const summary = workLifecycleCardSummary(snapshot, isManager);
   const { parking, blockingCount, unmetDependencies, canStart, nextAction } = summary;
   const header = { snapshot, pendingState, nextAction: nextAction.label, canStart, parking, blockingCount };
@@ -354,15 +357,6 @@ export function WorkLifecycleCard({
       {...CARD_DIALOG_INTENT}
     >
       {!failure && !officeJob && workLifecycleStatusHeader(header)}
-      {!failure && state.showRemoteUpdateHint && (
-        <WorkLifecycleRemoteUpdateHint
-          view={view}
-          onRefresh={() => {
-            setRemoteUpdateDialog(null);
-            void view.replace();
-          }}
-        />
-      )}
       <WorkLifecycleCardSections
         failure={failure}
         office={officeJob ? { ...officeJob, step: nextAction, blockingCount } : null}
@@ -386,7 +380,11 @@ export function WorkLifecycleCard({
       />
       <lazyCardDialogs.Dialog
         {...dialogOpen}
-        failure={failure}
+        failure={
+          failure ??
+          (view.isStale ? <SectionError title="Arbeitsstand nicht verfügbar" onRetry={view.replace} /> : null)
+        }
+        remoteUpdate={state.remoteUpdate}
         dialog={dialog}
         setDialog={setDialog}
         snapshot={snapshot}

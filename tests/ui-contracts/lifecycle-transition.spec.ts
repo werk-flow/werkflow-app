@@ -32,7 +32,6 @@ test('a refused status change closes the dialog, restores the previous state and
   });
   const section = page.getByRole('region', {
     name: 'Arbeitsstand und Auftragsdetails',
-    includeHidden: true,
   });
   const start = section.getByRole('button', {
     name: workTransitionActionLabel('not_started', 'in_progress'),
@@ -63,13 +62,18 @@ test('a refused status change closes the dialog, restores the previous state and
 /** Starts the read an event asks for; the returned release lets it answer with the state of that moment. */
 async function holdEventRead(page: Page): Promise<() => Promise<void>> {
   const reads = await snapshotReads(page);
+  const release = await holdSnapshotReads(page);
+  await page.evaluate(() => window.calendarContract.emit('jobs'));
+  await expect.poll(() => snapshotReads(page)).toBe(reads + 1);
+  return release;
+}
+
+async function holdSnapshotReads(page: Page): Promise<() => Promise<void>> {
   const release = await page.evaluateHandle(() => {
     const { promise, resolve } = Promise.withResolvers<void>();
     window.uiContractLifecycle.readsHeld = promise;
-    window.calendarContract.emit('jobs');
     return resolve;
   });
-  await expect.poll(() => snapshotReads(page)).toBe(reads + 1);
   return () => release.evaluate((resolve) => resolve());
 }
 
@@ -92,11 +96,11 @@ const changeElsewhere = (page: Page, executionState: 'in_progress' | 'execution_
 const lifecycleButton = (page: Page, ...step: Parameters<typeof workTransitionActionLabel>) =>
   page
     .getByTestId('work-lifecycle-card')
-    .getByRole('button', { name: workTransitionActionLabel(...step), exact: true, includeHidden: true });
+    .getByRole('button', { name: workTransitionActionLabel(...step), exact: true });
 const transitionDialog = (page: Page, ...step: Parameters<typeof workTransitionActionLabel>) =>
   page.getByRole('dialog', { name: workTransitionActionLabel(...step), exact: true });
-const remoteUpdateHint = (page: Page) =>
-  textInDom(page, 'Während der Eingabe hat sich der Arbeitsstand geändert.');
+const remoteUpdateMessage = 'Während der Eingabe hat sich der Arbeitsstand geändert.';
+const remoteUpdateHint = (page: Page) => textInDom(page, remoteUpdateMessage);
 
 test('a read that answers under an open dialog leaves the dialog alone, names a change, and shows on close', async ({
   page,
@@ -133,12 +137,18 @@ test('a read somebody waits for shows its state under the open dialog', async ({
   await lifecycleButton(page, 'not_started', 'in_progress').click();
   await changeElsewhere(page, 'in_progress');
   await release();
-  await page
-    .getByTestId('work-lifecycle-card')
-    .getByRole('button', { name: 'Aktualisieren', includeHidden: true })
-    .dispatchEvent('click');
+  const dialog = transitionDialog(page, 'not_started', 'in_progress');
+  await expect(dialog.getByRole('status')).toHaveText(remoteUpdateMessage);
+  await expect(remoteUpdateHint(page)).toHaveCount(1);
+  await expect(page.getByText('Aktualisieren', { exact: true })).toHaveCount(1);
+  await expect(dialog.getByRole('button', { name: 'Abbrechen' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('button', { name: 'Aktualisieren' })).toBeFocused();
+  await page.keyboard.press('Enter');
   const refreshed = transitionDialog(page, 'in_progress', 'in_progress');
   await expect(refreshed).toBeVisible();
+  await expect(refreshed).toBeFocused();
+  expect(await snapshotReads(page)).toBe(2);
   await expect(remoteUpdateHint(page)).toHaveCount(0);
   await refreshed.getByRole('button', { name: 'Abbrechen' }).click();
 
@@ -156,6 +166,42 @@ test('a read somebody waits for shows its state under the open dialog', async ({
   expect(await page.evaluate(() => window.uiContractLifecycle.transitions)).toBe(0);
 });
 
+test('refresh inside the dialog keeps the typed reason and never submits it', async ({ page }) => {
+  await lifecycleButton(page, 'not_started', 'cancelled').click();
+  const dialog = transitionDialog(page, 'not_started', 'cancelled');
+  const reason = dialog.getByRole('textbox', { name: 'Grund' });
+  await reason.fill('Termin fällt aus');
+  await changeElsewhere(page, 'in_progress');
+  await page.evaluate(() => window.calendarContract.emit('jobs'));
+  const refresh = dialog.getByRole('button', { name: 'Aktualisieren' });
+  await expect(refresh).toBeVisible();
+  await expect(reason).toBeFocused();
+  const release = await holdSnapshotReads(page);
+  await refresh.click();
+  await expect(refresh).toBeDisabled();
+  const save = dialog.getByRole('button', { name: 'Änderung speichern' });
+  await expect(save).toBeDisabled();
+  await page.evaluate(() => {
+    window.uiContractLifecycle.failSnapshot = true;
+  });
+  await release();
+  const retry = dialog.getByRole('button', { name: 'Erneut versuchen' });
+  await expect(retry).toBeVisible();
+  await expect(save).toBeDisabled();
+  await expect(reason).toHaveValue('Termin fällt aus');
+  await page.evaluate(() => {
+    window.uiContractLifecycle.failSnapshot = false;
+  });
+  await retry.click();
+  await expect(save).toBeEnabled();
+  await expect(remoteUpdateHint(page)).toHaveCount(0);
+  await expect(reason).toHaveValue('Termin fällt aus');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(lifecycleButton(page, 'in_progress', 'execution_complete')).toBeVisible();
+  expect(await page.evaluate(() => window.uiContractLifecycle.transitions)).toBe(0);
+});
+
 test('route metadata of a cancelled legacy job shows the work state, not the legacy status', async ({
   page,
 }) => {
@@ -166,7 +212,7 @@ test('route metadata of a cancelled legacy job shows the work state, not the leg
     };
     window.dispatchEvent(new Event('ui-contract:route-refresh'));
   });
-  const section = page.getByRole('region', { name: 'Arbeitsstand und Auftragsdetails', includeHidden: true });
+  const section = page.getByRole('region', { name: 'Arbeitsstand und Auftragsdetails' });
   await expect(section.getByRole('status', { name: 'Auftragsstatus' })).toHaveText(
     WORK_EXECUTION_LABELS.cancelled,
   );
