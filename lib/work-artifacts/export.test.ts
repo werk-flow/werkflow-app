@@ -158,6 +158,7 @@ describe('buildWorkArtifactExport', () => {
     expect(first.html).toContain(`Inhalts-Hash ${first.contentHash}`);
     expect(first.html).toContain('Aufmaß &lt;Heizraum&gt;');
     expect(first.html).toContain('Keller &amp; Flur');
+    expect(first.html).not.toContain('Abrechnung');
     // The meta line names the status by its label, never by its code.
     expect(first.html).toContain('Status Intern freigegeben · Renderer');
     expect(first.fileName).toBe(`Arbeitsnachweis-00000000-V2-${first.contentHash.slice(0, 8)}.html`);
@@ -189,12 +190,6 @@ describe('buildWorkArtifactExport', () => {
     expect(withHistory.html).not.toContain('Nach Aufwand');
     expect(withHistory).toEqual(current);
     expect(current.contentHash).not.toBe(buildWorkArtifactExport(changeReport).contentHash);
-  });
-
-  test('a measurement never shows Abrechnung from a change detail', () => {
-    expect(buildWorkArtifactExport({ ...artifact, changeDetails: [change] }).html).not.toContain(
-      'Abrechnung',
-    );
   });
 
   for (const report of [artifact, changeReport]) {

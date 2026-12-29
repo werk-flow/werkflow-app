@@ -71,10 +71,7 @@ function revisionParts(artifact: WorkArtifactDetail, revision: ArtifactRevision)
       .sort((left, right) => left.line_number - right.line_number || left.id.localeCompare(right.id)),
     defect: artifact.defectDetails.find((entry) => entry.revision_id === revision.id) ?? null,
     change,
-    priceBasisLabel:
-      revision.kind === 'change_work' && change?.price_basis
-        ? EXTRA_PRICE_BASIS_LABELS[change.price_basis]
-        : undefined,
+    priceBasisLabel: change?.price_basis ? EXTRA_PRICE_BASIS_LABELS[change.price_basis] : undefined,
     actions: artifact.actions
       .filter((action) => action.revision_id === revision.id && action.action_type !== 'exported')
       .sort(
