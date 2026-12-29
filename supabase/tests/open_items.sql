@@ -70,7 +70,7 @@ create function pg_temp.bill(n integer) returns uuid language sql as $$
   select id from public.supplier_invoices where original_document_id = pg_temp.id(n);
 $$;
 create function pg_temp.decide(n integer, decision text) returns void language sql as $$
-  select app_private.decide_supplier_invoice('13332000-0000-4000-8000-000000000002',
+  select public.decide_supplier_invoice('13332000-0000-4000-8000-000000000002',
     '13332000-0000-4000-8000-000000000010', i.id, i.version, gen_random_uuid(), decision, 'Prüfung')
   from public.supplier_invoices i where i.id = pg_temp.bill(n);
 $$;
