@@ -230,3 +230,7 @@ The scheduled nightly owns the [staging build](../technical/environments.md#verc
 ## Amendment 2026-12-29: staging command
 
 DEV means [staging](../technical/environments.md#env-file-ownership). Use `bun run env:staging` on task branches.
+
+## Amendment 2026-12-29: task branches
+
+Use `env:staging` for canaries and inspection, `env:local` for application tests.
