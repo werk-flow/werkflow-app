@@ -20,7 +20,14 @@ import { captureTarget } from '../audit/support/drift/check';
 import { KI_PANEL_LAYOUT } from '../../lib/testing/drift/ki-layouts';
 import { grundlagenReference, placeGrundlagenProbes } from '../audit/support/drift/registry';
 import type { LayoutFault, LayoutPage } from './drift-layout-fixture';
-import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+import {
+  answerFieldEditor,
+  fieldEditorLoads,
+  holdFieldEditor,
+  answerHeldWrite,
+  expectHeldWrite,
+  openContractFixture,
+} from './open-fixture';
 
 // Planted-defect proofs of the layout check (lib/testing/drift/layout-measure.ts, #848 "No drift", rule 5):
 // each page arranged as its layout says passes, and each planted fault fails. The page carries the app's
@@ -588,15 +595,6 @@ test('a compact switch focuses every kind of control, and Escape returns to the 
     await expect(control).toBeFocused();
   }
 });
-
-/** Holds the download of the field controls, so a test sees the row before they arrive. */
-const holdFieldEditor = (page: Page) =>
-  page.evaluate(() => {
-    window.uiContractFieldEditor = { loads: 0, answer: null };
-  });
-const fieldEditorLoads = (page: Page) => page.evaluate(() => window.uiContractFieldEditor?.loads);
-const answerFieldEditor = (page: Page, loaded: boolean) =>
-  page.evaluate((result) => window.uiContractFieldEditor?.answer?.(result), loaded);
 
 test('a field control downloads on intent, and the press opens its row before it arrives', async ({
   page,

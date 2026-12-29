@@ -114,7 +114,7 @@ export function useLiveAttentionOverview() {
     },
   });
   // A new Berlin day moves jobs past their last visit and due maintenance into Aufgaben.
-  useBusinessDayRefresh(view.refresh);
+  useBusinessDayRefresh(view.refresh, 'afterFirstMinute');
   // A promised callback that passes moves its request into „Rückruf überfällig“; an expired
   // WerkFlow KI approval leaves.
   useDeadlineRefresh(taskDeadlines(view.data?.tasks ?? []), view.refresh);

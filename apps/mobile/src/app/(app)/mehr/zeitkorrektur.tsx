@@ -3,7 +3,8 @@ import { TIME_ACTIVITY_LABELS } from '@werkflow/copy/clock-actions';
 import { randomUUID } from 'expo-crypto';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { AccessibilityInfo, Keyboard, StyleSheet, View } from 'react-native';
+import { announceToWorker } from '@/components/worker-feedback';
+import { Keyboard, StyleSheet, View } from 'react-native';
 import { useCorrectionForm } from '@/components/own-time/correction-form';
 import { Button } from '@/components/ui/button';
 import { DayField } from '@/components/ui/day-field';
@@ -25,7 +26,7 @@ import { correctionTarget, type CorrectionTarget } from '@/own-time/own-time';
 import { correctOwnTime, isCurrentCorrection, useOwnTime } from '@/session/phone-session';
 
 function CorrectionForm({ activity, edge, entry, leave }: CorrectionTarget & { leave: () => void }) {
-  const { recorded, day, stepDay, time, reason, busy, failure, submit } = useCorrectionForm({
+  const { day, stepDay, time, reason, busy, failure, submit } = useCorrectionForm({
     entry,
     createId: randomUUID,
     send: (operationId, correction) => {
@@ -33,7 +34,7 @@ function CorrectionForm({ activity, edge, entry, leave }: CorrectionTarget & { l
       Keyboard.dismiss();
       return correctOwnTime(operationId, entry, correction);
     },
-    announce: AccessibilityInfo.announceForAccessibility,
+    announce: announceToWorker,
     leave,
   });
   return (
@@ -51,7 +52,7 @@ function CorrectionForm({ activity, edge, entry, leave }: CorrectionTarget & { l
           busy={busy}
           onStep={stepDay}
         />
-        <TextField label={CORRECTION_TIME} kind="time" initial={recorded.time} editable={!busy} {...time} />
+        <TextField label={CORRECTION_TIME} kind="time" editable={!busy} {...time} />
         <TextField label={CORRECTION_REASON} kind="reason" editable={!busy} {...reason} />
         {failure && <Text tone="danger">{CORRECTION_FAILURES[failure]}</Text>}
         {failure === 'changed' && <Button variant="outline" label={CORRECTION_RELOAD} onPress={leave} />}

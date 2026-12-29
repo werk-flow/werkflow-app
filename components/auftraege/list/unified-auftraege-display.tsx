@@ -6,7 +6,7 @@ import { StatusPill } from '@/components/ui/badge';
 import { PlainButton } from '@/components/ui/plain-button';
 import { ListProgress } from '@/components/ui/progress';
 import { getInitials } from '@/lib/members/profile-name';
-import { JOB_PRIORITY_LABELS, type Job, type ProjectWithDetails } from '@/lib/jobs/types';
+import { JOB_PRIORITY_LABELS, progressJobCount, type Job, type ProjectWithDetails } from '@/lib/jobs/types';
 import { cn, formatGermanDate } from '@/lib/utils';
 import { TrafficLight } from '../project-detail/project-detail-status';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
@@ -33,7 +33,7 @@ export function team(userIds: string[], lookup: Map<string, OrgMemberOption>, li
     <span className="flex items-center gap-2">
       <InitialsStack people={people} limit={limit} />
       {people.length <= 2 && (
-        <span className="hidden w-px flex-1 truncate 2xl:block">
+        <span className="hidden w-px flex-1 truncate text-sm font-normal 2xl:block">
           {people.map((person) => person.firstName).join(', ')}
         </span>
       )}
@@ -56,7 +56,7 @@ export function workState(record: Job | ProjectWithDetails, prioritySize?: 'xs')
   const [label, source] = state.children.split(' · ');
   const pill = (
     <>
-      {parked && state.state !== 'geparkt' && (
+      {parked && state.state !== 'cancelled' && state.state !== 'geparkt' && (
         <StatusPill domain="job" state="geparkt">
           Geparkt
         </StatusPill>
@@ -90,13 +90,13 @@ export function phoneSummary(
   date: ReactNode,
   active?: boolean,
   progress?: ReactNode,
+  compactRow = false,
 ) {
   const { pill, source, priority } = workState(record, 'xs');
   const parts = Object.entries({
     number: 'jobNumber' in record ? record.jobNumber : record.projectNumber,
     reason: record.parkingReason,
-    date,
-    source,
+    ...(compactRow ? { source, date } : { date, source }),
     priority,
   }).filter(([, value]) => value);
   // Each separator hangs left of its item, so the edge hides it where a line starts.
@@ -109,7 +109,13 @@ export function phoneSummary(
             <span>{value}</span>
           </span>
         ))}
-        {progress && <div className="ml-1 flex items-center gap-1.5">{progress}</div>}
+        {progress && (
+          <div
+            className={cn('ml-1 flex items-center gap-1.5', compactRow && 'w-full min-h-9 flex-wrap pr-12')}
+          >
+            {progress}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -117,14 +123,15 @@ export function phoneSummary(
 }
 
 export function projectProgress(project: ProjectWithDetails, trafficLight: 'green' | 'yellow' | 'red') {
+  const total = progressJobCount(project);
   return (
     <div className="flex items-center gap-2">
-      {!project.jobCount && missing}
-      {project.jobCount > 0 && (
+      {!total && missing}
+      {total > 0 && (
         <ListProgress
           done={project.completedJobCount}
-          total={project.jobCount}
-          label={`Erledigte Aufträge des Projekts: ${project.completedJobCount} von ${project.jobCount}`}
+          total={total}
+          label={`Erledigte Aufträge des Projekts: ${project.completedJobCount} von ${total}`}
         />
       )}
       <TrafficLight status={trafficLight} />
@@ -132,14 +139,25 @@ export function projectProgress(project: ProjectWithDetails, trafficLight: 'gree
   );
 }
 
-export function ProjectToggle({ expanded, onToggle }: { expanded: boolean; onToggle: () => void }) {
+export function ProjectToggle({
+  expanded,
+  onToggle,
+  card = false,
+}: {
+  expanded: boolean;
+  onToggle: () => void;
+  card?: boolean;
+}) {
   return (
     <PlainButton
       onClick={(event) => {
         event.stopPropagation();
         onToggle();
       }}
-      className="flex size-11 shrink-0 items-center justify-center rounded-sm hover:bg-hover md:size-9"
+      className={cn(
+        'flex size-11 shrink-0 items-center justify-center rounded-sm hover:bg-hover',
+        !card && 'md:size-9',
+      )}
       aria-label={expanded ? 'Projekt zuklappen' : 'Projekt aufklappen'}
       aria-expanded={expanded}
     >

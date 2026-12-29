@@ -137,7 +137,7 @@ export function AttentionCountProvider({
     suspend: adopted != null,
   });
 
-  useBusinessDayRefresh(view.refresh);
+  useBusinessDayRefresh(view.refresh, 'afterFirstMinute');
 
   const counts = adopted ?? view.data ?? ZERO_COUNTS;
   return (

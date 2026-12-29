@@ -1,12 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import {
-  confirmed,
-  escapeRegExp,
-  expectBannerAfter,
-  expectGone,
-  listEntry,
-  selectFromSearchable,
-} from './shared';
+import { confirmed, escapeRegExp, expectBannerAfter, expectGone, selectFromSearchable } from './shared';
 
 // Copy and structure of the Angebote area (components/angebote/).
 
@@ -78,9 +71,15 @@ export function leistungPriceDialogLayer(page: Page): Locator {
   return page.getByRole('dialog', { name: /^Preise von „/ });
 }
 
-/** The visible row or phone card of the Leistung named `name`. */
+/** The visible row of the Leistung named `name`; a phone's row and its menu are one named group. */
 export function leistungRow(page: Page, name: string): Locator {
-  return listEntry(page.getByRole('main'), { has: page.getByText(name, { exact: true }) });
+  const main = page.getByRole('main');
+  return confirmed(
+    main
+      .getByRole('row')
+      .filter({ has: page.getByText(name, { exact: true }), visible: true })
+      .or(main.getByRole('group', { name, exact: true })),
+  );
 }
 
 export function leistungRowActionsButton(row: Locator): Locator {

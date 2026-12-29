@@ -12,7 +12,7 @@ export function ClientRequestsSection({ requests }: { requests: OpenClientReques
   return (
     <Section
       title="Offene Anfragen"
-      {...(requests && { count: requests.length })}
+      count={requests?.length ?? ''}
       state={
         requests
           ? { kind: 'ready', content: <RequestRows requests={requests} /> }

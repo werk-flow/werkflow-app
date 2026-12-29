@@ -100,6 +100,8 @@ export async function sendInvoiceEmail(
   input: DeliveryMailDefaults & { invoiceId: string; attemptKey: string },
 ) {
   const refusal = await holdWrite('sendInvoiceEmail', input);
+  if (refusal === 'email_provider_422')
+    return { success: true as const, state: 'failed' as const, failureCode: refusal };
   if (refusal === 'lost') throw new Error('The answer was lost.');
   return refusal
     ? { success: false as const, error: refusal }

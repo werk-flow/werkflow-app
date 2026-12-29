@@ -119,6 +119,30 @@ function staticallyReachedSkeletons(
   );
 }
 
+// Personnel settings is a list page, so its own loading view brings the list frame into the settings layout.
+test('the knowledge settings loading and error views load no list toolbar or search controls', () => {
+  const listModules = new Set([
+    'components/shared/list-page-frame.tsx',
+    'components/shared/list-toolbar.tsx',
+    'components/ui/search-input.tsx',
+  ]);
+  const views = [
+    'components/loading-states/ki-memory-skeleton.tsx',
+    'components/settings/settings-load-error.tsx',
+  ];
+  const edges = views.flatMap((view) => staticEdges(view, repositorySources));
+  // Both edges prove that the walk read the files.
+  expect(edges).toContainEqual([
+    'components/loading-states/ki-memory-skeleton.tsx',
+    'components/settings/ki-organization-memory-frame.tsx',
+  ]);
+  expect(edges).toContainEqual([
+    'components/settings/settings-load-error.tsx',
+    'components/settings/ki-organization-memory-frame.tsx',
+  ]);
+  expect(edges.filter(([, target]) => listModules.has(target))).toEqual([]);
+});
+
 describe('the (app) layout loads route skeletons lazily', () => {
   test("the layout's static imports reach no route's loading skeleton", () => {
     const loadingFiles = listProductSources(['app']).filter((file) =>
@@ -200,4 +224,16 @@ test("an invoice's loading page brings neither the record's menu nor an editor o
 test('ordinary records leave the comparison script to the page that needs it', () => {
   const reached = staticEdges('components/shared/record-page.tsx', repositorySources);
   expect(reached.filter(([, target]) => target === 'components/shared/comparison-facts.tsx')).toEqual([]);
+});
+
+test('the job list loads its filter controls only on demand', () => {
+  const edges = ['layout', 'page'].flatMap((entry) =>
+    staticEdges(`app/(app)/auftraege/(page)/${entry}.tsx`, repositorySources),
+  );
+  expect(edges.map(([, target]) => target)).toContain('components/auftraege/list/use-job-list-filters.tsx');
+  expect(
+    edges.filter(([, target]) =>
+      /^components\/ui\/(date-picker|searchable-select|radio-group)\.tsx$/.test(target),
+    ),
+  ).toEqual([]);
 });

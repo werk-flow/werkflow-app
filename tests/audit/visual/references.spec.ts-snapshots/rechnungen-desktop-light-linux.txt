@@ -33,12 +33,10 @@ Rechnungen
 1 Rechnung
 Rechnung erstellen
 Ausgang
+Eingang
 Offene Posten
+Status:
 Alle
-Entwurf
-Zur Freigabe
-Ausgestellt
-Storniert
 Rechnungsnummer
 Kunde
 Status

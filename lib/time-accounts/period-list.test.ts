@@ -47,12 +47,26 @@ if (process.env.PERIOD_LIST_FIXTURE !== '1') {
 } else {
   let tables: InMemoryTables = {};
   let isManagerOrAbove = true;
+  let responsibilityReadFailed = false;
   mock.module('./access', () => ({
-    requireAuth: async () => ({ orgId: organization_id, isManagerOrAbove }),
+    requireAuth: async () => ({
+      orgId: organization_id,
+      userId: isManagerOrAbove ? 'office' : 'approver',
+      isManagerOrAbove,
+    }),
     readTimeAccountManagement: async () => ({ success: true, canManage: true }),
   }));
   mock.module('@/lib/supabase/admin', () => ({
     createSupabaseAdminClient: () => createInMemoryAdmin(tables),
+  }));
+  const responsibilities = await import('@/lib/responsibilities/server');
+  mock.module('@/lib/responsibilities/server', () => ({
+    ...responsibilities,
+    loadResponsibilityRuntimeState: async () => (responsibilityReadFailed ? null : {}),
+    findEffectiveResponsibilityHolder: (
+      _state: unknown,
+      input: { actorUserId: string; responsibility: string },
+    ) => (input.actorUserId === 'approver' && input.responsibility === 'time_approval' ? {} : null),
   }));
   const cached = await import('@/lib/data/cached');
   mock.module('@/lib/data/cached', () => ({
@@ -165,19 +179,67 @@ if (process.env.PERIOD_LIST_FIXTURE !== '1') {
     expect(periods.length).toBe(rows.length);
   });
 
+  const period = '10760000-0000-4000-8000-000000000001';
+  const month = { ...july, id: period, current_calculation_id: null, calculation: null };
+
+  test('re-closing never promotes the earlier payroll ZIP, even when it is still ready', async () => {
+    const file = {
+      organization_id,
+      period_id: period,
+      state: 'ready',
+      close_version_id: 'first',
+      id: 'old',
+      version: 1,
+    };
+    const current = { ...file, close_version_id: 'second', id: 'new', version: 2 };
+    const read = async (close: string | null, files: (typeof file)[]) => {
+      tables = {
+        time_periods: [{ ...month, state: 'closed', current_close_version_id: close }],
+        payroll_exports: files,
+        'rpc:read_changes_after_close': [],
+      };
+      const detail = await getTimePeriodDetail(period);
+      if (!detail.success || !detail.data) throw new Error('no detail');
+      return detail.data;
+    };
+    const reopened = await read('second', [file]);
+    expect(reopened.readyExportId).toBeNull();
+    expect(reopened.exports.map((item) => item.id)).toEqual(['old']);
+    expect((await read(null, [file])).readyExportId).toBeNull();
+    // The in-memory admin keeps list rows in fixture order. Match the query's descending versions.
+    const reclosed = await read('second', [
+      { ...current, id: 'pending', version: 4, state: 'requested' },
+      { ...current, id: 'latest', version: 3 },
+      current,
+      file,
+    ]);
+    expect(reclosed.readyExportId).toBe('latest');
+    const oldFiles = Array.from({ length: ROW_PAGE_SIZE }, (_, i) => ({
+      ...file,
+      id: String(i),
+      version: ROW_PAGE_SIZE + 2 - i,
+    }));
+    expect((await read('second', [...oldFiles, current])).readyExportId).toBe('new');
+  });
+
+  test('only the current time approver can close, and a failed lookup fails the month read', async () => {
+    tables = { time_periods: [month] };
+    try {
+      isManagerOrAbove = true;
+      expect(await getTimePeriodDetail(period)).toMatchObject({ success: true, data: { canClose: false } });
+      isManagerOrAbove = false;
+      expect(await getTimePeriodDetail(period)).toMatchObject({ success: true, data: { canClose: true } });
+      responsibilityReadFailed = true;
+      expect(await getTimePeriodDetail(period)).toEqual({ success: false, error: 'read_failed' });
+    } finally {
+      responsibilityReadFailed = false;
+      isManagerOrAbove = true;
+    }
+  });
+
   test('a closed month tells Admin and Büro whose changes it misses, and an approver nothing', async () => {
-    const period = '10760000-0000-4000-8000-000000000001';
     const rows: InMemoryTables = {
-      time_periods: [
-        {
-          ...july,
-          id: period,
-          state: 'closed',
-          current_calculation_id: null,
-          calculation: null,
-          close: { version: 1 },
-        },
-      ],
+      time_periods: [{ ...month, state: 'closed', close: { version: 1 } }],
       employee_records: [
         {
           organization_id,

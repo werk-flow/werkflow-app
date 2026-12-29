@@ -1,8 +1,16 @@
 import { describeFailure } from '@werkflow/copy/action-messages';
+import type { DelegationWindowState } from '@/lib/responsibilities/delegation-window';
 import type { EffectiveResponsibilityHolder } from '@/lib/responsibilities/resolution';
 import { formatResponsibilityPersonName, type ResponsibilityPerson } from '@/lib/responsibilities/types';
 import { ROLE_LABELS } from '@/lib/roles';
 import { formatGermanDate } from '@/lib/utils';
+
+export const DELEGATION_LABELS = {
+  planned: 'Geplant',
+  active: 'Zeitlich begrenzt',
+  ended: 'Beendet',
+  removed: 'Entfernt',
+} as const satisfies Record<DelegationWindowState, string>;
 
 export const ERROR_MESSAGES = {
   not_authorized: 'Nur der Admin kann Verantwortlichkeiten ändern.',

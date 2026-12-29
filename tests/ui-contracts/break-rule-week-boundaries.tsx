@@ -1,3 +1,7 @@
+import MitarbeiterDetailLoading from '@/app/(app)/mitarbeiter/[userId]/loading';
+import { memberIdentity } from '@/components/mitarbeiter/mitarbeiter-detail-header';
+import { EMPLOYEE_BACK } from '@/components/mitarbeiter/mitarbeiter-detail-labels';
+import { RecordPageFrame } from '@/components/shared/record-page-frame';
 import { useMemo, useState } from 'react';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 // The week views under a break rule that changed midweek: the Zeiterfassung
@@ -231,9 +235,39 @@ function MitarbeiterDetailWeek() {
     initialWeek: null,
   });
   return (
-    <section aria-label="Mitarbeiter">
-      <MitarbeiterDetailTimeCards liveTime={liveTime} />
-    </section>
+    <>
+      <section aria-label="Mitarbeiter lädt">
+        <MitarbeiterDetailLoading />
+      </section>
+      <section aria-label="Mitarbeiter">
+        <RecordPageFrame
+          variant="standard"
+          back={EMPLOYEE_BACK}
+          number="Jana Weber"
+          state={{
+            kind: 'ready',
+            title: 'Jana Weber',
+            ...memberIdentity(
+              {
+                firstName: 'Jana',
+                lastName: 'Weber',
+                userId: USER_ID,
+                email: 'jana@example.test',
+                role: 'employee',
+                joinedAt: '2026-01-01',
+              },
+              null,
+            ),
+            next: { region: <MitarbeiterDetailTimeCards liveTime={liveTime} /> },
+            facts: [{ id: 'profile', title: 'Profil', state: { kind: 'ready', content: 'Jana Weber' } }],
+            side: {
+              afterMain: [{ id: 'teams', title: 'Teams', state: { kind: 'ready', content: 'Montage' } }],
+              afterFacts: [{ id: 'files', title: 'Dokumente', state: { kind: 'ready', content: 'Plan' } }],
+            },
+          }}
+        />
+      </section>
+    </>
   );
 }
 

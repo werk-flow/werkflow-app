@@ -40,14 +40,26 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      actions: read # the release runs: one still going, and which migrations reached PROD
+      actions: read # check for a release still running
     outputs:
       sha: ${{ steps.target.outputs.sha }}
       deployment: ${{ steps.target.outputs.deployment }}
       served: ${{ steps.target.outputs.served }}
     steps:
       # The history and the migrations are read; no step needs the job token in .git/config.
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - id: checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # A try that is cut off leaves its token file behind, and the fresh one no longer knows of it.
+      - if: steps.checkout.outcome != 'success'
+        run: rm -f "$RUNNER_TEMP"/git-credentials-*.config
+      - if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        timeout-minutes: 4
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -74,10 +86,22 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-      actions: read # the release runs: one still going, and which migrations reached PROD
+      actions: read # check for a release still running
       issues: write # "Rollback in place", opened before the switch
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - id: checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # A try that is cut off leaves its token file behind, and the fresh one no longer knows of it.
+      - if: steps.checkout.outcome != 'success'
+        run: rm -f "$RUNNER_TEMP"/git-credentials-*.config
+      - if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        timeout-minutes: 4
         with:
           fetch-depth: 0
           persist-credentials: false

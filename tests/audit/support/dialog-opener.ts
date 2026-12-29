@@ -35,6 +35,8 @@ export type DialogOpener = {
   returnFocus?: (context: SurfaceContext) => Locator;
   /** Parent layers to close after the audited one, innermost first. */
   parents?: (page: Page) => readonly Locator[];
+  /** A parent that asks for confirmation before discarding unfinished work. */
+  discardParent?: (page: Page) => Promise<void>;
   /** The viewport the trigger exists at, when it is not the desktop (a phone-only filter button). */
   viewport?: { width: number; height: number };
 } & (

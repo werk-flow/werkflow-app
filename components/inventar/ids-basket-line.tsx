@@ -1,6 +1,9 @@
 'use client';
 
-import { Card } from '@/components/ui/card';
+import type { ReactNode } from 'react';
+
+import { FormPair } from '@/components/shared/form-pair';
+import { RecordRow } from '@/components/shared/record-rows';
 import { Field } from '@/components/ui/field';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -76,6 +79,22 @@ function choiceLabel(view: IdsBasketLineView, choice: IdsBasketChoice): string {
   return 'Nicht übernehmen';
 }
 
+/** What the shop sent for the line, with everything that speaks for or against the proposal. */
+function lineEvidence({ line }: IdsBasketLineView, price: string | null): readonly ReactNode[] {
+  return [
+    `Art.-Nr. ${line.articleNumber}`,
+    price,
+    line.hasRawMaterialSurcharge && 'Enthält Metallzuschlag laut Großhandel',
+    line.notice && <p className="text-foreground">Hinweis vom Shop: {line.notice}</p>,
+    line.technicalClarification && 'Der Shop meldet technischen Klärungsbedarf.',
+    line.errorCode !== null && (
+      <p className="text-destructive-text">
+        Der Shop konnte diese Position nicht auflösen{line.errorText ? `: ${line.errorText}` : '.'}
+      </p>
+    ),
+  ];
+}
+
 export function BasketLine({
   view,
   decision,
@@ -91,67 +110,56 @@ export function BasketLine({
   articleError: string | undefined;
   onChange: (next: LineDecision) => void;
 }) {
-  const { line, position } = view;
-  const price = shopPriceLabel(view, decision);
-  const title = line.shortText ?? line.articleNumber;
+  const { position } = view;
   return (
     <li>
-      <Card className="gap-3 p-3 sm:p-4">
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
-          <div className="min-w-0 wrap-anywhere">
-            <p className="text-sm font-medium">
-              {position}. {title}
-            </p>
-            <p className="text-xs text-muted-foreground">Art.-Nr. {line.articleNumber}</p>
-          </div>
-          <p className="shrink-0 text-sm font-medium tabular-nums">{shopQuantityLabel(view)}</p>
-        </div>
-        {price && <p className="text-xs text-muted-foreground">{price}</p>}
-        {line.hasRawMaterialSurcharge && (
-          <p className="text-xs text-muted-foreground">Enthält Metallzuschlag laut Großhandel</p>
-        )}
-        {line.notice && <p className="text-xs wrap-anywhere">Hinweis vom Shop: {line.notice}</p>}
-        {line.technicalClarification && (
-          <p className="text-xs text-muted-foreground">Der Shop meldet technischen Klärungsbedarf.</p>
-        )}
-        {line.errorCode !== null && (
-          <p className="text-xs text-destructive-text wrap-anywhere">
-            Der Shop konnte diese Position nicht auflösen{line.errorText ? `: ${line.errorText}` : '.'}
-          </p>
-        )}
-        <Field label={`Übernahme von Position ${position}`} htmlFor={choiceId(position)} error={choiceError}>
-          <Select
-            value={decision.choice}
-            disabled={disabled}
-            onValueChange={(choice) => {
-              const next = IDS_BASKET_CHOICES.find(
-                (option) => option === choice && offersBasketChoice(view, option),
-              );
-              if (next) onChange({ choice: next, article: next === 'item' ? decision.article : null });
-            }}
+      <RecordRow
+        kind="line"
+        title={`${position}. ${view.line.shortText ?? view.line.articleNumber}`}
+        amount={shopQuantityLabel(view)}
+        details={lineEvidence(view, shopPriceLabel(view, decision))}
+      >
+        {/* A proposal takes the row, so its article reads in full; a second field shares it. */}
+        <FormPair>
+          <Field
+            density="form"
+            label={`Übernahme von Position ${position}`}
+            htmlFor={choiceId(position)}
+            error={choiceError}
           >
-            <SelectTrigger id={choiceId(position)}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {IDS_BASKET_CHOICES.filter((choice) => offersBasketChoice(view, choice)).map((choice) => (
-                <SelectItem key={choice} value={choice}>
-                  {choiceLabel(view, choice)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-        {decision.choice === 'item' && (
-          <ArticlePicker
-            position={position}
-            article={decision.article}
-            disabled={disabled}
-            error={articleError}
-            onPick={(article) => onChange({ choice: 'item', article })}
-          />
-        )}
-      </Card>
+            <Select
+              value={decision.choice}
+              disabled={disabled}
+              onValueChange={(choice) => {
+                const next = IDS_BASKET_CHOICES.find(
+                  (option) => option === choice && offersBasketChoice(view, option),
+                );
+                if (next) onChange({ choice: next, article: next === 'item' ? decision.article : null });
+              }}
+            >
+              <SelectTrigger id={choiceId(position)} className="text-left">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {IDS_BASKET_CHOICES.filter((choice) => offersBasketChoice(view, choice)).map((choice) => (
+                  <SelectItem key={choice} value={choice}>
+                    {choiceLabel(view, choice)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          {decision.choice === 'item' && (
+            <ArticlePicker
+              position={position}
+              article={decision.article}
+              disabled={disabled}
+              error={articleError}
+              onPick={(article) => onChange({ choice: 'item', article })}
+            />
+          )}
+        </FormPair>
+      </RecordRow>
     </li>
   );
 }
@@ -175,7 +183,13 @@ function ArticlePicker({
       ? [{ value: article.id, label: article.name, unit: article.unit }, ...articles.options]
       : articles.options;
   return (
-    <Field label={`Artikel für Position ${position}`} htmlFor={articleId(position)} required error={error}>
+    <Field
+      density="form"
+      label={`Artikel für Position ${position}`}
+      htmlFor={articleId(position)}
+      required
+      error={error}
+    >
       <SearchableSelect
         id={articleId(position)}
         disabled={disabled}

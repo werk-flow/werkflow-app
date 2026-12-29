@@ -1,10 +1,9 @@
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
-import { RegionLoadError } from '@/components/shared/region-load-error';
-import { SectionTitle } from '@/components/shared/section-title';
-import { SubpageHeader } from '@/components/shared/subpage-header';
+import { TimeListFrame } from '@/components/zeiterfassung/time-list-frame';
+import { TimeListRead } from '@/components/zeiterfassung/time-list-read';
+import { TimePeriodAction } from '@/components/zeiterfassung/time-period-action';
 import { TimePeriodList } from '@/components/zeiterfassung/time-period-list';
-import { TimePeriodPrepareForm } from '@/components/zeiterfassung/time-period-prepare-form';
+import { requireAuth } from '@/lib/time-accounts/access';
 import { getTimeAccountAccess } from '@/lib/time-accounts/actions';
 import { addLocalMonthsClamped, getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { getTimePeriods } from '@/lib/time-accounts/queries';
@@ -16,35 +15,36 @@ function defaultMonth(): string {
 }
 
 export default async function TimePeriodsPage() {
-  const [periods, access] = await Promise.all([getTimePeriods(), getTimeAccountAccess()]);
+  const [periods, access, context] = await Promise.all([
+    getTimePeriods(),
+    getTimeAccountAccess(),
+    requireAuth(),
+  ]);
+  const denied = !access.canManage && !access.managementReadFailed;
+  const key = [context.orgId, context.userId, context.role].join('/');
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6">
+    <>
       <LiveRouteRefresh tables={[...TIME_PERIOD_LIST_LIVE_TABLES, 'time_sessions']} />
-      <SubpageHeader
-        title="Abrechnungsperioden"
-        description="Jeder Kalendermonat wird vorbereitet, geprüft und dann für die Lohnabrechnung abgeschlossen."
-      />
-      {access.canManage ? (
-        <Card>
-          <CardHeader>
-            <SectionTitle className="leading-6 text-foreground">
-              Monat vorbereiten oder neu berechnen
-            </SectionTitle>
-          </CardHeader>
-          <CardContent>
-            <TimePeriodPrepareForm initialMonth={defaultMonth()} />
-          </CardContent>
-        </Card>
-      ) : null}
-      {!access.canManage && !access.managementReadFailed ? (
+      {denied ? (
         <p className="text-sm text-muted-foreground">
           Diese Übersicht ist für Büro- und Freigaberollen bestimmt.
         </p>
-      ) : null}
-      {access.managementReadFailed || (access.canManage && !periods.success) ? (
-        <RegionLoadError title="Die Perioden konnten nicht geladen werden" />
-      ) : null}
-      {access.canManage && periods.success ? <TimePeriodList periods={periods.data} /> : null}
-    </div>
+      ) : (
+        <TimeListFrame>
+          <TimePeriodAction key={key} initialMonth={defaultMonth()} isOffice={access.isOffice} />
+          <TimeListRead
+            key={`results-${key}`}
+            state={
+              access.canManage && periods.success
+                ? {
+                    kind: 'ready',
+                    content: <TimePeriodList periods={periods.data} isOffice={access.isOffice} />,
+                  }
+                : { kind: 'failed', message: 'Die Perioden konnten nicht geladen werden' }
+            }
+          />
+        </TimeListFrame>
+      )}
+    </>
   );
 }

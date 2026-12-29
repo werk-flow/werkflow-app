@@ -1,3 +1,6 @@
+import { periodOpenLinks } from '../../../golden/support/steps/time-area';
+import { uploadInvoices, uploadLayer } from '../invoice-steps';
+import { dismissDialog } from '../../../golden/support/steps/interaction';
 import { WORK_OPENERS } from '../dialog-openers/work';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { inactiveKiSuggestions } from '../../../../lib/testing/drift/ki-suggestions';
@@ -15,7 +18,7 @@ import { shellSettlePlan } from '../acceptance-settle-plan';
 import type { DialogOpener } from '../dialog-opener';
 import { openLayerAt } from '../open-layer';
 import { settleShell } from '../settle-shell';
-import { openSurface } from '../surface-routes';
+import { openIncomingRecord, openSurface } from '../surface-routes';
 import { surfaceFixture } from '../surface-fixtures';
 import { startRunningAnswer } from './assistant';
 import { seedCompany } from './company';
@@ -58,6 +61,22 @@ export type CompanyScreen = {
 
 async function checkKiStart(page: Page): Promise<void> {
   expect(await inactiveKiSuggestions(page), 'only actions use the suggestion fill').toEqual([]);
+}
+
+const incomingFile = 'Wareneingang-451.xml';
+async function withIncomingInvoice(page: Page, world: TestWorld): Promise<void> {
+  await surfaceFixture(world, 'company.incoming', async () => {
+    await uploadInvoices(page, [incomingFile]);
+    const layer = uploadLayer(page);
+    await expect(layer).toContainText('1 Rechnung ist aufgenommen.');
+    await dismissDialog(layer);
+    return incomingFile;
+  });
+}
+
+async function withIncomingRecord(page: Page, world: TestWorld): Promise<void> {
+  const { organizationId } = await kiOrganizationFor(world);
+  await openIncomingRecord(page, world, organizationId);
 }
 
 const withMonth = async (page: Page, world: TestWorld): Promise<void> => {
@@ -263,6 +282,37 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/rechnungen/[invoiceId]',
     at: ({ records }) => `/rechnungen/${records.id('invoice', 'gestellt')}`,
     shows: ['Per Post an Familie Hartmann-Lindner.', 'USt. 19 % auf 3.468,00 €'],
+    empty: ['Noch keine Zahlung'],
+  },
+  {
+    id: 'admin-eingang',
+    role: 'admin',
+    route: '/rechnungen/eingang',
+    prepare: withIncomingInvoice,
+    shows: [incomingFile],
+  },
+  {
+    id: 'buero-eingang',
+    role: 'buero',
+    route: '/rechnungen/eingang',
+    prepare: withIncomingInvoice,
+    shows: [incomingFile],
+  },
+  {
+    id: 'admin-eingangsrechnung',
+    role: 'admin',
+    route: '/rechnungen/eingang/[supplierInvoiceId]',
+    at: () => '/rechnungen/eingang',
+    prepare: withIncomingRecord,
+    shows: ['Positionen', 'Verlauf'],
+  },
+  {
+    id: 'buero-eingangsrechnung',
+    role: 'buero',
+    route: '/rechnungen/eingang/[supplierInvoiceId]',
+    at: () => '/rechnungen/eingang',
+    prepare: withIncomingRecord,
+    shows: ['Positionen', 'Verlauf'],
   },
   {
     id: 'admin-offene-posten',
@@ -369,7 +419,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     at: () => '/zeiterfassung/perioden',
     prepare: async (page, world) => {
       await withMonth(page, world);
-      await page.getByRole('main').getByRole('link', { name: 'Öffnen', exact: true }).click();
+      await periodOpenLinks(page.getByRole('main')).click();
       await page.waitForURL(/\/zeiterfassung\/perioden\/[0-9a-f-]{36}$/);
     },
     shows: ['Aleksandra Wojciechowska'],
@@ -755,6 +805,8 @@ const NO_COMPANY =
 export const SCREENS_WITHOUT_DATA: Readonly<Partial<Record<CompanyRoute, string>>> = {
   '/automationen':
     'No layout of the drift guard holds this page yet. The set `automationen-2026-12-25` opens it with customers in every stage.',
+  '/automationen/[caseId]':
+    'As `/automationen`: the set `automationen-2026-12-25` opens a case in every state.',
   '/einstellungen/dashboard': NO_OPTIONS,
   '/einstellungen/kalender': NO_OPTIONS,
   '/einstellungen/kunden': NO_OPTIONS,
@@ -775,7 +827,8 @@ export const SCREENS_WITHOUT_DATA: Readonly<Partial<Record<CompanyRoute, string>
   'not-found': NO_COMPANY,
   '/fotos':
     'Its visitor is a customer without an account. The capture set `automationen-2026-12-25` opens every step behind a link.',
-  '/fotos/datenschutz': 'It is a fixed text, the same for every customer.',
+  '/fotos/datenschutz':
+    'It is a fixed text; only the business above it comes from a link, which the company does not hold.',
   '/onboarding/start': NO_COMPANY,
   '/onboarding/join-organization': NO_COMPANY,
   '/onboarding/create-organization': NO_COMPANY,

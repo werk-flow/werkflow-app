@@ -10,6 +10,7 @@ import {
   openWorkArtifact,
   workArtifactDialog,
 } from '../../../golden/support/spec-helpers/work-artifact-dialog';
+import { fieldPackTab } from '../../../golden/support/steps/work';
 import type { TestWorld } from '../../../golden/support/world';
 import { stateCaptureId } from '../acceptance-state-plan';
 import { acceptanceSet, type SetCapture } from '../acceptance-sets';
@@ -65,6 +66,13 @@ async function showChange(scope: Locator): Promise<void> {
   const sum = scope.getByText(/^Mit freigegebenen Nachträgen$|· freigegeben$/).first();
   await sum.scrollIntoViewIfNeeded();
   await expect(sum).toBeVisible();
+}
+
+/** The field worker's „Auftragsumfang“ sits behind the page's order tab wherever the page has tabs. */
+async function showFieldChange(scope: Locator): Promise<void> {
+  const order = fieldPackTab(scope.page().getByRole('main'), 'order');
+  if (await order.isVisible()) await order.click();
+  await showChange(scope);
 }
 
 function jobPage(title: string, withExtra: boolean) {
@@ -175,7 +183,7 @@ acceptanceSet({
       view: { kind: 'page' },
       ...both,
       destination: releasedJobPage,
-      act: showChange,
+      act: showFieldChange,
     },
     {
       id: 'employee-auftragsumfang-nach-aufwand',
@@ -184,7 +192,7 @@ acceptanceSet({
       view: { kind: 'page' },
       ...both,
       destination: timeAndMaterialJobPage,
-      act: showChange,
+      act: showFieldChange,
     },
     {
       id: 'admin-nachtragsangebot',

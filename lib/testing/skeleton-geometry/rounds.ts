@@ -17,7 +17,7 @@ export const SKELETON_ROUND_PARTS: Readonly<Partial<Record<SurfaceGroup, number>
   personnel: 2,
   settings: 8,
   inventory: 3,
-  commercial: 4,
+  commercial: 3,
   service: 3,
   field: 2,
   'field-time': 0,

@@ -1,5 +1,7 @@
 'use client';
 
+import { RecordBody } from '@/components/shared/record-rows';
+import { ActivityTitle, ActivityDetails, ActivityButtons, FollowUpRow } from './customer-section-parts';
 import { Check, Pencil, Plus, X } from 'lucide-react';
 import { Section } from '@/components/shared/section';
 import { Marker } from '@/components/ui/marker';
@@ -11,7 +13,7 @@ import { TextLink } from '@/components/ui/text-link';
 import { isFollowUpOverdue } from '@/lib/customer-relationships/resolution';
 import type { ClientFollowUp } from '@/lib/customer-relationships/types';
 import { FOLLOW_UP_LIST_ID } from './use-follow-up-editor';
-import { cn, formatBerlinDateTime } from '@/lib/utils';
+import { formatBerlinDateTime } from '@/lib/utils';
 
 interface FollowUpsSectionProps {
   openFollowUps: ClientFollowUp[];
@@ -30,7 +32,7 @@ export function FollowUpsSection(props: FollowUpsSectionProps) {
   return (
     <Section
       title="Nachfassaktionen"
-      {...(open.length > 0 && { count: open.length })}
+      count={open.length || ''}
       action={{
         label: 'Anlegen',
         name: 'Nachfassaktion anlegen',
@@ -41,7 +43,7 @@ export function FollowUpsSection(props: FollowUpsSectionProps) {
       state={{
         kind: 'ready',
         content: (
-          <div className="grid gap-3">
+          <RecordBody>
             {open.length === 0 ? (
               <EmptyState
                 size="compact"
@@ -55,7 +57,7 @@ export function FollowUpsSection(props: FollowUpsSectionProps) {
               </div>
             )}
             {historic}
-          </div>
+          </RecordBody>
         ),
       }}
     />
@@ -111,17 +113,17 @@ function OpenFollowUpRow({
   followUp: ClientFollowUp;
 }) {
   return (
-    <article
-      className={cn('flex items-start gap-2 py-2.5', focusedFollowUpId === followUp.id && 'bg-accent')}
-      data-follow-up-id={followUp.id}
-      data-overdue={isFollowUpOverdue(followUp.dueAt, followUp.status) ? 'true' : 'false'}
+    <FollowUpRow
+      id={followUp.id}
+      focused={focusedFollowUpId === followUp.id}
+      overdue={isFollowUpOverdue(followUp.dueAt, followUp.status)}
     >
-      <div className="grid min-w-0 flex-1 gap-0.5 text-action wrap-anywhere text-muted-foreground">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+      <ActivityDetails active>
+        <ActivityTitle>
           <p className="text-sm font-semibold text-foreground">{followUp.title}</p>
           <InlinePending active={isBusy(followUp.id)} />
           <FollowUpMarkers followUp={followUp} />
-        </div>
+        </ActivityTitle>
         <p>{followUpDueText(followUp)}</p>
         {followUp.note && <p>{followUp.note}</p>}
         {followUp.sourceLabel && (
@@ -133,14 +135,14 @@ function OpenFollowUpRow({
             )}
           </p>
         )}
-      </div>
+      </ActivityDetails>
       <OpenFollowUpActions
         followUp={followUp}
         isBusy={isBusy}
         onEditFollowUp={onEditFollowUp}
         onTransitionFollowUp={onTransitionFollowUp}
       />
-    </article>
+    </FollowUpRow>
   );
 }
 
@@ -154,14 +156,14 @@ function OpenFollowUpActions({
   followUp: ClientFollowUp;
 }) {
   return (
-    <div className="-my-1 flex shrink-0 text-muted-foreground">
+    <ActivityButtons>
       <Button
         variant="ghost"
         size="icon"
         label={`Nachfassaktion ${followUp.title} bearbeiten`}
         onClick={() => onEditFollowUp(followUp)}
       >
-        <Pencil className="size-3.5" />
+        <Pencil />
       </Button>
       <Button
         variant="ghost"
@@ -170,7 +172,7 @@ function OpenFollowUpActions({
         disabled={isBusy(followUp.id)}
         onClick={() => onTransitionFollowUp(followUp, 'completed')}
       >
-        <Check className="size-3.5" />
+        <Check />
       </Button>
       <Button
         variant="ghost"
@@ -179,9 +181,9 @@ function OpenFollowUpActions({
         disabled={isBusy(followUp.id)}
         onClick={() => onTransitionFollowUp(followUp, 'cancelled')}
       >
-        <X className="size-3.5" />
+        <X />
       </Button>
-    </div>
+    </ActivityButtons>
   );
 }
 
@@ -191,14 +193,14 @@ function HistoricFollowUpList({ historicFollowUps }: { historicFollowUps: Client
     <FormDisclosure label={`Abgeschlossene und abgebrochene Nachfassaktionen (${historicFollowUps.length})`}>
       <div className="divide-y border-y text-action text-muted-foreground">
         {historicFollowUps.map((followUp) => (
-          <div key={followUp.id} className="grid gap-0.5 py-2">
+          <ActivityDetails key={followUp.id} historic>
             <p className="font-medium text-foreground">{followUp.title}</p>
             <p>
               {followUp.status === 'completed' ? 'Erledigt' : 'Abgebrochen'} ·{' '}
               {formatBerlinDateTime(followUp.completedAt ?? followUp.cancelledAt ?? followUp.updatedAt)}
             </p>
             {followUp.resolutionNote && <p>{followUp.resolutionNote}</p>}
-          </div>
+          </ActivityDetails>
         ))}
       </div>
     </FormDisclosure>

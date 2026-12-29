@@ -1,35 +1,29 @@
+import { isJsonRecord } from '@/lib/supabase/json';
 import type { RealtimeChangeEvent } from './events';
 import { TRANSACTION_STAMPED_TABLES } from './tables';
 
 /**
  * The echo of a person's own save (docs/technical/realtime-and-caching.md,
- * "Own-save echo"). A Server Action renders the route into its response after
+ * "Client freshness contract"). A Server Action renders the route into its response after
  * its write committed, so the Realtime events of that write carry nothing the
  * new props lack. Every row a transaction writes in a stamped table shares
  * the transaction's start time as `updated_at`, so the stamps of the rows a
  * save returns name its transactions. A start time is no unique identity: two
- * transactions can start in one microsecond. An event is covered only when its
+ * transactions can start in one microsecond. A stamped update is covered only when its
  * stamp is one the save returned and its row is one the save named (a row's
  * `id` or a reference such as `jobId`): a route refresh would render the same
- * data again. Any other event, a synthetic catch-up, and an event of an
+ * data again. A synthetic catch-up and an event of an
  * unstamped table refresh as before. A stamp read during the save names a
  * transaction that committed even earlier, so recording every stamp of the
  * result is safe too.
  *
- * The echo can arrive before the save's response: the write commits first and
- * the response still renders the route. While a save of this tab runs, an
- * event of a stamped table waits and is judged once every running save
- * settled and recorded its result. The wait is bounded: a save holds events
- * only for `OWN_SAVE_HOLD_MS` after it started, a held event is released
- * after that time at the latest and is never held a second time, so a slow save, a task that never
- * settles (`untilPageLeaves`) or a read run through the same hook delays
- * another writer's change by at most that time and never drops it.
- */
-
-/**
- * How long a running save holds the events that may be its echo. No Realtime debounce: it waits for
- * the save's response, and the refresh it releases still goes through the shared scheduler. One
- * second keeps another writer's change inside the two-second live target (`LIVE_TARGET_MS`).
+ * A planned line returns only its new id. That covers its INSERT alone.
+ * Later updates must still refresh the page.
+ *
+ * The echo can arrive before the save's response. Stamped events wait up
+ * to one hold from the save's start. Only an event the running save names
+ * can wait one hold from arrival instead because its answer renders that row.
+ * A mismatch still goes through the shared scheduler.
  */
 const OWN_SAVE_HOLD_MS = 1_000;
 /** How long a recorded stamp covers its echo; the echo lands within about a second. */
@@ -65,7 +59,7 @@ function transactionStamp(value: unknown): string | null {
   return `${epochSeconds}.${fraction.padEnd(6, '0')}`;
 }
 
-type SaveRecord = { stamps: Set<string>; rowIds: Set<string>; at: number };
+type SaveRecord = { stamps: Set<string>; rowIds: Set<string>; at: number; jobUpdateOnly?: true };
 
 function isRowReference(key: string): boolean {
   return key === 'id' || key.endsWith('Id') || key.endsWith('_id');
@@ -87,28 +81,42 @@ function collectSave(value: unknown, depth: number, save: SaveRecord, budget: { 
   }
 }
 
+type SaveTarget =
+  | { table: 'job_instruction_items' | 'jobs'; id: string }
+  | { table: 'job_material_lines'; jobId: string; itemId: string };
+
+type RunningSave = { deadline: number; target: SaveTarget | undefined };
+
+function matchesTarget(event: RealtimeChangeEvent, target: SaveTarget | undefined): boolean {
+  if (!target || event.table !== target.table || !event.new) return false;
+  return target.table !== 'job_material_lines'
+    ? event.eventType === 'UPDATE' && event.new.id === target.id
+    : event.eventType === 'INSERT' &&
+        event.new.job_id === target.jobId &&
+        event.new.item_id === target.itemId;
+}
+
 type OwnWriteRegistry = {
   /** Records the transaction stamps and row ids a save returned, and returns the result. */
   recorded: <Result>(result: Result, now?: number) => Result;
   /** Awaits a save, records its result and releases the events held while it ran. */
-  track: <Result>(save: Promise<Result>) => Promise<Result>;
-  /**
-   * True when the event is held for a recent running save: `then` runs once the
-   * running saves settled, after `OWN_SAVE_HOLD_MS` at the latest. False
-   * when no save started within that time or the event cannot be an echo.
-   */
+  track: <Result>(save: Promise<Result>, target?: SaveTarget) => Promise<Result>;
+  /** A held event is judged once on settlement or at its deadline. */
   heldForSave: (event: RealtimeChangeEvent, then: () => void) => boolean;
-  /** True for a real event of a stamped table, of a row one save named, with a stamp that save returned. */
+  /** True for a saved row at its returned stamp or the INSERT of a newly planned line. */
   covers: (event: RealtimeChangeEvent, now?: number) => boolean;
 };
 
-function createOwnWriteRegistry(): OwnWriteRegistry {
-  let saves: SaveRecord[] = [];
-  const runningSaves = new Set<{ startedAt: number }>();
-  // Each held event keeps its own deadline: OWN_SAVE_HOLD_MS after the newest save that ran when it
-  // arrived started. An earlier save's deadline never cuts a later save's echo short, and a later
-  // save never stretches the wait of an event that arrived before it.
-  let held: Array<{ event: RealtimeChangeEvent; then: () => void; deadline: number }> = [];
+function createSaveHolds() {
+  const runningSaves = new Set<RunningSave>();
+  // Only saves running on arrival may hold the event. When there is a specific
+  // match, an unrelated task (including the outer dialog) cannot keep it waiting.
+  let held: Array<{
+    event: RealtimeChangeEvent;
+    then: () => void;
+    deadline: number;
+    waitingFor: Map<RunningSave, number>;
+  }> = [];
   // An event waits once. Every listener's copy of one event waits together; once released, the
   // event is judged and never held again for a newer save.
   const released = new WeakSet<RealtimeChangeEvent>();
@@ -133,54 +141,102 @@ function createOwnWriteRegistry(): OwnWriteRegistry {
       Math.max(0, next - Date.now()),
     );
   };
-  const release = (): void => {
-    const waiting = held;
-    held = [];
+  const release = (finished: RunningSave): void => {
+    runningSaves.delete(finished);
+    const now = Date.now();
+    const ready: typeof held = [];
+    held = held.filter((entry) => {
+      if (entry.waitingFor.delete(finished)) entry.deadline = Math.max(...entry.waitingFor.values());
+      if (entry.deadline > now) return true;
+      ready.push(entry);
+      return false;
+    });
     schedule();
-    judge(waiting);
+    judge(ready);
   };
-  // A save older than the bound holds nothing; dropping it keeps a task that never settles from piling up.
-  const holding = (now: number): boolean => {
-    for (const save of runningSaves) if (now - save.startedAt >= OWN_SAVE_HOLD_MS) runningSaves.delete(save);
-    return runningSaves.size > 0;
+  const heldForSave: OwnWriteRegistry['heldForSave'] = (event, then) => {
+    if (!event.new || !STAMPED_TABLES.has(event.table) || released.has(event)) return false;
+    const now = Date.now();
+    const recent = new Map<RunningSave, number>();
+    const matching = new Map<RunningSave, number>();
+    for (const save of runningSaves) {
+      const expires = save.deadline + (save.target ? OWN_SAVE_HOLD_MS : 0);
+      if (now >= expires) runningSaves.delete(save);
+      else if (matchesTarget(event, save.target)) {
+        matching.set(save, Math.min(expires, now + OWN_SAVE_HOLD_MS));
+      } else if (now < save.deadline && (!save.target || save.target.table === 'job_instruction_items')) {
+        // A status change or an individual material booking never holds unrelated events.
+        recent.set(save, save.deadline);
+      }
+    }
+    const waitingFor = matching.size ? matching : recent;
+    if (!waitingFor.size) return false;
+    held.push({ event, then, waitingFor, deadline: Math.max(...waitingFor.values()) });
+    schedule();
+    return true;
   };
-  const recorded = <Result>(result: Result, now = Date.now()): Result => {
+  return { runningSaves, release, heldForSave };
+}
+
+function createOwnWriteRegistry(): OwnWriteRegistry {
+  let saves: SaveRecord[] = [];
+  const insertedLines = new Map<string, number>();
+  const { runningSaves, release, heldForSave } = createSaveHolds();
+  const recorded = <Result>(result: Result, now = Date.now(), jobId?: string): Result => {
     const save: SaveRecord = { stamps: new Set(), rowIds: new Set(), at: now };
-    collectSave(result, 0, save, { left: RESULT_WALK_VALUES });
+    if (jobId !== undefined) {
+      // The action can settle before the route commits. Only this job's UPDATE
+      // uses the execution event's stamp, never another id in the gate snapshot.
+      const stamp = isJsonRecord(result) && result.success === true && transactionStamp(result.jobUpdatedAt);
+      if (stamp) {
+        save.jobUpdateOnly = true;
+        save.rowIds.add(jobId);
+        save.stamps.add(stamp);
+      }
+    } else collectSave(result, 0, save, { left: RESULT_WALK_VALUES });
     saves = saves.filter((earlier) => now - earlier.at <= OWN_WRITE_STAMP_LIFETIME_MS);
+    for (const [id, at] of insertedLines)
+      if (now - at > OWN_WRITE_STAMP_LIFETIME_MS) insertedLines.delete(id);
     if (save.stamps.size && save.rowIds.size) saves.push(save);
     return result;
   };
   return {
     recorded,
-    track: async (save) => {
-      const running = { startedAt: Date.now() };
+    track: async (save, target) => {
+      const running = { deadline: Date.now() + OWN_SAVE_HOLD_MS, target };
       runningSaves.add(running);
       try {
-        return recorded(await save);
+        const result = recorded(await save, Date.now(), target?.table === 'jobs' ? target.id : undefined);
+        if (
+          target?.table === 'job_material_lines' &&
+          isJsonRecord(result) &&
+          result.success === true &&
+          typeof result.lineId === 'string'
+        ) {
+          insertedLines.set(result.lineId, Date.now());
+        }
+        return result;
       } finally {
-        runningSaves.delete(running);
-        if (!holding(Date.now())) release();
+        release(running);
       }
     },
-    heldForSave: (event, then) => {
-      if (!event.new || !STAMPED_TABLES.has(event.table) || released.has(event) || !holding(Date.now()))
-        return false;
-      // Never OWN_SAVE_HOLD_MS after the event: another writer's change that arrives late in a save
-      // must still meet the live target.
-      const newestStart = Math.max(...Array.from(runningSaves, (save) => save.startedAt));
-      held.push({ event, then, deadline: newestStart + OWN_SAVE_HOLD_MS });
-      schedule();
-      return true;
-    },
+    heldForSave,
     covers: (event, now = Date.now()) => {
       if (!event.new || !STAMPED_TABLES.has(event.table)) return false;
       const stamp = transactionStamp(event.new.updated_at);
       const rowId = event.new.id;
-      if (!stamp || typeof rowId !== 'string') return false;
+      if (typeof rowId !== 'string') return false;
+      if (event.table === 'job_material_lines' && event.eventType === 'INSERT') {
+        const at = insertedLines.get(rowId);
+        if (at !== undefined && now - at <= OWN_WRITE_STAMP_LIFETIME_MS) return true;
+      }
+      if (!stamp) return false;
       return saves.some(
         (save) =>
-          now - save.at <= OWN_WRITE_STAMP_LIFETIME_MS && save.stamps.has(stamp) && save.rowIds.has(rowId),
+          now - save.at <= OWN_WRITE_STAMP_LIFETIME_MS &&
+          (!save.jobUpdateOnly || (event.table === 'jobs' && event.eventType === 'UPDATE')) &&
+          save.stamps.has(stamp) &&
+          save.rowIds.has(rowId),
       );
     },
   };

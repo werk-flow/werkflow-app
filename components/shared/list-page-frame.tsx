@@ -21,6 +21,8 @@ type Primary = { label: string; docked?: boolean } &
   (| { kind: 'create'; dialog?: ReactElement }
     /** Pending while the click still waits, for example for its dialog's module. */
     | { kind: 'action'; onClick: () => void; pending?: boolean }
+    /** Several things to create: the list puts its menu around the trigger, or returns null where nothing is created. */
+    | { kind: 'menu'; disabled: boolean; menu: (trigger: ReactElement) => ReactElement | null }
     | { kind: 'loading' }
     /** Creates on a page of its own; it opens in a new tab as every link does. */
     | { kind: 'link'; href: string }
@@ -50,6 +52,14 @@ function ListAction({ primary, phone, icon }: { primary: Primary; phone: boolean
       >
         {words}
       </Button>
+    ) : primary.kind === 'menu' ? (
+      (primary.menu(
+        <Button type="button" size={size} className={className} disabled={primary.disabled}>
+          {words}
+        </Button>,
+      ) ??
+      // Where nothing is created, the header keeps the button's height; the phone's bar hides itself.
+      (phone ? null : <div className="h-9" />))
     ) : primary.kind === 'link' ? (
       <Button asChild size={size} className={className}>
         <Link href={primary.href}>{words}</Link>
@@ -98,7 +108,9 @@ interface ListPageFrameProps {
   icon: ReactElement;
   /** The list this one belongs to: its path above the title. */
   back?: PageBreadcrumb;
-  title: string;
+  title: ReactNode;
+  /** A short header action that keeps its place beside the phone title. */
+  compactAction?: ReactNode;
   /** The area above the title, for a list outside the app shell. */
   eyebrow?: string;
   /** The area's one `AreaNav`. The page passes it, so a list outside an area does not load it. */
@@ -119,6 +131,7 @@ interface ListPageFrameProps {
 /** One create dialog and one visible trigger. On phones the trigger follows the scroll region. */
 export function ListPageFrame({
   icon,
+  compactAction,
   back,
   title,
   eyebrow,
@@ -142,7 +155,7 @@ export function ListPageFrame({
   const frame = (
     <PageShell pattern="list-page">
       <PageHeader
-        pattern="list-page"
+        {...(!compactAction && { pattern: 'list-page' as const })}
         title={title}
         {...(back && { breadcrumbs: [back] })}
         {...(eyebrow && { eyebrow })}
@@ -165,12 +178,13 @@ export function ListPageFrame({
           )
         }
         actions={
-          (menu || primary) && (
+          compactAction ||
+          ((menu || primary) && (
             <>
               {menu}
               {primary && <ListAction icon={icon} primary={primary} phone={false} />}
             </>
-          )
+          ))
         }
       />
       {primary !== undefined ? (
@@ -193,14 +207,14 @@ export function ListPageSkeleton({
   primary,
   ...props
 }: Omit<ComponentProps<typeof ListPageFrame>, 'primary' | 'icon'> & {
-  primary?: Pick<Primary, 'label' | 'docked'>;
+  primary?: Pick<Primary, 'label' | 'docked'> | Extract<Primary, { kind: 'menu' }> | undefined;
 }) {
   // Button padding depends on a direct SVG child, even while the contents are invisible.
   return (
     <ListPageFrame
       {...props}
       icon={<svg aria-hidden="true" />}
-      {...(primary && { primary: { ...primary, kind: 'loading' } })}
+      {...(primary && { primary: { kind: 'loading', ...primary } })}
     />
   );
 }
