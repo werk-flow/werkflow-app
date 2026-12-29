@@ -10,7 +10,7 @@ import type { StoredToday } from '@/lib/field-sync/device/today-store';
 import type { OnCallOverview } from '@/lib/on-call/types';
 import type { LiveClockState } from '@/lib/time-tracking/types';
 
-type Scope = { userId: string; organizationId: string; role: 'employee' | 'buero' };
+type Scope = { firstName?: string; userId: string; organizationId: string; role: 'employee' | 'buero' };
 
 type ClockView = {
   state: LiveClockState | null;
@@ -128,8 +128,9 @@ export function TodayRefreshOnStart(): null {
   return null;
 }
 
-export function useUserProfile(): { profile: { id: string } } {
-  return { profile: { id: useSyncExternalStore(subscribe, () => scope).userId } };
+export function useUserProfile() {
+  const { userId, firstName } = useSyncExternalStore(subscribe, () => scope);
+  return { profile: { id: userId, firstName: firstName ?? null } };
 }
 
 export function useOrganization(): { activeOrg: { orgId: string; role: Scope['role'] } } {

@@ -1,9 +1,20 @@
 import type { ReactElement } from 'react';
 
 import { ListDayParts, ListDayRowSkeleton } from '@/components/shared/list-day';
+import { PAGE_TITLE_CLASS } from '@/components/shared/page-title';
+import { buttonSkeleton } from '@/components/ui/button-skeleton';
 import { buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
+
+export type StartSectionKind = 'clock' | 'einsaetze' | 'tasks';
+
+export function startHeadingClass(kind: StartSectionKind) {
+  return cn('flex flex-wrap items-center gap-x-2.5', kind === 'clock' ? 'mb-3' : 'mb-2.5');
+}
+
+export const GREETING_CLASS = cn(PAGE_TITLE_CLASS, 'text-greeting');
+export const CALENDAR_LABEL = 'Kalender';
 
 export const CLOCK_LINK = {
   variant: 'outline',
@@ -17,51 +28,93 @@ export const TASK_LINK = {
   className: 'w-full justify-between gap-3 px-0 text-sm',
 } as const;
 
-/** Two Einsätze while the phone reads its day. */
+/** Three Einsätze while the phone reads its day. */
 export function EinsaetzeSkeleton(): ReactElement {
   return (
     <div data-testid="worker-start-einsaetze-loading">
+      <ListDayRowSkeleton />
       <ListDayRowSkeleton />
       <ListDayRowSkeleton />
     </div>
   );
 }
 
-function SectionSkeleton({ children }: { children: ReactElement }): ReactElement {
+/** The route already has a desktop title. Reserve only the date beneath it in each column. */
+export function GreetingSkeleton({ route = false }: { route?: boolean }) {
   return (
-    <div className="space-y-3">
-      <Skeleton className="h-5 w-36" />
+    <div className="mb-6" aria-hidden="true">
+      <Skeleton className={cn(GREETING_CLASS, 'h-lh w-52', route && 'md:hidden')} />
+      <Skeleton className={cn('mt-1 h-5 w-36', route && 'md:hidden')} />
+    </div>
+  );
+}
+
+function SectionSkeleton({
+  kind,
+  children,
+}: {
+  kind: StartSectionKind;
+  children: ReactElement;
+}): ReactElement {
+  return (
+    <div>
+      <div className={startHeadingClass(kind)}>
+        <Skeleton className="h-5 w-24" />
+        {kind !== 'clock' && <Skeleton className="h-5 w-12" />}
+        {kind === 'einsaetze' &&
+          buttonSkeleton({
+            size: 'sm',
+            variant: 'ghost',
+            className: 'ml-auto',
+            children: (
+              <>
+                <span className="size-4" />
+                {CALENDAR_LABEL}
+              </>
+            ),
+          })}
+      </div>
       {children}
     </div>
   );
 }
 
 /** Only a confirmed assignment adds a current visit beneath the clock. */
-export function WorkerStartSkeleton(): ReactElement {
+export function WorkerStartSkeleton({ embedded = false }: { embedded?: boolean }): ReactElement {
   return (
     <div className="contents" aria-hidden="true">
       <ListDayParts
         now={
-          <SectionSkeleton>
-            <div className={cn(buttonVariants(CLOCK_LINK))}>
-              <div className="w-full space-y-1">
-                <Skeleton className="h-5 w-48" />
-                <Skeleton className="h-5 w-40" />
+          <div>
+            {!embedded && <GreetingSkeleton route />}
+            <SectionSkeleton kind="clock">
+              <div className={cn(buttonVariants(CLOCK_LINK))}>
+                <div className="w-full space-y-1">
+                  <Skeleton className="h-5 w-48" />
+                  <Skeleton className="h-5 w-40" />
+                </div>
               </div>
-            </div>
-          </SectionSkeleton>
+            </SectionSkeleton>
+          </div>
         }
         schedule={
-          <SectionSkeleton>
-            <EinsaetzeSkeleton />
-          </SectionSkeleton>
+          <div className={embedded ? undefined : '@4xl:pt-6'}>
+            <SectionSkeleton kind="einsaetze">
+              <EinsaetzeSkeleton />
+            </SectionSkeleton>
+          </div>
         }
         personal={
-          <SectionSkeleton>
-            <div className={cn(buttonVariants(TASK_LINK))}>
-              <Skeleton className="h-5 w-32" />
-            </div>
-          </SectionSkeleton>
+          <div className={embedded ? undefined : '@7xl:pt-6'}>
+            <SectionSkeleton kind="tasks">
+              <div className="border-t">
+                <div className={cn(buttonVariants(TASK_LINK))}>
+                  <Skeleton className="h-5 w-32" />
+                  <Skeleton className="size-4" />
+                </div>
+              </div>
+            </SectionSkeleton>
+          </div>
         }
       />
     </div>
