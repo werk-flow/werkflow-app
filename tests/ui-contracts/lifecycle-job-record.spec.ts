@@ -197,6 +197,24 @@ test('a project lead failure offers a retry beside the working parent link', asy
   await expect(main.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible();
 });
 
+test('the project next step updates when another session completes the last job', async ({ page }) => {
+  await openRecord(page, 'office-project');
+  const next = nextStepPanel(page);
+  await expect(next).toContainText('Arbeit fortführen oder Ausführung abschließen');
+  await page.evaluate(() => {
+    window.uiContractLifecycle.snapshot = {
+      ...window.uiContractLifecycle.snapshot,
+      targetType: 'project',
+      targetId: 'project',
+      isLegacy: true,
+      readiness: null,
+      executionState: 'execution_complete',
+    };
+    window.calendarContract.emit('jobs');
+  });
+  await expect(next).toContainText('Nächster Schritt: Ausführung abgeschlossen');
+});
+
 test('a project job refreshes when the lead changes or either source of the name changes', async ({
   page,
 }) => {

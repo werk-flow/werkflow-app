@@ -111,7 +111,8 @@ function useWorkLifecycleLiveView({
 }) {
   return useLiveView<WorkLifecycleSnapshot>({
     tables: [
-      initialSnapshot?.targetType === 'job' ? 'jobs' : 'projects',
+      'jobs',
+      ...(initialSnapshot?.targetType === 'project' ? ['projects' as const] : []),
       'work_blockers',
       'work_dependencies',
       'job_instruction_items',

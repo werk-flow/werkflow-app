@@ -238,11 +238,6 @@ export function pageHeader(page: Page): Locator {
   return page.getByRole('main').locator('[data-page-header]');
 }
 
-/** The actions menu trigger in the page header of a customer, project or job detail. */
-export function detailActionsButton(page: Page): Locator {
-  return pageHeader(page).getByRole('button', { name: SHARED_COPY.action.openActions });
-}
-
 /**
  * The confirmed state of a record (testing.md, "Spec checklist"): the row,
  * card or value the locator finds, minus every match that shows an optimistic
