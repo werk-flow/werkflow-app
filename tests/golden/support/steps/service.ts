@@ -57,7 +57,6 @@ const SERVICE_COPY = {
 } as const;
 
 const EQUIPMENT_COPY = {
-  search: 'Anlagen nach Nummer, Name, Hersteller, Modell, Kunde oder Kennung durchsuchen',
   categoryFilter: 'Anlagen nach Kategorie filtern',
   categoryButton: /^Kategorie: /,
   categoryDialog: 'Kategorie',
@@ -198,9 +197,7 @@ type EditDialogBeforeSave = {
 // ---------------------------------------------------------------------------
 // Installed equipment (P1-18)
 
-export function equipmentListSearch(page: Page): Locator {
-  return page.getByLabel(EQUIPMENT_COPY.search);
-}
+export { equipmentListSearch } from './service-area';
 
 /** Filters the equipment list by one category through its picker. */
 export async function filterEquipmentListByCategory(page: Page, category: EquipmentCategory): Promise<void> {

@@ -322,12 +322,40 @@ async function listPositions(page: Page) {
     });
   });
 }
+
+async function showRead(page: Page, loading: Window['serviceListContract']['loading'], failing = false) {
+  await page.evaluate(
+    ({ event, loading, failing }) => {
+      Object.assign(window.serviceListContract, { loading, failing });
+      window.dispatchEvent(new Event(event));
+    },
+    { event: ROUTE_REFRESH_EVENT, loading, failing },
+  );
+  await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(loading ? 0 : 1);
+}
+
 for (const list of ['service-case-list', 'equipment-list'] as const) {
+  const cases = list === 'service-case-list';
+  for (const failed of [false, true]) {
+    test(
+      list + ' signals a queued create until the read ' + (failed ? 'fails' : 'succeeds'),
+      async ({ page }) => {
+        await openList(page, list);
+        await showRead(page, 'route');
+        const create = page.getByRole('button', { name: cases ? 'Servicefall' : 'Anlage', exact: true });
+        await create.click();
+        expect(await create.getAttribute('aria-busy')).toBe('true');
+        await expect(create).toBeDisabled();
+        await showRead(page, false, failed);
+        await expect(page.getByRole('button', { name: 'Speichern', exact: true })).toBeVisible();
+        await expect(create).toBeEnabled();
+      },
+    );
+  }
   test(
     list + ' holds the toolbar, results, first row and preview in place while loading',
     async ({ page }) => {
       await openList(page, list);
-      const cases = list === 'service-case-list';
       const nav = page.getByRole('navigation', { name: 'Servicebereiche', exact: true });
       await expect(nav.getByRole('link')).toHaveText([
         'Servicefälle',
@@ -340,20 +368,16 @@ for (const list of ['service-case-list', 'equipment-list'] as const) {
         cases ? '/service/faelle' : '/service/anlagen',
       );
       await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
-      const header = page.getByRole('main').locator('header');
+      const main = page.getByRole('main');
+      const header = main.locator('header');
       await expect(header.getByRole('status')).toHaveText(cases ? '2 Servicefälle' : '2 Anlagen');
-      await page.evaluate((event) => {
+      // Compare the usual one-line status. A long label takes its own line on a phone.
+      await page.evaluate(() => {
         const first = window.serviceListContract.cases[0];
         if (first) first.status = 'new';
-        window.serviceListContract.loading = true;
-        window.dispatchEvent(new Event(event));
-      }, ROUTE_REFRESH_EVENT);
-      await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(0);
-      await page.evaluate((event) => {
-        window.serviceListContract.loading = false;
-        window.dispatchEvent(new Event(event));
-      }, ROUTE_REFRESH_EVENT);
-      await expect(page.getByRole('main').getByRole('textbox')).toBeVisible();
+      });
+      await showRead(page, 'route');
+      await showRead(page, false);
       for (const width of [320, 375, 768, 1280, 1536, 1920]) {
         await page.setViewportSize({ width, height: 900 });
         await expect(page.getByRole('complementary')).toHaveCount(width >= 1536 ? 1 : 0);
@@ -379,23 +403,19 @@ for (const list of ['service-case-list', 'equipment-list'] as const) {
           });
         }
         const ready = await listPositions(page);
-        await page.evaluate((event) => {
-          window.serviceListContract.loading = true;
-          window.dispatchEvent(new Event(event));
-        }, ROUTE_REFRESH_EVENT);
-        await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(0);
-        const loading = await listPositions(page);
-        expect(loading, String(width)).toHaveLength(ready.length);
-        for (const [index, position] of ready.entries())
-          expect(
-            Math.abs(position - (loading[index] ?? Infinity)),
-            JSON.stringify({ width, index, ready, loading }),
-          ).toBeLessThanOrEqual(8);
-        await page.evaluate((event) => {
-          window.serviceListContract.loading = false;
-          window.dispatchEvent(new Event(event));
-        }, ROUTE_REFRESH_EVENT);
-        await expect(page.getByRole('main').getByRole('textbox')).toBeVisible();
+        for (const phase of ['route', 'switch'] as const) {
+          await showRead(page, phase);
+          await expect(nav).toHaveCount(phase === 'route' ? 1 : 0);
+          await expect(main.locator('[data-pattern-region="primary"]')).toHaveCount(2);
+          const loading = await listPositions(page);
+          expect(loading, String(width)).toHaveLength(ready.length);
+          for (const [index, position] of ready.entries())
+            expect(
+              Math.abs(position - (loading[index] ?? Infinity)),
+              JSON.stringify({ width, index, ready, loading }),
+            ).toBeLessThanOrEqual(8);
+        }
+        await showRead(page, false);
       }
     },
   );
