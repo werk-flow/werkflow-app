@@ -209,7 +209,7 @@ export function createReportStore(device: DeviceStore) {
     device.useAfterRefusals((database) => inTransaction(database, () => work(database)));
 
   return {
-    decisions: createDecisionStore(device, readReports),
+    decisions: createDecisionStore(device, readReports, forget),
     deliveries: deliveryStore(device),
     // After draft acceptance only the decision remains. The report receipt cannot speak for it.
     list: (owner: Owner) =>

@@ -1,3 +1,4 @@
+import { COMPARE_FAILED } from '../comparison-messages';
 import { afterEach, beforeEach, expect, mock, setSystemTime, test } from 'bun:test';
 import { act, createElement, Fragment, useRef, type ReactNode } from 'react';
 import { previewing, waitingDecision } from '../customer-decisions/fixtures';
@@ -37,6 +38,7 @@ let assigned = false;
 const openReport = mock<(id: string) => Promise<OpenReport | null>>(async () => null);
 const resend = mock<(id: string) => Promise<boolean>>(async () => false);
 let reportState: ReportsState | undefined;
+let conflict: Awaited<ReturnType<typeof waitingDecision>> | undefined;
 let failedAttachment: StoredOutcome | null = null;
 const retry = mock(async () => undefined);
 const navigation = mock<(path: string) => void>();
@@ -56,6 +58,7 @@ beforeEach(() => {
   refresh.mockClear();
   readFailed = arrived = assigned = false;
   reportState = undefined;
+  conflict = undefined;
   failedAttachment = null;
   buttons.clear();
   reopen.mockClear();
@@ -69,14 +72,18 @@ beforeEach(() => {
 mock.module('expo-router', () => ({
   useIsFocused: () => true,
   useRouter: () => ({ navigate: navigation, dismissTo: navigation }),
-  useLocalSearchParams: () => ({ jobId }),
+  useLocalSearchParams: () => ({ jobId, reportId: conflict?.id }),
+  useNavigation: () => ({ isFocused: () => true, goBack: navigation }),
 }));
 mock.module('@/session/phone-session', () => ({
   bindQuestion: () => {
     const owner = person;
     return () => person === owner;
   },
-  reportDecisions: { reopen },
+  reportDecisions: {
+    reopen,
+    compare: (id: string, active: () => boolean) => conflict?.decisions.compare(id, active),
+  },
   openingReport: () => null,
   startReport: mock(),
   openReport,
@@ -87,15 +94,15 @@ mock.module('@/session/phone-session', () => ({
   refreshOutcomes: refresh,
   resendOutcome: mock(),
   sendOutcomes: retry,
-  refreshReports: mock(),
+  refreshReports: () => conflict?.reports.refresh(),
   refreshToday: mock(),
   reloadDay: mock(),
   startNewStore: mock(),
   refreshVisit: mock(),
   reloadPack: reload,
-  usePack: () =>
+  usePack: (id: string) =>
     packState === 'failed' || packState === 'offline' || packState === 'gone'
-      ? { pack: null, noAnswer: packState }
+      ? { pack: null, noAnswer: conflict && id !== jobId ? null : packState }
       : {
           pack: {
             ...packOf(jobId),
@@ -107,7 +114,7 @@ mock.module('@/session/phone-session', () => ({
   useDay: () => ({ day: { assignments: assigned ? [{ jobId }] : [] } }),
   useMe: () => null,
   useSessionState: () => ({ status: 'signedIn', check: 'confirmed' }),
-  useReports: () => reportState ?? { reports: [], waiting: [] },
+  useReports: () => conflict?.reports.state() ?? reportState ?? { reports: [], waiting: [] },
   useUnsentTime: () => ({}),
   useVisitOutcomes: () => ({
     outcomes: [...(arrived || !row ? [] : [row]), ...(failedAttachment ? [failedAttachment] : [])],
@@ -768,4 +775,121 @@ test('a refused picture requires confirmation for the displayed decision, and a 
   tap('Entwurf ändern');
   await quiet();
   expect(reopen).toHaveBeenCalledWith(id, capture.operationId);
+});
+
+for (const step of ['draft', 'ticket'] as const)
+  test(`both the report and waiting visit offer comparison after a ${step} conflict`, async () => {
+    const { ReportPage } = await import('./report-page');
+    const { id, wire, reports, report, visitOutcomes, phone } = await waitingDecision();
+    if (step === 'ticket') wire.changeRevision = true;
+    else
+      wire.intercept = ({ step, operation }, deliver) => {
+        if (step === 'draft') {
+          deliver();
+          return Response.json({
+            results: [{ operationId: operation?.operationId, outcome: 'conflict', code: 'version_conflict' }],
+          });
+        }
+      };
+    await reports.send();
+    await report();
+    reportState = reports.state();
+    row = visitOutcomes.state().outcomes?.[0] ?? null;
+    const page = renderToStaticMarkup(
+      createElement(ReportPage, { jobId, reports: reportState.reports ?? [] }),
+    );
+    expect(page).toContain('Versionen vergleichen');
+    buttons.clear();
+    expect(renderToStaticMarkup(createElement(Visit))).toContain('Versionen vergleichen');
+    tap('Versionen vergleichen');
+    expect(navigation).toHaveBeenCalledWith('/einsatz/vergleich/' + id);
+    const hidden = () => {
+      for (const screen of [
+        renderToStaticMarkup(createElement(ReportPage, { jobId, reports: reportState?.reports ?? [] })),
+        renderToStaticMarkup(createElement(Visit)),
+      ]) {
+        expect(screen).not.toContain('Mit Vorbehalt bestätigt');
+        expect(screen).not.toContain('Versionen vergleichen');
+      }
+    };
+    packState = 'gone';
+    hidden();
+    packState = 'open';
+    wire.intercept = ({ step }) =>
+      step === 'current'
+        ? Response.json({ outcome: 'rejected', code: 'forbidden' }, { status: 403 })
+        : undefined;
+    phone.database.phone.meddle = (sql) => {
+      if (sql.includes('FROM reports LEFT JOIN')) throw new Error('disk');
+    };
+    expect(await reports.decisions.compare(id)).toBe('failed');
+    phone.database.phone.meddle = () => undefined;
+    reportState = reports.state();
+    expect(reportState.failed).toBe(true);
+    expect(await reports.decisions.status(id)).toMatchObject({ edit: 'forbidden' });
+    hidden();
+  });
+
+test('comparison retry restores the local list and an interrupted customer review stays closed', async () => {
+  conflict = await waitingDecision();
+  const { wire, reports, phone } = conflict;
+  wire.changeRevision = true;
+  await reports.send();
+  mock.module('@/components/ui/choice-field', () => ({ ChoiceField: words }));
+  const { default: Compare } = await import('../app/(app)/(heute)/einsatz/vergleich/[reportId]');
+  const host = textHost();
+  const draw = async () => {
+    await act(async () => host.root.render(createElement(Compare)));
+    await act(quiet);
+  };
+  const failRead = async () => {
+    phone.database.phone.meddle = (sql) => {
+      if (sql.includes('FROM reports LEFT JOIN')) throw new Error('disk');
+    };
+    await reports.refresh();
+    await draw();
+    phone.database.phone.meddle = () => undefined;
+    expect(reports.state().failed).toBe(true);
+  };
+  try {
+    await conflict.report();
+    await draw();
+    expect(host.text()).toContain('Aktuelle Version vorlegen');
+    const answer = Promise.withResolvers<boolean>();
+    confirm.mockImplementationOnce(() => answer.promise);
+    act(() => tap('Dem Büro überlassen'));
+    packState = 'gone';
+    await draw();
+    expect(host.text()).toContain('Du hast keinen Zugriff mehr');
+    await act(async () => {
+      answer.resolve(true);
+      await quiet();
+    });
+    expect(await reports.decisions.status(conflict.id)).toMatchObject({ progress: 'office_changed' });
+    expect(conflict.reported()).toEqual([]);
+    packState = 'open';
+    await draw();
+    await failRead();
+    expect(host.text()).toContain(COMPARE_FAILED);
+    await act(async () => {
+      tap(COMPARE_FAILED);
+      await quiet();
+    });
+    await act(quiet);
+    expect(host.text()).toContain('Aktuelle Version vorlegen');
+    act(() => tap('Aktuelle Version vorlegen'));
+    expect(host.text()).toContain('Ventil und Dichtung ersetzt');
+    packState = 'gone';
+    await reports.refresh();
+    await draw();
+    expect(host.text()).toContain('Bitte das Gerät zurückgeben.');
+    await failRead();
+    expect(host.text()).not.toContain('Ventil und Dichtung ersetzt');
+    packState = 'open';
+    await reports.refresh();
+    await draw();
+    expect(host.text()).toContain('Bitte das Gerät zurückgeben.');
+  } finally {
+    host.close();
+  }
 });

@@ -82,9 +82,12 @@ export const FIELD_FLOWS: Readonly<Record<`${string}-F${number}`, FieldFlow>> = 
     flows: ['visit.yaml'],
   },
   'E16-F08': {
-    does: 'Writes an Arbeitsnachweis with photos and sends it when signal returns',
+    does: 'Writes an Arbeitsnachweis with photos and compares a refused decision before the customer signs again',
     platforms: BOTH,
-    screens: { '(app)/(heute)/einsatz/arbeitsnachweis/[jobId].tsx': 'screen-arbeitsnachweis' },
+    screens: {
+      '(app)/(heute)/einsatz/arbeitsnachweis/[jobId].tsx': 'screen-arbeitsnachweis',
+      '(app)/(heute)/einsatz/vergleich/[reportId].tsx': 'screen-vergleich',
+    },
     flows: ['work-report.yaml'],
   },
   'E16-F09': {

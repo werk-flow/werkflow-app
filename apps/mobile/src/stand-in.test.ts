@@ -471,11 +471,18 @@ for (const changed of [false, true])
       signatures: changed ? 0 : 1,
       decisions: changed ? 0 : 1,
       changed: changed ? 1 : 0,
+      signedChanges: 0,
     });
     const status = await reports.decisions.status(report.reportId);
-    if (changed)
+    if (changed) {
       expect(status).toMatchObject({ progress: 'office_changed', revisionId: report.form.revisionId });
-    else expect(status).toBeNull();
+      const comparison = await reports.decisions.compare(report.reportId);
+      if (typeof comparison === 'string') throw new Error(comparison);
+      expect(comparison.latest?.revisionNumber).toBe(2);
+      expect(await comparison.preview?.capture(ANSWER, PNG)?.save()).toBe('on_device');
+      await reports.send();
+      expect(await arrived()).toMatchObject({ decisions: 1, signatures: 1, signedChanges: 1 });
+    } else expect(status).toBeNull();
   });
 
 test('a report with a photo arrives once, and the flow can count it', async () => {
@@ -483,7 +490,15 @@ test('a report with a photo arrives once, and the flow can count it', async () =
   disk.cache.set('file:///cache/1.jpg', 4);
   await reports.addPhotos(report, [{ uri: 'file:///cache/1.jpg', name: '1.jpg' }]);
   await reports.send();
-  const empty = { reports: [], photos: 0, jpeg: true, decisions: 0, signatures: 0, changed: 0 };
+  const empty = {
+    reports: [],
+    photos: 0,
+    jpeg: true,
+    decisions: 0,
+    signatures: 0,
+    changed: 0,
+    signedChanges: 0,
+  };
   expect(await arrived()).toEqual(empty);
   await reports.finish(report);
   await reports.send();

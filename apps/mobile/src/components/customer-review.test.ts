@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, mock, setSystemTime, test } from 'bun:test';
 import { WORK_ARTIFACT_LEGAL_NOTICE } from '@werkflow/copy/work-artifacts';
-import { act, createElement, Fragment, useImperativeHandle, useRef, type Ref } from 'react';
+import { act, createElement, Fragment, useImperativeHandle, useRef } from 'react';
 import { refusedNotice } from '../material-messages';
-import { ANSWER, PNG, previewing } from '../customer-decisions/fixtures';
-import type { CustomerPreview } from '../customer-decisions/decisions';
+import { ANSWER, PNG, previewing, waitingDecision } from '../customer-decisions/fixtures';
+import type { CustomerPreview, Review } from '../customer-decisions/decisions';
 import { quiet } from '../photos/fixtures';
-import { textHost, buttons, confirm, tap, systemBack } from './fixtures';
+import { textHost, buttons, confirm, tap, systemBack, nativeDrawing } from './fixtures';
 import type { PadHandle } from './ui/signature-pad';
 
 const finish = mock<PadHandle['finish']>(async () => PNG);
@@ -14,24 +14,12 @@ const close = mock();
 const fields = new Map<string, (value: string) => void>();
 let stroke: () => void;
 let drawing: object | undefined;
-mock.module('expo', () => ({
-  requireNativeView:
-    () =>
-    ({
-      ref,
-      onInk,
-      accessibilityValue,
-    }: {
-      ref: Ref<PadHandle>;
-      onInk: () => void;
-      accessibilityValue: { text: string };
-    }) => {
-      drawing = useRef(null);
-      stroke = onInk;
-      useImperativeHandle(ref, () => ({ finish }));
-      return accessibilityValue.text;
-    },
-}));
+nativeDrawing.mockImplementation(function Drawing({ ref, onInk, accessibilityValue }) {
+  drawing = useRef(null);
+  stroke = onInk;
+  useImperativeHandle(ref, () => ({ finish }));
+  return accessibilityValue.text;
+});
 const input = ({
   label,
   onChange,
@@ -50,6 +38,7 @@ let refused = false;
 let offline = false;
 mock.module('expo-router', () => ({
   useIsFocused: () => true,
+  useNavigation: mock(),
   useRouter: mock(),
   useLocalSearchParams: mock(),
 }));
@@ -95,7 +84,7 @@ async function press(label: string) {
   });
 }
 
-async function review(preview: CustomerPreview, check: (read: () => string) => Promise<void>) {
+async function review(preview: Review, check: (read: () => string) => Promise<void>) {
   const host = textHost();
   try {
     act(() => host.root.render(createElement(CustomerReview, { preview, back, close })));
@@ -434,4 +423,30 @@ test('an optional note stays with its own frozen measurement line', async () => 
   } finally {
     host.close();
   }
+});
+
+test('the fresh customer sees only the current revision, with empty answers and no comparison', async () => {
+  const { wire, reports, decisions, id } = await waitingDecision();
+  wire.changeRevision = true;
+  await reports.send();
+  const view = await decisions.compare(id);
+  if (typeof view === 'string' || !view.preview) throw new Error('Missing second revision');
+  await review(view.preview, async (read) => {
+    expect(read()).toContain('Version 2');
+    expect(read()).toContain('Ventil und Dichtung ersetzt');
+    for (const worker of [
+      'Reparatur',
+      'Testgrund',
+      'Mit Vorbehalt bestätigt',
+      'Unterschriebene Version',
+      'Dem Büro überlassen',
+    ])
+      expect(read()).not.toContain(worker);
+    await press('Unterschrift starten');
+    expect(read()).toContain('Bitte den Namen angeben.');
+    expect(read()).toContain('Bitte eine Entscheidung wählen.');
+    await press('Ohne Antwort zurück');
+    expect(back).toHaveBeenCalledTimes(1);
+  });
+  expect(await decisions.status(id)).toMatchObject({ progress: 'office_changed' });
 });
