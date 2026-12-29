@@ -10,14 +10,22 @@ import {
 
 const office = { heading: 'Inventar', stylesheet: true, extraCss: appFonts() };
 
-function firstOrder(main: Element, answer?: 'orders' | 'orders-without-baskets') {
+function firstOrder(
+  main: Element,
+  answer?: 'orders' | 'orders-without-baskets' | 'orders-and-baskets-failed',
+) {
+  // Both responses in one turn keep the import pending through the failed refresh.
+  if (answer === 'orders-and-baskets-failed') window.uiContractAnswerInventoryRead('orders');
   if (answer) window.uiContractAnswerInventoryRead(answer);
+  const retries = [...main.querySelectorAll<HTMLButtonElement>('[role=status] button:enabled')];
+  if (answer) retries.at(-1)?.focus({ preventScroll: true });
   const row = main.querySelector(
     window.innerWidth < 768 ? 'ul[aria-label="Bestellungen"] [data-slot=list-row]' : 'tbody tr',
   );
   if (!row) throw new Error('Missing first order row');
   return {
     top: row.getBoundingClientRect().top,
+    retryTops: retries.map((button) => button.getBoundingClientRect().top),
     loading: row.hasAttribute('data-skeleton'),
     baskets: main.querySelector<HTMLElement>('ul[aria-label="Empfangene Warenkörbe"]')?.innerText ?? null,
   };
@@ -81,7 +89,7 @@ for (const width of [320, 375, 768, 1280, 1920]) {
     await expect(place.getByRole('button', { name: 'Umlagern', exact: true })).toBeVisible();
     await checkLoading(page, count);
   });
-  for (const answer of ['orders', 'orders-without-baskets'] as const) {
+  for (const answer of ['orders', 'orders-without-baskets', 'orders-and-baskets-failed'] as const) {
     test(`${answer} keeps the first order in place while its code loads at ${width} px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await openContractFixture(page, 'inventory-refresh', office);
@@ -89,13 +97,21 @@ for (const width of [320, 375, 768, 1280, 1920]) {
       const main = page.getByRole('main');
       const loading = await main.evaluate(firstOrder, answer);
       expect(loading.loading).toBe(true);
+      if (answer === 'orders-and-baskets-failed') {
+        expect(loading.retryTops, 'both retries before the import resolves').toHaveLength(2);
+      }
       await expect(main.getByRole('link', { name: /GM-20413/ })).toBeVisible();
       const ready = await main.evaluate(firstOrder);
       expect(ready.loading).toBe(false);
       expect(Math.abs(loading.top - ready.top), 'first order displacement').toBeLessThanOrEqual(8);
       expect(loading.baskets).toEqual(ready.baskets);
-      if (answer === 'orders') expect(ready.baskets).toContain('Bestellung unklar');
-      else expect(ready.baskets).toBeNull();
+      expect(ready.retryTops).toEqual(loading.retryTops);
+      if (answer === 'orders-and-baskets-failed') {
+        const orders = main.getByRole('status').filter({ hasText: 'Bestellungen' });
+        await expect(orders.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeFocused();
+      }
+      if (answer === 'orders-without-baskets') expect(ready.baskets).toBeNull();
+      else expect(ready.baskets).toContain('Bestellung unklar');
     });
   }
   test(`Bestellungen keeps its order link and tools at ${width} px`, async ({ page }) => {
@@ -271,6 +287,32 @@ test('the basket retry stays labelled after the last waiting basket disappears',
   await expect(baskets.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible();
   await expect(baskets.getByRole('link')).toHaveCount(0);
   await expect(page.getByRole('link', { name: /GM-20413/ })).toBeVisible();
+});
+
+test('both first-read failures offer their retry immediately without retained rows', async ({ page }) => {
+  await openContractFixture(page, 'inventory-refresh', office);
+  const main = page.getByRole('main');
+  for (const section of ['Warenkörbe', 'Bestellungen']) {
+    const failures = await main.evaluate((element) => {
+      window.uiContractAnswerInventoryRead('orders-and-baskets-failed');
+      return [...element.querySelectorAll('[role=alert]')].map((alert) => ({
+        text: alert.textContent,
+        retry: !!alert.querySelector('button:enabled'),
+      }));
+    });
+    expect(failures).toEqual([
+      { text: expect.stringContaining('Warenkörbe'), retry: true },
+      { text: expect.stringContaining('Bestellungen'), retry: true },
+    ]);
+    await expect(main.locator('[data-slot=stale-content]')).toHaveCount(0);
+    const alert = main.getByRole('alert').filter({ hasText: section });
+    const retry = alert.getByRole('button', { name: 'Erneut versuchen', exact: true });
+    await retry.press('Enter');
+    await expect(retry).toBeDisabled();
+    await page.evaluate(() => window.uiContractAnswerInventoryRead('orders'));
+    await expect(main.getByRole('link', { name: /GM-20413/ })).toBeVisible();
+    await page.evaluate(() => window.uiContractAnswerInventoryRead('loaded'));
+  }
 });
 
 test('simultaneous refresh failures name each retry outside the inert orders and baskets', async ({

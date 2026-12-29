@@ -10,6 +10,7 @@ import { ListPage, ListPageContent, ListPagePager } from '@/components/shared/li
 import { ListRange } from '@/components/shared/list-pagination';
 import type { RecordTools } from '@/components/shared/record-actions';
 import { RecordToolsMenu } from '@/components/shared/record-tools-menu';
+import { RegionLoadError } from '@/components/shared/region-load-error';
 import type { RegionState } from '@/components/shared/section';
 import { Button } from '@/components/ui/button';
 import { useListNavigation } from '@/hooks/use-list-navigation';
@@ -36,6 +37,7 @@ import {
 } from './inventory-parts';
 import { InventoryMovementsSkeleton } from './inventory-movement-columns';
 import { InventoryTabSkeleton } from './inventory-tab-skeleton';
+import type { PurchaseOrderControls } from './order-list-view';
 import { OrderGroup, OrderTools, PurchaseOrderListSkeleton } from './order-list-skeleton';
 import { useInventoryEditing } from './use-inventory-editing';
 import { useInventoryFilters } from './use-inventory-filters';
@@ -44,16 +46,38 @@ import { useInventoryPreview } from './inventory-preview';
 import type { InventoryPreview } from './inventory-item-row-parts';
 
 // Only the office's open tab loads its rows.
-const PurchaseOrderListView = lazy(() =>
-  import('./order-list-view').then((mod) => ({ default: mod.PurchaseOrderListView })),
-);
+const PurchaseOrderResults = lazy(() => import('./order-list-view'));
 
-/** The read has answered. Only the order code is missing. */
-function orderListFallback(baskets: OfficeRead['waitingBaskets'], stale: boolean) {
+// Keep both retries mounted while the order rows load, including during a failed refresh.
+export function PurchaseOrderListView({
+  orders,
+  waitingBaskets,
+  ordersStale = false,
+  basketsStale = false,
+  ...controls
+}: PurchaseOrderControls & {
+  orders: NonNullable<OfficeRead['orders']>;
+  waitingBaskets: OfficeRead['waitingBaskets'];
+  ordersStale?: boolean;
+  basketsStale?: boolean;
+}) {
+  // A renamed job or project changes the „Für“ column; the orders themselves refresh with the page's signal.
+  useRealtimeRouterRefresh({ tables: ['jobs', 'projects'] });
   return (
     <OrderGroup>
-      <IdsWaitingBasketList baskets={baskets} stale={stale} />
-      <PurchaseOrderListSkeleton />
+      <IdsWaitingBasketList baskets={waitingBaskets} stale={basketsStale} />
+      {orders.status === 'failed' ? (
+        <RegionLoadError title="Die Bestellungen konnten nicht geladen werden" />
+      ) : (
+        <InventoryReadRegion
+          stale={ordersStale}
+          notice="Die Bestellungen konnten nicht aktualisiert werden und sind eventuell nicht mehr aktuell."
+        >
+          <Suspense fallback={<PurchaseOrderListSkeleton />}>
+            <PurchaseOrderResults orders={orders} controls={controls} />
+          </Suspense>
+        </InventoryReadRegion>
+      )}
     </OrderGroup>
   );
 }
@@ -268,21 +292,19 @@ function InventoryTabResults({
     case 'orders':
       return (
         orders && (
-          <Suspense fallback={orderListFallback(waitingBaskets, basketsStale)}>
-            <PurchaseOrderListView
-              preview={preview}
-              ordersStale={ordersStale}
-              basketsStale={basketsStale}
-              orders={orders}
-              waitingBaskets={waitingBaskets}
-              filtered={query.orderState !== 'all' || query.supplier !== 'all'}
-              onReset={filters.resetOrderFilters}
-              page={query.page}
-              navigation={navigation}
-              onCreate={() => layers.setOrderOpen(true)}
-              createPending={layers.orderPending}
-            />
-          </Suspense>
+          <PurchaseOrderListView
+            preview={preview}
+            ordersStale={ordersStale}
+            basketsStale={basketsStale}
+            orders={orders}
+            waitingBaskets={waitingBaskets}
+            filtered={query.orderState !== 'all' || query.supplier !== 'all'}
+            onReset={filters.resetOrderFilters}
+            page={query.page}
+            navigation={navigation}
+            onCreate={() => layers.setOrderOpen(true)}
+            createPending={layers.orderPending}
+          />
         )
       );
   }

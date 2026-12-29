@@ -1,7 +1,6 @@
 'use client';
 
 import { InventoryPhoneList, InventoryRowDetails } from './inventory-parts';
-import { InventoryReadRegion } from './inventory-read';
 import { OrderGroup, OrderTable, OrderTextCell } from './order-list-skeleton';
 import { PreviewButton, type InventoryPreview } from './inventory-item-row-parts';
 import { orderHref } from './inventory-preview';
@@ -11,37 +10,18 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { TableCell, TableRow } from '@/components/ui/table';
 import { TextLink } from '@/components/ui/text-link';
 import { ListPagination } from '@/components/shared/list-pagination';
-import { RegionLoadError } from '@/components/shared/region-load-error';
 import type { useListNavigation } from '@/hooks/use-list-navigation';
-import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
-import type { IdsWaitingBaskets } from '@/lib/ids/basket-schemas';
 import type { PurchaseOrderListRow, PurchaseOrderPage } from '@/lib/inventory/order-schemas';
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { formatGermanDate } from '@/lib/utils';
-import { IdsWaitingBasketList } from './ids-basket-list';
 import { LinkNumber } from './link-number';
 import { PurchaseOrderStateBadge, OrderTarget, positionCount, orderTitle } from './order-state-badge';
 
-/** The orders of `/inventar`: newest first, 50 to a page, by state and supplier. */
-export function PurchaseOrderListView({
-  orders,
-  ordersStale = false,
-  preview,
-  waitingBaskets,
-  basketsStale = false,
-  filtered,
-  onReset,
-  page,
-  navigation,
-  onCreate,
-  createPending,
-}: {
-  orders: PurchaseOrderPage;
-  ordersStale?: boolean;
-  basketsStale?: boolean;
+// The standalone list and the inventory tab share the same read boundaries.
+export { PurchaseOrderListView } from './inventory-content';
+
+export type PurchaseOrderControls = {
   preview?: InventoryPreview;
-  /** Received IDS baskets, listed above the orders while one waits. */
-  waitingBaskets: IdsWaitingBaskets | null;
   filtered: boolean;
   onReset: () => void;
   page: number;
@@ -49,48 +29,43 @@ export function PurchaseOrderListView({
   onCreate: () => void;
   /** The create dialog's module is still downloading. */
   createPending: boolean;
+};
+
+/** The orders of `/inventar`: newest first, 50 to a page, by state and supplier. */
+export default function PurchaseOrderResults({
+  orders,
+  controls: { preview, filtered, onReset, page, navigation, onCreate, createPending },
+}: {
+  orders: Extract<PurchaseOrderPage, { status: 'loaded' }>;
+  controls: PurchaseOrderControls;
 }) {
-  // A renamed job or project changes the „Für“ column; the orders themselves refresh with the page's signal.
-  useRealtimeRouterRefresh({ tables: ['jobs', 'projects'] });
   return (
-    <OrderGroup>
-      <IdsWaitingBasketList baskets={waitingBaskets} stale={basketsStale} />
-      {orders.status === 'failed' ? (
-        <RegionLoadError title="Die Bestellungen konnten nicht geladen werden" />
+    <OrderGroup busy={navigation.busy}>
+      {orders.rows.length === 0 ? (
+        // Past the last page only the pager speaks: the list is not empty.
+        orders.total === 0 &&
+        page === 1 && (
+          <OrdersEmptyState
+            filtered={filtered}
+            onReset={onReset}
+            onCreate={onCreate}
+            createPending={createPending}
+          />
+        )
       ) : (
-        <InventoryReadRegion
-          stale={ordersStale}
-          notice="Die Bestellungen konnten nicht aktualisiert werden und sind eventuell nicht mehr aktuell."
-        >
-          <OrderGroup busy={navigation.busy}>
-            {orders.rows.length === 0 ? (
-              // Past the last page only the pager speaks: the list is not empty.
-              orders.total === 0 &&
-              page === 1 && (
-                <OrdersEmptyState
-                  filtered={filtered}
-                  onReset={onReset}
-                  onCreate={onCreate}
-                  createPending={createPending}
-                />
-              )
-            ) : (
-              <>
-                <OrderPhoneRows rows={orders.rows} />
-                <OrderDesktopTable rows={orders.rows} preview={preview} />
-              </>
-            )}
-            <ListPagination
-              page={page}
-              total={orders.total}
-              pageSize={LIST_PAGE_SIZE}
-              busy={navigation.busy}
-              label="Bestellseiten"
-              onPageChange={(next) => navigation.navigate({ page: next })}
-            />
-          </OrderGroup>
-        </InventoryReadRegion>
+        <>
+          <OrderPhoneRows rows={orders.rows} />
+          <OrderDesktopTable rows={orders.rows} preview={preview} />
+        </>
       )}
+      <ListPagination
+        page={page}
+        total={orders.total}
+        pageSize={LIST_PAGE_SIZE}
+        busy={navigation.busy}
+        label="Bestellseiten"
+        onPageChange={(next) => navigation.navigate({ page: next })}
+      />
     </OrderGroup>
   );
 }
