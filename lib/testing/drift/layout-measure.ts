@@ -274,6 +274,7 @@ function checkPart({ path, arrangement }: PartCheck): void {
   const named = [
     ...lists.flatMap(([parent, rows]) => rows.flat().map((region) => ({ region, parent }))),
     ...(arrangement.detailBeside ? [{ region: 'detail', parent: null }] : []),
+    ...(arrangement.fieldTracks ? [{ region: arrangement.fieldTracks.right, parent: null }] : []),
   ];
   for (const [region, elements] of shown) {
     if (elements.length > 1) add(`${region} shows ${elements.length} times`);
@@ -333,6 +334,59 @@ function checkPart({ path, arrangement }: PartCheck): void {
     const expected = floor(element);
     if (bottom !== expected) add(`${region} ends at ${bottom} px, not at the root's bottom, ${expected} px`);
   }
+}
+
+/** Runs in the page. The strip and both work tracks are siblings. Material is
+ * also on the work tab, but outside this grid, below facts. */
+function checkFieldTracks(arrangement: Arrangement<string>): void {
+  const helpers = window.__driftLayout;
+  if (!helpers) throw new Error('The layout check is not open.');
+  const { root, box, problems } = helpers;
+  const shown = helpers.regions(root);
+  const main = shown.get('main')?.[0];
+  const side = shown.get('side')?.[0];
+  const facts = shown.get('facts')?.[0];
+  // checkPart reports missing or repeated regions.
+  if (!main?.parentElement || !side || !facts) return;
+  const add = (message: string) => problems.push(`record-page: ${message}`);
+  const loading = arrangement.components?.main?.includes('skeleton');
+  const visible = (elements: HTMLCollection | NodeListOf<Element>) =>
+    [...elements].filter((element) => box(element));
+  const strips = visible(
+    main.querySelectorAll(loading ? '[data-slot="skeleton"]' : '[data-slot="tabs-list"]'),
+  );
+  const tracks = visible(main.parentElement.children).filter(
+    (element) =>
+      element !== side && element.matches(loading ? '[data-slot="skeleton"]' : '[data-field-tab="work"]'),
+  );
+  const steps = tracks[0];
+  if (strips.length !== 1) add('main needs one visible strip');
+  const sections = steps ? visible(steps.children) : [];
+  const evidence = visible(side.children);
+  if (tracks.length !== 1 || !steps || (!loading && !sections.length))
+    add('expected one populated steps track below main');
+  if (!loading && evidence.length < 2) add('side needs photos and proofs');
+  const strip = strips[0] && box(strips[0]);
+  const left = steps && box(steps);
+  const right = box(side);
+  const visit = box(facts);
+  if (!strip || !left || !right || !visit) return;
+  if (strip.top !== visit.top || strip.right > visit.left)
+    add('facts must start beside the strip on the right');
+  if (strip.left !== left.left || strip.right !== right.right) add('the strip must span both work tracks');
+  if (left.top < strip.bottom || right.top !== left.top)
+    add('steps and side must start together below the strip');
+  if (left.right > right.left || left.right - left.left !== right.right - right.left)
+    add('steps and side must stand left to right in equal tracks');
+  const outside = (track: Box, element: Element) => {
+    const bounds = box(element);
+    return bounds && (bounds.left < track.left || bounds.right > track.right || bounds.top < track.top);
+  };
+  if (
+    sections.some((section) => outside(left, section)) ||
+    evidence.some((section) => outside(right, section))
+  )
+    add('work content must stay in its track');
 }
 
 /** Runs in the page: the preview beside several rows, right of them, from the first one's top into the last. */
@@ -411,6 +465,8 @@ function checkComponents({ path, arrangement }: PartCheck): void {
         ...holder.querySelectorAll(selector),
       ];
       const visible = candidates.filter(drawn);
+      if (arrangement.fieldTracks && region === 'next' && visible.length > 1)
+        helpers.problems.push(`record-page: next shows ${visible.length} actions`);
       if (!visible.length || !visible.every(insideDock))
         helpers.problems.push(`${part.getAttribute('data-pattern')}: ${slot} does not render in ${region}`);
     }
@@ -528,6 +584,7 @@ export async function layoutFindings(
     if (docksAnything(arrangement)) await page.evaluate(checkRootFill, SCOPE_ROOT);
     await page.evaluate(openParts);
     await checkTree(page, [], arrangement, selected);
+    if (arrangement.fieldTracks) await page.evaluate(checkFieldTracks, arrangement);
   } finally {
     problems = await page.evaluate(closeLayout);
   }

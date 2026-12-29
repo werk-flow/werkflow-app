@@ -16,7 +16,7 @@ function JobFieldPlaceholder() {
   const visit = (
     <>
       <Skeleton className="h-22 md:h-18" />
-      <Skeleton data-pattern-region="quick" className="mt-3 h-11 md:h-9">
+      <Skeleton data-pattern-region="quick" className={`${FIELD_RECORD.quick} h-11 md:h-9`}>
         <div className="mx-auto h-full w-2 bg-background" />
       </Skeleton>
     </>

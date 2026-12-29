@@ -3,8 +3,7 @@ import type { Layout, LayoutWidth } from './layouts';
 
 type FieldLayout = Required<Omit<Extract<Layout, { pattern: 'record-page' }>, 'scope'>>;
 
-/** At the widest breakpoint main holds the steps and side the photos and proofs.
- * The contact column stays to the right of both. The phone puts its links above work. */
+/** At 1920 main is the tab strip above both work tracks. Facts start beside the strip. */
 export function fieldRecordLayout(state: 'ready' | 'loading' | 'no-step'): FieldLayout {
   const hasStep = state !== 'no-step';
   const actions = state === 'loading' ? ['skeleton'] : ['button'];
@@ -23,7 +22,8 @@ export function fieldRecordLayout(state: 'ready' | 'loading' | 'no-step'): Field
     },
     1280: { rows: ['header', ['main', 'facts']], inside, components },
     1920: {
-      rows: ['header', ['main', 'side', 'facts']],
+      rows: ['header', ['main', 'facts']],
+      fieldTracks: { left: 'steps', right: 'side' },
       inside,
       components: { ...components, side: actions },
     },
@@ -44,6 +44,8 @@ export function fieldRecordProblems(
   const problems: string[] = [];
   if (!isDeepStrictEqual(plan.rows, expected.rows))
     problems.push(`the field record rows must be ${JSON.stringify(expected.rows)}`);
+  if (!isDeepStrictEqual(plan.fieldTracks, expected.fieldTracks))
+    problems.push('only at 1920 px, main spans steps on the left and side on the right');
   if (!isDeepStrictEqual(plan.inside ?? {}, expected.inside ?? {}))
     problems.push(
       width === 375 ? 'quick and next stand in their own rows' : 'next belongs in header and quick in facts',

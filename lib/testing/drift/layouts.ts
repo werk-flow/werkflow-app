@@ -55,6 +55,8 @@ export type Arrangement<R extends string> = {
    * stands in no row itself. No other region can span rows, because the order rules read the rows.
    */
   detailBeside?: readonly R[];
+  /** The wide field record's work tracks below main, with photos and proofs in side. */
+  fieldTracks?: { left: 'steps'; right: 'side' };
   /** Regions whose bottom edge is the outermost root's bottom: a docked composer or a dialog's actions. */
   docked?: readonly R[];
   /** A part nested in that region. */
@@ -217,7 +219,14 @@ function layoutSchema() {
       scope: z.enum(['main', 'layer']).exactOptional(),
       375: width,
       1280: width,
-      1920: width.exactOptional(),
+      1920: (pattern === 'record-page'
+        ? width.extend({
+            fieldTracks: z
+              .strictObject({ left: z.literal('steps'), right: z.literal('side') })
+              .exactOptional(),
+          })
+        : width
+      ).exactOptional(),
     });
   };
   return z.discriminatedUnion('pattern', [
@@ -268,7 +277,11 @@ const rowOf = <R extends string>(rows: Rows<R>, region: R): number =>
 
 /** Every region an arrangement names, in reading order, with the region that holds it (null at the top). */
 function placedRegions(arrangement: Arrangement<string>): { region: string; parent: string | null }[] {
-  const top = [...flat(arrangement.rows), ...(arrangement.detailBeside ? ['detail'] : [])].map((region) => ({
+  const top = [
+    ...flat(arrangement.rows),
+    ...(arrangement.detailBeside ? ['detail'] : []),
+    ...(arrangement.fieldTracks ? [arrangement.fieldTracks.right] : []),
+  ].map((region) => ({
     region,
     parent: null,
   }));
@@ -435,6 +448,7 @@ export function layoutProblems(layout: Layout, screen?: string): string[] {
       .filter((region) => !regionsOf(layout.pattern).includes(region))
       .map((region) => `${region} is no region of ${layout.pattern}`);
     return [
+      !field && arrangement.fieldTracks ? 'only a field record splits work below main' : null,
       ...(field
         ? fieldRecordProblems(layout, width, field[width])
         : own.map((rule) => rule(arrangement, width))),

@@ -7,6 +7,7 @@ import { formatDuration } from '@/lib/time-tracking/helpers';
 import { KeyRound, MapPin, Navigation, Phone } from 'lucide-react';
 
 import { jobPriorityMark } from '@/components/auftraege/job-priority';
+import { FIELD_RECORD } from '@/components/shared/detail-columns';
 import { Button } from '@/components/ui/button';
 import type { FieldWorkPackJob } from '@/lib/jobs/field-work-pack';
 import { contactCustomerLine } from './contact-customer-line';
@@ -55,34 +56,33 @@ export function fieldVisit(
       </>
     ),
     contact: (
-      <div data-testid="field-work-pack-contact" className="border-t pt-4">
-        <p className="text-xs font-medium text-muted-foreground">{job.contactName ? 'Kontakt' : 'Kunde'}</p>
-        <p className="mt-1 text-base font-semibold">{name}</p>
-        {job.contactRole && <p>{job.contactRole}</p>}
-        {customer && <p>{phone && !job.contactPhone ? `Kunde: ${customer}` : customer}</p>}
-        {phone && (
-          <Button
-            variant="link"
-            size="sm"
-            flushStart
-            asChild
-            className="mt-1 h-auto max-w-full gap-2 py-1.25 text-left whitespace-normal wrap-anywhere md:h-auto"
-          >
-            <a href={phoneHref(phone)} aria-label={`${phone} (${recipient})`}>
-              <Phone aria-hidden className="size-3.75 text-muted-foreground" />
-              {phone}
-            </a>
-          </Button>
-        )}
-        {job.jobNumber && (
-          <div className="mt-4 hidden border-t pt-4 md:block">
-            <p className="text-xs font-medium text-muted-foreground">Auftrag</p>
-            <Button variant="link" size="choice" className="px-3" flushStart asChild>
-              <a href="#auftrag">{job.jobNumber}</a>
-            </Button>
+      <>
+        <div className={FIELD_RECORD.factRow}>
+          <div data-testid="field-work-pack-contact" className="border-t pt-4 min-[72rem]:pt-5">
+            <p className="text-xs font-medium text-muted-foreground">
+              {job.contactName ? 'Kontakt' : 'Kunde'}
+            </p>
+            <p className="mt-1 text-base font-semibold">{name}</p>
+            {job.contactRole && <p>{job.contactRole}</p>}
+            {customer && <p>{phone && !job.contactPhone ? `Kunde: ${customer}` : customer}</p>}
+            {phone && (
+              <Button
+                variant="link"
+                size="sm"
+                flushStart
+                asChild
+                className="mt-1 h-auto max-w-full gap-2 py-1.25 text-left whitespace-normal wrap-anywhere md:h-auto"
+              >
+                <a href={phoneHref(phone)} aria-label={`${phone} (${recipient})`}>
+                  <Phone aria-hidden className="size-3.75 text-muted-foreground" />
+                  {phone}
+                </a>
+              </Button>
+            )}
           </div>
-        )}
-      </div>
+        </div>
+        {job.jobNumber && fieldOrderLink(job.jobNumber)}
+      </>
     ),
     planning: (
       <div className="space-y-2 text-sm">
@@ -95,6 +95,19 @@ export function fieldVisit(
       </div>
     ),
   };
+}
+
+function fieldOrderLink(jobNumber: string) {
+  return (
+    <div className={`order-last hidden md:block ${FIELD_RECORD.factRow}`}>
+      <div className="border-t pt-4 min-[72rem]:pt-5">
+        <p className="text-xs font-medium text-muted-foreground">Auftrag</p>
+        <Button variant="link" size="choice" className="px-3" flushStart asChild>
+          <a href="#auftrag">{jobNumber}</a>
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 function fieldPlace(job: FieldWorkPackJob, siteAccess: FieldSiteAccessSlots | undefined) {
