@@ -214,7 +214,7 @@ function DatedSummary({ item, loading }: { item: DatedRow; loading: boolean }) {
         <div className={cn('w-full min-w-0 sm:flex-1', item.action && 'min-w-40')}>
           <RecordSummary item={item} loading={loading} />
         </div>
-        <RowState loading={loading}>{item.status}</RowState>
+        {item.status != null && <RowState loading={loading}>{item.status}</RowState>}
         {item.action}
       </div>
     </>
