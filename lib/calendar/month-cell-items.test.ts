@@ -139,7 +139,8 @@ describe('month cell items', () => {
   });
 });
 
-describe.each(['Europe/Berlin', 'America/New_York', 'Asia/Tokyo'])('month cells in %s', (zone) => {
+const deviceZones = ['Europe/Berlin', 'America/New_York', 'Asia/Tokyo', 'Pacific/Kiritimati'];
+describe.each(deviceZones)('month cells in %s', (zone) => {
   const hostZone = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   beforeAll(() => {
     process.env.TZ = zone;
@@ -148,17 +149,20 @@ describe.each(['Europe/Berlin', 'America/New_York', 'Asia/Tokyo'])('month cells 
     process.env.TZ = hostZone;
   });
 
-  test('the cell and the drop check use the Berlin date of an early start', () => {
-    const early = block({ start: '2026-10-23T22:10:00Z', end: '2026-10-23T22:40:00Z' });
+  test.each([
+    ['2026-10-24', '2026-10-23T22:10:00Z', '2026-10-23T22:40:00Z'],
+    ['2026-01-15', '2026-01-14T23:10:00Z', '2026-01-14T23:40:00Z'],
+  ])('the cell and drop check use Berlin date %s and wall minutes', (date, start, end) => {
+    const early = block({ start, end });
     const { itemsByDate, blocksByUserDate } = monthCellItemsByDate({
       jobs: [],
       blocksByUser: new Map([['u1', [early]]]),
       nameByUser: new Map(),
       nowTick: 0,
-      range: { from: '2026-10-24', to: '2026-10-24' },
+      range: { from: date, to: date },
     });
-    expect(itemsByDate.get('2026-10-24')).toMatchObject([{ startMinutes: 10, endMinutes: 40 }]);
-    expect([...blocksByUserDate.keys()]).toEqual(['u1:2026-10-24']);
+    expect(itemsByDate.get(date)).toMatchObject([{ dateIso: date, startMinutes: 10, endMinutes: 40 }]);
+    expect([...blocksByUserDate.keys()]).toEqual([`u1:${date}`]);
   });
 
   test('an evening that ends at midnight is listed on its own day only', () => {
