@@ -157,6 +157,17 @@ async function officeHeader(page: Page, width: number) {
   }, width);
 }
 
+test('the automatic project status fits inside its facts column', async ({ page }) => {
+  await openRecord(page, 'office-project');
+  const status = page.getByRole('definition').filter({ hasText: 'In Ausführung · automatisch' });
+  await expect(status).toBeVisible();
+  for (const width of [320, 375, 768, 1280, 1920]) {
+    await officeHeader(page, width);
+    const overflow = await status.evaluate((field) => field.scrollWidth - field.clientWidth);
+    expect.soft(overflow, 'project status overflow at ' + width).toBe(0);
+  }
+});
+
 test('the project keeps its next step in place beside the tablet sidebar and reveals its full address', async ({
   page,
   context,

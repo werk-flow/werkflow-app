@@ -26,7 +26,12 @@ export function buildProjectDetailMetadataFields(options: ProjectDetailMetadataO
     ...projectTextFields(options),
     {
       label: 'Status',
-      value: <StatusPill {...projectStatusPills(liveProject, liveDerivedStatus.statusByJobs).withOrigin} />,
+      value: (
+        <StatusPill
+          {...projectStatusPills(liveProject, liveDerivedStatus.statusByJobs).withOrigin}
+          wrap={options.isAdminOrManager}
+        />
+      ),
     },
     ...projectPlannedDateFields(options),
     {
