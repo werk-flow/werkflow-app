@@ -70,6 +70,9 @@ test('the employee day stays above its activities and the first row keeps its lo
   await expect(day).toHaveText('Montag, 7. September 2026');
   await expect(day).toHaveCSS('height', '34px');
   await expect(day).toHaveCSS('font-size', '12px');
+  await expect(day).toHaveCSS('font-weight', '500');
+  // The heading face only ships at 600. The day needs the variable text face.
+  await expect(day).toHaveCSS('font-family', /--font-text/);
   const rows = history.locator('[data-time-entry]');
   await expect(rows).toHaveCount(50);
   const firstTop = await rows.evaluateAll(firstRowTop);

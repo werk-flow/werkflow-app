@@ -47,6 +47,8 @@ export function ListDayTitle({ id, children }: { id: string; children: ReactNode
   return (
     <h3
       id={id}
+      // Day labels use the surrounding list’s medium weight. The heading face only has 600.
+      style={{ fontFamily: 'inherit' }}
       className="flex min-h-8.5 items-center bg-background text-xs font-medium text-muted-foreground max-md:sticky max-md:top-0 max-md:z-10"
     >
       {children}
