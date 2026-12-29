@@ -199,15 +199,12 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
       expect(dismiss).not.toHaveBeenCalled();
       expect(signIn).not.toHaveBeenCalled();
       await act(async () => {
-        password.onChangeText('Richtig-202');
+        password.onChangeText('Richtig-2026');
         tap('Passwort vergessen?');
       });
       expect(signIn).not.toHaveBeenCalled();
       expect(dismiss).not.toHaveBeenCalled();
-      await act(async () => {
-        password.onChangeText('Richtig-2026');
-        go();
-      });
+      await act(async () => go());
       expect(cursor).toBeUndefined();
       expect(dismiss).toHaveBeenCalledTimes(1);
       expect(signIn).toHaveBeenCalledTimes(1);
