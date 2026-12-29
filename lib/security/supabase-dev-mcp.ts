@@ -1,6 +1,6 @@
 // check:changed scans docs/technical/environments.md
 import { execFileSync } from 'node:child_process';
-import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { isJsonRecord } from '../supabase/json';
 
@@ -88,6 +88,8 @@ export function devMcpLaunch(input: {
 }
 
 const SERVER = '@supabase/mcp-server-supabase';
+const SERVER_FOLDER = join('node_modules', SERVER);
+const SERVER_CLI = join(SERVER_FOLDER, 'dist/cli.js');
 
 function mcpManifest(folder: string): Record<string, unknown> | undefined {
   const file = join(folder, 'package.json');
@@ -103,7 +105,11 @@ function serverPin(checkout: string): string | undefined {
 }
 
 /** Only a linked checkout with a matching Git backlink can use the main worktree's installed CLI. */
-export function mainWorktreeServer(checkout: string): string | undefined {
+export function mainWorktreeServer(checkout: string, deadline: number): string | undefined {
+  // Once the local CLI appears, wait for setup to finish installing its dependencies.
+  if (existsSync(join(checkout, SERVER_CLI))) return undefined;
+  const timeout = Math.floor(deadline - performance.now());
+  if (timeout <= 0) return undefined;
   try {
     const git = execFileSync(
       'git',
@@ -112,6 +118,8 @@ export function mainWorktreeServer(checkout: string): string | undefined {
         cwd: checkout,
         env: { PATH: '/usr/bin:/bin' },
         stdio: ['ignore', 'pipe', 'ignore'],
+        timeout,
+        killSignal: 'SIGKILL',
       },
     );
     const paths = new TextDecoder('utf-8', { fatal: true }).decode(git).split('\n');
@@ -132,10 +140,9 @@ export function mainWorktreeServer(checkout: string): string | undefined {
     const main = dirname(common);
     const pin = serverPin(checkout);
     if (!pin || serverPin(main) !== pin) return undefined;
-    const folder = join(main, 'node_modules', SERVER);
-    const installed = mcpManifest(folder);
+    const installed = mcpManifest(join(main, SERVER_FOLDER));
     if (installed?.name !== SERVER || installed.version !== pin) return undefined;
-    const cli = join(folder, 'dist/cli.js');
+    const cli = join(main, SERVER_CLI);
     return realpathSync(cli) === cli && statSync(cli).isFile() ? cli : undefined;
   } catch {
     // best-effort: an unverified CLI is unusable. The wrapper still requires local setup to succeed.

@@ -22,12 +22,13 @@ const failed = join(markers, 'setup-failed');
 const pending = existsSync(join(markers, 'setup-running')) && !existsSync(done) && !existsSync(failed);
 // Leave time for the handshake within both clients' 30-second startup limit.
 const deadline = performance.now() + 25_000;
-const fallback =
-  pending && !existsSync(join(checkout, 'node_modules')) ? mainWorktreeServer(checkout) : undefined;
-if (pending && !fallback) {
-  while (!existsSync(done) && !existsSync(failed)) {
-    if (performance.now() >= deadline) refuse('worktree setup timed out. Check .t3/setup-running.');
-    await Bun.sleep(100);
+const fallback = pending ? mainWorktreeServer(checkout, deadline) : undefined;
+if (pending) {
+  while (!existsSync(failed)) {
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) refuse('worktree setup timed out. Check .t3/setup-running.');
+    if (fallback || existsSync(done)) break;
+    await Bun.sleep(Math.min(100, remaining));
   }
   // Bun remembers a missing node_modules even before the first dynamic import.
   if (existsSync(done) && 'execve' in process && typeof process.execve === 'function')

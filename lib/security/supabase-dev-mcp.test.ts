@@ -99,7 +99,7 @@ const serverName = '@supabase/mcp-server-supabase';
 const pin = '1.2.3';
 const staging = `--project-ref=${refs.dev}`;
 
-function queuedWorktree() {
+function queuedWorktree(scenario = 'queued') {
   const home = temporaryDirectory('mcp-queued-');
   const main = join(home, 'main checkout');
   const cwd = join(home, 'linked');
@@ -154,7 +154,7 @@ function queuedWorktree() {
       env: {
         HOME: home,
         PATH: process.env.PATH,
-        MCP_SETUP: 'queued',
+        MCP_SETUP: scenario,
         SUPABASE_ACCESS_TOKEN: 'sbp_wrong',
         SUPABASE_SECRET_KEY: 'forbidden',
         GIT_DIR: home,
@@ -179,6 +179,26 @@ test('the staging launcher starts read-only during a 185-second setup queue with
   expect(result.stderr.toString()).toBe('');
   expect(existsSync(join(cwd, '.t3/setup-done'))).toBe(false);
   expect(existsSync(join(cwd, 'node_modules'))).toBe(false);
+});
+
+test('Git gets only the remaining setup budget and a late success cannot start the server', async () => {
+  const { cwd, refused } = queuedWorktree('late-git');
+  refused('worktree setup timed out', staging);
+  const budget = await Bun.file(join(cwd, '.t3/git-budget')).text();
+  expect(budget).toBe(JSON.stringify([23_750, 'SIGKILL']));
+});
+
+test('a partial install can borrow the verified server while the local CLI is absent', () => {
+  const { cwd, run, refused } = queuedWorktree();
+  const modules = join(cwd, 'node_modules');
+  mkdirSync(modules);
+  const result = run(staging);
+  expect(result.exitCode, result.stderr.toString()).toBe(0);
+  expect(result.stdout.toString()).toBe(JSON.stringify([staging, '--read-only']));
+  const dist = join(modules, serverName, 'dist');
+  mkdirSync(dist, { recursive: true });
+  writeFileSync(join(dist, 'cli.js'), "process.stdout.write('unfinished')");
+  refused('worktree setup timed out', staging);
 });
 
 test('a queued launch still requires the requesting refs, exact arguments and a valid key file', () => {
