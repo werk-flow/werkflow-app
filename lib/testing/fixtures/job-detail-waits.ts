@@ -3,7 +3,7 @@
 import { mock, setSystemTime } from 'bun:test';
 import assert from 'node:assert/strict';
 import { CALLER_ID, ORGANIZATION_A, signInAs, listProfileReferencesInWorld } from './action-boundary-world';
-import { field, installPageWorld, render } from './page-render';
+import { field, installPageWorld, shownElement } from './page-render';
 import { installRequestWaits } from './request-waits';
 
 const now = '2026-10-01T08:00:00.000Z';
@@ -134,7 +134,7 @@ for (const [size, visits] of [
   }));
   waits.reset();
   const page = await withReadRequest(new Request('https://example.test/'), () =>
-    render(() => Page({ params: Promise.resolve({ jobNumber }) })),
+    shownElement(() => Page({ params: Promise.resolve({ jobNumber }) })),
   );
   assert.equal(field(page.props, 'instructionItems', 'length'), size);
   assert.equal(field(page.props, 'materialLines', 'length'), size);
