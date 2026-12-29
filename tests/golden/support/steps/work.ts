@@ -1605,10 +1605,9 @@ export async function createAndPublishWorkTemplate(
   }
   if (options.secondItem) {
     await workTemplateEditorAction(editor, 'addItem', { exact: true }).click();
-    const labels = workTemplateItemNames(editor);
-    await labels.last().fill(options.secondItem);
-    const secondCard = labels.last().locator('xpath=ancestor::*[@data-slot="card"][1]');
-    await secondCard
+    const secondItem = confirmed(editor.getByTestId('work-template-item').nth(1));
+    await workTemplateItemField(secondItem, 'name').fill(options.secondItem);
+    await secondItem
       .getByRole('combobox', {
         name: `Verbindlichkeit für ${options.secondItem}`,
       })
@@ -1616,7 +1615,7 @@ export async function createAndPublishWorkTemplate(
     await page.getByRole('option', { name: 'Optional', exact: true }).click();
     await toggleInSearchableMulti(
       page,
-      secondCard.getByRole('combobox', {
+      secondItem.getByRole('combobox', {
         name: `Voraussetzungen für ${options.secondItem}`,
       }),
       [options.firstItem],
