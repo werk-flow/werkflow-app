@@ -64,7 +64,11 @@ export function ProjectDetailChildJobsCard({
       ) : (
         <div className="space-y-2 p-3">
           {jobs.map((job) => (
-            <ChildJobRow key={job.id} job={job} project={project} />
+            <ChildJobRow
+              key={job.id}
+              job={job}
+              href={jobDetailHref(job, project) + (isAdminOrManager ? '' : '?von=projekt')}
+            />
           ))}
         </div>
       )}
@@ -72,9 +76,8 @@ export function ProjectDetailChildJobsCard({
   );
 }
 
-function ChildJobRow({ job, project }: { job: Job; project: Pick<Project, 'id' | 'projectNumber'> }) {
+function ChildJobRow({ job, href }: { job: Job; href: string }) {
   const { activeJobIds } = useActiveJobs();
-  const href = jobDetailHref(job, project);
 
   return (
     <ListRow asChild interactive>

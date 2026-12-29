@@ -24,6 +24,7 @@ import { getWorkLifecycleSnapshot } from '@/lib/work-lifecycle/actions';
 import { getWorkArtifacts } from '@/lib/work-artifacts/actions';
 import { getWorkHandoverWorkspace } from '@/lib/work-handover/actions';
 import { getWorkRequestEntries } from '@/lib/requests/work-attach-server';
+import type { ListSearchParams } from '@/lib/jobs/list-page';
 import { jobDetailHref } from '@/lib/jobs/routes';
 import { workLeadPanelFrom } from '@/lib/projects/work-lead-reads';
 import { readJobOrders } from '@/lib/orders/reads';
@@ -36,6 +37,7 @@ import { kiPanelProps } from '@/components/ki/ki-panel-entry';
 import JobDetailLoading from './loading';
 
 interface JobDetailPageProps {
+  searchParams?: Promise<ListSearchParams>;
   params: Promise<{ jobNumber: string }>;
 }
 
@@ -213,14 +215,20 @@ function jobReadRefusal(error: string) {
   );
 }
 
-async function JobDetailData({ jobNumber }: { jobNumber: string }) {
+async function JobDetailData({
+  jobNumber,
+  searchParams,
+}: {
+  jobNumber: string;
+  searchParams: JobDetailPageProps['searchParams'];
+}) {
   const { user, membership } = await resolvePageMembership();
   if (!membership) redirect('/auftraege');
 
   const activeOrgId = membership.orgId;
   const isAdminOrManager = canDoOfficeWork(membership.role);
   if (!isAdminOrManager) {
-    return <FieldWorkPackPage jobNumber={jobNumber} currentUserId={user.id} />;
+    return <FieldWorkPackPage query={await searchParams} jobNumber={jobNumber} currentUserId={user.id} />;
   }
   const supabase = await createSupabaseServerClient();
   const [
@@ -286,13 +294,13 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
   );
 }
 
-export default async function JobDetailPage({ params }: JobDetailPageProps) {
+export default async function JobDetailPage({ params, searchParams }: JobDetailPageProps) {
   const { jobNumber } = await params;
 
   return (
     <>
       <JobDetailContentDownload />
-      <JobDetailData jobNumber={jobNumber} />
+      <JobDetailData searchParams={searchParams} jobNumber={jobNumber} />
     </>
   );
 }
