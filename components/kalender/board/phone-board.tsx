@@ -37,6 +37,7 @@ import {
   PhoneGroup,
   PHONE_DAY_CLASS,
   PHONE_DAY_OFFSET,
+  revealSelectedPhoneDate,
 } from './phone-week-parts';
 
 type PhoneProps = Pick<
@@ -221,9 +222,9 @@ function phonePersonDay(props: PhoneProps, group: PhoneRow, column: BoardColumn)
 function phoneDayTitle(column: BoardColumn, label: string | undefined) {
   return (
     <div data-week-part="" className="flex flex-wrap items-baseline gap-2">
-      <span data-week-date="" className={cn('font-semibold', column.isToday && 'text-primary-text')}>
+      <b data-week-date="" className={cn('text-sm leading-normal', column.isToday && 'text-primary-text')}>
         {WEEKDAY_SHORT[column.weekday]} {formatRefusalDate(column.date)}
-      </span>
+      </b>
       {label && <span className="text-xs text-muted-foreground">{label}</span>}
     </div>
   );
@@ -326,7 +327,15 @@ export function PhoneBoard(props: PhoneProps) {
   const dates = model.columns.map((column) => column.date);
   const rows = model.rowModels.map((person) => phoneWeekRow(props, person, dates));
   return (
-    <div data-plantafel="" data-layout="list" aria-label="Woche">
+    <div
+      data-plantafel=""
+      data-layout="list"
+      aria-label="Woche"
+      onFocus={(event) => {
+        // A second Heute jump focuses the same day without changing the selection.
+        if (event.target.id === id + phoneSelection.date) revealSelectedPhoneDate(event.currentTarget);
+      }}
+    >
       <PhoneDates columns={model.columns} id={id} selection={phoneSelection} />
       {model.columns.map((column) => {
         const label = headerLabels.get(column.date);
