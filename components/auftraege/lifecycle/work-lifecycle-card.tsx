@@ -162,18 +162,102 @@ function useWorkLifecycleLiveView({
   });
 }
 
+// A project's children can cancel or reopen it without changing its execution version.
+// Order equal versions by the route a read started under. Only project execution crosses
+// this boundary: blockers, dependencies and their own versioned edits stay in the live view.
+function useProjectCancellation(route: WorkLifecycleSnapshot | null) {
+  const [project, setProject] = useState({ route, latest: route, reopened: false });
+  if (route && route !== project.route) {
+    const current = project.latest;
+    const newer =
+      !current || route.targetId !== current.targetId || route.executionVersion >= current.executionVersion;
+    const reopened =
+      project.reopened ||
+      (newer && current?.executionState === 'cancelled' && route.executionState !== 'cancelled');
+    setProject({ route, latest: newer ? route : current, reopened });
+  }
+
+  function acceptRead(answer: WorkLifecycleSnapshot) {
+    if (!route) return;
+    setProject((previous) => {
+      const current = previous.latest;
+      if (
+        !current ||
+        answer.targetId !== current.targetId ||
+        answer.executionVersion < current.executionVersion ||
+        (answer.executionVersion === current.executionVersion && previous.route !== route)
+      )
+        return previous;
+      return { ...previous, latest: answer, reopened: false };
+    });
+  }
+
+  function reconcile(snapshot: WorkLifecycleSnapshot | null) {
+    const latest = project.latest;
+    if (
+      !snapshot ||
+      !latest ||
+      latest.targetId !== snapshot.targetId ||
+      latest.executionVersion < snapshot.executionVersion ||
+      (!project.reopened && latest.executionState !== 'cancelled' && snapshot.executionState !== 'cancelled')
+    )
+      return snapshot;
+    const { executionState, executionVersion, isLegacy } = latest;
+    return { ...snapshot, executionState, executionVersion, isLegacy };
+  }
+  return { acceptRead, reconcile };
+}
+
+function optimisticWorkSnapshot(snapshot: WorkLifecycleSnapshot, pending: WorkExecutionState | null) {
+  if (!pending) return snapshot;
+  // Only reopening may still proceed when cancellation overtakes a write.
+  if (
+    snapshot.targetType === 'project' &&
+    snapshot.executionState === 'cancelled' &&
+    pending !== 'not_started'
+  )
+    return snapshot;
+  return { ...snapshot, executionState: pending };
+}
+
+function lifecycleDialogFailure(state: NonNullable<ReturnType<typeof useWorkLifecycleCardState>>) {
+  const { confirmedSnapshot: snapshot, dialog, view } = state;
+  if (view.isStale) return <SectionError title="Arbeitsstand nicht verfügbar" onRetry={view.replace} />;
+  if (snapshot.targetType !== 'project' || !dialog) return null;
+  const cancelled = snapshot.executionState === 'cancelled';
+  const unavailable =
+    dialog.type === 'transition'
+      ? (dialog.state === 'not_started') !== cancelled
+      : cancelled &&
+        (dialog.type === 'parking' ||
+          dialog.type === 'dependency' ||
+          (dialog.type === 'blocker' && !dialog.blocker));
+  if (!unavailable) return null;
+  return (
+    <SectionError
+      onRetry={view.replace}
+      title={cancelled ? 'Das Projekt wurde storniert.' : 'Das Projekt ist wieder offen.'}
+    >
+      Du kannst diese Änderung nicht mehr speichern.
+    </SectionError>
+  );
+}
+
 /**
  * The snapshot the card and its dialog show. An event's read that started before
  * the dialog opened answers under it: the view keeps that answer, and both stay
  * on what they show until the dialog closes or a read somebody waits for (a
- * save, „Aktualisieren“) settles.
+ * save, „Aktualisieren“) settles. Project cancellation still withdraws the commands
+ * behind the dialog and makes an inapplicable draft read-only.
  */
 function useShownWorkLifecycle({
+  officeProject,
   initialSnapshot,
   dialog,
   setRemoteUpdateDialog,
 }: {
   initialSnapshot: WorkLifecycleSnapshot | null;
+  officeProject: boolean;
   dialog: WorkLifecycleDialogState | null;
   setRemoteUpdateDialog: (dialog: WorkLifecycleDialogState | null) => void;
 }) {
@@ -186,12 +270,14 @@ function useShownWorkLifecycle({
   } | null>(null);
   // What the page shows when a read answers: the reader's own render is from before the dialog opened.
   const shownRef = useRef<typeof held>(null);
+  const project = useProjectCancellation(officeProject ? initialSnapshot : null);
   const view = useWorkLifecycleLiveView({
     initialSnapshot,
     shownDialog,
     setRemoteUpdateDialog,
     onAnswer: (answer, onlyEvents) => {
       if (!answer) return;
+      project.acceptRead(answer);
       const shown = shownRef.current;
       if (!onlyEvents || !shown) {
         setHeld(null);
@@ -207,7 +293,9 @@ function useShownWorkLifecycle({
   });
   // A retry can supply the first snapshot after the view mounted without data.
   if (initialSnapshot && !view.data) view.setData(() => initialSnapshot);
-  const confirmedSnapshot = held !== null && held.dialog === dialog ? held.snapshot : (view.data ?? null);
+  const confirmedSnapshot = project.reconcile(
+    held !== null && held.dialog === dialog ? held.snapshot : (view.data ?? null),
+  );
   useLayoutEffect(() => {
     shownRef.current = shownDialog &&
       confirmedSnapshot && { dialog: shownDialog, snapshot: confirmedSnapshot };
@@ -226,9 +314,10 @@ function useShownWorkLifecycle({
 
 /** The live snapshot, the open dialog, the optimistic execution state and the writes that follow them. */
 function useWorkLifecycleCardState({
+  office,
   initialSnapshot,
   fieldMode,
-}: Pick<WorkLifecycleCardProps, 'initialSnapshot'> & { fieldMode: boolean }) {
+}: Pick<WorkLifecycleCardProps, 'initialSnapshot' | 'office'> & { fieldMode: boolean }) {
   const [dialog, setDialog] = useState<WorkLifecycleDialogState | null>(null);
   // Holds the dialog the remote change arrived under: identity comparison
   // hides the hint automatically once that dialog closes (the queued
@@ -237,6 +326,7 @@ function useWorkLifecycleCardState({
   const { showBanner } = useBanner();
   const rowBusy = useBusyIds();
   const { view, confirmedSnapshot, setSnapshot, refreshDialog } = useShownWorkLifecycle({
+    officeProject: !!office?.projectSteps,
     initialSnapshot,
     dialog,
     setRemoteUpdateDialog,
@@ -247,9 +337,8 @@ function useWorkLifecycleCardState({
   const owners = confirmedSnapshot?.ownerOptions;
   const ownerNames = useMemo(() => new Map(owners?.map((owner) => [owner.value, owner.label])), [owners]);
   if (!confirmedSnapshot) return null;
-  const snapshot = pendingState ? { ...confirmedSnapshot, executionState: pendingState } : confirmedSnapshot;
+  const snapshot = optimisticWorkSnapshot(confirmedSnapshot, pendingState);
   const refresh = view.refresh;
-  const showRemoteUpdateHint = remoteUpdateDialog !== null && remoteUpdateDialog === dialog;
 
   const changed = async (message?: string, nextExecutionState?: WorkExecutionState) => {
     if (fieldMode && nextExecutionState && isFieldWorkPackReadOnly(nextExecutionState)) {
@@ -310,7 +399,7 @@ function useWorkLifecycleCardState({
     snapshot,
     setSnapshot,
     refresh,
-    remoteUpdate: showRemoteUpdateHint ? refreshDialog : null,
+    remoteUpdate: dialog && remoteUpdateDialog === dialog ? refreshDialog : null,
     changed,
     changedRow,
     transition,
@@ -338,7 +427,7 @@ export function WorkLifecycleCard({
   readOnly = false,
   office,
 }: WorkLifecycleCardProps): ReactElement {
-  const state = useWorkLifecycleCardState({ initialSnapshot, fieldMode });
+  const state = useWorkLifecycleCardState({ initialSnapshot, fieldMode, office });
   const tab = useFieldTab();
   const failure = initialSnapshot ? null : <WorkLifecycleLoadError />;
   const recordOffice = isManager && !fieldMode && !readOnly ? office : undefined;
@@ -387,10 +476,7 @@ export function WorkLifecycleCard({
         {...state.dialogOpen}
         targetLabel={targetLabel}
         isManager={isManager}
-        failure={
-          failure ??
-          (view.isStale ? <SectionError title="Arbeitsstand nicht verfügbar" onRetry={view.replace} /> : null)
-        }
+        failure={failure ?? lifecycleDialogFailure(state)}
       />
     </section>
   );

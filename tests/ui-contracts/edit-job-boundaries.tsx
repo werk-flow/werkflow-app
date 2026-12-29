@@ -249,6 +249,13 @@ function OfficeRecordFixture({ client }: OfficeFixtureProps) {
 }
 
 function ProjectFixture({ client }: OfficeFixtureProps) {
+  const [route, setRoute] = useState(window.uiContractLifecycle.snapshot);
+  useEffect(() => {
+    const refresh = () => setRoute(window.uiContractLifecycle.snapshot);
+    window.addEventListener(ROUTE_REFRESH_EVENT, refresh);
+    return () => window.removeEventListener(ROUTE_REFRESH_EVENT, refresh);
+  }, []);
+  const cancelled = route.executionState === 'cancelled';
   const project = {
     ...job,
     id: 'project',
@@ -267,7 +274,7 @@ function ProjectFixture({ client }: OfficeFixtureProps) {
       ...job,
       id,
       projectId: project.id,
-      executionState: id === '1' ? 'execution_complete' : 'in_progress',
+      executionState: cancelled ? 'cancelled' : id === '1' ? 'execution_complete' : 'in_progress',
       status: id === '1' ? 'fertig' : 'in_bearbeitung',
     }),
   );
@@ -292,11 +299,11 @@ function ProjectFixture({ client }: OfficeFixtureProps) {
       projectDocuments={[]}
       jobDocumentGroups={[]}
       lifecycleSnapshot={{
-        ...window.uiContractLifecycle.snapshot,
+        ...route,
         targetType: 'project',
         targetId: project.id,
         isLegacy: true,
-        executionState: 'in_progress',
+        executionState: cancelled ? 'cancelled' : 'in_progress',
         readiness: null,
       }}
       workLeadPanel={{ current: null, history: [] }}
