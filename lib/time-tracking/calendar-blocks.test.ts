@@ -290,6 +290,35 @@ test.each([
   },
 );
 
+test.each([
+  { hiddenMs: 1999, shareMs: 0 },
+  { hiddenMs: 2000, shareMs: 237_000 },
+])('a hidden $hiddenMs ms job counts toward the 30-minute threshold in details', ({ hiddenMs, shareMs }) => {
+  const at = (ms: number) => new Date(Date.UTC(2026, 8, 17, 6) + ms).toISOString();
+  const blocks = calculateCalendarWorkBlocks([
+    entry('in', 'clock_in', at(0)),
+    entry('out', 'clock_out', at(60_000)),
+    entry('second', 'clock_in', at(60_000)),
+    entry('leave', 'clock_out', at(835_000)),
+    entry('third', 'clock_in', at(835_000)),
+    entry('finish', 'clock_out', at(1_798_000)),
+    entry('last', 'clock_in', at(1_798_000)),
+    entry('done', 'clock_out', at(1_798_000 + hiddenMs)),
+  ]);
+  expect(blocks).toHaveLength(3);
+  const block = blocks[1];
+  if (!block) throw new Error('The day keeps the second job.');
+  const { breakPolicy, breakDayPosition } = createSessionFromCalendarBlock(block, NOW, {
+    ...automatic,
+    autoBreakThresholdMinutes: 30,
+    autoBreakDurationMinutes: 20,
+  });
+  const ranges = getAutomaticBreakRanges(block.start, block.end, breakPolicy, breakDayPosition);
+  expect(ranges.map(({ breakStart, breakEnd }) => breakEnd.getTime() - breakStart.getTime())).toEqual(
+    shareMs ? [shareMs] : [],
+  );
+});
+
 test("a day counts by the rule at its last recorded entry, not at the calendar's own day end", () => {
   // Work from 12:00 in Berlin; the automatic rule replaces the manual one at 20:00.
   const steps = { autoBreakThresholdMinutes: 360, autoBreakDurationMinutes: 30, secondStep: null };

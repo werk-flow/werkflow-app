@@ -206,6 +206,12 @@ export type DayPresence = {
   trackedBreakMinutes: number;
 };
 
+// Combining fractional minutes can put an exact threshold a fraction of a
+// millisecond below the step. Compare at the precision of the recorded times.
+function stepPresenceMinutes(minutes: number) {
+  return Math.round(minutes * 60_000) / 60_000;
+}
+
 /**
  * A day's work, break and overtime, the one split the week and every live
  * view of today share (docs/features/time-tracking.md, „Break rule“ and
@@ -220,9 +226,7 @@ export function computeDayBreakdown(
   settings: BreakPolicyValues,
   targetMinutes: number | undefined,
 ): TimeBreakdown {
-  // Minutes are milliseconds / 60 000; subtracting them in floating point can
-  // land a hair under a step's threshold, so the difference is taken in whole ms.
-  const stepMinutes = Math.round((day.presenceMinutes - day.standbyMinutes) * 60_000) / 60_000;
+  const stepMinutes = stepPresenceMinutes(day.presenceMinutes - day.standbyMinutes);
   const breakMinutes =
     settings.breakMode === 'manual' ? day.trackedBreakMinutes : automaticBreakMinutes(stepMinutes, settings);
   const presenceMinutes = Math.max(0, day.presenceMinutes);
@@ -293,7 +297,7 @@ export function getAutomaticBreakRanges(
   const blockFrom = position.beforeMinutes;
   const blockTo = blockFrom + (endMs - startMs) / 60000;
   const shownDayMinutes = blockTo + position.afterMinutes;
-  const reachedDayMinutes = shownDayMinutes + position.hiddenMinutes;
+  const reachedDayMinutes = stepPresenceMinutes(shownDayMinutes + position.hiddenMinutes);
   // Each reached step's share of the total, in threshold order.
   const shares: Array<{ thresholdMinutes: number; shareMinutes: number }> = [];
   let previousDuration = 0;

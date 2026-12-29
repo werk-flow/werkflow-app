@@ -266,9 +266,7 @@ function automaticBlockBreaks(block: CalendarWorkBlock, end: Date, policy: Break
   const { spans, countedMs } = breakPresence(block, end.getTime());
   const position = block.breakDayPosition;
   let beforeMinutes = position?.beforeMinutes ?? 0;
-  // Keep the day's threshold stable even when a standby boundary falls between whole minutes.
-  const shownMinutes =
-    (countedMs + Math.round((beforeMinutes + (position?.afterMinutes ?? 0)) * 60_000)) / 60_000;
+  const shownMinutes = beforeMinutes + countedMs / 60_000 + (position?.afterMinutes ?? 0);
   const ranges = spans.flatMap((span) => {
     const until = beforeMinutes + (span.end - span.start) / 60_000;
     const share = getAutomaticBreakRanges(new Date(span.start), new Date(span.end), policy, {
@@ -605,16 +603,12 @@ function withBreakDayPositions(
   });
   return positioned.map(({ block, key, day, beforeMs, countedMs }) => {
     const dayEntries = entriesByDay.get(key) ?? [];
-    const beforeMinutes = beforeMs / 60_000;
-    // The dialog adds these two values first. Give it the remainder of the exact day total
-    // so three separately rounded durations cannot put the day just below a threshold.
-    const throughMinutes = beforeMinutes + countedMs / 60_000;
     return {
       ...block,
       breakDayPosition: {
         countsTowardBreak: countedMs > 0 || (block.isOpen && block.startEntry.activityKind !== 'standby'),
-        beforeMinutes,
-        afterMinutes: day.shownMs / 60_000 - throughMinutes,
+        beforeMinutes: beforeMs / 60_000,
+        afterMinutes: (day.shownMs - beforeMs - countedMs) / 60_000,
         hiddenMinutes: day.hiddenMs / 60_000,
       },
       dayEntries,
