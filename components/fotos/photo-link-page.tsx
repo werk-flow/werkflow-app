@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
@@ -27,22 +27,10 @@ import { NothingMissing, Received } from './link-outcome';
 import { GuidedPhoto } from './photo-step';
 import { SendStep } from './send-step';
 import { useCustomerPhotos } from './use-customer-photos';
+import { useLinkToken } from './use-link-token';
 
 const START_TITLE = 'Was ist bei Ihnen los?';
 const BEGIN = 'Los geht’s';
-
-function subscribeToHash(listener: () => void): () => void {
-  window.addEventListener('hashchange', listener);
-  return () => window.removeEventListener('hashchange', listener);
-}
-
-/** The token after the `#`: null until the browser took over, because the server never sees it. */
-const useLinkToken = (): string | null =>
-  useSyncExternalStore(
-    subscribeToHash,
-    () => window.location.hash.slice(1),
-    () => null,
-  );
 
 /** The first screen while its link opens. The gas warning is part of the server's HTML and never waits. */
 export function PhotoLinkLoading() {
@@ -219,17 +207,29 @@ function CustomerSteps({
 }
 
 function OpenedLink({ token, actions }: { token: string; actions: CustomerActions }) {
+  // Keep the first sending's step on return from „Datenschutz“. A further request can be taken back meanwhile.
+  const opened = useRef<(Awaited<ReturnType<CustomerActions['open']>> & { draft: CustomerDraft }) | null>(
+    null,
+  );
   const { data, failure } = useClientRead({
-    read: (signal) => actions.open(token, signal),
+    read: async (signal) => {
+      if (opened.current) return opened.current;
+      const answer = await actions.open(token, signal);
+      if (!answer.success) return answer;
+      const result = { ...answer, draft: readCustomerDraft(token) };
+      if (answer.link.state !== 'asked') opened.current = result;
+      return result;
+    },
     deps: [token],
     failureMessage: describeOpenFailure,
   });
   const link = data?.link;
   // Everything was sent, perhaps from another tab: what this one still holds goes too, and the page says so. An entry
   // begins with its topic, and going back to the first screen keeps it; a further sending has a text or a photo.
-  const [draft] = useState(() => readCustomerDraft(token));
+  const draft = data?.draft;
   const held =
-    draft.topic !== null || draft.text !== '' || draft.hasFurtherPhoto || draft.unsettled.length > 0;
+    !!draft &&
+    (draft.topic !== null || draft.text !== '' || draft.hasFurtherPhoto || draft.unsettled.length > 0);
   const received = link?.state === 'received';
   useEffect(() => {
     if (received) writeCustomerDraft(token, null);
@@ -252,15 +252,20 @@ function OpenedLink({ token, actions }: { token: string; actions: CustomerAction
       </GuestFrame>
     );
   if (link.state === 'received') return <Received business={link.business} repeated={held} />;
-  if (link.state === 'withdrawn') return <NothingMissing business={link.business} unsent={draft.text} />;
+  if (link.state === 'withdrawn')
+    return <NothingMissing business={link.business} unsent={draft?.text ?? ''} />;
   return link.state === 'asked' ? (
-    <FurtherRequest
-      token={token}
-      business={link.business}
-      request={link.request}
-      stored={link.photos}
-      actions={actions}
-    />
+    <>
+      {failure && <SectionError failure={failure} />}
+      <FurtherRequest
+        key={link.request.id}
+        token={token}
+        business={link.business}
+        request={link.request}
+        stored={link.photos}
+        actions={actions}
+      />
+    </>
   ) : (
     <CustomerSteps token={token} business={link.business} stored={link.photos} actions={actions} />
   );

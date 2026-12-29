@@ -5,6 +5,8 @@ Verlassen Sie sofort das Haus. Betätigen Sie keine Schalter und telefonieren Si
 112 anrufen
 Geben Sie Ihren Code ein
 Code
+*
+Pflichtfeld
 8 Zeichen, so wie Ihr Betrieb sie Ihnen durchgegeben hat.
 Weiter
 Datenschutz

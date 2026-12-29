@@ -29,7 +29,7 @@ export async function POST(request: Request): Promise<Response> {
   return handleLinkRequest(request, photoLinkSchema, async (admin, link) => {
     const { data: opened, error } = await openLink(admin, link);
     if (error) return refuseCall(error, 'photoOpenRoute: the opening failed');
-    // The customer gets the two lines the office's message already named, never the rest of the profile.
+    // The customer gets whom to deal with, as a letter of the business names it, never the rest of the profile.
     const business = await readPhotoLinkSender(admin, { orgId: link.organizationId, isManagerOrAbove: true });
     if (!business)
       return refuseCall({ message: 'sender_unavailable' }, 'photoOpenRoute: business read failed');
