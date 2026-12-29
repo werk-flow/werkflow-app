@@ -15,7 +15,7 @@ export function PurchaseOrderListSkeleton() {
         {Array.from({ length: 7 }, (_, index) => (
           <li key={index}>
             <ListResultSkeleton
-              status={<span className="h-5 w-20" />}
+              status={<span className="h-5.5 w-21" />}
               subtitle=" "
               meta={<span className="h-8" />}
             />
@@ -72,7 +72,7 @@ export function OrderGroup({ children, busy = false }: { children: ReactNode; bu
 export function OrderTable({ children }: { children: ReactNode }) {
   return (
     <div className="hidden md:block">
-      <Table list scrollLabel="Bestellungen">
+      <Table list className="table-fixed" scrollLabel="Bestellungen">
         <ColumnsTableHeader columns={PURCHASE_ORDER_COLUMNS} />
         <TableBody>{children}</TableBody>
       </Table>
@@ -80,25 +80,17 @@ export function OrderTable({ children }: { children: ReactNode }) {
   );
 }
 
-export function OrderTextCell({
-  column,
-  children,
-  open = false,
-}: {
-  open?: boolean;
-  column: 'order' | 'target' | 'commission';
-  children: ReactNode;
-}) {
-  const styles = {
-    order: 'sticky left-0 max-w-72 font-semibold wrap-anywhere bg-background data-[state=open]:bg-hover',
-    target: 'max-w-56 wrap-anywhere',
-    commission: 'max-w-40 wrap-anywhere',
-  };
+/** Keep the pill beside the first line even when the supplier and order number wrap. */
+export function OrderPhoneStatus({ children }: { children: ReactNode }) {
+  return <span className="flex self-start">{children}</span>;
+}
+
+export function OrderTitleCell({ children, open }: { children: ReactNode; open: boolean }) {
   return (
     <TableCell
+      identity
       data-state={open ? 'open' : undefined}
-      identity={column === 'order'}
-      className={styles[column]}
+      className="sticky left-0 bg-background font-semibold wrap-anywhere data-[state=open]:bg-hover"
     >
       {children}
     </TableCell>

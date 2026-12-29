@@ -1,7 +1,7 @@
 'use client';
 
 import { InventoryPhoneList, InventoryRowDetails } from './inventory-parts';
-import { OrderGroup, OrderTable, OrderTextCell } from './order-list-skeleton';
+import { OrderGroup, OrderPhoneStatus, OrderTable, OrderTitleCell } from './order-list-skeleton';
 import { PreviewButton, type InventoryPreview } from './inventory-item-row-parts';
 import { orderHref } from './inventory-preview';
 import { ListResultRow } from '@/components/shared/list-rows';
@@ -118,7 +118,11 @@ function OrderPhoneRows({ rows }: { rows: PurchaseOrderListRow[] }) {
         <li key={row.id}>
           <ListResultRow
             title={<OrderLink row={row} />}
-            status={<PurchaseOrderStateBadge state={row.state} />}
+            status={
+              <OrderPhoneStatus>
+                <PurchaseOrderStateBadge state={row.state} />
+              </OrderPhoneStatus>
+            }
             meta={
               <InventoryRowDetails>
                 <p>
@@ -142,7 +146,7 @@ function OrderDesktopTable({ rows, preview }: { rows: PurchaseOrderListRow[]; pr
     <OrderTable>
       {rows.map((row) => (
         <TableRow key={row.id} open={preview?.id === row.id}>
-          <OrderTextCell column="order" open={preview?.id === row.id}>
+          <OrderTitleCell open={preview?.id === row.id}>
             <OrderLink row={row} />
             {preview && (
               <p>
@@ -151,11 +155,11 @@ function OrderDesktopTable({ rows, preview }: { rows: PurchaseOrderListRow[]; pr
                 </PreviewButton>
               </p>
             )}
-          </OrderTextCell>
-          <OrderTextCell column="target">
+          </OrderTitleCell>
+          <TableCell className="wrap-anywhere">
             <OrderTarget target={row.target} />
-          </OrderTextCell>
-          <OrderTextCell column="commission">{row.kommission ?? '—'}</OrderTextCell>
+          </TableCell>
+          <TableCell className="wrap-anywhere">{row.kommission ?? '—'}</TableCell>
           <TableCell numeric>{row.lineCount}</TableCell>
           <TableCell>
             <PurchaseOrderStateBadge state={row.state} />
