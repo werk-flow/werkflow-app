@@ -114,6 +114,9 @@ for (const width of [375, 1280]) {
       await expect(archive).toHaveCSS('height', '44px');
     }
     await archive.click();
+    const failure = page.getByRole('alert');
+    await expect(failure).toContainText('Der Archivstatus konnte nicht geändert werden.');
+    await failure.getByRole('button', { name: 'Hinweis schließen' }).click();
     expect(await page.evaluate(() => [window.templateOpens, window.templateArchives])).toEqual([
       ['job', 'job'],
       [['job', true]],
