@@ -13,6 +13,7 @@ import { SectionTitle } from '@/components/shared/section-title';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { Marker } from '@/components/ui/marker';
+import { TextLink } from '@/components/ui/text-link';
 import { SectionError } from '@/components/ui/section-error';
 import type { ReadinessDimension } from '@/lib/dispatch/types';
 import { cn, formatBerlinTime, formatGermanDate } from '@/lib/utils';
@@ -213,6 +214,17 @@ function warningDetails(check: ReadinessDimension) {
   );
 }
 
+// Keep short facts inline. A successful stock check can also carry a whole list of quantities.
+// Only its placement depends on the text length. The marker always uses the returned state.
+function hasStockBreakdown(check: ReadinessDimension) {
+  return (
+    check.key === 'material' &&
+    check.state === 'ok' &&
+    !check.loadFailed &&
+    (check.details.length > 1 || (check.details[0]?.length ?? 0) > 32)
+  );
+}
+
 function officeCheck(check: ReadinessDimension, onRetry: () => Promise<unknown>, record: boolean) {
   if (check.loadFailed) {
     return <SectionError key={check.key} title={check.details[0] ?? check.label} onRetry={onRetry} />;
@@ -221,7 +233,8 @@ function officeCheck(check: ReadinessDimension, onRetry: () => Promise<unknown>,
   // Travel and tools have no further fact when unassessed. Other checks can name a missing plan or site.
   const unassessed = unknown && (check.key === 'travel' || check.key === 'tools');
   const state = READINESS_CHECK_LABELS[check.state];
-  const showState = unassessed || (record && check.state === 'warning');
+  const breakdown = record && hasStockBreakdown(check);
+  const showState = breakdown || unassessed || (record && check.state === 'warning');
   const details = showState ? [state] : checkDetails(check);
   const detailClass = cn(
     'font-normal',
@@ -230,7 +243,15 @@ function officeCheck(check: ReadinessDimension, onRetry: () => Promise<unknown>,
   );
   const words = (
     <span className={record ? 'flex flex-1 justify-between lg:block' : undefined}>
-      {record ? <span className="wrap-normal">{check.label}</span> : check.label}
+      {breakdown ? (
+        <TextLink className="wrap-normal" href="#materialpruefung">
+          {check.label}
+        </TextLink>
+      ) : record ? (
+        <span className="wrap-normal">{check.label}</span>
+      ) : (
+        check.label
+      )}
       {!showState && <span className="sr-only">{state}</span>}
       {details.map((detail) => (
         <span key={detail} className={detailClass}>
@@ -338,6 +359,7 @@ function recordParts(
 ): OfficeRecord {
   const { snapshot, pendingState } = header;
   const executionState = snapshot.isLegacy && !pendingState ? null : snapshot.executionState;
+  const stock = !snapshot.readinessLoadFailed && snapshot.readiness?.dimensions.find(hasStockBreakdown);
   const badges = workStatusBadges({
     ...header,
     record: <StatusPill {...jobStatusPill({ status, executionState })} />,
@@ -353,6 +375,21 @@ function recordParts(
     ),
     history: (
       <StaleRegion stale={view.isStale} onRetry={view.replace}>
+        {stock && (
+          <section
+            id="materialpruefung"
+            tabIndex={-1}
+            aria-labelledby="materialpruefung-titel"
+            className="mb-6 scroll-mt-28 space-y-2 text-action wrap-anywhere"
+          >
+            <SectionTitle as="h2" id="materialpruefung-titel" className="text-foreground">
+              {stock.label}
+            </SectionTitle>
+            {stock.details.map((detail, index) => (
+              <p key={index}>{detail}</p>
+            ))}
+          </section>
+        )}
         {officeHistory(snapshot)}
       </StaleRegion>
     ),

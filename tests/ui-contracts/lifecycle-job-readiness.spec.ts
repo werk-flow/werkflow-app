@@ -1,22 +1,29 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { composeReadiness, type MaterialReadinessFacts } from '@/lib/dispatch/readiness';
+import { frameBreaches } from '@/lib/testing/skeleton-geometry/geometry';
+import { switchScheme } from '@/lib/testing/scheme';
 import { appFonts } from './app-fonts';
 import { nextStepPanel, openContractFixture } from './open-fixture';
 
 function assessment(material: MaterialReadinessFacts) {
-  return composeReadiness({
+  const { dimensions, unplannedReason } = composeReadiness({
     planning: { state: 'assessed', localDate: '2027-01-15', conflicts: [] },
     site: { known: true, name: 'Hof', accessNotes: null },
     travelNotes: [],
     material,
   });
+  // The card reads the dimensions. Its audit snapshot is recursive JSON in Playwright's argument type.
+  return { dimensions, unplannedReason, snapshot: [] };
 }
 
-async function openReadiness(page: Page, material: MaterialReadinessFacts) {
-  await page.addInitScript((snapshot) => {
-    window.uiContractJobRecord = 'ready';
-    window.uiContractLifecycleSeed = { readiness: snapshot };
-  }, assessment(material));
+async function openReadiness(page: Page, material: MaterialReadinessFacts | 'loading') {
+  await page.addInitScript(
+    (readiness) => {
+      window.uiContractJobRecord = readiness ? 'ready' : 'loading';
+      if (readiness) window.uiContractLifecycleSeed = { readiness };
+    },
+    material === 'loading' ? null : assessment(material),
+  );
   await openContractFixture(page, 'edit-job', { stylesheet: true, extraCss: appFonts() });
   await page.evaluate(async () => {
     await document.fonts.ready;
@@ -94,4 +101,84 @@ test('retrying a failed material check restores the assessment and its start act
   await expect(region.getByText('4 von 6 erfüllt', { exact: true })).toBeVisible();
   await expect(retry).toHaveCount(0);
   await expect(start).toBeEnabled();
+});
+
+const supplied = {
+  state: 'demand',
+  lines: [{ itemName: 'Kupferrohr', plannedQuantity: 2, takenQuantity: 0.625, availableQuantity: 3 }],
+} satisfies MaterialReadinessFacts;
+
+async function recordFrame(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 900 });
+  // Match the space taken by the office sidebar and phone actions in the app shell.
+  return page.getByRole('main').evaluate((main, width) => {
+    main.style.marginInlineStart = width >= 768 ? '248px' : '0';
+    main.style.setProperty('--shell-actions', width >= 768 ? '0px' : '80px');
+    function measure(selector: string) {
+      const element = main.querySelector(selector);
+      if (!element) throw Error(selector);
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return { x, y, width, height };
+    }
+    const parts = {
+      next: measure('[data-pattern-region="next"]'),
+      main: measure('[data-pattern-region="main"]'),
+      visit: measure('section[aria-label="Einsätze"]'),
+    };
+    return { parts, skeletons: {}, headerRetained: false };
+  }, width);
+}
+
+test.describe('office stock checks', () => {
+  test.use({ deviceScaleFactor: 2 });
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`the panel and visit stay in place with and without demand in ${scheme}`, async ({
+      page,
+      context,
+    }) => {
+      const demand = await context.newPage();
+      const none = await context.newPage();
+      const views = [page, demand, none];
+      await Promise.all(views.map((view) => view.clock.setFixedTime(new Date('2026-12-29T10:00:00Z'))));
+      const [, withStock, withoutStock] = await Promise.all([
+        openReadiness(page, 'loading'),
+        openReadiness(demand, supplied),
+        openReadiness(none, { state: 'no_demand' }),
+      ]);
+      await Promise.all(views.map((view) => switchScheme(view, scheme)));
+      await expect(
+        demand.getByRole('region', { name: 'Einsätze', exact: true }).getByText('08:30', { exact: true }),
+      ).toBeVisible();
+      await expect(withStock.getByText('Material (nicht reserviert)', { exact: true })).toBeVisible();
+      await expect(withoutStock.getByText('Kein Materialbedarf geplant.', { exact: true })).toBeVisible();
+      for (const width of [320, 375, 768, 1280, 1920]) {
+        const [loading, stock, empty] = await Promise.all([
+          recordFrame(page, width),
+          recordFrame(demand, width),
+          recordFrame(none, width),
+        ]);
+        expect.soft(frameBreaches(loading, stock), 'demand at ' + width).toEqual([]);
+        expect.soft(frameBreaches(loading, empty), 'no demand at ' + width).toEqual([]);
+      }
+    });
+  }
+});
+
+test('stock quantities stay in the open and the readiness link lands on them', async ({ page }) => {
+  const material: MaterialReadinessFacts = {
+    state: 'demand',
+    lines: [
+      { itemName: 'Dichtring', plannedQuantity: 1, takenQuantity: 1, availableQuantity: 0 },
+      ...supplied.lines,
+    ],
+  };
+  const checks = await openReadiness(page, material);
+  const stock = assessment(material).dimensions.find((check) => check.key === 'material');
+  if (!stock) throw Error('Missing material check');
+  const section = page.getByRole('region', { name: stock.label, exact: true });
+  await expect(checks.getByText('4 von 6 erfüllt', { exact: true })).toBeVisible();
+  for (const text of stock.details) await expect(section.getByText(text, { exact: true })).toBeVisible();
+  await checks.getByRole('link', { name: stock.label, exact: true }).press('Enter');
+  await expect(section).toBeFocused();
+  await expect(section).toBeInViewport();
 });
