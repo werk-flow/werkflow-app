@@ -187,15 +187,13 @@ describe('day rows', () => {
   });
 });
 
-describe('recorded time up to midnight', () => {
-  // The day view runs in the browser's zone; the test pins the German user's.
-  const hostZone = process.env.TZ;
+describe.each(['Europe/Berlin', 'America/New_York', 'Asia/Tokyo'])('Berlin days viewed in %s', (zone) => {
+  const hostZone = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   beforeAll(() => {
-    process.env.TZ = 'Europe/Berlin';
+    process.env.TZ = zone;
   });
   afterAll(() => {
-    if (hostZone === undefined) delete process.env.TZ;
-    else process.env.TZ = hostZone;
+    process.env.TZ = hostZone;
   });
 
   /** Sven's blocks on a September day, as the day view writes their times. */
@@ -215,9 +213,19 @@ describe('recorded time up to midnight', () => {
     entry({
       id: `${entryType}-${day}-${hour}`,
       entryType,
-      timestamp: new Date(2026, 8, day, hour).toISOString(),
+      timestamp: `2026-09-${day}T${String(hour).padStart(2, '0')}:00:00+02:00`,
       activityKind: 'work',
     });
+
+  test('the first and last hour of a Berlin day appear together', () => {
+    const entries = [
+      entry({ id: 'early', timestamp: '2026-09-14T22:10:00Z' }),
+      entry({ id: 'end', entryType: 'clock_out', timestamp: '2026-09-14T22:40:00Z' }),
+      at('clock_in', 15, 23),
+      at('clock_out', 16, 0),
+    ];
+    expect(blocksOn(15, entries)).toEqual(['00:10–00:40', '23:00–24:00']);
+  });
 
   test('an evening that ends at midnight shows its block on that day, and nothing on the next', () => {
     const evening = [at('clock_in', 15, 20), at('clock_out', 16, 0)];
