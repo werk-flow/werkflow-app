@@ -100,26 +100,35 @@ function jobIdentity({ job, title, active, kiPanel, status }: JobRecordProps) {
 
 function visitDate(date: string) {
   const sameYear = date.slice(0, 4) === formatBerlin(new Date(), 'date').slice(-4);
-  return formatBerlin(date, sameYear ? 'weekdayDayMonth' : 'weekdayDate').replace('., ', ' ');
+  const label = formatBerlin(date, sameYear ? 'weekdayDayMonth' : 'weekdayDate').replace('., ', ' ');
+  if (sameYear) return label;
+  // Keep the year and the start on two lines in the narrow date column.
+  return (
+    <>
+      <span className="sm:hidden">{formatBerlin(date, 'date')}</span>
+      <span className="hidden sm:inline">{label}</span>
+    </>
+  );
 }
 
 function visits(job: JobWithDetails) {
   const count = job.scheduledVisitCount;
   const several = count !== undefined && !jobFormEditsSchedule(count);
   const date = job.plannedDate;
+  const schedule = several ? 'Mehrere Termine' : 'Geplanter Termin';
   return (
     <Section
       title="Einsätze"
       {...(count !== undefined && { count })}
-      action={{ ...JOB_BOARD, href: !several && date ? `/kalender?date=${date}` : '/kalender' }}
+      action={{ ...JOB_BOARD, href: date ? `/kalender?date=${date}` : '/kalender' }}
       state={{
         kind: 'ready',
         content: (
           <RecordRow
             kind="dated"
-            date={date ? visitDate(date) : null}
-            title={date ? (job.plannedTime?.slice(0, 5) ?? 'Ganztägig') : 'Kein Termin geplant'}
-            {...(date && { meta: several ? 'Mehrere Termine' : 'Geplanter Termin' })}
+            date={date}
+            {...(date && { dateContent: visitDate(date), time: job.plannedTime?.slice(0, 5) ?? 'Ganztägig' })}
+            title={date ? schedule : 'Kein Termin geplant'}
             status={null}
           />
         ),

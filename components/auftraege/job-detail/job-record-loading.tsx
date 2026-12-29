@@ -11,6 +11,7 @@ import { RecordPageFrame, type StandardRecord } from '@/components/shared/record
 import { JOB_DISPATCH_CARD_SKELETON } from './job-dispatch-card';
 import { RecordRow } from '@/components/shared/record-rows';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
+import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
 import { MetadataFacts } from '@/components/shared/metadata-value-row';
 import * as labels from './job-record-labels';
@@ -37,11 +38,22 @@ function fileRow(key: number) {
   return <RecordRow key={key} kind="file" loading title="" meta=" " icon="document" actions />;
 }
 const files = Array.from({ length: 3 }, (_, index) => fileRow(index));
-const history = Array.from({ length: 4 }, (_, index) => (
-  <RecordRow key={index} kind="history" loading date="">
-    {null}
-  </RecordRow>
-));
+const history = (
+  <div className="divide-y">
+    {['70%', '54%', '62%', '48%'].map((width) => (
+      <ListRow
+        key={width}
+        variant="record"
+        skeleton
+        className="grid gap-4"
+        style={{ gridTemplateColumns: '110px minmax(0, 1fr)' }}
+      >
+        <Skeleton className="h-3 w-18" />
+        <Skeleton className="h-3" style={{ width }} />
+      </ListRow>
+    ))}
+  </div>
+);
 const jobLabels = ['Auftragsnr.', 'Titel', 'Beschreibung', 'Priorität'];
 const scheduleLabels = ['Datum', 'Uhrzeit', 'Dauer', 'Aufwand', 'Ort', 'Erstellt am'];
 const facts = [...jobLabels, ...scheduleLabels].map((label) => ({ label, value: '' }));
@@ -90,7 +102,7 @@ const loading = {
       action: { ...labels.JOB_BOARD, loading: true },
       state: {
         kind: 'loading',
-        skeleton: <RecordRow kind="dated" loading date="" title="" meta=" " status={null} />,
+        skeleton: <RecordRow kind="dated" loading date="" time=" " title="" status={null} />,
       },
     },
   ],
@@ -206,7 +218,7 @@ const loading = {
       <ButtonSkeleton variant="outline">Vorlage anwenden</ButtonSkeleton>,
     ),
   ],
-  history: [jobPlaceholder('history', 'Verlauf', <>{history}</>)],
+  history: [jobPlaceholder('history', 'Verlauf', history)],
 } satisfies StandardRecord['state'];
 
 export function JobRecordLoading() {
