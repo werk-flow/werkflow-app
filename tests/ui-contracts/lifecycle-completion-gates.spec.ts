@@ -153,6 +153,40 @@ test('a waiting completion names every failing gate with the step that clears it
   );
 });
 
+test('the phone dock focuses the open points with the heading and first reason below the sticky header', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 600 });
+  await page.addInitScript(() => {
+    window.uiContractFieldTabs = 'empty';
+  });
+  await mountFieldCard(
+    page,
+    { ...OPEN_GATES, incompleteRequiredInstructions: 2, incompleteInstructionEvidence: 1, openBlockers: 1 },
+    { initial: CLOCKED_OUT },
+  );
+  const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
+  if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
+  await page.addStyleTag({ path: css });
+  await page.addStyleTag({ content: 'main { height: 100dvh; display: flex; flex-direction: column; }' });
+  await page.getByRole('tab', { name: 'Details' }).click();
+  await page.getByRole('link', { name: 'Offene Punkte prüfen' }).press('Enter');
+
+  const gates = openGates(page);
+  await expect(gates).toBeFocused();
+  await expect(gates.getByText('Vor dem Abschließen ist noch offen:')).toBeInViewport({ ratio: 1 });
+  const reason = gates
+    .getByRole('listitem')
+    .filter({ hasText: '2 erforderliche Arbeitsschritte sind offen.' });
+  await expect(reason).toBeInViewport({ ratio: 1 });
+  const headerBottom = await page
+    .getByRole('main')
+    .locator('[data-page-header]')
+    .evaluate((el) => el.getBoundingClientRect().bottom);
+  expect(headerBottom).toBeGreaterThan(0);
+  expect(await gates.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(headerBottom);
+});
+
 for (const [viewer, clock] of [
   ['is clocked out', CLOCKED_OUT],
   ['travels to the job', OWN_TRAVEL_TO_JOB],
