@@ -11,6 +11,7 @@ import { JobDetailContent } from '@/components/auftraege/job-detail/job-detail-c
 import { ProjectDetailContent } from '@/components/auftraege/project-detail/project-detail-content';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { BannerProvider } from '@/components/ui/banner';
+import { figureClass } from '@/components/ui/figure';
 import { UserProfileProvider } from '@/components/user/user-profile-context';
 import type { EmployeeDispatchCard } from '@/lib/dispatch/types';
 import type { Job, JobWithDetails, Project } from '@/lib/jobs/types';
@@ -264,3 +265,65 @@ for (const [state, cards, expected] of [
     }
   });
 }
+
+const customerJob = {
+  ...fieldJob,
+  customerName: 'Beispiel GmbH',
+  customerPhone: '030 555 0142',
+  contactName: null,
+  contactPhone: null,
+  contactRole: null,
+};
+const contactJob = { ...customerJob, contactName: 'Anne Muster', contactRole: 'Hausverwaltung' };
+const reachableContact = { ...contactJob, contactPhone: '+49 (0) 30 555 0103' };
+
+for (const [state, work, recipient, href] of [
+  ['contact without a number', contactJob, 'Beispiel GmbH', 'tel:0305550142'],
+  ['contact with a number', reachableContact, 'Anne Muster', 'tel:+49305550103'],
+  ['customer only', customerJob, 'Beispiel GmbH', 'tel:0305550142'],
+] as const) {
+  test(`both field call links name the person they dial (${state})`, () => {
+    const { quick, contact } = fieldVisit(work, [], undefined);
+    const action = renderToStaticMarkup(quick);
+    const details = renderToStaticMarkup(contact);
+    const phone = work.contactPhone ?? work.customerPhone;
+    for (const html of [action, details]) expect(html).toContain(`href="${href}"`);
+    expect(action).toContain(`aria-label="${recipient} anrufen"`);
+    expect(details).toContain(`aria-label="${phone} (${recipient})"`);
+    expect(details).toContain(`>${phone}</a>`);
+    if (work.contactName) {
+      expect(details).toContain('>Kontakt</p>');
+      expect(details).toContain('>Anne Muster</p>');
+      expect(details).toContain('>Hausverwaltung</p>');
+    }
+    expect(details).toContain('Beispiel GmbH</p>');
+    if (work.contactName && !work.contactPhone) expect(details).toContain('Kunde: Beispiel GmbH');
+  });
+}
+
+test('without either number the field job keeps the identities and offers no call', () => {
+  const { quick, contact } = fieldVisit({ ...contactJob, customerPhone: null }, [], undefined);
+  const details = renderToStaticMarkup(contact);
+  expect(renderToStaticMarkup(quick)).not.toContain('Anrufen');
+  expect(details).not.toContain('tel:');
+  expect(details).toContain('Anne Muster');
+  expect(details).toContain('Beispiel GmbH');
+});
+
+test('the field summary and details show the actual visit range in the surrounding text face', () => {
+  const visit = {
+    ...dayVisit,
+    startDate: null,
+    endDateExclusive: null,
+    startAt: '2001-01-05T06:30:00Z',
+    endAt: '2001-01-05T11:00:00Z',
+  };
+  const { schedule, planning } = fieldVisit(fieldJob, [visit], undefined);
+  for (const section of [schedule, planning]) {
+    const html = renderToStaticMarkup(section);
+    expect(html).toContain('05.01.2001');
+    expect(html).toContain('07:30–12:00');
+    expect(html).not.toContain('08:00');
+    expect(html).not.toContain(figureClass('entry'));
+  }
+});

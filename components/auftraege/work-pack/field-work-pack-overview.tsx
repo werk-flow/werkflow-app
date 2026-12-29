@@ -7,7 +7,6 @@ import { formatDuration } from '@/lib/time-tracking/helpers';
 import { KeyRound, MapPin, Navigation, Phone } from 'lucide-react';
 
 import { jobPriorityMark } from '@/components/auftraege/job-priority';
-import { figureClass } from '@/components/ui/figure';
 import { Button } from '@/components/ui/button';
 import type { FieldWorkPackJob } from '@/lib/jobs/field-work-pack';
 import { contactCustomerLine } from './contact-customer-line';
@@ -26,7 +25,9 @@ export function fieldVisit(
   cards: readonly EmployeeDispatchCard[] | undefined,
   siteAccess: FieldSiteAccessSlots | undefined,
 ) {
-  const phone = job.contactPhone ?? job.customerPhone;
+  const { phone, recipient } = job.contactPhone
+    ? { phone: job.contactPhone, recipient: job.contactName ?? 'Kontakt' }
+    : { phone: job.customerPhone, recipient: job.customerName ?? 'Kunde' };
   const schedule = fieldSchedule(job, cards);
   const name = job.contactName ?? job.customerName ?? 'Nicht hinterlegt';
   const customer = contactCustomerLine(job.contactName, job.customerName);
@@ -45,10 +46,7 @@ export function fieldVisit(
         )}
         {phone && (
           <Button asChild variant="outline" className="min-w-0 flex-1">
-            <a
-              href={phoneHref(phone)}
-              aria-label={`${job.contactName ?? job.customerName ?? 'Kontakt'} anrufen`}
-            >
+            <a href={phoneHref(phone)} aria-label={`${recipient} anrufen`}>
               <Phone />
               Anrufen
             </a>
@@ -61,10 +59,10 @@ export function fieldVisit(
         <p className="text-xs font-medium text-muted-foreground">{job.contactName ? 'Kontakt' : 'Kunde'}</p>
         <p className="mt-1 text-base font-semibold">{name}</p>
         {job.contactRole && <p>{job.contactRole}</p>}
-        {customer && <p>{customer}</p>}
+        {customer && <p>{phone && !job.contactPhone ? `Kunde: ${customer}` : customer}</p>}
         {phone && (
           <Button variant="link" size="sm" flushStart asChild>
-            <a href={phoneHref(phone)}>
+            <a href={phoneHref(phone)} aria-label={`${phone} (${recipient})`}>
               <Phone />
               {phone}
             </a>
@@ -138,7 +136,7 @@ function fieldSchedule(job: FieldWorkPackJob, cards: readonly EmployeeDispatchCa
       {today ? 'Heute' : formatBerlin(date, 'weekdayDate')}
       {visit?.startDate && !visit.startAt && ' (ganztägig)'}
       {start && (
-        <span className={figureClass('entry')}>
+        <span>
           {start}
           {visit?.endAt && `–${formatBerlinTime(visit.endAt)}`}
         </span>
