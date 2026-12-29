@@ -14,6 +14,7 @@ import { SectionError } from '@/components/ui/section-error';
 import type { CalendarBoardContext } from '@/lib/calendar/board';
 import { boardColumns } from '@/lib/calendar/board-layout';
 import { schoolCalendarEntries } from '@/lib/calendar/board-model';
+import { scopedEntries, scopedJobs } from '@/lib/calendar/member-scope';
 import { CALENDAR_FILTER_RESET } from '@/lib/calendar/preferences';
 import type { OrgRole } from '@/lib/roles';
 import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
@@ -338,6 +339,29 @@ function everyViewProps(
   };
 }
 
+/** Keep the phone's member scope, but apply the layer switches after grouping by day and person. */
+function dayContent({
+  phone,
+  viewState,
+  viewScope,
+  data,
+  isAdminOrManager,
+  currentUserId,
+}: CalendarSurfaceProps) {
+  const { filteredJobs, filteredEntries, selectedMemberIds } = viewScope;
+  const scope = { isManager: isAdminOrManager, currentUserId, selectedMemberIds };
+  const hideJobs = phone && !viewState.preferences.showJobs;
+  const hideHours = phone && !viewState.showWorkingHours;
+  return {
+    jobs: hideJobs ? scopedJobs(data.range.jobs, true, { ...scope, view: 'day' }) : filteredJobs,
+    entries: hideHours ? scopedEntries(data.range.entries, true, scope) : filteredEntries,
+    hiddenLayers: {
+      ...(hideJobs && { job: () => viewState.updatePreferences({ showJobs: true }) }),
+      ...(hideHours && { block: () => viewState.setShowWorkingHours(true) }),
+    },
+  };
+}
+
 /** The week board, the day view or the month, fed by the one range owner and the one optimistic owner. */
 function CalendarSurface(props: CalendarSurfaceProps): React.JSX.Element {
   const { viewState, viewScope, data, phone, organizationSettings, currentUserId, currentUserRole } = props;
@@ -369,11 +393,11 @@ function CalendarSurface(props: CalendarSurfaceProps): React.JSX.Element {
     return (
       <DayView
         {...everyView}
+        {...dayContent(props)}
         phone={phone}
         date={currentDate}
         zoom={viewState.dayZoom}
         onZoomChange={viewState.setDayZoom}
-        entries={viewScope.filteredEntries}
         members={viewScope.filteredMembers}
         board={board}
         organizationSettings={organizationSettings}
