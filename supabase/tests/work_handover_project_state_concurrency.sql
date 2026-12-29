@@ -103,7 +103,7 @@ create function pg_temp.release_statement() returns text language sql as $$
       p_item_payloads => '[{"draft_item_id":"12531000-0000-4000-8000-000000000082","customer_payload":{}}]',
       p_document_id => gen_random_uuid(), p_document_link_id => gen_random_uuid(),
       p_storage_path => '12531000-0000-4000-8000-000000000010/work-handover-packages/'
-        || '12531000-0000-4000-8000-000000000090/sql-test-v1-' || repeat('b', 64) || '.html',
+        || '12531000-0000-4000-8000-000000000090/' || gen_random_uuid() || '-sql-test-v1-' || repeat('b', 64) || '.html',
       p_file_name => 'uebergabe.html', p_size_bytes => 1,
       p_renderer_version => 'sql-test-v1', p_content_hash => repeat('b', 64))::text
   $release$;

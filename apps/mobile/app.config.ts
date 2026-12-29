@@ -78,6 +78,7 @@ export default function appConfig({ config }: Pick<ConfigContext, 'config'>): Ex
   if (raw !== undefined && (!/^\d+$/.test(raw) || buildNumber < 1 || buildNumber > 2_100_000_000))
     throw new Error('APP_BUILD_NUMBER must be a whole number from 1 to 2,100,000,000.');
   const { applicationId, name } = APP_VARIANTS[variant];
+  const projectId = 'bf08a3e9-a3ef-4ce4-bb22-8f9573a9cb79';
   const icon = `./assets/launch/${variant}`;
   const app: ExpoConfig = {
     ...config,
@@ -140,17 +141,32 @@ export default function appConfig({ config }: Pick<ConfigContext, 'config'>): Ex
       ['expo-font', fontFiles()],
       // The keys of the stored session and the store (src/session/phone-vault.ts, src/store/phone-database.ts). It asks for no face or finger.
       ['expo-secure-store', { faceIDPermission: false }],
+      // Pictures for an Arbeitsnachweis (src/photos/phone-picker.ts). The phone's own library picker needs no
+      // permission, and no video means no microphone.
+      [
+        'expo-image-picker',
+        {
+          photosPermission: false,
+          microphonePermission: false,
+          // New words (werk-flow/werkflow-planning#703): iOS asks with them.
+          cameraPermission:
+            'WerkFlow nutzt die Kamera, damit du Fotos für deine Arbeitsnachweise aufnehmen kannst.',
+        },
+      ],
       // The store is encrypted (src/store/device-store.ts), and it searches no text.
       ['expo-sqlite', { useSQLCipher: true, enableFTS: false }],
     ],
     experiments: { typedRoutes: true },
     runtimeVersion: { policy: 'fingerprint' },
     updates: {
-      enabled: variant === 'test',
+      enabled: variant !== 'development',
+      ...(variant === 'staging' || variant === 'production'
+        ? { url: `https://u.expo.dev/${projectId}` }
+        : {}),
       ...(variant === 'test' ? { url: APP_VARIANTS.test.backendUrl } : {}),
       requestHeaders: { 'expo-channel-name': variant },
     },
-    extra: { variant, eas: { projectId: 'bf08a3e9-a3ef-4ce4-bb22-8f9573a9cb79' } },
+    extra: { variant, eas: { projectId } },
   };
   return forBuild(app, variant);
 }

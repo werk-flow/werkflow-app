@@ -89,6 +89,7 @@ export async function loadProjectOptions(
       p_organization_id: context.orgId,
       p_search: input.query,
       p_open_only: input.purpose === 'job-project',
+      ...(input.purpose === 'order-work' ? { p_exclude_cancelled: true } : {}),
       p_offset: input.offset,
       ...(input.clientId ? { p_client_id: input.clientId } : {}),
       ...(input.purpose === 'equipment-work' && input.siteId ? { p_site_id: input.siteId } : {}),

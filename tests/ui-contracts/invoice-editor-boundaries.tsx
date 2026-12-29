@@ -6,10 +6,11 @@ import { InvoiceSettingsSkeleton } from '@/components/loading-states/invoice-set
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { CreateInvoiceButton } from '@/components/rechnungen/create-invoice-button';
 import { InvoiceDeliverySection, useInvoiceSend } from '@/components/rechnungen/invoice-delivery';
-import type { InvoiceDeliveryState } from '@/lib/invoices/delivery-defaults';
 import { InvoiceEditor } from '@/components/rechnungen/invoice-editor';
+import { InvoicesContent } from '@/components/rechnungen/invoices-content';
+import { parseInvoiceListQuery } from '@/lib/invoices/list-page';
+import { useSearchParams } from './list-navigation-service-boundaries';
 import { InvoiceRecord } from '@/components/rechnungen/invoice-record';
-import { InvoiceRows } from '@/components/rechnungen/invoices-list';
 import { InvoiceSettingsPage } from '@/components/settings/invoice-settings';
 import { BannerProvider } from '@/components/ui/banner';
 import type { DeliveryEntry, DeliveryList } from '@/lib/delivery/delivery-types';
@@ -162,6 +163,8 @@ export function InvoiceEditorContractFixture(): React.JSX.Element {
               invoice={invoice}
               title="Rechnung RE-2037-001"
               cancelModes={[]}
+              phone={null}
+              payments={answeredRead(null)}
               deliveries={null}
             />
           )}
@@ -216,11 +219,19 @@ const LONG_NUMBERS: InvoiceListEntry[] = [
 /** The invoice list with an ordinary row; the button adds rows with long invoice numbers. */
 export function InvoiceListContractFixture(): React.JSX.Element {
   const [long, setLong] = useState(false);
+  const query = parseInvoiceListQuery(Object.fromEntries(useSearchParams()));
+  const entries = query.status === 'storniert' ? [] : long ? [LISTED, ...LONG_NUMBERS] : [LISTED];
   return (
     <main className="px-4">
       <h1>Komponentenverträge</h1>
       <button onClick={() => setLong(true)}>Lange Nummern zeigen</button>
-      <InvoiceRows entries={long ? [LISTED, ...LONG_NUMBERS] : [LISTED]} />
+      <BannerProvider>
+        <InvoicesContent
+          isAdmin
+          query={query}
+          page={{ entries, total: entries.length, hasAnyInvoice: true, waitingCount: 2 }}
+        />
+      </BannerProvider>
     </main>
   );
 }
@@ -359,7 +370,7 @@ export const DELIVERIES: DeliveryList = {
 };
 
 /** The page's delivery read once it has answered. React reads such a promise without waiting, on the server too. */
-export function answeredDeliveries(state: InvoiceDeliveryState): Promise<InvoiceDeliveryState> {
+export function answeredRead<T>(state: T): Promise<T> {
   return Object.assign(Promise.resolve(state), { status: 'fulfilled', value: state });
 }
 
@@ -374,7 +385,7 @@ export function InvoiceDeliveriesContractFixture({
   const invoiceId = '96000000-0000-4000-8000-000000000001';
   const send = useInvoiceSend(invoiceId);
   const deliveries = useMemo(
-    () => answeredDeliveries({ list, sendMode: cancelled ? null : 'email' }),
+    () => answeredRead({ list, sendMode: cancelled ? null : 'email' } as const),
     [list, cancelled],
   );
   return (

@@ -1,4 +1,6 @@
 import { ComparisonRecord } from './foundation-comparison';
+import { FieldWorkPackExecutionSection } from '@/components/auftraege/work-pack/field-work-pack-execution-section';
+import { FieldRecordFixture } from './foundation-field-record';
 import { ListExample } from './foundation-list';
 import { FoundationSelection } from './foundation-selection';
 import { FoundationEntryForm, FoundationForm, FormReadFixture } from './foundation-form';
@@ -9,6 +11,7 @@ import { ForgivingFieldContractFixture } from './forgiving-field-boundaries';
 import { PhotoViewerContractFixture } from './photo-viewer-boundaries';
 import { TableColumnsContractFixture } from './table-columns-boundaries';
 import { PackagesContractFixture } from './leistungen-packages-boundaries';
+import { AutomationCaseContractFixture } from './automation-case-boundaries';
 import { AutomationsContractFixture } from './automations-boundaries';
 import { TextBlocksContractFixture } from './textbausteine-boundaries';
 import { PlanningOptionContractFixture } from './planning-option-boundaries';
@@ -32,6 +35,7 @@ import {
   CustomerWorkContractFixture,
   EmployeeWorkContractFixture,
 } from './customer-boundaries';
+import { ServiceListContractFixture } from './service-list-boundaries';
 import { RequestCaptureContractFixture } from './request-capture-boundaries';
 import { RequestAttachContractFixture } from './request-attach-boundaries';
 import { RequestRecordContractFixture } from './request-record-boundaries';
@@ -65,7 +69,11 @@ import {
   CalendarMonthContractFixture,
 } from './calendar-views-boundaries';
 import { OptionContractFixture } from './option-boundaries';
-import { DocumentRowsFixture, DocumentWorkContextFixture } from './document-rows-fixture';
+import {
+  DocumentDropTargetsFixture,
+  DocumentRowsFixture,
+  DocumentWorkContextFixture,
+} from './document-rows-fixture';
 import { JobListFiltersFixture, OtherListToolbars } from './job-list-filters-fixture';
 import { DocumentSearchFixture, ListNavigationFixture } from './list-navigation-boundaries';
 import {
@@ -132,6 +140,7 @@ import {
   InventoryRefreshContractFixture,
   InventoryUnitContractFixture,
 } from './inventory-unit-boundaries';
+import { InventoryRecordLoading } from './inventory-record-loading';
 import { InventoryStockCountContractFixture } from './inventory-stock-count-fixture';
 import { GoodsReceiptContractFixture } from './inventory-goods-receipt-fixture';
 import { ArticleTermsContractFixture, initializeArticleTermsBoundary } from './article-terms-boundaries';
@@ -146,7 +155,7 @@ import {
   initializeInventoryMovementsBoundary,
   InventoryMovementsContractFixture,
 } from './inventory-movements-boundaries';
-import { initializeLeistungenBoundary, LeistungenContractFixture } from './leistungen-boundaries';
+import { LeistungenContractFixture } from './leistungen-boundaries';
 import {
   CustomerConditionsContractFixture,
   CustomerConditionsSectionContractFixture,
@@ -156,6 +165,7 @@ import { CustomerPhotosContractFixture } from './customer-photos-boundaries';
 import { BillingReviewContractFixture } from './billing-review-boundaries';
 import { WorkInvoiceFromRemainingContractFixture } from './work-invoice-from-remaining-boundaries';
 import { OffersContractFixture } from './offers-boundaries';
+import { OfferListContractFixture } from './offer-list-boundaries';
 import { OfferWorkLinkContractFixture } from './offer-work-link-boundaries';
 import {
   InvoiceDeliveriesContractFixture,
@@ -220,8 +230,13 @@ import { OnboardingContractFixture } from './onboarding-boundaries';
 import { SignOutAndRedirectButton } from '@/app/invite-error/sign-out-redirect-button';
 import { initializeServiceBoundaries } from './service-boundaries';
 import { WorkLifecycleCard } from '@/components/auftraege/lifecycle/work-lifecycle-card';
+import { OFFICE_WORK } from '@/components/auftraege/lifecycle/work-lifecycle-office';
 import { jobStatusPill } from '@/components/auftraege/job-status';
-import { initializeLifecycleBoundary, ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import {
+  contractDispatchCards,
+  initializeLifecycleBoundary,
+  ROUTE_REFRESH_EVENT,
+} from './lifecycle-boundaries';
 
 import { PersonnelLifecycleSection } from '@/components/mitarbeiter/personnel-lifecycle-section';
 import { PersonnelOwnActionsSection } from '@/components/mitarbeiter/personnel-own-actions-section';
@@ -251,7 +266,6 @@ initializeOmdBoundary();
 initializeIdsShopBoundary();
 initializeSupplierCatalogBoundary();
 initializeInventoryMovementsBoundary();
-initializeLeistungenBoundary();
 initializeFoundationPage();
 const personnelInitialData = initializePersonnelBoundary();
 
@@ -263,6 +277,22 @@ function LifecycleRouteFixture({ fieldMode = false }: { fieldMode?: boolean }): 
     window.addEventListener(ROUTE_REFRESH_EVENT, reconcile);
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, reconcile);
   }, []);
+  if (typeof window.uiContractFieldTabs === 'string') {
+    // The page read recovers on the first route refresh, with no pending dispatch.
+    const unavailable =
+      window.uiContractFieldTabs === 'dispatch-error' &&
+      routeSnapshot === window.uiContractLifecycle.snapshot;
+    return (
+      <FieldWorkPackExecutionSection
+        jobId={routeSnapshot.targetId}
+        jobTitle="Prüfauftrag"
+        initialDispatchCards={unavailable ? undefined : contractDispatchCards()}
+        initialDispatchError={unavailable ? 'Die Einsatzdaten konnten nicht geladen werden.' : null}
+        lifecycleSnapshot={routeSnapshot}
+        readOnly={false}
+      />
+    );
+  }
   return (
     <section aria-label="Arbeitsstand und Auftragsdetails">
       <output aria-label="Auftragsstatus">
@@ -273,6 +303,7 @@ function LifecycleRouteFixture({ fieldMode = false }: { fieldMode?: boolean }): 
         targetLabel="Prüfauftrag"
         isManager={!fieldMode}
         fieldMode={fieldMode}
+        office={fieldMode ? undefined : { work: OFFICE_WORK }}
       />
     </section>
   );
@@ -800,7 +831,9 @@ else if (hydrationRoot)
   mountHydrationFixture(
     hydrationRoot,
     hydrationRoot.dataset.fixture === 'instruction-hydration' ||
-      hydrationRoot.dataset.fixture === 'request-list-hydration'
+      hydrationRoot.dataset.fixture === 'request-list-hydration' ||
+      hydrationRoot.dataset.fixture === 'offer-list-hydration' ||
+      hydrationRoot.dataset.fixture === 'late-code-hydration'
       ? hydrationRoot.dataset.fixture
       : 'auftraege-hydration',
   );
@@ -832,6 +865,8 @@ createRoot(root).render(
     <OpenItemsContractFixture />
   ) : window.uiContractFixture === 'support-filing' ? (
     <SupportFilingContractFixture />
+  ) : window.uiContractFixture === 'inventory-record-loading' ? (
+    <InventoryRecordLoading />
   ) : window.uiContractFixture === 'inventory-stock-count' ? (
     <InventoryStockCountContractFixture />
   ) : window.uiContractFixture === 'inventory-employee-stock' ? (
@@ -875,19 +910,19 @@ createRoot(root).render(
   ) : window.uiContractFixture === 'inventory-movements' ? (
     <InventoryMovementsContractFixture />
   ) : window.uiContractFixture === 'leistungen-packages' ? (
-    <BannerProvider>
-      <PackagesContractFixture />
-    </BannerProvider>
+    <PackagesContractFixture />
   ) : window.uiContractFixture === 'customer-photos' ? (
     <CustomerPhotosContractFixture />
+  ) : window.uiContractFixture === 'automation-case' ? (
+    <BannerProvider>
+      <AutomationCaseContractFixture />
+    </BannerProvider>
   ) : window.uiContractFixture === 'automations' ? (
     <BannerProvider>
       <AutomationsContractFixture />
     </BannerProvider>
   ) : window.uiContractFixture === 'textbausteine' ? (
-    <BannerProvider>
-      <TextBlocksContractFixture />
-    </BannerProvider>
+    <TextBlocksContractFixture />
   ) : window.uiContractFixture === 'leistungen' ? (
     <LeistungenContractFixture />
   ) : window.uiContractFixture === 'customer-conditions' ? (
@@ -958,6 +993,10 @@ createRoot(root).render(
     <PresentationFixture />
   ) : window.uiContractFixture === 'customer' ? (
     <CustomerContractFixture />
+  ) : window.uiContractFixture === 'service-case-list' ? (
+    <ServiceListContractFixture list="cases" />
+  ) : window.uiContractFixture === 'equipment-list' ? (
+    <ServiceListContractFixture list="equipment" />
   ) : window.uiContractFixture === 'customer-create' ? (
     <CreateClientContractFixture />
   ) : window.uiContractFixture === 'customer-work' ? (
@@ -980,6 +1019,8 @@ createRoot(root).render(
     <BillingPartiesContractFixture />
   ) : window.uiContractFixture === 'offers' ? (
     <OffersContractFixture />
+  ) : window.uiContractFixture === 'offer-list' ? (
+    <OfferListContractFixture />
   ) : window.uiContractFixture === 'offer-work-link' ? (
     <OfferWorkLinkContractFixture />
   ) : window.uiContractFixture === 'invoice-editor' ? (
@@ -1047,6 +1088,10 @@ createRoot(root).render(
     <ScheduleParkedPickerContractFixture />
   ) : window.uiContractFixture === 'route-refresh' ? (
     <RouteRefreshFixture />
+  ) : window.uiContractFixture === 'office-job-transition' ? (
+    <OfficeJobRefreshFixture>
+      <LifecycleRouteFixture />
+    </OfficeJobRefreshFixture>
   ) : window.uiContractFixture === 'office-job-refresh' ? (
     <OfficeJobRefreshFixture />
   ) : window.uiContractFixture === 'live-read-cause' ? (
@@ -1157,6 +1202,10 @@ createRoot(root).render(
     <DocumentLinksContractFixture />
   ) : window.uiContractFixture === 'document-rows' ? (
     <DocumentRowsFixture />
+  ) : window.uiContractFixture === 'document-drop-targets' ? (
+    <BannerProvider>
+      <DocumentDropTargetsFixture />
+    </BannerProvider>
   ) : window.uiContractFixture === 'document-work-context' ? (
     <DocumentWorkContextFixture />
   ) : window.uiContractFixture === 'document-search' ? (
@@ -1194,7 +1243,13 @@ createRoot(root).render(
       <ClockStateProvider>
         <main>
           <h1>Komponentenverträge</h1>
-          <LifecycleRouteFixture fieldMode />
+          {window.uiContractFieldTabs ? (
+            <RealtimeProvider>
+              <FieldRecordFixture execution={<LifecycleRouteFixture fieldMode />} />
+            </RealtimeProvider>
+          ) : (
+            <LifecycleRouteFixture fieldMode />
+          )}
         </main>
       </ClockStateProvider>
     </BannerProvider>

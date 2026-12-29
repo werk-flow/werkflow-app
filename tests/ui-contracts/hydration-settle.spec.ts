@@ -232,3 +232,18 @@ test('a hydrated Aufträge list settles after an own-action echo during a pendin
     page.getByRole('status', { name: 'Eigene Änderung' }).getByText('übernommen, 0 Projekte'),
   );
 });
+
+test('the server page stays while its code is under way and something above it changes', async ({ page }) => {
+  await openHydrationFixture(page, 'late-code-hydration');
+  const field = page.getByRole('textbox', { name: 'Neuen Schritt eingeben' });
+  await expect(field).toBeDisabled();
+
+  await page.evaluate(() => window.hydrationContract.change());
+  await expect(page.getByRole('status', { name: 'Verbindung', exact: true })).toHaveText('verbunden');
+  await expect(field).toBeVisible();
+
+  await page.evaluate(() => window.hydrationContract.codeArrives?.());
+  await field.fill('Ventile beschriften');
+  await expect(field).toHaveValue('Ventile beschriften');
+  await expect(page.getByRole('status', { name: 'Verbindung der Seite' })).toHaveText('verbunden');
+});

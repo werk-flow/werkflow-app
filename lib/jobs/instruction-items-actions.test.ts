@@ -28,3 +28,7 @@ test('An instruction reader names a former member without their current email or
 test('A tick waits three times after the identity check and is refused or fails before it writes', async () => {
   await runFixture('instruction-item-waits.ts');
 });
+
+test('the office job page reads material once for the section and readiness, including on a larger job', async () => {
+  await runFixture('job-detail-waits.ts');
+});

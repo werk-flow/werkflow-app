@@ -1,4 +1,3 @@
-import { detailDestination } from './surface-routes';
 import { skeletonGeometryExcluded } from '../../../lib/testing/skeleton-geometry/exclusions';
 import { SKELETON_EVIDENCE_DIRECTORY } from '../../../lib/testing/skeleton-geometry/comparison';
 import { resolve } from 'node:path';
@@ -116,12 +115,6 @@ export async function captureSkeletonGeometry(
   // Keep the inventoried case registered, but collect no geometry for an excluded route.
   if (skeletonGeometryExcluded(capture.route)) return;
   if (capture.route === '/auftraege/abrechnung/[targetType]/[targetId]') await giveOrdinaryJobNumber(context);
-  // The loading frame represents an approvable invoice. The supplier dialog keeps an unassigned one.
-  if (capture.route === '/rechnungen/eingang/[supplierInvoiceId]') {
-    const { page, world, businessDate } = context;
-    const { route } = await detailDestination(capture.route, page, world, businessDate, true);
-    context = { ...context, route };
-  }
   if (capture.route === '/anfragen/[requestId]') await giveRequestItsFirstEntry(context);
   if (capture.route === '/einstellungen/buchhaltung') await giveAccountingItsFirstSave(context);
   const accepted: readonly string[] = baseline;

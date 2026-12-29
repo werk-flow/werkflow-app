@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import type { ActionResult } from '@/lib/action-result';
+import { logError } from '@/lib/logging';
 import { resolveManagerContext } from '@/lib/org/manager-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
@@ -41,41 +42,46 @@ const refusal = writeRefusalFor(
 );
 
 async function writeInvoice(input: Input): Promise<Result> {
-  const caller = await resolveManagerContext();
-  if (!caller.success) return caller;
-  const { userId, orgId } = caller.context;
-  if (input.organizationId !== orgId) return { success: false, error: 'not_authorized' };
-  // Each function checks the actor and locks this organization's invoice at the displayed version.
-  const shared = {
-    p_actor_id: userId,
-    p_organization_id: orgId,
-    p_supplier_invoice_id: input.invoiceId,
-    p_expected_version: input.version,
-    p_attempt_key: input.attemptKey,
-  };
-  const db = createSupabaseAdminClient();
-  const { data, error } =
-    'decision' in input
-      ? await db.rpc(
-          'decide_supplier_invoice',
-          rpcArgs('decide_supplier_invoice', {
-            ...shared,
-            p_decision: input.decision,
-            p_reason: input.reason ?? null,
-          }),
-        )
-      : await db.rpc(
-          'set_supplier_invoice_skonto_day',
-          rpcArgs('set_supplier_invoice_skonto_day', { ...shared, p_skonto_until: input.day }),
-        );
-  if (error || data !== input.version + 1) {
-    if (error?.message === 'stale_version') revalidatePath(incomingRecordHref(input.invoiceId));
-    return refusal(error, 'unconfirmed', 'incoming invoice write failed');
+  try {
+    const caller = await resolveManagerContext();
+    if (!caller.success) return caller;
+    const { userId, orgId } = caller.context;
+    if (input.organizationId !== orgId) return { success: false, error: 'not_authorized' };
+    // Each function checks the actor and locks this organization's invoice at the displayed version.
+    const shared = {
+      p_actor_id: userId,
+      p_organization_id: orgId,
+      p_supplier_invoice_id: input.invoiceId,
+      p_expected_version: input.version,
+      p_attempt_key: input.attemptKey,
+    };
+    const db = createSupabaseAdminClient();
+    const { data, error } =
+      'decision' in input
+        ? await db.rpc(
+            'decide_supplier_invoice',
+            rpcArgs('decide_supplier_invoice', {
+              ...shared,
+              p_decision: input.decision,
+              p_reason: input.reason ?? null,
+            }),
+          )
+        : await db.rpc(
+            'set_supplier_invoice_skonto_day',
+            rpcArgs('set_supplier_invoice_skonto_day', { ...shared, p_skonto_until: input.day }),
+          );
+    if (error || data !== input.version + 1) {
+      if (error?.message === 'stale_version') revalidatePath(incomingRecordHref(input.invoiceId));
+      return refusal(error, 'unconfirmed', 'incoming invoice write failed');
+    }
+    revalidatePath(incomingRecordHref(input.invoiceId));
+    revalidatePath('/rechnungen/eingang');
+    revalidatePath('/rechnungen/offene-posten');
+    return { success: true, version: data };
+  } catch (error) {
+    logError('incoming invoice write: unexpected error', error);
+    return { success: false, error: 'unexpected_error' };
   }
-  revalidatePath(incomingRecordHref(input.invoiceId));
-  revalidatePath('/rechnungen/eingang');
-  revalidatePath('/rechnungen/offene-posten');
-  return { success: true, version: data };
 }
 
 export async function decideIncomingInvoice(input: unknown): Promise<Result> {

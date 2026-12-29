@@ -14,7 +14,14 @@ import { Heading, Text } from '@/components/ui/text';
 import { UnsentTimePanel } from '@/components/unsent-time-panel';
 import { openTimeOnWeb } from '@/components/web-pages';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
-import { RECORD_ON_WEB, tapNotSaved, TIME_KEPT, UPDATE_HELP, UPDATE_REASON, UPDATE_TITLE } from '@/messages';
+import {
+  RECORD_ON_WEB,
+  tapNotSaved,
+  unsentWorkNotice,
+  UPDATE_HELP,
+  UPDATE_REASON,
+  UPDATE_TITLE,
+} from '@/messages';
 import { RUNNING_APP } from '@/running-app';
 import {
   retryClock,
@@ -22,21 +29,21 @@ import {
   signOutHere,
   useClock,
   useUnsentTime,
-  useUnsentTimeWaits,
+  useHeldWork,
 } from '@/session/phone-session';
 import { APP_VARIANTS } from '@/variant';
 
 const STORE_PAGE = APP_VARIANTS[EMBEDDED_VARIANT].storePages[RUNNING_APP.platform];
 
-/** Where the screen shows no time of the person's own: the phone may hold somebody's all the same. */
-function TimeKept() {
-  return useUnsentTimeWaits() && <Banner tone="info" message={TIME_KEPT} />;
-}
-
 /** All that is left of an app the server no longer answers: the way to the update, what the phone keeps, and the sign-out. */
 export function UpdateScreen() {
   const [webError, setWebError] = useState<string | null>(null);
   const { view, failed } = useUnsentTime();
+  const notice = useHeldWork();
+  const held = notice.held.filter((kind) => (!view && !failed) || kind !== 'time');
+  const retry = async () => {
+    await Promise.all([failed && retryClock(), notice.failed && notice.retry()]);
+  };
   const { unsaved, nothingWaits, wrongClock } = useClock();
   const { busy, run } = useSignOut(() => signOutHere(questionsBefore('signOut')));
   return (
@@ -57,8 +64,8 @@ export function UpdateScreen() {
           />
         )}
         <UnsentTimePanel outdated />
-        {failed && <RetryBanner tone="error" message={STORAGE_FAILED} retry={retryClock} />}
-        {!view && !failed && <TimeKept />}
+        {(failed || notice.failed) && <RetryBanner tone="error" message={STORAGE_FAILED} retry={retry} />}
+        {held.length > 0 && <Banner tone="info" message={unsentWorkNotice(held, true)} />}
         {nothingWaits && (
           <View style={styles.meanwhile}>
             <Text tone="quiet">{RECORD_ON_WEB}</Text>

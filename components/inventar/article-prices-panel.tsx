@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { StatusPill } from '@/components/ui/badge';
 import { FormBody, FormPair } from '@/components/shared/form-body';
 import { DatePicker } from '@/components/ui/date-picker';
-import { TabsContent } from '@/components/ui/tabs';
+import { DialogTabPanel } from '@/components/ui/dialog-tabs';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -129,7 +129,7 @@ export function ArticlePricesPanel(props: ArticlePricesProps) {
   useReportPending(isPending || omdPending, onPendingChange);
   // The draft outlives the tab's controls, so changing tabs never clears a typed price.
   return (
-    <TabsContent value="preise" className="flex min-h-0 flex-1 flex-col">
+    <DialogTabPanel value="preise">
       <FormBody
         dialog={{
           secondaryAction: (
@@ -177,7 +177,7 @@ export function ArticlePricesPanel(props: ArticlePricesProps) {
           ],
         }}
       />
-    </TabsContent>
+    </DialogTabPanel>
   );
 }
 

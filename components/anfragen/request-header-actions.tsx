@@ -1,19 +1,10 @@
-import {
-  ArrowRightLeft,
-  CircleHelp,
-  Link2,
-  Navigation,
-  Pencil,
-  Phone,
-  RotateCcw,
-  Wrench,
-  XCircle,
-} from 'lucide-react';
+import { ArrowRightLeft, CircleHelp, Link2, Pencil, RotateCcw, Wrench, XCircle } from 'lucide-react';
 
+import { contactActions } from '@/components/shared/contact-actions';
 import type { RecordAction, RecordTools } from '@/components/shared/record-actions';
 import type { RecordGroups } from '@/components/shared/record-groups';
 import type { ClientRequest } from '@/lib/requests/types';
-import { phoneHref, routeHref } from '@/lib/ui/contact-links';
+import { phoneHref } from '@/lib/ui/contact-links';
 import type { RequestDetailData } from './request-detail-content';
 import { requestOutcome } from './request-outcome-notices';
 
@@ -39,30 +30,7 @@ function quickActions({ request, ...data }: RequestDetailData): RecordAction[] {
   const phone = callerPhone ?? callable(data.contactPhone);
   const person = (callerPhone ? request.callerName : data.contactLabel) ?? data.clientName ?? 'Kontakt';
   const address = data.siteAddress ?? request.callerAddress;
-  return [
-    ...(phone
-      ? [
-          {
-            id: 'anrufen',
-            label: 'Anrufen',
-            icon: Phone,
-            href: phoneHref(phone),
-            accessibleName: `${person} anrufen`,
-          },
-        ]
-      : []),
-    ...(address
-      ? [
-          {
-            id: 'route',
-            label: 'Route',
-            icon: Navigation,
-            href: routeHref(address),
-            accessibleName: `Route zu ${address} öffnen`,
-          },
-        ]
-      : []),
-  ];
+  return contactActions({ person, callHref: phone && phoneHref(phone), address });
 }
 
 /** The next step of an open request. A finished one says how it ended. */

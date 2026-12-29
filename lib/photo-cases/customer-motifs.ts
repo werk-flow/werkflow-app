@@ -1,4 +1,4 @@
-import type { PhotoTopic } from './customer-form';
+import { PHOTO_TOPICS, type PhotoTopic } from './customer-form';
 
 // Which photos the page behind a photo link asks for. No motif needs an open device, and none names a cause.
 
@@ -100,3 +100,14 @@ export const PHOTO_MOTIFS: Readonly<Record<PhotoTopic, readonly PhotoMotif[]>> =
 export const PHOTO_SLOTS: readonly string[] = [
   ...new Set(Object.values(PHOTO_MOTIFS).flatMap((motifs) => motifs.map(({ slot }) => slot))),
 ];
+
+/** What stands in the place of a topic on a photo the office asked for later: it follows no motif. */
+export const FURTHER_TOPIC = 'nachgereicht';
+export const PHOTO_FILE_TOPICS = [...PHOTO_TOPICS, FURTHER_TOPIC] as const;
+export type PhotoFileTopic = (typeof PHOTO_FILE_TOPICS)[number];
+/** The places of the photos for one further request. */
+export const FURTHER_SLOTS = ['eins', 'zwei', 'drei', 'vier', 'fuenf'] as const;
+
+/** What the page asks for under a topic, by slot. */
+export const slotsOf = (topic: PhotoFileTopic): readonly string[] =>
+  topic === FURTHER_TOPIC ? FURTHER_SLOTS : PHOTO_MOTIFS[topic].map(({ slot }) => slot);

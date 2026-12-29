@@ -9,6 +9,7 @@ import { useAttentionCounts } from '@/components/realtime/attention-count-provid
 import { PageHeaderActions } from '@/components/shared/page-action';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
+import { PendingApprovalsSkeleton } from '@/components/zeiterfassung/pending-approvals-layout';
 import { VacationApprovalsSkeleton } from '@/components/zeiterfassung/vacation-approvals-layout';
 import { EntryHistorySkeleton } from '@/components/zeiterfassung/entry-history-skeleton';
 import { TimeCorrectionRequestsSkeleton } from '@/components/zeiterfassung/time-correction-requests-skeleton';
@@ -22,6 +23,7 @@ function TimeApprovalsSkeleton({ office }: { office: boolean }) {
   return (
     <VacationApprovalsSkeleton plansWork={office}>
       <TimeCorrectionRequestsSkeleton mode="approvals" />
+      <PendingApprovalsSkeleton />
     </VacationApprovalsSkeleton>
   );
 }

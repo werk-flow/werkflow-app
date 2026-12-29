@@ -1,8 +1,8 @@
 'use client';
 
 import { PlainButton } from '@/components/ui/plain-button';
-import { formatGermanDate as formatDate } from '@/lib/utils';
-import { formatFileSize } from '@/lib/documents/format';
+import { documentFacts, documentFocus, isPhoto, jobDocumentFiles } from './contextual-document-files';
+export { documentFacts, documentFocus, isPhoto } from './contextual-document-files';
 import { useCallback, type ReactElement } from 'react';
 import { ChevronRight, FileText, ImageIcon } from 'lucide-react';
 
@@ -10,7 +10,6 @@ import { InlinePending } from '@/components/ui/inline-pending';
 import { KindIcon } from '@/components/ui/kind-icon';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import {
-  DOCUMENT_CATEGORY_LABELS,
   type DocumentContextTarget,
   type OrganizationDocument,
   type ProjectJobDocumentGroup,
@@ -93,34 +92,6 @@ type ContextualDocumentsSectionProps = {
   retryStale?: (() => Promise<void>) | undefined;
 };
 
-/** An image file: it has a picture to show, whatever category it was filed under. */
-export function isPhoto(document: OrganizationDocument): boolean {
-  return document.mimeType?.startsWith('image/') ?? false;
-}
-
-/** Category, size, date and links of a file, as its row and its photo tile's name say them. */
-export function documentFacts(document: OrganizationDocument): string {
-  const links = document.links.length > 1 ? ` · ${document.links.length} Verknüpfungen` : '';
-  return `${DOCUMENT_CATEGORY_LABELS[document.category]} · ${formatFileSize(document.sizeBytes)} · ${formatDate(document.updatedAt)}${links}`;
-}
-
-/**
- * A file's own focus key, and the key that takes the focus of its dialogs when the file is gone: the
- * next file's, or the one before the last. An only file has none, so its section's heading takes it.
- * A project can show one file twice, itself and under a job, so a job's group names its job.
- */
-export function documentFocus(
-  documents: OrganizationDocument[],
-  index: number,
-  jobId = '',
-): Record<'focusKey' | 'focusReturn', string | undefined> {
-  const keyOf = (document: OrganizationDocument | undefined) => document && `file:${jobId}:${document.id}`;
-  return {
-    focusKey: keyOf(documents[index]),
-    focusReturn: keyOf(documents[index + 1] ?? documents[index - 1]),
-  };
-}
-
 function DocumentRow({
   indented = false,
   focusKey,
@@ -139,7 +110,7 @@ function DocumentRow({
         <KindIcon action={isPhoto(document) ? ImageIcon : FileText} />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-2">
-            <span className="truncate text-sm font-semibold">{document.displayName}</span>
+            <span className="wrap-anywhere text-sm font-semibold">{document.displayName}</span>
             <InlinePending active={isBusy} />
           </span>
           <span className="mt-0.5 block text-xs text-muted-foreground">{documentFacts(document)}</span>
@@ -155,24 +126,28 @@ export function ContextualDocumentList({
   documents,
   isBusy,
   rowProps,
+  groupJobId,
 }: {
+  groupJobId?: string;
   documents: OrganizationDocument[];
   isBusy: (documentId: string) => boolean;
   rowProps: SharedDocumentRowProps;
 }): ReactElement {
-  return (
+  const rows = (files: OrganizationDocument[]) => (
     <div className={CONTEXTUAL_DOCUMENT_LIST_CLASS}>
-      {documents.map((document, index) => (
+      {files.map((document, index) => (
         <DocumentRow
           key={document.id}
           document={document}
           isBusy={isBusy(document.id)}
-          {...documentFocus(documents, index)}
+          indented={!!groupJobId}
+          {...documentFocus(files, index, groupJobId)}
           {...rowProps}
         />
       ))}
     </div>
   );
+  return !groupJobId && rowProps.context.jobId ? jobDocumentFiles(documents, rows) : rows(documents);
 }
 
 /** A project's own documents, followed by its jobs as expandable groups. */
@@ -207,7 +182,7 @@ function ContextualProjectDocumentGroups({
         const jobLabel = group.jobNumber ? `${group.jobNumber} · ${group.jobTitle}` : group.jobTitle;
 
         return (
-          <div key={group.jobId} className="rounded-md border">
+          <div key={group.jobId} className="border-t">
             <PlainButton
               type="button"
               onClick={() => onToggleJobGroup(group.jobId)}
@@ -220,7 +195,7 @@ function ContextualProjectDocumentGroups({
                 )}
               />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">{jobLabel}</span>
+                <span className="block wrap-anywhere text-sm font-medium">{jobLabel}</span>
                 <span className="block text-xs text-muted-foreground">
                   {group.documents.length} {group.documents.length === 1 ? 'Datei' : 'Dateien'}
                 </span>
@@ -228,17 +203,12 @@ function ContextualProjectDocumentGroups({
             </PlainButton>
             {isExpanded && (
               <div className="divide-y border-t">
-                {group.documents.map((document, index) => (
-                  <DocumentRow
-                    key={document.id}
-                    document={document}
-                    isBusy={isBusy(document.id)}
-                    indented
-                    {...documentFocus(group.documents, index, group.jobId)}
-                    {...rowProps}
-                    context={{ jobId: group.jobId }}
-                  />
-                ))}
+                <ContextualDocumentList
+                  documents={group.documents}
+                  groupJobId={group.jobId}
+                  isBusy={isBusy}
+                  rowProps={{ ...rowProps, context: { jobId: group.jobId } }}
+                />
               </div>
             )}
           </div>

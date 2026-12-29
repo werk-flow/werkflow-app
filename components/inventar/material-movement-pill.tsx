@@ -8,7 +8,7 @@ import { openMaterialQuantity } from './job-material-dialog-model';
  * 2 m zurück“), never as a shortage. Once something was used or returned,
  * what is still neither reads „noch offen“.
  */
-export function MaterialQuantityPills({
+export function materialQuantityPills({
   unit,
   plannedQuantity,
   takenQuantity,

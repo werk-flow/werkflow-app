@@ -8,6 +8,7 @@ appId: ${APP_ID}
       true: ${KEYCHAIN != 'kept'}
     commands:
       - clearKeychain
+- evalScript: ${http.get('http://localhost:4698/stand-in/reset-reports')}
 - launchApp:
     clearState: true
 # The app's first start needs up to 5 s on a CI emulator, too near Maestro's fixed 7 s wait. This
@@ -20,10 +21,9 @@ appId: ${APP_ID}
 - inputText: ${PERSON}@example.com
 # A keyboard that lost letters stops the flow here and is named, not at a later step. Typing again would hide it.
 - assertVisible: (?-i:${PERSON}@example.com)
-# The keyboard's own button leads to the password and then sends the form.
-- pressKey: Enter
-- runFlow: password-focused.yaml
+- runFlow: to-password.yaml
 - inputText: ${PASSWORD || 'Richtig-2026'}
 # Only bullets show, and the last letter for a moment. How many letters came, the stand-in server's log says.
 - assertVisible: •+.?
+# The keyboard's own button sends the form.
 - pressKey: Enter

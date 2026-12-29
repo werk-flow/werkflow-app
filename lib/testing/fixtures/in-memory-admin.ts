@@ -163,6 +163,7 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
   private cardinality: 'many' | 'single' | 'maybeSingle' = 'many';
   private headOnly = false;
   private exactCount = false;
+  private countJobVisits = false;
   private page: { from: number; to: number } | null = null;
   /** Embeds the select joins with `!inner`, by alias or table name. */
   private readonly innerEmbeds = new Set<string>();
@@ -185,6 +186,13 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
   select(columns?: string, options?: { head?: boolean; count?: string }): this {
     this.operation ??= 'select';
     this.exactCount = options?.count === 'exact';
+    if (
+      this.table === 'jobs' &&
+      columns?.includes('scheduled_visits:planning_occurrences!planning_occurrences_job_id_fkey(count)')
+    ) {
+      this.countJobVisits = true;
+      this.outerEmbeds.add('scheduled_visits');
+    }
     for (const [, alias, table = '', inner] of columns?.matchAll(/(?:(\w+):)?(\w+)(!inner)?\(/g) ?? [])
       (inner ? this.innerEmbeds : this.outerEmbeds).add(alias ?? table);
     this.headOnly = options?.head ?? false;
@@ -395,7 +403,8 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     }
     if (
       this.operation === 'select' &&
-      (this.embedFilters.size > 0 ||
+      (this.countJobVisits ||
+        this.embedFilters.size > 0 ||
         this.innerEmbeds.size > 0 ||
         this.embedOrders.size > 0 ||
         this.embedLimits.size > 0)
@@ -463,11 +472,18 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
    */
   private withFilteredEmbeds(row: Row): Row {
     const copy: Row = { ...row };
+    if (this.countJobVisits)
+      copy.scheduled_visits = (this.tables.planning_occurrences ?? []).filter(
+        (visit) => visit.job_id === row.id,
+      );
     for (const [embedded, filters] of this.embedFilters)
-      if (embedded in row)
-        copy[embedded] = narrowEmbed(row[embedded], (item) =>
+      if (embedded in copy)
+        copy[embedded] = narrowEmbed(copy[embedded], (item) =>
           filters.reduce<Row | null>((kept, narrow) => kept && narrow(kept), item),
         );
+    // PostgREST counts the filtered relation before applying its row cap.
+    if (this.countJobVisits && Array.isArray(copy.scheduled_visits))
+      copy.scheduled_visits = [{ count: copy.scheduled_visits.length }];
     for (const [embedded, keys] of this.embedOrders) {
       const items = copy[embedded];
       if (!Array.isArray(items)) continue;

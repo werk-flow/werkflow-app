@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { expectNoAxeViolations } from '../audit/support/axe';
 import { appFonts } from './app-fonts';
-import { openContractFixture } from './open-fixture';
+import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 const main = (page: Page): Locator => page.getByRole('main');
 const region = (page: Page, name: string): Locator =>
@@ -52,7 +52,13 @@ test('a customer row names who owes what since when, and opens the invoice', asy
     'aria-current',
     'page',
   );
-  await expect(page.getByRole('columnheader')).toHaveText(['Kunde', 'Rechnungsnummer', 'Frist', 'Offen']);
+  await expect(page.getByRole('columnheader')).toHaveText([
+    'Kunde',
+    'Rechnungsnummer',
+    'Frist',
+    'Offen',
+    'Aktion',
+  ]);
 
   const partPaid = rowOf(page, 'RE-2026-0131').getByRole('cell');
   await expect(partPaid).toHaveText([
@@ -60,7 +66,9 @@ test('a customer row names who owes what since when, and opens the invoice', asy
     'RE-2026-0131',
     '04.12.202624 Tage überfällig',
     '2.380,00 €von 4.760,00 €',
+    'Zahlung erfassen',
   ]);
+  expect(await rowOf(page, 'RE-2026-0131').textContent()).toContain('2.380,00\u00a0€von 4.760,00\u00a0€');
   await expect(partPaid.getByRole('link', { name: '0555 01 20 31' })).toHaveAttribute(
     'href',
     'tel:0555012031',
@@ -72,12 +80,14 @@ test('a customer row names who owes what since when, and opens the invoice', asy
     'RE-2026-0147Abschlagsrechnung',
     '01.01.2027fällig',
     '5.950,00 €',
+    'Zahlung erfassen',
   ]);
   await expect(rowOf(page, 'RE-2026-0139').getByRole('cell')).toHaveText([
     'Familie Öztürk',
     'RE-2026-0139Storniert',
     'Guthaben',
     '-321,30 €',
+    'Erstattung erfassen',
   ]);
 
   const invoice = await page.evaluate(() => window.uiContractOpenItems.customers[0]?.id);
@@ -95,24 +105,33 @@ test('a supplier row names the next deadline and the expected credit, and opens 
 }) => {
   await open(page);
   await commit(page, '/ui-contracts?bei=lieferanten');
-  await expect(page.getByRole('columnheader')).toHaveText(['Lieferant', 'Rechnungsnummer', 'Frist', 'Offen']);
+  await expect(page.getByRole('columnheader')).toHaveText([
+    'Lieferant',
+    'Rechnungsnummer',
+    'Frist',
+    'Offen',
+    'Aktion',
+  ]);
   await expect(rowOf(page, 'NL-204518').getByRole('cell')).toHaveText([
     'Nordlicht Haustechnik-Großhandel GmbHGutschrift über 146,37 € erwartet',
     'NL-204518',
     '01.01.2027Skontofrist, fällig 17.01.2027',
     '1.487,50 €',
+    'Zahlung erfassen',
   ]);
   await expect(rowOf(page, '2026-4410').getByRole('cell')).toHaveText([
     'Kältebedarf Sonnwald GmbH',
     '2026-4410',
     '23.12.20265 Tage überfällig',
     '412,93 €',
+    'Zahlung erfassen',
   ]);
   await expect(rowOf(page, 'GS-30098').getByRole('cell')).toHaveText([
     'Nordlicht Haustechnik-Großhandel GmbH',
     'GS-30098Gutschrift',
     'Guthaben',
     '-214,20 €',
+    '',
   ]);
 
   const rows = page.getByRole('row');
@@ -123,7 +142,7 @@ test('a supplier row names the next deadline and the expected credit, and opens 
     'href',
     `/rechnungen/eingang/${id}`,
   );
-  await expect(rows.getByRole('button')).toHaveCount(0);
+  await expect(rows.getByRole('button')).toHaveCount(5);
   await rowOf(page, 'NL-204377').click();
   expect(await request(page)).toBe(`/rechnungen/eingang/${id}`);
 
@@ -138,6 +157,7 @@ test('a supplier row names the next deadline and the expected credit, and opens 
         deadline: null,
         daysOverdue: 0,
         owedCents: 0,
+        reducibleCents: 0,
         openCents: 0,
         creditCents: item.openCents,
       })),
@@ -148,6 +168,7 @@ test('a supplier row names the next deadline and the expected credit, and opens 
     'Ohne NummerAbgelehnt',
     'Guthaben',
     '-412,93 €',
+    'Erstattung erfassen',
   ]);
   await expectNoAxeViolations(page, 'open items of suppliers', { include: 'main' });
 });
@@ -204,6 +225,7 @@ test('a figure, a filter and the search show at once, combine in the address and
   await page.getByRole('dialog').getByRole('radio', { name: 'Alle' }).click();
   await page.keyboard.press('Escape');
   await expect(filter(page, 'Frist: Alle')).toBeVisible();
+  await expect(filter(page, 'Frist: Alle')).toBeFocused();
   await commit(page);
   const search = page.getByRole('textbox', { name: 'Offene Posten durchsuchen' });
   await expect(search).toHaveAttribute('placeholder', 'Nummer, Kunde…');
@@ -436,3 +458,212 @@ for (const width of [375, 768, 1280])
       expect(await places()).toEqual(ready);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     });
+
+test('phone rows offer no payment or refund button', async ({ page }) => {
+  await open(page, 375);
+  for (const side of ['kunden', 'lieferanten']) {
+    await commit(page, '/ui-contracts?bei=' + side);
+    await expect(
+      region(page, 'results')
+        .getByText(side === 'kunden' ? 'RE-2026-0131' : 'GS-30098', { exact: true })
+        .filter({ visible: true }),
+    ).toBeVisible();
+    await expect(region(page, 'results').getByRole('button')).toHaveCount(0);
+  }
+});
+
+test('payment and refund controls keep phone touch targets when the open dialog narrows', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-12-28T12:00:00Z'));
+  await open(page, 768);
+  for (const number of ['RE-2026-0147', 'RE-2026-0139']) {
+    // Phone rows open the invoice, so open the dialog before narrowing the viewport.
+    await page.setViewportSize({ width: 768, height: 812 });
+    await rowOf(page, number).getByRole('button').click();
+    const dialog = page.getByRole('dialog');
+    const amount = dialog.getByRole('textbox', { name: 'Betrag' });
+    const day = dialog.getByRole('group', { name: 'Gezahlt am' });
+    await expect(amount).toHaveCSS('height', '36px');
+    await expect(day).toHaveCSS('height', '36px');
+    await page.setViewportSize({ width: 375, height: 812 });
+    if (number === 'RE-2026-0147') {
+      await amount.fill('5831,00');
+      const terms = dialog.getByText(/Vereinbart sind/);
+      await expect(terms).toBeVisible();
+      expect(await terms.textContent()).toContain('119,00\u00a0€.');
+      await expect(dialog.getByRole('radiogroup')).toHaveCSS('height', '44px');
+      await dialog.getByRole('radio', { name: 'Nachlass' }).check();
+      await expect(dialog.getByRole('textbox', { name: 'Grund' })).toHaveCSS('height', '44px');
+    }
+    await expect(amount).toHaveCSS('height', '44px');
+    await expect(day).toHaveCSS('height', '44px');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  }
+});
+
+const calls = (page: Page) => page.evaluate(() => window.uiContractWrites.calls.map((c) => c.input));
+for (const width of [768, 1280]) {
+  test(`payment at ${width}: the agreed rest, one write on double click and the same retry after refusal`, async ({
+    page,
+  }) => {
+    await page.clock.setFixedTime(new Date('2026-12-28T12:00:00Z'));
+    await open(page, width);
+    await rowOf(page, 'RE-2026-0147').getByRole('button', { name: 'Zahlung erfassen' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Zahlung erfassen' });
+    const amount = dialog.getByRole('textbox', { name: 'Betrag' });
+    await expect(amount).toHaveValue('5.950,00');
+    await expect(dialog.getByRole('radio')).toHaveCount(0);
+    await amount.fill('5831,00');
+    await expect(dialog.getByRole('radio', { name: 'Skonto' })).toBeChecked();
+    // Playwright's text matchers normalize a non-breaking space to an ordinary one.
+    const terms = dialog.getByText('Vereinbart sind 2 % Skonto bis 29.12.2026, das sind 119,00 €.');
+    await expect(terms).toBeVisible();
+    expect(await terms.textContent()).toContain('119,00\u00a0€.');
+    await amount.fill('5800,00');
+    await expect(dialog.getByRole('radio', { name: 'Bleibt offen' })).toBeChecked();
+    await dialog.getByRole('radio', { name: 'Nachlass' }).check();
+    const save = dialog.getByRole('button', { name: 'Zahlung erfassen' });
+    await save.click();
+    const reason = dialog.getByRole('textbox', { name: 'Grund' });
+    await expect(reason).toBeFocused();
+    await reason.fill('Kulanz');
+    await save.dblclick();
+    await expectHeldWrite(page, 'payment');
+    await expect(amount).toBeDisabled();
+    await expect(dialog).toBeVisible();
+    const sent = await calls(page);
+    expect(sent).toEqual([
+      expect.objectContaining({
+        kind: 'reduction',
+        reason: 'Kulanz',
+        amountCents: 580000,
+        expectedOpenCents: 595000,
+        day: '2026-12-28',
+        attemptKey: expect.any(String),
+      }),
+    ]);
+    await answerHeldWrite(page, 'open_amount_changed');
+    await expect(dialog.getByText(/Der offene Betrag hat sich geändert/)).toBeVisible();
+    await expect(reason).toHaveValue('Kulanz');
+    await save.click();
+    await expectHeldWrite(page, 'payment', 'payment');
+    expect(await calls(page)).toEqual([...sent, ...sent]);
+    await answerHeldWrite(page, null);
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test(`supplier credit at ${width}: only a credit with no matching invoice offers a refund`, async ({
+    page,
+  }) => {
+    await open(page, width);
+    await commit(page, '/ui-contracts?bei=lieferanten');
+    const credit = rowOf(page, 'GS-30098');
+    await expect(credit).toBeVisible();
+    await expect(credit.getByRole('button')).toHaveCount(0);
+    await change(page, {
+      suppliers: await page.evaluate(() =>
+        window.uiContractOpenItems.suppliers
+          .filter((row) => row.number === 'GS-30098')
+          .map((row) => ({ ...row, setOffInvoiceCount: 0 })),
+      ),
+    });
+    await credit.getByRole('button', { name: 'Erstattung erfassen' }).click();
+    const refund = page.getByRole('dialog', { name: 'Erstattung erfassen' });
+    expect(await refund.textContent()).toContain('214,20\u00a0€ Guthaben.');
+    await expect(refund.getByRole('textbox', { name: 'Betrag' })).toHaveValue('214,20');
+    await refund.getByRole('button', { name: 'Erstattung erfassen' }).click();
+    await expectHeldWrite(page, 'payment');
+    expect((await calls(page)).at(-1)).toMatchObject({
+      kind: 'refund',
+      side: 'supplier',
+      amountCents: 21420,
+    });
+    await answerHeldWrite(page, null);
+    await expect(refund).toHaveCount(0);
+  });
+}
+test('supplier Skonto uses the day alone and a larger payment records no reduction', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-28T12:00:00Z'));
+  await open(page);
+  await commit(page, '/ui-contracts?bei=lieferanten');
+  await rowOf(page, '2026/11702').getByRole('button').click();
+  const dialog = page.getByRole('dialog');
+  const amount = dialog.getByRole('textbox', { name: 'Betrag' });
+  await amount.fill('2000');
+  await expect(dialog.getByRole('radio', { name: 'Skonto' })).toBeChecked();
+  await amount.fill('2150');
+  await expect(dialog.getByRole('radio')).toHaveCount(0);
+  await amount.press('Enter');
+  await expectHeldWrite(page, 'payment');
+  expect((await calls(page))[0]).toMatchObject({ kind: 'payment', side: 'supplier', amountCents: 215000 });
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+});
+
+test('after a bounced payment only the reducible rest may be discounted', async ({ page }) => {
+  await open(page);
+  await change(page, {
+    customers: await page.evaluate(() =>
+      window.uiContractOpenItems.customers
+        .filter((row) => row.number === 'RE-2026-0136')
+        .map((row) => ({ ...row, owedCents: 12000, reducibleCents: 11925, openCents: 20000 })),
+    ),
+  });
+  const row = rowOf(page, 'RE-2026-0136');
+  await expect(row.getByText('200,00 €')).toBeVisible();
+  await row.getByRole('button').click();
+  const dialog = page.getByRole('dialog');
+  const amount = dialog.getByRole('textbox', { name: 'Betrag' });
+  await amount.fill('80,75');
+  await expect(dialog.getByRole('radio', { name: 'Skonto' })).toBeVisible();
+  await dialog.getByRole('radio', { name: 'Nachlass' }).check();
+  await amount.fill('80,74');
+  await expect(dialog.getByRole('radio')).toHaveCount(0);
+  await expect(dialog.getByRole('textbox', { name: 'Grund' })).toHaveCount(0);
+  await amount.press('Enter');
+  await expectHeldWrite(page, 'payment');
+  expect((await calls(page))[0]).toMatchObject({ kind: 'payment', amountCents: 8074 });
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+});
+
+test('a lost answer asks for a retry in the same dialog with the same attempt key', async ({ page }) => {
+  await open(page);
+  await rowOf(page, 'RE-2026-0136').getByRole('button').click();
+  const dialog = page.getByRole('dialog');
+  const save = dialog.getByRole('button', { name: 'Zahlung erfassen' });
+  await dialog.getByRole('textbox', { name: 'Betrag' }).fill('100,00');
+  await save.click();
+  await expectHeldWrite(page, 'payment');
+  const sent = await calls(page);
+  await answerHeldWrite(page, 'answer_lost');
+  await expect(dialog.getByText(/Die Antwort ist ausgeblieben.*in diesem Fenster/)).toBeVisible();
+  await save.click();
+  await expectHeldWrite(page, 'payment', 'payment');
+  expect(await calls(page)).toEqual([...sent, ...sent]);
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+});
+
+test('a Skonto left after reversal is never suggested twice from the row', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-28T12:00:00Z'));
+  await open(page);
+  await change(page, {
+    customers: await page.evaluate(() =>
+      window.uiContractOpenItems.customers
+        .filter((row) => row.number === 'RE-2026-0147')
+        .map((row) => ({ ...row, skontoCents: 11900, reducibleCents: 583100, openCents: 583100 })),
+    ),
+  });
+  const row = rowOf(page, 'RE-2026-0147');
+  await expect(row.getByText('5.831,00 €')).toBeVisible();
+  await row.getByRole('button').click();
+  const amount = page.getByRole('dialog').getByRole('textbox', { name: 'Betrag' });
+  await amount.fill('5712');
+  await amount.press('Enter');
+  await expectHeldWrite(page, 'payment');
+  expect((await calls(page))[0]).toMatchObject({ kind: 'payment', amountCents: 571200 });
+  await answerHeldWrite(page, null);
+});

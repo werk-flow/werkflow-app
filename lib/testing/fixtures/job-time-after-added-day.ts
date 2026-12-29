@@ -81,7 +81,7 @@ const rowsOf = (table: string) => tableRows(world, table);
 /** Stores what the submission and the approval hand to the database, as its functions do. */
 let stored = 0;
 world.rpc = ({ name, args }) => {
-  if (name === 'read_time_correction_applications')
+  if (name === 'read_time_correction_applications' || name === 'read_job_time_correction_applications')
     return { data: rowsOf('time_correction_applications'), error: null };
   if (name === 'create_time_correction_request') {
     const requestId = id(200 + (stored += 1));

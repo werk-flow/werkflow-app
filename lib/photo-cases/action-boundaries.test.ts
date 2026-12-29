@@ -18,6 +18,9 @@ async function expectFixturePasses(fixture: string): Promise<void> {
 test('photo links answer only Admin and Büro of a released organization, for its own cases, and are stored as hashes', () =>
   expectFixturePasses('../testing/fixtures/photo-case-boundaries.ts'));
 
+test('a case shows its content only after it was sent, through the document access and to its own organization', () =>
+  expectFixturePasses('../testing/fixtures/photo-case-page-boundaries.ts'));
+
 test("the customer's page gives one answer to every link that opens nothing, and takes the organization from the link alone", () =>
   expectFixturePasses('../testing/fixtures/photo-customer-boundaries.ts'));
 
@@ -26,3 +29,6 @@ test("only a clean photo is stored, under a key of the link's own case, and a br
 
 test('a photo stays whatever its check does, only an answer of the schema sets a result, and the provider gets nothing of the case', () =>
   expectFixturePasses('../testing/fixtures/photo-check-boundaries.ts'));
+
+test('only the released office can print its own sent case and a failed read gives no partial PDF', () =>
+  expectFixturePasses('../testing/fixtures/photo-case-pdf-boundaries.ts'));

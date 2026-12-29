@@ -91,6 +91,10 @@ test('bounded area rounds cover every measured geometry case exactly once, and o
     expect(rounds).toHaveLength(cases.length ? parts : 0);
     expect(parted.flat()).toEqual(cases);
     for (const round of parted) {
+      if (cases.length && !round.length)
+        throw new Error(
+          `A ${group} round has no case left: lower its number of rounds and remove the last one.`,
+        );
       expect(round.length).toBeLessThanOrEqual(group === 'time' ? 4 : 8);
       if (round.length && !round.some(measured))
         throw new Error(`A ${group} round holds only excluded cases; regroup the area's rounds.`);

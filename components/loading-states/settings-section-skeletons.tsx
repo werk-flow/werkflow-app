@@ -1,6 +1,5 @@
 import type { ReactElement } from 'react';
 
-import { NoExportsYet, StartExportFrame } from '@/components/settings/organization-export/export-parts';
 import { NO_WHOLESALERS } from '@/components/settings/no-wholesalers';
 import {
   WHOLESALER_ACCESS_FLAG_TEXT,
@@ -125,19 +124,6 @@ function NoWholesalersSkeleton(): ReactElement {
         <span className="invisible">{`${NO_WHOLESALERS.reason} ${NO_WHOLESALERS.nextStep}`}</span>
       </Skeleton>
     </div>
-  );
-}
-
-export function OrganizationExportSkeleton(): ReactElement {
-  return (
-    <>
-      <StartExportFrame>
-        <ButtonSkeleton>Export starten</ButtonSkeleton>
-      </StartExportFrame>
-      <EmptyRegionSkeleton>
-        <NoExportsYet />
-      </EmptyRegionSkeleton>
-    </>
   );
 }
 

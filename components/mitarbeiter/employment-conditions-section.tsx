@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { BriefcaseBusiness, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 
 import { useServerAction } from '@/hooks/use-server-action';
 import { useBanner } from '@/components/ui/banner';
@@ -95,9 +95,7 @@ export function EmploymentConditionsSection({
   return (
     <div className="min-w-0">
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-        <SectionTitle className="text-foreground" icon={<BriefcaseBusiness className="size-4" />}>
-          Beschäftigung
-        </SectionTitle>
+        <SectionTitle className="text-foreground">Beschäftigung</SectionTitle>
         {canEdit && (
           <Button
             variant="ghost"

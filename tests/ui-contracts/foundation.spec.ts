@@ -278,6 +278,8 @@ for (const width of [375, 1280]) {
 
     for (const scheme of ['light', 'dark'] as const) {
       test(`renders in the ${scheme} theme`, async ({}, testInfo) => {
+        // The other theme's picture leaves the window as high as the page, and `vh` parts grow with it.
+        await page.setViewportSize({ width, height: 900 });
         await switchScheme(page, scheme);
         const size = await page.evaluate(() => ({
           width: document.documentElement.scrollWidth,
@@ -1165,6 +1167,26 @@ test('radio circles and their labels answer touch-down in the first frame unless
   await expect(selected).toBeDisabled();
   expect(await changesOnTouch(label), 'locked label').toBe(false);
   expect(await changesOnTouch(selected), 'locked radio').toBe(false);
+});
+
+test('a stacked radio group puts each option below the one before it', async ({ page }) => {
+  await openFoundation(page, 1280);
+  const corners = (name: string) =>
+    page
+      .getByRole('radiogroup', { name, exact: true, includeHidden: true })
+      .locator('input')
+      .evaluateAll((radios) =>
+        radios.map((radio) => {
+          const { x, y } = radio.getBoundingClientRect();
+          return { x, y };
+        }),
+      );
+  const [first, second] = await corners('Auswahl untereinander');
+  expect(second?.x).toBe(first?.x);
+  expect(second?.y).toBeGreaterThan(first?.y ?? Infinity);
+  const [left, right] = await corners('Auswahl');
+  expect(right?.y).toBe(left?.y);
+  expect(right?.x).toBeGreaterThan(left?.x ?? Infinity);
 });
 
 test('a pending secondary action guards the entire read dialog and only that action spins', async ({

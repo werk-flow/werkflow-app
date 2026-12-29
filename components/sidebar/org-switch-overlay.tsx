@@ -1,16 +1,19 @@
 'use client';
 
+import type { CatalogSkeletonProps } from '@/components/angebote/catalog-skeleton';
 import { ANGEBOTE_NAV_ITEMS } from '@/components/angebote/angebote-navigation';
 
 import { useEffect, useState, type ComponentType, type ReactElement, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 
+import { SERVICE_NAV_ITEMS } from '@/components/service/service-navigation';
 import { SwitchTargetScope, useOrganization } from '@/components/organization/organization-context';
 import { AreaPageSkeleton } from '@/components/loading-states/area-page-skeleton';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageShell } from '@/components/shared/page-shell';
 import { RoleName } from '@/components/sidebar/role-name';
 import { Skeleton } from '@/components/ui/skeleton';
+import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 
 /** Renders a skeleton; the overlay calls it, and the skeleton it returns renders as its own component. */
@@ -210,7 +213,7 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
     angebote(),
     () =>
       import('@/components/angebote/textbausteine/textbausteine-skeleton').then((m) =>
-        angebote(m.TextBlockPageSkeleton),
+        angebotePage(m.TextBlockPageSkeleton),
       ),
   ],
   [
@@ -218,7 +221,7 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
     angebote(),
     () =>
       import('@/components/angebote/leistungspakete/leistungspakete-skeleton').then((m) =>
-        angebote(m.PackagePageSkeleton),
+        angebotePage(m.PackagePageSkeleton),
       ),
   ],
   [
@@ -226,13 +229,13 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
     angebote(),
     () =>
       import('@/components/angebote/leistungen/leistungen-skeleton').then((m) =>
-        angebote(m.LeistungenPageSkeleton),
+        angebotePage(m.LeistungenPageSkeleton),
       ),
   ],
   [
     '/angebote',
     angebote(),
-    () => import('@/components/angebote/offers-skeleton').then((m) => angebote(m.OffersPageSkeleton)),
+    () => import('@/components/angebote/offer-list-skeleton').then((m) => angebotePage(m.OffersPageSkeleton)),
   ],
   [
     '/rechnungen/eingang',
@@ -290,11 +293,18 @@ function zeiterfassung(Content?: ComponentType): Shape {
 }
 
 function service(Content?: ComponentType): Shape {
-  return inArea('Service', 3, Content);
+  return inArea('Service', SERVICE_NAV_ITEMS.length, Content);
 }
 
-function angebote(Content?: ComponentType): Shape {
-  return inArea('Angebote', ANGEBOTE_NAV_ITEMS.length, Content);
+function angebote(): Shape {
+  return inArea('Angebote', ANGEBOTE_NAV_ITEMS.length);
+}
+
+/** A list of the area that brings its own title: its page's skeleton with the strip's placeholder. */
+function angebotePage(PageSkeleton: ComponentType<CatalogSkeletonProps>): Shape {
+  return page(function AngeboteSwitchSkeleton() {
+    return <PageSkeleton nav={<TabStripSkeleton count={ANGEBOTE_NAV_ITEMS.length} />} />;
+  });
 }
 
 function inPrefix(pathname: string, prefix: string): boolean {

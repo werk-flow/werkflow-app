@@ -125,6 +125,8 @@ const states = { approve: 'approved', reject: 'rejected', dispute: 'disputed', r
 async function write(kind: keyof typeof states | 'day', input: { day?: string | null; version: number }) {
   const error = await holdWrite(kind, input);
   if (error === 'lost') throw new Error('answer lost');
+  // The server answers a repeated attempt from its first result and changes nothing.
+  if (error === 'replayed') return { success: true, version: input.version + 1 };
   if (!error || error === 'stale_version') {
     window.invoiceRevision = (window.invoiceRevision ?? input.version) + 1;
     if (!error) {

@@ -1,0 +1,33 @@
+# The customer reads the same report, draws on the pad and gives the phone back.
+appId: ${APP_ID}
+---
+- assertVisible: Dichtung getauscht
+- assertNotVisible: Gerade kein Netz
+- takeScreenshot: customer-review
+- scrollUntilVisible:
+    element: Name, Pflichtfeld
+    centerElement: true
+- tapOn: Name, Pflichtfeld
+- inputText: Test
+- assertVisible: Test
+- pressKey: Enter
+- scrollUntilVisible:
+    element: Entscheidung, Pflichtfeld.*Entscheidung wählen
+    centerElement: true
+- tapOn: Entscheidung, Pflichtfeld.*Entscheidung wählen
+- tapOn: Bestätigt
+- scrollUntilVisible:
+    element: Unterschrift starten
+- tapOn: Unterschrift starten
+- assertVisible: Unterschrift zeichnen
+- swipe:
+    start: 25%,20%
+    end: 70%,13%
+- tapOn: Übernehmen
+- assertVisible: Speichern
+- takeScreenshot: signature-pad
+- tapOn: Speichern
+- assertVisible: Bitte das Gerät zurückgeben\.
+- assertVisible: Auf diesem Gerät gespeichert
+- takeScreenshot: hand-back
+- tapOn: Zurück zu den Arbeitsnachweisen
