@@ -55,8 +55,9 @@ type WorkArtifactsSectionProps = WorkArtifactTarget & {
   bare?: boolean;
 };
 
-const documentFailure = (
-  <RegionLoadError title="Dokumente für Arbeitsnachweise konnten nicht geladen werden" />
+const documentFailureTitle = 'Dokumente für Arbeitsnachweise konnten nicht geladen werden';
+const officeDocumentFailure = (
+  <RegionLoadError title={documentFailureTitle}>Du kannst gerade keine Dokumente verknüpfen.</RegionLoadError>
 );
 
 export function WorkArtifactsSection({
@@ -85,20 +86,21 @@ export function WorkArtifactsSection({
   // prefetches that code, so a dialog in it would count toward the field cold start. A field
   // worker's page loads it once idle, so a first open without signal finds it.
   const { code, failure } = useArtifactCode(currentUserId, editing, !isManager && !readOnly);
-  const view = useWorkArtifactsLiveView(
+  const { data: artifacts = initialArtifacts, ...view } = useWorkArtifactsLiveView(
     { targetType, targetId, initialArtifacts, editing, setRemoteVersions },
     refreshOnLeadSignal,
   );
 
-  const artifacts = view.data ?? initialArtifacts;
+  const officeProject = isManager && targetType === 'project';
   return (
     <div
       id="arbeitsnachweise"
       data-testid="work-artifacts-section"
       className={bare ? undefined : 'rounded-lg border bg-card p-4 sm:p-5'}
     >
-      {documents === null && documentFailure}
+      {!officeProject && documents === null && <RegionLoadError title={documentFailureTitle} />}
       <WorkArtifactList
+        documentsFailed={officeProject && documents === null}
         artifacts={artifacts}
         readOnly={readOnly}
         isStale={view.isStale}
@@ -240,6 +242,7 @@ function useWorkArtifactsLiveView(
 
 /** Loading the draft and dialog code in the background does not change the saved proofs. */
 const WorkArtifactList = memo(function WorkArtifactList({
+  documentsFailed,
   artifacts,
   readOnly,
   isStale,
@@ -248,6 +251,7 @@ const WorkArtifactList = memo(function WorkArtifactList({
   onCreate,
   onSelect,
 }: {
+  documentsFailed: boolean;
   artifacts: WorkArtifactSummary[];
   readOnly: boolean;
   isStale: boolean;
@@ -305,6 +309,7 @@ const WorkArtifactList = memo(function WorkArtifactList({
         refreshing: isRefreshing && 'Arbeitsnachweise werden aktualisiert',
         action: readOnly ? undefined : { label: 'Neu', icon: Plus, disabled: !hydrated, onClick: onCreate },
       })}
+      {documentsFailed && officeDocumentFailure}
       <StaleRegion stale={isStale} onRetry={onRetry}>
         {list}
       </StaleRegion>

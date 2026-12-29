@@ -9,7 +9,9 @@ import { fieldVisit } from '@/components/auftraege/work-pack/field-work-pack-ove
 import { projectFieldWorkPackJob } from '@/lib/jobs/field-work-pack';
 import { JobDetailContent } from '@/components/auftraege/job-detail/job-detail-content';
 import { ProjectDetailContent } from '@/components/auftraege/project-detail/project-detail-content';
-import { OrganizationProvider } from '@/components/organization/organization-context';
+import { OrganizationProvider, type UserOrg } from '@/components/organization/organization-context';
+import * as refreshButton from '@/components/ui/refresh-button';
+import * as errors from '@/components/ui/section-error';
 import { BannerProvider } from '@/components/ui/banner';
 import { UserProfileProvider } from '@/components/user/user-profile-context';
 import type { EmployeeDispatchCard } from '@/lib/dispatch/types';
@@ -33,14 +35,14 @@ const details = {
   handoverWorkspace: 'not_reviewer' as const,
 };
 
-function renderDetails(page: ReactElement) {
+function renderDetails(page: ReactElement, memberships: UserOrg[] = []) {
   return renderToStaticMarkup(
     <AppRouterContext.Provider value={inertRouter}>
       <SearchParamsContext.Provider value={new URLSearchParams()}>
         <BannerProvider>
           <OrganizationProvider
-            initialMemberships={[]}
-            initialActiveOrgId={null}
+            initialMemberships={memberships}
+            initialActiveOrgId={memberships[0]?.orgId ?? null}
             initialActiveOrgCookieNeedsSync={false}
           >
             <UserProfileProvider>{page}</UserProfileProvider>
@@ -145,6 +147,68 @@ test('a failed document read offers a retry inside project evidence for both vie
     expect(evidence?.includes('Dokumente für Arbeitsnachweise konnten nicht geladen werden')).toBe(true);
     expect(evidence?.includes('Erneut versuchen')).toBe(true);
   }
+});
+
+describe('project documents and Arbeitsnachweise', () => {
+  const lifecycleSnapshot = snapshot({ targetType: 'project', targetId: 'project' });
+  function render(projectDocuments: [] | null, initialArtifacts: [] | null = []) {
+    return renderDetails(
+      projectPage(null, [], true, { lifecycleSnapshot, projectDocuments, initialArtifacts }),
+      [
+        {
+          orgId: job.organizationId,
+          name: 'Heizungsbau',
+          role: 'buero',
+          uniqueCode: 'test',
+          joinedAt: job.createdAt,
+        },
+      ],
+    );
+  }
+
+  test('one failed document read has one retry, and a successful empty read clears the warning', async () => {
+    let documents: [] | null = null;
+    const route = spyOn(refreshButton, 'useRouterRefresh').mockReturnValue({
+      refresh: () => {
+        documents = [];
+      },
+      isPending: false,
+    });
+    const error = spyOn(errors, 'SectionError');
+    try {
+      const failed = render(documents);
+      expect(failed.match(/role="alert"/g)).toHaveLength(1);
+      expect(failed.match(/Erneut versuchen/g)).toHaveLength(1);
+      expect(failed).not.toContain('Noch keine Dokumente vorhanden.');
+      const evidence = failed.split('aria-label="Arbeitsnachweise"')[1]?.split('</section>')[0];
+      expect(evidence).toContain('keine Dokumente verknüpfen');
+      expect(evidence).toContain('Erneut versuchen');
+      const retry = error.mock.calls[0]?.[0].onRetry;
+      expect(retry).toBeDefined();
+      await retry?.();
+      const recovered = render(documents);
+      expect(recovered).toContain('Noch keine Dokumente vorhanden.');
+      expect(recovered).not.toContain('keine Dokumente verknüpfen');
+      expect(recovered).not.toContain('role="alert"');
+      expect(recovered).not.toContain('Erneut versuchen');
+    } finally {
+      error.mockRestore();
+      route.mockRestore();
+    }
+  });
+
+  test('an unavailable evidence list keeps its own retry and cannot hide a separate document failure', () => {
+    const evidence = render([], null);
+    expect(evidence).toContain('Arbeitsnachweise konnten nicht geladen werden');
+    expect(evidence).toContain('Noch keine Dokumente vorhanden.');
+    expect(evidence.match(/Erneut versuchen/g)).toHaveLength(1);
+    const both = render(null, null);
+    expect(both).toContain('Arbeitsnachweise konnten nicht geladen werden');
+    expect(both).toContain('Dokumente konnten nicht geladen werden');
+    expect(both.match(/role="alert"/g)).toHaveLength(2);
+    expect(both.match(/Erneut versuchen/g)).toHaveLength(2);
+    expect(both).not.toContain('Noch keine Dokumente vorhanden.');
+  });
 });
 
 test('a cancelled project offers no start or new points and keeps parking only in the list', () => {

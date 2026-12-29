@@ -407,6 +407,7 @@ function ProjectDetailEvidenceSections({ content, state }: ProjectDetailSectionP
         <RegionLoadError title="Arbeitsnachweise konnten nicht geladen werden" />
       )}
 
+      {/* In the office, loaded evidence owns the retry for the shared document read. */}
       {projectDocuments ? (
         <ContextualDocumentsSection
           title="Dokumente"
@@ -420,7 +421,9 @@ function ProjectDetailEvidenceSections({ content, state }: ProjectDetailSectionP
           canManage={isAdminOrManager}
         />
       ) : (
-        <RegionLoadError title="Dokumente konnten nicht geladen werden" />
+        (!isAdminOrManager || !initialArtifacts) && (
+          <RegionLoadError title="Dokumente konnten nicht geladen werden" />
+        )
       )}
     </>
   );
