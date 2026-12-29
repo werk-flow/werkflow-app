@@ -2,9 +2,12 @@
 
 import { CheckCircle2, Eye } from 'lucide-react';
 
+import { Section } from '@/components/shared/section';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
+import { Marker } from '@/components/ui/marker';
 import { Textarea } from '@/components/ui/textarea';
+import { cn } from '@/lib/utils';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import type { WorkHandoverReview } from './use-work-handover-review';
 import type { WorkHandoverActions } from './work-handover-actions';
@@ -20,26 +23,45 @@ type WorkHandoverReleaseReviewProps = {
 function WorkHandoverGateSummary({ review }: Pick<WorkHandoverReleaseReviewProps, 'review'>) {
   const { activeClocks, overrideable } = review;
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      <div className="rounded-md border p-3 text-sm">
-        <span className="font-medium">Harte Prüfung</span>
-        <p className={activeClocks > 0 ? 'text-destructive' : 'text-muted-foreground'}>
-          {activeClocks === 1
-            ? 'Eine laufende Zeiterfassung'
-            : activeClocks > 1
-              ? `${activeClocks} laufende Zeiterfassungen`
-              : 'Keine laufende Zeiterfassung'}
-        </p>
-      </div>
-      <div className="rounded-md border p-3 text-sm">
-        <span className="font-medium">Prüfpunkte</span>
-        <p className="text-muted-foreground">
-          {overrideable.length === 0
-            ? 'Keine offene Ausnahme'
-            : `${overrideable.length} begründbare Ausnahme(n)`}
-        </p>
-      </div>
-    </div>
+    <Section
+      title="Abschlussprüfungen"
+      state={{
+        kind: 'ready',
+        content: (
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <Marker {...(activeClocks > 0 ? { family: 'problem' } : { name: 'fulfilled' })} wrap>
+              <span>
+                Harte Prüfung{' '}
+                <span
+                  className={cn(
+                    'ml-0.5 font-normal',
+                    activeClocks > 0 ? 'text-destructive' : 'text-muted-foreground',
+                  )}
+                >
+                  {activeClocks === 1
+                    ? 'Eine laufende Zeiterfassung'
+                    : activeClocks > 1
+                      ? `${activeClocks} laufende Zeiterfassungen`
+                      : 'Keine laufende Zeiterfassung'}
+                </span>
+              </span>
+            </Marker>
+            <Marker name={overrideable.length > 0 ? 'review' : 'fulfilled'} wrap>
+              <span>
+                Prüfpunkte{' '}
+                <span
+                  className={cn('ml-0.5 font-normal', overrideable.length === 0 && 'text-muted-foreground')}
+                >
+                  {overrideable.length === 0
+                    ? 'Keine offene Ausnahme'
+                    : `${overrideable.length} begründbare Ausnahme(n)`}
+                </span>
+              </span>
+            </Marker>
+          </div>
+        ),
+      }}
+    />
   );
 }
 
@@ -51,110 +73,135 @@ function WorkHandoverOverrideReason({
   const { overrideable, attempted, overrideReason, setOverrideReason } = review;
   const { releaseErrors } = actions;
   return (
-    <div className="space-y-2 rounded-md border border-warning-line bg-warning-soft p-3 text-sm">
-      <p className="font-medium">Offene Prüfpunkte</p>
-      <ul className="list-disc space-y-1 pl-5">
-        {overrideable.map((gate) => (
-          <li key={gate.key}>
-            {gate.label}: {gate.count}
-          </li>
-        ))}
-      </ul>
-      <Field
-        label="Begründung der Ausnahme"
-        htmlFor="handover-override-reason"
-        required
-        error={attempted === 'release' ? releaseErrors['handover-override-reason'] : undefined}
-      >
-        <Textarea
-          value={overrideReason}
-          onChange={(event) => setOverrideReason(event.target.value)}
-          placeholder="Warum kann die kaufmännische Prüfung trotzdem beginnen?"
-        />
-      </Field>
-    </div>
+    <Section
+      title="Offene Prüfpunkte"
+      count={overrideable.length}
+      state={{
+        kind: 'ready',
+        content: (
+          <div className="grid gap-4">
+            <ul className="grid gap-2.5">
+              {overrideable.map((gate) => (
+                <li key={gate.key}>
+                  <Marker name="review" wrap>
+                    <span>
+                      {gate.label}: {gate.count}
+                    </span>
+                  </Marker>
+                </li>
+              ))}
+            </ul>
+            <Field
+              label="Begründung der Ausnahme"
+              htmlFor="handover-override-reason"
+              required
+              error={attempted === 'release' ? releaseErrors['handover-override-reason'] : undefined}
+            >
+              <Textarea
+                value={overrideReason}
+                onChange={(event) => setOverrideReason(event.target.value)}
+                placeholder="Warum kann die kaufmännische Prüfung trotzdem beginnen?"
+              />
+            </Field>
+          </div>
+        ),
+      }}
+    />
   );
 }
 
-function WorkHandoverWarnings({ warnings }: { warnings: string[] }) {
+/** What the reviewer should know without having to act on it: the warnings and what nobody assessed. */
+function WorkHandoverHints({ review }: Pick<WorkHandoverReleaseReviewProps, 'review'>) {
+  const { warnings, unassessed } = review;
+  // Hidden while empty: a review without a warning has nothing to point out.
+  if (warnings.length === 0 && unassessed.length === 0) return null;
   return (
-    <div className="rounded-md border p-3 text-sm">
-      <p className="font-medium">Hinweise</p>
-      <ul className="mt-1 list-disc space-y-1 pl-5 text-muted-foreground">
-        {warnings.map((warning) => (
-          <li key={warning}>{warning}</li>
-        ))}
-      </ul>
-    </div>
+    <Section
+      title="Hinweise"
+      state={{
+        kind: 'ready',
+        content: (
+          <ul className="divide-y text-action text-muted-foreground">
+            {warnings.map((warning) => (
+              <li key={warning} className="py-2">
+                {warning}
+              </li>
+            ))}
+            {unassessed.length > 0 && (
+              <li className="py-2">Nicht automatisch bewertet: {unassessed.join(', ')}.</li>
+            )}
+          </ul>
+        ),
+      }}
+    />
+  );
+}
+
+/** The handover note, then preview and release of the saved selection. */
+function WorkHandoverRelease({ initialWorkspace, review, actions }: WorkHandoverReleaseReviewProps) {
+  const { activeClocks, attempted, reason, setReason, preview, packageVersion, canPreview } = review;
+  const { selectedKeys, isBusy, anyBusy, feedbackFor } = review;
+  const { releaseErrors, createPreview, release } = actions;
+  return (
+    <Section
+      title="Freigabe"
+      state={{
+        kind: 'ready',
+        content: (
+          <div className="grid gap-4">
+            <Field
+              label="Übergabevermerk"
+              htmlFor="handover-reason"
+              required
+              error={attempted === 'release' ? releaseErrors['handover-reason'] : undefined}
+            >
+              <Textarea value={reason} onChange={(event) => setReason(event.target.value)} />
+            </Field>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                pending={isBusy('preview')}
+                type="button"
+                variant="outline"
+                onClick={createPreview}
+                disabled={anyBusy || !canPreview || activeClocks > 0}
+              >
+                <Eye />
+                Vorschau öffnen
+              </Button>
+              <Button
+                pending={isBusy('release')}
+                type="button"
+                onClick={release}
+                disabled={
+                  anyBusy || !preview || preview.packageVersion !== packageVersion || activeClocks > 0
+                }
+              >
+                <CheckCircle2 />
+                Freigeben und übergeben
+              </Button>
+            </div>
+            <FeedbackText feedback={feedbackFor('preview')} />
+            {selectedKeys.length === 0 && initialWorkspace.availableSources.length > 0 && (
+              <p className="text-action text-muted-foreground">
+                Wähle oben mindestens einen Inhalt aus. Dann öffnest du die Vorschau und gibst frei.
+              </p>
+            )}
+          </div>
+        ),
+      }}
+    />
   );
 }
 
 /** Closing checks, exception and handover reasons, preview and release of the saved selection. */
-export function WorkHandoverReleaseReview({
-  initialWorkspace,
-  review,
-  actions,
-}: WorkHandoverReleaseReviewProps) {
-  const {
-    activeClocks,
-    overrideable,
-    warnings,
-    unassessed,
-    attempted,
-    reason,
-    setReason,
-    preview,
-    packageVersion,
-    canPreview,
-    selectedKeys,
-    isBusy,
-    anyBusy,
-    feedbackFor,
-  } = review;
-  const { releaseErrors, createPreview, release } = actions;
+export function WorkHandoverReleaseReview(props: WorkHandoverReleaseReviewProps) {
+  const { review, actions } = props;
   return (
-    <div className="space-y-4 border-t pt-4">
+    <div className="grid gap-6">
       <WorkHandoverGateSummary review={review} />
-      {overrideable.length > 0 && <WorkHandoverOverrideReason review={review} actions={actions} />}
-      {warnings.length > 0 && <WorkHandoverWarnings warnings={warnings} />}
-      <Field
-        label="Übergabevermerk"
-        htmlFor="handover-reason"
-        required
-        error={attempted === 'release' ? releaseErrors['handover-reason'] : undefined}
-      >
-        <Textarea value={reason} onChange={(event) => setReason(event.target.value)} />
-      </Field>
-      <div className="flex flex-wrap gap-2">
-        <Button
-          pending={isBusy('preview')}
-          type="button"
-          variant="outline"
-          onClick={createPreview}
-          disabled={anyBusy || !canPreview || activeClocks > 0}
-        >
-          <Eye />
-          Vorschau öffnen
-        </Button>
-        <Button
-          pending={isBusy('release')}
-          type="button"
-          onClick={release}
-          disabled={anyBusy || !preview || preview.packageVersion !== packageVersion || activeClocks > 0}
-        >
-          <CheckCircle2 />
-          Freigeben und übergeben
-        </Button>
-      </div>
-      <FeedbackText feedback={feedbackFor('preview')} />
-      {selectedKeys.length === 0 && initialWorkspace.availableSources.length > 0 && (
-        <p className="text-sm text-muted-foreground">
-          Wähle oben mindestens einen Inhalt aus. Dann öffnest du die Vorschau und gibst frei.
-        </p>
-      )}
-      {unassessed.length > 0 && (
-        <p className="text-xs text-muted-foreground">Nicht automatisch bewertet: {unassessed.join(', ')}.</p>
-      )}
+      {review.overrideable.length > 0 && <WorkHandoverOverrideReason review={review} actions={actions} />}
+      <WorkHandoverHints review={review} />
+      <WorkHandoverRelease {...props} />
     </div>
   );
 }
