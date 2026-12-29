@@ -43,10 +43,10 @@ export function visitTime({ startAt, endAt }: FieldSyncTodayAssignment['visits']
 export function workerStartRow(assignment: FieldSyncTodayAssignment) {
   const { instructions, project } = assignment;
   return {
-    href: jobDetailHref(
+    href: `${jobDetailHref(
       { id: assignment.jobId, jobNumber: assignment.jobNumber },
       project ? { id: project.projectNumber, projectNumber: project.projectNumber } : null,
-    ),
+    )}?von=heute`,
     place: assignment.siteAddress ?? assignment.siteName,
     nextStep: instructions.find((instruction) => !instruction.done)?.content ?? null,
     instructionsDone: instructions.length > 0 && instructions.every((instruction) => instruction.done),

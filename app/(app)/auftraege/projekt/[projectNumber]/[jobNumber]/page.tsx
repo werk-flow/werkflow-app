@@ -33,9 +33,11 @@ import type { JobByNumber } from '@/lib/jobs/job-detail-reads';
 import { readJobChargingBases } from '@/lib/orders/charging-basis-reads';
 import { readWorkSkontoTerms } from '@/lib/offers/reads';
 import { workSkontoTermsState } from '@/components/auftraege/job-detail/work-skonto-terms';
+import type { ListSearchParams } from '@/lib/jobs/list-page';
 import NestedJobDetailLoading from './loading';
 
 interface NestedJobDetailPageProps {
+  searchParams?: Promise<ListSearchParams>;
   params: Promise<{ projectNumber: string; jobNumber: string }>;
 }
 
@@ -226,9 +228,11 @@ function nestedJobDetailRegions(
 }
 
 async function NestedJobDetailData({
+  searchParams,
   projectNumber,
   jobNumber,
 }: {
+  searchParams: NestedJobDetailPageProps['searchParams'];
   projectNumber: string;
   jobNumber: string;
 }) {
@@ -240,6 +244,7 @@ async function NestedJobDetailData({
   if (!isAdminOrManager) {
     return (
       <FieldWorkPackPage
+        query={await searchParams}
         jobNumber={jobNumber}
         expectedProjectNumber={projectNumber}
         currentUserId={user.id}
@@ -300,13 +305,13 @@ async function NestedJobDetailData({
   );
 }
 
-export default async function NestedJobDetailPage({ params }: NestedJobDetailPageProps) {
+export default async function NestedJobDetailPage({ params, searchParams }: NestedJobDetailPageProps) {
   const { projectNumber, jobNumber } = await params;
 
   return (
     <>
       <JobDetailContentDownload />
-      <NestedJobDetailData projectNumber={projectNumber} jobNumber={jobNumber} />
+      <NestedJobDetailData searchParams={searchParams} projectNumber={projectNumber} jobNumber={jobNumber} />
     </>
   );
 }
