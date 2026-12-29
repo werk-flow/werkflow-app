@@ -11,9 +11,10 @@ import { confirmDeletion, tell } from '@/components/questions';
 import { RetryBanner } from '@/components/retry-banner';
 import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import { useShowPart } from '@/components/ui/screen';
+import { useShowPart } from '@/components/ui/form-scroll';
 import { StatusPill, type PillState } from '@/components/ui/status-pill';
 import { Text } from '@/components/ui/text';
+import { WaitingDecision } from '@/components/waiting-decision';
 import { VisitSection } from '@/components/visit-section';
 import {
   arrivedHint,
@@ -32,6 +33,7 @@ import {
   refreshOutcomes,
   resendOutcome,
   sendOutcomes,
+  useReports,
   useVisitOutcomes,
 } from '@/session/phone-session';
 import type { StoredOutcome } from '@/visit-outcome/outcome-store';
@@ -87,6 +89,7 @@ function HeldOutcome({
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const { sending } = useVisitOutcomes();
+  const { waiting } = useReports();
   const { operationId, jobId, report } = outcome;
   const { state, label, hint, gates, steps } = view;
 
@@ -113,6 +116,10 @@ function HeldOutcome({
   };
   return (
     <Card report={report} pill={{ state, label }} hint={hint}>
+      {view.stoppedBy === 'decisions' &&
+        waiting
+          .filter((item) => item.jobId === jobId && item.canResend)
+          .map((decision) => <WaitingDecision key={decision.reportId} decision={decision} />)}
       <OutcomeGates gates={gates} jobId={jobId} jobNumber={pack?.job.jobNumber ?? null} />
       {failed && <Banner tone="error" message={STORAGE_FAILED} />}
       <View style={styles.actions}>

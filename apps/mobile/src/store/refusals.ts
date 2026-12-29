@@ -18,6 +18,13 @@ const refusals = z.array(
     z.object({
       userId: z.string(),
       organizationId: z.string(),
+      decisionId: z.string(),
+      reason: z.string(),
+      since: z.string(),
+    }),
+    z.object({
+      userId: z.string(),
+      organizationId: z.string(),
       draftOperationId: z.string(),
       since: z.string(),
     }),
@@ -102,6 +109,14 @@ export function createRefusals(parts: DatabaseParts, transact: typeof inTransact
                 await database.run(
                   'DELETE FROM operations WHERE operation_id=? AND user_id=? AND organization_id=?',
                   [id, userId, refusal.organizationId],
+                );
+                continue;
+              }
+              if ('decisionId' in refusal) {
+                await database.run(
+                  `UPDATE customer_decisions SET progress=?1, lost_at=CASE WHEN ?1='forbidden' THEN ?2 END
+                   WHERE operation_id=?3 AND user_id=?4 AND organization_id=?5 AND lost_at IS NULL`,
+                  [refusal.reason, refusal.since, refusal.decisionId, userId, refusal.organizationId],
                 );
                 continue;
               }

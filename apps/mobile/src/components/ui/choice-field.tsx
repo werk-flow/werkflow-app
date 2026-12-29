@@ -1,12 +1,14 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useState, type Ref } from 'react';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { CheckMark } from '@/components/ui/check-mark';
+import { useFieldFocus, type FieldHandle } from '@/components/ui/form-scroll';
 import { Icon } from '@/components/ui/icon';
 import { ChoiceRow } from '@/components/ui/list-row';
 import { Text } from '@/components/ui/text';
 
 /** A labelled field with one of a few choices. A tap opens them under it, and a choice closes them again. */
 export function ChoiceField({
+  ref,
   label,
   spoken = label,
   hint,
@@ -17,6 +19,7 @@ export function ChoiceField({
   error,
   onChange,
 }: {
+  ref?: Ref<FieldHandle>;
   label: string;
   /** What a screen reader says where the label alone is too short. */
   spoken?: string;
@@ -29,10 +32,11 @@ export function ChoiceField({
   error?: string | undefined;
   onChange: (value: string) => void;
 }) {
+  const { field, control } = useFieldFocus<ViewInstance>(ref, 'choice');
   const [open, setOpen] = useState(false);
   const chosen = options.find(([candidate]) => candidate === value)?.[1];
   return (
-    <View style={styles.field}>
+    <View ref={field} collapsable={false} style={styles.field}>
       {/* A screen reader reads the label with the field, so it skips the one above it. */}
       <View aria-hidden>
         <Text weight="medium">
@@ -41,6 +45,7 @@ export function ChoiceField({
         </Text>
       </View>
       <Pressable
+        ref={control}
         accessibilityRole="button"
         accessibilityLabel={`${optional ? spoken : `${spoken}, Pflichtfeld`}: ${chosen ?? placeholder}`}
         accessibilityHint={error ?? hint}

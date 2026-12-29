@@ -10,7 +10,8 @@ import { z } from '@/lib/zod';
 import type { customerDecisionFieldsSchema } from '@werkflow/contracts/customer-decision';
 import type { Json } from '@werkflow/database-types';
 import { revalidateWorkEvidenceViews } from './revalidate';
-import { WORK_ARTIFACT_LEGAL_NOTICE, WORK_ARTIFACT_STATUSES, type WorkArtifactStatus } from './types';
+import { WORK_ARTIFACT_LEGAL_NOTICE } from '@werkflow/copy/work-artifacts';
+import { WORK_ARTIFACT_STATUSES, type WorkArtifactStatus } from './types';
 
 // The one core that records the customer's decision on an Arbeitsnachweis
 // revision with the signer and the optional signature, all or nothing: the

@@ -226,12 +226,14 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
         { userId, organizationId },
         (jobId) => !revoked && JOBS_OF[name] === organizationId && JOBS.some((job) => job.jobId === jobId),
         claims,
+        () => changeRevision,
       );
     evidence.set(key, reports);
     return reports;
   }
   /** What the redirect did: how often it was sent, and how many requests followed it. */
   const redirects = { sent: 0, followed: 0 };
+  let changeRevision = false;
   let connected = false;
   /** Whether the server refuses each new time, as in a closed period, and each new booking of material. */
   let refuses = false;
@@ -336,6 +338,18 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
       if (path === MATERIAL_RECENT_PATH) return json(response, 200, material.recent());
       if (path === MATERIAL_SEARCH_PATH)
         return json(response, 200, material.search(searchParams.get('q') ?? ''));
+      if (path === '/api/field-sync/v1/uploads/discard-signature' && request.method === 'POST') {
+        const answer = reports.discardSignature(await bodyOf(request));
+        const status =
+          answer.code === 'invalid'
+            ? 400
+            : answer.code === 'forbidden'
+              ? 403
+              : answer.outcome === 'conflict'
+                ? 409
+                : 200;
+        return json(response, status, answer);
+      }
       const [isUpload, documentId] = UPLOAD_PATH.exec(path) ?? [];
       if (isUpload) {
         const answer = documentId ? reports.stateOf(documentId) : reports.ticket(await bodyOf(request));
@@ -416,6 +430,7 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
       if (pathname === '/stand-in/redirects') return json(response, 200, redirects);
       if (pathname === '/stand-in/network') {
         connected = searchParams.get('connected') === 'true';
+        changeRevision = searchParams.get('changeRevision') === 'true';
         if (searchParams.get('changeTravel') === 'true') latest?.corrections.changeTravel();
         refuses = searchParams.get('refuses') === 'true';
         outdated = searchParams.get('outdated') === 'true';

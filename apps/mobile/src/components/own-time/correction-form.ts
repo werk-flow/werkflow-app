@@ -1,6 +1,6 @@
 import { addLocalDays } from '@werkflow/domain/berlin';
 import { useRef, useState } from 'react';
-import type { TextFieldHandle } from '@/components/ui/text-field';
+import type { FieldHandle } from '@/components/ui/form-scroll';
 import { CORRECTION_FAILURES, CORRECTION_FILED, REASON_PROBLEMS, TIME_PROBLEMS } from '@/own-time-messages';
 import {
   checkedInput,
@@ -38,8 +38,8 @@ export function useCorrectionForm({
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<CorrectionFailure | null>(null);
-  const time = useRef<TextFieldHandle>(null);
-  const reason = useRef<TextFieldHandle>(null);
+  const time = useRef<FieldHandle>(null);
+  const reason = useRef<FieldHandle>(null);
   /** What the fields last told and whether a request runs, ahead of the drawing (components/sign-in-form.ts). */
   const newest = useRef(input);
   const running = useRef(false);

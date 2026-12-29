@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useCallback, useRef } from 'react';
 
 type Scrolls = { scrollTo: (to: { y: number; animated: boolean }) => void };
 /** A part of a screen, which knows where it stands in `content`. */
@@ -15,16 +15,23 @@ export function useParts<View extends Scrolls, Content>() {
   const view = useRef<View>(null);
   const content = useRef<Content>(null);
   const shown = useRef<Part<Content>>(null);
-  const contentChanged = (): void => {
+  const latest = useRef(0);
+  const contentChanged = useCallback((): void => {
+    const request = ++latest.current;
     if (!content.current) return;
-    shown.current?.measureLayout(content.current, (_x, y) =>
-      view.current?.scrollTo({ y: Math.max(0, y - GAP), animated: false }),
-    );
-  };
-  const show = (part: Part<Content> | null): void => {
-    shown.current = part;
-    contentChanged();
-  };
+    const part = shown.current;
+    part?.measureLayout(content.current, (_x, y) => {
+      if (request === latest.current && shown.current === part)
+        view.current?.scrollTo({ y: Math.max(0, y - GAP), animated: false });
+    });
+  }, []);
+  const show = useCallback(
+    (part: Part<Content> | null): void => {
+      shown.current = part;
+      contentChanged();
+    },
+    [contentChanged],
+  );
   const touched = (): void => {
     shown.current = null;
   };

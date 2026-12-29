@@ -1,4 +1,10 @@
-import { WORK_ARTIFACT_DRAFT_PHOTO_LIMIT } from '@werkflow/contracts/work-artifact-types';
+import { WORK_ARTIFACT_KIND_LABELS } from '@werkflow/copy/work-artifacts';
+import { KIND_FIELDS } from '@/reports/report-fields';
+import type { ReportForm, ReportProblems } from '@/reports/report-form';
+import {
+  WORK_ARTIFACT_DRAFT_PHOTO_LIMIT,
+  WORK_ARTIFACT_KINDS,
+} from '@werkflow/contracts/work-artifact-types';
 import { DRAFT_NO_ACCESS_KEPT_MS } from '@werkflow/domain/draft-limits';
 import {
   deleteWithUploads,
@@ -70,7 +76,16 @@ export const DAY_INVALID = 'Bitte gib ein gültiges Datum an.';
 export const MOMENT_INVALID = 'Bitte gib Datum und Uhrzeit an.';
 export const MINUTES_INVALID = 'Bitte gib die Zeit in ganzen Minuten an.';
 export const FIELD_INVALID = 'Bitte prüfe diese Angabe.';
-export const FORM_INVALID = 'Bitte prüfe die markierten Angaben.';
+export const TEXT_INVALID = 'Ein Zeichen lässt sich nicht speichern. Bitte gib den Text neu ein.';
+/** A kind switch can hide text that still goes to the server. Name the way back to its field. */
+export function formProblem(current: ReportForm['kind'], problems: ReportProblems): string {
+  for (const kind of WORK_ARTIFACT_KINDS) {
+    if (kind === current) continue;
+    const field = KIND_FIELDS[kind].find(({ key }) => problems[key]);
+    if (field) return `Wechsle zu „${WORK_ARTIFACT_KIND_LABELS[kind]}“ und prüfe das Feld „${field.label}“.`;
+  }
+  return 'Bitte prüfe die markierten Angaben.';
+}
 
 export const SENT_AFTER_SAVING =
   'Übertragen wird der Arbeitsnachweis erst, wenn du ihn als Entwurf speicherst.';

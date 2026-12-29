@@ -2,13 +2,14 @@ import { createQueue } from '@/store/queue';
 import { jpegName } from '@/photos/image-type';
 import { DOCUMENT_MAX_FILE_SIZE_BYTES } from '@werkflow/contracts/document-limits';
 import { jobPhotoUploadTicketSchema, uploadStateSchema } from '@werkflow/contracts/uploads';
-import type { Answer, createFieldSyncClient } from '@/api/field-sync-client';
+import { isForbidden, type Answer, type createFieldSyncClient } from '@/api/field-sync-client';
 import { answerOf } from '@/operations/operations';
 import { createPasses } from '@/operations/passes';
 import { imageTypeOf } from '@/photos/image-type';
 import type { NewPhoto, PhotoStore, StoredPhoto } from '@/photos/photo-store';
 import type { AppSession, Binding } from '@/session/session';
 import type { Owner } from '@/store/day-store';
+import { NO_ACCESS } from '@/store/refusals';
 
 /** The phone's own parts: files in app-private storage, each named by its photo's document id. */
 export type PhotoFiles = {
@@ -120,16 +121,22 @@ export function createPhotos({
     if (answer.kind === 'failed') return 'next';
     if (answer.kind !== 'refused' || answerOf(answer.verdict, answer.status).means !== 'refused')
       return 'wait';
-    await store.stop(owner, documentId, answer.verdict.code);
+    if (!isForbidden(answer)) await store.stop(owner, documentId, answer.verdict.code);
     return 'next';
   }
+
+  const guards = (owner: Owner, documentId: string) => ({
+    onlyOpen: true,
+    mayDispatch: () => store.maySend(owner, documentId),
+    onForbidden: () => store.stop(owner, documentId, NO_ACCESS),
+  });
 
   /** Asks the server where the upload stands and stores what it says. */
   async function learn(binding: Binding, owner: Owner, photo: StoredPhoto): Promise<Step | 'upload'> {
     const { documentId } = photo;
     const answer = await client.request(
       binding,
-      { path: `${UPLOADS_PATH}/${documentId}`, onlyOpen: true },
+      { path: `${UPLOADS_PATH}/${documentId}`, ...guards(owner, documentId) },
       uploadStateSchema,
     );
     if (answer.kind !== 'ok') return unanswered(owner, photo, answer);
@@ -189,7 +196,7 @@ export function createPhotos({
         binding,
         {
           path: UPLOADS_PATH,
-          onlyOpen: true,
+          ...guards(owner, documentId),
           method: 'POST',
           body: JSON.stringify({ documentId, jobId, contentType, sizeBytes }),
         },

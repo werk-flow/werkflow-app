@@ -182,6 +182,8 @@ const MIGRATIONS: readonly string[] = [
     WHERE report_id = NEW.report_id AND user_id = NEW.user_id
       AND organization_id = NEW.organization_id AND lost_at IS NULL;
   END`,
+  // An explicit resend renews delivery without changing the recorder's capture time.
+  'ALTER TABLE customer_decisions ADD COLUMN resent_at TEXT',
 ];
 
 /** Stands before a key whose database is not finished yet: it holds nothing that could be lost. */

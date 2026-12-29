@@ -1,6 +1,11 @@
 import { reportFormSchema } from '@/reports/report-form';
 import type { Capture, HasPhotoFiles } from '@/customer-decisions/decision-store';
-import { decisionPayload, signableDraft, type CustomerAnswer } from '@/customer-decisions/rules';
+import {
+  blocksReview,
+  decisionPayload,
+  signableDraft,
+  type CustomerAnswer,
+} from '@/customer-decisions/rules';
 import { ownerOf } from '@/operations/passes';
 import type { OpenReport } from '@/reports/reports';
 import type { ReportStore } from '@/reports/report-store';
@@ -17,6 +22,7 @@ export function createDecisions(
   createId: () => string,
   busy: (report: OpenReport) => boolean,
   refresh: () => Promise<void>,
+  send: () => Promise<void>,
 ) {
   function scope() {
     const binding = session.binding();
@@ -31,10 +37,11 @@ export function createDecisions(
       () => false,
     );
     await refresh();
+    if (saved && current()) void send();
     return saved ? ('on_device' as const) : ('not_saved' as const);
   }
   return {
-    async preview(open: OpenReport, wording: string) {
+    async preview(open: OpenReport, wording: string, blockedPhoto?: (position: number) => void) {
       const active = scope();
       if (
         !active ||
@@ -54,10 +61,24 @@ export function createDecisions(
       )
         return null;
       const draft = signableDraft(report, active.owner.userId, busy(open));
-      if (!draft || !(await hasFiles(report.photos)) || !current()) return null;
+      if (!draft) {
+        const refused = report.photos.findIndex(blocksReview);
+        if (refused >= 0) blockedPhoto?.(refused + 1);
+        return null;
+      }
+      // A file can disappear without changing its row. Point to the exact tile the worker can remove.
+      for (const [index, photo] of report.photos.entries()) {
+        if (!current()) return null;
+        if (!(await hasFiles([photo]))) {
+          if (current()) blockedPhoto?.(index + 1);
+          return null;
+        }
+      }
+      if (!current()) return null;
       const snapshot: ReadonlyDraft<typeof draft> = draft;
       return {
         draft: snapshot,
+        current: active.current,
         wording,
         /** Call once per press. Retry a failed write with the returned save function. */
         capture(answer: CustomerAnswer, png: Uint8Array | null) {
@@ -102,3 +123,5 @@ export function createDecisions(
     },
   };
 }
+
+export type CustomerPreview = NonNullable<Awaited<ReturnType<ReturnType<typeof createDecisions>['preview']>>>;

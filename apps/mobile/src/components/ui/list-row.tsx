@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import type { Ref } from 'react';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { Icon, type SymbolName } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 
@@ -36,11 +37,13 @@ export function ListRow({
 
 /** One of several to choose from. The chosen one has a check mark, which a screen reader hears as selected. */
 export function ChoiceRow({
+  ref,
   label,
   selected,
   busy,
   onPress,
 }: {
+  ref?: Ref<ViewInstance>;
   label: string;
   selected: boolean;
   /** A choice runs: dimmed, and no second tap counts. */
@@ -49,6 +52,7 @@ export function ChoiceRow({
 }) {
   return (
     <Pressable
+      ref={ref}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected, busy, disabled: busy }}

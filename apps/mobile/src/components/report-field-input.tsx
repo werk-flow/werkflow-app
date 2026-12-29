@@ -1,13 +1,13 @@
+import type { Ref } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { CheckRow, ChoiceField } from '@/components/ui/choice-field';
-import { TextField, type TextFieldHandle } from '@/components/ui/text-field';
+import type { FieldHandle } from '@/components/ui/form-scroll';
+import { TextField } from '@/components/ui/text-field';
 import { Text } from '@/components/ui/text';
 import { CHOOSE, TIME } from '@/report-messages';
 import type { ReportField, ReportTexts } from '@/reports/report-fields';
 import { chosen } from '@/reports/report-form';
-
-/** The text inputs on the screen, so that a wrong one can be opened. */
-export type FieldHandles = Map<string, TextFieldHandle>;
+import { typedDay } from '@/reports/typed-moment';
 
 const KINDS = { line: 'line', text: 'lines', minutes: 'number', day: 'day', moment: 'day' } as const;
 
@@ -17,7 +17,7 @@ export function ReportFieldInput({
   texts,
   required,
   error,
-  inputs,
+  marked,
   change,
   editable,
 }: {
@@ -26,7 +26,7 @@ export function ReportFieldInput({
   texts: ReportTexts;
   required: boolean;
   error: string | undefined;
-  inputs: FieldHandles;
+  marked: Ref<FieldHandle>;
   change: (key: string, value: string) => void;
 }) {
   const { key, label, type } = field;
@@ -41,6 +41,7 @@ export function ReportFieldInput({
   if (type === 'choice')
     return (
       <ChoiceField
+        ref={error ? marked : null}
         label={label}
         hint={field.hint}
         options={Object.entries(field.options)}
@@ -51,13 +52,11 @@ export function ReportFieldInput({
         onChange={(value) => change(key, value)}
       />
     );
+  const focusTime = error && type === 'moment' && typedDay(texts[key] ?? '') !== null;
   const input = (
     <TextField
       editable={editable}
-      ref={(handle) => {
-        if (handle) inputs.set(key, handle);
-        return () => void inputs.delete(key);
-      }}
+      ref={error && !focusTime ? marked : null}
       label={label}
       kind={KINDS[type]}
       initial={texts[key]}
@@ -76,6 +75,7 @@ export function ReportFieldInput({
         <View style={styles.time}>
           <TextField
             editable={editable}
+            ref={error && focusTime ? marked : null}
             label={TIME}
             kind="time"
             initial={texts[`${key}.time`]}

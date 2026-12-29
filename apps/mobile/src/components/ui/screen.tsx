@@ -1,20 +1,10 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
-import {
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  View,
-  type ScrollViewInstance,
-  type ViewInstance,
-} from 'react-native';
+import { useIsFocused } from 'expo-router';
+import { useState, type ReactNode } from 'react';
+import { RefreshControl, StyleSheet, View } from 'react-native';
 import { PageNotices } from '@/components/notices';
 import { CLOCK_OVERLAP } from '@/components/ui/bar-buttons';
-import { useParts } from '@/components/ui/show-part';
+import { FormScroll } from '@/components/ui/form-scroll';
 import { useRoleColor } from '@/role-color';
-
-const ShowPart = createContext<(part: ViewInstance | null) => void>(() => undefined);
-/** Brings a part of the screen around it to the top and keeps it there, for an answer that would else come out of sight. */
-export const useShowPart = () => useContext(ShowPart);
 
 /** The pull from the top that asks the server again. It turns until `refresh` ended. */
 function usePull(refresh: (() => Promise<void>) | undefined) {
@@ -54,26 +44,19 @@ export function Screen({
   footer?: ReactNode;
   children: ReactNode;
 }) {
-  const { view, content, show, contentChanged, touched } = useParts<ScrollViewInstance, ViewInstance>();
   return (
     <View style={styles.screen}>
-      <ScrollView
-        ref={view}
+      <FormScroll
+        active={useIsFocused()}
         testID={testID}
         refreshControl={usePull(refresh)}
-        onContentSizeChange={contentChanged}
-        onTouchStart={touched}
-        automaticallyAdjustKeyboardInsets
         // A number pad has no key that closes it, nor has the keyboard of a field with several lines.
         keyboardDismissMode="on-drag"
-        keyboardShouldPersistTaps="handled"
         contentContainerStyle={footer ? styles.contentOverFooter : styles.content}
       >
-        <View ref={content}>
-          <PageNotices />
-          <ShowPart value={show}>{children}</ShowPart>
-        </View>
-      </ScrollView>
+        <PageNotices />
+        {children}
+      </FormScroll>
       {footer && (
         <View className="border-t border-border bg-background" style={styles.footer}>
           {footer}

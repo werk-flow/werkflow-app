@@ -16,6 +16,7 @@ import {
   UNREADABLE_TITLE,
 } from '@/report-messages';
 import { refreshReports, useReports } from '@/session/phone-session';
+import { decisionStop, WAITING_HERE } from '@/decision-messages';
 import { EMPTY, EVIDENCE, EVIDENCE_NEXT_STEP, evidenceKind, evidenceStatus } from '@/visit-messages';
 import { evidenceFamily } from '@/visit-states';
 
@@ -63,10 +64,13 @@ export function VisitReports({
   takesNew?: boolean;
 }) {
   const router = useRouter();
-  const { reports, failed, sending } = useReports();
+  const { reports, failed, sending, waiting } = useReports();
   const here = (reports ?? []).filter((report) => report.jobId === jobId);
+  const decisions = waiting.filter((row) => row.jobId === jobId);
+  const pending = decisions.length > 0;
+  const stopped = decisions.map(decisionStop).find(Boolean);
   const listed = evidence !== null && evidence.items.length > 0;
-  if (!evidence && here.length === 0 && !failed) return null;
+  if (!pending && !evidence && here.length === 0 && !failed) return null;
   return (
     <VisitSection title={EVIDENCE}>
       {failed && <RetryBanner tone="error" message={LIST_FAILED} retry={refreshReports} />}
@@ -99,14 +103,15 @@ export function VisitReports({
           )}
         />
       )}
-      {reports && !failed && !listed && here.length === 0 && (
+      {pending && <Text tone={stopped ? 'danger' : 'default'}>{stopped ?? WAITING_HERE}</Text>}
+      {reports && !pending && !failed && !listed && here.length === 0 && (
         <EmptyState {...EMPTY.evidence} {...(takesNew && { nextStep: EVIDENCE_NEXT_STEP })} />
       )}
-      {((takesNew && !failed) || here.length > 0) && (
+      {(pending || (takesNew && !failed) || here.length > 0) && (
         <View style={styles.pill}>
           <Button
             variant="outline"
-            label={here.length > 0 ? OPEN_REPORT : CREATE_REPORT}
+            label={pending || here.length > 0 ? OPEN_REPORT : CREATE_REPORT}
             // Until the phone's store answered, nobody knows which of the two it is.
             busy={!reports && !failed}
             onPress={() => router.navigate(`/einsatz/arbeitsnachweis/${jobId}`)}
