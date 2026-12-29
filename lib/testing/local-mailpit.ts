@@ -9,7 +9,11 @@ const messageSummarySchema = z.object({
   Bcc: z.array(addressSchema).nullish(),
 });
 const searchSchema = z.object({ messages: z.array(messageSummarySchema) });
-const messageSchema = messageSummarySchema.extend({ Text: z.string(), HTML: z.string() });
+const messageSchema = messageSummarySchema.extend({
+  Subject: z.string().optional(),
+  Text: z.string(),
+  HTML: z.string(),
+});
 export type OwnedMailpitMessage = z.infer<typeof messageSummarySchema>;
 
 /** The local stack answers on a loopback or private host; hosted projects never use Mailpit. */
@@ -88,11 +92,7 @@ export async function findOwnedMailpitMessages(
   return [...found.values()];
 }
 
-export async function readOwnedMailpitOtp(
-  baseUrl: URL,
-  messageId: string,
-  recipient: string,
-): Promise<string | null> {
+export async function readOwnedMailpitMessage(baseUrl: URL, messageId: string, recipient: string) {
   const response = await requestMailpit(baseUrl, `/api/v1/message/${encodeURIComponent(messageId)}`);
   const parsed = messageSchema.safeParse(await response.json());
   if (
@@ -102,10 +102,19 @@ export async function readOwnedMailpitOtp(
   ) {
     throw new Error('Local Mailpit message did not match its exact owned recipient');
   }
+  return parsed.data;
+}
+
+export async function readOwnedMailpitOtp(
+  baseUrl: URL,
+  messageId: string,
+  recipient: string,
+): Promise<string | null> {
+  const message = await readOwnedMailpitMessage(baseUrl, messageId, recipient);
   // Match the dedicated code block, never a six-digit CSS color or mail header.
   return (
-    parsed.data.HTML.match(/>\s*(\d{6})\s*</)?.[1] ??
-    parsed.data.Text.match(/(?:^|\n)\s*(\d{6})\s*(?:\n|$)/)?.[1] ??
+    message.HTML.match(/>\s*(\d{6})\s*</)?.[1] ??
+    message.Text.match(/(?:^|\n)\s*(\d{6})\s*(?:\n|$)/)?.[1] ??
     null
   );
 }
