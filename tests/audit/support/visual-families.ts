@@ -26,7 +26,8 @@ import { createAdminClient } from '../../golden/support/db/shared';
 import type { TestWorld } from '../../golden/support/world';
 import { prepareMaintenanceContract } from './maintenance-contract-fixture';
 import { AUDIT_BASKET_TITLE, AUDIT_ORDER_TITLE } from './order-fixtures';
-import { AUDIT_INCOMING_SUPPLIER, detailDestination } from './surface-routes';
+import { AUDIT_INCOMING_SUPPLIER } from './incoming-pdf';
+import { detailDestination } from './surface-routes';
 import { prepareVisualCalendarWeek, VISUAL_NAMES, type VisualDetails } from './visual-fixtures';
 
 // The page families of the visual references (tests/audit/visual/references.spec.ts):
@@ -291,15 +292,6 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     heading: 'Rechnungen',
   },
   {
-    // After the lists above: the preparation uploads the invoice that „Eingang“ would show.
-    id: 'eingangsrechnung',
-    role: 'admin',
-    covers: ['/rechnungen/eingang/[supplierInvoiceId]'],
-    route: async (_details, page, world) =>
-      (await detailDestination('/rechnungen/eingang/[supplierInvoiceId]', page, world, '')).route,
-    heading: AUDIT_INCOMING_SUPPLIER,
-  },
-  {
     id: 'angebote-leistungen',
     role: 'admin',
     covers: ['/angebote/leistungen'],
@@ -470,6 +462,15 @@ export const APP_FAMILIES: readonly AppFamily[] = [
       heading: ownsFrame ? section.label : 'Einstellungen',
     };
   }),
+  {
+    // Uploading this invoice changes Eingang and blocks organization deletion in the account settings.
+    id: 'eingangsrechnung',
+    role: 'admin',
+    covers: ['/rechnungen/eingang/[supplierInvoiceId]'],
+    route: async (_details, page, world) =>
+      (await detailDestination('/rechnungen/eingang/[supplierInvoiceId]', page, world, '')).route,
+    heading: AUDIT_INCOMING_SUPPLIER,
+  },
   {
     id: 'kalender',
     role: 'admin',

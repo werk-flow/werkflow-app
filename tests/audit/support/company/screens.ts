@@ -18,7 +18,10 @@ import { shellSettlePlan } from '../acceptance-settle-plan';
 import type { DialogOpener } from '../dialog-opener';
 import { openLayerAt } from '../open-layer';
 import { settleShell } from '../settle-shell';
-import { openIncomingRecord, openSurface } from '../surface-routes';
+import { incomingRecordHref } from '../../../../lib/incoming-invoices/list';
+import { AUDIT_INCOMING_SUPPLIER } from '../incoming-pdf';
+import { assignedIncomingRecord } from '../assigned-incoming-record';
+import { openSurface } from '../surface-routes';
 import { surfaceFixture } from '../surface-fixtures';
 import { startRunningAnswer } from './assistant';
 import { seedCompany } from './company';
@@ -75,8 +78,12 @@ async function withIncomingInvoice(page: Page, world: TestWorld): Promise<void> 
 }
 
 async function withIncomingRecord(page: Page, world: TestWorld): Promise<void> {
-  const { organizationId } = await kiOrganizationFor(world);
-  await openIncomingRecord(page, world, organizationId);
+  const { organizationId, users } = await kiOrganizationFor(world);
+  const record = await assignedIncomingRecord(world, organizationId, users.admin.id);
+  await openSurface(page, {
+    route: incomingRecordHref(record.supplier_invoice_id),
+    heading: AUDIT_INCOMING_SUPPLIER,
+  });
 }
 
 const withMonth = async (page: Page, world: TestWorld): Promise<void> => {
@@ -304,7 +311,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/rechnungen/eingang/[supplierInvoiceId]',
     at: () => '/rechnungen/eingang',
     prepare: withIncomingRecord,
-    shows: ['Positionen', 'Verlauf'],
+    shows: ['Freigeben', 'Positionen', 'Verlauf'],
   },
   {
     id: 'buero-eingangsrechnung',
@@ -312,7 +319,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/rechnungen/eingang/[supplierInvoiceId]',
     at: () => '/rechnungen/eingang',
     prepare: withIncomingRecord,
-    shows: ['Positionen', 'Verlauf'],
+    shows: ['Freigeben', 'Positionen', 'Verlauf'],
   },
   {
     id: 'admin-offene-posten',
