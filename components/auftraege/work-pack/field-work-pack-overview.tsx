@@ -1,5 +1,5 @@
 import { FieldLiveOverview, CopyFieldAddress } from './field-live-overview';
-import { formatBerlin, formatBerlinTime } from '@/lib/utils';
+import { cn, formatBerlin, formatBerlinTime } from '@/lib/utils';
 import type { EmployeeDispatchCard } from '@/lib/dispatch/types';
 
 import { phoneHref, routeHref } from '@/lib/ui/contact-links';
@@ -61,9 +61,15 @@ export function fieldVisit(
         {job.contactRole && <p>{job.contactRole}</p>}
         {customer && <p>{phone && !job.contactPhone ? `Kunde: ${customer}` : customer}</p>}
         {phone && (
-          <Button variant="link" size="sm" flushStart asChild>
+          <Button
+            variant="link"
+            size="sm"
+            flushStart
+            asChild
+            className="mt-1 h-auto max-w-full gap-2 py-1.25 text-left whitespace-normal wrap-anywhere md:h-auto"
+          >
             <a href={phoneHref(phone)} aria-label={`${phone} (${recipient})`}>
-              <Phone />
+              <Phone aria-hidden className="size-3.75 text-muted-foreground" />
               {phone}
             </a>
           </Button>
@@ -92,32 +98,41 @@ export function fieldVisit(
 }
 
 function fieldPlace(job: FieldWorkPackJob, siteAccess: FieldSiteAccessSlots | undefined) {
+  const hasAccess = Boolean(job.accessNotes || siteAccess);
   return (
     <FieldLiveOverview>
-      <div className="flex items-center gap-2">
-        <MapPin aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        <div className="min-w-0 flex-1">
-          {job.siteAddress ?? 'Keine Adresse hinterlegt'}
-          {job.siteName && <p className="text-muted-foreground">{job.siteName}</p>}
+      <div className="text-sm leading-normal md:text-action">
+        <div className="flex items-center gap-2">
+          <div className={cn('flex min-w-0 flex-1 items-center gap-2', hasAccess && 'self-end')}>
+            <MapPin aria-hidden className="size-3.75 shrink-0 text-muted-foreground" />
+            <div className="min-w-0 wrap-anywhere">
+              {job.siteAddress ?? 'Keine Adresse hinterlegt'}
+              {job.siteName && <p className="text-muted-foreground">{job.siteName}</p>}
+            </div>
+          </div>
+          {job.siteAddress && <CopyFieldAddress address={job.siteAddress} />}
         </div>
-        {job.siteAddress && <CopyFieldAddress address={job.siteAddress} />}
-      </div>
-      {(job.accessNotes || siteAccess) && (
-        <div className="flex min-h-11 items-center gap-2 md:min-h-9">
-          <KeyRound aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          <div className="min-w-0 flex-1 whitespace-pre-wrap">
-            {job.accessNotes ? (
-              <>
-                <span className="sr-only">Zugang: </span>
-                {job.accessNotes}
-              </>
-            ) : (
-              'Zugang'
+        {hasAccess && (
+          <div className="flex flex-wrap gap-x-2">
+            <div className="flex min-w-0 grow basis-48 items-center gap-2 self-start pt-0.5 md:mt-1">
+              <KeyRound aria-hidden className="size-3.75 shrink-0 text-muted-foreground" />
+              <div className="min-w-0 whitespace-pre-wrap wrap-anywhere">
+                {job.accessNotes ? (
+                  <>
+                    <span className="sr-only">Zugang: </span>
+                    {job.accessNotes}
+                  </>
+                ) : (
+                  'Zugang'
+                )}
+              </div>
+            </div>
+            {siteAccess && (
+              <div className="ml-auto flex min-h-11 items-center md:min-h-9">{siteAccess.action}</div>
             )}
           </div>
-          {siteAccess?.action}
-        </div>
-      )}
+        )}
+      </div>
       {siteAccess?.readError}
     </FieldLiveOverview>
   );
