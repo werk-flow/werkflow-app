@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from 'react';
 
+import { useConfirmationClick } from '@/components/shared/use-confirmation-click';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { DialogLayout } from '@/components/shared/dialog-layout';
@@ -216,6 +217,7 @@ export function OmdArticleFetch({
     onDraftChange,
   );
   useReportPending(isPending, onPendingChange);
+  const guard = useConfirmationClick();
   const firstAction = useRef<HTMLButtonElement>(null);
   const showingPreview = preview !== null;
   const wasShowingPreview = useRef(showingPreview);
@@ -250,6 +252,7 @@ export function OmdArticleFetch({
             type="button"
             variant="outline"
             value={preview.prices.fingerprint}
+            {...guard(true, preview.prices.fingerprint)}
             pending={isPending}
             onClick={() => confirm(preview)}
           >
@@ -442,6 +445,7 @@ export function OmdRefreshDialog({
           submit: {
             label: step.kind === 'preview' ? 'Übernehmen' : 'Preise abfragen',
             pending: isPending,
+            requiresSeparateClick: step.kind === 'preview',
             ...(step.kind === 'preview' && { value: step.preview.prices.fingerprint }),
           },
         },

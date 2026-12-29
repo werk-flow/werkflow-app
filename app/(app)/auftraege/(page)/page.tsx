@@ -1,6 +1,11 @@
 import { loadJobListPage } from '@/lib/jobs/list-server';
-import { defaultJobListDirection, parseJobListQuery, type ListSearchParams } from '@/lib/jobs/list-page';
-import { RegionLoadError } from '@/components/shared/region-load-error';
+import {
+  defaultJobListDirection,
+  jobListHref,
+  parseJobListQuery,
+  type ListSearchParams,
+} from '@/lib/jobs/list-page';
+import { WorkListResults } from '@/components/auftraege/work-list-results';
 import { Suspense } from 'react';
 
 import { resolvePageMembership } from '@/lib/org/page-context';
@@ -34,24 +39,41 @@ async function AuftraegeData({
     parked: parseJobListQuery(params, 'parked', initialVisibleColumns, direction),
     archived: parseJobListQuery(params, 'archived', initialVisibleColumns, direction),
   };
-  const result = await Promise.all([
+  const [list, people] = await Promise.allSettled([
     loadJobListPage(queries, true),
     getOrgMembersForUser(activeOrgId, userId),
-  ]).catch(() => null);
-  if (!result || !result[1].success) return <RegionLoadError title="Aufträge konnten nicht geladen werden" />;
-  const [data, membersRead] = result;
-  return (
-    <AuftraegeContent
-      {...data}
-      isAdminOrManager={isAdminOrManager}
-      visibleColumns={initialVisibleColumns}
-      members={membersRead.members.map((member) => ({
+  ]);
+  const page = list.status === 'fulfilled' ? list.value : null;
+  const team = people.status === 'fulfilled' ? people.value : null;
+  const key = `${activeOrgId}:${userId}:${isAdminOrManager}`;
+  const members = team?.success
+    ? team.members.map((member) => ({
         userId: member.user_id,
         firstName: member.first_name,
         lastName: member.last_name,
         role: member.role,
-      }))}
-    />
+      }))
+    : null;
+  if (!page || !members)
+    return (
+      <WorkListResults key={key} queries={queries} failedMembers={members ?? []}>
+        {null}
+      </WorkListResults>
+    );
+  return (
+    <WorkListResults key={key} queries={queries}>
+      <AuftraegeContent
+        jobs={page.jobs}
+        projects={page.projects}
+        jobAssignmentMap={page.jobAssignmentMap}
+        clientMap={page.clientMap}
+        pagination={page.pagination}
+        interruptedHref={isAdminOrManager ? undefined : jobListHref({ active: { status: 'interrupted' } })}
+        isAdminOrManager={isAdminOrManager}
+        visibleColumns={initialVisibleColumns}
+        members={members}
+      />
+    </WorkListResults>
   );
 }
 

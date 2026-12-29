@@ -1,0 +1,33 @@
+# A single-line title closes its keyboard on Enter. Saving now must bring the missing work back
+# into view and give it the cursor. No tap or scroll between the refusal and the first letter.
+appId: ${APP_ID}
+---
+- scrollUntilVisible:
+    element: Titel, Pflichtfeld
+    centerElement: true
+- tapOn: Titel, Pflichtfeld
+- inputText: Dichtung getauscht
+- assertVisible: Dichtung getauscht
+- pressKey: Enter
+# The save button sits just above the last action. At the end of the page it cannot move to the centre.
+- scrollUntilVisible:
+    element: Löschen
+    speed: 70
+- tapOn: Als Entwurf speichern
+- assertVisible: Bitte beschreibe die ausgeführten Arbeiten\.
+- assertVisible: Ausgeführte Arbeiten, Pflichtfeld
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          text: Ausgeführte Arbeiten, Pflichtfeld
+          focused: true
+- takeScreenshot: marked-field
+- inputText: Ventil ersetzt
+- assertVisible: Ventil ersetzt
+- assertNotVisible: Bitte beschreibe die ausgeführten Arbeiten\.
+# Drag inside the form to dismiss the multiline keyboard.
+- swipe:
+    start: 50%,45%
+    end: 50%,20%

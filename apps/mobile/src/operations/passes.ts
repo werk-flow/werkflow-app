@@ -4,33 +4,43 @@ import type { Owner } from '@/store/day-store';
 export const ownerOf = ({ userId, organizationId }: Binding): Owner | null =>
   organizationId === null ? null : { userId, organizationId };
 
-/**
- * Runs `work` for the live session's person, one pass after the other: at the start, at each return to
- * the app, for another person or organization, once the server answers again, and on each call. A call
- * during a pass asks for one more, so nothing saved meanwhile waits for the next trigger.
- */
-export function createPasses(session: AppSession, work: (binding: Binding, owner: Owner) => Promise<void>) {
+/** At most one pass at a time. Notices during it share one more pass, after the current one. */
+export function coalesce(work: (pending: () => boolean) => Promise<void>) {
   let pass: Promise<void> | null = null;
   let again = false;
-  let seen = '';
-
   async function run(): Promise<void> {
-    while (again) {
-      again = false;
-      const binding = session.binding();
-      const owner = binding && ownerOf(binding);
-      // The app sends nothing from the background. A store that does not answer keeps what it holds,
-      // and the next trigger tries again.
-      if (owner && !session.isOutdated() && session.visit() !== null)
-        await work(binding, owner).catch(() => undefined);
+    try {
+      while (again) {
+        again = false;
+        await work(() => again);
+      }
+    } finally {
+      // In the same step as the last look at `again`, so no call falls between.
+      pass = null;
     }
-    // In the same step as the last look at `again`, so no call falls between.
-    pass = null;
   }
-  function send(): Promise<void> {
+  function start() {
     again = true;
     return (pass ??= Promise.resolve().then(run));
   }
+  // Handover can wait for work already started by a receipt without requesting another pass.
+  return Object.assign(start, { settled: () => pass });
+}
+
+/** Sends for the live session on each call and whenever it returns to the app or regains access. */
+export function createPasses(
+  session: AppSession,
+  work: (binding: Binding, owner: Owner, pending: () => boolean) => Promise<void>,
+) {
+  let seen = '';
+  const send = coalesce(async (pending) => {
+    const binding = session.binding();
+    const owner = binding && ownerOf(binding);
+    // The app sends nothing from the background. A store that does not answer keeps what it holds,
+    // and the next trigger tries again.
+    if (owner && !session.isOutdated() && session.visit() !== null)
+      await work(binding, owner, pending).catch(() => undefined);
+  });
 
   session.subscribe(() => {
     const state = session.state();

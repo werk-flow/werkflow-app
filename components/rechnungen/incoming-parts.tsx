@@ -51,7 +51,7 @@ export function IncomingRowsSkeleton() {
         ))}
       </ListPageRows>
       <IncomingTable>
-        <SkeletonRows columns={columns} />
+        <SkeletonRows columns={columns} interactive />
       </IncomingTable>
     </div>
   );

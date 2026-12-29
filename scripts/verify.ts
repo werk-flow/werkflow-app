@@ -40,6 +40,7 @@ import { runWithLogCleanup } from '../lib/testing/runner/command-log';
 import { loadEnvLocal } from '../tests/golden/support/env';
 import {
   changedTestsFirstBlock,
+  componentContractTier,
   holdOutsideMidnightWindow,
   overlapsNeighbours,
   runGroupSchedule,
@@ -693,11 +694,15 @@ async function main(): Promise<void> {
         let globalBlock: string | undefined;
         const failedFirstTier: string[] = [];
         const seconds = groupSecondsOf(readGroupDurations(repository));
+        const contractTier = componentContractTier(freshBrowserEntries.map((entry) => entry.tier));
         await runGroupSchedule({
           entries: planning,
           jobs: options.jobs,
           // Finish Fast before a long component group can start ahead of a static prerequisite.
-          tier: (entry) => (['static', 'unit'].includes(entry.group.kind) ? -2 : entry.tier),
+          tier: (entry) => {
+            if (['static', 'unit'].includes(entry.group.kind)) return -2;
+            return entry.group.kind === 'ui' ? contractTier : entry.tier;
+          },
           seconds: (entry) => (entry.reusable ? 0 : seconds(entry.group.id)),
           sharedFixtures: (entry) => entry.sharedFixtures,
           canOverlap: (entry) => overlapsNeighbours(entry.group.kind, Boolean(entry.timing.exclusive)),

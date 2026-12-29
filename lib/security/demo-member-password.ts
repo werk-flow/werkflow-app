@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 export const DEMO_MEMBER_PASSWORD_ENV = 'DEMO_MEMBER_PASSWORD';
 
 export function resolveDemoMemberPassword(
-  target: 'local' | 'dev' | 'prod',
+  target: 'local' | 'staging' | 'prod',
   chosen: string | undefined,
 ): string {
   if (!chosen) return randomBytes(24).toString('base64url');

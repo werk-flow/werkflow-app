@@ -1,13 +1,20 @@
+import { RecordedTimeEntries } from './time-period-entries';
 import Link from 'next/link';
 import { Fragment, type ReactElement, type ReactNode } from 'react';
-import { AlertTriangle, Info } from 'lucide-react';
 
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { formatDuration } from '@/lib/time-tracking/helpers';
 import {
-  activityLabel,
+  FindingGroup,
+  PersonRow,
+  FixLine,
+  FindingList,
+  FindingIcon,
+  PersonDetails,
+  DifferenceRow,
+  AffectedPeople,
+} from './time-period-rows';
+import {
   canFixFinding,
   FINDING_FIXER_LABELS,
   type FindingViewer,
@@ -27,14 +34,6 @@ import { TimePeriodFindingDecisionForm } from './time-period-finding-decision-fo
 
 type PeriodFinding = TimePeriodDetail['findings'][number];
 type MonthDifferences = NonNullable<TimePeriodDetail['monthDifferences']>;
-
-function FindingIcon({ severity }: { severity: string }) {
-  if (severity === 'close_blocked')
-    return <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />;
-  if (severity === 'approval_required')
-    return <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning-text" />;
-  return <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />;
-}
 
 function severityText(severity: string): string {
   if (severity === 'close_blocked') return 'Blockiert den Abschluss';
@@ -71,9 +70,9 @@ function peopleCountText(findings: ReadonlyArray<Pick<PeriodFinding, 'employeeRe
 function FindingFixLine({ fix, viewer }: { fix: PeriodFindingFix; viewer: FindingViewer }): ReactElement {
   const canFix = canFixFinding(fix, viewer);
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+    <FixLine>
       {!canFix && fix.fixedBy !== 'manager' ? (
-        <Badge variant="outline">{FINDING_FIXER_LABELS[fix.fixedBy]}</Badge>
+        <span className="text-muted-foreground">{FINDING_FIXER_LABELS[fix.fixedBy]}</span>
       ) : null}
       <span>{fix.instruction}</span>
       {canFix && 'href' in fix.target ? (
@@ -81,42 +80,22 @@ function FindingFixLine({ fix, viewer }: { fix: PeriodFindingFix; viewer: Findin
           <Link href={fix.target.href}>{fix.target.label}</Link>
         </Button>
       ) : null}
-    </div>
-  );
-}
-
-/** The day, time, activity and minutes of each entry the finding is about. */
-function RecordedTimeEntries({ finding }: { finding: PeriodFinding }) {
-  const recorded = readRecordedTime(finding.explanation);
-  if (!recorded)
-    return (
-      <p className="text-sm text-muted-foreground">
-        Bereite den Monat neu vor, um Tag und Dauer der Zeiten zu sehen.
-      </p>
-    );
-  return (
-    <div className="space-y-1 text-sm">
-      <p className="text-muted-foreground">
-        {recorded.entries.length === 1 ? '1 Zeit' : `${recorded.entries.length} Zeiten`} ·{' '}
-        {formatDuration(recorded.minutes)}
-      </p>
-      <ul className="space-y-0.5 tabular-nums">
-        {recorded.entries.map((entry) => (
-          <li key={`${entry.startedAt}:${entry.endedAt}:${entry.activityKind}`}>
-            {formatBerlin(entry.date, 'weekdayDate')} · {formatBerlin(entry.startedAt, 'time')}–
-            {formatBerlin(entry.endedAt, 'time')} · {activityLabel(entry.activityKind)} ·{' '}
-            {formatDuration(entry.minutes)}
-          </li>
-        ))}
-      </ul>
-    </div>
+    </FixLine>
   );
 }
 
 /** The facts behind one person's finding that a decision needs. */
 function FindingDetail({ finding }: { finding: PeriodFinding }) {
-  if (finding.kind === 'unallocated_time' || finding.kind === 'time_outside_employment')
-    return <RecordedTimeEntries finding={finding} />;
+  if (finding.kind === 'unallocated_time' || finding.kind === 'time_outside_employment') {
+    const recorded = readRecordedTime(finding.explanation);
+    return recorded ? (
+      <RecordedTimeEntries recorded={recorded} />
+    ) : (
+      <p className="text-sm text-muted-foreground">
+        Bereite den Monat neu vor, um Tag und Dauer der Zeiten zu sehen.
+      </p>
+    );
+  }
   if (isSessionFinding(finding)) {
     const startedAt = finding.explanation.startedAt;
     return typeof startedAt === 'string' ? (
@@ -168,9 +147,9 @@ function PersonFindingRow({
   const name = finding.employeeName ?? 'Organisation';
   const linkLabel = personLinkLabel(fix, viewer);
   return (
-    <li className="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
-      <div className="min-w-0 space-y-1 wrap-anywhere">
-        <p className="font-medium">
+    <PersonRow>
+      <PersonDetails>
+        <p className="font-semibold">
           {name}
           {finding.decision ? (
             <span className="font-normal text-muted-foreground">
@@ -180,7 +159,7 @@ function PersonFindingRow({
           ) : null}
         </p>
         <FindingDetail finding={finding} />
-      </div>
+      </PersonDetails>
       {linkLabel && finding.employeeRecordId ? (
         <Button asChild variant="outline" size="sm">
           <Link href={personFixHref(finding.employeeRecordId)} aria-label={`${linkLabel}: ${name}`}>
@@ -195,7 +174,7 @@ function PersonFindingRow({
           canApprove={finding.canApprove}
         />
       ) : null}
-    </li>
+    </PersonRow>
   );
 }
 
@@ -216,21 +195,19 @@ function FindingCard({
   children: ReactNode;
 }): ReactElement {
   return (
-    <article aria-label={label} className="space-y-3 rounded-lg border bg-card p-4">
-      <div className="flex items-start gap-3">
-        <FindingIcon severity={severity} />
-        <div className="min-w-0 flex-1 space-y-2">
-          <div>
-            <p className="font-medium">
-              {label} <span className="font-normal text-muted-foreground">· {peopleCountText(people)}</span>
-            </p>
-            <p className="text-sm text-muted-foreground">{summary}</p>
-          </div>
-          {instruction}
-        </div>
-      </div>
+    <FindingGroup
+      label={label}
+      icon={<FindingIcon severity={severity} />}
+      title={
+        <>
+          {label} <span className="font-normal text-muted-foreground">· {peopleCountText(people)}</span>
+        </>
+      }
+      summary={summary}
+      instruction={instruction}
+    >
       {children}
-    </article>
+    </FindingGroup>
   );
 }
 
@@ -262,10 +239,10 @@ function MonthDifferencesCard({
         </p>
       }
     >
-      <ul className="divide-y border-t pt-3">
+      <ul className="divide-y">
         {differences.map(({ employeeRecordId, employeeName, causes }) => (
-          <li key={employeeRecordId} className="space-y-1 py-3 wrap-anywhere first:pt-0 last:pb-0">
-            <p className="font-medium">{employeeName}</p>
+          <DifferenceRow key={employeeRecordId}>
+            <p className="font-semibold">{employeeName}</p>
             {causes.map(({ cause, ranges }) => (
               <p key={cause} className="text-sm text-muted-foreground">
                 {DIFFERENCE_LABELS[cause]}:{' '}
@@ -277,7 +254,7 @@ function MonthDifferencesCard({
                 ))}
               </p>
             ))}
-          </li>
+          </DifferenceRow>
         ))}
       </ul>
     </FindingCard>
@@ -304,7 +281,7 @@ function FindingGroupCard({
       instruction={fix ? <FindingFixLine fix={fix} viewer={viewer} /> : null}
     >
       {needsPersonRows(group, fix, viewer) ? (
-        <ul className="divide-y border-t pt-3">
+        <ul className="divide-y">
           {group.findings.map((finding) => (
             <PersonFindingRow
               key={finding.id}
@@ -316,16 +293,7 @@ function FindingGroupCard({
           ))}
         </ul>
       ) : (
-        <ul
-          className="flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-sm"
-          aria-label={`Betroffen: ${label}`}
-        >
-          {group.findings.map((finding) => (
-            <li key={finding.id} className="min-w-0 max-w-full wrap-anywhere">
-              {finding.employeeName ?? 'Organisation'}
-            </li>
-          ))}
-        </ul>
+        <AffectedPeople label={label} findings={group.findings} />
       )}
     </FindingCard>
   );
@@ -353,30 +321,25 @@ export function TimePeriodFindings({
   const groups = groupPeriodFindings([...findings, ...liveSessions.map(liveSessionFinding)]);
   const hasDifferences = monthDifferences !== undefined && monthDifferences.length > 0;
   return (
-    <section className="space-y-3" aria-labelledby="time-period-findings-title">
-      <h3 id="time-period-findings-title" className="font-semibold">
-        Prüfhinweise
-      </h3>
-      <div className="space-y-2">
-        {hasDifferences ? <MonthDifferencesCard differences={monthDifferences} viewer={viewer} /> : null}
-        {groups.length === 0 && !hasDifferences ? (
-          <EmptyState
-            size="compact"
-            title="Keine Prüfhinweise."
-            reason="Die Prüfung hat in diesem Monat nichts gefunden."
-            done
+    <FindingList>
+      {hasDifferences ? <MonthDifferencesCard differences={monthDifferences} viewer={viewer} /> : null}
+      {groups.length === 0 && !hasDifferences ? (
+        <EmptyState
+          size="compact"
+          title="Keine Prüfhinweise."
+          reason="Die Prüfung hat in diesem Monat nichts gefunden."
+          done
+        />
+      ) : (
+        groups.map((group) => (
+          <FindingGroupCard
+            key={`${group.severity}:${group.kind}`}
+            group={group}
+            periodId={periodId}
+            viewer={viewer}
           />
-        ) : (
-          groups.map((group) => (
-            <FindingGroupCard
-              key={`${group.severity}:${group.kind}`}
-              group={group}
-              periodId={periodId}
-              viewer={viewer}
-            />
-          ))
-        )}
-      </div>
-    </section>
+        ))
+      )}
+    </FindingList>
   );
 }

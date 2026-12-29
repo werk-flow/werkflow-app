@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { MailPlus } from 'lucide-react';
 
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
+import { RecordNextStep } from '@/components/shared/record-groups';
 import { useServerAction } from '@/hooks/use-server-action';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { Field } from '@/components/ui/field';
@@ -158,33 +158,36 @@ export function PersonnelInviteDialog({ recordId, personName }: PersonnelInviteD
   const { open, isSending, error, handleOpenChange, handleSubmit } = form;
   return (
     <>
-      <Button
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => handleOpenChange(true)}
-        size="sm"
-        className="gap-1.5"
-      >
-        <MailPlus className="size-4" />
-        Zugang einladen
-      </Button>
-      <DialogLayout
-        open={open}
-        onOpenChange={handleOpenChange}
-        size="md"
-        title={`Zugang für ${personName} einladen`}
-        description="Nach Annahme der Einladung wird der neue Zugang automatisch mit dieser Personalakte verknüpft."
-        state={{
-          kind: 'form',
-          form: {
-            kind: 'ready',
-            onSubmit: (event) => void handleSubmit(event),
-            submit: { label: 'Einladung senden', pending: isSending, pendingLabel: 'Wird gesendet…' },
-            error,
-            sections: [{ fields: <PersonnelInviteFields form={form} /> }],
+      <RecordNextStep
+        step={{
+          title: 'Organisationszugang',
+          action: {
+            id: 'invite',
+            icon: MailPlus,
+            label: 'Zugang einladen',
+            onClick: () => handleOpenChange(true),
           },
         }}
       />
+      {open && (
+        <DialogLayout
+          open={open}
+          onOpenChange={handleOpenChange}
+          size="md"
+          title={`Zugang für ${personName} einladen`}
+          description="Nach Annahme der Einladung wird der neue Zugang automatisch mit dieser Personalakte verknüpft."
+          state={{
+            kind: 'form',
+            form: {
+              kind: 'ready',
+              onSubmit: (event) => void handleSubmit(event),
+              submit: { label: 'Einladung senden', pending: isSending, pendingLabel: 'Wird gesendet…' },
+              error,
+              sections: [{ fields: <PersonnelInviteFields form={form} /> }],
+            },
+          }}
+        />
+      )}
     </>
   );
 }

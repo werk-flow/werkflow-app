@@ -15,3 +15,9 @@ export function isStorableText(text: string): boolean {
   }
   return true;
 }
+
+/** Whether every text in the value, however deep, is one the database can hold. */
+export function holdsStorableText(value: unknown): boolean {
+  if (typeof value === 'string') return isStorableText(value);
+  return typeof value !== 'object' || value === null || Object.values(value).every(holdsStorableText);
+}

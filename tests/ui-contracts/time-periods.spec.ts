@@ -94,3 +94,14 @@ test('a refused preparation keeps its month, then opens the saved month on succe
   await expect(dialog).toBeHidden();
   await expect(page).toHaveURL(/\/zeiterfassung\/perioden\/prepared$/);
 });
+
+test('an approver outside the office can open a listed month without being offered preparation', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'period-list-approver', {
+    stylesheet: true,
+    extraCss: 'main{height:700px}',
+  });
+  await expect(page.getByRole('link', { name: 'November 2026', exact: true })).toBeVisible();
+  await expect(periodPreparationButton(page)).toHaveCount(0);
+});
