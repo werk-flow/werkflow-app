@@ -1,27 +1,19 @@
 'use client';
 
-import type { ComponentType } from 'react';
 import dynamic from 'next/dynamic';
 
 import { useOrganization } from '@/components/organization/organization-context';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { downloadJobDetailContent } from './job-detail-content-download';
 
-/**
- * `dynamic` without its build step. An `import()` written inside `dynamic(…)` becomes another
- * module than the one the job list downloads, with files of its own: the click downloaded 22 KB a
- * second time (`lab.office.job-open`).
- */
-function separateDownload<Props>(load: () => Promise<ComponentType<Props>>): ComponentType<Props> {
-  return dynamic(load);
-}
-
 // The field worker opens the same address and gets another page. All client code an address
 // reaches statically shares one chunk list, which the worker's job list prefetches, so a static
 // import put the whole office page into every field cold start (`lab.field.cold-start`).
 // Without a `loading` part it opens no boundary of its own: while the code is under way, the
-// route's loading view stays.
-export const JobDetailContent = separateDownload(() =>
+// route's loading view stays. The import stands inside `dynamic(…)`, so Next names its files in the
+// page itself: a change around a page whose code is still missing makes React drop the finished
+// page for its loading view.
+export const JobDetailContent = dynamic(() =>
   import('./job-detail-content').then((mod) => mod.JobDetailContent),
 );
 
