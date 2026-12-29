@@ -143,7 +143,7 @@ test('Genehmigt keeps the pending correction visible and counts only approved en
   await openContractFixture(page, 'entry-history-pending', { stylesheet: true });
   const main = page.getByRole('main');
   const drive = row(page, 'correction:day:drive');
-  const status = page.getByRole('combobox', { name: 'Status' });
+  const status = main.getByRole('button', { name: /^Status: / });
   for (const [filter, count] of [
     ['', 7],
     ['Genehmigt', 6],
@@ -151,10 +151,14 @@ test('Genehmigt keeps the pending correction visible and counts only approved en
   ] as const) {
     if (filter) {
       await status.click();
+      await page.getByRole('combobox', { name: 'Status' }).click();
       await page.getByRole('option', { name: filter, exact: true }).click();
+      await page.keyboard.press('Escape');
+      await expect(status).toHaveAccessibleName(`Status: ${filter}`);
     }
     await expect(main.getByText(count + ' Einträge gefunden')).toBeVisible();
-    await expect(drive.getByRole('button', { name: 'Korrektur in Prüfung' })).toBeDisabled();
+    await expect(drive.getByText('Korrektur in Prüfung', { exact: true })).toBeVisible();
+    await expect(drive.getByRole('button', { name: 'Korrektur in Prüfung' })).toHaveCount(0);
     await expect(drive.getByRole('button', { name: /korrigieren/i })).toHaveCount(0);
   }
 });
@@ -216,31 +220,47 @@ for (const timing of ['before', 'during']) {
 }
 
 /**
- * How many px a control sticks out of its field. A date keeps the width of its digits, so a narrower
+ * Measure both dates in the same frame. A date keeps the width of its digits, so a narrower
  * field pushes it over the gap towards the next one.
  */
-async function overhang(control: Locator): Promise<number> {
-  return control.evaluate((element) => {
-    const field = element.closest('[data-slot="field"]');
-    if (!field) throw new Error('The control stands in no field.');
-    return element.getBoundingClientRect().right - field.getBoundingClientRect().right;
+async function overhang(dates: Locator): Promise<number> {
+  return dates.evaluateAll((controls) => {
+    if (controls.length !== 2) throw new Error('Expected both date fields.');
+    return Math.max(
+      ...controls.map((element) => {
+        const field = element.closest('[data-slot="field"]');
+        if (!field) throw new Error('The control stands in no field.');
+        return element.getBoundingClientRect().right - field.getBoundingClientRect().right;
+      }),
+    );
   });
 }
 
 for (const role of ['admin', 'employee'] as const) {
-  test(`the filters of ${role} give both dates their room between 640 and 1280 px`, async ({ page }) => {
-    await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
-    await openContractFixture(page, `entry-history-${role}`, { stylesheet: true, extraCss: appFonts() });
-    const fields = [
-      page.getByRole('group', { name: 'Von', exact: true }),
-      page.getByRole('group', { name: 'Bis', exact: true }),
-    ];
-    // The filters share lines from 640 px on; the width decides which of them fit on one. A sample every 16 px.
-    const cramped: number[] = [];
-    for (let width = 640; width <= 1280; width += 16) {
-      await page.setViewportSize({ width, height: 800 });
-      if (Math.max(...(await Promise.all(fields.map(overhang)))) > 0) cramped.push(width);
-    }
-    expect(cramped).toEqual([]);
-  });
+  for (const [from, to] of [
+    [640, 752],
+    [768, 1008],
+    [1024, 1280],
+  ] as const) {
+    test(`the filters of ${role} give both dates their room between ${from} and ${to} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: from, height: 800 });
+      await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
+      await openContractFixture(page, `entry-history-${role}`, { stylesheet: true, extraCss: appFonts() });
+      const start = page.getByRole('group', { name: 'Von', exact: true });
+      const end = page.getByRole('group', { name: 'Bis', exact: true });
+      // Below 768 px the same controls stand in the sheet.
+      if (from < 768) await page.getByRole('button', { name: 'Filter', exact: true }).click();
+      await expect(start).toBeVisible();
+      await expect(end).toBeVisible();
+      const dates = start.or(end);
+      const cramped: number[] = [];
+      for (let width = from; width <= to; width += 16) {
+        if (width !== from) await page.setViewportSize({ width, height: 800 });
+        if ((await overhang(dates)) > 0) cramped.push(width);
+      }
+      expect(cramped).toEqual([]);
+    });
+  }
 }

@@ -1,5 +1,12 @@
+import type { ReactNode } from 'react';
+import { Clock, Users } from 'lucide-react';
+import { DetailColumns } from '@/components/shared/detail-columns';
+import { ListFiltersSkeleton, ListFilterSheetSkeleton } from '@/components/shared/list-filter-buttons';
+import { SectionTitle } from '@/components/shared/section-title';
+import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
+import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
-import { SkeletonList, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
+import { SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { HistoryLayout } from './entry-history-read';
 
@@ -11,14 +18,14 @@ const ENTRY_HISTORY_COLUMNS: readonly SkeletonColumn[] = [
   { id: 'employee', header: 'Mitarbeiter', skeleton: <Skeleton className="h-4 w-32" /> },
   { id: 'type', header: 'Typ', skeleton: <Skeleton className="h-4 w-20" /> },
   { id: 'timestamp', header: 'Zeitstempel', skeleton: <Skeleton className="h-4 w-32" /> },
-  { id: 'status', header: 'Status', skeleton: <Skeleton className="h-5 w-20 rounded-full" /> },
+  { id: 'status', header: 'Status', skeleton: <Skeleton className="h-5 w-20" /> },
   { id: 'manual', header: 'Manuell', skeleton: <Skeleton className="h-4 w-8" /> },
   { id: 'reviewedAt', header: 'Bearbeitet am', skeleton: <Skeleton className="h-4 w-32" /> },
   {
     id: 'actions',
     header: 'Aktionen',
     className: 'text-right',
-    skeleton: <Skeleton className="ml-auto h-8 w-28" />,
+    skeleton: <Skeleton className="ml-auto md:h-7.5 w-28" />,
   },
 ];
 
@@ -34,32 +41,147 @@ export function EntryHistoryHeaderRow() {
   );
 }
 
-/** The activities layout shows its rows as cards at every width, so its skeleton does too. */
-export function EntryHistorySkeleton({ layout }: { layout: HistoryLayout }) {
+export const ADD_TIME = 'Zeit nachtragen';
+export const HISTORY_TITLE = 'Zeiteinträge';
+export const MEMBER_FILTER = { label: 'Mitarbeiter', icon: Users, value: 'Alle Mitarbeiter' };
+export const STATUS_FILTER = { label: 'Status', icon: Clock, value: 'Alle' };
+
+export function HistoryColumns({
+  office,
+  corrections,
+  children,
+}: {
+  office: boolean;
+  corrections: ReactNode;
+  children: ReactNode;
+}) {
+  if (office)
+    return (
+      <div className="space-y-6">
+        {corrections}
+        {children}
+      </div>
+    );
   return (
-    <>
-      <SkeletonList count={5} className={layout === 'entries' ? 'md:hidden' : ''}>
-        <div className="min-w-0 flex-1 space-y-2">
-          <div className="flex items-center justify-between">
-            <Skeleton className="h-4 w-24" />
-            <Skeleton className="h-5 w-20 rounded-full" />
-          </div>
-          <Skeleton className="h-4 w-32" />
-          <Skeleton className="h-4 w-40" />
+    <DetailColumns layout="main-and-aside">
+      <div className="min-w-0 @4xl/detail:order-last">{corrections}</div>
+      <div className="min-w-0">{children}</div>
+    </DetailColumns>
+  );
+}
+
+export function HistoryToolbar({
+  phone,
+  desktop,
+  refresh,
+}: {
+  phone: ReactNode;
+  desktop: ReactNode;
+  refresh: ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2.5">
+      <div className="md:hidden">{phone}</div>
+      <div className="hidden flex-1 flex-wrap items-center gap-2.5 md:flex">{desktop}</div>
+      <div className="ml-auto">{refresh}</div>
+    </div>
+  );
+}
+
+export function HistoryFrame({
+  action,
+  filters,
+  children,
+}: {
+  action?: ReactNode;
+  filters: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="flex min-w-0 flex-col gap-3.5" aria-labelledby="entry-history-heading">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SectionTitle as="h2" id="entry-history-heading" className="text-foreground">
+          {HISTORY_TITLE}
+        </SectionTitle>
+        {action}
+      </div>
+      {filters}
+      {children}
+    </section>
+  );
+}
+
+export function HistoryLoading({ office }: { office: boolean }) {
+  return (
+    <HistoryFrame
+      action={
+        office && (
+          <ButtonSkeleton variant="outline" size="sm">
+            <span className="size-4" />
+            {ADD_TIME}
+          </ButtonSkeleton>
+        )
+      }
+      filters={
+        <HistoryToolbar
+          phone={<ListFilterSheetSkeleton />}
+          desktop={
+            <>
+              <Skeleton className="h-9 w-48" />
+              <Skeleton className="h-9 w-48" />
+              <ListFiltersSkeleton filters={office ? [MEMBER_FILTER, STATUS_FILTER] : [STATUS_FILTER]} />
+            </>
+          }
+          refresh={<IconButtonSkeleton />}
+        />
+      }
+    >
+      <EntryHistorySkeleton layout={office ? 'entries' : 'activities'} />
+    </HistoryFrame>
+  );
+}
+
+function loadingRow(index: number, office: boolean) {
+  return (
+    <ListRow
+      key={index}
+      skeleton
+      variant={office ? 'result' : 'card'}
+      className={office ? 'space-y-1' : 'flex-wrap'}
+    >
+      <div className="min-w-0 flex-1 basis-64 space-y-1">
+        <div className="flex items-center justify-between">
+          <Skeleton className="h-5 w-24" />
+          <Skeleton className="h-5 w-20" />
         </div>
-      </SkeletonList>
-      {layout === 'entries' ? (
+        {office && <Skeleton className="h-5 w-32" />}
+        <Skeleton className="h-5 w-40" />
+      </div>
+      <Skeleton className="h-11 w-28 md:h-7.5" />
+    </ListRow>
+  );
+}
+
+export function EntryHistorySkeleton({ layout }: { layout: HistoryLayout }) {
+  const office = layout === 'entries';
+  return (
+    <div className="space-y-3">
+      <Skeleton className={office ? 'h-5 w-36' : 'h-5 w-52'} />
+      <div className={office ? 'divide-y md:hidden' : 'space-y-2'}>
+        {Array.from({ length: 6 }, (_, index) => loadingRow(index, office))}
+      </div>
+      {office && (
         <div className="hidden md:block">
-          <Table>
+          <Table list>
             <TableHeader>
               <EntryHistoryHeaderRow />
             </TableHeader>
             <TableBody>
-              <SkeletonRows columns={ENTRY_HISTORY_COLUMNS} rows={5} />
+              <SkeletonRows columns={ENTRY_HISTORY_COLUMNS} rows={8} />
             </TableBody>
           </Table>
         </div>
-      ) : null}
-    </>
+      )}
+    </div>
   );
 }

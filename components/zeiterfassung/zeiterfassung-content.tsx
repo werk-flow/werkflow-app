@@ -2,7 +2,8 @@
 
 import { useState, type ReactElement } from 'react';
 import { ApprovalSections, type ApprovalSectionsProps } from './approval-sections';
-import { EntryHistory } from './zeiterfassung-lazy-sections';
+import { HistoryColumns, HistoryLoading } from './entry-history-skeleton';
+import { EntryHistory, SectionPlaceholder } from './zeiterfassung-lazy-sections';
 import { ZeiterfassungDashboard } from './zeiterfassung-dashboard';
 import { TimeCorrectionRequests } from './time-correction-requests';
 import { TimeViewTabs } from './time-view-tabs';
@@ -36,6 +37,7 @@ export function ZeiterfassungContent({
   const approves = canApproveTime || canApproveLeave;
   // A person can lose the right to approve while „Anträge“ is open.
   const view = timeViewOf(chosen, approves);
+  const office = canDoOfficeWork(currentUserRole);
   const content = {
     overview: (
       <ZeiterfassungDashboard
@@ -55,14 +57,14 @@ export function ZeiterfassungContent({
       />
     ),
     history: (
-      <div className="space-y-8">
-        <TimeCorrectionRequests organizationId={organizationId} mode="history" />
-        <EntryHistory
-          organizationId={organizationId}
-          members={members}
-          showDirectEntryChanges={canDoOfficeWork(currentUserRole)}
-        />
-      </div>
+      <HistoryColumns
+        office={office}
+        corrections={<TimeCorrectionRequests organizationId={organizationId} mode="history" />}
+      >
+        <SectionPlaceholder value={<HistoryLoading office={office} />}>
+          <EntryHistory organizationId={organizationId} members={members} showDirectEntryChanges={office} />
+        </SectionPlaceholder>
+      </HistoryColumns>
     ),
   } satisfies Record<TimeView, ReactElement>;
 

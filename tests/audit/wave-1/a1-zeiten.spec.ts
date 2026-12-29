@@ -8,12 +8,7 @@ import {
   seedPendingManualInterval,
 } from '../../golden/support/db/time-tracking';
 import { pressKey } from '../../golden/support/steps/interaction';
-import {
-  dialogBody,
-  selectFromSearchable,
-  SHARED_COPY,
-  visibleText,
-} from '../../golden/support/steps/shared';
+import { dialogBody, SHARED_COPY, visibleText } from '../../golden/support/steps/shared';
 import {
   calendarTimeCorrectionDialog,
   fillOwnPastTime,
@@ -33,12 +28,12 @@ import {
   provisionalTimeSummary,
   refreshTimeHistoryButton,
   saveAutomaticBreakRule,
+  selectTimeHistoryMember,
   selectTimeHistoryStatus,
   setTimeHistoryDay,
   TIME_ENTRY_COPY,
   TIME_ENTRY_STATUS_TEXT,
   TIME_SETTINGS_COPY,
-  timeHistoryFilter,
   timeHistoryPanel,
   timeHistoryRows,
   timeHistoryTab,
@@ -292,16 +287,8 @@ test.describe('A1 Zeiterfassung @AUDIT-W1-A1', () => {
     await timeHistoryTab(adminPage).click();
     const history = timeHistoryPanel(adminPage);
     await expect(history.getByText(TIME_ENTRY_COPY.entriesFound)).toBeVisible();
-    await selectFromSearchable(
-      adminPage,
-      timeHistoryFilter(history, TIME_ENTRY_COPY.allMembers),
-      employeeFirstName,
-    );
-    await selectTimeHistoryStatus(
-      adminPage,
-      timeHistoryFilter(history, TIME_ENTRY_COPY.allStatuses),
-      'pending',
-    );
+    await selectTimeHistoryMember(history, TIME_ENTRY_COPY.allMembers, employeeFirstName);
+    await selectTimeHistoryStatus(history, TIME_ENTRY_COPY.allStatuses, 'pending');
     await setTimeHistoryDay(history, businessDateDigits);
     await refreshTimeHistoryButton(history).click();
     const rows = timeHistoryRows(history);
@@ -312,11 +299,7 @@ test.describe('A1 Zeiterfassung @AUDIT-W1-A1', () => {
       await expect(row).toContainText(TIME_ENTRY_STATUS_TEXT.pending);
     }
 
-    await selectTimeHistoryStatus(
-      adminPage,
-      timeHistoryFilter(history, TIME_ENTRY_STATUS_TEXT.pending),
-      'approved',
-    );
+    await selectTimeHistoryStatus(history, TIME_ENTRY_STATUS_TEXT.pending, 'approved');
     await refreshTimeHistoryButton(history).click();
     await expect(rows.filter({ hasText: /00:0[58]/ })).toHaveCount(2);
     await expect(rows).toHaveCount(2);
@@ -325,16 +308,8 @@ test.describe('A1 Zeiterfassung @AUDIT-W1-A1', () => {
       await expect(row).toContainText(TIME_ENTRY_STATUS_TEXT.approved);
     }
 
-    await selectFromSearchable(
-      adminPage,
-      timeHistoryFilter(history, new RegExp(employeeFirstName)),
-      world.users.buero.firstName,
-    );
-    await selectTimeHistoryStatus(
-      adminPage,
-      timeHistoryFilter(history, TIME_ENTRY_STATUS_TEXT.approved),
-      'pending',
-    );
+    await selectTimeHistoryMember(history, new RegExp(employeeFirstName), world.users.buero.firstName);
+    await selectTimeHistoryStatus(history, TIME_ENTRY_STATUS_TEXT.approved, 'pending');
     await refreshTimeHistoryButton(history).click();
     await expect(visibleText(adminPage, TIME_ENTRY_COPY.noEntriesFound)).toBeVisible();
     await expect(visibleText(adminPage, world.orgName)).toBeVisible();
