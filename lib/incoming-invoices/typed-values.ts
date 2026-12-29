@@ -157,14 +157,18 @@ function editedText(text: string | undefined, previous: string | null | undefine
   return text === undefined ? (previous ?? null) : normalizeOptionalText(text);
 }
 
+export function invoiceNumberProblem(value: string | null): string | undefined {
+  return normalizeOptionalText(value) ? undefined : 'Trage die Rechnungsnummer ein.';
+}
+
 /** Build review_supplier_invoice's p_values from the authorized snapshot and parsed edits only. */
 export function buildInvoiceRevision(saved: Saved, edits: InvoiceEdits): InvoiceRevisionResult {
   const errors: Errors = {};
   const supplier = supplierOf(saved, edits.supplier, errors);
   const kind = edits.kind ?? saved?.kind ?? 'invoice';
   const invoiceNumber = editedText(edits.invoiceNumber, saved?.invoice_number);
-  if (!invoiceNumber && (!saved || edits.invoiceNumber !== undefined))
-    errors.invoiceNumber = 'Trage die Rechnungsnummer ein.';
+  const numberProblem = invoiceNumberProblem(invoiceNumber);
+  if (numberProblem && (!saved || edits.invoiceNumber !== undefined)) errors.invoiceNumber = numberProblem;
   const issueDate = invoiceDay(edits.issueDate, saved?.issue_date, 'issueDate', errors);
   if (!issueDate && (!saved || edits.issueDate !== undefined))
     errors.issueDate ??= 'Trage das Rechnungsdatum ein.';

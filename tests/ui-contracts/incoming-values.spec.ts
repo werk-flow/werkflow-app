@@ -28,8 +28,10 @@ async function refreshInvoice(page: Page, hidden?: boolean) {
   }, hidden);
 }
 
-for (const scenario of ['save', 'discard', 'return to a stale draft'])
+for (const scenario of ['save', 'unchanged replay', 'discard', 'return to a stale draft'])
   test('a scan waits for refreshed values after ' + scenario, async ({ page }) => {
+    const replay = scenario === 'unchanged replay';
+    if (replay) await page.clock.install({ time: new Date('2026-03-10T10:00:00Z') });
     await mount(page, 'pdf-scan', 375);
     const font = (name: string) =>
       page.getByRole('heading', { name, exact: true }).evaluate((el) => getComputedStyle(el).font);
@@ -53,7 +55,14 @@ for (const scenario of ['save', 'discard', 'return to a stale draft'])
     await page.getByRole('button', { name: 'Übernehmen' }).click();
     await form.getByText('Werte speichern').click();
     await expectHeldWrite(page, 'review');
-    await answerHeldWrite(page, scenario === 'save' ? null : 'stale_version');
+    if (replay) {
+      await answerHeldWrite(page, 'save_failed');
+      await form.getByText('Werte speichern').click();
+      await expectHeldWrite(page, 'review', 'review');
+      const [first, retry] = await writes(page);
+      expect(retry).toEqual(first);
+    }
+    await answerHeldWrite(page, scenario === 'save' || replay ? null : 'stale_version');
     if (scenario === 'return to a stale draft') {
       await expect(form.getByText('Neu-3')).toBeVisible();
       await refreshInvoice(page);
@@ -79,9 +88,110 @@ for (const scenario of ['save', 'discard', 'return to a stale draft'])
     await expect(page.getByRole('button', { name: 'Ablehnen' })).toHaveCount(0);
     await expect(number).toBeDisabled();
     await expect(number).toHaveValue('E-1');
+    if (replay) {
+      await page.clock.fastForward(16_000);
+      await expect(form.getByRole('button', { name: 'Erneut versuchen' })).toBeEnabled();
+      await expect(form.getByRole('button', { name: 'Werte speichern' })).toBeDisabled();
+      await expect(number).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'Ablehnen' })).toHaveCount(0);
+    }
     await refreshInvoice(page);
     await expect(form).toHaveCount(0);
   });
+
+test('leaving a cleared invoice number reports the problem before submit and correcting it clears it', async ({
+  page,
+}) => {
+  await mount(page, 'mismatch');
+  await page.getByRole('button', { name: 'Werte korrigieren' }).click();
+  const number = page.getByLabel('Rechnungsnummer');
+  await number.clear();
+  await number.press('Tab');
+  await expect(number).toHaveAccessibleDescription('Trage die Rechnungsnummer ein.');
+  await expect(number).toHaveAttribute('aria-invalid', 'true');
+  expect(await writes(page)).toEqual([]);
+  await number.fill('E-2');
+  await expect(number).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByRole('main').getByText('Trage die Rechnungsnummer ein.')).toHaveCount(0);
+});
+
+test('a changed retry keeps the draft for comparison and opens an already displayed revision without another write', async ({
+  page,
+}) => {
+  await mount(page, 'mismatch');
+  await page.getByRole('button', { name: 'Werte korrigieren' }).click();
+  const number = page.getByLabel('Rechnungsnummer');
+  const save = page.getByRole('button', { name: 'Werte speichern' });
+  await number.fill('Neu-3');
+  await save.click();
+  await expectHeldWrite(page, 'review');
+  await answerHeldWrite(page, 'save_failed');
+  await number.fill('E-4');
+  await save.click();
+  await expectHeldWrite(page, 'review', 'review');
+  const [original, retry] = await writes(page);
+  expect(original).toMatchObject({
+    version: 2,
+    attemptKey: expect.any(String),
+    edits: { invoiceNumber: 'Neu-3' },
+  });
+  if (!original || typeof original !== 'object') throw new Error('Missing first review request');
+  expect(retry).toEqual({ ...original, edits: { invoiceNumber: 'E-4' } });
+  await answerHeldWrite(page, 'stale_version');
+  await expect(page.getByRole('main').getByText('Neu-3')).toBeVisible();
+  await expect(number).toHaveValue('E-4');
+  await expect(save).toBeDisabled();
+  await refreshInvoice(page);
+  await expect(page.getByRole('main').getByText(clearCheck)).toBeVisible();
+  await page.getByRole('button', { name: 'Neue Fassung öffnen' }).click();
+  await page.getByRole('button', { name: 'Verwerfen und öffnen' }).click();
+  await expect(number).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Freigeben' })).toBeEnabled();
+  expect(await writes(page)).toEqual([original, retry]);
+});
+
+test('an intermediate revision cannot end or restart the reopen wait and a missed refresh can be retried', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-03-10T10:00:00Z') });
+  await page.addInitScript(() => {
+    window.invoiceRevision = 1;
+  });
+  await mount(page, 'mismatch');
+  await page.getByRole('button', { name: 'Werte korrigieren' }).click();
+  const number = page.getByLabel('Rechnungsnummer');
+  await number.fill('E-2');
+  const save = page.getByRole('button', { name: 'Werte speichern' });
+  await save.click();
+  await expectHeldWrite(page, 'review');
+  await answerHeldWrite(page, 'stale_version');
+  const reopen = page.getByRole('button', { name: 'Neue Fassung öffnen' });
+  await reopen.click();
+  await page.getByRole('button', { name: 'Verwerfen und öffnen' }).click();
+  await expect(reopen).toHaveAttribute('aria-busy', 'true');
+  await page.clock.fastForward(10_000);
+  await page.evaluate(() => {
+    window.recordMode = 'clean';
+    window.invoiceRevision = 2;
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  await expect(page.getByRole('main').getByText(clearCheck)).toBeVisible();
+  await expect(number).toBeDisabled();
+  await page.clock.fastForward(6_000);
+  const banner = page.getByRole('alert');
+  await expect(banner).toContainText('Die Ansicht ist noch nicht aktuell.');
+  await expect(banner).not.toContainText('gespeichert');
+  await expect(save).toBeDisabled();
+  await expect(number).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Freigeben' })).toHaveCount(0);
+  await page.evaluate(() => {
+    window.invoiceRevision = 3;
+  });
+  await page.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(number).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Freigeben' })).toBeEnabled();
+  expect(await writes(page)).toHaveLength(1);
+});
 
 test('a retry keeps edits, version and key across resizes and shows the new version', async ({ page }) => {
   await mount(page, 'mismatch');
