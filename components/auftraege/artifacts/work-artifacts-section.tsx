@@ -52,8 +52,8 @@ type WorkArtifactsSectionProps = WorkArtifactTarget & {
    * their lead holding is touched.
    */
   refreshOnLeadSignal?: boolean;
-  /** Where the dialog's code comes from when the page brings it along; otherwise the section downloads it. */
-  loadCode?: () => Promise<ArtifactCode>;
+  /** The dialog's code when the page brings it along; otherwise the section downloads it. */
+  ownCode?: ArtifactCode;
 };
 
 export function WorkArtifactsSection({
@@ -70,7 +70,7 @@ export function WorkArtifactsSection({
   defaultSiteId,
   readOnly = false,
   refreshOnLeadSignal = false,
-  loadCode,
+  ownCode,
 }: WorkArtifactsSectionProps): ReactElement {
   const { selectedId, editing, restoredDraft, draftDevice, ...open } = useOpenArtifact(initialArtifacts);
   // Newest version seen per artifact while the dialog is open. The dialog
@@ -80,7 +80,7 @@ export function WorkArtifactsSection({
 
   // The dialog and everything only it needs load apart from the office pages' own code. A field
   // worker's page brings it along (`FieldWorkArtifactsSection`) and takes it up once idle.
-  const { code, failure } = useArtifactCode(currentUserId, editing, !isManager && !readOnly, loadCode);
+  const { code, failure } = useArtifactCode(currentUserId, editing, !isManager && !readOnly, ownCode);
   const view = useWorkArtifactsLiveView(
     { targetType, targetId, initialArtifacts, editing, setRemoteVersions },
     refreshOnLeadSignal,

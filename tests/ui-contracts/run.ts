@@ -547,10 +547,6 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (/\/unified-auftraege-(?:mobile-cards|row-cells|desktop-rows)\.tsx$/.test(args.importer))
                 return { path: join(import.meta.dir, 'list-drafts-boundaries.tsx') };
             });
-            // The table's rows load the office's job page ahead; the list's contracts never open that page.
-            builder.onResolve({ filter: /^\.\.\/job-detail\/job-detail-content-download$/ }, () => ({
-              path: join(import.meta.dir, 'list-drafts-boundaries.tsx'),
-            }));
             // Only the panel's batch: its row dialogs hold their writes in calendar-dialog-service-boundaries.
             builder.onResolve({ filter: /^@\/lib\/dispatch\/actions$/ }, (args) => {
               if (args.importer.endsWith('use-dispatch-panel-batch.ts'))

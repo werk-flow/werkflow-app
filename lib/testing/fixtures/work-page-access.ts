@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import type { ReactElement } from 'react';
 import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
-import { field, installPageWorld, refusal, renderTree, type Render } from './page-render';
+import { field, installPageWorld, refusal, renderTree, shownElement, type Render } from './page-render';
 
 const projectId = '6b000000-0000-4000-8000-000000000001';
 const jobId = '6b000000-0000-4000-8000-000000000002';
@@ -388,9 +388,6 @@ assert.ok(
 const { RegionLoadError } = await import('@/components/shared/region-load-error');
 const { RouteRedirect } = await import('@/components/shared/route-redirect');
 const { LedProjectPage } = await import('@/components/auftraege/project-detail/led-project-overview');
-const { JobDetailContentDownload } = await import(
-  '@/components/auftraege/job-detail/job-detail-content-loader'
-);
 type Shown = 'work' | 'lead page' | 'sent away' | 'failed';
 let readCount = 0;
 let failingRead = 0;
@@ -412,15 +409,13 @@ world.rpc = (request) => {
 async function shownWhile(page: Render, failing: number): Promise<Shown> {
   readCount = 0;
   failingRead = failing;
-  let root: ReactElement | undefined;
+  let root: ReactElement;
   try {
-    // The download beside a job page draws nothing.
-    root = (await renderTree(page)).find((element) => element.type !== JobDetailContentDownload);
+    root = await shownElement(page);
   } catch (error) {
     if (error instanceof Error && error.message.startsWith('redirect:')) return 'sent away';
     throw error;
   }
-  assert.ok(root, 'the page rendered nothing');
   if (root.type === RegionLoadError) return 'failed';
   if (root.type === LedProjectPage) return 'lead page';
   return root.type === RouteRedirect ? 'sent away' : 'work';

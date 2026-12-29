@@ -151,7 +151,7 @@ async function downloadArtifactCode(): Promise<ArtifactCode> {
 }
 
 /**
- * The dialog's module. A field worker's job page brings it along (`loadCode`) and takes it up once
+ * The dialog's module. A field worker's job page brings it along (`ownCode`) and takes it up once
  * the page is idle; otherwise it downloads on the first open, or once the device may hold a draft
  * of the person. The section loads it with this read instead of a shared lazy-dialog helper. An
  * idle load that fails stays silent; the next open loads again and shows a failure that persists.
@@ -160,7 +160,7 @@ export function useArtifactCode(
   currentUserId: string,
   wanted: boolean,
   loadWhenIdle: boolean,
-  loadCode: () => Promise<ArtifactCode> = downloadArtifactCode,
+  ownCode?: ArtifactCode,
 ): { code: ArtifactCode | null; failure: ReadFailure | null } {
   // Once wanted, the section keeps the code: a draft written since must show.
   const [everWanted, setEverWanted] = useState(wanted);
@@ -168,7 +168,7 @@ export function useArtifactCode(
   const [hinted] = useState(() => mayHoldDrafts(currentUserId));
   const idle = usePageIdle(loadWhenIdle);
   const load = useClientRead({
-    read: async () => ({ success: true as const, code: await loadCode() }),
+    read: async () => ({ success: true as const, code: ownCode ?? (await downloadArtifactCode()) }),
     deps: [currentUserId],
     enabled: everWanted || hinted || idle,
     failureMessage: 'Der Arbeitsnachweis konnte nicht geladen werden. Prüfe deine Verbindung.',
