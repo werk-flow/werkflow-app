@@ -7,6 +7,7 @@ import { Marker } from '@/components/ui/marker';
 import {
   SERIES_MARK,
   visitFrame,
+  visitPlace,
   calendarVisitTitle,
   calendarVisitTime,
   type VisitFamily,
@@ -85,7 +86,7 @@ export type CalendarCardProps = {
   job: CalendarJob;
   size: CalendarCardSize;
   /** Only the week grid. The phone day list also uses the board size. */
-  week?: WeekVisitSize;
+  week?: WeekVisitSize | undefined;
   chips?: readonly string[];
   details?: VisitDetails | undefined;
   conflict?: boolean;
@@ -221,7 +222,7 @@ function cardContent(props: CalendarCardProps, presentation: ReturnType<typeof c
       </>
     );
   const location = (
-    <span className="h-4 truncate text-muted-foreground" title={subtitle}>
+    <span className={cn('truncate text-muted-foreground', visitPlace(week))} title={subtitle}>
       {subtitle || job.jobNumber}
     </span>
   );

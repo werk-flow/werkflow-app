@@ -12,6 +12,11 @@ async function openWeek(page: Page, role: OrgRole) {
   await openContractFixture(page, 'office-start', { stylesheet: true });
   const calendar = page.getByRole('region', { name: 'Kalenderansicht', exact: true });
   await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+  const personal = role === 'employee';
+  const days = personal ? 7 : 5;
+  await expect(loadingRow(calendar, 1)).toHaveCount(personal ? 0 : 1);
+  // The hidden loading header includes the name column.
+  await expect(calendar.getByRole('columnheader', { includeHidden: true })).toHaveCount(days + 1);
   // The retry can scroll the page past the fixture's separate route skeleton.
   const top = await loadingRow(calendar, 0).evaluate((row) => row.getBoundingClientRect().top + scrollY);
   await page.evaluate((empty) => {
@@ -53,6 +58,7 @@ async function openWeek(page: Page, role: OrgRole) {
   const grid = calendar.getByRole('grid', { name: 'Plantafel' });
   const person = grid.getByRole('row', { name: 'Alex Test', exact: true });
   await expect(person).toBeVisible();
+  await expect(grid.getByRole('columnheader')).toHaveCount(days + 1);
   return { grid, person, top };
 }
 

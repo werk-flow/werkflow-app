@@ -10,7 +10,7 @@ import {
   TriangleAlert,
   UserX,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { createContext } from 'react';
 import { statusMarkColor, type StatusFamily } from '@/components/auftraege/status-classes';
 import { figureClass } from '@/components/ui/figure';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -72,17 +72,28 @@ export function SchoolMark() {
 
 const TITLE = 'flex min-w-0 items-center gap-x-1 font-semibold';
 const ICON = 'size-3.5 shrink-0';
-const BOARD = 'px-2 py-1.5 leading-4';
 const VISIT_LAYOUT = {
   phone: 'min-h-11 w-full justify-center px-3 py-2.5',
   line: 'h-6 justify-center px-1.5',
   day: 'px-1.5 py-1 leading-tight',
-  board: BOARD,
-  // The wide time uses two more pixels of the same lane. Keep the title aligned to the cell inset.
+  board: 'px-2 py-1.5 leading-4',
   desktop: 'gap-px px-2 py-1.5 pt-1.25',
-  wide: 'gap-px px-2.5 pt-1.5 pb-1',
+  wide: 'gap-px px-2.5 pt-1.5 pb-1.75',
 };
 export type WeekVisitSize = 'desktop' | 'wide';
+// The grid owns one breakpoint listener. Outside it the personal phone day uses the board placeholder.
+export const WeekVisitContext = createContext<WeekVisitSize | undefined>(undefined);
+
+const WEEK_ICON = 'mr-px size-3.25 shrink-0';
+const WEEK_LINE = 'h-lh leading-[1.3]';
+
+function weekTitle(week: WeekVisitSize) {
+  return cn(week === 'wide' && 'text-action', WEEK_LINE);
+}
+
+export function visitPlace(week: WeekVisitSize | undefined) {
+  return week ? cn(week === 'desktop' && 'text-2xs', WEEK_LINE) : 'h-4';
+}
 
 export function visitFrame(
   family: VisitFamily,
@@ -102,14 +113,21 @@ export function visitFrame(
 }
 
 export function loadingVisit() {
+  return <WeekVisitContext.Consumer>{visitSkeleton}</WeekVisitContext.Consumer>;
+}
+
+function visitSkeleton(week: WeekVisitSize | undefined) {
   return (
-    <div className={cn(BOARD, 'flex h-full flex-col rounded-sm border bg-card')}>
-      <div className={TITLE}>
-        <Skeleton className={ICON} />
-        <Skeleton className="h-4 w-2/3" />
+    <div
+      data-loading-visit={week ? 'week' : undefined}
+      className={cn(VISIT_LAYOUT[week ?? 'board'], 'flex h-full flex-col rounded-sm border bg-card text-xs')}
+    >
+      <div className={cn(TITLE, week && weekTitle(week))}>
+        <Skeleton className={week ? WEEK_ICON : ICON} />
+        <Skeleton className={cn('w-2/3', week ? 'h-full' : 'h-4')} />
       </div>
-      <Skeleton className="my-1 h-2 w-3/4" />
-      <Skeleton className="h-4 w-1/2" />
+      <Skeleton className={cn('w-3/4', week ? visitPlace(week) : 'my-1 h-2')} />
+      <Skeleton className={cn('w-1/2', week === 'desktop' ? 'h-3.5' : 'h-4')} />
     </div>
   );
 }
@@ -166,17 +184,13 @@ export function calendarVisitTitle({
     <span
       className={cn(
         TITLE,
-        week === 'wide' && 'text-action leading-4',
+        week && weekTitle(week),
         markedDay && 'flex-wrap',
         number && compact && 'w-20 grow',
       )}
     >
       <Icon
-        className={cn(
-          week ? 'mr-px size-3.25 shrink-0' : ICON,
-          day && 'size-3',
-          !inactive && !note && VISITS[family].ink,
-        )}
+        className={cn(week ? WEEK_ICON : ICON, day && 'size-3', !inactive && !note && VISITS[family].ink)}
         aria-hidden
       />
       <span
@@ -207,22 +221,23 @@ export function calendarVisitTitle({
 
 export function calendarVisitTime(
   family: VisitFamily,
-  value: ReactNode,
+  value: string,
   muted: boolean,
   layout: 'phone' | 'entry' | WeekVisitSize,
 ) {
+  const week = layout === 'wide' || layout === 'desktop';
   return (
     <span
       className={figureClass(
         layout === 'phone' || layout === 'wide' ? 'row' : 'entry',
         cn(
           'shrink-0',
-          layout === 'wide' || layout === 'desktop' ? 'wrap-anywhere leading-none' : 'truncate',
+          week ? 'wrap-anywhere leading-none' : 'truncate',
           muted ? 'text-muted-foreground' : VISITS[family].ink,
         ),
       )}
     >
-      {value}
+      {week ? value.replace('–', '\u202f–\u202f') : value}
     </span>
   );
 }
