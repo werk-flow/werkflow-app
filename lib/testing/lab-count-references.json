@@ -171,11 +171,29 @@
               },
               "runKeys": ["2026-12-26T093057937Z-7c6211"],
               "reason": "The job list's 10 loading rows use less markup. Against main's build at 3b3493d8b on the same day (88,222 bytes) the page is 7,918 bytes smaller: the loading rows lose 6,780 characters (19,310 to 12,530), the other table and list rows 952 and the rest of the markup 425, while the row with the job gains 126 and the page data 428; 276 more bytes are script file names, which do not count. Both pages hold the same job with its number, title, customer, status, priority, date and technician, the same filters and 15 buttons, and the same field names in the page data. This branch adds the row's link to the job and the technician's first name."
+            },
+            {
+              "kind": "ceiling-accept",
+              "target": "document:/auftraege",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 17466, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 80304, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": { "reference": 1, "tolerance": 0 }
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 21790, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 125631, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": { "reference": 1, "tolerance": 0 }
+              },
+              "runKeys": ["2026-12-28T172404944Z-da4e7f"],
+              "reason": "The list's frame depends on the role, so the first document streams the list's loading view twice: as the layout's fallback until the role is known and as the route's loading view. Encoded this adds 3 to 4 KB to the first document, while the encoded route payload shrinks by 2 KB (field) and 6 KB (office)."
             }
           ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 17466, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 80304, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 21790, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 125631, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": { "reference": 1, "tolerance": 0 }
         },
         "font": {
@@ -215,11 +233,29 @@
               },
               "runKeys": ["2026-12-26T003013843Z-31a21c"],
               "reason": "werk-flow/werkflow-planning#1339: the 4688 bytes that name script files no longer count as this answer's size. Its full size in this run is 21570 bytes, inside the bounds of the old reference 21815."
+            },
+            {
+              "kind": "ceiling-accept",
+              "target": "route:/auftraege",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 8791, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+                "decodedBytes": { "reference": 16882, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 6688, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+                "decodedBytes": { "reference": 18218, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-28T172404944Z-da4e7f"],
+              "reason": "The list's frame depends on the role, so the first document streams the list's loading view twice: as the layout's fallback until the role is known and as the route's loading view. Encoded this adds 3 to 4 KB to the first document, while the encoded route payload shrinks by 2 KB (field) and 6 KB (office)."
             }
           ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 8791, "tolerance": { "relative": 0.9589, "absolute": 512 } },
-          "decodedBytes": { "reference": 16882, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 6688, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+          "decodedBytes": { "reference": 18218, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
@@ -3414,9 +3450,23 @@
               },
               "runKeys": ["2026-12-25T173147091Z-92e229"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 6402,
+                "tolerance": 201
+              },
+              "to": {
+                "reference": 4237,
+                "tolerance": 201
+              },
+              "runKeys": ["2026-12-28T232814770Z-7d86b8"],
+              "reason": null
             }
           ],
-          "reference": 6402,
+          "reference": 4237,
           "tolerance": 201
         }
       },
@@ -3476,11 +3526,29 @@
               },
               "runKeys": ["2026-12-26T051705606Z-329b17"],
               "reason": "Intended: a page entry of the list of Aufträge no longer carries its five job counts, which no reader in the browser used; the project carries them once (werk-flow/werkflow-planning#1260). The four counts the reference included weigh 4,250 bytes escaped in the document for 50 entries. The page still has its 50 rows."
+            },
+            {
+              "kind": "ceiling-accept",
+              "target": "document:/auftraege",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 26818, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 406858, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": { "reference": 50, "tolerance": 1 }
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 29757, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 431893, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": { "reference": 50, "tolerance": 1 }
+              },
+              "runKeys": ["2026-12-28T172404944Z-f9c2a8"],
+              "reason": "The list's frame depends on the role, so the first document streams the list's loading view twice: as the layout's fallback until the role is known and as the route's loading view. Encoded this adds 3 to 4 KB to the first document, while the encoded route payload shrinks by 2 KB (field) and 6 KB (office)."
             }
           ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 26818, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 406858, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 29757, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 431893, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": { "reference": 50, "tolerance": 1 }
         },
         "font": {
@@ -4992,9 +5060,23 @@
               },
               "runKeys": ["2026-12-26T214442494Z-ce5b23"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 651,
+                "tolerance": 15
+              },
+              "to": {
+                "reference": 623,
+                "tolerance": 15
+              },
+              "runKeys": ["2026-12-28T232814770Z-7d86b8"],
+              "reason": null
             }
           ],
-          "reference": 651,
+          "reference": 623,
           "tolerance": 15
         }
       },
@@ -5476,9 +5558,23 @@
               },
               "runKeys": ["2026-12-25T173147091Z-92e229"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 3080,
+                "tolerance": 101
+              },
+              "to": {
+                "reference": 1953,
+                "tolerance": 101
+              },
+              "runKeys": ["2026-12-28T232814770Z-7d86b8"],
+              "reason": null
             }
           ],
-          "reference": 3080,
+          "reference": 1953,
           "tolerance": 101
         }
       },

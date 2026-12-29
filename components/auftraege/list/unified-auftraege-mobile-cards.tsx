@@ -118,6 +118,7 @@ type ProjectCardBodyProps = Pick<ProjectCardProps, 'project' | 'clientName' | 'm
   isPending: boolean;
   isSettling: boolean;
   expanded: boolean;
+  compactRow: boolean;
 };
 
 type ProjectCardHeaderProps = UnifiedAuftraegeProjectMenuProps &
@@ -136,9 +137,21 @@ function ProjectCardHeader({
   onProjectDeleteRequested,
   ...bodyProps
 }: ProjectCardHeaderProps) {
-  const { project, projectHref, clientName, isPending, isSettling, expanded, entry, memberLookup } =
-    bodyProps;
+  const {
+    compactRow,
+    project,
+    projectHref,
+    clientName,
+    isPending,
+    isSettling,
+    expanded,
+    entry,
+    memberLookup,
+  } = bodyProps;
   const title = getProjectDisplayTitle(project);
+  const toggle = !isPending && (
+    <display.ProjectToggle expanded={expanded} onToggle={onToggle} card={compactRow} />
+  );
   const progress = (
     <>
       {display.projectProgress(project, entry.trafficLight)}
@@ -150,36 +163,42 @@ function ProjectCardHeader({
     display.projectDates(project),
     entry.hasActiveWork,
     progress,
+    compactRow,
   );
   return (
-    <ListResultRow
-      title={title}
-      {...(!isPending && { link: { href: projectHref, 'aria-label': title } })}
-      pending={isPending}
-      leading={!isPending && <display.ProjectToggle expanded={expanded} onToggle={onToggle} />}
-      status={status}
-      subtitle={clientName}
-      meta={
-        <>
-          {isSettling && <InlinePending active label="Wird aktualisiert" />}
-          {meta}
-        </>
-      }
-      actions={
-        isAdminOrManager &&
-        !isPending && (
-          <ProjectActionsMenu
-            project={project}
-            detailHref={projectHref}
-            clientName={clientName}
-            jobs={jobs}
-            onProjectUpdated={onProjectUpdated}
-            onProjectDeleted={onProjectDeleted}
-            onDeleteRequested={onProjectDeleteRequested}
-          />
-        )
-      }
-    />
+    <div className={compactRow ? 'relative' : undefined}>
+      <ListResultRow
+        title={title}
+        {...(!isPending && { link: { href: projectHref, 'aria-label': title } })}
+        pending={isPending}
+        leading={!compactRow && toggle}
+        status={status}
+        subtitle={clientName}
+        meta={
+          <>
+            {isSettling && <InlinePending active label="Wird aktualisiert" />}
+            {meta}
+          </>
+        }
+        actions={
+          isAdminOrManager &&
+          !isPending && (
+            <div className={compactRow ? 'mb-8' : undefined}>
+              <ProjectActionsMenu
+                project={project}
+                detailHref={projectHref}
+                clientName={clientName}
+                jobs={jobs}
+                onProjectUpdated={onProjectUpdated}
+                onProjectDeleted={onProjectDeleted}
+                onDeleteRequested={onProjectDeleteRequested}
+              />
+            </div>
+          )
+        }
+      />
+      {compactRow && toggle && <div className="absolute right-0 bottom-1">{toggle}</div>}
+    </div>
   );
 }
 
@@ -260,6 +279,7 @@ const ProjectCard = memo(function ProjectCard({
   return (
     <div>
       <ProjectCardHeader
+        compactRow={pagedChildren}
         project={project}
         entry={entry}
         projectHref={projectHref}
@@ -308,7 +328,7 @@ export function UnifiedAuftraegeMobileCards({
   projectMenuProps,
 }: UnifiedAuftraegeEntryListProps) {
   return (
-    <div className="divide-y md:hidden">
+    <div className={pagedChildren ? 'divide-y @3xl:hidden' : 'divide-y md:hidden'}>
       {entries.map((entry) => {
         if (entry.type === 'standalone-job') {
           return (
