@@ -35,11 +35,16 @@ test('the iPhone probe checks the specified locale without starting recognition 
   const source = probe('ios/DictationModule.swift');
   expect(source).toContain('Locale(identifier: "de-DE")');
   expect(source).toContain('SFSpeechRecognizer(locale:');
-  expect(source).toContain('isGerman(recognizer.locale)');
-  expect(source).toContain('recognizer.supportsOnDeviceRecognition');
+  expect(source).toMatch(
+    /return legacyDictationState\(\s*recognizer\.locale,\s*supportsOnDeviceRecognition: recognizer\.supportsOnDeviceRecognition\s*\)/,
+  );
   expect(source).toContain('DictationTranscriber.installedLocales');
   expect(source).toContain('AssetInventory.status(forModules:');
-  expect(source).not.toMatch(
+  const model = readFileSync(
+    new URL('../../modules/dictation/ios/GermanModel.swift', import.meta.url),
+    'utf8',
+  );
+  expect(source + model).not.toMatch(
     /SFSpeechRecognizer\(\)|requestAuthorization|requestRecordPermission|recognitionTask|AVAudio|downloadAndInstall|assetInstallationRequest/,
   );
 });

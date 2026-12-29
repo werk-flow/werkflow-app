@@ -7,8 +7,22 @@ struct GermanModelTest {
   static func main() {
     let german = Locale(identifier: "DE_de")
     let other = ["de", "de-AT", "de-CH", "de-DE-x-test", "en-DE"].map { Locale(identifier: $0) }
-    precondition(isGerman(german) && isGerman(Locale(identifier: "de-DE")))
+    let requested = Locale(identifier: "de-DE")
+    let fallback = Locale(identifier: "en-US")
+    precondition(isGerman(german) && isGerman(requested))
     precondition(!other.contains(where: isGerman))
+    precondition(
+      legacyDictationState(requested, supportsOnDeviceRecognition: true) == "indeterminate",
+      "Legacy German capability cannot prove installation"
+    )
+    precondition(
+      legacyDictationState(requested, supportsOnDeviceRecognition: false) == "unsupported",
+      "German without on-device recognition is unsupported"
+    )
+    precondition(
+      legacyDictationState(fallback, supportsOnDeviceRecognition: true) == "unsupported",
+      "A capable fallback recognizer does not support the requested German locale"
+    )
     precondition(dictationState(.installed, other + [german]) == "installed")
     precondition(dictationState(.installed, other) == "indeterminate")
     precondition(dictationState(.supported, [german]) == "indeterminate")

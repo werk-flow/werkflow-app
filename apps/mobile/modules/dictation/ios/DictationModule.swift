@@ -15,12 +15,12 @@ public final class DictationModule: Module {
         return await dictationState(status, DictationTranscriber.installedLocales)
       }
 
-      // init(locale:) can fall back to the keyboard's language. Even the right
-      // recognizer can only establish capability on these iOS versions.
-      guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "de-DE")),
-        isGerman(recognizer.locale), recognizer.supportsOnDeviceRecognition
-      else { return "unsupported" }
-      return "indeterminate"
+      guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "de-DE")) else {
+        return "unsupported"
+      }
+      return legacyDictationState(
+        recognizer.locale, supportsOnDeviceRecognition: recognizer.supportsOnDeviceRecognition
+      )
     }
   }
 }
