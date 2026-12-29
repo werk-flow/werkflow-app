@@ -41,7 +41,7 @@ import { liveUpdatesHeld } from '@/lib/ui/interaction-hold';
 import type { SicknessCalendarEntry } from '@/lib/sickness/actions';
 import type { EntryChangeRequestMap, TimeEntry } from '@/lib/time-tracking/types';
 import { EMPTY_HOLIDAY_CALENDAR, type OrganizationHolidayCalendar } from '@/lib/personnel/targets';
-import { toLocalDateString } from '@/lib/utils';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import type { VacationCalendarEntry } from '@/lib/vacation/calendar-actions';
 
 /**
@@ -117,7 +117,7 @@ type InFlightRead = {
 
 /** The window GET and the board GET for one range, started together; a transport failure is a failed read. */
 function readWindowPair(organizationId: string, range: CalendarFetchRange, signal: AbortSignal) {
-  const dates = { fromDate: toLocalDateString(range.start), toDate: toLocalDateString(range.end) };
+  const dates = { fromDate: formatBerlinLocalDate(range.start), toDate: formatBerlinLocalDate(range.end) };
   return Promise.all([
     fetchCalendarWindow(
       {
