@@ -24,20 +24,30 @@ Betrieb
 Kunden
 Inventar
 Dokumente
-Arbeitsvorlagen
 Wochenzahlen
 MK
 Martin Krämer
 Admin
 Arbeitsvorlagen
-Wiederverwendbare Aufgaben, Materialplanung und Anforderungen für Aufträge und Projekte.
-Vorlage erstellen
-Arbeitsvorlagen suchen
-Aufträge und Projekte
+Vorlage
+Aufträge
+Arbeitsvorlagen
 Aktive Vorlagen
+1
+Entwürfe
+0
+Veröffentlicht
+1
+Archiv
+0
+Ziel:
+Alle
+Name
+Ziel
+Status
+Aktionen
 Jährliche Thermenwartung
+Keine Beschreibung
 Auftrag
 Version 1
-Keine Beschreibung
-Öffnen
 Nicht eingestempelt

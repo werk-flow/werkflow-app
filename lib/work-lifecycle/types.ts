@@ -209,30 +209,36 @@ const UNPLANNED_NEXT_ACTIONS: Record<UnplannedReason, string> = {
   no_assignees: 'Mitarbeiter zuweisen',
 };
 
+type StepSnapshot = Pick<WorkLifecycleSnapshot, 'executionState' | 'blockers' | 'dependencies' | 'readiness'>;
+
 /**
  * The one next step the card names. Planning people and a date is a
  * manager's step, so only a manager sees it in place of starting the work.
  */
-export function getWorkNextAction(
-  snapshot: Pick<WorkLifecycleSnapshot, 'executionState' | 'blockers' | 'dependencies' | 'readiness'>,
-  isManager: boolean,
-): string {
-  if (snapshot.blockers.some((blocker) => blocker.state === 'open' && blocker.kind === 'parking')) {
-    return 'Parkgrund prüfen und Arbeit wieder einplanen';
-  }
+export function getWorkNextAction(snapshot: StepSnapshot, isManager: boolean): string {
+  return workNextStep(snapshot, isManager).label;
+}
+
+type WorkStep = { label: string } & (
+  | { kind: 'parking'; parking: WorkBlocker }
+  | { kind: 'blocker' | 'dependency' | UnplannedReason | WorkExecutionState }
+);
+export function workNextStep(snapshot: StepSnapshot, isManager: boolean): WorkStep {
+  const parking = snapshot.blockers.find((blocker) => blocker.state === 'open' && blocker.kind === 'parking');
+  if (parking) return { kind: 'parking', parking, label: 'Parkgrund prüfen und Arbeit wieder einplanen' };
   if (snapshot.blockers.some((blocker) => blocker.state === 'open' && blocker.kind === 'blocker')) {
-    return 'Offene Blocker klären';
+    return { kind: 'blocker', label: 'Offene Blocker klären' };
   }
   if (
     snapshot.dependencies.some((dependency) => !dependency.is_satisfied && dependency.effect !== 'warning')
   ) {
-    return 'Voraussetzungen klären';
+    return { kind: 'dependency', label: 'Voraussetzungen klären' };
   }
-  const unplannedReason = snapshot.readiness?.unplannedReason;
-  if (isManager && snapshot.executionState === 'not_started' && unplannedReason) {
-    return UNPLANNED_NEXT_ACTIONS[unplannedReason];
+  const reason = snapshot.readiness?.unplannedReason;
+  if (isManager && snapshot.executionState === 'not_started' && reason) {
+    return { kind: reason, label: UNPLANNED_NEXT_ACTIONS[reason] };
   }
-  return {
+  const label = {
     not_started: 'Arbeit starten',
     in_progress: 'Arbeit fortführen oder Ausführung abschließen',
     interrupted: 'Arbeit fortsetzen',
@@ -240,6 +246,7 @@ export function getWorkNextAction(
     handed_over: 'Keine offene Aktion',
     cancelled: 'Stornierung prüfen',
   }[snapshot.executionState];
+  return { kind: snapshot.executionState, label };
 }
 
 type DatabaseWorkLifecycleSnapshot = Omit<

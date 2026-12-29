@@ -1,5 +1,6 @@
 import dynamic from 'next/dynamic';
 
+import { KNOWLEDGE } from '@/components/settings/ki-organization-memory-copy';
 import { KiOrganizationMemoryFrame } from '@/components/settings/ki-organization-memory-frame';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { readOrganizationMemoryPage } from '@/lib/ai/memory/organization-memory';
@@ -20,7 +21,7 @@ const KiOrganizationMemory = dynamic(() =>
 // WerkFlow KI still lets them read, change and review it.
 async function Content() {
   const auth = await resolveActionContext();
-  if (!auth.success) return <RegionLoadError title="Das Wissen des Betriebs konnte nicht geladen werden" />;
+  if (!auth.success) return <RegionLoadError title={KNOWLEDGE.failed} />;
   if (!isAiReleasedFor(auth.context.orgId))
     return <p className="text-sm text-muted-foreground">{AI_NOT_RELEASED_NOTICE}</p>;
   const memory = await readOrganizationMemoryPage(auth.context);

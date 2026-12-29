@@ -1,7 +1,6 @@
 import { test } from '../support/fixtures';
 import { skeletonGeometryRoundCases } from '../support/skeleton-geometry-cases';
-import { captureSkeletonGeometry } from '../support/skeleton-geometry';
-import { surfaceDestination } from '../support/surface-routes';
+import { captureCommercialSkeleton } from '../support/commercial-skeleton';
 import { settleAcceptanceEntries } from '../support/acceptance-captures';
 
 test.afterEach(async ({}, info) => {
@@ -11,12 +10,6 @@ test.afterEach(async ({}, info) => {
 for (const capture of skeletonGeometryRoundCases('commercial')) {
   test(`@AUDIT-LAYOUT-SKELETON commercial ${capture.id}`, async ({ rolePage, world, businessDate }, info) => {
     const page = await rolePage(capture.role);
-    const destination = await surfaceDestination(capture.route, page, world, businessDate);
-    await captureSkeletonGeometry(
-      { page, world, businessDate, role: capture.role, route: destination.route },
-      info,
-      'skeleton-geometry',
-      capture,
-    );
+    await captureCommercialSkeleton({ page, world, businessDate }, info, capture);
   });
 }

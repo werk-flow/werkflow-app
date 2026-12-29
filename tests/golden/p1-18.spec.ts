@@ -18,7 +18,6 @@ import {
   createInstalledEquipment,
   customerEquipmentFact,
   equipmentEvent,
-  equipmentListSearch,
   equipmentRelation,
   fieldPackEquipmentHeading,
   linkInstalledEquipmentSourceToJob,
@@ -27,9 +26,10 @@ import {
   transitionInstalledEquipment,
   updateInstalledEquipmentModel,
 } from './support/steps/service';
+import { equipmentListSearch } from './support/steps/service-area';
 import { updateEquipmentFieldFacts } from './support/steps/equipment-field-facts';
 import { testData, textInDom, visibleText } from './support/steps/shared';
-import { openFieldWorkPack } from './support/steps/work';
+import { fieldPackTab, openFieldWorkPack } from './support/steps/work';
 import { artifactsDirectory } from './support/world';
 
 test.describe('P1-18 installed equipment vertical slice @P1-18', () => {
@@ -168,6 +168,7 @@ test.describe('P1-18 installed equipment vertical slice @P1-18', () => {
 
     await test.step('Show the assigned employee only the field facts', async () => {
       const pack = await openFieldWorkPack(employeePage, names.jobNumber);
+      await fieldPackTab(pack, 'details').click();
       await expect(fieldPackEquipmentHeading(pack)).toBeVisible();
       await expect(pack.getByText(names.equipment, { exact: true })).toBeVisible();
       await expect(pack).not.toContainText(names.serialNumber);
@@ -266,6 +267,7 @@ test.describe('P1-18 installed equipment vertical slice @P1-18', () => {
     });
     await seedEquipmentJobLink({ ...actor, jobId, equipment });
     const pack = await openFieldWorkPack(employeePage, jobNumber);
+    await fieldPackTab(pack, 'details').click();
     await expect(pack).toContainText(testData`Wärmepumpe vorher ${world.runId}`);
     await bueroPage.goto(`/service/anlagen/${equipment.equipmentNumber}`);
     const facts = {

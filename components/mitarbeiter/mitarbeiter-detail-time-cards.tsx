@@ -1,17 +1,22 @@
 'use client';
 
-import { Clock, BarChart3 } from 'lucide-react';
+import { Clock } from 'lucide-react';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 
 import { EmptyState } from '@/components/ui/empty-state';
-import { Progress } from '@/components/ui/progress';
+import { TimeRing, TimeFacts } from '@/components/shared/time-ring';
+import { RecordNextStep } from '@/components/shared/record-groups';
+import { MemberDay, MemberDayLoading } from './mitarbeiter-detail-time-layout';
+import { ATTENDANCE } from './mitarbeiter-detail-labels';
+import { Skeleton } from '@/components/ui/skeleton';
+import { figureClass } from '@/components/ui/figure';
 import { SectionError } from '@/components/ui/section-error';
 import { StatusBadge } from './status-badge';
-import { WeekChart } from '@/components/shared/week-chart';
+import { EmbeddedWeekChartSkeleton, WeekChart } from '@/components/shared/week-chart';
 import { formatDuration } from '@/lib/time-tracking/helpers';
 import { getNoTargetReason } from '@/lib/personnel/targets';
 import { recentTimeLabel } from '@/lib/ui/recent-time-label';
-import { cn, formatBerlinTime } from '@/lib/utils';
+import { formatBerlinTime } from '@/lib/utils';
 import type { MitarbeiterDetailLiveTime } from './use-mitarbeiter-detail-live-time';
 import { SectionTitle } from '@/components/shared/section-title';
 import { StaleRegion } from '@/components/shared/stale-region';
@@ -31,76 +36,62 @@ type MitarbeiterDetailTimeCardsProps = {
   liveTime: MitarbeiterDetailLiveTime;
 };
 
-/** The live status card and the weekly hours card of the left column. */
 export function MitarbeiterDetailTimeCards({ liveTime }: MitarbeiterDetailTimeCardsProps) {
-  const { status, statusError, statusStale, refetchStatus, memberBreakdown, todayTarget } = liveTime;
-
+  const { status, statusError, statusStale, refetchStatus, statusLoading } = liveTime;
+  const failed = statusError && !statusStale;
   return (
     <>
-      {/* Live Status Card (compact) */}
-      <div className="rounded-lg border bg-card p-3 sm:p-4">
-        <SectionTitle icon={<Clock className="size-4" />} className="mb-3">
-          Aktueller Status
-        </SectionTitle>
-        {statusError && !statusStale ? (
-          <SectionError
-            title="Der aktuelle Status konnte nicht geladen werden"
-            onRetry={() => void refetchStatus()}
-          />
-        ) : (
-          <StaleRegion stale={statusStale} onRetry={refetchStatus} className="space-y-2.5">
-            <StatusBadge
-              status={status?.status}
-              isClockedIn={status?.isClockedIn ?? false}
-              isPending={status?.isPending ?? false}
+      <RecordNextStep
+        step={{
+          title: 'Aktueller Status',
+          detail: failed ? (
+            <SectionError
+              title="Der aktuelle Status konnte nicht geladen werden"
+              onRetry={() => void refetchStatus()}
             />
+          ) : (
+            <StaleRegion
+              stale={statusStale}
+              onRetry={refetchStatus}
+              className="flex flex-wrap items-center gap-1.5"
+            >
+              <Clock className="hidden size-4 sm:block" />
+              {statusLoading && !status ? (
+                <Skeleton className="h-5.5 w-28" />
+              ) : (
+                <>
+                  <StatusBadge
+                    status={status?.status}
+                    isClockedIn={status?.isClockedIn ?? false}
+                    isPending={status?.isPending ?? false}
+                  />
 
-            {status?.isClockedIn && status.clockInTime && (
-              <p className="text-xs text-muted-foreground">
-                Eingestempelt seit{' '}
-                <span className="font-medium text-foreground">
-                  {formatBerlinLocalDate(status.clockInTime) < formatBerlinLocalDate(liveTime.now)
-                    ? recentTimeLabel(status.clockInTime, liveTime.now)
-                    : formatBerlinTime(status.clockInTime)}{' '}
-                  Uhr
-                </span>
-              </p>
-            )}
-
+                  {status?.isClockedIn && status.clockInTime && (
+                    <p className="text-xs text-muted-foreground">
+                      Eingestempelt seit{' '}
+                      <span className="font-medium text-foreground">
+                        {formatBerlinLocalDate(status.clockInTime) < formatBerlinLocalDate(liveTime.now)
+                          ? recentTimeLabel(status.clockInTime, liveTime.now)
+                          : formatBerlinTime(status.clockInTime)}{' '}
+                        Uhr
+                      </span>
+                    </p>
+                  )}
+                </>
+              )}
+            </StaleRegion>
+          ),
+        }}
+      />
+      {!failed && (
+        <StaleRegion stale={statusStale} notice={null} onRetry={refetchStatus}>
+          {statusLoading && !status ? (
+            <MemberDayLoading />
+          ) : (
             <MitarbeiterDetailDailyProgress liveTime={liveTime} />
-
-            {/* Time breakdown indicators */}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1.5 text-xs">
-              <span className="flex items-center gap-1">
-                <span className="inline-block h-1.5 w-1.5 rounded-full bg-success-mid" />
-                <span className="text-muted-foreground">Arbeit</span>
-                <span className="font-medium tabular-nums">
-                  {formatDuration(memberBreakdown.workMinutes)}
-                </span>
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="inline-block h-1.5 w-1.5 rounded-full bg-warning-mid" />
-                <span className="text-muted-foreground">Pause</span>
-                <span className="font-medium tabular-nums">
-                  {memberBreakdown.breakMinutes > 0 ? formatDuration(memberBreakdown.breakMinutes) : '0 Min.'}
-                </span>
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="inline-block h-1.5 w-1.5 rounded-full bg-info-mid" />
-                <span className="text-muted-foreground">Überstunden heute</span>
-                <span className="font-medium tabular-nums">
-                  {!todayTarget
-                    ? '–'
-                    : memberBreakdown.overtimeMinutes > 0
-                      ? formatDuration(memberBreakdown.overtimeMinutes)
-                      : '0 Min.'}
-                </span>
-              </span>
-            </div>
-          </StaleRegion>
-        )}
-      </div>
-
+          )}
+        </StaleRegion>
+      )}
       <MitarbeiterDetailWeekCard liveTime={liveTime} />
     </>
   );
@@ -112,16 +103,17 @@ function MitarbeiterDetailWeekCard({ liveTime }: MitarbeiterDetailTimeCardsProps
   const { liveTotalMinutes, memberBreakdown } = liveTime;
 
   return (
-    <div className="rounded-lg border bg-card p-3 sm:p-4">
-      <SectionTitle className="mb-3">
-        <BarChart3 className="size-4" />
-        Anwesenheit & Stunden
+    <section>
+      <SectionTitle as="h2" className="mb-2.5 text-foreground">
+        {ATTENDANCE}
       </SectionTitle>
       {weekError && !weekStale ? (
         <SectionError
           title="Die Stunden dieser Woche konnten nicht geladen werden"
           onRetry={() => void refetchWeek()}
         />
+      ) : liveTime.weekLoading && !weekData.length ? (
+        <EmbeddedWeekChartSkeleton />
       ) : weekData.length > 0 ? (
         <StaleRegion stale={weekStale} onRetry={refetchWeek}>
           <WeekChart
@@ -136,7 +128,7 @@ function MitarbeiterDetailWeekCard({ liveTime }: MitarbeiterDetailTimeCardsProps
       ) : (
         <NoWeekData />
       )}
-    </div>
+    </section>
   );
 }
 
@@ -154,34 +146,64 @@ function MitarbeiterDetailDailyProgress({ liveTime }: { liveTime: MitarbeiterDet
   const weekFailed = weekError !== null || weekStale;
   const targetReadFailed = !todayTarget && !weekLoading && !weekFailed;
 
+  const { workMinutes, breakMinutes, overtimeMinutes } = memberBreakdown;
+  const worked = formatDuration(workMinutes);
+  const summary =
+    todayTargetMinutes > 0
+      ? `${worked} / ${formatDuration(todayTargetMinutes)} (${dailyPercentage}%)`
+      : worked;
+  const progress = (
+    <>
+      <p className="text-sm text-muted-foreground">Tagesfortschritt</p>
+      <p className={figureClass('row', 'w-48 text-center')}>{summary}</p>
+      {todayTargetHint && (
+        <p className="mt-2 w-48 text-center text-xs text-muted-foreground">{todayTargetHint}</p>
+      )}
+    </>
+  );
   return (
     <StaleRegion
       stale={targetsStale && todayTarget !== undefined && !weekFailed}
       onRetry={refetchWeek}
       notice="Das Tagesziel konnte nicht aktualisiert werden und ist eventuell nicht mehr aktuell."
-      className="space-y-1"
     >
-      <div className="flex items-center justify-between text-xs">
-        <span className="text-muted-foreground">Tagesfortschritt</span>
-        <span
-          className={cn(
-            'font-medium tabular-nums',
-            todayTargetMinutes > 0 && dailyPercentage >= 100 ? 'text-success-text' : 'text-foreground',
-          )}
-        >
-          {todayTargetMinutes > 0
-            ? `${formatDuration(memberBreakdown.workMinutes)} / ${formatDuration(todayTargetMinutes)} (${dailyPercentage}%)`
-            : formatDuration(memberBreakdown.workMinutes)}
-        </span>
-      </div>
-      <Progress value={dailyPercentage} label="Tagesfortschritt" className="h-2" tone="success" />
-      {noTargetReason && (
-        <p className="text-xs text-muted-foreground">{noTargetReason} – heute keine Sollarbeitszeit.</p>
-      )}
-      {targetReadFailed && (
-        <SectionError title="Das Tagesziel konnte nicht geladen werden" onRetry={() => void refetchWeek()} />
-      )}
-      {todayTargetHint && <p className="text-xs text-muted-foreground">{todayTargetHint}</p>}
+      <MemberDay
+        ring={
+          todayTarget ? (
+            <TimeRing
+              // Only the three displayed parts belong on the ring. Presence also includes uncounted standby.
+              totalMinutes={workMinutes + breakMinutes + overtimeMinutes}
+              breakMinutes={breakMinutes}
+              targetMinutes={todayTargetMinutes}
+            >
+              {progress}
+            </TimeRing>
+          ) : (
+            <div className="text-center">{progress}</div>
+          )
+        }
+      >
+        <TimeFacts
+          facts={[
+            { part: 'work', label: 'Arbeit', value: worked },
+            { part: 'break', label: 'Pause', value: formatDuration(breakMinutes) },
+            {
+              part: 'overtime',
+              label: 'Überstunden heute',
+              value: todayTarget ? formatDuration(overtimeMinutes) : '–',
+            },
+          ]}
+        />
+        {noTargetReason && (
+          <p className="text-xs text-muted-foreground">{noTargetReason} – heute keine Sollarbeitszeit.</p>
+        )}
+        {targetReadFailed && (
+          <SectionError
+            title="Das Tagesziel konnte nicht geladen werden"
+            onRetry={() => void refetchWeek()}
+          />
+        )}
+      </MemberDay>
     </StaleRegion>
   );
 }

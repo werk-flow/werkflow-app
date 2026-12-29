@@ -23,6 +23,8 @@ export const MANAGER_PHONE_ROUTES = [
   '/angebote/textbausteine',
   '/rechnungen',
   '/rechnungen/freigabe',
+  '/rechnungen/buchhaltung',
+  '/rechnungen/eingang',
   '/rechnungen/offene-posten',
   '/service/faelle',
   '/service/anlagen',
@@ -51,9 +53,11 @@ export const MANAGER_PHONE_ROUTES = [
 ] as const;
 
 export const DYNAMIC_PHONE_ROUTES = [
+  '/automationen/[caseId]',
   '/kunden/[clientId]',
   '/anfragen/[requestId]',
   '/angebote/[offerId]',
+  '/rechnungen/eingang/[supplierInvoiceId]',
   '/rechnungen/[invoiceId]',
   '/auftraege/[jobNumber]',
   '/mitarbeiter/[userId]',

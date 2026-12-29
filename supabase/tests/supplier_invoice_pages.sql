@@ -49,7 +49,7 @@ create function pg_temp.review(invoice uuid, version integer, given jsonb) retur
 $$;
 create function pg_temp.decide(invoice uuid, version integer, decision text, reason text default 'Menge falsch')
 returns integer language sql as $$
-  select app_private.decide_supplier_invoice('13280000-0000-4000-8000-000000000001',
+  select public.decide_supplier_invoice('13280000-0000-4000-8000-000000000001',
     '13280000-0000-4000-8000-000000000010', invoice, version, gen_random_uuid(), decision, reason);
 $$;
 -- An invoice of the wholesaler over `hundreds` times 100.00 net with 19 % VAT, so that no two share an amount.
@@ -62,7 +62,7 @@ create function pg_temp.values_of(number text, hundreds integer, changed jsonb d
 $$;
 create function pg_temp.page(state text default null, search text default '', page integer default 1,
   size integer default 50, today date default '2026-03-10') returns jsonb language sql as $$
-  select app_private.list_supplier_invoice_page('13280000-0000-4000-8000-000000000002', '13280000-0000-4000-8000-000000000010',
+  select public.list_supplier_invoice_page('13280000-0000-4000-8000-000000000002', '13280000-0000-4000-8000-000000000010',
     state, search, page, size, today);
 $$;
 -- The page's rows by number, or by file name where nobody gave a number.
@@ -71,7 +71,7 @@ create function pg_temp.named(page jsonb) returns text language sql as $$
   from jsonb_array_elements(page -> 'rows') with ordinality;
 $$;
 create function pg_temp.detail(invoice uuid) returns jsonb language sql as $$
-  select app_private.get_supplier_invoice('13280000-0000-4000-8000-000000000002', '13280000-0000-4000-8000-000000000010',
+  select public.get_supplier_invoice('13280000-0000-4000-8000-000000000002', '13280000-0000-4000-8000-000000000010',
     invoice, '2026-03-10');
 $$;
 create function pg_temp.open_codes(invoice uuid) returns text language sql as $$
@@ -398,29 +398,72 @@ declare
   invoice constant uuid := (pg_temp.page() -> 'rows' -> 0 ->> 'id')::uuid;
   actor uuid;
 begin
-  if app_private.list_supplier_invoice_page(admin, org, p_today => '2026-03-10') is distinct from pg_temp.page()
-    or app_private.get_supplier_invoice(admin, org, invoice, '2026-03-10') is distinct from pg_temp.detail(invoice) then
+  if public.list_supplier_invoice_page(admin, org, p_today => '2026-03-10') is distinct from pg_temp.page()
+    or public.get_supplier_invoice(admin, org, invoice, '2026-03-10') is distinct from pg_temp.detail(invoice) then
     raise exception 'Admin and Büro must read the same';
   end if;
   foreach actor in array array['13280000-0000-4000-8000-000000000003'::uuid, other_admin] loop
-    perform pg_temp.refused('the list', format('select app_private.list_supplier_invoice_page(%L, %L)', actor, org), 'not_authorized');
-    perform pg_temp.refused('an invoice', format('select app_private.get_supplier_invoice(%L, %L, %L)', actor, org, invoice),
+    perform pg_temp.refused('the list', format('select public.list_supplier_invoice_page(%L, %L)', actor, org), 'not_authorized');
+    perform pg_temp.refused('an invoice', format('select public.get_supplier_invoice(%L, %L, %L)', actor, org, invoice),
       'not_authorized');
   end loop;
   perform pg_temp.refused('an invoice of another organization',
-    format('select app_private.get_supplier_invoice(%L, %L, %L)', other_admin, other_org, invoice), 'supplier_invoice_not_found');
-  if app_private.list_supplier_invoice_page(other_admin, other_org) -> 'has_any' is distinct from 'false'::jsonb then
+    format('select public.get_supplier_invoice(%L, %L, %L)', other_admin, other_org, invoice), 'supplier_invoice_not_found');
+  if public.list_supplier_invoice_page(other_admin, other_org) -> 'has_any' is distinct from 'false'::jsonb then
     raise exception 'another organization must read no invoice';
   end if;
 end $$;
+-- Walk every allowed edge. At each stop all other decisions must leave the page unchanged.
+do $$
+declare
+  invoice constant uuid := pg_temp.register(130, pg_temp.values_of('WEGE', 30));
+  step record;
+  verb text;
+  snapshot jsonb;
+  revision integer := 1;
+begin
+  for step in select * from (values
+    (1, 'to_check', 'approve', 'approved'),
+    (2, 'approved', 'reopen', 'to_check'),
+    (3, 'to_check', 'reject', 'rejected'),
+    (4, 'rejected', 'reopen', 'to_check'),
+    (5, 'to_check', 'dispute', 'disputed'),
+    (6, 'disputed', 'reopen', 'to_check'),
+    (7, 'to_check', 'dispute', 'disputed'),
+    (8, 'disputed', 'approve', 'approved'),
+    (9, 'approved', 'reopen', 'to_check'),
+    (10, 'to_check', 'dispute', 'disputed'),
+    (11, 'disputed', 'reject', 'rejected')
+  ) as steps(n, prior, decision, target) order by n loop
+    snapshot := pg_temp.detail(invoice);
+    foreach verb in array case step.prior
+      when 'to_check' then array['reopen']
+      when 'disputed' then array['dispute']
+      else array['approve','reject','dispute'] end loop
+      perform pg_temp.refused(step.prior || ' ' || verb,
+        format('select pg_temp.decide(%L, %s, %L)', invoice, revision, verb), 'decision_not_allowed');
+    end loop;
+    if pg_temp.detail(invoice) is distinct from snapshot then
+      raise exception 'a refused decision must change neither the invoice nor its history';
+    end if;
+    revision := pg_temp.decide(invoice, revision, step.decision);
+    snapshot := pg_temp.detail(invoice);
+    if revision is distinct from step.n + 1 or snapshot ->> 'state' is distinct from step.target
+      or snapshot #>> '{history,-1,state}' is distinct from step.target
+      or jsonb_array_length(snapshot -> 'history') is distinct from revision then
+      raise exception '% after % must record exactly one step to %', step.decision, step.prior, step.target;
+    end if;
+  end loop;
+end $$;
+
 reset role;
 
 do $$
 declare
   reader regprocedure;
 begin
-  foreach reader in array array['app_private.list_supplier_invoice_page(uuid, uuid, text, text, integer, integer, date)',
-    'app_private.get_supplier_invoice(uuid, uuid, uuid, date)']::regprocedure[] loop
+  foreach reader in array array['public.list_supplier_invoice_page(uuid, uuid, text, text, integer, integer, date)',
+    'public.get_supplier_invoice(uuid, uuid, uuid, date)']::regprocedure[] loop
     if not has_function_privilege('service_role', reader, 'execute')
       or exists (select 1 from pg_proc, aclexplode(proacl) grants where oid = reader and grants.grantee = 0)
       or has_function_privilege('anon', reader, 'execute') or has_function_privilege('authenticated', reader, 'execute')

@@ -23,6 +23,7 @@ import {
   type OfferDecisions,
   type OfferDetail,
   type OfferFreePosition,
+  type OfferPreview,
   type OfferPriceSource,
   type OfferRevision,
   type OfferWithCosts,
@@ -76,6 +77,46 @@ export async function readOfferPage(
       ...row,
       status: constrainedValue(OFFER_STATUSES, row.status, 'offers.status'),
     })),
+  };
+}
+
+/**
+ * „Einsatzort“ and „Verantwortlich“ of the one offer the list previews, Admin and Büro only. Unlike the
+ * readers around it, a background read calls this one, so it authorizes the caller itself. An offer
+ * of another organization is not found, and a failed lookup is never an offer without a site or owner.
+ */
+export async function readOfferPreview(offerId: string): Promise<ActionResult<{ preview: OfferPreview }>> {
+  const caller = await resolveManagerContext();
+  if (!caller.success) return caller;
+  const admin = createSupabaseAdminClient();
+  const offer = await admin
+    .from('offers')
+    .select('owner_user_id, client_sites(name, street, postal_code, city)')
+    .eq('organization_id', caller.context.orgId)
+    .eq('id', offerId)
+    .maybeSingle();
+  if (offer.error) {
+    logReadFailure('offers.preview.offer_read_failed', offer.error);
+    return { success: false, error: 'load_failed' };
+  }
+  if (!offer.data) return { success: false, error: 'offer_not_found' };
+  const { owner_user_id: ownerId, client_sites: site } = offer.data;
+  const owner = ownerId
+    ? await admin.from('profiles').select('first_name, last_name, email').eq('id', ownerId).maybeSingle()
+    : null;
+  if (owner?.error) {
+    logReadFailure('offers.preview.owner_read_failed', owner.error);
+    return { success: false, error: 'load_failed' };
+  }
+  return {
+    success: true,
+    preview: {
+      site: site && {
+        name: site.name,
+        address: formatSiteAddress({ street: site.street, postalCode: site.postal_code, city: site.city }),
+      },
+      ownerName: owner?.data ? formatProfileName(owner.data) : null,
+    },
   };
 }
 

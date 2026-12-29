@@ -264,10 +264,7 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   },
   {
     path: 'scripts/mcp/supabase-dev.ts',
-    coveredBy: [
-      { module: 'lib/security/supabase-dev-mcp.ts', test: 'lib/security/supabase-dev-mcp.test.ts' },
-      { module: 'lib/security/production-access.ts', test: 'lib/security/production-access.test.ts' },
-    ],
+    tests: ['lib/security/supabase-dev-mcp.test.ts'],
   },
   {
     path: 'scripts/migration/profile-export.ts',
@@ -294,6 +291,7 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     coveredBy: [{ module: 'lib/document-structure/probe.ts', test: 'lib/document-structure/probe.test.ts' }],
   },
 
+  { path: 'scripts/ops/create-upload-keys.sh', tests: ['lib/mobile/create-upload-keys.test.ts'] },
   {
     path: 'scripts/phone-production.ts',
     tests: ['lib/security/production-access.test.ts'],
@@ -416,6 +414,7 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   { path: 'scripts/unit-test-timeout.ts', tests: ['lib/testing/runner/workspace-lock-coverage.test.ts'] },
+  { path: '.claude/hooks/queue-coordinator.ts', tests: ['lib/testing/runner/queue-coordinator.test.ts'] },
   { path: '.claude/hooks/refuse-account-sign-in.ts', tests: ['lib/security/account-sign-in.test.ts'] },
   { path: '.claude/hooks/refuse-boat-key-reads.ts', tests: ['lib/security/boat-key-access.test.ts'] },
   {

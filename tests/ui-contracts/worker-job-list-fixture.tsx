@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AuftraegeContent } from '@/components/auftraege/list/auftraege-content';
 import { WorkListResults } from '@/components/auftraege/work-list-results';
 import { DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS } from '@/lib/jobs/auftraege-table-columns';
-import { WorkAreaNav, WORK_PRIMARY } from '@/components/auftraege/work-area-nav';
+import { OfficeJobList } from '@/components/loading-states/auftraege-page-skeleton';
 import { ListPage } from '@/components/shared/list-page';
 import { PageActionProvider, PageHeaderSlot, PageHeaderSlotProvider } from '@/components/shared/page-action';
 import { BannerProvider } from '@/components/ui/banner';
@@ -125,6 +125,15 @@ export function WorkerJobListFixture() {
       fail(section ? { ...queries, [section]: jobListQuery({ search: 'Pumpe' }) } : queries);
   }, []);
 
+  const results = failure ? (
+    <WorkListResults key={org} queries={failure} failedMembers={[]}>
+      {null}
+    </WorkListResults>
+  ) : (
+    <WorkListResults key={org} queries={queries}>
+      <AssignedEntries jobs={jobs} />
+    </WorkListResults>
+  );
   return (
     <BannerProvider>
       <button onClick={() => setJobs([second])}>Neu zugeteilt</button>
@@ -132,31 +141,21 @@ export function WorkerJobListFixture() {
       <div className="flex">
         {window.projectListContract && <div className="hidden w-62 shrink-0 md:block" />}
         <main className="min-w-0 flex-1" data-field-worker={window.officeListContract ? undefined : ''}>
-          <PageActionProvider>
-            <PageHeaderSlotProvider>
-              <ListPage
-                title={
-                  window.officeListContract ? ROLE_NAMES['/auftraege'].office : ROLE_NAMES['/auftraege'].field
-                }
-                {...(window.officeListContract && {
-                  nav: <WorkAreaNav />,
-                  primary: { kind: 'create' as const, ...WORK_PRIMARY },
-                })}
-                summary={<PageHeaderSlot />}
-                phoneRefresh={{ label: JOB_LIST_REFRESH }}
-              >
-                {failure ? (
-                  <WorkListResults key={org} queries={failure} failedMembers={[]}>
-                    {null}
-                  </WorkListResults>
-                ) : (
-                  <WorkListResults key={org} queries={queries}>
-                    <AssignedEntries jobs={jobs} />
-                  </WorkListResults>
-                )}
-              </ListPage>
-            </PageHeaderSlotProvider>
-          </PageActionProvider>
+          <PageHeaderSlotProvider>
+            {window.officeListContract ? (
+              <OfficeJobList>{results}</OfficeJobList>
+            ) : (
+              <PageActionProvider>
+                <ListPage
+                  title={ROLE_NAMES['/auftraege'].field}
+                  summary={<PageHeaderSlot />}
+                  phoneRefresh={{ label: JOB_LIST_REFRESH }}
+                >
+                  {results}
+                </ListPage>
+              </PageActionProvider>
+            )}
+          </PageHeaderSlotProvider>
         </main>
       </div>
     </BannerProvider>

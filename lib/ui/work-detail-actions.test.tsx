@@ -5,11 +5,14 @@ import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as artifacts from '@/components/auftraege/artifacts/work-artifacts-section';
 import * as projectTime from '@/components/auftraege/project-detail/use-project-detail-time';
+import { fieldVisit } from '@/components/auftraege/work-pack/field-work-pack-overview';
+import { projectFieldWorkPackJob } from '@/lib/jobs/field-work-pack';
 import { JobDetailContent } from '@/components/auftraege/job-detail/job-detail-content';
 import { ProjectDetailContent } from '@/components/auftraege/project-detail/project-detail-content';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { BannerProvider } from '@/components/ui/banner';
 import { UserProfileProvider } from '@/components/user/user-profile-context';
+import type { EmployeeDispatchCard } from '@/lib/dispatch/types';
 import type { Job, JobWithDetails, Project } from '@/lib/jobs/types';
 import { inertRouter } from '@/lib/testing/inert-router';
 import { correctionFact, recordedEntry } from '@/lib/testing/time-correction-arbitraries';
@@ -218,3 +221,42 @@ describe('project evidence time sources', () => {
     ]);
   });
 });
+
+const dayVisit = {
+  dispatchId: 'visit',
+  revisionNumber: 1,
+  targetKind: 'occurrence',
+  startAt: null,
+  endAt: null,
+  startDate: '2001-01-05',
+  endDateExclusive: '2001-01-06',
+  locationText: null,
+  note: null,
+  committedToCustomer: false,
+  committedWindowText: null,
+  myState: 'ausstehend',
+  myOpenChallengeReason: null,
+} satisfies EmployeeDispatchCard;
+
+const fieldJob = projectFieldWorkPackJob({ ...job, plannedDate: '2001-01-04', plannedTime: '08:00:00' });
+
+for (const [state, cards, expected] of [
+  ['failed read', undefined, 'Termin nicht verfügbar'],
+  ['successful empty read', [], '04.01.2001'],
+  ['date-only visit', [dayVisit], '05.01.2001'],
+  [
+    'multiple visits',
+    [dayVisit, { ...dayVisit, dispatchId: 'next', startDate: '2001-01-06', endDateExclusive: '2001-01-07' }],
+    'Mehrere Einsätze',
+  ],
+] as const) {
+  test(`only a successful empty dispatch read falls back to the job appointment (${state})`, () => {
+    const { schedule, planning } = fieldVisit(fieldJob, cards, undefined);
+    for (const section of [schedule, planning]) {
+      const html = renderToStaticMarkup(section);
+      expect(html).toContain(expected);
+      expect(html.includes('04.01.2001')).toBe(cards?.length === 0);
+      expect(html.includes('08:00')).toBe(cards?.length === 0);
+    }
+  });
+}

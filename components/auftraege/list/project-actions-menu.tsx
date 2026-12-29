@@ -20,7 +20,8 @@ import { PROJECT_DELETE_HISTORY_MESSAGE, PROJECT_DELETE_MATERIAL_MESSAGE } from 
 import { deleteProject } from '@/lib/projects/actions';
 import { type Job, type Project, type ProjectWithDetails } from '@/lib/jobs/types';
 import { StaleWorkList } from '../shared/stale-work-list';
-import { rowMenuActions, WorkRowMenu } from './job-actions-menu-items';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
+import { rowMenuActions } from './job-actions-menu-items';
 
 // Only Admin and Büro see a row menu. The edit form downloads when one opens,
 // so the field worker's cold start never carries it (`lab.field.cold-start`).
@@ -155,15 +156,17 @@ export function ProjectActionsMenu({
 
   return (
     <>
-      <WorkRowMenu
-        onOpen={lazyEditProjectDialog.preload}
-        disabled={isDeleting || editWaiting}
-        actions={rowMenuActions({
-          openDetails: () => router.push(detailHref),
-          openEdit: () => setShowEditDialog(true),
-          openDelete: () => setShowDeleteDialog(true),
-        })}
-      />
+      {!stale && (
+        <RowActionsMenu
+          onOpen={lazyEditProjectDialog.preload}
+          disabled={isDeleting || editWaiting}
+          actions={rowMenuActions({
+            openDetails: () => router.push(detailHref),
+            openEdit: () => setShowEditDialog(true),
+            openDelete: () => setShowDeleteDialog(true),
+          })}
+        />
+      )}
 
       <AlertDialog open={showDeleteDialog} pending={isDeleting} onOpenChange={handleDeleteDialogOpenChange}>
         <AlertDialogContent>

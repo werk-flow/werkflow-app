@@ -21,6 +21,8 @@ type Primary = { label: string; docked?: boolean } &
   (| { kind: 'create'; dialog?: ReactElement }
     /** Pending while the click still waits, for example for its dialog's module. */
     | { kind: 'action'; onClick: () => void; pending?: boolean }
+    /** Several things to create: the list puts its menu around the trigger, or returns null where nothing is created. */
+    | { kind: 'menu'; disabled: boolean; menu: (trigger: ReactElement) => ReactElement | null }
     | { kind: 'loading' }
     /** Creates on a page of its own; it opens in a new tab as every link does. */
     | { kind: 'link'; href: string }
@@ -50,6 +52,14 @@ function ListAction({ primary, phone, icon }: { primary: Primary; phone: boolean
       >
         {words}
       </Button>
+    ) : primary.kind === 'menu' ? (
+      (primary.menu(
+        <Button type="button" size={size} className={className} disabled={primary.disabled}>
+          {words}
+        </Button>,
+      ) ??
+      // Where nothing is created, the header keeps the button's height; the phone's bar hides itself.
+      (phone ? null : <div className="h-9" />))
     ) : primary.kind === 'link' ? (
       <Button asChild size={size} className={className}>
         <Link href={primary.href}>{words}</Link>
@@ -113,6 +123,8 @@ interface ListPageFrameProps {
   menu?: ReactElement;
   /** Null while the list offers no action: the rows keep their place and their scroll position. */
   primary?: Primary | null;
+  /** Keep area links mounted across lists, including those without a create action. */
+  createScope?: string;
   children: ReactNode;
 }
 
@@ -128,6 +140,7 @@ export function ListPageFrame({
   phoneRefresh,
   menu,
   primary,
+  createScope,
   children,
 }: ListPageFrameProps) {
   const placeholder = <Skeleton className="h-5 w-24" />;
@@ -185,7 +198,22 @@ export function ListPageFrame({
       )}
     </PageShell>
   );
-  return primary?.kind === 'create' ? <PageActionProvider>{frame}</PageActionProvider> : frame;
+  return primary?.kind === 'create' || createScope !== undefined ? (
+    <PageActionProvider createScope={createScope}>{frame}</PageActionProvider>
+  ) : (
+    frame
+  );
+}
+
+/** Before the organization has access, even the page title stays hidden. */
+export function UnreleasedPageSkeleton() {
+  return (
+    <PageShell>
+      <PageBody>
+        <Skeleton className="h-64 w-full" />
+      </PageBody>
+    </PageShell>
+  );
 }
 
 /** Import this frame in route skeletons so switching organizations skips the live action and pager icons. */
@@ -193,14 +221,14 @@ export function ListPageSkeleton({
   primary,
   ...props
 }: Omit<ComponentProps<typeof ListPageFrame>, 'primary' | 'icon'> & {
-  primary?: Pick<Primary, 'label' | 'docked'>;
+  primary?: Pick<Primary, 'label' | 'docked'> | Extract<Primary, { kind: 'menu' }> | undefined;
 }) {
   // Button padding depends on a direct SVG child, even while the contents are invisible.
   return (
     <ListPageFrame
       {...props}
       icon={<svg aria-hidden="true" />}
-      {...(primary && { primary: { ...primary, kind: 'loading' } })}
+      {...(primary && { primary: { kind: 'loading', ...primary } })}
     />
   );
 }

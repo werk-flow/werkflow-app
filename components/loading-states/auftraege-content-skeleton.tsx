@@ -25,7 +25,7 @@ export function AuftraegeContentSkeleton({
 
   return (
     <ActiveJobListFrame
-      figures={<WorkListFigures figures={null} office={office} />}
+      figures={<WorkListFigures loading office={office} />}
       jump={<ParkedJump count={0} />}
       detail={<ListPreviewSkeleton />}
       // A one-digit count gives each tab its width.

@@ -3,13 +3,10 @@ name: release
 run-name: ${{ inputs.scheduled && 'Scheduled release' || 'release' }}
 
 # The owner's release (docs/technical/environments.md, "Release and rollback").
-# It decides each weekday at 03:30 Berlin, so PROD is live by 05:00, or by hand: gh workflow run release. It releases
-# the main commit it starts on, and only after a green full run on exactly that
-# commit: one it finds from nightly.yml or main-full-run.yml, or its own. A scheduled run ends without
-# a change when main equals production or its newest full run is red
-# (.github/scripts/release-candidate.sh). A failed release, or a scheduled one that
-# stopped at a red full run, opens or updates the issue "CI alert: release"; the next
-# release that ships closes it.
+# A weekday release tries its starting commit first. On red it can ship an older
+# green main commit. A manual release can only ship its starting commit.
+# A failed called workflow keeps the run red even after a successful fallback.
+# Read Release main and Check production for the shipping outcome.
 on:
   # No cron: GitHub starts scheduled runs up to 10 hours late, and a run that held on a runner
   # until 03:30 cost hours of job-minutes (werk-flow/werkflow-planning#503). The ci-alert timer
@@ -60,10 +57,19 @@ jobs:
       sha: ${{ steps.candidate.outputs.sha }}
       verified: ${{ steps.candidate.outputs.verified }}
       release: ${{ steps.candidate.outputs.release }}
+      red_run: ${{ steps.candidate.outputs.red_run }}
       skip: ${{ steps.candidate.outputs.skip }}
       skip_reason: ${{ steps.candidate.outputs.skip_reason }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - id: checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+      - if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        timeout-minutes: 2
         with:
           fetch-depth: 0
 
@@ -99,46 +105,95 @@ jobs:
       full: Release ${{ needs.candidate.outputs.sha }}
     secrets: inherit
 
+  select:
+    name: Select the release commit
+    needs: [candidate, full]
+    if: >-
+      !cancelled() && needs.candidate.result == 'success'
+      && (needs.candidate.outputs.release == 'true' || needs.candidate.outputs.red_run != '')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha: ${{ steps.select.outputs.sha }}
+      reason: ${{ steps.select.outputs.reason }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      # A try that is cut off leaves its token file behind, and the fresh one no longer knows of it.
+      - if: steps.checkout.outcome != 'success'
+        run: rm -f "$RUNNER_TEMP"/git-credentials-*.config
+      - if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        timeout-minutes: 2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Choose the newest green commit
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.dry_run && 'dry-run' || inputs.scheduled && 'scheduled' || 'manual' }}
+          FULL_RESULT: ${{ needs.full.result }}
+          VERIFIED: ${{ needs.candidate.outputs.verified }}
+          RED_RUN: ${{ needs.candidate.outputs.red_run }}
+        run: bash .github/scripts/release-select.sh
+
   dev:
     name: Check staging migrations
-    needs: candidate
+    needs: select
     # Staging runs the same `db push --include-all` first, even for out-of-order migrations.
     # This job has no production secrets. Use a staging-only reader because
     # SUPABASE_ACCESS_TOKEN deploys to production too and has no database read.
-    if: needs.candidate.outputs.release == 'true'
+    if: "!cancelled() && needs.select.result == 'success' && needs.select.outputs.sha != ''"
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          ref: ${{ needs.candidate.outputs.sha }}
+          ref: ${{ needs.select.outputs.sha }}
           persist-credentials: false
-          sparse-checkout: |
-            .github/scripts
-            supabase/migrations
+          sparse-checkout: supabase/migrations
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          path: workflow
+          persist-credentials: false
+          sparse-checkout: .github/scripts
       - name: Check every candidate migration against staging
         env:
           SUPABASE_DEV_READ_TOKEN: ${{ secrets.SUPABASE_DEV_READ_TOKEN }}
           STAGING_PROJECT_REF: mbkkzuqjbdvzelqvuzcn
+        working-directory: workflow
         run: bash .github/scripts/staging-holds-migrations.sh
 
   audit:
     name: Audit dependencies
-    needs: candidate
+    needs: select
     # The full run a release reuses can predate an advisory, so each release asks the registry again,
-    # for exactly the commit it ships (docs/technical/security.md, "Supply chain"). An unreviewed
-    # advisory, an expired exception or no answer stops it. rollback.yml has no audit: it serves
-    # a build that already shipped, and an advisory must not block the way out of an incident.
-    if: needs.candidate.outputs.release == 'true'
+    # for exactly the commit it ships (docs/technical/security.md, "Supply chain"). Only this audit
+    # can carry a finding, subject to the live build check before the first write. Rollbacks stay free
+    # of the audit so an advisory cannot block the way out of an incident.
+    if: "!cancelled() && needs.select.result == 'success' && needs.select.outputs.sha != ''"
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       audited_at: ${{ steps.audit.outputs.audited_at }}
+      production: ${{ steps.audit.outputs.production }}
+      carried: ${{ steps.audit.outputs.carried }}
     steps:
       # Installed packages run here, so no step holds a secret or a token that can write.
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          ref: ${{ needs.candidate.outputs.sha }}
+          ref: ${{ needs.select.outputs.sha }}
           persist-credentials: false
       # The check reads its inputs with zod and typescript, at the versions the lockfile pins.
       - uses: ./.github/actions/setup
@@ -146,16 +201,20 @@ jobs:
         id: audit
         run: |
           echo "audited_at=$(date +%s)" >> "$GITHUB_OUTPUT"
-          bun run security:dependencies
+          git fetch --no-tags --depth=1 origin refs/heads/production
+          production="$(git rev-parse FETCH_HEAD)"
+          echo "production=$production" >> "$GITHUB_OUTPUT"
+          git show FETCH_HEAD:bun.lock > "$RUNNER_TEMP/production.lock"
+          bun run security:dependencies --release-lock "$RUNNER_TEMP/production.lock"
+          # An older selected script can ignore the flag. Require an explicit verdict.
+          grep -Eq '^carried=(true|false)$' "$GITHUB_OUTPUT"
 
   release:
     name: Release main
-    needs: [candidate, full, dev, audit]
+    needs: [select, dev, audit]
     if: >-
-      !cancelled() && needs.candidate.result == 'success'
-      && needs.candidate.outputs.release == 'true' && !inputs.dry_run && needs.dev.result == 'success'
-      && needs.audit.result == 'success'
-      && (needs.full.result == 'success' || (needs.full.result == 'skipped' && needs.candidate.outputs.verified == 'true'))
+      !cancelled() && needs.select.result == 'success' && needs.select.outputs.sha != ''
+      && !inputs.dry_run && needs.dev.result == 'success' && needs.audit.result == 'success'
     # The PROD secrets live in this environment only, and only main may use it. By the owner's
     # decision it has no approval step: a scheduled or manual run is a release the owner wants.
     environment: production
@@ -180,11 +239,29 @@ jobs:
           fi
 
       # The deploy key is the only actor the production ruleset lets update the branch.
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - id: checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        timeout-minutes: 2
+        continue-on-error: true
         with:
-          ref: ${{ needs.candidate.outputs.sha }}
+          ref: ${{ needs.select.outputs.sha }}
           fetch-depth: 0
           ssh-key: ${{ secrets.PRODUCTION_DEPLOY_KEY }}
+      - if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        timeout-minutes: 4
+        with:
+          ref: ${{ needs.select.outputs.sha }}
+          fetch-depth: 0
+          ssh-key: ${{ secrets.PRODUCTION_DEPLOY_KEY }}
+
+      # Keep the workflow and its scripts together. HEAD, supabase/ and the pushed tree stay at the selection.
+      - name: Use the release workflow's scripts
+        run: git restore --source="$GITHUB_SHA" -- .github/scripts
+
+      - name: Check fallback function names
+        if: needs.select.outputs.sha != github.sha
+        run: bash .github/scripts/deploy-edge-functions.sh --check-fallback
 
       # A rerun of this job reuses the candidate's decision, which may predate a rollback: a
       # scheduled release checks again before its first write to PROD. The hold it sees is the one a
@@ -195,6 +272,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           SCHEDULED: ${{ inputs.scheduled }}
+          CARRIED: ${{ needs.audit.outputs.carried }}
+          BASELINE: ${{ needs.audit.outputs.production }}
         run: |
           set -o pipefail
           found="$(GITHUB_OUTPUT=/dev/stdout bash .github/scripts/rollback-in-place.sh)"
@@ -202,6 +281,17 @@ jobs:
           if test -n "$issue" && test "$SCHEDULED" = true; then
             echo "::error::A rollback is in place (#${issue}); a scheduled release does not undo it. Release by hand once main holds the fix."
             exit 1
+          fi
+          # A rerun may reuse an audit from before a rollback or another release. Even without
+          # a rollback, the branch moves before promotion. The public worker names the served
+          # commit in its first line (lib/offline/service-worker-script.ts) and reads no data.
+          if test "$CARRIED" != false; then
+            [[ "$CARRIED" = true && -z "$issue" && "$BASELINE" =~ ^[0-9a-f]{40}$ ]] &&
+              test "$BASELINE" = "$(git rev-parse origin/production)" \
+              || { echo "::error::Cannot carry advisories across a rollback or a change to production."; exit 1; }
+            worker="$(curl --fail --silent --show-error --max-time 30 -H 'Cache-Control: no-cache' https://app.werk-flow.app/sw.js)"
+            test "${worker%%$'\n'*}" = "const SHELL_VERSION = \"$BASELINE\";" \
+              || { echo "::error::The live build did not confirm the audited production commit."; exit 1; }
           fi
           echo "issue=${issue}" >> "$GITHUB_OUTPUT"
           echo "attempt=$(sed -n 's/^attempt=//p' <<< "$found")" >> "$GITHUB_OUTPUT"
@@ -217,18 +307,16 @@ jobs:
       # fails after applying some migrations still says how far PROD's schema went.
       - name: Record the migration attempt
         env:
-          SHA: ${{ needs.candidate.outputs.sha }}
+          SHA: ${{ needs.select.outputs.sha }}
         # A stale rerun must not move the tag behind a newer attempt or behind production.
         run: |
-          git fetch --quiet --force origin production 'refs/tags/prod-migrations-attempt:refs/tags/prod-migrations-attempt' 2> /dev/null \
-            || git fetch --quiet origin production
+          git fetch --quiet --force origin production 'refs/tags/prod-migrations-attempt:refs/tags/prod-migrations-attempt'
           git merge-base --is-ancestor origin/production "$SHA" \
             || { echo "::error::${SHA} is behind production; a stale release writes nothing to PROD."; exit 1; }
-          if git rev-parse --verify --quiet refs/tags/prod-migrations-attempt > /dev/null; then
-            git merge-base --is-ancestor refs/tags/prod-migrations-attempt "$SHA" \
-              || { echo "::error::A newer release already reached PROD's migrations; ${SHA} writes nothing to PROD."; exit 1; }
-          fi
-          git push --force origin "${SHA}:refs/tags/prod-migrations-attempt"
+          tag=refs/tags/prod-migrations-attempt
+          git merge-base --is-ancestor "$tag" "$SHA" \
+            || { echo "::error::A newer release already reached PROD's migrations; ${SHA} writes nothing to PROD."; exit 1; }
+          git push --force-with-lease="$tag:$(git rev-parse "$tag")" origin "${SHA}:$tag"
 
       - name: Apply pending migrations to PROD
         env:
@@ -241,11 +329,16 @@ jobs:
       - name: Deploy the edge functions to PROD
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-        run: bash .github/scripts/deploy-edge-functions.sh jbgaqpdjauzoocplgdsn
+          SHA: ${{ needs.select.outputs.sha }}
+        run: |
+          # A fallback can predate a function named by the starting commit.
+          args=()
+          if test "$SHA" != "$GITHUB_SHA"; then args+=(--present-only); fi
+          bash .github/scripts/deploy-edge-functions.sh jbgaqpdjauzoocplgdsn "${args[@]}"
 
       - name: Advance production
         env:
-          SHA: ${{ needs.candidate.outputs.sha }}
+          SHA: ${{ needs.select.outputs.sha }}
         run: git push origin "${SHA}:refs/heads/production"
 
       # Waits for the production build, redeploys a failed one once, and promotes it unless it
@@ -254,7 +347,7 @@ jobs:
         id: promote
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          SHA: ${{ needs.candidate.outputs.sha }}
+          SHA: ${{ needs.select.outputs.sha }}
         run: |
           set -o pipefail
           bash .github/scripts/release-promote.sh "$SHA" | tee "$RUNNER_TEMP/promote.log"
@@ -262,9 +355,9 @@ jobs:
 
   smoke:
     name: Check production
-    needs: [candidate, release]
+    needs: [select, release]
     # After a release, its build; in a dry run that found a candidate, the build that serves now.
-    if: ${{ !cancelled() && ((inputs.dry_run && needs.candidate.outputs.release == 'true') || needs.release.result == 'success') }}
+    if: ${{ !cancelled() && ((inputs.dry_run && needs.select.result == 'success' && needs.select.outputs.sha != '') || needs.release.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -284,6 +377,16 @@ jobs:
           DEPLOYMENT: ${{ needs.release.outputs.deployment }}
         run: bash .github/scripts/release-smoke.sh "$DEPLOYMENT"
 
+      - name: Record what shipped
+        if: ${{ !inputs.dry_run }}
+        env:
+          SHA: ${{ needs.select.outputs.sha }}
+        run: |
+          echo "Shipped $SHA and checked its production build." >> "$GITHUB_STEP_SUMMARY"
+          if test "$SHA" != "$GITHUB_SHA"; then
+            echo "Left out $GITHUB_SHA because its full run did not pass." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   proof:
     name: Alert proof
     if: ${{ inputs.alert_proof }}
@@ -297,7 +400,7 @@ jobs:
 
   alert:
     name: Alert
-    needs: [candidate, full, dev, audit, release, smoke, proof]
+    needs: [candidate, full, select, dev, audit, release, smoke, proof]
     # Only a real release on main speaks, and a run a person cancelled says nothing. Nothing
     # needs this job, so it runs after the release decision and changes none.
     if: ${{ !cancelled() && !inputs.dry_run && (github.ref == 'refs/heads/main' || inputs.alert_proof) }}
@@ -320,20 +423,40 @@ jobs:
           TITLE: "CI alert: release${{ inputs.alert_proof && ' (proof)' || '' }}"
           # A failed or held release is a production failure, so the alert assigns the owner.
           AFFECTS_PRODUCTION: true
-          RESULTS: ${{ join(needs.*.result, ' ') }}
-          SKIP: ${{ needs.candidate.outputs.skip || inputs.alert_proof }}
+          # A failed full run belongs to main. Selection fails on manual red and
+          # reports a reason when scheduled but out of green commits.
+          RESULTS: >-
+            ${{ needs.candidate.result }} ${{ needs.select.result }} ${{ needs.dev.result }}
+            ${{ needs.audit.result }} ${{ needs.release.result }} ${{ needs.smoke.result }} ${{ needs.proof.result }}
+          RELEASE_REPORT: shipping
+          SKIP: ${{ inputs.alert_proof || needs.candidate.outputs.skip }}
+          REASON: ${{ needs.select.outputs.reason }}
+          SMOKE: ${{ needs.smoke.result }}
           SKIP_REASON: ${{ needs.candidate.outputs.skip_reason || 'Proof run.' }}
-        run: bash .github/scripts/alert-issue.sh run "$TITLE" "$RESULTS" "$SKIP" "$SKIP_REASON"
+        run: |
+          if test "$SMOKE" = success; then SKIP=""; fi
+          if test -n "$REASON"; then SKIP=red-run; SKIP_REASON="$REASON"; fi
+          bash .github/scripts/alert-issue.sh run "$TITLE" "$RESULTS" "$SKIP" "$SKIP_REASON"
+      - name: Report the full run on main
+        if: ${{ !cancelled() && (needs.candidate.outputs.red_run || needs.full.result == 'failure' || needs.full.result == 'cancelled' || needs.full.result == 'success') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RED_RUN: ${{ needs.candidate.outputs.red_run }}
+          FULL_RESULT: ${{ needs.full.result }}
+          RELEASE_REPORT: main
+        run: |
+          GITHUB_RUN_ID="${RED_RUN:-$GITHUB_RUN_ID}" bash .github/scripts/alert-issue.sh run "CI alert: full run on main" "${RED_RUN:+failure} $FULL_RESULT"
       # A shipped release serves production's head again, so the hold it saw before writing to PROD
       # ends. Only that issue: a rerun of this job alone must not close a newer rollback's.
       - name: Close the rollback this release ended
-        if: ${{ needs.release.result == 'success' && needs.smoke.result == 'success' && needs.release.outputs.hold != '' }}
+        if: ${{ !cancelled() && needs.release.result == 'success' && needs.smoke.result == 'success' && needs.release.outputs.hold != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           HOLD: ${{ needs.release.outputs.hold }}
           HOLD_ATTEMPT: ${{ needs.release.outputs.hold_attempt }}
-          SHA: ${{ needs.candidate.outputs.sha }}
+          SHA: ${{ needs.select.outputs.sha }}
         # The issue must still be the rollback attempt this release saw: a later rollback rewrites it.
         run: |
           set -o pipefail

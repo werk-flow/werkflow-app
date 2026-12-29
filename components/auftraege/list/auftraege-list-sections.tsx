@@ -122,7 +122,7 @@ export function SecondaryJobListToolbar({
 }) {
   return (
     <ListPageToolbar
-      filtersBelowSearch
+      secondary
       search={{
         label: `${title} durchsuchen`,
         placeholder: JOB_SEARCH_PLACEHOLDER,

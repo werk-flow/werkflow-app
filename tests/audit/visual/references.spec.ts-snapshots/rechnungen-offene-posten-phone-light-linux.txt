@@ -1,7 +1,9 @@
 Rechnungen
 0 offene Posten bei Kunden
 Ausgang
+Eingang
 Offene Posten
+Buchhaltung
 0 €
 Offen bei Kunden
 Anzeigen

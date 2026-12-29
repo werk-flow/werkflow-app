@@ -1,6 +1,7 @@
 {
   "screens": ["admin-arbeitsvorlagen"],
   "files": [
+    "app/(app)/arbeitsvorlagen/layout.tsx",
     "app/(app)/arbeitsvorlagen/page.tsx",
     "app/(app)/arbeitsvorlagen/loading.tsx",
     "components/auftraege/work-area-nav.tsx",

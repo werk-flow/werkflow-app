@@ -1,7 +1,7 @@
 'use client';
 
-import { lazy, Suspense, useCallback, useRef, useState } from 'react';
-import { useKeptRow } from '@/components/shared/list-preview';
+import { lazy, Suspense, useCallback } from 'react';
+import { useRowPreview } from '@/components/shared/list-preview';
 import { ListPreviewSkeleton } from '@/components/shared/list-result-frame';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import type { UnifiedListEntry } from '@/lib/jobs/unified-list';
@@ -17,41 +17,33 @@ export function useWorkListPreview(
   entries: UnifiedListEntry[],
   clientMap: Record<string, string>,
   scope: string,
-  organizationId?: string,
-  localPendingIds?: ReadonlySet<string>,
+  organizationId: string | undefined,
+  localPendingIds: ReadonlySet<string>,
 ) {
+  // The shared preview starts open until the page hydrates; waiting for the width keeps its code off phones.
   const wide = useMediaQuery('(min-width: 96rem)');
-  // A temporary row has no record to read, and a settling row still awaits its server version.
-  const confirmed = localPendingIds?.size
+  // Temporary and settling rows have no confirmed version to preview.
+  const confirmed = localPendingIds.size
     ? entries.filter((entry) => !localPendingIds.has(entryId(entry)))
     : entries;
-  const { current, choose } = useKeptRow(confirmed, entryId, scope);
-  const [closed, setClosed] = useState(false);
-  const link = useRef<HTMLAnchorElement>(null);
-  const open = useCallback(
-    (id: string) => {
-      if (localPendingIds?.has(id)) return;
-      choose(id);
-      setClosed(false);
-    },
-    [choose, localPendingIds],
+  const { current, opener, preview, close } = useRowPreview<UnifiedListEntry, HTMLAnchorElement>(
+    confirmed,
+    entryId,
+    scope,
   );
-  const selected = wide && !closed ? current : undefined;
+  // Consume the click on a pending row so it cannot open a different preview or navigate.
+  const open = useCallback(
+    (id: string) => localPendingIds.has(id) || Boolean(preview?.(id)),
+    [localPendingIds, preview],
+  );
+  const selected = wide ? current : undefined;
   return {
-    onPreview: wide && entries.length ? open : undefined,
+    onPreview: wide && entries.length && preview ? open : undefined,
     selectedId: selected && entryId(selected),
-    link,
+    link: opener,
     detail: selected ? (
       <Suspense fallback={<ListPreviewSkeleton />}>
-        <Preview
-          entry={selected}
-          organizationId={organizationId}
-          clientMap={clientMap}
-          onClose={() => {
-            link.current?.focus({ preventScroll: true });
-            setClosed(true);
-          }}
-        />
+        <Preview organizationId={organizationId} entry={selected} clientMap={clientMap} onClose={close} />
       </Suspense>
     ) : undefined,
   };

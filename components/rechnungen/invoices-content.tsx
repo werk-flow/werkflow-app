@@ -1,15 +1,19 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 
+import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
 import { ListPagePager } from '@/components/shared/list-page';
 import { PageActionButton, usePageAction } from '@/components/shared/page-action';
 import type { RegionState } from '@/components/shared/section';
+import { Field } from '@/components/ui/field';
+import { RadioGroup } from '@/components/ui/radio-group';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { InvoiceListQuery, InvoicePage } from '@/lib/invoices/list-page';
+import { invoiceListFilterSchema, INVOICE_STATUS_LABELS, type InvoiceListFilter } from '@/lib/invoices/types';
 import { CreateInvoiceDialog } from './create-invoice-dialog';
-import { InvoiceResults, type InvoiceTab } from './invoices-columns';
+import { InvoiceResults, INVOICE_STATUS_BUTTON } from './invoices-columns';
 import { InvoiceRows, WaitingInvoicesLink } from './invoices-list';
 
 /** Customer and work options load in the dialog, independently of the list read. */
@@ -42,6 +46,8 @@ function resultsFor(page: InvoicePage | null, onReset: () => void): RegionState 
   };
 }
 
+type Status = InvoiceListFilter | 'alle';
+
 export function InvoicesContent({
   page,
   query,
@@ -53,20 +59,46 @@ export function InvoicesContent({
 }) {
   useRealtimeRouterRefresh({ tables: ['invoices', 'clients'] });
   const navigation = useListNavigation();
-  // Keep the latest text and tab together while a debounced search or a page read is pending.
+  // Keep the latest text and status together while a debounced search or a page read is pending.
   const [pending, setPending] = useState(query);
   const { search, status } = navigation.busy ? pending : query;
   const waitingCount = page?.waitingCount ?? 0;
-  function changeStatus(value: InvoiceTab) {
+  const changeStatus = (value: Status) => {
     const next = value === 'alle' ? null : value;
     setPending({ search, status: next, page: 1 });
     navigation.navigate({ status: next, page: 1 });
-  }
+  };
+  const filters: ComponentProps<typeof ListFilters>['filters'] = [
+    {
+      ...INVOICE_STATUS_BUTTON,
+      value: status ? INVOICE_STATUS_LABELS[status] : INVOICE_STATUS_BUTTON.value,
+      fields: (id) => (
+        <Field label="Status" htmlFor={id}>
+          <RadioGroup<Status>
+            options={[
+              { value: 'alle', label: 'Alle' },
+              ...invoiceListFilterSchema.options.map((value) => ({
+                value,
+                label:
+                  value === 'zur_freigabe' && waitingCount > 0
+                    ? `${INVOICE_STATUS_LABELS[value]} (${waitingCount})`
+                    : INVOICE_STATUS_LABELS[value],
+              })),
+            ]}
+            value={status ?? 'alle'}
+            onChange={changeStatus}
+          />
+        </Field>
+      ),
+      ...(status && { clear: () => changeStatus('alle') }),
+    },
+  ];
   return (
     <InvoiceResults
-      waitingCount={waitingCount}
       figures={isAdmin && waitingCount > 0 ? <WaitingInvoicesLink count={waitingCount} /> : null}
-      tabs={{ value: status ?? 'alle', onChange: changeStatus }}
+      phoneFilter={<ListFilterSheet filters={filters} />}
+      filters={<ListFilters filters={filters} />}
+      chips={<ListFilterChips filters={filters} />}
       search={{
         value: search,
         onChange: (value) => {

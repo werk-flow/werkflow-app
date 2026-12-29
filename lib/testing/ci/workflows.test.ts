@@ -2,10 +2,11 @@
 // fails here, before a check silently stops running.
 // check:changed scans .github/workflows/*.{yml,yaml} .github/scripts/*.sh
 import { expect, test } from 'bun:test';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { z } from 'zod';
 import { readWorkflow, WORKFLOWS_FOLDER } from '../ci-workflow';
+import { temporaryDirectory } from '../temporary-directory';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
 
@@ -72,9 +73,15 @@ const WORKFLOWS: Readonly<Record<string, { on: Record<string, unknown>; jobs: re
   },
   'nightly.yml': {
     on: { workflow_dispatch: ANY },
-    jobs: ['decide', 'full', 'quarantine', 'mobile', 'dependencies', 'staging', 'proof', 'alert'],
+    jobs: ['decide', 'full', 'quarantine', 'mobile', 'updates', 'dependencies', 'staging', 'proof', 'alert'],
   },
+  'phone-apk.yml': { on: { workflow_dispatch: ANY }, jobs: ['build', 'sign'] },
   'phone-store.yml': { on: { workflow_dispatch: ANY }, jobs: ['build'] },
+  'phone-update-proof.yml': { on: { workflow_call: ANY, workflow_dispatch: ANY }, jobs: ['updates'] },
+  'phone-update.yml': {
+    on: { workflow_call: ANY, workflow_dispatch: ANY },
+    jobs: ['export', 'publish', 'alert'],
+  },
   'pr-screenshots.yml': { on: { pull_request: { types: ['closed'] } }, jobs: ['delete'] },
   'prod-inspect.yml': {
     on: { schedule: [{ cron: '0 6 * * *' }], workflow_dispatch: ANY },
@@ -87,7 +94,7 @@ const WORKFLOWS: Readonly<Record<string, { on: Record<string, unknown>; jobs: re
   'production-alert.yml': { on: { workflow_dispatch: ANY }, jobs: ['alert'] },
   'release.yml': {
     on: { workflow_dispatch: ANY },
-    jobs: ['candidate', 'full', 'dev', 'audit', 'release', 'smoke', 'proof', 'alert'],
+    jobs: ['candidate', 'full', 'select', 'dev', 'audit', 'release', 'smoke', 'proof', 'alert'],
   },
   'retarget-notice.yml': { on: { pull_request: { types: ['edited'] } }, jobs: ['notice'] },
   'rollback.yml': { on: { workflow_dispatch: ANY }, jobs: ['plan', 'rollback', 'alert'] },
@@ -97,7 +104,7 @@ const WORKFLOWS: Readonly<Record<string, { on: Record<string, unknown>; jobs: re
   },
   'staging.yml': {
     on: { push: { branches: ['main'] }, workflow_dispatch: ANY },
-    jobs: ['migrate', 'deploy', 'security', 'alert'],
+    jobs: ['migrate', 'deploy', 'phone', 'security', 'alert'],
   },
 };
 
@@ -123,6 +130,38 @@ test('each workflow has exactly its listed events and jobs', () => {
   expect(actual).toEqual(WORKFLOWS);
 });
 
+test('closing PR 12 removes only its assets from both releases and reports GitHub errors', () => {
+  const workflow = readWorkflow('pr-screenshots.yml');
+  const name = workflow.text('jobs', 'delete', 'steps', 0, 'name');
+  const stub = temporaryDirectory('pr-screenshots-');
+  writeFileSync(
+    join(stub, 'gh'),
+    `#!/usr/bin/env bash
+if [[ $1 == "$FAIL" ]]; then echo 'gh: Bad Gateway (HTTP 502)' >&2; exit 1; fi
+if [[ $2 == delete-asset ]]; then echo "$3 $4" >> "$RUNNER_TEMP/deleted"; exit 0; fi
+[[ $1 == api && $2 == repos/{owner}/{repo}/releases/tags/* ]] || exit 1
+if [[ $2 == */"$MISSING" ]]; then echo 'gh: Not Found (HTTP 404)' >&2; exit 1; fi
+jq -r "$4" <<< '{"assets":[{"name":"pr12-site.png"},{"name":"pr123-site.png"}]}'
+`,
+    { mode: 0o755 },
+  );
+  const run = (extra: Record<string, string> = {}) =>
+    workflow.runStep('delete', name, {
+      env: { PATH: `${stub}:${process.env.PATH}`, RUNNER_TEMP: stub, PR: '12', ...extra },
+    });
+  expect(run().passed).toBe(true);
+  expect(readFileSync(join(stub, 'deleted'), 'utf8').trim().split('\n').sort()).toEqual([
+    'pr-screenshots pr12-site.png',
+    'pr-screenshots-2 pr12-site.png',
+  ]);
+  writeFileSync(join(stub, 'deleted'), '');
+  expect(run({ MISSING: 'pr-screenshots-2' }).passed).toBe(true);
+  expect(readFileSync(join(stub, 'deleted'), 'utf8')).toBe('pr-screenshots pr12-site.png\n');
+  expect(run({ PR: '42', FAIL: 'release' }).passed).toBe(true);
+  expect(run({ FAIL: 'api' }).passed).toBe(false);
+  expect(run({ FAIL: 'release' }).passed).toBe(false);
+});
+
 test('every workflow that calls the CI asks for the full tier', () => {
   const calls = Object.keys(WORKFLOWS).flatMap((file) =>
     Object.entries(recordSchema.parse(readWorkflow(file).at('jobs'))).flatMap(([job, value]) => {
@@ -141,25 +180,72 @@ test('every workflow that calls the CI asks for the full tier', () => {
 });
 
 // GitHub now and then leaves a fetch of the whole history unanswered until the job's limit, which
-// failed main and threw pull requests out of the merge queue (#1791).
-test('a CI checkout of the whole history has a time limit and one fresh try', () => {
-  const jobsSchema = z.record(z.string(), z.object({ steps: z.array(recordSchema) }));
-  const historySchema = z.object({ with: z.object({ 'fetch-depth': z.literal(0) }) });
-  const whole = Object.entries(jobsSchema.parse(readWorkflow('ci.yml').at('jobs'))).flatMap(
-    ([job, { steps }]) => {
-      const checkouts = steps.filter((step) => historySchema.safeParse(step).success);
-      return checkouts.length > 0 ? [{ job, steps, checkouts }] : [];
-    },
+// failed main, threw pull requests out of the merge queue (#1791) and failed the look-ahead (#1471).
+test('every checkout of the whole history has a time limit and one fresh try', () => {
+  const jobSchema = z.object({ 'timeout-minutes': z.number().optional(), steps: z.array(recordSchema) });
+  const historySchema = z.object({
+    uses: z.string(),
+    with: z.looseObject({ 'fetch-depth': z.union([z.literal(0), z.literal('0')]) }),
+  });
+  const isWhole = (step: unknown) => historySchema.safeParse(step).success;
+  const whole = Object.keys(WORKFLOWS).flatMap((file) =>
+    Object.entries(recordSchema.parse(readWorkflow(file).at('jobs'))).flatMap(([job, value]) => {
+      // A job that calls another workflow has no steps.
+      if (!('steps' in recordSchema.parse(value))) return [];
+      const { steps, 'timeout-minutes': limit } = jobSchema.parse(value);
+      const first = steps.findIndex(isWhole);
+      return first === -1 ? [] : [{ name: `${file}#${job}`, limit, steps, first }];
+    }),
   );
-  expect(whole.map(({ job }) => job)).toEqual(['plan', 'fast', 'check']);
-  for (const { job, steps, checkouts } of whole) {
-    const checkout = { uses: checkouts[0]?.uses, with: { 'fetch-depth': 0 } };
-    expect(checkouts, job).toEqual([
-      { id: 'checkout', ...checkout, 'timeout-minutes': 2, 'continue-on-error': true },
-      { if: "steps.checkout.outcome != 'success'", ...checkout, 'timeout-minutes': 4 },
-    ]);
-    expect(steps.slice(0, 2), job).toEqual(checkouts);
+  // The first try comes before every step that needs the files.
+  expect(whole.map(({ name, first }) => `${name} ${first}`)).toEqual([
+    'ci.yml#plan 0',
+    'ci.yml#fast 0',
+    'ci.yml#check 0',
+    'date-lookahead.yml#build 0',
+    'date-lookahead.yml#leg 1',
+    'main-full-run.yml#decide 0',
+    'phone-store.yml#build 1',
+    'phone-update.yml#export 0',
+    'release.yml#candidate 0',
+    'release.yml#select 0',
+    'release.yml#release 1',
+    'rollback.yml#plan 0',
+    'rollback.yml#rollback 0',
+  ]);
+  const cutOff = "steps.checkout.outcome != 'success'";
+  for (const { name, limit, steps, first } of whole) {
+    const { uses, with: inputs } = historySchema.parse(steps[first]);
+    // Both tries fit into the job's own limit.
+    if (limit === undefined) throw new Error(`${name} has no time limit`);
+    const fresh = limit > 6 ? 4 : 2;
+    expect(2 + fresh, name).toBeLessThan(limit);
+    // A job that must not keep the token also removes the one a cut-off try left behind.
+    const cleanup =
+      String(inputs['persist-credentials']) === 'false'
+        ? [{ if: cutOff, run: 'rm -f "$RUNNER_TEMP"/git-credentials-*.config' }]
+        : [];
+    const pair = [
+      { id: 'checkout', uses, with: inputs, 'timeout-minutes': 2, 'continue-on-error': true },
+      ...cleanup,
+      { if: cutOff, uses, with: inputs, 'timeout-minutes': fresh },
+    ];
+    expect(steps.slice(first, first + pair.length), name).toEqual(pair);
+    expect(steps.filter(isWhole), name).toHaveLength(2);
   }
+});
+
+test('component shards get one fresh shallow checkout only if the first fails, and both are bounded', () => {
+  const ci = readWorkflow('ci.yml');
+  const steps = z.array(recordSchema).parse(ci.at('jobs', 'components', 'steps'));
+  const uses = ci.text('jobs', 'components', 'steps', 0, 'uses');
+  expect(uses).toMatch(/^actions\/checkout@[0-9a-f]{40}$/);
+  expect(steps.slice(0, 2)).toEqual([
+    { id: 'checkout', uses, 'timeout-minutes': 2, 'continue-on-error': true },
+    { if: "steps.checkout.outcome != 'success'", uses, 'timeout-minutes': 4 },
+  ]);
+  expect(steps.filter((step) => String(step.uses).startsWith('actions/checkout@'))).toHaveLength(2);
+  expect(ci.at('jobs', 'components', 'continue-on-error')).toBeUndefined();
 });
 
 /** Each check of health.yml by its job; a keyed one must read a secret, or it passes without a login. */

@@ -4,7 +4,7 @@ On a workstation with a Boat key, `bun run test:verify`, each [focused browser r
 
 ## How a run picks Boat
 
-`lib/testing/boat/verify-on-boat.ts` owns the choice. A run goes to Boat unless one of these holds; then it runs locally and prints why. Without a usable key, or when Boat fails, only the cheap groups run locally ([Fallback](#fallback)).
+`lib/testing/boat/verify-on-boat.ts` owns the choice. By default, a run goes to Boat unless one of these holds. Without a usable key, or when Boat fails, only the cheap groups run locally ([Fallback](#fallback)). To keep a SQL measurement off the workstation, [require Boat](#measure-one-sql-group-on-boat).
 
 - CI, or the Boat machine itself.
 - `WERKFLOW_VERIFY_LOCAL=1`.
@@ -25,15 +25,27 @@ A proof records its backend by a digest of `.env.local`, which on a workstation 
 
 `static:docs` cannot read the private werkflow-business clone on Boat and leaves its links unchecked, as CI does without its token.
 
+### Measure one SQL group on Boat
+
+Commit every change, then replace `sql:<name>` with one registered group ID.
+
+```sh
+bun run test:verify --boat-sql-only --fresh --group 'sql:<name>'
+```
+
+`--fresh` forces execution even when a proof exists. Use change mode and the local target. The target is the fresh stack on Boat. The workstation skips its shared stack and sends the group only if the plan runs that group alone. The machine returns the usual proof and exit status.
+
+The run uses the ordinary [daily share](boat-budget.md#when-the-days-time-is-used-up). CI, a Boat machine, `WERKFLOW_VERIFY_LOCAL=1`, `WERKFLOW_BOAT_ALERT`, and `--untimed` are incompatible with this option. If planning fails, the tree is dirty, or Boat is unavailable, the command exits nonzero without requesting a workstation slot or running any group here.
+
 ### Tell which ran
 
 - `[verify] Running on Boat machine bx_…` opens a Boat run. Its last line reports machine time and cost when available.
 - `[verify] Running locally: <reason>` opens a whole local run that belongs on the workstation.
-- `[verify] BOAT IS UNAVAILABLE: <reason>` in a block after the plan: the heavy groups did not run ([Fallback](#fallback)). A plan without heavy groups prints one line `[verify] Boat is unavailable: <reason>` instead.
+- `[verify] BOAT IS UNAVAILABLE: <reason>` appears before the run waits for a local slot. The [fallback](#fallback) plan lists any groups that cannot run here.
 
 ### Fallback
 
-When Boat is unavailable, a run never sends its heavy groups to the workstation by default. A heavy local fallback once overloaded the shared PC for hours.
+These fallback rules apply to ordinary runs. [`--boat-sql-only`](#measure-one-sql-group-on-boat) never falls back. A heavy local fallback once overloaded the shared PC for hours.
 
 Boat is unavailable when one of these happens before the results are back:
 
@@ -46,7 +58,7 @@ Boat is unavailable when one of these happens before the results are back:
 - The [budget](boat-budget.md#when-the-days-time-is-used-up) takes no run of this kind now, or cannot be read.
 - A path differs from `HEAD`: Boat runs only [committed trees](boat-budget.md#use-a-machine-well).
 
-The run then plans locally and runs only what costs the workstation little: the SQL groups, the static gates other than `static:lint` (on the PC also not `static:typecheck`), and timed wall-clock groups. While the shared stack lacks a migration of this tree, no group that reads the stack runs, SQL groups included, because the result would come from the old schema. Those groups, `static:lint`, `unit:all`, `ui:contracts` and every other browser group are recorded `blocked` with the reason, as [blocked verification](testing.md#failures), not a product failure. A block after the plan names the reason, each held-back group with its usual local cost, and the command that runs them on the workstation deliberately: `WERKFLOW_VERIFY_LOCAL=1 bun run test:verify` with the same arguments. Such a run cannot pass: it exits 1, its report reads `failed`, and its last line starts `NOT A PASS`. The next run selects the blocked groups again. A test failure on Boat is a result, never unavailability. CI and the Boat machine never ask Boat and run their whole plan.
+The run then plans locally and runs only what costs the workstation little: the SQL groups, the static gates other than `static:lint` (on the PC also not `static:typecheck`), and timed wall-clock groups. While the shared stack lacks a migration of this tree, no group that reads the stack runs, SQL groups included, because the result would come from the old schema. Those groups, `static:lint`, `unit:all`, `ui:contracts` and every other browser group are recorded `blocked` with the reason, as [blocked verification](testing.md#failures), not a product failure. A block after the plan names each held-back group with its usual local cost, and the command that runs them on the workstation deliberately: `WERKFLOW_VERIFY_LOCAL=1 bun run test:verify` with the same arguments. Such a run cannot pass: it exits 1, its report reads `failed`, and its last line starts `NOT A PASS`. The next run selects the blocked groups again. A test failure on Boat is a result, never unavailability. CI and the Boat machine never ask Boat and run their whole plan.
 
 A failed connection during creation gets two retries over 30 s with the same idempotency key, so Boat starts at most one machine.
 

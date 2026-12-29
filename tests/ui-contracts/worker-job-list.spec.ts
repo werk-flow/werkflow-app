@@ -25,6 +25,7 @@ for (const width of [320, 375, 768, 1280, 1920]) {
       expect(box?.height).toBeGreaterThanOrEqual(44);
     }
     await expect(main).not.toContainText('Planen');
+    await expect(main.locator('[data-pattern-region="primary"]').getByRole('button')).toHaveCount(0);
     await expect(main.getByRole('button', { name: /Erstellen|Bearbeiten|Löschen|Aktionen/ })).toHaveCount(0);
     await expect(main.getByRole('link', { name: 'Heizkörper entlüften', exact: true })).toHaveAttribute(
       'href',

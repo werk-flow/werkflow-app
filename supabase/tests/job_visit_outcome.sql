@@ -452,6 +452,7 @@ insert into public.work_blockers (id, organization_id, job_id, kind, state, is_l
 set local session_replication_role = origin;
 update public.planning_occurrences set created_at = created_at - interval '2 hours'
 where id = '72200000-0000-4000-8000-000000000040';
+set constraints public.refresh_visit_reviews immediate;
 set local role service_role;
 
 -- 6. Aufgaben: one entry per visit, the visit's latest report by capture. A

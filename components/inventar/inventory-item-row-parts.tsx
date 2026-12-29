@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
+import { Fragment, useState, type ComponentProps, type ReactElement, type ReactNode, type Ref } from 'react';
 import { MoreHorizontal, Pencil, SlidersHorizontal } from 'lucide-react';
 
 import { ListResultRow } from '@/components/shared/list-rows';
@@ -25,6 +25,8 @@ import {
 import { isInventoryUnitCode } from '@/lib/inventory/units';
 import { cn } from '@/lib/utils';
 import type { PendingItemDraft } from './inventory-form-state';
+import { PlainButton } from '@/components/ui/plain-button';
+import { TRANSFER_STOCK } from './inventory-parts';
 import { ITEM_COLUMN_CLASS } from './inventory-table-columns';
 import { InventoryTransferDialog } from './inventory-transfer-dialog';
 
@@ -41,7 +43,7 @@ type ItemRowProps = ItemRowActions & {
 };
 
 /** Marks an article saved before the unit list with a unit outside it; its edit asks for a unit. */
-function UnitCheckBadge({ unit }: { unit: string }) {
+export function UnitCheckBadge({ unit }: { unit: string }) {
   if (isInventoryUnitCode(unit)) return null;
   return (
     <StatusPill domain="articleUnit" state="check">
@@ -51,7 +53,7 @@ function UnitCheckBadge({ unit }: { unit: string }) {
 }
 
 /** What names an article beside its name; what it lacks is left out. */
-function itemIdentifiers(item: InventoryOverviewItem): string[] {
+export function itemIdentifiers(item: InventoryOverviewItem): string[] {
   return [
     item.internalSku && `SKU ${item.internalSku}`,
     item.primaryBarcode && `Barcode ${item.primaryBarcode}`,
@@ -59,7 +61,7 @@ function itemIdentifiers(item: InventoryOverviewItem): string[] {
   ].filter((value): value is string => Boolean(value));
 }
 
-function StockStatusPill({ item }: { item: InventoryOverviewItem }) {
+export function StockStatusPill({ item }: { item: InventoryOverviewItem }) {
   return (
     <StatusPill domain="stock" state={item.stockStatus}>
       {INVENTORY_STOCK_STATUS_LABELS[item.stockStatus]}
@@ -86,10 +88,10 @@ export function InventoryItemPhoneRow({
       <ListResultRow
         title={item.name}
         status={
-          <>
+          <span className="flex items-center gap-2 self-start">
             <InlinePending active={busy} />
             <StockStatusPill item={item} />
-          </>
+          </span>
         }
         meta={
           <>
@@ -136,7 +138,7 @@ export function PendingItemPhoneRow({ item, label }: { item: PendingItemDraft; l
               {item.internalSku && ` · SKU ${item.internalSku}`}
             </span>
             <span className="basis-full tabular-nums">
-              Bestand {formatInventoryQuantity(item.quantity, item.unit)}
+              Bestand {formatInventoryQuantity(item.quantity, item.unit, 3)}
               {item.locationName && ` · ${item.locationName}`}
             </span>
           </>
@@ -147,13 +149,30 @@ export function PendingItemPhoneRow({ item, label }: { item: PendingItemDraft; l
 }
 
 /** The desktop table cells of a stored item, in column order. */
-export function InventoryItemCells({ item, busy, onEdit, onAdjust, locations }: ItemRowProps) {
+export function InventoryItemCells({
+  item,
+  busy,
+  onEdit,
+  onAdjust,
+  locations,
+  preview,
+}: ItemRowProps & { preview?: InventoryPreview }) {
   const identifiers = itemIdentifiers(item);
   return (
     <>
-      <TableCell identity>
-        <div className="flex items-center gap-2">
-          <p className="font-semibold wrap-anywhere leading-tight">{item.name}</p>
+      <TableCell
+        identity
+        data-state={preview?.id === item.id ? 'open' : undefined}
+        className={cn(ITEM_COLUMN_CLASS.name, 'data-[state=open]:bg-hover')}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          {preview ? (
+            <PreviewButton id={item.id} name={item.name} preview={preview}>
+              {item.name}
+            </PreviewButton>
+          ) : (
+            <p className="font-semibold wrap-anywhere leading-tight">{item.name}</p>
+          )}
           <InlinePending active={busy} />
           <UnitCheckBadge unit={item.unit} />
         </div>
@@ -163,7 +182,7 @@ export function InventoryItemCells({ item, busy, onEdit, onAdjust, locations }: 
         <Badge variant="muted">{INVENTORY_ITEM_TYPE_LABELS[item.itemType]}</Badge>
       </TableCell>
       <TableCell className={ITEM_COLUMN_CLASS.location}>
-        <StockPlaces item={item} locations={locations} className="2xl:flex-wrap" />
+        <StockPlaces item={item} locations={locations} />
       </TableCell>
       <TableCell numeric className={cn(ITEM_COLUMN_CLASS.onHand, 'whitespace-normal 2xl:whitespace-nowrap')}>
         <TableOnHand quantity={item.totalOnHand} reserved={item.reservedQuantity} unit={item.unit} />
@@ -183,7 +202,7 @@ export function InventoryItemCells({ item, busy, onEdit, onAdjust, locations }: 
       <TableCell>
         <StockStatusPill item={item} />
       </TableCell>
-      <TableActionsCell className="sm:[@media(hover:hover)_and_(pointer:fine)]:opacity-0 sm:group-hover:opacity-100 group-focus-within:opacity-100">
+      <TableActionsCell className={ITEM_COLUMN_CLASS.actions}>
         <ItemActionsMenu item={item} onEdit={onEdit} onAdjust={onAdjust} />
       </TableActionsCell>
     </>
@@ -234,10 +253,7 @@ export function pendingItemRowCells(item: PendingItemDraft): Partial<Record<stri
     ),
     type: <Badge variant="muted">{INVENTORY_ITEM_TYPE_LABELS[item.itemType]}</Badge>,
     location: item.locationName ? (
-      <span className="text-xs">
-        <span className="font-medium">{item.locationName}</span>{' '}
-        <span className="text-muted-foreground">{formatInventoryQuantity(item.quantity, item.unit)}</span>
-      </span>
+      <ArticlePlaceStock name={item.locationName} quantity={item.quantity} unit={item.unit} />
     ) : (
       <span className="text-muted-foreground">-</span>
     ),
@@ -258,7 +274,7 @@ export function pendingItemRowCells(item: PendingItemDraft): Partial<Record<stri
     ),
     available: (
       <span className="ml-auto tabular-nums font-medium">
-        {formatInventoryQuantity(item.quantity, item.unit)}
+        {formatInventoryQuantity(item.quantity, item.unit, 3)}
       </span>
     ),
   };
@@ -301,7 +317,7 @@ export function TransferStockButton({
   return (
     <>
       <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-        Umlagern
+        {TRANSFER_STOCK}
       </Button>
       {open && (
         <InventoryTransferDialog
@@ -316,35 +332,47 @@ export function TransferStockButton({
   );
 }
 
-function StockPlaces({
-  item,
-  locations,
-  className = 'flex-wrap',
+function ArticlePlaceStock({
+  name,
+  quantity,
+  unit,
+  reserved = 0,
 }: {
-  item: InventoryOverviewItem;
-  locations: InventoryLocation[];
-  className?: string;
+  name: string;
+  quantity: number;
+  unit: string;
+  reserved?: number;
 }) {
+  return (
+    <div className="min-w-0 text-xs wrap-anywhere">
+      <p className="font-medium">{name}</p>
+      <p className="tabular-nums">
+        {formatInventoryQuantity(quantity, unit, 3)}
+        {reserved > 0 && (
+          <span className="text-muted-foreground">
+            {' '}
+            · {reserved.toLocaleString('de-DE')} reserviert · {(quantity - reserved).toLocaleString('de-DE')}{' '}
+            verfügbar
+          </span>
+        )}
+      </p>
+    </div>
+  );
+}
+
+function StockPlaces({ item, locations }: { item: InventoryOverviewItem; locations: InventoryLocation[] }) {
   if (item.stockByLocation.length === 0)
     return <p className="text-xs text-muted-foreground">In keinem Lager</p>;
   return (
     <div className="space-y-2">
       {item.stockByLocation.map((stock) => (
-        <div key={stock.locationId} className={cn('flex items-center gap-2 text-xs', className)}>
-          <span>
-            {stock.locationName}{' '}
-            <span className="inline-block">
-              {formatInventoryQuantity(stock.quantityOnHand, item.unit, 3)}
-            </span>
-            {stock.reservedQuantity > 0 && (
-              <span className="text-muted-foreground">
-                {' '}
-                · {formatInventoryQuantity(stock.reservedQuantity, item.unit, 3)} reserviert ·{' '}
-                {formatInventoryQuantity(stock.quantityOnHand - stock.reservedQuantity, item.unit, 3)}{' '}
-                verfügbar
-              </span>
-            )}
-          </span>
+        <div key={stock.locationId} className="flex items-center justify-between gap-2">
+          <ArticlePlaceStock
+            name={stock.locationName}
+            quantity={stock.quantityOnHand}
+            unit={item.unit}
+            reserved={stock.reservedQuantity}
+          />
           {item.isActive &&
             item.trackQuantity &&
             locations.some((location) => location.id === stock.locationId && location.isActive) && (
@@ -353,5 +381,59 @@ function StockPlaces({
         </div>
       ))}
     </div>
+  );
+}
+
+type StockAtPlace = InventoryOverviewItem['stockByLocation'][number];
+
+/** On hand at the place, and what is reserved and still available there. */
+export function PlaceQuantity({ stock, unit }: { stock: StockAtPlace; unit: string }): ReactElement {
+  const amount = (quantity: number) => formatInventoryQuantity(quantity, unit, 3);
+  const { quantityOnHand, reservedQuantity } = stock;
+  return (
+    <div className={cn('md:text-right', reservedQuantity > 0 && 'md:w-44')}>
+      {amount(quantityOnHand)}
+      {reservedQuantity > 0 && (
+        <p className="text-xs text-muted-foreground">
+          <span className="inline-block">{amount(reservedQuantity)} reserviert</span> ·{' '}
+          <span className="inline-block">{amount(quantityOnHand - reservedQuantity)} verfügbar</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+export type InventoryPreview =
+  | {
+      id: string | undefined;
+      opener: Ref<HTMLButtonElement>;
+      choose: (id: string) => boolean;
+    }
+  | undefined;
+
+/** A separate preview button keeps the order link available even with a pane open. */
+export function PreviewButton({
+  id,
+  name,
+  preview,
+  children,
+}: {
+  id: string;
+  name: string;
+  preview: InventoryPreview;
+  children: ReactNode;
+}) {
+  if (!preview) return null;
+  const selected = preview.id === id;
+  return (
+    <PlainButton
+      aria-label={`Vorschau für ${name}`}
+      ref={selected ? preview.opener : null}
+      aria-pressed={selected}
+      onClick={() => preview.choose(id)}
+      className="list-title press-link font-semibold text-left text-primary-text wrap-anywhere"
+    >
+      {children}
+    </PlainButton>
   );
 }

@@ -3,6 +3,7 @@
 import { WorkAreaNav } from '@/components/auftraege/work-area-nav';
 import {
   TEMPLATE_PRIMARY,
+  TemplateSummary,
   WorkTemplatesContentSkeleton,
 } from '@/components/arbeitsvorlagen/template-list-frame';
 import { ListPageSkeleton } from '@/components/shared/list-page-frame';
@@ -15,7 +16,12 @@ export function WorkTemplatesPageSkeleton() {
   const { activeOrg } = useOrganization();
   if (!activeOrg || !canDoOfficeWork(activeOrg.role)) return <WorkTemplatesContentSkeleton />;
   return (
-    <ListPageSkeleton title="Arbeitsvorlagen" nav={<WorkAreaNav />} summary={null} primary={TEMPLATE_PRIMARY}>
+    <ListPageSkeleton
+      title="Arbeitsvorlagen"
+      nav={<WorkAreaNav />}
+      summary={<TemplateSummary loading />}
+      primary={TEMPLATE_PRIMARY}
+    >
       <WorkTemplatesContentSkeleton />
     </ListPageSkeleton>
   );

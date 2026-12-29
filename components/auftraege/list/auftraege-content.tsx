@@ -99,7 +99,15 @@ function AuftraegeActiveSection({
   const slots = useJobListFilterSlots(query, members, true);
   return (
     <ActiveJobListFrame
-      figures={<WorkListFigures figures={{ counts, interruptedHref, office }} />}
+      figures={
+        <WorkListFigures
+          office={office}
+          total={counts.alle}
+          running={counts.in_progress}
+          interrupted={counts.interrupted}
+          interruptedHref={interruptedHref}
+        />
+      }
       detail={preview.detail}
       titleId="auftraege-active-title"
       title={

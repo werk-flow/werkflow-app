@@ -258,7 +258,7 @@ for (const [route, page] of Object.entries(pages)) {
 const request = await render(pages['/anfragen/[requestId]']);
 assert.equal(field(request, 'props', 'read', 'data', 'request', 'summary'), 'Heizung fällt aus');
 const customer = await render(pages['/kunden/[clientId]']);
-assert.equal(field(customer, 'props', 'client', 'name'), 'Geschützter Kunde');
+assert.equal(field(customer, 'props', 'read', 'client', 'name'), 'Geschützter Kunde');
 const bueroNavigation = navItemsFor('buero').map((item) => item.href);
 for (const href of officeNavigation)
   assert.ok(bueroNavigation.includes(href), `the Büro navigation hides ${href}`);

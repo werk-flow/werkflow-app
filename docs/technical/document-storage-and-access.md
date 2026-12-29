@@ -35,11 +35,12 @@ Postgres holds metadata: folders, documents, links, categories, trash state, ver
 
 ## Generated documents
 
-`lib/document-rendering/` is the one renderer of generated business documents: offers, invoices and Serviceberichte. A caller maps its records, amounts computed, into the module's plain model; the module imports no domain or database type.
+`lib/document-rendering/` alone renders offers, invoices, Serviceberichte and [photo cases](../features/automations.md#current-product-baseline). Callers supply plain models with computed amounts. The renderer imports no domain or database types.
 
 - It runs in the app's Node functions with `pdf-lib` and bundled Geist font subsets; no browser or external service sees a document.
 - The same model gives the same bytes, dates included, so its preview equals the stored copy.
 - Optional stationery (a PDF page or an image for the first page, another for the following pages) lies under the content, which keeps to the stationery's margins. Without it the module draws a plain letterhead from logo and sender.
+- Case PDFs stream without filing.
 - Every page says „Seite x von y“ and repeats the table header; a position keeps its first description line, a subtotal its section's last position.
 - `lib/invoicing/` embeds or sends invoice XML only after the EN 16931 check passed. An invoice PDF is PDF/A-3b with the XML as `factur-x.xml`, read back from the saved bytes. Only CI checks PDF/A (Mustang, veraPDF), so invoices print stationery as plain letterhead.
 - An invoice's original is the PDF of its issue snapshot, filed once (`register_invoice_original`: ten-year class, customer link only); the same build renders identical bytes.
@@ -125,8 +126,8 @@ Permanent and organization deletions queue objects in `storage_purge_queue` in t
 - An export archive needs no backup day. The build's claim queues it 7 days ahead before the build stores anything, and records in `writes_end_at` when every build of that path has ended: 15 minutes after the latest claim, three times the export page's `maxDuration`. Until then the purge neither releases, claims nor completes the entry, and queueing it again makes it due no earlier, so an archive stored after a listing or purge run stays queued.
 - A failed deletion keeps its entry and attempt count for the next run. The route answers 500, which the [production watcher](recovery-and-incidents.md#monitoring) reports, and 503 without `CRON_SECRET`. Its body and logs carry counts and error codes, never a path.
 - The run also finishes [account deletions](../features/employee-management.md#current-product-baseline) (`lib/auth/account-erasure.ts`): leftover pictures in Supabase's public bucket, without delay, and emptied logins no personnel record names.
-- An invoice original queues its key before storing it (`lib/invoices/original.ts`), so an uncommitted one goes once due. A customer's photo queues its key, `{organizationId}/fotos/{caseId}/{photoId}.jpg`, and its staging key before its upload is signed.
-- DEV and the local stack queue but never purge. Seeder and test resets, and an object no row ever referenced, such as a refused upload's copy, are deleted at once.
+- An invoice original queues its key before storing it (`lib/invoices/original.ts`), so an uncommitted one goes once due. A customer's photo queues its key, `{organizationId}/fotos/{caseId}/{photoId}.jpg`, and its staging key (one day) before signing the upload.
+- Local and staging queue deletions but never purge. Seeder and test resets delete files immediately, as does [cleanup of unregistered copies](#upload-flow).
 - Residual: a signed upload URL stays valid for 30 minutes (`SIGNED_UPLOAD_URL_EXPIRES_SECONDS` in `lib/storage/r2.ts`). A later upload, or a failed second listing or queueing (logged as `deleteOrganization: stored file listing failed` or `late file queueing failed`), leaves an object in no row and no queue. Each object without a `storage_purge_queue` entry under a top-level prefix whose organization has no `organizations` row is one; keep it for review (below).
 
 No other feature reports or deletes orphaned objects (another abandoned staging object, unregistered copy or photo claim). A later admin page lists candidates for review, never purges by prefix ([recovery runbook](recovery-and-incidents.md#restore-procedure-database)).

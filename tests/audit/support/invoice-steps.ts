@@ -1,4 +1,9 @@
 import type { Locator, Page } from '@playwright/test';
+import {
+  invoiceFixtureField,
+  readSupplierRegistration,
+  type PersistedSupplierRegistration,
+} from '../../golden/support/db/invoices';
 
 import { openMenuItem } from '../../golden/support/steps/shared';
 
@@ -17,6 +22,16 @@ type CancelMode = keyof typeof CANCEL_MODES;
 const DRAFT_TITLE = 'Rechnungsentwurf';
 const REASON_LABEL = 'Grund der Stornierung';
 const CHAIN_TITLE = 'Storno und Korrektur';
+
+export function invoicePhoneFilter(page: Page) {
+  const cancelled = INVOICE_STATUS_LABELS.storniert;
+  return {
+    open: page.getByRole('button', { name: 'Filter', exact: true }),
+    cancelled: page.getByRole('radio', { name: cancelled, exact: true }),
+    showResults: page.getByRole('button', { name: 'Ergebnisse anzeigen' }),
+    chip: page.getByRole('button', { name: `Status: ${cancelled} entfernen` }),
+  };
+}
 
 /** The title of an issued invoice („Rechnung RE-…“) or, without a number, of a draft. */
 export function invoiceTitle(invoiceNumber: string | null): string {
@@ -100,3 +115,67 @@ export const STORNO_CHAIN_LABEL = /Stornorechnung \S+/;
 
 /** The label of a correction draft's chain link. */
 export const CORRECTION_DRAFT_CHAIN_LABEL = 'Korrektur ohne Nummer';
+
+export const paymentCopy = {
+  payment: 'Zahlung erfassen',
+  amount: 'Betrag',
+  noResults: 'Keine offenen Posten gefunden',
+  openInvoice: /^Rechnung öffnen/,
+  history: 'Zahlungen',
+  menu: 'Aktionen öffnen',
+  undo: 'Zurücknehmen',
+  reversal: 'Zahlung zurücknehmen',
+  mistake: 'Falscher Betrag',
+  reason: 'Grund',
+  open: (amount: string) => 'Offen' + amount + ' €',
+};
+
+export function uploadLayer(page: Page): Locator {
+  return page.getByRole('dialog', { name: 'Rechnungen hochladen' });
+}
+
+/** The second file has the same bytes. Each batch has its own content, also on the next audit width. */
+export async function uploadInvoices(
+  page: Page,
+  names: string[],
+  supplied?: { mimeType: string; buffer: Buffer },
+): Promise<void> {
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Rechnung hochladen', exact: true }).click();
+  const file = supplied ?? {
+    mimeType: 'application/xml',
+    buffer: Buffer.from('<Scan>' + crypto.randomUUID() + '</Scan>'),
+  };
+  await (await chooser).setFiles(names.map((name) => ({ name, ...file })));
+}
+export async function offerDuplicate(page: Page): Promise<Locator> {
+  await uploadInvoices(page, ['Beleg.xml', incomingUploadCopy.copy]);
+  return uploadLayer(page).getByRole('button', { name: 'Trotzdem aufnehmen' });
+}
+
+/** Use the response only to locate the registration in this audit's organization. */
+export async function nextSupplierRegistration(
+  page: Page,
+  orgId: string,
+): Promise<PersistedSupplierRegistration> {
+  const response = await page.waitForResponse(
+    (response) =>
+      response.ok() &&
+      response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === '/api/eingangsrechnungen',
+  );
+  return readSupplierRegistration(orgId, invoiceFixtureField(await response.json(), 'supplierInvoiceId'));
+}
+
+export async function acceptDuplicate(page: Page): Promise<void> {
+  const dialog = page.getByRole('dialog', { name: 'Rechnung trotzdem aufnehmen?' });
+  await dialog.getByRole('textbox', { name: 'Grund' }).fill(incomingUploadCopy.reason);
+  await dialog.getByRole('button', { name: 'Trotzdem aufnehmen' }).click();
+}
+
+export const incomingUploadCopy = {
+  pending: '1 von 2 abgeschlossen',
+  accepted: '2 Rechnungen sind aufgenommen.',
+  copy: 'Kopie.xml',
+  reason: 'Zweite Lieferung mit gleichem Beleg',
+};

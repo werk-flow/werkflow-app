@@ -39,7 +39,7 @@ export function ComparisonFacts({ children }: { children: ReactNode }) {
   return (
     <div className="record-track contents self-stretch">
       {/* Extend the sticky track through the record body's bottom padding. */}
-      <div className="record-facts min-w-0 self-stretch record-rail">
+      <div className="record-facts min-w-0 self-stretch record-rail contents md:block">
         <div
           ref={ref}
           role="region"

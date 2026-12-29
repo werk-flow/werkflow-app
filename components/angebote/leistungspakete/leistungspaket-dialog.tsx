@@ -2,18 +2,11 @@
 
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
+import { useStaleRecordGuard, type RetryStale } from '@/components/dokumente/stale-record-guard';
 
 import { move } from '@/components/arbeitsvorlagen/work-template-editor-shared';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -71,8 +64,7 @@ function usePackageSubmit(
   const [error, setError] = useState<string | null>(null);
   const { run, isPending: pending } = usePendingTask();
   const parsed = parsePackageForm(form);
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
+  const submit = () => {
     setAttempted(true);
     if (!parsed.ok) {
       focusFirstInvalidField(parsed.errors);
@@ -112,6 +104,7 @@ function usePackageSubmit(
  * that used an earlier one keep their Positionen as they are.
  */
 export function PackageDialog({
+  retryStale,
   entry,
   onClose,
   onSave,
@@ -119,6 +112,7 @@ export function PackageDialog({
   /** The Paket to edit; none creates a new one. */
   entry: PackageListEntry | null;
   onClose: () => void;
+  retryStale: RetryStale;
   /** Saves and answers null, or the sentence of the refusal. */
   onSave: (input: SavePackageInput) => Promise<string | null>;
 }) {
@@ -127,50 +121,63 @@ export function PackageDialog({
     onSave,
     onClose,
   );
+  const guard = useStaleRecordGuard(retryStale, submit);
+
+  const name = (
+    <Field
+      density="form"
+      label="Name"
+      htmlFor={PACKAGE_NAME_FIELD}
+      required
+      error={errors[PACKAGE_NAME_FIELD]}
+    >
+      <Input
+        value={form.name}
+        onChange={(event) => setForm({ ...form, name: event.target.value })}
+        maxLength={200}
+        autoComplete="off"
+        placeholder="zum Beispiel Heizungswartung Gas-Brennwert"
+        disabled={pending}
+      />
+    </Field>
+  );
+  const lines = (
+    <PackageLines
+      lines={form.lines}
+      known={known}
+      onChange={(next) => setForm({ ...form, lines: next })}
+      errors={errors}
+      disabled={pending}
+    />
+  );
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()} pending={pending}>
-      <DialogContent size="3xl">
-        <form onSubmit={submit} className="contents" noValidate>
-          <DialogHeader>
-            <DialogTitle>{entry ? 'Leistungspaket bearbeiten' : 'Leistungspaket anlegen'}</DialogTitle>
-            <DialogDescription>
-              {entry
-                ? `Fassung ${String(baseVersion)}. Gespeichert wird eine neue Fassung; Angebote behalten ihre Positionen.`
-                : 'Leistungen, Artikel und freie Positionen mit Mengen, die ein Titel im Angebot in einem Schritt übernimmt.'}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className="space-y-4">
-            <Field label="Name" htmlFor={PACKAGE_NAME_FIELD} required error={errors[PACKAGE_NAME_FIELD]}>
-              <Input
-                value={form.name}
-                onChange={(event) => setForm({ ...form, name: event.target.value })}
-                maxLength={200}
-                autoComplete="off"
-                placeholder="zum Beispiel Heizungswartung Gas-Brennwert"
-                disabled={pending}
-              />
-            </Field>
-            <PackageLines
-              lines={form.lines}
-              known={known}
-              onChange={(lines) => setForm({ ...form, lines })}
-              errors={errors}
-              disabled={pending}
-            />
-            <ErrorText>{error}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
-              Abbrechen
-            </Button>
-            <Button type="submit" pending={pending} disabled={pending}>
-              {entry ? 'Speichern' : 'Leistungspaket anlegen'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open
+      onOpenChange={(open) => !open && onClose()}
+      size="form"
+      title={entry ? 'Leistungspaket bearbeiten' : 'Leistungspaket anlegen'}
+      description={
+        entry
+          ? `Fassung ${String(baseVersion)}. Gespeichert wird eine neue Fassung; Angebote behalten ihre Positionen.`
+          : 'Leistungen, Artikel und freie Positionen mit Mengen, die ein Titel im Angebot in einem Schritt übernimmt.'
+      }
+      showDescriptionOnPhone
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: (event) => {
+            event.preventDefault();
+            guard.onWrite();
+          },
+          feedback: guard.feedback,
+          submit: { label: entry ? 'Speichern' : 'Leistungspaket anlegen', pending },
+          error,
+          sections: [{ fields: name }, { title: 'Inhalt', fields: lines }],
+        },
+      }}
+    />
   );
 }
 
@@ -192,7 +199,7 @@ function PackageLines({
   return (
     <>
       {lines.length > 0 && (
-        <ol className="divide-y rounded-lg border">
+        <ol className="divide-y border-b">
           {lines.map((line, index) => (
             <PackageLineFields
               key={line.key}
@@ -224,7 +231,7 @@ function PackageLines({
                 onChange([...lines, emptyPackageLine(`new-${String(nextKey + 1)}`, kind)]);
               }}
             >
-              <Plus className="size-4" />
+              <Plus />
               {PACKAGE_LINE_KIND_LABELS[kind]}
             </Button>
           ))}

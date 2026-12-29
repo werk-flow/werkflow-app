@@ -185,6 +185,7 @@ function useTaskTab() {
   return [tab, changeTab] as const;
 }
 type TaskSectionProps = {
+  fieldWorker?: boolean;
   tasks: AttentionTask[];
   settlement: RefusedPhoneSettlement;
   notices?: (preview: boolean) => React.ReactNode;
@@ -195,11 +196,11 @@ type TaskSectionProps = {
 };
 export function AufgabenTaskSection(props: TaskSectionProps) {
   const { tasks, settlement, notices, own, ownCount = 0, unread = 0 } = props;
-  const { area, setArea, groups, toggle, desktop, rowProps, value, changeTab, selected, current } = useInbox(
-    tasks,
-    settlement,
+  const { area, areas, setArea, groups, toggle, desktop, rowProps, value, changeTab, selected, current } =
+    useInbox(props);
+  const filter = value === 'tasks' && (!areas || areas.size > 1) && (
+    <AreaTabs areas={areas} value={area} onChange={setArea} />
   );
-  const filter = <AreaTabs value={area} onChange={setArea} />;
   const list = (
     <>
       <div
@@ -251,9 +252,9 @@ export function AufgabenTaskSection(props: TaskSectionProps) {
           onChange={changeTab}
         />
       }
-      filters={value === 'tasks' && filter}
+      filters={filter}
       phoneFilter={
-        value === 'tasks' && (
+        filter && (
           <ListFilters filters={[{ label: 'Bereich', value: area, icon: Layers, fields: () => filter }]} />
         )
       }
@@ -311,7 +312,15 @@ function TaskGroup(props: GroupProps) {
         const entry = { desktop, events: rowProps(task) };
         const key = attentionItemKey(task);
         if (task.sourceType !== 'field_sync_refusal')
-          return <TaskEntry key={key} {...entry} section={section} task={task} />;
+          return (
+            <TaskEntry
+              key={key}
+              wrapDetails={Boolean(props.fieldWorker) && !desktop}
+              {...entry}
+              section={section}
+              task={task}
+            />
+          );
         // The row in this one's place once it has left: in the preview the next task, which moves up if it
         // was hidden, below it the next returned entry. The last row hands over to the one before it.
         const next = (position < shown ? section.tasks : visible)[position + 1];
@@ -345,7 +354,7 @@ function TaskGroup(props: GroupProps) {
   );
 }
 
-function useInbox(tasks: AttentionTask[], settlement: RefusedPhoneSettlement) {
+function useInbox({ tasks, settlement, fieldWorker }: TaskSectionProps) {
   const [area, setArea] = useState('Alle');
   const [expanded, setExpanded] = useState<ReadonlySet<AttentionTaskSectionKey>>(() => new Set());
   function toggle(key: AttentionTaskSectionKey) {
@@ -357,7 +366,11 @@ function useInbox(tasks: AttentionTask[], settlement: RefusedPhoneSettlement) {
     });
   }
   const [tab, changeTab] = useTaskTab();
-  const groups = groupAttentionTasks(tasks)
+  const sections = groupAttentionTasks(tasks);
+  const areas = fieldWorker ? new Set(sections.map(({ key }) => AREA[key])) : null;
+  // A live update can remove the chosen area along with the switch that would clear it.
+  if (areas && area !== 'Alle' && !areas.has(area)) setArea('Alle');
+  const groups = sections
     .filter(({ key }) => area === 'Alle' || AREA[key] === area)
     .map((section) => {
       const { previewRows } = SECTION_PRESENTATION[section.key];
@@ -372,6 +385,7 @@ function useInbox(tasks: AttentionTask[], settlement: RefusedPhoneSettlement) {
           title: sectionTitle(section),
           icon: SECTION_PRESENTATION[section.key].icon.type,
         },
+        fieldWorker,
         shown,
         showAll,
         visible,
@@ -384,5 +398,5 @@ function useInbox(tasks: AttentionTask[], settlement: RefusedPhoneSettlement) {
   );
   const current = groups.find((group) => selected && group.visible.includes(selected));
   const value = tab === 'own' && !desktop ? 'tasks' : tab;
-  return { area, setArea, groups, toggle, desktop, rowProps, value, changeTab, selected, current };
+  return { area, areas, setArea, groups, toggle, desktop, rowProps, value, changeTab, selected, current };
 }
