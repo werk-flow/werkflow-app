@@ -157,11 +157,23 @@ const config: KnipConfig = {
   // phone-update.yml installs the pinned eas CLI on the publishing runner.
   // util-linux's flock holds the machine-wide heavy slots (lib/testing/runner/heavy-slot.ts);
   // The Android runner's java reads the AAB with bundletool (scripts/ci/phone-binary-check.ts).
+  // The Android SDK supplies apkanalyzer for the compiled APK manifest (scripts/ci/phone-apk.ts).
   // T3 Code's CLI wakes the thread of a notified run (lib/testing/notified-run.ts);
   // POSIX mkfifo lets its test wait on the wake itself (lib/testing/notified-run.test.ts);
   // the runner's openssl reads its agent's certificate expiry (scripts/date-lookahead-plan.ts);
   // macOS xattr marks a file the Boat pack must strip (lib/testing/boat/verify-on-boat.test.ts).
-  ignoreBinaries: ['eas', 'flock', 'java', 'jq', 'mkfifo', 'openssl', 'systemd-run', 't3', 'xattr'],
+  ignoreBinaries: [
+    'apkanalyzer',
+    'eas',
+    'flock',
+    'java',
+    'jq',
+    'mkfifo',
+    'openssl',
+    'systemd-run',
+    't3',
+    'xattr',
+  ],
 };
 
 export default config;
