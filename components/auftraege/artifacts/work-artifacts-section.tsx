@@ -58,9 +58,20 @@ type WorkArtifactsSectionProps = WorkArtifactTarget & {
   bare?: boolean;
 };
 
-const documentFailure = (
-  <RegionLoadError title="Dokumente für Arbeitsnachweise konnten nicht geladen werden" />
+const documentFailureTitle = 'Dokumente für Arbeitsnachweise konnten nicht geladen werden';
+const documentFailure = <RegionLoadError title={documentFailureTitle} />;
+const officeProjectFailure = (
+  <div id="projektdokumente-laden" tabIndex={-1} className="focus-surface">
+    <RegionLoadError title={documentFailureTitle}>
+      Du kannst gerade keine Dokumente verknüpfen.
+    </RegionLoadError>
+  </div>
 );
+
+function documentWarning(documents: OrganizationDocument[] | null, officeProject: boolean) {
+  if (documents !== null) return null;
+  return officeProject ? officeProjectFailure : documentFailure;
+}
 
 export function WorkArtifactsSection({
   targetType,
@@ -101,7 +112,7 @@ export function WorkArtifactsSection({
       className={bare ? undefined : 'rounded-lg border bg-card p-4 sm:p-5'}
     >
       <WorkArtifactList
-        documentsFailed={documents === null}
+        warning={documentWarning(documents, isManager && targetType === 'project')}
         artifacts={artifacts}
         readOnly={readOnly}
         isStale={view.isStale}
@@ -243,7 +254,7 @@ function useWorkArtifactsLiveView(
 
 /** Loading the draft and dialog code in the background does not change the saved proofs. */
 const WorkArtifactList = memo(function WorkArtifactList({
-  documentsFailed,
+  warning,
   artifacts,
   readOnly,
   isStale,
@@ -252,7 +263,7 @@ const WorkArtifactList = memo(function WorkArtifactList({
   onCreate,
   onSelect,
 }: {
-  documentsFailed: boolean;
+  warning: ReactElement | null;
   artifacts: WorkArtifactSummary[];
   readOnly: boolean;
   isStale: boolean;
@@ -310,7 +321,7 @@ const WorkArtifactList = memo(function WorkArtifactList({
         refreshing: isRefreshing && 'Arbeitsnachweise werden aktualisiert',
         action: readOnly ? undefined : { label: 'Neu', icon: Plus, disabled: !hydrated, onClick: onCreate },
       })}
-      {documentsFailed && documentFailure}
+      {warning}
       <StaleRegion stale={isStale} onRetry={onRetry}>
         {list}
       </StaleRegion>
