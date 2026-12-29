@@ -25,7 +25,7 @@ function jobRelationFact(title: string, children: ReactNode) {
 
 function phoneLine(phone: string) {
   return (
-    <FactLine className="mt-1" icon={Phone} name="Telefon">
+    <FactLine compactIcon className="mt-1" icon={Phone} name="Telefon">
       <a
         href={phoneHref(phone)}
         className={cn(
@@ -48,7 +48,7 @@ export function JobRelations({
 }) {
   const { client, contact, site } = job;
   return (
-    <>
+    <div className="grid gap-5.5">
       {jobRelationFact(
         'Kunde',
         <>
@@ -74,7 +74,7 @@ export function JobRelations({
           )}
           {contact && (
             <>
-              <FactLine icon={UserRound}>
+              <FactLine compactIcon icon={UserRound}>
                 {contact.name}
                 {contact.role ? ' (' + contact.role + ')' : ''}
               </FactLine>
@@ -88,11 +88,19 @@ export function JobRelations({
           'Einsatzort',
           <>
             <p>{site.name}</p>
-            {formatSiteAddress(site) && <FactLine icon={MapPin}>{formatSiteAddress(site)}</FactLine>}
-            {site.accessNotes && <FactLine icon={KeyRound}>Zugang: {site.accessNotes}</FactLine>}
+            {formatSiteAddress(site) && (
+              <FactLine compactIcon icon={MapPin}>
+                {formatSiteAddress(site)}
+              </FactLine>
+            )}
+            {site.accessNotes && (
+              <FactLine compactIcon icon={KeyRound}>
+                Zugang: {site.accessNotes}
+              </FactLine>
+            )}
           </>,
         )}
-    </>
+    </div>
   );
 }
 
