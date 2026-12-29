@@ -11,7 +11,7 @@ import {
   workState as rowState,
 } from '@/components/auftraege/list/unified-auftraege-display';
 import { job } from '../../tests/ui-contracts/edit-job-boundaries';
-import { projectStatusPill } from '@/components/auftraege/job-status';
+import { projectStatusPill, projectStatusPills } from '@/components/auftraege/job-status';
 import { ProjectDetailHeader } from '@/components/auftraege/project-detail/project-detail-header';
 import { buildProjectDetailMetadataFields } from '@/components/auftraege/project-detail/project-detail-metadata-fields';
 import { StatusPill } from '@/components/ui/badge';
@@ -205,12 +205,21 @@ describe('a project in the list of Aufträge', () => {
     const listPill = projectStatusPill(project);
     const { header, field } = pageOf(project, jobsOf(example));
     expect(field).toBe(renderToStaticMarkup(<StatusPill {...listPill} />));
-    const word = renderToStaticMarkup(
-      <StatusPill {...listPill}>{listPill.children.split(' · ')[0]}</StatusPill>,
-    );
-    expect(header).toContain(word);
+    const { word, origin, withOrigin } = projectStatusPills(project, projectStatusByJobs(project));
+    const badge = renderToStaticMarkup(<StatusPill {...word} />);
+    expect(header).toContain(badge);
+    expect(withOrigin).toEqual(listPill);
     const office = pageOf(project, jobsOf(example), true).field;
-    expect(office).toContain(word);
-    expect(office.replace(/<[^>]+>/g, '')).toBe(listPill.children);
+    if (listPill.domain === 'work') {
+      expect(origin).toBeNull();
+      expect(word).toEqual(listPill);
+      expect(office).toBe(field);
+    } else {
+      const source = example.setStatus ? 'Altbestand' : 'automatisch';
+      expect(origin).toBe(source);
+      expect(listPill.children).toBe(`${word.children} · ${source}`);
+      expect(office).toContain(badge);
+      expect(office.replace(/<[^>]+>/g, '')).toBe(`${word.children} ${source}`);
+    }
   });
 });

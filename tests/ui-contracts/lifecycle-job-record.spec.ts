@@ -163,11 +163,12 @@ for (const theme of ['light', 'dark'] as const) {
   }) => {
     await openRecord(page, 'office-project');
     await switchScheme(page, theme);
-    const status = page.getByRole('definition').filter({ hasText: 'In Ausführung · automatisch' });
+    const status = page.getByRole('definition').filter({ hasText: 'In Ausführung' });
     await expect(status).toBeVisible();
     for (const width of [320, 375, 768, 1024, 1280, 1920]) {
       await officeHeader(page, width);
-      await expect(status.getByText('· automatisch', { exact: true })).toBeVisible();
+      await expect(status.getByText('automatisch', { exact: true })).toBeVisible();
+      await expect(status).toHaveText('In Ausführung automatisch');
       const geometry = await status.evaluate((field) => {
         const pill = field.querySelector('[data-slot="badge"]');
         if (!pill) throw Error('Missing project status pill');
