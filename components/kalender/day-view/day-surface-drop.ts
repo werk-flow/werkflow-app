@@ -12,8 +12,8 @@ import { formatRefusalDate } from '@/lib/calendar/messages';
 import type { InteractiveCalendarSession, TimeEntry } from '@/lib/time-tracking/types';
 import type { CalendarDragCell, CalendarDragPayload, CalendarDragTarget } from '../drag-engine/payload';
 import { moveSuccessMessage } from '../board/board-surface-drop';
-import { dayRowFor, dayRowKey } from '@/lib/calendar/day-rows';
-import { jobSpanMinutes } from './day-surface-rules';
+import { dayRowFor, dayRowKey, type DayRowModel } from '@/lib/calendar/day-rows';
+import { checkedBlockSpan, jobSpanMinutes } from './day-surface-rules';
 import type { DaySurfaceInput } from './use-day-surface';
 
 /** What every case of a day drop reads about the target. */
@@ -108,17 +108,19 @@ function dropResizedJob(
 
 /** A recorded block moved on the axis or to another person: an audited correction proposal. */
 function dropTimeBlock(
-  { mutations, dayStart }: DaySurfaceInput,
+  input: DaySurfaceInput,
   target: CalendarDragCell,
   payload: Extract<CalendarDragPayload, { kind: 'timeBlock' }>,
-  minutes: number,
+  row: DayRowModel | null,
 ): void {
   const { session } = payload;
   if (!session.clockIn || !target.userId) return;
-  const sourceEntries = sessionSourceEntries(session, session.clockIn);
-  const deltaMs = instantAtMinutes(dayStart, minutes) - new Date(session.clockIn.timestamp).getTime();
+  const span = checkedBlockSpan(input, target, payload, row);
+  if (!span.ok) return;
+  const deltaMs = span.startMs - Date.parse(session.clockIn.timestamp);
   if (deltaMs === 0 && target.userId === payload.sourceUserId) return;
-  void mutations.moveTimeBlock({
+  const sourceEntries = sessionSourceEntries(session, session.clockIn);
+  void input.mutations.moveTimeBlock({
     sourceEntries,
     updates: shiftedBlockUpdates(sourceEntries, deltaMs, target.userId),
   });
@@ -190,7 +192,7 @@ export function applyDayDrop(
       dropResizedJob(input, payload, facts);
       return;
     case 'timeBlock':
-      dropTimeBlock(input, target, payload, minutes);
+      dropTimeBlock(input, target, payload, row);
       return;
     case 'resizeBlock':
       dropResizedBlock(input, payload, minutes);

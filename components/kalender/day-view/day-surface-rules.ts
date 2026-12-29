@@ -16,6 +16,7 @@ import {
   dayFor,
 } from '@/lib/calendar/refusal-checks';
 import { calendarRefusalMessage, formatRefusalDate } from '@/lib/calendar/messages';
+import { entryBusinessDate } from '@werkflow/domain/time-entries';
 import type { CalendarJob } from '@/lib/jobs/types';
 import type {
   CalendarDragCell,
@@ -90,14 +91,15 @@ function visitVerdict(
   return { ok: true, label: dayTimeLabel(name, minutes, minutes + duration) };
 }
 
-/** A recorded block moved or resized: it keeps clear of the person's other blocks and of the future. */
-function recordedBlockVerdict(
-  { dayStart, nowMs }: DaySurfaceInput,
+/** The preview and the correction draft must fit the same checked span. */
+export function checkedBlockSpan(
+  { dayStart, dateIso, nowMs }: DaySurfaceInput,
   target: CalendarDragCell,
   payload: Extract<CalendarDragPayload, { kind: 'timeBlock' | 'resizeBlock' }>,
   row: DayRowModel | null,
-  name: string,
-): DragVerdict {
+): { ok: true; startMs: number; endMs: number } | { ok: false; message: string } {
+  if (!row || target.userId === null)
+    return { ok: false, message: calendarRefusalMessage('time_block_needs_person') ?? '' };
   const minutes = target.minutes ?? 0;
   const session = payload.session;
   const clockInMs = session.clockIn ? new Date(session.clockIn.timestamp).getTime() : dayStart.getTime();
@@ -105,8 +107,20 @@ function recordedBlockVerdict(
   let startMs: number;
   let endMs: number;
   if (payload.kind === 'timeBlock') {
+    if (!session.clockIn || !session.clockOut)
+      return { ok: false, message: calendarRefusalMessage('clock_out_incomplete') ?? '' };
     startMs = instantAtMinutes(dayStart, minutes);
-    endMs = startMs + (clockOutMs - clockInMs);
+    const deltaMs = startMs - clockInMs;
+    endMs = clockOutMs + deltaMs;
+    // The row only knows this Berlin day's entries. A midnight end still closes this day.
+    const entries = session.sourceEntries ?? [session.clockIn, session.clockOut];
+    if (
+      entries.some(({ entryType, timestamp }) => {
+        const shifted = new Date(Date.parse(timestamp) + deltaMs).toISOString();
+        return entryBusinessDate({ entryType, timestamp: shifted }) !== dateIso;
+      })
+    )
+      return { ok: false, message: calendarRefusalMessage('outside_day') ?? '' };
   } else {
     const next = edgeResizedSpan({
       start: clockInMs,
@@ -118,21 +132,15 @@ function recordedBlockVerdict(
     startMs = next.start;
     endMs = next.end;
   }
-  if (!row || target.userId === null)
-    return { ok: false, message: calendarRefusalMessage('time_block_needs_person') ?? '' };
   const blockId = session.calendarBlockId ?? null;
   const check = checkTimeBlockTarget({
     startMs,
     endMs,
     nowMs: nowMs(),
-    targetName: name,
+    targetName: row.name,
     otherBlocks: row.blocks.filter((block) => block.id !== blockId),
   });
-  if (!check.ok) return { ok: false, message: check.message };
-  return {
-    ok: true,
-    label: dayTimeLabel(name, wallMinutesFrom(dayStart, startMs), wallMinutesFrom(dayStart, endMs)),
-  };
+  return check.ok ? { ok: true, startMs, endMs } : { ok: false, message: check.message };
 }
 
 /**
@@ -177,8 +185,18 @@ export function dayTargetVerdict(
       return { ok: true, label: dayTimeLabel(name, next.start, next.end) };
     }
     case 'timeBlock':
-    case 'resizeBlock':
-      return recordedBlockVerdict(input, target, payload, row, name);
+    case 'resizeBlock': {
+      const span = checkedBlockSpan(input, target, payload, row);
+      if (!span.ok) return span;
+      return {
+        ok: true,
+        label: dayTimeLabel(
+          name,
+          wallMinutesFrom(input.dayStart, span.startMs),
+          wallMinutesFrom(input.dayStart, span.endMs),
+        ),
+      };
+    }
     case 'barEdge':
       return {
         ok: false,
