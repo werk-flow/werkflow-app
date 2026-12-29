@@ -3,6 +3,7 @@ Rechnungen
 Ausgang
 Eingang
 Offene Posten
+Buchhaltung
 Filter
 1
 Noch keine Eingangsrechnungen
