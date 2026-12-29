@@ -62,8 +62,24 @@ test('the employee day stays above its activities and the first row keeps its lo
   await openContractFixture(page, 'entry-history-employee', { stylesheet: true, extraCss: appFonts() });
   const history = page.getByRole('region', { name: 'Zeiteinträge', exact: true });
   const loadingRows = history.locator('[data-slot="list-row"][data-skeleton]');
-  await expect(loadingRows).toHaveCount(6);
+  await expect(loadingRows).toHaveCount(5);
   await page.evaluate(() => document.fonts.ready);
+  const loadingDays = history.locator('h3');
+  await expect(loadingDays).toHaveCount(2);
+  expect(
+    await loadingDays.evaluateAll((days) =>
+      days.map((day) => ({
+        height: day.getBoundingClientRect().height,
+        activities: day.nextElementSibling?.childElementCount,
+      })),
+    ),
+  ).toEqual([
+    { height: 34, activities: 3 },
+    { height: 34, activities: 2 },
+  ]);
+  const actions = loadingRows.locator(':scope > [data-slot="skeleton"]');
+  await expect(actions).toHaveCount(5);
+  for (const action of await actions.all()) await expect(action).toHaveCSS('height', '44px');
   const loadingTop = await loadingRows.evaluateAll(firstRowTop);
   await page.evaluate(() => window.releaseHistory());
   const day = history.getByRole('heading', { level: 3 });

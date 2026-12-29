@@ -2,10 +2,10 @@ import type { ReactNode } from 'react';
 import { Clock, Users } from 'lucide-react';
 import { DetailColumns } from '@/components/shared/detail-columns';
 import { ListFiltersSkeleton, ListFilterSheetSkeleton } from '@/components/shared/list-filter-buttons';
-import { SectionTitle } from '@/components/shared/section-title';
+import { ListDayTitle, SectionTitle } from '@/components/shared/section-title';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { ListRow } from '@/components/ui/list-row';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
 import { SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { HistoryLayout } from './entry-history-read';
@@ -186,7 +186,7 @@ function loadingRow(index: number, office: boolean) {
           <Skeleton className="h-5 w-20" />
         </div>
         {office && <Skeleton className="h-5 w-32" />}
-        <Skeleton className="h-5 w-40" />
+        {office && <Skeleton className="h-5 w-40" />}
       </div>
       <Skeleton className="h-11 w-28 md:h-7.5" />
     </ListRow>
@@ -194,29 +194,35 @@ function loadingRow(index: number, office: boolean) {
 }
 
 export function EntryHistorySkeleton({ layout }: { layout: HistoryLayout }) {
-  const office = layout === 'entries';
-  return (
-    <div className={office ? 'space-y-3' : undefined}>
-      {office ? (
-        <Skeleton className="h-5 w-36" />
-      ) : (
-        <div className="flex min-h-8.5 items-center">
-          <Skeleton className="h-4 w-52" />
-        </div>
-      )}
-      <div className={office ? 'divide-y md:hidden' : 'divide-y'}>
-        {Array.from({ length: 6 }, (_, index) => loadingRow(index, office))}
+  if (layout === 'activities')
+    return (
+      <div className="space-y-5" aria-hidden>
+        {[3, 2].map((rows, day) => (
+          <div key={day} className="[&>h3]:-top-4 sm:[&>h3]:-top-6">
+            <ListDayTitle id={`history-day-loading-${day}`}>
+              <span {...skeletonProps('h-4 w-52')} />
+            </ListDayTitle>
+            <div className="divide-y">
+              {Array.from({ length: rows }, (_, index) => loadingRow(index, false))}
+            </div>
+          </div>
+        ))}
       </div>
-      {office && (
-        <div className="hidden md:block">
-          <Table list>
-            <EntryHistoryHeader />
-            <TableBody>
-              <SkeletonRows columns={ENTRY_HISTORY_COLUMNS} rows={8} />
-            </TableBody>
-          </Table>
-        </div>
-      )}
+    );
+  return (
+    <div className="space-y-3">
+      <Skeleton className="h-5 w-36" />
+      <div className="divide-y md:hidden">
+        {Array.from({ length: 6 }, (_, index) => loadingRow(index, true))}
+      </div>
+      <div className="hidden md:block">
+        <Table list>
+          <EntryHistoryHeader />
+          <TableBody>
+            <SkeletonRows columns={ENTRY_HISTORY_COLUMNS} rows={8} />
+          </TableBody>
+        </Table>
+      </div>
     </div>
   );
 }

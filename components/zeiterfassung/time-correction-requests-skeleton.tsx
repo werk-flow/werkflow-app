@@ -18,6 +18,7 @@ export const CORRECTION_HEADINGS = {
 
 export function CorrectionRow({
   id,
+  asideOnly,
   selected,
   unconfirmed,
   heading,
@@ -26,6 +27,7 @@ export function CorrectionRow({
   children,
 }: {
   id?: string;
+  asideOnly?: boolean;
   selected?: boolean | undefined;
   unconfirmed?: boolean;
   heading: ReactNode;
@@ -41,6 +43,7 @@ export function CorrectionRow({
       asChild
       className={cn(
         'min-w-0 space-y-2 py-3.5 text-sm wrap-anywhere md:py-2.5',
+        !id && asideOnly && 'hidden @4xl/detail:block',
         selected && '-mx-4 bg-accent px-4 sm:-mx-6 sm:px-6',
       )}
     >
@@ -93,9 +96,6 @@ export function ReviewButtons({ review, busy }: { review?: (action: ReviewAction
 export const WITHDRAW_CORRECTION = 'Zurückziehen';
 export const RESUBMIT_CORRECTION = 'Erneut einreichen';
 
-// The history sits below this list on narrow screens and in the office. Size the
-// placeholder for one question, including its answer field and wrapping actions.
-// Only the response can tell us how many requests and activities there are.
 function QuestionSkeleton() {
   return (
     <>
@@ -128,9 +128,12 @@ export function TimeCorrectionRequestsSkeleton({ mode }: { mode: CorrectionMode 
     <div role="status" aria-busy="true">
       <span className="sr-only">Zeitkorrekturen werden geladen.</span>
       <ul className="divide-y">
-        {(approvals ? [0, 1] : [0]).map((index) => (
+        {/* Only the employee's side column has room for three questions. In a
+            stack keep the last row, which has no divider below it. */}
+        {(approvals ? [0, 1] : [0, 1, 2]).map((index) => (
           <CorrectionRow
             key={index}
+            asideOnly={!approvals && index < 2}
             heading={
               <>
                 {approvals && <Skeleton className="size-4.5" />}

@@ -230,4 +230,11 @@ test('a correction question leaves the history below it in place', async ({ page
       expect.soft(Math.abs(movement), `${width} px, employee: ${employee}`).toBeLessThanOrEqual(4);
     }
   }
+  // Only the employee's two-column history reserves the extra questions.
+  const placeholders = main.locator('section[inert] [data-skeleton]:visible');
+  await expect(placeholders).toHaveCount(1);
+  await main.evaluate((node) => node.classList.add('@container/detail'));
+  await expect(placeholders).toHaveCount(3);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await expect(placeholders).toHaveCount(1);
 });
