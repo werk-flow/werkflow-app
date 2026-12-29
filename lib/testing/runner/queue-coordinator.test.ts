@@ -43,6 +43,7 @@ for (const [agent, settings, tool] of [
       expect(result.stderr).toContain('t3_thread_send');
       expect(result.stderr).toContain('mode: "queue"');
       expect(result.stderr).not.toContain(message);
+      expect(result.stderr).not.toContain('target-a');
       expect(result.stdout).toBe('');
     }
     expect(run('target-a', 'queue', 'remote')).toMatchObject(allowed);
