@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { MetadataFieldEditor } from '@/components/shared/metadata-field-editor';
 import { MetadataSection, type MetadataField } from '@/components/shared/metadata-section';
 import { EntityLinkCard } from '@/components/shared/entity-link-card';
+import { SectionTitle } from '@/components/shared/section-title';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { ContextualDocumentsSection } from '@/components/dokumente/contextual-documents-section';
 import { JobMaterialsSection } from '@/components/inventar/job-materials-section';
@@ -367,7 +368,7 @@ export function jobSideParts({
           waitingIdsBaskets={waitingIdsBaskets}
         />
       ) : (
-        <RegionLoadError title="Material und Inventar konnten nicht geladen werden" />
+        jobMaterialFailure(isAdminOrManager)
       ),
     qualification: isAdminOrManager && (
       <JobQualificationSection jobId={liveJob.id} canEdit={isAdminOrManager} />
@@ -383,6 +384,19 @@ export function jobSideParts({
       />
     ),
   };
+}
+
+function jobMaterialFailure(isAdminOrManager: boolean) {
+  const error = <RegionLoadError title="Material und Inventar konnten nicht geladen werden" />;
+  if (!isAdminOrManager) return error;
+  return (
+    <section aria-label="Material">
+      <SectionTitle as="h2" className="mb-2.5 text-foreground">
+        Material
+      </SectionTitle>
+      {error}
+    </section>
+  );
 }
 
 function jobDocuments({
