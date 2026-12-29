@@ -145,15 +145,17 @@ export function FieldRecordFrame(parts: FieldSections & { summary: ReactNode }) 
           {parts.summary}
           <div ref={targets?.placeNotice} className="contents" />
           <DetailColumns layout="field">
-            <div
-              data-pattern-region={desktop ? 'facts' : undefined}
-              className={cn(FIELD_RECORD.visit, 'text-action', desktop && FIELD_RECORD.facts)}
-            >
-              {parts.place}
-              <div data-pattern-region="quick" className="mt-3 flex gap-2 empty:hidden">
-                {parts.quick}
+            <div className={`${FIELD_RECORD.visit} text-action @7xl/detail:contents`}>
+              <div
+                data-pattern-region={desktop ? 'facts' : undefined}
+                className={desktop ? FIELD_RECORD.facts : undefined}
+              >
+                {parts.place}
+                <div data-pattern-region="quick" className={`${FIELD_RECORD.quick} flex gap-2 empty:hidden`}>
+                  {parts.quick}
+                </div>
               </div>
-              {desktop && <div className="[&_.border-t]:mt-5.5 [&_.border-t]:pt-5">{parts.contact}</div>}
+              {desktop && parts.contact}
             </div>
             {fieldWork(
               parts,
@@ -187,8 +189,8 @@ function fieldWork(
   history: React.Ref<HTMLDivElement> | undefined,
   strip: ReactNode,
 ) {
-  // One flex list puts material between photos and proofs. At wide widths
-  // the inner grid spans both facts rows, leaving material below the visit.
+  // The wide grid spans the visit, contact, material and order reference.
+  // In the narrow flex list material stays between photos and proofs.
   const work = tab === 'work';
   return (
     <div className="flex min-w-0 flex-col @7xl/detail:contents">
@@ -197,7 +199,7 @@ function fieldWork(
           {strip}
           {parts.details && (
             <div data-field-tab="details" hidden={tab !== 'details'} className="mt-5 space-y-6">
-              {!desktop && parts.contact}
+              {!desktop && <div className="space-y-4">{parts.contact}</div>}
               {parts.details}
             </div>
           )}

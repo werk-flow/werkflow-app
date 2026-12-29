@@ -17,7 +17,7 @@ const DETAIL_COLUMN_LAYOUTS = {
   record: 'record-columns items-start gap-6',
   standard: 'record-columns record-standard items-start text-sm',
   field:
-    'items-start gap-x-9 text-sm @max-4xl/detail:gap-y-5.5 @4xl/detail:grid-cols-[minmax(0,1fr)_18.75rem] @7xl/detail:grid-cols-[minmax(0,1fr)_25rem] @7xl/detail:grid-rows-[auto_1fr] @7xl/detail:gap-x-12',
+    'items-start gap-x-9 text-sm @max-4xl/detail:gap-y-5.5 @4xl/detail:grid-cols-[minmax(0,1fr)_18.75rem] @7xl/detail:grid-cols-[minmax(0,1fr)_25rem] @7xl/detail:grid-rows-[auto_auto_auto_1fr] @7xl/detail:gap-x-12',
   /** Two equal columns from a 56rem content width: the job detail. */
   halves: 'gap-6 @4xl/detail:grid-cols-2',
   /** Facts beside a wider work column from 56rem: the project detail. */
@@ -36,8 +36,10 @@ const DETAIL_COLUMN_LAYOUTS = {
 export const FIELD_RECORD = {
   body: 'max-w-410 px-4 pb-7 wrap-anywhere sm:px-6 md:px-8 md:pt-7 md:pb-10 2xl:px-10 2xl:pt-8',
   visit: 'col-start-[-2] row-start-1 min-w-0',
+  quick: 'mt-3.5 md:mt-3',
   facts: 'border-l pl-7 @7xl/detail:pl-9',
-  work: '@7xl/detail:row-span-2 @7xl/detail:grid @7xl/detail:grid-cols-2 @7xl/detail:gap-x-12',
+  factRow: 'min-[72rem]:border-l min-[72rem]:pl-7 min-[72rem]:pt-5.5 @7xl/detail:pl-9',
+  work: '@7xl/detail:order-first @7xl/detail:row-span-4 @7xl/detail:grid @7xl/detail:grid-cols-2 @7xl/detail:gap-x-12',
   strip: 'col-span-full min-w-0',
   steps: 'min-w-0 mt-6.5 md:mt-5.5 @7xl/detail:mt-7',
 };
