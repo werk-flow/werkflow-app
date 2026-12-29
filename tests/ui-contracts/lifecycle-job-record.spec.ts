@@ -40,19 +40,65 @@ async function layout(page: Page) {
   });
 }
 
+test('the first visit opens its date without sending the staffing action to a past visit', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2027-01-16T10:00:00Z'));
+  await page.addInitScript(() => {
+    window.uiContractJobRecord = 'ready';
+    window.uiContractVisit = { plannedDate: '2027-01-15', scheduledVisitCount: 3 };
+    window.uiContractLifecycleSeed = {
+      readiness: { dimensions: [], unplannedReason: 'no_assignees', snapshot: [] },
+    };
+  });
+  await openContractFixture(page, 'edit-job');
+  const visits = page.getByRole('region', { name: 'Einsätze', exact: true });
+  await expect(visits.getByRole('link', { name: 'Zur Plantafel' })).toHaveAttribute(
+    'href',
+    '/kalender?date=2027-01-15',
+  );
+  await expect(nextStepPanel(page).getByRole('link', { name: 'In der Plantafel planen' })).toHaveAttribute(
+    'href',
+    '/kalender',
+  );
+});
+
 test('the office record holds its header, next action, readiness and visit in place as it loads', async ({
   page,
   context,
 }) => {
   const ready = await context.newPage();
-  await openRecord(page, 'loading');
-  await openRecord(ready, 'ready');
+  await ready.clock.setFixedTime(new Date('2026-12-29T10:00:00Z'));
+  await Promise.all([openRecord(page, 'loading'), openRecord(ready, 'ready')]);
+  const visits = ready.getByRole('region', { name: 'Einsätze', exact: true });
+  const time = visits.getByText('08:30', { exact: true });
+  await expect(time).toHaveCSS('font-weight', '400');
+  await expect(visits.getByText('Geplanter Termin', { exact: true })).toBeVisible();
   for (const width of [320, 375, 768, 1280, 1920]) {
     const size = { width, height: 900 };
     await page.setViewportSize(size);
     await ready.setViewportSize(size);
     const loading = await layout(page);
     const loaded = await layout(ready);
+    const date = visits.getByText(/15\.01\.2027$/).filter({ visible: true });
+    await expect(date).toHaveCSS('font-weight', '400');
+    const lines = await time.evaluate((node) => {
+      const day = node.previousElementSibling?.getBoundingClientRect();
+      if (!day) throw Error('Missing date above the scheduled start');
+      const start = node.getBoundingClientRect();
+      return {
+        offset: start.left - day.left,
+        gap: start.top - day.bottom,
+        height: day.height,
+        width: start.width,
+      };
+    });
+    expect(lines, 'date and time at ' + width).toEqual({
+      offset: 0,
+      gap: 2,
+      height: 20,
+      width: width < 640 ? 92 : 110,
+    });
     for (const [name, box] of Object.entries(loaded)) {
       for (const [i, n] of box.entries()) {
         expect(Math.abs(n - (loading[name]?.[i] ?? NaN)), name + ' at ' + width).toBeLessThanOrEqual(8);
@@ -80,10 +126,24 @@ async function officeHeader(page: Page, width: number) {
       details: box('.record-meta'),
       quick: box('[data-pattern-region="quick"]'),
       next: box('[data-pattern-region="next"]'),
+      visit: box('section[aria-label="Einsätze"]'),
     };
     return { parts, skeletons: {}, headerRetained: false };
   }, width);
 }
+
+test('the tablet scrollbar leaves the next action and visit in place', async ({ page, context }) => {
+  const ready = await context.newPage();
+  await Promise.all([openRecord(page, 'loading'), openRecord(ready, 'ready')]);
+  for (const gutter of [10, 20]) {
+    const narrow = async (view: Page) => {
+      await view.addStyleTag({ content: `main { margin-inline-end: ${gutter}px }` });
+      return officeHeader(view, 768);
+    };
+    const [loading, loaded] = await Promise.all([narrow(page), narrow(ready)]);
+    expect(frameBreaches(loading, loaded), 'scrollbar width ' + gutter).toEqual([]);
+  }
+});
 
 for (const theme of ['light', 'dark'] as const) {
   test(`office job identity and actions fit beside the sidebar in ${theme}`, async ({ page, context }) => {
