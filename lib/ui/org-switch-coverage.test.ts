@@ -1,5 +1,5 @@
 // Rule test: every top-level page area of the app shell has its organization-switch skeleton.
-// check:changed scans app/(app)/*/{page,layout}.tsx components/sidebar/org-switch-overlay.tsx components/angebote/angebote-nav.tsx
+// check:changed scans app/(app)/*/{page,layout}.tsx app/(app)/service/(lists)/layout.tsx components/sidebar/org-switch-overlay.tsx components/angebote/angebote-nav.tsx
 import { expect, test } from 'bun:test';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { SERVICE_NAV_ITEMS } from '@/components/service/service-navigation';
@@ -59,7 +59,7 @@ test('the accounting months switch loads its own skeleton before the invoice lis
 });
 
 test('each Service switch skeleton draws the four links of the layout navigation, before and after it loads', () => {
-  const layout = readFileSync(resolve(appRoot, 'service/layout.tsx'), 'utf8');
+  const layout = readFileSync(resolve(appRoot, 'service/(lists)/layout.tsx'), 'utf8');
   expect(layout).toContain('items={SERVICE_NAV_ITEMS}');
   expect(SERVICE_NAV_ITEMS.map(({ label }) => label)).toEqual([
     'Servicefälle',
@@ -68,7 +68,17 @@ test('each Service switch skeleton draws the four links of the layout navigation
     'Bereitschaft',
   ]);
   expect(overlaySource).toContain("inArea('Service', SERVICE_NAV_ITEMS.length, Content)");
-  // `service()` is the plain shape and `service(m.…)` the loaded one of the same area.
-  expect(overlaySource.match(/\n    service\(\),/g)).toHaveLength(SERVICE_NAV_ITEMS.length);
-  expect(overlaySource.match(/service\(m\./g)).toHaveLength(SERVICE_NAV_ITEMS.length);
+  for (const [prefix, placeholder] of [
+    ['/service/bereitschaft', 'service()'],
+    ['/service/wartung', 'service()'],
+    ['/service/anlagen', 'ServiceListSwitchPlaceholder'],
+    ['/service', 'ServiceListSwitchPlaceholder'],
+  ]) {
+    expect(overlaySource).toContain(`'${prefix}',\n    ${placeholder},`);
+  }
+  expect(overlaySource).toContain('<TabStripSkeleton count={SERVICE_NAV_ITEMS.length} />');
+  expect(overlaySource).toContain('service(m.MaintenancePageSkeleton)');
+  expect(overlaySource).toContain('service(m.OnCallWeekSkeleton)');
+  expect(overlaySource).toContain('page(m.EquipmentSwitchSkeleton)');
+  expect(overlaySource).toContain('page(m.ServiceCasesSwitchSkeleton)');
 });

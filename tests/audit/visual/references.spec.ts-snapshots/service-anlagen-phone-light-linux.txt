@@ -1,14 +1,11 @@
 Service
+2
+Anlagen
 Servicefälle
 Anlagen & Geräte
 Wartung
 Bereitschaft
-Anlagen & Geräte
-Installierte Anlagen an Kundeneinsatzorten mit Kennungen, Dokumenten und Servicehistorie.
-Anlage erfassen
 Filter
-2
-Anlagen
 Gas-Brennwerttherme
 Aktiv
 Familie Hoffmann · Einfamilienhaus
@@ -19,6 +16,7 @@ Aktiv
 Wohnungsbaugenossenschaft Neckartal eG · Wohnanlage Uferweg
 ANL-2026-002 · Speicher & Warmwasser
 Buderus
+Anlage
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen

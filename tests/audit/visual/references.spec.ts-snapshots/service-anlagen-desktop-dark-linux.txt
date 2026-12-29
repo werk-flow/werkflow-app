@@ -30,19 +30,17 @@ MK
 Martin Krämer
 Admin
 Service
+2
+Anlagen
+Anlage
 Servicefälle
 Anlagen & Geräte
 Wartung
 Bereitschaft
-Anlagen & Geräte
-Installierte Anlagen an Kundeneinsatzorten mit Kennungen, Dokumenten und Servicehistorie.
-Anlage erfassen
 Kategorie:
 Alle
 Archivierte
 anzeigen
-2
-Anlagen
 Anlage
 Kunde & Einsatzort
 Hersteller
