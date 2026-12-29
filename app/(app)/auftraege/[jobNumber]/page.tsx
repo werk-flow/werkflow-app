@@ -11,8 +11,8 @@ import { getInventoryPickerPage, getJobMaterialLines } from '@/lib/inventory/act
 import { getOrgMembersForUser } from '@/lib/members/queries';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import {
-  JobDetailContent,
   JobDetailContentDownload,
+  OfficeJobPage,
   WorkChargingBasisSection,
   WorkOrdersSection,
 } from '@/components/auftraege/job-detail/job-detail-content-loader';
@@ -252,7 +252,7 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
   if (originRequest?.error) logError('Job detail: origin request read failed', originRequest.error);
 
   return (
-    <JobDetailContent
+    <OfficeJobPage
       job={job}
       members={members}
       isAdminOrManager={isAdminOrManager}

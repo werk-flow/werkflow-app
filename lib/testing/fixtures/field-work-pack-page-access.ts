@@ -378,7 +378,7 @@ const { default: JobDetailPage } = await import('@/app/(app)/auftraege/[jobNumbe
 const { default: ProjectJobPage } = await import(
   '@/app/(app)/auftraege/projekt/[projectNumber]/[jobNumber]/page'
 );
-const { JobDetailContent } = await import('@/components/auftraege/job-detail/job-detail-content-loader');
+const { OfficeJobPage } = await import('@/components/auftraege/job-detail/job-detail-content-loader');
 const { FieldWorkPackEquipmentSource } = await import(
   '@/components/auftraege/work-pack/field-work-pack-context-sources'
 );
@@ -466,7 +466,7 @@ for (const [label, page] of Object.entries(pages)) {
   const { elements, values } = await renderPage(page);
   assert.ok(elements.some(isFieldWorkPack), `${label}: the field worker gets no field work pack`);
   assert.ok(
-    !elements.some((element) => element.type === JobDetailContent),
+    !elements.some((element) => element.type === OfficeJobPage),
     `${label}: the field worker gets the office view with its assignment controls`,
   );
   for (const fact of [fieldFacts.customer, fieldFacts.site, fieldFacts.accessNotes, fieldFacts.contact])
@@ -566,13 +566,13 @@ for (const role of ['buero', 'admin'] as const) {
   for (const [label, page] of Object.entries(pages)) {
     const { elements, values } = await renderPage(page);
     assert.ok(
-      elements.some((element) => element.type === JobDetailContent),
+      elements.some((element) => element.type === OfficeJobPage),
       `${role} on ${label}: no office view`,
     );
     assert.ok(!elements.some(isFieldWorkPack), `${role} on ${label}: the office gets the field work pack`);
     assert.equal(
       field(
-        elements.find((element) => element.type === JobDetailContent),
+        elements.find((element) => element.type === OfficeJobPage),
         'props',
         'members',
         'length',

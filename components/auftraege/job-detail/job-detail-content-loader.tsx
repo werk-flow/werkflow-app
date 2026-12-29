@@ -14,12 +14,12 @@ import { ServerHtmlUntilLoaded } from './server-html-until-loaded';
 // Without a `loading` part it opens no boundary of its own: while the code is under way, the
 // route's loading view stays. The import stands inside `dynamic(…)`, so Next names its files in the
 // page itself and the browser fetches them with the HTML.
-const OfficeJobPage = dynamic(() => import('./job-detail-content').then((mod) => mod.JobDetailContent));
+const JobDetailContent = dynamic(() => import('./job-detail-content').then((mod) => mod.JobDetailContent));
 
-export function JobDetailContent(props: ComponentProps<typeof OfficeJobPage>) {
+export function OfficeJobPage(props: ComponentProps<typeof JobDetailContent>) {
   return (
     <ServerHtmlUntilLoaded load={loadJobDetailContent}>
-      <OfficeJobPage {...props} />
+      <JobDetailContent {...props} />
     </ServerHtmlUntilLoaded>
   );
 }

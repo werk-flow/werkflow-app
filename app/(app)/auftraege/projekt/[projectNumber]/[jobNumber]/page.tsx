@@ -12,8 +12,8 @@ import { getProjectByNumber } from '@/lib/projects/actions';
 import { getOrgMembersForUser } from '@/lib/members/queries';
 import type { OrgMemberInfo } from '@/lib/members/actions';
 import {
-  JobDetailContent,
   JobDetailContentDownload,
+  OfficeJobPage,
   WorkChargingBasisSection,
   WorkOrdersSection,
 } from '@/components/auftraege/job-detail/job-detail-content-loader';
@@ -206,7 +206,7 @@ function nestedJobDetailRegions(
         />
       </>
     ),
-  } satisfies Partial<ComponentProps<typeof JobDetailContent>>;
+  } satisfies Partial<ComponentProps<typeof OfficeJobPage>>;
 }
 
 async function NestedJobDetailData({
@@ -266,7 +266,7 @@ async function NestedJobDetailData({
   }
 
   return (
-    <JobDetailContent
+    <OfficeJobPage
       job={job}
       parentProject={{
         id: project.id,
