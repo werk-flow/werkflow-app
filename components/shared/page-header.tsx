@@ -106,7 +106,8 @@ function PagePath({ breadcrumbs, pattern }: { breadcrumbs: PageBreadcrumb[]; pat
             <Link
               href={crumb.href}
               className={cn(
-                'inline-flex items-center truncate text-primary-text transition-colors hover:text-foreground',
+                field ? 'block' : 'inline-flex items-center',
+                'truncate text-primary-text transition-colors hover:text-foreground',
                 PRESS_FEEDBACK_CLASS,
                 FIELD_WORKER_TARGET_CLASS,
               )}
