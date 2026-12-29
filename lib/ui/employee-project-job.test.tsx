@@ -10,7 +10,8 @@ import { ProjectDetailChildJobsCard } from '@/components/auftraege/project-detai
 import * as sources from '@/components/auftraege/work-pack/field-work-pack-data';
 import { FieldWorkPackPage } from '@/components/auftraege/work-pack/field-work-pack-page';
 import * as clock from '@/components/auftraege/work-pack/field-work-pack-time-section';
-import { detailGridClass } from '@/components/shared/detail-columns';
+import { DetailColumns } from '@/components/shared/detail-columns';
+import { fieldRecordLoading } from '@/components/shared/field-record-loading';
 import * as organization from '@/components/organization/organization-context';
 import { BannerProvider } from '@/components/ui/banner';
 import * as jobs from '@/lib/jobs/actions';
@@ -54,7 +55,10 @@ for (const [route, Loading, nested] of [
         expect(switcher).toHaveBeenCalledTimes(1);
         if (role === 'employee') {
           expect(html).toContain('data-pattern="record-page"');
-          expect(html).toContain(detailGridClass('field'));
+          const field = fieldRecordLoading((tracks) => (
+            <DetailColumns layout="field">{tracks}</DetailColumns>
+          ));
+          expect(html).toBe(renderJob(role, field));
           expect(html).toContain('data-pattern-region="quick"');
           expect(html).toContain('data-pattern-region="next"');
           expect(html).not.toContain('record-standard');

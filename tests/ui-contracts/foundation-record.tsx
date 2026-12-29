@@ -20,6 +20,8 @@ import {
   Upload,
 } from 'lucide-react';
 import { FactLine } from '@/components/shared/fact-line';
+import { DetailColumns } from '@/components/shared/detail-columns';
+import { fieldRecordLoading } from '@/components/shared/field-record-loading';
 import { MetadataFieldEditor } from '@/components/shared/metadata-field-editor';
 import { MetadataSection } from '@/components/shared/metadata-section';
 import { MaterialMarker, ReadinessStrip, RecordRow } from '@/components/shared/record-rows';
@@ -142,6 +144,13 @@ export function FoundationRecord() {
           history: section('Verlauf', done ? 'Rückruf bestätigt' : entry),
         }}
       />
+      <Example label="Einsatz">
+        <div className="h-dvh [--shell-actions:0px]">
+          {fieldRecordLoading((tracks) => (
+            <DetailColumns layout="field">{tracks}</DetailColumns>
+          ))}
+        </div>
+      </Example>
     </Group>
   );
 }
