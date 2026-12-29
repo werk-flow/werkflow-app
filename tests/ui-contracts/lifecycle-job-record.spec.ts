@@ -333,6 +333,27 @@ test('legacy completion stays distinct from a recorded handover state', async ({
   await expect(page.getByRole('main').locator('[data-job-state]')).toContainText('Fertig · Altbestand');
 });
 
+for (const state of ['loading', 'project-loading'] as const) {
+  test(`${state} reserves the usual wrapped job fields above the lead`, async ({ page }) => {
+    await openRecord(page, state);
+    const facts = page.getByRole('region', { name: 'Auftrag', exact: true });
+    const lead = facts.getByRole('region', { name: 'Projektleitung', exact: true });
+    // Median ready offsets across the test company's named jobs and one repeated inspection.
+    for (const [width, median] of [
+      [320, 403],
+      [375, 376],
+      [768, 303],
+      [1280, 414],
+      [1920, 433.5],
+    ] as const) {
+      await officeHeader(page, width);
+      const [group, label] = await Promise.all([facts.boundingBox(), lead.getByRole('term').boundingBox()]);
+      if (!group || !label) throw Error('Missing loading job facts at ' + width);
+      expect(Math.abs(label.y - group.y - median), 'lead offset at ' + width).toBeLessThanOrEqual(8);
+    }
+  });
+}
+
 test('the project lead shares the compact Auftrag columns with its loading row', async ({
   page,
   context,
