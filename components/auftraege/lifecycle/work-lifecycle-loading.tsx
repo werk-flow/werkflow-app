@@ -41,14 +41,14 @@ const checks: [string, string][] = [
   ['Werkzeuge', 'Nicht bewertet'],
 ];
 
-export const officeWorkLoading = (
+export const officeWorkLoading = (nested: boolean) => (
   <div className="flex flex-col gap-4">
     <div className="space-y-3">
       <RecordNextStep
         step={{
           kind: 'loading',
           title: 'Nächster Schritt: Arbeit starten',
-          detail: 'Termin und eingeteiltes Team',
+          detail: nested ? 'Mehrere Termine' : 'Termin und eingeteiltes Team',
           action: { label: 'Ausführung starten', icon: Play },
         }}
       />

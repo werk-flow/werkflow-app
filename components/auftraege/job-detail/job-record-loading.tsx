@@ -129,19 +129,6 @@ const loading = {
   utility: <JobKiPlaceholder />,
   quick: [labels.JOB_CALL, labels.JOB_ROUTE],
   companion: labels.JOB_INVOICE,
-  main: [
-    { id: 'overview', region: officeWorkLoading },
-    {
-      id: 'visits',
-      title: 'Einsätze',
-      count: null,
-      action: { ...labels.JOB_BOARD, loading: true },
-      state: {
-        kind: 'loading',
-        skeleton: <RecordRow kind="dated" visit loading date="" time=" " title="" status={null} />,
-      },
-    },
-  ],
   side: {
     afterMain: [{ id: 'material', region: jobMaterialsLoading }],
     afterFacts: [
@@ -207,7 +194,23 @@ export function JobRecordLoading({ nested = false }: { nested?: boolean }) {
       variant="standard"
       back={labels.JOB_BACK}
       number="Auftrag"
-      state={{ ...loading, facts: jobLoadingFacts(nested) }}
+      state={{
+        ...loading,
+        main: [
+          { id: 'overview', region: officeWorkLoading(nested) },
+          {
+            id: 'visits',
+            title: 'Einsätze',
+            count: null,
+            action: { ...labels.JOB_BOARD, loading: true },
+            state: {
+              kind: 'loading',
+              skeleton: <RecordRow kind="dated" visit loading date="" time=" " title="" status={null} />,
+            },
+          },
+        ],
+        facts: jobLoadingFacts(nested),
+      }}
     />
   );
 }
