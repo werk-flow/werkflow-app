@@ -72,7 +72,7 @@ export function workTemplatesLink(page: Page): Locator {
     .getByRole('link', { name: list.templates, exact: true });
 }
 
-export async function filterTemplatesToProjects(page: Page) {
+export async function filterTemplatesToProjects(page: Page): Promise<void> {
   const { list, filterOption } = TEMPLATE_AUDIT_COPY;
   await page.getByRole('button', { name: list.targetFilter, exact: true }).click();
   await page.getByRole('radio', { name: filterOption.onlyProjects }).check();
