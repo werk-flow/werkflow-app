@@ -17,6 +17,13 @@ for (const width of [320, 375, 768, 1280, 1920]) {
     const calendar = main.getByRole('region', { name: 'Kalenderansicht', exact: true });
     const loading = calendar.getByRole('status', { name: 'Kalender wird geladen' });
     await expect(loading).toBeVisible();
+    if (width === 320) {
+      // A team selection or filter count needs its own row even before the saved view arrives.
+      const week = await main.getByRole('tab', { name: 'Woche', exact: true }).boundingBox();
+      const filter = await main.getByRole('button', { name: 'Filter', exact: true }).boundingBox();
+      if (!week || !filter) throw new Error('Missing week tab or filter');
+      expect(week.y + week.height).toBeLessThanOrEqual(filter.y);
+    }
     const date =
       width < 640 ? calendar.getByText(/^Di\s*8$/) : calendar.getByText('Di 08.09.', { exact: true });
     await expect(date).toBeVisible();

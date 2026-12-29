@@ -72,7 +72,10 @@ export function CalendarPageHeader({
           </div>
         )}
         <div className="@container flex flex-wrap items-center gap-2">
-          <div data-pattern-region={embedded ? undefined : 'tabs'} className="min-w-0">
+          <div
+            data-pattern-region={embedded ? undefined : 'tabs'}
+            className={queue ? 'min-w-0 @max-xs:w-full' : 'min-w-0'}
+          >
             {tabs}
           </div>
           <div
