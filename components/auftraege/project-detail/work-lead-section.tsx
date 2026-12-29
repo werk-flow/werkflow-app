@@ -115,10 +115,10 @@ function WorkLeadSummary({
       ) : (
         <EmptyState
           size="compact"
-          title="Noch keine Projektleitung."
+          title={targetType === 'project' ? 'Keine Projektleitung.' : 'Noch keine Projektleitung.'}
           reason={
             targetType === 'project'
-              ? 'Sie sieht alle Aufträge des Projekts und prüft ihre Regie- und Änderungsnachweise.'
+              ? 'Für dieses Projekt ist gerade niemand benannt.'
               : 'Sie prüft die Regie- und Änderungsnachweise dieses Auftrags.'
           }
           nextStep="Benenne sie, damit Nachweise nicht liegen bleiben."

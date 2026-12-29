@@ -1,21 +1,25 @@
 'use client';
+import { useGroupRead } from '@/hooks/use-group-read';
+import { StaleRegion } from '@/components/shared/stale-region';
+import { RecordRow } from '@/components/shared/record-rows';
 import Link from 'next/link';
 import { Plus } from 'lucide-react';
 import { StatusPill } from '@/components/ui/badge';
 import { LiveDot } from '@/components/ui/live-dot';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Button } from '@/components/ui/button';
-import { ListRow } from '@/components/ui/list-row';
+import { ListRow, LIST_ROW_INTERACTIVE_CLASS } from '@/components/ui/list-row';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { useActiveJobs } from '@/hooks/use-active-jobs';
 import { getJobDisplayTitle, type Job, type Project } from '@/lib/jobs/types';
 import { jobDetailHref } from '@/lib/jobs/routes';
-import { formatGermanDate } from '@/lib/utils';
+import { cn, formatGermanDate } from '@/lib/utils';
 import { jobPriorityMark } from '@/components/auftraege/job-priority';
 import { jobStatusPill } from '@/components/auftraege/job-status';
 
 type ProjectDetailChildJobsCardProps = {
   jobs: Job[];
+  names?: Record<string, string[]> | null | undefined;
   project: Pick<Project, 'id' | 'projectNumber'>;
   isAdminOrManager: boolean;
   onAssignJobs: () => void;
@@ -25,14 +29,17 @@ type ProjectDetailChildJobsCardProps = {
 
 export function ProjectDetailChildJobsCard({
   jobs,
+  names,
   project,
   isAdminOrManager,
   onAssignJobs,
   membersFailed,
 }: ProjectDetailChildJobsCardProps) {
+  const team = useGroupRead(names ?? null, project.id);
+  const { activeJobIds } = useActiveJobs();
   return (
     <div className="rounded-lg border bg-card">
-      <div className="flex items-center justify-between border-b px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
         <h3 className="text-sm font-semibold">
           {isAdminOrManager ? 'Aufträge in diesem Projekt' : 'Deine Aufträge in diesem Projekt'}{' '}
           <span className="text-muted-foreground">({jobs.length})</span>
@@ -62,18 +69,56 @@ export function ProjectDetailChildJobsCard({
           }
         />
       ) : (
-        <div className="space-y-2 p-3">
-          {jobs.map((job) => (
-            <ChildJobRow key={job.id} job={job} project={project} />
-          ))}
-        </div>
+        <StaleRegion {...team.stale}>
+          {isAdminOrManager && !team.shown && (
+            <RegionLoadError title="Die Zuweisungen konnten nicht geladen werden" />
+          )}
+          <div className={isAdminOrManager ? 'divide-y px-3' : 'space-y-2 p-3'}>
+            {jobs.map((job) => {
+              const active = activeJobIds.has(job.id);
+              if (!isAdminOrManager)
+                return <ChildJobRow key={job.id} job={job} project={project} active={active} />;
+              return (
+                <OfficeChildJobRow
+                  key={job.id}
+                  job={job}
+                  project={project}
+                  active={active}
+                  team={team.shown?.[job.id]}
+                />
+              );
+            })}
+          </div>
+        </StaleRegion>
       )}
     </div>
   );
 }
 
-function ChildJobRow({ job, project }: { job: Job; project: Pick<Project, 'id' | 'projectNumber'> }) {
-  const { activeJobIds } = useActiveJobs();
+type RowProps = { active: boolean; job: Job; project: ProjectDetailChildJobsCardProps['project'] };
+function OfficeChildJobRow({ job, project, active, team }: RowProps & { team: string[] | undefined }) {
+  const title = [job.jobNumber, getJobDisplayTitle(job)].filter(Boolean).join(' · ');
+  const names = team?.join(', ');
+  return (
+    <Link href={jobDetailHref(job, project)} className={cn('block', LIST_ROW_INTERACTIVE_CLASS)}>
+      <RecordRow
+        kind="dated"
+        date={formatGermanDate(job.plannedDate, { empty: 'Ohne Termin' })}
+        {...(job.plannedDate && job.plannedTime && { time: job.plannedTime.slice(0, 5) })}
+        title={title}
+        {...(names && { meta: names })}
+        status={
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusPill {...jobStatusPill(job)} />
+            {jobPriorityMark(job.priority)}
+            {active && <LiveDot />}
+          </div>
+        }
+      />
+    </Link>
+  );
+}
+function ChildJobRow({ job, project, active }: RowProps) {
   const href = jobDetailHref(job, project);
 
   return (
@@ -86,7 +131,7 @@ function ChildJobRow({ job, project }: { job: Job; project: Pick<Project, 'id' |
               <span className="line-clamp-2 break-words" title={getJobDisplayTitle(job)}>
                 {getJobDisplayTitle(job)}
               </span>
-              {activeJobIds.has(job.id) && <LiveDot className="ml-2" />}
+              {active && <LiveDot className="ml-2" />}
             </span>
           </div>
           <div className="mt-0.5 flex items-center gap-2">
