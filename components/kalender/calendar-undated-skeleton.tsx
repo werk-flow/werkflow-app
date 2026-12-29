@@ -18,30 +18,30 @@ export function UndatedFrame({
   children: ReactNode;
   layout: UndatedLayout;
 }) {
+  const rail = layout === 'rail';
   return (
     <section aria-label="Ohne Termin" className="@container w-full min-w-0">
+      {/* Keep the rail's link above the variable preview and its panel controls
+          on their own line even when a failed read removes the count. */}
       <div className="flex flex-wrap items-center gap-x-2">
-        <div className="flex items-center gap-2 text-action">{heading}</div>
-        {layout === 'row' && link && <div className="hidden md:block">{link}</div>}
-        <div className="ml-auto flex items-center gap-2">{actions}</div>
-      </div>
-      {/* Match two phone cards plus the link, two narrow rows or one wide row.
-          A rail sits beside the plan and can shrink with its contents. */}
-      <div
-        className={cn(
-          layout === 'row' && [
-            'flex min-h-45 flex-col md:min-h-15',
-            link ? 'justify-between' : 'justify-center',
-          ],
-        )}
-      >
-        <div
-          className={cn(layout === 'row' && ['@max-3xl:min-h-31', !link && 'flex flex-col justify-center'])}
-        >
-          {children}
+        <div className={cn('flex items-center gap-2 text-action', rail && 'h-7.5')}>{heading}</div>
+        {link && <div className={cn('hidden md:block', rail && 'ml-auto min-w-32')}>{link}</div>}
+        <div className={cn('ml-auto flex items-center gap-2', rail && 'mt-1 w-full justify-end')}>
+          {actions}
         </div>
-        {link && <div className={layout === 'row' ? 'md:hidden' : undefined}>{link}</div>}
       </div>
+      {/* Only the row pushes the plan down. Match two phone cards plus the link,
+          two narrow rows or one wide row. */}
+      {rail ? (
+        children
+      ) : (
+        <div
+          className={cn('flex min-h-45 flex-col md:min-h-15', link ? 'justify-between' : 'justify-center')}
+        >
+          <div className={cn('@max-3xl:min-h-31', !link && 'flex flex-col justify-center')}>{children}</div>
+          {link && <div className="md:hidden">{link}</div>}
+        </div>
+      )}
     </section>
   );
 }
