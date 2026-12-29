@@ -302,6 +302,7 @@ export function tarPackArguments(version: string, archive: string, list: string)
 function packRun(
   repository: string,
   folder: string,
+  committedOnly: boolean,
 ): { head: string; tested: string | null; bundle: boolean } | { refused: string } {
   const list = (args: string[]) => git(repository, args).split('\0').filter(Boolean);
   const untracked = list(['ls-files', '--others', '--exclude-standard', '-z']);
@@ -311,6 +312,9 @@ function packRun(
       refused: `the untracked file ${secret} may hold a credential or a local setting, which Boat never gets.`,
     };
   const changed = changedSinceHead(repository);
+  // The workspace lock permits documentation edits. Check the actual upload list as well.
+  const uncommitted = committedOnly && uncommittedReason(changed);
+  if (uncommitted) return { refused: uncommitted };
   const tree = treeFiles(repository, changed);
   if ('hidden' in tree)
     return {
@@ -343,7 +347,7 @@ function packRun(
   };
   tar('tree', tree.files);
   // Against HEAD's tree, so a staged deletion or rename removes the old path on the machine too.
-  const committed = list(['ls-tree', '-r', '-z', '--name-only', 'HEAD']);
+  const committed = committedOnly ? [] : list(['ls-tree', '-r', '-z', '--name-only', 'HEAD']);
   writeFileSync(join(folder, 'deleted.txt'), committed.filter((file) => !exists(file)).join('\n'));
   writeFileSync(join(folder, 'changed.json'), JSON.stringify(changed));
   tar('evidence', evidenceFiles(repository));
@@ -431,7 +435,7 @@ export async function prepareAndRun(
     say(`Running locally: ${planned}`);
     return undefined;
   }
-  // Under the workspace lock, so the edit guard keeps the tree it checks until the run is packed.
+  // Reject existing edits before reading the input snapshot. Packing checks the upload list itself.
   return withRunFolder(repository, signal, 'verification on Boat', async (folder) => {
     try {
       const uncommitted = uncommittedReason(changedSinceHead(repository));
@@ -445,6 +449,7 @@ export async function prepareAndRun(
       folder,
       key,
       signal,
+      committedOnly: true,
       use: args.includes(BOAT_SQL_ONLY) ? 'other' : 'finished',
     });
   });
@@ -690,13 +695,14 @@ export async function runOnBoat(input: {
   key: string;
   signal: AbortSignal;
   remoteExit?: (code: number) => void;
+  committedOnly?: true;
   use: OwnBoatUse;
 }): Promise<BoatOutcome> {
   const { args, repository, folder, signal } = input;
   const before = captureInputSnapshot(repository);
   let packed: ReturnType<typeof packRun>;
   try {
-    packed = packRun(repository, folder);
+    packed = packRun(repository, folder, input.committedOnly === true);
   } catch (error) {
     packed = { refused: `packing the run failed: ${boatFailure(error)}` };
   }

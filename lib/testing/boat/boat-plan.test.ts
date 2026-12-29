@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { cheapLocalReason, cheapPlanReason } from './boat-plan';
-import { prepareAndRun, uncommittedReason, verifyOnBoat } from './verify-on-boat';
+import { prepareAndRun, runOnBoat, uncommittedReason, verifyOnBoat } from './verify-on-boat';
 import { boatArguments } from './boat-arguments';
 import { temporaryDirectory } from '../temporary-directory';
 
@@ -225,6 +225,18 @@ test('a valid Boat-only SQL plan still needs a committed tree', async () => {
     async () => 77,
   );
   expect(typeof result === 'object' && result.unavailable).toContain('only committed trees');
+});
+
+test('Boat-only SQL refuses a document added between planning and packing', async () => {
+  const { repository } = refusingRepository('', sqlRun);
+  const outcome = await prepareAndRun(sqlArgs, repository, 'fake', new AbortController().signal, (input) => {
+    // The workspace lock allows documentation edits. This fixture has no stack, so even a broken
+    // guard stops in the packer at the environment check, before any machine request.
+    writeFileSync(join(repository, 'README.md'), 'unfinished');
+    return runOnBoat(input);
+  });
+  expect(typeof outcome === 'object' && outcome.unavailable).toContain('only committed trees');
+  expect(typeof outcome === 'object' && outcome.unavailable).toContain('README.md');
 });
 
 test('a plan refused for its evidence ends as a refusal: no machine, no group run here, the plan read once', async () => {
