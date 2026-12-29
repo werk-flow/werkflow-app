@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mock } from 'bun:test';
+import { mock, spyOn } from 'bun:test';
 import {
   CALLER_ID,
   ORGANIZATION_A,
@@ -98,4 +98,6 @@ mock.module('@/lib/data/cached', () => ({
     throw new Error('identity_failed');
   },
 }));
-for (const [, call] of calls()) await assert.rejects(call(), /identity_failed/);
+const logged = spyOn(console, 'error').mockImplementation(() => {});
+await assertRefused(world, calls(), { success: false, error: 'unexpected_error' }, 'none');
+assert.equal(logged.mock.calls.length, calls().length);

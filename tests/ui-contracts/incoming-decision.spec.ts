@@ -205,6 +205,31 @@ test('the Skonto day appears immediately, rolls back with a refusal and answers 
   await expect(page.getByRole('main').getByText(/Auf der Rechnung steht Skonto/)).toBeVisible();
 });
 
+test('a repeated Skonto save closes at once when the lost first answer is already on screen', async ({
+  page,
+}) => {
+  await open(page, 'skonto');
+  await button(page, 'Skonto bis bearbeiten').click();
+  await expect(button(page, 'Speichern')).toBeVisible();
+  await page.keyboard.type('03012027');
+  await button(page, 'Speichern').click();
+  await expectHeldWrite(page, 'day');
+  await answerHeldWrite(page, 'lost');
+  await expect(page.getByRole('main')).toContainText('konnte den Vorgang nicht bestätigen');
+  await page.evaluate(() => {
+    window.invoiceRevision = 3;
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  await expect(button(page, 'Speichern')).toBeVisible();
+  await button(page, 'Speichern').click();
+  await expectHeldWrite(page, 'day', 'day');
+  const [first, retry] = await calls(page);
+  expect(retry).toEqual(first);
+  await answerHeldWrite(page, 'replayed');
+  await expect(button(page, 'Speichern')).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
 test('an open Skonto editor never overwrites a newer deadline on refresh', async ({ page }) => {
   await page.addInitScript(() => {
     window.invoiceDay = '2027-01-03';
