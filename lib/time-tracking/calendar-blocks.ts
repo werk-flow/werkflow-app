@@ -605,12 +605,16 @@ function withBreakDayPositions(
   });
   return positioned.map(({ block, key, day, beforeMs, countedMs }) => {
     const dayEntries = entriesByDay.get(key) ?? [];
+    const beforeMinutes = beforeMs / 60_000;
+    // The dialog adds these two values first. Give it the remainder of the exact day total
+    // so three separately rounded durations cannot put the day just below a threshold.
+    const throughMinutes = beforeMinutes + countedMs / 60_000;
     return {
       ...block,
       breakDayPosition: {
         countsTowardBreak: countedMs > 0 || (block.isOpen && block.startEntry.activityKind !== 'standby'),
-        beforeMinutes: beforeMs / 60_000,
-        afterMinutes: (day.shownMs - beforeMs - countedMs) / 60_000,
+        beforeMinutes,
+        afterMinutes: day.shownMs / 60_000 - throughMinutes,
         hiddenMinutes: day.hiddenMs / 60_000,
       },
       dayEntries,

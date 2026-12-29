@@ -263,24 +263,32 @@ test('standby before a recorded break delays the automatic break by the standby 
   ]);
 });
 
-test('details of a later job reach six hours exactly after standby and work timed to the second', () => {
-  const block = calculateCalendarWorkBlocks([
-    entry('in', 'clock_in', '2026-09-17T06:00:00Z'),
-    entry('pause', 'break_start', '2026-09-17T07:00:00Z'),
-    { ...entry('resume', 'break_end', '2026-09-17T07:12:49Z'), activityKind: 'standby' },
-    entry('out', 'clock_out', '2026-09-17T08:12:49Z'),
-    entry('next', 'clock_in', '2026-09-17T08:30:00Z'),
-    entry('leave', 'clock_out', '2026-09-17T11:33:14Z'),
-    entry('last', 'clock_in', '2026-09-17T11:50:00Z'),
-    entry('finish', 'clock_out', '2026-09-17T13:33:57Z'),
-  ]).at(-1);
-  if (!block) throw new Error('The day keeps the last job.');
-  const { breakPolicy, breakDayPosition } = createSessionFromCalendarBlock(block, NOW, automatic);
-  const ranges = getAutomaticBreakRanges(block.start, block.end, breakPolicy, breakDayPosition);
-  expect(ranges).toEqual([
-    { breakStart: new Date('2026-09-17T13:03:57Z'), breakEnd: new Date('2026-09-17T13:33:57Z') },
-  ]);
-});
+test.each([
+  { first: 4369, second: 10994, third: 6237, last: 0 },
+  { first: 603, second: 3006, third: 17870, last: 121 },
+])(
+  'details keep the third job’s share at exactly six hours, with $last seconds after it',
+  ({ first, second, third, last }) => {
+    const at = (seconds: number) => new Date(Date.UTC(2026, 8, 17, 6) + seconds * 1000).toISOString();
+    const start = first + second + 3600;
+    const end = start + third;
+    const block = calculateCalendarWorkBlocks([
+      entry('in', 'clock_in', at(0)),
+      entry('leave', 'clock_out', at(first)),
+      entry('next', 'clock_in', at(first)),
+      entry('pause', 'break_start', at(first + second - 60)),
+      { ...entry('resume', 'break_end', at(first + second)), activityKind: 'standby' },
+      entry('out', 'clock_out', at(start)),
+      entry('third', 'clock_in', at(start)),
+      entry('finish', 'clock_out', at(end)),
+      ...(last ? [entry('last', 'clock_in', at(end)), entry('done', 'clock_out', at(end + last))] : []),
+    ])[2];
+    if (!block) throw new Error('The day keeps the third job.');
+    const { breakPolicy, breakDayPosition } = createSessionFromCalendarBlock(block, NOW, automatic);
+    const ranges = getAutomaticBreakRanges(block.start, block.end, breakPolicy, breakDayPosition);
+    expect(ranges).toEqual([{ breakStart: new Date(at(end + last - 1800)), breakEnd: new Date(at(end)) }]);
+  },
+);
 
 test("a day counts by the rule at its last recorded entry, not at the calendar's own day end", () => {
   // Work from 12:00 in Berlin; the automatic rule replaces the manual one at 20:00.
