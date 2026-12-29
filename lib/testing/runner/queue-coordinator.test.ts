@@ -33,7 +33,7 @@ for (const [agent, settings, tool] of [
     const run = (threadId: string, mode: unknown, environmentId?: string) =>
       spawnSync('sh', ['-c', command], {
         cwd: import.meta.dir,
-        env: { HOME: home, PATH: process.env.PATH ?? '', CLAUDE_PROJECT_DIR: root },
+        env: { NODE_ENV: 'test', HOME: home, PATH: process.env.PATH ?? '', CLAUDE_PROJECT_DIR: root },
         input: JSON.stringify({ tool_name: tool, tool_input: { threadId, mode, environmentId, message } }),
         encoding: 'utf8',
       });
@@ -62,7 +62,7 @@ test('the standalone hook passes other tools and sends without a usable coordina
   const run = (tool = 'mcp__t3_code__t3_thread_send') =>
     spawnSync(process.execPath, ['--no-env-file', copy], {
       cwd: dirname(idFile),
-      env: { HOME: home },
+      env: { NODE_ENV: 'test', HOME: home },
       input: JSON.stringify({ tool_name: tool, tool_input: { threadId: 'target-a', message } }),
       encoding: 'utf8',
     });
