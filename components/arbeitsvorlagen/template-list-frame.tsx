@@ -194,11 +194,11 @@ export function TemplateResultRow({
   );
 }
 
-/** Reserve the mobile summary line before the portal can mount. */
-export function TemplateSummary() {
+/** Leave the phone refresh target clear of the route tabs, including before the portal mounts. */
+export function TemplateSummary({ loading = false }: { loading?: boolean }) {
   return (
-    <div className="flex min-h-5 items-center gap-2">
-      <PageHeaderSlot />
+    <div className="mb-4 flex min-h-5 items-center gap-2 md:mb-0">
+      {loading ? <Skeleton className="h-5 w-24" /> : <PageHeaderSlot />}
     </div>
   );
 }

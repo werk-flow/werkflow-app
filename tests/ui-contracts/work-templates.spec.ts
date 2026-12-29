@@ -39,6 +39,16 @@ for (const width of [320, 375, 768, 1280, 1920]) {
       '/auftraege',
     );
     await expect(page.getByRole('button', { name: 'Vorlage', exact: true })).toHaveCount(1);
+    if (width < 768) {
+      const refresh = page.getByRole('button', { name: 'Tabelle aktualisieren', exact: true });
+      const hitHeight = await refresh.evaluate((button) => {
+        const { x, width, top, height } = button.getBoundingClientRect();
+        return Array.from({ length: height }, (_, i) =>
+          button.contains(document.elementFromPoint(x + width / 2, top + i + 0.5)),
+        ).filter(Boolean).length;
+      });
+      expect(hitHeight, 'the route tabs must leave the entire refresh target usable').toBe(44);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
 }
