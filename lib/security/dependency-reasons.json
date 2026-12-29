@@ -9,5 +9,7 @@
     "expo-updates": "Expo checks for compatible updates at startup and exposes the running update ID and runtime for support."
   },
   "trustedDependencies": {},
-  "ageExceptions": {}
+  "ageExceptions": {
+    "node-forge@1.6.0": "Closes the seven node-forge advisories of 2026-12-28 that fail every audit, and the three that 1.6.0 fixes. Its lib folder equals the source at tag v1.6.0, and only the Expo tools load it."
+  }
 }
