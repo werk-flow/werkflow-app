@@ -27,7 +27,7 @@ interface PageHeaderProps {
   breadcrumbs?: PageBreadcrumb[];
 }
 
-type PathPattern = 'list-page' | 'record-page' | 'form' | 'standard' | undefined;
+type PathPattern = 'list-page' | 'record-page' | 'form' | 'standard' | 'field' | undefined;
 
 /** The padding takes the back link's wider hit area inside the clip; the margin keeps the row in place. */
 function pathClass(pattern: PathPattern) {
@@ -35,19 +35,25 @@ function pathClass(pattern: PathPattern) {
     'flex min-h-11 min-w-0 items-center gap-1.5 overflow-hidden pl-4 text-action font-medium text-muted-foreground md:min-h-0 -mx-4';
   // A list's path shares the title's line on the phone and takes its own above it on the desktop.
   if (pattern === 'list-page') return cn(base, 'max-md:-mb-1 md:w-full');
+  const standard = pattern === 'standard' || pattern === 'field';
   return cn(
     base,
-    'md:mb-2',
-    pattern === 'standard' && 'flex-1',
-    pattern === 'standard' || pattern === 'form'
-      ? 'max-md:mr-0'
-      : 'pr-[calc(var(--shell-actions)+--spacing(4))]',
+    pattern === 'field' ? 'md:mb-1.5' : 'md:mb-2',
+    standard && 'flex-1',
+    standard || pattern === 'form' ? 'max-md:mr-0' : 'pr-[calc(var(--shell-actions)+--spacing(4))]',
   );
+}
+
+function pathArrowClass(pattern: PathPattern) {
+  if (pattern === 'field') return 'size-5.5 shrink-0 md:size-3.75';
+  if (pattern === 'standard') return 'size-5.5 md:hidden';
+  return pattern ? 'size-5.5 md:size-4' : 'size-4';
 }
 
 /** The way to a detail page; its first crumb is the way back. */
 function PagePath({ breadcrumbs, pattern }: { breadcrumbs: PageBreadcrumb[]; pattern: PathPattern }) {
-  const standard = pattern === 'standard';
+  const field = pattern === 'field';
+  const standard = pattern === 'standard' || field;
   const list = pattern === 'list-page';
   const backHref = breadcrumbs[0]?.href;
   return (
@@ -59,17 +65,19 @@ function PagePath({ breadcrumbs, pattern }: { breadcrumbs: PageBreadcrumb[]; pat
           // so the arrow keeps its place beside the crumb that follows.
           className={cn(
             '-mx-4 flex shrink-0 items-center gap-1 px-4 text-primary-text transition-colors hover:text-foreground',
+            field && 'gap-1.5 md:max-w-1/2',
             pattern && 'max-md:mr-0 max-md:text-foreground',
             (standard || list || pattern === 'form') && 'min-h-11 md:min-h-0',
             PRESS_FEEDBACK_CLASS,
             FIELD_WORKER_TARGET_CLASS,
           )}
         >
-          <ArrowLeft
-            className={standard ? 'size-5.5 md:hidden' : pattern ? 'size-5.5 md:size-4' : 'size-4'}
-          />
+          <ArrowLeft className={pathArrowClass(pattern)} />
           <span
-            className={standard || list || pattern === 'form' ? 'max-md:sr-only' : 'sr-only sm:not-sr-only'}
+            className={cn(
+              standard || list || pattern === 'form' ? 'max-md:sr-only' : 'sr-only sm:not-sr-only',
+              field && 'truncate',
+            )}
           >
             {breadcrumbs[0]?.label}
           </span>
@@ -80,7 +88,11 @@ function PagePath({ breadcrumbs, pattern }: { breadcrumbs: PageBreadcrumb[]; pat
       {breadcrumbs.slice(1).map((crumb, index) => (
         <span
           key={index}
-          className={cn('flex min-w-0 items-center gap-1.5', standard && crumb.href && 'max-md:hidden')}
+          className={cn(
+            'flex min-w-0 items-center gap-1.5',
+            standard && crumb.href && 'max-md:hidden',
+            field && 'md:max-w-1/2',
+          )}
         >
           {/* Phones show only the back arrow for the first crumb; a separator after it would stand alone. */}
           <ChevronRight
@@ -94,7 +106,8 @@ function PagePath({ breadcrumbs, pattern }: { breadcrumbs: PageBreadcrumb[]; pat
             <Link
               href={crumb.href}
               className={cn(
-                'inline-flex items-center truncate text-primary-text transition-colors hover:text-foreground',
+                field ? 'block' : 'inline-flex items-center',
+                'truncate text-primary-text transition-colors hover:text-foreground',
                 PRESS_FEEDBACK_CLASS,
                 FIELD_WORKER_TARGET_CLASS,
               )}
@@ -242,9 +255,11 @@ export function RecordHeading({ children, standard = false }: { children: ReactN
 /** On phones only the rail stays put. On desktop the controls float
  * beside the title, leaving precisely their actual width and a gap out of its line. */
 export function StandardRecordHeader({
+  field = false,
   breadcrumbs,
   actions,
 }: {
+  field?: boolean;
   breadcrumbs: PageBreadcrumb[];
   actions: ReactNode;
 }) {
@@ -254,7 +269,7 @@ export function StandardRecordHeader({
       data-pattern-region="header"
       className="top-0 z-10 -mx-4 flex h-14 items-center border-b bg-background px-4 sticky md:static md:block md:h-auto md:border-0"
     >
-      <PagePath pattern="standard" breadcrumbs={breadcrumbs} />
+      <PagePath pattern={field ? 'field' : 'standard'} breadcrumbs={breadcrumbs} />
       <div className="flex items-center gap-2 pr-(--shell-actions) md:float-right md:ml-4">{actions}</div>
     </header>
   );

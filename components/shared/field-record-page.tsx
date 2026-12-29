@@ -17,8 +17,10 @@ export function FieldRecordPage({
     <FieldRecordFrame
       {...sections}
       summary={
-        <div className="record-summary mb-4.5 flow-root pt-3 md:pt-0">
-          <div className="mb-2 flex flex-wrap items-center gap-2 text-action font-medium">{status}</div>
+        <div className="record-summary mb-3 flow-root pt-3 max-md:[&>h1]:leading-tight md:pt-0">
+          <div className="mb-2.5 flex flex-wrap items-center gap-2 text-action font-medium md:mb-2">
+            {status}
+          </div>
           <RecordHeading standard>
             <RecordTitle title={title} />
           </RecordHeading>

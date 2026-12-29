@@ -166,14 +166,14 @@ test('a day with two Einsätze shows each one’s time, customer, place and next
   await expect(first.getByText('Lindenstraße 4, 70173 Stuttgart', { exact: true })).toBeVisible();
   // The next step is the first open instruction in the office's order.
   await expect(first).toContainText('Als Nächstes: Neue Therme setzen');
-  await expect(first).toHaveAttribute('href', '/auftraege/AUF-2026-21');
+  await expect(first).toHaveAttribute('href', '/auftraege/AUF-2026-21?von=heute');
 
   const second = rows.filter({ hasText: 'Wartung Gastherme' });
   await expect(second).toContainText('Ganztägig');
   await expect(second.getByText('Erika Musterfrau', { exact: true })).toBeVisible();
   await expect(second.getByText('Wohnung Musterfrau', { exact: true })).toBeVisible();
   await expect(second).toContainText('Alle Arbeitsschritte erledigt');
-  await expect(second).toHaveAttribute('href', '/auftraege/projekt/PRJ-2026-3/AUF-2026-22');
+  await expect(second).toHaveAttribute('href', '/auftraege/projekt/PRJ-2026-3/AUF-2026-22?von=heute');
   // Every clock action refreshes the start page; a prefetch in view would read each work pack again.
   await expect(first).toHaveAttribute('data-automatic-prefetch', 'false');
   await expect(MAIN(page).getByText(/Offline · Stand/)).toHaveCount(0);
@@ -486,7 +486,7 @@ test('only the confirmed scheduled job gets the current summary, site shortcuts 
       window.workerStartContract.setClock({ state, confirmed: state, isReady: true, statusError: null }),
     working,
   );
-  await expect(current).toHaveAttribute('href', '/auftraege/AUF-2026-21');
+  await expect(current).toHaveAttribute('href', '/auftraege/AUF-2026-21?von=heute');
   await expect(current).toHaveAttribute('data-automatic-prefetch', 'false');
   await expect(row).toContainText('Läuft');
   await expect(row).toContainText('bis 10:30');

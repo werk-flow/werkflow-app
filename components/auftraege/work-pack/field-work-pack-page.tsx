@@ -18,6 +18,8 @@ import { getJobByNumber } from '@/lib/jobs/actions';
 import { WORK_EXECUTION_LABELS } from '@/lib/work-lifecycle/types';
 import { FieldWorkPackContextSources, FieldWorkPackEquipmentSource } from './field-work-pack-context-sources';
 import { loadFieldWorkPackData, type FieldWorkPackData } from './field-work-pack-data';
+import { JOB_BACK } from '../job-detail/job-record-labels';
+import type { ListSearchParams } from '@/lib/jobs/list-page';
 import type { JobWithDetails } from '@/lib/jobs/types';
 import type { FieldWorkPackJob } from '@/lib/jobs/field-work-pack';
 import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
@@ -29,10 +31,12 @@ import { fieldRecordSources } from './field-work-pack-record-sources';
 export async function FieldWorkPackPage({
   jobNumber,
   expectedProjectNumber,
+  query,
   currentUserId,
 }: {
   jobNumber: string;
   expectedProjectNumber?: string;
+  query?: ListSearchParams | undefined;
   currentUserId: string;
 }): Promise<ReactElement> {
   const jobResult = await getJobByNumber(decodeURIComponent(jobNumber));
@@ -46,12 +50,16 @@ export async function FieldWorkPackPage({
   const currentUserAssignment = job.assignments.find((assignment) => assignment.userId === currentUserId);
   if (!currentUserAssignment) redirect('/auftraege');
 
+  const origin = query?.von === 'heute' || query?.von === 'projekt' ? query.von : null;
   if (expectedProjectNumber) {
     if (job.project?.projectNumber !== decodeURIComponent(expectedProjectNumber)) {
       redirect('/auftraege');
     }
   } else if (job.project?.projectNumber) {
-    redirect(jobDetailHref(job, job.project));
+    const params = new URLSearchParams();
+    if (origin) params.set('von', origin);
+    if (query?.field_transition === 'updated') params.set('field_transition', 'updated');
+    redirect(jobDetailHref(job, job.project) + (params.size ? `?${params}` : ''));
   }
 
   const [data, scopeResult] = await Promise.all([
@@ -67,7 +75,7 @@ export async function FieldWorkPackPage({
       {flash}
       <FieldRecordPage
         key={job.id}
-        project={project}
+        path={fieldJobPath(origin, project)}
         title={fieldJob.title}
         status={
           <>
@@ -93,6 +101,13 @@ export async function FieldWorkPackPage({
       />
     </div>
   );
+}
+
+function fieldJobPath(origin: 'heute' | 'projekt' | null, project: typeof JOB_BACK | undefined) {
+  if (origin === 'projekt' && project) return [project, JOB_BACK];
+  const path = project ? [JOB_BACK, project] : [JOB_BACK];
+  if (origin === 'heute') path.unshift({ label: 'Heute', href: '/dashboard' });
+  return path;
 }
 
 /** Dispatch planning alone needs the fingerprint input behind the readiness checks. */

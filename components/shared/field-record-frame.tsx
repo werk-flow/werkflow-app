@@ -13,12 +13,12 @@ import {
   FieldPanel,
   type FieldTab,
 } from './field-record-slots';
-import { DetailColumns } from './detail-columns';
+import { DetailColumns, FIELD_RECORD } from './detail-columns';
 import { StandardRecordHeader, type PageBreadcrumb } from './page-header';
 import { PageBody, PageShell } from './page-shell';
 
 export type FieldSections = {
-  project?: Required<PageBreadcrumb> | undefined;
+  path?: Required<PageBreadcrumb>[];
   tools?: ReactNode;
   place: ReactNode;
   quick: ReactNode;
@@ -127,11 +127,11 @@ export function FieldRecordFrame(parts: FieldSections & { summary: ReactNode }) 
   const frame = (
     <PageShell pattern="record-page">
       <PageBody className="p-0 sm:p-0">
-        <div className="record-body mx-auto px-4 wrap-anywhere sm:px-6 md:px-8 md:pt-7 2xl:px-10 2xl:pt-8">
+        <div className={FIELD_RECORD.body}>
           <StandardRecordHeader
+            field
             breadcrumbs={[
-              { label: 'Aufträge', href: '/auftraege' },
-              ...(parts.project ? [parts.project] : []),
+              ...(parts.path ?? [{ label: 'Aufträge', href: '/auftraege' }]),
               { label: 'Einsatz' },
             ]}
             actions={
@@ -147,16 +147,13 @@ export function FieldRecordFrame(parts: FieldSections & { summary: ReactNode }) 
           <DetailColumns layout="field">
             <div
               data-pattern-region={desktop ? 'facts' : undefined}
-              className={cn(
-                'col-start-[-2] row-start-1 min-w-0 space-y-3 text-action',
-                desktop && 'border-l pl-6',
-              )}
+              className={cn(FIELD_RECORD.visit, 'text-action', desktop && FIELD_RECORD.facts)}
             >
               {parts.place}
-              <div data-pattern-region="quick" className="flex gap-2 empty:hidden">
+              <div data-pattern-region="quick" className="mt-3 flex gap-2 empty:hidden">
                 {parts.quick}
               </div>
-              {desktop && parts.contact}
+              {desktop && <div className="[&_.border-t]:mt-5.5 [&_.border-t]:pt-5">{parts.contact}</div>}
             </div>
             {fieldWork(
               parts,
@@ -190,42 +187,47 @@ function fieldWork(
   history: React.Ref<HTMLDivElement> | undefined,
   strip: ReactNode,
 ) {
+  // One flex list puts material between photos and proofs. At wide widths
+  // the inner grid spans both facts rows, leaving material below the visit.
   const work = tab === 'work';
   return (
-    <div className="flex min-w-0 flex-col gap-6 @7xl/detail:contents">
-      <div data-pattern-region="main" className="min-w-0 space-y-5 @7xl/detail:row-span-2">
-        {strip}
-        <div data-field-tab="work" hidden={!work}>
+    <div className="flex min-w-0 flex-col @7xl/detail:contents">
+      <div className={cn('contents', FIELD_RECORD.work)}>
+        <div data-pattern-region="main" className={FIELD_RECORD.strip}>
+          {strip}
+          {parts.details && (
+            <div data-field-tab="details" hidden={tab !== 'details'} className="mt-5 space-y-6">
+              {!desktop && parts.contact}
+              {parts.details}
+            </div>
+          )}
+          {parts.order && (
+            <div data-field-tab="order" hidden={tab !== 'order'} className="mt-5 space-y-6">
+              {parts.order}
+            </div>
+          )}
+        </div>
+        <div data-field-tab="work" hidden={!work} className={FIELD_RECORD.steps}>
           {parts.steps}
         </div>
-        {parts.details && (
-          <div data-field-tab="details" hidden={tab !== 'details'} className="space-y-6">
-            {!desktop && parts.contact}
-            {parts.details}
-          </div>
-        )}
-        {parts.order && (
-          <div data-field-tab="order" hidden={tab !== 'order'} className="space-y-6">
-            {parts.order}
-          </div>
-        )}
+        <div
+          data-field-tab="work"
+          hidden={!work}
+          data-pattern-region="side"
+          className={cn(work ? 'contents @7xl/detail:flex' : 'hidden', 'min-w-0 flex-col @7xl/detail:mt-7')}
+        >
+          <div className="mt-6 @7xl/detail:mt-0">{parts.photos}</div>
+          <div className="order-last mt-6">{parts.proofs}</div>
+        </div>
       </div>
       <div
         data-field-tab="work"
         hidden={!work}
-        data-pattern-region="side"
-        className={cn(
-          work ? 'contents @7xl/detail:flex' : 'hidden',
-          'min-w-0 flex-col gap-6 @7xl/detail:row-span-2',
-        )}
+        className="mt-6 min-w-0 @7xl/detail:mt-0 @7xl/detail:border-l @7xl/detail:pl-9 @7xl/detail:pt-5.5"
       >
-        {parts.photos}
-        <div className="order-last">{parts.proofs}</div>
+        <div className="@7xl/detail:border-t @7xl/detail:pt-5">{parts.material}</div>
       </div>
-      <div data-field-tab="work" hidden={!work} className={work ? 'record-fold min-w-0' : 'hidden'}>
-        {parts.material}
-      </div>
-      <div className="order-last min-w-0 space-y-6 @7xl/detail:col-span-2">
+      <div className="order-last col-start-1 mt-6 min-w-0 space-y-6">
         {parts.execution}
         <div className={work ? 'contents' : 'hidden'} ref={history} />
         {parts.time}

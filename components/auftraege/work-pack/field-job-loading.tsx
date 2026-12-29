@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { RoleLoading } from '@/components/organization/organization-context';
-import { DETAIL_CONTAINER, detailGridClass } from '@/components/shared/detail-columns';
+import { DETAIL_CONTAINER, detailGridClass, FIELD_RECORD } from '@/components/shared/detail-columns';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -24,7 +24,7 @@ function JobFieldPlaceholder() {
   return (
     <PageShell pattern="record-page">
       <PageBody className="p-0 sm:p-0">
-        <div className="record-body mx-auto px-4 sm:px-6 md:px-8 md:pt-7 2xl:px-10 2xl:pt-8">
+        <div className={FIELD_RECORD.body}>
           <div
             data-pattern-region="header"
             className="-mx-4 flex h-14 items-center px-4 md:mb-2 md:block md:h-5"
@@ -35,23 +35,32 @@ function JobFieldPlaceholder() {
               className="float-right mt-2 hidden h-9 w-43 min-[72rem]:block"
             />
           </div>
-          <Skeleton className="mt-3 h-5.5 w-48 md:mt-0" />
-          <Skeleton className="mt-2 h-7 w-64 md:h-8" />
-          <Skeleton className="mt-1 mb-4.5 h-5 w-48 md:mb-5.5" />
+          <Skeleton className="mt-3 mb-2.5 h-5.5 w-48 md:mt-0 md:mb-2" />
+          <Skeleton className="h-7 w-64 md:h-8" />
+          <Skeleton className="mt-1 h-7 w-32 sm:hidden" />
+          <Skeleton className="mt-1 mb-3 h-5 w-48 md:mb-5.5" />
           <div className={DETAIL_CONTAINER}>
             <div className={detailGridClass('field')}>
-              <div className="min-[72rem]:hidden">{visit}</div>
+              <div className={`${FIELD_RECORD.visit} min-[72rem]:hidden`}>{visit}</div>
               <div
                 data-pattern-region="facts"
-                className="col-start-[-2] row-start-1 hidden min-h-82 border-l pl-6 min-[72rem]:block"
+                className={`${FIELD_RECORD.visit} ${FIELD_RECORD.facts} hidden min-h-82 min-[72rem]:block`}
               >
                 {visit}
               </div>
-              <div data-pattern-region="main" className="space-y-5">
-                <Skeleton className="h-11 md:h-10" />
-                <Skeleton className="h-64 md:h-60" />
+              <div className={`flex min-w-0 flex-col ${FIELD_RECORD.work}`}>
+                <div
+                  data-pattern-region="main"
+                  className={`${FIELD_RECORD.strip} border-b border-transparent`}
+                >
+                  <Skeleton className="h-11 md:h-9.5" />
+                </div>
+                <Skeleton className={`${FIELD_RECORD.steps} h-64 md:h-60`} />
+                <Skeleton
+                  data-pattern-region="side"
+                  className="hidden h-82 @7xl/detail:mt-7 @7xl/detail:block"
+                />
               </div>
-              <Skeleton data-pattern-region="side" className="hidden h-82 @7xl/detail:block" />
             </div>
           </div>
         </div>
