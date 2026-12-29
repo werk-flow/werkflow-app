@@ -1,5 +1,6 @@
 'use client';
 
+import { ConditionFields } from './customer-terms-parts';
 import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -159,7 +160,7 @@ function ValidFromField({ form, onChange, errors, disabled }: FormPartProps) {
 function DiscountFields({ form, onChange, errors, disabled }: FormPartProps) {
   return (
     <>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-x-6">
+      <ConditionFields>
         {CONDITION_LINE_KINDS.map((kind) => {
           const id = conditionFieldId.discount(kind);
           return (
@@ -183,7 +184,7 @@ function DiscountFields({ form, onChange, errors, disabled }: FormPartProps) {
             </Field>
           );
         })}
-      </div>
+      </ConditionFields>
       <p className="text-action text-muted-foreground">
         Material sind Artikel. Arbeit und Anfahrt sind Leistungen dieser Art; andere Leistungen bekommen
         keinen Rabatt.

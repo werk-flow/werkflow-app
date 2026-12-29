@@ -77,6 +77,8 @@ export const SCREEN_TABLE: Readonly<Record<string, Row>> = {
   'admin-rechnungen': list(),
   'buero-rechnungen': list(),
   'admin-eingang': list(),
+  'admin-eingangsrechnung': record(),
+  'buero-eingangsrechnung': record(),
   'admin-offene-posten': list(),
   'buero-eingang': list(),
   'buero-offene-posten': list(),

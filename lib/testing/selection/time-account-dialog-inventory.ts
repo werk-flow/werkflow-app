@@ -1,6 +1,9 @@
 import type { DialogInventoryEntry } from './dialog-inventory';
 export const TIME_ACCOUNT_DIALOG_INVENTORY = {
-  'components/zeiterfassung/time-period-prepare-form.tsx#TimePeriodPrepareForm|Monat vorbereiten oder neu berechnen':
+  'components/zeiterfassung/time-period-reopen-form.tsx#TimePeriodReopenForm|Periode wieder öffnen': {
+    audits: [{ route: '/zeiterfassung/perioden/[periodId]', role: 'admin', opener: 'time.period-reopen' }],
+  },
+  'components/zeiterfassung/time-period-prepare-dialog.tsx#TimePeriodPrepareDialog|Monat vorbereiten oder neu berechnen':
     {
       audits: [{ route: '/zeiterfassung/perioden', role: 'admin', opener: 'time.period-prepare' }],
     },

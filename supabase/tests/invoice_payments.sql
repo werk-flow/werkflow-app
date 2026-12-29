@@ -308,7 +308,7 @@ begin
   received := public.register_supplier_invoice(office, org, gen_random_uuid(), '10620000-0000-4000-8000-000000000070',
     org || '/beleg.pdf', repeat('a', 64), 'typed', '{"kind":"invoice","supplier_id":"10620000-0000-4000-8000-000000000071",
       "net_cents":500,"tax_cents":0,"gross_cents":500,"taxes":[{"tax_category":"O","net_cents":500,"tax_cents":0}]}');
-  perform app_private.decide_supplier_invoice(office, org, received, 1, gen_random_uuid(), 'approve');
+  perform public.decide_supplier_invoice(office, org, received, 1, gen_random_uuid(), 'approve');
   for given in select * from (values ('both', issued, received), ('none', null, null)) entry(label, invoice, supplier_invoice) loop
     perform pg_temp.refused('an entry on ' || given.label, format(
       'insert into public.invoice_payments (organization_id,invoice_id,supplier_invoice_id,kind,amount_cents,payment_date,recorded_by,attempt_key)

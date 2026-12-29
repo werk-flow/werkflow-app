@@ -35,20 +35,11 @@ export function isDayRowOff(boardDay: CalendarBoardDay | undefined): boolean {
   );
 }
 
-/** True when one of the block's entries lies in a closed period, so the server refuses every change to it. */
-function isBlockInClosedPeriod(
-  block: Pick<CalendarWorkBlock, 'sourceEntries'>,
-  closedPeriods: readonly ClosedTimePeriod[],
-): boolean {
-  return block.sourceEntries.some((entry) => isEntryInClosedPeriod(entry, closedPeriods));
-}
-
 /**
  * Who may move or resize a recorded block, as `submitTimeCorrection` decides it:
  * a manager their own block, and another person's block only through the
  * caller's `time_approval` holder (`canApproveEntries`); employees correct
- * their time under Zeiterfassung; nobody a block of a closed period or with a
- * pending deletion.
+ * their time under Zeiterfassung.
  */
 export function canManageBlock(
   block: CalendarWorkBlock,
@@ -61,9 +52,13 @@ export function canManageBlock(
   },
 ): boolean {
   const { currentUserRole, currentUserId, approvalHolder, closedPeriods } = viewer;
-  if (block.sourceEntries.some((entry) => entry.status === 'pending_delete')) return false;
-  if (isBlockInClosedPeriod(block, closedPeriods)) return false;
   if (!canDoOfficeWork(currentUserRole)) return false;
+  for (const entry of block.sourceEntries) {
+    if (entry.status === 'pending_delete' || isEntryInClosedPeriod(entry, closedPeriods)) return false;
+    // A corrected break shares its boundaries with the work beside it. Only Verlauf can move them.
+    if (entry.recorded?.some(({ entryType }) => entryType === 'break_start' || entryType === 'break_end'))
+      return false;
+  }
   if (block.userId === currentUserId) return true;
   if (!entryUserRole || !isOrgRole(entryUserRole)) return false;
   return canApproveEntries(approvalHolder, block.userId, entryUserRole);

@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
+import { Skeleton } from '@/components/ui/skeleton';
 import { SectionTitle } from '@/components/shared/section-title';
 import { cn, formatBerlin } from '@/lib/utils';
 import { formatDuration } from '@/lib/time-tracking/helpers';
@@ -96,10 +97,9 @@ function WeekDay({
         </div>
       </div>
       <span
-        className={cn(
-          'shrink-0 pt-1.5 text-xs leading-none',
-          isToday ? 'font-semibold' : 'text-muted-foreground',
-        )}
+        data-week-chart-day=""
+        aria-current={isToday ? 'date' : undefined}
+        className="shrink-0 pt-1.5 text-xs leading-none not-aria-[current=date]:text-muted-foreground aria-[current=date]:font-semibold"
         style={{ height: LABEL_AREA }}
       >
         {day.label}
@@ -146,6 +146,16 @@ function WeekChartHeading({
         <span>{weekLabel.kw}</span>
       </span>
     </div>
+  );
+}
+
+export function EmbeddedWeekChartSkeleton() {
+  return (
+    <>
+      <Skeleton className="mb-6 h-4 w-full" />
+      <Skeleton style={{ height: BAR_HEIGHT + LABEL_AREA }} />
+      <Skeleton className="mt-3 h-4 w-64 max-w-full" />
+    </>
   );
 }
 

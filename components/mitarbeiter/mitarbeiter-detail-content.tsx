@@ -4,8 +4,8 @@ import { useDeadlineRefresh } from '@/hooks/use-business-day-refresh';
 
 import { ErrorText } from '@/components/ui/error-text';
 
-import { DetailColumns } from '@/components/shared/detail-columns';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { RecordPageFrame } from '@/components/shared/record-page-frame';
+import { EMPLOYEE_BACK } from './mitarbeiter-detail-labels';
 import { ContextualDocumentsSection } from '@/components/dokumente/contextual-documents-section';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import type { PersonnelQualificationSummaryData } from './personnel-qualification-summary';
@@ -23,9 +23,9 @@ import type { OrgMemberOption } from '@/components/auftraege/shared/employee-mul
 import type { ResponsibilitySettingsData } from '@/lib/responsibilities/server';
 import type { PersonnelLifecycleView } from '@/lib/personnel/lifecycle-actions';
 import { MitarbeiterDetailAssignedJobs } from './mitarbeiter-detail-assigned-jobs';
-import { MitarbeiterDetailHeader } from './mitarbeiter-detail-header';
+import { memberHeader } from './mitarbeiter-detail-header';
 import { MemberRemoveConfirmDialog } from './member-actions-menu-remove-dialog';
-import { MitarbeiterDetailPersonnelSections } from './mitarbeiter-detail-personnel-sections';
+import { personnelSections } from './mitarbeiter-detail-personnel-sections';
 import { MitarbeiterDetailProfileSection } from './mitarbeiter-detail-profile-section';
 import { MitarbeiterDetailTimeCards } from './mitarbeiter-detail-time-cards';
 import { useMitarbeiterDetailLiveTime, type MemberInitialWeek } from './use-mitarbeiter-detail-live-time';
@@ -91,103 +91,109 @@ interface MitarbeiterDetailContentProps {
   canAdministerAccess: boolean;
 }
 
-type MitarbeiterDetailCardsProps = Omit<
-  MitarbeiterDetailContentProps,
-  | 'jobs'
-  | 'projects'
-  | 'clientMap'
-  | 'jobAssignmentMap'
-  | 'members'
-  | 'currentUserId'
-  | 'currentUserRole'
-  | 'visibleColumns'
-> & {
-  fullName: string;
-  memberActions: MitarbeiterDetailMemberActions;
-};
-
-/** The left column: profile, personnel sections, documents and the live time cards. */
-function MitarbeiterDetailCards({
-  member,
-  personnel,
-  personnelLoadFailed,
-  actorNames,
-  organizationId,
-  isAdminOrManager,
-  documents,
-  breakPolicy,
-  initialWeek,
-  responsibilitySettings,
-  qualificationSummary,
-  lifecycle,
-  canAdministerAccess,
-  fullName,
-  memberActions,
-}: MitarbeiterDetailCardsProps) {
-  const { canManage, roleOptions, handleRoleChange } = memberActions;
-
-  return (
-    <div className="grid grid-cols-1 gap-6 @[70rem]/detail:grid-cols-3 @7xl/detail:grid-cols-1">
-      <MitarbeiterDetailProfileSection
-        member={member}
-        fullName={fullName}
-        canManage={canManage}
-        roleOptions={roleOptions}
-        onRoleChange={handleRoleChange}
-      />
-
-      <MitarbeiterDetailPersonnelSections
-        personnel={personnel}
-        personnelLoadFailed={personnelLoadFailed}
-        actorNames={actorNames}
-        isAdminOrManager={isAdminOrManager}
-        responsibilitySettings={responsibilitySettings}
-        qualificationSummary={qualificationSummary}
-        lifecycle={lifecycle}
-        canAdministerAccess={canAdministerAccess}
-      />
-
-      <div className="min-w-0 @[70rem]/detail:col-span-2 @7xl/detail:col-span-1">
-        {documents ? (
-          <ContextualDocumentsSection
-            title="Dokumente & Bilder"
-            description="Dokumente, Nachweise und Dateien zu diesem Mitarbeiter."
-            documents={documents}
-            documentTarget={{ kind: 'employee', employeeId: member.userId }}
-            contextLabel={fullName}
-            canUpload={isAdminOrManager}
-            canManage={isAdminOrManager}
-          />
-        ) : (
-          <RegionLoadError title="Dokumente und Bilder konnten nicht geladen werden" />
-        )}
-      </div>
-
-      <MitarbeiterDetailLiveTimeCards
-        // The week view keeps its first data after mount; new entry or exit
-        // dates from the refreshed server props remount it with the new targets.
-        key={`${personnel?.record.entryDate ?? ''}:${personnel?.record.exitDate ?? ''}`}
-        organizationId={organizationId}
-        userId={member.userId}
-        breakPolicy={breakPolicy}
-        initialWeek={initialWeek}
-      />
-    </div>
+function employeeFiles(
+  { member, documents, isAdminOrManager }: MitarbeiterDetailContentProps,
+  fullName: string,
+) {
+  return documents ? (
+    <ContextualDocumentsSection
+      title="Dokumente & Bilder"
+      bare
+      documents={documents}
+      documentTarget={{ kind: 'employee', employeeId: member.userId }}
+      contextLabel={fullName}
+      emphasizeUpload={false}
+      canUpload={isAdminOrManager}
+      canManage={isAdminOrManager}
+    />
+  ) : (
+    <RegionLoadError title="Dokumente und Bilder konnten nicht geladen werden" />
   );
 }
 
-export function MitarbeiterDetailContent({
-  jobs,
-  projects,
-  clientMap,
-  jobAssignmentMap,
-  members,
-  currentUserId,
-  currentUserRole,
-  visibleColumns,
-  ...cards
-}: MitarbeiterDetailContentProps) {
-  const { member, personnel, personnelLoadFailed, isAdminOrManager, responsibilitySettings } = cards;
+function memberRegions(
+  data: MitarbeiterDetailContentProps,
+  fullName: string,
+  memberActions: MitarbeiterDetailMemberActions,
+) {
+  const {
+    member,
+    personnel,
+    personnelLoadFailed,
+    isAdminOrManager,
+    responsibilitySettings,
+    initialWeek,
+    breakPolicy,
+    organizationId,
+  } = data;
+  const { jobs, projects, clientMap, jobAssignmentMap, members, visibleColumns } = data;
+  const sections = personnelSections({
+    ...data,
+    canEdit: isAdminOrManager,
+    member: { personnelLoadFailed, responsibilitySettings },
+  });
+
+  return {
+    next: {
+      region: (
+        <MitarbeiterDetailLiveTimeCards
+          // A new entry or exit date remounts the week with the refreshed targets.
+          key={`${personnel?.record.entryDate ?? ''}:${personnel?.record.exitDate ?? ''}`}
+          organizationId={organizationId}
+          userId={member.userId}
+          breakPolicy={breakPolicy}
+          initialWeek={initialWeek}
+        />
+      ),
+    },
+    facts: [
+      {
+        id: 'profile',
+        region: (
+          <MitarbeiterDetailProfileSection
+            member={member}
+            fullName={fullName}
+            canManage={memberActions.canManage}
+            roleOptions={memberActions.roleOptions}
+            onRoleChange={memberActions.handleRoleChange}
+          />
+        ),
+      },
+      ...sections.facts,
+    ],
+    main: [
+      {
+        id: 'jobs',
+        region: (
+          <MitarbeiterDetailAssignedJobs
+            member={member}
+            jobs={jobs}
+            projects={projects}
+            clientMap={clientMap}
+            jobAssignmentMap={jobAssignmentMap}
+            members={members}
+            visibleColumns={visibleColumns}
+            isAdminOrManager={isAdminOrManager}
+          />
+        ),
+      },
+      ...sections.main,
+    ],
+
+    side: {
+      afterMain: sections.afterMain,
+      afterFacts: [
+        { id: 'files', state: { kind: 'ready' as const, content: employeeFiles(data, fullName) } },
+      ],
+    },
+    groupHistory: true,
+    history: sections.history,
+  };
+}
+
+export function MitarbeiterDetailContent(data: MitarbeiterDetailContentProps) {
+  const { member, personnel, personnelLoadFailed, responsibilitySettings, currentUserId, currentUserRole } =
+    data;
   const fullName = [member.firstName, member.lastName].filter(Boolean).join(' ') || 'Unbekannt';
 
   const memberActions = useMitarbeiterDetailMemberActions({
@@ -215,47 +221,33 @@ export function MitarbeiterDetailContent({
     handleRemove,
   } = memberActions;
 
+  const header = memberHeader({ member, personnel, fullName, memberActions });
   return (
-    <PageShell>
-      <MitarbeiterDetailHeader
-        member={member}
-        personnel={personnel}
-        fullName={fullName}
-        memberActions={memberActions}
+    <>
+      <RecordPageFrame
+        variant="standard"
+        back={EMPLOYEE_BACK}
+        number={fullName}
+        tools={header.tools}
+        state={{
+          kind: 'ready',
+          title: fullName,
+          ...header.identity,
+          feedback: actionError && !showRemoveDialog ? <ErrorText>{actionError}</ErrorText> : null,
+          ...memberRegions(data, fullName, memberActions),
+        }}
       />
-      {actionError && !showRemoveDialog ? (
-        <ErrorText className="mx-4 mt-4 sm:mx-6">{actionError}</ErrorText>
-      ) : null}
-
-      <PageBody>
-        <DetailColumns layout="cards-and-table">
-          {/* Left Column: Profile + Status */}
-          <MitarbeiterDetailCards {...cards} fullName={fullName} memberActions={memberActions} />
-
-          {/* Right Column: Jobs Table */}
-          <MitarbeiterDetailAssignedJobs
-            member={member}
-            jobs={jobs}
-            projects={projects}
-            clientMap={clientMap}
-            jobAssignmentMap={jobAssignmentMap}
-            members={members}
-            isAdminOrManager={isAdminOrManager}
-            visibleColumns={visibleColumns}
-          />
-        </DetailColumns>
-      </PageBody>
-
-      {/* Remove Dialog */}
-      <MemberRemoveConfirmDialog
-        open={showRemoveDialog}
-        onOpenChange={setShowRemoveDialog}
-        memberName={fullName}
-        removalBlockedMessage={removalBlockedMessage ?? undefined}
-        error={actionError}
-        isRemoving={isRemoving}
-        onRemove={handleRemove}
-      />
-    </PageShell>
+      {showRemoveDialog && (
+        <MemberRemoveConfirmDialog
+          open={showRemoveDialog}
+          onOpenChange={setShowRemoveDialog}
+          memberName={fullName}
+          removalBlockedMessage={removalBlockedMessage ?? undefined}
+          error={actionError}
+          isRemoving={isRemoving}
+          onRemove={handleRemove}
+        />
+      )}
+    </>
   );
 }

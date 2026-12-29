@@ -74,6 +74,21 @@ test('without an answer the form stays, and the next try is the same operation',
   expect(left()).toBe(1);
 });
 
+test('a late keyboard event during a save leaves the retry at the displayed time with the same fact id', async () => {
+  const held = Promise.withResolvers<CorrectionResult>();
+  const { form, sent, payloads } = drawnOnce(held.promise, 'filed');
+  form.time.onChange('07:30');
+  form.reason.onChange('Früher da');
+  const pending = form.submit();
+  form.time.onChange('07:45');
+  held.resolve('offline');
+  await pending;
+  await form.submit();
+  expect(sent).toHaveLength(2);
+  expect(sent[0]?.[1]).toBe('2026-12-22T06:30:00.000Z');
+  expect(payloads[1]).toEqual(payloads[0]);
+});
+
 test('two taps before the next drawing send one request, and an ended session says nothing', async () => {
   const held = Promise.withResolvers<CorrectionResult>();
   const { form, sent, said, left } = drawnOnce(held.promise);

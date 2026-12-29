@@ -2,6 +2,23 @@ import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import type { ProfileReference } from '@/lib/profile-reference';
 import { Constants, type Database, type Json } from '@werkflow/database-types';
 
+// Types the in-app viewer actually previews. Everything else is delivered as a
+// download so uploader-controlled active content (HTML, SVG) can never render
+// inline from the storage origin.
+const SAFE_INLINE_MIME_TYPES = new Set([
+  'application/pdf',
+  'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/webp',
+  'image/avif',
+  'text/plain',
+]);
+
+export function inlineSafeDisposition(mimeType: string | null): 'inline' | 'attachment' {
+  return mimeType && SAFE_INLINE_MIME_TYPES.has(mimeType.toLowerCase()) ? 'inline' : 'attachment';
+}
+
 export const DOCUMENT_STORAGE_BUCKET = 'organization-documents';
 export { DOCUMENT_MAX_FILE_SIZE_BYTES } from '@werkflow/contracts/document-limits';
 

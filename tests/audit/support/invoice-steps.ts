@@ -135,11 +135,18 @@ export function uploadLayer(page: Page): Locator {
 }
 
 /** The second file has the same bytes. Each batch has its own content, also on the next audit width. */
-export async function uploadInvoices(page: Page, names: string[]): Promise<void> {
+export async function uploadInvoices(
+  page: Page,
+  names: string[],
+  supplied?: { mimeType: string; buffer: Buffer },
+): Promise<void> {
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Rechnung hochladen', exact: true }).click();
-  const buffer = Buffer.from('<Scan>' + crypto.randomUUID() + '</Scan>');
-  await (await chooser).setFiles(names.map((name) => ({ name, mimeType: 'application/xml', buffer })));
+  const file = supplied ?? {
+    mimeType: 'application/xml',
+    buffer: Buffer.from('<Scan>' + crypto.randomUUID() + '</Scan>'),
+  };
+  await (await chooser).setFiles(names.map((name) => ({ name, ...file })));
 }
 export async function offerDuplicate(page: Page): Promise<Locator> {
   await uploadInvoices(page, ['Beleg.xml', incomingUploadCopy.copy]);

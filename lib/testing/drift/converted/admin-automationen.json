@@ -10,7 +10,10 @@
   "layout": {
     "pattern": "list-page",
     "375": {
-      "rows": ["header", "figures", "results", "pagination", "primary"],
+      "rows": ["header", "figures", "results", "primary"],
+      "inside": {
+        "results": ["pagination"]
+      },
       "docked": ["primary"],
       "components": {
         "figures": ["plain-button"],
@@ -20,9 +23,10 @@
       }
     },
     "1280": {
-      "rows": ["header", "figures", "results", "pagination"],
+      "rows": ["header", "figures", "results"],
       "inside": {
-        "header": ["primary"]
+        "header": ["primary"],
+        "results": ["pagination"]
       },
       "components": {
         "figures": ["plain-button"],
@@ -32,9 +36,10 @@
       }
     },
     "1920": {
-      "rows": ["header", "figures", "results", "pagination"],
+      "rows": ["header", "figures", "results"],
       "inside": {
-        "header": ["primary"]
+        "header": ["primary"],
+        "results": ["pagination"]
       },
       "components": {
         "figures": ["plain-button"],

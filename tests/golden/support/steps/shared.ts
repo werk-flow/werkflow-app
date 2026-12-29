@@ -327,11 +327,6 @@ export function metadataField(section: Locator, label: string): Locator {
 /** Copy of the shared MetadataSection (components/shared/metadata-section.tsx). */
 const METADATA_COPY = { discardTitle: 'Ungespeicherte Änderungen verwerfen?' } as const;
 
-/** The pencil that opens the editor of one MetadataSection row („Name bearbeiten“). */
-export function metadataEditButton(section: Locator, label: string): Locator {
-  return metadataField(section, label).getByRole('button', { name: `${label} bearbeiten`, exact: true });
-}
-
 /** The confirmation a MetadataSection asks before another row's editor replaces unsaved changes. */
 export function metadataDiscardConfirmation(page: Page): Locator {
   return page.getByRole('alertdialog', { name: METADATA_COPY.discardTitle, exact: true });

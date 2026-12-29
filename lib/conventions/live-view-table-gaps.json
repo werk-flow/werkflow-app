@@ -931,18 +931,12 @@
   ],
   "app/(app)/zeiterfassung/perioden/[periodId]/page.tsx": [
     "organization_members",
-    "organization_responsibility_assignments",
-    "organization_responsibility_configurations",
-    "organization_responsibility_delegations",
     "personnel_access_lifecycles",
     "personnel_onboarding_requirements",
     "profiles"
   ],
   "app/(app)/zeiterfassung/perioden/page.tsx": [
     "organization_members",
-    "organization_responsibility_assignments",
-    "organization_responsibility_configurations",
-    "organization_responsibility_delegations",
     "personnel_access_lifecycles",
     "personnel_onboarding_requirements"
   ],

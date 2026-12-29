@@ -8,6 +8,7 @@ import {
   mountClock,
   recorded,
   type Server,
+  unsentOnDevice,
   type Verdict,
 } from './clock-unsent-support';
 
@@ -197,6 +198,43 @@ test('a kept clock-in is sent once with its captured time when the signal return
   await expect(clockDock(page)).toHaveAttribute('data-clock-state', 'in');
   expect(server.sent).toMatchObject([{ capturedAt, payload: { action: 'start' } }]);
   expect(await keptStartCapturedAt(page)).toEqual([]);
+});
+
+test('three outbox scripts failing across reconnect still send the kept clock-in once at the tap time without another event', async ({
+  page,
+}) => {
+  const server = await mountClock(page, CLOCKED_OUT_STATE);
+  const scripts = [1, 2, 3].map((id) => `${CLOCK_OUTBOX_CHUNK_URL}?${id}`);
+  await page.evaluate((urls) => {
+    window.contractOutboxChunks = urls;
+  }, scripts);
+  const pending: Promise<Route>[] = [];
+  for (const url of scripts) {
+    const request = Promise.withResolvers<Route>();
+    pending.push(request.promise);
+    await page.route(url, (route) => route.fulfill({ contentType: 'text/javascript', body: '' }));
+    await page.route(url, (route) => request.resolve(route), { times: 1 });
+  }
+
+  await tapStartOffline(page, server);
+  const held = await Promise.all(pending);
+  const [capturedAt] = await keptStartCapturedAt(page);
+  expect(capturedAt).toBeDefined();
+  await setConnection(page, server, true);
+  server.state = RECORDED_START;
+  // Each import shares the remaining offline requests. Fail the next only once a new import has begun.
+  for (const route of held) {
+    const replacement = route === held.at(-1) ? null : page.waitForRequest(route.request().url());
+    await route.abort('internetdisconnected');
+    await replacement;
+  }
+
+  await expect(clockDock(page), 'The last script must load without another reconnect.').toHaveAttribute(
+    'data-clock-state',
+    'in',
+  );
+  expect(server.sent).toMatchObject([{ capturedAt, payload: { action: 'start' } }]);
+  expect(await unsentOnDevice(page)).toEqual([]);
 });
 
 test('outbox code that arrives after its person left the clock attaches and sends nothing', async ({

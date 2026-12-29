@@ -1,5 +1,6 @@
 import { useNavigation } from 'expo-router';
-import { AccessibilityInfo, StyleSheet, View } from 'react-native';
+import { announceToWorker } from '@/components/worker-feedback';
+import { StyleSheet, View } from 'react-native';
 import { useOrganizationChoice } from '@/components/organization-choice';
 import { questionsBefore } from '@/components/questions';
 import { ChoiceRow } from '@/components/ui/list-row';
@@ -13,7 +14,7 @@ export default function OrganisationScreen() {
   const me = useMe();
   const { busy, failure, select } = useOrganizationChoice({
     choose: (organizationId) => chooseOrganization(organizationId, questionsBefore('changeOrganization')),
-    announce: AccessibilityInfo.announceForAccessibility,
+    announce: announceToWorker,
     isOpen: navigation.isFocused,
     leave: navigation.goBack,
   });

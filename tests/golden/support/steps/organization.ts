@@ -5,7 +5,7 @@ import { seedPaidReservation } from '../db/werkflow-billing';
 import { confirmTestUserEmail } from '../seed';
 import type { TestUser } from '../world';
 import { hydrated, hydratedAndSettled, settledBeforeTimeout } from './interaction';
-import { openMemberDetailFromList } from './personnel';
+import { openMemberDetailFromList, personnelActionsButton } from './personnel';
 import { listEntry, openDialogWithRetry, openMenuItem, pendingRow, SHARED_COPY, visibleText } from './shared';
 
 /** Copy of accounts, organizations, membership and the member list. */
@@ -49,7 +49,6 @@ const ORGANIZATION_COPY = {
     cancelled: 'Storniert',
   },
   memberMenu: {
-    actions: 'Aktionen',
     details: 'Details anzeigen',
     remove: SHARED_COPY.action.remove,
     changeRole: 'Rolle ändern',
@@ -471,14 +470,9 @@ export async function joinOrganizationViaInviteLink(
   }
 }
 
-/** The actions menu trigger of a member detail. */
-function memberDetailActionsButton(page: Page): Locator {
-  return page.getByRole('button', { name: ORGANIZATION_COPY.memberMenu.actions, exact: true });
-}
-
 export async function removeMemberFromDetail(page: Page, name: string): Promise<void> {
   await openMemberDetailFromList(page, name);
-  await memberDetailActionsButton(page).click();
+  await personnelActionsButton(page).click();
   await page.getByRole('menuitem', { name: ORGANIZATION_COPY.memberMenu.remove }).click();
   await expect(page.getByRole('heading', { name: ORGANIZATION_COPY.memberMenu.removeTitle })).toBeVisible();
   await page.getByRole('button', { name: ORGANIZATION_COPY.memberMenu.remove, exact: true }).click();
@@ -491,7 +485,7 @@ export async function expectMemberRemovalBlockedByResponsibility(
   memberName: string,
 ): Promise<void> {
   await openMemberDetailFromList(page, memberName);
-  await memberDetailActionsButton(page).click();
+  await personnelActionsButton(page).click();
   await page.getByRole('menuitem', { name: ORGANIZATION_COPY.memberMenu.remove }).click();
   const dialog = page.getByRole('alertdialog');
   await expect(dialog.getByText(ORGANIZATION_COPY.memberMenu.removalBlocked)).toBeVisible();
