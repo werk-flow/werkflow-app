@@ -1,5 +1,6 @@
-import { expect, mock, test } from 'bun:test';
-import { act, type ComponentType } from 'react';
+import { expect, jest, mock, test } from 'bun:test';
+import { act, type ComponentProps, type ComponentType } from 'react';
+import type { Button } from '@/components/ui/button';
 import { APP_VARIANTS, appVariantNamed } from '../variant';
 
 // Each installed application id needs a fresh module registry.
@@ -14,8 +15,8 @@ if (!variant) {
     });
   }
 } else {
-  test('the trial asks Expo again after Settings and ignores stale answers', async () => {
-    const { textHost, words, tap } = await import('../components/fixtures');
+  test('the trial recovers after Settings or a timeout and ignores stale answers', async () => {
+    const { textHost, words, buttons, tap } = await import('../components/fixtures');
     const applicationId = APP_VARIANTS[appVariantNamed(variant)].applicationId;
     const registerRootComponent = mock<(root: ComponentType) => void>();
     const remove = mock();
@@ -42,6 +43,13 @@ if (!variant) {
       View: words,
     }));
     mock.module('@/components/standalone-screen', () => ({ StandaloneScreen: words }));
+    mock.module('@/components/ui/button', () => ({
+      Button: ({ busy, label, onPress }: ComponentProps<typeof Button>) => {
+        if (busy) buttons.delete(label);
+        else buttons.set(label, onPress);
+        return label;
+      },
+    }));
     if (variant !== 'development') {
       await expect(import('./device-trial')).rejects.toThrow('WerkFlow Dev');
       expect(registerRootComponent).not.toHaveBeenCalled();
@@ -52,6 +60,7 @@ if (!variant) {
     const Root = registerRootComponent.mock.calls[0]?.[0];
     if (!Root) throw new Error('Missing trial root');
     const host = textHost();
+    jest.useFakeTimers();
     try {
       await act(async () => host.root.render(<Root />));
       expect(bridge).toHaveBeenCalledWith('WerkFlowDictation');
@@ -62,18 +71,26 @@ if (!variant) {
       await act(async () => first.resolve('installed'));
       expect(host.text()).toContain('Nicht installiert');
       expect(announce).toHaveBeenCalledTimes(1);
-      for (const verdict of [
-        'Nicht unterstützt',
-        'Unklar',
-        'Download steht aus',
-        'Installiert',
-        'Prüfung fehlgeschlagen',
-      ]) {
+      const late = Promise.withResolvers<string>();
+      answers.unshift(late.promise);
+      await act(async () => tap('Erneut prüfen'));
+      expect(buttons.has('Erneut prüfen')).toBe(false);
+      await act(async () => {
+        jest.advanceTimersByTime(5000);
+      });
+      expect(host.text()).toContain('Prüfung fehlgeschlagen');
+      await act(async () => tap('Erneut prüfen'));
+      expect(host.text()).toContain('Nicht unterstützt');
+      await act(async () => late.resolve('installed'));
+      expect(host.text()).toContain('Nicht unterstützt');
+      expect(announce).toHaveBeenCalledTimes(3);
+      for (const verdict of ['Unklar', 'Download steht aus', 'Installiert', 'Prüfung fehlgeschlagen']) {
         await act(async () => tap('Erneut prüfen'));
         expect(host.text()).toContain(verdict);
       }
     } finally {
       host.close();
+      jest.useRealTimers();
     }
     expect(remove).toHaveBeenCalled();
   });

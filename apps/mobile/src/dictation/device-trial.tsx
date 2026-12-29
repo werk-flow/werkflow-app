@@ -27,30 +27,38 @@ const verdicts: Record<Verdict, string> = {
 
 function DeviceTrial() {
   const [verdict, setVerdict] = useState<Verdict | null>(null);
-  const latest = useRef<Promise<Verdict> | null>(null);
+  const pending = useRef<{ request: Promise<Verdict>; timer: ReturnType<typeof setTimeout> } | null>(null);
+
+  function discard() {
+    if (pending.current) clearTimeout(pending.current.timer);
+    pending.current = null;
+  }
 
   function check() {
+    discard();
     const request = runGermanModelTrial(requireNativeModule);
-    latest.current = request;
-    void request.then((answer) => {
-      if (request !== latest.current) return;
+    function finish(answer: Verdict) {
+      if (pending.current?.request !== request) return;
+      discard();
       setVerdict(answer);
       AccessibilityInfo.announceForAccessibility(verdicts[answer]);
-    });
+    }
+    // Give iOS the same five seconds as Android. A late reply cannot replace a retry.
+    pending.current = { request, timer: setTimeout(() => finish('error'), 5000) };
+    void request.then(finish);
   }
 
   useEffect(() => {
     if (AppState.currentState === 'active') check();
     const subscription = AppState.addEventListener('change', (state) => {
-      // A late answer from before Settings must never replace a fresh one.
       if (state === 'active') check();
       else {
-        latest.current = null;
+        discard();
         setVerdict(null);
       }
     });
     return () => {
-      latest.current = null;
+      discard();
       subscription.remove();
     };
   }, []);
