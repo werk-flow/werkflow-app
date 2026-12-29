@@ -57,11 +57,20 @@ export function EditRequestDialog({
   onSaved,
 }: EditRequestDialogProps) {
   const form = useEditRequestForm({ request, open, onOpenChange, onSaved });
-  const { clientId, siteId } = form.opening;
+  const { clientId, siteId, callerPhone } = form.opening;
   // The customer changes on the page. Without one the captured caller is still open to corrections.
-  const who = !clientId
-    ? [{ title: 'Anrufer', fields: <RequestCallerFields idPrefix="edit-request" form={form} /> }]
-    : [];
+  const caller = (
+    <div
+      className="contents"
+      onBlur={({ target }) => {
+        // Formatting on blur must not erase a saved note like „unbekannt“.
+        if (!(target instanceof HTMLInputElement) || target.type !== 'tel' || target.value) return;
+        if (callerPhone && form.callerPhone === callerPhone) form.setCallerPhone(callerPhone);
+      }}
+    >
+      <RequestCallerFields idPrefix="edit-request" form={form} />
+    </div>
+  );
   const equipment = clientId && siteId && (
     <RequestEquipmentField
       idPrefix="edit-request"
@@ -89,7 +98,7 @@ export function EditRequestDialog({
           error: form.formError,
           sections: [
             { title: 'Eingang', fields: <IntakeFields form={form} /> },
-            ...who,
+            ...(clientId ? [] : [{ title: 'Anrufer', fields: caller }]),
             {
               title: 'Weitere Angaben',
               fields: (

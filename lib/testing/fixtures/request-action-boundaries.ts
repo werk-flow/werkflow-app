@@ -303,13 +303,11 @@ assert.deepEqual(await actions.updateClientRequest(openRequestId, { ...summaryEd
   success: false,
   error: 'summary_required',
 });
-assert.deepEqual(
-  await actions.updateClientRequest(openRequestId, { receivedAt: 'gestern', expected: { receivedAt: now } }),
-  {
-    success: false,
-    error: 'invalid_received_at',
-  },
-);
+const badReceipt = { receivedAt: 'gestern', expected: { receivedAt: now } };
+assert.deepEqual(await actions.updateClientRequest(openRequestId, badReceipt), {
+  success: false,
+  error: 'invalid_received_at',
+});
 assert.deepEqual(await actions.reopenClientRequest(openRequestId), {
   success: false,
   error: 'request_not_closed',
@@ -543,16 +541,11 @@ assert.deepEqual(await actions.createClientRequest({ summary: 'Kessel stört' },
   success: false,
   error: 'invalid_input',
 });
-assert.deepEqual(
-  await actions.updateClientRequest(openRequestId, {
-    callbackDueAt: 'morgen',
-    expected: { callbackDueAt: null },
-  }),
-  {
-    success: false,
-    error: 'invalid_callback_due_at',
-  },
-);
+const badCallback = { callbackDueAt: 'morgen', expected: { callbackDueAt: null } };
+assert.deepEqual(await actions.updateClientRequest(openRequestId, badCallback), {
+  success: false,
+  error: 'invalid_callback_due_at',
+});
 assert.deepEqual(await actions.createClientRequest({ summary: 'Anfrage', callbackDueAt: 'morgen' }), {
   success: false,
   error: 'invalid_callback_due_at',

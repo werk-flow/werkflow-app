@@ -29,10 +29,8 @@ export function editRequestInput(
     for (const key of ['callerName', 'callerEmail', 'callerAddress'] as const) {
       change(key, fields[key].trim() || null);
     }
-    // Blur alone can reformat the number. Only a different number needs a guard.
-    if (
-      PHONE_KIND.normalize(fields.callerPhone).value !== PHONE_KIND.normalize(opening.callerPhone ?? '').value
-    ) {
+    const savedPhone = PHONE_KIND.normalize(opening.callerPhone ?? '').value;
+    if (!savedPhone || PHONE_KIND.normalize(fields.callerPhone).value !== savedPhone) {
       change('callerPhone', fields.callerPhone.trim() || null);
     }
   }

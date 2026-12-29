@@ -67,7 +67,7 @@ assert.deepEqual(editRequestInput(opening, controls, times), {
   expected: { callerName: ' Alt ' },
 });
 const edit = editRequestInput(
-  { ...opening, details: appended },
+  { ...opening, details: appended, callerPhone: 'unbekannt' },
   {
     ...controls,
     details: 'Kalt',
@@ -103,7 +103,7 @@ assert.deepEqual(world.rpcCalls, [
           assigned_to: null,
           request_number: 'AN-0001',
           caller_name: ' Alt ',
-          caller_phone: phone,
+          caller_phone: 'unbekannt',
         },
       },
     },
