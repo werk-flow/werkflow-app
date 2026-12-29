@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { ALLOWED_ANDROID_PERMISSIONS } from '../../apps/mobile/e2e/permissions';
 import { checkStagingManifest } from '../../scripts/ci/phone-apk';
 import { checkAndroidArchive } from '../../scripts/ci/phone-binary-check';
 import { readWorkflow } from '../testing/ci-workflow';
@@ -10,11 +11,11 @@ import { temporaryDirectory } from '../testing/temporary-directory';
 
 const project = 'https://u.expo.dev/bf08a3e9-a3ef-4ce4-bb22-8f9573a9cb79';
 const manifest = `<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-  android:versionCode="1042" package="app.werkflow.mobile.staging">
+  android:versionCode="42" package="app.werkflow.mobile.staging">
   <uses-sdk android:targetSdkVersion="36"/>
-  <uses-permission android:name="android.permission.INTERNET"/>
-  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
-  <uses-permission android:name="android.permission.CAMERA"/>
+  ${Object.keys(ALLOWED_ANDROID_PERMISSIONS)
+    .map((name) => `<uses-permission android:name="${name}"/>`)
+    .join('\n')}
   <application>
     <meta-data android:name="expo.modules.updates.ENABLED" android:value="true"/>
     <meta-data android:name="expo.modules.updates.EXPO_UPDATE_URL" android:value="${project}"/>
@@ -24,10 +25,10 @@ const manifest = `<manifest xmlns:android="http://schemas.android.com/apk/res/an
 </manifest>`;
 
 test('the compiled APK must have the staging id, release permissions, build number and native update destination', () => {
-  checkStagingManifest(manifest, '1042', project);
+  checkStagingManifest(manifest, '42', project);
   for (const [from, to] of [
     ['.staging', ''],
-    ['1042', '1041'],
+    ['versionCode="42"', 'versionCode="41"'],
     ['CAMERA', 'READ_CONTACTS'],
     ['<application>', '<application android:debuggable="true">'],
     ['true', 'false'],
@@ -35,7 +36,7 @@ test('the compiled APK must have the staging id, release permissions, build numb
     ['staging&quot;', 'production&quot;'],
     ['expo-channel-name', 'other'],
   ] as const)
-    expect(() => checkStagingManifest(manifest.replace(from, to), '1042', project), from).toThrow();
+    expect(() => checkStagingManifest(manifest.replace(from, to), '42', project), from).toThrow();
 });
 
 test.each(['apk', 'aab'] as const)(
@@ -77,6 +78,30 @@ with zipfile.ZipFile(path, 'w') as archive:
 );
 
 const workflow = readWorkflow('phone-apk.yml');
+test('only the direct APK build disables template signing, without editing generated Android files', () => {
+  const build = workflow.step('build', 'Build an unsigned release for every Android architecture').run;
+  expect(build).toContain('--init-script');
+  expect(build).toContain('signingConfig = null');
+  expect(build).not.toContain('app/build.gradle');
+});
+
+test('direct installs stop before the first Play build number', () => {
+  const cwd = temporaryDirectory('apk-number-');
+  const limit = 'Reserve a direct install build number';
+  const store = readWorkflow('phone-store.yml');
+  expect(store.step('build', 'Check the release commit and reserve a higher build number').run).toContain(
+    '1000 + GITHUB_RUN_NUMBER',
+  );
+  for (const number of ['1', '1000', '1001']) {
+    const file = join(cwd, number);
+    const run = workflow.runStep('build', limit, {
+      cwd,
+      env: { GITHUB_RUN_NUMBER: number, GITHUB_ENV: file },
+    });
+    expect(run.passed).toBe(number !== '1001');
+    if (run.passed) expect(readFileSync(file, 'utf8').trim()).toBe(`APP_BUILD_NUMBER=${number}`);
+  }
+});
 const steps = (job: string) =>
   z.array(z.record(z.string(), z.unknown())).parse(workflow.at('jobs', job, 'steps'));
 
@@ -143,7 +168,7 @@ if [[ $2 == -decrypt ]]; then printf unsigned > unsigned.apk; else printf cipher
     'apkanalyzer',
     `case $2 in
 application-id) echo "$ID" ;;
-version-code) echo 1042 ;;
+version-code) echo "$APK_NUMBER" ;;
 debuggable) echo false ;;
 *) exit 1 ;;
 esac`,
@@ -164,6 +189,7 @@ if [[ $1 == sign ]]; then printf signed > staging.apk; else exit "$VERIFY"; fi`,
     RUNNER_TEMP: cwd,
     GITHUB_STEP_SUMMARY: join(cwd, 'summary'),
     GITHUB_RUN_NUMBER: '42',
+    APK_NUMBER: '42',
     ID: 'app.werkflow.mobile.staging',
     VERIFY: '0',
     STAGING_APK_KEY: 'sentinel-private',
@@ -182,8 +208,14 @@ if [[ $1 == sign ]]; then printf signed > staging.apk; else exit "$VERIFY"; fi`,
   return { stopped: null, cwd, output: '' };
 }
 
-test('a different digest, customer app or invalid signature stops delivery', () => {
-  for (const override of [{ DIGEST: 'a'.repeat(64) }, { ID: 'app.werkflow.mobile' }, { VERIFY: '1' }]) {
+test('a different digest, customer app, wrong build number or invalid signature stops delivery', () => {
+  for (const override of [
+    { DIGEST: 'a'.repeat(64) },
+    { ID: 'app.werkflow.mobile' },
+    { APK_NUMBER: '41' },
+    { GITHUB_RUN_NUMBER: '1001', APK_NUMBER: '1001' },
+    { VERIFY: '1' },
+  ]) {
     const run = signingRun(override);
     expect(run.stopped).toBe(override.VERIFY ? sign : inspect);
     expect(readdirSync(run.cwd)).not.toContain('staging.cms');

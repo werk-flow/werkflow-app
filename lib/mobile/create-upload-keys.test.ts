@@ -59,7 +59,7 @@ esac`,
   );
   const run = spawnSync('/bin/bash', [script], {
     cwd: dir,
-    env: { PATH: dir, TMPDIR: dir, ...extra },
+    env: { NODE_ENV: 'test', PATH: dir, TMPDIR: dir, ...extra },
     input,
     encoding: 'utf8',
   });

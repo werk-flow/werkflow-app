@@ -30,7 +30,11 @@ jobs:
         run: |
           [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
           openssl x509 -noout -checkend 0 <<< "$STAGING_APK_CERT"
-          echo "APP_BUILD_NUMBER=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+      - name: Reserve a direct install build number
+        run: |
+          # phone-store.yml starts at 1001. Direct installs end when Play takes over.
+          (( GITHUB_RUN_NUMBER >= 1 && GITHUB_RUN_NUMBER <= 1000 ))
+          echo "APP_BUILD_NUMBER=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
       - uses: ./.github/actions/setup
       - name: Build an unsigned release for every Android architecture
         working-directory: apps/mobile
@@ -42,10 +46,18 @@ jobs:
           [[ "$runtime" =~ ^[0-9a-f]{40}$ ]]
           echo "RUNTIME=$runtime" >> "$GITHUB_ENV"
           ../../node_modules/.bin/expo prebuild --clean --no-install --platform android
+          # Override Expo's debug signer for this Gradle invocation only.
+          cat > "$RUNNER_TEMP/unsigned.gradle" <<'GRADLE'
+          gradle.beforeProject { project ->
+              project.pluginManager.withPlugin('com.android.application') {
+                  project.androidComponents.finalizeDsl { android ->
+                      android.buildTypes.getByName('release').signingConfig = null
+                  }
+              }
+          }
+          GRADLE
           cd android
-          # Expo's template signs release builds with its debug key.
-          sed -i '/^        release {/,/^        }/ { /signingConfig signingConfigs.debug/d; }' app/build.gradle
-          ./gradlew app:assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86,x86_64
+          ./gradlew --init-script "$RUNNER_TEMP/unsigned.gradle" app:assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86,x86_64
       - name: Check the APK and encrypt the handoff
         id: check
         shell: bash
@@ -96,7 +108,8 @@ jobs:
           echo "$DIGEST  unsigned.apk" | sha256sum --check
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           [[ "$(apkanalyzer manifest application-id unsigned.apk)" == app.werkflow.mobile.staging ]]
-          [[ "$(apkanalyzer manifest version-code unsigned.apk)" == "$((1000 + GITHUB_RUN_NUMBER))" ]]
+          (( GITHUB_RUN_NUMBER >= 1 && GITHUB_RUN_NUMBER <= 1000 ))
+          [[ "$(apkanalyzer manifest version-code unsigned.apk)" == "$GITHUB_RUN_NUMBER" ]]
           [[ "$(apkanalyzer manifest debuggable unsigned.apk)" == false ]]
           unzip -p unsigned.apk assets/app.config | jq -e \
             '.extra.variant == "staging" and .updates.requestHeaders["expo-channel-name"] == "staging"'
