@@ -46,7 +46,8 @@ for (const [agent, settings, tool] of [
       expect(result.stdout).toBe('');
     }
     expect(run('target-a', 'queue', 'remote')).toMatchObject(allowed);
-    expect(run('target-b', 'steer')).toMatchObject(allowed);
+    for (const mode of [undefined, 'auto', 'steer', 'restart', 'queue'])
+      expect(run('target-b', mode)).toMatchObject(allowed);
     writeFileSync(idFile, 'target-b');
     expect(run('target-a', undefined)).toMatchObject(allowed);
     expect(run('target-b', undefined).status).toBe(2);
