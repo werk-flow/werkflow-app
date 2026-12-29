@@ -1,19 +1,12 @@
 import { Suspense, type ReactNode } from 'react';
-import { Plus } from 'lucide-react';
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
-import {
-  PageActionButton,
-  PageActionProvider,
-  PageHeaderSlot,
-  PageHeaderSlotProvider,
-} from '@/components/shared/page-action';
+import { PageActionProvider, PageHeaderSlot, PageHeaderSlotProvider } from '@/components/shared/page-action';
 import { UrlFlashBanner } from '@/components/ui/banner';
 import { ROLE_NAMES } from '@/lib/ui/nav-names';
 import { JOB_LIST_REFRESH } from '@/components/auftraege/list/job-list-frame';
-import { WORK_CREATE_LABEL, WorkAreaNav } from '@/components/auftraege/work-area-nav';
 import { ListPage } from '@/components/shared/list-page';
-import { AuftraegePageSkeleton } from '@/components/loading-states/auftraege-page-skeleton';
+import { AuftraegePageSkeleton, OfficeJobList } from '@/components/loading-states/auftraege-page-skeleton';
 
 async function JobListFrame({ children }: { children: ReactNode }) {
   const { membership } = await resolvePageMembership();
@@ -42,18 +35,7 @@ async function JobListFrame({ children }: { children: ReactNode }) {
           messageTemplate="Projekt „{name}“ wurde erfolgreich gelöscht."
         />
       </Suspense>
-      <ListPage
-        title={ROLE_NAMES['/auftraege'].office}
-        nav={<WorkAreaNav />}
-        compactAction={
-          <PageActionButton>
-            <Plus />
-            <span className="sr-only sm:not-sr-only">{WORK_CREATE_LABEL}</span>
-          </PageActionButton>
-        }
-      >
-        {children}
-      </ListPage>
+      <OfficeJobList>{children}</OfficeJobList>
     </>
   );
 }
