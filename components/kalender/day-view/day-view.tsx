@@ -19,7 +19,7 @@ import { CALENDAR_LAYER_CLASS } from '../surface/layers';
 import { NowIndicator, TimelineHeader, DAY_ROWS_CLASS } from '@/components/shared/calendar-timeline';
 import { useClock, useNowTick } from '../surface/use-now-tick';
 import { DayTimelineRow, type DayTimelineProps } from './day-timeline-row';
-import { DayViewList } from './day-view-list';
+import { DayViewList, type HiddenDayLayers } from './day-view-list';
 import { useDayCreateDrag } from './use-day-create-drag';
 import { useDayRows } from './use-day-rows';
 import { useDaySurface } from './use-day-surface';
@@ -47,6 +47,7 @@ export type DayViewProps = {
   verticalScroller: () => HTMLElement | null;
   /** Clears the member, team, dispatch, conflict and search filters. */
   onResetFilters: () => void;
+  hiddenLayers?: HiddenDayLayers;
   phone?: boolean;
 };
 
@@ -160,6 +161,7 @@ export function DayView(props: DayViewProps): React.JSX.Element {
         changeRequestMap={changeRequestMap}
         onSessionClick={onSessionClick}
         onResetFilters={props.onResetFilters}
+        hiddenLayers={props.hiddenLayers}
       />
     );
   }
