@@ -10,12 +10,14 @@ const filter = (section: Locator, label: string) =>
   section.getByRole('button', { name: new RegExp(`^${label}: (?!.* entfernen$)`) });
 const requests = (page: Page) => page.evaluate(() => window.listNavigationContract.requests);
 
-/** Answers the newest request as the server would: its address becomes the page's. */
+/** Answers the newest request as the server would, and waits until the page shows its address. */
 async function settle(page: Page): Promise<URLSearchParams> {
   const request = (await requests(page)).at(-1);
   if (!request) throw new Error('expected a request of the job list');
   await page.evaluate((href) => window.listNavigationContract.commit(href), request);
-  return new URL(request, 'http://localhost').searchParams;
+  const { search, searchParams } = new URL(request, 'http://localhost');
+  await expect.poll(() => page.evaluate(() => window.listNavigationContract.drawn)).toBe(search);
+  return searchParams;
 }
 
 /** The labels of a strip from left to right, counts left out. */
