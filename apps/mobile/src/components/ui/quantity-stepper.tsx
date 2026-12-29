@@ -1,6 +1,7 @@
 import { formatDecimalDe, parseDecimalInput } from '@werkflow/domain/decimal';
-import { useRef, useState } from 'react';
+import { useRef, useState, type Ref } from 'react';
 import { StyleSheet, View } from 'react-native';
+import type { FieldHandle } from '@/components/ui/form-scroll';
 import { IconButton } from '@/components/ui/icon-button';
 import { TextField } from '@/components/ui/text-field';
 
@@ -9,12 +10,14 @@ import { TextField } from '@/components/ui/text-field';
  * one, because nothing writes into a field somebody types in (text-field.tsx).
  */
 export function QuantityStepper({
+  ref,
   label,
   less,
   more,
   initial,
   onChange,
 }: {
+  ref?: Ref<FieldHandle>;
   label: string;
   /** What a screen reader says for the two buttons. */
   less: string;
@@ -40,7 +43,14 @@ export function QuantityStepper({
     <View style={styles.row}>
       <IconButton outlined symbol="minus" label={less} onPress={() => step(-1)} />
       <View style={styles.field}>
-        <TextField key={shown.steps} label={label} kind="quantity" initial={shown.text} onChange={change} />
+        <TextField
+          ref={ref ?? null}
+          key={shown.steps}
+          label={label}
+          kind="quantity"
+          initial={shown.text}
+          onChange={change}
+        />
       </View>
       <IconButton outlined symbol="plus" label={more} onPress={() => step(1)} />
     </View>

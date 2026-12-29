@@ -234,6 +234,7 @@ const WORK: Record<
   time: { name: 'Zeiten', goesByItself: true, stuck: { open: 'die Uhr', alone: TIME_STOPPED } },
   reports: { name: 'Arbeitsnachweise', goesByItself: false },
   photos: { name: 'Fotos', goesByItself: false },
+  decisions: { name: 'Kundenentscheidungen und Unterschriften', goesByItself: false },
   material: {
     name: 'Materialbuchungen',
     goesByItself: true,

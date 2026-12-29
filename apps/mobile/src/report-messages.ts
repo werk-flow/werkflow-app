@@ -1,4 +1,10 @@
-import { WORK_ARTIFACT_DRAFT_PHOTO_LIMIT } from '@werkflow/contracts/work-artifact-types';
+import { WORK_ARTIFACT_KIND_LABELS } from '@werkflow/copy/work-artifacts';
+import { KIND_FIELDS } from '@/reports/report-fields';
+import type { ReportForm, ReportProblems } from '@/reports/report-form';
+import {
+  WORK_ARTIFACT_DRAFT_PHOTO_LIMIT,
+  WORK_ARTIFACT_KINDS,
+} from '@werkflow/contracts/work-artifact-types';
 import { DRAFT_NO_ACCESS_KEPT_MS } from '@werkflow/domain/draft-limits';
 import {
   deleteWithUploads,
@@ -10,7 +16,13 @@ import {
   replayAfterLimit,
 } from '@/photos/photo-messages';
 import type { PhotosTaken, ReportsState } from '@/reports/reports';
-import { NO_ACCESS, PAST_LIMIT, REFERENCE_GONE, type StoredReport } from '@/reports/report-store';
+import {
+  canRemoveReport,
+  NO_ACCESS,
+  PAST_LIMIT,
+  REFERENCE_GONE,
+  type StoredReport,
+} from '@/reports/report-store';
 import { shownMoment } from '@/reports/typed-moment';
 import {
   ARRIVED,
@@ -64,7 +76,16 @@ export const DAY_INVALID = 'Bitte gib ein gültiges Datum an.';
 export const MOMENT_INVALID = 'Bitte gib Datum und Uhrzeit an.';
 export const MINUTES_INVALID = 'Bitte gib die Zeit in ganzen Minuten an.';
 export const FIELD_INVALID = 'Bitte prüfe diese Angabe.';
-export const FORM_INVALID = 'Bitte prüfe die markierten Angaben.';
+export const TEXT_INVALID = 'Ein Zeichen lässt sich nicht speichern. Bitte gib den Text neu ein.';
+/** A kind switch can hide text that still goes to the server. Name the way back to its field. */
+export function formProblem(current: ReportForm['kind'], problems: ReportProblems): string {
+  for (const kind of WORK_ARTIFACT_KINDS) {
+    if (kind === current) continue;
+    const field = KIND_FIELDS[kind].find(({ key }) => problems[key]);
+    if (field) return `Wechsle zu „${WORK_ARTIFACT_KIND_LABELS[kind]}“ und prüfe das Feld „${field.label}“.`;
+  }
+  return 'Bitte prüfe die markierten Angaben.';
+}
 
 export const SENT_AFTER_SAVING =
   'Übertragen wird der Arbeitsnachweis erst, wenn du ihn als Entwurf speicherst.';
@@ -112,11 +133,17 @@ export const photoStopped = (position: number, reason: string | null, parent: st
       ? `${photoName(position)} ${parent === 'draft' ? retryOnSave : retryWithReport}`
       : `${photoName(position)} wurde nicht angenommen. Sende es erneut oder entferne es, dann wird der Entwurf übertragen.`;
 
-export function deletionQuestion({ form, photos }: StoredReport): { title: string; message: string } {
+export function deletionQuestion({ form, photos, decision }: StoredReport): {
+  title: string;
+  message: string;
+} {
+  const warning =
+    decision &&
+    'Du löschst auch die Kundenentscheidung. Hat der Kunde unterschrieben, wird seine Unterschrift ebenfalls von diesem Gerät gelöscht.';
   if (!form)
     return {
       title: 'Nicht lesbaren Entwurf löschen?',
-      message: unreadableDeletion,
+      message: [unreadableDeletion, warning].filter(Boolean).join(' '),
     };
   // The phone may reconnect and register a picture while the question is open.
   const hasPhotos = photos.length > 0;
@@ -127,6 +154,7 @@ export function deletionQuestion({ form, photos }: StoredReport): { title: strin
         ? deleteWithUploads
         : 'Der Entwurf und seine Fotos sind nur auf diesem Gerät gespeichert. Nach dem Löschen sind sie nicht wiederherstellbar.',
       hasPhotos && 'Schon übertragene Fotos bleiben in den Dokumenten des Auftrags.',
+      warning,
     ]
       .filter(Boolean)
       .join(' '),
@@ -167,14 +195,14 @@ function stoppedHint({ reason, since }: StoredReport): string {
 }
 
 export function reportView(report: StoredReport, sending: ReportsState['sending']): ReportView {
-  const { state, form, photos, reason } = report;
-  const all = { edit: true, send: null, remove: true };
+  const { state, form, photos, reason, decision } = report;
+  const all = { edit: !decision, send: null, remove: canRemoveReport(report) };
   if (!form)
     return {
       state: 'problem',
       label: UNREADABLE,
       hint: 'Diese Version der App kann den Entwurf nicht lesen. Er bleibt auf diesem Gerät gespeichert und wird nicht übertragen.',
-      steps: { edit: false, send: null, remove: true },
+      steps: { ...all, edit: false },
     };
   if (state === 'sent' && reason === PAST_LIMIT)
     return {
@@ -197,16 +225,27 @@ export function reportView(report: StoredReport, sending: ReportsState['sending'
       hint: SENT_AFTER_SAVING,
       steps: all,
     };
+  const photoFailed = photos.some((photo) => photo.state === 'stopped');
+  if (decision && reason !== NO_ACCESS && (state === 'stopped' || photoFailed))
+    return {
+      state: 'problem',
+      label: NOT_ARRIVED,
+      hint: 'Der Entwurf und die Kundenentscheidung bleiben auf diesem Gerät gespeichert.',
+      steps: {
+        ...all,
+        send: decision.canResend && !photos.some((photo) => photo.reason === 'file_missing') ? 'again' : null,
+      },
+    };
   if (state === 'stopped')
     return reason === NO_ACCESS
       ? {
           state: 'problem',
           label: 'Kein Zugriff mehr',
           hint: stoppedHint(report),
-          steps: { edit: false, send: null, remove: true },
+          steps: { ...all, edit: false },
         }
       : { state: 'problem', label: NOT_ARRIVED, hint: stoppedHint(report), steps: { ...all, send: 'again' } };
-  if (photos.some((photo) => photo.state === 'stopped'))
+  if (photoFailed)
     return {
       state: 'problem',
       label: NOT_ARRIVED,

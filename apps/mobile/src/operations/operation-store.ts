@@ -2,6 +2,7 @@ import {
   DOCUMENT_REGISTER_KIND,
   JOB_VISIT_OUTCOME_KIND,
   MATERIAL_BOOKING_KIND,
+  WORK_ARTIFACT_DRAFT_KIND,
 } from '@werkflow/contracts/operations';
 import { NO_ACCESS } from '@/store/refusals';
 import type { WorkArtifactDraftReference } from '@werkflow/contracts/work-artifact-types';
@@ -137,6 +138,15 @@ export function createOperationStore(device: DeviceStore, retainedTaps?: Retaine
           else if (operation.kind === MATERIAL_BOOKING_KIND && answer.means === 'refused')
             await device.rememberRefusal(
               { ...owner, bookingId: operation.operationId, code: answer.code },
+              onSettled,
+            );
+          else if (
+            operation.kind === WORK_ARTIFACT_DRAFT_KIND &&
+            answer.means === 'refused' &&
+            answer.code === NO_ACCESS
+          )
+            await device.rememberRefusal(
+              { ...owner, draftOperationId: operation.operationId, since: new Date().toISOString() },
               onSettled,
             );
           else if (

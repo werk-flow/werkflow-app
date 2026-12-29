@@ -66,6 +66,7 @@ if (process.env.PHONE_RETRIES !== '1') {
   mock.module('@/components/ui/icon', () => ({ Icon: empty }));
   mock.module('@/photos/phone-photo-files', () => ({ photoUri: empty }));
   mock.module('@/components/report-card', () => ({ ReportCard: empty }));
+  mock.module('@/components/waiting-decision', () => ({ WaitingDecision: empty }));
   mock.module('@/components/report-editor', () => ({ ReportEditor: empty }));
   mock.module('@/components/job-on-web', () => ({ JobOnWeb: empty }));
   mock.module('@/components/retry-banner', () => ({

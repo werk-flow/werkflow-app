@@ -1,6 +1,8 @@
 import { WORK_ARTIFACT_MEASUREMENT_UNITS } from '@werkflow/contracts/work-artifact-types';
 import { WORK_ARTIFACT_UNIT_LABELS } from '@werkflow/copy/work-artifacts';
 import { randomUUID } from 'expo-crypto';
+import type { Ref } from 'react';
+import type { FieldHandle } from '@/components/ui/form-scroll';
 import { StyleSheet, View } from 'react-native';
 import { Button } from '@/components/ui/button';
 import { ChoiceField } from '@/components/ui/choice-field';
@@ -24,11 +26,13 @@ const UNITS = WORK_ARTIFACT_MEASUREMENT_UNITS.map((unit) => [unit, WORK_ARTIFACT
 /** The positions of an Aufmaß. */
 export function ReportLines({
   lines,
+  marked,
   problems,
   change,
   editable,
 }: {
   editable: boolean;
+  marked: Ref<FieldHandle>;
   lines: readonly ReportLine[];
   problems: ReportProblems;
   change: (update: (current: ReportLine[]) => ReportLine[]) => void;
@@ -47,6 +51,7 @@ export function ReportLines({
             kind="line"
             maxLength={500}
             initial={description}
+            ref={problems[`measurementLineDescription.${index}`] ? marked : null}
             error={problems[`measurementLineDescription.${index}`]}
             onChange={(value) => patch(id, { description: value })}
           />
@@ -55,6 +60,7 @@ export function ReportLines({
             label={LINE_QUANTITY}
             kind="number"
             initial={quantity}
+            ref={problems[`measurementLineQuantity.${index}`] ? marked : null}
             error={problems[`measurementLineQuantity.${index}`]}
             onChange={(value) => patch(id, { quantity: value })}
           />
@@ -77,6 +83,7 @@ export function ReportLines({
             maxLength={500}
             optional
             initial={location}
+            ref={problems[`measurementLineLocation.${index}`] ? marked : null}
             error={problems[`measurementLineLocation.${index}`]}
             onChange={(value) => patch(id, { location: value })}
           />

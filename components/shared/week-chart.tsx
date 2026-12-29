@@ -97,10 +97,9 @@ function WeekDay({
         </div>
       </div>
       <span
-        className={cn(
-          'shrink-0 pt-1.5 text-xs leading-none',
-          isToday ? 'font-semibold' : 'text-muted-foreground',
-        )}
+        data-week-chart-day=""
+        aria-current={isToday ? 'date' : undefined}
+        className="shrink-0 pt-1.5 text-xs leading-none not-aria-[current=date]:text-muted-foreground aria-[current=date]:font-semibold"
         style={{ height: LABEL_AREA }}
       >
         {day.label}

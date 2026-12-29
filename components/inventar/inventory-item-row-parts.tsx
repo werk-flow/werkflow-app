@@ -184,7 +184,7 @@ export function InventoryItemCells({ item, busy, onEdit, onAdjust, locations }: 
       <TableCell>
         <StockStatusPill item={item} />
       </TableCell>
-      <TableActionsCell className="sm:[@media(hover:hover)_and_(pointer:fine)]:opacity-0 sm:group-hover:opacity-100 group-focus-within:opacity-100">
+      <TableActionsCell className={ITEM_COLUMN_CLASS.actions}>
         <ItemActionsMenu item={item} onEdit={onEdit} onAdjust={onAdjust} />
       </TableActionsCell>
     </>
@@ -362,6 +362,25 @@ function StockPlaces({ item, locations }: { item: InventoryOverviewItem; locatio
             )}
         </div>
       ))}
+    </div>
+  );
+}
+
+type StockAtPlace = InventoryOverviewItem['stockByLocation'][number];
+
+/** On hand at the place, and what is reserved and still available there. */
+export function PlaceQuantity({ stock, unit }: { stock: StockAtPlace; unit: string }): ReactElement {
+  const amount = (quantity: number) => formatInventoryQuantity(quantity, unit, 3);
+  const { quantityOnHand, reservedQuantity } = stock;
+  return (
+    <div className={cn('md:text-right', reservedQuantity > 0 && 'md:w-44')}>
+      {amount(quantityOnHand)}
+      {reservedQuantity > 0 && (
+        <p className="text-xs text-muted-foreground">
+          <span className="inline-block">{amount(reservedQuantity)} reserviert</span> ·{' '}
+          <span className="inline-block">{amount(quantityOnHand - reservedQuantity)} verfügbar</span>
+        </p>
+      )}
     </div>
   );
 }

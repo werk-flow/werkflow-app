@@ -19,6 +19,7 @@ import { createPhotoStore, registrationAnswered } from '@/photos/photo-store';
 import { createPhotos, type PhotoFiles } from '@/photos/photos';
 import { createReportStore } from '@/reports/report-store';
 import { createReports } from '@/reports/reports';
+import { watchRetention } from '@/session/retention';
 import type { AppSession } from '@/session/session';
 import type { DeviceStore } from '@/store/device-store';
 import type { createPacks } from '@/store/packs';
@@ -43,7 +44,7 @@ export function createFieldWork({
   onOutcomeAnswered,
 }: {
   session: AppSession;
-  client: Pick<ReturnType<typeof createFieldSyncClient>, 'request' | 'checkAccess'>;
+  client: Pick<ReturnType<typeof createFieldSyncClient>, 'request' | 'checkAccess' | 'putSignature'>;
   device: DeviceStore;
   files: PhotoFiles;
   outbox: Pick<ReturnType<typeof createOutbox>, 'send'>;
@@ -110,7 +111,9 @@ export function createFieldWork({
 
   // How visits ended. A report goes after the time and the other work of its job.
   const outcomeStore = createOutcomeStore(device, clock.retainedTaps);
-  const sendBefore = () => Promise.all([photos.send(), operations.send(), reports.send()]);
+  // A decision's receipt can wake outcomes. That pass must neither wait on another job's
+  // drawing nor start another decision attempt through its own prerequisite notices.
+  const sendBefore = () => Promise.all([photos.send(), operations.send(), reports.sendDrafts()]);
   const visitOutcomes = createVisitOutcomes({
     session,
     client,
@@ -121,6 +124,7 @@ export function createFieldWork({
     onAnswered: onOutcomeAnswered,
     renew: packs.renew,
   });
+  watchRetention(session, reports, outcomeStore);
   unsentTime.subscribe(visitOutcomes.prerequisitesChanged);
   // Only a change in retained taps needs a fresh read, not each tick of the clock.
   let retained = clock.retainedTaps().length;
@@ -141,8 +145,21 @@ export function createFieldWork({
     unsent: createUnsentWork(device, outboxStore, outcomeStore),
     /** Sends everything that waits on this phone: the unsent time first, and how visits ended last. */
     async send(): Promise<void> {
-      await Promise.all([outbox.send(), sendBefore()]);
-      await visitOutcomes.send();
+      await Promise.all([
+        outbox.send(),
+        photos.send(),
+        operations.send(),
+        reports.send(),
+        visitOutcomes.send(),
+      ]);
+      // A late visit pass can accept a draft, whose decision in turn releases another visit.
+      // Join only work already started by those receipts.
+      for (;;) {
+        const pending =
+          visitOutcomes.prerequisitesChanged.settled() ?? reports.settled() ?? visitOutcomes.send.settled();
+        if (!pending) return;
+        await pending;
+      }
     },
     /** Reads what waits anew, from a store its person started anew, and deletes the photos only the old one named. */
     startAnew: async (): Promise<void> =>

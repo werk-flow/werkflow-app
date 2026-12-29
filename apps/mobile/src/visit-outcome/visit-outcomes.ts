@@ -20,6 +20,19 @@ export type VisitOutcomesState = {
   /** The latest receipt for each job during this sign-in. */
   arrived: readonly { report: JobVisitOutcomePayload; operationId: string; awaitingPack: boolean }[];
 };
+/**
+ * Whether the person reported the job as „Erledigt“, so more work on it is not the next step. A pack the
+ * server confirmed after the report arrived counts instead: the office may have opened the job again.
+ */
+export const isReportedDone = (
+  { outcomes, arrived }: Pick<VisitOutcomesState, 'outcomes' | 'arrived'>,
+  jobId: string,
+): boolean =>
+  (outcomes ?? []).some((outcome) => outcome.jobId === jobId && outcome.report?.outcome === 'done') ||
+  arrived.some(
+    ({ report, awaitingPack }) => report.jobId === jobId && report.outcome === 'done' && awaitingPack,
+  );
+
 const NOTHING: VisitOutcomesState = {
   person: '',
   outcomes: null,
@@ -155,7 +168,6 @@ export function createVisitOutcomes({
   });
 
   const send = createPasses(session, async (binding, owner) => {
-    await store.forgetLost(new Date());
     await refresh();
     if (!session.isLive(binding)) return;
     // sendBefore causes notices itself. A failed opening read stops before it can cause one.

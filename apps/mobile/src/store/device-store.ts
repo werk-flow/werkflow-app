@@ -6,7 +6,7 @@ import { z } from '@werkflow/contracts/zod';
 /** An open database, as far as the store uses one. */
 export type Database = {
   exec: (sql: string) => Promise<void>;
-  run: (sql: string, values: (string | number)[]) => Promise<void>;
+  run: (sql: string, values: (string | number | Uint8Array)[]) => Promise<void>;
   /** The first row, or null. */
   first: (sql: string, values?: (string | number)[]) => Promise<unknown>;
   all: (sql: string, values: (string | number)[]) => Promise<unknown[]>;
@@ -156,6 +156,34 @@ const MIGRATIONS: readonly string[] = [
     since TEXT NOT NULL,
     PRIMARY KEY (user_id, organization_id, job_id)
   ) STRICT`,
+  // The draft leaves on acceptance. Its customer's evidence stays until its own answer.
+  `CREATE TABLE customer_decisions (
+    user_id TEXT NOT NULL,
+    organization_id TEXT NOT NULL,
+    job_id TEXT NOT NULL,
+    report_id TEXT NOT NULL UNIQUE,
+    revision_id TEXT NOT NULL,
+    draft_operation_id TEXT NOT NULL UNIQUE,
+    changed_at TEXT NOT NULL,
+    draft TEXT NOT NULL,
+    wording TEXT NOT NULL,
+    operation_id TEXT NOT NULL UNIQUE,
+    captured_at TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    png BLOB,
+    progress TEXT NOT NULL,
+    lost_at TEXT,
+    PRIMARY KEY (user_id, organization_id, job_id, report_id, revision_id)
+  ) STRICT;
+  CREATE TRIGGER decision_access AFTER UPDATE OF reason ON reports
+  WHEN NEW.reason = 'forbidden'
+  BEGIN
+    UPDATE customer_decisions SET lost_at = NEW.since
+    WHERE report_id = NEW.report_id AND user_id = NEW.user_id
+      AND organization_id = NEW.organization_id AND lost_at IS NULL;
+  END`,
+  // An explicit resend renews delivery without changing the recorder's capture time.
+  'ALTER TABLE customer_decisions ADD COLUMN resent_at TEXT',
 ];
 
 /** Stands before a key whose database is not finished yet: it holds nothing that could be lost. */

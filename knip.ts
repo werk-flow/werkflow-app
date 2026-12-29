@@ -58,6 +58,10 @@ const TOOLING = [
   'apps/mobile/src/own-time/fixtures.ts',
   // The unit tests' visit reports.
   'apps/mobile/src/visit-outcome/fixtures.ts',
+  // Text host for mounted phone screens.
+  'apps/mobile/src/components/fixtures.ts',
+  // A report preview and test drawing for the decision store.
+  'apps/mobile/src/customer-decisions/fixtures.ts',
 ];
 
 const config: KnipConfig = {

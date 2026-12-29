@@ -3,6 +3,8 @@
 export const PHOTO_LINK_FAILED = 'Der Link konnte nicht erstellt werden. Bitte versuche es erneut.';
 export const PHOTO_CASE_DELETE_FAILED = 'Löschen hat nicht geklappt. Bitte versuche es erneut.';
 
+export const PHOTO_REQUEST_WITHDRAW_FAILED = 'Zurücknehmen hat nicht geklappt. Bitte versuche es erneut.';
+
 export const PHOTO_CASE_REFUSALS: Readonly<Record<string, string>> = {
   organization_changed: 'Du hast inzwischen den Betrieb gewechselt. Lade die Seite neu.',
   automation_not_released: 'Diese Automation ist für deinen Betrieb nicht mehr freigeschaltet.',

@@ -1,3 +1,14 @@
+import {
+  createDecisionStore,
+  decisionAnswer,
+  waitingDecisions,
+  forgetLostDecisions,
+  renewDecision,
+  sealDecisionDraft,
+  settleDecisionDraft,
+} from '@/customer-decisions/decision-store';
+import { deliveryStore } from '@/customer-decisions/delivery-store';
+import { decisionEdit } from '@/customer-decisions/rules';
 import { schedulePhotoCleanup } from '@/photos/photo-store';
 import { NO_ACCESS } from '@/store/refusals';
 import { WORK_ARTIFACT_DRAFT_KIND } from '@werkflow/contracts/operations';
@@ -27,6 +38,7 @@ export type ReportPhoto = {
   documentId: string;
   linkId: string;
   fileName: string;
+  sizeBytes: number;
   state: string;
   reason: string | null;
 };
@@ -40,7 +52,16 @@ export type StoredReport = {
   since: string;
   changedAt: string;
   photos: readonly ReportPhoto[];
+  decision: {
+    answer: z.infer<typeof decisionAnswer>;
+    operationId: string;
+    edit: ReturnType<typeof decisionEdit>;
+    canResend: boolean;
+  } | null;
 };
+
+export const canRemoveReport = ({ state, form, decision, reason }: StoredReport) =>
+  (state !== 'sent' || !form) && (!decision || (reason === NO_ACCESS && decision.edit === 'forbidden'));
 
 const reportRows = z.array(
   z.object({
@@ -51,6 +72,10 @@ const reportRows = z.array(
     reason: z.string().nullable(),
     since: z.string(),
     changed_at: z.string(),
+    operation_id: z.string().nullable(),
+    answer: decisionAnswer,
+    progress: z.string().nullable(),
+    lost_at: z.string().nullable(),
   }),
 );
 const photoRows = z.array(
@@ -60,6 +85,7 @@ const photoRows = z.array(
       document_id: z.string(),
       link_id: z.string(),
       file_name: z.string(),
+      size_bytes: z.number(),
       state: z.string(),
       reason: z.string().nullable(),
     })
@@ -68,6 +94,7 @@ const photoRows = z.array(
       documentId: row.document_id,
       linkId: row.link_id,
       fileName: row.file_name,
+      sizeBytes: row.size_bytes,
       state: row.state,
       reason: row.reason,
     })),
@@ -82,14 +109,16 @@ async function readReports(database: Database, { userId, organizationId }: Owner
   const mine = [userId, organizationId];
   const photos = photoRows.parse(
     await database.all(
-      `SELECT report_id, document_id, link_id, file_name, state, reason FROM photos
+      `SELECT report_id, document_id, link_id, file_name, size_bytes, state, reason FROM photos
        WHERE user_id = ? AND organization_id = ? AND report_id IS NOT NULL ORDER BY position`,
       mine,
     ),
   );
   const rows = reportRows.parse(
     await database.all(
-      `SELECT report_id, job_id, form, state, reason, since, changed_at FROM reports
+      `SELECT report_id, job_id, form, state, reason, since, reports.changed_at, operation_id, progress, lost_at,
+              CASE WHEN lost_at IS NULL AND json_valid(payload) THEN json_extract(payload, '$.decision') END AS answer
+       FROM reports LEFT JOIN customer_decisions USING (user_id, organization_id, report_id, job_id)
        WHERE user_id = ? AND organization_id = ? ORDER BY position`,
       mine,
     ),
@@ -103,6 +132,15 @@ async function readReports(database: Database, { userId, organizationId }: Owner
       reason: row.state === 'sent' && isPastUnsentLimit({ updatedAt: row.since }) ? PAST_LIMIT : row.reason,
       since: row.since,
       changedAt: row.changed_at,
+      decision:
+        row.operation_id === null
+          ? null
+          : {
+              answer: row.answer,
+              operationId: row.operation_id,
+              edit: decisionEdit(row.progress ?? '', row.lost_at !== null),
+              canResend: row.progress === 'local' && row.lost_at === null,
+            },
       photos: photos.filter(({ reportId }) => reportId === row.report_id),
     };
   });
@@ -141,19 +179,17 @@ async function forget(database: Database, id: string): Promise<void> {
   await database.run('DELETE FROM reports WHERE report_id = ?', [id]);
 }
 
-/**
- * What the server's answer changes. A refusal says that the server holds nothing of the report, so its
- * person may change it again. A reference the server does not hold leaves the form: no field shows it.
- */
-export const reportAnswered: AnswerRule = async (database, owner, operation, answer) => {
+/** Only an unsigned draft can lose a refused reference without confirmation. */
+export async function reportAnswered(...[database, owner, operation, answer]: Parameters<AnswerRule>) {
   if (answer.means === 'waiting') return 'keep';
   const { artifactId } = draftIdSchema.parse(operation.payload);
+  const decisionId = await settleDecisionDraft(database, owner, artifactId, operation.operationId, answer);
   if (answer.means === 'done') {
     await forget(database, artifactId);
-    return 'drop';
+    return { decisionId };
   }
   const report = (await readReports(database, owner)).find(({ reportId }) => reportId === artifactId);
-  const dead = answer.reference;
+  const dead = report?.decision ? undefined : answer.reference;
   if (dead && report?.form) {
     const texts = Object.fromEntries(Object.entries(report.form.texts).filter(([key]) => key !== dead));
     await database.run(`UPDATE reports SET form = ? WHERE ${MINE}`, [
@@ -163,7 +199,7 @@ export const reportAnswered: AnswerRule = async (database, owner, operation, ans
   }
   await move(database, owner, artifactId, 'stopped', dead ? REFERENCE_GONE : answer.code, "state = 'sent'");
   return 'drop';
-};
+}
 
 export class ReportUnavailable extends Error {}
 
@@ -173,6 +209,14 @@ export function createReportStore(device: DeviceStore) {
     device.useAfterRefusals((database) => inTransaction(database, () => work(database)));
 
   return {
+    decisions: createDecisionStore(device, readReports),
+    deliveries: deliveryStore(device),
+    // After draft acceptance only the decision remains. The report receipt cannot speak for it.
+    list: (owner: Owner) =>
+      device.useAfterRefusals(async (db) => ({
+        reports: await readReports(db, owner),
+        waiting: await waitingDecisions(db, owner),
+      })),
     read: (owner: Owner): Promise<StoredReport[]> =>
       device.useAfterRefusals((database) => readReports(database, owner)),
     /** An older app may have left more than one claim on Android's single pending result. */
@@ -213,10 +257,12 @@ export function createReportStore(device: DeviceStore) {
         const now = new Date().toISOString();
         await database.run(
           `INSERT INTO reports (report_id, user_id, organization_id, job_id, form, state, since, changed_at)
-           VALUES (?, ?, ?, ?, ?, 'draft', ?, ?)
+           SELECT ?, ?, ?, ?, ?, 'draft', ?, ?
+           WHERE NOT EXISTS (SELECT 1 FROM customer_decisions WHERE report_id=?1)
            ON CONFLICT (report_id) DO UPDATE
            SET form = excluded.form, state = 'draft', reason = NULL, since = excluded.since, changed_at = excluded.changed_at
-           WHERE user_id = excluded.user_id AND organization_id = excluded.organization_id AND ${FREE}`,
+           WHERE user_id = excluded.user_id AND organization_id = excluded.organization_id AND ${FREE}
+             AND json_extract(form, '$.revisionId') = json_extract(excluded.form, '$.revisionId')`,
           [reportId, owner.userId, owner.organizationId, jobId, JSON.stringify(form), now, now],
         );
         if (!(await database.first('SELECT 1 WHERE changes() = 1')))
@@ -229,31 +275,50 @@ export function createReportStore(device: DeviceStore) {
         await move(database, owner, id, 'draft');
         reports = await readReports(database, owner);
         const opened = reports.find((report) => report.reportId === id);
-        if (!opened?.form || opened.state !== 'draft') throw new Error('Report unavailable');
+        if (!opened?.form || opened.decision || opened.state !== 'draft')
+          throw new Error('Report unavailable');
       });
       return reports;
     },
     /** Its person saved it, or sends it again: it goes, and so does each photo that stopped. */
-    release: (owner: Owner, id: string, snapshot?: ReportForm): Promise<void> =>
+    release: (owner: Owner, id: string, request: ReportForm | (() => boolean)): Promise<void> =>
       changing(async (database) => {
         const report = (await readReports(database, owner)).find((row) => row.reportId === id);
-        if (!report?.form || report.reason === NO_ACCESS || (!snapshot && report.state === 'draft'))
+        const resendIsCurrent = typeof request === 'function' ? request : null;
+        if (!report && resendIsCurrent) {
+          await renewDecision(database, owner, id);
+          if (!resendIsCurrent()) throw new Error('Session ended');
+          return;
+        }
+        if (!report?.form || report.reason === NO_ACCESS || (resendIsCurrent && report.state === 'draft'))
           throw new Error('Report unavailable');
         if (
-          snapshot &&
+          !resendIsCurrent &&
           !(await database.first(`SELECT 1 FROM reports WHERE ${MINE} AND state = 'draft' AND form = ?`, [
             ...keyOf(id, owner),
-            JSON.stringify(snapshot),
+            JSON.stringify(request),
           ]))
         )
           throw new Error('Report changed while saving');
         // Replay the original envelope. It may have reached the server already.
-        if (report.state === 'sent') return move(database, owner, id, 'sent', '', "state = 'sent'");
-        await move(database, owner, id, 'ready');
-        await database.run(
-          `UPDATE photos SET state = 'uploading', reason = NULL WHERE ${MINE} AND state = 'stopped'`,
-          keyOf(id, owner),
-        );
+        if (report.state === 'sent') await move(database, owner, id, 'sent', '', "state = 'sent'");
+        else {
+          if (report.decision && !report.decision.canResend) throw new Error('Decision needs reconciliation');
+          await move(database, owner, id, 'ready');
+          await database.run(
+            `UPDATE photos SET state = 'uploading', reason = NULL WHERE ${MINE} AND state = 'stopped'`,
+            keyOf(id, owner),
+          );
+        }
+        if (report.decision && resendIsCurrent) {
+          await database.run(
+            `UPDATE customer_decisions SET resent_at=(SELECT since FROM reports WHERE report_id=customer_decisions.report_id)
+             WHERE ${MINE} AND lost_at IS NULL AND progress=?`,
+            [...keyOf(id, owner), report.state === 'sent' ? 'draft_sealed' : 'local'],
+          );
+          if (!(await database.first('SELECT 1 WHERE changes()=1'))) throw new Error('Decision unavailable');
+        }
+        if (resendIsCurrent && !resendIsCurrent()) throw new Error('Session ended');
       }),
     stop: (owner: Owner, id: string, reason: string): Promise<void> =>
       device.useAfterRefusals((database) => move(database, owner, id, 'stopped', reason)),
@@ -262,10 +327,13 @@ export function createReportStore(device: DeviceStore) {
         for (const source of sources) await schedulePhotoCleanup(database, source);
       }),
     /** Deletes a report its person gives up. One that lies in the box stays: the server may hold it. */
-    remove: (owner: Owner, id: string, sources: readonly string[] = []): Promise<void> =>
+    remove: (owner: Owner, id: string, sources: readonly string[] = [], decisionId?: string): Promise<void> =>
       changing(async (database) => {
         const report = (await readReports(database, owner)).find(({ reportId }) => reportId === id);
-        if (!report || (report.state === 'sent' && report.form)) throw new Error('Report cannot be deleted');
+        if (!report || !canRemoveReport(report)) throw new Error('Report cannot be deleted');
+        if (report.decision?.operationId !== decisionId) throw new Error('Decision changed');
+        if (decisionId)
+          await database.run('DELETE FROM customer_decisions WHERE operation_id=?', [decisionId]);
         for (const source of sources) await schedulePhotoCleanup(database, source);
         await forget(database, id);
       }),
@@ -273,41 +341,48 @@ export function createReportStore(device: DeviceStore) {
      * Puts a saved report into the box, once the server has each of its photos. The step reads the report
      * anew: its person may have opened it since. Answers whether it lies there.
      */
-    async attach(owner: Owner, id: string, operationId: string, current: () => boolean): Promise<boolean> {
+    async attach(owner: Owner, id: string, createId: () => string, current: () => boolean): Promise<boolean> {
       let attached = false;
       await changing(async (database) => {
         const report = (await readReports(database, owner)).find(({ reportId }) => reportId === id);
         if (report?.state !== 'ready' || !report.photos.every(({ state }) => state === 'registered')) return;
-        const draft =
-          report.form &&
-          reportDraft(
-            {
-              reportId: report.reportId,
-              jobId: report.jobId,
-              form: report.form,
-              changedAt: report.changedAt,
-            },
-            owner.userId,
-            report.photos.map(({ linkId, documentId }) => ({ linkId, documentId })),
-          );
-        if (!draft) return move(database, owner, id, 'stopped', 'invalid');
         if (!current() || isPastUnsentLimit({ updatedAt: report.since })) return;
+        const frozen = report.decision ? await sealDecisionDraft(database, owner, report) : null;
+        const draft = frozen
+          ? frozen.payload
+          : report.form &&
+            reportDraft(
+              {
+                reportId: report.reportId,
+                jobId: report.jobId,
+                form: report.form,
+                changedAt: report.changedAt,
+              },
+              owner.userId,
+              report.photos.map(({ linkId, documentId }) => ({ linkId, documentId })),
+            );
+        if (!draft) return move(database, owner, id, 'stopped', 'invalid');
+
         await database.run(`UPDATE reports SET state = 'sent' WHERE ${MINE}`, keyOf(id, owner));
         await addOperation(database, owner, {
-          operationId,
+          operationId: frozen?.operationId ?? createId(),
           kind: WORK_ARTIFACT_DRAFT_KIND,
           capturedAt: report.changedAt,
           payload: draft,
         });
+        if (!(await database.first('SELECT 1 WHERE changes()=1')))
+          throw new Error('Operation already exists');
         attached = true;
       });
       return attached;
     },
     revoke: device.revokeReports,
     /** Deletes what the server refused for lost access once its time is over, whoever uses the phone. */
-    async forgetLost(now: Date, sourcesFor: (id: string) => readonly string[]): Promise<string[]> {
+    async forgetLost(now: Date, sourcesFor: (id: string) => readonly string[]) {
       const expired: string[] = [];
+      let decisions = false;
       await changing(async (database) => {
+        decisions = await forgetLostDecisions(database, now);
         const rows = goneSchema.parse(
           await database.all(`SELECT report_id, since FROM reports WHERE state = 'stopped' AND reason = ?`, [
             NO_ACCESS,
@@ -320,7 +395,7 @@ export function createReportStore(device: DeviceStore) {
             expired.push(id);
           }
       });
-      return expired;
+      return { expired, decisions };
     },
   };
 }

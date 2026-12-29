@@ -1,10 +1,12 @@
+import { deliverDecision } from '@/customer-decisions/send';
+import { createDecisions } from '@/customer-decisions/decisions';
 import type { FieldWorkPack } from '@werkflow/contracts/work-pack';
 import { visitWindow } from '@/reports/visit-window';
 import { z } from '@werkflow/contracts/zod';
 import { isPastUnsentLimit } from '@werkflow/domain/draft-limits';
 import type { createFieldSyncClient } from '@/api/field-sync-client';
 import type { AnswerRule } from '@/operations/operation-store';
-import { createPasses, ownerOf } from '@/operations/passes';
+import { coalesce, createPasses, ownerOf } from '@/operations/passes';
 import type { createPhotos, PhotoSaveResult, TakenPhoto } from '@/photos/photos';
 import { newReportForm, reportFormSchema, type ReportForm } from '@/reports/report-form';
 import {
@@ -14,7 +16,7 @@ import {
   type ReportStore,
   type StoredReport,
 } from '@/reports/report-store';
-import type { AppSession } from '@/session/session';
+import type { AppSession, Binding } from '@/session/session';
 import type { Owner } from '@/store/day-store';
 
 /** A report as the form holds it. It names its person, so a late write never lands with somebody else. */
@@ -42,10 +44,18 @@ export type ReportsState = {
   /** The phone's store did not answer. */
   failed: boolean;
   sending: boolean;
+  waiting: Awaited<ReturnType<ReportStore['list']>>['waiting'];
   /** What the server took since the app started. The phone holds nothing of it any more. */
   arrived: readonly { reportId: string; jobId: string; title: string }[];
 };
-const NOTHING: ReportsState = { person: '', reports: null, failed: false, sending: false, arrived: [] };
+const NOTHING: ReportsState = {
+  person: '',
+  reports: null,
+  failed: false,
+  sending: false,
+  arrived: [],
+  waiting: [],
+};
 
 /** Why a picture is not at the report. `left` can be saved again: their files are still there. */
 export type PhotosTaken = {
@@ -75,7 +85,7 @@ export function createReports({
   onArrived,
 }: {
   session: AppSession;
-  client: Pick<ReturnType<typeof createFieldSyncClient>, 'checkAccess'>;
+  client: Pick<ReturnType<typeof createFieldSyncClient>, 'checkAccess' | 'request' | 'putSignature'>;
   store: ReportStore;
   photos: ReturnType<typeof createPhotos>;
   sendOperations: () => Promise<void>;
@@ -99,11 +109,21 @@ export function createReports({
     const binding = session.binding();
     const owner = binding && ownerOf(binding);
     if (!owner) return set(NOTHING);
-    const read = await store.read(owner).then(
-      (reports) => ({ reports, failed: false }),
-      () => ({ failed: true }),
+    const list = await store.list(owner).catch(() => null);
+    if (!session.isLive(binding)) return;
+    // A failed read can mean a refusal is still waiting for space on the phone.
+    // Never show a stale answer or let its draft receipt stand in for it.
+    const hidden = new Set(
+      (list ? list.waiting.filter((item) => item.refusal === NO_ACCESS) : state.waiting).map(
+        (item) => item.reportId,
+      ),
     );
-    if (session.isLive(binding)) set(read);
+    if (!list) {
+      // The report may have arrived just before the first read of its decision.
+      for (const report of state.reports ?? []) if (report.decision) hidden.add(report.reportId);
+    }
+    const arrived = state.arrived.filter((item) => !hidden.has(item.reportId));
+    set(list ? { ...list, failed: false, arrived } : { failed: true, waiting: [], arrived });
   }
   let previous = session.binding();
   session.subscribe(() => {
@@ -137,8 +157,8 @@ export function createReports({
     return (await store.read(owner)).filter(({ state: stands }) => stands === 'ready' || stands === 'sent');
   }
 
-  const send = createPasses(session, async (binding, owner) => {
-    const expired = await store.forgetLost(new Date(), (id) => {
+  async function forgetLost(now: Date) {
+    const { expired, decisions } = await store.forgetLost(now, (id) => {
       for (const batch of imports.values())
         if (batch.reportId === id) return batch.left.map((photo) => photo.source);
       return [];
@@ -150,6 +170,13 @@ export function createReports({
       for (const [key, batch] of imports) if (batch.reportId === id) imports.delete(key);
     }
     if (expired.length) await photos.tidy();
+    return expired.length > 0 || decisions;
+  }
+
+  const sendDrafts = coalesce(async () => {
+    const binding = session.binding();
+    const owner = binding && ownerOf(binding);
+    if (!owner || session.isOutdated() || session.visit() === null) return;
     if ((await stopOverdue(owner)).length === 0) return refresh();
     set({ sending: true });
     try {
@@ -174,7 +201,7 @@ export function createReports({
           );
         };
         if (!current()) break;
-        await store.attach(owner, report.reportId, createId(), current);
+        await store.attach(owner, report.reportId, createId, current);
       }
       await sendOperations();
     } finally {
@@ -182,6 +209,41 @@ export function createReports({
       await refresh();
     }
   });
+
+  // A draft can arrive through any operations pass. Join live attempts and remember
+  // finished ones only for the report pass that would otherwise repeat them.
+  const inFlight = new Map<string, Promise<void>>();
+  const tried = new Set<string>();
+  function deliver(binding: Binding, owner: Owner, id: string) {
+    const key = `${binding.generation} ${id}`;
+    if (tried.has(key)) return;
+    const running = inFlight.get(key);
+    if (running) return running;
+    const attempt = deliverDecision(store.deliveries, session, client, binding, owner, id, refresh).finally(
+      () => {
+        inFlight.delete(key);
+        const pass = passes.settled();
+        if (!pass) return;
+        tried.add(key);
+        void pass.then(() => tried.delete(key));
+      },
+    );
+    inFlight.set(key, attempt);
+    return attempt;
+  }
+
+  const passes = createPasses(session, async (binding, owner, pending) => {
+    await sendDrafts();
+    // The draft's access check may have queued another pass. Attempt the decision only once.
+    if (pending() || !session.isLive(binding) || session.isOutdated()) return;
+    for (const { operation_id } of await store.deliveries.list(owner))
+      await deliver(binding, owner, operation_id);
+  });
+
+  function send() {
+    tried.clear();
+    return passes();
+  }
 
   const isListed = (id: string): boolean => state.reports?.some(({ reportId }) => reportId === id) ?? false;
 
@@ -390,8 +452,20 @@ export function createReports({
     },
     state: (): ReportsState => state,
     refresh,
+    forgetLost,
     send,
+    settled: () => (inFlight.size ? Promise.all(inFlight.values()) : null),
+    sendDrafts,
     start,
+    decisions: createDecisions(
+      session,
+      store,
+      photos.hasFiles,
+      createId,
+      (report) => !!writing || !!importOf(report) || deleted.has(report.reportId),
+      refresh,
+      send,
+    ),
     /**
      * What a job's screen opens with: the report its person was writing, else an empty one. Null while the
      * job's reports wait on the phone: then its person decides. Null too for a job nobody here can name.
@@ -420,7 +494,8 @@ export function createReports({
       for (const { unsaved: report } of imports.values())
         if (report?.jobId === jobId && keyOf(report.owner) === keyOf(owner) && !isListed(report.reportId))
           return report;
-      return held.length > 0 || jobLabel === null ? null : start({ jobId, jobLabel, startedAt, ownTime });
+      if (held.length || state.waiting.some((row) => row.jobId === jobId) || jobLabel === null) return null;
+      return start({ jobId, jobLabel, startedAt, ownTime });
     },
     write,
     importOf,
@@ -477,16 +552,16 @@ export function createReports({
         await refresh();
         return null;
       }
-      set({ reports, failed: false });
+      set({ reports });
       const report = reports.find((candidate) => candidate.reportId === reportId);
       return report?.form ? reopen({ owner, reportId, jobId: report.jobId, form: report.form }) : null;
     },
     resend(reportId: string): Promise<boolean> {
       const owner = ownerNow();
       if (!owner || imports.has(importKey(owner, reportId))) return Promise.resolve(false);
-      return change((current) => store.release(current, reportId));
+      return change((current) => store.release(current, reportId, session.bindQuestion()));
     },
-    async remove(reportId: string): Promise<boolean> {
+    async remove(reportId: string, decisionId?: string): Promise<boolean> {
       const binding = session.binding();
       if (!binding || session.isOutdated() || deleted.has(reportId)) return false;
       const owner = ownerOf(binding);
@@ -504,6 +579,7 @@ export function createReports({
             owner,
             reportId,
             batch?.left.map((photo) => photo.source),
+            decisionId,
           ),
         ));
       if (removed) {
@@ -535,7 +611,7 @@ export function createReports({
     /** What the server's answer to a report changes here (`rules` of operations/operations.ts). */
     answered: (async (database, owner, operation, answer) => {
       const wish = await reportAnswered(database, owner, operation, answer);
-      if (answer.means !== 'done') return wish;
+      if (typeof wish === 'string') return wish;
       const report = arrivedSchema.parse(operation.payload);
       const binding = session.binding();
       return () => {
@@ -544,6 +620,7 @@ export function createReports({
         failedEdits.delete(report.reportId);
         if (!binding || !session.isLive(binding) || keyOf(owner) !== state.person) return;
         set({ arrived: [...state.arrived, report] });
+        if (wish.decisionId) void deliver(binding, owner, wish.decisionId);
         onArrived(report.jobId);
       };
     }) satisfies AnswerRule,

@@ -17,6 +17,19 @@ const refusals = z.array(
     z.object({ userId: z.string(), organizationId: z.string(), bookingId: z.string(), code: z.string() }),
     z.object({
       userId: z.string(),
+      organizationId: z.string(),
+      decisionId: z.string(),
+      reason: z.string(),
+      since: z.string(),
+    }),
+    z.object({
+      userId: z.string(),
+      organizationId: z.string(),
+      draftOperationId: z.string(),
+      since: z.string(),
+    }),
+    z.object({
+      userId: z.string(),
       organizationId: z.string().nullable(),
       documentId: z.string().min(1).optional(),
       since: z.string(),
@@ -99,6 +112,29 @@ export function createRefusals(parts: DatabaseParts, transact: typeof inTransact
                 );
                 continue;
               }
+              if ('decisionId' in refusal) {
+                await database.run(
+                  `UPDATE customer_decisions SET progress=?1, lost_at=CASE WHEN ?1='forbidden' THEN ?2 END
+                   WHERE operation_id=?3 AND user_id=?4 AND organization_id=?5 AND lost_at IS NULL`,
+                  [refusal.reason, refusal.since, refusal.decisionId, userId, refusal.organizationId],
+                );
+                continue;
+              }
+              if ('draftOperationId' in refusal) {
+                const key = [refusal.draftOperationId, userId, refusal.organizationId];
+                await database.run(
+                  `UPDATE reports SET state='stopped', reason=?1, since=?2
+                   WHERE report_id=(SELECT json_extract(payload,'$.artifactId') FROM operations
+                     WHERE operation_id=?3 AND user_id=?4 AND organization_id=?5)
+                   AND user_id=?4 AND organization_id=?5 AND state='sent'`,
+                  [NO_ACCESS, refusal.since, ...key],
+                );
+                await database.run(
+                  'DELETE FROM operations WHERE operation_id=? AND user_id=? AND organization_id=?',
+                  key,
+                );
+                continue;
+              }
               const { documentId, since } = refusal;
               if (documentId) {
                 await refusePhoto(database, userId, organizationId ?? '', documentId, since);
@@ -107,8 +143,13 @@ export function createRefusals(parts: DatabaseParts, transact: typeof inTransact
                   [documentId, userId, organizationId ?? ''],
                 );
               } else {
-                // A membership refusal stops both reports and visit outcomes, including sealed operations.
+                // A membership refusal also stops decisions whose reports already arrived.
                 const scope = [userId, organizationId ?? ''];
+                await database.run(
+                  `UPDATE customer_decisions SET lost_at=?1
+                   WHERE user_id=?2 AND (?3='' OR organization_id=?3) AND lost_at IS NULL`,
+                  [since, ...scope],
+                );
                 await database.run(
                   `DELETE FROM operations WHERE operation_id IN (SELECT operation_id FROM visit_outcomes
                    WHERE user_id = ?1 AND (?2 = '' OR organization_id = ?2) AND state = 'sent')`,

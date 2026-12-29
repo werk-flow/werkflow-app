@@ -10,7 +10,7 @@ async function withClock() {
   const running = app();
   running.server.clock = (...asked) => clockOf(...asked, 3, CLOCKED_OUT);
   const phone = newPhone();
-  const { request } = createFieldSyncClient({
+  const { request, putSignature } = createFieldSyncClient({
     session: running.session,
     app: THIS_APP,
     backendUrl: 'https://server.example.test',
@@ -18,7 +18,7 @@ async function withClock() {
   });
   const { visitOutcomes, unsent } = createFieldWork({
     ...running,
-    client: { request, checkAccess: running.client.checkAccess },
+    client: { request, putSignature, checkAccess: running.client.checkAccess },
     outboxStore: running.store,
     unsentTime: running.unsent,
     files: phone.files,

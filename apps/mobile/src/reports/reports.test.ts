@@ -1318,3 +1318,13 @@ test('one unresolved registration is retried once per photo pass, not once per s
     'operations',
   ]);
 });
+
+test('a failed decision read preserves the receipt of an unrelated unsigned draft', async () => {
+  const running = await saved(0);
+  await signalBack(running);
+  running.phone.database.phone.meddle = (sql) => {
+    if (sql.includes('FROM customer_decisions WHERE user_id = ?')) throw new Error('busy');
+  };
+  await running.reports.refresh();
+  expect(running.reports.state()).toMatchObject({ failed: true, arrived: [{ reportId: running.id }] });
+});

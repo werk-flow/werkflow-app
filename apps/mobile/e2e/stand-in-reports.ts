@@ -1,3 +1,7 @@
+import {
+  customerDecisionPayloadSchema,
+  WORK_ARTIFACT_CUSTOMER_DECISION_KIND,
+} from '@werkflow/contracts/customer-decision';
 import { isDeepStrictEqual } from 'node:util';
 import {
   DOCUMENT_REGISTER_KIND,
@@ -7,6 +11,7 @@ import {
 } from '@werkflow/contracts/operations';
 import { FORBIDDEN, type FieldSyncVerdict } from '@werkflow/contracts/outcomes';
 import {
+  discardSignatureRequestSchema,
   documentRegisterPayloadSchema,
   jobPhotoUploadTicketRequestSchema,
 } from '@werkflow/contracts/uploads';
@@ -25,6 +30,8 @@ type Upload = {
   start: string | null;
   request?: { jobId: string; fileName: string };
   registered: boolean;
+  signature: { artifactId: string; revisionId: string } | undefined;
+  sizeBytes: number;
 };
 const CONFLICT: FieldSyncVerdict = { outcome: 'rejected', code: 'idempotency_conflict' };
 const UNAUTHENTICATED: FieldSyncVerdict = { outcome: 'retry', code: 'unauthenticated' };
@@ -38,6 +45,7 @@ export function createStandInReports(
   owner: { userId: string; organizationId: string },
   allowed: (jobId: string) => boolean,
   claims: Map<string, string>,
+  changeRevision = () => false,
 ) {
   const key = (id: string) => `${owner.organizationId}/${id}`;
   function claimedByAnother(id: string) {
@@ -47,6 +55,44 @@ export function createStandInReports(
   const uploads = new Map<string, Upload>();
   const reports = new Map<string, { capturedAt: string; draft: WorkArtifactDraftInput }>();
 
+  const changed = new Map<string, string>();
+  /** The job of each discarded signature. */
+  const discarded = new Map<string, string>();
+  const decisions = new Map<string, ReturnType<typeof customerDecisionPayloadSchema.parse>>();
+  function checkRevision(artifactId: string, revisionId: string, jobId?: string): FieldSyncVerdict | null {
+    const draft = [...reports.values()].find((item) => item.draft.artifactId === artifactId)?.draft;
+    if (
+      !draft ||
+      !allowed(draft.jobId) ||
+      (jobId && jobId !== draft.jobId) ||
+      draft.visibility !== 'customer_facing'
+    )
+      return FORBIDDEN;
+    if ((changed.get(artifactId) ?? draft.revisionId) !== revisionId)
+      return { outcome: 'conflict', code: 'office_changed' };
+    if ([...decisions.values()].some((decision) => decision.revisionId === revisionId))
+      return { outcome: 'conflict', code: 'version_conflict' };
+    return null;
+  }
+
+  function decide(operationId: string, payload: unknown): FieldSyncVerdict {
+    const decision = customerDecisionPayloadSchema.parse(payload);
+    const { recorderId, artifactId, revisionId, signature } = decision;
+    if (recorderId !== owner.userId) return UNAUTHENTICATED;
+    const previous = decisions.get(operationId);
+    if (previous) return isDeepStrictEqual(previous, decision) ? REPLAYED : CONFLICT;
+    const refusal = checkRevision(artifactId, revisionId);
+    if (refusal) return refusal;
+    if (signature) {
+      if (signature.actionId === operationId) return INVALID;
+      const upload = uploads.get(signature.documentId);
+      if (!isDeepStrictEqual(upload?.signature, { artifactId, revisionId })) return FORBIDDEN;
+      if (!upload?.registered) return { outcome: 'retry', code: 'upload_missing' };
+    }
+    decisions.set(operationId, decision);
+    return ACCEPTED;
+  }
+
   function write(operation: unknown): FieldSyncVerdict & { operationId: string } {
     const { operationId, kind, payload, actorUserId, organizationId, capturedAt } =
       fieldSyncEnvelopeSchema.parse(operation);
@@ -55,6 +101,8 @@ export function createStandInReports(
       return { operationId, outcome: 'rejected', code: 'organization_mismatch' };
     const wrongPerson = { operationId, ...UNAUTHENTICATED };
     if (actorUserId && actorUserId.toLowerCase() !== owner.userId.toLowerCase()) return wrongPerson;
+    if (kind === WORK_ARTIFACT_CUSTOMER_DECISION_KIND)
+      return { operationId, ...decide(operationId, payload) };
     if (kind === DOCUMENT_REGISTER_KIND) {
       const { documentId, jobId, uploaderId, fileName } = documentRegisterPayloadSchema.parse(payload);
       const upload = uploads.get(documentId);
@@ -62,6 +110,7 @@ export function createStandInReports(
       if (claimedByAnother(documentId)) return denied;
       const missing = { operationId, outcome: 'retry', code: 'upload_missing' } as const;
       if (!upload) return missing;
+      if (upload.signature && jobId !== upload.jobId) return denied;
       // The first registration claims its inputs even before the bytes arrive.
       upload.request ??= { jobId, fileName };
       if (upload.request.jobId !== jobId || upload.request.fileName !== fileName)
@@ -86,24 +135,49 @@ export function createStandInReports(
     if (
       !photos.every(
         ({ documentId }) =>
-          uploads.get(documentId)?.registered && uploads.get(documentId)?.request?.jobId === jobId,
+          !uploads.get(documentId)?.signature &&
+          uploads.get(documentId)?.registered &&
+          uploads.get(documentId)?.request?.jobId === jobId,
       )
     )
       return { operationId, ...INVALID };
     reports.set(operationId, { capturedAt, draft });
+    if (changeRevision() && draft.visibility === 'customer_facing')
+      changed.set(draft.artifactId, crypto.randomUUID());
     return { operationId, ...ACCEPTED };
   }
 
   return {
+    discardSignature(body: unknown): FieldSyncVerdict {
+      const parsed = discardSignatureRequestSchema.safeParse(body);
+      if (!parsed.success) return INVALID;
+      const { documentId } = parsed.data;
+      const discardedFor = discarded.get(documentId);
+      if (discardedFor) return allowed(discardedFor) ? REPLAYED : FORBIDDEN;
+      const upload = uploads.get(documentId);
+      if (!upload?.registered || !upload.signature || !allowed(upload.jobId)) return FORBIDDEN;
+      for (const { signature } of decisions.values())
+        if (signature?.documentId === documentId) return { outcome: 'conflict', code: 'version_conflict' };
+      uploads.delete(documentId);
+      discarded.set(documentId, upload.jobId);
+      return ACCEPTED;
+    },
     ticket(body: unknown) {
-      const { documentId, contentType, jobId } = jobPhotoUploadTicketRequestSchema.parse(body);
-      if (claimedByAnother(documentId)) return null;
+      const { documentId, contentType, jobId, signature, sizeBytes } =
+        jobPhotoUploadTicketRequestSchema.parse(body);
+      if (claimedByAnother(documentId) || discarded.has(documentId)) return null;
       const existing = uploads.get(documentId);
       if (existing?.registered) return CONFLICT;
       if (!allowed(jobId)) return null;
+      if (existing && !isDeepStrictEqual(existing.signature, signature)) return CONFLICT;
+      if (signature) {
+        const refusal = checkRevision(signature.artifactId, signature.revisionId, jobId);
+        if (refusal) return refusal.code === 'forbidden' ? null : refusal;
+        if (contentType !== 'image/png') return INVALID;
+      }
       if (!existing) {
         claims.set(key(documentId), owner.userId);
-        uploads.set(documentId, { jobId, contentType, start: null, registered: false });
+        uploads.set(documentId, { jobId, contentType, start: null, registered: false, signature, sizeBytes });
       }
       return {
         documentId,
@@ -117,6 +191,12 @@ export function createStandInReports(
       const upload = uploads.get(documentId);
       if (upload && !allowed(upload.jobId)) return false;
       if (upload?.registered) return false;
+      if (
+        upload?.signature &&
+        (bytes.byteLength !== upload.sizeBytes ||
+          Buffer.from(bytes.subarray(0, 8)).toString('hex') !== '89504e470d0a1a0a')
+      )
+        return false;
       if (upload) upload.start = Buffer.from(bytes.subarray(0, 3)).toString('hex');
       return upload !== undefined;
     },
@@ -136,7 +216,11 @@ export function createStandInReports(
     takes: (body: unknown): boolean =>
       fieldSyncBatchSchema.parse(body).operations.every((operation) => {
         const { kind } = fieldSyncEnvelopeSchema.parse(operation);
-        return kind === DOCUMENT_REGISTER_KIND || kind === WORK_ARTIFACT_DRAFT_KIND;
+        return (
+          kind === WORK_ARTIFACT_CUSTOMER_DECISION_KIND ||
+          kind === DOCUMENT_REGISTER_KIND ||
+          kind === WORK_ARTIFACT_DRAFT_KIND
+        );
       }),
     take: (body: unknown) => ({ results: fieldSyncBatchSchema.parse(body).operations.map(write) }),
     /** The reports of a job as its work pack lists them. */
@@ -145,7 +229,7 @@ export function createStandInReports(
         .filter(({ draft }) => draft.jobId === jobId)
         .map(({ draft: { artifactId, revisionId, kind, title } }) => ({
           id: artifactId,
-          revisionId,
+          revisionId: changed.get(artifactId) ?? revisionId,
           kind,
           status: 'draft',
           title,
@@ -156,10 +240,13 @@ export function createStandInReports(
         title,
         photos: photos.length,
       })),
-      photos: [...uploads.values()].filter(({ registered }) => registered).length,
-      jpeg: [...uploads.values()].every(
-        ({ contentType, start }) => contentType === 'image/jpeg' && start === 'ffd8ff',
-      ),
+      decisions: decisions.size,
+      signatures: [...uploads.values()].filter((upload) => upload.signature && upload.registered).length,
+      changed: changed.size,
+      photos: [...uploads.values()].filter(({ registered, signature }) => registered && !signature).length,
+      jpeg: [...uploads.values()]
+        .filter((upload) => !upload.signature)
+        .every(({ contentType, start }) => contentType === 'image/jpeg' && start === 'ffd8ff'),
     }),
   };
 }

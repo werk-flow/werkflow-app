@@ -77,7 +77,7 @@ function app(phone = { database: memoryDatabase(), vault: memoryVault().vault })
     if (!session.isLive(binding)) return { kind: 'ended' };
     if (reply === 'forbidden') {
       // As the client does it: a refusal lets the app ask who the person still is.
-      onForbidden?.();
+      await onForbidden?.();
       session.checked(binding, meOf(binding.userId, owner.organizationId));
       return { kind: 'refused', status: 403, verdict: { outcome: 'rejected', code: 'forbidden' } };
     }

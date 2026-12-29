@@ -6,7 +6,7 @@ import { FURTHER_SLOTS } from './customer-motifs';
 // What the office asks the customer of a sent case for, and the customer's answer. Both are plain text of people:
 // no program reads the office's text, and no page turns either into a link.
 
-const WANTED_TEXT_LIMIT = 500;
+export const WANTED_TEXT_LIMIT = 500;
 
 /** The office's request. One key per opened dialog, so a repeat after a lost answer asks once. */
 export const furtherRequestSchema = z.object({

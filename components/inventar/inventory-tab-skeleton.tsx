@@ -1,12 +1,12 @@
 import { Warehouse } from 'lucide-react';
 import type { ReactElement } from 'react';
 
-import { Section } from '@/components/shared/section';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   COUNT_STOCK,
   LocationsFrame,
+  PlaceSection,
   StockRow,
   StockRows,
   TRANSFER_STOCK,
@@ -61,13 +61,12 @@ function LocationsSkeleton(): ReactElement {
       }
     >
       {Array.from({ length: 4 }, (_, index) => (
-        <Section
+        <PlaceSection
           key={index}
-          title="Lager Werkstraße"
-          icon={Warehouse}
+          title="Lager"
           count={null}
           note="Lager"
-          action={{ ...COUNT_STOCK, onClick: () => undefined }}
+          action={{ ...COUNT_STOCK, loading: true }}
           state={{ kind: 'loading', skeleton: <StockRowsSkeleton rows={6} /> }}
         />
       ))}

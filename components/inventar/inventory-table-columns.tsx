@@ -20,6 +20,8 @@ import { cn } from '@/lib/utils';
 // before the article's numbers and the reserved amount below „Bestand“, so
 // „Verfügbar“ and „Status“ stay in sight.
 export const ITEM_COLUMN_CLASS = {
+  actions:
+    'sm:[@media(hover:hover)_and_(pointer:fine)]:opacity-0 sm:group-hover:opacity-100 group-focus-within:opacity-100',
   wideOnly: 'hidden 2xl:table-cell',
   withoutOwnColumn: '2xl:hidden',
   name: 'sticky left-0 w-11/50 min-w-40 bg-background 2xl:w-auto',
@@ -91,7 +93,7 @@ export const INVENTORY_ITEM_COLUMNS: readonly SkeletonColumn[] = [
     header: hiddenHeader('Aktionen'),
     action: true,
     skeleton: (
-      <div className="flex size-9 items-center justify-center">
+      <div className={cn('flex size-9 items-center justify-center', ITEM_COLUMN_CLASS.actions)}>
         <Skeleton className="size-4" />
       </div>
     ),

@@ -1,6 +1,14 @@
 import { WORK_ARTIFACT_KIND_LABELS } from '@werkflow/copy/work-artifacts';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import {
+  DECISION_STOPPED,
+  decisionLine,
+  PHOTO_REPAIR,
+  REOPEN,
+  REOPEN_QUESTION,
+  WAITING_HERE,
+} from '@/decision-messages';
 import { DELETE, SEND_AGAIN, SEND_NOW, STORAGE_FAILED } from '@/clock-messages';
 import { confirmDeletion } from '@/components/questions';
 import { ReportPhotos } from '@/components/report-photos';
@@ -23,6 +31,7 @@ import {
   bindQuestion,
   deleteReport,
   openReport,
+  reportDecisions,
   resendReport,
   sendReports,
   useReports,
@@ -41,7 +50,7 @@ export function ReportCard({
 }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const { reportId, form, photos } = report;
+  const { reportId, form, photos, decision } = report;
   const { state, label, hint, steps } = reportView(report, useReports().sending);
 
   /** One action at a time. `task` answers whether the phone's store did it. */
@@ -56,10 +65,18 @@ export function ReportCard({
     if (opened) edit(opened);
     return opened !== null;
   };
+  const reopen = async () => {
+    const current = bindQuestion();
+    if (!decision || !(await confirmDeletion(REOPEN_QUESTION)) || !current()) return;
+    await run(
+      async () => (await reportDecisions.reopen(reportId, decision.operationId)) && current() && open(),
+    );
+  };
+  const renew = form && decision?.edit === 'discard_and_renew';
   const remove = async () => {
     const current = bindQuestion();
     if ((await confirmDeletion(deletionQuestion(report))) && current())
-      await run(() => deleteReport(reportId));
+      await run(() => deleteReport(reportId, report.decision?.operationId));
   };
   const about = [
     form && WORK_ARTIFACT_KIND_LABELS[form.kind],
@@ -80,9 +97,23 @@ export function ReportCard({
         <StatusPill state={state} label={label} />
       </View>
       <Text tone="quiet">{hint}</Text>
+      {decision && (
+        <>
+          {decision.edit !== 'forbidden' && <Text weight="medium">{decisionLine(decision.answer)}</Text>}
+          {report.state === 'stopped' ? (
+            <Text tone="danger">{DECISION_STOPPED}</Text>
+          ) : (
+            <Text>{WAITING_HERE}</Text>
+          )}
+          {renew && photos.some((photo) => photo.state === 'stopped') && (
+            <Text tone="danger">{PHOTO_REPAIR}</Text>
+          )}
+        </>
+      )}
       <ReportPhotos photos={photos} parent={report.state} editable={steps.edit} />
       {failed && <Banner tone="error" message={STORAGE_FAILED} />}
       <View style={styles.actions}>
+        {renew && <Button variant="outline" label={REOPEN} busy={busy} onPress={() => void reopen()} />}
         {steps.edit && <Button variant="outline" label={EDIT} busy={busy} onPress={() => void run(open)} />}
         {steps.send === 'now' && (
           <Button

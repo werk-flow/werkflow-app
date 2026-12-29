@@ -32,17 +32,7 @@ tags:
     env:
       BUTTON: Arbeitsnachweis erstellen
 - assertVisible: AUF-2026-1 · Heizung warten
-- scrollUntilVisible:
-    element: Titel, Pflichtfeld
-    centerElement: true
-- tapOn: Titel, Pflichtfeld
-# The Android emulator corrects by an English keyboard, which makes „Pumped“ of „Pumpe“. The titles here it leaves alone.
-- inputText: Dichtung getauscht
-- scrollUntilVisible:
-    element: Ausgeführte Arbeiten, Pflichtfeld
-    centerElement: true
-- tapOn: Ausgeführte Arbeiten, Pflichtfeld
-- inputText: Umlaufpumpe ersetzt und entlüftet.
+- runFlow: ../steps/fill-report.yaml
 - scrollUntilVisible:
     element: Foto aufnehmen
     centerElement: true
@@ -66,10 +56,27 @@ tags:
     file: ../steps/open-report.yaml
     env:
       BUTTON: Arbeitsnachweis öffnen
+# Looking at the report and returning without a decision leaves the draft editable.
 - scrollUntilVisible:
-    element: Dichtung getauscht
+    element: Sichtbarkeit des Arbeitsnachweises.*Nur intern
+    centerElement: true
+- tapOn: Sichtbarkeit des Arbeitsnachweises.*Nur intern
+- tapOn: Für Kundendokumentation
+- scrollUntilVisible:
+    element: Als Entwurf speichern
+    speed: 70
+- tapOn: Unterschrift einholen
+- assertVisible: Dichtung getauscht
+- assertVisible: Ventil ersetzt
+- assertNotVisible: AUF-2026-1 · Heizung warten
+- scrollUntilVisible:
+    element: Die erfasste Bestätigung oder Unterschrift.*
+- scrollUntilVisible:
+    element: Ohne Aussage zurück zum Entwurf
+- tapOn: Ohne Aussage zurück zum Entwurf
 - scrollUntilVisible:
     element: Foto 1
+    direction: UP
 - scrollUntilVisible:
     element: Auf diesem Gerät gespeichert
 # The save button sits just above the last action. At the end of the page it cannot move to the centre.
@@ -95,6 +102,17 @@ tags:
     env:
       BUTTON: Arbeitsnachweis öffnen
 - assertVisible: Auf diesem Gerät gespeichert
+# Reopen the saved draft and collect the decision before the phone has a connection again.
+- tapOn: Bearbeiten
+- scrollUntilVisible:
+    element: Als Entwurf speichern
+    speed: 70
+- tapOn: Unterschrift einholen
+- runFlow: ../steps/sign-report.yaml
+- assertVisible: Die Kundenentscheidung wartet auf diesem Gerät\.
+- scrollUntilVisible:
+    element: Jetzt senden
+    centerElement: true
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
 - tapOn: Jetzt senden
 - extendedWaitUntil:
@@ -109,9 +127,15 @@ tags:
 - scrollUntilVisible:
     element: Arbeitsnachweis erstellen
     centerElement: true
-- assertVisible: Dichtung getauscht
+# The office's list starts with the newest one, so it can lie above the part of the page that shows.
+- scrollUntilVisible:
+    element: Dichtung getauscht
+    direction: UP
 - assertVisible: Entwurf
 # One its person deletes in the form leads back to the Einsatz and is gone.
+- scrollUntilVisible:
+    element: Arbeitsnachweis erstellen
+    centerElement: true
 - tapOn: Arbeitsnachweis erstellen
 - assertVisible:
     id: screen-arbeitsnachweis
@@ -147,3 +171,4 @@ tags:
 - assertNotVisible: Arbeitsnachweis öffnen
 - evalScript: ${output.after = json(http.get('http://localhost:4698/stand-in/reports').body)}
 - assertTrue: ${output.after.reports.length === 1 && output.after.reports[0].photos === 1 && output.after.photos === 1 && output.after.jpeg}
+- assertTrue: ${output.after.signatures === 1 && output.after.decisions === 1}

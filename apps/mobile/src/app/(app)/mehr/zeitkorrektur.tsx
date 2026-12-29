@@ -3,7 +3,8 @@ import { TIME_ACTIVITY_LABELS } from '@werkflow/copy/clock-actions';
 import { randomUUID } from 'expo-crypto';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { AccessibilityInfo, Keyboard, StyleSheet, View } from 'react-native';
+import { announceToWorker } from '@/components/worker-feedback';
+import { Keyboard, StyleSheet, View } from 'react-native';
 import { useCorrectionForm } from '@/components/own-time/correction-form';
 import { Button } from '@/components/ui/button';
 import { DayField } from '@/components/ui/day-field';
@@ -33,7 +34,7 @@ function CorrectionForm({ activity, edge, entry, leave }: CorrectionTarget & { l
       Keyboard.dismiss();
       return correctOwnTime(operationId, entry, correction);
     },
-    announce: AccessibilityInfo.announceForAccessibility,
+    announce: announceToWorker,
     leave,
   });
   return (

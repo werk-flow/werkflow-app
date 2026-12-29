@@ -1,3 +1,4 @@
+import { isStorableText } from '@werkflow/contracts/storable-text';
 import {
   saveWorkArtifactFields,
   workArtifactDraftSchema,
@@ -11,7 +12,7 @@ import {
 } from '@werkflow/contracts/work-artifact-types';
 import { z } from '@werkflow/contracts/zod';
 import { MEASUREMENT_LINE_MESSAGES, workArtifactRuleMessage } from '@werkflow/copy/work-artifacts';
-import { DAY_INVALID, FIELD_INVALID, MINUTES_INVALID, MOMENT_INVALID } from '@/report-messages';
+import { DAY_INVALID, FIELD_INVALID, MINUTES_INVALID, MOMENT_INVALID, TEXT_INVALID } from '@/report-messages';
 import {
   COMMON_FIELDS,
   CUSTOMER_FIELDS,
@@ -128,6 +129,7 @@ function valueOf(field: ReportField, texts: ReportTexts): { value?: unknown; pro
           : { problem: MINUTES_INVALID };
     case 'line':
     case 'text':
+      if (!isStorableText(typed)) return { problem: TEXT_INVALID };
       return typed ? { value: typed } : {};
   }
 }
@@ -160,6 +162,11 @@ export function checkedForm(form: ReportForm, savedAt?: string): CheckedForm {
     if (problem) problems[field.key] = problem;
     else if (value !== undefined) values[field.key] = value;
   }
+  if (form.kind === 'measurement')
+    form.lines.forEach(({ description, location }, index) => {
+      if (!isStorableText(description)) problems[`measurementLineDescription.${index}`] = TEXT_INVALID;
+      if (!isStorableText(location)) problems[`measurementLineLocation.${index}`] = TEXT_INVALID;
+    });
   // Like savedContent on the web, keep a complete next visit after a kind switch.
   if (form.kind !== 'work_report') {
     const next = typedInstant(form.texts.nextVisitAt ?? '', form.texts['nextVisitAt.time'] ?? '');

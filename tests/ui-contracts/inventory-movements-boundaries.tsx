@@ -19,6 +19,7 @@ import type { InventoryLocation, InventoryMovementHistoryEntry } from '@/lib/inv
 
 declare global {
   interface Window {
+    uiContractInventoryTab?: string;
     uiContractStockPageChanges: Record<string, string | number | null>[];
     uiContractAnswerStockRead: (answer: 'loaded' | 'failed' | 'other-page-failed') => void;
   }
@@ -209,12 +210,12 @@ function entry(changes: Partial<InventoryMovementHistoryEntry>): InventoryMoveme
 }
 
 /** A removal with its reason, and a use, which moves no stock and names nobody. */
-const ENTRIES = [
+export const ENTRIES = [
   entry({}),
   entry({
     id: 'use',
     kind: 'job_use',
-    itemName: 'Kugelhahn 28 mm',
+    itemName: 'Kugelhahn 28 mm mit Gewinde und Anschlussverschraubung',
     unit: 'piece',
     quantity: 1,
     quantityBefore: null,
@@ -226,7 +227,7 @@ const ENTRIES = [
     projectId: 'b0000000-0000-4000-8000-000000000008',
     projectNumber: 'PRJ-2026-0042',
     actorName: null,
-    reason: null,
+    reason: 'Bei der Lieferung war die Verpackung beschädigt und der Inhalt nicht mehr verwendbar.',
   }),
 ];
 
@@ -291,4 +292,8 @@ export function InventoryMovementsContractFixture(): React.JSX.Element {
       </section>
     </main>
   );
+}
+
+export function useSearchParams() {
+  return new URLSearchParams({ tab: window.uiContractInventoryTab ?? 'all' });
 }

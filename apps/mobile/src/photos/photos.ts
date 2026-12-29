@@ -2,13 +2,14 @@ import { createQueue } from '@/store/queue';
 import { jpegName } from '@/photos/image-type';
 import { DOCUMENT_MAX_FILE_SIZE_BYTES } from '@werkflow/contracts/document-limits';
 import { jobPhotoUploadTicketSchema, uploadStateSchema } from '@werkflow/contracts/uploads';
-import type { Answer, createFieldSyncClient } from '@/api/field-sync-client';
+import { isForbidden, type Answer, type createFieldSyncClient } from '@/api/field-sync-client';
 import { answerOf } from '@/operations/operations';
 import { createPasses } from '@/operations/passes';
 import { imageTypeOf } from '@/photos/image-type';
 import type { NewPhoto, PhotoStore, StoredPhoto } from '@/photos/photo-store';
 import type { AppSession, Binding } from '@/session/session';
 import type { Owner } from '@/store/day-store';
+import { NO_ACCESS } from '@/store/refusals';
 
 /** The phone's own parts: files in app-private storage, each named by its photo's document id. */
 export type PhotoFiles = {
@@ -120,16 +121,22 @@ export function createPhotos({
     if (answer.kind === 'failed') return 'next';
     if (answer.kind !== 'refused' || answerOf(answer.verdict, answer.status).means !== 'refused')
       return 'wait';
-    await store.stop(owner, documentId, answer.verdict.code);
+    if (!isForbidden(answer)) await store.stop(owner, documentId, answer.verdict.code);
     return 'next';
   }
+
+  const guards = (owner: Owner, documentId: string) => ({
+    onlyOpen: true,
+    mayDispatch: () => store.maySend(owner, documentId),
+    onForbidden: () => store.stop(owner, documentId, NO_ACCESS),
+  });
 
   /** Asks the server where the upload stands and stores what it says. */
   async function learn(binding: Binding, owner: Owner, photo: StoredPhoto): Promise<Step | 'upload'> {
     const { documentId } = photo;
     const answer = await client.request(
       binding,
-      { path: `${UPLOADS_PATH}/${documentId}`, onlyOpen: true },
+      { path: `${UPLOADS_PATH}/${documentId}`, ...guards(owner, documentId) },
       uploadStateSchema,
     );
     if (answer.kind !== 'ok') return unanswered(owner, photo, answer);
@@ -165,6 +172,9 @@ export function createPhotos({
     }
   }
 
+  const hasFile = async ({ documentId, sizeBytes }: Pick<StoredPhoto, 'documentId' | 'sizeBytes'>) =>
+    (await files.size(documentId)) === sizeBytes;
+
   /** Brings one photo as far as it gets now. */
   async function sendOne(binding: Binding, owner: Owner, photo: StoredPhoto): Promise<Step> {
     const { documentId, jobId, contentType, sizeBytes } = photo;
@@ -174,10 +184,7 @@ export function createPhotos({
       const step = await learn(binding, owner, photo);
       if (step !== 'upload') return step;
     }
-    const readable = await files.size(documentId).then(
-      (size) => size === sizeBytes,
-      () => null,
-    );
+    const readable = await hasFile(photo).catch(() => null);
     if (readable === null) return 'next';
     if (!readable) {
       await store.stop(owner, documentId, 'file_missing');
@@ -189,7 +196,7 @@ export function createPhotos({
         binding,
         {
           path: UPLOADS_PATH,
-          onlyOpen: true,
+          ...guards(owner, documentId),
           method: 'POST',
           body: JSON.stringify({ documentId, jobId, contentType, sizeBytes }),
         },
@@ -310,6 +317,13 @@ export function createPhotos({
     save,
     send,
     tidy,
+    /** An interrupted upload still needs its local copy until the server confirms the bytes. */
+    async hasFiles(photos: readonly Pick<StoredPhoto, 'documentId' | 'sizeBytes' | 'state'>[]) {
+      for (const photo of photos)
+        if (photo.state !== 'uploaded' && photo.state !== 'registered' && !(await hasFile(photo)))
+          return false;
+      return true;
+    },
     /** A failed picker file is due for cleanup on restart, but a live editor can still retry it. */
     protectImports(using: (source: string) => boolean) {
       inUse = using;

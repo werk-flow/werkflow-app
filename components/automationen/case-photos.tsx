@@ -121,7 +121,7 @@ function CasePhotoTile({ organizationId, photo }: { organizationId: string; phot
         <Picture key={address} title={photo.title} address={address} focusKey={focusKey} onFailed={failed} />
       )}
       <p className="mt-2 font-semibold">{photo.title}</p>
-      <p className="mt-0.5 text-action text-muted-foreground">{photo.check}</p>
+      {photo.note && <p className="mt-0.5 text-action text-muted-foreground">{photo.note}</p>}
     </li>
   );
 }
@@ -130,21 +130,25 @@ function CasePhotoTile({ organizationId, photo }: { organizationId: string; phot
 export function CasePhotos({
   organizationId,
   photos,
-  missing,
+  missing = [],
+  empty = 'Zu diesem Fall gibt es kein Foto.',
 }: {
   organizationId: string;
   photos: readonly CasePhoto[];
-  missing: readonly string[];
+  missing?: readonly string[];
+  empty?: string;
 }) {
-  if (photos.length === 0)
-    return <p className="text-sm text-muted-foreground">Zu diesem Fall gibt es kein Foto.</p>;
   return (
     <>
-      <ul className={CASE_PHOTOS_GRID}>
-        {photos.map((photo) => (
-          <CasePhotoTile key={photo.documentId} organizationId={organizationId} photo={photo} />
-        ))}
-      </ul>
+      {photos.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{empty}</p>
+      ) : (
+        <ul className={CASE_PHOTOS_GRID}>
+          {photos.map((photo) => (
+            <CasePhotoTile key={photo.documentId} organizationId={organizationId} photo={photo} />
+          ))}
+        </ul>
+      )}
       {missing.length > 0 && (
         <p className="mt-4 text-action text-muted-foreground">Ohne Foto: {missing.join(', ')}.</p>
       )}
