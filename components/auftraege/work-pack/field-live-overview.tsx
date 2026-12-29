@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, type ReactNode } from 'react';
-import { ClipboardCopy } from 'lucide-react';
+import { Copy } from 'lucide-react';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
@@ -60,7 +60,7 @@ export function CopyFieldAddress({ address }: { address: string }) {
       className="min-w-11 shrink-0"
       label="Adresse kopieren"
     >
-      <ClipboardCopy className="size-4" />
+      <Copy className="size-4" />
     </Button>
   );
 }
