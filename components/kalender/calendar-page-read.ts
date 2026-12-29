@@ -25,6 +25,7 @@ import { type OrgRole } from '@/lib/roles';
 import { getOrgMembersForUser } from '@/lib/members/queries';
 import type { MemberListEntry } from '@/lib/members/profile-name';
 import { addLocalDays } from '@werkflow/domain/berlin';
+import { readUndatedJobs } from './calendar-undated-read';
 
 /** The calendar's first render, or which read kept it from rendering. */
 export type CalendarPageRead =
@@ -90,6 +91,7 @@ async function readCalendarWindow({
     vacationResult,
     sicknessResult,
     boardResult,
+    undatedJobs,
   ] = await Promise.all([
     completeCalendarEntryRead(
       getTimeEntries({
@@ -106,8 +108,10 @@ async function readCalendarWindow({
     getVacationCalendarEntries(dates),
     getSicknessCalendarEntries(dates),
     getCalendarBoardContext({ organizationId: activeOrgId, fromDate: fromIso, toDate: toIso }),
+    isAdminOrManager ? readUndatedJobs(activeOrgId) : undefined,
   ]);
   return {
+    undatedJobs,
     entriesResult,
     members,
     jobsResult,
@@ -215,6 +219,7 @@ export async function readCalendarPage({
       members,
       organizationSettings,
       holidayCalendar,
+      ...(reads.undatedJobs !== undefined && { undatedJobs: reads.undatedJobs }),
       initialData: calendarInitialData(range, reads),
       initialDate: businessDate,
       initialPreferences: preferences,
