@@ -157,16 +157,45 @@ async function officeHeader(page: Page, width: number) {
   }, width);
 }
 
-test('the automatic project status fits inside its facts column', async ({ page }) => {
-  await openRecord(page, 'office-project');
-  const status = page.getByRole('definition').filter({ hasText: 'In Ausführung · automatisch' });
-  await expect(status).toBeVisible();
-  for (const width of [320, 375, 768, 1280, 1920]) {
-    await officeHeader(page, width);
-    const overflow = await status.evaluate((field) => field.scrollWidth - field.clientWidth);
-    expect.soft(overflow, 'project status overflow at ' + width).toBe(0);
-  }
-});
+for (const theme of ['light', 'dark'] as const) {
+  test(`the automatic project status fits inside its facts column with a single-line pill in ${theme}`, async ({
+    page,
+  }) => {
+    await openRecord(page, 'office-project');
+    await switchScheme(page, theme);
+    const status = page.getByRole('definition').filter({ hasText: 'In Ausführung · automatisch' });
+    await expect(status).toBeVisible();
+    for (const width of [320, 375, 768, 1024, 1280, 1920]) {
+      await officeHeader(page, width);
+      await expect(status.getByText('· automatisch', { exact: true })).toBeVisible();
+      const geometry = await status.evaluate((field) => {
+        const pill = field.querySelector('[data-slot="badge"]');
+        if (!pill) throw Error('Missing project status pill');
+        const range = document.createRange();
+        range.selectNodeContents(field);
+        const box = field.getBoundingClientRect();
+        return {
+          height: pill.getBoundingClientRect().height,
+          word: pill.textContent,
+          overflow: field.scrollWidth - field.clientWidth,
+          contained: Array.from(range.getClientRects()).every(
+            (part) =>
+              part.left >= box.left &&
+              part.right <= box.right &&
+              part.top >= box.top &&
+              part.bottom <= box.bottom,
+          ),
+        };
+      });
+      expect.soft(geometry, 'project status at ' + width).toEqual({
+        height: 22,
+        word: 'In Ausführung',
+        overflow: 0,
+        contained: true,
+      });
+    }
+  });
+}
 
 test('the project keeps its next step in place beside the tablet sidebar and reveals its full address', async ({
   page,

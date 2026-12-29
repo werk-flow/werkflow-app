@@ -17,7 +17,9 @@ type ProjectDetailMetadataOptions = {
 
 /** The "Details" fields of a project; inline edits adopt the saved project. */
 export function buildProjectDetailMetadataFields(options: ProjectDetailMetadataOptions): MetadataField[] {
-  const { liveProject, liveDerivedStatus } = options;
+  const { liveProject, liveDerivedStatus, isAdminOrManager } = options;
+  const { word, withOrigin } = projectStatusPills(liveProject, liveDerivedStatus.statusByJobs);
+  const origin = withOrigin.children.slice(word.children.length);
   return [
     {
       label: 'Projektnummer',
@@ -27,12 +29,15 @@ export function buildProjectDetailMetadataFields(options: ProjectDetailMetadataO
     ...projectTextFields(options),
     {
       label: 'Status',
-      value: (
-        <StatusPill
-          {...projectStatusPills(liveProject, liveDerivedStatus.statusByJobs).withOrigin}
-          wrap={options.isAdminOrManager}
-        />
-      ),
+      value:
+        isAdminOrManager && origin ? (
+          <span className="flex flex-wrap items-center gap-x-1.5">
+            <StatusPill {...word} />
+            <span className="text-xs text-muted-foreground">{origin}</span>
+          </span>
+        ) : (
+          <StatusPill {...withOrigin} />
+        ),
     },
     ...projectPlannedDateFields(options),
     {

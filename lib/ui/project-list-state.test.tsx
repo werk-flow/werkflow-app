@@ -132,7 +132,7 @@ function shownProject(example: Case, listed = jobsOf(example)): ProjectWithDetai
 }
 
 /** The project's status as its page shows it, in the header and in the field „Status“. */
-function pageOf(project: Project, jobs: Job[]): { header: string; field: string } {
+function pageOf(project: Project, jobs: Job[], isAdminOrManager = false): { header: string; field: string } {
   const liveDerivedStatus: DerivedProjectStatus = {
     statusByJobs: projectStatusByJobs(countProjectJobs(jobs)),
     progress: 0,
@@ -142,7 +142,7 @@ function pageOf(project: Project, jobs: Job[]): { header: string; field: string 
     project,
     liveProject: project,
     liveDerivedStatus,
-    isAdminOrManager: false,
+    isAdminOrManager,
     setLiveProject: () => {},
   });
   return {
@@ -205,9 +205,12 @@ describe('a project in the list of Aufträge', () => {
     const listPill = projectStatusPill(project);
     const { header, field } = pageOf(project, jobsOf(example));
     expect(field).toBe(renderToStaticMarkup(<StatusPill {...listPill} />));
-    // The header holds the word without the addition that says where it comes from.
-    expect(header).toContain(
-      renderToStaticMarkup(<StatusPill {...listPill}>{listPill.children.split(' · ')[0]}</StatusPill>),
+    const word = renderToStaticMarkup(
+      <StatusPill {...listPill}>{listPill.children.split(' · ')[0]}</StatusPill>,
     );
+    expect(header).toContain(word);
+    const office = pageOf(project, jobsOf(example), true).field;
+    expect(office).toContain(word);
+    expect(office.replace(/<[^>]+>/g, '')).toBe(listPill.children);
   });
 });
