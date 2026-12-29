@@ -86,6 +86,9 @@ test('the field loader keeps the visit and the action in their phone and desktop
   // The field frame shows the contact and header action at 72rem, before the grid fits two tracks.
   const phone = '[class~="min-[72rem]:hidden"]';
   const desktop = '[class~="min-[72rem]:block"]';
+  // Two 28px bars and their 4px gap reserve the two 30px lines of a typical phone title.
+  expectOne('[data-slot="skeleton"][class~="h-7"][class~="md:h-8"]');
+  expectOne('[data-slot="skeleton"][class~="mt-1"][class~="h-7"][class~="sm:hidden"]');
   expectOne(`${phone} [data-pattern-region="quick"]`);
   expectOne(`[data-pattern-region="facts"]${desktop} [data-pattern-region="quick"]`);
   expectOne(`[data-pattern-region="header"] [data-pattern-region="next"]${desktop}`);

@@ -35,9 +35,10 @@ function JobFieldPlaceholder() {
               className="float-right mt-2 hidden h-9 w-43 min-[72rem]:block"
             />
           </div>
-          <Skeleton className="mt-3 h-5.5 w-48 md:mt-0" />
-          <Skeleton className="mt-2 h-7 w-64 md:h-8" />
-          <Skeleton className="mt-1 mb-4.5 h-5 w-48 md:mb-5.5" />
+          <Skeleton className="mt-3 mb-2.5 h-5.5 w-48 md:mt-0 md:mb-2" />
+          <Skeleton className="h-7 w-64 md:h-8" />
+          <Skeleton className="mt-1 h-7 w-32 sm:hidden" />
+          <Skeleton className="mt-1 mb-3 h-5 w-48 md:mb-5.5" />
           <div className={DETAIL_CONTAINER}>
             <div className={detailGridClass('field')}>
               <div className={`${FIELD_RECORD.visit} min-[72rem]:hidden`}>{visit}</div>
