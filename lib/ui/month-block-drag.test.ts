@@ -134,7 +134,6 @@ afterEach(() => {
   process.env.TZ = zoneBefore;
 });
 
-// Two days and more apart: outside Germany the day beside a block can be the cell it lies in.
 describe.each(['Europe/Berlin', 'America/New_York', 'Asia/Tokyo'])(
   'a block dragged in the month view on a device in %s',
   (zone) => {
@@ -165,7 +164,7 @@ describe.each(['Europe/Berlin', 'America/New_York', 'Asia/Tokyo'])(
   },
 );
 
-describe('a block whose cell is the day beside its Berlin date', () => {
+describe('a block whose device date differs from its Berlin date', () => {
   const NOVEMBER = { startDate: '2026-11-01', endDate: '2026-11-30' };
   const MARCH = { startDate: '2026-03-01', endDate: '2026-03-31' };
 
@@ -173,7 +172,7 @@ describe('a block whose cell is the day beside its Berlin date', () => {
     {
       zone: 'America/New_York',
       recorded: ['2026-10-24T00:10', '2026-10-24T00:40'],
-      cell: '2026-10-23',
+      cell: '2026-10-24',
       closed: NOVEMBER,
       lastOpenDay: '2026-10-31',
       closedDay: '2026-11-01',
@@ -182,7 +181,7 @@ describe('a block whose cell is the day beside its Berlin date', () => {
     {
       zone: 'Asia/Tokyo',
       recorded: ['2026-04-02T20:10', '2026-04-02T20:40'],
-      cell: '2026-04-03',
+      cell: '2026-04-02',
       closed: MARCH,
       lastOpenDay: '2026-04-01',
       closedDay: '2026-03-31',
@@ -201,23 +200,25 @@ describe('a block whose cell is the day beside its Berlin date', () => {
     expect(drag(block, row.closedDay, { closedPeriods }).allowed).toBe(false);
   });
 
-  test('stays where it is on its own cell and on its Berlin date, and proposes nothing', () => {
+  test('a drop on the Berlin date does nothing and a drop on the adjacent day moves the block', () => {
     process.env.TZ = 'America/New_York';
     const block = recordedAt(['2026-10-24T00:10', '2026-10-24T00:40']);
-    for (const date of ['2026-10-23', '2026-10-24'])
-      expect(drag(block, date)).toEqual({ cell: '2026-10-23', allowed: true, proposed: [] });
+    expect(drag(block, '2026-10-24')).toEqual({ cell: '2026-10-24', allowed: true, proposed: [] });
+    expect(drag(block, '2026-10-23')).toEqual({
+      cell: '2026-10-24',
+      allowed: true,
+      proposed: recordedAt(['2026-10-23T00:10', '2026-10-23T00:40']),
+    });
   });
 
   test.each([
-    // The other block lies in the cell of 28 March in New York, and in the cell of 31 March in Tokyo.
     ['America/New_York', '2026-03-27T05:10', '2026-03-27T05:40', '2026-03-29', 'T05:20', 'T05:50', 'T05:40'],
     ['Asia/Tokyo', '2026-03-27T17:10', '2026-03-27T17:40', '2026-03-30', 'T17:20', 'T17:50', 'T17:40'],
-    // October shows 28 September to 1 November: the other block lies in the day before its first cell in
-    // New York, and in the day after its last cell in Tokyo.
+    // The first and last cells of the October grid.
     ['America/New_York', '2026-10-29T05:10', '2026-10-29T05:40', '2026-09-28', 'T05:10', 'T05:50', 'T05:40'],
     ['Asia/Tokyo', '2026-10-24T16:10', '2026-10-24T16:40', '2026-11-01', 'T16:10', 'T16:50', 'T16:40'],
   ])(
-    'keeps clear of a block in the cell beside the target: %s, from %s',
+    'keeps clear of a block on the target Berlin date: %s, from %s',
     (zone, start, end, to, from, until, free) => {
       process.env.TZ = zone;
       const beside = (otherStart: string) =>

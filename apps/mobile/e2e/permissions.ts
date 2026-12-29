@@ -11,12 +11,16 @@ export const ALLOWED_ANDROID_PERMISSIONS: Allowed = {
   'android.permission.CAMERA':
     'The person takes photos for an Arbeitsnachweis. The app asks with the first one.',
   'android.permission.INTERNET': 'The app talks to the WerkFlow server.',
+  'android.permission.RECORD_AUDIO': 'The microphone supplies speech for on-device dictation.',
 };
 
 // A development build asks for the local network to find Metro; Expo strips that from a Release build.
 export const ALLOWED_IOS_USAGE_DESCRIPTIONS: Allowed = {
   NSCameraUsageDescription:
     'The person takes photos for an Arbeitsnachweis. The app asks with the first one.',
+  NSMicrophoneUsageDescription: 'The microphone supplies speech for on-device dictation.',
+  NSSpeechRecognitionUsageDescription:
+    'Apple requires this description for the Speech framework even for on-device recognition.',
 };
 
 /**

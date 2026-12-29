@@ -4,8 +4,7 @@ import type { CalendarFetchRange } from './navigation';
 /**
  * The calendar's day window for one Berlin business date, as instants: the
  * previous day's first millisecond through the business day's last
- * millisecond. Matches `getCalendarFetchRange(date, "day")` for a browser in
- * Europe/Berlin, so a server prefetch can seed the client's coverage.
+ * millisecond.
  */
 export function getBerlinDayFetchRange(businessDate: string): CalendarFetchRange {
   const start = resolveBerlinWallTime(`${addLocalDays(businessDate, -1)}T00:00`);
@@ -20,9 +19,7 @@ export function getBerlinDayFetchRange(businessDate: string): CalendarFetchRange
 /**
  * The board's window for one Berlin business date: the day before the
  * Monday of that week through the last millisecond of the day after the
- * horizon. Matches `getCalendarFetchRange(date, "week", horizonWeeks)` for a
- * browser in Europe/Berlin, so the landing prefetch seeds the
- * client's coverage the way the day window does.
+ * horizon.
  */
 export function getBerlinWeekFetchRange(
   businessDate: string,

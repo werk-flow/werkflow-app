@@ -57,6 +57,7 @@ test.describe(`@AUDIT-VISUAL-ACCEPT @ACCEPT ${SET}`, () => {
             { tall: width === 375, ...(held ? { held } : {}) },
           );
         },
+        screen.captureWidths,
       );
     });
 });

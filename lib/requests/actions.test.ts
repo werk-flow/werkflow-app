@@ -24,3 +24,7 @@ test('Anfragen actions admit only managers, never reach another organization, re
 test('a caller confirmed despite matches is promoted only while they are the saved caller', async () => {
   await expectFixturePasses('request-confirmed-caller-boundaries.ts');
 });
+
+test('an edit pairs only changed fields with raw opening values and reports a conflict under lock', async () => {
+  await expectFixturePasses('request-edit-boundaries.ts');
+});

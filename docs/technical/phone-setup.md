@@ -36,3 +36,39 @@ Vercel Authentication guards the browser address, and an installed app cannot si
 To check it, request `/login` and `/api/field-sync/v1/me` without a session. Vercel denies the first with `x-vercel-mitigated: deny`. The app answers the second with 403 and JSON. `health.yml` asks both every Monday (`.github/scripts/staging-door.sh`), because the exception and the rule are two switches: with the rule off alone, all of staging is public.
 
 To undo it, remove the exception first and the rule second.
+
+## Install staging on the owner's Android phone
+
+Use only invented people and jobs on DEV. This temporary install lets the owner try **WerkFlow Staging** before the Play account is ready. Keep the installer private. A managed phone can refuse it. Leave that policy and Play Protect in place.
+
+### Set up signing and delivery once
+
+The owner does this on a trusted computer with an encrypted disk, outside an agent session. Use Bash, OpenSSL 3, a JDK with `keytool`, and GitHub CLI signed in as the repository administrator.
+
+1. In GitHub, open **Settings → Environments**. Open **phone-staging**, then **Production**. For each, under **Deployment branches and tags**, select **Selected branches and tags**. Keep only the branch rule `main`, with no tag rule. Confirm that `main` has branch protection.
+2. From the reviewed `main` checkout, run `bash scripts/ops/create-upload-keys.sh`. Type `CREATE`. The script makes a separate Android upload key for each environment and a key for file delivery.
+3. Attach the displayed archive to a private entry in your password manager. It contains **both upload keys and their passwords** as well as the delivery key. Save just `delivery.crt` and `delivery.key` from the same directory in a separate private entry for downloads. Verify you can retrieve the attachments. Type `SAVED`. The script deletes its temporary files on exit, even if an upload fails.
+4. Under **Settings → Environments**, check that each environment lists `ANDROID_UPLOAD_STORE` and `ANDROID_UPLOAD_PASSWORD`. Only **phone-staging** gets `STAGING_APK_KEY`. Under **Settings → Secrets and variables → Actions → Variables**, check for the public certificate `STAGING_APK_CERT`. The installer can use only the staging environment.
+
+If setup stops during upload, keep the backup. Restore only missing entries from that archive. Use `gh secret set NAME --repo werk-flow/werkflow-app --env ENV` with the value on standard input. For each environment use its matching `ENV.p12` encoded with `base64 | tr -d '\r\n'` and its `ENV.password` unchanged. Use `delivery.key` for the staging delivery secret and `gh variable set STAGING_APK_CERT --repo werk-flow/werkflow-app < delivery.crt` for the public certificate. Never replace a signing key to retry an install.
+
+### Build and transfer the installer
+
+1. Check that the [staging deployment](environments.md#vercel) of the current `main` commit succeeded. In **Actions → Android staging installer → Run workflow**, select **main**. Start a new run for each build. Compare the commit in its summary with the deployed commit before installing.
+2. On the same trusted computer, make a private temporary directory outside the checkout with `umask 077` and `cd "$(mktemp -d)"`. Save only `delivery.crt` and `delivery.key` there from the password manager. Leave the upload backup in the vault.
+3. In the successful run's **Summary → Artifacts**, download **staging** within a day. Both artifacts contain only encrypted files. Extract `staging.cms` into that directory. Run these commands in Bash.
+
+   ```bash
+   openssl cms -decrypt -binary -inform DER -in staging.cms \
+     -recip delivery.crt -inkey delivery.key -out staging.apk &&
+     shasum -a 256 staging.apk
+   ```
+
+4. Stop if decryption fails or the hash differs from `staging.apk` in the run summary. Copy only `staging.apk` by USB to the phone. Open it in **Files**. If prompted, allow installs from this source, install **WerkFlow Staging**, then turn that permission off in **Settings → Apps → Special app access → Install unknown apps → Files**. Delete the transferred file. Even on failure, delete the temporary directory including the delivery key.
+5. Sign in with a DEV test account. Check today's invented visits and the build under **Mehr**. To update, install a newer direct build over this one. If Android refuses an update, stop and check the signing key and build number. Keep the installed app and its data.
+
+### Switch to Play internal testing
+
+Play signs the same staging package with a different key. First confirm that the internal track offers the replacement. Finish recordings and drafts. Get online and start signing out to check for [unsent work](phone-store.md#never). Tap **Jetzt senden** where offered. Resolve refusals and check every person and organization that used the phone, including time, materials, reports, signatures, photos and visit outcomes. Confirm receipt on DEV. If anything is waiting, unreadable or uncertain, **keep the app installed**. Never clear storage to get past a warning.
+
+Only when all work has arrived, uninstall **WerkFlow Staging**, join the internal test with the invited Google account and install it from Play. Check the same visits after signing in again.

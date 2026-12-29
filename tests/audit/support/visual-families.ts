@@ -285,6 +285,14 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     heading: 'Rechnungen',
   },
   {
+    id: 'rechnungen-buchhaltung',
+    role: 'admin',
+    covers: ['/rechnungen/buchhaltung'],
+    route: fixed('/rechnungen/buchhaltung'),
+    heading: 'Rechnungen',
+    readyText: /^Noch keine Konten eingetragen$/,
+  },
+  {
     id: 'rechnungen-offene-posten',
     role: 'admin',
     covers: ['/rechnungen/offene-posten'],

@@ -26304,6 +26304,15 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      list_accounting_months: {
+        Args: {
+          p_actor_id: string;
+          p_before?: string;
+          p_limit?: number;
+          p_organization_id: string;
+        };
+        Returns: Json;
+      };
       list_client_price_conditions: {
         Args: {
           p_client_id: string;
