@@ -245,6 +245,35 @@ export function MetadataSection({
   );
 }
 
+/** The facts move between columns on resize. Keep the focused field and, when they fit,
+ * its label and actions inside the page body, which already ends above the clock. */
+function followCompactEditor(row: HTMLDivElement | null) {
+  const body = row?.closest('[data-page-body]');
+  if (!row || !body) return;
+  let width = row.clientWidth;
+  const observer = new ResizeObserver(() => {
+    if (row.clientWidth === width) return;
+    width = row.clientWidth;
+    const control = row.querySelector('[data-field-editor] :focus');
+    if (!control) return;
+
+    const frame = body.getBoundingClientRect();
+    const header = body.querySelector('[data-page-header]');
+    const top = Math.max(frame.top, header?.getBoundingClientRect().bottom ?? frame.top);
+    const field = control.getBoundingClientRect();
+    if (field.top >= top && field.bottom <= frame.bottom) return;
+
+    const group = row.getBoundingClientRect();
+    const target = group.height <= frame.bottom - top ? group : field;
+    body.scrollBy(
+      0,
+      field.top < top ? Math.floor(target.top - top) : Math.ceil(target.bottom - frame.bottom),
+    );
+  });
+  observer.observe(row);
+  return () => observer.disconnect();
+}
+
 function MetadataFieldEditorRow({
   label,
   config,
@@ -284,7 +313,12 @@ function MetadataFieldEditorRow({
     </>
   );
   return (
-    <div className="grid gap-1.5" role="group" aria-label={label}>
+    <div
+      ref={compact ? followCompactEditor : undefined}
+      className="grid gap-1.5"
+      role="group"
+      aria-label={label}
+    >
       <Term className="text-xs font-medium text-muted-foreground">{label}</Term>
       {compact ? <dd className="grid min-w-0 gap-1.5">{editor}</dd> : editor}
     </div>
