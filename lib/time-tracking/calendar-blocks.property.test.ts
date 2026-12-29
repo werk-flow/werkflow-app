@@ -112,6 +112,7 @@ describe('The calendar of a recorded day under the automatic break', () => {
             },
           ];
           const [day] = buildWeeklyTimeData(entries, new Date(monday), settings);
+          if (!day) throw new Error('The week must include the recorded Monday.');
           const shown = blocks.flatMap((block) =>
             getCalendarBlockDisplaySegments(block, RECORDED_DAY_CLOCK, settings)
               .filter(({ type }) => type === 'break')
@@ -121,7 +122,7 @@ describe('The calendar of a recorded day under the automatic break', () => {
             expect(to <= at(before) || from >= at(resume)).toBe(true);
           }
           const shownMs = shown.reduce((sum, { from, to }) => sum + (to - from), 0);
-          expect(shownMs / MINUTE_MS).toBe(day?.breakMinutes);
+          expect(shownMs / MINUTE_MS).toBe(day.breakMinutes);
           expect(joined(shown.map(({ from, to }) => ({ from: position(from), to: position(to) })))).toEqual(
             expected,
           );
