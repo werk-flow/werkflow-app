@@ -16,19 +16,23 @@ import {
 } from '@/lib/work-handover/types';
 import { openDocument } from './work-handover-document';
 
+export function workHandoverActionLabel(workspace: WorkHandoverWorkspace): string {
+  return workspace.packageState === 'released'
+    ? 'Übergabe ansehen'
+    : workspace.executionState === 'execution_complete'
+      ? 'Übergabe prüfen'
+      : 'Übergabestand ansehen';
+}
+
 export function WorkHandoverSummary({
   workspace,
   href,
+  office,
 }: {
   workspace: WorkHandoverWorkspace;
   href: string;
+  office?: 'promoted' | 'secondary';
 }): ReactElement {
-  const actionLabel =
-    workspace.packageState === 'released'
-      ? 'Übergabe ansehen'
-      : workspace.executionState === 'execution_complete'
-        ? 'Übergabe prüfen'
-        : 'Übergabestand ansehen';
   return (
     <Card className="gap-0 border py-0" data-testid="work-handover-summary">
       <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
@@ -39,9 +43,14 @@ export function WorkHandoverSummary({
             {workspace.currentReleaseNumber ? ` · Freigabe ${workspace.currentReleaseNumber}` : ''}
           </p>
         </div>
-        <Button asChild variant={workspace.executionState === 'execution_complete' ? 'default' : 'outline'}>
-          <Link href={href}>{actionLabel}</Link>
-        </Button>
+        {office !== 'promoted' && (
+          <Button
+            asChild
+            variant={!office && workspace.executionState === 'execution_complete' ? 'default' : 'outline'}
+          >
+            <Link href={href}>{workHandoverActionLabel(workspace)}</Link>
+          </Button>
+        )}
       </div>
     </Card>
   );

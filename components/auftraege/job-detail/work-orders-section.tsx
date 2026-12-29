@@ -52,7 +52,7 @@ export function WorkOrdersSection({
     <>
       <section aria-labelledby="work-orders-title" className="space-y-3">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <SectionTitle id="work-orders-title" className="mr-auto">
+          <SectionTitle as="h2" id="work-orders-title" className="mr-auto text-foreground">
             Auftragsumfang
           </SectionTitle>
           <TextLink href={billingReviewHref(first.work)}>Abrechnung prüfen</TextLink>
@@ -60,7 +60,7 @@ export function WorkOrdersSection({
         </div>
         {skontoTerms && <WorkSkontoTerms terms={skontoTerms} />}
         {orders.map((order) => (
-          <div key={order.id} className="space-y-3 rounded-lg border bg-card p-4 text-sm">
+          <div key={order.id} className="space-y-3 border-b pb-3 text-sm last:border-b-0">
             <div className="space-y-1 wrap-anywhere">
               <p className="font-medium">
                 {'Aus Angebot '}
