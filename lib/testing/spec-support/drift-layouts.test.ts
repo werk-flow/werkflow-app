@@ -347,11 +347,30 @@ test('quick links precede work on the phone and only the next action docks', () 
   expect(problems({ components: { quick: ['button'] } })).toContain('375 px: next needs a button');
 });
 
+test('only wide field records split work under one strip, never into three peers', () => {
+  const { fieldTracks, ...wide } = field[1920];
+  for (const screen of ['employee-auftrag', 'employee-projektauftrag']) {
+    expect(layoutProblems({ ...field, 1920: wide }, screen)).toContain(
+      '1920 px: only at 1920 px, main spans steps on the left and side on the right',
+    );
+    expect(
+      layoutProblems({ ...field, 1920: { ...wide, rows: ['header', ['main', 'side', 'facts']] } }, screen),
+    ).toContain('1920 px: the field record rows must be ["header",["main","facts"]]');
+  }
+  expect(() =>
+    readLayout({ ...field, 1920: { ...wide, fieldTracks: { left: 'side', right: 'steps' } } }),
+  ).toThrow();
+  expect(() => readLayout({ ...field, 1280: { ...field[1280], fieldTracks } })).toThrow();
+  expect(layoutProblems(field, 'admin-auftrag')).toContain(
+    '1920 px: only a field record splits work below main',
+  );
+});
+
 test('desktop field actions stay in the header and links in facts, with both work tracks before facts', () => {
   const problems = (changes: Partial<(typeof field)[1920]>) =>
     layoutProblems({ ...field, 1920: { ...field[1920], ...changes } }, 'employee-projektauftrag');
-  expect(problems({ rows: ['header', ['side', 'main', 'facts']] })).toContain(
-    '1920 px: the field record rows must be ["header",["main","side","facts"]]',
+  expect(problems({ rows: ['header', ['facts', 'main']] })).toContain(
+    '1920 px: the field record rows must be ["header",["main","facts"]]',
   );
   for (const inside of [
     { header: ['next'] },

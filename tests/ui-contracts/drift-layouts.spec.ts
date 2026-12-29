@@ -273,26 +273,96 @@ for (const [region, other, slot] of [
     expect(await problems(page, 1920, shown)).toContain(`record-page: ${slot} does not render in ${region}`);
   });
 
-test('the desktop field action is present once and belongs to the header', async ({ page }) => {
-  const shown = { page: 'field' } as const;
-  await show(page, 1280, shown);
-  const next = page.getByRole('main').locator('[data-pattern-region="next"]');
-  await next.evaluate((node) => document.querySelector('[data-pattern-region="main"]')?.prepend(node));
-  expect(await problems(page, 1280, shown)).toContain('record-page: next stands in main, not in header');
-  await next.evaluate((node) => node.after(node.cloneNode(true)));
-  expect(await problems(page, 1280, shown)).toContain('record-page: next shows 2 times');
-});
+for (const width of [1280, 1920] as const) {
+  test(`the field action at ${width} px is present once and belongs to the header`, async ({ page }) => {
+    const shown = { page: 'field' } as const;
+    await show(page, width, shown);
+    const next = page.getByRole('main').locator('[data-pattern-region="next"]');
+    await next.evaluate((node) => document.querySelector('[data-pattern-region="main"]')?.prepend(node));
+    expect(await problems(page, width, shown)).toContain('record-page: next stands in main, not in header');
+    await next.evaluate((node) => node.after(node.cloneNode(true)));
+    expect(await problems(page, width, shown)).toContain('record-page: next shows 2 times');
+  });
 
-for (const width of [1280, 1920] as const)
   test(`the field layout refuses reversed columns at ${width} px`, async ({ page }) => {
     const shown = { page: 'field' } as const;
     await show(page, width, shown);
-    const region = width === 1280 ? 'facts' : 'side';
-    await page.addStyleTag({ content: `[data-pattern-region="${region}"] {order:-1}` });
-    expect(await problems(page, width, shown)).toContain(
-      `record-page: ${region} starts left of the end of main`,
-    );
+    await page.addStyleTag({ content: '[data-pattern-region="facts"] {order:-1}' });
+    expect(await problems(page, width, shown)).toContain('record-page: facts starts left of the end of main');
   });
+}
+
+for (const [fault, content, finding] of [
+  [
+    'a narrow tab list inside a full-width holder',
+    '[data-slot="tabs-list"] {width:50%}',
+    'the strip must span both work tracks',
+  ],
+  [
+    'swapped work tracks',
+    '[data-pattern-region="side"] {grid-area:2/1}',
+    'steps and side must stand left to right in equal tracks',
+  ],
+  [
+    'unequal work tracks',
+    '[data-pattern-region="side"] {width:80%;justify-self:end}',
+    'steps and side must stand left to right in equal tracks',
+  ],
+  [
+    'staggered work',
+    '[data-pattern-region="side"] {margin-top:20px}',
+    'steps and side must start together below the strip',
+  ],
+  [
+    'missing steps',
+    '[data-field-tab="work"]:not([data-pattern-region]) {display:none}',
+    'expected one populated steps track below main',
+  ],
+  [
+    'empty steps',
+    '[data-field-tab="work"]:not([data-pattern-region]) > * {display:none}',
+    'expected one populated steps track below main',
+  ],
+  [
+    'missing photos and proofs',
+    '[data-pattern-region="side"] {display:none}',
+    'side is named, but does not show',
+  ],
+  [
+    'missing proofs',
+    '[data-pattern-region="side"] > :last-child {display:none}',
+    'side needs photos and proofs',
+  ],
+  [
+    'proofs moved into steps',
+    '[data-pattern-region="side"] > :last-child {transform:translateX(-100%)}',
+    'work content must stay in its track',
+  ],
+  ['a missing action', '[data-pattern-region="next"] {display:none}', 'next is named, but does not show'],
+] as const)
+  test(`the wide field record rejects ${fault}`, async ({ page }) => {
+    const shown = { page: 'field' } as const;
+    await show(page, 1920, shown);
+    await page.addStyleTag({ content });
+    expect(await problems(page, 1920, shown)).toContain(`record-page: ${finding}`);
+  });
+
+for (const example of ['loading', 'no-step'] as const)
+  test(`the wide ${example} strip must also span both work tracks`, async ({ page }) => {
+    const shown = { page: 'field', example } as const;
+    await show(page, 1920, shown);
+    await page.addStyleTag({ content: '[data-pattern-region="main"] {width:50%}' });
+    expect(await problems(page, 1920, shown)).toContain('record-page: the strip must span both work tracks');
+  });
+
+test('the wide field record rejects two actions in the same next region', async ({ page }) => {
+  const shown = { page: 'field' } as const;
+  await show(page, 1920, shown);
+  await page
+    .getByRole('button', { name: 'Einsatz abschließen' })
+    .evaluate((button) => button.after(button.cloneNode(true)));
+  expect(await problems(page, 1920, shown)).toContain('record-page: next shows 2 actions');
+});
 
 function recordProblems(page: Page, width: LayoutWidth, loading = false) {
   const columns = recordColumns(width, {

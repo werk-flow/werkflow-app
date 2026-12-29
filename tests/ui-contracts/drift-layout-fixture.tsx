@@ -70,6 +70,16 @@ function FieldRecord({ example }: { example: RecordExample }): ReactNode {
       {loading ? <Skeleton className="h-9 w-32" /> : <Button variant="outline">Route</Button>}
     </div>
   );
+  const steps = (
+    <>
+      <p>Arbeitsschritte</p>
+      <div style={{ minHeight: 960 }}>
+        <Rows count={2} />
+      </div>
+      {!wide && <p>Fotos</p>}
+      <Button variant="outline">Arbeitszeit beenden</Button>
+    </>
+  );
   return (
     <main className="flex h-dvh flex-col bg-background text-foreground" style={{ paddingBottom: 72 }}>
       <div data-pattern="record-page" className="flex min-h-0 flex-1 flex-col">
@@ -80,32 +90,48 @@ function FieldRecord({ example }: { example: RecordExample }): ReactNode {
           </div>
           {phone && quick}
           <div className="flex">
-            <div data-pattern-region="main" className="flex-1">
-              {loading ? (
-                <Skeleton className="h-9 w-32" />
-              ) : (
-                <PageTabs
-                  label="Einsatz"
-                  value="work"
-                  items={[
-                    { value: 'work', label: 'Arbeitsnachweis' },
-                    { value: 'details', label: 'Details' },
-                  ]}
-                  onChange={() => {}}
-                />
-              )}
-              Arbeitsschritte
-              <div style={{ minHeight: 960 }}>
-                <Rows count={2} />
+            <div
+              className="flex-1"
+              style={
+                wide
+                  ? { display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 48, rowGap: 28 }
+                  : undefined
+              }
+            >
+              <div data-pattern-region="main" style={{ gridColumn: '1 / -1', minHeight: 39 }}>
+                {loading ? (
+                  <Skeleton className="h-9" />
+                ) : (
+                  <PageTabs
+                    label="Einsatz"
+                    value="work"
+                    items={[
+                      { value: 'work', label: 'Arbeitsnachweis' },
+                      { value: 'details', label: 'Details' },
+                    ]}
+                    onChange={() => {}}
+                  />
+                )}
+                {!wide && steps}
               </div>
-              {!wide && <p>Fotos</p>}
-              <Button variant="outline">Arbeitszeit beenden</Button>
+              {wide &&
+                (loading ? (
+                  <>
+                    <Skeleton className="h-9" />
+                    <Skeleton data-pattern-region="side" className="h-9" />
+                  </>
+                ) : (
+                  <>
+                    <div data-field-tab="work">{steps}</div>
+                    <div data-field-tab="work" data-pattern-region="side">
+                      <div>
+                        <Button variant="ghost">Foto</Button>
+                      </div>
+                      <p>Nachweise</p>
+                    </div>
+                  </>
+                ))}
             </div>
-            {wide && (
-              <div data-pattern-region="side" className="flex-1">
-                {loading ? <Skeleton className="h-9 w-32" /> : <Button variant="ghost">Foto</Button>}
-              </div>
-            )}
             {!phone && (
               <div data-pattern-region="facts" className="flex-1">
                 {quick}Kunde
