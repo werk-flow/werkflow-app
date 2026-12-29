@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
+import KundenDetailLoading from '@/app/(app)/kunden/[clientId]/loading';
 import MitarbeiterDetailLoading from '@/app/(app)/mitarbeiter/[userId]/loading';
 import { KundenActions, KundenContent } from '@/components/kunden/kunden-content';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { BannerProvider, PressFeedback, useBanner } from '@/components/ui/banner';
-import { ClientLinkedWorkSection } from '@/components/kunden/client-linked-work-section';
+import { KundenDetailContent } from '@/components/kunden/kunden-detail-content';
 import { ClientActionsMenu, type ClientRowActions } from '@/components/kunden/client-actions-menu';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -292,19 +293,88 @@ const LINKED_WORK = {
   },
 };
 
-/** The customer's work on its page: two jobs and a project with one job. */
+const payment = { paymentDueDays: 14, discountDays: null, discountBasisPoints: null };
+const workClient = {
+  ...customerContractRow('Wohnungsbaugenossenschaft Sonnenhang eG'),
+  createdAt: '2026-03-02T08:00:00Z',
+  customerNumber: 'KD-10012',
+  address: 'Am Sonnenhang 1, 51065 Köln',
+  phone: '0221 4710100',
+};
+const followUp: CustomerRelationshipBundle['followUps'][number] = {
+  clientId: workClient.id,
+  id: 'todo',
+  title: 'Freigabe für Haus 5 einholen',
+  note: 'Frau Overmann wollte bis Donnerstag zurückrufen.',
+  sourceType: null,
+  sourceId: null,
+  sourceLabel: null,
+  sourceHref: null,
+  status: 'open',
+  dueAt: '2099-12-10T15:00:00Z',
+  ownerUserId: 'contract-admin',
+  ownerName: 'Sabine Kirsch',
+  ownerIsActiveManager: true,
+  resolutionNote: null,
+  createdBy: 'contract-admin',
+  updatedBy: 'contract-admin',
+  createdAt: workClient.createdAt,
+  updatedAt: workClient.createdAt,
+  completedBy: null,
+  completedAt: null,
+  cancelledBy: null,
+  cancelledAt: null,
+};
+
+/** The same customer while loading and after all of its reads settle. */
 export function CustomerWorkContractFixture(): React.JSX.Element {
+  const [failed, setFailed] = useState(false);
+  const [recordFailed, setRecordFailed] = useState(false);
+  const [requestsFailed, setRequestsFailed] = useState(false);
+  const [step, setStep] = useState(true);
   return (
     <BannerProvider>
       <RealtimeProvider>
         <main>
           <h1>Komponentenverträge</h1>
-          <ClientLinkedWorkSection
-            client={customerContractRow('Sanitär Kaya')}
-            linkedWork={LINKED_WORK}
-            members={[]}
-            visibleColumns={DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS}
-          />
+          <Button onClick={() => setFailed(!failed)}>Arbeitsdaten umschalten</Button>
+          <Button onClick={() => setRecordFailed(!recordFailed)}>Kundendaten umschalten</Button>
+          <Button onClick={() => setRequestsFailed(!requestsFailed)}>Anfragen umschalten</Button>
+          <Button onClick={() => setStep(!step)}>Nächsten Schritt umschalten</Button>
+          <div role="group" aria-label="Kunde lädt">
+            <KundenDetailLoading />
+          </div>
+          <div role="group" aria-label="Geladene Arbeit">
+            <KundenDetailContent
+              read={
+                recordFailed
+                  ? null
+                  : {
+                      client: workClient,
+                      archivedAt: null,
+                      sourceNumber: null,
+                      relations: { contacts: [], sites: [] },
+                      siteRoles: [],
+                      documents: [],
+                      equipment: [],
+                      equipmentLoadFailed: false,
+                      currentUserId: 'contract-admin',
+                      linkedWork: failed ? null : LINKED_WORK,
+                      members: [],
+                      visibleColumns: DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS,
+                      relationshipBundle: {
+                        ...COMMUNICATION_BUNDLE,
+                        communicationSettings: null,
+                        followUps: step ? [followUp] : [],
+                      },
+                      offers: { entries: [], total: 0, hasAnyOffer: false },
+                      conditions: { versions: [], total: 0, applyingId: null },
+                      paymentTerms: { version: 0, own: null, organization: payment, applying: payment },
+                      requests: requestsFailed ? null : [],
+                    }
+              }
+            />
+          </div>
         </main>
       </RealtimeProvider>
     </BannerProvider>

@@ -29,8 +29,10 @@ type FieldSyncRequest = {
   body?: string;
   /** Starts only while the app is open, also when the app is left during the wait for a new token. */
   onlyOpen?: boolean;
+  /** Recheck after each token wait, including a retry. False leaves this request for a later pass. */
+  mayDispatch?: () => Promise<boolean>;
   /** Invalidate object access immediately, even when the subsequent membership check stalls. */
-  onForbidden?: () => void;
+  onForbidden?: () => void | Promise<void>;
 };
 
 const verdictSchema = z.object({ outcome: z.string(), code: z.string() });
@@ -44,6 +46,9 @@ const refusedWith = (
   { outcome, code }: FieldSyncVerdict,
 ): boolean =>
   answer?.status === status && answer.verdict?.outcome === outcome && answer.verdict.code === code;
+
+/** Only this response has already reached the request's onForbidden handler. */
+export const isForbidden = (answer: Parameters<typeof refusedWith>[0]) => refusedWith(answer, 403, FORBIDDEN);
 
 /**
  * The one way to `/api/field-sync/v1/*`. Every request names the binding it was made for. It is sent
@@ -91,6 +96,7 @@ export function createFieldSyncClient({
     asked: FieldSyncRequest,
   ) {
     const { path, method = 'GET', body, onlyOpen = false } = asked;
+    if (asked.mayDispatch && !(await asked.mayDispatch())) return 'held' as const;
     // The session may have ended, or the app been left, since the token was handed out.
     if (!session.isLive(binding) || (onlyOpen && session.visit() === null) || isHeld(asked)) return null;
     const stopped = new AbortController();
@@ -142,10 +148,12 @@ export function createFieldSyncClient({
     let access = await tokenOf(binding, asked);
     if (access.kind !== 'token') return access;
     let answer = await call(access.token, binding, organizationId, asked);
+    if (answer === 'held') return { kind: 'failed' };
     if (refusedWith(answer, 401, UNAUTHENTICATED)) {
       access = await tokenOf(binding, asked, access.token);
       if (access.kind !== 'token') return access;
       answer = await call(access.token, binding, organizationId, asked);
+      if (answer === 'held') return { kind: 'failed' };
       if (refusedWith(answer, 401, UNAUTHENTICATED)) session.end(binding, 'expired');
     }
     if (!session.isLive(binding)) return { kind: 'ended' };
@@ -155,13 +163,16 @@ export function createFieldSyncClient({
       return value.success ? { kind: 'ok', value: value.data, refusal: answer.refusal } : { kind: 'failed' };
     }
     if (refusedWith(answer, 426, UPDATE_REQUIRED)) session.checked(binding, 'outdated');
-    if (refusedWith(answer, 403, FORBIDDEN)) {
+    if (isForbidden(answer)) {
       // The server answers the same for one job that is not theirs. This read names no object, so its
       // refusal is about the person.
       if (asked.path === FIELD_SYNC_ME_PATH) session.end(binding, 'forbidden');
       else {
-        asked.onForbidden?.();
-        await checkAccess();
+        try {
+          await asked.onForbidden?.();
+        } finally {
+          if (session.isLive(binding)) await checkAccess();
+        }
       }
       if (!session.isLive(binding)) return { kind: 'ended' };
     }
@@ -284,5 +295,34 @@ export function createFieldSyncClient({
     }
   }
 
-  return { request, checkAccess, networkReturned, chooseOrganization };
+  // The drawing already lives in SQLCipher. PUT its bytes directly, without a cache file or bearer.
+  async function putSignature(binding: Binding, address: string, png: Uint8Array) {
+    const current = session.bindQuestion();
+    if (!session.isLive(binding) || !current() || session.visit() === null) return false;
+    const controller = new AbortController();
+    const stop = () => controller.abort();
+    const timer = setTimeout(stop, REQUEST_TIMEOUT_MS);
+    const unsubscribe = session.subscribe(() => {
+      if (!current() || session.visit() === null) stop();
+    });
+    try {
+      const response = await send(address, {
+        method: 'PUT',
+        body: new Uint8Array(png).buffer,
+        headers: { 'Content-Type': 'image/png' },
+        credentials: 'omit',
+        redirect: 'manual',
+        signal: controller.signal,
+      });
+      return response.ok && !controller.signal.aborted;
+    } catch {
+      // The next pass checks the upload state before it sends any more bytes.
+      return false;
+    } finally {
+      clearTimeout(timer);
+      unsubscribe();
+    }
+  }
+
+  return { request, checkAccess, networkReturned, chooseOrganization, putSignature };
 }

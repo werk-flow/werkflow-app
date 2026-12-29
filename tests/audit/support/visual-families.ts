@@ -1,3 +1,4 @@
+import { formatPeriod } from '../../../lib/time-accounts/presentation';
 import { expect, type Page } from '@playwright/test';
 import type { InventoriedRoute } from '../../../lib/testing/selection/mobile-route-inventory';
 import type { StandaloneRoute } from '../../../lib/testing/selection/standalone-route-inventory';
@@ -24,7 +25,7 @@ import { ownedBerlinWeekAtOffset } from '../../golden/support/date-ownership';
 import { createAdminClient } from '../../golden/support/db/shared';
 import type { TestWorld } from '../../golden/support/world';
 import { prepareMaintenanceContract } from './maintenance-contract-fixture';
-import { AUDIT_ORDER_TITLE } from './order-fixtures';
+import { AUDIT_BASKET_TITLE, AUDIT_ORDER_TITLE } from './order-fixtures';
 import { detailDestination } from './surface-routes';
 import { prepareVisualCalendarWeek, VISUAL_NAMES, type VisualDetails } from './visual-fixtures';
 
@@ -235,7 +236,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     covers: ['/inventar/warenkoerbe/[basketId]'],
     route: async (_details, page, world) =>
       (await detailDestination('/inventar/warenkoerbe/[basketId]', page, world, '')).route,
-    heading: 'Warenkorb',
+    heading: AUDIT_BASKET_TITLE,
   },
   {
     id: 'angebote',
@@ -301,14 +302,14 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'admin',
     covers: ['/angebote/leistungspakete'],
     route: fixed('/angebote/leistungspakete'),
-    heading: 'Angebote',
+    heading: 'Leistungspakete',
   },
   {
     id: 'angebote-textbausteine',
     role: 'admin',
     covers: ['/angebote/textbausteine'],
     route: fixed('/angebote/textbausteine'),
-    heading: 'Angebote',
+    heading: 'Textbausteine',
   },
   {
     id: 'qualifikationen',
@@ -328,10 +329,16 @@ export const APP_FAMILIES: readonly AppFamily[] = [
   },
   {
     // The audit world's organization is not released for WerkFlow KI, so each of its pages says so. It has no
-    // automations either: `/automationen` is not found there, and audit:layout opens it with its data.
+    // automations either: `/automationen` is not found there, and audit:layout opens its pages with their data.
     id: 'ki',
     role: 'admin',
-    covers: ['/ki', '/ki/gedaechtnis', '/einstellungen/organisation/ki-wissen', '/automationen'],
+    covers: [
+      '/ki',
+      '/ki/gedaechtnis',
+      '/einstellungen/organisation/ki-wissen',
+      '/automationen',
+      '/automationen/[caseId]',
+    ],
     route: fixed('/ki'),
     heading: 'WerkFlow KI',
   },
@@ -468,7 +475,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'admin',
     covers: ['/zeiterfassung/perioden/[periodId]'],
     route: (_details, page) => visualPeriodRoute(page),
-    heading: TIME_AREA_HEADER.title,
+    heading: formatPeriod(PERIOD_MONTH + '-01'),
   },
   // The field worker's own view: the lowest bar for clarity, so it has its own references.
   {

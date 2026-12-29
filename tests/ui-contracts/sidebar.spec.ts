@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { Constants } from '@werkflow/database-types';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { ORGANIZATION_MEMORY_LINK } from '@/components/settings/settings-card-texts';
 import { ROLE_LABELS, type OrgRole } from '@/lib/roles';
 import { navItemsFor } from '@/components/sidebar/sidebar-nav-items';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
@@ -336,7 +337,7 @@ for (const role of Constants.public.Enums.org_role) {
   test(`the ${role} settings strip reveals a deep link and lines its picker up with the page tools`, async ({
     page,
   }) => {
-    await openSettings(page, role, 375, '/einstellungen/mitarbeiter');
+    await openSettings(page, role, 375, '/einstellungen/mitarbeiter', 'section', 'Mitarbeiter');
     const people = page
       .getByRole('navigation', { name: 'Einstellungsbereiche' })
       .getByRole('link', { name: 'Mitarbeiter' });
@@ -371,7 +372,7 @@ for (const role of Constants.public.Enums.org_role) {
   test(`the ${role} settings sheet returns focus or follows a link, and Back reveals the last one`, async ({
     page,
   }) => {
-    await openSettings(page, role, 375, '/einstellungen/mitarbeiter');
+    await openSettings(page, role, 375, '/einstellungen/mitarbeiter', 'section', 'Mitarbeiter');
     const strip = page.getByRole('navigation', { name: 'Einstellungsbereiche' });
     const people = strip.getByRole('link', { name: 'Mitarbeiter' });
     const trigger = page.getByRole('button', { name: 'Einstellungsbereiche' });
@@ -422,9 +423,9 @@ for (const role of Constants.public.Enums.org_role) {
 test('Back in the settings moves only the link strip and keeps the page where it was read', async ({
   page,
 }) => {
-  await openSettings(page, 'admin', 375, '/einstellungen/mitarbeiter');
+  await openSettings(page, 'admin', 375, '/einstellungen/kunden');
   const strip = page.getByRole('navigation', { name: 'Einstellungsbereiche' });
-  const people = strip.getByRole('link', { name: 'Mitarbeiter' });
+  const customers = strip.getByRole('link', { name: 'Kunden' });
   const wholesaler = strip.getByRole('link', { name: 'Großhändler' });
   await wholesaler.click();
   await expect(wholesaler).toHaveAttribute('aria-current', 'page');
@@ -445,8 +446,8 @@ test('Back in the settings moves only the link strip and keeps the page where it
     });
   expect(await scrolled()).toEqual([[true, 400, 0]]);
   await page.goBack();
-  await expect(people).toHaveAttribute('aria-current', 'page');
-  await expect.poll(() => visibleInStrip(people)).toBe(true);
+  await expect(customers).toHaveAttribute('aria-current', 'page');
+  await expect.poll(() => visibleInStrip(customers)).toBe(true);
   expect(await scrolled()).toEqual([[true, 400, 0]]);
 });
 
@@ -455,10 +456,12 @@ const JOBS = 'Aufträge & Projekte';
 for (const [name, loadedControl] of [
   [JOBS, 'Ansicht speichern'],
   ['Organisation', 'Organisation speichern'],
+  ['Mitarbeiter', 'Erneut versuchen'],
   ['Profil', 'Profil speichern'],
   ['Rechnungen', 'Nummernkreis hinzufügen'],
   ['Zeiterfassung', 'Zeiterfassung speichern'],
   ['Dokumente & Briefpapier', 'Angaben speichern'],
+  ['Datenexport', 'Export starten'],
 ] as const)
   for (const width of [375, 1280, 1920]) {
     test(`„${name}“ draws its own title and keeps the navigation in place at ${width} px`, async ({
@@ -486,6 +489,10 @@ for (const [name, loadedControl] of [
       await link(name).click();
       await expect(title).toHaveText(name);
       await expect(loaded).toHaveCount(0);
+      if (name === 'Mitarbeiter' || name === 'Datenexport') {
+        // The HTML parser would close the paragraph before a block placeholder on the server-rendered page.
+        await expect(page.getByRole('main').locator('p div[data-slot="skeleton"]')).toHaveCount(0);
+      }
       expect(await navigation.boundingBox()).toEqual(place);
       if (width < 1024) await expect.poll(() => visibleInStrip(link(name))).toBe(true);
 
@@ -613,10 +620,10 @@ test('unsaved entries and the scroll position survive a change between a page wi
   await days.fill('30');
   await body.evaluate((region) => region.scrollTo(0, 90));
 
-  await area('Mitarbeiter').click();
+  await area('Großhändler').click();
   await expect(title).toHaveText('Einstellungen');
   // The tapped link is a new element in the other frame and keeps the keyboard's place.
-  await expect(area('Mitarbeiter')).toBeFocused();
+  await expect(area('Großhändler')).toBeFocused();
   await firstName.fill('Mara');
   await area(JOBS).click();
   await expect(title).toHaveText(JOBS);
@@ -664,8 +671,8 @@ test('a settings page keeps its scroll position on every return, and another pag
     await visit('Großhändler', 'Einstellungen', 200);
   }
   await visit(JOBS, JOBS, 120);
-  await visit('Mitarbeiter', 'Einstellungen', 0);
-  // Mitarbeiter and Großhändler take turns using the same body.
+  await visit('Kunden', 'Einstellungen', 0);
+  // Kunden and Großhändler take turns using the same body.
   await visit(JOBS, JOBS, 120);
   await visit('Großhändler', 'Einstellungen', 200);
 });
@@ -979,7 +986,14 @@ test('the settings loading screen of an organization switch shows its navigation
 test('the organization stays current on its knowledge page and Büro can edit notes and closure days', async ({
   page,
 }) => {
-  await openSettings(page, 'buero', 1280, '/einstellungen/organisation/ki-wissen');
+  await openSettings(
+    page,
+    'buero',
+    1280,
+    '/einstellungen/organisation/ki-wissen',
+    'section',
+    ORGANIZATION_MEMORY_LINK,
+  );
   const column = page.getByRole('complementary', { name: 'Einstellungsbereiche' });
   const org = column.getByRole('link', { name: 'Organisation', exact: true });
   await expect(org).toHaveAttribute('aria-current', 'page');
@@ -987,8 +1001,9 @@ test('the organization stays current on its knowledge page and Büro can edit no
     .getByRole('main')
     .getByText('Du kannst diesen Bereich einsehen, aber nur Admins können ihn bearbeiten.');
   await expect(notice).toHaveCount(0);
-  // The organization's page draws its own frame; its knowledge page below keeps the shared one.
-  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Einstellungen');
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText(
+    ORGANIZATION_MEMORY_LINK,
+  );
   await org.click();
   await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Organisation');
   await column.getByRole('link', { name: 'Großhändler' }).click();
@@ -1000,7 +1015,7 @@ test('the organization stays current on its knowledge page and Büro can edit no
 test('a page scrolls in its body alone, though a control far down holds an unseen input', async ({
   page,
 }) => {
-  await openSettings(page, 'admin', 375, '/einstellungen/mitarbeiter');
+  await openSettings(page, 'admin', 375, '/einstellungen/grosshaendler');
   const main = page.getByRole('main');
   await expect(main.getByRole('button', { name: 'Datei auswählen' })).toHaveCount(1);
   const scrolled = await main.locator('[data-page-body]').evaluate((body) => {
@@ -1221,3 +1236,20 @@ for (const width of [375, 1280]) {
     await expect(count).toHaveCSS('color', width === 375 ? 'rgb(245, 250, 255)' : 'rgb(106, 223, 255)');
   });
 }
+
+test('a dismissed template keeps its draft across a visit to another settings page', async ({ page }) => {
+  await openSettings(page, 'admin', 1280, '/einstellungen/mitarbeiter', 'section', 'Mitarbeiter');
+  const create = page.getByRole('button', { name: 'Vorlage', exact: true });
+  await create.click();
+  const dialog = page.getByRole('dialog', { name: 'Onboardingvorlage veröffentlichen' });
+  const name = dialog.getByRole('textbox', { name: 'Name' });
+  await name.fill('Neu im Kundendienst');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  const areas = page.getByRole('complementary', { name: 'Einstellungsbereiche' });
+  await areas.getByRole('link', { name: 'Profil' }).click();
+  await expect(page.getByRole('heading', { name: 'Profil', exact: true })).toBeVisible();
+  await areas.getByRole('link', { name: 'Mitarbeiter' }).click();
+  await create.click();
+  await expect(name).toHaveValue('Neu im Kundendienst');
+});

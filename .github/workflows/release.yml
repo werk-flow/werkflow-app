@@ -61,7 +61,15 @@ jobs:
       skip: ${{ steps.candidate.outputs.skip }}
       skip_reason: ${{ steps.candidate.outputs.skip_reason }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - id: checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+      - if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        timeout-minutes: 2
         with:
           fetch-depth: 0
 
@@ -112,7 +120,20 @@ jobs:
       sha: ${{ steps.select.outputs.sha }}
       reason: ${{ steps.select.outputs.reason }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - id: checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      # A try that is cut off leaves its token file behind, and the fresh one no longer knows of it.
+      - if: steps.checkout.outcome != 'success'
+        run: rm -f "$RUNNER_TEMP"/git-credentials-*.config
+      - if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        timeout-minutes: 2
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -218,7 +239,17 @@ jobs:
           fi
 
       # The deploy key is the only actor the production ruleset lets update the branch.
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - id: checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          ref: ${{ needs.select.outputs.sha }}
+          fetch-depth: 0
+          ssh-key: ${{ secrets.PRODUCTION_DEPLOY_KEY }}
+      - if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        timeout-minutes: 4
         with:
           ref: ${{ needs.select.outputs.sha }}
           fetch-depth: 0

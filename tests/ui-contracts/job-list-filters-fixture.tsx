@@ -1,6 +1,7 @@
 import { RequestResults } from '@/components/anfragen/request-list-frame';
 import { OffersContent } from '@/components/angebote/offers-content';
-import { InvoiceResults } from '@/components/rechnungen/invoices-columns';
+import { InvoicesContent } from '@/components/rechnungen/invoices-content';
+import { parseInvoiceListQuery } from '@/lib/invoices/list-page';
 import { PageActionProvider } from '@/components/shared/page-action';
 import { parseOfferListQuery } from '@/lib/offers/list-page';
 import { AuftraegeContentSkeleton } from '@/components/loading-states/auftraege-content-skeleton';
@@ -98,21 +99,25 @@ export function OtherListToolbars() {
           results={results}
           detail={undefined}
         />
-        <InvoiceResults
-          tabs={{ value: 'alle', onChange: () => undefined }}
-          search={search}
-          results={results}
-        />
         <OrganizationProvider
           initialMemberships={[]}
           initialActiveOrgId={null}
           initialActiveOrgCookieNeedsSync={false}
         >
           <PageActionProvider>
-            <OffersContent
-              page={{ entries: [], total: 0, hasAnyOffer: false }}
-              query={parseOfferListQuery({})}
-            />
+            <section aria-label="Rechnungsliste">
+              <InvoicesContent
+                isAdmin={false}
+                query={parseInvoiceListQuery({})}
+                page={{ entries: [], total: 0, hasAnyInvoice: false, waitingCount: 0 }}
+              />
+            </section>
+            <section aria-label="Angebotsliste">
+              <OffersContent
+                page={{ entries: [], total: 0, hasAnyOffer: false }}
+                query={parseOfferListQuery({})}
+              />
+            </section>
           </PageActionProvider>
         </OrganizationProvider>
       </main>

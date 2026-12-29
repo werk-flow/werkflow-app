@@ -383,20 +383,30 @@ test('at 768 px the status strip gets a full row above search while loading and 
 test('other list toolbars keep their tabs and search fields usable at 768 px', async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
   await openContractFixture(page, 'other-list-toolbars', TABLET);
-  for (const [status, label] of [
-    ['Anfragestatus', 'Anfragen durchsuchen'],
-    ['Rechnungsstatus', 'Rechnungen durchsuchen'],
-  ] as const) {
-    const strip = page.getByRole('tablist', { name: status });
-    const search = page.getByRole('textbox', { name: label });
-    const tabs = await strip.boundingBox();
-    const box = await search.boundingBox();
-    if (!tabs || !box) throw new Error('Missing tabs or search');
-    expect(tabs.y + tabs.height).toBeLessThan(box.y);
-    await expect(strip.getByRole('tab', { selected: true })).toBeInViewport({ ratio: 1 });
-  }
+  const strip = page.getByRole('tablist', { name: 'Anfragestatus' });
+  const tabs = await strip.boundingBox();
+  const box = await page.getByRole('textbox', { name: 'Anfragen durchsuchen' }).boundingBox();
+  if (!tabs || !box) throw new Error('Missing tabs or search');
+  expect(tabs.y + tabs.height).toBeLessThan(box.y);
+  await expect(strip.getByRole('tab', { selected: true })).toBeInViewport({ ratio: 1 });
+
+  const invoices = page.getByRole('textbox', { name: 'Rechnungen durchsuchen' });
+  const status = page
+    .getByRole('region', { name: 'Rechnungsliste' })
+    .getByRole('button', { name: 'Status: Alle', exact: true });
+  await expect(invoices).toBeInViewport({ ratio: 1 });
+  await expect(status).toBeInViewport({ ratio: 1 });
+  const searchBox = await invoices.boundingBox();
+  const button = await status.boundingBox();
+  if (!searchBox || !button) throw new Error('Missing invoice search or filter');
+  // The width of the machine's font decides whether the filter fits beside the search or takes the next line.
+  const beside = button.x >= searchBox.x + searchBox.width;
+  const below = button.y >= searchBox.y + searchBox.height;
+  expect(beside || below).toBe(true);
+
   // The offer list has its status and customer filters beside search.
+  const offers = page.getByRole('region', { name: 'Angebotsliste' });
   for (const name of [/^Status/, /^Kunde/])
-    await expect(page.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+    await expect(offers.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('textbox', { name: 'Angebote durchsuchen' })).toBeInViewport({ ratio: 1 });
 });

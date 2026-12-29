@@ -61,13 +61,10 @@ Kunden
 Kundenverwaltung und Defaults
 Datenexport
 Alle Daten herunterladen
-Einstellungen
 Mitarbeiter
-Zeigt, wer Freigaben verantwortet und wer diese Verantwortung zeitlich begrenzt vertritt.
-Gilt für Haustechnik Krämer GmbH
+Vorlage
 Onboardingvorlagen
 Wiederverwendbare Ausgangspunkte. Es gibt keine automatisch angelegte Standardvorlage.
-Vorlage
 Noch keine Vorlage eingerichtet.
 WerkFlow legt keine Standardvorlage an. Richte über „Vorlage“ die erste für neue Mitarbeiter ein.
 Meine Verantwortlichkeiten und Vertretungen
@@ -87,4 +84,12 @@ Standard: Admin
 Verantwortlichkeiten und Freigaben
 Feste Rollen bleiben verständlich. Einzelne Freigaben können gezielt übertragen werden, ohne weitere Verwaltungsrechte zu vergeben.
 Änderungen gelten ab der Speicherung. Vergangene Zuständigkeiten und Vertretungszeiträume bleiben im Verlauf erhalten.
+Zeitfreigaben
+Standardrollen
+Erlaubt die Freigabe eingereichter Arbeitszeiten, ohne weitere Verwaltungsrechte zu vergeben.
+Vor dem Speichern wird die effektive Wirkung angezeigt.
+Vertretung eintragen
+Verantwortung ändern
+Aktuell verantwortlich
+Martin Krämer
 Nicht eingestempelt

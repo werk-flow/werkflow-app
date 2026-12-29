@@ -308,3 +308,20 @@ logged.length = 0;
 world.failingTables.clear();
 assert.deepEqual(await reopen(), { success: false, error: 'work_action_failed' });
 assert.equal(logged.length, 0, 'a missing blocker is no failed read');
+
+// A later edit can leave execution_version alone. Only the immutable event identifies our write.
+const eventId = '88000000-0000-4000-8000-00000000000c';
+const jobId = '88000000-0000-4000-8000-00000000000d';
+const createdAt = '2026-10-01T08:00:00.123456+00:00';
+world.tables.jobs = [{ id: jobId, organization_id: ORGANIZATION_A, updated_at: '2026-10-01T08:00:01Z' }];
+world.tables.work_execution_events = [
+  { id: eventId, organization_id: ORGANIZATION_A, job_id: jobId, created_at: createdAt },
+];
+const transition = { event_id: eventId, execution_state: 'in_progress', execution_version: 1 };
+world.rpc = () => ({ data: transition, error: null });
+const start = () =>
+  transitionWorkExecution({ targetType: 'job', targetId: jobId, expectedVersion: 0, toState: 'in_progress' });
+assert.deepEqual(await start(), { success: true, transition, jobUpdatedAt: createdAt });
+world.failingTables.add('work_execution_events');
+assert.deepEqual(await start(), { success: true, transition }, 'a missing stamp cannot undo a saved step');
+assert.deepEqual(logged, [['transitionWorkExecution: event read failed', { code: '08006' }]]);

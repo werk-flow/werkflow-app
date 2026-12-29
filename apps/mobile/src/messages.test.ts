@@ -3,11 +3,11 @@ import type { LeavingQuestion } from '@/outbox/leaving';
 import { TAP_NOT_SAVED } from './clock-messages';
 import {
   leavingWords,
+  NEW_STORE_QUESTION,
   STORE_UNREADABLE,
   tapNotSaved,
-  TIME_KEPT,
   unsavedWords,
-  unsentTimeNotice,
+  unsentWorkNotice,
 } from './messages';
 
 test('the question about unsent time offers „Jetzt senden“ only where a send can help, and says when the rest goes out', () => {
@@ -64,17 +64,22 @@ test('the question says that something waits only when the phone counted it', ()
   expect(title(null)).toBe('Vielleicht nicht alles übertragen');
 });
 
-test('the notice of a store nobody can read and the question before a sign-out say the same about unsent time', () => {
-  const loss = 'Zeiten, die noch nicht übertragen sind, können verloren gehen.';
-  const question = leavingWords('signOut', {
-    counts: 'unreadable',
-    stopped: false,
-    outdated: false,
-    tried: false,
-  });
+test('an unreadable store names every kind of work at sign-out, handover and deletion', () => {
+  const work =
+    'Zeiten, Arbeitsnachweise, Fotos, Kundenentscheidungen und Unterschriften, Materialbuchungen und Meldungen zu Einsätzen';
+  const loss = `${work}, die noch nicht übertragen sind, können verloren gehen.`;
   expect(STORE_UNREADABLE).toEndWith(loss);
-  expect(question.message).toEndWith(loss);
-  expect(question.propose).toBeNull();
+  expect(NEW_STORE_QUESTION.message).toContain(`${work} gehen verloren`);
+  for (const way of ['signOut', 'handOver'] as const) {
+    const question = leavingWords(way, {
+      counts: 'unreadable',
+      stopped: false,
+      outdated: false,
+      tried: false,
+    });
+    expect(question.message).toEndWith(loss);
+    expect(question.propose).toBeNull();
+  }
 });
 
 test('a tap the phone did not store is lost with its person, and the question says how to save it', () => {
@@ -126,6 +131,8 @@ test('an app that is too old says how to save a tap while the phone’s clock is
 });
 
 test('the sign-in promises that unsent time is sent only while the server answers this version of the app', () => {
-  expect(unsentTimeNotice(false)).toContain('Melde dich an, damit sie gesendet werden.');
-  expect(unsentTimeNotice(true)).toBe(TIME_KEPT);
+  expect(unsentWorkNotice(['time'], false)).toContain('Melde dich an, damit sie gesendet werden.');
+  expect(unsentWorkNotice(['time'], true)).toBe(
+    'Auf diesem Gerät liegen noch nicht gesendete Zeiten. Sie bleiben auch nach dem Update gespeichert.',
+  );
 });

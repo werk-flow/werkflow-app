@@ -1,0 +1,46 @@
+# After pictures-report-refused.yaml: on the second job the server refuses a booking too. The report waits
+# for it from then on, so pictures-sent-again.yaml goes before this.
+appId: ${APP_ID}
+name: Pictures booking refused
+---
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- stopApp
+- launchApp
+- scrollUntilVisible:
+    element: .*Waschbecken tauschen.*
+    centerElement: true
+    timeout: 90000
+- tapOn: .*Waschbecken tauschen.*
+- extendedWaitUntil:
+    visible:
+      id: screen-einsatz
+    timeout: 60000
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true&refuses=true')}
+- scrollUntilVisible:
+    element: Aus Lager entnehmen
+    centerElement: true
+    timeout: 90000
+- tapOn: Aus Lager entnehmen
+- scrollUntilVisible:
+    element: Kugelhahn 1/2 Zoll.*
+    centerElement: true
+    timeout: 90000
+- tapOn: Kugelhahn 1/2 Zoll.*
+- scrollUntilVisible:
+    element:
+      text: Entnahme buchen
+      below: Notiz
+    centerElement: true
+    timeout: 90000
+- tapOn:
+    text: Entnahme buchen
+    below: Notiz
+- extendedWaitUntil:
+    visible:
+      id: screen-einsatz
+    timeout: 60000
+- scrollUntilVisible:
+    element: Der Bestand in diesem Lager reicht nicht aus.*
+    centerElement: true
+    timeout: 90000
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}

@@ -28,6 +28,7 @@ import {
   typeIntoDatePickerById,
   visibleText,
 } from './shared';
+import { dismissDialog } from './interaction';
 import { EQUIPMENT_FORM_COPY, MAINTENANCE_FORM_COPY, SERVICE_CASE_CREATE } from './service-area';
 import {
   getInstalledEquipmentByNumber,
@@ -51,8 +52,10 @@ const SERVICE_COPY = {
 } as const;
 
 const EQUIPMENT_COPY = {
-  search: 'Anlagen durchsuchen',
+  search: 'Anlagen nach Nummer, Name, Hersteller, Modell, Kunde oder Kennung durchsuchen',
   categoryFilter: 'Anlagen nach Kategorie filtern',
+  categoryButton: /^Kategorie: /,
+  categoryDialog: 'Kategorie',
   field: {
     location: 'Position am Einsatzort',
     manufacturer: 'Hersteller',
@@ -97,7 +100,7 @@ const EQUIPMENT_RELATION_PREFIXES = {
 } as const;
 
 const SERVICE_CASE_COPY = {
-  search: 'Servicefälle durchsuchen',
+  search: 'Servicefälle nach Nummer, Kunde, Einsatzort oder Anlage durchsuchen',
   convert: 'Als Servicefall übernehmen',
   convertDialog: 'Anfrage als Servicefall übernehmen?',
   convertConfirm: 'Übernehmen',
@@ -196,8 +199,12 @@ export function equipmentListSearch(page: Page): Locator {
 
 /** Filters the equipment list by one category through its picker. */
 export async function filterEquipmentListByCategory(page: Page, category: EquipmentCategory): Promise<void> {
+  const filter = page.getByRole('button', { name: EQUIPMENT_COPY.categoryButton });
+  await filter.click();
   await page.getByRole('combobox', { name: EQUIPMENT_COPY.categoryFilter }).click();
   await page.getByRole('option', { name: EQUIPMENT_CATEGORY_LABELS[category] }).click();
+  await expect(page.getByRole('listbox')).toBeHidden();
+  await dismissDialog(page.getByRole('dialog', { name: EQUIPMENT_COPY.categoryDialog, exact: true }));
 }
 
 /** A history entry of the equipment detail. */

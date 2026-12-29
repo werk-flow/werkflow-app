@@ -13,7 +13,7 @@ import type { EmployeeInventoryStock } from '@/lib/inventory/employee-stock-read
 import { formatInventoryQuantity } from '@/lib/inventory/types';
 import { lastListPage } from '@/lib/ui/list-pagination';
 import { TransferStockButton } from './inventory-item-row-parts';
-import { EMPLOYEE_INVENTORY, StockRow } from './inventory-parts';
+import { EMPLOYEE_INVENTORY, StockRow, StockRows, StockPlacesFrame } from './inventory-parts';
 import { InventoryReadRegion, useLastRead } from './inventory-read';
 
 const PLACES_PER_PAGE = 12;
@@ -22,7 +22,11 @@ type Navigation = ReturnType<typeof useListNavigation>;
 
 /** The field worker's page around its results, loaded and failed. */
 export function EmployeeInventoryFrame({ children }: { children: ReactNode }): ReactElement {
-  return <ListPage {...EMPLOYEE_INVENTORY}>{children}</ListPage>;
+  return (
+    <ListPage title={EMPLOYEE_INVENTORY.title} summary={EMPLOYEE_INVENTORY.summary}>
+      {children}
+    </ListPage>
+  );
 }
 
 /**
@@ -51,7 +55,7 @@ function LoadedStock({ stock, stale }: { stock: EmployeeInventoryStock; stale: b
   });
   const lastPage = lastListPage(stock.placeTotal, PLACES_PER_PAGE);
   // A single page of places turns no page, so it keeps no empty slot below the list for that wait.
-  const pagination = (lastPage > 1 || stock.placePage > 1) && {
+  const pagination = {
     page: stock.placePage,
     total: stock.placeTotal,
     pageSize: PLACES_PER_PAGE,
@@ -60,9 +64,14 @@ function LoadedStock({ stock, stale }: { stock: EmployeeInventoryStock; stale: b
     // „Zurück“ from a page that no longer exists leads to the last one that does.
     onPageChange: (page: number) => navigation.navigate({ stock_places_page: Math.min(page, lastPage) }),
   };
+  const results = placesState(stock, navigation);
   return (
     <InventoryReadRegion stale={stale}>
-      <ListPageContent results={placesState(stock, navigation)} {...(pagination && { pagination })} />
+      {lastPage > 1 || stock.placePage > 1 ? (
+        <ListPageContent results={results} pagination={pagination} />
+      ) : (
+        <ListPageContent results={results} />
+      )}
     </InventoryReadRegion>
   );
 }
@@ -97,21 +106,19 @@ function placesState(stock: EmployeeInventoryStock, navigation: Navigation): Reg
   return {
     kind: 'ready',
     content: (
-      // The line keeps the last place's article pages apart from the pages of places.
-      <div className={stock.placeTotal > PLACES_PER_PAGE ? 'border-b pb-6' : undefined}>
+      <StockPlacesFrame paged={stock.placeTotal > PLACES_PER_PAGE}>
         {stock.places.map((place) => (
-          <div key={place.id} className="not-first:mt-7.5" style={{ hyphens: 'auto' }}>
-            <Section
-              title={place.name}
-              count={place.total}
-              state={{
-                kind: 'ready',
-                content: <PlaceStock place={place} locations={stock.locations} navigation={navigation} />,
-              }}
-            />
-          </div>
+          <Section
+            key={place.id}
+            title={place.name}
+            count={place.total}
+            state={{
+              kind: 'ready',
+              content: <PlaceStock place={place} locations={stock.locations} navigation={navigation} />,
+            }}
+          />
         ))}
-      </div>
+      </StockPlacesFrame>
     ),
   };
 }
@@ -129,7 +136,7 @@ function PlaceStock({
   return (
     <>
       {place.rows.length > 0 ? (
-        <div className="divide-y" aria-busy={navigation.busy} inert={navigation.busy}>
+        <StockRows busy={navigation.busy}>
           {place.rows.map((row) => (
             <StockRow
               key={row.id}
@@ -138,7 +145,7 @@ function PlaceStock({
               action={<TransferStockButton item={row.item} locations={locations} fromLocationId={place.id} />}
             />
           ))}
-        </div>
+        </StockRows>
       ) : place.total > 0 ? (
         <EmptyState
           size="compact"

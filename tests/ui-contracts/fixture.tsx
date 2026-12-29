@@ -11,6 +11,7 @@ import { ForgivingFieldContractFixture } from './forgiving-field-boundaries';
 import { PhotoViewerContractFixture } from './photo-viewer-boundaries';
 import { TableColumnsContractFixture } from './table-columns-boundaries';
 import { PackagesContractFixture } from './leistungen-packages-boundaries';
+import { AutomationCaseContractFixture } from './automation-case-boundaries';
 import { AutomationsContractFixture } from './automations-boundaries';
 import { TextBlocksContractFixture } from './textbausteine-boundaries';
 import { PlanningOptionContractFixture } from './planning-option-boundaries';
@@ -34,6 +35,7 @@ import {
   CustomerWorkContractFixture,
   EmployeeWorkContractFixture,
 } from './customer-boundaries';
+import { ServiceListContractFixture } from './service-list-boundaries';
 import { RequestCaptureContractFixture } from './request-capture-boundaries';
 import { RequestAttachContractFixture } from './request-attach-boundaries';
 import { RequestRecordContractFixture } from './request-record-boundaries';
@@ -902,19 +904,19 @@ createRoot(root).render(
   ) : window.uiContractFixture === 'inventory-movements' ? (
     <InventoryMovementsContractFixture />
   ) : window.uiContractFixture === 'leistungen-packages' ? (
-    <BannerProvider>
-      <PackagesContractFixture />
-    </BannerProvider>
+    <PackagesContractFixture />
   ) : window.uiContractFixture === 'customer-photos' ? (
     <CustomerPhotosContractFixture />
+  ) : window.uiContractFixture === 'automation-case' ? (
+    <BannerProvider>
+      <AutomationCaseContractFixture />
+    </BannerProvider>
   ) : window.uiContractFixture === 'automations' ? (
     <BannerProvider>
       <AutomationsContractFixture />
     </BannerProvider>
   ) : window.uiContractFixture === 'textbausteine' ? (
-    <BannerProvider>
-      <TextBlocksContractFixture />
-    </BannerProvider>
+    <TextBlocksContractFixture />
   ) : window.uiContractFixture === 'leistungen' ? (
     <LeistungenContractFixture />
   ) : window.uiContractFixture === 'customer-conditions' ? (
@@ -985,6 +987,10 @@ createRoot(root).render(
     <PresentationFixture />
   ) : window.uiContractFixture === 'customer' ? (
     <CustomerContractFixture />
+  ) : window.uiContractFixture === 'service-case-list' ? (
+    <ServiceListContractFixture list="cases" />
+  ) : window.uiContractFixture === 'equipment-list' ? (
+    <ServiceListContractFixture list="equipment" />
   ) : window.uiContractFixture === 'customer-create' ? (
     <CreateClientContractFixture />
   ) : window.uiContractFixture === 'customer-work' ? (
@@ -1076,6 +1082,10 @@ createRoot(root).render(
     <ScheduleParkedPickerContractFixture />
   ) : window.uiContractFixture === 'route-refresh' ? (
     <RouteRefreshFixture />
+  ) : window.uiContractFixture === 'office-job-transition' ? (
+    <OfficeJobRefreshFixture>
+      <LifecycleRouteFixture />
+    </OfficeJobRefreshFixture>
   ) : window.uiContractFixture === 'office-job-refresh' ? (
     <OfficeJobRefreshFixture />
   ) : window.uiContractFixture === 'live-read-cause' ? (

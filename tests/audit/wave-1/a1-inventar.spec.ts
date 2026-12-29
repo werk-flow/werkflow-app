@@ -696,7 +696,7 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
       INVENTORY_COPY.movementTarget.correctionOut,
       INVENTORY_MOVEMENT_TYPE_LABELS.stock_out,
       '7',
-      formatInventoryQuantity(-1, 'piece'),
+      `−${formatInventoryQuantity(1, 'piece')}`,
       '6',
       bookedBySomeone,
       outboundReason,

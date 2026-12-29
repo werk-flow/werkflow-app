@@ -5,7 +5,6 @@ import { useSearchParams } from 'next/navigation';
 
 import {
   EMPLOYEE_INVENTORY,
-  hasOwnFilters,
   inventoryPrimary,
   InventoryResults,
   inventoryTabOf,
@@ -19,10 +18,8 @@ import { useOrganization } from '@/components/organization/organization-context'
 import { ListFiltersSkeleton, ListFilterSheetSkeleton } from '@/components/shared/list-filter-buttons';
 import { ListContentFrame, ListPageSkeleton } from '@/components/shared/list-page-frame';
 import { Section } from '@/components/shared/section';
-import { BUTTON_VARIANTS } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
+import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
-import { cn } from '@/lib/utils';
 
 /** `/inventar` while it loads, in the shape the caller's role then gets. */
 export function InventarPageSkeleton(): ReactElement {
@@ -54,25 +51,22 @@ const ORDER_TOOLS = {
   ),
 };
 
-const SUMMARY = <Skeleton className="my-0.5 h-4 w-56" />;
-
-/** The rare actions: a button without a frame, so only its icon shows. */
-const MENU = (
-  <span className={cn(BUTTON_VARIANTS.size.icon, 'flex items-center justify-center')}>
-    <Skeleton className="size-4" />
-  </span>
-);
-
 /** The tab the address names, so nothing moves when its page arrives. */
 function OfficeSkeleton(): ReactElement {
   const tab = inventoryTabOf(useSearchParams().get('tab'));
+  const tools = tab === 'orders' ? ORDER_TOOLS : tab === 'movements' ? HISTORY_TOOLS : ITEM_TOOLS;
   return (
-    <ListPageSkeleton {...OFFICE_INVENTORY} summary={SUMMARY} menu={MENU} primary={inventoryPrimary(tab)}>
+    <ListPageSkeleton
+      title={OFFICE_INVENTORY.title}
+      summary={null}
+      menu={<IconButtonSkeleton />}
+      primary={inventoryPrimary(tab)}
+    >
       <InventoryResults
         tabs={{ loading: true }}
-        {...(!hasOwnFilters(tab) && ITEM_TOOLS)}
-        {...(tab === 'movements' && HISTORY_TOOLS)}
-        {...(tab === 'orders' && ORDER_TOOLS)}
+        filters={tools.filters}
+        search={'search' in tools ? tools.search : undefined}
+        phoneFilter={'phoneFilter' in tools && tools.phoneFilter}
         results={{ kind: 'loading', skeleton: <InventoryTabSkeleton tab={tab} /> }}
       />
     </ListPageSkeleton>
@@ -82,12 +76,16 @@ function OfficeSkeleton(): ReactElement {
 /** The first Lager; how many follow is unknown. */
 function EmployeeSkeleton(): ReactElement {
   return (
-    <ListPageSkeleton {...EMPLOYEE_INVENTORY}>
+    <ListPageSkeleton title={EMPLOYEE_INVENTORY.title} summary={EMPLOYEE_INVENTORY.summary}>
       <ListContentFrame
         results={{
           kind: 'ready',
           content: (
-            <Section title="Lager" state={{ kind: 'loading', skeleton: <StockRowsSkeleton rows={7} /> }} />
+            <Section
+              title={EMPLOYEE_INVENTORY.title}
+              count={null}
+              state={{ kind: 'loading', skeleton: <StockRowsSkeleton rows={7} /> }}
+            />
           ),
         }}
       />

@@ -1,20 +1,22 @@
-import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import type { ReactNode, Ref } from 'react';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { Heading, Text } from '@/components/ui/text';
 import { LIST_CUT } from '@/visit-messages';
 
 /** One part of an Einsatz under its heading, which may count what the part holds. */
 export function VisitSection({
+  ref,
   title,
   count,
   children,
 }: {
+  ref?: Ref<ViewInstance>;
   title: string;
   count?: string | undefined;
   children: ReactNode;
 }) {
   return (
-    <View style={styles.section}>
+    <View ref={ref} collapsable={!ref} style={styles.section}>
       <View style={styles.heading}>
         <Heading size="section">{title}</Heading>
         {count ? (

@@ -6,25 +6,19 @@ Bereitschaft
 Anlagen & Geräte
 Installierte Anlagen an Kundeneinsatzorten mit Kennungen, Dokumenten und Servicehistorie.
 Anlage erfassen
-Alle Kategorien
-Archivierte
-anzeigen
-Gas-Brennwerttherme
-ANL-2026-001
-·
-Familie Hoffmann
-·
-Einfamilienhaus
-Aktiv
-Pufferspeicher 800 l
-ANL-2026-002
-·
-Wohnungsbaugenossenschaft Neckartal eG
-·
-Aktiv
-1–2
-von
+Filter
 2
+Anlagen
+Gas-Brennwerttherme
+Aktiv
+Familie Hoffmann · Einfamilienhaus
+ANL-2026-001 · Wärmeerzeugung
+Vaillant · ecoTEC plus VC 206/5-5
+Pufferspeicher 800 l
+Aktiv
+Wohnungsbaugenossenschaft Neckartal eG · Wohnanlage Uferweg
+ANL-2026-002 · Speicher & Warmwasser
+Buderus
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen

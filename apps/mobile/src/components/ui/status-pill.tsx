@@ -10,7 +10,7 @@ const STATES = {
   open: { box: 'bg-neutral-soft', symbol: 'circle-dashed', role: 'neutral-soft-foreground', tone: 'open' },
   parked: { box: 'bg-parked-soft', symbol: 'circle-parking', role: 'parked-soft-foreground', tone: 'parked' },
   /** Known only as a word: no symbol claims more. */
-  quiet: { box: 'bg-muted', symbol: null, role: 'muted-foreground', tone: 'quiet' },
+  quiet: { box: 'bg-neutral-soft', symbol: null, role: 'neutral-soft-foreground', tone: 'open' },
   waiting: { box: 'bg-warning-soft', symbol: 'hourglass', role: 'warning-soft-foreground', tone: 'waiting' },
   done: { box: 'bg-success-soft', symbol: 'check', role: 'success-soft-foreground', tone: 'done' },
   problem: {
@@ -29,7 +29,7 @@ const STATES = {
   sending: { box: 'bg-muted', symbol: 'cloud-upload', role: 'muted-foreground', tone: 'quiet' },
 } as const;
 
-type PillState = keyof typeof STATES;
+export type PillState = keyof typeof STATES;
 
 /** A state in a word, with its family's symbol and colour. A label its place has no room for wraps. */
 export function StatusPill({ state, label }: { state: PillState; label: string }) {

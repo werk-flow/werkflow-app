@@ -6,6 +6,7 @@ import type { DatabaseParts } from '@/store/device-store';
 
 /** e2e/run.ts reads the file by this name on both phones and proves that it is encrypted. */
 const FILE_NAME = 'werkflow.db';
+const REFUSALS = 'report-refusals';
 const KEY_NAME = 'store-key';
 /** The iPhone gives the key out only while it is unlocked, and to no backup and no other phone. */
 const KEY_OPTIONS = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
@@ -13,6 +14,11 @@ const databaseExists = (): boolean => new File(Paths.document, FILE_NAME).exists
 
 /** The phone's own parts: the key in the Keychain or Android's Keystore, SQLCipher, a file of the app. */
 export const phoneDatabase: DatabaseParts = {
+  readRefusals: () => SecureStore.getItemAsync(REFUSALS, KEY_OPTIONS),
+  writeRefusals: (value) =>
+    value === null
+      ? SecureStore.deleteItemAsync(REFUSALS, KEY_OPTIONS)
+      : SecureStore.setItemAsync(REFUSALS, value, KEY_OPTIONS),
   readKey: () => SecureStore.getItemAsync(KEY_NAME, KEY_OPTIONS),
   writeKey: (key) => SecureStore.setItemAsync(KEY_NAME, key, KEY_OPTIONS),
   deleteKey: () => SecureStore.deleteItemAsync(KEY_NAME, KEY_OPTIONS),

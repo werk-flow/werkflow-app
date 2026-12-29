@@ -60,6 +60,11 @@ const DETAIL_PAGES: readonly DetailPage[] = [
     skeleton: 'app/(app)/mitarbeiter/[userId]/loading.tsx',
   },
   {
+    route: '/automationen/[caseId]',
+    pages: ['components/automationen/case-content.tsx'],
+    skeleton: 'components/automationen/case-skeleton.tsx',
+  },
+  {
     route: '/anfragen/[requestId]',
     pages: ['components/anfragen/request-detail-content.tsx'],
     skeleton: 'app/(app)/anfragen/[requestId]/loading.tsx',
@@ -82,6 +87,11 @@ const DETAIL_PAGES: readonly DetailPage[] = [
     skeleton: 'components/rechnungen/invoices-skeleton.tsx',
   },
   {
+    route: '/zeiterfassung/perioden/[periodId]',
+    pages: ['components/zeiterfassung/time-period-record.tsx'],
+    skeleton: 'components/zeiterfassung/time-period-record-frame.tsx',
+  },
+  {
     route: '/inventar/bestellungen/[orderId]',
     pages: [
       'components/inventar/order-detail-view.tsx',
@@ -93,6 +103,14 @@ const DETAIL_PAGES: readonly DetailPage[] = [
     route: '/inventar/zaehlung/[countId]',
     pages: ['components/inventar/stock-count-record.tsx', 'app/(app)/inventar/zaehlung/[countId]/page.tsx'],
     skeleton: 'components/loading-states/stock-count-page-skeleton.tsx',
+  },
+  {
+    route: '/inventar/warenkoerbe/[basketId]',
+    pages: [
+      'components/inventar/ids-basket-record.tsx',
+      'app/(app)/inventar/warenkoerbe/[basketId]/page.tsx',
+    ],
+    skeleton: 'components/loading-states/ids-basket-page-skeleton.tsx',
   },
 ];
 
@@ -136,8 +154,6 @@ const SINGLE_COLUMN_DETAILS: Readonly<Partial<Record<(typeof DYNAMIC_PHONE_ROUTE
   '/auftraege/projekt/[projectNumber]/[jobNumber]': 'the job detail page of /auftraege/[jobNumber]',
   '/auftraege/projekt/[projectNumber]/[jobNumber]/uebergabe': 'the handover workspace is one column',
   '/auftraege/uebergaben/[targetType]/[targetId]': 'the handover workspace is one column',
-  '/zeiterfassung/perioden/[periodId]': 'the period result is one column of cards and lists',
-  '/inventar/warenkoerbe/[basketId]': 'a basket is its facts above one list of lines to decide',
 };
 
 /** The `DetailColumns` layouts a source renders, in order. */

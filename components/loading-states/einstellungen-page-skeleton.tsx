@@ -14,27 +14,15 @@ import { AccountSecuritySkeleton } from './account-security-skeleton';
 import { DocumentSettingsSkeleton } from './document-settings-skeleton';
 import { InvoiceSettingsSkeleton } from './invoice-settings-skeleton';
 import { AccountingSettingsSkeleton } from './accounting-settings-skeleton';
+import { OrganizationExportSkeleton } from './organization-export-skeleton';
+import { PersonnelSettingsSkeleton } from './personnel-settings-skeleton';
 import { JobPreferencesSkeleton } from './job-preferences-skeleton';
 import { ProfileSettingsSkeleton } from '@/components/loading-states/profile-settings-skeleton';
 import { OrganizationSettingsSkeleton } from './organization-settings-skeleton';
 import { TimeSettingsSkeleton } from './time-settings-skeleton';
 import { SettingsCardSkeleton } from './settings-card-skeleton';
-import {
-  EmptyRegionSkeleton,
-  OrganizationExportSkeleton,
-  WholesalerSettingsSkeleton,
-} from './settings-section-skeletons';
+import { EmptyRegionSkeleton, WholesalerSettingsSkeleton } from './settings-section-skeletons';
 import { KiOrganizationMemorySkeleton } from './ki-memory-skeleton';
-
-function TextLinesSkeleton({ lines }: { lines: number }): ReactElement {
-  return (
-    <div className="space-y-2 sm:col-span-2">
-      {Array.from({ length: lines }).map((_, index) => (
-        <Skeleton key={index} className="h-4 w-full max-w-2xl" />
-      ))}
-    </div>
-  );
-}
 
 /** An area without options yet. */
 const PLACEHOLDER = (
@@ -108,24 +96,7 @@ const SECTION_SKELETONS = {
   dokumente: () => <DocumentSettingsSkeleton />,
   rechnungen: () => <InvoiceSettingsSkeleton />,
   grosshaendler: ({ canEdit }) => <WholesalerSettingsSkeleton canEdit={canEdit} />,
-  mitarbeiter: () => (
-    <>
-      <div className="space-y-4 border-b pb-5">
-        <Skeleton className="h-5 w-44" />
-        <Skeleton className="h-4 w-full max-w-md" />
-        <Skeleton className="h-20 w-full rounded-lg" />
-      </div>
-      <SettingsCardSkeleton>
-        <TextLinesSkeleton lines={2} />
-      </SettingsCardSkeleton>
-      <SettingsCardSkeleton footer>
-        <TextLinesSkeleton lines={3} />
-      </SettingsCardSkeleton>
-      <SettingsCardSkeleton footer>
-        <TextLinesSkeleton lines={3} />
-      </SettingsCardSkeleton>
-    </>
-  ),
+  mitarbeiter: () => <PersonnelSettingsSkeleton />,
   'auftraege-projekte': () => <JobPreferencesSkeleton />,
   buchhaltung: () => <AccountingSettingsSkeleton />,
   kunden: () => PLACEHOLDER,

@@ -1,6 +1,6 @@
 'use client';
 
-import { Download, FileLock2, Plus } from 'lucide-react';
+import { Download, Plus } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -47,7 +47,6 @@ export function PersonnelLifecycleDocumentsList({
     <div>
       <LifecycleHeading
         as="h3"
-        icon={<FileLock2 className="size-4 shrink-0" />}
         title="Geschützte Personalunterlagen"
         note="Getrennt von „Dokumente & Bilder“ und an den Personalstammsatz gebunden."
       >

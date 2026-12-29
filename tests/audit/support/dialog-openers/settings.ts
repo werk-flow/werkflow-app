@@ -33,8 +33,11 @@ import {
 import { seedRefusedClockStart } from '../../../golden/support/db/attention';
 import { refusedPhoneWorkEntry } from '../../../golden/support/steps/attention';
 import {
+  askCustomerButton,
+  askCustomerDialog,
   newPhotoLinkButton,
   newPhotoLinkDialog,
+  openPhotoCaseDeletion,
   photoCaseDeletion,
   photoCaseMenuButton,
   photoCaseReminderButton,
@@ -43,6 +46,7 @@ import {
   photoLinkMessageButton,
 } from '../../../golden/support/steps/automations';
 import { makeReminderDue, REMINDED_CUSTOMER } from '../../../golden/support/db/photo-cases';
+import { ensureFurtherRequest } from '../photo-case-round-fixtures';
 import type { DialogOpener } from '../dialog-opener';
 import { surfaceFixture } from '../surface-fixtures';
 import { layoutNames, prepareLayoutDetails } from '../layout-fixtures';
@@ -158,6 +162,24 @@ export const SETTINGS_OPENERS = {
     },
     layer: (page) => photoCaseDeletion(page, REMINDED_CUSTOMER),
     returnFocus: ({ page }) => photoCaseMenuButton(page, REMINDED_CUSTOMER),
+  },
+  'settings.photo-case-page-delete': {
+    trigger: ({ page }) => openPhotoCaseDeletion(page),
+    layer: (page) => page.getByRole('alertdialog', { name: /^(Anfrage von|Link für) „.+“ löschen\?$/ }),
+    returnFocus: ({ page }) => page.getByRole('button', { name: 'Weitere Aktionen', exact: true }),
+  },
+  'settings.photo-case-ask': {
+    trigger: async ({ page }) => askCustomerButton(page),
+    layer: askCustomerDialog,
+  },
+  // Only a case that waits for its customer again offers the way back.
+  'settings.photo-case-withdraw': {
+    trigger: async ({ page, world, route }) => {
+      await ensureFurtherRequest(world, route);
+      await openSurface(page, { route });
+      return page.getByRole('button', { name: 'Anforderung zurücknehmen', exact: true });
+    },
+    layer: (page) => page.getByRole('alertdialog', { name: 'Anforderung zurücknehmen?', exact: true }),
   },
   'settings.delegation': {
     trigger: async ({ page }) => addDelegationButton(responsibilityCard(page, RESPONSIBILITY)),
