@@ -4,7 +4,7 @@ import '../global.css';
 import { registerRootComponent, requireNativeModule } from 'expo';
 import { NavigationBar } from 'expo-navigation-bar';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StandaloneScreen } from '@/components/standalone-screen';
@@ -29,12 +29,12 @@ function DeviceTrial() {
   const [verdict, setVerdict] = useState<Verdict | null>(null);
   const pending = useRef<{ request: Promise<Verdict>; timer: ReturnType<typeof setTimeout> } | null>(null);
 
-  function discard() {
+  const discard = useCallback(() => {
     if (pending.current) clearTimeout(pending.current.timer);
     pending.current = null;
-  }
+  }, []);
 
-  function check() {
+  const check = useCallback(() => {
     discard();
     const request = runGermanModelTrial(requireNativeModule);
     function finish(answer: Verdict) {
@@ -46,7 +46,7 @@ function DeviceTrial() {
     // Give iOS the same five seconds as Android. A late reply cannot replace a retry.
     pending.current = { request, timer: setTimeout(() => finish('error'), 5000) };
     void request.then(finish);
-  }
+  }, [discard]);
 
   useEffect(() => {
     if (AppState.currentState === 'active') check();
@@ -61,7 +61,7 @@ function DeviceTrial() {
       discard();
       subscription.remove();
     };
-  }, []);
+  }, [check, discard]);
 
   return (
     <SafeAreaProvider>
