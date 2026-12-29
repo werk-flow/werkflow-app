@@ -242,11 +242,26 @@ test('a queued launcher waits for local setup when the main install or Git link 
   wait();
 });
 
-test('a linked checkout with no setup in progress cannot borrow the main install', () => {
-  const { cwd, refused } = queuedWorktree();
-  mkdirSync(join(cwd, '.t3'));
-  // Give the normal path all guard dependencies, but leave the server absent.
+test('a linked checkout outside setup runs its own CLI and refuses an unavailable entry', () => {
+  const { cwd, home, run, refused } = queuedWorktree('checkout');
+  // Keep the installed guard dependencies available independently of the fixture's server.
   renameSync(join(cwd, 'lib'), join(cwd, 'queued-lib'));
   symlinkSync(resolve(import.meta.dir, '..'), join(cwd, 'lib'), 'dir');
+  const install = (root: string, source: string) => {
+    const folder = join(root, 'node_modules', serverName);
+    mkdirSync(join(folder, 'dist'), { recursive: true });
+    const manifest = join(folder, 'package.json');
+    writeFileSync(manifest, JSON.stringify({ name: serverName, version: pin, exports: './dist/cli.js' }));
+    writeFileSync(join(folder, 'dist/cli.js'), source);
+    return manifest;
+  };
+  install(home, 'process.exit(42)');
+  const local = install(cwd, "process.stdout.write('local')");
+  const result = run(staging);
+  expect(result.exitCode, result.stderr.toString()).toBe(0);
+  expect(result.stdout.toString()).toBe('local');
+
+  // Block package resolution here even if a parent of the temporary directory has an install.
+  writeFileSync(local, JSON.stringify({ name: serverName, version: pin, exports: {} }));
   refused('the pinned server is not installed', staging);
 });
