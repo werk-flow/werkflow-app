@@ -5,6 +5,7 @@ import { toEn16931 } from '../../../lib/invoicing/to-en16931';
 import { nextSupplierRegistration, uploadInvoices, uploadLayer } from './invoice-steps';
 import { dismissDialog } from '../../golden/support/steps/interaction';
 import { surfaceFixture } from './surface-fixtures';
+import { formatPeriod } from '../../../lib/time-accounts/presentation';
 import { expect, type Page } from '@playwright/test';
 import type {
   DynamicPhoneRoute,
@@ -149,7 +150,8 @@ export async function detailDestination(
     await page.goto('/zeiterfassung/perioden');
     const content = page.getByRole('main').locator('[data-page-body]');
     await expect(periodPreparationButton(page)).toBeVisible();
-    const open = periodOpenLinks(content);
+    // The reopening dialog also prepares an earlier month in this world.
+    const open = periodOpenLinks(content).filter({ hasText: formatPeriod(businessDate) });
     if ((await open.count()) === 0) {
       // Use the real preparation boundary to obtain a calculated period with
       // employee rows and findings, rather than fabricating protected snapshots.

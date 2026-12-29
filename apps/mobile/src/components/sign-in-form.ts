@@ -1,6 +1,6 @@
 import { z } from '@werkflow/contracts/zod';
 import { useRef, useState } from 'react';
-import type { TextFieldHandle } from '@/components/ui/text-field';
+import type { FieldHandle } from '@/components/ui/form-scroll';
 import { EMAIL_INVALID, PASSWORD_MISSING, SIGN_IN_FAILURES } from '@/messages';
 import type { SignInFailure } from '@/session/session';
 
@@ -21,8 +21,8 @@ export function useSignInForm({
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const email = useRef<TextFieldHandle>(null);
-  const password = useRef<TextFieldHandle>(null);
+  const email = useRef<FieldHandle>(null);
+  const password = useRef<FieldHandle>(null);
 
   /**
    * The text as the fields last sent it. The keyboard's button can come before the last letters are

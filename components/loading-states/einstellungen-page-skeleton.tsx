@@ -14,17 +14,14 @@ import { AccountSecuritySkeleton } from './account-security-skeleton';
 import { DocumentSettingsSkeleton } from './document-settings-skeleton';
 import { InvoiceSettingsSkeleton } from './invoice-settings-skeleton';
 import { AccountingSettingsSkeleton } from './accounting-settings-skeleton';
+import { OrganizationExportSkeleton } from './organization-export-skeleton';
 import { PersonnelSettingsSkeleton } from './personnel-settings-skeleton';
 import { JobPreferencesSkeleton } from './job-preferences-skeleton';
 import { ProfileSettingsSkeleton } from '@/components/loading-states/profile-settings-skeleton';
 import { OrganizationSettingsSkeleton } from './organization-settings-skeleton';
 import { TimeSettingsSkeleton } from './time-settings-skeleton';
 import { SettingsCardSkeleton } from './settings-card-skeleton';
-import {
-  EmptyRegionSkeleton,
-  OrganizationExportSkeleton,
-  WholesalerSettingsSkeleton,
-} from './settings-section-skeletons';
+import { EmptyRegionSkeleton, WholesalerSettingsSkeleton } from './settings-section-skeletons';
 import { KiOrganizationMemorySkeleton } from './ki-memory-skeleton';
 
 /** An area without options yet. */

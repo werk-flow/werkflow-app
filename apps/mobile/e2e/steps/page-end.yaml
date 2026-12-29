@@ -1,0 +1,6 @@
+# Brings the end of a form into view, clear of the clock. Its last button cannot reach the centre, so
+# asking Maestro to centre it only spends swipes until a slow iPhone's time is up.
+appId: ${APP_ID}
+---
+- scroll
+- scroll

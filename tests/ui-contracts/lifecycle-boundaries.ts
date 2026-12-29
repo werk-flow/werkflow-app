@@ -56,6 +56,8 @@ declare global {
       | 'selection'
       | 'selection-limit'
       | 'list-page'
+      | 'service-case-list'
+      | 'equipment-list'
       | 'form-read'
       | 'default'
       | 'dialog-pending'

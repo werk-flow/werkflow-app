@@ -6,6 +6,7 @@ import { ANGEBOTE_NAV_ITEMS } from '@/components/angebote/angebote-navigation';
 import { useEffect, useState, type ComponentType, type ReactElement, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 
+import { SERVICE_NAV_ITEMS } from '@/components/service/service-navigation';
 import { SwitchTargetScope, useOrganization } from '@/components/organization/organization-context';
 import { AreaPageSkeleton } from '@/components/loading-states/area-page-skeleton';
 import { PageHeader } from '@/components/shared/page-header';
@@ -300,7 +301,7 @@ function zeiterfassung(Content?: ComponentType): Shape {
 }
 
 function service(Content?: ComponentType): Shape {
-  return inArea('Service', 3, Content);
+  return inArea('Service', SERVICE_NAV_ITEMS.length, Content);
 }
 
 function angebote(): Shape {

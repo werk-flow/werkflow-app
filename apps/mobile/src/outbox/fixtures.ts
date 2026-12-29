@@ -23,13 +23,17 @@ import {
 import { createPhoneClock } from '../session/phone-clock';
 import { createSession } from '../session/session';
 import { createSessionStore } from '../session/session-store';
+import { createPhotoStore } from '../photos/photo-store';
+import { createReportStore } from '../reports/report-store';
 import { clearingDay, createDayStore } from '../store/day-store';
 import { createDeviceStore } from '../store/device-store';
 import { memoryDatabase } from '../store/fixtures';
+import { createOutcomeStore } from '../visit-outcome/outcome-store';
 import { createLeaving } from './leaving';
 import { createOutbox, type ClockTap } from './outbox';
 import { createOutboxStore } from './outbox-store';
 import { createUnsentTime } from './unsent-time';
+import { createUnsentWork } from './unsent-work';
 
 export const anna = { userId: ANNA, organizationId: ORGANIZATION };
 export const annaElsewhere = { userId: ANNA, organizationId: OTHER_ORGANIZATION };
@@ -193,9 +197,14 @@ export function app(phone = newPhone()) {
     unsent,
     phoneClock,
   });
+  const reportStore = createReportStore(device);
+  const photoStore = createPhotoStore(device);
+  const outcomeStore = createOutcomeStore(device);
+  const work = createUnsentWork(device, store);
   const leaving = createLeaving({
     session,
     store,
+    work,
     checkAccess: client.checkAccess,
     send: outbox.send,
     clock: clockOfPhone,
@@ -225,6 +234,10 @@ export function app(phone = newPhone()) {
     outbox,
     leaving,
     ownTime,
+    reportStore,
+    photoStore,
+    outcomeStore,
+    work,
     unsent,
     clock: clockOfPhone,
     signIn,

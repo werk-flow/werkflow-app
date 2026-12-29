@@ -44,6 +44,25 @@ export async function openPhotoCaseDeletion(page: Page): Promise<Locator> {
   return page.getByRole('menuitem', { name: 'Löschen', exact: true });
 }
 
+export const askCustomerButton = (page: Page): Locator =>
+  page.getByRole('button', { name: 'Noch etwas anfordern', exact: true }).filter({ visible: true });
+
+export const askCustomerDialog = (page: Page): Locator =>
+  page.getByRole('dialog', { name: 'Noch etwas anfordern', exact: true });
+
+/** Asks the customer of a sent case for more; the dialog with the finished message stays open. */
+export async function askCustomer(page: Page, customer: string, wanted: string): Promise<void> {
+  await askCustomerButton(page).click();
+  const form = askCustomerDialog(page);
+  await form.getByRole('textbox', { name: 'Was fehlt noch?' }).fill(wanted);
+  await form.getByRole('button', { name: 'Link erstellen', exact: true }).click();
+  await expect(photoLinkMessageButton(photoLinkDialog(page, customer), 'E-Mail')).toBeVisible();
+}
+
+/** The part of the case page under one title. */
+export const photoCaseSection = (page: Page, title: string | RegExp): Locator =>
+  page.getByRole('region', { name: title });
+
 /** A photo of the case page. */
 const casePhoto = (page: Page, title: string): Locator =>
   page.getByRole('button', { name: `${title} groß ansehen`, exact: true });
