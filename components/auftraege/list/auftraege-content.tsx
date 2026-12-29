@@ -17,8 +17,6 @@ import type { UnifiedListEntry } from '@/lib/jobs/unified-list';
 import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { useLiveAuftraegeData } from '@/hooks/use-live-auftraege-data';
-import { rowIntentPrefetch } from '@/lib/ui/row-intent';
-import { downloadJobDetailContent } from '../job-detail/job-detail-content-download';
 import type { AuftraegeActiveStatusFilter } from './auftraege-list-filters';
 import {
   activeStatusCounts,
@@ -283,8 +281,6 @@ export function AuftraegeContent(props: AuftraegeContentProps) {
     lazyCreateDialogs.useWaiting(state.createDialogOpen),
   );
   const warmBillingSection = useBillingSectionWarmup(isAdminOrManager);
-  // Only over the lists: the create dialog's pointer events bubble through this tree as well.
-  const jobPageIntent = isAdminOrManager ? rowIntentPrefetch(downloadJobDetailContent) : undefined;
 
   const sectionTableProps: AuftraegeSectionTableSharedProps = {
     pagination,
@@ -306,43 +302,41 @@ export function AuftraegeContent(props: AuftraegeContentProps) {
   return (
     <UsableContent name="auftraege" count={state.jobs.length}>
       <JobListSections onIntent={warmBillingSection}>
-        <div className="space-y-6" {...jobPageIntent}>
-          <AuftraegeActiveSection
-            interruptedHref={props.interruptedHref}
-            activeStatusFilter={state.activeStatus}
-            onStatusFilterChange={state.changeActiveStatus}
-            rawActive={rawActive}
-            query={activeQuery}
-            members={members}
-            parkedCount={sectionCount('parked', rawParked, pagination)}
-            onJumpToParked={state.jumpToParked}
-            sectionTableProps={sectionTableProps}
-          />
+        <AuftraegeActiveSection
+          interruptedHref={props.interruptedHref}
+          activeStatusFilter={state.activeStatus}
+          onStatusFilterChange={state.changeActiveStatus}
+          rawActive={rawActive}
+          query={activeQuery}
+          members={members}
+          parkedCount={sectionCount('parked', rawParked, pagination)}
+          onJumpToParked={state.jumpToParked}
+          sectionTableProps={sectionTableProps}
+        />
 
-          <AuftraegeSecondarySection
-            section="parked"
-            title="Parkplatz"
-            headingRef={state.parkedHeading}
-            rawEntries={rawParked}
-            query={state.parkedQuery}
-            members={members}
-            expanded={state.parkplatzExpanded}
-            onToggle={() => state.setParkplatzExpanded((v) => !v)}
-            sectionTableProps={sectionTableProps}
-          />
+        <AuftraegeSecondarySection
+          section="parked"
+          title="Parkplatz"
+          headingRef={state.parkedHeading}
+          rawEntries={rawParked}
+          query={state.parkedQuery}
+          members={members}
+          expanded={state.parkplatzExpanded}
+          onToggle={() => state.setParkplatzExpanded((v) => !v)}
+          sectionTableProps={sectionTableProps}
+        />
 
-          <AuftraegeSecondarySection
-            section="archived"
-            title="Archiv"
-            rawEntries={rawArchived}
-            query={archivedQuery}
-            members={members}
-            expanded={state.archiveOpen}
-            onToggle={state.toggleArchive}
-            isArchive
-            sectionTableProps={sectionTableProps}
-          />
-        </div>
+        <AuftraegeSecondarySection
+          section="archived"
+          title="Archiv"
+          rawEntries={rawArchived}
+          query={archivedQuery}
+          members={members}
+          expanded={state.archiveOpen}
+          onToggle={state.toggleArchive}
+          isArchive
+          sectionTableProps={sectionTableProps}
+        />
 
         {isAdminOrManager && (
           <lazyCreateDialogs.Dialog

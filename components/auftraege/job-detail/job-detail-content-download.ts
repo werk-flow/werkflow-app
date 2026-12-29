@@ -1,7 +1,8 @@
 /**
  * The office's job page is a download of its own (`job-detail-content-loader.tsx`). The office's
- * list page starts it on the first pointer movement or focus over its jobs, and the job page
- * before its reads, so the code travels beside the data.
+ * list page starts it on the first pointer movement or focus over its jobs
+ * (`job-detail-content-intent.tsx`), and the job page before its reads, so the code travels beside
+ * the data.
  *
  * The attribute is the one Next writes on an `import()` inside `dynamic(…)`. Without it, this
  * import is another module with files of its own, and a click downloads 22 KB a second time
