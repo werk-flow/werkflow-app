@@ -1,3 +1,4 @@
+import type { AccountingMonth } from '@/lib/accounting/months-read';
 import type { StoppedStatus } from '@werkflow/copy/field-sync';
 import type { CalendarDispatchState, CapacityState } from '@/lib/calendar/board';
 import type { CommunicationPreferenceState } from '@/lib/customer-relationships/types';
@@ -111,6 +112,7 @@ export type StatusStates = {
   articlePrice: ArticlePriceState;
   archive: 'archived';
   workTemplate: 'draft' | 'published' | 'archived';
+  accountingHandover: AccountingMonth['state'];
   invoice: InvoiceStatus | 'submitted';
   incomingInvoice: IncomingState;
   invoiceSource: 'archived';
@@ -255,6 +257,14 @@ const STATUS_FAMILIES: { readonly [D in StatusDomain]: Readonly<Record<StatusSta
   articlePrice: { current: 'quiet', upcoming: 'planned', earlier: 'quiet' },
   archive: { archived: 'quiet' },
   workTemplate: { draft: 'open', published: 'quiet', archived: 'quiet' },
+  accountingHandover: {
+    open: 'open',
+    draft: 'waiting',
+    handed_over: 'waiting',
+    accepted: 'done',
+    rejected: 'problem',
+    replaced: 'quiet',
+  },
   invoice: { entwurf: 'open', submitted: 'waiting', ausgestellt: 'done', storniert: 'problem' },
   incomingInvoice: { to_check: 'waiting', approved: 'done', disputed: 'problem', rejected: 'problem' },
   invoiceSource: { archived: 'quiet' },
