@@ -158,19 +158,21 @@ test('a waiting completion names every failing gate with the step that clears it
 test.describe('field completion landing', () => {
   test.use({ hasTouch: true });
 
-  // With the app fonts the two actions first fit side by side at 354 px.
-  for (const [width, wrapped, input, scheme] of [
+  for (const [probe, wrapped, input, scheme] of [
     [320, true, 'Enter', 'light'],
     [353, true, 'tap', 'dark'],
     [354, false, 'tap', 'light'],
+    ['last wrapped pixel', true, 'Enter', 'dark'],
+    ['first inline pixel', false, 'tap', 'light'],
     [375, false, 'Enter', 'dark'],
     [768, false, 'tap', 'light'],
     [1280, false, 'Enter', 'light'],
     [1280, false, 'tap', 'dark'],
   ] as const) {
-    test(`${input} at ${width} keeps both actions and the focused reason clear of the header and dock`, async ({
+    test(`${input} at ${probe} keeps both actions and the focused reason clear of the header and dock`, async ({
       page,
     }) => {
+      const width = typeof probe === 'number' ? probe : 375;
       const phone = width < 768;
       // The short desktop fixture needs enough scroll range to reach the gate.
       await page.setViewportSize({ width, height: phone ? 600 : 400 });
@@ -191,11 +193,22 @@ test.describe('field completion landing', () => {
       if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
       await page.addStyleTag({ path: css });
       await page.addStyleTag({ content: 'main { height: 100dvh; display: flex; flex-direction: column; }' });
-      // Whole-pixel glyph rounding on Linux shifts the phone wrap boundary by 3 px.
-      await page.addStyleTag({ content: `${appFonts()} button { text-rendering: geometricPrecision; }` });
+      await page.addStyleTag({ content: appFonts() });
+      // Only the fixed 353/354 probes need fractional glyphs. Linux rounds the native pair 3 px wider.
+      if (probe === 353 || probe === 354)
+        await page.addStyleTag({ content: 'button { text-rendering: geometricPrecision; }' });
       await page.getByRole('main').evaluate((main) => main.setAttribute('data-field-worker', ''));
       await switchScheme(page, scheme);
       await page.evaluate(() => document.fonts.ready);
+      const interrupt = page.getByRole('button', { name: 'Unterbrechen', exact: true });
+      const complete = page.getByRole('button', { name: 'Einsatz abschließen', exact: true });
+      if (typeof probe === 'string') {
+        // Measure the native labels at 375, then test the fit with two 16 px gutters and an 8 px gap.
+        const first = await interrupt.evaluate((el) => el.getBoundingClientRect().width);
+        const second = await complete.evaluate((el) => el.getBoundingClientRect().width);
+        const inline = Math.ceil(16 + first + 8 + second + 16);
+        await page.setViewportSize({ width: wrapped ? inline - 1 : inline, height: 600 });
+      }
       await page.getByRole('tab', { name: 'Details' }).click();
       const link = page.getByRole('link', { name: 'Offene Punkte prüfen' });
       if (input === 'tap') await link.tap();
@@ -214,8 +227,6 @@ test.describe('field completion landing', () => {
         ? await main.locator('[data-page-header]').evaluate((el) => el.getBoundingClientRect().bottom)
         : await main.locator('[data-page-body]').evaluate((el) => el.getBoundingClientRect().top);
       if (phone) expect(topEdge).toBeGreaterThan(0);
-      const interrupt = page.getByRole('button', { name: 'Unterbrechen', exact: true });
-      const complete = page.getByRole('button', { name: 'Einsatz abschließen', exact: true });
       await expect(interrupt).toBeInViewport({ ratio: 1 });
       await expect(complete).toBeInViewport({ ratio: 1 });
       const first = await interrupt.evaluate((el) => el.getBoundingClientRect().top);
