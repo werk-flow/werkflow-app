@@ -174,10 +174,9 @@ tags:
 - assertTrue: ${output.after.signatures === 1 && output.after.decisions === 1}
 # The office replaces the second draft's revision before the signature ticket.
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true&changeRevision=true')}
-- runFlow:
-    file: ../steps/open-report.yaml
-    env:
-      BUTTON: Arbeitsnachweis erstellen
+- tapOn: Arbeitsnachweis erstellen
+- assertVisible:
+    id: screen-arbeitsnachweis
 - runFlow: ../steps/fill-report.yaml
 # Filling the form leaves the page below this field.
 - scrollUntilVisible:
