@@ -1,4 +1,5 @@
 import { use, useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { StockAdjustmentDialog } from '@/components/inventar/inventory-stock-adjustment-dialog';
 import type { StockDialogState } from '@/components/inventar/inventory-form-state';
 import { ItemDialog } from '@/components/inventar/inventory-item-dialog';
@@ -209,7 +210,8 @@ export function InventoryRefreshContractFixture(): React.JSX.Element {
       const next = inventoryRead(answer);
       window.uiContractInventoryTab = next.readKey;
       if (settle) settle(next);
-      else setRead(next);
+      // Let the contract measure the first render before a lazy tab's import resolves.
+      else flushSync(() => setRead(next));
       settle = null;
     };
     // As in Next, a refresh the page asked for stays open until its read answers.

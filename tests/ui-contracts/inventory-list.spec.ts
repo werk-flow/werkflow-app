@@ -10,6 +10,19 @@ import {
 
 const office = { heading: 'Inventar', stylesheet: true, extraCss: appFonts() };
 
+function firstOrder(main: Element, answer?: 'orders' | 'orders-without-baskets') {
+  if (answer) window.uiContractAnswerInventoryRead(answer);
+  const row = main.querySelector(
+    window.innerWidth < 768 ? 'ul[aria-label="Bestellungen"] [data-slot=list-row]' : 'tbody tr',
+  );
+  if (!row) throw new Error('Missing first order row');
+  return {
+    top: row.getBoundingClientRect().top,
+    loading: row.hasAttribute('data-skeleton'),
+    baskets: main.querySelector<HTMLElement>('ul[aria-label="Empfangene Warenkörbe"]')?.innerText ?? null,
+  };
+}
+
 async function checkLoading(page: Page, row: Locator) {
   await page.evaluate(() => window.uiContractInventoryLoading(true));
   await expect(row).toHaveCount(0);
@@ -68,6 +81,23 @@ for (const width of [320, 375, 768, 1280, 1920]) {
     await expect(place.getByRole('button', { name: 'Umlagern', exact: true })).toBeVisible();
     await checkLoading(page, count);
   });
+  for (const answer of ['orders', 'orders-without-baskets'] as const) {
+    test(`${answer} keeps the first order in place while its code loads at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await openContractFixture(page, 'inventory-refresh', office);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const main = page.getByRole('main');
+      const loading = await main.evaluate(firstOrder, answer);
+      expect(loading.loading).toBe(true);
+      await expect(main.getByRole('link', { name: /GM-20413/ })).toBeVisible();
+      const ready = await main.evaluate(firstOrder);
+      expect(ready.loading).toBe(false);
+      expect(Math.abs(loading.top - ready.top), 'first order displacement').toBeLessThanOrEqual(8);
+      expect(loading.baskets).toEqual(ready.baskets);
+      if (answer === 'orders') expect(ready.baskets).toContain('Bestellung unklar');
+      else expect(ready.baskets).toBeNull();
+    });
+  }
   test(`Bestellungen keeps its order link and tools at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await openContractFixture(page, 'inventory-refresh', office);
@@ -250,13 +280,22 @@ test('simultaneous refresh failures name each retry outside the inert orders and
   await page.evaluate(() => window.uiContractAnswerInventoryRead('orders'));
   const main = page.getByRole('main');
   await expect(main.getByRole('region', { name: 'Empfangene Warenkörbe' })).toBeVisible();
-  await page.evaluate(() => window.uiContractAnswerInventoryRead('orders-and-baskets-failed'));
   const retained = main.locator('[data-slot=stale-content][inert]');
-  await expect(retained).toHaveCount(2);
-  await expect(retained).toContainText(['Warenkorb von', 'GM-20500']);
   for (const section of ['Warenkörbe', 'Bestellungen']) {
+    await page.evaluate(() => window.uiContractAnswerInventoryRead('orders-and-baskets-failed'));
+    await expect(retained).toHaveCount(2);
+    await expect(retained).toContainText(['Warenkorb von', 'GM-20500']);
+    for (const name of [/Warenkorb von/, /GM-20413/]) {
+      const link = main.getByRole('link', { name });
+      await link.focus();
+      await expect(link).not.toBeFocused();
+    }
     const notice = main.getByRole('status').filter({ hasText: section });
-    await expect(notice.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible();
+    await notice.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+    await page.evaluate(() => window.uiContractAnswerInventoryRead('orders'));
+    await expect(retained).toHaveCount(0);
+    await expect(main.getByRole('link', { name: /Warenkorb von/ })).toBeVisible();
+    await expect(main.getByRole('link', { name: /GM-20413/ })).toBeVisible();
   }
 });
 

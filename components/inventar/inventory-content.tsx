@@ -2,7 +2,7 @@
 
 import { FileUp, PackageSearch, RefreshCw } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import { useState, type ReactElement, type ReactNode } from 'react';
+import { lazy, Suspense, useState, type ReactElement, type ReactNode } from 'react';
 
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
@@ -18,6 +18,7 @@ import type { RealtimeTable } from '@/lib/realtime/tables';
 import type { InventoryMovementPage, InventoryOverview } from '@/lib/inventory/types';
 import { lastListPage } from '@/lib/ui/list-pagination';
 import { InventoryDialogs } from './inventory-dialogs';
+import { IdsWaitingBasketList } from './ids-basket-list';
 import { IdsShopAction } from './ids-shop-action';
 import {
   inventoryItemFilters,
@@ -35,7 +36,7 @@ import {
 } from './inventory-parts';
 import { InventoryMovementsSkeleton } from './inventory-movement-columns';
 import { InventoryTabSkeleton } from './inventory-tab-skeleton';
-import { OrderTools, PurchaseOrderListSkeleton } from './order-list-skeleton';
+import { OrderGroup, OrderTools, PurchaseOrderListSkeleton } from './order-list-skeleton';
 import { useInventoryEditing } from './use-inventory-editing';
 import { useInventoryFilters } from './use-inventory-filters';
 import { InventoryReadRegion, useOfficeRead, type OfficeRead, type OfficeReads } from './inventory-read';
@@ -43,10 +44,20 @@ import { useInventoryPreview } from './inventory-preview';
 import type { InventoryPreview } from './inventory-item-row-parts';
 
 // Only the office's open tab loads its rows.
-const PurchaseOrderListView = dynamic(
-  () => import('./order-list-view').then((mod) => mod.PurchaseOrderListView),
-  { loading: () => <PurchaseOrderListSkeleton /> },
+const PurchaseOrderListView = lazy(() =>
+  import('./order-list-view').then((mod) => ({ default: mod.PurchaseOrderListView })),
 );
+
+/** The read has answered. Only the order code is missing. */
+function orderListFallback(baskets: OfficeRead['waitingBaskets'], stale: boolean) {
+  return (
+    <OrderGroup>
+      <IdsWaitingBasketList baskets={baskets} stale={stale} />
+      <PurchaseOrderListSkeleton />
+    </OrderGroup>
+  );
+}
+
 // Only the office opens it, and only from the orders tab.
 const PurchaseOrderCreateDialog = lazyDialog(() =>
   import('./order-create-dialog').then((mod) => mod.PurchaseOrderCreateDialog),
@@ -257,19 +268,21 @@ function InventoryTabResults({
     case 'orders':
       return (
         orders && (
-          <PurchaseOrderListView
-            preview={preview}
-            ordersStale={ordersStale}
-            basketsStale={basketsStale}
-            orders={orders}
-            waitingBaskets={waitingBaskets ?? { status: 'loaded', baskets: [] }}
-            filtered={query.orderState !== 'all' || query.supplier !== 'all'}
-            onReset={filters.resetOrderFilters}
-            page={query.page}
-            navigation={navigation}
-            onCreate={() => layers.setOrderOpen(true)}
-            createPending={layers.orderPending}
-          />
+          <Suspense fallback={orderListFallback(waitingBaskets, basketsStale)}>
+            <PurchaseOrderListView
+              preview={preview}
+              ordersStale={ordersStale}
+              basketsStale={basketsStale}
+              orders={orders}
+              waitingBaskets={waitingBaskets}
+              filtered={query.orderState !== 'all' || query.supplier !== 'all'}
+              onReset={filters.resetOrderFilters}
+              page={query.page}
+              navigation={navigation}
+              onCreate={() => layers.setOrderOpen(true)}
+              createPending={layers.orderPending}
+            />
+          </Suspense>
         )
       );
   }

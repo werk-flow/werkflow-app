@@ -41,7 +41,7 @@ export function PurchaseOrderListView({
   basketsStale?: boolean;
   preview?: InventoryPreview;
   /** Received IDS baskets, listed above the orders while one waits. */
-  waitingBaskets: IdsWaitingBaskets;
+  waitingBaskets: IdsWaitingBaskets | null;
   filtered: boolean;
   onReset: () => void;
   page: number;
@@ -54,16 +54,7 @@ export function PurchaseOrderListView({
   useRealtimeRouterRefresh({ tables: ['jobs', 'projects'] });
   return (
     <OrderGroup>
-      {basketsStale ? (
-        <InventoryReadRegion
-          stale
-          notice="Die empfangenen Warenkörbe konnten nicht aktualisiert werden und sind eventuell nicht mehr aktuell."
-        >
-          <IdsWaitingBasketList baskets={waitingBaskets} />
-        </InventoryReadRegion>
-      ) : (
-        <IdsWaitingBasketList baskets={waitingBaskets} />
-      )}
+      <IdsWaitingBasketList baskets={waitingBaskets} stale={basketsStale} />
       {orders.status === 'failed' ? (
         <RegionLoadError title="Die Bestellungen konnten nicht geladen werden" />
       ) : (
