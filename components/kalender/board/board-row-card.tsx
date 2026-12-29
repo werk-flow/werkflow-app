@@ -1,8 +1,8 @@
 'use client';
 
-import { memo } from 'react';
+import { memo, useContext } from 'react';
 import { CalendarLane, type CalendarLanePlacement } from '@/components/shared/calendar-grid';
-import { useMediaQuery } from '@/hooks/use-media-query';
+import { WeekVisitContext } from '@/components/shared/calendar-visit';
 import { type CalendarBoardRow, type CalendarDispatchState } from '@/lib/calendar/board';
 import type { CalendarJob } from '@/lib/jobs/types';
 import { useBoardAbsences } from '../board-absences-context';
@@ -98,7 +98,7 @@ export const BoardRowCard = memo(function BoardRowCard(props: BoardRowCardProps)
   const { job, startDate, row, dispatchState, materialDemand, compact, locked, actions, startDrag } = props;
   const { hovered, onHoverLink } = props;
   const { people } = useBoardAbsences();
-  const wide = useMediaQuery('(min-width: 1536px)');
+  const week = useContext(WeekVisitContext);
   const warnings = unavailableAssigneeWarnings(job, people);
   const details = visitDetails(job, dispatchState, materialDemand);
   const linked = hovered && (job.assignedEmployeeRecordIds?.length ?? 0) > 1;
@@ -109,7 +109,7 @@ export const BoardRowCard = memo(function BoardRowCard(props: BoardRowCardProps)
       <CalendarCard
         job={job}
         size="board"
-        week={wide ? 'wide' : 'desktop'}
+        week={week}
         compact={compact}
         chips={warnings.chips}
         details={details}

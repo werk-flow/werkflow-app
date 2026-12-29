@@ -36,7 +36,7 @@ test('a time collision marks both visits, never their adjacent neighbour, and ke
   await expect(first).toHaveAccessibleName(
     /Heizung im Dachgeschoss kontrollieren.*09:00–11:00.*Konflikt.*Rückfrage/,
   );
-  await expect(first.getByText('09:00–11:00')).toBeVisible();
+  await expect(first.getByText('09:00 – 11:00', { exact: true })).toBeVisible();
   await expect(first.getByText(/Wohnungsbaugesellschaft/)).toBeVisible();
   const title = first.getByText('Heizung im Dachgeschoss kontrollieren', { exact: true });
   await expect(title).toHaveCSS('text-overflow', 'ellipsis');
@@ -55,7 +55,8 @@ test('a time collision marks both visits, never their adjacent neighbour, and ke
   await page.keyboard.press('Escape');
   await expect(first).toBeFocused();
   await page.getByRole('button', { name: 'Telefonansicht' }).click();
-  await expect(first).toHaveAccessibleName(/Konflikt/);
+  await expect(first).toHaveAccessibleName(/09:00–11:00.*Konflikt/);
+  await expect(first.getByText('09:00–11:00', { exact: true })).toBeVisible();
   await expect(second).toHaveAccessibleName(/Konflikt/);
   const thursday = page.getByRole('region', { name: 'Do 10.9.', exact: true });
   await expect(thursday.getByRole('button', { name: /Nachtschicht.*Konflikt/ })).toBeVisible();
