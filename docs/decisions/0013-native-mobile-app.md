@@ -399,3 +399,7 @@ Decided for werk-flow/werkflow-planning#730. It adds one exception to "none wait
 Until Play internal testing is available, the owner can try staging on an Android phone. This is an exception to [the signing rule](#local-data-on-a-lost-phone). A separate GitHub Actions job signs the direct installer with the Android upload key from the `phone-staging` environment. The build job has no access to that key.
 
 Play App Signing holds the key for installs from Play. The different signatures prevent an in-place update. Uninstalling erases local work, so the [switch to Play](../technical/phone-setup.md#switch-to-play-internal-testing) waits until every user's work has reached DEV.
+
+## Amendment 2026-12-29: staging
+
+“DEV” here means [staging](../technical/environments.md).
