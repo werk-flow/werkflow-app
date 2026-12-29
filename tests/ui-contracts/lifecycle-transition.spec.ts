@@ -140,7 +140,7 @@ test('a read somebody waits for shows its state under the open dialog', async ({
   const dialog = transitionDialog(page, 'not_started', 'in_progress');
   await expect(dialog.getByRole('status')).toHaveText(remoteUpdateMessage);
   await expect(remoteUpdateHint(page)).toHaveCount(1);
-  await expect(page.getByText('Aktualisieren', { exact: true })).toHaveCount(1);
+  await expect(textInDom(page, 'Aktualisieren')).toHaveCount(1);
   await expect(dialog.getByRole('button', { name: 'Abbrechen' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(dialog.getByRole('button', { name: 'Aktualisieren' })).toBeFocused();
