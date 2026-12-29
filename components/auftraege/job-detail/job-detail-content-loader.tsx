@@ -1,21 +1,28 @@
 'use client';
 
+import type { ComponentProps } from 'react';
 import dynamic from 'next/dynamic';
 
 import { useOrganization } from '@/components/organization/organization-context';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
-import { downloadJobDetailContent } from './job-detail-content-download';
+import { downloadJobDetailContent, loadJobDetailContent } from './job-detail-content-download';
+import { ServerHtmlUntilLoaded } from './server-html-until-loaded';
 
 // The field worker opens the same address and gets another page. All client code an address
 // reaches statically shares one chunk list, which the worker's job list prefetches, so a static
 // import put the whole office page into every field cold start (`lab.field.cold-start`).
 // Without a `loading` part it opens no boundary of its own: while the code is under way, the
 // route's loading view stays. The import stands inside `dynamic(…)`, so Next names its files in the
-// page itself: a change around a page whose code is still missing makes React drop the finished
-// page for its loading view.
-export const JobDetailContent = dynamic(() =>
-  import('./job-detail-content').then((mod) => mod.JobDetailContent),
-);
+// page itself and the browser fetches them with the HTML.
+const OfficeJobPage = dynamic(() => import('./job-detail-content').then((mod) => mod.JobDetailContent));
+
+export function JobDetailContent(props: ComponentProps<typeof OfficeJobPage>) {
+  return (
+    <ServerHtmlUntilLoaded load={loadJobDetailContent}>
+      <OfficeJobPage {...props} />
+    </ServerHtmlUntilLoaded>
+  );
+}
 
 // The page hands these two over as finished parts, so it names them itself. They come out of the
 // same download: only the office sees a job's orders and its Abrechnungsgrundlage.

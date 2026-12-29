@@ -832,7 +832,8 @@ else if (hydrationRoot)
     hydrationRoot,
     hydrationRoot.dataset.fixture === 'instruction-hydration' ||
       hydrationRoot.dataset.fixture === 'request-list-hydration' ||
-      hydrationRoot.dataset.fixture === 'offer-list-hydration'
+      hydrationRoot.dataset.fixture === 'offer-list-hydration' ||
+      hydrationRoot.dataset.fixture === 'late-code-hydration'
       ? hydrationRoot.dataset.fixture
       : 'auftraege-hydration',
   );
