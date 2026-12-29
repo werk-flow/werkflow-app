@@ -153,7 +153,7 @@ test('a waiting completion names every failing gate with the step that clears it
   );
 });
 
-test('the phone dock focuses the open points with the heading and first reason below the sticky header', async ({
+test('the phone dock focuses open points with both actions and the reason below the sticky header', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 600 });
@@ -184,6 +184,11 @@ test('the phone dock focuses the open points with the heading and first reason b
     .locator('[data-page-header]')
     .evaluate((el) => el.getBoundingClientRect().bottom);
   expect(headerBottom).toBeGreaterThan(0);
+  for (const name of ['Unterbrechen', 'Einsatz abschließen']) {
+    const action = page.getByRole('button', { name, exact: true });
+    await expect(action).toBeInViewport({ ratio: 1 });
+    expect(await action.evaluate((el) => el.getBoundingClientRect().top), name).toBeGreaterThan(headerBottom);
+  }
   expect(await gates.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(headerBottom);
 });
 

@@ -219,7 +219,7 @@ export function WorkLifecycleCompletionGateList({
   onRefusal: (message: string | null) => void;
 }): ReactElement {
   return (
-    <section id={id} aria-label="Vor dem Abschließen offen" className="space-y-2 text-sm max-md:scroll-mt-28">
+    <section id={id} aria-label="Vor dem Abschließen offen" className="space-y-2 text-sm max-md:scroll-mt-32">
       <p className="text-muted-foreground">Vor dem Abschließen ist noch offen:</p>
       <ul>
         {gates.map((gate) => {
