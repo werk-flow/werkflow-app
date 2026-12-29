@@ -314,7 +314,7 @@ await withReadRequest(new Request('https://example.test/'), async () => {
   assert.deepEqual((await readinessSite()).details, [site.name, site.access_notes]);
 });
 
-// A dangling site is missing. A failed detail read seeds neither a job nor a site.
+// A configured site with no matching row still needs a scoped readiness read.
 await inRender(async () => {
   assert.ok((await getJobByNumber(jobNumber)).success);
   world.tables.client_sites = [];
@@ -322,9 +322,17 @@ await inRender(async () => {
   const missing = await readinessSite();
   assert.equal(missing.state, 'unknown');
   assert.equal(missing.loadFailed, undefined);
+  assert.deepEqual(logged, []);
+
+  waits.reset();
+  waits.failing.add('client_sites');
+  assert.equal((await readinessSite()).loadFailed, true);
+  assert.equal(waits.rounds.flat().filter((name) => name === 'client_sites').length, 1);
 });
+assert.deepEqual(logged.splice(0), ['loadSiteFacts: site failed']);
+
+// A failed detail read seeds neither a job nor a site.
 world.tables.client_sites = [site];
-assert.deepEqual(logged, []);
 waits.reset();
 await inRender(async () => {
   waits.failing.add('client_sites');
