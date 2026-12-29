@@ -33,8 +33,11 @@ export type ListPageToolbarProps<Value extends string> = {
   search?: Search;
   phoneFilter?: ReactNode;
   filters?: ReactNode;
-  /** Keep a full row for a section's filters even when it has no tabs. */
-  filtersBelowSearch?: boolean;
+  /**
+   * The toolbar of a further section below the page's own list: its filters keep a full row without tabs,
+   * and it marks no page region, because a list page has one of each.
+   */
+  secondary?: boolean;
   chips?: ReactNode;
   count?: ReactNode;
   notice?: ReactNode;
@@ -161,14 +164,15 @@ export function ListPageToolbar<Value extends string>({
   search,
   phoneFilter,
   filters,
-  filtersBelowSearch,
+  secondary,
   chips,
   count,
   notice,
   refresh,
 }: ListPageToolbarProps<Value>) {
   // Tabs fill the search row, so only a list without them has room for its filters there.
-  const besideSearch = Boolean(filters && search && !tabs && !filtersBelowSearch);
+  const besideSearch = Boolean(filters && search && !tabs && !secondary);
+  const region = (name: 'tools' | 'filters') => (secondary ? undefined : name);
   const ownRefresh = search ? undefined : refresh;
   // With the sidebar at tablet width, a search and the jump can leave less than one tab.
   // Reserve the same row for the loading strip, before the jump and counts are known.
@@ -186,7 +190,7 @@ export function ListPageToolbar<Value extends string>({
         >
           {(search || phoneFilter || ownRefresh) && (
             <div
-              data-pattern-region="tools"
+              data-pattern-region={region('tools')}
               className={cn(
                 'min-w-0 items-center gap-2',
                 search || ownRefresh ? 'flex' : 'flex md:hidden',
@@ -205,7 +209,7 @@ export function ListPageToolbar<Value extends string>({
           {(tabs || jump) && <ListViews tabs={tabs} jump={jump} stacked={stacked} />}
           {besideSearch && (
             <div
-              data-pattern-region="filters"
+              data-pattern-region={region('filters')}
               className={cn(
                 'min-w-0 flex-wrap items-center gap-2.5',
                 phoneFilter ? 'hidden md:flex' : FILTERS_UNDER_SEARCH,
@@ -218,7 +222,7 @@ export function ListPageToolbar<Value extends string>({
       )}
       {filters && !besideSearch && (
         <div
-          data-pattern-region="filters"
+          data-pattern-region={region('filters')}
           className={cn('mb-3.5 flex-wrap items-center gap-2.5', phoneFilter ? 'hidden md:flex' : 'flex')}
         >
           {filters}

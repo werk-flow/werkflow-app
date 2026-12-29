@@ -1,6 +1,6 @@
 /**
- * Read connection settings from the target's backup. Leave `.env.local` alone.
- * Local creates a missing owner. `--target dev` selects staging. Production requires `--confirm-prod`.
+ * Read the target's backup without changing `.env.local`.
+ * Only local creates an owner. Production requires `--confirm-prod`.
  *
  * Reset deletes the owner's organizations and R2 objects but refuses the beta partner's ID.
  * It can delete other members' accounts (including real users) and accounts found by demo
@@ -33,7 +33,7 @@ const RANGE_START = '2026-08-03';
 const RANGE_END = '2026-11-27';
 const ENV_FILES = {
   local: '.env.local-stack-backup',
-  dev: '.env.dev-backup',
+  staging: '.env.dev-backup',
   prod: '.env.live-backup',
 } as const;
 
@@ -3660,9 +3660,9 @@ async function main(): Promise<void> {
     return index >= 0 ? (args[index + 1] ?? null) : null;
   };
   const target = readFlag('--target');
-  if (target !== 'local' && target !== 'dev' && target !== 'prod')
+  if (target !== 'local' && target !== 'staging' && target !== 'prod')
     throw new Error(
-      'Usage: bun scripts/seed-demo-data.ts --target local|dev|prod [--phase reset|seed] [--confirm-prod]',
+      'Usage: bun scripts/seed-demo-data.ts --target local|staging|prod [--phase reset|seed] [--confirm-prod]',
     );
   if (target === 'prod' && !args.includes('--confirm-prod')) throw new Error('PROD needs --confirm-prod');
   const phase = readFlag('--phase') ?? 'all';
@@ -3673,7 +3673,7 @@ async function main(): Promise<void> {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const owner = await findOwner(admin, target, password);
-  const environment = { local: 'local', dev: 'staging', prod: 'production' }[target];
+  const environment = target === 'prod' ? 'production' : target;
   log(`target ${environment} (${new URL(url).host})`);
 
   if (phase === 'all' || phase === 'reset') await resetOwnerOrganizations(admin, owner.id);
