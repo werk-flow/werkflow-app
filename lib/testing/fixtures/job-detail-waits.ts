@@ -5,6 +5,7 @@ import { mock, setSystemTime } from 'bun:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { isJsonRecord } from '@/lib/supabase/json';
+import type { WorkHandoverTarget } from '@/lib/work-handover/types';
 import {
   CALLER_ID,
   ORGANIZATION_A,
@@ -126,6 +127,7 @@ const { readOrganizationJob } = await import('@/lib/jobs/job-access-reads');
 const { getJobInstructionItems } = await import('@/lib/jobs/instruction-items-actions');
 const { previewDispatchReadiness } = await import('@/lib/dispatch/actions');
 const { getJobMaterialLines } = await import('@/lib/inventory/actions');
+const { getWorkHandoverWorkspace } = await import('@/lib/work-handover/actions');
 
 Object.assign(globalThis, { AsyncLocalStorage });
 const rendererPath = 'next/dist/compiled/react-server-dom-turbopack/server.node';
@@ -220,7 +222,7 @@ for (const [size, visits] of [
       assert.equal(field(actual.props, 'lifecycleSnapshot', 'readinessLoadFailed'), false);
       assert.ok(field(actual.props, 'handoverWorkspace'));
       assert.equal(calls.filter((name) => name === 'job_material_lines').length, 1);
-      assert.ok(calls.length <= (siteId ? 37 : 35) && waits.rounds.length <= (siteId ? 7 : 5), trace);
+      assert.ok(calls.length <= (siteId ? 37 : 35) && waits.rounds.length <= (siteId ? 6 : 4), trace);
       const sections = waits.rounds[siteId ? 3 : 2] ?? [];
       assert.ok(sections.includes('job_instruction_items') && sections.includes('job_material_lines'), trace);
       assert.equal(calls.filter((name) => name === 'jobs').length, 2, trace);
@@ -351,4 +353,129 @@ assert.deepEqual(await getJobMaterialLines(jobId), missingJob);
 await inRender(async () => {
   assert.deepEqual(await getJobByNumber(jobNumber), missingJob);
   assert.deepEqual(await previewDispatchReadiness({ jobId }), missingTarget);
+});
+
+// A successful detail read establishes scope only. The handover sees a later edit.
+world.tables.jobs = [job];
+job.project_id = null;
+const target = { targetType: 'job', targetId: jobId } as const;
+const related = [
+  'document_links',
+  'rpc/get_work_handover_gate_snapshot',
+  'work_artifacts',
+  'work_handover_packages',
+];
+signInAs(world, 'buero');
+member.role = 'buero';
+await inRender(async () => {
+  assert.ok((await getJobByNumber(jobNumber)).success);
+  job.title = 'Pumpe tauschen';
+  job.execution_version = 3;
+  site.name = 'Lager';
+  waits.reset();
+  const result = await getWorkHandoverWorkspace(target);
+  assert.ok(result.success);
+  assert.equal(result.workspace.targetSnapshot.title, job.title);
+  assert.equal(result.workspace.targetSnapshot.siteName, site.name);
+  assert.equal(result.workspace.executionVersion, job.execution_version);
+  const targetRound = waits.rounds.find((round) => round.includes('jobs'));
+  assert.ok(
+    related.every((name) => targetRound?.includes(name)),
+    JSON.stringify(waits.rounds),
+  );
+});
+
+async function assertHandoverFailure(error: string, input: WorkHandoverTarget = target) {
+  assert.deepEqual(await getWorkHandoverWorkspace(input), { success: false, error });
+}
+
+// If the target fails, a sequential reader never starts the related reads.
+async function assertTargetFirst(input: WorkHandoverTarget = target) {
+  waits.reset();
+  waits.failing.add(input.targetType === 'job' ? 'jobs' : 'projects');
+  await assertHandoverFailure('work_handover_target_load_failed', input);
+  assert.deepEqual(
+    waits.rounds.flat().filter((name) => related.includes(name)),
+    [],
+  );
+  waits.reset();
+}
+await inRender(() => assertTargetFirst());
+await withReadRequest(new Request('https://example.test/'), async () => {
+  assert.ok((await getJobByNumber(jobNumber)).success);
+  await assertTargetFirst();
+});
+
+await inRender(async () => {
+  waits.failing.add('client_sites');
+  assert.deepEqual(await getJobByNumber(jobNumber), { success: false, error: 'load_failed' });
+  await assertTargetFirst();
+  assert.ok((await getJobByNumber(jobNumber)).success);
+  await assertTargetFirst({ targetType: 'project', targetId: jobId });
+  await assertTargetFirst({ targetType: 'job', targetId: foreignId });
+
+  // Even a holder in both organizations cannot carry the first organization's proof across.
+  const employee = world.tables.employee_records?.[0];
+  assert.ok(employee);
+  world.tables.organization_members?.push({ ...member, organization_id: ORGANIZATION_B });
+  world.tables.employee_records?.push({ ...employee, id: id(2, 2), organization_id: ORGANIZATION_B });
+  signInAs(world, 'buero', ORGANIZATION_B);
+  await assertTargetFirst();
+  signInAs(world, 'buero');
+  job.project_id = id(8, 1);
+  assert.ok((await getJobByNumber(jobNumber)).success);
+  await assertTargetFirst();
+  job.project_id = null;
+});
+
+// A holder still needs an office role, and an assignment never establishes office access.
+world.tables.organization_responsibility_configurations = [
+  {
+    ...org,
+    id: 'review',
+    responsibility: 'work_handover_review',
+    mode: 'selected',
+    effective_from: now,
+    created_at: now,
+  },
+];
+await inRender(async () => {
+  assert.ok((await getJobByNumber(jobNumber)).success);
+  waits.reset();
+  await assertHandoverFailure('work_handover_not_authorized');
+  assert.deepEqual(
+    waits.rounds.flat().filter((name) => name === 'jobs' || related.includes(name)),
+    [],
+  );
+  world.tables.organization_responsibility_assignments = [
+    { ...org, id: 'holder', configuration_id: 'review', employee_record_id: id(2, 1), source: 'direct' },
+  ];
+  signInAs(world, 'employee');
+  member.role = 'employee';
+  await assertTargetFirst();
+});
+for (const assigned of [false, true]) {
+  await inRender(async () => {
+    signInAs(world, 'employee');
+    member.role = 'employee';
+    if (assigned) job.detail_team = [{ ...onJob, id: id(9, 1), user_id: CALLER_ID }];
+    const detail = await getJobByNumber(jobNumber);
+    if (assigned) assert.ok(detail.success);
+    else assert.deepEqual(detail, notAuthorized);
+    signInAs(world, 'admin');
+    member.role = 'admin';
+    await assertTargetFirst();
+  });
+}
+
+// A source can reject before the party lookup. Its failure only wins if the target succeeds.
+await inRender(async () => {
+  assert.ok((await getJobByNumber(jobNumber)).success);
+  waits.reset();
+  waits.failing.add('work_artifacts');
+  await assertHandoverFailure('work_handover_sources_load_failed');
+  waits.failing.add('client_sites');
+  await assertHandoverFailure('work_handover_target_load_failed');
+  world.tables.jobs = [];
+  await assertHandoverFailure('work_handover_target_not_found');
 });
