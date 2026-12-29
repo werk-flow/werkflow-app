@@ -24,11 +24,18 @@ const next = (
       }}
     />
     <div className="flex flex-wrap gap-2">
-      {['In Ausführung', 'Geplant', 'Startbereit', 'Automatisch abgeleitet'].map((state) => (
-        <Skeleton key={state} className="h-5.5 px-3 text-xs font-medium">
-          <span className="invisible">{state}</span>
+      {['In Ausführung', 'Geplant', 'Startbereit'].map((state) => (
+        <Skeleton key={state}>
+          <span className="glyph invisible flex gap-1 px-2 py-0.75 text-xs font-semibold whitespace-nowrap">
+            {state}
+          </span>
         </Skeleton>
       ))}
+      <Skeleton>
+        <span className="invisible block border px-2 py-0.5 text-xs font-medium whitespace-nowrap">
+          Automatisch abgeleitet
+        </span>
+      </Skeleton>
     </div>
   </div>
 );
