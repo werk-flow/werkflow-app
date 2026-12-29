@@ -272,7 +272,7 @@ assert.equal(events.get(bounceId)?.ledger, 'werkflow_billing_mails');
 assert.equal(alarms().length, 1, 'a bounce did not raise exactly one alarm');
 const [alarm] = alarms();
 assert.ok(alarm, 'no alarm was kept');
-assert.ok(alarm.subject.includes('Abrechnungsmail kam nicht an'));
+assert.equal(alarm.subject, 'WerkFlow-Alarm: Abrechnungsmail kam nicht an');
 assert.ok(
   alarm.text.includes('payment_failed') &&
     alarm.text.includes('unzustellbar') &&
