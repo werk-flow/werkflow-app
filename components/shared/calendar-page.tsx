@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useHydrated } from '@/hooks/use-hydrated';
+import { EmbeddedCalendarContext } from '@/components/kalender/embedded-calendar-context';
 import { PageHeader } from './page-header';
 import { PageBody, PageShell } from './page-shell';
 
@@ -74,11 +75,26 @@ function CalendarQueuePosition({ children }: { children: ReactNode }) {
 
 export function CalendarPage({ embedded, children }: { embedded: boolean; children: ReactNode }) {
   // One scrollbar gutter for the title, tools and results. Start already provides it.
-  if (embedded) return children;
+  if (embedded) return <EmbeddedCalendarContext value>{children}</EmbeddedCalendarContext>;
   return (
-    <PageShell>
+    <PageShell pattern="list-page">
       <PageBody className="flex flex-col overflow-hidden p-0 pb-0 sm:p-0 sm:pb-0">{children}</PageBody>
     </PageShell>
+  );
+}
+
+/** Before the first read there are no safe date controls or planning actions. */
+export function CalendarNotice({ embedded = false, children }: { embedded?: boolean; children: ReactNode }) {
+  return (
+    <CalendarPage embedded={embedded}>
+      <PageHeader title="Kalender" {...(embedded ? {} : { pattern: 'list-page' })} />
+      <div
+        data-pattern-region={embedded ? undefined : 'results'}
+        className="min-h-0 overflow-y-auto px-4 sm:px-6"
+      >
+        {children}
+      </div>
+    </CalendarPage>
   );
 }
 
@@ -102,8 +118,16 @@ export function CalendarPageHeader({
   navigation: ReactNode;
   tools: ReactNode;
 }) {
+  const embedded = useContext(EmbeddedCalendarContext);
   const slot = useContext(CalendarQueueContext);
-  const figures = queue && <div className="flex items-center justify-end gap-2">{queue}</div>;
+  const figures = queue && (
+    <div
+      data-pattern-region={embedded ? undefined : 'figures'}
+      className="flex items-center justify-end gap-2"
+    >
+      {queue}
+    </div>
+  );
   const period = (
     <>
       {summary}
@@ -111,17 +135,37 @@ export function CalendarPageHeader({
     </>
   );
   return (
-    <div ref={slot?.header} className="@container shrink-0">
-      <PageHeader title="Kalender" actions={action} phoneAction={phoneAction} subtitle={period} />
+    // When the phone plan is inert its queue moves here. A short screen must still reach the plan retry.
+    <div ref={slot?.header} className="@container overflow-y-auto">
+      <PageHeader
+        {...(embedded ? {} : { pattern: 'list-page' })}
+        title="Kalender"
+        actions={embedded ? action : <div data-pattern-region="primary">{action}</div>}
+        phoneAction={phoneAction}
+        subtitle={queue ? <div className="@max-3xl:min-h-10">{period}</div> : period}
+      />
       <div className="flex flex-col gap-2 px-4 py-2 sm:px-6 md:px-8 md:pt-4 2xl:px-10">
         {figures && <CalendarQueuePosition>{figures}</CalendarQueuePosition>}
         <div className="@container flex flex-wrap items-center gap-2">
-          <div className="min-w-0">{tabs}</div>
-          <div className="flex items-center gap-0.5 max-md:order-first max-md:w-full">
+          <div
+            data-pattern-region={embedded ? undefined : 'tabs'}
+            className={queue ? 'min-w-0 @max-xs:w-full' : 'min-w-0'}
+          >
+            {tabs}
+          </div>
+          <div
+            data-pattern-region={embedded ? undefined : 'tools'}
+            className="flex items-center gap-0.5 max-md:order-first max-md:w-full"
+          >
             <div className="mr-auto text-action text-muted-foreground md:hidden">{phonePeriod}</div>
             {navigation}
           </div>
-          <div className="ml-auto flex items-center gap-2">{tools}</div>
+          <div
+            data-pattern-region={embedded ? undefined : 'filters'}
+            className="ml-auto flex items-center gap-2"
+          >
+            {tools}
+          </div>
         </div>
       </div>
     </div>
@@ -130,11 +174,17 @@ export function CalendarPageHeader({
 
 /** Phone lists have their own inset. A desktop calendar lines up with its tools. */
 export function CalendarColumn({ children }: { children: ReactNode }) {
+  const embedded = useContext(EmbeddedCalendarContext);
   const { layout, setTarget } = useContext(CalendarQueueContext) ?? {};
   return (
     <div className="flex min-h-0 min-w-0 flex-1 md:gap-7 overflow-hidden sm:px-6 md:px-8 2xl:px-10">
       {layout === 'rail' && <div className="w-72 shrink-0 overflow-y-auto" ref={setTarget} />}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{children}</div>
+      <div
+        data-pattern-region={embedded ? undefined : 'results'}
+        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+      >
+        {children}
+      </div>
     </div>
   );
 }

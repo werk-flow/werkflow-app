@@ -103,7 +103,7 @@ const CASES = [
 const COLUMN_AT_768 = { width: 512, height: 900, display: 'flex', flexDirection: 'column' } as const;
 
 export function OfficeStartContractFixture() {
-  const view = location.hash.slice(1);
+  const [view, preview] = location.hash.slice(1).split(':');
   if (view === 'calendar' || view === 'week' || view === 'day' || view === 'month') {
     const calendar = (
       <CalendarContainer
@@ -112,6 +112,19 @@ export function OfficeStartContractFixture() {
         currentUserRole="buero"
         isAdminOrManager
         members={[]}
+        undatedJobs={
+          preview === 'undated'
+            ? {
+                total: 9,
+                jobs: Array.from({ length: 6 }, (_, index) => ({
+                  id: `80000000-0000-4000-8000-00000000000${index}`,
+                  title: `Bad sanieren ${index + 1}`,
+                  customer: 'Testbau',
+                  location: 'Kassel',
+                })),
+              }
+            : undefined
+        }
         organizationSettings={getDefaultTimeTrackingSettings('org-a')}
         initialPreferences={DEFAULT_CALENDAR_PREFERENCES}
         initialView={view === 'calendar' ? 'week' : view}
