@@ -349,7 +349,10 @@ test.describe('P1-14 exhaustive work lifecycle flows @AUDIT-W2-P1-14 @AUDIT-W2',
       name: SHARED_COPY.region.documents,
     });
     await expect(documentsHeading).toBeVisible();
-    await documentsRegionUploadInput(documentsRegion(adminPage)).setInputFiles({
+    const upload = documentsRegionUploadInput(documentsRegion(adminPage));
+    // Handing over files asks for no enabled input, unlike the upload button a person presses.
+    await expect(upload).toBeEnabled();
+    await upload.setInputFiles({
       name: `p114-uebergabequelle-${world.runId}.pdf`,
       mimeType: 'application/pdf',
       buffer: Buffer.from('%PDF-1.4\nP1-14 Uebergabequelle'),

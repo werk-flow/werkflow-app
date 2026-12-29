@@ -1,10 +1,11 @@
 Datenschutz
 Entwurf: Dieser Text wird noch rechtlich geprüft und ergänzt.
-Wer Ihre Angaben bekommt
-Der Handwerksbetrieb, der Ihnen den Link oder den Code gegeben hat. Er entscheidet über Ihre Daten. WerkFlow stellt ihm diese Seite und den Speicher bereit und verarbeitet die Daten nur für ihn.
-Was gespeichert wird
-Was Sie hier eingeben: Ihre Fotos, Ihr Anliegen, Ihre Antworten, Ihre Adresse und Ihre Telefonnummer. Dazu der Name, unter dem der Betrieb den Link für Sie angelegt hat, und wann Sie den Link geöffnet und die Angaben gesendet haben. Ein Foto wird gespeichert, sobald Sie es ausgewählt haben. Alles andere bleibt bis zum Absenden nur in Ihrem Browser.
-Prüfung der Fotos
-Ein Programm prüft jedes Foto darauf, ob das Gewünschte zu erkennen ist, und liest Hersteller, Modell, Baujahr und Fehlercode ab. Das übernimmt ein Anbieter für künstliche Intelligenz im Auftrag von WerkFlow. Er bekommt das Foto. Ihren Namen, Ihre Adresse und Ihre Antworten senden wir ihm nicht mit.
-Wofür
-Damit der Betrieb den Besuch bei Ihnen vorbereiten kann. Für Werbung werden die Angaben nicht verwendet. Diese Seite setzt keine Cookies.
+Wer ist verantwortlich?
+Der Handwerksbetrieb, der Ihnen den Link oder den Code gegeben hat.
+Wofür brauchen wir Ihre Angaben?
+Damit wir den Besuch bei Ihnen vorbereiten können: Was ist kaputt, welches Gerät ist es, was müssen wir mitbringen? Grundlage ist Art. 6 Abs. 1 lit. b DSGVO: Sie haben uns um Hilfe gebeten. Für Werbung verwenden wir die Angaben nicht.
+Was speichern wir?
+Ihren Namen und Ihre Telefonnummer, Ihre Adresse, Ihr Anliegen, Ihre Antworten und Ihre Fotos, auch wenn Sie später noch etwas nachreichen. Dazu, wann Sie den Link geöffnet und alles abgeschickt haben. Ein Foto wird gespeichert, sobald Sie es ausgewählt haben. Ihre übrigen Eingaben bleiben bis zum Absenden nur in Ihrem Browser. Den Aufnahmeort, den ein Handy im Foto speichert, entfernen wir.
+Müssen Sie etwas angeben?
+Nein. Sie können uns auch anrufen. Ohne Fotos bereiten wir den Besuch nur nach Ihrer Beschreibung vor.
+Prüfung der Fotos durch künstliche Intelligenz

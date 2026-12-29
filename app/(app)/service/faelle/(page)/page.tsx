@@ -1,4 +1,3 @@
-import { RegionLoadError } from '@/components/shared/region-load-error';
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 
@@ -37,7 +36,6 @@ async function ServiceCaseList({ searchParams }: { searchParams: SearchParams })
   if (!result.success) {
     if (result.error === 'not_authorized') redirect('/auftraege');
     if (['not_authenticated', 'no_active_org', 'not_a_member'].includes(result.error)) redirect('/login');
-    return <RegionLoadError title="Servicefälle konnten nicht geladen werden" />;
   }
-  return <ServiceCaseListContent initialPage={result.page} query={query} />;
+  return <ServiceCaseListContent initialPage={result.success ? result.page : null} query={query} />;
 }

@@ -12,9 +12,9 @@ After a PR merges, run a journey if it changed a provider, the deployed configur
 ## Before you start
 
 1. `bun run agent-access:check` passes on this machine. Without its keys, report that and stop: never borrow another machine's key.
-2. Deploy staging with `gh workflow run staging.yml --ref main`.
-3. Wait for the new run to appear in `gh run list --workflow staging.yml --branch main --event workflow_dispatch --limit 1 --json headSha,conclusion`. Continue only when the newest dispatch passed (`success`).
-4. Run `git fetch origin main`, then `git merge-base --is-ancestor <merged-commit> <headSha>`. Exit 0 confirms the build includes your PR's squash commit.
+2. Use the [daily staging build](../../../docs/technical/environments.md#vercel). Never dispatch a build for a journey. Read the latest deployment with `gh run list --workflow staging.yml --branch main --event workflow_dispatch --limit 1 --json headSha,conclusion,url`.
+3. Require `success`. If the run failed, report its URL. If it is pending or missing, wait for a successful deployment.
+4. Run `git fetch origin main`, then `git merge-base --is-ancestor <merged-commit> <headSha>`. Use the PR's squash commit. Continue only on exit 0. If the build lacks the change, record the pending journey and check again after the next nightly.
 
 ## Commands
 

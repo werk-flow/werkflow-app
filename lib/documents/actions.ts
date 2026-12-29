@@ -52,6 +52,7 @@ import {
 } from './hydration';
 import { linkDocumentToTarget, singleLinkTarget, writeDocumentLinks, type DocumentLinkTarget } from './links';
 import { applyDocumentSearch, readLinkedDocuments, type DocumentLinkColumn } from './reads';
+import { inlineSafeDisposition } from './types';
 import type {
   DocumentDetailsResult,
   DocumentEmployee,
@@ -69,23 +70,6 @@ import type {
 import { documentDateRange, isDocumentDateInRange } from './retention';
 import { documentWriteFailure, revalidateDocuments } from './write-support';
 import { readJobDocuments } from './job-read';
-
-// Types the in-app viewer actually previews. Everything else is delivered as a
-// download so uploader-controlled active content (HTML, SVG) can never render
-// inline from the storage origin.
-const SAFE_INLINE_MIME_TYPES = new Set([
-  'application/pdf',
-  'image/png',
-  'image/jpeg',
-  'image/gif',
-  'image/webp',
-  'image/avif',
-  'text/plain',
-]);
-
-function inlineSafeDisposition(mimeType: string | null): 'inline' | 'attachment' {
-  return mimeType && SAFE_INLINE_MIME_TYPES.has(mimeType.toLowerCase()) ? 'inline' : 'attachment';
-}
 
 const ATTACHABLE_DOCUMENT_PAGE_SIZE = 50;
 

@@ -5,7 +5,8 @@
     "app/(app)/zeiterfassung/perioden/(page)/loading.tsx",
     "components/zeiterfassung/time-period-action.tsx",
     "components/zeiterfassung/time-period-list.tsx",
-    "components/zeiterfassung/time-period-prepare-form.tsx"
+    "components/zeiterfassung/time-period-prepare-form.tsx",
+    "components/zeiterfassung/time-period-prepare-dialog.tsx"
   ],
   "layout": {
     "pattern": "list-page",

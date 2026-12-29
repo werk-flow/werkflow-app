@@ -1,6 +1,6 @@
 import { JobFilesSection } from '@/components/auftraege/work-pack/job-files-section';
 import { JobInstructionItemsCard } from '@/components/auftraege/instructions/job-instruction-items-card';
-import { WorkArtifactsSection } from '@/components/auftraege/artifacts/work-artifacts-section';
+import { FieldWorkArtifactsSection } from '@/components/auftraege/work-pack/field-work-artifacts-section';
 import { FieldWorkPackSource } from '@/components/auftraege/work-pack/field-work-pack-source';
 import { FieldWorkPackTimeSection } from '@/components/auftraege/work-pack/field-work-pack-time-section';
 import { JobMaterialsSection } from '@/components/inventar/job-materials-section';
@@ -107,7 +107,7 @@ function FieldWorkPackArtifactsSource({ job, currentUserId, data }: FieldWorkPac
       description="Fortschritt und Nachweise konnten nicht geladen werden. Bitte lade die Seite erneut, bevor du etwas dokumentierst."
     >
       {artifactsResult.success ? (
-        <WorkArtifactsSection
+        <FieldWorkArtifactsSection
           key={job.id}
           targetType="job"
           targetId={job.id}

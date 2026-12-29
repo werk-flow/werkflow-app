@@ -6,6 +6,7 @@ import 'server-only';
 // caller and must never be exported from a 'use server' module (SI-024).
 
 import { getJobMaterialLines } from '@/lib/inventory/actions';
+import { establishedOfficeSite } from '@/lib/jobs/job-access-reads';
 import { fingerprintSnapshot } from '@/lib/planning/capacity';
 import { addLocalDays, formatBerlinLocalDateTime, resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { loggedRead, logReadFailure } from '@/lib/data/read-request-cache';
@@ -216,13 +217,9 @@ async function loadTravelNotesForOccurrence(
  * The visit readiness looks at: the dispatched visit, or for a job the next
  * scheduled visit that has not ended. Undefined when the job has none.
  */
-async function loadTargetVisit(input: {
-  admin: AdminClient;
-  orgId: string;
-  occurrenceId: string | null;
-  jobId: string | null;
-  assessPeople: boolean;
-}): Promise<ActionResult<{ visit: ReadinessVisit | undefined; jobId: string }>> {
+async function loadTargetVisit(
+  input: ReadinessTarget,
+): Promise<ActionResult<{ visit: ReadinessVisit | undefined; jobId: string }>> {
   if (input.occurrenceId) {
     const visit = await loadReadinessVisit(input.admin, input.orgId, input.occurrenceId);
     if (visit === null) return { success: false, error: 'load_failed' };
@@ -267,11 +264,18 @@ async function loadVisitFacts(input: {
 
 /** The job's site and planned material. */
 async function loadJobFacts(
-  admin: AdminClient,
-  orgId: string,
+  input: ReadinessTarget,
   jobId: string,
-  context?: ActionContext,
 ): Promise<ActionResult<{ facts: { site: SiteReadinessFacts; material: MaterialReadinessFacts } }>> {
+  const { admin, orgId, context } = input;
+  const established =
+    input.assessPeople && !input.occurrenceId ? establishedOfficeSite(orgId, jobId) : undefined;
+  if (established !== undefined) {
+    const site: SiteReadinessFacts = established
+      ? { known: true, ...established }
+      : { known: false, reason: 'missing' };
+    return { success: true, facts: { site, material: await loadMaterialFacts(jobId, context) } };
+  }
   const { data: job, error } = await loggedRead(
     'composeReadinessForTarget: job failed',
     admin.from('jobs').select('id, site_id').eq('organization_id', orgId).eq('id', jobId).maybeSingle(),
@@ -285,7 +289,7 @@ async function loadJobFacts(
   return { success: true, facts: { site, material } };
 }
 
-export async function composeReadinessForTarget(input: {
+type ReadinessTarget = {
   context?: ActionContext;
   admin: AdminClient;
   orgId: string;
@@ -296,7 +300,11 @@ export async function composeReadinessForTarget(input: {
    * are office facts, so capacity and qualifications stay unassessed.
    */
   assessPeople: boolean;
-}): Promise<ActionResult<{ readiness: ReadinessResult; fingerprint: string }>> {
+};
+
+export async function composeReadinessForTarget(
+  input: ReadinessTarget,
+): Promise<ActionResult<{ readiness: ReadinessResult; fingerprint: string }>> {
   const target = await loadTargetVisit(input);
   if (!target.success) return target;
   const [visitFacts, jobFacts] = await Promise.all([
@@ -308,7 +316,7 @@ export async function composeReadinessForTarget(input: {
       withTravel: input.occurrenceId !== null,
       assessPeople: input.assessPeople,
     }),
-    loadJobFacts(input.admin, input.orgId, target.jobId, input.context),
+    loadJobFacts(input, target.jobId),
   ]);
   if (!jobFacts.success) return jobFacts;
   if (!visitFacts) return { success: false, error: 'load_failed' };

@@ -1,0 +1,24 @@
+# Signs in for the pictures and leaves an Arbeitsnachweis with a photo open on the phone. pictures-heute.yaml
+# starts from here, the other pictures after pictures-report-refused.yaml.
+appId: ${APP_ID}
+name: Pictures draft
+---
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- runFlow:
+    file: sign-in.yaml
+    env:
+      PERSON: funkloch
+- runFlow: signed-in.yaml
+- scrollUntilVisible:
+    element: .*Heizung warten.*
+    centerElement: true
+- tapOn: .*Heizung warten.*
+- scrollUntilVisible:
+    element: Arbeitsnachweis erstellen
+    centerElement: true
+- tapOn: Arbeitsnachweis erstellen
+- assertVisible:
+    id: screen-arbeitsnachweis
+- runFlow: fill-report.yaml
+- runFlow: choose-photo.yaml
+- waitForAnimationToEnd

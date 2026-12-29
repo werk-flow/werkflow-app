@@ -291,6 +291,30 @@ test('no flow types behind Enter without a tap in between', () => {
   expect(typesAfterEnter(`${enter}- tapOn: b\n- inputText: a\n`)).toBe(false);
 });
 
+// The merge queue runs Android alone, so a step only an iPhone fails would redden the nightly first. An iPhone
+// reads a visit's card as one label, and asks whether to open the app's link only the first time.
+const STAND_IN = readFileSync(join(repositoryRoot, 'apps/mobile/e2e/stand-in.ts'), 'utf8');
+const VISITS = [...STAND_IN.matchAll(/\{ title: '([^']+)', hours/g)].flatMap(([, title]) => title ?? []);
+const BARE_VISIT = new RegExp(
+  `^[ -]*(?:assertVisible|visible|tapOn|element|text): "?(?:${VISITS.join('|')})"?$`,
+  'm',
+);
+const ASKED_ONCE = /visible: Open\n *commands:\n *- tapOn: Open\n/g;
+const failsOnIphone = (source: string): boolean =>
+  BARE_VISIT.test(source) || /\b(?:visible|tapOn): Open\n/.test(source.replace(ASKED_ONCE, ''));
+
+test('no flow names a visit by its bare title or expects an iPhone to ask before every link', () => {
+  const steps = readFlows('steps');
+  const sources = [...readFlows('flows'), ...steps];
+  expect(sources.flatMap(([name, source]) => (failsOnIphone(source) ? [name] : []))).toEqual([]);
+  expect(VISITS).toContain('Heizung warten');
+  expect(failsOnIphone('- assertVisible: Heizung warten\n')).toBe(true);
+  expect(failsOnIphone('- assertVisible: .*Heizung warten.*\n')).toBe(false);
+  const openVisit = steps.get('open-visit.yaml') ?? '';
+  expect(failsOnIphone(openVisit.replace('Open|Einsatz', 'Open'))).toBe(true);
+  expect(failsOnIphone(openVisit.replace(ASKED_ONCE, '- tapOn: Open\n'))).toBe(true);
+});
+
 // "CI ran it on both platforms" needs no report: the parts cover the folder (flow-parts.test.ts), and
 // its failure ends the job. These lines of run.ts carry that; a filter or a lost platform changes one.
 const RUNS_EVERY_FLOW = [

@@ -1,3 +1,8 @@
+import { AUDIT_INCOMING_SUPPLIER, incomingPdf } from './incoming-pdf';
+import { nextSupplierRegistration, uploadInvoices, uploadLayer } from './invoice-steps';
+import { dismissDialog } from '../../golden/support/steps/interaction';
+import { surfaceFixture } from './surface-fixtures';
+import { formatPeriod } from '../../../lib/time-accounts/presentation';
 import { expect, type Page } from '@playwright/test';
 import type {
   DynamicPhoneRoute,
@@ -15,7 +20,6 @@ import { prepareMaintenanceContract } from './maintenance-contract-fixture';
 import { layoutNames, prepareLayoutDetails } from './layout-fixtures';
 import { AUDIT_BASKET_TITLE, AUDIT_ORDER_TITLE, ensureAuditBasket, ensureAuditOrder } from './order-fixtures';
 import { ensurePhotoCases } from './photo-case-fixtures';
-import { surfaceFixture } from './surface-fixtures';
 
 /** A concrete page of the route inventory, with the heading that proves its record loaded. */
 export type SurfaceDestination = { route: string; heading?: string };
@@ -25,6 +29,7 @@ const DYNAMIC_ROUTES: ReadonlySet<string> = new Set<DynamicPhoneRoute>([
   '/kunden/[clientId]',
   '/anfragen/[requestId]',
   '/angebote/[offerId]',
+  '/rechnungen/eingang/[supplierInvoiceId]',
   '/rechnungen/[invoiceId]',
   '/auftraege/[jobNumber]',
   '/mitarbeiter/[userId]',
@@ -61,6 +66,26 @@ export async function surfaceDestination(
   return isDynamicRoute(route) ? detailDestination(route, page, world, businessDate) : { route };
 }
 
+/** Keep the upload unassigned for the references and the dispute and rejection menus. */
+async function incomingRecordDestination(
+  page: Page,
+  world: TestWorld,
+): Promise<{ route: string; heading: string }> {
+  const id = await surfaceFixture(world, 'incoming.record', async () => {
+    const buffer = Buffer.from(await incomingPdf('RE-2026-0417'));
+    await openSurface(page, { route: '/rechnungen/eingang' });
+    const [saved] = await Promise.all([
+      nextSupplierRegistration(page, world.orgId),
+      uploadInvoices(page, ['Lieferung.pdf'], { mimeType: 'application/pdf', buffer }),
+    ]);
+    const layer = uploadLayer(page);
+    await expect(layer).toContainText('1 Rechnung ist aufgenommen.');
+    await dismissDialog(layer);
+    return saved.supplier_invoice_id;
+  });
+  return { route: '/rechnungen/eingang/' + id, heading: AUDIT_INCOMING_SUPPLIER };
+}
+
 const SENT_CUSTOMER = 'Familie Brandstetter';
 
 /** A case that was sent with two photos, one of them not readable, beside the seeded customers. */
@@ -86,6 +111,7 @@ export async function detailDestination(
   world: TestWorld,
   businessDate: string,
 ): Promise<{ route: string; heading: string }> {
+  if (pattern === '/rechnungen/eingang/[supplierInvoiceId]') return incomingRecordDestination(page, world);
   if (pattern === '/automationen/[caseId]') {
     // A sent case: the page with every section and action.
     const { id, customer } = await ensureSentPhotoCase(world);
@@ -99,7 +125,8 @@ export async function detailDestination(
     await page.goto('/zeiterfassung/perioden');
     const content = page.getByRole('main').locator('[data-page-body]');
     await expect(periodPreparationButton(page)).toBeVisible();
-    const open = periodOpenLinks(content);
+    // The reopening dialog also prepares an earlier month in this world.
+    const open = periodOpenLinks(content).filter({ hasText: formatPeriod(businessDate) });
     if ((await open.count()) === 0) {
       // Use the real preparation boundary to obtain a calculated period with
       // employee rows and findings, rather than fabricating protected snapshots.

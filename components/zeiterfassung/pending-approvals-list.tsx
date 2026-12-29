@@ -1,16 +1,14 @@
 'use client';
 
-import { Card, CardContent } from '@/components/ui/card';
-import { EmptyState } from '@/components/ui/empty-state';
-import { SectionError } from '@/components/ui/section-error';
-import { Skeleton } from '@/components/ui/skeleton';
+import { useState } from 'react';
+import { SubmissionNotes } from './pending-approvals-layout';
 import type { PendingSession, ChangeRequestWithDetails } from '@/lib/time-tracking/types';
 import type { OrgRole } from '@/lib/roles';
-import { ChangeRequestCard, SessionRequestCard } from './pending-approvals-cards';
+import { ChangeRequestRow, SessionRequestRow } from './pending-approvals-cards';
 
 // Union type for all request types
-export type PendingApprovalItem =
-  | { type: 'session'; data: PendingSession }
+type PendingApprovalItem =
+  | { type: 'session'; data: PendingSession; retained?: boolean }
   | { type: 'edit'; data: ChangeRequestWithDetails }
   | { type: 'delete'; data: ChangeRequestWithDetails };
 
@@ -40,10 +38,7 @@ export function combinePendingApprovalItems(
 }
 
 type PendingApprovalsListProps = {
-  isInitialLoading: boolean;
-  error: string | null;
   allItems: PendingApprovalItem[];
-  onRetry: () => void;
   onRefresh: () => void;
   reviewPendingSession: (session: PendingSession, decision: 'approved' | 'rejected') => Promise<void>;
   reviewPendingChangeRequest: (
@@ -54,104 +49,59 @@ type PendingApprovalsListProps = {
   currentUserId: string;
 };
 
-function PendingApprovalsSkeleton() {
-  return (
-    <div className="space-y-3">
-      {Array.from({ length: 3 }).map((_, i) => (
-        <Card key={i} className="py-0">
-          <CardContent className="flex items-center justify-between p-4">
-            <div className="space-y-2">
-              <Skeleton className="h-4 w-32" />
-              <Skeleton className="h-3 w-48" />
-            </div>
-            <div className="flex gap-2">
-              <Skeleton className="h-8 w-8" />
-              <Skeleton className="h-8 w-8" />
-            </div>
-          </CardContent>
-        </Card>
-      ))}
-    </div>
-  );
-}
-
-// Info banner explaining the new behavior
-function PendingApprovalsInfoBanner() {
-  return (
-    <div className="rounded-lg border border-warning-line bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground mb-3">
-      <p>
-        <strong>Hinweis:</strong> Anträge sind bereits in den Kalendern und Arbeitszeiten der Mitarbeiter
-        sichtbar (als „ausstehend“ markiert).
-      </p>
-      <p className="mt-1">
-        <span className="text-success-text">✓ Genehmigen</span> = Eintrag wird bestätigt und bleibt erhalten.
-        <span className="ml-3 text-destructive">✗ Ablehnen</span> = Eintrag wird entfernt und rückgängig
-        gemacht.
-      </p>
-    </div>
-  );
-}
-
-// Render content based on state
 export function PendingApprovalsList({
-  isInitialLoading,
-  error,
   allItems,
-  onRetry,
   onRefresh,
   reviewPendingSession,
   reviewPendingChangeRequest,
   currentUserRole,
   currentUserId,
 }: PendingApprovalsListProps) {
-  if (isInitialLoading) {
-    return <PendingApprovalsSkeleton />;
-  }
-
-  // Show error only if we have no items (initial load failed)
-  // If we have items, show inline error message below the header
-  if (error && allItems.length === 0) {
-    return <SectionError title={error} onRetry={onRetry} />;
-  }
-
-  if (allItems.length === 0) {
-    return (
-      <EmptyState
-        title="Keine ausstehenden Anträge"
-        reason="Alle Anträge sind bearbeitet; neue erscheinen hier sofort."
-        done
-      />
-    );
-  }
-
+  // Only the editor survives a removal. Its keyed row owns neither a decision nor a place in the count.
+  const [edited, setEdited] = useState<PendingSession>();
+  const items = [...allItems];
+  if (edited && !allItems.some((item) => item.type === 'session' && item.data.id === edited.id))
+    items.push({ type: 'session', data: edited, retained: true });
+  // Hidden while empty: PendingApprovals shows one empty state for all permitted queues.
+  if (!items.length) return null;
   return (
-    <div className="space-y-3">
-      <PendingApprovalsInfoBanner />
-      {allItems.map((item) => {
-        if (item.type === 'session') {
+    <>
+      {allItems.length > 0 && <SubmissionNotes />}
+      <ul className="divide-y" hidden={!allItems.length}>
+        {items.map((item) => {
+          if (item.type === 'session') {
+            return (
+              <SessionRequestRow
+                key={`session-${item.data.id}`}
+                session={item.data}
+                editing={edited?.id === item.data.id}
+                onEditingChange={(active) => setEdited(active ? item.data : undefined)}
+                decisions={
+                  item.retained
+                    ? undefined
+                    : {
+                        onApprove: () => void reviewPendingSession(item.data, 'approved'),
+                        onReject: () => void reviewPendingSession(item.data, 'rejected'),
+                      }
+                }
+                onRefresh={onRefresh}
+                currentUserRole={currentUserRole}
+                currentUserId={currentUserId}
+              />
+            );
+          }
+
           return (
-            <SessionRequestCard
-              key={`session-${item.data.id}`}
-              session={item.data}
-              onApprove={() => void reviewPendingSession(item.data, 'approved')}
-              onReject={() => void reviewPendingSession(item.data, 'rejected')}
-              onRefresh={onRefresh}
-              currentUserRole={currentUserRole}
-              currentUserId={currentUserId}
+            <ChangeRequestRow
+              key={`change-${item.data.id}`}
+              request={item.data}
+              type={item.type}
+              onApprove={() => void reviewPendingChangeRequest(item.data, 'approve')}
+              onReject={() => void reviewPendingChangeRequest(item.data, 'reject')}
             />
           );
-        }
-
-        return (
-          <ChangeRequestCard
-            key={`change-${item.data.id}`}
-            request={item.data}
-            type={item.type}
-            onApprove={() => void reviewPendingChangeRequest(item.data, 'approve')}
-            onReject={() => void reviewPendingChangeRequest(item.data, 'reject')}
-          />
-        );
-      })}
-    </div>
+        })}
+      </ul>
+    </>
   );
 }

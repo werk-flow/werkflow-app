@@ -22,3 +22,7 @@ export function incomingQuery({
     page: parseListPage(typeof page === 'string' ? page : undefined),
   };
 }
+
+export function incomingRecordHref(id: string): string {
+  return `/rechnungen/eingang/${id}`;
+}

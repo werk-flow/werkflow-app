@@ -49,19 +49,37 @@ function forBuild(config: ExpoConfig, variant: AppVariant): ExportedConfig {
   return withAndroidManifest(checked, (android) => {
     supabaseOf(variant);
     allowCleartextForTest(AndroidConfig.Manifest.getMainApplicationOrThrow(android.modResults), variant);
-    // Keep phones without a camera eligible on Google Play even when a screen asks for CAMERA.
     const { manifest } = android.modResults;
-    const cameraFeatures = [
+    // A previous prebuild with the photo picker alone blocked the microphone for the entire app.
+    for (const { $ } of manifest['uses-permission'] ?? []) {
+      if ($['android:name'] === 'android.permission.RECORD_AUDIO' && $['tools:node'] === 'remove')
+        delete $['tools:node'];
+    }
+    // The speech plugin adds a Google app lookup even for an empty package list. Keep only the
+    // service intent, once across prebuilds. The phone chooses its on-device recognizer.
+    const queries = manifest.queries ?? [];
+    const speechService = 'android.speech.RecognitionService';
+    const hasService = queries.some(
+      (query) => !query.package && query.intent?.[0]?.action?.[0]?.$['android:name'] === speechService,
+    );
+    manifest.queries = queries.filter((query) => {
+      if (query.package?.[0]?.$['android:name'] !== 'com.google.android.googlequicksearchbox') return true;
+      delete query.package;
+      return !hasService;
+    });
+    // Neither permission should exclude phones without the hardware from Google Play.
+    const optionalFeatures = [
       'android.hardware.camera',
       'android.hardware.camera.any',
       'android.hardware.camera.autofocus',
       'android.hardware.camera.flash',
+      'android.hardware.microphone',
     ];
     manifest['uses-feature'] = [
       ...(manifest['uses-feature'] ?? []).filter(
-        (feature) => !cameraFeatures.includes(feature.$['android:name']),
+        (feature) => !optionalFeatures.includes(feature.$['android:name']),
       ),
-      ...cameraFeatures.map((name) => ({
+      ...optionalFeatures.map((name) => ({
         $: { 'android:name': name, 'android:required': 'false' as const },
       })),
     ];
@@ -80,6 +98,8 @@ export default function appConfig({ config }: Pick<ConfigContext, 'config'>): Ex
   const { applicationId, name } = APP_VARIANTS[variant];
   const projectId = 'bf08a3e9-a3ef-4ce4-bb22-8f9573a9cb79';
   const icon = `./assets/launch/${variant}`;
+  const microphonePermission =
+    'WerkFlow nutzt das Mikrofon, damit du Texte direkt auf diesem Gerät diktieren kannst.';
   const app: ExpoConfig = {
     ...config,
     name,
@@ -141,6 +161,24 @@ export default function appConfig({ config }: Pick<ConfigContext, 'config'>): Ex
       ['expo-font', fontFiles()],
       // The keys of the stored session and the store (src/session/phone-vault.ts, src/store/phone-database.ts). It asks for no face or finger.
       ['expo-secure-store', { faceIDPermission: false }],
+      // The picker only takes photos. Setting microphonePermission to false blocks dictation app-wide.
+      [
+        'expo-image-picker',
+        {
+          photosPermission: false,
+          microphonePermission,
+          // New words (werk-flow/werkflow-planning#703): iOS asks with them.
+          cameraPermission:
+            'WerkFlow nutzt die Kamera, damit du Fotos für deine Arbeitsnachweise aufnehmen kannst.',
+        },
+      ],
+      [
+        'expo-speech-recognition',
+        {
+          microphonePermission,
+          speechRecognitionPermission: 'WerkFlow wandelt dein Diktat direkt auf diesem Gerät in Text um.',
+        },
+      ],
       // The store is encrypted (src/store/device-store.ts), and it searches no text.
       ['expo-sqlite', { useSQLCipher: true, enableFTS: false }],
     ],

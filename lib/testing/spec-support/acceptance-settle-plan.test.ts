@@ -26,3 +26,11 @@ test('ordinary page captures recognize the document-settings PDF frame from thei
     whenReady: 'live-markers',
   });
 });
+
+test('the incoming PDF may mount after the first frame check, but its list still waits for network idle', () => {
+  expect(shellSettlePlan('page', '/rechnungen/eingang/48e46748-c2f4-4454-8e93-ff9255195e1d')).toEqual({
+    beforeOpen: null,
+    whenReady: 'live-markers',
+  });
+  expect(shellSettlePlan('page', '/rechnungen/eingang').whenReady).toBe('network-idle');
+});

@@ -265,3 +265,27 @@ describe('the session', () => {
     expect(session.state()).toEqual({ status: 'signedIn', check: 'confirmed' });
   });
 });
+
+test('a report question expires on a switch, a new sign-in of the same person or an update block', async () => {
+  const { session } = phoneWith({});
+  const enter = async () => {
+    await session.signIn('anna@example.test', 'x');
+    session.checked(liveBinding(session), meOf(ANNA));
+  };
+  await enter();
+  const first = session.bindQuestion();
+  expect(first()).toBe(true);
+  session.choose(liveBinding(session), meOf(ANNA, OTHER_ORGANIZATION));
+  session.choose(liveBinding(session), meOf(ANNA));
+  expect(first()).toBe(false);
+  const second = session.bindQuestion();
+  session.signOutHere();
+  await enter();
+  expect(second()).toBe(false);
+  const third = session.bindQuestion();
+  session.checked(liveBinding(session), 'outdated');
+  expect(third()).toBe(false);
+  session.checked(liveBinding(session), meOf(ANNA));
+  expect(third()).toBe(false);
+  expect(session.bindQuestion()()).toBe(true);
+});

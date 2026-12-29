@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useContext, type ReactNode } from 'react';
+import { useContext, type ReactNode, type Ref } from 'react';
 import { InlinePending } from '@/components/ui/inline-pending';
 import type { AuftraegeTableColumn } from './unified-auftraege-columns';
 import { LiveDot } from '@/components/ui/live-dot';
@@ -45,6 +45,7 @@ export type UnifiedAuftraegeJobRowCellsProps = UnifiedAuftraegeJobMenuProps & {
   job: Job;
   /** The parent project of a child job. */
   project?: ProjectWithDetails | undefined;
+  previewLink?: Ref<HTMLAnchorElement> | undefined;
   detailHref: string;
   clientName: string;
   isActive: boolean;
@@ -62,6 +63,7 @@ export function UnifiedAuftraegeJobRowCells({
   job,
   project,
   detailHref,
+  previewLink,
   clientName,
   isActive,
   isSettling,
@@ -76,7 +78,7 @@ export function UnifiedAuftraegeJobRowCells({
   onJobDeleteRequested,
 }: UnifiedAuftraegeJobRowCellsProps) {
   const visit = useContext(NextVisitsContext)?.[job.id];
-  const values = rowValues(job, clientName, visibleColumns, detailHref, visit);
+  const values = rowValues(job, clientName, visibleColumns, detailHref, visit, previewLink);
   return entryCells(columns, {
     ...values,
     identity: (
@@ -105,6 +107,7 @@ export function UnifiedAuftraegeJobRowCells({
 
 type UnifiedAuftraegeProjectRowCellsProps = UnifiedAuftraegeProjectMenuProps & {
   project: ProjectWithDetails;
+  previewLink?: Ref<HTMLAnchorElement> | undefined;
   projectHref: string;
   clientName: string;
   isExpanded: boolean;
@@ -121,6 +124,7 @@ type UnifiedAuftraegeProjectRowCellsProps = UnifiedAuftraegeProjectMenuProps & {
 export function UnifiedAuftraegeProjectRowCells({
   project,
   projectHref,
+  previewLink,
   clientName,
   isExpanded,
   onToggle,
@@ -136,7 +140,7 @@ export function UnifiedAuftraegeProjectRowCells({
   onProjectDeleted,
   onProjectDeleteRequested,
 }: UnifiedAuftraegeProjectRowCellsProps) {
-  const values = rowValues(project, clientName, visibleColumns, projectHref);
+  const values = rowValues(project, clientName, visibleColumns, projectHref, undefined, previewLink);
   const progress = display.projectProgress(project, trafficLight);
   return entryCells(columns, {
     ...values,
@@ -179,6 +183,7 @@ export function rowValues(
   visible: AuftraegeColumnId[],
   href?: string,
   visit?: NextJobVisit,
+  previewLink?: Ref<HTMLAnchorElement>,
 ): Cells {
   const job = 'jobNumber' in record;
   const { pill, source, priority } = display.workState(record);
@@ -200,9 +205,11 @@ export function rowValues(
           <Link
             className={
               show('bezeichnung') || !show('nr')
-                ? 'block truncate rounded-sm font-semibold hover:underline focus-control'
-                : 'block rounded-sm tabular-nums wrap-anywhere hover:underline focus-control'
+                ? 'list-title press-link block truncate rounded-sm font-semibold hover:underline focus-control'
+                : 'list-title press-link block rounded-sm tabular-nums wrap-anywhere hover:underline focus-control'
             }
+            ref={previewLink}
+            aria-current={previewLink ? true : undefined}
             href={href}
             aria-label={linkName}
             title={label}
@@ -236,7 +243,13 @@ export function rowValues(
       </div>
     ),
     datum: (
-      <span className={record.parkingReason ? 'tabular-nums text-muted-foreground' : 'tabular-nums'}>
+      <span
+        className={
+          record.parkingReason
+            ? 'text-sm font-normal tabular-nums text-muted-foreground'
+            : 'text-sm font-normal tabular-nums'
+        }
+      >
         {record.parkingReason}
         {record.parkingReason && date && ' · '}
         {date}

@@ -24815,6 +24815,18 @@ export type Database = {
         };
         Returns: number;
       };
+      decide_supplier_invoice: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_decision: string;
+          p_expected_version: number;
+          p_organization_id: string;
+          p_reason?: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: number;
+      };
       decide_time_account_adjustment: {
         Args: {
           p_actor_id: string;
@@ -25714,6 +25726,15 @@ export type Database = {
       };
       get_site_billing_recipient: {
         Args: { p_organization_id: string; p_site_id: string };
+        Returns: Json;
+      };
+      get_supplier_invoice: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_supplier_invoice_id: string;
+          p_today?: string;
+        };
         Returns: Json;
       };
       get_time_period_source_fingerprint: {
@@ -29942,6 +29963,17 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      set_supplier_invoice_skonto_day: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_expected_version: number;
+          p_organization_id: string;
+          p_skonto_until: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: number;
       };
       set_work_billing_parties: {
         Args: {

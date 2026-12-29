@@ -18,6 +18,9 @@ import { shellSettlePlan } from '../acceptance-settle-plan';
 import type { DialogOpener } from '../dialog-opener';
 import { openLayerAt } from '../open-layer';
 import { settleShell } from '../settle-shell';
+import { incomingRecordHref } from '../../../../lib/incoming-invoices/list';
+import { AUDIT_INCOMING_SUPPLIER } from '../incoming-pdf';
+import { assignedIncomingRecord } from '../assigned-incoming-record';
 import { openSurface } from '../surface-routes';
 import { surfaceFixture } from '../surface-fixtures';
 import { startRunningAnswer } from './assistant';
@@ -73,6 +76,15 @@ async function withIncomingInvoice(page: Page, world: TestWorld): Promise<void> 
     await expect(layer).toContainText('1 Rechnung ist aufgenommen.');
     await dismissDialog(layer);
     return incomingFile;
+  });
+}
+
+async function withIncomingRecord(page: Page, world: TestWorld): Promise<void> {
+  const { organizationId, users } = await kiOrganizationFor(world);
+  const record = await assignedIncomingRecord(world, organizationId, users.admin.id);
+  await openSurface(page, {
+    route: incomingRecordHref(record.supplier_invoice_id),
+    heading: AUDIT_INCOMING_SUPPLIER,
   });
 }
 
@@ -302,6 +314,22 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/rechnungen/eingang',
     prepare: withIncomingInvoice,
     shows: [incomingFile],
+  },
+  {
+    id: 'admin-eingangsrechnung',
+    role: 'admin',
+    route: '/rechnungen/eingang/[supplierInvoiceId]',
+    at: () => '/rechnungen/eingang',
+    prepare: withIncomingRecord,
+    shows: ['Freigeben', 'Positionen', 'Verlauf'],
+  },
+  {
+    id: 'buero-eingangsrechnung',
+    role: 'buero',
+    route: '/rechnungen/eingang/[supplierInvoiceId]',
+    at: () => '/rechnungen/eingang',
+    prepare: withIncomingRecord,
+    shows: ['Freigeben', 'Positionen', 'Verlauf'],
   },
   {
     id: 'admin-offene-posten',

@@ -8,6 +8,7 @@ import {
   clockPastMidnight,
   CI_BROWSER_JOB_TIMEOUT_MS,
   CI_JOB_STOP_GRACE_MS,
+  componentContractTier,
   holdOutsideMidnightWindow,
   MIDNIGHT_START_WINDOW,
   midnightStartWaitMs,
@@ -370,6 +371,36 @@ test('a failed changed-spec group blocks the later tier for this attempt and nam
   expect(changedTestsFirstBlock(['golden:p1-13', 'audit:wave-2:p1-13'])).toBe(
     'Changed-spec tier failed (audit:wave-2:p1-13, golden:p1-13); the groups selected only by product scope wait for its repair.',
   );
+});
+
+test('component contracts run beside the first browser tier with work, after SQL', async () => {
+  expect(componentContractTier([1, 0, 1])).toBe(0);
+  expect(componentContractTier([1, 1])).toBe(1);
+  expect(componentContractTier([])).toBe(-1);
+  // Plan order lists the contracts before a browser tier whose groups are all reused.
+  const tiers = { sql: -1, contracts: componentContractTier([1]), reused: 0, visual: 1 };
+  const events: string[] = [];
+  await runGroupSchedule({
+    entries: ['sql', 'contracts', 'reused', 'visual'] as const,
+    jobs: 4,
+    canOverlap: (entry) => entry !== 'sql',
+    tier: (entry) => tiers[entry],
+    run: async (entry) => {
+      events.push(entry);
+      await new Promise((done) => setImmediate(done));
+      events.push(`${entry} done`);
+    },
+  });
+  expect(events).toEqual([
+    'sql',
+    'sql done',
+    'reused',
+    'reused done',
+    'contracts',
+    'visual',
+    'contracts done',
+    'visual done',
+  ]);
 });
 
 test('static gates, the unit suite and component contracts overlap; SQL and exclusive browser groups run alone', () => {

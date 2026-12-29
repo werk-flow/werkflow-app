@@ -165,7 +165,7 @@ export function OpenItemRowsSkeleton({ side }: { side: OpenItemSide }): ReactEle
         ))}
       </ListPageRows>
       <OpenItemTable side={side}>
-        <SkeletonRows columns={openItemColumns(side)} interactive={side === 'customer'} />
+        <SkeletonRows columns={openItemColumns(side)} interactive />
       </OpenItemTable>
     </div>
   );

@@ -5,7 +5,7 @@ import type { OrgMemberOption } from '@/components/auftraege/shared/employee-mul
 import { EmbeddedAuftraegeSection } from '@/components/shared/embedded-auftraege-section';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { Section } from '@/components/shared/section';
-import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
+import { resolveVisibleAuftraegeColumns, type AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import type { ClientJobs } from '@/lib/jobs/related-job-reads';
 import type { Client } from '@/lib/jobs/types';
 
@@ -40,7 +40,7 @@ export function ClientLinkedWorkSection({
         title={title}
         notice={
           linkedWork.nextVisits === null && (
-            <RegionLoadError title="Die nächsten Einsätze konnten nicht geladen werden" className="mb-4">
+            <RegionLoadError title="Die nächsten Einsätze konnten nicht geladen werden">
               Die Liste zeigt stattdessen das geplante Datum.
             </RegionLoadError>
           )
@@ -55,7 +55,7 @@ export function ClientLinkedWorkSection({
         defaultClient={client}
         readOnlyClient
         isAdminOrManager
-        visibleColumns={visibleColumns}
+        visibleColumns={resolveVisibleAuftraegeColumns(visibleColumns, { hideClientColumn: true })}
         emptyTitle="Keine Aufträge"
         emptyReason="Diesem Kunden sind derzeit keine Aufträge oder Projekte zugeordnet."
       />

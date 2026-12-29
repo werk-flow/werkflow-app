@@ -113,6 +113,8 @@ type ReadinessDimensionKey = 'capacity' | 'qualification' | 'site' | 'travel' | 
 export type ReadinessDimension = {
   key: ReadinessDimensionKey;
   state: ReadinessState;
+  /** A failed lookup can be retried. This hint stays out of the audit snapshot. */
+  loadFailed?: true;
   label: string;
   details: string[];
 };

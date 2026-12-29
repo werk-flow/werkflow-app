@@ -1,14 +1,14 @@
 'use client';
 
-import { History } from 'lucide-react';
-
 import { lifecycleTransitionLines, type HistoryLine } from '@/lib/personnel/lifecycle-history';
 import { employmentTypeLabel, type EmployeeRecordEvent } from '@/lib/personnel/types';
 import { isJsonRecord } from '@/lib/supabase/json';
 import { RegionLoadError } from '@/components/shared/region-load-error';
+import { RecordRow } from '@/components/shared/record-rows';
+import { EMPLOYEE_HISTORY } from './mitarbeiter-detail-labels';
 import { SectionTitle } from '@/components/shared/section-title';
 import { EmptyState } from '@/components/ui/empty-state';
-import { formatBerlinDateTime, formatGermanDate } from '@/lib/utils';
+import { formatBerlinTime, formatGermanDate } from '@/lib/utils';
 
 const EVENT_LABELS: Record<string, string> = {
   created: 'Personalakte angelegt',
@@ -139,9 +139,9 @@ interface PersonnelHistorySectionProps {
 
 export function PersonnelHistorySection({ events, actorNames }: PersonnelHistorySectionProps) {
   return (
-    <div className="rounded-lg border bg-card p-3 sm:p-4">
-      <SectionTitle icon={<History className="size-4" />} className="mb-3">
-        Verlauf
+    <section>
+      <SectionTitle as="h2" className="mb-2.5 text-foreground">
+        {EMPLOYEE_HISTORY}
       </SectionTitle>
       {actorNames === null && events.length > 0 ? (
         <RegionLoadError
@@ -158,17 +158,20 @@ export function PersonnelHistorySection({ events, actorNames }: PersonnelHistory
           nextStep="Jede Änderung erscheint hier mit Zeit und Person."
         />
       ) : (
-        <ul className="grid gap-2">
+        <div className="divide-y">
           {events.map((event) => {
             const actor = event.createdBy ? actorNames?.[event.createdBy] : undefined;
             const lines = historyLines(event);
             return (
-              <li key={event.id} className="text-sm">
+              <RecordRow
+                kind="history"
+                key={event.id}
+                date={formatGermanDate(event.createdAt)}
+                time={formatBerlinTime(event.createdAt)}
+                dateTime={event.createdAt}
+              >
                 <span className="font-medium">{EVENT_LABELS[event.eventType] ?? UNKNOWN_EVENT_LABEL}</span>
-                <span className="block text-xs text-muted-foreground">
-                  {formatBerlinDateTime(event.createdAt)}
-                  {actor ? ` · ${actor}` : ''}
-                </span>
+                {actor && <span className="text-muted-foreground"> · {actor}</span>}
                 {lines.length > 0 ? (
                   <ul className="mt-1 grid gap-0.5 text-xs text-muted-foreground">
                     {lines.map((line) => (
@@ -178,11 +181,11 @@ export function PersonnelHistorySection({ events, actorNames }: PersonnelHistory
                     ))}
                   </ul>
                 ) : null}
-              </li>
+              </RecordRow>
             );
           })}
-        </ul>
+        </div>
       )}
-    </div>
+    </section>
   );
 }
