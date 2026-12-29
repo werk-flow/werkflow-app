@@ -14,6 +14,7 @@ import { isWorkAbsent } from '@/lib/jobs/work-absence';
 import { readProjectOfficeFacts } from '@/lib/projects/project-office-facts';
 import { getProjectByNumber } from '@/lib/projects/actions';
 import { UrlFlashBanner } from '@/components/ui/banner';
+import { JOB_BACK } from '@/components/auftraege/job-detail/job-record-labels';
 import { ProjectDetailContent } from '@/components/auftraege/project-detail/project-detail-content';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { RouteRedirect } from '@/components/shared/route-redirect';
@@ -398,7 +399,20 @@ async function ProjectDetailData({ projectNumber }: { projectNumber: string }) {
 
   // A missing or forbidden project leaves the page or shows the lead's view; a failed read decides neither.
   if (!result.success && !isWorkAbsent(result.error)) {
-    return <RegionLoadError title="Das Projekt konnte nicht geladen werden" />;
+    const message = 'Das Projekt konnte nicht geladen werden';
+    if (!isAdminOrManager) return <RegionLoadError title={message} />;
+
+    const { RecordPageFrame } = await import('@/components/shared/record-page-frame');
+    // Reserve the title without showing a navigation preview or the number from the URL.
+    return (
+      <RecordPageFrame
+        variant="standard"
+        back={JOB_BACK}
+        number="Projekt"
+        fallback=""
+        state={{ kind: 'failed', message }}
+      />
+    );
   }
 
   // A „Projektleitung“ who works on none of the jobs reads the project through the lead's view.
