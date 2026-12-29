@@ -3,6 +3,7 @@ import fc from 'fast-check';
 import { addLocalDays, getLocalWeekday } from '@werkflow/domain/berlin';
 import { berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import { automaticBreakRuleArbitrary } from '@/lib/testing/break-rule-arbitraries';
+import { recordedEntry } from '@/lib/testing/time-correction-arbitraries';
 import { RECORDED_DAY_CLOCK, recordedDayArbitrary } from '@/lib/testing/time-entry-arbitraries';
 import { calculateCalendarWorkBlocks, getCalendarBlockDisplaySegments } from './calendar-blocks';
 import type { BreakPolicyValues } from '@werkflow/domain/clock-state';
@@ -61,6 +62,76 @@ function expectedSpans(presence: number, rule: BreakPolicyValues): Span[] {
 }
 
 describe('The calendar of a recorded day under the automatic break', () => {
+  test('skips standby inside a block when placing both steps across the day under either standby rule', () => {
+    const minutes = fc.integer({ min: 2, max: 360 });
+    const mixedDay = fc.record({
+      before: minutes,
+      standby: fc.integer({ min: 1, max: 120 }),
+      after: minutes,
+      later: minutes,
+    });
+    fc.assert(
+      fc.property(mixedDay, automaticBreakRuleArbitrary, ({ before, standby, after, later }, rule) => {
+        const monday = berlinMidnightMs('2026-09-14');
+        const at = (minute: number) => monday + minute * MINUTE_MS;
+        const resume = before + standby;
+        const end = resume + after;
+        const entries = [
+          recordedEntry('in', 'clock_in', at(0)),
+          recordedEntry('pause', 'break_start', at(before - 1)),
+          recordedEntry('standby', 'break_end', at(before), { activityKind: 'standby' }),
+          recordedEntry('pause-again', 'break_start', at(resume)),
+          recordedEntry('work', 'break_end', at(resume + 1)),
+          recordedEntry('out', 'clock_out', at(end)),
+          recordedEntry('later', 'clock_in', at(end + 10), { jobId: 'other' }),
+          recordedEntry('finish', 'clock_out', at(end + 10 + later)),
+        ];
+        // The minute at each position in counted presence, including the two recorded breaks.
+        const run = (start: number, length: number) => Array.from({ length }, (_, i) => at(start + i));
+        const counted = [...run(0, before), ...run(resume, after), ...run(end + 10, later)];
+        const expected = expectedSpans(counted.length, rule).flatMap(({ from, to }) =>
+          counted.slice(from, to),
+        );
+        const blocks = calculateCalendarWorkBlocks(entries);
+        for (const countsAsWorkingTime of [true, false]) {
+          const settings = settingsOf(rule);
+          settings.standbyRules = [
+            {
+              effectiveFrom: '2026-09-14',
+              recordedAt: new Date(monday).toISOString(),
+              carriedOver: false,
+              countsAsWorkingTime,
+            },
+          ];
+          const [day] = buildWeeklyTimeData(entries, new Date(monday), settings);
+          const shown = blocks.flatMap((block) =>
+            getCalendarBlockDisplaySegments(block, RECORDED_DAY_CLOCK, settings)
+              .filter(({ type }) => type === 'break')
+              .flatMap(({ start, end }) => {
+                const from = Date.parse(start);
+                return run((from - monday) / MINUTE_MS, (Date.parse(end ?? start) - from) / MINUTE_MS);
+              }),
+          );
+          expect(shown.length).toBe(day?.breakMinutes);
+          expect(shown).toEqual(expected);
+        }
+      }),
+      {
+        examples: [
+          [
+            { before: 345, standby: 60, after: 45, later: 200 },
+            {
+              breakMode: 'automatic',
+              autoBreakThresholdMinutes: 360,
+              autoBreakDurationMinutes: 30,
+              secondStep: { thresholdMinutes: 540, durationMinutes: 45 },
+            },
+          ],
+        ],
+      },
+    );
+  });
+
   test('shows the break the totals deduct, inside the blocks, each share ending at its threshold', () => {
     fc.assert(
       fc.property(recordedDayArbitrary, automaticBreakRuleArbitrary, (day, rule) => {

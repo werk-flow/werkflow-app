@@ -1,5 +1,5 @@
 import type { InteractiveCalendarSession, TimeEntry, TimeSegmentKind, WorkSessionBreak } from './types';
-import { formatBerlinLocalDate, getLocalDayEnd, isSameLocalDay } from '@werkflow/domain/berlin';
+import { getLocalDayEnd, isSameLocalDay } from '@werkflow/domain/berlin';
 import { isMomentary } from './activity-intervals';
 import { personDayKey } from './closed-period-dates';
 import { entryBusinessDate, getEffectiveTimeEntries, goesOnAsBreak } from '@werkflow/domain/time-entries';
@@ -241,28 +241,47 @@ function resolveDisplayBreakPolicy(
   );
 }
 
-function getCalendarBlockDisplayBreaks(
-  block: CalendarWorkBlock,
-  referenceDate = new Date(),
-  settings?: OrganizationTimeTrackingSettings | null,
-): WorkSessionBreak[] {
-  const displayPolicy = resolveDisplayBreakPolicy(block, referenceDate, settings);
-  if (!showsAutomaticBreaks(displayPolicy)) {
-    return extractBreaks(block.sourceEntries);
+/** Recorded breaks count as presence. Only a standby run interrupts the timeline of the steps. */
+function breakPresence(block: CalendarWorkBlock, endMs: number) {
+  const spans: { start: number; end: number }[] = [];
+  let start = Date.parse(block.start);
+  for (const [index, entry] of block.sourceEntries.entries()) {
+    if (
+      entry.activityKind !== 'standby' ||
+      (entry.entryType !== 'clock_in' && entry.entryType !== 'break_end')
+    )
+      continue;
+    const from = Date.parse(entry.timestamp);
+    if (from >= endMs) break;
+    const next = block.sourceEntries[index + 1];
+    if (start < from) spans.push({ start, end: from });
+    start = next ? Date.parse(next.timestamp) : endMs;
   }
-  const displayEnd = block.end ? new Date(block.end) : referenceDate;
+  if (start < endMs) spans.push({ start, end: endMs });
+  const countedMs = spans.reduce((sum, span) => sum + (span.end - span.start), 0);
+  return { spans, countedMs };
+}
 
-  return getAutomaticBreakRanges(block.start, displayEnd, displayPolicy, block.breakDayPosition).map(
-    (range, index) => ({
-      breakStart: buildSyntheticBreakEntry(
-        block,
-        'break_start',
-        range.breakStart,
-        autoBreakId('start', index),
-      ),
-      breakEnd: buildSyntheticBreakEntry(block, 'break_end', range.breakEnd, autoBreakId('end', index)),
-    }),
-  );
+function automaticBlockBreaks(block: CalendarWorkBlock, end: Date, policy: BreakPolicyValues) {
+  const { spans, countedMs } = breakPresence(block, end.getTime());
+  const position = block.breakDayPosition;
+  let beforeMinutes = position?.beforeMinutes ?? 0;
+  // Keep the day's threshold stable even when a standby boundary falls between whole minutes.
+  const shownMinutes =
+    (countedMs + Math.round((beforeMinutes + (position?.afterMinutes ?? 0)) * 60_000)) / 60_000;
+  const ranges = spans.flatMap((span) => {
+    const until = beforeMinutes + (span.end - span.start) / 60_000;
+    const share = getAutomaticBreakRanges(new Date(span.start), new Date(span.end), policy, {
+      countsTowardBreak: true,
+      beforeMinutes,
+      afterMinutes: shownMinutes - until,
+      hiddenMinutes: position?.hiddenMinutes ?? 0,
+    });
+    beforeMinutes = until;
+    return share;
+  });
+  const mixed = countedMs > 0 && countedMs < end.getTime() - Date.parse(block.start);
+  return { ranges, mixed };
 }
 
 /** A block's work and break segments as the day shows them, without the momentary ones. */
@@ -285,13 +304,8 @@ function blockSegments(
   if (!showsAutomaticBreaks(displayPolicy)) {
     return block.segments;
   }
-  const displayEnd = block.end ? new Date(block.end) : referenceDate;
-  const automaticBreaks = getAutomaticBreakRanges(
-    block.start,
-    displayEnd,
-    displayPolicy,
-    block.breakDayPosition,
-  );
+  const displayEnd = getCalendarBlockDisplayEnd(block, referenceDate);
+  const { ranges: automaticBreaks } = automaticBlockBreaks(block, displayEnd, displayPolicy);
 
   // Without an automatic share a block keeps its own segments, unless it holds
   // a recorded break: under the automatic rule that is presence, not a break.
@@ -371,19 +385,28 @@ function getCalendarBlockDisplayEnd(block: CalendarWorkBlock, referenceDate = ne
   return new Date(Math.max(start, now));
 }
 
-function getCalendarBlockDurationMinutes(block: CalendarWorkBlock, referenceDate = new Date()): number {
-  const startMs = new Date(block.start).getTime();
-  const endMs = getCalendarBlockDisplayEnd(block, referenceDate).getTime();
-  return Math.max(0, (endMs - startMs) / 60000);
-}
-
 export function createSessionFromCalendarBlock(
   block: CalendarWorkBlock,
   referenceDate = new Date(),
   settings?: OrganizationTimeTrackingSettings | null,
 ): InteractiveCalendarSession {
-  const durationMinutes = Math.round(getCalendarBlockDurationMinutes(block, referenceDate));
+  const displayEnd = getCalendarBlockDisplayEnd(block, referenceDate);
+  const durationMinutes = Math.max(0, Math.round((displayEnd.getTime() - Date.parse(block.start)) / 60_000));
   const displayPolicy = resolveDisplayBreakPolicy(block, referenceDate, settings);
+  const automatic = showsAutomaticBreaks(displayPolicy)
+    ? automaticBlockBreaks(block, displayEnd, displayPolicy)
+    : null;
+  const breaks = automatic
+    ? automatic.ranges.map((range, index) => ({
+        breakStart: buildSyntheticBreakEntry(
+          block,
+          'break_start',
+          range.breakStart,
+          autoBreakId('start', index),
+        ),
+        breakEnd: buildSyntheticBreakEntry(block, 'break_end', range.breakEnd, autoBreakId('end', index)),
+      }))
+    : extractBreaks(block.sourceEntries);
 
   return {
     clockIn: block.startEntry,
@@ -402,9 +425,10 @@ export function createSessionFromCalendarBlock(
     ...(block.sharedBreakEndId && { sharedBreakEndId: block.sharedBreakEndId }),
     sourceEntries: block.sourceEntries,
     ...(block.dayEntries ? { dayEntries: block.dayEntries } : {}),
-    breaks: getCalendarBlockDisplayBreaks(block, referenceDate, settings),
+    breaks,
     ...(displayPolicy ? { breakPolicy: displayPolicy } : {}),
-    ...(block.breakDayPosition ? { breakDayPosition: block.breakDayPosition } : {}),
+    // The dialog can recompute a single continuous span. For mixed blocks it needs the projected breaks.
+    ...(!automatic?.mixed && block.breakDayPosition ? { breakDayPosition: block.breakDayPosition } : {}),
     isCompositeBlock: block.isComposite,
     isOnBreakBlock: block.isOnBreak,
   };
@@ -439,12 +463,13 @@ function isFollowedByClockIn(entries: readonly TimeEntry[], index: number): bool
   );
 }
 
-/** Whether the next entry is a clock-out that counts for the entry's day. */
-function isFollowedByClockOutOfItsDay(entries: readonly TimeEntry[], index: number): boolean {
+/** A simultaneous clock-out ends the break's block before any change of job. */
+function endsAtClockOut(entries: readonly TimeEntry[], index: number): boolean {
   const [entry, next] = [entries[index], entries[index + 1]];
   return (
     entry !== undefined &&
     next?.entryType === 'clock_out' &&
+    Date.parse(next.timestamp) === Date.parse(entry.timestamp) &&
     entryBusinessDate(next) === entryBusinessDate(entry)
   );
 }
@@ -511,8 +536,7 @@ export function splitIntoBlocks(effectiveEntries: readonly TimeEntry[]): Calenda
 
         current = addClosedSegment(current, entry);
 
-        // A clock-out at the same midnight closes the block, whatever job the break end carries.
-        if (closesDayBefore(entry) && isFollowedByClockOutOfItsDay(effectiveEntries, index)) {
+        if (endsAtClockOut(effectiveEntries, index)) {
           current = { ...current, segmentStart: entry };
           break;
         }
@@ -563,11 +587,6 @@ export function calculateCalendarWorkBlocks(entries: TimeEntry[]): CalendarWorkB
   return withBreakDayPositions(blocks.filter(isShown), effectiveEntries);
 }
 
-/** Standby counts as presence but not toward the automatic break, as in the totals. */
-function countsTowardBreak(block: CalendarWorkBlock): boolean {
-  return block.startEntry.activityKind !== 'standby';
-}
-
 /**
  * The shown blocks, a block shorter than a minute left out, each with its
  * place in the same person's counted presence that day and the time the day's
@@ -579,36 +598,28 @@ function withBreakDayPositions(
   sortedEntries: readonly TimeEntry[],
   now = Date.now(),
 ): CalendarWorkBlock[] {
-  const dayOf = (block: CalendarWorkBlock) =>
-    `${block.userId}:${formatBerlinLocalDate(new Date(block.start))}`;
   const entriesByDay = Map.groupBy(sortedEntries, personDayKey);
-  const countedMinutes = (block: CalendarWorkBlock) =>
-    countsTowardBreak(block)
-      ? Math.max(
-          0,
-          ((block.end ? new Date(block.end).getTime() : now) - new Date(block.start).getTime()) / 60000,
-        )
-      : 0;
-  const isShown = (block: CalendarWorkBlock) => !isMomentary(block.start, block.end);
   type DayTotals = { shownMinutes: number; hiddenMinutes: number };
   const days = new Map<string, DayTotals>();
-  for (const block of blocks) {
-    const day = days.get(dayOf(block)) ?? { shownMinutes: 0, hiddenMinutes: 0 };
-    if (isShown(block)) day.shownMinutes += countedMinutes(block);
-    else day.hiddenMinutes += countedMinutes(block);
-    days.set(dayOf(block), day);
-  }
-  const beforeByDay = new Map<string, number>();
-  return blocks.filter(isShown).map((block) => {
-    const day = days.get(dayOf(block)) ?? { shownMinutes: 0, hiddenMinutes: 0 };
-    const beforeMinutes = beforeByDay.get(dayOf(block)) ?? 0;
-    const ownMinutes = countedMinutes(block);
-    const dayEntries = entriesByDay.get(dayOf(block)) ?? [];
-    beforeByDay.set(dayOf(block), beforeMinutes + ownMinutes);
+  const positioned = blocks.flatMap((block) => {
+    const key = personDayKey(block.startEntry);
+    const day = days.get(key) ?? { shownMinutes: 0, hiddenMinutes: 0 };
+    const ownMinutes = breakPresence(block, block.end ? Date.parse(block.end) : now).countedMs / 60_000;
+    days.set(key, day);
+    if (isMomentary(block.start, block.end)) {
+      day.hiddenMinutes += ownMinutes;
+      return [];
+    }
+    const beforeMinutes = day.shownMinutes;
+    day.shownMinutes += ownMinutes;
+    return [{ block, key, day, beforeMinutes, ownMinutes }];
+  });
+  return positioned.map(({ block, key, day, beforeMinutes, ownMinutes }) => {
+    const dayEntries = entriesByDay.get(key) ?? [];
     return {
       ...block,
       breakDayPosition: {
-        countsTowardBreak: countsTowardBreak(block),
+        countsTowardBreak: ownMinutes > 0 || (block.isOpen && block.startEntry.activityKind !== 'standby'),
         beforeMinutes,
         afterMinutes: day.shownMinutes - beforeMinutes - ownMinutes,
         hiddenMinutes: day.hiddenMinutes,

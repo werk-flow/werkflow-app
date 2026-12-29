@@ -8,6 +8,7 @@ import {
   createSessionFromCalendarBlock,
   getCalendarBlockDisplaySegments,
   shownActivityKind,
+  splitIntoBlocks,
 } from './calendar-blocks';
 import { getDefaultTimeTrackingSettings } from './settings';
 import type { TimeEntry, TimeEntryType } from './types';
@@ -119,6 +120,7 @@ describe('a block that ends at midnight', () => {
       entry('resume', 'break_end', MIDNIGHT),
       entry('out', 'clock_out', '2026-09-18T00:00:00.000Z'),
     ]);
+    expect(blocks.map((block) => block.endEntry?.id)).toEqual(['resume']);
     expect(
       blocks.map((block) => block.segments.map((segment) => [segment.type, segment.start, segment.end])),
     ).toEqual([
@@ -205,6 +207,60 @@ test('a live shift on a job that ends in a break keeps its clock-out in its bloc
   expect(
     blocks.map(({ endEntry, sourceEntries }) => [endEntry?.id, sourceEntries.map((source) => source.id)]),
   ).toEqual([['out', ['in', 'pause', 'pause-end', 'out']]]);
+});
+
+test('a final break corrected to work keeps the simultaneous clock-out on the job', () => {
+  const corrected = { jobId: null, activityKind: 'work', correctionApplicationId: 'change' } as const;
+  const entries = [
+    entry('in', 'clock_in', '2026-09-17T06:00:00.000Z'),
+    { ...entry('pause', 'break_start', '2026-09-17T10:00:00.000Z'), ...corrected },
+    { ...entry('resume', 'break_end', '2026-09-17T12:30:00+02:00'), ...corrected },
+    { ...entry('out', 'clock_out', '2026-09-17T10:30:00.000Z'), ...corrected },
+  ];
+  const [block] = calculateCalendarWorkBlocks(entries);
+  expect(block?.endEntry?.id).toBe('out');
+  expect(block?.sourceEntries).toEqual(entries);
+  expect(block?.sharedBreakEndId).toBeUndefined();
+  // The split used by deletion must not leave a second, hidden block holding the end.
+  expect(splitIntoBlocks(entries)).toHaveLength(1);
+});
+
+test('a resumed job keeps its own clock-out even one second after the break end', () => {
+  const blocks = splitIntoBlocks([
+    entry('in', 'clock_in', '2026-09-17T06:00:00.000Z'),
+    entry('pause', 'break_start', '2026-09-17T10:00:00.000Z'),
+    { ...entry('resume', 'break_end', '2026-09-17T10:30:00.000Z'), jobId: null },
+    { ...entry('out', 'clock_out', '2026-09-17T10:30:01.000Z'), jobId: null },
+  ]);
+  expect(blocks.map(({ startEntry, endEntry }) => [startEntry.id, endEntry?.id])).toEqual([
+    ['in', 'resume'],
+    ['resume', 'out'],
+  ]);
+});
+
+test('standby before a recorded break delays the automatic break by the standby time alone', () => {
+  const [block] = calculateCalendarWorkBlocks([
+    { ...entry('in', 'clock_in', '2026-09-17T06:00:00.000Z'), activityKind: 'standby' },
+    entry('pause', 'break_start', '2026-09-17T07:00:00.000Z'),
+    entry('resume', 'break_end', '2026-09-17T07:15:00.000Z'),
+    entry('out', 'clock_out', '2026-09-17T13:15:00.000Z'),
+  ]);
+  if (!block) throw new Error('The day keeps its block.');
+  const settings = {
+    ...getDefaultTimeTrackingSettings(block.organizationId),
+    breakMode: 'automatic' as const,
+    autoBreakThresholdMinutes: 360,
+    autoBreakDurationMinutes: 30,
+    secondStep: null,
+  };
+  const session = createSessionFromCalendarBlock(block, NOW, settings);
+  expect(session.breakDayPosition).toBeUndefined();
+  expect(
+    session.breaks?.map(({ breakStart, breakEnd }) => [breakStart.timestamp, breakEnd?.timestamp]),
+  ).toEqual([['2026-09-17T12:30:00.000Z', '2026-09-17T13:00:00.000Z']]);
+  expect(createSessionFromCalendarBlock(block, NOW).breaks?.map(({ breakStart }) => breakStart.id)).toEqual([
+    'pause',
+  ]);
 });
 
 test("a day counts by the rule at its last recorded entry, not at the calendar's own day end", () => {
