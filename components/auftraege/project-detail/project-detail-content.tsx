@@ -15,6 +15,8 @@ import { DetailColumns } from '@/components/shared/detail-columns';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { MetadataSection } from '@/components/shared/metadata-section';
 import { RegionLoadError } from '@/components/shared/region-load-error';
+import { TextLink } from '@/components/ui/text-link';
+import { ContextualDocumentsFrame } from '@/components/dokumente/contextual-documents-layout';
 import { ContextualDocumentsSection } from '@/components/dokumente/contextual-documents-section';
 import { WorkArtifactsSection } from '../artifacts/work-artifacts-section';
 import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
@@ -376,6 +378,16 @@ function ProjectDetailWorkColumn({
 function ProjectFiles({ content, state }: ProjectDetailSectionProps) {
   const { projectDocuments, jobDocumentGroups, isAdminOrManager } = content;
   const { liveProject } = state;
+  if (isAdminOrManager && projectDocuments === null && content.initialArtifacts !== null) {
+    return (
+      <ContextualDocumentsFrame bare title="Dokumente">
+        <p className="text-action text-muted-foreground">
+          Die Dateien sind gerade nicht verfügbar. Unter „
+          <TextLink href="#projektdokumente-laden">Arbeitsnachweise</TextLink>“ kannst du sie erneut laden.
+        </p>
+      </ContextualDocumentsFrame>
+    );
+  }
   return projectDocuments ? (
     <ContextualDocumentsSection
       showCount={isAdminOrManager}
