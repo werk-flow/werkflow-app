@@ -105,8 +105,8 @@ export function EntryHistoryFilters(props: Filters) {
         phone={<ListFilterSheet filters={filters} />}
         desktop={
           <>
-            {dates.map(({ label, fields }) => (
-              <div key={label}>{fields(label)}</div>
+            {dates.map(({ label, fields }, index) => (
+              <div key={label}>{fields(label, index === 0)}</div>
             ))}
             <ListFilters filters={choices} />
           </>
