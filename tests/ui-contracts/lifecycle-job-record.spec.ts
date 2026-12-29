@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { switchScheme } from '@/lib/testing/scheme';
+import { frameBreaches } from '@/lib/testing/skeleton-geometry/geometry';
 import { composeReadiness } from '@/lib/dispatch/readiness';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { appFonts } from './app-fonts';
@@ -58,6 +60,106 @@ test('the office record holds its header, next action, readiness and visit in pl
     }
   }
 });
+
+async function officeHeader(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 900 });
+  return page.getByRole('main').evaluate((main, width) => {
+    // Match the shell's sidebar and the space it leaves for phone search and report.
+    main.style.marginInlineStart = width >= 768 ? '248px' : '0';
+    main.style.setProperty('--shell-actions', width >= 768 ? '0px' : '80px');
+    function box(selector: string) {
+      const node = main.querySelector(selector);
+      if (!node) throw Error(selector);
+      const { x, y, width, height } = node.getBoundingClientRect();
+      return { x, y, width, height };
+    }
+    const parts = {
+      path: box('[data-page-header] nav'),
+      tools: box('[data-page-header] > div'),
+      title: box('.record-summary h1'),
+      details: box('.record-meta'),
+      quick: box('[data-pattern-region="quick"]'),
+      next: box('[data-pattern-region="next"]'),
+    };
+    return { parts, skeletons: {}, headerRetained: false };
+  }, width);
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`office job identity and actions fit beside the sidebar in ${theme}`, async ({ page, context }) => {
+    const loading = await context.newPage();
+    await Promise.all([openRecord(page, 'ready'), openRecord(loading, 'loading')]);
+    await Promise.all([switchScheme(page, theme), switchScheme(loading, theme)]);
+    const main = page.getByRole('main');
+    const menu = main.getByRole('button', { name: 'Weitere Aktionen', exact: true });
+    const path = main.getByRole('link', { name: 'Aufträge', exact: true });
+    await expect(path).toHaveAttribute('href', '/auftraege');
+    for (const width of [320, 375, 768, 1280, 1920]) {
+      const [pending, ready] = await Promise.all([officeHeader(loading, width), officeHeader(page, width)]);
+      expect(frameBreaches(pending, ready), 'loading at ' + width).toEqual([]);
+      const { title, tools, next } = ready.parts;
+      if (width === 768) {
+        expect(title.width).toBe(next.width);
+        expect(title.y).toBeGreaterThan(tools.y + tools.height);
+      } else if (width >= 1280) {
+        expect(title.y).toBe(tools.y);
+        expect(title.x + title.width).toBeLessThan(tools.x);
+      }
+      await expect(
+        main.getByRole('heading', { name: 'Heizkörper entlüften', exact: true }).getByRole('button'),
+      ).toHaveCount(0);
+      await path.focus();
+      for (const name of ['Rechnung erstellen', 'Bearbeiten']) {
+        const button = main.getByRole('button', { name, exact: true });
+        if (width < 768) await expect(button).toBeHidden();
+        else {
+          await page.keyboard.press('Tab');
+          await expect(button).toBeFocused();
+        }
+      }
+      await page.keyboard.press('Tab');
+      await expect(menu).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('menuitem', { name: 'Auftrag löschen', exact: true })).toBeVisible();
+      for (const name of ['Rechnung erstellen', 'Bearbeiten']) {
+        await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible({ visible: width < 768 });
+      }
+      await page.keyboard.press('Escape');
+      await expect(menu).toBeFocused();
+    }
+  });
+
+  test(`long office job details expand without moving the next step on arrival in ${theme}`, async ({
+    page,
+    context,
+  }) => {
+    const loading = await context.newPage();
+    await Promise.all([openRecord(page, 'ready'), openRecord(loading, 'loading')]);
+    await Promise.all([switchScheme(page, theme), switchScheme(loading, theme)]);
+    // Stress the three labels in the shared fixture without changing its job or the actions it allows.
+    await page.addStyleTag({
+      content:
+        '.record-summary span.wrap-anywhere::after { content: " Hausverwaltung Wohnungsbaugesellschaft Westend und Partner mit Zweigstelle in Berlin"; }',
+    });
+    const details = page
+      .getByRole('main')
+      .locator('.record-summary')
+      .getByRole('button', { expanded: false });
+    for (const width of [320, 375, 768, 1280, 1920]) {
+      const pending = await officeHeader(loading, width);
+      await officeHeader(page, width);
+      if (width === 320 || width === 768) await expect(details).toHaveCount(3);
+      expect(frameBreaches(pending, await officeHeader(page, width)), 'long labels at ' + width).toEqual([]);
+    }
+    await officeHeader(page, 768);
+    await expect(details).toHaveCount(3);
+    const customer = page.getByRole('button', { name: /^Familie Beispiel/ });
+    await customer.press('Enter');
+    await expect(customer).toHaveAttribute('aria-expanded', 'true');
+    await customer.press('Space');
+    await expect(customer).toHaveAttribute('aria-expanded', 'false');
+  });
+}
 
 test('one live state heads the office record and the visit keeps the dated board link', async ({ page }) => {
   await openRecord(page, 'ready');

@@ -1,5 +1,7 @@
 'use client';
 
+import { useKiReleased } from '@/components/loading-states/ki-release';
+import { AI_SUBJECT_TASKS } from '@/lib/ai/subject';
 import type { RegionState } from '@/components/shared/section';
 import type { ReactElement, ReactNode } from 'react';
 import { officeWorkLoading, workPlaceholder } from '../lifecycle/work-lifecycle-loading';
@@ -55,14 +57,25 @@ function jobFactPlaceholder(id: string, title: string, children: ReactNode) {
   return { id, region };
 }
 
+function JobKiPlaceholder() {
+  const released = useKiReleased();
+  if (!released) return null;
+  return (
+    <ButtonSkeleton variant="outline" className="mt-2">
+      <span className="size-4" />
+      {AI_SUBJECT_TASKS.auftrag.button}
+    </ButtonSkeleton>
+  );
+}
+
 const loading = {
   kind: 'loading',
   action: labels.JOB_EDIT,
   menu: true,
-  shortTitle: true,
   badges: 'pair',
   customer: true,
   address: true,
+  utility: <JobKiPlaceholder />,
   quick: [labels.JOB_CALL, labels.JOB_ROUTE],
   companion: labels.JOB_INVOICE,
   main: [
