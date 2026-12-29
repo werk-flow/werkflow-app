@@ -17,13 +17,12 @@ import { OriginRequestLine, type OriginRequestLink } from '../shared/origin-requ
 import { WorkRequestEntriesSection } from '../shared/work-request-entries-section';
 
 type JobDetailOverviewProps = {
-  record?: JobSteps['record'];
+  record: NonNullable<JobSteps['record']>;
   liveJob: JobWithDetails;
   parentProject: Pick<Project, 'id' | 'name' | 'projectNumber'> | undefined;
   displayTitle: string;
   openEditDialog: () => void;
   editing: boolean;
-  isAdminOrManager: boolean;
   lifecycleSnapshot: WorkLifecycleSnapshot | null;
   // Null: the read failed. 'not_reviewer': the user does not hold the handover review.
   handoverWorkspace: WorkHandoverWorkspace | 'not_reviewer' | null;
@@ -101,40 +100,32 @@ export function JobDetailOverview(props: JobDetailOverviewProps) {
   const {
     liveJob,
     displayTitle,
-    isAdminOrManager,
+    record,
     lifecycleSnapshot,
     handoverWorkspace,
     originRequest,
     requestEntries,
   } = props;
   const steps = useJobSteps(props);
-  const office = isAdminOrManager && lifecycleSnapshot?.targetType === 'job';
-  const layout = (work: OfficeRecord) => {
-    const overview = (
-      <>
-        {isAdminOrManager && <OriginRequestLine originRequest={originRequest} />}
-        {work.overview}
-        {handoverWorkspace === null && <RegionLoadError title="Die Übergabe konnte nicht geladen werden" />}
-        {!office && steps.handover?.summary(false)}
-        {isAdminOrManager && (
+  const layout = (work: OfficeRecord) =>
+    record({
+      ...work,
+      overview: (
+        <>
+          <OriginRequestLine originRequest={originRequest} />
+          {work.overview}
+          {handoverWorkspace === null && <RegionLoadError title="Die Übergabe konnte nicht geladen werden" />}
+          {lifecycleSnapshot?.targetType !== 'job' && steps.handover?.summary(false)}
           <WorkRequestEntriesSection kind="job" id={liveJob.id} initialEntries={requestEntries} />
-        )}
-      </>
-    );
-    return props.record ? (
-      props.record({ ...work, overview })
-    ) : (
-      <div className="mb-6 space-y-4">{overview}</div>
-    );
-  };
-  const jobSteps = props.record ? { ...steps, record: layout } : office ? steps : undefined;
-  const card = (
+        </>
+      ),
+    });
+  return (
     <WorkLifecycleCard
       initialSnapshot={lifecycleSnapshot}
-      office={jobSteps ? { work: OFFICE_WORK, jobSteps } : undefined}
+      office={{ work: OFFICE_WORK, jobSteps: { ...steps, record: layout } }}
       targetLabel={displayTitle}
-      isManager={isAdminOrManager}
+      isManager
     />
   );
-  return props.record ? card : layout({ overview: card });
 }

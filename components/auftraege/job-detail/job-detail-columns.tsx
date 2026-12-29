@@ -1,14 +1,10 @@
 'use client';
 
 import { useMemo, type ReactNode } from 'react';
-import { Building2, FolderOpen } from 'lucide-react';
-import { NO_CLIENT, NO_PROJECT } from './job-record-labels';
 import { JobRelations, JobProjectFact } from './job-record-facts';
 
-import { Badge } from '@/components/ui/badge';
 import { MetadataFieldEditor } from '@/components/shared/metadata-field-editor';
 import { MetadataSection, type MetadataField } from '@/components/shared/metadata-section';
-import { EntityLinkCard } from '@/components/shared/entity-link-card';
 import { SectionTitle } from '@/components/shared/section-title';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { ContextualDocumentsSection } from '@/components/dokumente/contextual-documents-section';
@@ -23,11 +19,7 @@ import type { TimeEntry } from '@/lib/time-tracking/types';
 import { recordedVisitWindow } from '@/lib/work-artifacts/visit-window';
 import { resolveChildState } from '@/lib/work-handover/project-state';
 import { isTerminalWorkExecutionState } from '@/lib/work-lifecycle/types';
-import {
-  type JobWithDetails,
-  type JobInstructionItemWithDetails,
-  CLIENT_TYPE_LABELS,
-} from '@/lib/jobs/types';
+import type { JobWithDetails, JobInstructionItemWithDetails } from '@/lib/jobs/types';
 import type { OrganizationDocument } from '@/lib/documents/types';
 import type { InventoryLocation, InventoryPickerOption, JobMaterialLine } from '@/lib/inventory/types';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
@@ -47,7 +39,6 @@ type JobDetailMainColumnProps = {
   currentUserId: string;
   members: OrgMemberOption[];
   metadataFields: MetadataField[];
-  record: boolean;
   // Null: the server read failed, and the region shows the failure.
   instructionItems: JobInstructionItemWithDetails[] | null;
   initialArtifacts: WorkArtifactSummary[] | null;
@@ -125,40 +116,6 @@ function useJobDetailMainColumnOptions({
   };
 }
 
-type JobDetailClientCardProps = {
-  client: JobWithDetails['client'];
-  isAdminOrManager: boolean;
-  setShowClientDialog: (open: boolean) => void;
-};
-
-/** The customer card, or the empty card that opens the customer dialog. */
-function JobDetailClientCard({ client, isAdminOrManager, setShowClientDialog }: JobDetailClientCardProps) {
-  return client ? (
-    <EntityLinkCard
-      title={client.name}
-      href={`/kunden/${client.id}`}
-      icon={<Building2 className="size-5" />}
-      badge={
-        <Badge variant="outline" className="text-xs">
-          {CLIENT_TYPE_LABELS[client.clientType]}
-        </Badge>
-      }
-      metadata={[
-        ...(client.email ? [{ label: 'E-Mail', value: client.email }] : []),
-        ...(client.phone ? [{ label: 'Telefon', value: client.phone }] : []),
-      ]}
-    />
-  ) : (
-    <EntityLinkCard
-      title=""
-      href=""
-      icon={<Building2 className="size-5" />}
-      emptyState={{ text: NO_CLIENT }}
-      onEmptyClick={isAdminOrManager ? () => setShowClientDialog(true) : undefined}
-    />
-  );
-}
-
 /** The office's Auftraggeber and Rechnungsempfänger, with the site and customer the job already holds. */
 function jobBillingSection(liveJob: JobWithDetails, billingParties: WorkBillingParties | undefined) {
   return (
@@ -175,7 +132,6 @@ function jobBillingSection(liveJob: JobWithDetails, billingParties: WorkBillingP
 }
 
 export function useJobMainParts({
-  record,
   liveJob,
   isAdminOrManager,
   currentUserId,
@@ -215,7 +171,7 @@ export function useJobMainParts({
 
       {initialArtifacts ? (
         <WorkArtifactsSection
-          bare={record}
+          bare
           targetType="job"
           targetId={liveJob.id}
           initialArtifacts={initialArtifacts}
@@ -234,7 +190,7 @@ export function useJobMainParts({
     </>
   );
   return {
-    ...jobFacts({ liveJob, record, metadataFields, isAdminOrManager, setShowClientDialog }),
+    ...jobFacts({ liveJob, metadataFields, isAdminOrManager, setShowClientDialog }),
     work,
     orders: isAdminOrManager && ordersSection,
     billing: isAdminOrManager && jobBillingSection(liveJob, billingParties),
@@ -252,21 +208,19 @@ export function useJobMainParts({
 
 function jobFacts({
   liveJob,
-  record,
   metadataFields,
   isAdminOrManager,
   setShowClientDialog,
 }: Pick<
   JobDetailMainColumnProps,
-  'liveJob' | 'record' | 'metadataFields' | 'isAdminOrManager' | 'setShowClientDialog'
+  'liveJob' | 'metadataFields' | 'isAdminOrManager' | 'setShowClientDialog'
 >) {
   const details = (
     <MetadataSection
-      {...(!record && { title: 'Details' })}
       fields={metadataFields}
       isEditable={isAdminOrManager}
       editor={MetadataFieldEditor}
-      variant={record ? 'compact' : 'card'}
+      variant="compact"
     />
   );
   return {
@@ -274,22 +228,13 @@ function jobFacts({
     template: isAdminOrManager && !isTerminalWorkExecutionState(resolveChildState(liveJob)) && (
       <ApplyWorkTemplateCard targetType="job" targetId={liveJob.id} />
     ),
-    client: record ? (
-      <JobRelations job={liveJob} onClient={() => setShowClientDialog(true)} />
-    ) : (
-      <JobDetailClientCard
-        client={liveJob.client}
-        isAdminOrManager={isAdminOrManager}
-        setShowClientDialog={setShowClientDialog}
-      />
-    ),
+    client: <JobRelations job={liveJob} onClient={() => setShowClientDialog(true)} />,
   };
 }
 
 type JobDetailSideColumnProps = {
   liveJob: JobWithDetails;
   projectInfo: JobWithDetails['project'];
-  record: boolean;
   isAdminOrManager: boolean;
   // Null: the server read failed, and the region shows the failure.
   documents: OrganizationDocument[] | null;
@@ -307,7 +252,6 @@ type JobDetailSideColumnProps = {
 };
 
 export function jobSideParts({
-  record,
   liveJob,
   projectInfo,
   isAdminOrManager,
@@ -323,37 +267,8 @@ export function jobSideParts({
   setShowProjectDialog,
   workLeadSection,
 }: JobDetailSideColumnProps) {
-  const project = record ? (
-    <JobProjectFact project={projectInfo} onProject={() => setShowProjectDialog(true)} />
-  ) : (
-    <>
-      {projectInfo?.projectNumber ? (
-        <EntityLinkCard
-          title={projectInfo.name}
-          href={`/auftraege/projekt/${encodeURIComponent(projectInfo.projectNumber)}`}
-          icon={<FolderOpen className="size-5" />}
-          metadata={[
-            {
-              label: 'Projektnummer',
-              value: projectInfo.projectNumber,
-            },
-          ]}
-        />
-      ) : (
-        <EntityLinkCard
-          title=""
-          href=""
-          icon={<FolderOpen className="size-5" />}
-          emptyState={{ text: NO_PROJECT }}
-          onEmptyClick={isAdminOrManager ? () => setShowProjectDialog(true) : undefined}
-        />
-      )}
-
-      {workLeadSection}
-    </>
-  );
   return {
-    project,
+    project: <JobProjectFact project={projectInfo} onProject={() => setShowProjectDialog(true)} />,
     lead: workLeadSection,
     dispatch: <JobDispatchSection jobId={liveJob.id} />,
     stock:

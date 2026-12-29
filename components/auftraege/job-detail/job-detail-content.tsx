@@ -5,9 +5,6 @@ import { useState, useCallback, useMemo, type ReactNode } from 'react';
 import { useActiveJobs } from '@/hooks/use-active-jobs';
 import { useBusinessDayRefresh } from '@/hooks/use-business-day-refresh';
 
-import { DetailColumns } from '@/components/shared/detail-columns';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { UsableContent } from '@/components/shared/usable-content';
 import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import type { WorkArtifactSummary } from '@/lib/work-artifacts/types';
 import type { WorkRequestEntry } from '@/lib/requests/types';
@@ -34,8 +31,6 @@ import { JobDetailContentDialogs, useJobDetailDialogVisibility } from './job-det
 import { HeldUntilHydrated } from './held-until-hydrated';
 import { ProjectLeadFact, type ProjectLead } from './job-record-facts';
 import { JobRecord } from './job-record';
-import { JobDetailHeader } from './job-detail-header';
-import type { JobSteps } from '../lifecycle/work-lifecycle-office';
 import { JobDetailOverview } from './job-detail-overview';
 import { useJobDetailAssignments } from './use-job-detail-assignments';
 import { useJobDetailMetadataFields } from './use-job-detail-metadata-fields';
@@ -153,7 +148,7 @@ function useJobDetailContentView({
     liveJob,
     displayTitle,
     isAdminOrManager,
-    record: isAdminOrManager,
+    record: true,
     applyLiveJobPatch,
   });
   const { recordedTime, timeEntries, isLoadingTime, isTimeStale, retryTime } = useJobDetailTimeEntries(
@@ -191,7 +186,7 @@ function useJobDetailContentView({
 type JobDetailContentView = ReturnType<typeof useJobDetailContentView>;
 
 function useJobSections(content: JobDetailContentProps, view: JobDetailContentView) {
-  const data = { ...content, ...view, ...view.dialogs, record: content.isAdminOrManager };
+  const data = { ...content, ...view, ...view.dialogs };
   const { billingParties, ordersSection } = content;
   const main = useJobMainParts({ ...data, ...view.assignment, billingParties, ordersSection });
   const side = jobSideParts({
@@ -213,88 +208,43 @@ function useJobSections(content: JobDetailContentProps, view: JobDetailContentVi
 
 export type JobSections = ReturnType<typeof useJobSections>;
 
-function JobDetailContentColumns({ parts }: { parts: JobSections }) {
-  return (
-    <DetailColumns layout="halves">
-      <div className="space-y-6">
-        {parts.details}
-        {parts.orders}
-        {parts.work}
-        {parts.template}
-        {parts.client}
-        {parts.billing}
-        {parts.team}
-      </div>
-      <div className="space-y-6">
-        {parts.project}
-        {parts.dispatch}
-        {parts.stock}
-        {parts.qualification}
-        {parts.files}
-        {parts.time}
-      </div>
-    </DetailColumns>
-  );
+export function JobDetailContent(props: JobDetailContentProps) {
+  // Both routes send employees to FieldWorkPackPage. Never start office reads for a direct nonoffice call.
+  if (!props.isAdminOrManager) return null;
+  return <OfficeJobContent content={props} />;
 }
 
-export function JobDetailContent(props: JobDetailContentProps) {
-  const { parentProject, members, isAdminOrManager } = props;
-  const view = useJobDetailContentView(props);
+function OfficeJobContent({ content }: { content: JobDetailContentProps }) {
+  const { parentProject, members } = content;
+  const view = useJobDetailContentView(content);
   const { liveJob, displayTitle, dialogs, projectInfo } = view;
+  const parts = useJobSections(content, view);
 
-  const parts = useJobSections(props, view);
-  const recordProps = {
-    parentNumber: parentProject?.projectNumber,
-    job: liveJob,
-    title: displayTitle,
-    active: view.isJobActive,
-    dialogs,
-    kiPanel: props.kiPanel,
-    parts,
-  };
-  const renderRecord: JobSteps['record'] = (work) => <JobRecord {...recordProps} {...work} />;
-  const overview = (
-    <JobDetailOverview
-      record={isAdminOrManager ? renderRecord : undefined}
-      openEditDialog={() => dialogs.handleEditDialogOpenChange(true)}
-      editing={dialogs.showEditDialog}
-      liveJob={liveJob}
-      parentProject={parentProject}
-      displayTitle={displayTitle}
-      isAdminOrManager={isAdminOrManager}
-      lifecycleSnapshot={props.lifecycleSnapshot}
-      handoverWorkspace={props.handoverWorkspace}
-      originRequest={props.originRequest}
-      requestEntries={props.requestEntries}
-    />
-  );
-  const page = isAdminOrManager ? (
-    overview
-  ) : (
-    <PageShell>
-      <JobDetailHeader
-        liveJob={liveJob}
-        projectInfo={projectInfo}
-        displayTitle={displayTitle}
-        isJobActive={view.isJobActive}
-        isAdminOrManager={isAdminOrManager}
-        showEditDialog={dialogs.showEditDialog}
-        handleEditDialogOpenChange={dialogs.handleEditDialogOpenChange}
-        setShowDeleteDialog={dialogs.setShowDeleteDialog}
-        kiPanel={props.kiPanel}
-      />
-
-      <PageBody>
-        <UsableContent name="auftrag">
-          {overview}
-          <JobDetailContentColumns parts={parts} />
-        </UsableContent>
-      </PageBody>
-    </PageShell>
-  );
   return (
     <HeldUntilHydrated>
-      {page}
+      <JobDetailOverview
+        record={(work) => (
+          <JobRecord
+            {...work}
+            parentNumber={parentProject?.projectNumber}
+            job={liveJob}
+            title={displayTitle}
+            active={view.isJobActive}
+            dialogs={dialogs}
+            kiPanel={content.kiPanel}
+            parts={parts}
+          />
+        )}
+        openEditDialog={() => dialogs.handleEditDialogOpenChange(true)}
+        editing={dialogs.showEditDialog}
+        liveJob={liveJob}
+        parentProject={parentProject}
+        displayTitle={displayTitle}
+        lifecycleSnapshot={content.lifecycleSnapshot}
+        handoverWorkspace={content.handoverWorkspace}
+        originRequest={content.originRequest}
+        requestEntries={content.requestEntries}
+      />
       <JobDetailContentDialogs
         dialogs={dialogs}
         liveJob={liveJob}

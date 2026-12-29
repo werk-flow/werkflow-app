@@ -161,6 +161,10 @@ describe('Vorlage anwenden', () => {
     expect(offersTemplate(projectPage(null, [finished, { ...job, id: 'second' }]))).toBe(true);
   });
 
+  test('a direct employee call renders none of the office job page', () => {
+    expect(renderDetails(jobPage(job, false))).toBe('');
+  });
+
   test('employees have no template action even on open work', () => {
     expect(offersTemplate(jobPage(job, false))).toBe(false);
     expect(offersTemplate(projectPage(null, [job], false))).toBe(false);

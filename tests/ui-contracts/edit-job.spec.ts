@@ -7,10 +7,11 @@ import { openContractFixture } from './open-fixture';
 // stray keystroke replaced the Auftragsnummer, and then the title.
 
 test('the job edit dialog opens on the title and leaves the Auftragsnummer unselected', async ({ page }) => {
-  await openContractFixture(page, 'edit-job');
-  const trigger = page.getByRole('button', { name: 'Aktionen öffnen' });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'edit-job', { stylesheet: true });
+  const trigger = page.getByRole('button', { name: 'Weitere Aktionen', exact: true });
   await trigger.click();
-  await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
+  await page.getByRole('menuitem', { name: 'Bearbeiten', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Auftrag bearbeiten' });
   await expect(dialog.getByLabel('Titel')).toBeFocused();
   // The menu's close animation ends after the dialog opened; its focus return lands then.
@@ -31,11 +32,25 @@ test('the job edit dialog opens on the title and leaves the Auftragsnummer unsel
 });
 
 test('the actions menu closed without a choice returns focus to its trigger', async ({ page }) => {
-  await openContractFixture(page, 'edit-job');
-  const trigger = page.getByRole('button', { name: 'Aktionen öffnen' });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'edit-job', { stylesheet: true });
+  const trigger = page.getByRole('button', { name: 'Weitere Aktionen', exact: true });
   await trigger.click();
-  await expect(page.getByRole('menuitem', { name: 'Bearbeiten' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Bearbeiten', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
   await expect(trigger).toBeFocused();
+});
+
+test('desktop opens the edit dialog directly and returns focus to Bearbeiten', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openContractFixture(page, 'edit-job', { stylesheet: true });
+  const edit = page.getByRole('button', { name: 'Bearbeiten', exact: true });
+  await edit.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Auftrag bearbeiten' });
+  await expect(dialog.getByLabel('Titel')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(edit).toBeFocused();
 });

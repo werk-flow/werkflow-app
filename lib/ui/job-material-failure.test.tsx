@@ -10,7 +10,6 @@ for (const missing of ['materialLines', 'inventoryItems', 'inventoryLocations'] 
     const { stock } = jobSideParts({
       liveJob: job,
       projectInfo: null,
-      record: true,
       isAdminOrManager: true,
       documents: [],
       materialLines: [],

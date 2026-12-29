@@ -9,12 +9,13 @@ import {
   JobRelations,
   ProjectLeadFact,
 } from '@/components/auftraege/job-detail/job-record-facts';
-import { useJobDetailDialogVisibility } from '@/components/auftraege/job-detail/job-detail-content-dialogs';
-import { EditJobDialog } from '@/components/auftraege/forms/edit-job-dialog';
+import {
+  lazyEditJobDialog,
+  useJobDetailDialogVisibility,
+} from '@/components/auftraege/job-detail/job-detail-content-dialogs';
 import { JobDetailOverview } from '@/components/auftraege/job-detail/job-detail-overview';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
-import { JobDetailHeader } from '@/components/auftraege/job-detail/job-detail-header';
 import { BannerProvider } from '@/components/ui/banner';
 import type { JobWithDetails } from '@/lib/jobs/types';
 
@@ -60,86 +61,40 @@ export const job: JobWithDetails = {
 
 type OfficeFixtureProps = { client: NonNullable<JobWithDetails['client']> };
 
-/** The job page's header with its actions menu, and the edit dialog its „Bearbeiten“ opens. */
+/** The office record and the edit dialog its „Bearbeiten“ opens. */
 export function EditJobContractFixture({ client }: OfficeFixtureProps): React.JSX.Element {
-  const [editOpen, setEditOpen] = useState(false);
-  if (window.uiContractJobRecord)
-    return (
-      <BannerProvider>
-        <main>
-          <h1>Komponentenverträge</h1>
-          <OrganizationProvider
-            initialMemberships={[]}
-            initialActiveOrgId={null}
-            initialActiveOrgCookieNeedsSync={false}
-          >
-            <RealtimeProvider>
-              {window.uiContractJobRecord.endsWith('loading') ? (
-                <JobRecordLoading nested={window.uiContractJobRecord === 'project-loading'} />
-              ) : (
-                <OfficeRecordFixture client={client} />
-              )}
-            </RealtimeProvider>
-          </OrganizationProvider>
-        </main>
-      </BannerProvider>
-    );
-  const shownJob = window.uiContractSavedRelations
+  return (
+    <BannerProvider>
+      <main>
+        <h1>Komponentenverträge</h1>
+        <OrganizationProvider
+          initialMemberships={[]}
+          initialActiveOrgId={null}
+          initialActiveOrgCookieNeedsSync={false}
+        >
+          <RealtimeProvider>
+            {window.uiContractJobRecord?.endsWith('loading') ? (
+              <JobRecordLoading nested={window.uiContractJobRecord === 'project-loading'} />
+            ) : (
+              <OfficeRecordFixture client={client} />
+            )}
+          </RealtimeProvider>
+        </OrganizationProvider>
+      </main>
+    </BannerProvider>
+  );
+}
+
+function editJob() {
+  const saved = window.uiContractSavedRelations
     ? {
-        ...job,
         clientId: '94000000-0000-4000-8000-000000000001',
         siteId: '94000000-0000-4000-8000-000000000020',
         contactId: '94000000-0000-4000-8000-000000000030',
         location: 'Lindenstraße 5, 10115 Berlin',
       }
-    : job;
-  return (
-    <BannerProvider>
-      <main>
-        <h1>Komponentenverträge</h1>
-        <JobDetailHeader
-          liveJob={shownJob}
-          projectInfo={null}
-          displayTitle={job.title}
-          isJobActive={false}
-          isAdminOrManager
-          showEditDialog={editOpen}
-          handleEditDialogOpenChange={setEditOpen}
-          setShowDeleteDialog={() => undefined}
-        />
-        {window.uiContractVisit && (
-          <OrganizationProvider
-            initialMemberships={[]}
-            initialActiveOrgId={null}
-            initialActiveOrgCookieNeedsSync={false}
-          >
-            <RealtimeProvider>
-              <JobDetailOverview
-                liveJob={{ ...shownJob, ...window.uiContractVisit }}
-                displayTitle={job.title}
-                parentProject={undefined}
-                editing={editOpen}
-                openEditDialog={() => setEditOpen(true)}
-                isAdminOrManager
-                lifecycleSnapshot={window.uiContractLifecycle.snapshot}
-                handoverWorkspace="not_reviewer"
-                originRequest={undefined}
-                requestEntries={[]}
-              />
-            </RealtimeProvider>
-          </OrganizationProvider>
-        )}
-        <EditJobDialog
-          job={shownJob}
-          open={editOpen}
-          onOpenChange={setEditOpen}
-          selectedClient={shownJob.clientId ? { id: shownJob.clientId, name: 'WEG Lindenstraße 5' } : null}
-          members={[]}
-          knownProject={undefined}
-        />
-      </main>
-    </BannerProvider>
-  );
+    : {};
+  return { ...job, ...saved, ...window.uiContractVisit };
 }
 
 function OfficeRecordFixture({ client }: OfficeFixtureProps) {
@@ -153,84 +108,97 @@ function OfficeRecordFixture({ client }: OfficeFixtureProps) {
   const parent = window.uiContractJobRecord?.startsWith('project')
     ? { id: 'contract-parent', projectNumber: 'PRO-2026-007', name: 'Heizzentrale Nord' }
     : undefined;
-  const work: JobWithDetails = {
-    ...job,
-    project: parent ?? null,
-    projectId: parent?.id ?? null,
-    ...(window.uiContractLifecycle.snapshot.isLegacy && { status: 'fertig', executionState: null }),
-    client,
-    clientId: client.id,
-    location: 'Musterweg 1, 10115 Berlin',
-    plannedDate: '2027-01-15',
-    plannedTime: '08:30',
-    scheduledVisitCount: parent ? 2 : 1,
-    ...window.uiContractVisit,
-    assignments: [
-      {
-        id: 'one',
-        jobId: job.id,
-        userId: job.createdBy,
-        assignedBy: job.createdBy,
-        assignedAt: job.createdAt,
-        firstName: 'Team',
-        lastName: 'Nord',
-        email: null,
-        avatarPath: null,
-      },
-    ],
-  };
+  const work: JobWithDetails = window.uiContractJobRecord
+    ? {
+        ...job,
+        project: parent ?? null,
+        projectId: parent?.id ?? null,
+        ...(window.uiContractLifecycle.snapshot.isLegacy && { status: 'fertig', executionState: null }),
+        client,
+        clientId: client.id,
+        location: 'Musterweg 1, 10115 Berlin',
+        plannedDate: '2027-01-15',
+        plannedTime: '08:30',
+        scheduledVisitCount: parent ? 2 : 1,
+        ...window.uiContractVisit,
+        assignments: [
+          {
+            id: 'one',
+            jobId: job.id,
+            userId: job.createdBy,
+            assignedBy: job.createdBy,
+            assignedAt: job.createdAt,
+            firstName: 'Team',
+            lastName: 'Nord',
+            email: null,
+            avatarPath: null,
+          },
+        ],
+      }
+    : editJob();
   useJobDetailRefreshGate(work, true);
   const empty = <></>;
   return (
-    <JobDetailOverview
-      liveJob={work}
-      displayTitle={job.title}
-      parentProject={parent}
-      editing={dialogs.showEditDialog}
-      openEditDialog={() => dialogs.handleEditDialogOpenChange(true)}
-      isAdminOrManager
-      lifecycleSnapshot={failed ? null : window.uiContractLifecycle.snapshot}
-      handoverWorkspace="not_reviewer"
-      originRequest={undefined}
-      requestEntries={[]}
-      record={(live) => (
-        <JobRecord
-          {...live}
-          job={work}
-          parentNumber={parent?.projectNumber}
-          title={work.title}
-          active={false}
-          dialogs={dialogs}
-          kiPanel={null}
-          parts={{
-            client: <JobRelations job={work} onClient={() => dialogs.setShowClientDialog(true)} />,
-            project: (
-              <JobProjectFact project={work.project} onProject={() => dialogs.setShowProjectDialog(true)} />
-            ),
-            details: empty,
-            lead: parent ? (
-              <ProjectLeadFact
-                projectId={parent.id}
-                lead={
-                  failed || window.uiContractJobRecord === 'project-failed'
-                    ? 'failed'
-                    : { name: 'Alex Beispiel' }
-                }
-              />
-            ) : null,
-            billing: empty,
-            stock: empty,
-            files: empty,
-            dispatch: empty,
-            team: empty,
-            qualification: false,
-            work: empty,
-            time: empty,
-            orders: null,
-            template: false,
-          }}
-        />
-      )}
-    />
+    <>
+      <JobDetailOverview
+        liveJob={work}
+        displayTitle={job.title}
+        parentProject={parent}
+        editing={dialogs.showEditDialog}
+        openEditDialog={() => dialogs.handleEditDialogOpenChange(true)}
+        lifecycleSnapshot={failed ? null : window.uiContractLifecycle.snapshot}
+        handoverWorkspace="not_reviewer"
+        originRequest={undefined}
+        requestEntries={[]}
+        record={(live) => (
+          <JobRecord
+            {...live}
+            job={work}
+            parentNumber={parent?.projectNumber}
+            title={work.title}
+            active={false}
+            dialogs={dialogs}
+            kiPanel={null}
+            parts={{
+              client: <JobRelations job={work} onClient={() => dialogs.setShowClientDialog(true)} />,
+              project: (
+                <JobProjectFact project={work.project} onProject={() => dialogs.setShowProjectDialog(true)} />
+              ),
+              details: empty,
+              lead: parent ? (
+                <ProjectLeadFact
+                  projectId={parent.id}
+                  lead={
+                    failed || window.uiContractJobRecord === 'project-failed'
+                      ? 'failed'
+                      : { name: 'Alex Beispiel' }
+                  }
+                />
+              ) : null,
+              billing: empty,
+              stock: empty,
+              files: empty,
+              dispatch: empty,
+              team: empty,
+              qualification: false,
+              work: empty,
+              time: empty,
+              orders: null,
+              template: false,
+            }}
+          />
+        )}
+      />
+      <lazyEditJobDialog.Dialog
+        job={work}
+        open={dialogs.showEditDialog}
+        onOpenChange={dialogs.handleEditDialogOpenChange}
+        selectedClient={
+          work.client ?? (work.clientId ? { id: work.clientId, name: 'WEG Lindenstraße 5' } : null)
+        }
+        members={[]}
+        knownProject={undefined}
+      />
+    </>
   );
 }

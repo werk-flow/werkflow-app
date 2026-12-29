@@ -346,13 +346,8 @@ async function openSavedRelations(page: Page, fixture: 'edit-job' | 'offers') {
   await page.addInitScript(() => {
     window.uiContractSavedRelations = true;
   });
-  await openContractFixture(page, fixture);
-  if (fixture === 'edit-job') {
-    await page.getByRole('button', { name: 'Aktionen öffnen' }).click();
-    await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
-  } else {
-    await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
-  }
+  await openContractFixture(page, fixture, { stylesheet: fixture === 'edit-job' });
+  await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
   const dialog = page.getByRole('dialog', {
     name: fixture === 'edit-job' ? 'Auftrag bearbeiten' : 'Angebotskopf bearbeiten',
   });
