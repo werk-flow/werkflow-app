@@ -12,6 +12,11 @@ function RowMenu() {
 }
 export { RowMenu as JobActionsMenu, RowMenu as ProjectActionsMenu };
 
+/** Stands in for loading the office's job page ahead, which no list contract opens. */
+export function downloadJobDetailContent() {
+  return undefined;
+}
+
 const TITLE = 'Heizung austauschen im Mehrfamilienhaus an der Gartenstraße, Obergeschoss links';
 const job = buildJobDraft('record', { title: TITLE, clientId: 'client', plannedDate: '2026-10-05' });
 const project = buildProjectDraft('record', { name: TITLE, clientId: 'client' });
