@@ -27,6 +27,17 @@ export type UndatedJobs = {
   jobs: { id: string; title: string; customer: string | null; location: string | null }[];
 };
 
+function undatedLink(total: number) {
+  if (!total) return null;
+  return (
+    <Button variant="link" size="sm" className="px-0" asChild>
+      <TextLink className="no-underline" href={allJobs} prefetch={false}>
+        {total === 1 ? 'Auftrag ansehen' : `Alle ${total} ansehen`}
+      </TextLink>
+    </Button>
+  );
+}
+
 function UndatedCards({
   jobs,
   layout,
@@ -100,16 +111,7 @@ export function CalendarUndated({
             {data && <span className="text-muted-foreground tabular-nums">{data.total}</span>}
           </>
         }
-        link={
-          data &&
-          data.total > 0 && (
-            <Button variant="link" size="sm" className="px-0" asChild>
-              <TextLink className="no-underline" href={allJobs} prefetch={false}>
-                {data.total === 1 ? 'Auftrag ansehen' : `Alle ${data.total} ansehen`}
-              </TextLink>
-            </Button>
-          )
-        }
+        link={data && undatedLink(data.total)}
       >
         {shown ? (
           <StaleRegion {...stale}>
@@ -117,7 +119,8 @@ export function CalendarUndated({
               <UndatedCards jobs={shown.jobs} layout={layout} onPlan={setJobId} />
             ) : (
               <EmptyState
-                size="compact"
+                size={layout === 'rail' ? 'compact' : 'region'}
+                className="py-0"
                 title="Nichts einzuplanen"
                 reason="Alle aktuellen Einzelaufträge haben einen Termin."
                 done
@@ -125,7 +128,11 @@ export function CalendarUndated({
             )}
           </StaleRegion>
         ) : (
-          <SectionError title="Aufträge ohne Termin konnten nicht geladen werden" onRetry={stale.onRetry} />
+          <SectionError
+            className={layout === 'row' ? 'items-center py-0 *:gap-1.5 @3xl:[&>div]:flex' : undefined}
+            title="Aufträge ohne Termin konnten nicht geladen werden"
+            onRetry={stale.onRetry}
+          />
         )}
       </UndatedFrame>
       {jobId && (

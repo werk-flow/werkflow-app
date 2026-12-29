@@ -25,8 +25,23 @@ export function UndatedFrame({
         {layout === 'row' && link && <div className="hidden md:block">{link}</div>}
         <div className="ml-auto flex items-center gap-2">{actions}</div>
       </div>
-      {children}
-      {link && <div className={layout === 'row' ? 'md:hidden' : undefined}>{link}</div>}
+      {/* Match two phone cards plus the link, two narrow rows or one wide row.
+          A rail sits beside the plan and can shrink with its contents. */}
+      <div
+        className={cn(
+          layout === 'row' && [
+            'flex min-h-45 flex-col md:min-h-15',
+            link ? 'justify-between' : 'justify-center',
+          ],
+        )}
+      >
+        <div
+          className={cn(layout === 'row' && ['@max-3xl:min-h-31', !link && 'flex flex-col justify-center'])}
+        >
+          {children}
+        </div>
+        {link && <div className={layout === 'row' ? 'md:hidden' : undefined}>{link}</div>}
+      </div>
     </section>
   );
 }
