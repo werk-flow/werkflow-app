@@ -63,11 +63,11 @@ async function installFrameReader(page: Page): Promise<void> {
       const parts: LoadingFrame['parts'] = {};
       const skeletons: LoadingFrame['skeletons'] = {};
       const rowCountDependentParts: string[] = [];
-      const contentPart = (key: string, element: Element): void => {
+      const contentPart = (key: string, element: Element, rows = element): void => {
         parts[key] = boxOf(element);
         if (
-          element.matches('table, [data-slot="list-row"]') ||
-          element.querySelector('table, [data-slot="list-row"]')
+          rows.matches('table, [data-slot="list-row"]') ||
+          rows.querySelector('table, [data-slot="list-row"]')
         )
           rowCountDependentParts.push(key);
       };
@@ -105,7 +105,8 @@ async function installFrameReader(page: Page): Promise<void> {
         Array.from(grid.children).forEach((column, at) => {
           if (!visible(column)) return;
           const key = `detail:${index}:${at}`;
-          contentPart(key, column);
+          // The facts track stretches to its grid, so the rows beside it set its height.
+          contentPart(key, column, column.matches('.record-track') ? grid : column);
           detailColumns.set(column, key);
         });
       });

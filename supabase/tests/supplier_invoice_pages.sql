@@ -71,7 +71,7 @@ create function pg_temp.named(page jsonb) returns text language sql as $$
   from jsonb_array_elements(page -> 'rows') with ordinality;
 $$;
 create function pg_temp.detail(invoice uuid) returns jsonb language sql as $$
-  select app_private.get_supplier_invoice('13280000-0000-4000-8000-000000000002', '13280000-0000-4000-8000-000000000010',
+  select public.get_supplier_invoice('13280000-0000-4000-8000-000000000002', '13280000-0000-4000-8000-000000000010',
     invoice, '2026-03-10');
 $$;
 create function pg_temp.open_codes(invoice uuid) returns text language sql as $$
@@ -399,16 +399,16 @@ declare
   actor uuid;
 begin
   if public.list_supplier_invoice_page(admin, org, p_today => '2026-03-10') is distinct from pg_temp.page()
-    or app_private.get_supplier_invoice(admin, org, invoice, '2026-03-10') is distinct from pg_temp.detail(invoice) then
+    or public.get_supplier_invoice(admin, org, invoice, '2026-03-10') is distinct from pg_temp.detail(invoice) then
     raise exception 'Admin and Büro must read the same';
   end if;
   foreach actor in array array['13280000-0000-4000-8000-000000000003'::uuid, other_admin] loop
     perform pg_temp.refused('the list', format('select public.list_supplier_invoice_page(%L, %L)', actor, org), 'not_authorized');
-    perform pg_temp.refused('an invoice', format('select app_private.get_supplier_invoice(%L, %L, %L)', actor, org, invoice),
+    perform pg_temp.refused('an invoice', format('select public.get_supplier_invoice(%L, %L, %L)', actor, org, invoice),
       'not_authorized');
   end loop;
   perform pg_temp.refused('an invoice of another organization',
-    format('select app_private.get_supplier_invoice(%L, %L, %L)', other_admin, other_org, invoice), 'supplier_invoice_not_found');
+    format('select public.get_supplier_invoice(%L, %L, %L)', other_admin, other_org, invoice), 'supplier_invoice_not_found');
   if public.list_supplier_invoice_page(other_admin, other_org) -> 'has_any' is distinct from 'false'::jsonb then
     raise exception 'another organization must read no invoice';
   end if;
@@ -420,7 +420,7 @@ declare
   reader regprocedure;
 begin
   foreach reader in array array['public.list_supplier_invoice_page(uuid, uuid, text, text, integer, integer, date)',
-    'app_private.get_supplier_invoice(uuid, uuid, uuid, date)']::regprocedure[] loop
+    'public.get_supplier_invoice(uuid, uuid, uuid, date)']::regprocedure[] loop
     if not has_function_privilege('service_role', reader, 'execute')
       or exists (select 1 from pg_proc, aclexplode(proacl) grants where oid = reader and grants.grantee = 0)
       or has_function_privilege('anon', reader, 'execute') or has_function_privilege('authenticated', reader, 'execute')

@@ -1,3 +1,5 @@
+import { previewing } from '../customer-decisions/fixtures';
+import { LINE } from '../material/fixtures';
 import { app as reportApp, quiet as reportsQuiet } from '../photos/fixtures';
 import { createOutboxStore } from './outbox-store';
 import { createUnsentWork, type WorkKind } from './unsent-work';
@@ -51,6 +53,47 @@ test('every kind of work counts the same way, for its person and by organization
     { kind: 'photos', ids: [documentId], here: 1, elsewhere: 0, sendable: 0 },
   ]);
   expect(await work.count({ ...anna, userId: JOB })).toEqual([]);
+});
+
+test('every kind keeps its ids and counts as lost only with a known missing membership', async () => {
+  const { capture, book, endClock, report, unsent } = await previewing(true);
+  expect(await capture.save()).toBe('on_device');
+  await book('take', LINE);
+  await endClock();
+  await report();
+  const unknown = await unsent.count(elsewhere);
+  expect(unknown.map(({ kind }) => kind)).toEqual([
+    'time',
+    'reports',
+    'photos',
+    'decisions',
+    'material',
+    'outcomes',
+  ]);
+  for (const row of unknown) {
+    expect(row).toMatchObject({ here: 0, elsewhere: 1, sendable: 0 });
+    expect(row.lostAccess).toBeUndefined();
+    expect(row.ids).toHaveLength(1);
+  }
+  const lost = await unsent.count(elsewhere, 'person', [OTHER_ORGANIZATION]);
+  expect(lost).toEqual(unknown.map((row) => ({ ...row, elsewhere: 0, lostAccess: 1 })));
+  expect(await unsent.count(elsewhere, 'person', [anna.organizationId, OTHER_ORGANIZATION])).toEqual(unknown);
+  expect(await unsent.count(elsewhere, 'organization', [OTHER_ORGANIZATION])).toEqual([]);
+});
+
+test('reports here, elsewhere and without access count separately even within one kind', async () => {
+  const { reportStore, work } = app();
+  const ids = [];
+  for (const owner of [anna, elsewhere, { ...anna, organizationId: JOB }]) {
+    const reportId = crypto.randomUUID();
+    ids.push(reportId);
+    const form = newReportForm(reportId, 'Auftrag 1', new Date(0), null);
+    await reportStore.write(owner, { reportId, jobId: JOB, form });
+    await reportStore.release(owner, reportId, form);
+  }
+  const [reports] = await work.count(anna, 'person', [anna.organizationId, OTHER_ORGANIZATION]);
+  expect(reports).toMatchObject({ kind: 'reports', here: 1, elsewhere: 1, lostAccess: 1, sendable: 1 });
+  expect(reports?.ids.toSorted()).toEqual(ids.toSorted());
 });
 
 test('no send takes time along that the server refused, nor the report of a visit behind it', async () => {

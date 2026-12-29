@@ -100,6 +100,13 @@ async function sendDecision(client: Client, binding: Binding, owner: Owner, deli
     mayDispatch,
   );
   if (typeof answer === 'string') return;
+  if (
+    answer.means === 'refused' &&
+    ((answer.outcome === 'conflict' &&
+      (answer.code === 'office_changed' || answer.code === 'version_conflict')) ||
+      (answer.outcome === 'rejected' && answer.code === 'idempotency_conflict'))
+  )
+    return stop(answer.code, true);
   if (answer.means !== 'done') return refused(answer);
   await advance('accepted');
 }

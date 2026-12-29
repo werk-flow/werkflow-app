@@ -213,8 +213,9 @@ export const openDocument = createDocumentOpener({
   openAddress: (address) => Linking.openURL(address),
 });
 /** The work pack of one job, kept up to date while a screen shows it. */
-export function usePack(jobId: string): PackState {
-  useEffect(() => packs.watch(jobId), [jobId]);
+export function usePack(jobId: string, watch = true): PackState {
+  // A list can observe access loss without fetching a work pack for each row.
+  useEffect(() => (watch && jobId ? packs.watch(jobId) : undefined), [jobId, watch]);
   return useSyncExternalStore(
     packs.subscribe,
     useCallback(() => packs.state(jobId), [jobId]),

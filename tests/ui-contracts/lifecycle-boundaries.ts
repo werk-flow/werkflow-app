@@ -161,6 +161,7 @@ declare global {
       | 'own-problem-reports'
       | 'support-triage'
       | 'support-queue'
+      | 'incoming-record'
       | 'incoming-invoices'
       | 'open-items'
       | 'support-filing'

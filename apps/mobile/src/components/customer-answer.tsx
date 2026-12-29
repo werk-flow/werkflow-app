@@ -12,7 +12,7 @@ import { ChoiceField } from '@/components/ui/choice-field';
 import { useMarkedFields } from '@/components/ui/marked-fields';
 import { Text } from '@/components/ui/text';
 import { TextField } from '@/components/ui/text-field';
-import type { CustomerPreview } from '@/customer-decisions/decisions';
+import type { Review } from '@/customer-decisions/decisions';
 import { storableDecision, type CustomerAnswer } from '@/customer-decisions/rules';
 import {
   CHOICE,
@@ -36,7 +36,7 @@ export function CustomerAnswerForm({
   changed,
   proceed,
 }: {
-  preview: CustomerPreview;
+  preview: Review;
   changed: () => void;
   proceed: (answer: CustomerAnswer, draw: boolean) => void;
 }) {
@@ -58,12 +58,12 @@ export function CustomerAnswerForm({
   };
   const submit = (draw: boolean) => {
     const { name, role, relationship, decision, reason } = latest.current;
-    const { artifactId, revisionId, authorId } = preview.draft;
+    const { artifactId, revisionId } = preview.draft;
     const type = CUSTOMER_DECISION_TYPES.find((candidate) => candidate === decision);
     const parsed = storableDecision.safeParse({
       artifactId,
       revisionId,
-      recorderId: authorId,
+      recorderId: preview.recorderId,
       decision,
       signer: { name, relationship, ...(role.trim() && { role }) },
       ...(type && customerDecisionNeedsReason(type) && { reason }),

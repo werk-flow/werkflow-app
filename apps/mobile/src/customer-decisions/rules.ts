@@ -74,7 +74,9 @@ export function completeDrawing(png: Uint8Array, metadata: 'remove' | 'reject'):
 
 /** The drawing area supplies a finished PNG, never its strokes. An unsigned answer has neither id. */
 export function decisionPayload(
-  draft: WorkArtifactDraftInput,
+  draft: Pick<WorkArtifactDraftInput, 'artifactId' | 'revisionId' | 'jobId' | 'authorId'> & {
+    photos: readonly { documentId: string }[];
+  },
   { decision, reason, signer }: CustomerAnswer,
   ids: { operationId: string; draftOperationId: string },
   ink: { png: Uint8Array; signature: Signature } | null,
@@ -124,4 +126,8 @@ export function draftProgress({ means, outcome, code, reference }: OperationAnsw
 export function decisionEdit(progress: string, lostAccess: boolean) {
   if (lostAccess) return 'forbidden';
   return progress === 'local' || progress === 'draft_rejected' ? 'discard_and_renew' : 'reconcile';
+}
+
+export function canCompare(code: string | null) {
+  return code === 'version_conflict' || code === 'office_changed' || code === 'idempotency_conflict';
 }

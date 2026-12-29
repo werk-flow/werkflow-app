@@ -1,3 +1,4 @@
+import { WORK_ARTIFACT_CUSTOMER_DECISION_KIND } from '@werkflow/contracts/customer-decision';
 import {
   DOCUMENT_REGISTER_KIND,
   FIELD_SYNC_OPERATIONS_PATH,
@@ -14,6 +15,7 @@ import type {
   OperationVerdict,
   StoredOperation,
 } from '@/operations/operation-store';
+import { canCompare } from '@/customer-decisions/rules';
 import { createPasses } from '@/operations/passes';
 import type { AppSession, Binding } from '@/session/session';
 import type { Owner } from '@/store/day-store';
@@ -86,6 +88,15 @@ export async function postOperation(
   // A refusal of the person says nothing about the operation. The client has asked who they are now.
   if (answer.kind !== 'ok' && answer.kind !== 'refused') return 'stop';
   if (answer.kind === 'refused' && answer.verdict.code === 'forbidden') return 'stop';
+  // Only an individual receipt can authorize settling a report or discarding its signature.
+  if (
+    answer.kind === 'refused' &&
+    canCompare(answer.verdict.code) &&
+    (kind === WORK_ARTIFACT_DRAFT_KIND ||
+      kind === DOCUMENT_REGISTER_KIND ||
+      kind === WORK_ARTIFACT_CUSTOMER_DECISION_KIND)
+  )
+    return 'skip';
   const [verdict] = answer.kind === 'ok' ? answer.value.results : [{ operationId, ...answer.verdict }];
   if (verdict?.operationId?.toLowerCase() !== operationId.toLowerCase()) return 'skip';
   return answerOf(verdict, answer.kind === 'ok' ? 200 : answer.status);

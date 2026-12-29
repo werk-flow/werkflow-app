@@ -2,7 +2,7 @@ import { isPastUnsentLimit } from '@werkflow/domain/draft-limits';
 import { DECISION_SINCE, READY_DECISIONS } from '@/customer-decisions/delivery-store';
 import { canSendReport } from '@/reports/report-send';
 import { z } from '@werkflow/contracts/zod';
-import type { OutboxStore } from '@/outbox/outbox-store';
+import { hasLostAccess, type OutboxStore, type UnsentCounts } from '@/outbox/outbox-store';
 import type { Owner } from '@/store/day-store';
 import type { DeviceStore } from '@/store/device-store';
 import { stopBefore, createOutcomeStore } from '@/visit-outcome/outcome-store';
@@ -36,23 +36,24 @@ const organizations = z.array(z.object({ organization_id: z.string() }));
 const candidateReports = z.array(
   z.object({ since: z.string(), form: z.string(), stopped: z.number(), siblings: z.number() }),
 );
+const strings = z.string().transform((value) => z.array(z.string()).parse(JSON.parse(value)));
 const countSchema = z.object({
   kind: kindSchema,
-  ids: z.string().transform((value) => z.array(z.string()).parse(JSON.parse(value))),
+  ids: strings,
   /** In the organization the person is in, and in their others. */
   here: z.number(),
-  elsewhere: z.number(),
+  otherOrganizations: strings,
   /** Of `here`, those a send can still take along. */
   sendable: z.number(),
 });
-type Waiting = z.infer<typeof countSchema>;
+type Waiting = Omit<z.infer<typeof countSchema>, 'otherOrganizations'> & UnsentCounts;
 export type UnsentCount = Omit<Waiting, 'ids'>;
 
 const COUNT = placeOfEach(
   (kind, { id, from, sendable }) =>
     `SELECT '${kind}' AS kind, json_group_array(${id}) AS ids,
        count(*) FILTER (WHERE ?2 = '' OR organization_id = ?2) AS here,
-       count(*) FILTER (WHERE ?2 <> '' AND organization_id <> ?2) AS elsewhere,
+       json_group_array(organization_id) FILTER (WHERE ?2 <> '' AND organization_id <> ?2) AS otherOrganizations,
        count(*) FILTER (WHERE (?2 = '' OR organization_id = ?2) AND ${sendable}) AS sendable
      FROM ${from} AND user_id = ?1 AND (?3 = 'person' OR ?2 = '' OR organization_id = ?2)`,
 );
@@ -100,7 +101,11 @@ export function createUnsentWork(
     );
   return {
     /** Only work covered by this question. Until the organization is known, all of it counts as here. */
-    async count(owner: Owner, scope: 'person' | 'organization' = 'person'): Promise<Waiting[]> {
+    async count(
+      owner: Owner,
+      scope: 'person' | 'organization' = 'person',
+      memberships?: readonly string[],
+    ): Promise<Waiting[]> {
       const [rows, timeStopped] = await Promise.all([
         device.useAfterRefusals(async (database) => {
           const values = [owner.userId, owner.organizationId];
@@ -146,10 +151,16 @@ export function createUnsentWork(
         : 0;
       // The time events are one chain: behind a first one that stopped, none goes.
       return rows
-        .filter(({ here, elsewhere }) => here + elsewhere > 0)
-        .map((count) => {
-          if (count.kind === 'outcomes') return { ...count, sendable: outcomesToSend };
-          return count.kind === 'time' && timeStopped ? { ...count, sendable: 0 } : count;
+        .filter(({ ids }) => ids.length > 0)
+        .map(({ otherOrganizations, ...count }) => {
+          if (count.kind === 'outcomes') count.sendable = outcomesToSend;
+          if (count.kind === 'time' && timeStopped) count.sendable = 0;
+          const lostAccess = otherOrganizations.filter((id) => hasLostAccess(id, memberships)).length;
+          return {
+            ...count,
+            elsewhere: otherOrganizations.length - lostAccess,
+            ...(lostAccess ? { lostAccess } : {}),
+          };
         });
     },
     held,
