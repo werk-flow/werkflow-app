@@ -55,10 +55,10 @@ $$;
 create function pg_temp.set_day(invoice uuid, version integer, day date, key uuid default gen_random_uuid(),
   actor uuid default '13281000-0000-4000-8000-000000000001', org uuid default '13281000-0000-4000-8000-000000000010')
 returns integer language sql as $$
-  select app_private.set_supplier_invoice_skonto_day(actor, org, invoice, version, key, day);
+  select public.set_supplier_invoice_skonto_day(actor, org, invoice, version, key, day);
 $$;
 create function pg_temp.decide(invoice uuid, version integer, decision text) returns integer language sql as $$
-  select app_private.decide_supplier_invoice('13281000-0000-4000-8000-000000000001',
+  select public.decide_supplier_invoice('13281000-0000-4000-8000-000000000001',
     '13281000-0000-4000-8000-000000000010', invoice, version, gen_random_uuid(), decision, 'Menge falsch');
 $$;
 -- An invoice over `hundreds` times 100.00 net with 19 % VAT, whose seller no supplier stands for yet.
@@ -403,7 +403,7 @@ do $$
 declare
   writer regprocedure;
 begin
-  foreach writer in array array['app_private.set_supplier_invoice_skonto_day(uuid, uuid, uuid, integer, uuid, date)',
+  foreach writer in array array['public.set_supplier_invoice_skonto_day(uuid, uuid, uuid, integer, uuid, date)',
     'public.get_known_supplier_invoices(uuid, uuid, uuid[])'
     ]::regprocedure[] loop
     if not has_function_privilege('service_role', writer, 'execute')

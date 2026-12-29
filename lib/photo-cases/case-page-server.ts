@@ -5,19 +5,9 @@ import { formatSiteAddress } from '@/lib/clients/types';
 import { getDocumentViewSignedUrl } from '@/lib/documents/actions';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import type { ActionContext } from '@/lib/org/action-context';
-import {
-  anyLabelReadFailed,
-  readLabelWave,
-  readRequestRow,
-  type LabelWave,
-} from '@/lib/requests/detail-reads';
-import {
-  offerDetailHref,
-  requestWorkHref,
-  toClientRequest,
-  WORK_TARGET_KIND_LABELS,
-  type WorkTargetKind,
-} from '@/lib/requests/types';
+import { anyLabelReadFailed, readLabelWave, readRequestRow } from '@/lib/requests/detail-reads';
+import { readFurtherWork, requestWorkOf } from '@/lib/requests/outcome';
+import { toClientRequest } from '@/lib/requests/types';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { readCompleteRows, ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
 import { formatGermanDate } from '@/lib/utils';
@@ -183,44 +173,6 @@ function readAnswers(rounds: readonly CaseRound[], destination: Destination): Pr
   );
 }
 
-/** The Servicefall made of the Anfrage, and the existing work it was added to; it has one of each at most. */
-const readFurtherWork = (admin: AdminClient, organizationId: string, requestId: string) =>
-  Promise.all([
-    admin
-      .from('service_cases')
-      .select('id, case_number')
-      .eq('organization_id', organizationId)
-      .eq('source_request_id', requestId)
-      .maybeSingle(),
-    admin
-      .from('work_request_entries')
-      .select(
-        'jobs(id, job_number, title), projects(id, project_number, name), service_cases(id, case_number)',
-      )
-      .eq('organization_id', organizationId)
-      .eq('request_id', requestId)
-      .maybeSingle(),
-  ]);
-
-/** What the Anfrage became, linked under the name its own page gives it. */
-function workOf(
-  [, , , , , convertedJob, convertedProject, convertedOffer]: LabelWave,
-  [convertedServiceCase, attached]: Awaited<ReturnType<typeof readFurtherWork>>,
-): SentPhotoCase['work'] {
-  const link = (kind: WorkTargetKind, id: string, number: string | null, name: string) => ({
-    label: `${WORK_TARGET_KIND_LABELS[kind]} ${number ?? name}`,
-    href: requestWorkHref({ kind, id, number }),
-  });
-  const offer = convertedOffer.data;
-  if (offer) return { label: `Angebot ${offer.offer_number}`, href: offerDetailHref(offer.id) };
-  const job = attached.data?.jobs ?? convertedJob.data;
-  if (job) return link('job', job.id, job.job_number, job.title);
-  const project = attached.data?.projects ?? convertedProject.data;
-  if (project) return link('project', project.id, project.project_number, project.name);
-  const serviceCase = attached.data?.service_cases ?? convertedServiceCase.data;
-  return serviceCase ? link('service_case', serviceCase.id, serviceCase.case_number, '') : null;
-}
-
 /** What the customer sent, with its Anfrage as that one's own page reads it. */
 async function readSent(
   admin: AdminClient,
@@ -273,7 +225,7 @@ async function readSent(
           city: site.data.city,
         })) ||
       null,
-    work: workOf(labels, furtherWork),
+    work: requestWorkOf(labels, furtherWork),
     deletionBlocker: blocker.data,
   };
 }

@@ -1,3 +1,4 @@
+import type { RequestWork } from '@/lib/requests/outcome';
 import type { Tables } from '@werkflow/database-types';
 import type { ClientRequest } from '@/lib/requests/types';
 import { formatGermanDate } from '@/lib/utils';
@@ -55,7 +56,7 @@ export type SentPhotoCase = {
   client: { id: string; name: string } | null;
   siteAddress: string | null;
   /** The work the Anfrage became or was added to. */
-  work: { label: string; href: string } | null;
+  work: RequestWork | null;
   /** The refusal that keeps the case from being deleted, a key of `PHOTO_CASE_REFUSALS`. */
   deletionBlocker: string | null;
 };

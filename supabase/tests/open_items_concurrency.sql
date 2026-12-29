@@ -37,7 +37,7 @@ begin
       jsonb_build_object('kind', case when n > 105 then 'credit_note' else 'invoice' end,
         'supplier_id', '13333000-0000-4000-8000-000000000020', 'invoice_number', 'R ' || n, 'net_cents', 100,
         'tax_cents', 0, 'gross_cents', 100, 'taxes', '[{"tax_category":"O","net_cents":100,"tax_cents":0}]'::jsonb));
-    perform app_private.decide_supplier_invoice(actor, org, invoice, 1, gen_random_uuid(), 'approve');
+    perform public.decide_supplier_invoice(actor, org, invoice, 1, gen_random_uuid(), 'approve');
   end loop;
 end $$
 $setup$);
@@ -105,7 +105,7 @@ begin
   if answer is distinct from 'ERROR:  open_amount_changed' then
     raise exception 'a payment with Skonto must see the set-off before it: %', answer;
   end if;
-  answer := pg_temp.race(pg_temp.set_off(109, 105), format('select app_private.decide_supplier_invoice(%L, %L, %s, 2,
+  answer := pg_temp.race(pg_temp.set_off(109, 105), format('select public.decide_supplier_invoice(%L, %L, %s, 2,
     gen_random_uuid(), ''reopen'', ''Grund'')::text', '13333000-0000-4000-8000-000000000001',
     '13333000-0000-4000-8000-000000000010', pg_temp.document(109)));
   if answer is distinct from 'ERROR:  supplier_invoice_set_off' then

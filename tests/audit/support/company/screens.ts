@@ -18,7 +18,10 @@ import { shellSettlePlan } from '../acceptance-settle-plan';
 import type { DialogOpener } from '../dialog-opener';
 import { openLayerAt } from '../open-layer';
 import { settleShell } from '../settle-shell';
-import { openIncomingRecord, openSurface } from '../surface-routes';
+import { incomingRecordHref } from '../../../../lib/incoming-invoices/list';
+import { AUDIT_INCOMING_SUPPLIER } from '../incoming-pdf';
+import { assignedIncomingRecord } from '../assigned-incoming-record';
+import { openSurface } from '../surface-routes';
 import { surfaceFixture } from '../surface-fixtures';
 import { startRunningAnswer } from './assistant';
 import { seedCompany } from './company';
@@ -39,6 +42,8 @@ export type CompanyScreen = {
   id: string;
   session?: 'payroll';
   route: CompanyRoute;
+  /** A wide capture in addition to the desktop and phone pair. */
+  captureWidths?: readonly [1920, 1280, 375];
   /** The address behind the route's pattern, or a tab of the page. */
   at?: (company: Company) => string;
   /** What the opened page still needs, such as a month only the page can calculate. */
@@ -75,8 +80,12 @@ async function withIncomingInvoice(page: Page, world: TestWorld): Promise<void> 
 }
 
 async function withIncomingRecord(page: Page, world: TestWorld): Promise<void> {
-  const { organizationId } = await kiOrganizationFor(world);
-  await openIncomingRecord(page, world, organizationId);
+  const { organizationId, users } = await kiOrganizationFor(world);
+  const record = await assignedIncomingRecord(world, organizationId, users.admin.id);
+  await openSurface(page, {
+    route: incomingRecordHref(record.supplier_invoice_id),
+    heading: AUDIT_INCOMING_SUPPLIER,
+  });
 }
 
 const withMonth = async (page: Page, world: TestWorld): Promise<void> => {
@@ -213,6 +222,14 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     shows: ['Strang 3 tauschen und spülen'],
     empty: [...NOTHING_HOLDS_UP, NO_JOB_DOCUMENTS],
   },
+  ...(['admin', 'buero'] as const).map((role) => ({
+    id: `${role}-automationen`,
+    role,
+    route: '/automationen' as const,
+    captureWidths: [1920, 1280, 375] as const,
+    at: () => '/automationen?schritt=bereit',
+    shows: ['Familie Musterbach', 'Seite 1 von 2'],
+  })),
   { id: 'admin-anfragen', role: 'admin', route: '/anfragen', shows: ['Friederike Albrecht-Sommer'] },
   {
     id: 'buero-anfrage',
@@ -304,7 +321,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/rechnungen/eingang/[supplierInvoiceId]',
     at: () => '/rechnungen/eingang',
     prepare: withIncomingRecord,
-    shows: ['Positionen', 'Verlauf'],
+    shows: ['Freigeben', 'Positionen', 'Verlauf'],
   },
   {
     id: 'buero-eingangsrechnung',
@@ -312,7 +329,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/rechnungen/eingang/[supplierInvoiceId]',
     at: () => '/rechnungen/eingang',
     prepare: withIncomingRecord,
-    shows: ['Positionen', 'Verlauf'],
+    shows: ['Freigeben', 'Positionen', 'Verlauf'],
   },
   {
     id: 'admin-offene-posten',
@@ -803,10 +820,7 @@ const NO_COMPANY =
 
 /** The inventoried screens no company can fill, each with its reason. */
 export const SCREENS_WITHOUT_DATA: Readonly<Partial<Record<CompanyRoute, string>>> = {
-  '/automationen':
-    'No layout of the drift guard holds this page yet. The set `automationen-2026-12-25` opens it with customers in every stage.',
-  '/automationen/[caseId]':
-    'As `/automationen`: the set `automationen-2026-12-25` opens a case in every state.',
+  '/automationen/[caseId]': 'The set `automationen-2026-12-25` opens a case in every state.',
   '/einstellungen/dashboard': NO_OPTIONS,
   '/einstellungen/kalender': NO_OPTIONS,
   '/einstellungen/kunden': NO_OPTIONS,

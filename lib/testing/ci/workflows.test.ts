@@ -75,6 +75,7 @@ const WORKFLOWS: Readonly<Record<string, { on: Record<string, unknown>; jobs: re
     on: { workflow_dispatch: ANY },
     jobs: ['decide', 'full', 'quarantine', 'mobile', 'updates', 'dependencies', 'staging', 'proof', 'alert'],
   },
+  'phone-apk.yml': { on: { workflow_dispatch: ANY }, jobs: ['build', 'sign'] },
   'phone-store.yml': { on: { workflow_dispatch: ANY }, jobs: ['build'] },
   'phone-update-proof.yml': { on: { workflow_call: ANY, workflow_dispatch: ANY }, jobs: ['updates'] },
   'phone-update.yml': {
@@ -232,6 +233,19 @@ test('every checkout of the whole history has a time limit and one fresh try', (
     expect(steps.slice(first, first + pair.length), name).toEqual(pair);
     expect(steps.filter(isWhole), name).toHaveLength(2);
   }
+});
+
+test('component shards get one fresh shallow checkout only if the first fails, and both are bounded', () => {
+  const ci = readWorkflow('ci.yml');
+  const steps = z.array(recordSchema).parse(ci.at('jobs', 'components', 'steps'));
+  const uses = ci.text('jobs', 'components', 'steps', 0, 'uses');
+  expect(uses).toMatch(/^actions\/checkout@[0-9a-f]{40}$/);
+  expect(steps.slice(0, 2)).toEqual([
+    { id: 'checkout', uses, 'timeout-minutes': 2, 'continue-on-error': true },
+    { if: "steps.checkout.outcome != 'success'", uses, 'timeout-minutes': 4 },
+  ]);
+  expect(steps.filter((step) => String(step.uses).startsWith('actions/checkout@'))).toHaveLength(2);
+  expect(ci.at('jobs', 'components', 'continue-on-error')).toBeUndefined();
 });
 
 /** Each check of health.yml by its job; a keyed one must read a secret, or it passes without a login. */

@@ -52,7 +52,7 @@ set search_path = app_private, public, pg_temp as $$
   from (select nextval('pg_temp.next_document') as n) document;
 $$;
 create function pg_temp.decide(invoice uuid, version integer, decision text) returns integer language sql as $$
-  select app_private.decide_supplier_invoice('10661000-0000-4000-8000-000000000001',
+  select public.decide_supplier_invoice('10661000-0000-4000-8000-000000000001',
     '10661000-0000-4000-8000-000000000010', invoice, version, gen_random_uuid(), decision, 'Grund');
 $$;
 -- Registered and approved, so at version 2.
