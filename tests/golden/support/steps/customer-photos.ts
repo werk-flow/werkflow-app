@@ -107,6 +107,17 @@ export async function fillCustomerContact(page: Page): Promise<void> {
   await page.getByRole('textbox', { name: 'Telefon' }).fill('0170 5550109');
 }
 
+/** What the customer sends for a further request, on its one page. */
+export async function answerFurtherRequest(page: Page, wanted: string, words: string): Promise<void> {
+  await expect(customerStep(page, 'Es fehlt noch etwas')).toBeVisible();
+  await expect(visibleText(page, wanted)).toBeVisible();
+  await takeCustomerPhoto(page);
+  await expect(visibleText(page, 'Foto 1 ist da.')).toBeVisible();
+  await page.getByRole('textbox', { name: 'Möchten Sie etwas dazu schreiben?' }).fill(words);
+  await sendCustomerEntry(page);
+  await expect(customerStep(page, 'Alles ist angekommen')).toBeVisible();
+}
+
 export const sendCustomerEntry = (page: Page): Promise<void> => press(page, 'Absenden');
 
 export async function redeemCustomerCode(page: Page, code: string): Promise<void> {

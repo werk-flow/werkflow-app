@@ -7,18 +7,24 @@ const sender = { name: 'Haustechnik Sonnenberg GmbH', phone: '0351 1234567' };
 
 describe('photoLinkMessage', () => {
   test('carries the whole link on its own line, the business and its phone number', () => {
-    const lines = photoLinkMessage({ url, sender, further: false }).split('\n');
+    const lines = photoLinkMessage({ url, sender, occasion: 'first' }).split('\n');
     expect(lines).toContain(url);
     expect(lines.slice(-2)).toEqual(['Haustechnik Sonnenberg GmbH', 'Telefon: 0351 1234567']);
   });
 
   test('names no phone number the business did not save', () => {
-    const message = photoLinkMessage({ url, sender: { ...sender, phone: null }, further: false });
+    const message = photoLinkMessage({ url, sender: { ...sender, phone: null }, occasion: 'first' });
     expect(message.endsWith('Haustechnik Sonnenberg GmbH')).toBe(true);
   });
 
   test('a further link says that the photos are missing', () => {
-    expect(photoLinkMessage({ url, sender, further: true })).toContain('uns fehlen noch Ihre Fotos');
+    expect(photoLinkMessage({ url, sender, occasion: 'further' })).toContain('uns fehlen noch Ihre Fotos');
+  });
+
+  test('a link for what is missing says so and leaves the rest to its page', () => {
+    expect(photoLinkMessage({ url, sender, occasion: 'missing' })).toContain(
+      'uns fehlt noch etwas zu Ihrer Anfrage. Über diesen Link sehen Sie, was es ist',
+    );
   });
 });
 
@@ -38,7 +44,7 @@ describe('photoLinkAddresses', () => {
   });
 
   test('keeps the link whole in every address', () => {
-    const message = photoLinkMessage({ url, sender, further: false });
+    const message = photoLinkMessage({ url, sender, occasion: 'first' });
     const { whatsApp, mail, sms } = photoLinkAddresses(message, '0171 2345678');
     expect(new URL(whatsApp).searchParams.get('text')).toBe(message);
     expect(new URL(mail).searchParams.get('body')).toBe(message);

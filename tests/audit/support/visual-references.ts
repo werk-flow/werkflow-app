@@ -15,7 +15,8 @@ import { showAppFonts } from './app-fonts';
 // settled page: every live read landed, no skeleton, drawn in the app's fonts, the clock launcher ready, and every
 // text the app derives from the wall clock, a record number's year included, replaced by a constant stand-in.
 // Replacing text keeps the layout of the stand-in constant, where a mask would
-// still let a longer weekday or month name move its neighbours. The calendar
+// still let a longer weekday or month name move its neighbours. The week chart's
+// mark on today's weekday moves to Monday, the day every stand-in names. The calendar
 // shows a week owned relative to the run day, so its range, week number and
 // day numbers get stand-ins too; that week never holds today, so no now line
 // or today mark is drawn.
@@ -166,13 +167,24 @@ async function normalizeText(
           if (next !== field.value) field.value = next;
         }
       };
+      // The week chart marks the run day's weekday. Every other stand-in is a Monday, so Monday carries the mark.
+      const markMonday = (): void => {
+        for (const today of document.querySelectorAll('[data-week-chart-day][aria-current="date"]')) {
+          const monday = today.parentElement?.parentElement?.querySelector('[data-week-chart-day]');
+          if (!monday || monday === today) continue;
+          today.removeAttribute('aria-current');
+          monday.setAttribute('aria-current', 'date');
+        }
+      };
       visit(document.body);
+      markMonday();
       window.__visualReferenceObserver?.disconnect();
       const observer = new MutationObserver((records) => {
         for (const record of records) {
           if (record.type === 'characterData') visit(record.target);
           for (const added of record.addedNodes) visit(added);
         }
+        markMonday();
       });
       observer.observe(document.body, { subtree: true, childList: true, characterData: true });
       window.__visualReferenceObserver = observer;

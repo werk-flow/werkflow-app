@@ -1,4 +1,3 @@
-import { RegionLoadError } from '@/components/shared/region-load-error';
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 
@@ -40,7 +39,6 @@ async function EquipmentList({ searchParams }: { searchParams: SearchParams }) {
     ) {
       redirect('/login');
     }
-    return <RegionLoadError title="Anlagen und Geräte konnten nicht geladen werden" />;
   }
-  return <EquipmentListContent initialPage={result.page} query={query} />;
+  return <EquipmentListContent initialPage={result.success ? result.page : null} query={query} />;
 }

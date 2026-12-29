@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { formatDuration } from '@/lib/time-tracking/helpers';
+import { appFonts } from './app-fonts';
 import { loadContractBundle } from './open-fixture';
 
 declare global {
@@ -25,6 +26,39 @@ async function mountBreakRuleWeek(page: Page): Promise<void> {
   });
   await loadContractBundle(page);
 }
+
+test('the employee record opens with live status and keeps the week in place', async ({ page }) => {
+  await mountBreakRuleWeek(page);
+  const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
+  if (!css) throw new Error('Missing contract stylesheet');
+  await page.addStyleTag({ path: css });
+  await page.addStyleTag({ content: appFonts() });
+  const ready = page.getByRole('region', { name: 'Mitarbeiter', exact: true });
+  const loading = page.getByRole('region', { name: 'Mitarbeiter lädt', exact: true });
+  await expect(ready.getByRole('heading', { name: 'Aktueller Status', exact: true })).toBeVisible();
+  await expect(ready).toContainText('94%');
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 375, 768, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const measure = async (region: typeof ready) => {
+      const start = await region.evaluate((element) => element.getBoundingClientRect().top);
+      const next = region.locator('[data-pattern-region="main"] > [data-pattern-region="next"]:first-child');
+      const week = region.locator('section').filter({
+        has: page.getByRole('heading', { name: 'Anwesenheit & Stunden', exact: true }),
+      });
+      const nextTop = await next.evaluate((element) => element.getBoundingClientRect().top);
+      const [top, bottom] = await week.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        return [bounds.top, bounds.bottom] as const;
+      });
+      return [nextTop - start, top - start, bottom - start];
+    };
+    const before = await measure(loading);
+    const after = await measure(ready);
+    for (const [index, top] of before.entries())
+      expect(Math.abs(top - (after[index] ?? Infinity)), width + ' px').toBeLessThanOrEqual(8);
+  }
+});
 
 function dayBar(page: Page, region: string, day: string) {
   return page

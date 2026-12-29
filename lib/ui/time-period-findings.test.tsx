@@ -12,6 +12,9 @@ mock.module('@/lib/time-accounts/decision-actions', () => ({
 mock.module('@/lib/time-accounts/actions', () => ({
   closeTimePeriod: async () => ({ success: true }),
 }));
+const RECORDED_ENTRY =
+  'Mo., 07.09.2026 · 08:00–09:15 · Arbeit · <span class="whitespace-nowrap">1 Std. 15 Min.</span>';
+
 const { TimePeriodFindings } = await import('@/components/zeiterfassung/time-period-findings');
 const { TimePeriodCloseForm } = await import('@/components/zeiterfassung/time-period-close-form');
 
@@ -181,7 +184,7 @@ describe('period findings', () => {
 
   test('„Zeit ohne Zuordnung“ names the day, the minutes and the entry, and labels its reason field', () => {
     const unallocated = card(render({ isAdmin: true, isOffice: true }), 'Zeit ohne Zuordnung');
-    expect(unallocated).toContain('Mo., 07.09.2026 · 08:00–09:15 · Arbeit · 1 Std. 15 Min.');
+    expect(unallocated).toContain(RECORDED_ENTRY);
     const reasonId = `period-finding-reason-${FINDINGS[6]?.id}`;
     expect(unallocated).toMatch(new RegExp(`<label[^>]*for="${reasonId}"[^>]*>.*Begründung`));
     expect(unallocated).toContain(`id="${reasonId}"`);
@@ -329,7 +332,7 @@ describe('people outside the period by their entry and exit date', () => {
 
   test('the recorded time shows its day and hours, and Büro reaches the personnel record from both', () => {
     const { time, left } = cards({ isAdmin: false, isOffice: true });
-    expect(time).toContain('Mo., 07.09.2026 · 08:00–09:15 · Arbeit · 1 Std. 15 Min.');
+    expect(time).toContain(RECORDED_ENTRY);
     expect(time).toContain(`href="/mitarbeiter/${PEOPLE[0]?.id}"`);
     expect(left).toContain(`href="/mitarbeiter/${PEOPLE[1]?.id}"`);
     expect(left).toContain(`aria-label="Personalakte öffnen: ${PEOPLE[1]?.name}"`);

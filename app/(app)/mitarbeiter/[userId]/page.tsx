@@ -12,7 +12,8 @@ import { getJobsForMember } from '@/lib/jobs/actions';
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
 import { MitarbeiterDetailContent } from '@/components/mitarbeiter/mitarbeiter-detail-content';
 import { PersonnelRecordDetailContent } from '@/components/mitarbeiter/personnel-record-detail-content';
-import { RegionLoadError } from '@/components/shared/region-load-error';
+import { RecordPageFrame } from '@/components/shared/record-page-frame';
+import { EMPLOYEE_BACK } from '@/components/mitarbeiter/mitarbeiter-detail-labels';
 import { RouteRedirect } from '@/components/shared/route-redirect';
 import { getResponsibilitySettingsData } from '@/lib/responsibilities/server';
 import { getPersonnelQualificationSummary } from '@/lib/qualifications/workspace-actions';
@@ -199,6 +200,17 @@ interface MitarbeiterDetailPageProps {
   params: Promise<{ userId: string }>;
 }
 
+function EmployeeReadFailure() {
+  return (
+    <RecordPageFrame
+      variant="standard"
+      back={EMPLOYEE_BACK}
+      fallback="Mitarbeiter"
+      state={{ kind: 'failed', message: 'Der Mitarbeiter konnte nicht geladen werden' }}
+    />
+  );
+}
+
 async function MitarbeiterDetailData({ targetUserId }: { targetUserId: string }) {
   const { user, membership } = await resolvePageMembership();
   if (!membership) redirect('/mitarbeiter');
@@ -221,14 +233,14 @@ async function MitarbeiterDetailData({ targetUserId }: { targetUserId: string })
     !memberResult.success &&
     (memberResult.error === 'load_failed' || memberResult.error === 'unexpected_error')
   ) {
-    return <RegionLoadError title="Der Mitarbeiter konnte nicht geladen werden" />;
+    return <EmployeeReadFailure />;
   }
 
   if (!memberResult.success) {
     // No active membership: personnel records without a login and exited
     // people get the personnel-only detail surface.
     if (personnelLoadFailed) {
-      return <RegionLoadError title="Der Mitarbeiter konnte nicht geladen werden" />;
+      return <EmployeeReadFailure />;
     }
     if (personnelDetail) {
       return (
@@ -250,16 +262,25 @@ async function MitarbeiterDetailData({ targetUserId }: { targetUserId: string })
   }
 
   if (!membersResult.success) {
-    return <RegionLoadError title="Der Mitarbeiter konnte nicht geladen werden" />;
+    return <EmployeeReadFailure />;
   }
 
   if (!documentsResult.success) {
     logError('Mitarbeiter detail: document read failed', documentsResult.error);
   }
 
+  const sections = memberSectionProps(reads);
   return (
     <MitarbeiterDetailContent
-      {...memberSectionProps(reads)}
+      jobs={sections.jobs}
+      projects={sections.projects}
+      clientMap={sections.clientMap}
+      jobAssignmentMap={sections.jobAssignmentMap}
+      visibleColumns={sections.visibleColumns}
+      documents={sections.documents}
+      breakPolicy={sections.breakPolicy}
+      initialWeek={sections.initialWeek}
+      responsibilitySettings={sections.responsibilitySettings}
       member={memberResult.member}
       personnel={personnelDetail}
       personnelLoadFailed={personnelLoadFailed}

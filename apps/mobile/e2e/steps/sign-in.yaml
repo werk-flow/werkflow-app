@@ -8,6 +8,7 @@ appId: ${APP_ID}
       true: ${KEYCHAIN != 'kept'}
     commands:
       - clearKeychain
+- evalScript: ${http.get('http://localhost:4698/stand-in/reset-reports')}
 - launchApp:
     clearState: true
 # The app's first start needs up to 5 s on a CI emulator, too near Maestro's fixed 7 s wait. This

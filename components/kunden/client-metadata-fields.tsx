@@ -1,6 +1,6 @@
 'use client';
 
-import { InlinePending } from '@/components/ui/inline-pending';
+import { CheckedContact } from './fact-parts';
 import { MetadataSaveError, type MetadataField } from '@/components/shared/metadata-section';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { updateClient, type UpdateClientInput } from '@/lib/clients/actions';
@@ -94,7 +94,7 @@ function clientContactFields(
 ): MetadataField[] {
   const contactLink = (channel: 'phone' | 'email', value: string | null) =>
     value ? (
-      <span className="inline-flex flex-wrap items-center gap-1.5">
+      <CheckedContact inline checking={contactGuard.isCheckingContact(channel)}>
         <ContactLink
           contactId={null}
           contactName={client.name}
@@ -102,11 +102,7 @@ function clientContactFields(
           value={value}
           onRequestContact={contactGuard.requestContact}
         />
-        <InlinePending
-          active={contactGuard.isCheckingContact(channel)}
-          label="Kontaktvorgaben werden geprüft"
-        />
-      </span>
+      </CheckedContact>
     ) : (
       '—'
     );

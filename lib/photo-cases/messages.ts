@@ -3,6 +3,8 @@
 export const PHOTO_LINK_FAILED = 'Der Link konnte nicht erstellt werden. Bitte versuche es erneut.';
 export const PHOTO_CASE_DELETE_FAILED = 'Löschen hat nicht geklappt. Bitte versuche es erneut.';
 
+export const PHOTO_REQUEST_WITHDRAW_FAILED = 'Zurücknehmen hat nicht geklappt. Bitte versuche es erneut.';
+
 export const PHOTO_CASE_REFUSALS: Readonly<Record<string, string>> = {
   organization_changed: 'Du hast inzwischen den Betrieb gewechselt. Lade die Seite neu.',
   automation_not_released: 'Diese Automation ist für deinen Betrieb nicht mehr freigeschaltet.',
@@ -14,6 +16,8 @@ export const PHOTO_CASE_REFUSALS: Readonly<Record<string, string>> = {
   photo_case_has_request:
     'Der Kunde hat inzwischen alles abgeschickt. Lies es zuerst, danach kannst du es löschen.',
   photo_case_has_work: 'Löschen geht nicht mehr, weil daraus schon Arbeit entstanden ist.',
+  photo_case_not_open: 'Diese Anfrage ist nicht mehr offen. Du kannst nichts mehr anfordern.',
+  photo_case_changed: 'Hier hat sich gerade etwas geändert. Schau dir den Fall noch einmal an.',
   photo_case_in_use:
     'Löschen geht nicht, weil an der Anfrage noch etwas hängt, zum Beispiel ein weiteres Dokument.',
 };

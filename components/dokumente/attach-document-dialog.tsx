@@ -3,17 +3,11 @@
 import { PlainButton } from '@/components/ui/plain-button';
 import { formatFileSize } from '@/lib/documents/format';
 import { useState } from 'react';
-import { Check, FileText, LinkIcon } from 'lucide-react';
+import { Check, FileText } from 'lucide-react';
 
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { ListRow } from '@/components/ui/list-row';
+import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
 import { SectionError } from '@/components/ui/section-error';
@@ -180,6 +174,7 @@ function useAttachDocumentDialogState({
     attachError,
     documents,
     hasMore,
+    loading: attachable.loading && !attachable.data,
     listFailure,
     handleDialogOpenChange,
     toggleDocument,
@@ -202,6 +197,7 @@ function AttachableDocumentRows({ documents, selectedDocumentIds, onToggle }: At
         return (
           <PlainButton
             key={document.id}
+            aria-pressed={isSelected}
             type="button"
             onClick={() => onToggle(document.id)}
             className={cn(
@@ -211,7 +207,7 @@ function AttachableDocumentRows({ documents, selectedDocumentIds, onToggle }: At
           >
             <FileText className="size-4 shrink-0 text-muted-foreground" />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium">{document.displayName}</span>
+              <span className="block text-sm font-medium wrap-anywhere">{document.displayName}</span>
               <span className="block text-xs text-muted-foreground">
                 {formatFileSize(document.sizeBytes)}
                 {document.links.length > 0 ? ` · ${document.links.length} Verknüpfung(en)` : ''}
@@ -269,28 +265,49 @@ export function AttachDocumentDialog({
   const targetTypeLabel = TARGET_TYPE_LABELS[targetType];
   const guard = useStaleRecordGuard(retryStale, dialog.handleAttach, 'Deine Auswahl bleibt erhalten.');
 
+  const target = targetLabel ? ` für ${targetTypeLabel} „${targetLabel}“` : '';
   return (
-    <Dialog open={open} onOpenChange={dialog.handleDialogOpenChange} pending={dialog.isPending}>
-      <DialogContent size="2xl">
-        <DialogHeader>
-          <DialogTitle>Vorhandenes Dokument verknüpfen</DialogTitle>
-          <DialogDescription>
-            Wähle ein oder mehrere Dokumente aus der Dokumentenablage
-            {targetLabel ? ` für ${targetTypeLabel} „${targetLabel}“` : ''}.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="grid gap-3">
-          <SearchInput
-            value={dialog.searchQuery}
-            onValueChange={dialog.setSearchQuery}
-            placeholder="Dokument suchen…"
-            aria-label="Dokument suchen"
-          />
-
-          <div className="max-h-80 overflow-y-auto rounded-md border">
+    <DialogLayout
+      open={open}
+      onOpenChange={dialog.handleDialogOpenChange}
+      size="2xl"
+      title="Vorhandenes Dokument verknüpfen"
+      description={
+        <>
+          Wähle ein oder mehrere Dokumente aus der Dokumentenablage{target}.
+          <span className="mt-1 block" role="status">
+            {dialog.selectedDocumentIds.size} ausgewählt
+          </span>
+        </>
+      }
+      state={{
+        kind: 'ready',
+        action: { label: 'Verknüpfen', cancel: true, pending: dialog.isPending, onClick: guard.onWrite },
+        content: (
+          <div className="grid gap-3">
+            <SearchInput
+              value={dialog.searchQuery}
+              onValueChange={dialog.setSearchQuery}
+              placeholder="Dokument suchen…"
+              aria-label="Dokument suchen"
+            />
+            {dialog.hasMore && !dialog.listFailure && dialog.documents.length > 0 && (
+              <p className="text-xs text-muted-foreground" role="status">
+                Es werden die 50 neuesten Dokumente angezeigt. Suche nach dem Namen, um weitere zu finden.
+              </p>
+            )}
+            {guard.feedback}
+            <ErrorText className="sticky top-0 bg-background">{dialog.attachError}</ErrorText>
             {dialog.listFailure ? (
-              <SectionError className="m-3" failure={dialog.listFailure} />
+              <SectionError failure={dialog.listFailure} />
+            ) : dialog.loading ? (
+              <div aria-busy>
+                {[0, 1, 2].map((row) => (
+                  <ListRow key={row} variant="record" skeleton>
+                    <Skeleton className="h-10 w-full" />
+                  </ListRow>
+                ))}
+              </div>
             ) : dialog.documents.length === 0 ? (
               <NoAttachableDocuments
                 searched={dialog.searchQuery !== ''}
@@ -304,40 +321,8 @@ export function AttachDocumentDialog({
               />
             )}
           </div>
-          {/* Below the scroll box, like the material picker's hint, so it is visible without scrolling. */}
-          {dialog.hasMore && !dialog.listFailure && dialog.documents.length > 0 && (
-            <p className="text-xs text-muted-foreground" role="status">
-              Es werden die 50 neuesten Dokumente angezeigt. Suche nach dem Namen, um weitere zu finden.
-            </p>
-          )}
-
-          {guard.feedback}
-          <ErrorText>{dialog.attachError}</ErrorText>
-        </div>
-
-        <DialogFooter>
-          <p className="mr-auto text-sm text-muted-foreground">
-            {dialog.selectedDocumentIds.size} ausgewählt
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => dialog.handleDialogOpenChange(false)}
-            disabled={dialog.isPending}
-          >
-            Abbrechen
-          </Button>
-          <Button
-            pending={dialog.isPending}
-            type="button"
-            onClick={guard.onWrite}
-            disabled={dialog.isPending}
-          >
-            <LinkIcon className="size-4" />
-            Verknüpfen
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        ),
+      }}
+    />
   );
 }

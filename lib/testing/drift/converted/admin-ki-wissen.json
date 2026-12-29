@@ -1,0 +1,44 @@
+{
+  "screens": ["admin-ki-wissen"],
+  "files": [
+    "app/(app)/einstellungen/organisation/ki-wissen/page.tsx",
+    "app/(app)/einstellungen/organisation/ki-wissen/loading.tsx",
+    "components/settings/ki-organization-memory-frame.tsx",
+    "components/settings/ki-organization-memory.tsx",
+    "components/ki/ki-memory.tsx",
+    "components/loading-states/ki-memory-skeleton.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "results"],
+      "nested": {
+        "results": {
+          "pattern": "form",
+          "rows": ["fields"],
+          "components": { "fields": ["form-group-actions", "textarea", "list-row", "button"] }
+        }
+      }
+    },
+    "1280": {
+      "rows": ["header", "results"],
+      "nested": {
+        "results": {
+          "pattern": "form",
+          "rows": ["fields"],
+          "components": { "fields": ["form-group-actions", "textarea", "list-row", "button"] }
+        }
+      }
+    },
+    "1920": {
+      "rows": ["header", "results"],
+      "nested": {
+        "results": {
+          "pattern": "form",
+          "rows": ["fields"],
+          "components": { "fields": ["form-group-actions", "textarea", "list-row", "button"] }
+        }
+      }
+    }
+  }
+}
