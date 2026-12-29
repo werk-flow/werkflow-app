@@ -51,6 +51,7 @@ import { RegionLoadError } from '@/components/shared/region-load-error';
 import { WORK } from '@/components/shared/embedded-work-layout';
 import { ListPageToolbar } from '@/components/shared/list-toolbar';
 import { StaleRegion } from '@/components/shared/stale-region';
+import { textPlaceholder } from '@/components/shared/text-placeholder';
 import { TimeFacts, TimeRing } from '@/components/shared/time-ring';
 import { WeekChart } from '@/components/shared/week-chart';
 import { InitialsStack } from '@/components/ui/avatar';
@@ -333,6 +334,9 @@ export function RegionBlock() {
           </Example>
           <Example label="Skeleton">
             <Skeleton className="h-4 w-24" />
+          </Example>
+          <Example label="textPlaceholder für mehrzeilige Hinweise">
+            {textPlaceholder('Betrifft eine Rechnung. Frag deine Steuerberatung nach dem Konto.')}
           </Example>
           <Example label="ButtonSkeleton: so groß wie sein Knopf">
             <ButtonSkeleton variant="outline">
