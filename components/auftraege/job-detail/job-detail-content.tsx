@@ -40,6 +40,10 @@ import { useJobDetailRefreshGate } from './use-job-detail-refresh-gate';
 import { useJobDetailTimeSummary, type JobRecordedTime } from './use-job-detail-time-summary';
 import type { IdsWaitingBasketLink } from '@/lib/ids/basket-schemas';
 
+// Parts the page hands over finished. They travel in this download (`job-detail-content-loader.tsx`).
+export { WorkChargingBasisSection } from './work-charging-basis-section';
+export { WorkOrdersSection } from './work-orders-section';
+
 /** The shown job: the server prop, patched optimistically by saves until the next server read. */
 function useJobDetailLiveJob(job: JobWithDetails) {
   const [liveJob, setLiveJob] = useState(job);

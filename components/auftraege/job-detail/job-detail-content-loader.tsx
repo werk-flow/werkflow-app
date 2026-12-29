@@ -17,6 +17,15 @@ export const JobDetailContent = dynamic(() =>
   import('./job-detail-content').then((mod) => mod.JobDetailContent),
 );
 
+// The page hands these two over as finished parts, so it names them itself. They come out of the
+// same download: only the office sees a job's orders and its Abrechnungsgrundlage.
+export const WorkOrdersSection = dynamic(() =>
+  import('./job-detail-content').then((mod) => mod.WorkOrdersSection),
+);
+export const WorkChargingBasisSection = dynamic(() =>
+  import('./job-detail-content').then((mod) => mod.WorkChargingBasisSection),
+);
+
 /**
  * Beside the job page's data: starts the office page's download from wherever the office opens a
  * job. It starts while rendering, because the page's reads hold back every effect. The route's

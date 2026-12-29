@@ -13,8 +13,9 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import {
   JobDetailContent,
   JobDetailContentDownload,
+  WorkChargingBasisSection,
+  WorkOrdersSection,
 } from '@/components/auftraege/job-detail/job-detail-content-loader';
-import { WorkOrdersSection } from '@/components/auftraege/job-detail/work-orders-section';
 import { FieldWorkPackPage } from '@/components/auftraege/work-pack/field-work-pack-page';
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
 import { RegionLoadError } from '@/components/shared/region-load-error';
@@ -30,7 +31,6 @@ import { extraOfferWork } from '@/lib/orders/extra-types';
 import type { JobByNumber } from '@/lib/jobs/job-detail-reads';
 import { readJobChargingBases } from '@/lib/orders/charging-basis-reads';
 import { readWorkSkontoTerms } from '@/lib/offers/reads';
-import { WorkChargingBasisSection } from '@/components/auftraege/job-detail/work-charging-basis-section';
 import { workSkontoTermsState } from '@/components/auftraege/job-detail/work-skonto-terms';
 import { kiPanelProps } from '@/components/ki/ki-panel-entry';
 import JobDetailLoading from './loading';
