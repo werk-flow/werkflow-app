@@ -73,9 +73,20 @@ export function SchoolMark() {
 const TITLE = 'flex min-w-0 items-center gap-x-1 font-semibold';
 const ICON = 'size-3.5 shrink-0';
 const BOARD = 'px-2 py-1.5 leading-4';
+const VISIT_LAYOUT = {
+  phone: 'min-h-11 w-full justify-center px-3 py-2.5',
+  line: 'h-6 justify-center px-1.5',
+  day: 'px-1.5 py-1 leading-tight',
+  board: BOARD,
+  // The wide time uses two more pixels of the same lane. Keep the title aligned to the cell inset.
+  desktop: 'gap-px px-2 py-1.5 pt-1.25',
+  wide: 'gap-px px-2.5 pt-1.5 pb-1',
+};
+export type WeekVisitSize = 'desktop' | 'wide';
+
 export function visitFrame(
   family: VisitFamily,
-  layout: 'phone' | 'board' | 'day' | 'line',
+  layout: keyof typeof VISIT_LAYOUT,
   note: boolean,
   inactive: boolean,
 ) {
@@ -86,13 +97,7 @@ export function visitFrame(
       : note
         ? 'border-dashed border-calendar-note-border bg-calendar-note text-calendar-note-foreground'
         : VISITS[family].frame,
-    layout === 'phone'
-      ? 'min-h-11 w-full justify-center px-3 py-2.5'
-      : layout === 'line'
-        ? 'h-6 justify-center px-1.5'
-        : layout === 'day'
-          ? 'px-1.5 py-1 leading-tight'
-          : BOARD,
+    VISIT_LAYOUT[layout],
   );
 }
 
@@ -118,9 +123,12 @@ type VisitProps = {
   inactive: string | undefined;
   alert: string | undefined;
   day: boolean;
+  week: WeekVisitSize | undefined;
   number: string | null;
   compact: boolean;
 };
+
+export const SERIES_MARK = <Repeat2 className="size-3 shrink-0" role="img" aria-label="Serientermin" />;
 
 export function calendarVisitTitle({
   family,
@@ -131,6 +139,7 @@ export function calendarVisitTitle({
   inactive,
   alert,
   day,
+  week,
   number,
   compact,
 }: VisitProps) {
@@ -144,8 +153,8 @@ export function calendarVisitTitle({
           <title>{alert}</title>
         </Warning>
       )}
-      {locked && <Lock className="ml-auto size-3 shrink-0" aria-hidden />}
-      {series && <Repeat2 className="size-3 shrink-0" role="img" aria-label="Serientermin" />}
+      {locked && <Lock className={cn('size-3 shrink-0', !(week && alert) && 'ml-auto')} aria-hidden />}
+      {series && SERIES_MARK}
       {inactive && (
         <span className="truncate" title={inactive}>
           {inactive}
@@ -154,8 +163,22 @@ export function calendarVisitTitle({
     </>
   );
   const line = (
-    <span className={cn(TITLE, markedDay && 'flex-wrap', number && compact && 'w-20 grow')}>
-      <Icon className={cn(ICON, day && 'size-3', !inactive && !note && VISITS[family].ink)} aria-hidden />
+    <span
+      className={cn(
+        TITLE,
+        week === 'wide' && 'text-action leading-4',
+        markedDay && 'flex-wrap',
+        number && compact && 'w-20 grow',
+      )}
+    >
+      <Icon
+        className={cn(
+          week ? 'mr-px size-3.25 shrink-0' : ICON,
+          day && 'size-3',
+          !inactive && !note && VISITS[family].ink,
+        )}
+        aria-hidden
+      />
       <span
         className={cn('min-w-0 truncate', markedDay && 'w-8 grow', inactive && 'line-through')}
         title={title}
@@ -182,12 +205,21 @@ export function calendarVisitTitle({
   );
 }
 
-export function calendarVisitTime(family: VisitFamily, value: ReactNode, muted: boolean, phone = false) {
+export function calendarVisitTime(
+  family: VisitFamily,
+  value: ReactNode,
+  muted: boolean,
+  layout: 'phone' | 'entry' | WeekVisitSize,
+) {
   return (
     <span
       className={figureClass(
-        phone ? 'row' : 'entry',
-        cn('shrink-0 truncate', muted ? 'text-muted-foreground' : VISITS[family].ink),
+        layout === 'phone' || layout === 'wide' ? 'row' : 'entry',
+        cn(
+          'shrink-0',
+          layout === 'wide' || layout === 'desktop' ? 'wrap-anywhere leading-none' : 'truncate',
+          muted ? 'text-muted-foreground' : VISITS[family].ink,
+        ),
       )}
     >
       {value}
