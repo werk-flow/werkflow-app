@@ -2,8 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { FIELD_SYNC_ME_PATH } from '@werkflow/contracts/me';
 import { FIELD_SYNC_OPERATIONS_PATH } from '@werkflow/contracts/operations';
 import { FIELD_SYNC_TODAY_PATH } from '@werkflow/contracts/today';
-import type { AndroidConfig } from 'expo/config-plugins';
+import { withStaticPlugin, type AndroidConfig, type ExportedConfig } from 'expo/config-plugins';
 import appConfig, { allowCleartextForTest } from '../app.config';
+import { ALLOWED_IOS_USAGE_DESCRIPTIONS, iosUsageDescriptions, permissionProblems } from '../e2e/permissions';
 import { APP_VARIANTS, appVariantNamed, supabaseOf, type AppVariant } from './variant';
 
 describe('app variants', () => {
@@ -109,7 +110,7 @@ describe('app variants', () => {
     expect(JSON.stringify(await buildManifest('test'))).toContain('"android:usesCleartextTraffic":"true"');
   });
 
-  test('each camera feature is optional and appears once, also where an earlier prebuild required it', async () => {
+  test('the camera and microphone are optional, even if an earlier prebuild required them', async () => {
     const other = {
       $: { 'android:name': 'android.hardware.bluetooth', 'android:required': 'true' },
     } as const;
@@ -118,6 +119,7 @@ describe('app variants', () => {
       'android.hardware.camera.any',
       'android.hardware.camera.autofocus',
       'android.hardware.camera.flash',
+      'android.hardware.microphone',
     ];
     const first = await buildManifest('test');
     const second = structuredClone(first);
@@ -136,6 +138,49 @@ describe('app variants', () => {
         ).toEqual([{ $: { 'android:name': name, 'android:required': 'false' } }]);
       }
     }
+  });
+
+  test('the picker leaves dictation unblocked and Android can find speech services without querying a vendor', async () => {
+    const first = await buildManifest('test');
+    const previous = structuredClone(first);
+    previous.manifest['uses-permission'] = [
+      { $: { 'android:name': 'android.permission.RECORD_AUDIO', 'tools:node': 'remove' } },
+    ];
+    const rebuilt = await buildManifest('test', previous);
+    for (const { manifest } of [first, rebuilt]) {
+      expect(manifest['uses-permission']).toEqual([
+        { $: { 'android:name': 'android.permission.RECORD_AUDIO' } },
+      ]);
+      expect(manifest.queries).toEqual([
+        { intent: [{ action: [{ $: { 'android:name': 'android.speech.RecognitionService' } }] }] },
+      ]);
+    }
+  });
+
+  test('iOS explains the camera and on-device dictation in German without library access', async () => {
+    const config = permissionPlugins('test');
+    const mod = config.mods?.ios?.infoPlist;
+    if (!mod) throw new Error('No Info.plist step.');
+    const { modResults } = await mod({
+      ...config,
+      modRawConfig: config,
+      modResults: { ...config.ios?.infoPlist },
+      modRequest: {
+        projectRoot: '',
+        platformProjectRoot: '',
+        modName: 'infoPlist',
+        introspect: false,
+        platform: 'ios',
+      },
+    });
+    expect(modResults).toEqual({
+      NSCameraUsageDescription:
+        'WerkFlow nutzt die Kamera, damit du Fotos für deine Arbeitsnachweise aufnehmen kannst.',
+      NSMicrophoneUsageDescription:
+        'WerkFlow nutzt das Mikrofon, damit du Texte direkt auf diesem Gerät diktieren kannst.',
+      NSSpeechRecognitionUsageDescription: 'WerkFlow wandelt dein Diktat direkt auf diesem Gerät in Text um.',
+    });
+    expect(permissionProblems(iosUsageDescriptions(modResults), ALLOWED_IOS_USAGE_DESCRIPTIONS)).toEqual([]);
   });
 
   test('an unset APP_BUILD_NUMBER leaves both native build numbers to Expo', () => {
@@ -159,6 +204,20 @@ describe('app variants', () => {
   });
 });
 
+function permissionPlugins(variant: AppVariant): ExportedConfig {
+  let config = configWith('APP_VARIANT', variant);
+  config._internal = { projectRoot: import.meta.dir };
+  for (const plugin of config.plugins ?? []) {
+    if (
+      Array.isArray(plugin) &&
+      plugin.length === 2 &&
+      ['expo-image-picker', 'expo-speech-recognition'].includes(plugin[0])
+    )
+      config = withStaticPlugin(config, { plugin });
+  }
+  return config;
+}
+
 async function buildManifest(
   variant: AppVariant,
   modResults: AndroidConfig.Manifest.AndroidManifest = {
@@ -169,31 +228,22 @@ async function buildManifest(
     },
   },
 ) {
-  const before = process.env.APP_VARIANT;
-  try {
-    process.env.APP_VARIANT = variant;
-    const { mods, ...config } = appConfig({ config: {} });
-    const mod = mods?.android?.manifest;
-    if (!mod) throw new Error('No Android manifest step.');
-    const result = await mod({
-      ...config,
-      name: '',
-      slug: '',
-      modRawConfig: { name: '', slug: '' },
-      modResults,
-      modRequest: {
-        projectRoot: '',
-        platformProjectRoot: '',
-        modName: 'manifest',
-        introspect: false,
-        platform: 'android',
-      },
-    });
-    return result.modResults;
-  } finally {
-    if (before === undefined) delete process.env.APP_VARIANT;
-    else process.env.APP_VARIANT = before;
-  }
+  const config = permissionPlugins(variant);
+  const mod = config.mods?.android?.manifest;
+  if (!mod) throw new Error('No Android manifest step.');
+  const result = await mod({
+    ...config,
+    modRawConfig: config,
+    modResults,
+    modRequest: {
+      projectRoot: '',
+      platformProjectRoot: '',
+      modName: 'manifest',
+      introspect: false,
+      platform: 'android',
+    },
+  });
+  return result.modResults;
 }
 
 function configWith(key: 'APP_VARIANT' | 'APP_BUILD_NUMBER', value: string | undefined) {
