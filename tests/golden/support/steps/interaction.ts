@@ -39,7 +39,8 @@ export async function settled(scope: Scope, options: { timeout?: number } = {}):
  * later still on a slow machine, without any busy signal. React marks each
  * element it owns with its fiber key, so an element without one is server HTML
  * React has not reached. Elements that never belong to React are left out:
- * the scripts and styles Next.js streams, and its route announcer.
+ * the scripts and styles Next.js streams, its route announcer, and a portal
+ * host a component created itself. Everything inside such a host still counts.
  */
 export async function hydrated(page: Page): Promise<void> {
   await expect
@@ -49,6 +50,7 @@ export async function hydrated(page: Page): Promise<void> {
           const unhydrated: string[] = [];
           for (const element of document.body.querySelectorAll('*')) {
             if (element.closest('script, style, link, template, noscript, next-route-announcer')) continue;
+            if (element.matches('[data-portal-host]')) continue;
             if (Object.keys(element).some((key) => key.startsWith('__reactFiber$'))) continue;
             unhydrated.push(
               `<${element.tagName.toLowerCase()}> ${(element.textContent ?? '').trim().slice(0, 60)}`,

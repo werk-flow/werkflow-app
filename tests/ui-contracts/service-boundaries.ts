@@ -128,6 +128,9 @@ export function initializeServiceBoundaries(): void {
       ) {
         return browserFetch(input, init);
       }
+      // The privacy page of the photo link asks for its business at Playwright's network boundary.
+      if (window.uiContractFixture === 'customer-photos' && input === '/api/fotos/oeffnen')
+        return browserFetch(input, init);
       // The report dialog's contract answers its storage PUTs at Playwright's network boundary.
       if (
         window.uiContractFixture === 'problem-report' &&
@@ -244,6 +247,8 @@ export const reviewEntries = reviewEntriesContract;
 export const reviewChangeRequest = reviewChangeRequestContract;
 export const deleteEntry = deleteEntryBlockContract;
 export const saveEntryBlock = saveEntryBlockContract;
+export const acknowledgeDispatch = unexpectedWrite;
+export const challengeDispatch = unexpectedWrite;
 export const addManualEntry = unexpectedWrite;
 
 // Inventory actions: the job material section plans one line and records a use; other writes fail closed.

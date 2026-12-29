@@ -2,6 +2,9 @@
 /android
 /ios
 
+# Gradle builds each of our own native modules inside its folder.
+/modules/*/android/build/
+
 # Expo's caches and generated types (typed routes, `expo-env.d.ts`).
 .expo/
 expo-env.d.ts

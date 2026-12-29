@@ -62,6 +62,9 @@ tags:
           id: screen-anmelden
       - assertNotVisible:
           id: screen-ueber
+      - tapOn: E-Mail, Pflichtfeld
+      - pressKey: Enter
+      - runFlow: ../steps/password-focused.yaml
 # The keyboard's button right behind the last letter, as from a fast thumb: the form still sends the
 # whole password. On iOS Maestro types both in one go.
 - runFlow:
@@ -71,7 +74,6 @@ tags:
       - tapOn: E-Mail, Pflichtfeld
       - inputText: monteur@example.com
       - assertVisible: (?-i:monteur@example.com)
-      - pressKey: Enter
-      - runFlow: ../steps/password-focused.yaml
+      - runFlow: ../steps/to-password.yaml
       - inputText: "Richtig-2026\n"
       - runFlow: ../steps/signed-in.yaml

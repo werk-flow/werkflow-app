@@ -59,12 +59,16 @@ type Edit = {
   sections: readonly FormSection[];
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   submit: SingleSubmit | ChoiceSubmit;
+  /** A validated shop handoff posts into the new window from its submit handler. */
+  post?: { action: '/api/ids/shop'; target: '_blank'; values: Readonly<Record<string, string>> };
   stale?: Pick<ComponentProps<typeof StaleRegion>, 'stale' | 'onRetry'>;
   feedback?: ReactNode;
   error?: string | null;
 };
 type Loading = {
   kind: 'loading';
+  /** Keep a dialog’s way out available when it needs nothing from the read. */
+  showSecondaryAction?: boolean;
   sections: readonly FormSection[];
   submit: Submit;
 };
@@ -141,7 +145,7 @@ function FormActions({ look, state, cancel, inlineCancel, secondaryAction, reaso
   const guard = useConfirmationClick();
   const confirmation =
     state.kind === 'ready' && !state.submit.choices && state.submit.requiresSeparateClick !== undefined
-      ? guard(state.submit.requiresSeparateClick)
+      ? guard(state.submit.requiresSeparateClick, state.submit.value)
       : undefined;
   const cancelSize = inlineCancel ? '' : 'max-md:hidden';
   if (state.kind === 'loading') {
@@ -152,6 +156,7 @@ function FormActions({ look, state, cancel, inlineCancel, secondaryAction, reaso
             Abbrechen
           </ButtonSkeleton>
         )}
+        {state.showSecondaryAction && secondaryAction}
         <ButtonSkeleton {...look}>
           <SubmitGlyph icon={state.submit.icon} />
           {state.submit.label}
@@ -260,11 +265,18 @@ function FormAnswer({
   );
 }
 
+function HiddenValues({ values }: { values: Readonly<Record<string, string>> }) {
+  return Object.entries(values).map(([name, value]) => (
+    <input key={name} type="hidden" name={name} value={value} />
+  ));
+}
+
 /** Read failures replace fields. Save failures keep the same form, its draft and its retry action. */
 export function FormBody({ header, cancel, dialog, state }: Frame) {
   const reasonId = useId();
   const loading = state.kind === 'loading' || (state.kind === 'notice' && state.loading);
   const read = state.kind === 'ready' ? state.stale : undefined;
+  const post = state.kind === 'ready' ? state.post : undefined;
   const docked = dialog?.fullSubmit && (state.kind === 'ready' || state.kind === 'loading');
   const fields = (
     <div data-pattern-region="fields" inert={loading} className={docked ? 'pb-5' : undefined}>
@@ -299,7 +311,9 @@ export function FormBody({ header, cancel, dialog, state }: Frame) {
       aria-busy={loading || undefined}
       noValidate
       onSubmit={(event) => submitForm(event, state, read?.stale)}
+      {...(post && { method: 'post', action: post.action, target: post.target })}
     >
+      {post && <HiddenValues values={post.values} />}
       <NoSubmitOnEnter state={state} />
       {dialog ? (
         // The scroll area starts higher, so it does not clip the first label's target (`Field`).

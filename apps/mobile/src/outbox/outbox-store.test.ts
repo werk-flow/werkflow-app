@@ -16,7 +16,16 @@ const sqliteOf = (phone: ReturnType<typeof newPhone>) => {
 async function phoneOfTheFirstVersion() {
   const phone = newPhone();
   await createDayStore(createDeviceStore(phone.database.parts)).save(keptOf(ANNA));
-  sqliteOf(phone).run('DROP TABLE time_events; DROP TABLE time_clocks; PRAGMA user_version = 1');
+  const sqlite = sqliteOf(phone);
+  // Every table that a later entry brought.
+  for (const name of sqlite
+    .query<{ name: string }, []>(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'day_snapshots'",
+    )
+    .all()
+    .map((table) => table.name))
+    sqlite.run(`DROP TABLE ${name}`);
+  sqlite.run('PRAGMA user_version = 1');
   return phone;
 }
 const dayCount = (phone: ReturnType<typeof newPhone>) =>
@@ -24,14 +33,14 @@ const dayCount = (phone: ReturnType<typeof newPhone>) =>
 
 test('the upgrade that brings the outbox keeps the day, and one that breaks off is repeated whole', async () => {
   const phone = await phoneOfTheFirstVersion();
-  const open = (parts: DatabaseParts) => createOutboxStore(createDeviceStore(parts)).holdsAny();
+  const open = (parts: DatabaseParts) => createOutboxStore(createDeviceStore(parts)).count(anna);
   phone.database.phone.meddle = (sql) => {
-    if (sql === 'PRAGMA user_version = 2') throw new Error('ended');
+    if (sql.startsWith('PRAGMA user_version = ')) throw new Error('ended');
   };
   expect(await failureOf(open(phone.database.parts))).toEqual(new Error('ended'));
   expect(sqliteOf(phone).query("SELECT name FROM sqlite_master WHERE name LIKE 'time_%'").all()).toEqual([]);
   phone.database.phone.meddle = () => undefined;
-  expect(await open(phone.database.parts)).toBe(false);
+  expect(await open(phone.database.parts)).toEqual({ here: 0, elsewhere: 0, latest: 0 });
   expect(dayCount(phone)).toEqual({ count: 1 });
 });
 
@@ -110,7 +119,7 @@ test('a clock of a newer app version stays as it is, and a tap behind it is kept
 });
 
 test('the end of a session wipes the day and never the unsent time', async () => {
-  const { phone, server, session, signIn, press, outbox, store, operationsOf } = app();
+  const { phone, server, session, signIn, press, outbox, work, operationsOf } = app();
   server.reply = () => 'cut';
   await signIn('anna');
   await createDayStore(createDeviceStore(phone.database.parts)).save(keptOf(ANNA));
@@ -121,42 +130,7 @@ test('the end of a session wipes the day and never the unsent time', async () =>
   await quiet();
   expect(dayCount(phone)).toEqual({ count: 0 });
   expect(await operationsOf()).toEqual(kept);
-  expect(await store.holdsAny()).toBe(true);
-});
-
-test('whoever watches the phone hears that time waits, that it no longer does, and nothing after the end', async () => {
-  const { server, signIn, press, outbox, store } = app();
-  server.reply = () => 'cut';
-  await signIn('anna');
-  const heard: boolean[] = [];
-  const end = store.watchAny((waits) => heard.push(waits));
-  await quiet();
-  expect(heard.at(-1)).toBe(false);
-  await outbox.save(press('end'));
-  await quiet();
-  expect(heard.at(-1)).toBe(true);
-  server.reply = () => accepted(4);
-  await outbox.send();
-  await quiet();
-  expect(heard.at(-1)).toBe(false);
-  const until = heard.length;
-  end();
-  server.reply = () => 'cut';
-  await outbox.save(press('switch', BREAK));
-  await quiet();
-  expect(await store.holdsAny()).toBe(true);
-  expect(heard).toHaveLength(until);
-});
-
-test('a store that cannot answer tells whoever watches it nothing', async () => {
-  const phone = newPhone();
-  phone.database.phone.meddle = () => {
-    throw new Error('database is locked');
-  };
-  const heard: boolean[] = [];
-  createOutboxStore(createDeviceStore(phone.database.parts)).watchAny((waits) => heard.push(waits));
-  await quiet();
-  expect(heard).toEqual([]);
+  expect(await work.held()).toEqual(['time']);
 });
 
 test('a read gets the rows of its person in its organization, and nobody else’s', async () => {

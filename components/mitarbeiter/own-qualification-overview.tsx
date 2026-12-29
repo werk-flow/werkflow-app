@@ -1,7 +1,6 @@
 'use client';
 
-import { useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import { useReducer } from 'react';
 import { OwnQualificationRows, OwnTeamNames } from '@/components/mitarbeiter/own-qualification-rows';
 import { OwnQualificationSections } from '@/components/mitarbeiter/own-qualification-sections';
 import { ListContentFrame } from '@/components/shared/list-page-frame';
@@ -12,12 +11,12 @@ import { useBusinessDayRefresh } from '@/hooks/use-business-day-refresh';
 import type { OwnQualificationProfile } from '@/lib/qualifications/types';
 
 export function OwnQualificationOverview({ profile }: { profile: OwnQualificationProfile | null }) {
-  const router = useRouter();
-  const refreshAtBusinessDayChange = useCallback(() => router.refresh(), [router]);
-  useBusinessDayRefresh(refreshAtBusinessDayChange);
-  useRealtimeRouterRefresh({
+  const [, renderNewBusinessDay] = useReducer((day: number) => day + 1, 0);
+  useBusinessDayRefresh(renderNewBusinessDay);
+  const scheduleRefresh = useRealtimeRouterRefresh({
     tables: ['teams', 'team_memberships', 'organization_capabilities', 'employee_capabilities'],
   });
+  useBusinessDayRefresh(scheduleRefresh, 'afterFirstMinute');
   if (!profile) {
     return (
       <ListContentFrame

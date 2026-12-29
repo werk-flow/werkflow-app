@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
+import { switchScheme } from '../../lib/testing/scheme';
+import { expectNoAxeViolations } from '../audit/support/axe';
 import { appFonts } from './app-fonts';
 import type { RecordExample } from './invoice-record-boundaries';
 import {
@@ -198,7 +200,7 @@ const PARTIES = [
   'RechnungsempfängerHausverwaltung Lindenhof GmbHHofweg 1, 10117 Berlin',
 ];
 const WORK = 'Abrechnen fürAuftrag AUF-2037-001 · Heizkörper tauschen';
-const DUE = 'Zahlungsziel14 TageSkonto2 % in 7 Tagen';
+const DUE = 'Zahlungsziel14 Tage';
 const REFERENCES = 'Bestell-Nr.BE-4711ReferenzKST-900';
 const TERMS = [
   `Leistung und ZahlungLeistung02.11.2037 bis 06.11.2037${DUE}${REFERENCES}`,
@@ -391,10 +393,8 @@ test('an issued invoice offers only the steps its caller may take', async ({ pag
   await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
 });
 
-// The first send is the page's next step and its one filled button. Once it went out, or while that is unknown, none is.
-test('an unsent invoice asks for its first send, and a sent one offers another without a filled button', async ({
-  page,
-}) => {
+// A confirmed delivery makes room for payment.
+test('an invoice asks for its first send before payment', async ({ page }) => {
   const steps = nextStepPanel(page).getByRole('button');
   await openContractFixture(page, 'invoice-record-unsent', { heading: 'RE-2037' });
   await expect(steps).toHaveText(['Per E-Mail senden', 'Als manuell versendet markieren']);
@@ -405,18 +405,27 @@ test('an unsent invoice asks for its first send, and a sent one offers another w
   await expect(
     nextStepPanel(page).getByText('Die Versandvorschläge konnten nicht geladen werden'),
   ).toBeVisible();
-  // A channel the page could not read claims no e-mail.
-  for (const name of ['unsent-post', 'unsent-unknown'] as const) {
+});
+
+// A channel the page could not read claims no e-mail.
+for (const name of ['unsent-post', 'unsent-unknown'] as const)
+  test(`the first send of ${name} claims no e-mail`, async ({ page }) => {
     await openContractFixture(page, `invoice-record-${name}`, { heading: 'RE-2037' });
-    await expect(steps).toHaveText(['Versand vorbereiten', 'Als manuell versendet markieren']);
-  }
-  for (const name of ['plain', 'sends-unread'] as const) {
+    await expect(nextStepPanel(page).getByRole('button')).toHaveText([
+      'Versand vorbereiten',
+      'Als manuell versendet markieren',
+    ]);
+  });
+
+for (const name of ['plain', 'sends-unread'] as const)
+  test(`the send history of ${name} leaves the first send behind`, async ({ page }) => {
     await openContractFixture(page, `invoice-record-${name}`, { heading: 'RE-2037' });
     await expect(page.getByRole('heading', { name: 'Versand', exact: true })).toBeVisible();
-    await expect(steps).toHaveCount(0);
-  }
-  await expect(visibleText(page, 'Der Versand konnte nicht geladen werden')).toBeVisible();
-});
+    await expect(nextStepPanel(page).getByRole('button')).toHaveCount(name === 'plain' ? 1 : 0);
+    await expect(visibleText(page, 'Der Versand konnte nicht geladen werden')).toHaveCount(
+      name === 'plain' ? 0 : 1,
+    );
+  });
 
 // The next step goes with the first send, and with it the button that opened the dialog.
 test('after the first send the keyboard stands on the button that sends again', async ({ page }) => {
@@ -432,7 +441,7 @@ test('after the first send the keyboard stands on the button that sends again', 
     for (let frame = 0; frame < 20; frame += 1) await new Promise(requestAnimationFrame);
   });
   await page.evaluate(() => window.uiContractDeliveryRefresh?.());
-  await expect(nextStepPanel(page)).toHaveCount(0);
+  await expect(nextStepPanel(page)).toContainText('Zahlung erfassen');
   await expect(
     page
       .getByRole('region', { name: 'Versand', exact: true })
@@ -882,3 +891,349 @@ for (const width of [1280, 1920]) {
     expect(await columns()).toEqual(before);
   });
 }
+
+for (const width of [375, 1280]) {
+  test(`at ${width} px the keyboard can filter invoices awaiting release without losing a pending search`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
+    await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
+    await openContractFixture(page, 'invoice-list', { stylesheet: true });
+    await page.evaluate(() => window.listNavigationContract.commit('/rechnungen?page=3&q=Alt'));
+    const search = page.getByRole('textbox', { name: 'Rechnungen durchsuchen' });
+    await expect(search).toHaveValue('Alt');
+    await search.fill('Sommer');
+    await page.keyboard.press('Tab'); // Clear search
+    if (width === 1280) await page.keyboard.press('Tab'); // Refresh
+    await page.keyboard.press('Tab');
+    const trigger = page.getByRole('button', {
+      name: width === 375 ? /^Filter( 1)?$/ : /^Status: (Alle|Zur Freigabe)$/,
+    });
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press('Enter');
+    const waiting = page.getByRole('radio', { name: 'Zur Freigabe (2)', exact: true });
+    await expect(waiting).toBeVisible();
+    if (width === 375) await page.keyboard.press('Tab'); // Past the sheet's close button
+    await expect(page.getByRole('radio', { name: 'Alle' })).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect(waiting).toBeChecked();
+    const latest = () =>
+      page.evaluate(() =>
+        Object.fromEntries(
+          new URL(window.listNavigationContract.requests.at(-1) ?? '', location.origin).searchParams,
+        ),
+      );
+    await expect.poll(latest).toEqual({ page: '1', q: 'Sommer', status: 'zur_freigabe' });
+    await page.keyboard.press('Escape');
+    await page.clock.resume();
+    await expect(trigger).toBeFocused();
+    await page.getByRole('button', { name: 'Status: Zur Freigabe entfernen' }).click();
+    await expect.poll(latest).toEqual({ page: '1', q: 'Sommer' });
+  });
+}
+
+test('opening a filtered invoice list by keyboard starts the arrow keys at the linked status', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'invoice-list', { stylesheet: true });
+  await page.evaluate(() => window.listNavigationContract.commit('/rechnungen?status=zur_freigabe'));
+  await page.getByRole('button', { name: 'Status: Zur Freigabe', exact: true }).press('Enter');
+  const waiting = page.getByRole('radio', { name: 'Zur Freigabe (2)' });
+  await expect(waiting).toBeChecked();
+  await expect.soft(waiting).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('radio', { name: 'Ausgestellt' })).toBeChecked();
+});
+
+test('invoice links and history restore the status and search, and an empty result resets both', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'invoice-list', { stylesheet: true });
+  const restore = (query: string) =>
+    page.evaluate((query) => window.listNavigationContract.commit('/rechnungen?' + query, true), query);
+  const search = page.getByRole('textbox', { name: 'Rechnungen durchsuchen' });
+  const waiting = page.getByRole('button', { name: 'Status: Zur Freigabe', exact: true });
+  await restore('status=zur_freigabe');
+  await expect(waiting).toBeVisible();
+  await search.fill('Sommer');
+  await restore('status=storniert&q=Winter&page=2');
+  await expect(search).toHaveValue('Winter');
+  await expect(page.getByRole('button', { name: 'Status: Storniert', exact: true })).toBeVisible();
+  await restore('status=zur_freigabe');
+  await expect(search).toHaveValue('');
+  await expect(waiting).toBeVisible();
+  await restore('status=storniert&q=Winter&page=2');
+  await page.getByRole('button', { name: 'Filter zurücksetzen', exact: true }).click();
+  await expect(search).toHaveValue('');
+  await expect(page.getByRole('button', { name: 'Status: Alle', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.listNavigationContract.requests.at(-1))).toBe('/rechnungen?');
+});
+
+const paymentButton = (page: Page) =>
+  page.getByRole('main').getByRole('button', { name: 'Zahlung erfassen', exact: true });
+// A post delivery counts, and so does a send outside the newest fifty.
+for (const example of [
+  'manual',
+  'failed',
+  'earlier-sent',
+  'failed-only',
+  'sending',
+  'sends-unread',
+  'correction',
+] as const)
+  test(`only a successful delivery promotes payment: ${example}`, async ({ page }) => {
+    await openContractFixture(page, `invoice-record-${example}`, { heading: 'RE-2037' });
+    const delivered = ['manual', 'failed', 'earlier-sent'].includes(example);
+    await expect(paymentButton(page)).toHaveCount(1);
+    await expect(nextStepPanel(page).getByRole('button', { name: 'Zahlung erfassen' })).toHaveCount(
+      delivered ? 1 : 0,
+    );
+    if (example === 'sending') await expect(nextStepPanel(page)).toHaveCount(0);
+    if (example === 'failed-only') {
+      await expect(nextStepPanel(page)).toContainText('Per E-Mail senden');
+      await expect(nextStepPanel(page)).toContainText('Frag am besten beim Kunden nach');
+    }
+  });
+
+test('a paid invoice that was never sent asks for its send, not for a payment', async ({ page }) => {
+  await openContractFixture(page, 'invoice-record-paid-unsent', { heading: 'RE-2037' });
+  await expect(paymentButton(page)).toHaveCount(0);
+  await expect(nextStepPanel(page)).toContainText('Per E-Mail senden');
+});
+
+test('a failed refresh keeps payment history and balance stale with one retry and no payment action', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'invoice-record-payment-error', { heading: 'RE-2037' });
+  const balance = page.getByRole('region', { name: 'Betrag', exact: true });
+  const terms = page.getByRole('region', { name: 'Leistung und Zahlung' });
+  await expect(visibleText(page, 'Zahlungen konnten nicht geladen werden')).toBeVisible();
+  await expect(balance).toHaveCount(0);
+  await expect(terms).toContainText('Skonto');
+  await expect(paymentButton(page)).toHaveCount(0);
+  await page.evaluate(() => window.uiContractPaymentRefresh('partial'));
+  await expect(nextStepPanel(page)).toContainText('Noch 293,72 € offen');
+  await expect(balance).toContainText('Bezahlt100,00 €Offen293,72 €');
+  await expect(balance).toContainText('Skonto2 % bis 27.11.2037');
+  const lastBalance = await balance.innerText();
+  await page.evaluate(() => window.uiContractPaymentRefresh('payment-error'));
+  const stale = page.getByRole('main').locator('[data-stale]');
+  await expect(stale.filter({ hasText: 'erfasst von Mara Muster' })).toBeVisible();
+  await expect(balance).toHaveText(lastBalance, { useInnerText: true });
+  await expect(balance.locator('[data-stale]')).toContainText('Offen293,72 €');
+  await expect(terms).not.toContainText('Skonto');
+  await expect(paymentButton(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(1);
+  await stale.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await page.evaluate(() => window.uiContractPaymentRefresh('paid'));
+  await expect(stale).toHaveCount(0);
+  await expect(balance).toContainText('Offen0,00 €');
+  await expect(paymentButton(page)).toHaveCount(0);
+});
+
+for (const width of [375, 768, 1280]) {
+  test(
+    'issued payment keeps its opening balance across another session’s receipt at ' + width,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.clock.setFixedTime(new Date('2037-11-27T12:00:00Z'));
+      await openContractFixture(page, 'invoice-record-plain', { heading: 'RE-2037', stylesheet: true });
+      await expect(
+        page.getByRole('link', { name: width === 375 ? 'Anrufen' : '030 12345678' }),
+      ).toHaveAttribute('href', 'tel:03012345678');
+      await expect(page.getByRole('main')).toContainText('Skonto2 % bis 27.11.2037');
+      await paymentButton(page).press('Enter');
+      const dialog = page.getByRole('dialog');
+      const amount = dialog.getByLabel('Betrag');
+      await expect(amount).toHaveValue('393,72');
+      await amount.fill('390');
+      await page.evaluate(() => window.uiContractPaymentRefresh('partial'));
+      await expect(dialog).toContainText('Rest von 3,72 €');
+      const save = dialog.getByRole('button', { name: 'Zahlung erfassen' });
+      await save.dblclick();
+      await expectHeldWrite(page, 'payment');
+      expect(await heldInputs(page, 'payment')).toMatchObject([
+        { side: 'customer', kind: 'skonto', expectedOpenCents: 39372 },
+      ]);
+      await answerHeldWrite(page, 'open_amount_changed');
+      await expect(dialog.getByRole('alert')).toContainText('Der offene Betrag hat sich geändert.');
+      await expect(amount).toHaveValue('390,00');
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(paymentButton(page)).toBeFocused();
+    },
+  );
+}
+test('a credit on a negative invoice offers a refund without claiming overpayment', async ({ page }) => {
+  await openContractFixture(page, 'invoice-record-credit', { heading: 'RE-2037' });
+  await expect(nextStepPanel(page)).toContainText('32,01 € Guthaben');
+  await expect(nextStepPanel(page)).not.toContainText('mehr gezahlt');
+  await page.getByRole('button', { name: 'Erstattung erfassen' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Erstattung erfassen' }).click();
+  await expectHeldWrite(page, 'payment');
+  expect(await heldInputs(page, 'payment')).toMatchObject([{ kind: 'refund', amountCents: 3201 }]);
+});
+for (const width of [375, 1280]) {
+  test('a payment row and the balance hold their loading height at ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const heights = async (example: 'partial' | 'loading') => {
+      await openContractFixture(page, `invoice-record-${example}`, {
+        heading: example === 'loading' ? 'Rechnung' : 'RE-2037',
+        stylesheet: true,
+        extraCss: appFonts(),
+      });
+      await page.evaluate(() => document.fonts.ready);
+      const height = (name: string) =>
+        page.getByRole('region', { name, exact: true }).evaluate((element) => element.clientHeight);
+      return Promise.all([height('Betrag'), height('Zahlungen')]);
+    };
+    const [actual, skeleton] = [await heights('partial'), await heights('loading')];
+    expect(
+      actual.map((height, index) => Math.abs(height - (skeleton[index] ?? 0))).every((diff) => diff <= 8),
+    ).toBe(true);
+  });
+}
+
+for (const width of [375, 768, 1280]) {
+  test('reversal needs a reason and retries only its own entry at ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openContractFixture(page, 'invoice-record-discounts', {
+      heading: 'RE-2037',
+      stylesheet: true,
+      extraCss: appFonts(),
+    });
+    const section = page.getByRole('region', { name: 'Zahlungen', exact: true });
+    const row = section.getByRole('listitem').filter({ hasText: '100,00' });
+    const trigger = row.getByRole('button', { name: 'Aktionen öffnen' });
+    const open = async () => {
+      await trigger.press('Enter');
+      await page.getByRole('menuitem', { name: 'Zurücknehmen' }).press('Enter');
+    };
+    await open();
+    const dialog = page.getByRole('dialog', { name: 'Zahlung zurücknehmen' });
+    await expect(dialog).toContainText('Das Skonto über 7,00 € vom 25.11.2037 bleibt bestehen.');
+    await expect(dialog).toContainText('Der Nachlass über 1,72 € vom 25.11.2037 bleibt bestehen.');
+    const reason = dialog.getByRole('textbox', { name: 'Grund' });
+    const save = dialog.getByRole('button', { name: 'Zurücknehmen', exact: true });
+    await save.click();
+    await expect(reason).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    await open();
+    await reason.fill('Falsche Rechnung');
+    await save.dblclick();
+    await expectHeldWrite(page, 'reverse');
+    await answerHeldWrite(page, 'answer_lost');
+    await expect(dialog.getByRole('alert')).toContainText('Bleib dafür in diesem Fenster.');
+    await page.evaluate(() => window.uiContractPaymentRefresh('reversed'));
+    await expect(reason).toHaveValue('Falsche Rechnung');
+    await save.press('Enter');
+    await expectHeldWrite(page, 'reverse', 'reverse');
+    const [first, second] = await heldInputs(page, 'reverse');
+    expect(first).toMatchObject({
+      paymentId: '98000000-0000-4000-8000-000000000101',
+      attemptKey: expect.any(String),
+      reason: 'Falsche Rechnung',
+    });
+    expect(second).toEqual(first);
+    await answerHeldWrite(page, null);
+    await expect(dialog).toHaveCount(0);
+    await expect(row).toContainText('Zurückgenommen am 26.11.2037 von Nina Muster: Falsche Rechnung');
+    await expect(trigger).toHaveCount(0);
+    await expect(section.getByRole('button', { name: 'Aktionen öffnen' })).toHaveCount(2);
+    const right = (amount: string) =>
+      section.getByText(amount, { exact: true }).evaluate((element) => element.getBoundingClientRect().right);
+    expect(await right('100,00 €')).toBe(await right('7,00 €'));
+  });
+  for (const entry of ['payment', 'reversal'] as const)
+    test(`the issued ${entry} dialog keeps keyboard focus and axe at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await openContractFixture(page, 'invoice-record-partial', {
+        heading: 'RE-2037',
+        stylesheet: true,
+        extraCss: appFonts(),
+      });
+      const menu = page
+        .getByRole('region', { name: 'Zahlungen', exact: true })
+        .getByRole('button', { name: 'Aktionen öffnen' });
+      const opener = entry === 'payment' ? paymentButton(page) : menu;
+      await opener.press('Enter');
+      if (entry === 'reversal') await page.getByRole('menuitem', { name: 'Zurücknehmen' }).press('Enter');
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toBeVisible();
+      for (const scheme of ['light', 'dark'] as const) {
+        await switchScheme(page, scheme);
+        await expectNoAxeViolations(page, 'invoice entry', { include: '[role="dialog"]' });
+        await page.keyboard.press('Tab');
+        await expect(dialog.locator(':focus')).toHaveCount(1);
+      }
+      await page.keyboard.press('Escape');
+      await expect(opener).toBeFocused();
+    });
+}
+
+test('after reversal only unused Skonto is proposed, and a larger deduction stays explicit', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2037-11-27T12:00:00Z'));
+  await openContractFixture(page, 'invoice-record-reversed', { heading: 'RE-2037' });
+  await paymentButton(page).click();
+  const dialog = page.getByRole('dialog');
+  const amount = dialog.getByLabel('Betrag');
+  const skonto = dialog.getByRole('radio', { name: 'Skonto' });
+  await amount.fill('384,13');
+  await expect(skonto).toBeChecked();
+  await amount.fill('384,12');
+  await expect(dialog.getByRole('radio', { name: 'Bleibt offen' })).toBeChecked();
+  await skonto.check();
+  await expect(dialog).toContainText('Vereinbart waren 2 %');
+});
+
+test('after provider rejection the office can correct the first send or mark it manually', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'invoice-record-unsent', { heading: 'RE-2037' });
+  const step = nextStepPanel(page);
+  const email = step.getByRole('button', { name: 'Per E-Mail senden' });
+  await email.click();
+  await expectHeldWrite(page, 'getInvoiceDeliveryDefaults');
+  await answerHeldWrite(page, null);
+  await page.getByRole('dialog').getByRole('button', { name: 'Senden', exact: true }).click();
+  await expectHeldWrite(page, 'getInvoiceDeliveryDefaults', 'sendInvoiceEmail');
+  await answerHeldWrite(page, 'email_provider_422');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(email).toBeEnabled();
+  await expect(step.getByRole('button', { name: 'Als manuell versendet markieren' })).toBeEnabled();
+});
+
+test('after an unanswered send expires the office can send anew with a warning', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2037-11-22T12:00:00Z'));
+  await openContractFixture(page, 'invoice-record-sending', { heading: 'RE-2037' });
+  const step = nextStepPanel(page);
+  await expect(step).toContainText('Frag am besten beim Kunden nach');
+  await expect(step.getByRole('button', { name: 'Per E-Mail senden' })).toBeEnabled();
+  await expect(step.getByRole('button', { name: 'Als manuell versendet markieren' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Erneut senden' })).toHaveCount(0);
+});
+
+test('a failed phone read offers retry without blocking the invoice', async ({ page }) => {
+  await openContractFixture(page, 'invoice-record-phone-error', { heading: 'RE-2037' });
+  await expect(paymentButton(page)).toBeEnabled();
+  const phone = page.getByRole('region', { name: 'Telefon', exact: true });
+  await expect(phone.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+});
+
+test('an unanswered email beyond the newest fifty warns before a new send and in the dialog', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'invoice-record-earlier-uncertain', { heading: 'RE-2037' });
+  const step = nextStepPanel(page);
+  const warning = 'an post@lindenhof.example rausging, ist unklar. Frag am besten beim Kunden nach';
+  await expect(step).toContainText(warning);
+  await step.getByRole('button', { name: 'Per E-Mail senden' }).click();
+  await expectHeldWrite(page, 'getInvoiceDeliveryDefaults');
+  await answerHeldWrite(page, null);
+  await expect(page.getByRole('dialog')).toContainText(warning);
+});

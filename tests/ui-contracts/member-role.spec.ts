@@ -58,6 +58,22 @@ test('the tab URL survives history and the join anchor stays outside search', as
   await page.getByRole('button', { name: 'Filter zurücksetzen' }).click();
   await expect(page.getByLabel('Teams suchen')).toHaveValue('');
 });
+test('one press on a tab adds one step to go back', async ({ page }) => {
+  await directory(page);
+  const steps = await page.evaluate(() => history.length);
+  await page.getByRole('tab', { name: /Einladungen/ }).click();
+  await expect(page.getByRole('tab', { name: /Einladungen/, selected: true })).toBeVisible();
+  expect(await page.evaluate(() => history.length)).toBe(steps + 1);
+  await page.goBack();
+  await expect(page.getByRole('tab', { name: /Mitglieder/, selected: true })).toBeVisible();
+});
+test('a pressed tab keeps the focus when the invitation action leaves the header', async ({ page }) => {
+  await directory(page);
+  await page.getByRole('tab', { name: /Teams/ }).click();
+  await expect(page.getByRole('tab', { name: /Teams/, selected: true })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('tab', { name: /Qualifikationen/, selected: true })).toBeFocused();
+});
 test('keyboard focus follows the tab when the invitation action leaves the header', async ({ page }) => {
   await directory(page, '?tab=invitations');
   const invites = page.getByRole('tab', { name: /Einladungen/ });
@@ -185,7 +201,7 @@ test('an escalation from the detail header menu waits for the confirmation', asy
   await openContractFixture(page, 'member-role');
   const trigger = page
     .getByRole('region', { name: 'Detailkopf', exact: true })
-    .getByRole('button', { name: 'Aktionen', exact: true });
+    .getByRole('button', { name: 'Weitere Aktionen', exact: true });
   await chooseRole(page, trigger, 'Büro');
   const confirmation = page.getByRole('alertdialog', { name: ESCALATION_TITLE, exact: true });
   await expect(confirmation).toContainText(ESCALATION_EFFECT);
@@ -213,4 +229,28 @@ test('an escalation from the profile role field waits for the confirmation', asy
   await expect.poll(() => roleChanges(page)).toEqual(['profile:contract-hanna:buero']);
   await settleRoleChange(page);
   await expect(confirmation).toHaveCount(0);
+});
+
+test('the record invitation fills the phone panel and stands beside the desktop title', async ({ page }) => {
+  await openContractFixture(page, 'member-role', { stylesheet: true });
+  const title = page.getByRole('heading', { name: 'Organisationszugang', exact: true });
+  const invite = page.getByRole('button', { name: 'Zugang einladen', exact: true });
+  for (const width of [320, 375, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const text = await title.boundingBox();
+    const action = await invite.boundingBox();
+    if (!text || !action) throw new Error('Missing personnel invitation');
+    if (width < 768) {
+      expect(action.y).toBeGreaterThanOrEqual(text.y + text.height);
+      expect(action.width).toBeGreaterThanOrEqual(width - 48);
+    } else {
+      expect(action.x).toBeGreaterThanOrEqual(text.x + text.width);
+      expect(action.y).toBeLessThanOrEqual(text.y);
+    }
+  }
+  await invite.click();
+  const dialog = page.getByRole('dialog', { name: 'Zugang für Rainer Großmann einladen', exact: true });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
 });

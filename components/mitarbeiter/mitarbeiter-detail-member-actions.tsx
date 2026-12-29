@@ -1,17 +1,13 @@
 'use client';
 
-import { MoreVertical, UserCog, UserMinus } from 'lucide-react';
+import { UserCog, UserMinus } from 'lucide-react';
 
-import { Button } from '@/components/ui/button';
+import { RecordToolsMenu } from '@/components/shared/record-tools-menu';
 import {
-  DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import type { OrgRole } from '@/lib/roles';
 import { ROLE_LABELS } from '@/lib/roles';
@@ -44,20 +40,11 @@ export function MitarbeiterDetailActionsMenu({
 
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            pending={isUpdatingRole}
-            variant="outline"
-            size="icon"
-            label="Aktionen"
-            disabled={isUpdatingRole}
-          >
-            <MoreVertical className="size-4" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {availableRoles.length > 0 && (
+      <RecordToolsMenu
+        busy={isUpdatingRole}
+        menu={[{ id: 'remove', icon: UserMinus, label: 'Entfernen', danger: true, onClick: onRemoveRequest }]}
+        submenu={
+          availableRoles.length > 0 ? (
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <UserCog className="size-4" />
@@ -71,15 +58,12 @@ export function MitarbeiterDetailActionsMenu({
                 ))}
               </DropdownMenuSubContent>
             </DropdownMenuSub>
-          )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={onRemoveRequest}>
-            <UserMinus className="size-4" />
-            Entfernen
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <RoleEscalationConfirmDialog memberName={memberName} roleChange={roleChange} />
+          ) : null
+        }
+      />
+      {roleChange.confirmingRole && (
+        <RoleEscalationConfirmDialog memberName={memberName} roleChange={roleChange} />
+      )}
     </>
   );
 }

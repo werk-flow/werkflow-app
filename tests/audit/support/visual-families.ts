@@ -1,3 +1,4 @@
+import { formatPeriod } from '../../../lib/time-accounts/presentation';
 import { expect, type Page } from '@playwright/test';
 import type { InventoriedRoute } from '../../../lib/testing/selection/mobile-route-inventory';
 import type { StandaloneRoute } from '../../../lib/testing/selection/standalone-route-inventory';
@@ -15,16 +16,16 @@ import {
 import { DOCUMENT_LIBRARY_TITLE } from '../../golden/support/steps/documents';
 import { SERVICE_AREA_HEADER } from '../../golden/support/steps/service-area';
 import {
-  periodListHeading,
+  periodPreparationButton,
+  submitPeriodMonth,
   periodOpenLinks,
-  PERIOD_COPY,
   TIME_AREA_HEADER,
 } from '../../golden/support/steps/time-area';
 import { ownedBerlinWeekAtOffset } from '../../golden/support/date-ownership';
 import { createAdminClient } from '../../golden/support/db/shared';
 import type { TestWorld } from '../../golden/support/world';
 import { prepareMaintenanceContract } from './maintenance-contract-fixture';
-import { AUDIT_ORDER_TITLE } from './order-fixtures';
+import { AUDIT_BASKET_TITLE, AUDIT_ORDER_TITLE } from './order-fixtures';
 import { detailDestination } from './surface-routes';
 import { prepareVisualCalendarWeek, VISUAL_NAMES, type VisualDetails } from './visual-fixtures';
 
@@ -112,14 +113,10 @@ const fixed = (route: string) => (): string => route;
 async function visualPeriodRoute(page: Page): Promise<string> {
   await page.goto('/zeiterfassung/perioden');
   const content = page.getByRole('main').locator('[data-page-body]');
-  await expect(periodListHeading(content)).toBeVisible();
+  await expect(periodPreparationButton(page)).toBeVisible();
   const open = periodOpenLinks(content);
   if ((await open.count()) === 0) {
-    const monthInput = content.getByRole('textbox', { name: PERIOD_COPY.month, exact: true });
-    await expect(monthInput).toHaveValue(/^\d{2}\.\d{4}$/);
-    await monthInput.fill(PERIOD_MONTH);
-    await monthInput.blur();
-    await content.getByRole('button', { name: PERIOD_COPY.preparePeriod, exact: true }).click();
+    await submitPeriodMonth(page, PERIOD_MONTH);
     await expect(page).toHaveURL(/\/zeiterfassung\/perioden\/[0-9a-f-]{36}$/);
     return new URL(page.url()).pathname;
   }
@@ -239,7 +236,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     covers: ['/inventar/warenkoerbe/[basketId]'],
     route: async (_details, page, world) =>
       (await detailDestination('/inventar/warenkoerbe/[basketId]', page, world, '')).route,
-    heading: 'Warenkorb',
+    heading: AUDIT_BASKET_TITLE,
   },
   {
     id: 'angebote',
@@ -298,21 +295,21 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'admin',
     covers: ['/angebote/leistungen'],
     route: fixed('/angebote/leistungen'),
-    heading: 'Angebote',
+    heading: 'Leistungen',
   },
   {
     id: 'angebote-leistungspakete',
     role: 'admin',
     covers: ['/angebote/leistungspakete'],
     route: fixed('/angebote/leistungspakete'),
-    heading: 'Angebote',
+    heading: 'Leistungspakete',
   },
   {
     id: 'angebote-textbausteine',
     role: 'admin',
     covers: ['/angebote/textbausteine'],
     route: fixed('/angebote/textbausteine'),
-    heading: 'Angebote',
+    heading: 'Textbausteine',
   },
   {
     id: 'qualifikationen',
@@ -332,10 +329,16 @@ export const APP_FAMILIES: readonly AppFamily[] = [
   },
   {
     // The audit world's organization is not released for WerkFlow KI, so each of its pages says so. It has no
-    // automations either: `/automationen` is not found there, and audit:layout opens it with its data.
+    // automations either: `/automationen` is not found there, and audit:layout opens its pages with their data.
     id: 'ki',
     role: 'admin',
-    covers: ['/ki', '/ki/gedaechtnis', '/einstellungen/organisation/ki-wissen', '/automationen'],
+    covers: [
+      '/ki',
+      '/ki/gedaechtnis',
+      '/einstellungen/organisation/ki-wissen',
+      '/automationen',
+      '/automationen/[caseId]',
+    ],
     route: fixed('/ki'),
     heading: 'WerkFlow KI',
   },
@@ -393,8 +396,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'admin',
     covers: ['/service/anlagen/[equipmentNumber]'],
     route: (details) => `/service/anlagen/${details.equipmentNumber}`,
-    heading: SERVICE_AREA_HEADER.title,
-    title: VISUAL_NAMES.equipment,
+    heading: VISUAL_NAMES.equipment,
   },
   {
     id: 'service-wartung',
@@ -473,7 +475,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'admin',
     covers: ['/zeiterfassung/perioden/[periodId]'],
     route: (_details, page) => visualPeriodRoute(page),
-    heading: TIME_AREA_HEADER.title,
+    heading: formatPeriod(PERIOD_MONTH + '-01'),
   },
   // The field worker's own view: the lowest bar for clarity, so it has its own references.
   {

@@ -1,3 +1,4 @@
+import { periodOpenLinks } from '../../../golden/support/steps/time-area';
 import { uploadInvoices, uploadLayer } from '../invoice-steps';
 import { dismissDialog } from '../../../golden/support/steps/interaction';
 import { WORK_OPENERS } from '../dialog-openers/work';
@@ -276,6 +277,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/rechnungen/[invoiceId]',
     at: ({ records }) => `/rechnungen/${records.id('invoice', 'gestellt')}`,
     shows: ['Per Post an Familie Hartmann-Lindner.', 'USt. 19 % auf 3.468,00 €'],
+    empty: ['Noch keine Zahlung'],
   },
   {
     id: 'admin-eingang',
@@ -396,7 +398,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     at: () => '/zeiterfassung/perioden',
     prepare: async (page, world) => {
       await withMonth(page, world);
-      await page.getByRole('main').getByRole('link', { name: 'Öffnen', exact: true }).click();
+      await periodOpenLinks(page.getByRole('main')).click();
       await page.waitForURL(/\/zeiterfassung\/perioden\/[0-9a-f-]{36}$/);
     },
     shows: ['Aleksandra Wojciechowska'],
@@ -782,6 +784,8 @@ const NO_COMPANY =
 export const SCREENS_WITHOUT_DATA: Readonly<Partial<Record<CompanyRoute, string>>> = {
   '/automationen':
     'No layout of the drift guard holds this page yet. The set `automationen-2026-12-25` opens it with customers in every stage.',
+  '/automationen/[caseId]':
+    'As `/automationen`: the set `automationen-2026-12-25` opens a case in every state.',
   '/einstellungen/dashboard': NO_OPTIONS,
   '/einstellungen/kalender': NO_OPTIONS,
   '/einstellungen/kunden': NO_OPTIONS,
@@ -802,7 +806,8 @@ export const SCREENS_WITHOUT_DATA: Readonly<Partial<Record<CompanyRoute, string>
   'not-found': NO_COMPANY,
   '/fotos':
     'Its visitor is a customer without an account. The capture set `automationen-2026-12-25` opens every step behind a link.',
-  '/fotos/datenschutz': 'It is a fixed text, the same for every customer.',
+  '/fotos/datenschutz':
+    'It is a fixed text; only the business above it comes from a link, which the company does not hold.',
   '/onboarding/start': NO_COMPANY,
   '/onboarding/join-organization': NO_COMPANY,
   '/onboarding/create-organization': NO_COMPANY,

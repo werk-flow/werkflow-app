@@ -1,3 +1,4 @@
+import { dirname, join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { CLOCK_OUTBOX_CHUNK_URL } from './clock-outbox-chunk';
@@ -11,11 +12,17 @@ const bundleUrl = 'http://localhost/ui-contract-bundle.js';
  * reads the script in the charset its response names; WebKit drops that charset and reads it in the
  * page's own encoding, so a page loaded in WebKit declares UTF-8 (openContractFixture does).
  */
-export async function loadContractBundle(page: Page): Promise<void> {
+export async function loadContractBundle(
+  page: Page,
+  entry: 'fixture' | 'next-queue' = 'fixture',
+): Promise<void> {
   const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
   if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   await page.route(bundleUrl, (route) =>
-    route.fulfill({ path: bundle, contentType: 'text/javascript; charset=utf-8' }),
+    route.fulfill({
+      path: join(dirname(bundle), `${entry}.js`),
+      contentType: 'text/javascript; charset=utf-8',
+    }),
   );
   await page.route(CLOCK_OUTBOX_CHUNK_URL, (route) =>
     route.fulfill({ body: '', contentType: 'text/javascript; charset=utf-8' }),
@@ -107,3 +114,12 @@ export async function answerHeldWrite(page: Page, refusal: string | null): Promi
     answer(code);
   }, refusal);
 }
+
+/** Holds the download of the field controls, so a test sees the surface before they arrive. */
+export const holdFieldEditor = (page: Page) =>
+  page.evaluate(() => {
+    window.uiContractFieldEditor = { loads: 0, answer: null };
+  });
+export const fieldEditorLoads = (page: Page) => page.evaluate(() => window.uiContractFieldEditor?.loads);
+export const answerFieldEditor = (page: Page, loaded: boolean) =>
+  page.evaluate((result) => window.uiContractFieldEditor?.answer?.(result), loaded);

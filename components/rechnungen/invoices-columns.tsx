@@ -1,7 +1,8 @@
+import { CircleDashed } from 'lucide-react';
 import type { ComponentProps, ReactElement } from 'react';
+import { ListFiltersSkeleton, ListFilterSheetSkeleton } from '@/components/shared/list-filter-buttons';
 import { ListContentFrame, ListPageRows } from '@/components/shared/list-page-frame';
 import { ListResultSkeleton } from '@/components/shared/list-result-frame';
-import { INVOICE_STATUS_LABELS, type InvoiceListFilter } from '@/lib/invoices/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { Table, TableBody } from '@/components/ui/table';
@@ -27,42 +28,26 @@ export const INVOICE_COLUMNS: readonly SkeletonColumn[] = [
 ];
 
 export const INVOICE_PRIMARY = { label: 'Rechnung erstellen', docked: true };
-export type InvoiceTab = InvoiceListFilter | 'alle';
-type Content = ComponentProps<typeof ListContentFrame<InvoiceTab>>;
+export const INVOICE_REFRESH = { label: 'Liste aktualisieren' };
+
+export const INVOICE_STATUS_BUTTON = { label: 'Status', icon: CircleDashed, value: 'Alle' };
+
+type Content = ComponentProps<typeof ListContentFrame>;
 
 export function InvoiceResults({
-  waitingCount = 0,
   figures,
-  tabs,
   search,
   ...content
-}: Pick<Content, 'results' | 'resetKey' | 'pagination'> & {
+}: Pick<Content, 'results' | 'resetKey' | 'pagination' | 'phoneFilter' | 'filters' | 'chips'> & {
   figures?: ReactElement | null;
-  waitingCount?: number;
-  tabs: { loading: true } | { value: InvoiceTab; onChange: (value: InvoiceTab) => void };
   search: { loading: true } | { value: string; onChange: (value: string) => void };
 }) {
   return (
-    <ListContentFrame<InvoiceTab>
-      tabs={{
-        label: 'Rechnungsstatus',
-        items: [
-          { value: 'alle', label: 'Alle' },
-          { value: 'entwurf', label: INVOICE_STATUS_LABELS.entwurf },
-          {
-            value: 'zur_freigabe',
-            label: INVOICE_STATUS_LABELS.zur_freigabe,
-            ...(waitingCount > 0 && { count: waitingCount }),
-          },
-          { value: 'ausgestellt', label: INVOICE_STATUS_LABELS.ausgestellt },
-          { value: 'storniert', label: INVOICE_STATUS_LABELS.storniert },
-        ],
-        ...tabs,
-      }}
+    <ListContentFrame
       search={{
         label: 'Rechnungen durchsuchen',
         placeholder: 'Nummer, Kunde…',
-        refresh: 'Liste aktualisieren',
+        refresh: INVOICE_REFRESH.label,
         ...search,
       }}
       {...(figures && { figures })}
@@ -96,7 +81,8 @@ export function InvoicesListSkeleton() {
   );
   return (
     <InvoiceResults
-      tabs={{ loading: true }}
+      phoneFilter={<ListFilterSheetSkeleton />}
+      filters={<ListFiltersSkeleton filters={[INVOICE_STATUS_BUTTON]} />}
       search={{ loading: true }}
       results={{ kind: 'loading', skeleton: rows }}
     />

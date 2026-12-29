@@ -1,8 +1,9 @@
-import { ClipboardCheck, Layers, MapPin, PackageCheck } from 'lucide-react';
-import type { ComponentProps, ReactElement, ReactNode } from 'react';
+import { ClipboardCheck, Layers, MapPin, PackageCheck, Warehouse } from 'lucide-react';
+import { Children, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 
+import { Section, type RegionState } from '@/components/shared/section';
 import { ListFigures } from '@/components/shared/list-figures';
-import { ListContentFrame } from '@/components/shared/list-page-frame';
+import { ListContentFrame, ListPageRows } from '@/components/shared/list-page-frame';
 import { ListRow } from '@/components/ui/list-row';
 import type { InventoryPageQuery } from '@/lib/inventory/list-page';
 import type { InventoryOverview } from '@/lib/inventory/types';
@@ -40,6 +41,50 @@ export function hasOwnFilters(tab: InventoryTab): boolean {
 
 /** Contents other than list rows keep their distance from the tabs on a phone; rows bring their own. */
 export const TAB_CONTENT_CLASS = 'pt-3 md:pt-0';
+
+export const TRANSFER_STOCK = 'Umlagern';
+
+/** A place and its article pages stay together. The final line separates the pager for places. */
+export function StockPlacesFrame({ paged, children }: { paged: boolean; children: ReactNode }) {
+  return (
+    <div className={paged ? 'border-b pb-6' : undefined} style={{ hyphens: 'auto' }}>
+      {Children.map(children, (section) => (
+        <div className="not-first:mt-7.5">{section}</div>
+      ))}
+    </div>
+  );
+}
+
+export function StockRows({ busy = false, children }: { busy?: boolean; children: ReactNode }) {
+  return (
+    <div className="divide-y" aria-busy={busy} inert={busy}>
+      {children}
+    </div>
+  );
+}
+
+/** The lists of places and articles wait in place during filter and page changes. */
+export function InventoryRows({
+  tab,
+  busy,
+  children,
+}: {
+  tab: InventoryTab;
+  busy: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      role="region"
+      aria-label={INVENTORY_TABS.find((item) => item.value === tab)?.label}
+      aria-busy={busy}
+      inert={busy}
+      className={tab === 'locations' ? TAB_CONTENT_CLASS : undefined}
+    >
+      {children}
+    </div>
+  );
+}
 
 const ANY = { value: 'Alle' } as const;
 /** The item filters while none is set. */
@@ -79,7 +124,9 @@ function InventoryFigures({ totals }: { totals: Totals | undefined }): ReactElem
           { ...figure('Leer', 'outOfStockItems', { tab: 'all', stock: 'out_of_stock' }), family: 'problem' },
         ]}
       />
-      <p className="mt-2 text-xs text-muted-foreground">Unterdeckt: mehr geplant als verfügbar</p>
+      <p className="mt-2 text-xs text-muted-foreground">
+        Fehlt geplantes Material, zählt der Artikel nur als „Unterdeckt“, auch bei leerem Lager.
+      </p>
     </>
   );
 }
@@ -96,8 +143,9 @@ export function InventoryResults({
   /** Omit while the page loads. */
   totals?: Totals;
   tabs: { loading: true } | { value: InventoryTab; onChange: (value: InventoryTab) => void };
-  /** The movements and the orders bring their own filters. */
+  /** Orders have no article search. */
   search?:
+    | undefined
     | { loading: true }
     | Omit<Extract<Frame['search'], { value: string }>, 'label' | 'placeholder' | 'refresh'>;
 }): ReactElement {
@@ -139,7 +187,7 @@ export function LocationsFrame({ create, children }: Record<'create' | 'children
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-action text-muted-foreground">
-          Suche und Filter ändern nur die angezeigten Artikel. Die Anzahl je Lager bleibt gleich.
+          Suche und Filter gelten für „Alle Artikel“ und „Geplant“. Die Lagerübersicht bleibt gleich.
         </p>
         {create}
       </div>
@@ -147,6 +195,32 @@ export function LocationsFrame({ create, children }: Record<'create' | 'children
         {children}
       </div>
     </div>
+  );
+}
+
+/** The place heading holds the same space for the count action during and after a read. */
+export function PlaceSection({
+  title,
+  note,
+  count,
+  action,
+  state,
+}: {
+  title: string;
+  note: string;
+  count?: string | null;
+  action?: ComponentProps<typeof Section>['action'];
+  state: RegionState;
+}) {
+  return (
+    <Section
+      title={title}
+      icon={Warehouse}
+      note={note}
+      {...(count !== undefined && { count })}
+      {...(action && { action })}
+      state={state}
+    />
   );
 }
 
@@ -168,4 +242,19 @@ export function StockRow({
       {action}
     </ListRow>
   );
+}
+
+/** A named phone list matches the scroll region of the table on larger screens. */
+export function InventoryPhoneList({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <ListPageRows composed>
+      <ul className="divide-y" aria-label={label}>
+        {children}
+      </ul>
+    </ListPageRows>
+  );
+}
+
+export function InventoryRowDetails({ children }: { children: ReactNode }) {
+  return <div className="min-w-0 space-y-0.5 wrap-anywhere">{children}</div>;
 }

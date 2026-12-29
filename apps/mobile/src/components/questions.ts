@@ -1,4 +1,5 @@
 import { Alert, type AlertButton, Platform } from 'react-native';
+import { customerHasPhone, forWorker } from '@/components/worker-feedback';
 import { leavingButtons } from '@/components/dialog-order';
 import {
   CANCEL,
@@ -19,6 +20,7 @@ import type { LeavingQuestions } from '@/outbox/leaving';
 export function questionsBefore(way: LeavingWay): LeavingQuestions {
   const choose = <Step extends string>({ title, message, propose }: LeavingWords, step: Step) =>
     new Promise<Step | 'leave' | 'stay'>((resolve) => {
+      if (customerHasPhone()) return resolve('stay');
       Alert.alert(
         title,
         message,
@@ -59,4 +61,4 @@ export const confirmDeletion = (question: Said): Promise<boolean> =>
 export const confirmEnd = (question: Said): Promise<boolean> => confirm(question, { text: END });
 
 /** Says that a tap led to nothing, and why. */
-export const tell = ({ title, message }: Said): void => Alert.alert(title, message);
+export const tell = ({ title, message }: Said): void => forWorker(() => Alert.alert(title, message));

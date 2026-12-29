@@ -33,7 +33,7 @@ import {
   inventoryPrimary,
   InventoryResults,
   OFFICE_INVENTORY,
-  TAB_CONTENT_CLASS,
+  InventoryRows,
 } from './inventory-parts';
 import { InventoryMovementsSkeleton } from './inventory-movement-columns';
 import { InventoryTabSkeleton } from './inventory-tab-skeleton';
@@ -137,33 +137,37 @@ export function InventoryContent({
   overview: InventoryOverview | null;
   readKey: string;
 }) {
+  // Keep the history and its person choices only for this reader and these filters.
+  const movements = useLastRead(readKey, history?.status === 'loaded' ? history : null);
   const read = useMemo(
-    () => overview && { overview, history, orders, waitingBaskets },
-    [overview, history, orders, waitingBaskets],
+    () => overview && { overview, history: movements ?? history, orders, waitingBaskets },
+    [overview, movements, history, orders, waitingBaskets],
   );
   const shown = useLastRead(readKey, read);
   if (!shown)
     return (
-      <ListPage {...OFFICE_INVENTORY}>
+      <ListPage title={OFFICE_INVENTORY.title}>
         <ListPageContent results={{ kind: 'failed', message: 'Das Inventar konnte nicht geladen werden.' }} />
       </ListPage>
     );
-  return <LoadedInventory {...shown} stale={!read} />;
+  return <LoadedInventory data={shown} stale={!read || (history?.status === 'failed' && !!movements)} />;
 }
 
-function LoadedInventory(props: InventoryContentProps & { stale: boolean }) {
-  const { overview, stale } = props;
+function LoadedInventory({ data, stale }: { data: InventoryContentProps; stale: boolean }) {
+  const { overview } = data;
   const { query } = overview.page;
   const navigation = useListNavigation();
   const filters = useInventoryFilters(query, navigation);
   const editing = useInventoryEditing(overview);
   const layers = useOfficeLayers();
+  const { summary, phoneSummary } = inventorySummary(overview, filters);
   useRealtimeRouterRefresh({ tables: OFFICE_INVENTORY_TABLES });
 
   return (
     <ListPage
-      {...OFFICE_INVENTORY}
-      {...inventorySummary(overview, filters)}
+      title={OFFICE_INVENTORY.title}
+      summary={summary}
+      phoneSummary={phoneSummary}
       menu={<RecordToolsMenu menu={rareActions(layers, overview.omdOffered)} />}
       primary={{
         ...inventoryPrimary(filters.tab),
@@ -174,14 +178,14 @@ function LoadedInventory(props: InventoryContentProps & { stale: boolean }) {
     >
       <InventoryTabFrame
         overview={overview}
-        history={props.history}
+        history={data.history}
         item={editing.item}
         stale={stale}
         navigation={navigation}
         filters={filters}
       >
         <InventoryTabResults
-          {...props}
+          data={data}
           navigation={navigation}
           filters={filters}
           editing={editing}
@@ -229,15 +233,13 @@ function OfficeLayers({
 
 /** What the open tab lists, from the read of its own page. */
 function InventoryTabResults({
-  overview,
-  history,
-  orders,
-  waitingBaskets,
+  data: { overview, history, orders, waitingBaskets },
   navigation,
   filters,
   editing,
   layers,
-}: InventoryContentProps & {
+}: {
+  data: InventoryContentProps;
   navigation: Navigation;
   filters: Filters;
   editing: Editing;
@@ -437,11 +439,6 @@ function InventoryTabFrame({
           kind: 'ready',
           content: <InventoryReadRegion stale={stale}>{content}</InventoryReadRegion>,
         };
-  const frame = {
-    totals: { summary: overview.summary, places: overview.locations.length, onOpen: filters.openFigure },
-    tabs: { value: tab, onChange: filters.changeTab },
-    resetKey: tab,
-  };
   const { tools, reset, ...controls } = tabTools(overview, history, filters, navigation.busy, item);
   const pages =
     tab === 'locations'
@@ -449,27 +446,32 @@ function InventoryTabFrame({
       : { label: 'Artikelseiten', total: overview.page.total, pageSize: 50 };
   // One page keeps no empty slot below the list for a page turn.
   const lastPage = lastListPage(pages.total, pages.pageSize);
-  const spacing = tab === 'locations' ? TAB_CONTENT_CLASS : undefined;
   const paged = !hasOwnFilters(tab) && !waiting && (query.page > 1 || lastPage > 1);
   return (
     <InventoryResults
-      {...frame}
-      {...controls}
+      totals={{ summary: overview.summary, places: overview.locations.length, onOpen: filters.openFigure }}
+      tabs={{ value: tab, onChange: filters.changeTab }}
+      resetKey={tab}
+      search={controls.search}
+      phoneFilter={controls.phoneFilter}
+      filters={controls.filters}
       chips={<ListFilterChips filters={tools} onReset={reset} />}
       results={results(
         hasOwnFilters(tab) ? (
           <>{children}</>
         ) : (
-          <div aria-busy={navigation.busy} inert={navigation.busy} className={spacing}>
+          <InventoryRows busy={navigation.busy} tab={tab}>
             {/* Past the last page only the pager speaks: the list is not empty. */}
             {query.page <= lastPage && children}
-          </div>
+          </InventoryRows>
         ),
       )}
       pagination={
         paged && (
           <ListPagePager
-            {...pages}
+            label={pages.label}
+            total={pages.total}
+            pageSize={pages.pageSize}
             page={query.page}
             busy={navigation.busy}
             onPageChange={(page) => navigation.navigate({ page })}

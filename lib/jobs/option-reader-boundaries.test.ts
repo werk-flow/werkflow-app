@@ -186,6 +186,17 @@ test("an order's work picker leaves cancelled jobs out, before the page boundary
   ).toBe(true);
 });
 
+test('only orders ask project search to exclude cancelled work while keeping finished projects', async () => {
+  for (const purpose of ['order-work', 'filter', 'job-project', 'equipment-work'] as const) {
+    rpcs.length = 0;
+    await readEntityOptions({ organizationId, kind: 'projects', purpose });
+    const args = rpcs.find((rpc) => rpc.name === 'search_project_options')?.args;
+    expect(args, purpose).toHaveProperty('p_open_only', purpose === 'job-project');
+    if (purpose === 'order-work') expect(args).toHaveProperty('p_exclude_cancelled', true);
+    else expect(args, purpose).not.toHaveProperty('p_exclude_cancelled');
+  }
+});
+
 test("a time correction marks the jobs of the person whose time it changes, the caller's by default", async () => {
   const marks = async (subjectUserId?: string) => {
     const result = await readEntityOptions({

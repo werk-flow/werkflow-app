@@ -47,6 +47,48 @@ test('a route skeleton keeps both action slots and the dimensions of the loading
   expect(skeleton).toBe(loading.replace(/<svg .*?<\/svg>/g, '<svg aria-hidden="true"></svg>'));
 });
 
+test('several things to create share one trigger per screen size, and none where nothing is created', () => {
+  const page = { title: 'Dokumente', children: 'Inhalt' };
+  const menu = (menu: (trigger: ReactElement) => ReactElement | null) =>
+    renderToStaticMarkup(
+      <ListPage {...page} primary={{ label: 'Erstellen', kind: 'menu', disabled: false, menu }} />,
+    );
+  const shown = menu((trigger) => <div data-menu="">{trigger}</div>);
+  expect(shown.match(/data-menu=""/g)).toHaveLength(2);
+  expect(shown.match(/<button/g)).toHaveLength(2);
+  // The phone's empty action bar hides itself, and the results keep their place in the page.
+  const hidden = menu(() => null);
+  expect(hidden).not.toContain('<button');
+  expect(hidden).toContain('empty:hidden');
+  // The loading page stands the same way.
+  const primary = { label: 'Erstellen', kind: 'menu', disabled: true, menu: () => null } as const;
+  expect(renderToStaticMarkup(<ListPageSkeleton {...page} primary={primary} />)).toBe(hidden);
+});
+
+test('views with an address are links in the strip, and a search can wait for Enter', () => {
+  const links = [
+    { href: '/dokumente?view=folders', label: 'Dokumente', active: true },
+    { href: '/dokumente?view=all', label: 'Alle Dateien', active: false },
+  ];
+  const search = { label: 'Suche', placeholder: 'Suchen…', value: '', onChange: () => undefined };
+  const html = renderToStaticMarkup(
+    <ListPageContent
+      tabs={{ label: 'Ansicht', links }}
+      search={{ ...search, onSubmit: () => undefined }}
+      results={{ kind: 'ready', content: null }}
+    />,
+  );
+  expect(html).toContain('<nav aria-label="Ansicht">');
+  expect(html.match(/aria-current="page"/g)).toHaveLength(1);
+  expect(html).toMatch(/<a [^>]*href="\/dokumente\?view=all"/);
+  expect(html).toContain('<form');
+  const loading = renderToStaticMarkup(
+    <ListPageContent tabs={{ label: 'Ansicht', links, loading: true }} results={{ kind: 'loading' }} />,
+  );
+  expect(loading).toContain('Alle Dateien');
+  expect(loading).not.toContain('<a ');
+});
+
 test('a phone refresh without a summary leaves no loading signal', () => {
   const html = renderToStaticMarkup(
     <AppRouterContext.Provider value={inertRouter}>
