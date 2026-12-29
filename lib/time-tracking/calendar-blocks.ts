@@ -284,26 +284,15 @@ function automaticBlockBreaks(block: CalendarWorkBlock, end: Date, policy: Break
   return { ranges, mixed };
 }
 
-/** A block's work and break segments as the day shows them, without the momentary ones. */
+/** Hide momentary recorded activities, but keep every share of an automatic break split by standby or jobs. */
 export function getCalendarBlockDisplaySegments(
   block: CalendarWorkBlock,
   referenceDate = new Date(),
   settings?: OrganizationTimeTrackingSettings | null,
 ): CalendarBlockSegment[] {
-  return blockSegments(block, referenceDate, settings).filter(
-    (segment) => !isMomentary(segment.start, segment.end),
-  );
-}
-
-function blockSegments(
-  block: CalendarWorkBlock,
-  referenceDate: Date,
-  settings: OrganizationTimeTrackingSettings | null | undefined,
-): CalendarBlockSegment[] {
+  const visible = (segment: CalendarBlockSegment) => !isMomentary(segment.start, segment.end);
   const displayPolicy = resolveDisplayBreakPolicy(block, referenceDate, settings);
-  if (!showsAutomaticBreaks(displayPolicy)) {
-    return block.segments;
-  }
+  if (!showsAutomaticBreaks(displayPolicy)) return block.segments.filter(visible);
   const displayEnd = getCalendarBlockDisplayEnd(block, referenceDate);
   const { ranges: automaticBreaks } = automaticBlockBreaks(block, displayEnd, displayPolicy);
 
@@ -313,7 +302,7 @@ function blockSegments(
     (entry) => entry.entryType === 'break_start' || goesOnAsBreak(entry),
   );
   if (automaticBreaks.length === 0 && !hasRecordedBreak) {
-    return block.segments;
+    return block.segments.filter(visible);
   }
 
   // Work, then each automatic break in order, then the work after the last one.
@@ -349,7 +338,7 @@ function blockSegments(
     });
   }
 
-  return segments;
+  return segments.filter((segment) => segment.type === 'break' || visible(segment));
 }
 
 /**
@@ -599,30 +588,30 @@ function withBreakDayPositions(
   now = Date.now(),
 ): CalendarWorkBlock[] {
   const entriesByDay = Map.groupBy(sortedEntries, personDayKey);
-  type DayTotals = { shownMinutes: number; hiddenMinutes: number };
+  type DayTotals = { shownMs: number; hiddenMs: number };
   const days = new Map<string, DayTotals>();
   const positioned = blocks.flatMap((block) => {
     const key = personDayKey(block.startEntry);
-    const day = days.get(key) ?? { shownMinutes: 0, hiddenMinutes: 0 };
-    const ownMinutes = breakPresence(block, block.end ? Date.parse(block.end) : now).countedMs / 60_000;
+    const day = days.get(key) ?? { shownMs: 0, hiddenMs: 0 };
+    const { countedMs } = breakPresence(block, block.end ? Date.parse(block.end) : now);
     days.set(key, day);
     if (isMomentary(block.start, block.end)) {
-      day.hiddenMinutes += ownMinutes;
+      day.hiddenMs += countedMs;
       return [];
     }
-    const beforeMinutes = day.shownMinutes;
-    day.shownMinutes += ownMinutes;
-    return [{ block, key, day, beforeMinutes, ownMinutes }];
+    const beforeMs = day.shownMs;
+    day.shownMs += countedMs;
+    return [{ block, key, day, beforeMs, countedMs }];
   });
-  return positioned.map(({ block, key, day, beforeMinutes, ownMinutes }) => {
+  return positioned.map(({ block, key, day, beforeMs, countedMs }) => {
     const dayEntries = entriesByDay.get(key) ?? [];
     return {
       ...block,
       breakDayPosition: {
-        countsTowardBreak: ownMinutes > 0 || (block.isOpen && block.startEntry.activityKind !== 'standby'),
-        beforeMinutes,
-        afterMinutes: day.shownMinutes - beforeMinutes - ownMinutes,
-        hiddenMinutes: day.hiddenMinutes,
+        countsTowardBreak: countedMs > 0 || (block.isOpen && block.startEntry.activityKind !== 'standby'),
+        beforeMinutes: beforeMs / 60_000,
+        afterMinutes: (day.shownMs - beforeMs - countedMs) / 60_000,
+        hiddenMinutes: day.hiddenMs / 60_000,
       },
       dayEntries,
       breakPolicyAt: dayEntries.at(-1)?.timestamp ?? block.start,

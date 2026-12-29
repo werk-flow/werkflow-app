@@ -10,7 +10,7 @@ import {
   shownActivityKind,
   splitIntoBlocks,
 } from './calendar-blocks';
-import { getDefaultTimeTrackingSettings } from './settings';
+import { getAutomaticBreakRanges, getDefaultTimeTrackingSettings } from './settings';
 import type { TimeEntry, TimeEntryType } from './types';
 import { dayBreakPolicy } from './weekly';
 
@@ -238,6 +238,13 @@ test('a resumed job keeps its own clock-out even one second after the break end'
   ]);
 });
 
+const automatic = {
+  ...getDefaultTimeTrackingSettings('10000000-0000-4000-8000-000000000001'),
+  breakMode: 'automatic' as const,
+  autoBreakThresholdMinutes: 360,
+  autoBreakDurationMinutes: 30,
+};
+
 test('standby before a recorded break delays the automatic break by the standby time alone', () => {
   const [block] = calculateCalendarWorkBlocks([
     { ...entry('in', 'clock_in', '2026-09-17T06:00:00.000Z'), activityKind: 'standby' },
@@ -246,20 +253,32 @@ test('standby before a recorded break delays the automatic break by the standby 
     entry('out', 'clock_out', '2026-09-17T13:15:00.000Z'),
   ]);
   if (!block) throw new Error('The day keeps its block.');
-  const settings = {
-    ...getDefaultTimeTrackingSettings(block.organizationId),
-    breakMode: 'automatic' as const,
-    autoBreakThresholdMinutes: 360,
-    autoBreakDurationMinutes: 30,
-    secondStep: null,
-  };
-  const session = createSessionFromCalendarBlock(block, NOW, settings);
+  const session = createSessionFromCalendarBlock(block, NOW, automatic);
   expect(session.breakDayPosition).toBeUndefined();
   expect(
     session.breaks?.map(({ breakStart, breakEnd }) => [breakStart.timestamp, breakEnd?.timestamp]),
   ).toEqual([['2026-09-17T12:30:00.000Z', '2026-09-17T13:00:00.000Z']]);
   expect(createSessionFromCalendarBlock(block, NOW).breaks?.map(({ breakStart }) => breakStart.id)).toEqual([
     'pause',
+  ]);
+});
+
+test('details of a later job reach six hours exactly after standby and work timed to the second', () => {
+  const block = calculateCalendarWorkBlocks([
+    entry('in', 'clock_in', '2026-09-17T06:00:00Z'),
+    entry('pause', 'break_start', '2026-09-17T07:00:00Z'),
+    { ...entry('resume', 'break_end', '2026-09-17T07:12:49Z'), activityKind: 'standby' },
+    entry('out', 'clock_out', '2026-09-17T08:12:49Z'),
+    entry('next', 'clock_in', '2026-09-17T08:30:00Z'),
+    entry('leave', 'clock_out', '2026-09-17T11:33:14Z'),
+    entry('last', 'clock_in', '2026-09-17T11:50:00Z'),
+    entry('finish', 'clock_out', '2026-09-17T13:33:57Z'),
+  ]).at(-1);
+  if (!block) throw new Error('The day keeps the last job.');
+  const { breakPolicy, breakDayPosition } = createSessionFromCalendarBlock(block, NOW, automatic);
+  const ranges = getAutomaticBreakRanges(block.start, block.end, breakPolicy, breakDayPosition);
+  expect(ranges).toEqual([
+    { breakStart: new Date('2026-09-17T13:03:57Z'), breakEnd: new Date('2026-09-17T13:33:57Z') },
   ]);
 });
 

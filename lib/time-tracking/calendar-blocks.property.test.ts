@@ -61,9 +61,16 @@ function expectedSpans(presence: number, rule: BreakPolicyValues): Span[] {
   return joined(spans);
 }
 
+const twoSteps: BreakPolicyValues = {
+  breakMode: 'automatic',
+  autoBreakThresholdMinutes: 360,
+  autoBreakDurationMinutes: 30,
+  secondStep: { thresholdMinutes: 540, durationMinutes: 45 },
+};
+
 describe('The calendar of a recorded day under the automatic break', () => {
   test('skips standby inside a block when placing both steps across the day under either standby rule', () => {
-    const minutes = fc.integer({ min: 2, max: 360 });
+    const minutes = fc.integer({ min: 120, max: 360 * 60 }).map((seconds) => seconds / 60);
     const mixedDay = fc.record({
       before: minutes,
       standby: fc.integer({ min: 1, max: 120 }),
@@ -73,7 +80,7 @@ describe('The calendar of a recorded day under the automatic break', () => {
     fc.assert(
       fc.property(mixedDay, automaticBreakRuleArbitrary, ({ before, standby, after, later }, rule) => {
         const monday = berlinMidnightMs('2026-09-14');
-        const at = (minute: number) => monday + minute * MINUTE_MS;
+        const at = (minute: number) => monday + Math.round(minute * MINUTE_MS);
         const resume = before + standby;
         const end = resume + after;
         const entries = [
@@ -86,12 +93,13 @@ describe('The calendar of a recorded day under the automatic break', () => {
           recordedEntry('later', 'clock_in', at(end + 10), { jobId: 'other' }),
           recordedEntry('finish', 'clock_out', at(end + 10 + later)),
         ];
-        // The minute at each position in counted presence, including the two recorded breaks.
-        const run = (start: number, length: number) => Array.from({ length }, (_, i) => at(start + i));
-        const counted = [...run(0, before), ...run(resume, after), ...run(end + 10, later)];
-        const expected = expectedSpans(counted.length, rule).flatMap(({ from, to }) =>
-          counted.slice(from, to),
-        );
+        // Locate each edge on the counted timeline, skipping standby and the gap before the next job.
+        const position = (time: number) => {
+          const gap = time >= at(end + 10) ? 10 : 0;
+          const excluded = gap + (time >= at(resume) ? standby : 0);
+          return (time - at(excluded)) / MINUTE_MS;
+        };
+        const expected = expectedSpans((at(before + after + later) - monday) / MINUTE_MS, rule);
         const blocks = calculateCalendarWorkBlocks(entries);
         for (const countsAsWorkingTime of [true, false]) {
           const settings = settingsOf(rule);
@@ -107,27 +115,20 @@ describe('The calendar of a recorded day under the automatic break', () => {
           const shown = blocks.flatMap((block) =>
             getCalendarBlockDisplaySegments(block, RECORDED_DAY_CLOCK, settings)
               .filter(({ type }) => type === 'break')
-              .flatMap(({ start, end }) => {
-                const from = Date.parse(start);
-                return run((from - monday) / MINUTE_MS, (Date.parse(end ?? start) - from) / MINUTE_MS);
-              }),
+              .map(({ start, end }) => ({ from: Date.parse(start), to: Date.parse(end ?? start) })),
           );
-          expect(shown.length).toBe(day?.breakMinutes);
-          expect(shown).toEqual(expected);
+          for (const { from, to } of shown) {
+            expect(to <= at(before) || from >= at(resume)).toBe(true);
+          }
+          const shownMs = shown.reduce((sum, { from, to }) => sum + (to - from), 0);
+          expect(shownMs / MINUTE_MS).toBe(day?.breakMinutes);
+          expect(joined(shown.map(({ from, to }) => ({ from: position(from), to: position(to) })))).toEqual(
+            expected,
+          );
         }
       }),
       {
-        examples: [
-          [
-            { before: 345, standby: 60, after: 45, later: 200 },
-            {
-              breakMode: 'automatic',
-              autoBreakThresholdMinutes: 360,
-              autoBreakDurationMinutes: 30,
-              secondStep: { thresholdMinutes: 540, durationMinutes: 45 },
-            },
-          ],
-        ],
+        examples: [[{ before: 330.75, standby: 60, after: 45, later: 200 }, twoSteps]],
       },
     );
   });
@@ -189,18 +190,12 @@ describe('The calendar of a recorded day under the automatic break', () => {
       createdAt: timestamp,
       updatedAt: timestamp,
     });
-    const rule: BreakPolicyValues = {
-      breakMode: 'automatic',
-      autoBreakThresholdMinutes: 360,
-      autoBreakDurationMinutes: 30,
-      secondStep: { thresholdMinutes: 540, durationMinutes: 45 },
-    };
     const [block] = calculateCalendarWorkBlocks([
       entry('in', 'clock_in', at(0)),
       entry('out', 'clock_out', at(600)),
     ]);
     if (!block) throw new Error('one block');
-    const breaks = getCalendarBlockDisplaySegments(block, RECORDED_DAY_CLOCK, settingsOf(rule)).filter(
+    const breaks = getCalendarBlockDisplaySegments(block, RECORDED_DAY_CLOCK, settingsOf(twoSteps)).filter(
       (segment) => segment.type === 'break',
     );
     expect(breaks.map((segment) => [segment.start, segment.end])).toEqual([
