@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { putStorageObject } from '../../../lib/storage/r2';
 import { makeReminderDue, REMINDED_CUSTOMER, seedSentPhotoCase } from '../../golden/support/db/photo-cases';
+import { seedPhotoReadings } from '../../golden/support/db/photo-case-readings';
 import { seedFurtherRequest } from '../../golden/support/db/photo-case-rounds';
 import { createAdminClient } from '../../golden/support/db/shared';
 import { expectDefined } from '../../../lib/testing/spec-support/expect-defined';
@@ -28,12 +29,13 @@ const DRAWN_SLOTS = ['geraet', 'typenschild', 'anzeige', 'eins'] as const satisf
 async function ensureDrawnCase(
   world: TestWorld,
   name: string,
-  input: Parameters<typeof seedSentPhotoCase>[1],
+  input: Parameters<typeof seedSentPhotoCase>[1] & { withReadings?: boolean },
   unreadable?: keyof typeof DRAWINGS,
   further?: Parameters<typeof seedFurtherRequest>[2],
 ): Promise<string> {
   const id = await surfaceFixture(world, `photo-case.${name}`, async () => {
     const caseId = await seedSentPhotoCase(world, input);
+    if (input.withReadings) await seedPhotoReadings(world, caseId);
     if (further) await seedFurtherRequest(world, caseId, further);
     const { data: files } = await createAdminClient()
       .from('photo_case_files')
@@ -84,12 +86,13 @@ const manyPhotos: SetCapture['destination'] = async (world) => ({
   route: await ensureDrawnCase(world, 'viele-fotos', {
     customer: 'Erika Beispiel',
     requestNumber: 'ANF-2026-0911',
+    withReadings: true,
     details:
       'Seit heute früh bleibt das Wasser kalt, und unter dem Gerät steht eine kleine Pfütze. Der Druck war gestern schon niedrig.\n\nWas geht nicht? Heizung und Wasser\nSeit wann? Seit heute',
     photos: [
       { slot: 'geraet', readability: 'lesbar' },
-      { slot: 'typenschild', readability: 'nicht_zu_sehen' },
-      { slot: 'anzeige', readability: 'zu_dunkel' },
+      { slot: 'typenschild', readability: 'lesbar' },
+      { slot: 'anzeige', readability: 'lesbar' },
     ],
   }),
 });
@@ -138,7 +141,8 @@ export const CASE_PAGE_CAPTURES: readonly SetCapture[] = [
     destination: manyPhotos,
     act: async (page) => {
       await expect(page.getByRole('img')).toHaveCount(3);
-      const lastCheck = page.getByText('Zu dunkel', { exact: true });
+      await expect(page.getByText('MW 320 Plus', { exact: true })).toBeVisible();
+      const lastCheck = page.getByText('F.28', { exact: true });
       await lastCheck.evaluate((element) => element.scrollIntoView({ block: 'center' }));
       await expect(lastCheck).toBeInViewport();
     },

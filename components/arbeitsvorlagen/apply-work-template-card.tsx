@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, type ReactElement } from 'react';
-import { ClipboardPlus } from 'lucide-react';
 
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { SectionTitle } from '@/components/shared/section-title';
@@ -40,25 +39,25 @@ export function ApplyWorkTemplateCard(props: ApplyWorkTemplateCardProps): ReactE
 
 function ApplyWorkTemplateIntro({ onOpen }: { onOpen: () => void }) {
   return (
-    <div className="rounded-lg border bg-card p-4 sm:p-5">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <SectionTitle icon={<ClipboardPlus className="size-4" />}>Arbeitsvorlage</SectionTitle>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Die Vorlage ergänzt Arbeitsschritte, geplantes Material und Anforderungen an Nachweise und
-            Qualifikationen, ohne den Bestand oder Kalender zu verändern.
-          </p>
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onOpen}
-          onPointerEnter={lazyApplyWorkTemplateDialog.preload}
-          onFocus={lazyApplyWorkTemplateDialog.preload}
-        >
-          Vorlage anwenden
-        </Button>
+    <section className="flex flex-wrap items-center justify-between gap-3">
+      <div className="min-w-0 flex-1 basis-64">
+        <SectionTitle as="h2" className="text-foreground">
+          Arbeitsvorlage
+        </SectionTitle>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Die Vorlage ergänzt Arbeitsschritte, geplantes Material und Anforderungen an Nachweise und
+          Qualifikationen, ohne den Bestand oder Kalender zu verändern.
+        </p>
       </div>
-    </div>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={onOpen}
+        onPointerEnter={lazyApplyWorkTemplateDialog.preload}
+        onFocus={lazyApplyWorkTemplateDialog.preload}
+      >
+        Vorlage anwenden
+      </Button>
+    </section>
   );
 }

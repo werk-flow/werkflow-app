@@ -648,7 +648,7 @@ test.describe('P1-15 exhaustive structured site evidence flows @AUDIT-W2-P1-15 @
     // approval dependency, shared cache/realtime projections, explicit non-effects,
     // and absence of later-slice modules from this surface.
     await adminPage.goto(`/auftraege/${jobNumber}`);
-    await lifecycleCardAction(adminPage, 'gatesAndHistory').click();
+    await lifecycleCardAction(adminPage, 'completionChecks').click();
     await expect(lifecyclePendingFormalApprovals(adminPage)).toBeVisible();
     const snapshot = (await getWorkLifecycleState(world.orgId, { jobNumber })).snapshot;
     expect(snapshot.gates.pendingFormalApprovals).toBe(0);

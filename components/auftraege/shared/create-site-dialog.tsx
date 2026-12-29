@@ -1,6 +1,7 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState } from 'react';
+import { WorkEditRetry, StaleWorkList } from './stale-work-list';
+import { useContext, useLayoutEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { useBanner } from '@/components/ui/banner';
@@ -124,6 +125,7 @@ export function CreateSiteDialog({
   onOpenChange: (open: boolean) => void;
   onCreated: (site: ClientSite) => void;
 }) {
+  const readOnly = useContext(StaleWorkList) !== null;
   const { draft, edit, error, nameError, setNameError, isPending, handleSave } = useCreateSiteForm(
     clientId,
     onOpenChange,
@@ -143,7 +145,7 @@ export function CreateSiteDialog({
           onSubmit={(event) => {
             event.preventDefault();
             event.stopPropagation();
-            if (!isPending) handleSave();
+            if (!isPending && !readOnly) handleSave();
           }}
           noValidate
           className="flex min-h-0 flex-1 flex-col"
@@ -163,13 +165,14 @@ export function CreateSiteDialog({
               </Field>
               <SiteAddressFields draft={draft} edit={edit} />
             </fieldset>
+            <WorkEditRetry />
             <ErrorText>{error}</ErrorText>
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
               Abbrechen
             </Button>
-            <Button pending={isPending} type="submit" disabled={isPending}>
+            <Button pending={isPending} type="submit" disabled={isPending || readOnly}>
               Einsatzort anlegen
             </Button>
           </DialogFooter>

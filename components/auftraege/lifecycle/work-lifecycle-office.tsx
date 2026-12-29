@@ -1,0 +1,281 @@
+import { Check, History, ListChecks, Play, RotateCw } from 'lucide-react';
+import type { ReactElement } from 'react';
+import type { RecordAction } from '@/components/shared/record-actions';
+import { RecordNextStep } from '@/components/shared/record-groups';
+import { ReadinessStrip, RecordRow } from '@/components/shared/record-rows';
+import { SectionTitle } from '@/components/shared/section-title';
+import { FormDisclosure } from '@/components/ui/form-disclosure';
+import { InlinePending } from '@/components/ui/inline-pending';
+import { Marker } from '@/components/ui/marker';
+import { SectionError } from '@/components/ui/section-error';
+import type { ReadinessDimension } from '@/lib/dispatch/types';
+import { formatBerlinTime, formatGermanDate } from '@/lib/utils';
+import {
+  WORK_EXECUTION_LABELS,
+  workTransitionActionLabel,
+  type WorkExecutionState,
+  type WorkLifecycleSnapshot,
+  type workNextStep,
+} from '@/lib/work-lifecycle/types';
+import type { WorkLifecycleDialogOpener } from './work-lifecycle-dialog-state';
+import { failingCompletionGates } from './work-lifecycle-completion-gates';
+import { completionChecks, NO_HISTORY } from './work-lifecycle-gates-history';
+import { checkDetails, READINESS_CHECK_LABELS, workStatusBadges } from './work-lifecycle-status';
+
+export type JobSteps = {
+  plan: RecordAction;
+  assign: RecordAction;
+  handover?: RecordAction & { href: string; summary: (promoted: boolean) => ReactElement };
+  details: string;
+};
+
+export type OfficeStep = {
+  step: ReturnType<typeof workNextStep>;
+  jobSteps?: JobSteps;
+  blockingCount: number;
+};
+
+type OfficeControls = {
+  office: OfficeStep;
+  snapshot: WorkLifecycleSnapshot;
+  transitions: readonly WorkExecutionState[];
+  pendingState: WorkExecutionState | null;
+  openDialog: WorkLifecycleDialogOpener;
+  rowBusy: { isBusy: (id: string) => boolean };
+  canStart: boolean;
+  parking: WorkLifecycleSnapshot['blockers'][number] | undefined;
+};
+
+type Recommendation = {
+  label: string;
+  action?: RecordAction | undefined;
+  promoted?: WorkExecutionState;
+  unpark?: string;
+};
+
+function recommendation({
+  office: { step, jobSteps },
+  snapshot,
+  transitions,
+  pendingState,
+  openDialog,
+  rowBusy,
+}: OfficeControls): Recommendation {
+  const { label } = step;
+  if (pendingState) return { label: 'Arbeitsstand wird gespeichert' };
+  switch (step.kind) {
+    case 'parking':
+      return {
+        label,
+        unpark: step.parking.id,
+        action: {
+          id: 'unpark',
+          label: 'Weiterplanen',
+          icon: RotateCw,
+          ...openDialog({ type: 'unpark', blocker: step.parking }),
+          disabled: rowBusy.isBusy(step.parking.id),
+        },
+      };
+    case 'blocker':
+    case 'dependency':
+      return {
+        label,
+        action: { id: 'points', label: 'Offene Punkte prüfen', icon: ListChecks, href: '#offene-punkte' },
+      };
+    case 'no_visit':
+      return { label, action: jobSteps?.plan };
+    case 'no_assignees':
+      return { label, action: jobSteps?.assign };
+    case 'execution_complete':
+      return jobSteps?.handover
+        ? { label: jobSteps.handover.label, action: jobSteps.handover }
+        : { label: 'Ausführung abgeschlossen' };
+    case 'handed_over':
+      return { label };
+    case 'cancelled':
+      return {
+        label,
+        action: { id: 'history', label: 'Verlauf ansehen', icon: History, href: '#arbeitsverlauf' },
+      };
+    case 'in_progress':
+    case 'not_started':
+    case 'interrupted': {
+      const completing = step.kind === 'in_progress';
+      if (
+        !completing &&
+        (snapshot.readinessLoadFailed || snapshot.readiness?.dimensions.some((check) => check.loadFailed))
+      ) {
+        return { label: 'Einsatzbereitschaft prüfen' };
+      }
+      if (completing && failingCompletionGates(snapshot.gates).length)
+        return {
+          label,
+          action: {
+            id: 'checks',
+            label: 'Offene Punkte prüfen',
+            icon: ListChecks,
+            href: '#abschlusspruefungen',
+          },
+        };
+      const state = completing ? 'execution_complete' : 'in_progress';
+      if (!transitions.includes(state)) return { label };
+      return {
+        label,
+        promoted: state,
+        action: {
+          id: state,
+          label: workTransitionActionLabel(snapshot.executionState, state),
+          icon: completing ? Check : Play,
+          ...openDialog({ type: 'transition', state }),
+        },
+      };
+    }
+  }
+}
+
+function officeWorkStep(props: OfficeControls) {
+  const {
+    office: { jobSteps, blockingCount },
+    snapshot,
+    pendingState,
+    canStart,
+  } = props;
+  const { action, label, promoted, unpark } = recommendation(props);
+  const { parking } = props;
+  const panel = (
+    <div role="region" aria-label="Arbeitsstand" className="space-y-3 wrap-anywhere">
+      <RecordNextStep
+        step={{ title: 'Nächster Schritt: ' + label, detail: jobSteps?.details, ...(action && { action }) }}
+      />
+      {unpark && <InlinePending active={props.rowBusy.isBusy(unpark)} label="Blocker wird aktualisiert" />}
+      {pendingState && <InlinePending active label="Arbeitsstand wird gespeichert" />}
+      {workStatusBadges({ snapshot, canStart, parking, blockingCount })}
+    </div>
+  );
+  return { panel, promoted, unpark, handoverPromoted: action?.id === 'handover' };
+}
+
+function officeChecks(dimensions: ReadinessDimension[], onRetry: () => Promise<unknown>) {
+  const fulfilled = dimensions.filter((check) => check.state === 'ok').length;
+  return (
+    <div>
+      <ReadinessStrip
+        families={dimensions.map((check) =>
+          check.state === 'ok' ? 'done' : check.state === 'warning' ? 'waiting' : 'open',
+        )}
+      >
+        {fulfilled} von {dimensions.length} erfüllt
+      </ReadinessStrip>
+      <div className="grid gap-2.5 gap-x-5 lg:grid-cols-3">
+        {dimensions.map((check) => officeCheck(check, onRetry))}
+      </div>
+    </div>
+  );
+}
+
+function officeCheck(check: ReadinessDimension, onRetry: () => Promise<unknown>) {
+  if (check.loadFailed) {
+    return <SectionError key={check.key} title={check.details[0] ?? check.label} onRetry={onRetry} />;
+  }
+  const unknown = check.state === 'unknown';
+  // Travel and tools have no further fact when unassessed. Other checks can name a missing plan or site.
+  const unassessed = unknown && (check.key === 'travel' || check.key === 'tools');
+  const state = READINESS_CHECK_LABELS[check.state];
+  const details = unassessed ? [state] : checkDetails(check);
+  return (
+    <div key={check.key} className="flex min-w-0 flex-wrap items-start gap-x-2 text-action wrap-anywhere">
+      {unknown ? (
+        <span className="inline-flex items-start gap-1.5 font-medium">
+          <span aria-hidden className="-my-px size-5.5 shrink-0" />
+          {check.label}
+        </span>
+      ) : (
+        <Marker
+          name={check.state === 'ok' ? 'fulfilled' : check.key === 'material' ? 'material' : 'review'}
+          wrap
+        >
+          {check.label}
+        </Marker>
+      )}
+      {!unassessed && <span className="sr-only">{state}</span>}
+      <div className="min-w-0 grow text-right text-muted-foreground sm:text-left">
+        {details.map((detail) => (
+          <p key={detail}>{detail}</p>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** A jump must land on the open checks even after someone closed the disclosure. */
+function officeCompletion(snapshot: WorkLifecycleSnapshot) {
+  const { gates } = snapshot;
+  const checks = completionChecks(
+    snapshot,
+    [
+      ...(gates.reopenedInstructionPredecessors > 0
+        ? [
+            {
+              key: 'reopenedInstructionPredecessors' as const,
+              text:
+                gates.reopenedInstructionPredecessors === 1
+                  ? '1 wieder geöffneter Vorgänger'
+                  : `${gates.reopenedInstructionPredecessors} wieder geöffnete Vorgänger`,
+            },
+          ]
+        : []),
+      ...(gates.openBlockers > 0
+        ? [
+            {
+              key: 'openBlockers' as const,
+              text: gates.openBlockers === 1 ? '1 offener Blocker' : `${gates.openBlockers} offene Blocker`,
+            },
+          ]
+        : []),
+    ],
+    snapshot.executionState === 'in_progress' ? failingCompletionGates(gates) : [],
+  );
+  return (
+    <>
+      {checks.open.length > 0 && (
+        <section
+          id="abschlusspruefungen"
+          tabIndex={-1}
+          aria-label="Vor dem Abschließen offen"
+          className="scroll-mt-28 space-y-1 text-sm"
+        >
+          {checks.open}
+        </section>
+      )}
+      <FormDisclosure label="Abschlussprüfungen">{checks.rest}</FormDisclosure>
+      <section id="arbeitsverlauf" tabIndex={-1} className="scroll-mt-28 space-y-2">
+        <SectionTitle as="h2" className="text-foreground">
+          Verlauf
+        </SectionTitle>
+        <div className="divide-y">
+          {snapshot.history.length === 0
+            ? NO_HISTORY
+            : snapshot.history.map((event) => (
+                <RecordRow
+                  key={event.id}
+                  kind="history"
+                  date={formatGermanDate(event.created_at)}
+                  time={formatBerlinTime(event.created_at)}
+                  dateTime={event.created_at}
+                >
+                  {event.to_state ? WORK_EXECUTION_LABELS[event.to_state] : 'Automatische Ableitung'}
+                  {event.reason && <p className="text-muted-foreground">{event.reason}</p>}
+                </RecordRow>
+              ))}
+        </div>
+      </section>
+    </>
+  );
+}
+
+/**
+ * What only the office's job page draws. That page hands it to the card: the worker's phone
+ * preloads the card, so a static import there would put it into every field cold start.
+ */
+export const OFFICE_WORK = { step: officeWorkStep, checks: officeChecks, completion: officeCompletion };
+export type OfficeWork = typeof OFFICE_WORK;

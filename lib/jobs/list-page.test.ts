@@ -59,6 +59,13 @@ describe('server list selection', () => {
   test('an address of the list reads back as the choices it was built from', () => {
     const read = (href: string) => Object.fromEntries(new URL(href, 'https://app.example').searchParams);
     expect(jobListHref({ active: { undated: true } })).toBe('/auftraege?active_undated=1');
+    const interrupted = read(jobListHref({ active: { status: 'interrupted' } }));
+    expect(parseJobListQuery(interrupted, 'active')).toMatchObject({
+      status: 'interrupted',
+      entryType: 'alle',
+      search: '',
+      page: 1,
+    });
     const calendar = jobListHref({ active: { undated: true, entryType: 'jobs' } });
     expect(calendar).toBe('/auftraege?active_undated=1&active_type=jobs');
     expect(parseJobListQuery(read(calendar), 'active')).toMatchObject({ undated: true, entryType: 'jobs' });

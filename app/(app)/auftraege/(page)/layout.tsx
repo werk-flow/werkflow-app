@@ -2,42 +2,59 @@ import { Suspense, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
-import { PageActionButton, PageActionProvider } from '@/components/shared/page-action';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
+import {
+  PageActionButton,
+  PageActionProvider,
+  PageHeaderSlot,
+  PageHeaderSlotProvider,
+} from '@/components/shared/page-action';
 import { UrlFlashBanner } from '@/components/ui/banner';
-import { roleNameOf } from '@/lib/ui/nav-names';
-import { AuftraegeHeaderSkeleton } from '@/components/loading-states/auftraege-page-skeleton';
+import { ROLE_NAMES } from '@/lib/ui/nav-names';
+import { JOB_LIST_REFRESH } from '@/components/auftraege/list/job-list-frame';
+import { ListPage } from '@/components/shared/list-page';
+import { AuftraegePageSkeleton } from '@/components/loading-states/auftraege-page-skeleton';
 
-async function JobListHeader() {
+async function JobListFrame({ children }: { children: ReactNode }) {
   const { membership } = await resolvePageMembership();
-  if (!membership) return <PageHeader title="Aufträge" />;
-  const isAdminOrManager = canDoOfficeWork(membership.role);
+  if (membership && !canDoOfficeWork(membership.role))
+    return (
+      <PageHeaderSlotProvider key={membership.orgId}>
+        <ListPage
+          title={ROLE_NAMES['/auftraege'].field}
+          summary={<PageHeaderSlot />}
+          phoneRefresh={{ label: JOB_LIST_REFRESH }}
+        >
+          {children}
+        </ListPage>
+      </PageHeaderSlotProvider>
+    );
   return (
     <>
-      <Suspense fallback={null}>
-        <UrlFlashBanner
-          paramKey="deleted_job"
-          messageTemplate="Auftrag „{name}“ wurde erfolgreich gelöscht."
-        />
-      </Suspense>
-      <Suspense fallback={null}>
-        <UrlFlashBanner
-          paramKey="deleted_project"
-          messageTemplate="Projekt „{name}“ wurde erfolgreich gelöscht."
-        />
-      </Suspense>
-      <PageHeader
-        title={roleNameOf('/auftraege', membership.role)}
-        actions={
-          isAdminOrManager ? (
-            <PageActionButton className="gap-2">
-              <Plus className="size-4" />
+      {membership && (
+        <Suspense fallback={null}>
+          <UrlFlashBanner
+            paramKey="deleted_job"
+            messageTemplate="Auftrag „{name}“ wurde erfolgreich gelöscht."
+          />
+          <UrlFlashBanner
+            paramKey="deleted_project"
+            messageTemplate="Projekt „{name}“ wurde erfolgreich gelöscht."
+          />
+        </Suspense>
+      )}
+      <ListPage
+        title={ROLE_NAMES['/auftraege'].office}
+        compactAction={
+          membership ? (
+            <PageActionButton>
+              <Plus />
               <span className="sr-only sm:not-sr-only">Erstellen</span>
             </PageActionButton>
           ) : undefined
         }
-      />
+      >
+        {children}
+      </ListPage>
     </>
   );
 }
@@ -47,12 +64,9 @@ async function JobListHeader() {
 export default function JobListLayout({ children }: { children: ReactNode }) {
   return (
     <PageActionProvider>
-      <PageShell>
-        <Suspense fallback={<AuftraegeHeaderSkeleton />}>
-          <JobListHeader />
-        </Suspense>
-        <PageBody>{children}</PageBody>
-      </PageShell>
+      <Suspense fallback={<AuftraegePageSkeleton />}>
+        <JobListFrame>{children}</JobListFrame>
+      </Suspense>
     </PageActionProvider>
   );
 }
