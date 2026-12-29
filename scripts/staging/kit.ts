@@ -333,8 +333,7 @@ function newPassword(): string {
 }
 
 /**
- * A new confirmed actor for `runId`. An actor the journey invites as `invitedAs` gets Resend's simulated
- * delivery address, so its invite mail reaches no person; every other actor keeps the `.test` address.
+ * A confirmed actor with a simulated delivery address for Admin billing mail or a member invitation.
  */
 export async function createActor(kit: Kit, runId: string, invitedAs?: MemberRole): Promise<Actor> {
   const email = invitedAs ? runMemberEmail(runId, invitedAs) : runActorEmail(runId);
@@ -373,7 +372,7 @@ async function checkedActor(kit: Kit, actorId: string, runId: string) {
   const claim = kit.photoClaim;
   if (
     user.id !== actorId ||
-    actorRunId(user.email) !== runId ||
+    (claim ? user.email !== runActorEmail(runId) : actorRunId(user.email) !== runId) ||
     user.app_metadata[RUN_MARKER] !== runId ||
     (claim && (user.app_metadata[ISSUANCE] !== claim.marker || (claim.actorId && claim.actorId !== actorId)))
   )
