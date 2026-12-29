@@ -163,7 +163,7 @@ function queuedWorktree(scenario = 'queued') {
     });
   const refused = (reason: string, ...args: string[]) => {
     const result = run(...args);
-    expect(result.exitCode).toBe(1);
+    expect(result.exitCode, result.stderr.toString()).toBe(1);
     expect(result.stdout.toString()).toBe('');
     expect(result.stderr.toString()).toContain(`[supabase] Refused: ${reason}`);
     expect(result.stderr.toString()).not.toContain(token);
@@ -237,7 +237,8 @@ test('a queued launcher waits for local setup when the main install or Git link 
   symlinkSync(outside, cli);
   wait();
   renameSync(outside, cli);
-  expect(run(staging).exitCode).toBe(0);
+  const result = run(staging);
+  expect(result.exitCode, result.stderr.toString()).toBe(0);
   writeFileSync(join(main, '.git/worktrees/linked/gitdir'), join(home, 'elsewhere/.git'));
   wait();
 });
