@@ -1,0 +1,132 @@
+name: Android staging installer
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  build:
+    if: >-
+      github.repository == 'werk-flow/werkflow-app' && github.ref == 'refs/heads/main' &&
+      github.ref_protected && github.run_attempt == '1'
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      APP_VARIANT: staging
+      APK: apps/mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk
+    outputs:
+      digest: ${{ steps.check.outputs.digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Require this commit and the public delivery certificate
+        env:
+          STAGING_APK_CERT: ${{ vars.STAGING_APK_CERT }}
+        run: |
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          openssl x509 -noout -checkend 0 <<< "$STAGING_APK_CERT"
+          echo "APP_BUILD_NUMBER=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/setup
+      - name: Build an unsigned release for every Android architecture
+        working-directory: apps/mobile
+        shell: bash
+        env:
+          NODE_ENV: production
+        run: |
+          runtime=$(../../node_modules/.bin/expo-updates runtimeversion:resolve --platform android | jq -er .runtimeVersion)
+          [[ "$runtime" =~ ^[0-9a-f]{40}$ ]]
+          echo "RUNTIME=$runtime" >> "$GITHUB_ENV"
+          ../../node_modules/.bin/expo prebuild --clean --no-install --platform android
+          cd android
+          # Expo's template signs release builds with its debug key.
+          sed -i '/^        release {/,/^        }/ { /signingConfig signingConfigs.debug/d; }' app/build.gradle
+          ./gradlew app:assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86,x86_64
+      - name: Check the APK and encrypt the handoff
+        id: check
+        shell: bash
+        env:
+          STAGING_APK_CERT: ${{ vars.STAGING_APK_CERT }}
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          bun scripts/ci/phone-apk.ts "$APK" "$APP_BUILD_NUMBER" "$RUNTIME"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$APK"
+          echo "digest=$(sha256sum "$APK" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          openssl cms -encrypt -binary -aes-256-gcm -outform DER -in "$APK" -out unsigned.cms \
+            -recip <(printf '%s\n' "$STAGING_APK_CERT") -keyopt rsa_padding_mode:oaep
+          echo "Android staging / DEV · $GITHUB_SHA · build $APP_BUILD_NUMBER · staging channel · runtime $RUNTIME" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned
+          path: unsigned.cms
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+
+  # No checkout, dependencies, caches or scripts from the build. Only the SDK signs.
+  sign:
+    needs: build
+    if: >-
+      github.repository == 'werk-flow/werkflow-app' && github.ref == 'refs/heads/main' &&
+      github.ref_protected && github.run_attempt == '1'
+    environment: phone-staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned
+          path: input
+      - name: Decrypt and verify the checked staging build
+        shell: bash
+        env:
+          STAGING_APK_KEY: ${{ secrets.STAGING_APK_KEY }}
+          STAGING_APK_CERT: ${{ vars.STAGING_APK_CERT }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          umask 077
+          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          openssl cms -decrypt -binary -inform DER -in input/unsigned.cms -out unsigned.apk \
+            -recip <(printf '%s\n' "$STAGING_APK_CERT") -inkey <(printf '%s\n' "$STAGING_APK_KEY")
+          unset STAGING_APK_KEY
+          echo "$DIGEST  unsigned.apk" | sha256sum --check
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          [[ "$(apkanalyzer manifest application-id unsigned.apk)" == app.werkflow.mobile.staging ]]
+          [[ "$(apkanalyzer manifest version-code unsigned.apk)" == "$((1000 + GITHUB_RUN_NUMBER))" ]]
+          [[ "$(apkanalyzer manifest debuggable unsigned.apk)" == false ]]
+          unzip -p unsigned.apk assets/app.config | jq -e \
+            '.extra.variant == "staging" and .updates.requestHeaders["expo-channel-name"] == "staging"'
+      - name: Sign and verify
+        shell: bash
+        env:
+          ANDROID_UPLOAD_STORE: ${{ secrets.ANDROID_UPLOAD_STORE }}
+          ANDROID_UPLOAD_PASSWORD: ${{ secrets.ANDROID_UPLOAD_PASSWORD }}
+        run: |
+          umask 077
+          : "${ANDROID_UPLOAD_STORE:?}" "${ANDROID_UPLOAD_PASSWORD:?}"
+          trap 'rm -f -- "$RUNNER_TEMP/upload.p12"' EXIT
+          printf '%s' "$ANDROID_UPLOAD_STORE" | base64 --decode > "$RUNNER_TEMP/upload.p12"
+          unset ANDROID_UPLOAD_STORE
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$signer" sign --ks "$RUNNER_TEMP/upload.p12" --ks-key-alias upload \
+            --ks-pass env:ANDROID_UPLOAD_PASSWORD --key-pass env:ANDROID_UPLOAD_PASSWORD --out staging.apk unsigned.apk
+          unset ANDROID_UPLOAD_PASSWORD
+          "$signer" verify --verbose --print-certs staging.apk
+      - name: Encrypt for the owner
+        env:
+          STAGING_APK_CERT: ${{ vars.STAGING_APK_CERT }}
+        run: |
+          openssl cms -encrypt -binary -aes-256-gcm -outform DER -in staging.apk -out staging.cms \
+            -recip <(printf '%s\n' "$STAGING_APK_CERT") -keyopt rsa_padding_mode:oaep
+          sha256sum staging.apk >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: staging
+          path: staging.cms
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
