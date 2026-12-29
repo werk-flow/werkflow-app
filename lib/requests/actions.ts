@@ -110,6 +110,8 @@ const updateRequestArgumentsSchema = z.object({
   input: editFieldsSchema.extend({
     expected: editFieldsSchema
       .extend({
+        // A customer can append more details after the office filled the field.
+        details: z.string().nullish(),
         assignedTo: uuidSchema.nullish(),
         equipmentId: uuidSchema.nullish(),
         receivedAt: openingTime.optional(),

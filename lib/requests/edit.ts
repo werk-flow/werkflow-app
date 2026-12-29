@@ -1,4 +1,5 @@
 import { formatBerlinDateTimeInput } from '@werkflow/domain/berlin';
+import { PHONE_KIND } from '@/lib/ui/forgiving-input';
 import type { UpdateClientRequestInput } from './actions';
 import type { ClientRequest } from './types';
 
@@ -25,8 +26,14 @@ export function editRequestInput(
     change(key, fields[key].trim() || null);
   }
   if (!opening.clientId) {
-    for (const key of ['callerName', 'callerPhone', 'callerEmail', 'callerAddress'] as const) {
+    for (const key of ['callerName', 'callerEmail', 'callerAddress'] as const) {
       change(key, fields[key].trim() || null);
+    }
+    // Blur alone can reformat the number. Only a different number needs a guard.
+    if (
+      PHONE_KIND.normalize(fields.callerPhone).value !== PHONE_KIND.normalize(opening.callerPhone ?? '').value
+    ) {
+      change('callerPhone', fields.callerPhone.trim() || null);
     }
   }
   if (opening.clientId && opening.siteId) change('equipmentId', fields.equipmentId || null);
