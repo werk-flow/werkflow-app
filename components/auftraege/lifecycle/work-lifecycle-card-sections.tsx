@@ -7,7 +7,6 @@ import { LockKeyhole } from 'lucide-react';
 
 import type { LiveViewState } from '@/hooks/use-live-view';
 import { Button } from '@/components/ui/button';
-import { InlinePending } from '@/components/ui/inline-pending';
 import type { WorkBlocker, WorkExecutionState, WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import {
   workLifecycleBlockersSection,
@@ -24,17 +23,31 @@ type WorkLifecycleView = Pick<LiveViewState<WorkLifecycleSnapshot>, 'isStale' | 
 
 /** The hint that the snapshot changed while a dialog was open, with an immediate refresh. */
 export function WorkLifecycleRemoteUpdateHint({
-  view,
+  pending,
+  refreshing,
   onRefresh,
 }: {
-  view: WorkLifecycleView;
+  pending: boolean;
+  refreshing: boolean;
   onRefresh: () => void;
 }): ReactElement {
   return (
-    <div className="flex items-center justify-between rounded-md border bg-panel px-3 py-2 text-sm">
-      <span>Während der Eingabe hat sich der Arbeitsstand geändert.</span>
-      <Button type="button" size="sm" variant="outline" disabled={view.isRefreshing} onClick={onRefresh}>
-        <InlinePending active={view.isRefreshing} label="Wird aktualisiert" />
+    <div className="order-last flex w-full flex-wrap items-center justify-between gap-2 rounded-md border bg-panel px-3 py-2 text-sm sm:order-first">
+      <span role="status" className="min-w-0 flex-1">
+        Während der Eingabe hat sich der Arbeitsstand geändert.
+      </span>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={pending}
+        pending={refreshing}
+        onClick={(event) => {
+          // Refresh removes this button. Leave focus on a safe target for a second Enter.
+          event.currentTarget.closest<HTMLElement>('[role="dialog"]')?.focus();
+          onRefresh();
+        }}
+      >
         Aktualisieren
       </Button>
     </div>

@@ -1,5 +1,5 @@
 import { Check, History, ListChecks, Play, RotateCw } from 'lucide-react';
-import type { ReactElement } from 'react';
+import { cloneElement, type ReactElement } from 'react';
 import type { LiveViewState } from '@/hooks/use-live-view';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { StaleRegion } from '@/components/shared/stale-region';
@@ -13,9 +13,10 @@ import { SectionTitle } from '@/components/shared/section-title';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { Marker } from '@/components/ui/marker';
+import { TextLink } from '@/components/ui/text-link';
 import { SectionError } from '@/components/ui/section-error';
 import type { ReadinessDimension } from '@/lib/dispatch/types';
-import { formatBerlinTime, formatGermanDate } from '@/lib/utils';
+import { cn, formatBerlinTime, formatGermanDate } from '@/lib/utils';
 import {
   WORK_EXECUTION_LABELS,
   workTransitionActionLabel,
@@ -147,7 +148,10 @@ function recommendation({
   }
 }
 
-function officeWorkStep(props: OfficeControls, readiness: ReactElement) {
+function officeWorkStep(
+  props: OfficeControls,
+  readiness: ReactElement<{ officeChecks: typeof officeChecks }>,
+) {
   const {
     office: { jobSteps, blockingCount },
     snapshot,
@@ -163,14 +167,23 @@ function officeWorkStep(props: OfficeControls, readiness: ReactElement) {
       />
       {unpark && <InlinePending active={props.rowBusy.isBusy(unpark)} label="Blocker wird aktualisiert" />}
       {pendingState && <InlinePending active label="Arbeitsstand wird gespeichert" />}
-      {jobSteps?.record && <div className="pt-4">{readiness}</div>}
+      {jobSteps?.record && (
+        <div className="pt-3.5 @4xl/detail:pt-4.5">
+          {cloneElement(readiness, { officeChecks: recordChecks })}
+        </div>
+      )}
       {!jobSteps?.record && workStatusBadges({ snapshot, canStart, parking, blockingCount })}
     </div>
   );
   return { panel, promoted, unpark, handoverPromoted: action?.id === 'handover' };
 }
 
-function officeChecks(dimensions: ReadinessDimension[], onRetry: () => Promise<unknown>) {
+// Only standalone jobs put readiness inside the next-step panel. Project jobs keep their own layout.
+function recordChecks(dimensions: ReadinessDimension[], onRetry: () => Promise<unknown>) {
+  return officeChecks(dimensions, onRetry, true);
+}
+
+function officeChecks(dimensions: ReadinessDimension[], onRetry: () => Promise<unknown>, record = false) {
   const fulfilled = dimensions.filter((check) => check.state === 'ok').length;
   return (
     <div>
@@ -182,13 +195,37 @@ function officeChecks(dimensions: ReadinessDimension[], onRetry: () => Promise<u
         {fulfilled} von {dimensions.length} erfüllt
       </ReadinessStrip>
       <div className="grid gap-2.5 gap-x-5 lg:grid-cols-3">
-        {dimensions.map((check) => officeCheck(check, onRetry))}
+        {dimensions.map((check) => officeCheck(check, onRetry, record))}
       </div>
+      {record && dimensions.map(warningDetails)}
     </div>
   );
 }
 
-function officeCheck(check: ReadinessDimension, onRetry: () => Promise<unknown>) {
+function warningDetails(check: ReadinessDimension) {
+  if (check.state !== 'warning' || check.loadFailed) return null;
+  return (
+    <div key={check.key} className="mt-3 space-y-1 text-action wrap-anywhere">
+      <p className="font-medium">{check.label}</p>
+      {checkDetails(check).map((detail) => (
+        <p key={detail}>{detail}</p>
+      ))}
+    </div>
+  );
+}
+
+// Keep short facts inline. A successful stock check can also carry a whole list of quantities.
+// Only its placement depends on the text length. The marker always uses the returned state.
+function hasStockBreakdown(check: ReadinessDimension) {
+  return (
+    check.key === 'material' &&
+    check.state === 'ok' &&
+    !check.loadFailed &&
+    (check.details.length > 1 || (check.details[0]?.length ?? 0) > 32)
+  );
+}
+
+function officeCheck(check: ReadinessDimension, onRetry: () => Promise<unknown>, record: boolean) {
   if (check.loadFailed) {
     return <SectionError key={check.key} title={check.details[0] ?? check.label} onRetry={onRetry} />;
   }
@@ -196,20 +233,35 @@ function officeCheck(check: ReadinessDimension, onRetry: () => Promise<unknown>)
   // Travel and tools have no further fact when unassessed. Other checks can name a missing plan or site.
   const unassessed = unknown && (check.key === 'travel' || check.key === 'tools');
   const state = READINESS_CHECK_LABELS[check.state];
-  const details = unassessed ? [state] : checkDetails(check);
+  const breakdown = record && hasStockBreakdown(check);
+  const showState = breakdown || unassessed || (record && check.state === 'warning');
+  const details = showState ? [state] : checkDetails(check);
+  const detailClass = cn(
+    'font-normal',
+    record ? 'ml-1.75 text-right' : 'block',
+    (!record || check.state !== 'warning') && 'text-muted-foreground',
+  );
   const words = (
-    <span>
-      {check.label}
-      {!unassessed && <span className="sr-only">{state}</span>}
+    <span className={record ? 'flex flex-1 justify-between lg:block' : undefined}>
+      {breakdown ? (
+        <TextLink className="wrap-normal" href="#materialpruefung">
+          {check.label}
+        </TextLink>
+      ) : record ? (
+        <span className="wrap-normal">{check.label}</span>
+      ) : (
+        check.label
+      )}
+      {!showState && <span className="sr-only">{state}</span>}
       {details.map((detail) => (
-        <span key={detail} className="block font-normal text-muted-foreground">
+        <span key={detail} className={detailClass}>
           {detail}
         </span>
       ))}
     </span>
   );
   return (
-    <div key={check.key} className="min-w-0 wrap-anywhere">
+    <div key={check.key} className={cn('min-w-0 wrap-anywhere', record && 'grid')}>
       {unknown ? (
         <Marker family="open" wrap>
           {words}
@@ -307,6 +359,7 @@ function recordParts(
 ): OfficeRecord {
   const { snapshot, pendingState } = header;
   const executionState = snapshot.isLegacy && !pendingState ? null : snapshot.executionState;
+  const stock = !snapshot.readinessLoadFailed && snapshot.readiness?.dimensions.find(hasStockBreakdown);
   const badges = workStatusBadges({
     ...header,
     record: <StatusPill {...jobStatusPill({ status, executionState })} />,
@@ -322,6 +375,21 @@ function recordParts(
     ),
     history: (
       <StaleRegion stale={view.isStale} onRetry={view.replace}>
+        {stock && (
+          <section
+            id="materialpruefung"
+            tabIndex={-1}
+            aria-labelledby="materialpruefung-titel"
+            className="mb-6 scroll-mt-28 space-y-2 text-action wrap-anywhere"
+          >
+            <SectionTitle as="h2" id="materialpruefung-titel" className="text-foreground">
+              {stock.label}
+            </SectionTitle>
+            {stock.details.map((detail, index) => (
+              <p key={index}>{detail}</p>
+            ))}
+          </section>
+        )}
         {officeHistory(snapshot)}
       </StaleRegion>
     ),

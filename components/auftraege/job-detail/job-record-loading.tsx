@@ -1,5 +1,7 @@
 'use client';
 
+import { useKiReleased } from '@/components/loading-states/ki-release';
+import { AI_SUBJECT_TASKS } from '@/lib/ai/subject';
 import type { RegionState } from '@/components/shared/section';
 import type { ReactElement, ReactNode } from 'react';
 import { officeWorkLoading, workPlaceholder } from '../lifecycle/work-lifecycle-loading';
@@ -8,35 +10,33 @@ import { Link2, Plus, Upload, UserPlus } from 'lucide-react';
 import { RecordPageFrame, type StandardRecord } from '@/components/shared/record-page-frame';
 import { JOB_DISPATCH_CARD_SKELETON } from './job-dispatch-card';
 import { RecordRow } from '@/components/shared/record-rows';
-import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
+import { jobMaterialsLoading } from '@/components/inventar/job-materials-loading';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
+import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
 import { MetadataFacts } from '@/components/shared/metadata-value-row';
 import * as labels from './job-record-labels';
-
-const stock = Array.from({ length: 4 }, (_, index) => (
-  <div key={index} className="border-b pb-2 last:border-b-0">
-    <div className="flex items-center gap-2">
-      <div className="min-w-0 flex-1">
-        <RecordRow kind="quantity" loading title="" quantity="" status="Nicht entnommen" />
-      </div>
-      <div className="flex shrink-0">
-        <IconButtonSkeleton />
-        <IconButtonSkeleton />
-      </div>
-    </div>
-    {workPlaceholder('Material · Lager Hauptlager', 'w-fit text-xs')}
-  </div>
-));
 
 function fileRow(key: number) {
   return <RecordRow key={key} kind="file" loading title="" meta=" " icon="document" actions />;
 }
 const files = Array.from({ length: 3 }, (_, index) => fileRow(index));
-const history = Array.from({ length: 4 }, (_, index) => (
-  <RecordRow key={index} kind="history" loading date="">
-    {null}
-  </RecordRow>
-));
+const history = (
+  <div className="divide-y">
+    {['70%', '54%', '62%', '48%'].map((width) => (
+      <ListRow
+        key={width}
+        variant="record"
+        skeleton
+        className="grid gap-4"
+        style={{ gridTemplateColumns: '110px minmax(0, 1fr)' }}
+      >
+        <Skeleton className="h-3 w-18" />
+        <Skeleton className="h-3" style={{ width }} />
+      </ListRow>
+    ))}
+  </div>
+);
 const jobLabels = ['Auftragsnr.', 'Titel', 'Beschreibung', 'Priorität'];
 const scheduleLabels = ['Datum', 'Uhrzeit', 'Dauer', 'Aufwand', 'Ort', 'Erstellt am'];
 const facts = [...jobLabels, ...scheduleLabels].map((label) => ({ label, value: '' }));
@@ -53,6 +53,17 @@ function jobFactPlaceholder(id: string, title: string, children: ReactNode) {
     </div>
   );
   return { id, region };
+}
+
+function JobKiPlaceholder() {
+  const released = useKiReleased();
+  if (!released) return null;
+  return (
+    <ButtonSkeleton variant="outline" className="mt-2">
+      <span className="size-4" />
+      {AI_SUBJECT_TASKS.auftrag.button}
+    </ButtonSkeleton>
+  );
 }
 
 function jobLoadingFacts(nested: boolean) {
@@ -112,10 +123,10 @@ const loading = {
   kind: 'loading',
   action: labels.JOB_EDIT,
   menu: true,
-  shortTitle: true,
   badges: 'pair',
   customer: true,
   address: true,
+  utility: <JobKiPlaceholder />,
   quick: [labels.JOB_CALL, labels.JOB_ROUTE],
   companion: labels.JOB_INVOICE,
   main: [
@@ -127,29 +138,12 @@ const loading = {
       action: { ...labels.JOB_BOARD, loading: true },
       state: {
         kind: 'loading',
-        skeleton: <RecordRow kind="dated" loading date="" title="" meta=" " status={null} />,
+        skeleton: <RecordRow kind="dated" visit loading date="" time=" " title="" status={null} />,
       },
     },
   ],
   side: {
-    afterMain: [
-      {
-        id: 'material',
-        region: (
-          <>
-            <div className="mb-2.5 flex items-center gap-2">
-              {workPlaceholder('Material 4', 'mr-auto text-base font-semibold')}
-              <ButtonSkeleton variant="ghost" size="sm">
-                <span className="size-4" />
-                Material planen
-              </ButtonSkeleton>
-              <IconButtonSkeleton />
-            </div>
-            {stock}
-          </>
-        ),
-      },
-    ],
+    afterMain: [{ id: 'material', region: jobMaterialsLoading }],
     afterFacts: [
       {
         ...jobPlaceholder('files', 'Dokumente & Bilder', <>{files}</>),
@@ -204,7 +198,7 @@ const loading = {
       <ButtonSkeleton variant="outline">Vorlage anwenden</ButtonSkeleton>,
     ),
   ],
-  history: [jobPlaceholder('history', 'Verlauf', <>{history}</>)],
+  history: [jobPlaceholder('history', 'Verlauf', history)],
 } satisfies StandardRecord['state'];
 
 export function JobRecordLoading({ nested = false }: { nested?: boolean }) {

@@ -16,24 +16,21 @@ type MaterialAmounts = {
   returnedQuantity: number;
 };
 
-function bookedMaterialFacts(
-  { unit, takenQuantity, usedQuantity, returnedQuantity }: MaterialAmounts,
-  digits?: number,
-) {
+function bookedMaterialFacts({ unit, takenQuantity, usedQuantity, returnedQuantity }: MaterialAmounts) {
   const openQuantity = openMaterialQuantity({ takenQuantity, usedQuantity, returnedQuantity });
   const facts = [
-    takenQuantity > 0 && `${formatInventoryQuantity(takenQuantity, unit, digits)} entnommen`,
-    usedQuantity > 0 && `${formatInventoryQuantity(usedQuantity, unit, digits)} verbraucht`,
-    returnedQuantity > 0 && `${formatInventoryQuantity(returnedQuantity, unit, digits)} zurück`,
+    takenQuantity > 0 && `${formatInventoryQuantity(takenQuantity, unit, 3)} entnommen`,
+    usedQuantity > 0 && `${formatInventoryQuantity(usedQuantity, unit, 3)} verbraucht`,
+    returnedQuantity > 0 && `${formatInventoryQuantity(returnedQuantity, unit, 3)} zurück`,
     (usedQuantity > 0 || returnedQuantity > 0) &&
       openQuantity > 0 &&
-      `${formatInventoryQuantity(openQuantity, unit, digits)} noch offen`,
+      `${formatInventoryQuantity(openQuantity, unit, 3)} noch offen`,
   ].filter((fact) => typeof fact === 'string');
   return facts.join(' · ');
 }
 
 export function officeBookedQuantities(amounts: MaterialAmounts & { billableQuantity: number }) {
-  const booked = bookedMaterialFacts(amounts, 3);
+  const booked = bookedMaterialFacts(amounts);
   const billable =
     amounts.billableQuantity > 0 &&
     'Abrechenbar ' + formatInventoryQuantity(amounts.billableQuantity, amounts.unit, 3);
@@ -47,7 +44,7 @@ export function materialQuantityPills(amounts: MaterialAmounts) {
     <div className="mt-2 flex flex-wrap gap-2">
       {plannedQuantity > 0 && (
         <StatusPill domain="materialQuantity" state="planned" size="sm">
-          <span className="tabular-nums">Bedarf {formatInventoryQuantity(plannedQuantity, unit)}</span>
+          <span className="tabular-nums">Bedarf {formatInventoryQuantity(plannedQuantity, unit, 3)}</span>
         </StatusPill>
       )}
       {facts.length > 0 && (

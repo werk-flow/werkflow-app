@@ -4,7 +4,7 @@ import { ReadinessStrip } from '@/components/shared/record-rows';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { FormDisclosureSkeleton } from '@/components/ui/form-disclosure';
 import { SectionTitle } from '@/components/shared/section-title';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
 import { NO_BLOCKERS, NO_DEPENDENCIES, pointHeader } from './work-lifecycle-empty';
 
 export function workPlaceholder(words: string, className = 'text-action') {
@@ -33,11 +33,11 @@ function openPoint(title: string, hint: string) {
 }
 
 const checks: [string, string][] = [
-  ['Kapazität & Verfügbarkeit', 'Keine Konflikte am 01.01.2026.'],
-  ['Qualifikationen', 'Keine Konflikte am 01.01.2026.'],
+  ['Kapazität & Verfügbarkeit', 'Konflikte am geplanten Termin'],
+  ['Qualifikationen', 'Konflikte am geplanten Termin'],
   ['Einsatzort', 'Hauptgebäude'],
   ['Fahrzeit', 'Nicht bewertet'],
-  ['Material', 'Eine Position ist nicht reserviert.'],
+  ['Material', 'Kein Materialbedarf geplant.'],
   ['Werkzeuge', 'Nicht bewertet'],
 ];
 
@@ -48,23 +48,27 @@ export const officeWorkLoading = (
         step={{
           kind: 'loading',
           title: 'Nächster Schritt: Arbeit starten',
-          detail: true,
+          detail: 'Termin und eingeteiltes Team',
           action: { label: 'Ausführung starten', icon: Play },
         }}
       />
-      <div className="space-y-2 pt-4">
+      <div className="space-y-2 pt-3.5 @4xl/detail:pt-4.5">
         {workPlaceholder('Einsatzbereitschaft', 'w-fit text-base leading-5 font-semibold')}
         <div>
-          <ReadinessStrip loading families={['open', 'open', 'open', 'open', 'open', 'open']}>
+          <ReadinessStrip loading families={checks.map(() => 'open')}>
             {null}
           </ReadinessStrip>
           <div className="grid gap-2.5 gap-x-5 lg:grid-cols-3">
             {checks.map(([name, value]) => (
-              <div key={name} className="flex items-start gap-1.5 text-action wrap-anywhere">
+              <div key={name} className="flex min-w-0 items-start gap-1.5 text-action wrap-anywhere">
                 <Skeleton className="-my-px size-5.5 shrink-0 rounded-full" />
-                <div>
-                  {workPlaceholder(name, 'w-fit font-medium')}
-                  {workPlaceholder(value, 'w-fit')}
+                <div className="flex flex-1 justify-between lg:block">
+                  <span {...skeletonProps('font-medium wrap-normal')}>
+                    <span className="invisible">{name}</span>
+                  </span>
+                  <span {...skeletonProps('ml-1.75 text-right')}>
+                    <span className="invisible">{value}</span>
+                  </span>
                 </div>
               </div>
             ))}

@@ -84,6 +84,8 @@ type Summary = {
 };
 type DatedRow = Summary & {
   kind: 'dated';
+  /** A job visit keeps a wider gap after its two-line date on phones. */
+  visit?: boolean;
   date: string | null;
   /** A formatted visit in place of the plain date, or false for a hidden date column. */
   dateContent?: ReactNode;
@@ -184,8 +186,10 @@ function DatedSummary({ item, loading }: { item: DatedRow; loading: boolean }) {
     <>
       {item.dateContent !== false && (
         <div
-          className="flex-1 text-action tabular-nums wrap-anywhere sm:flex-none"
-          style={{ minWidth: 96, width: 110 }}
+          className={cn(
+            'w-27.5 flex-1 text-action tabular-nums wrap-anywhere sm:flex-none',
+            item.visit ? 'min-w-23' : 'min-w-24',
+          )}
         >
           {loading ? (
             <LoadingBar className="h-3.5 w-3/4" />
@@ -226,18 +230,15 @@ function QuantitySummary({
   loading: boolean;
 }) {
   return (
-    <div className="flex flex-col gap-x-4 gap-y-0.5 @xl:flex-row">
+    <div className="flex flex-col gap-x-4 gap-y-0.5 @lg:flex-row @lg:items-center">
       <div className="min-w-0 flex-1 text-sm wrap-anywhere">
         {loading ? <LoadingBar className="h-3.5 w-2/3" /> : item.title}
       </div>
       <div className="flex items-center justify-between gap-4">
-        <div
-          className="flex min-w-0 flex-col justify-end text-action tabular-nums text-muted-foreground wrap-anywhere @xl:flex-row"
-          style={{ width: 56 }}
-        >
+        <div className="shrink-0 basis-14 text-action tabular-nums text-muted-foreground wrap-normal @lg:text-right">
           {loading ? <LoadingBar className="h-3 w-full" /> : item.quantity}
         </div>
-        <div className="flex min-w-0 flex-col items-end wrap-anywhere @xl:flex-row" style={{ width: 204 }}>
+        <div className="flex min-w-0 flex-col items-end wrap-anywhere @lg:flex-row" style={{ width: 204 }}>
           <RowState loading={loading}>{item.status}</RowState>
         </div>
       </div>
@@ -339,7 +340,7 @@ export function RecordRow({ loading = false, ...item }: RecordItem & { loading?:
         className={cn(
           'flex min-h-13 min-w-0 flex-1',
           item.kind === 'dated'
-            ? cn('items-start gap-1.5 sm:gap-4', !item.below && 'sm:items-center')
+            ? cn('items-start sm:gap-4', item.visit ? 'gap-2.5' : 'gap-1.5', !item.below && 'sm:items-center')
             : 'items-center gap-3 [&>svg]:size-5 md:[&>svg]:size-4.5',
         )}
       >
