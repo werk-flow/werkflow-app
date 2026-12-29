@@ -18,7 +18,7 @@ import {
 } from '@/components/auftraege/job-detail/job-detail-content-loader';
 import { FieldWorkPackPage } from '@/components/auftraege/work-pack/field-work-pack-page';
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
-import { RegionLoadError } from '@/components/shared/region-load-error';
+import { JOB_BACK } from '@/components/auftraege/job-detail/job-record-labels';
 import { RouteRedirect } from '@/components/shared/route-redirect';
 import { getWorkLifecycleSnapshot } from '@/lib/work-lifecycle/actions';
 import { getWorkArtifacts } from '@/lib/work-artifacts/actions';
@@ -189,11 +189,23 @@ function memberOptions(rows: Extract<JobDetailReads[1], { success: true }>['memb
   }));
 }
 
+async function jobReadFailure(job?: Pick<JobByNumber['job'], 'jobNumber' | 'title'>) {
+  const { RecordPageFrame } = await import('@/components/shared/record-page-frame');
+  // An empty fallback reserves the title without using the URL, a navigation preview or the description.
+  return (
+    <RecordPageFrame
+      variant="standard"
+      back={JOB_BACK}
+      number={job?.jobNumber ?? 'Auftrag'}
+      fallback={job?.title.trim() ?? ''}
+      state={{ kind: 'failed', message: 'Der Auftrag konnte nicht geladen werden' }}
+    />
+  );
+}
+
 /** A missing or forbidden job leaves the page; a failed read must not look like one. */
 function jobReadRefusal(error: string) {
-  if (!isWorkAbsent(error)) {
-    return <RegionLoadError title="Der Auftrag konnte nicht geladen werden" />;
-  }
+  if (!isWorkAbsent(error)) return jobReadFailure();
   return (
     <RouteRedirect href="/auftraege">
       <JobDetailLoading />
@@ -231,9 +243,7 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
 
   if (!result.success) return jobReadRefusal(result.error);
 
-  if (!membersResult.success) {
-    return <RegionLoadError title="Der Auftrag konnte nicht geladen werden" />;
-  }
+  if (!membersResult.success) return jobReadFailure(result.job);
 
   const { job } = result;
   const members = memberOptions(membersResult.members);
