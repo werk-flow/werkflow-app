@@ -22,29 +22,29 @@ async function loadingVisits(placeholders: Locator) {
   );
 }
 
-test('week visits scale the title and time together without covering the place or series mark', async ({
-  page,
-}) => {
-  await openCalendarContract(page, 'calendar-board');
-  await page.addStyleTag({ content: appFonts() });
-  const started = card(page, 'Begonnener Termin');
-  await expect(started).toHaveAccessibleName(/07:00 · 1 h.*begonnen oder vergangen/);
-  await expect(started.getByText('07:00 · 1 h', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Gleichzeitige Termine' }).click();
-  const visit = card(page, 'Heizung im Dachgeschoss');
-  const title = visit.getByText('Heizung im Dachgeschoss kontrollieren', { exact: true });
-  const place = visit.getByText(/Wohnungsbaugesellschaft/);
-  const time = visit.getByText('09:00 – 11:00', { exact: true });
-  await expect(visit).toHaveAccessibleName(/09:00–11:00.*Konflikt.*Serientermin/);
-  await page.getByRole('button', { name: 'Ladeansicht' }).click();
-  const loading = page.getByRole('status', { name: 'Kalender wird geladen' });
-  const placeholder = loadingRow(loading, 0).locator('[data-loading-visit="week"]');
-  const series = visit.getByRole('img', { name: 'Serientermin' });
-  await expect(title).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  for (const compact of [false, true]) {
-    if (compact) await page.getByRole('button', { name: 'Kompakte Zeilen' }).click();
-    for (const scheme of ['light', 'dark'] as const) {
+for (const compact of [false, true]) {
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`${compact ? 'compact' : 'comfortable'} week in ${scheme} scales the title and time without covering the place or series mark`, async ({
+      page,
+    }) => {
+      await openCalendarContract(page, 'calendar-board');
+      await page.addStyleTag({ content: appFonts() });
+      const started = card(page, 'Begonnener Termin');
+      await expect(started).toHaveAccessibleName(/07:00 · 1 h.*begonnen oder vergangen/);
+      await expect(started.getByText('07:00 · 1 h', { exact: true })).toBeVisible();
+      await page.getByRole('button', { name: 'Gleichzeitige Termine' }).click();
+      const visit = card(page, 'Heizung im Dachgeschoss');
+      const title = visit.getByText('Heizung im Dachgeschoss kontrollieren', { exact: true });
+      const place = visit.getByText(/Wohnungsbaugesellschaft/);
+      const time = visit.getByText('09:00 – 11:00', { exact: true });
+      await expect(visit).toHaveAccessibleName(/09:00–11:00.*Konflikt.*Serientermin/);
+      await page.getByRole('button', { name: 'Ladeansicht' }).click();
+      const loading = page.getByRole('status', { name: 'Kalender wird geladen' });
+      const placeholder = loadingRow(loading, 0).locator('[data-loading-visit="week"]');
+      const series = visit.getByRole('img', { name: 'Serientermin' });
+      await expect(title).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      if (compact) await page.getByRole('button', { name: 'Kompakte Zeilen' }).click();
       await switchScheme(page, scheme);
       for (const width of [768, 1280, 1535, 1536, 1920, 1535]) {
         await page.setViewportSize({ width, height: 900 });
@@ -103,6 +103,6 @@ test('week visits scale the title and time together without covering the place o
         expect(repeat.x + repeat.width).toBeLessThan(frame.x + frame.width);
         expect(interval.y + interval.height).toBeLessThan(frame.y + frame.height);
       }
-    }
+    });
   }
-});
+}

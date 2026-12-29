@@ -60,6 +60,11 @@ for (const [view, role] of [
         if (!placeholder || !loaded) throw new Error('Missing week header');
         expect(placeholder.x).toBe(loaded.x);
         expect(placeholder.height).toBe(loaded.height);
+        if (!phone) {
+          const nameWidth = view === 'week' && width === 1920 ? 208 : 184;
+          expect(loaded.width).toBe(nameWidth);
+          expect(placeholder.width).toBe(nameWidth);
+        }
       }
       await page.evaluate(() => window.calendarContract.resolveRead(0, '', false));
       const retry = plan.getByRole('alert').getByRole('button', { name: 'Erneut versuchen', exact: true });

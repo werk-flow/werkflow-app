@@ -46,13 +46,14 @@ export type CalendarDensity = keyof typeof CARD_HEIGHT;
 
 /**
  * The columns of every row, set once for the grid. The name column takes
- * 208 px where the grid itself is wide, so Start's narrower pane keeps 184.
+ * up to 208 px after reserving 1058 px for the five weekdays in the wide layout.
+ * Start's narrower pane keeps 184 px.
  */
 function gridStyle(columns: readonly BoardColumn[], wide: boolean): GridStyle {
   // Until the landing week is known, reserve one undivided area next to the names.
   const tracks = Math.max(1, columns.length);
   const dayMinWidth = columns.length > 7 ? DAY_MIN_WIDTH.weeks : DAY_MIN_WIDTH.week;
-  const nameWidth = columns.length > 7 ? `${NAME_WIDTH}px` : `clamp(${NAME_WIDTH}px, 100% - 1216px, 208px)`;
+  const nameWidth = columns.length > 7 ? `${NAME_WIDTH}px` : `clamp(${NAME_WIDTH}px, 100% - 1058px, 208px)`;
   return {
     minWidth: NAME_WIDTH + tracks * dayMinWidth,
     '--calendar-columns': `${nameWidth} repeat(${tracks}, minmax(${dayMinWidth}px, 1fr))`,
