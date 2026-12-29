@@ -141,15 +141,12 @@ export function HistoryLoading({ office }: { office: boolean }) {
   );
 }
 
+export const ACTIVITY_ROW = 'flex flex-col gap-2 md:min-h-13 md:flex-row md:items-center md:py-2';
+
 function loadingRow(index: number, office: boolean) {
   return (
-    <ListRow
-      key={index}
-      skeleton
-      variant={office ? 'result' : 'card'}
-      className={office ? 'space-y-1' : 'flex-wrap'}
-    >
-      <div className="min-w-0 flex-1 basis-64 space-y-1">
+    <ListRow key={index} skeleton variant="result" className={office ? 'space-y-1' : ACTIVITY_ROW}>
+      <div className="min-w-0 flex-1 space-y-1">
         <div className="flex items-center justify-between">
           <Skeleton className="h-5 w-24" />
           <Skeleton className="h-5 w-20" />
@@ -165,9 +162,15 @@ function loadingRow(index: number, office: boolean) {
 export function EntryHistorySkeleton({ layout }: { layout: HistoryLayout }) {
   const office = layout === 'entries';
   return (
-    <div className="space-y-3">
-      <Skeleton className={office ? 'h-5 w-36' : 'h-5 w-52'} />
-      <div className={office ? 'divide-y md:hidden' : 'space-y-2'}>
+    <div className={office ? 'space-y-3' : undefined}>
+      {office ? (
+        <Skeleton className="h-5 w-36" />
+      ) : (
+        <div className="flex min-h-8.5 items-center">
+          <Skeleton className="h-4 w-52" />
+        </div>
+      )}
+      <div className={office ? 'divide-y md:hidden' : 'divide-y'}>
         {Array.from({ length: 6 }, (_, index) => loadingRow(index, office))}
       </div>
       {office && (

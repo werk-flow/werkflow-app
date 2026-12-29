@@ -47,6 +47,35 @@ for (const role of ['admin', 'employee'] as const) {
   });
 }
 
+test('the employee day stays above its activities and the first row keeps its loading position', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.addInitScript(() => {
+    window.holdHistory = true;
+    window.longHistory = true;
+  });
+  await openContractFixture(page, 'entry-history-employee', { stylesheet: true, extraCss: appFonts() });
+  const history = page.getByRole('region', { name: 'Zeiteinträge', exact: true });
+  const firstRowTop = (nodes: Element[]) =>
+    Math.min(...nodes.map((node) => node.getBoundingClientRect().top));
+  const loadingRows = history.locator('[data-slot="list-row"][data-skeleton]');
+  await expect(loadingRows).toHaveCount(6);
+  await page.evaluate(() => document.fonts.ready);
+  const loadingTop = await loadingRows.evaluateAll(firstRowTop);
+  await page.evaluate(() => window.releaseHistory());
+  const day = history.getByRole('heading', { level: 3 });
+  await expect(day).toHaveText('Montag, 7. September 2026');
+  await expect(day).toHaveCSS('height', '34px');
+  await expect(day).toHaveCSS('font-size', '12px');
+  const rows = history.locator('[data-time-entry]');
+  await expect(rows).toHaveCount(50);
+  const firstTop = await rows.evaluateAll(firstRowTop);
+  expect(Math.abs(firstTop - loadingTop)).toBeLessThanOrEqual(8);
+  await history.getByRole('navigation', { name: 'Zeiteinträge' }).scrollIntoViewIfNeeded();
+  await expect(day).toBeInViewport();
+});
+
 test('the phone shows the active status after the sheet closes and clears it from the chip', async ({
   page,
 }) => {

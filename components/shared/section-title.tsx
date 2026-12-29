@@ -42,6 +42,18 @@ export function SectionTitle({
   );
 }
 
+/** A day separates groups of rows inside a list section. */
+export function ListDayTitle({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <h3
+      id={id}
+      className="flex min-h-8.5 items-center bg-background text-xs font-medium text-muted-foreground max-md:sticky max-md:top-0 max-md:z-10"
+    >
+      {children}
+    </h3>
+  );
+}
+
 export function PreviewTitle({ children }: { children: ReactNode }) {
   return <h2 className="text-xl font-semibold wrap-anywhere">{children}</h2>;
 }
