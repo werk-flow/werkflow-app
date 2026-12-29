@@ -23,4 +23,4 @@ linker = "hoisted"
 # bare name, which exempts every future version. Remove both once bun.lock holds another version.
 # lib/security/dependency-reasons.test.ts checks the gate, the exceptions and their reasons.
 minimumReleaseAge = 259200 # seconds
-minimumReleaseAgeExcludes = []
+minimumReleaseAgeExcludes = ["node-forge@1.6.0"]
