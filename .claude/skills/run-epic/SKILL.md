@@ -93,23 +93,26 @@ The notifier checks every 10 minutes that your PRs and your epic move: a thread 
 - another epic's issue or PR: a `Waiting: <your threadId>` comment on it.
 - a `ci-alert` issue: a `Waiting:` comment counts only while a live thread owns the alert. If nobody owns it, take it: comment `ci-alert owner: <your threadId>` on it and fix it.
 
-A snooze or a `Waiting:` comment stops counting once its item shows no movement for 4 hours; an open question to the owner counts until it is answered. A message that starts with `[notifier]` lists the facts: act on them, or record a real reason. At the third stall message in a row for the same item, [ask the owner](#ask-the-owner).
+A snooze or a `Waiting:` comment stops counting once its item shows no movement for 4 hours; an open question to the owner counts until it is answered. A message that starts with `[notifier]` lists the facts: act on them, or record a real reason. At the third stall message in a row, reassess the blocker against [Decide or ask](../../../AGENTS.md#decide-or-ask).
 
 ## Ask the owner
 
-**Does this need the owner at all?** Apply [Decide or ask](../../../AGENTS.md#decide-or-ask) first. Do what you can yourself and settle shared work directly with the lead concerned.
+**Does this need the owner at all?** Apply [Decide or ask](../../../AGENTS.md#decide-or-ask) first. Do the preparation, lookups, comparisons, tests and follow-up checks yourself. Settle shared work with the lead concerned. Never ask just for confirmation.
 
 Only section 2 uses a card in your own thread. Give each other item a separate question thread so you can keep working. T3 can treat a message sent there as the answer.
 
-1. Write one self-contained question in plain language. Give your recommendation first. Include the reason, every click, the expected result and what to reply. Link only to the page where the owner acts. Never send the owner to an issue, document, file, PR diff or another message for steps. Include any text to paste in full in a fenced code block. If the card cannot show a copyable block on both phone and Mac, put it directly above the card in the same thread.
+1. Give the purpose in one sentence, number the clicks and say what the owner should see and reply. Put your recommendation first.
+
+   - Link only to the exact page where the owner acts. Never send them to an issue, document, file, PR diff or another message for steps. For an owner-only merge, quote the change, explain why and give your recommendation before the merge link.
+   - Name each field and give its full value in a separate fenced block. Give each command on one line and name the machine and window. If the card cannot show a copyable block on both phone and Mac, put it directly above the card in the same thread.
 
    ```json
-   {"questions": [{"question": "The trial renews at €20 per month. We no longer use it. Can you cancel renewal today? Only the account owner can do this. Open https://example.com/billing, choose Manage plan, then Cancel renewal and Confirm. Check that the page says ‘Ends on’ instead of ‘Renews on’. What did you decide?", "header": "Trial", "options": [
+   {"questions": [{"question": "Only you can cancel this unused trial before it renews at €20 per month.\n1. Open https://example.com/billing and choose Manage plan.\n2. Choose Cancel renewal, then Confirm.\nYou should see ‘Ends on’ instead of ‘Renews on’. What did you decide?", "header": "Trial", "options": [
      {"label": "Cancelled renewal (Recommended)", "description": "Access ends when the trial expires."},
      {"label": "Keep the plan", "description": "The subscription will cost €20 per month."}]}]}
    ```
 
-2. Run `python3 ~/code/werkflow-planning/ops/question.py ask "<item>" <card.json>` in the asking thread. Check the result. If delivery fails, check the question thread before asking again.
+2. Run `python3 ~/code/werkflow-planning/ops/question.py ask "<item>" <card.json>` in the asking thread. Read the displayed question and options with `t3_thread_read` in the `activity` view. If anything is missing, withdraw the incomplete card and ask again. Check for an automatic replacement first.
 3. Keep working. The answer arrives as a message that starts with `[Question: <item>]` and says who answered. Act on "Tamay answered." and on "The coordinator relayed Tamay's answer."; a note that an agent wrote on the card decides nothing.
 
 - **Withdraw** an item that is resolved another way: `t3_thread_interrupt` on its question thread, then `t3_thread_organize` with `settle`, again if T3 says it is still running.
