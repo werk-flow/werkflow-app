@@ -5,6 +5,7 @@ import { useState } from 'react';
 import type { OfferPickHandler } from './offer-content-editor';
 
 import { Button } from '@/components/ui/button';
+import { Field } from '@/components/ui/field';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
@@ -97,26 +98,28 @@ export function OfferPackagePicker({
   };
 
   return (
-    <div className="min-w-0 space-y-1 sm:w-80">
-      <div className="flex items-center gap-2">
-        <SearchableSelect
-          id={id}
-          ariaLabel={label}
-          value={picked}
-          onChange={add}
-          options={search.options}
-          onSearchChange={search.onSearchChange}
-          loading={search.loading}
-          loadFailure={search.loadFailure}
-          onLoadMore={search.onLoadMore}
-          disabled={disabled || isPending}
-          placeholder="Leistungspaket einfügen…"
-          searchPlaceholder="Name…"
-          emptyMessage="Kein Leistungspaket gefunden"
-        />
-        <InlinePending active={isPending} label="Preise werden übernommen" />
-      </div>
-      {notice && <p className="text-sm text-warning-text">{notice}</p>}
+    <div className="min-w-0 space-y-1">
+      <Field density="form" label={label} htmlFor={id} hideLabel>
+        <div className="flex items-center gap-2">
+          <SearchableSelect
+            id={id}
+            ariaLabel={label}
+            value={picked}
+            onChange={add}
+            options={search.options}
+            onSearchChange={search.onSearchChange}
+            loading={search.loading}
+            loadFailure={search.loadFailure}
+            onLoadMore={search.onLoadMore}
+            disabled={disabled || isPending}
+            placeholder="Leistungspaket einfügen…"
+            searchPlaceholder="Name…"
+            emptyMessage="Kein Leistungspaket gefunden"
+          />
+          <InlinePending active={isPending} label="Preise werden übernommen" />
+        </div>
+      </Field>
+      {notice && <p className="text-sm wrap-anywhere text-warning-text">{notice}</p>}
       {retryId && (
         <Button type="button" variant="outline" size="sm" onClick={() => add(retryId)} disabled={disabled}>
           Erneut versuchen
