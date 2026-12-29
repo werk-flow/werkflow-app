@@ -169,10 +169,6 @@ for (const theme of ['light', 'dark'] as const) {
     const loading = await context.newPage();
     await Promise.all([openRecord(page, 'ready'), openRecord(loading, 'loading')]);
     await Promise.all([switchScheme(page, theme), switchScheme(loading, theme)]);
-    const main = page.getByRole('main');
-    const menu = main.getByRole('button', { name: 'Weitere Aktionen', exact: true });
-    const path = main.getByRole('link', { name: 'Aufträge', exact: true });
-    await expect(path).toHaveAttribute('href', '/auftraege');
     for (const width of [320, 375, 768, 1280, 1920]) {
       const [pending, ready] = await Promise.all([officeHeader(loading, width), officeHeader(page, width)]);
       expect(frameBreaches(pending, ready), 'loading at ' + width).toEqual([]);
@@ -184,6 +180,18 @@ for (const theme of ['light', 'dark'] as const) {
         expect(title.y).toBe(tools.y);
         expect(title.x + title.width).toBeLessThan(tools.x);
       }
+    }
+  });
+
+  test(`office job actions keep keyboard order and return focus in ${theme}`, async ({ page }) => {
+    await openRecord(page, 'ready');
+    await switchScheme(page, theme);
+    const main = page.getByRole('main');
+    const menu = main.getByRole('button', { name: 'Weitere Aktionen', exact: true });
+    const path = main.getByRole('link', { name: 'Aufträge', exact: true });
+    await expect(path).toHaveAttribute('href', '/auftraege');
+    for (const width of [320, 375, 768, 1280, 1920]) {
+      await officeHeader(page, width);
       await expect(
         main.getByRole('heading', { name: 'Heizkörper entlüften', exact: true }).getByRole('button'),
       ).toHaveCount(0);
@@ -332,6 +340,27 @@ test('legacy completion stays distinct from a recorded handover state', async ({
   await openContractFixture(page, 'edit-job');
   await expect(page.getByRole('main').locator('[data-job-state]')).toContainText('Fertig · Altbestand');
 });
+
+for (const state of ['loading', 'project-loading'] as const) {
+  test(`${state} reserves the usual wrapped job fields above the lead`, async ({ page }) => {
+    await openRecord(page, state);
+    const facts = page.getByRole('region', { name: 'Auftrag', exact: true });
+    const lead = facts.getByRole('region', { name: 'Projektleitung', exact: true });
+    // Median ready offsets across the test company's named jobs and one repeated inspection.
+    for (const [width, median] of [
+      [320, 403],
+      [375, 376],
+      [768, 303],
+      [1280, 414],
+      [1920, 433.5],
+    ] as const) {
+      await officeHeader(page, width);
+      const [group, label] = await Promise.all([facts.boundingBox(), lead.getByRole('term').boundingBox()]);
+      if (!group || !label) throw Error('Missing loading job facts at ' + width);
+      expect(Math.abs(label.y - group.y - median), 'lead offset at ' + width).toBeLessThanOrEqual(8);
+    }
+  });
+}
 
 test('the project lead shares the compact Auftrag columns with its loading row', async ({
   page,

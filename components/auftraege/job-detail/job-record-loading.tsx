@@ -14,7 +14,7 @@ import { jobMaterialsLoading } from '@/components/inventar/job-materials-loading
 import { FormDisclosureSkeleton } from '@/components/ui/form-disclosure';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { ListRow } from '@/components/ui/list-row';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
 import { MetadataFacts } from '@/components/shared/metadata-value-row';
 import * as labels from './job-record-labels';
 
@@ -38,9 +38,41 @@ const history = (
     ))}
   </div>
 );
-const jobLabels = ['Auftragsnr.', 'Titel', 'Beschreibung', 'Priorität'];
-const scheduleLabels = ['Datum', 'Uhrzeit', 'Dauer', 'Aufwand', 'Ort', 'Erstellt am'];
-const facts = [...jobLabels, ...scheduleLabels].map((label) => ({ label, value: '' }));
+
+// Let ordinary text wrap in the space left by the edit button, even in the narrow desktop column.
+function wrappedValue(words: string) {
+  return (
+    <span className="min-w-0 flex-1">
+      <span {...skeletonProps('box-decoration-clone')}>
+        <span className="invisible">{words}</span>
+      </span>
+    </span>
+  );
+}
+
+function editableFact(label: string, value = <Skeleton className="h-3 w-1/2 self-center" />) {
+  const skeleton = (
+    <>
+      {value}
+      <span className="-my-px ml-auto flex size-5 shrink-0 items-center justify-center">
+        <span {...skeletonProps('size-3.5')} />
+      </span>
+    </>
+  );
+  return { label, value: '', skeleton };
+}
+
+const facts = [
+  { label: 'Auftragsnr.', value: '' },
+  editableFact('Titel', wrappedValue('Heizkörper im Obergeschoss austauschen')),
+  editableFact(
+    'Beschreibung',
+    wrappedValue('Die alten Heizkörper austauschen und den Betriebsdruck der Anlage kontrollieren.'),
+  ),
+  editableFact('Priorität', <Skeleton className="h-5.5 w-16" />),
+  ...['Datum', 'Uhrzeit', 'Dauer', 'Aufwand', 'Ort'].map((label) => editableFact(label)),
+  { label: 'Erstellt am', value: '' },
+];
 
 function jobPlaceholder(id: string, title: string, skeleton: ReactElement) {
   return { id, title, state: { kind: 'loading', skeleton } satisfies RegionState };
