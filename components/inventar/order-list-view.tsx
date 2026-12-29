@@ -1,11 +1,14 @@
 'use client';
 
-import { ListPageRows } from '@/components/shared/list-page-frame';
+import { InventoryPhoneList, InventoryRowDetails } from './inventory-parts';
+import { InventoryReadRegion } from './inventory-read';
+import { OrderGroup, OrderTable, OrderTextCell } from './order-list-skeleton';
+import { PreviewButton, type InventoryPreview } from './inventory-item-row-parts';
+import { orderHref } from './inventory-preview';
 import { ListResultRow } from '@/components/shared/list-rows';
-import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
+import { TableCell, TableRow } from '@/components/ui/table';
 import { TextLink } from '@/components/ui/text-link';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { RegionLoadError } from '@/components/shared/region-load-error';
@@ -16,14 +19,16 @@ import type { PurchaseOrderListRow, PurchaseOrderPage } from '@/lib/inventory/or
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { formatGermanDate } from '@/lib/utils';
 import { IdsWaitingBasketList } from './ids-basket-list';
-import { PURCHASE_ORDER_COLUMNS } from './order-columns';
 import { LinkNumber } from './link-number';
-import { PurchaseOrderStateBadge, OrderTarget, positionCount } from './order-state-badge';
+import { PurchaseOrderStateBadge, OrderTarget, positionCount, orderTitle } from './order-state-badge';
 
 /** The orders of `/inventar`: newest first, 50 to a page, by state and supplier. */
 export function PurchaseOrderListView({
   orders,
+  ordersStale = false,
+  preview,
   waitingBaskets,
+  basketsStale = false,
   filtered,
   onReset,
   page,
@@ -32,6 +37,9 @@ export function PurchaseOrderListView({
   createPending,
 }: {
   orders: PurchaseOrderPage;
+  ordersStale?: boolean;
+  basketsStale?: boolean;
+  preview?: InventoryPreview;
   /** Received IDS baskets, listed above the orders while one waits. */
   waitingBaskets: IdsWaitingBaskets;
   filtered: boolean;
@@ -45,40 +53,48 @@ export function PurchaseOrderListView({
   // A renamed job or project changes the „Für“ column; the orders themselves refresh with the page's signal.
   useRealtimeRouterRefresh({ tables: ['jobs', 'projects'] });
   return (
-    <div className="space-y-4">
-      <IdsWaitingBasketList baskets={waitingBaskets} />
+    <OrderGroup>
+      {basketsStale ? (
+        <InventoryReadRegion stale>
+          <IdsWaitingBasketList baskets={waitingBaskets} />
+        </InventoryReadRegion>
+      ) : (
+        <IdsWaitingBasketList baskets={waitingBaskets} />
+      )}
       {orders.status === 'failed' ? (
         <RegionLoadError title="Die Bestellungen konnten nicht geladen werden" />
       ) : (
-        <div className="space-y-4" aria-busy={navigation.busy} inert={navigation.busy}>
-          {orders.rows.length === 0 ? (
-            // Past the last page only the pager speaks: the list is not empty.
-            orders.total === 0 &&
-            page === 1 && (
-              <OrdersEmptyState
-                filtered={filtered}
-                onReset={onReset}
-                onCreate={onCreate}
-                createPending={createPending}
-              />
-            )
-          ) : (
-            <>
-              <OrderPhoneRows rows={orders.rows} />
-              <OrderDesktopTable rows={orders.rows} />
-            </>
-          )}
-          <ListPagination
-            page={page}
-            total={orders.total}
-            pageSize={LIST_PAGE_SIZE}
-            busy={navigation.busy}
-            label="Bestellseiten"
-            onPageChange={(next) => navigation.navigate({ page: next })}
-          />
-        </div>
+        <InventoryReadRegion stale={ordersStale}>
+          <OrderGroup busy={navigation.busy}>
+            {orders.rows.length === 0 ? (
+              // Past the last page only the pager speaks: the list is not empty.
+              orders.total === 0 &&
+              page === 1 && (
+                <OrdersEmptyState
+                  filtered={filtered}
+                  onReset={onReset}
+                  onCreate={onCreate}
+                  createPending={createPending}
+                />
+              )
+            ) : (
+              <>
+                <OrderPhoneRows rows={orders.rows} />
+                <OrderDesktopTable rows={orders.rows} preview={preview} />
+              </>
+            )}
+            <ListPagination
+              page={page}
+              total={orders.total}
+              pageSize={LIST_PAGE_SIZE}
+              busy={navigation.busy}
+              label="Bestellseiten"
+              onPageChange={(next) => navigation.navigate({ page: next })}
+            />
+          </OrderGroup>
+        </InventoryReadRegion>
       )}
-    </div>
+    </OrderGroup>
   );
 }
 
@@ -114,7 +130,7 @@ function OrdersEmptyState({
 
 function OrderLink({ row }: { row: PurchaseOrderListRow }) {
   return (
-    <TextLink href={`/inventar/bestellungen/${row.id}`}>
+    <TextLink href={orderHref(row)}>
       {row.supplierName}
       {row.supplierOrderNumber && (
         <>
@@ -128,59 +144,56 @@ function OrderLink({ row }: { row: PurchaseOrderListRow }) {
 
 function OrderPhoneRows({ rows }: { rows: PurchaseOrderListRow[] }) {
   return (
-    <ListPageRows composed>
-      <ul className="divide-y" aria-label="Bestellungen">
-        {rows.map((row) => (
-          <li key={row.id}>
-            <ListResultRow
-              title={<OrderLink row={row} />}
-              status={<PurchaseOrderStateBadge state={row.state} />}
-              meta={
-                <div className="min-w-0 space-y-0.5 wrap-anywhere">
-                  <p>
-                    <OrderTarget target={row.target} />
-                  </p>
-                  {row.kommission && <p>Kommission {row.kommission}</p>}
-                  <p>
-                    {positionCount(row.lineCount)} · {formatGermanDate(row.createdAt)}
-                  </p>
-                </div>
-              }
-            />
-          </li>
-        ))}
-      </ul>
-    </ListPageRows>
+    <InventoryPhoneList label="Bestellungen">
+      {rows.map((row) => (
+        <li key={row.id}>
+          <ListResultRow
+            title={<OrderLink row={row} />}
+            status={<PurchaseOrderStateBadge state={row.state} />}
+            meta={
+              <InventoryRowDetails>
+                <p>
+                  <OrderTarget target={row.target} />
+                </p>
+                {row.kommission && <p>Kommission {row.kommission}</p>}
+                <p>
+                  {positionCount(row.lineCount)} · {formatGermanDate(row.createdAt)}
+                </p>
+              </InventoryRowDetails>
+            }
+          />
+        </li>
+      ))}
+    </InventoryPhoneList>
   );
 }
 
-function OrderDesktopTable({ rows }: { rows: PurchaseOrderListRow[] }) {
+function OrderDesktopTable({ rows, preview }: { rows: PurchaseOrderListRow[]; preview: InventoryPreview }) {
   return (
-    <div className="hidden md:block">
-      <Table list scrollLabel="Bestellungen">
-        <ColumnsTableHeader columns={PURCHASE_ORDER_COLUMNS} />
-        <TableBody>
-          {rows.map((row) => (
-            <TableRow key={row.id}>
-              <TableCell
-                identity
-                className="sticky left-0 max-w-72 bg-background font-semibold wrap-anywhere"
-              >
-                <OrderLink row={row} />
-              </TableCell>
-              <TableCell className="max-w-56 wrap-anywhere">
-                <OrderTarget target={row.target} />
-              </TableCell>
-              <TableCell className="max-w-40 wrap-anywhere">{row.kommission ?? '—'}</TableCell>
-              <TableCell numeric>{row.lineCount}</TableCell>
-              <TableCell>
-                <PurchaseOrderStateBadge state={row.state} />
-              </TableCell>
-              <TableCell className="tabular-nums">{formatGermanDate(row.createdAt)}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
+    <OrderTable>
+      {rows.map((row) => (
+        <TableRow key={row.id} open={preview?.id === row.id}>
+          <OrderTextCell column="order" open={preview?.id === row.id}>
+            <OrderLink row={row} />
+            {preview && (
+              <p>
+                <PreviewButton id={row.id} name={orderTitle(row)} preview={preview}>
+                  Vorschau
+                </PreviewButton>
+              </p>
+            )}
+          </OrderTextCell>
+          <OrderTextCell column="target">
+            <OrderTarget target={row.target} />
+          </OrderTextCell>
+          <OrderTextCell column="commission">{row.kommission ?? '—'}</OrderTextCell>
+          <TableCell numeric>{row.lineCount}</TableCell>
+          <TableCell>
+            <PurchaseOrderStateBadge state={row.state} />
+          </TableCell>
+          <TableCell className="tabular-nums">{formatGermanDate(row.createdAt)}</TableCell>
+        </TableRow>
+      ))}
+    </OrderTable>
   );
 }

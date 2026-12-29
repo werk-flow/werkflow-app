@@ -8,7 +8,8 @@
     "components/inventar/inventory-content.tsx",
     "components/inventar/inventory-dialogs.tsx",
     "components/inventar/inventory-item-table.tsx",
-    "components/inventar/use-inventory-filters.ts"
+    "components/inventar/use-inventory-filters.ts",
+    "components/inventar/inventory-preview.tsx"
   ],
   "layout": {
     "pattern": "list-page",
@@ -47,7 +48,8 @@
         "primary": ["button"],
         "tools": ["input"],
         "filters": ["button"]
-      }
+      },
+      "detailBeside": ["figures", "tabs", "filters", "results"]
     }
   }
 }
