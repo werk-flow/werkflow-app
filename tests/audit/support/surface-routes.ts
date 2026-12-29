@@ -1,3 +1,10 @@
+import { calculateInvoice } from '../../../lib/invoicing/calculate';
+import { pdfCarrying } from '../../../lib/invoicing/fixtures/e-invoice-pdf';
+import { STANDARD_RATE_INVOICE } from '../../../lib/invoicing/fixtures/reference-invoices';
+import { toEn16931 } from '../../../lib/invoicing/to-en16931';
+import { nextSupplierRegistration, uploadInvoices, uploadLayer } from './invoice-steps';
+import { dismissDialog } from '../../golden/support/steps/interaction';
+import { surfaceFixture } from './surface-fixtures';
 import { formatPeriod } from '../../../lib/time-accounts/presentation';
 import { expect, type Page } from '@playwright/test';
 import type {
@@ -16,7 +23,6 @@ import { prepareMaintenanceContract } from './maintenance-contract-fixture';
 import { layoutNames, prepareLayoutDetails } from './layout-fixtures';
 import { AUDIT_BASKET_TITLE, AUDIT_ORDER_TITLE, ensureAuditBasket, ensureAuditOrder } from './order-fixtures';
 import { ensurePhotoCases } from './photo-case-fixtures';
-import { surfaceFixture } from './surface-fixtures';
 
 /** A concrete page of the route inventory, with the heading that proves its record loaded. */
 export type SurfaceDestination = { route: string; heading?: string };
@@ -26,6 +32,7 @@ const DYNAMIC_ROUTES: ReadonlySet<string> = new Set<DynamicPhoneRoute>([
   '/kunden/[clientId]',
   '/anfragen/[requestId]',
   '/angebote/[offerId]',
+  '/rechnungen/eingang/[supplierInvoiceId]',
   '/rechnungen/[invoiceId]',
   '/auftraege/[jobNumber]',
   '/mitarbeiter/[userId]',
@@ -62,6 +69,47 @@ export async function surfaceDestination(
   return isDynamicRoute(route) ? detailDestination(route, page, world, businessDate) : { route };
 }
 
+/** Uploads one incoming invoice into the organization the page is signed in to, which need not be the world's own. */
+async function incomingRecordDestination(
+  page: Page,
+  world: TestWorld,
+  organizationId: string,
+): Promise<{ route: string; heading: string }> {
+  const heading = 'Haustechnik Sonnenberg und Partner GmbH';
+  const id = await surfaceFixture(world, `incoming.record.${organizationId}`, async () => {
+    const draft = STANDARD_RATE_INVOICE;
+    const xml = toEn16931(
+      calculateInvoice({
+        ...draft,
+        number: 'RE-' + crypto.randomUUID().slice(0, 8),
+        seller: { ...draft.seller, name: heading },
+        delivery: { kind: 'date', date: '2026-11-10' },
+        paymentTerms: { ...draft.paymentTerms, discount: null },
+        lines: draft.lines.slice(1, 2),
+      }),
+    );
+    const buffer = Buffer.from(await pdfCarrying(xml, { zugferd: true }));
+    await openSurface(page, { route: '/rechnungen/eingang' });
+    const [saved] = await Promise.all([
+      nextSupplierRegistration(page, organizationId),
+      uploadInvoices(page, ['Lieferung.pdf'], { mimeType: 'application/pdf', buffer }),
+    ]);
+    const layer = uploadLayer(page);
+    await expect(layer).toContainText('1 Rechnung ist aufgenommen.');
+    await dismissDialog(layer);
+    return saved.supplier_invoice_id;
+  });
+  return { route: '/rechnungen/eingang/' + id, heading };
+}
+
+export async function openIncomingRecord(
+  page: Page,
+  world: TestWorld,
+  organizationId: string,
+): Promise<void> {
+  await openSurface(page, await incomingRecordDestination(page, world, organizationId));
+}
+
 const SENT_CUSTOMER = 'Familie Brandstetter';
 
 /** A case that was sent with two photos, one of them not readable, beside the seeded customers. */
@@ -87,6 +135,8 @@ export async function detailDestination(
   world: TestWorld,
   businessDate: string,
 ): Promise<{ route: string; heading: string }> {
+  if (pattern === '/rechnungen/eingang/[supplierInvoiceId]')
+    return incomingRecordDestination(page, world, world.orgId);
   if (pattern === '/automationen/[caseId]') {
     // A sent case: the page with every section and action.
     const { id, customer } = await ensureSentPhotoCase(world);

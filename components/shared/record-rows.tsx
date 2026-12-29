@@ -292,14 +292,11 @@ export function RecordRow({ loading = false, ...item }: RecordItem & { loading?:
         className="grid gap-4 text-action wrap-anywhere"
         style={{ gridTemplateColumns: '110px minmax(0, 1fr)' }}
       >
-        {loading ? (
-          <LoadingBar className="h-3 w-2/3" />
-        ) : (
-          <Moment dateTime={item.dateTime} className="tabular-nums text-muted-foreground">
-            <span className="block">{item.date}</span>
-            {item.time && <span className="block">{item.time}</span>}
-          </Moment>
-        )}
+        <Moment dateTime={item.dateTime} className="tabular-nums text-muted-foreground">
+          {loading ? <LoadingBar className="h-3 w-2/3" /> : <span className="block">{item.date}</span>}
+          {item.time &&
+            (loading ? <LoadingBar className="h-3 w-1/2" /> : <span className="block">{item.time}</span>)}
+        </Moment>
         {loading ? <LoadingBar className="h-3 w-3/4" /> : <div>{item.children}</div>}
       </ListRow>
     );
