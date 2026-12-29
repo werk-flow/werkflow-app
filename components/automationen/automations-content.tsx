@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactElement } from 'react';
 
-import { ListPage, ListPageContent, ListPagePager } from '@/components/shared/list-page';
+import { ListPage, ListPageContent } from '@/components/shared/list-page';
 import { Section } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useBanner } from '@/components/ui/banner';
@@ -111,7 +111,7 @@ export function AutomationsContent({ data, ...props }: AutomationsProps & { data
 }
 
 /** The page's content, which says so and offers the retry when its last refresh failed. */
-function LastGoodCases({ refreshFailed, children }: { refreshFailed: boolean; children: ReactNode }) {
+function LastGoodCases({ refreshFailed, children }: { refreshFailed: boolean; children: ReactElement }) {
   const { refresh } = useRouterRefresh();
   return (
     <StaleRegion
@@ -197,13 +197,13 @@ function LoadedAutomations({
               />
             ),
           }}
-        />
-        <ListPagePager
-          label="Kunden"
-          page={query.page}
-          total={counts[query.stage]}
-          busy={navigation.busy}
-          onPageChange={(page) => navigation.navigate({ page })}
+          pagination={{
+            label: 'Kunden',
+            page: query.page,
+            total: counts[query.stage],
+            busy: navigation.busy,
+            onPageChange: (page) => navigation.navigate({ page }),
+          }}
         />
       </LastGoodCases>
       {step?.kind === 'form' ? (
