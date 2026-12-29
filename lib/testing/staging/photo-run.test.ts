@@ -1,4 +1,5 @@
 import { expect, spyOn, test } from 'bun:test';
+import { chromium } from '@playwright/test';
 import {
   readDev,
   readPhotoAttempts,
@@ -6,9 +7,10 @@ import {
   withStagingBrowser,
   type Kit,
 } from '../../../scripts/staging/kit';
-import { factLine, runActorEmail, runOrganizationName } from './runs';
+import { factLine, runActorsQuery, runMemberEmail, runOrganizationName } from './runs';
 
 const run = '20261125-1500-a1b2c3';
+const adminEmail = `delivered+agent-admin-${run}@resend.dev`;
 const actor = 'df60dd17-eb18-4f90-b2e1-4e16c80f4d15';
 const organization = '847bb7bc-2a3a-48d0-81d1-eccac99ce962';
 
@@ -41,12 +43,15 @@ test('a copied organization id opens neither the photo browser nor its readers',
 const admin = 'https://madeup.supabase.co/auth/v1/admin/users';
 const sql = 'https://api.supabase.com/v1/projects/madeup/database/query/read-only';
 
-async function failedCreation(reply: 'occupied' | 'unmarked' | 'lost' | 'race' | 'replaced') {
+async function failedCreation(
+  reply: 'occupied' | 'unmarked' | 'lost' | 'race' | 'replaced' | { email: string },
+) {
   const lines: string[] = [];
   const kit = fakeKit(lines);
   const calls: string[] = [];
   const queries: string[] = [];
   let issuance: string | undefined;
+  let createdEmail: string | undefined;
   const answer = async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
     const url = String(input);
     calls.push(`${init?.redirect} ${init?.method ?? 'GET'} ${url}`);
@@ -61,7 +66,7 @@ async function failedCreation(reply: 'occupied' | 'unmarked' | 'lost' | 'race' |
             id: actor,
             run_marker: run,
             retired_marker: null,
-            email: runActorEmail(run),
+            email: adminEmail,
             created_at: '2026-11-25T15:00:00Z',
           },
         ]);
@@ -69,18 +74,20 @@ async function failedCreation(reply: 'occupied' | 'unmarked' | 'lost' | 'race' |
         return Response.json([{ id: organization, name: runOrganizationName(run), admin_id: actor }]);
       return Response.json([]);
     }
-    if (url === admin && typeof init?.body === 'string')
+    if (url === admin && typeof init?.body === 'string') {
       issuance = /"werkflow_agent_issuance":"([a-f0-9]+)"/.exec(init.body)?.[1];
+      createdEmail = /"email":"([^"]+)"/.exec(init.body)?.[1];
+    }
     if (url === admin && (reply === 'unmarked' || reply === 'replaced'))
       return Response.json({
         id: reply === 'unmarked' ? actor : organization,
-        email: runActorEmail(run),
+        email: adminEmail,
         app_metadata: {},
       });
-    if (url === admin + '/' + actor)
+    if (url === admin + '/' + actor && (init?.method ?? 'GET') === 'GET')
       return Response.json({
         id: actor,
-        email: runActorEmail(run),
+        email: typeof reply === 'string' ? adminEmail : reply.email,
         app_metadata: {
           werkflow_agent_run: reply === 'lost' ? 'changed' : run,
           werkflow_agent_issuance: reply === 'race' ? 'another-creation' : issuance,
@@ -91,20 +98,25 @@ async function failedCreation(reply: 'occupied' | 'unmarked' | 'lost' | 'race' |
   const network = spyOn(globalThis, 'fetch').mockImplementation(
     Object.assign(answer, { preconnect: fetch.preconnect }),
   );
+  const browser = spyOn(chromium, 'launch').mockRejectedValue(new Error('Unexpected browser'));
   try {
     expect(
       await runPhotoJourney(kit, run, async () => {
         throw new Error('Unexpected browser');
       }),
     ).toBe(false);
+    expect(browser).not.toHaveBeenCalled();
   } finally {
+    browser.mockRestore();
     network.mockRestore();
   }
   if (reply !== 'occupied') {
+    expect(createdEmail).toBe(adminEmail);
     expect(issuance).toBeTruthy();
     expect(lines.join(' ')).not.toContain(issuance ?? '');
   }
   expect(lines.at(-1)).toContain('result=failed');
+  expect(lines.join(' ')).not.toContain('@');
   expect(queries.join(' ')).not.toMatch(/\b(insert|update|delete|call)\b/i);
   return { calls: calls.filter((call) => call !== `manual POST ${sql}`), queries, log: lines.join(' ') };
 }
@@ -113,13 +125,18 @@ test('an occupied run id stops before creation, re-key or cleanup', async () => 
   const { calls, queries, log } = await failedCreation('occupied');
   expect(calls).toEqual([]);
   expect(queries).toHaveLength(1);
-  for (const mark of [run, runActorEmail(run), runOrganizationName(run), 'werkflow_agent_run'])
+  for (const mark of [run, adminEmail, runOrganizationName(run), 'werkflow_agent_run'])
     expect(queries[0]).toContain(mark);
   expect(log).toContain('Run id already in use');
 });
 
-test('a concurrent creation or replaced actor cannot be re-keyed even with the same run mark', async () => {
-  for (const reply of ['race', 'replaced'] as const) {
+test('a concurrent creation, replaced actor or changed Admin address cannot be re-keyed with the same run mark', async () => {
+  for (const reply of [
+    'race',
+    'replaced',
+    { email: `agent+${run}@werkflow-agents.test` },
+    { email: runMemberEmail(run, 'employee') },
+  ] as const) {
     const { calls, log } = await failedCreation(reply);
     expect(calls).toEqual([`manual POST ${admin}`, `manual GET ${admin}/${actor}`]);
     expect(log).toContain('nothing changed');
@@ -129,7 +146,7 @@ test('a concurrent creation or replaced actor cannot be re-keyed even with the s
 test('an unmarked creation is reported by run and actor without trusting its id for cleanup', async () => {
   const { calls, queries, log } = await failedCreation('unmarked');
   expect(calls).toEqual([`manual POST ${admin}`]);
-  expect(queries.some((body) => body.includes('run.marker') && body.includes(runActorEmail(run)))).toBe(true);
+  expect(queries).toContain(JSON.stringify(runActorsQuery(run)));
   expect(log).toContain(`possible actor left on staging: run=${run} actor=${actor}`);
   expect(log).not.toContain('left=0');
 });
@@ -138,9 +155,7 @@ test('a lost creation reply still cleans only this run and reports the actor and
   const { calls, queries, log } = await failedCreation('lost');
   expect(log).toContain(`possible actor left on staging: run=${run} actor=unknown`);
   expect(calls).toEqual([`manual POST ${admin}`, `manual GET ${admin}/${actor}`]);
-  expect(
-    queries.filter((body) => body.includes(runActorEmail(run)) && body.includes('and email = $4')),
-  ).toHaveLength(2);
+  expect(queries.filter((body) => body === JSON.stringify(runActorsQuery(run)))).toHaveLength(2);
   expect(
     queries.filter((body) => body.includes('where name = $1') && body.includes(runOrganizationName(run))),
   ).toHaveLength(2);
