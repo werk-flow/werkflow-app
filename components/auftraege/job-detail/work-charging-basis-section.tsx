@@ -66,7 +66,7 @@ export function WorkChargingBasisSection({
   return (
     <section aria-labelledby="work-charging-basis-title" className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <SectionTitle id="work-charging-basis-title" className="mr-auto">
+        <SectionTitle as="h2" id="work-charging-basis-title" className="mr-auto text-foreground">
           Abrechnungsgrundlage
         </SectionTitle>
         {order === 'none' && current && (
@@ -124,7 +124,7 @@ function ChargingBasisVersions({
   superseded: boolean;
 }) {
   return (
-    <div className="space-y-3 rounded-lg border bg-card p-4 text-sm">
+    <div className="space-y-3 text-sm">
       {superseded && (
         <p className="text-muted-foreground">
           Abgelöst durch den Auftragsumfang aus dem angenommenen Angebot. Die erfassten Fassungen bleiben
@@ -136,7 +136,7 @@ function ChargingBasisVersions({
         <FormDisclosure label={`Frühere Fassungen (${earlier.length})`}>
           <ol className="space-y-3">
             {earlier.map((version) => (
-              <li key={version.id} className="rounded-md border p-3">
+              <li key={version.id} className="border-t pt-3">
                 <ChargingBasisVersionView version={version} />
               </li>
             ))}
@@ -225,7 +225,7 @@ export function ChargingRates({ pricing }: { pricing: ChargingPricing }) {
 /** No charging basis yet: the section says why it matters, and recording one is a section action. */
 function NoChargingBasis({ disabled, onRecord }: { disabled: boolean; onRecord: () => void }) {
   return (
-    <div className="space-y-3 rounded-lg border bg-card p-4">
+    <div className="space-y-3">
       <EmptyState
         size="compact"
         title="Keine Abrechnungsgrundlage erfasst."

@@ -15,6 +15,7 @@ import {
 } from './work-lifecycle-blockers-section';
 import { workLifecycleDependenciesSection } from './work-lifecycle-dependencies-section';
 import type { WorkLifecycleDialogOpener } from './work-lifecycle-dialog-state';
+import type { OfficeStep, OfficeWork } from './work-lifecycle-office';
 import { workLifecycleGatesAndHistory } from './work-lifecycle-gates-history';
 import { WorkLifecycleReadinessSection } from './work-lifecycle-status';
 import { FieldTransitionActions, WorkLifecycleTransitionActions } from './work-lifecycle-transition-actions';
@@ -41,6 +42,7 @@ export function WorkLifecycleRemoteUpdateHint({
 }
 
 type WorkLifecycleCardSectionsProps = {
+  office: (OfficeStep & { work: OfficeWork }) | null;
   snapshot: WorkLifecycleSnapshot;
   transitions: readonly WorkExecutionState[];
   view: WorkLifecycleView;
@@ -100,6 +102,15 @@ function transitionActions({
   );
 }
 
+function UnmetDependencies({ count }: { count: number }): ReactElement {
+  return (
+    <p className="flex items-center gap-2 text-sm text-warning-text">
+      <LockKeyhole className="size-4 shrink-0" />
+      {count} offene Voraussetzung(en) beeinflussen die nächste Änderung.
+    </p>
+  );
+}
+
 /** The live regions stay mounted as the field worker changes tabs. */
 export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps): ReactElement {
   const {
@@ -114,11 +125,24 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
     openDialog,
   } = props;
   const tab = useFieldTab();
-  const actions = transitionActions(props);
-  const history = workLifecycleGatesAndHistory({ snapshot });
-  const readiness = <WorkLifecycleReadinessSection snapshot={snapshot} onRetry={view.replace} />;
-  return (
+  const next = props.office && props.office.work.step({ ...props, office: props.office });
+  const handover = props.office?.jobSteps?.handover;
+  const actions = transitionActions(
+    next?.promoted
+      ? { ...props, transitions: props.transitions.filter((state) => state !== next.promoted) }
+      : props,
+  );
+  const history = (props.office?.work.completion ?? workLifecycleGatesAndHistory)(snapshot);
+  const readiness = (
+    <WorkLifecycleReadinessSection
+      officeChecks={props.office?.work.checks}
+      snapshot={snapshot}
+      onRetry={view.replace}
+    />
+  );
+  const lifecycle = (
     <StaleRegion stale={view.isStale} onRetry={view.replace} className="flex flex-col gap-4">
+      {next?.panel}
       {tab ? (
         <div data-field-tab="work" hidden={tab !== 'work'} className="space-y-4">
           <FieldStale.Provider value={view.isStale}>{actions}</FieldStale.Provider>
@@ -135,12 +159,14 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
         data-field-tab="work"
         hidden={Boolean(tab && tab !== 'work')}
         id="offene-punkte"
+        tabIndex={next ? -1 : undefined}
         className="grid scroll-mt-28 gap-6 lg:grid-cols-2"
       >
         {workLifecycleBlockersSection({
           snapshot,
           isManager,
           readOnly,
+          promotedParking: next?.unpark,
           ownerNames,
           ownOwnerId,
           rowBusy,
@@ -151,13 +177,15 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
       {isManager && snapshot.resolvedBlockers.length > 0 && (
         <WorkLifecycleResolvedBlockers snapshot={snapshot} openDialog={openDialog} />
       )}
-      {tab ? <div hidden={tab !== 'order'}>{history}</div> : history}
-      {unmetDependencies > 0 && (
-        <p className="flex items-center gap-2 text-sm text-warning-text">
-          <LockKeyhole className="size-4 shrink-0" />
-          {unmetDependencies} offene Voraussetzung(en) beeinflussen die nächste Änderung.
-        </p>
-      )}
+      {!next && (tab ? <div hidden={tab !== 'order'}>{history}</div> : history)}
+      {unmetDependencies > 0 && <UnmetDependencies count={unmetDependencies} />}
+      {next && history}
     </StaleRegion>
+  );
+  return (
+    <>
+      {lifecycle}
+      {handover?.summary(!view.isStale && !!next?.handoverPromoted)}
+    </>
   );
 }
