@@ -1,9 +1,11 @@
 'use client';
 
 import { useMemo } from 'react';
+import { isSameLocalDay } from '@werkflow/domain/berlin';
 
+import { automaticBlockBreaks, calculateCalendarWorkBlocks } from '@/lib/time-tracking/calendar-blocks';
 import { getAutomaticBreakRanges, type AutomaticBreakRange } from '@/lib/time-tracking/settings';
-import type { TimeEntry } from '@/lib/time-tracking/types';
+import type { InteractiveCalendarSession, TimeEntry } from '@/lib/time-tracking/types';
 import {
   applyDatePart,
   buildDraftEntry,
@@ -63,6 +65,38 @@ function endWithoutClockOut(
     : recordedEnd;
 }
 
+/** Rebuild the same block in its day with just the draft's clock times. A delegate has no day. */
+function editedMixedBreaks(
+  session: InteractiveCalendarSession,
+  start: Date,
+  end: Date,
+): AutomaticBreakRange[] | undefined {
+  const { dayEntries, sourceEntries, clockIn, clockOut, breakPolicy } = session;
+  // An approval card can carry a proposal's breaks but only the recorded entries.
+  if (
+    !dayEntries ||
+    !sourceEntries?.some((entry) => entry.activityKind === 'standby') ||
+    !clockIn ||
+    !breakPolicy
+  )
+    return;
+  const entries = dayEntries.map((entry) => {
+    if (entry.id === clockIn.id) return { ...entry, timestamp: start.toISOString() };
+    if (entry.entryType === 'clock_out' && entry.id === clockOut?.id)
+      return { ...entry, timestamp: end.toISOString() };
+    return entry;
+  });
+  const block = calculateCalendarWorkBlocks(entries).find(({ id }) => id === session.calendarBlockId);
+  // An incomplete draft can split or join blocks. Never preview another block's breaks.
+  if (
+    !block ||
+    block.sourceEntries.length !== sourceEntries.length ||
+    !sourceEntries.every((entry, index) => entry.id === block.sourceEntries[index]?.id)
+  )
+    return;
+  return automaticBlockBreaks(block, end, breakPolicy).ranges;
+}
+
 /**
  * The breaks the dialog shows (the draft, or the one derived from the
  * organization's automatic break rule) and the block totals that follow. Only
@@ -80,7 +114,7 @@ export function useEntryDetailsDisplayedBreaks(
     entryUserId,
     entryOrganizationId,
   } = snapshot;
-  const { breakPolicy, breakDayPosition, clockOut: endEntry, boundaryAt } = interactiveSession;
+  const { clockOut: endEntry, boundaryAt } = interactiveSession;
   const { editedClockIn, editedClockOut, editedBreaks, editedBlockDate } = draft;
 
   const blockStart = editedClockIn ?? clockInDate;
@@ -93,31 +127,40 @@ export function useEntryDetailsDisplayedBreaks(
     [editedClockOut, clockOutDate, endEntry, editedBreaks, editedBlockDate, boundaryAt],
   );
 
-  const automaticDisplayBreaks = useMemo(
-    () =>
-      isAutomaticBreakMode
-        ? automaticEditableBreaks(
-            getAutomaticBreakRanges(blockStart, blockEnd, breakPolicy, breakDayPosition),
-            entryUserId,
-            entryOrganizationId,
-          )
-        : [],
-    [
-      blockStart,
-      blockEnd,
-      breakPolicy,
-      breakDayPosition,
+  const displayedBreaks = useMemo(() => {
+    if (!isAutomaticBreakMode) return editedBreaks;
+    const { breakPolicy, breakDayPosition, breaks: supplied } = interactiveSession;
+    if (!breakDayPosition && supplied) {
+      const unchanged =
+        blockStart?.getTime() === clockInDate?.getTime() &&
+        (!clockOutDate || blockEnd.getTime() === clockOutDate.getTime());
+      if (!draft.isEditing || unchanged || !interactiveSession.dayEntries || !blockStart || !clockInDate)
+        return buildEditableBreaks(supplied);
+      // Only the original Berlin day is available. A date move keeps the existing single-block preview.
+      if (isSameLocalDay(blockStart, clockInDate)) {
+        const ranges = editedMixedBreaks(interactiveSession, blockStart, blockEnd);
+        return ranges
+          ? automaticEditableBreaks(ranges, entryUserId, entryOrganizationId)
+          : buildEditableBreaks(supplied);
+      }
+    }
+    return automaticEditableBreaks(
+      getAutomaticBreakRanges(blockStart, blockEnd, breakPolicy, breakDayPosition),
       entryUserId,
       entryOrganizationId,
-      isAutomaticBreakMode,
-    ],
-  );
-  // A delegate gets the computed breaks alone, without the rest of the day's minutes.
-  const displayedBreaks = !isAutomaticBreakMode
-    ? editedBreaks
-    : !draft.isEditing && !breakDayPosition && interactiveSession.breaks
-      ? buildEditableBreaks(interactiveSession.breaks)
-      : automaticDisplayBreaks;
+    );
+  }, [
+    blockStart,
+    blockEnd,
+    clockInDate,
+    clockOutDate,
+    draft.isEditing,
+    editedBreaks,
+    entryUserId,
+    entryOrganizationId,
+    interactiveSession,
+    isAutomaticBreakMode,
+  ]);
   const breakMinutes = (workBreak: EditableBreak) => getBreakMinutesInBlock(workBreak, blockStart, blockEnd);
   const totalBreakMinutes = displayedBreaks.reduce((total, workBreak) => total + breakMinutes(workBreak), 0);
   const totalWorkMinutes = blockStart ? getBlockWorkMinutes(blockStart, blockEnd, displayedBreaks) : null;

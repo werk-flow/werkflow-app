@@ -6,6 +6,7 @@ import { entryBusinessDate, getEffectiveTimeEntries, goesOnAsBreak } from '@werk
 import type { BreakPolicyValues } from '@werkflow/domain/clock-state';
 import {
   getAutomaticBreakRanges,
+  type AutomaticBreakRange,
   type BreakDayPosition,
   resolveBreakPolicyAtTimestamp,
   type OrganizationTimeTrackingSettings,
@@ -262,7 +263,11 @@ function breakPresence(block: CalendarWorkBlock, endMs: number) {
   return { spans, countedMs };
 }
 
-function automaticBlockBreaks(block: CalendarWorkBlock, end: Date, policy: BreakPolicyValues) {
+export function automaticBlockBreaks(
+  block: CalendarWorkBlock,
+  end: Date,
+  policy: BreakPolicyValues,
+): { ranges: AutomaticBreakRange[]; mixed: boolean } {
   const { spans, countedMs } = breakPresence(block, end.getTime());
   const position = block.breakDayPosition;
   let beforeMinutes = position?.beforeMinutes ?? 0;
@@ -414,7 +419,7 @@ export function createSessionFromCalendarBlock(
     ...(block.dayEntries ? { dayEntries: block.dayEntries } : {}),
     breaks,
     ...(displayPolicy ? { breakPolicy: displayPolicy } : {}),
-    // The dialog can recompute a single continuous span. For mixed blocks it needs the projected breaks.
+    // A single position describes only continuous presence. Mixed blocks need the projected breaks.
     ...(!automatic?.mixed && block.breakDayPosition ? { breakDayPosition: block.breakDayPosition } : {}),
     isCompositeBlock: block.isComposite,
     isOnBreakBlock: block.isOnBreak,
