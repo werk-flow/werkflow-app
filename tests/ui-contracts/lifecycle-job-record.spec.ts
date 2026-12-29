@@ -307,7 +307,7 @@ test('recovery seeds the first live read, including stale controls on failure', 
 
 test('a failed route read keeps the record and cancellation draft mounted', async ({ page }) => {
   await openRecord(page, 'ready');
-  const facts = await page.getByRole('heading', { name: 'Details', exact: true }).elementHandle();
+  const facts = await page.getByRole('heading', { name: 'Auftrag', exact: true }).elementHandle();
   await page.getByTestId('work-lifecycle-card').getByRole('button', { name: 'Stornieren' }).click();
   const dialog = page.getByRole('dialog', { name: 'Stornieren' });
   const reason = dialog.getByRole('textbox', { name: 'Grund' });
@@ -331,6 +331,34 @@ test('legacy completion stays distinct from a recorded handover state', async ({
   });
   await openContractFixture(page, 'edit-job');
   await expect(page.getByRole('main').locator('[data-job-state]')).toContainText('Fertig · Altbestand');
+});
+
+test('the project lead shares the compact Auftrag columns with its loading row', async ({
+  page,
+  context,
+}) => {
+  const ready = await context.newPage();
+  await Promise.all([openRecord(page, 'project-loading'), openRecord(ready, 'project')]);
+  const facts = ready.getByRole('region', { name: 'Auftrag', exact: true });
+  await expect(facts.getByRole('heading', { name: 'Auftrag', exact: true })).toBeVisible();
+  const leadRegion = { name: 'Projektleitung', exact: true };
+  await expect(facts.getByRole('region', leadRegion).getByRole('definition')).toHaveText('Alex Beispiel');
+  for (const width of [320, 375, 768, 1280, 1920]) {
+    for (const view of [page, ready]) {
+      await officeHeader(view, width);
+      const lead = view.getByRole('region', leadRegion);
+      const label = lead.getByRole('term');
+      await expect(label).toHaveText('Projektleitung');
+      const [term, value] = await Promise.all([
+        label.boundingBox(),
+        lead.getByRole('definition').boundingBox(),
+      ]);
+      if (!term || !value) throw Error('Missing lead fact at ' + width);
+      expect(term.width).toBe(96);
+      expect(value.x - term.x - term.width).toBe(12);
+      expect(value.y).toBe(term.y);
+    }
+  }
 });
 
 test('the project job links to its parent, names its lead read-only and sends multiple visits to the board', async ({

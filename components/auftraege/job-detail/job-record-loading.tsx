@@ -11,6 +11,7 @@ import { RecordPageFrame, type StandardRecord } from '@/components/shared/record
 import { JOB_DISPATCH_CARD_SKELETON } from './job-dispatch-card';
 import { RecordRow } from '@/components/shared/record-rows';
 import { jobMaterialsLoading } from '@/components/inventar/job-materials-loading';
+import { FormDisclosureSkeleton } from '@/components/ui/form-disclosure';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -100,20 +101,26 @@ function jobLoadingFacts(nested: boolean) {
         <ButtonSkeleton variant="outline">{labels.NO_PROJECT}</ButtonSkeleton>
       ),
     ),
-    jobPlaceholder('details', 'Details', <MetadataFacts fields={facts} loading />),
     jobPlaceholder(
-      'lead',
-      'Projektleitung',
-      nested ? (
-        workPlaceholder('Alex Beispiel', 'w-fit text-action')
-      ) : (
-        <div className="space-y-3">
-          <Skeleton className="h-16" />
-          <ButtonSkeleton variant="outline" size="sm">
-            Projektleitung benennen
-          </ButtonSkeleton>
-        </div>
-      ),
+      'details',
+      'Auftrag',
+      <div className="space-y-1.5">
+        <MetadataFacts fields={facts} loading />
+        <section aria-label="Projektleitung" className="space-y-3">
+          <div>
+            <MetadataFacts fields={[{ label: 'Projektleitung', value: '' }]} loading />
+            {!nested && workPlaceholder('seit 01.11.2026', 'ml-27 w-fit text-xs')}
+          </div>
+          {!nested && (
+            <>
+              <ButtonSkeleton variant="outline" size="sm">
+                Ändern oder beenden
+              </ButtonSkeleton>
+              <FormDisclosureSkeleton className="w-16" />
+            </>
+          )}
+        </section>
+      </div>,
     ),
     { id: 'parties', region: <WorkBillingPartiesSkeleton bare /> },
   ];
