@@ -353,8 +353,8 @@ function officeCompletion(snapshot: WorkLifecycleSnapshot, separateHistory: bool
 
 function officeHistory(snapshot: WorkLifecycleSnapshot) {
   return (
-    <section id="arbeitsverlauf" tabIndex={-1} className="scroll-mt-28 space-y-2">
-      <SectionTitle as="h2" className="text-foreground">
+    <section id="arbeitsverlauf" tabIndex={-1} className="scroll-mt-28">
+      <SectionTitle as="h2" className="mb-2.5 text-foreground">
         Verlauf
       </SectionTitle>
       <div className="divide-y">
