@@ -1,6 +1,6 @@
 import { STORAGE_FAILED } from '@/clock-messages';
 import { announceToWorker } from '@/components/worker-feedback';
-import { Keyboard, Linking, StyleSheet, View } from 'react-native';
+import { Keyboard, StyleSheet, View } from 'react-native';
 import { LegalLinks } from '@/components/legal-links';
 import { RetryBanner } from '@/components/retry-banner';
 import { useSignInForm } from '@/components/sign-in-form';
@@ -9,6 +9,7 @@ import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Heading, Text } from '@/components/ui/text';
 import { TextField } from '@/components/ui/text-field';
+import { openPage } from '@/components/ways-out';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
 import { END_REASONS, unsentWorkNotice, WIPE_FAILED } from '@/messages';
 import { signIn, useHeldWork, useOutdated, wipe } from '@/session/phone-session';
@@ -72,7 +73,7 @@ export function SignInScreen({
                 variant="link"
                 align="right"
                 label="Passwort vergessen?"
-                onPress={() => void Linking.openURL(FORGOT_PASSWORD_URL)}
+                onPress={() => openPage(FORGOT_PASSWORD_URL)}
               />
             </View>
           </View>
