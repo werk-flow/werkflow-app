@@ -96,14 +96,15 @@ Owner: [the docs index](docs/README.md#how-to-work), with the `writing-for-agent
 
 ## Hit every surface
 
-Before UI work is done, check each surface and name in the PR those that applied:
+Check each UI surface. List applicable ones in PRs.
 
-- **Roles:** `admin`, `buero` and `employee`. Keep intentional role differences and the organization boundary; the server enforces both. Favor defaults over configuration.
-- **Screens:** phone at 375 px and desktop.
+- **Roles:** `admin`, `buero`, `employee`. Enforce intentional role differences and organization boundaries server-side. Favor defaults over configuration.
+- **Web:** phone at 375 px and desktop.
+- **[Field app](apps/mobile/e2e/field-flows.ts):** Android and iOS. Use [mobile registry](docs/technical/phone-design.md) controls with native interactions.
 - **Themes:** light and dark.
 - **States:** empty, loading and error.
-- **Copy:** natural German that says "du".
-- **Captures:** each changed screen before and after (`@ACCEPT`).
+- **Copy:** natural German with "du".
+- **Captures:** each changed screen before and after (web `@ACCEPT`, both native platforms).
 
 ## Decide or ask
 

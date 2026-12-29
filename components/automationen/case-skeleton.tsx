@@ -5,14 +5,8 @@ import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RecordPage } from '@/components/shared/record-page';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useShownServerNavEntries } from '@/components/sidebar/server-nav-entry';
-import {
-  ASK_CUSTOMER,
-  CASE_PHOTOS_GRID,
-  caseBack,
-  CLOSE_CASE,
-  CONVERT_CASE,
-  PHOTO_CHECK_NOTE,
-} from './case-frame';
+import { PHOTO_CHECK_NOTE } from '@/lib/photo-cases/messages';
+import { ASK_CUSTOMER, caseBack, CASE_PDF, CASE_PHOTOS_GRID, CLOSE_CASE, CONVERT_CASE } from './case-frame';
 
 /** The topic, the customer's own words and, after an empty line, an answer: how most cases are sent. */
 function ConcernSkeleton() {
@@ -79,6 +73,7 @@ export function CasePageSkeleton() {
         badges: 'small',
         customer: true,
         address: true,
+        action: CASE_PDF,
         menu: true,
         quick: [CALL_CUSTOMER, ROUTE_TO_CUSTOMER],
         next: { action: CONVERT_CASE, secondary: [ASK_CUSTOMER, CLOSE_CASE] },

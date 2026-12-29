@@ -203,6 +203,12 @@ test('corrections load and approved leave holds its place while the lazy section
   await openContractFixture(page, 'approvals', { stylesheet: true });
   await expect(page.getByRole('main').getByText('Baustelle früher verlassen')).toBeVisible();
   expect(await page.evaluate(() => window.holdApprovalDownloads?.length)).toBe(2);
+  const main = page.getByRole('main');
+  await expect(main.getByText('Zeiteinträge', { exact: true })).toBeVisible();
+  await expect(main.getByText('Alle genehmigen', { exact: true })).toBeAttached();
+  await expect(
+    main.getByRole('region', { name: 'Urlaubsanträge' }).locator('[data-slot="list-row"][data-skeleton]'),
+  ).toHaveCount(3);
   await expect(page.getByRole('button', { name: approveName })).toHaveCount(0);
   const approved = page.getByRole('region', { name: 'Genehmigter Urlaub' });
   const placeholders = approved.locator('[data-slot="list-row"][data-skeleton]');

@@ -29,3 +29,6 @@ test("only a clean photo is stored, under a key of the link's own case, and a br
 
 test('a photo stays whatever its check does, only an answer of the schema sets a result, and the provider gets nothing of the case', () =>
   expectFixturePasses('../testing/fixtures/photo-check-boundaries.ts'));
+
+test('only the released office can print its own sent case and a failed read gives no partial PDF', () =>
+  expectFixturePasses('../testing/fixtures/photo-case-pdf-boundaries.ts'));

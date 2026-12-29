@@ -60,6 +60,9 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
         {
           name: 'isolated-service-boundaries',
           setup(builder) {
+            builder.onResolve({ filter: /^@\/lib\/incoming-invoices\/decision-actions$/ }, () => ({
+              path: join(import.meta.dir, 'incoming-record-boundaries.tsx'),
+            }));
             // Next aliases its Flight client to the Turbopack build.
             builder.onResolve({ filter: /^react-server-dom-webpack\/client$/ }, () => ({
               path: Bun.resolveSync(
@@ -605,7 +608,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               { filter: /^(?:next\/navigation|next\/link|@\/hooks\/use-realtime-router-refresh)$/ },
               (args) => {
                 if (
-                  !/\/(?:(?:open-items|incoming|accounting-months)-[^/]+|incoming\/record)\.tsx$/.test(
+                  !/\/(?:(?:open-items|incoming|accounting-months)-[^/]+|incoming\/(?:record|next-step))\.tsx$/.test(
                     args.importer,
                   )
                 )

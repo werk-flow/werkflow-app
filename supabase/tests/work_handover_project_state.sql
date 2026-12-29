@@ -94,7 +94,7 @@ begin
       from public.work_handover_draft_items item where item.package_id = p_project),
     p_document_id => gen_random_uuid(), p_document_link_id => gen_random_uuid(),
     p_storage_path => p_org::text || '/work-handover-packages/' || v_release
-      || '/sql-test-v1-' || repeat('b', 64) || '.html',
+      || '/' || gen_random_uuid() || '-sql-test-v1-' || repeat('b', 64) || '.html',
     p_file_name => 'uebergabe-' || v_release || '.html', p_size_bytes => 1,
     p_renderer_version => 'sql-test-v1', p_content_hash => repeat('b', 64));
 end;
