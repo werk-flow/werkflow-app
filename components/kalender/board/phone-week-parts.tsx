@@ -25,7 +25,7 @@ export const PHONE_DAY_OFFSET = DATE_STYLE.height + 14;
 export function phoneWeekPeriod(date: string, today: string, anchor: Date, weeks: number) {
   return (
     <div className="text-xs">
-      <div data-week-date="" className="text-sm font-semibold text-foreground">
+      <div data-week-date="" className="text-sm leading-normal font-bold text-foreground">
         {WEEKDAY_SHORT[getLocalWeekday(date)]} {formatRefusalDate(date)}
       </div>
       {calendarWeekPeriod(anchor, weeks).label} ·{' '}
@@ -49,11 +49,11 @@ export function PhoneGroup({ heading, children }: { heading: ReactNode; children
 
 function dateButtonClass(active: boolean, today: boolean) {
   return cn(
-    'flex flex-1 flex-col items-center justify-center gap-0.5 rounded-md border text-xs font-semibold',
+    'flex flex-1 flex-col items-center justify-center gap-0.5 rounded-md border text-xs leading-normal',
     active
-      ? 'border-transparent bg-foreground text-background'
+      ? 'border-transparent bg-foreground text-background focus-visible:border-4 focus-visible:border-background'
       : today
-        ? 'border-primary-text text-primary-text'
+        ? 'border-primary-text bg-card text-primary-text'
         : 'bg-card text-muted-foreground',
   );
 }
@@ -63,16 +63,20 @@ type DatesProps = { columns: readonly BoardColumn[] } & (
   | { id?: never; selection?: never; loading: 'rows'; selectedDate?: string | undefined }
 );
 
+export function revealSelectedPhoneDate(root: HTMLElement | null) {
+  const tab = root?.querySelector<HTMLElement>('[data-week-date][aria-pressed=true]');
+  const strip = tab?.parentElement;
+  if (strip && tab)
+    strip.scrollLeft += inlineScrollDelta(strip.getBoundingClientRect(), tab.getBoundingClientRect());
+}
+
 /** Only the strip scrolls sideways. With a loaded list, focus its day. Without one, the caller opens that day directly. */
 export function PhoneDates(props: DatesProps) {
   const { columns, id, selection, loading } = props;
   const selected = selection?.date ?? props.selectedDate ?? columns[0]?.date;
   const strip = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const root = strip.current;
-    const tab = root?.querySelector<HTMLElement>('[aria-pressed=true]');
-    if (root && tab)
-      root.scrollLeft += inlineScrollDelta(root.getBoundingClientRect(), tab.getBoundingClientRect());
+    revealSelectedPhoneDate(strip.current);
   }, [selected, columns]);
   return (
     <>
@@ -86,6 +90,7 @@ export function PhoneDates(props: DatesProps) {
             return (
               <PlainButton
                 data-week-date=""
+                focusAppearance="surface"
                 key={date}
                 style={DATE_STYLE}
                 className={dateButtonClass(active, isToday)}
@@ -104,9 +109,9 @@ export function PhoneDates(props: DatesProps) {
                 }}
               >
                 {WEEKDAY_SHORT[weekday]}
-                <span className={cn('text-sm', !active && !isToday && 'text-foreground')}>
+                <b className={cn('text-sm leading-normal', !active && !isToday && 'text-foreground')}>
                   {Number(date.slice(8))}
-                </span>
+                </b>
               </PlainButton>
             );
           })}
