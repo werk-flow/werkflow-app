@@ -2,7 +2,7 @@ import { CircleDashed, Layers, MapPin } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
 
 import { PageHeaderActions } from '@/components/shared/page-action';
-import { ListContentFrame, ListPageRows, ListPageSkeleton } from '@/components/shared/list-page-frame';
+import { ListContentFrame, ListPageSkeleton } from '@/components/shared/list-page-frame';
 import {
   ListFilterSheetSkeleton,
   ListFiltersSkeleton,
@@ -75,20 +75,25 @@ type ServiceList = {
   columns: readonly SkeletonColumn[];
 };
 
-/** The rows as a table from `md`; `ListPageRows` holds the phone's. */
-export function ServiceTable({
+/** Use the same container as Wartung. A sidebar or preview can leave too little room for a table. */
+export function ServiceRows({
   columns,
+  compact,
   children,
 }: {
   columns: ServiceList['columns'];
+  compact: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <div className="hidden md:block">
-      <Table list className="table-fixed" style={{ minWidth: 'calc(var(--spacing) * 180)' }}>
-        <ColumnsTableHeader columns={columns} />
-        <TableBody>{children}</TableBody>
-      </Table>
+    <div className="@container/maintenance">
+      <div className="divide-y @3xl/maintenance:hidden">{compact}</div>
+      <div className="hidden @3xl/maintenance:block">
+        <Table list className="table-fixed">
+          <ColumnsTableHeader columns={columns} />
+          <TableBody>{children}</TableBody>
+        </Table>
+      </div>
     </div>
   );
 }
@@ -141,21 +146,19 @@ export function ServiceListSkeleton({
         results={{
           kind: 'loading',
           skeleton: (
-            <>
-              <ListPageRows composed>
-                {Array.from({ length: 6 }, (_, index) => (
-                  <ListResultSkeleton
-                    key={index}
-                    status={<span className="h-5.5 w-21" />}
-                    subtitle=" "
-                    meta={<span className={phoneMetaHeight} />}
-                  />
-                ))}
-              </ListPageRows>
-              <ServiceTable columns={columns}>
-                <SkeletonRows columns={columns} interactive />
-              </ServiceTable>
-            </>
+            <ServiceRows
+              columns={columns}
+              compact={Array.from({ length: 6 }, (_, index) => (
+                <ListResultSkeleton
+                  key={index}
+                  status={<span className="h-5.5 w-21" />}
+                  subtitle=" "
+                  meta={<span className={phoneMetaHeight} />}
+                />
+              ))}
+            >
+              <SkeletonRows columns={columns} interactive />
+            </ServiceRows>
           ),
         }}
         detail={
@@ -192,12 +195,16 @@ export function ServiceListSkeleton({
 }
 
 /** How many entries match. The pager adds the range once there is a second page. */
-export function ServiceListCount({ total, noun }: { total: number; noun: string }) {
+export function ServiceListCount({ total, noun }: { total: number | undefined; noun: string }) {
   return (
     <PageHeaderActions>
-      <span role="status">
-        {total} {noun}
-      </span>
+      {total === undefined ? (
+        <div className="h-5" />
+      ) : (
+        <span role="status">
+          {total} {noun}
+        </span>
+      )}
     </PageHeaderActions>
   );
 }

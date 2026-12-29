@@ -7,7 +7,6 @@ import { PageActionButton, usePageAction, usePageActionLoader } from '@/componen
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { useOrganization } from '@/components/organization/organization-context';
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
-import { ListPageRows } from '@/components/shared/list-page';
 import { useRowPreview } from '@/components/shared/list-preview';
 import { RegionContent, type RegionState } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
@@ -38,7 +37,7 @@ import {
   equipmentStateBadge,
   stateLabel,
 } from './equipment-list-rows';
-import { CustomerSite, EQUIPMENT_LIST, ServiceTable } from './service-list-frame';
+import { CustomerSite, EQUIPMENT_LIST, ServiceRows } from './service-list-frame';
 import { ServiceListBody, type ServiceRowPreview } from './service-list-rows';
 import { createSubmissionChannel } from './submission-channel';
 import { useServiceList, usePendingCreates } from './use-service-list';
@@ -62,51 +61,53 @@ function EquipmentRows({
   preview: ServiceRowPreview<EquipmentListItem>;
 }): ReactElement {
   return (
-    <>
-      <ListPageRows composed>
-        {equipment.map((item) => (
-          <EquipmentPhoneRow
-            key={item.id}
-            item={item}
-            state={stateLabel(item)}
-            identity={equipmentIdentity(item)}
-            href={equipmentHref(item.equipmentNumber)}
-          />
-        ))}
-        {pending.map((draft) => (
-          <EquipmentPhoneRow
-            key={draft.id}
-            item={draft}
-            state={EQUIPMENT_STATE_LABELS[draft.state]}
-            identity={EQUIPMENT_CATEGORY_LABELS[draft.category]}
-          />
-        ))}
-      </ListPageRows>
-      <ServiceTable columns={EQUIPMENT_LIST.columns}>
-        {equipment.map((item) => (
-          <EquipmentTableRow key={item.id} item={item} preview={preview} />
-        ))}
-        {pending.map((draft) => (
-          <PendingRow
-            key={draft.id}
-            columns={EQUIPMENT_LIST.columns}
-            cells={{
-              equipment: (
-                <div>
-                  <div className="truncate font-semibold">{draft.name}</div>
-                  <div className="truncate text-xs text-muted-foreground">
-                    {EQUIPMENT_CATEGORY_LABELS[draft.category]}
-                  </div>
+    <ServiceRows
+      columns={EQUIPMENT_LIST.columns}
+      compact={
+        <>
+          {equipment.map((item) => (
+            <EquipmentPhoneRow
+              key={item.id}
+              item={item}
+              state={stateLabel(item)}
+              identity={equipmentIdentity(item)}
+              href={equipmentHref(item.equipmentNumber)}
+            />
+          ))}
+          {pending.map((draft) => (
+            <EquipmentPhoneRow
+              key={draft.id}
+              item={draft}
+              state={EQUIPMENT_STATE_LABELS[draft.state]}
+              identity={EQUIPMENT_CATEGORY_LABELS[draft.category]}
+            />
+          ))}
+        </>
+      }
+    >
+      {equipment.map((item) => (
+        <EquipmentTableRow key={item.id} item={item} preview={preview} />
+      ))}
+      {pending.map((draft) => (
+        <PendingRow
+          key={draft.id}
+          columns={EQUIPMENT_LIST.columns}
+          cells={{
+            equipment: (
+              <div>
+                <div className="truncate font-semibold">{draft.name}</div>
+                <div className="truncate text-xs text-muted-foreground">
+                  {EQUIPMENT_CATEGORY_LABELS[draft.category]}
                 </div>
-              ),
-              site: <CustomerSite clientName={draft.clientName} siteName={draft.siteName} />,
-              manufacturer: <MakeAndModel manufacturer={draft.manufacturer} model={draft.model} />,
-              state: equipmentStateBadge(EQUIPMENT_STATE_LABELS[draft.state]),
-            }}
-          />
-        ))}
-      </ServiceTable>
-    </>
+              </div>
+            ),
+            site: <CustomerSite clientName={draft.clientName} siteName={draft.siteName} />,
+            manufacturer: <MakeAndModel manufacturer={draft.manufacturer} model={draft.model} />,
+            state: equipmentStateBadge(EQUIPMENT_STATE_LABELS[draft.state]),
+          }}
+        />
+      ))}
+    </ServiceRows>
   );
 }
 

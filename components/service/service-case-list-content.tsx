@@ -6,7 +6,6 @@ import { PageActionButton, usePageAction, usePageActionLoader } from '@/componen
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { useOrganization } from '@/components/organization/organization-context';
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
-import { ListPageRows } from '@/components/shared/list-page';
 import { useRowPreview } from '@/components/shared/list-preview';
 import { ListResultRow } from '@/components/shared/list-rows';
 import { RegionContent, type RegionState } from '@/components/shared/section';
@@ -37,7 +36,7 @@ import {
   ServiceCasePreview,
   ServiceCaseTableRow,
 } from './service-case-list-rows';
-import { CustomerSite, SERVICE_CASE_LIST, ServiceTable } from './service-list-frame';
+import { CustomerSite, SERVICE_CASE_LIST, ServiceRows } from './service-list-frame';
 import { ServiceListBody, type ServiceRowPreview } from './service-list-rows';
 import { createSubmissionChannel } from './submission-channel';
 import { useServiceList, usePendingCreates } from './use-service-list';
@@ -67,40 +66,42 @@ function ServiceCaseRows({
   preview: ServiceRowPreview<ServiceCaseListItem>;
 }): ReactElement {
   return (
-    <>
-      <ListPageRows composed>
-        {pending.map((draft) => (
-          <ListResultRow
-            key={draft.id}
-            pending
-            title={draft.summary}
-            status={<CasePill status={draft.status} />}
-            subtitle={`${draft.clientName} · ${draft.siteName}`}
-            meta={SERVICE_CASE_URGENCY_LABELS[draft.urgency]}
-          />
-        ))}
-        {cases.map((item) => (
-          <ServiceCasePhoneRow key={item.id} item={item} />
-        ))}
-      </ListPageRows>
-      <ServiceTable columns={SERVICE_CASE_LIST.columns}>
-        {pending.map((draft) => (
-          <PendingRow
-            key={draft.id}
-            columns={SERVICE_CASE_LIST.columns}
-            cells={{
-              case: <span className="truncate font-semibold">{draft.summary}</span>,
-              site: <CustomerSite clientName={draft.clientName} siteName={draft.siteName} />,
-              urgency: SERVICE_CASE_URGENCY_LABELS[draft.urgency],
-              status: <CasePill status={draft.status} />,
-            }}
-          />
-        ))}
-        {cases.map((item) => (
-          <ServiceCaseTableRow key={item.id} item={item} preview={preview} />
-        ))}
-      </ServiceTable>
-    </>
+    <ServiceRows
+      columns={SERVICE_CASE_LIST.columns}
+      compact={
+        <>
+          {pending.map((draft) => (
+            <ListResultRow
+              key={draft.id}
+              pending
+              title={draft.summary}
+              status={<CasePill status={draft.status} />}
+              subtitle={`${draft.clientName} · ${draft.siteName}`}
+              meta={SERVICE_CASE_URGENCY_LABELS[draft.urgency]}
+            />
+          ))}
+          {cases.map((item) => (
+            <ServiceCasePhoneRow key={item.id} item={item} />
+          ))}
+        </>
+      }
+    >
+      {pending.map((draft) => (
+        <PendingRow
+          key={draft.id}
+          columns={SERVICE_CASE_LIST.columns}
+          cells={{
+            case: <span className="truncate font-semibold">{draft.summary}</span>,
+            site: <CustomerSite clientName={draft.clientName} siteName={draft.siteName} />,
+            urgency: SERVICE_CASE_URGENCY_LABELS[draft.urgency],
+            status: <CasePill status={draft.status} />,
+          }}
+        />
+      ))}
+      {cases.map((item) => (
+        <ServiceCaseTableRow key={item.id} item={item} preview={preview} />
+      ))}
+    </ServiceRows>
   );
 }
 

@@ -1,3 +1,4 @@
+import { ServiceListSwitchPlaceholder } from '@/components/sidebar/org-switch-overlay';
 import {
   ServiceCasesPageSkeleton,
   ServiceCasesSwitchSkeleton,
@@ -32,7 +33,7 @@ type ServiceListContract = {
   reads: string[];
   /** Whether the server answers the next reads, the page's own included. */
   failing: boolean;
-  loading: 'route' | 'switch' | false;
+  loading: 'route' | 'switch' | 'plain' | false;
   cases: ServiceCaseListItem[];
   equipment: EquipmentListItem[];
   /** Ends the running create. It joins the server's rows when it succeeds. */
@@ -242,7 +243,9 @@ export function ServiceListContractFixture({ list }: { list: 'cases' | 'equipmen
   const Loading = cases ? ServiceCasesPageSkeleton : EquipmentPageSkeleton;
   const Switch = cases ? ServiceCasesSwitchSkeleton : EquipmentSwitchSkeleton;
   const content =
-    loading === 'switch' ? (
+    loading === 'plain' ? (
+      <ServiceListSwitchPlaceholder />
+    ) : loading === 'switch' ? (
       <Switch />
     ) : (
       <ServiceListsLayout>

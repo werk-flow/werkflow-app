@@ -99,7 +99,7 @@ export function ServiceListBody({
 }) {
   return (
     <>
-      {total !== undefined && <ServiceListCount total={total} noun={total === 1 ? singular : plural} />}
+      <ServiceListCount total={total} noun={total === 1 ? singular : plural} />
       <ListPageContent
         {...props}
         {...controls}

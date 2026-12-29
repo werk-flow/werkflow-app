@@ -382,11 +382,12 @@ for (const list of ['service-case-list', 'equipment-list'] as const) {
         await page.setViewportSize({ width, height: 900 });
         await expect(page.getByRole('complementary')).toHaveCount(width >= 1536 ? 1 : 0);
         if (list === 'equipment-list' && width >= 768) {
-          const state = page.getByRole('cell', { name: 'Vorübergehend außer Betrieb', exact: true });
-          const badge = state.locator('[data-slot="badge"]');
+          const badge = main
+            .locator('[data-slot="badge"]')
+            .filter({ hasText: 'Vorübergehend außer Betrieb', visible: true });
           await expect(badge).toHaveText('Vorübergehend außer Betrieb');
           const size = await badge.evaluate((element) => {
-            const cell = element.closest('td')?.getBoundingClientRect();
+            const cell = element.closest('td, a')?.getBoundingClientRect();
             const rect = element.getBoundingClientRect();
             return {
               height: rect.height,
@@ -397,7 +398,7 @@ for (const list of ['service-case-list', 'equipment-list'] as const) {
                 element.scrollWidth <= element.clientWidth,
             };
           });
-          expect(size, 'The longest equipment state fits its cell on one line at ' + width).toEqual({
+          expect(size, 'The longest equipment state fits its row on one line at ' + width).toEqual({
             height: 22,
             fits: true,
           });
@@ -417,6 +418,90 @@ for (const list of ['service-case-list', 'equipment-list'] as const) {
         }
         await showRead(page, false);
       }
+    },
+  );
+
+  test(list + ' keeps the first switch header and failed read aligned without a count', async ({ page }) => {
+    await openList(page, list);
+    const main = page.getByRole('main');
+    const header = main.locator('header');
+    const search = main.getByRole('textbox');
+    const count = header.getByRole('status');
+    for (const width of [320, 375, 768, 1280, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(count).toHaveText(cases ? '2 Servicefälle' : '2 Anlagen');
+      const height = await header.evaluate((node) => node.clientHeight);
+      const top = await search.evaluate((node) => node.getBoundingClientRect().top);
+      await showRead(page, 'plain');
+      expect
+        .soft(await header.evaluate((node) => node.clientHeight), 'First switch at ' + width)
+        .toBe(height);
+      await expect(count).toHaveCount(0);
+      await showRead(page, false, true);
+      await expect(
+        visibleText(page, cases ? SERVICE_CASE_LIST.failure : EQUIPMENT_LIST.failure),
+      ).toBeVisible();
+      await expect(count).toHaveCount(0);
+      expect.soft(await header.evaluate((node) => node.clientHeight), 'Failed read at ' + width).toBe(height);
+      expect
+        .soft(await search.evaluate((node) => node.getBoundingClientRect().top), 'Search at ' + width)
+        .toBe(top);
+      await page.evaluate(() => {
+        window.serviceListContract.failing = false;
+      });
+      await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).press('Enter');
+      await expect(count).toBeVisible();
+    }
+  });
+
+  test(
+    list + ' keeps every field in one keyboard and touch target beside the tablet sidebar',
+    async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await openList(page, list);
+      const main = page.getByRole('main');
+      // The fixture omits the shell. Leave its sidebar's space beside the list.
+      await main.evaluate((node) => {
+        node.style.width = 'calc(100% - 248px)';
+      });
+      const table = main.getByRole('table');
+      await expect(table.locator('thead')).toHaveCSS('position', 'sticky');
+      await page.setViewportSize({ width: 1024, height: 900 });
+      await expect(table).toHaveCount(0);
+      await page.setViewportSize({ width: 768, height: 900 });
+      const row = main.getByRole('link', { name: cases ? /Heizung im Dachgeschoss/ : /Gastherme Keller/ });
+      const href = cases ? '/service/faelle/SRV-2026-002' : '/service/anlagen/ANL-2026-001';
+      await expect(table).toHaveCount(0);
+      await expect(row).toHaveAttribute('href', href);
+      await expect(row).toContainText('Hausverwaltung Lindenhof · Lindenstraße 4');
+      await expect(row).toContainText(
+        cases ? 'SRV-2026-002 · 1 Anlage · Hoch' : 'ANL-2026-001 · Wärmeerzeugung',
+      );
+      await expect(row).toContainText(cases ? 'Nacharbeit erforderlich' : 'Musterwerk · GT 20');
+      if (!cases) await expect(row).toContainText('Aktiv');
+      const box = await row.evaluate((node) => {
+        const { x, y, width, height } = node.getBoundingClientRect();
+        return {
+          width,
+          height,
+          hit: node.contains(document.elementFromPoint(x + width - 4, y + height - 4)),
+          fits: node.scrollWidth <= node.clientWidth,
+        };
+      });
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.hit).toBe(true);
+      expect(box.fits).toBe(true);
+      await row.focus();
+      await page.keyboard.press('Tab');
+      await expect(
+        main.getByRole('link', { name: cases ? /Wasserhahn tropft/ : /Lüftung Laden/ }),
+      ).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(row).toBeFocused();
+      await page.route('**/service/**', (route) => route.fulfill({ body: '' }));
+      await page.keyboard.press('Enter');
+      await expect(page).toHaveURL('http://localhost' + href);
     },
   );
 }

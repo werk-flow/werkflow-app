@@ -60,7 +60,15 @@ test('each Service switch skeleton draws the four links of the layout navigation
     'Bereitschaft',
   ]);
   expect(overlaySource).toContain("inArea('Service', SERVICE_NAV_ITEMS.length, Content)");
-  expect(overlaySource.match(/\n    service\(\),/g)).toHaveLength(SERVICE_NAV_ITEMS.length);
+  for (const [prefix, placeholder] of [
+    ['/service/bereitschaft', 'service()'],
+    ['/service/wartung', 'service()'],
+    ['/service/anlagen', 'ServiceListSwitchPlaceholder'],
+    ['/service', 'ServiceListSwitchPlaceholder'],
+  ]) {
+    expect(overlaySource).toContain(`'${prefix}',\n    ${placeholder},`);
+  }
+  expect(overlaySource).toContain('<TabStripSkeleton count={SERVICE_NAV_ITEMS.length} />');
   expect(overlaySource).toContain('service(m.MaintenancePageSkeleton)');
   expect(overlaySource).toContain('service(m.OnCallWeekSkeleton)');
   expect(overlaySource).toContain('page(m.EquipmentSwitchSkeleton)');
