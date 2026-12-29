@@ -5,10 +5,12 @@ import { forwardRef, type ReactNode } from 'react';
 import { StatusPill } from '@/components/ui/badge';
 import { Marker } from '@/components/ui/marker';
 import {
+  SERIES_MARK,
   visitFrame,
   calendarVisitTitle,
   calendarVisitTime,
   type VisitFamily,
+  type WeekVisitSize,
 } from '@/components/shared/calendar-visit';
 import { visitInterval } from '@/lib/calendar/visit-overlaps';
 import { cn, formatBerlinTime } from '@/lib/utils';
@@ -82,6 +84,8 @@ export function cardTime(job: CalendarJob): string {
 export type CalendarCardProps = {
   job: CalendarJob;
   size: CalendarCardSize;
+  /** Only the week grid. The phone day list also uses the board size. */
+  week?: WeekVisitSize;
   chips?: readonly string[];
   details?: VisitDetails | undefined;
   conflict?: boolean;
@@ -152,19 +156,19 @@ function cardPresentation(props: CalendarCardProps) {
     .join(', ');
   const frame = visitFrame(
     family,
-    oneLine ? 'line' : size === 'phone' ? 'phone' : day ? 'day' : 'board',
+    oneLine ? 'line' : size === 'phone' ? 'phone' : day ? 'day' : (props.week ?? 'board'),
     note,
     Boolean(inactive),
   );
   return { name, frame, family, oneLine, day, note, signal, subtitle, time, inactive };
 }
 
-function visitExtras({ compact, chips = [], details, size }: CalendarCardProps) {
+function visitExtras({ compact, chips = [], details, size, week }: CalendarCardProps) {
   return (
     !compact &&
     (chips.length > 0 || details) && (
       <span
-        className="flex min-w-0 flex-wrap gap-1 wrap-anywhere pt-0.5"
+        className={cn('flex min-w-0 flex-wrap gap-1 wrap-anywhere', !week && 'pt-0.5')}
         style={size === 'board' ? { marginInline: 'clamp(-6px, 100% - 96px, 0px)' } : undefined}
       >
         {chips.map((chip) => (
@@ -179,7 +183,7 @@ function visitExtras({ compact, chips = [], details, size }: CalendarCardProps) 
 }
 
 function cardContent(props: CalendarCardProps, presentation: ReturnType<typeof cardPresentation>) {
-  const { job, size, compact = false, locked = false } = props;
+  const { job, size, compact = false, locked = false, week } = props;
   const { family, note, day, inactive, signal, oneLine, subtitle, time } = presentation;
   const place = job.location ?? job.clientAddress;
 
@@ -190,7 +194,8 @@ function cardContent(props: CalendarCardProps, presentation: ReturnType<typeof c
     day,
     locked,
     inactive,
-    series: Boolean(job.seriesId),
+    week,
+    series: !week && Boolean(job.seriesId),
     alert: day || compact || oneLine ? signal : undefined,
     number: size === 'month' ? job.jobNumber : null,
     compact,
@@ -198,7 +203,7 @@ function cardContent(props: CalendarCardProps, presentation: ReturnType<typeof c
   if (oneLine) return title;
   const extra = visitExtras(props);
   const when = job.plannedTime ? (
-    calendarVisitTime(family, time, Boolean(inactive), size === 'phone')
+    calendarVisitTime(family, time, Boolean(inactive), week ?? (size === 'phone' ? 'phone' : 'entry'))
   ) : (
     <span className="text-muted-foreground">{time}</span>
   );
@@ -243,7 +248,14 @@ function cardContent(props: CalendarCardProps, presentation: ReturnType<typeof c
   return (
     <>
       {title}
-      {location}
+      {week && job.seriesId ? (
+        <span className="flex min-w-0 items-center justify-between gap-1">
+          {location}
+          {SERIES_MARK}
+        </span>
+      ) : (
+        location
+      )}
       {when}
       {extra}
     </>
