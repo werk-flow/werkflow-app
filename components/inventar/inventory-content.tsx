@@ -2,7 +2,7 @@
 
 import { FileUp, PackageSearch, RefreshCw } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { useState, type ReactElement, type ReactNode } from 'react';
 
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
@@ -15,9 +15,7 @@ import { Button } from '@/components/ui/button';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { RealtimeTable } from '@/lib/realtime/tables';
-import type { IdsWaitingBaskets } from '@/lib/ids/basket-schemas';
-import type { PurchaseOrderPage } from '@/lib/inventory/order-schemas';
-import type { InventoryMovementPage, InventoryOverview, InventoryOverviewItem } from '@/lib/inventory/types';
+import type { InventoryMovementPage, InventoryOverview } from '@/lib/inventory/types';
 import { lastListPage } from '@/lib/ui/list-pagination';
 import { InventoryDialogs } from './inventory-dialogs';
 import { IdsShopAction } from './ids-shop-action';
@@ -40,7 +38,9 @@ import { InventoryTabSkeleton } from './inventory-tab-skeleton';
 import { OrderTools, PurchaseOrderListSkeleton } from './order-list-skeleton';
 import { useInventoryEditing } from './use-inventory-editing';
 import { useInventoryFilters } from './use-inventory-filters';
-import { InventoryReadRegion, useLastRead } from './inventory-read';
+import { InventoryReadRegion, useOfficeRead, type OfficeRead, type OfficeReads } from './inventory-read';
+import { useInventoryPreview } from './inventory-preview';
+import type { InventoryPreview } from './inventory-item-row-parts';
 
 // Only the office's open tab loads its rows.
 const PurchaseOrderListView = dynamic(
@@ -75,28 +75,7 @@ const OFFICE_INVENTORY_TABLES: readonly RealtimeTable[] = [
   'inventory_page_signals',
 ];
 
-type InventoryContentProps = {
-  overview: InventoryOverview;
-  /** The movement history's page; null on every other tab. */
-  history: InventoryMovementPage | null;
-  /** The orders' page; null on every other tab. */
-  orders: PurchaseOrderPage | null;
-  /** The received IDS baskets waiting for the office; null on every other tab. */
-  waitingBaskets: IdsWaitingBaskets | null;
-};
-
 type Navigation = ReturnType<typeof useListNavigation>;
-
-/** The articles of the open page, in the page's order. */
-function usePageItems({ items, page }: InventoryOverview): InventoryOverviewItem[] {
-  return useMemo(() => {
-    const byId = new Map(items.map((item) => [item.id, item]));
-    return page.ids.flatMap((id) => {
-      const item = byId.get(id);
-      return item ? [item] : [];
-    });
-  }, [items, page.ids]);
-}
 
 /** The page's own layers. The article, Lager and stock dialogs belong to `useInventoryEditing`. */
 function useOfficeLayers() {
@@ -126,40 +105,25 @@ type Filters = ReturnType<typeof useInventoryFilters>;
  * The office's page. A refresh that fails keeps the last lists and every open
  * dialog with its entries; only a page that never loaded shows the failure alone.
  */
-export function InventoryContent({
-  readKey,
-  overview,
-  history,
-  orders,
-  waitingBaskets,
-}: Omit<InventoryContentProps, 'overview'> & {
-  /** Null when the read failed. */
-  overview: InventoryOverview | null;
-  readKey: string;
-}) {
-  // Keep the history and its person choices only for this reader and these filters.
-  const movements = useLastRead(readKey, history?.status === 'loaded' ? history : null);
-  const read = useMemo(
-    () => overview && { overview, history: movements ?? history, orders, waitingBaskets },
-    [overview, movements, history, orders, waitingBaskets],
-  );
-  const shown = useLastRead(readKey, read);
+export function InventoryContent(props: OfficeReads) {
+  const { shown, stale } = useOfficeRead(props);
   if (!shown)
     return (
       <ListPage title={OFFICE_INVENTORY.title}>
         <ListPageContent results={{ kind: 'failed', message: 'Das Inventar konnte nicht geladen werden.' }} />
       </ListPage>
     );
-  return <LoadedInventory data={shown} stale={!read || (history?.status === 'failed' && !!movements)} />;
+  return <LoadedInventory data={shown} stale={stale} />;
 }
 
-function LoadedInventory({ data, stale }: { data: InventoryContentProps; stale: boolean }) {
+function LoadedInventory({ data, stale }: { data: OfficeRead; stale: boolean }) {
   const { overview } = data;
   const { query } = overview.page;
   const navigation = useListNavigation();
   const filters = useInventoryFilters(query, navigation);
   const editing = useInventoryEditing(overview);
   const layers = useOfficeLayers();
+  const { pageItems, preview, detail } = useInventoryPreview(data, editing, stale, navigation.busy);
   const { summary, phoneSummary } = inventorySummary(overview, filters);
   useRealtimeRouterRefresh({ tables: OFFICE_INVENTORY_TABLES });
 
@@ -177,6 +141,7 @@ function LoadedInventory({ data, stale }: { data: InventoryContentProps; stale: 
       }}
     >
       <InventoryTabFrame
+        detail={detail}
         overview={overview}
         history={data.history}
         item={editing.item}
@@ -185,6 +150,8 @@ function LoadedInventory({ data, stale }: { data: InventoryContentProps; stale: 
         filters={filters}
       >
         <InventoryTabResults
+          pageItems={pageItems}
+          preview={preview}
           data={data}
           navigation={navigation}
           filters={filters}
@@ -233,13 +200,17 @@ function OfficeLayers({
 
 /** What the open tab lists, from the read of its own page. */
 function InventoryTabResults({
-  data: { overview, history, orders, waitingBaskets },
+  data: { overview, history, orders, waitingBaskets, ordersStale, basketsStale },
+  preview,
+  pageItems,
   navigation,
   filters,
   editing,
   layers,
 }: {
-  data: InventoryContentProps;
+  data: OfficeRead;
+  pageItems: InventoryOverview['items'];
+  preview: InventoryPreview;
   navigation: Navigation;
   filters: Filters;
   editing: Editing;
@@ -247,12 +218,12 @@ function InventoryTabResults({
 }): ReactNode {
   const { page, locations } = overview;
   const { query } = page;
-  const pageItems = usePageItems(overview);
   switch (query.tab) {
     case 'all':
     case 'planned':
       return (
         <InventoryItemsTab
+          preview={preview}
           list={query.tab}
           items={pageItems}
           locations={locations}
@@ -287,6 +258,9 @@ function InventoryTabResults({
       return (
         orders && (
           <PurchaseOrderListView
+            preview={preview}
+            ordersStale={ordersStale}
+            basketsStale={basketsStale}
             orders={orders}
             waitingBaskets={waitingBaskets ?? { status: 'loaded', baskets: [] }}
             filtered={query.orderState !== 'all' || query.supplier !== 'all'}
@@ -411,6 +385,7 @@ function tabTools(
 
 /** The figures, the five tabs and the open tab's results; the address holds the open tab. */
 function InventoryTabFrame({
+  detail,
   overview,
   history,
   item,
@@ -427,6 +402,7 @@ function InventoryTabFrame({
   navigation: Navigation;
   filters: Filters;
   children: ReactNode;
+  detail: ReactElement | undefined;
 }): ReactElement {
   const { query } = overview.page;
   const { tab } = filters;
@@ -449,6 +425,8 @@ function InventoryTabFrame({
   const paged = !hasOwnFilters(tab) && !waiting && (query.page > 1 || lastPage > 1);
   return (
     <InventoryResults
+      detail={detail}
+      loadingTab={waiting ? tab : undefined}
       totals={{ summary: overview.summary, places: overview.locations.length, onOpen: filters.openFigure }}
       tabs={{ value: tab, onChange: filters.changeTab }}
       resetKey={tab}
