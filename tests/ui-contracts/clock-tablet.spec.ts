@@ -37,6 +37,7 @@ async function expectDockFit(dock: Locator, width: number) {
       const { x, y, width, height } = button.getBoundingClientRect();
       return {
         label: button.textContent || button.getAttribute('aria-label'),
+        y,
         size: Math.min(width, height),
         reachable: button.contains(document.elementFromPoint(x + width / 2, y + height / 2)),
         clipped: [...button.querySelectorAll('span')].some((label) => label.scrollWidth > label.clientWidth),
@@ -44,6 +45,9 @@ async function expectDockFit(dock: Locator, width: number) {
     }),
   );
   expect(targets, `Clock actions at ${width}px`).toHaveLength(3);
+  const actions = targets.filter(({ label }) => label === 'Pause' || label === 'Fahrt starten');
+  expect(actions, `Running actions at ${width}px`).toHaveLength(2);
+  expect(actions[0]?.y, `Keep actions together at ${width}px`).toBe(actions[1]?.y);
   for (const target of targets) {
     const context = `${target.label} at ${width}px`;
     expect(target.size, context).toBeGreaterThanOrEqual(44);
