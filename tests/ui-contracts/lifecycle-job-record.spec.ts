@@ -333,6 +333,26 @@ test('legacy completion stays distinct from a recorded handover state', async ({
   await expect(page.getByRole('main').locator('[data-job-state]')).toContainText('Fertig · Altbestand');
 });
 
+for (const state of ['loading', 'project-loading'] as const) {
+  test(`${state} reserves the usual wrapped job fields above the lead`, async ({ page }) => {
+    await openRecord(page, state);
+    const facts = page.getByRole('region', { name: 'Details', exact: true });
+    // Median ready heights across the test company's named jobs and one repeated inspection.
+    for (const [width, median] of [
+      [320, 397],
+      [375, 370],
+      [768, 297],
+      [1280, 408],
+      [1920, 427.5],
+    ] as const) {
+      await officeHeader(page, width);
+      const group = await facts.boundingBox();
+      if (!group) throw Error('Missing loading job facts at ' + width);
+      expect(Math.abs(group.height - median), 'fact height at ' + width).toBeLessThanOrEqual(8);
+    }
+  });
+}
+
 test('the project job links to its parent, names its lead read-only and sends multiple visits to the board', async ({
   page,
 }) => {
