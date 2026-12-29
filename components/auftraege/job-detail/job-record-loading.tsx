@@ -45,10 +45,11 @@ function jobPlaceholder(id: string, title: string, skeleton: ReactElement) {
   return { id, title, state: { kind: 'loading', skeleton } satisfies RegionState };
 }
 
-function jobFactPlaceholder(id: string, title: string, children: ReactNode) {
+function jobFactPlaceholder(id: string, title: string, children: ReactNode, project = false) {
+  const labelClass = project ? 'w-fit text-xs font-medium' : 'w-fit text-action font-medium';
   const region = (
     <div className="space-y-1">
-      {workPlaceholder(title, 'w-fit text-action font-medium')}
+      {workPlaceholder(title, labelClass)}
       {children}
     </div>
   );
@@ -66,6 +67,44 @@ function JobKiPlaceholder() {
   );
 }
 
+function relationPlaceholders(project: boolean) {
+  const client = jobFactPlaceholder(
+    'client',
+    'Kunde',
+    <>
+      {workPlaceholder(
+        'Familie Beispiel',
+        project ? 'w-fit text-base leading-5 font-semibold' : 'w-fit text-base font-semibold',
+      )}
+      {workPlaceholder('Privat', 'w-fit text-action')}
+      {workPlaceholder('0000 123456', 'w-fit text-action')}
+      {workPlaceholder('Alex Beispiel (Hausverwaltung)', 'w-fit text-action')}
+      {workPlaceholder('0000 234567', 'w-fit text-action')}
+    </>,
+    project,
+  );
+  const site = jobFactPlaceholder(
+    'site',
+    'Einsatzort',
+    <>
+      {workPlaceholder('Werkhalle Nord', 'w-fit text-action')}
+      {workPlaceholder('Beispielweg 5, 10115 Berlin', 'w-fit text-action')}
+      {workPlaceholder('Zugang über den Hof', 'w-fit text-action')}
+    </>,
+    project,
+  );
+  if (!project) return [client, site];
+
+  // JobRelations keeps these two facts together even when the page stacks its sections.
+  const region = (
+    <div className="grid gap-5.5">
+      {client.region}
+      {site.region}
+    </div>
+  );
+  return [{ id: 'client', region }];
+}
+
 export function jobLoadingFacts(nested: boolean, project = false) {
   const fields = project
     ? [
@@ -76,26 +115,7 @@ export function jobLoadingFacts(nested: boolean, project = false) {
       ]
     : facts;
   return [
-    jobFactPlaceholder(
-      'client',
-      'Kunde',
-      <>
-        {workPlaceholder('Familie Beispiel', 'w-fit text-base font-semibold')}
-        {workPlaceholder('Privat', 'w-fit text-action')}
-        {workPlaceholder('0000 123456', 'w-fit text-action')}
-        {workPlaceholder('Alex Beispiel (Hausverwaltung)', 'w-fit text-action')}
-        {workPlaceholder('0000 234567', 'w-fit text-action')}
-      </>,
-    ),
-    jobFactPlaceholder(
-      'site',
-      'Einsatzort',
-      <>
-        {workPlaceholder('Werkhalle Nord', 'w-fit text-action')}
-        {workPlaceholder('Beispielweg 5, 10115 Berlin', 'w-fit text-action')}
-        {workPlaceholder('Zugang über den Hof', 'w-fit text-action')}
-      </>,
-    ),
+    ...relationPlaceholders(project),
     jobFactPlaceholder(
       'project',
       'Projekt',
