@@ -39,7 +39,7 @@ Both use Micro compute for one business. Latency rises with concurrency. Canary 
 
 Document each dashboard change in its owner doc the same day. Whoever requested it records what, where, why and how to undo it.
 
-Match Auth settings, mail templates, SMTP and rate limits across projects in their dashboards.
+Match Auth settings, mail templates, SMTP and rate limits across projects. The owner [sets up account change notifications](auth-notifications.md) on staging first.
 
 - After production Auth changes, run [PROD inspection](#which-tool-reaches-what) with `-f auth=compare`. `-f auth=apply` copies mail settings and selected Auth flags to staging.
 - `bun run auth:check` compares staging Auth with `lib/security/supabase-project-checks.ts`. Update both together.

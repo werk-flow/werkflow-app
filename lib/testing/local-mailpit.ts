@@ -15,6 +15,7 @@ const messageSchema = messageSummarySchema.extend({
   HTML: z.string(),
 });
 export type OwnedMailpitMessage = z.infer<typeof messageSummarySchema>;
+type MailpitMessageDetail = z.infer<typeof messageSchema>;
 
 /** The local stack answers on a loopback or private host; hosted projects never use Mailpit. */
 function isLocalHost(address: URL): boolean {
@@ -92,7 +93,11 @@ export async function findOwnedMailpitMessages(
   return [...found.values()];
 }
 
-export async function readOwnedMailpitMessage(baseUrl: URL, messageId: string, recipient: string) {
+export async function readOwnedMailpitMessage(
+  baseUrl: URL,
+  messageId: string,
+  recipient: string,
+): Promise<MailpitMessageDetail> {
   const response = await requestMailpit(baseUrl, `/api/v1/message/${encodeURIComponent(messageId)}`);
   const parsed = messageSchema.safeParse(await response.json());
   if (

@@ -11,7 +11,7 @@ Start with `AGENTS.md`; read only what applies. A task adds the **Current Produc
 - [phone-store.md](technical/phone-store.md): phone storage.
 - [phone-setup.md](technical/phone-setup.md): Expo, staging address.
 - [data-model.md](technical/data-model.md): tenant boundary, roles, concept ownership, history rules.
-- [environments.md](technical/environments.md): Supabase, env files, R2, credentials, migrations, worktrees, releases.
+- [environments.md](technical/environments.md): Supabase, [Auth notifications](technical/auth-notifications.md), env files, R2, credentials, migrations, worktrees, releases.
 - [machine-setup.md](technical/machine-setup.md): new machines, background jobs.
 - [security.md](technical/security.md): a new route, Server Action, table, privileged function, storage path or provider setting.
 - [realtime-and-caching.md](technical/realtime-and-caching.md): cache tags, Realtime, list readers, freshness.
