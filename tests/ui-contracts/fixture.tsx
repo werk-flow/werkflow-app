@@ -232,6 +232,7 @@ import { OnboardingContractFixture } from './onboarding-boundaries';
 import { SignOutAndRedirectButton } from '@/app/invite-error/sign-out-redirect-button';
 import { initializeServiceBoundaries } from './service-boundaries';
 import { WorkLifecycleCard } from '@/components/auftraege/lifecycle/work-lifecycle-card';
+import { OFFICE_WORK } from '@/components/auftraege/lifecycle/work-lifecycle-office';
 import { jobStatusPill } from '@/components/auftraege/job-status';
 import {
   contractDispatchCards,
@@ -304,6 +305,7 @@ function LifecycleRouteFixture({ fieldMode = false }: { fieldMode?: boolean }): 
         targetLabel="Prüfauftrag"
         isManager={!fieldMode}
         fieldMode={fieldMode}
+        office={fieldMode ? undefined : { work: OFFICE_WORK }}
       />
     </section>
   );
@@ -832,7 +834,8 @@ else if (hydrationRoot)
     hydrationRoot,
     hydrationRoot.dataset.fixture === 'instruction-hydration' ||
       hydrationRoot.dataset.fixture === 'request-list-hydration' ||
-      hydrationRoot.dataset.fixture === 'offer-list-hydration'
+      hydrationRoot.dataset.fixture === 'offer-list-hydration' ||
+      hydrationRoot.dataset.fixture === 'late-code-hydration'
       ? hydrationRoot.dataset.fixture
       : 'auftraege-hydration',
   );

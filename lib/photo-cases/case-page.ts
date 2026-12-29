@@ -21,6 +21,11 @@ export type CasePhoto = {
   url: string | null;
 };
 
+export const GONE_WORDS: Readonly<Record<NonNullable<CasePhoto['gone']>, string>> = {
+  trash: 'Dieses Foto liegt im Papierkorb.',
+  replaced: 'Dieses Foto wurde ersetzt. Die neue Version liegt bei der Anfrage.',
+};
+
 /** What the office asked for after the first sending. */
 export type FurtherRequest = { id: string; wanted: string; askedAt: string };
 /** The customer's answer to it. */
@@ -147,3 +152,7 @@ export function openCaseWords({
     ? 'Der Kunde hat den Link geöffnet, aber noch nichts geschickt.'
     : 'Der Kunde hat den Link geöffnet, aber noch kein Foto geschickt.';
 }
+
+/** Only the Anfrage number goes into the download name and HTTP header. */
+export const casePdfName = (number: string | null): string =>
+  `${number?.replace(/[^a-zA-Z0-9_-]/g, '-') || 'Anfrage'}.pdf`;

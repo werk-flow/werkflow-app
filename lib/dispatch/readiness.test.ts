@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
+import { fingerprintSnapshot } from '@/lib/planning/capacity';
+import { workNextStep } from '@/lib/work-lifecycle/types';
 import { composeReadiness, type ReadinessFacts } from './readiness';
 import type { PlanningConflict } from '@/lib/planning/types';
 
@@ -35,6 +37,42 @@ function dimension(result: ReturnType<typeof composeReadiness>, key: string) {
 }
 
 describe('readiness composition', () => {
+  test('only failed reads carry a retry hint, outside the fingerprint and shared start decision', async () => {
+    const readiness = composeReadiness(
+      facts({
+        site: { known: false, reason: 'load_failed' },
+        material: { state: 'unknown' },
+      }),
+    );
+    expect(readiness.dimensions.filter((item) => item.loadFailed).map((item) => item.key)).toEqual([
+      'site',
+      'material',
+    ]);
+    const missing = composeReadiness(facts({ site: { known: false, reason: 'missing' } }));
+    expect(missing.dimensions.some((item) => 'loadFailed' in item)).toBe(false);
+
+    const dimensions = readiness.dimensions.map(({ key, state, details, label }) => ({
+      key,
+      state,
+      details,
+      label,
+    }));
+    const snapshot = dimensions.map(({ key, state, details }) => ({ key, state, details }));
+    expect(await fingerprintSnapshot(readiness.snapshot)).toEqual(await fingerprintSnapshot(snapshot));
+    const step = (result: typeof readiness) =>
+      workNextStep(
+        {
+          executionState: 'not_started',
+          blockers: [],
+          dependencies: [],
+          readiness: result,
+        },
+        true,
+      );
+    expect(step(readiness).kind).toBe('not_started');
+    expect(step(readiness)).toEqual(step({ ...readiness, dimensions, snapshot }));
+  });
+
   test('capacity and qualification conflicts land in their own dimensions', () => {
     const result = composeReadiness(
       facts({

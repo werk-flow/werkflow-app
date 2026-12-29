@@ -511,6 +511,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('service-list-rows.tsx') ||
                 /\/offers-(?:list|rows)\.tsx$/.test(args.importer) ||
                 args.importer.endsWith('work-handover-next-step.tsx') ||
+                args.importer.endsWith('work-handover-section.tsx') ||
                 args.importer.endsWith('page-header.tsx') ||
                 args.importer.endsWith('record-actions.tsx') ||
                 args.importer.endsWith('ids-basket-takeover.tsx') ||
