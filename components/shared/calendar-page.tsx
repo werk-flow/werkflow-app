@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useHydrated } from '@/hooks/use-hydrated';
+import { cn } from '@/lib/utils';
 import { EmbeddedCalendarContext } from '@/components/kalender/embedded-calendar-context';
 import { PageHeader } from './page-header';
 import { PageBody, PageShell } from './page-shell';
@@ -98,18 +99,9 @@ export function CalendarNotice({ embedded = false, children }: { embedded?: bool
   );
 }
 
-/** The period belongs to the title. On narrow screens it shares the arrows' line. */
-export function CalendarPageHeader({
-  summary,
-  phonePeriod,
-  action,
-  phoneAction,
-  queue,
-  tabs,
-  navigation,
-  tools,
-}: {
+type CalendarPageHeaderProps = {
   summary: ReactNode;
+  phoneWeek?: boolean;
   phonePeriod: ReactNode;
   action: ReactNode;
   phoneAction: ReactNode;
@@ -117,9 +109,24 @@ export function CalendarPageHeader({
   tabs: ReactNode;
   navigation: ReactNode;
   tools: ReactNode;
-}) {
+};
+
+/** The period belongs to the title. On narrow screens it shares the arrows' line. */
+export function CalendarPageHeader({
+  summary,
+  phoneWeek,
+  phonePeriod,
+  action,
+  phoneAction,
+  queue,
+  tabs,
+  navigation,
+  tools,
+}: CalendarPageHeaderProps) {
   const embedded = useContext(EmbeddedCalendarContext);
   const slot = useContext(CalendarQueueContext);
+  // The route skeleton has no saved view yet. Only the office week reserves a phone queue.
+  const week = phoneWeek ?? slot?.phone;
   const figures = queue && (
     <div
       data-pattern-region={embedded ? undefined : 'figures'}
@@ -135,8 +142,12 @@ export function CalendarPageHeader({
     </>
   );
   return (
-    // When the phone plan is inert its queue moves here. A short screen must still reach the plan retry.
-    <div ref={slot?.header} className="@container overflow-y-auto">
+    // At 320 × 360 Start needs three sevenths of its pane for the sticky dates and retry.
+    // Scroll focused controls clear of the sticky title and the bottom edge.
+    <div
+      ref={slot?.header}
+      className={cn('@container overflow-y-auto', week && 'max-h-4/7 scroll-pt-16 scroll-pb-2.5')}
+    >
       <PageHeader
         {...(embedded ? {} : { pattern: 'list-page' })}
         title="Kalender"
@@ -144,7 +155,12 @@ export function CalendarPageHeader({
         phoneAction={phoneAction}
         subtitle={queue ? <div className="@max-3xl:min-h-10">{period}</div> : period}
       />
-      <div className="flex flex-col gap-2 px-4 py-2 sm:px-6 md:px-8 md:pt-4 2xl:px-10">
+      <div
+        className={cn(
+          'flex flex-col gap-2 px-4 sm:px-6 md:px-8 md:pt-4 2xl:px-10',
+          week ? 'pt-3 pb-2.5' : 'py-2',
+        )}
+      >
         {figures && <CalendarQueuePosition>{figures}</CalendarQueuePosition>}
         <div className="@container flex flex-wrap items-center gap-2">
           <div

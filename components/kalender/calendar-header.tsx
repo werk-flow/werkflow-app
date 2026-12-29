@@ -40,10 +40,12 @@ export function CalendarHeader({
   const [open, setOpen] = useState(false);
   const hydrated = useHydrated();
   const label = calendarActionLabel(isAdminOrManager);
+  const phoneWeek = phone && view === 'week';
   const action = { disabled: !hydrated, onClick: () => setOpen(true) };
   return (
     <>
       <CalendarPageHeader
+        phoneWeek={phoneWeek}
         summary={
           <>
             {formatDateDisplay(currentDate, view, horizonWeeks)}
@@ -51,7 +53,7 @@ export function CalendarHeader({
           </>
         }
         phonePeriod={
-          phone && view === 'week'
+          phoneWeek
             ? phoneWeekPeriod(viewState.phoneSelection.date, viewState.todayIso, currentDate, horizonWeeks)
             : formatDateDisplay(currentDate, view, horizonWeeks, true)
         }
