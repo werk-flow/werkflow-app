@@ -13,7 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { DialogTabPanel, DialogTabs } from '@/components/ui/dialog-tabs';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import type { ArticleTermsPage } from '@/lib/inventory/article-price-terms';
 import type { InventoryCategory, InventoryLocation } from '@/lib/inventory/types';
@@ -59,6 +59,11 @@ type ItemDialogProps = {
 };
 
 type ArticleTab = 'stammdaten' | 'lieferanten' | 'preise';
+const ARTICLE_TABS: { value: ArticleTab; label: string }[] = [
+  { value: 'stammdaten', label: 'Stammdaten' },
+  { value: 'lieferanten', label: 'Lieferanten' },
+  { value: 'preise', label: 'Preise' },
+];
 
 /** An article saved before the unit list may carry a unit outside it; a save needs one from the list. */
 function unitFieldError(unit: string): string | undefined {
@@ -204,28 +209,8 @@ export function ItemDialog(props: ItemDialogProps) {
         </DialogHeader>
         <div data-pattern-region="body" className="flex min-h-0 flex-1 flex-col">
           {form.id && savedArticle ? (
-            <Tabs
-              value={tab}
-              onValueChange={(next) => {
-                if (pending) return;
-                if (next === 'stammdaten' || next === 'lieferanten' || next === 'preise') setTab(next);
-              }}
-              className="min-h-0 flex-1 gap-4"
-            >
-              <TabsList>
-                <TabsTrigger disabled={pending} value="stammdaten">
-                  Stammdaten
-                </TabsTrigger>
-                <TabsTrigger disabled={pending} value="lieferanten">
-                  Lieferanten
-                </TabsTrigger>
-                <TabsTrigger disabled={pending} value="preise">
-                  Preise
-                </TabsTrigger>
-              </TabsList>
-              <TabsContent value="stammdaten" className="flex min-h-0 flex-1 flex-col">
-                {fields}
-              </TabsContent>
+            <DialogTabs items={ARTICLE_TABS} value={tab} onChange={setTab} pending={pending}>
+              <DialogTabPanel value="stammdaten">{fields}</DialogTabPanel>
               <ArticleTermsTabs
                 itemId={form.id}
                 savedArticle={savedArticle}
@@ -237,7 +222,7 @@ export function ItemDialog(props: ItemDialogProps) {
                 onPricePendingChange={setPricePending}
                 onOmdDraftChange={omdDraft.track}
               />
-            </Tabs>
+            </DialogTabs>
           ) : (
             fields
           )}
@@ -276,7 +261,7 @@ function ArticleTermsTabs({
   const orphanArticleNumber = savedArticle.supplierId === null ? savedArticle.supplierArticleNumber : null;
   return (
     <>
-      <TabsContent value="lieferanten" className="flex min-h-0 flex-1 flex-col">
+      <DialogTabPanel value="lieferanten">
         <DialogBody className="py-2">
           <ArticleSuppliersPanel
             itemId={itemId}
@@ -293,7 +278,7 @@ function ArticleTermsTabs({
             Schließen
           </Button>
         </DialogFooter>
-      </TabsContent>
+      </DialogTabPanel>
       <ArticlePricesPanel
         itemId={itemId}
         baseUnit={savedArticle.unit}

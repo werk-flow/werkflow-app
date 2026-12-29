@@ -1,5 +1,6 @@
 'use client';
 
+import { FormPair } from '@/components/shared/form-layout';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -30,8 +31,9 @@ export function LeistungPriceFields({
   // calendar day (toLocalDateString), never the Berlin day of the instant.
   const perUnit = unitLabel ? `Netto je ${unitLabel}.` : 'Netto je Einheit.';
   return (
-    <div className="grid gap-4 sm:grid-cols-3">
+    <>
       <Field
+        density="form"
         label="Gültig ab"
         htmlFor={`${prefix}-valid-from`}
         required
@@ -44,33 +46,37 @@ export function LeistungPriceFields({
           onChange={(date) => onChange({ ...form, validFrom: date ? toLocalDateString(date) : '' })}
         />
       </Field>
-      <Field
-        label="Verkaufspreis"
-        htmlFor={`${prefix}-sale-price`}
-        required
-        description={perUnit}
-        error={errors[`${prefix}-sale-price`]}
-      >
-        <Input
-          kind={AMOUNT_KIND}
-          value={form.salePrice}
-          onChange={(event) => onChange({ ...form, salePrice: event.target.value })}
-          placeholder="0,00"
-        />
-      </Field>
-      <Field
-        label="Kostensatz"
-        htmlFor={`${prefix}-cost-rate`}
-        description="Intern, erscheint nie im Angebot."
-        error={errors[`${prefix}-cost-rate`]}
-      >
-        <Input
-          kind={AMOUNT_KIND}
-          value={form.costRate}
-          onChange={(event) => onChange({ ...form, costRate: event.target.value })}
-          placeholder="0,00"
-        />
-      </Field>
-    </div>
+      <FormPair>
+        <Field
+          density="form"
+          label="Verkaufspreis"
+          htmlFor={`${prefix}-sale-price`}
+          required
+          description={perUnit}
+          error={errors[`${prefix}-sale-price`]}
+        >
+          <Input
+            kind={AMOUNT_KIND}
+            value={form.salePrice}
+            onChange={(event) => onChange({ ...form, salePrice: event.target.value })}
+            placeholder="0,00"
+          />
+        </Field>
+        <Field
+          density="form"
+          label="Kostensatz"
+          htmlFor={`${prefix}-cost-rate`}
+          description="Intern, erscheint nie im Angebot."
+          error={errors[`${prefix}-cost-rate`]}
+        >
+          <Input
+            kind={AMOUNT_KIND}
+            value={form.costRate}
+            onChange={(event) => onChange({ ...form, costRate: event.target.value })}
+            placeholder="0,00"
+          />
+        </Field>
+      </FormPair>
+    </>
   );
 }

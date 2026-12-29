@@ -8,9 +8,9 @@
   ],
   "layout": {
     "pattern": "list-page",
-    "375": { "rows": ["header", "results"] },
-    "1280": { "rows": ["header", "results"] },
-    "1920": { "rows": ["header", "results"] }
+    "375": { "rows": ["header", "results"], "components": { "results": ["list-row", "badge"] } },
+    "1280": { "rows": ["header", "results"], "components": { "results": ["badge"] } },
+    "1920": { "rows": ["header", "results"], "components": { "results": ["badge"] } }
   },
   "note": "The office reads the months in order. The area links sit in the header. There is no toolbar."
 }

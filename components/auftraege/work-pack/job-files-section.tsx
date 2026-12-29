@@ -3,7 +3,8 @@
 import { Camera, Upload } from 'lucide-react';
 import { useRef, useState, type ReactElement } from 'react';
 
-import { JobSectionHeading } from '@/components/auftraege/shared/job-section-heading';
+import { jobSectionHeading } from '@/components/auftraege/shared/job-section-heading';
+import { useFieldTab } from '@/components/shared/field-record-slots';
 import { PhotoGrid } from '@/components/shared/photo-grid';
 import { EmptyState } from '@/components/ui/empty-state';
 import type { OrganizationDocument } from '@/lib/documents/types';
@@ -78,6 +79,7 @@ type JobFilesSectionProps = {
  * then every other file. Both buttons lead to the same upload dialog.
  */
 export function JobFilesSection({ jobId, documents, readOnly }: JobFilesSectionProps): ReactElement {
+  const field = useFieldTab();
   const canUpload = !readOnly;
   const documentTarget = { kind: 'job', jobId } as const;
   const section = useContextualDocumentsSectionState({
@@ -89,13 +91,56 @@ export function JobFilesSection({ jobId, documents, readOnly }: JobFilesSectionP
     keepUploadedDocumentsVisible: true,
   });
   const { displayedDocuments, uploads } = section;
-  const cameraRef = useRef<HTMLInputElement>(null);
-  // The button that shows the wait while the upload dialog downloads.
-  const [chosenWith, setChosenWith] = useState<'camera' | 'files'>('files');
   const { uploadWaiting, isRowBusy } = useDocumentDialogWaits(section);
   const photos = displayedDocuments.filter(isPhoto);
   const others = displayedDocuments.filter((document) => !isPhoto(document));
 
+  const { camera, picker } = useFileChoosers(uploads, uploadWaiting);
+
+  return (
+    <div
+      role="region"
+      aria-label="Dokumente & Bilder"
+      data-testid="contextual-documents-section"
+      className={cn(
+        !field && CONTEXTUAL_DOCUMENTS_FRAME_CLASS,
+        'grid gap-6',
+        section.isDragActive && 'border-primary-text bg-panel',
+      )}
+      onDragOver={section.handleDragOver}
+      onDragLeave={() => section.setIsDragActive(false)}
+      onDrop={section.handleDrop}
+      {...documentDialogIntent({ canUpload, canManage: false, canAttach: false })}
+    >
+      <section aria-label="Fotos" className="min-w-0" data-focus-return="job-photos">
+        {jobSectionHeading({
+          title: 'Fotos',
+          focusKey: 'job-photos',
+          count: photos.length,
+          action: canUpload ? { label: 'Foto', icon: Camera, ...camera.step } : undefined,
+        })}
+        {photoTiles({ section, documents: photos, canUpload, isRowBusy })}
+      </section>
+      <section aria-label="Dokumente" className="min-w-0" data-focus-return="job-documents">
+        {jobSectionHeading({
+          title: 'Dokumente',
+          focusKey: 'job-documents',
+          count: others.length,
+          action: canUpload ? { label: 'Hochladen', icon: Upload, ...picker.step } : undefined,
+        })}
+        {otherFiles({ section, documents: others, canUpload, isRowBusy })}
+      </section>
+      {canUpload && camera.input}
+      {canUpload && picker.input}
+      <DocumentReadDialogs section={section} documentTarget={documentTarget} />
+    </div>
+  );
+}
+
+function useFileChoosers(uploads: ContextualDocumentsSectionState['uploads'], uploadWaiting: boolean) {
+  const cameraRef = useRef<HTMLInputElement>(null);
+  // The button that shows the wait while the upload dialog downloads.
+  const [chosenWith, setChosenWith] = useState<'camera' | 'files'>('files');
   /** One heading's button and the unseen file control behind it. */
   const chooser = (source: 'camera' | 'files') => {
     const inputRef = source === 'camera' ? cameraRef : uploads.fileInputRef;
@@ -113,45 +158,5 @@ export function JobFilesSection({ jobId, documents, readOnly }: JobFilesSectionP
       ),
     };
   };
-  const camera = chooser('camera');
-  const picker = chooser('files');
-
-  return (
-    <div
-      role="region"
-      aria-label="Dokumente & Bilder"
-      data-testid="contextual-documents-section"
-      className={cn(
-        CONTEXTUAL_DOCUMENTS_FRAME_CLASS,
-        'grid gap-6',
-        section.isDragActive && 'border-primary-text bg-panel',
-      )}
-      onDragOver={section.handleDragOver}
-      onDragLeave={() => section.setIsDragActive(false)}
-      onDrop={section.handleDrop}
-      {...documentDialogIntent({ canUpload, canManage: false, canAttach: false })}
-    >
-      <section aria-label="Fotos" className="min-w-0" data-focus-return="job-photos">
-        <JobSectionHeading
-          title="Fotos"
-          focusKey="job-photos"
-          count={photos.length}
-          action={canUpload ? { label: 'Foto', icon: Camera, ...camera.step } : undefined}
-        />
-        {photoTiles({ section, documents: photos, canUpload, isRowBusy })}
-      </section>
-      <section aria-label="Dokumente" className="min-w-0" data-focus-return="job-documents">
-        <JobSectionHeading
-          title="Dokumente"
-          focusKey="job-documents"
-          count={others.length}
-          action={canUpload ? { label: 'Hochladen', icon: Upload, ...picker.step } : undefined}
-        />
-        {otherFiles({ section, documents: others, canUpload, isRowBusy })}
-      </section>
-      {canUpload && camera.input}
-      {canUpload && picker.input}
-      <DocumentReadDialogs section={section} documentTarget={documentTarget} />
-    </div>
-  );
+  return { camera: chooser('camera'), picker: chooser('files') };
 }

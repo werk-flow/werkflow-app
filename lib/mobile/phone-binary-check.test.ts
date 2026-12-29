@@ -9,6 +9,7 @@ const manifest = `<manifest xmlns:android="http://schemas.android.com/apk/res/an
   <uses-permission android:name="app.werkflow.mobile.staging.INTERNAL" />
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <uses-permission android:name="android.permission.CAMERA" />
   <application android:name=".MainApplication" />
 </manifest>`;
 
@@ -29,9 +30,9 @@ test.each([
   ['networkSecurityConfig', '<application', '<application android:networkSecurityConfig="@xml/http"'],
   ['developer launcher', '.MainApplication', 'expo.modules.devlauncher.launcher.DevLauncherActivity'],
   [
-    'CAMERA is not on the list',
+    'RECORD_AUDIO is not on the list',
     '<application',
-    '<uses-permission-sdk-23 android:name="android.permission.CAMERA"/><application',
+    '<uses-permission-sdk-23 android:name="android.permission.RECORD_AUDIO"/><application',
   ],
   ['INTERNET is on the list', '<uses-permission android:name="android.permission.INTERNET" />', ''],
 ])('the compiled manifest rejects a violation involving %s', (failure, from, to) => {

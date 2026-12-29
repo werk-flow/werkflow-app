@@ -173,8 +173,6 @@ describe('skeleton pairing (design canon, Loading states)', () => {
   const NO_LOADING_STATE: Record<string, string> = {
     INVENTORY_MOVEMENT_COLUMNS:
       'the movements tab renders from the inventory page payload; the route skeleton mirrors the items tab',
-    INVITATION_COLUMNS:
-      'the invitations tab renders from the members page payload; the route skeleton mirrors the members tab (its unused skeleton was removed 2026-09-14)',
   };
 
   for (const [identifier, path] of declared) {
@@ -182,8 +180,8 @@ describe('skeleton pairing (design canon, Loading states)', () => {
     test(`${identifier} (${path}) feeds both header and skeleton`, () => {
       // A list may derive its final column list through a helper
       // (`memberColumns(showActions)`) and render header cells from a
-      // `columns` prop or through ColumnsTableHeader; each counts as consuming
-      // the definition.
+      // `columns` prop, through ColumnsTableHeader or through ListTableFrame,
+      // which renders it; each counts as consuming the definition.
       const declaringSource = sources.get(path) ?? '';
       const helperNames = [...declaringSource.matchAll(/function (\w+)\([^)]*\)[^{]*\{[^}]*\b\w*_COLUMNS\b/g)]
         .filter((match) => match[0].includes(identifier))
@@ -192,7 +190,9 @@ describe('skeleton pairing (design canon, Loading states)', () => {
       const rendersHeader = [...sources.values()].some(
         (source) =>
           consumers.some((name) => new RegExp(`${name}\\b[^\\n]*\\.map\\(`).test(source)) ||
-          consumers.some((name) => source.includes(`<ColumnsTableHeader columns={${name}`)) ||
+          consumers.some((name) =>
+            new RegExp(`<(ColumnsTableHeader|ListTableFrame) columns=\\{${name}\\b`).test(source),
+          ) ||
           (consumers.some((name) => source.includes(`columns={${name}`)) &&
             /<TableHead\b/.test(source) &&
             /\bcolumns\.map\(/.test(source)),
@@ -200,8 +200,7 @@ describe('skeleton pairing (design canon, Loading states)', () => {
       const rendersSkeleton = [...sources.values()].some(
         (source) =>
           (consumers.some((name) => source.includes(`columns={${name}`)) &&
-            // SearchableListSkeleton (components/shared/) renders SkeletonTable from its columns.
-            /(Skeleton(Rows|Table)|SearchableListSkeleton)\b/.test(source)) ||
+            /Skeleton(Rows|Table)\b/.test(source)) ||
           hasCustomRowSkeleton(source, identifier),
       );
       expect({ rendersHeader, rendersSkeleton }).toEqual({

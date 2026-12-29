@@ -175,7 +175,7 @@ test('a scan that cannot tell fails the check instead of passing it', () => {
 
 test('setup-worktree links no PROD key file into a new worktree', () => {
   const setup = readFileSync(join(import.meta.dir, '../../scripts/setup-worktree.ts'), 'utf8');
-  // Neither the file's name nor its constant: setup links only the local and DEV backups.
+  // Setup links only the local and staging backups.
   expect(setup).not.toContain(PROD_KEY_FILE);
   expect(setup).not.toContain('PROD_KEY_FILE');
   expect(setup).toContain('unlinkProdKeyLinks(');

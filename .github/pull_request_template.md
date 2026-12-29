@@ -28,8 +28,8 @@ a manual check. State what you could not check. "Tests pass" alone is not enough
 ## Screenshots
 
 <!-- UI changes only: before and after, both themes, 375 px and desktop, synthetic data only.
-Upload them as pr<number>-*.png assets of the pr-screenshots prerelease and embed them here
-(file-pr skill); never commit them or push a branch for them. Delete this section otherwise. -->
+Upload pr<number>-<what>.png to pr-screenshots-<digit> using the PR number's last digit.
+Embed the images here (file-pr skill). Never commit them or push a branch for them. Delete this section otherwise. -->
 
 ## Review
 

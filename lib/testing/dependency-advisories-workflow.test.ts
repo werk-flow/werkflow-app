@@ -1,10 +1,11 @@
+// check:changed scans .github/workflows/*.{yml,yaml} .github/scripts/rollback-in-place.sh
 // A new advisory reaches main without a push. So each release audits exactly the commit it ships, and
 // the nightly and the date look-ahead audit main under one alert of their own
 // (docs/technical/security.md, "Supply chain").
 import { beforeEach, expect, test } from 'bun:test';
-import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { readWorkflow } from './ci-workflow';
+import { readWorkflow, WORKFLOWS_FOLDER } from './ci-workflow';
 import { temporaryDirectory } from './temporary-directory';
 
 const repositoryRoot = resolve(import.meta.dir, '../..');
@@ -30,11 +31,13 @@ function command(name: string, script: string): void {
 const stubbedPath = () => `${stub}:${process.env.PATH}`;
 
 test('every release audits exactly the commit it ships, whether or not it reuses a full run', () => {
-  expect(release.at('jobs', 'audit', 'needs')).toBe('candidate');
+  expect(release.at('jobs', 'audit', 'needs')).toBe('select');
   // No `verified` here: the reused full run is the one that can predate an advisory.
-  expect(release.at('jobs', 'audit', 'if')).toBe("needs.candidate.outputs.release == 'true'");
+  expect(release.at('jobs', 'audit', 'if')).toBe(
+    "!cancelled() && needs.select.result == 'success' && needs.select.outputs.sha != ''",
+  );
   expect(release.at('jobs', 'audit', 'steps', 0, 'with')).toEqual({
-    ref: '${{ needs.candidate.outputs.sha }}',
+    ref: '${{ needs.select.outputs.sha }}',
     'persist-credentials': false,
   });
   expect(release.text('jobs', 'audit', 'steps', 0, 'with', 'ref')).toBe(
@@ -44,7 +47,7 @@ test('every release audits exactly the commit it ships, whether or not it reuses
 });
 
 test('only a passed audit lets the release ship, and a refused one opens the release alert', () => {
-  expect(release.at('jobs', 'release', 'needs')).toEqual(['candidate', 'full', 'dev', 'audit']);
+  expect(release.at('jobs', 'release', 'needs')).toEqual(['select', 'dev', 'audit']);
   // The condition starts with !cancelled(), so `needs` alone would ship after a failed audit.
   const condition = release.text('jobs', 'release', 'if');
   expect(condition).toStartWith('!cancelled() && ');
@@ -55,24 +58,100 @@ test('only a passed audit lets the release ship, and a refused one opens the rel
     expect(release.at('jobs', job, 'continue-on-error')).toBeUndefined();
 });
 
-test('the audit step fails with the audit and records when it asked', () => {
+const production = 'a'.repeat(40);
+const auditStep = 'Audit the dependencies of the candidate';
+
+test('only the release audit asks to carry advisories', () => {
+  const workflows = join(repositoryRoot, WORKFLOWS_FOLDER);
+  const uses = readdirSync(workflows).filter(
+    (file) => /\.ya?ml$/.test(file) && readFileSync(join(workflows, file), 'utf8').includes('--release-lock'),
+  );
+  expect(uses).toEqual(['release.yml']);
+  expect(JSON.stringify(release.at('jobs')).split('--release-lock')).toHaveLength(2);
+  expect(release.step('audit', auditStep).run).toContain('--release-lock');
+});
+
+test('the audit step fails with the audit and records when and against which commit it asked', () => {
   const output = join(stub, 'output');
   command('date', `echo ${NOW}`);
+  command(
+    'git',
+    `case "$*" in
+    "fetch --no-tags --depth=1 origin refs/heads/production") exit "$FETCH" ;;
+    "rev-parse FETCH_HEAD") echo ${production} ;;
+    "show FETCH_HEAD:bun.lock") echo lock ;;
+    *) exit 9 ;;
+  esac`,
+  );
+  const run = (fetch = '0') => {
+    writeFileSync(output, '');
+    return release.runStep('audit', auditStep, {
+      env: { PATH: stubbedPath(), GITHUB_OUTPUT: output, RUNNER_TEMP: stub, FETCH: fetch },
+    }).passed;
+  };
   for (const [exit, passed] of [
     [0, true],
     [1, false],
   ] as const) {
-    command('bun', `test "$*" = "run security:dependencies" && exit ${exit}; exit 9`);
-    writeFileSync(output, '');
-    const step = release.runStep('audit', 'Audit the dependencies of the candidate', {
-      env: { PATH: stubbedPath(), GITHUB_OUTPUT: output },
-    });
-    expect(step.passed).toBe(passed);
-    expect(readFileSync(output, 'utf8')).toBe(`audited_at=${NOW}\n`);
+    command(
+      'bun',
+      `test "$*" = "run security:dependencies --release-lock $RUNNER_TEMP/production.lock" || exit 9
+      test "$(cat "$4")" = lock || exit 9
+      echo carried=true >> "$GITHUB_OUTPUT"
+      exit ${exit}`,
+    );
+    expect(run()).toBe(passed);
+    expect(readFileSync(output, 'utf8')).toBe(`audited_at=${NOW}\nproduction=${production}\ncarried=true\n`);
   }
+  command('bun', 'echo carried=false >> "$GITHUB_OUTPUT"');
+  expect(run('1')).toBe(false);
+  // An old selected script can exit zero without understanding the flag.
+  command('bun', 'exit 0');
+  expect(run()).toBe(false);
   expect(release.at('jobs', 'audit', 'outputs')).toEqual({
     audited_at: '${{ steps.audit.outputs.audited_at }}',
+    production: '${{ steps.audit.outputs.production }}',
+    carried: '${{ steps.audit.outputs.carried }}',
   });
+});
+
+test('even a manual rerun carries only from the same branch and live build, outside rollback', () => {
+  const step = 'Hold while a rollback is in place';
+  expect(release.step('release', step).env).toMatchObject({
+    CARRIED: '${{ needs.audit.outputs.carried }}',
+    BASELINE: '${{ needs.audit.outputs.production }}',
+  });
+  command('gh', 'echo "$ROLLBACK"');
+  command('git', 'test "$*" = "rev-parse origin/production" && echo "$BRANCH"');
+  command(
+    'curl',
+    `echo "const SHELL_VERSION = \\"$LIVE\\";"
+    echo 'worker source'
+    exit "$HTTP"`,
+  );
+  const accepts = (overrides: Record<string, string>) =>
+    release.runStep('release', step, {
+      cwd: repositoryRoot,
+      env: {
+        PATH: stubbedPath(),
+        GITHUB_OUTPUT: join(stub, 'output'),
+        SCHEDULED: 'false',
+        CARRIED: 'true',
+        BASELINE: production,
+        BRANCH: production,
+        LIVE: production,
+        HTTP: '0',
+        ...overrides,
+      },
+    }).passed;
+  const rollback = { ROLLBACK: '{"number":12,"body":"Attempt: 1-1."}' };
+  expect(accepts({})).toBe(true);
+  expect(accepts(rollback)).toBe(false);
+  expect(accepts({ ...rollback, CARRIED: 'false' })).toBe(true);
+  expect(accepts({ LIVE: 'b'.repeat(40) })).toBe(false);
+  expect(accepts({ BRANCH: 'b'.repeat(40) })).toBe(false);
+  expect(accepts({ HTTP: '22' })).toBe(false);
+  expect(accepts({ CARRIED: '' })).toBe(false);
 });
 
 test('a rerun of the release job alone refuses an audit a day old, before it holds the deploy key', () => {
@@ -169,7 +248,7 @@ test('a red audit opens one issue, the next red one updates it, and the next gre
   const opened = report('failure', [nightly]);
   expect(opened).toContain(`issue create --title ${alert.title} --body`);
   expect(opened).toContain('names each unreviewed advisory');
-  // It stops a release, whose own alert assigns the owner; main's audit alone affects no production.
+  // Only a release failure assigns the owner.
   expect(opened).not.toContain('assignee');
 
   const updated = report('failure', [nightly, alert]);

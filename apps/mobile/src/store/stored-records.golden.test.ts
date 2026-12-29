@@ -20,7 +20,9 @@ import { NO_WIPE_SIGNAL } from '../outbox/outbox';
 import { createOutboxStore } from '../outbox/outbox-store';
 import { createDayStore, type Owner } from './day-store';
 import { createDeviceStore, type DeviceStore } from './device-store';
-import { keptOf, memoryDatabase, todayOf } from './fixtures';
+import { keptOf, memoryDatabase, packOf, todayOf } from './fixtures';
+import { createPackStore } from './pack-store';
+import { expectWork, workWriters } from './stored-work.fixture';
 import golden from './stored-records.golden.json';
 
 // Append a sample for a new format. Never refresh an old one: a phone can still hold it.
@@ -288,20 +290,136 @@ async function writeRereadRows(device: DeviceStore) {
   await tap(anna, BREAK);
 }
 
+function fullPack(): ReturnType<typeof packOf> {
+  const pack = packOf('c0000000-0000-4000-8000-000000000002', anna);
+  const list = <Item>(item: Item) => ({ items: [item], overflow: false });
+  return {
+    ...pack,
+    version: '2',
+    job: {
+      ...pack.job,
+      jobNumber: 'AUF-42',
+      sourceNumber: 'ALT-7',
+      requestedOutcome: 'Filter erneuern',
+      priority: 'hoch',
+      plannedDate: '2026-12-23',
+      plannedTime: '09:00',
+      plannedWorkingMinutes: 75,
+      customerName: 'Musterbetrieb',
+      customerPhone: '00000 123',
+      siteName: 'Werkstatt',
+      siteAddress: 'Testweg 4, 00000 Musterstadt',
+      accessNotes: 'Eingang am Hof',
+      contactName: 'Alex Beispiel',
+      contactRole: 'Hausmeister',
+      contactPhone: '00000 456',
+      project: { id: 'c1000000-0000-4000-8000-000000000001', name: 'Neubau', projectNumber: 'PRJ-1' },
+    },
+    executionState: 'in_progress',
+    executionVersion: 3,
+    nextAction: 'finish',
+    instructions: list({
+      id: 'd0000000-0000-4000-8000-000000000001',
+      content: 'Filter wechseln',
+      itemKind: 'instruction',
+      groupLabel: 'Wartung',
+      notes: 'Ersatz liegt bereit',
+      requirementState: 'required',
+      isCompleted: true,
+      completionVersion: 2,
+    }),
+    evidence: list({
+      id: 'd1000000-0000-4000-8000-000000000001',
+      revisionId: 'd2000000-0000-4000-8000-000000000001',
+      kind: 'work_report',
+      status: 'submitted',
+      title: 'Arbeitsnachweis',
+    }),
+    documents: list({ id: 'd3000000-0000-4000-8000-000000000001', name: 'Plan.pdf' }),
+    materialLines: list({
+      id: 'd4000000-0000-4000-8000-000000000001',
+      itemId: 'd5000000-0000-4000-8000-000000000001',
+      name: 'Filter',
+      unit: 'Stk',
+      plannedQuantity: 2.5,
+      takenQuantity: 1,
+      usedQuantity: 1,
+      returnedQuantity: 0,
+      jobTakenQuantity: 2,
+      jobUsedQuantity: 1,
+      jobReturnedQuantity: 1,
+      preferredLocation: { id: 'd6000000-0000-4000-8000-000000000001', name: 'Hauptlager' },
+    }),
+    ownTime: list({
+      id: 'd7000000-0000-4000-8000-000000000001',
+      entryType: 'clock_in',
+      timestamp: start,
+      jobId: 'c0000000-0000-4000-8000-000000000002',
+    }),
+    blockers: list({
+      id: 'd8000000-0000-4000-8000-000000000001',
+      kind: 'material',
+      reason: 'Filter fehlt',
+      details: 'Lieferung am Montag',
+      nextReviewDate: '2026-12-28',
+    }),
+  };
+}
+
+async function writePacks(device: DeviceStore) {
+  await createDayStore(device).save(keptOf(anna.userId));
+  const store = createPackStore(device);
+  await store.save(packOf('c0000000-0000-4000-8000-000000000001', anna), '1');
+  await store.save(fullPack(), '1');
+}
+
+// The phone redacts a refused job at once: its pack loses its content, and the day keeps the ID.
+async function writeRefusal(device: DeviceStore) {
+  const day = dayWithTimes();
+  const pack = packOf('c0000000-0000-4000-8000-000000000002', ben);
+  const kept = { day, confirmedAt: CONFIRMED.toISOString() };
+  const store = createDayStore(device);
+  await store.save(kept);
+  await createPackStore(device).save(pack, day.version);
+  await store.refuseJob(ben, pack.job.id, kept, [pack.job.id]);
+}
+
+async function writeRefusalWithoutDay(device: DeviceStore) {
+  const until = Date.parse(todayOf(ben.userId).validUntil);
+  const jobId = 'c0000000-0000-4000-8000-000000000001';
+  await createDayStore(device).refuseJob(ben, jobId, { until }, [jobId]);
+}
+
 function schema(sqlite: Database) {
   return sqlite
     .query("SELECT sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' AND sql IS NOT NULL ORDER BY rowid")
     .all();
 }
 
-function column(field: string, value: string | number): unknown {
-  if ((field === 'snapshot' || field === 'record') && typeof value === 'string') return JSON.parse(value);
+function column(field: string, value: string | number | Uint8Array | null): unknown {
+  if (value instanceof Uint8Array) return value.toBase64();
+  if (
+    [
+      'snapshot',
+      'record',
+      'pack',
+      'payload',
+      'answer',
+      'form',
+      'booking',
+      'articles',
+      'gates',
+      'draft',
+    ].includes(field) &&
+    typeof value === 'string'
+  )
+    return JSON.parse(value);
   return value;
 }
 
 function rows(sqlite: Database, table: string) {
   return sqlite
-    .query<Record<string, string | number>, []>(`SELECT * FROM ${table} ORDER BY rowid`)
+    .query<Record<string, string | number | Uint8Array | null>, []>(`SELECT * FROM ${table} ORDER BY rowid`)
     .all()
     .map((row) =>
       Object.fromEntries(Object.entries(row).map(([field, value]) => [field, column(field, value)])),
@@ -314,6 +432,13 @@ test('earlier phone records and schemas are immutable: append new samples and th
   expect(golden.schemas.map(digest)).toEqual([
     'f3427b2374ff11bb21b1e211ae7a1d7f165641ade7a2cff42c1199bf9f7b154a',
     'd0d62ebf74227b090295ace7524dbc5a08103fcb429bbae8f3b1f26a0154a277',
+    '12de9bd983bbe2f5a89a0091764ebe841583a45dc7631c0047a3d2751f61c005',
+    '3b712cf5bafa0d56c8f5c63dcd3a00dfe43b7f9dfe6eb195519ade028bcb3b10',
+    '0afbabc17a92bad58b8d1e095b8e6e58eac9e3cd6b53a7777db50c42efad7117',
+    '62f4025999c9164b8da8fbeff7682b454641993610e89348e5e6bed94bd88459',
+    '873fb2386b43c37fef98bfcc37fb685388683a2a089ce123af11c01ce15d89a8',
+    'b261f56ba38c7bba5c61c04a9139a5bc74f4fe30ed1576c44bc2461e2dc4423b',
+    '002c3250c397d31b78635af07aa2e315756dd55d274dc0d36478dacac1be1dfb',
   ]);
   expect(golden.records.map(digest)).toEqual([
     'dff799047b77f4dc60c2cb12ca31e3330dcae26e56508b541e65839343411ab6',
@@ -321,6 +446,17 @@ test('earlier phone records and schemas are immutable: append new samples and th
     'e00b1700926ad756288eef0fc68b0e3e71cf655d9aacd229954af825fe33fdb0',
     'aa280a122e4332d7841e79ecf416a21858cc4d1cfcd8e5880bbb8403cc158663',
     '2c448088fcadd07f194d60d6b96240937d7de8e31cd2e2de4801cdc98fdfda27',
+    '9a613d7d91a069928672dc29168d0971300771dfd1c3ac74ecb22be9a43a8a4b',
+    '25695c8e5167f0ec1371a620ca9c39ff5c2cf595631097fda92110dd3fb55dca',
+    'e97d6074b8715a7af68c029fb9d82742026c3844128452d246702d4046a1e485',
+    '3333f22a9dc9f673e94370232cb3109aa529b55c5d4de16568a074a3293c3d74',
+    '0e3a3a55b4f743d6bded4162f05d5bb1617ce14639de2ebdde2587558750fd30',
+    '0fcee46d44975dbeef8ac2a78c0ef390ef98a60e010fdb365bb5235a9149e6db',
+    '0e02c145b7cb3a955a9e1894448fe930bea5af8312ed1132c6b92c298a5674cc',
+    '221814c1e92a8f7f35d9d42bd5d0a3008e5046f57fc67b6e4ec9391fe349905c',
+    'c6f33e178081ca0d64f4d09530f65032d308fb91c40f402a94b0a8d482bf3700',
+    '70a9da8c353c079bffe394ccef709c3f857c1f210fb2cd912ee0de8f4a68a1bd',
+    'edaf3032e4de28912bfd5d0c3c2a4cb2a365c13fd2d2f1e1fbc7dcbc3cb23c78',
   ]);
   expect([...golden.sessions.legacy, ...golden.sessions.current].map(digest)).toEqual([
     '4a4d669d2242fdbfb920a84adfd12f24a6921bbe0896236d97fb36db7253154f',
@@ -350,19 +486,32 @@ async function writtenBy(write: typeof writeRows) {
   if (!sqlite) throw new Error('No database was written.');
   const query = "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT GLOB 'sqlite_*'";
   const tables = sqlite.query<{ name: string }, []>(query).all();
-  return tables.flatMap(({ name }) => {
-    const samples = rows(sqlite, name);
-    expect(samples.length, `Exercise the writer for ${name}.`).toBeGreaterThan(0);
-    return samples.map((row) => ({ table: name, row }));
-  });
+  return tables.map(({ name }) => ({ table: name, rows: rows(sqlite, name) }));
 }
 
 test('every table and every row written today has a matching golden record', async () => {
-  const written = await Promise.all([writeRows, writeOtherRows, writeRereadRows].map(writtenBy));
+  const written = (
+    await Promise.all(
+      [
+        writeRows,
+        writeOtherRows,
+        writeRereadRows,
+        writePacks,
+        writeRefusal,
+        writeRefusalWithoutDay,
+        ...workWriters,
+      ].map(writtenBy),
+    )
+  ).flat();
+  for (const { table } of written)
+    expect(
+      written.some((entry) => entry.table === table && entry.rows.length > 0),
+      `Exercise the writer for ${table}.`,
+    ).toBe(true);
   const known = golden.records.flatMap((records) =>
     Object.entries<unknown[]>(records).flatMap(([table, entries]) => entries.map((row) => ({ table, row }))),
   );
-  for (const sample of written.flat())
+  for (const sample of written.flatMap(({ table, rows }) => rows.map((row) => ({ table, row }))))
     expect<unknown[]>(
       known,
       'Append a new sample and its digest. Keep earlier records and their readers.',
@@ -373,11 +522,22 @@ type Records = (typeof golden.records)[number];
 
 function restoreRows(sqlite: Database, records: Records) {
   for (const [table, entries] of Object.entries(records)) {
-    if (!sqlite.query('SELECT 1 FROM sqlite_schema WHERE name = ?').get(table)) continue;
-    for (const entry of entries) {
+    const columns = sqlite
+      .query<{ name: string }, [string]>('SELECT name FROM pragma_table_info(?)')
+      .all(table)
+      .map(({ name }) => name);
+    if (columns.length === 0) continue;
+    for (const sample of entries) {
+      // A later version added the others.
+      const entry = Object.fromEntries(Object.entries(sample).filter(([field]) => columns.includes(field)));
       const fields = Object.keys(entry);
-      const values = Object.values(entry).map((value) =>
-        typeof value === 'string' || typeof value === 'number' ? value : JSON.stringify(value),
+      // A redacted pack is the text "null". Every other null is an empty column.
+      const values = Object.entries(entry).map(([field, value]) =>
+        field === 'png' && typeof value === 'string'
+          ? Uint8Array.fromBase64(value)
+          : typeof value === 'string' || typeof value === 'number' || (value === null && field !== 'pack')
+            ? value
+            : JSON.stringify(value),
       );
       sqlite
         .query(`INSERT INTO ${table} (${fields.join(',')}) VALUES (${fields.map(() => '?').join(',')})`)
@@ -428,6 +588,23 @@ async function expectTime(device: DeviceStore, records: Records) {
   }
 }
 
+async function expectPacks(device: DeviceStore, { work_packs: packs = [] }: Records) {
+  const store = createPackStore(device);
+  for (const row of packs) {
+    const owner = { userId: row.user_id, organizationId: row.organization_id };
+    expect(await store.read(owner, row.job_id)).toEqual<unknown>(row.pack);
+    const kept = {
+      jobId: row.job_id,
+      validUntil: row.valid_until,
+      savedAt: row.saved_at,
+      dayVersion: row.day_version,
+    };
+    // A refused job's pack is redacted and no longer kept.
+    if (row.pack) expect(await store.kept(owner)).toContainEqual(kept);
+    else expect(await store.kept(owner)).not.toContainEqual(expect.objectContaining({ jobId: row.job_id }));
+  }
+}
+
 for (const { user_version, structure } of golden.schemas)
   for (const [index, records] of golden.records.entries())
     test(`today's readers recover sample ${index + 1} from a user_version ${user_version} file`, async () => {
@@ -445,16 +622,27 @@ for (const { user_version, structure } of golden.schemas)
         phone.key = golden.storage.keys['store-key'];
         phone.file = { sqlite, key: phone.key };
         const device = createDeviceStore(parts);
-        const stored = records.day_snapshots[0]?.snapshot;
-        if (!stored) throw new Error('Missing golden day.');
-        // The first versions kept no time of confirmation.
-        const { confirmedAt = null, ...day } = { confirmedAt: undefined, ...stored };
-        expect(await createDayStore(device).read(day)).toEqual<unknown>({ day, confirmedAt });
+        const [row] = records.day_snapshots;
+        if (!row) throw new Error('Missing golden day.');
+        const owner = { userId: row.user_id, organizationId: row.organization_id };
+        const days = createDayStore(device);
+        // The first versions kept no time of confirmation and no refused jobs.
+        const {
+          confirmedAt = null,
+          refusedJobs = [],
+          ...day
+        } = { confirmedAt: undefined, refusedJobs: undefined, ...row.snapshot };
+        const kept = 'assignments' in day ? { day, confirmedAt } : null;
+        expect(await days.read(owner)).toEqual<unknown>(kept);
+        expect(await days.refusals(owner)).toEqual(refusedJobs);
         expect(sqlite.query('PRAGMA user_version').get()).toEqual(latest);
         expect(golden.schemas.at(-1)?.structure).toEqual<unknown>(schema(sqlite));
         if (user_version >= 2) await expectTime(device, records);
-        setSystemTime(new Date(day.validUntil));
-        expect(await createDayStore(device).read(day)).toBeNull();
+        if (user_version >= 3) await expectPacks(device, records);
+        if (user_version >= 4) await expectWork(device, records, user_version);
+        setSystemTime(row.valid_until);
+        expect(await days.read(owner)).toBeNull();
+        expect(await days.refusals(owner)).toEqual([]);
       } finally {
         rmSync(directory, { recursive: true });
       }

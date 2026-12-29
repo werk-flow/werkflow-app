@@ -33,6 +33,8 @@ export type RecordGroups = {
   side?: { afterMain?: Group; afterFacts?: Group };
   continuation?: Group;
   history?: Group;
+  /** Keep the history with the folded sections that follow a variable-length work list. */
+  groupHistory?: boolean;
 } & (
   | { facts?: Group; compareFacts?: never }
   | { facts: Group; compareFacts: ComparisonMode & { mode: 'read' } }
@@ -45,9 +47,21 @@ export type RecordGroups = {
 ) &
   ({ kind: 'ready'; next?: RecordStep | Region } | { kind: 'loading'; next?: LoadingStep });
 
+/** A section of a record whose content is there. */
+export const section = (
+  id: string,
+  title: string,
+  content: ReactNode,
+  more: { count?: number; note?: string } = {},
+) => ({ id, title, ...more, state: { kind: 'ready', content } }) satisfies Group[number];
+
 type LoadingStep = {
+  /** Keep the action below the scroll area on a phone. */
+  docked?: boolean;
   action?: RecordLabel;
-  detail?: boolean;
+  title?: string;
+  /** The words themselves where they are fixed: unseen, they hold the lines they will take. */
+  detail?: boolean | string;
   content?: ReactElement;
   secondary?: readonly RecordLabel[];
 };
@@ -65,9 +79,10 @@ export type RecordStep =
       action?: StepAction;
       secondary?: readonly RecordAction[];
       feedback?: ReactElement;
+      docked?: boolean;
     };
 
-function TextPlaceholder({ width }: { width: 'w-56' | 'w-3/4' }) {
+export function TextPlaceholder({ width }: { width: 'w-56' | 'w-3/4' }) {
   return (
     <div className="flex h-5 items-center">
       <Skeleton className={cn('h-3.5 max-w-full', width)} />
@@ -76,6 +91,13 @@ function TextPlaceholder({ width }: { width: 'w-56' | 'w-3/4' }) {
 }
 
 export function RecordNextStep({ step }: { step: RecordStep }) {
+  const action =
+    step.action &&
+    (step.kind === 'loading' ? (
+      <ActionPlaceholder place="next" item={step.action} />
+    ) : (
+      <RecordButton place="next" item={step.action} />
+    ));
   const ready = step.kind !== 'loading';
   return (
     <div data-pattern-region="next" className="space-y-3 rounded-lg bg-panel p-4 md:px-4.5">
@@ -87,24 +109,29 @@ export function RecordNextStep({ step }: { step: RecordStep }) {
             <SectionTitle as="h2" className="text-foreground">
               {step.title}
             </SectionTitle>
+          ) : step.title ? (
+            <Skeleton className="w-fit">
+              <SectionTitle as="h2" className="invisible">
+                {step.title}
+              </SectionTitle>
+            </Skeleton>
           ) : (
             <TextPlaceholder width="w-56" />
           )}
           {step.detail &&
             (ready ? (
               <div className="mt-0.5 text-action text-muted-foreground">{step.detail}</div>
+            ) : typeof step.detail === 'string' ? (
+              <Skeleton className="mt-0.5 w-fit text-action">
+                <span className="invisible">{step.detail}</span>
+              </Skeleton>
             ) : (
               <div className="mt-0.5 flex h-5 items-center">
                 <Skeleton className="h-3 w-full" />
               </div>
             ))}
         </div>
-        {step.action &&
-          (ready ? (
-            <RecordButton place="next" item={step.action} />
-          ) : (
-            <ActionPlaceholder place="next" item={step.action} />
-          ))}
+        {step.docked ? <div className="max-md:hidden md:contents">{action}</div> : action}
       </div>
       {step.content && <div className="space-y-6">{step.content}</div>}
       {!!step.secondary?.length && (
@@ -116,7 +143,26 @@ export function RecordNextStep({ step }: { step: RecordStep }) {
               ))}
         </div>
       )}
-      {ready && step.feedback}
+      {ready &&
+        step.feedback &&
+        (step.docked ? <div className="max-md:hidden">{step.feedback}</div> : step.feedback)}
+    </div>
+  );
+}
+
+/** A docked step's action on a phone. The panel shows the same one from the tablet on. */
+export function RecordDock({ step }: { step: RecordStep }) {
+  if (!step.action) return null;
+  return (
+    <div className="shrink-0 space-y-2 border-t px-4 py-2.5 pb-3 md:hidden">
+      {step.kind === 'loading' ? (
+        <ActionPlaceholder place="dock" item={step.action} />
+      ) : (
+        <>
+          {step.feedback}
+          <RecordButton place="dock" item={step.action} />
+        </>
+      )}
     </div>
   );
 }
@@ -157,6 +203,16 @@ function sections(group?: Group, density?: 'fact' | 'form') {
   });
 }
 
+type StackProps = {
+  request?: true;
+  main: ReactNode;
+  facts?: ReactNode;
+  afterMain?: ReactNode;
+  afterFacts?: ReactNode;
+  tail?: ReactNode;
+  groupHistory?: boolean | undefined;
+};
+
 /** Leave work, documents and history in source order. The facts track folds
  * under documents on a phone. Its secondary group shares the right column
  * with documents only when there is room for three columns. */
@@ -167,14 +223,8 @@ export function RecordStacks({
   afterMain,
   afterFacts,
   tail,
-}: {
-  request?: true;
-  main: ReactNode;
-  facts?: ReactNode;
-  afterMain?: ReactNode;
-  afterFacts?: ReactNode;
-  tail?: ReactNode;
-}) {
+  groupHistory,
+}: StackProps) {
   const documents = afterMain && (
     <aside
       data-pattern-region="side"
@@ -206,11 +256,8 @@ export function RecordStacks({
   ) : (
     files
   );
-  return (
+  const rest = (
     <>
-      <div data-pattern-region="main" className={cn('record-stack relative', afterFacts && 'record-split')}>
-        {main}
-      </div>
       {afterFacts ? (
         <div className="record-sides record-stack contents self-stretch">
           {documents}
@@ -221,6 +268,25 @@ export function RecordStacks({
       )}
       {!request && !afterFacts && track}
       {tail && <div className="record-stack relative order-last">{tail}</div>}
+    </>
+  );
+  return (
+    <>
+      <div data-pattern-region="main" className={cn('record-stack relative', afterFacts && 'record-split')}>
+        {main}
+      </div>
+      {groupHistory && afterFacts ? (
+        // On wide records the two side columns have independent rows. The history shares the
+        // main column's second row, so a tall side column cannot push it down.
+        <div
+          className="record-sides record-stack contents self-stretch"
+          style={{ gridTemplateRows: 'subgrid', rowGap: 'inherit' }}
+        >
+          {rest}
+        </div>
+      ) : (
+        rest
+      )}
       {/* Keep the request’s existing source order. Its read-only history precedes the customer. */}
       {request && !afterFacts && track}
     </>
@@ -266,9 +332,13 @@ function Comparison({
   );
 }
 
+/** The next step with its loading state, or the region that brings its own. */
+export function recordStep(groups: RecordGroups): RecordStep | Region | undefined {
+  return groups.kind === 'ready' ? groups.next : groups.next && { ...groups.next, kind: 'loading' };
+}
+
 export function RecordContent({ groups }: { groups: RecordGroups }) {
-  const next =
-    groups.kind === 'ready' ? groups.next : groups.next && { ...groups.next, kind: 'loading' as const };
+  const next = recordStep(groups);
   const { facts, main, side, continuation, history } = groups;
   const work = (
     <>
@@ -280,6 +350,7 @@ export function RecordContent({ groups }: { groups: RecordGroups }) {
   return (
     <RecordStacks
       main={work}
+      groupHistory={groups.groupHistory}
       facts={facts?.length ? sections(facts, 'fact') : null}
       afterMain={side?.afterMain?.length ? sections(side.afterMain) : null}
       afterFacts={side?.afterFacts?.length ? sections(side.afterFacts) : null}

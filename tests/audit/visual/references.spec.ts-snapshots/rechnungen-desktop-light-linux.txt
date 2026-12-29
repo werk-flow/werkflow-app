@@ -35,11 +35,9 @@ Rechnung erstellen
 Ausgang
 Eingang
 Offene Posten
+Buchhaltung
+Status:
 Alle
-Entwurf
-Zur Freigabe
-Ausgestellt
-Storniert
 Rechnungsnummer
 Kunde
 Status

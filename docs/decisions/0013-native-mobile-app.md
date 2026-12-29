@@ -358,3 +358,38 @@ Decided for werk-flow/werkflow-planning#701. It adds the app's side to "Minimum 
 - **Recording in the browser** is offered only while none of the person's own time waits on the phone. Time recorded beside it would make the server refuse what the phone holds.
 - **The store's page.** Each variant names its page per platform, or none. Without a page, the screen tells the person to ask their office for the new version.
 - **The version** comes from the configuration embedded in the build. An over-the-air update brings its own configuration, so once updates exist, the build number must come from the installed app (werk-flow/werkflow-planning#705).
+
+## Amendment 2026-12-28: staging phone updates follow the web deploy
+
+Merges apply migrations but can leave the old server running. To keep the phone from sending work the server cannot read, only a successful staging deploy starts an update of that same commit. A phone failure has its own alert and leaves the web deploy in place.
+
+The export runs without a secret. The publishing job needs the Expo robot token and runs the pinned EAS CLI against the checked export. That CLI and its dependencies can read the token. The staging environment limits access to `main`, and [channel protection](../technical/phone-setup.md#staging-updates) keeps the staging robot off the customer channel.
+
+## Amendment 2026-12-24: photos and other operations on their way to the server
+
+Decided for werk-flow/werkflow-planning#703. It replaces what "Background work" and [Background upload is reconciled, not trusted](#background-upload-is-reconciled-not-trusted) say about Android, and adds how the phone sends what is not time.
+
+- **Only the iPhone uploads in the background.** There `expo-file-system` hands a transfer to a background `URLSession`, which goes on while the app is suspended or was ended by the system. A force quit cancels it (Apple, `URLSessionConfiguration.background(withIdentifier:)`, read 2026-12-24). On Android the same call is an ordinary request inside the app's process (`FileSystemUploadTask.kt`, 58.0.16). Android 14 and later freezes an app in the background after about 10 seconds and closes its connections (source.android.com, "Cached apps freezer", read 2026-12-24).
+- **No service of our own on Android.** An upload that breaks off starts again from zero at the next trigger: a start, a return to the app or a network that is back. The person taps nothing for it. Neither phone promises that sending goes on with the app closed.
+- **Reconciled on both phones.** The phone stores that bytes may have left before the transfer starts. While that is all it knows, it asks the server first, whatever ended the transfer. Each transfer gets a new address for the same document id, so the phone stores none.
+- **A photo leaves the phone without its location.** The system picker may preserve EXIF or XMP. Expo ImageManipulator renders an upright JPEG from the pixels, including for HEIC. The phone keeps the colour profile, drops other metadata before storing it and refuses a failed conversion. The operation uses the time of the tap. Both the input and the result must fit the document limit.
+- **One box for every operation that is not time.** Its operations go one by one and none waits for another, so a refused one holds nothing back. The time outbox stays a chain of its own. A report draft enters the box only once its photos are registered: the server refuses a draft with an unregistered photo as `invalid`, which no resend mends. An unregistered signature answers `retry` instead.
+- **A refused photo stays on the phone** with the server's reason. The server deletes the bytes of a registration it refuses, so another try starts with the upload.
+- **File protection on the iPhone.** The photo folder and each file in it carry `completeUntilFirstUserAuthentication` and are excluded from backups. `expo-file-system` can set neither, so a small module of the app does (`apps/mobile/modules/file-protection`). The next stronger class, `completeUnlessOpen`, does not let a closed file be opened again while the phone is locked (Apple, `FileProtectionType`, read 2026-12-24), which a transfer without the app may have to do. Apple names no class for background transfers.
+- **Backups on Android.** `allowBackup="false"` alone still lets some manufacturers' phones transfer the files to another phone (developer.android.com, "Auto Backup", read 2026-12-24). The extraction rules of `expo-secure-store` close that, and the device job checks them on the built app.
+
+## Amendment 2026-12-24: a report and its photos
+
+- **A report holds its photos.** No photo leaves the phone before its person saved the report, so one they give up before that leaves nothing with the office. After it each photo goes by itself: those already sent stay in the job's documents, even when another one stops or the person deletes the report.
+- **A report enters the box only after the server confirmed its person's access**, and after its photos are registered. From the box nobody takes it back to change it, so one saved without signal stays open to its person until the app can send it.
+- **Leaving asks about reports and photos too.** Sign-out, handover and the start of a new store name each kind of unsent work.
+
+## Amendment 2026-12-27: a visit's report goes last
+
+Decided for werk-flow/werkflow-planning#730. It adds one exception to "none waits for another" in the box for operations that are not time.
+
+- **It waits in front of the box.** The report of how a visit ended enters the box only once the phone holds no unsent time of its person, and no unsent Arbeitsnachweis, photo or material booking of its job. Otherwise the server would refuse „Erledigt“ for a clock whose end lies on the same phone. One database step looks at all of that and puts the report into the box.
+- **All three outcomes wait.** A start of the clock that arrives after „Teilweise erledigt“ would open the job again and end the office's „Besuch prüfen“.
+- **All time counts.** The time events are one chain, so any unsent one holds the report.
+- **Something that stopped holds it too.** The Einsatz says what the report waits for, and its person settles that first.
+- **A draft holds nothing.** An `Arbeitsnachweis` its person has not saved yet, and its photos, go only when that person decides. The server takes an `Arbeitsnachweis` after the job is complete too, because it checks the assignment and not the job's state. So the draft can follow the report.

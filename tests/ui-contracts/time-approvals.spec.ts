@@ -408,16 +408,16 @@ test('open approval details follow a changed clock-out and a break outside the s
   await expect(dialog).toHaveAccessibleDescription('Arbeitszeit: 6 Std. 30 Min.');
 });
 
-test('open approval edits keep the typed time and the versions from opening across a refresh', async ({
-  page,
-}) => {
+async function editEnd(page: Page) {
   const dialog = await openBlockWithBreak(page);
   const end = dialog.getByRole('group', { name: 'Arbeitsende' });
   await end.focus();
   for (const key of ['1', '7']) await page.keyboard.press(key);
-  await changeClockOut(page);
-  await expect.poll(() => page.evaluate(() => window.uiContractTimeApprovals.detailReads)).toBe(2);
   await expect(end).toHaveText('17:00');
+  return { dialog, end };
+}
+
+async function refuseEditedEnd(page: Page, dialog: Locator) {
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expectHeldWrite(page, 'save-entry-block');
   expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
@@ -425,4 +425,33 @@ test('open approval edits keep the typed time and the versions from opening acro
     changes: [{ id: BLOCK_WITH_BREAK[3], timestamp: '2026-10-01T15:00:00.000Z' }],
   });
   await answerHeldWrite(page, 'stale_version');
+  await expect(dialog.getByRole('alert')).toContainText(
+    'Dieser Eintrag wurde gerade von jemand anderem geändert.',
+  );
+  await expect(dialog.getByRole('group', { name: 'Arbeitsende' })).toHaveText('17:00');
+}
+
+test('open approval edits keep the typed time and the versions from opening across a refresh', async ({
+  page,
+}) => {
+  const { dialog, end } = await editEnd(page);
+  await changeClockOut(page);
+  await expect.poll(() => page.evaluate(() => window.uiContractTimeApprovals.detailReads)).toBe(2);
+  await expect(end).toHaveText('17:00');
+  await refuseEditedEnd(page, dialog);
+});
+
+test('losing the clock-out during an edit never confirms an unsent end', async ({ page }) => {
+  const { dialog } = await editEnd(page);
+  await page.evaluate(() => {
+    const [session] = window.uiContractTimeApprovals.sessions;
+    if (!session) throw new Error('Missing session');
+    session.clockOut = null;
+    session.breaks = [];
+    session.entryIds = [session.id];
+  });
+  await refreshQueue(page);
+  await expect(page.getByTestId(/^pending-session-/)).toContainText('Einstempeln: 08:00');
+  await expect.poll(() => page.evaluate(() => window.uiContractTimeApprovals.detailReads)).toBe(2);
+  await refuseEditedEnd(page, dialog);
 });

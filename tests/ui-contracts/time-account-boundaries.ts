@@ -174,3 +174,41 @@ export async function createStarterTimePolicy(
   const refusal = await holdWrite('create-policy', Object.fromEntries(data));
   return refusal === null ? { success: true } : { success: false, error: 'policy_save_failed' };
 }
+
+export function useRouter() {
+  return {
+    refresh: () => window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT)),
+    push: (path: string) => window.history.pushState(null, '', path),
+  };
+}
+export async function prepareTimePeriod(
+  data: FormData,
+): Promise<TimeAccountActionResult<'prepare', { periodId: string }>> {
+  const refusal = await holdWrite('prepare-period', Object.fromEntries(data));
+  return refusal === null
+    ? { success: true, periodId: 'prepared' }
+    : { success: false, error: 'prepare_failed' };
+}
+
+export async function decidePeriodFinding(data: FormData) {
+  const refusal = await holdWrite('decide-finding', Object.fromEntries(data));
+  return refusal ? { success: false, error: 'decision_failed' } : { success: true };
+}
+export async function reopenTimePeriod(data: FormData) {
+  const refusal = await holdWrite('reopen-period', Object.fromEntries(data));
+  return refusal ? { success: false, error: 'reopen_failed' } : { success: true };
+}
+export async function closeTimePeriod(data: FormData) {
+  const refusal = await holdWrite('close-period', Object.fromEntries(data));
+  return refusal
+    ? { success: false, error: 'period_open_sessions', employeeNames: ['Anna Beispiel'] }
+    : { success: true };
+}
+export async function generatePayrollExport(data: FormData) {
+  const refusal = await holdWrite('generate', Object.fromEntries(data));
+  return refusal ? { success: false, error: 'export_failed' } : { success: true };
+}
+export async function downloadPayrollExport(data: FormData) {
+  await holdWrite('download', Object.fromEntries(data));
+  return { success: false, error: 'download_failed' };
+}

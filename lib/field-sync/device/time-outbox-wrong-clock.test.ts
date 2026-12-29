@@ -161,7 +161,7 @@ describe('a chain that is only notes', () => {
 
     const wrong = server((envelope) => result(envelope, { outcome: 'conflict', code: 'device_clock_wrong' }));
     await sendTimeOutbox(WORKER, wrong.options);
-    await removeTimeEvents(WORKER, covered, CLOCKED_OUT, 'filed');
+    await removeTimeEvents(WORKER, covered, CLOCKED_OUT, 'filed', null);
     const right = server((envelope) => result(envelope, { outcome: 'accepted', code: 'accepted' }));
     await sendTimeOutbox(WORKER, right.options);
     expect(right.received).toEqual([]);
@@ -173,6 +173,7 @@ describe('a chain that is only notes', () => {
       view.events.map(({ operationId }) => operationId),
       CLOCKED_OUT,
       'deleted',
+      null,
     );
     expect((await readTimeOutbox(WORKER)).events).toEqual([]);
   });

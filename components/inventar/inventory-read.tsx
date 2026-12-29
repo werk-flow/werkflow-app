@@ -28,7 +28,7 @@ export function InventoryReadRegion({ stale, children }: { stale: boolean; child
   const retry = { onRetry: async () => refresh(), retryPending: isPending };
   return (
     <StaleStockContext value={stale ? retry : null}>
-      <StaleRegion stale={stale} {...retry}>
+      <StaleRegion stale={stale} onRetry={retry.onRetry} retryPending={retry.retryPending}>
         {children}
       </StaleRegion>
     </StaleStockContext>

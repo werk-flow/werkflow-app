@@ -23,7 +23,11 @@ for (const width of [375, 1280]) {
       results.getByText(width === 375 ? 'fällig 08.01.2027' : 'fällig, Skontofrist vorbei'),
     ).toBeVisible();
     await expect(results.getByText('Vielleicht doppelt: G-240').filter({ visible: true })).toBeVisible();
-    await expect(results.getByRole('link')).toHaveCount(0);
+    await expect(results.getByRole('link')).toHaveCount(7);
+    await expect(results.getByRole('link', { name: /Haustechnik Morgenrot/ })).toHaveAttribute(
+      'href',
+      /^\/rechnungen\/eingang\/[a-f0-9-]{36}$/,
+    );
     await page.getByRole('button', { name: width === 375 ? 'Filter 1' : 'Status: Zu prüfen' }).click();
     await page.getByRole('radio', { name: 'Strittig' }).click();
     await expect
@@ -140,6 +144,11 @@ for (const width of [375, 1280]) {
       const match = listed.filter({ hasText: 'G-240.pdf' });
       await expect(match).toContainText('Handel Nord, 03.12.2026');
       await expect(match).toContainText('Handel Süd, 04.12.2026');
+      expect(
+        await match
+          .getByRole('link', { name: 'Ansehen' })
+          .evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
+      ).toEqual([id, second].map((key) => '/rechnungen/eingang/' + key));
       expect(calls[4]).toEqual(calls[0]);
       await match.getByRole('button', { name: 'Trotzdem aufnehmen' }).click();
       const reason = page.getByRole('dialog', { name: 'Rechnung trotzdem aufnehmen?' });

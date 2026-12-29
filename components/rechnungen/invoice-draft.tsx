@@ -1,5 +1,4 @@
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { RecordPageFrame } from '@/components/shared/record-page-frame';
 import { draftActionOf, type InvoiceRelease } from '@/lib/invoices/release';
 import { INVOICES_CRUMB, type InvoiceDetail } from '@/lib/invoices/types';
 import { canAdminister } from '@/lib/org/can-administer';
@@ -26,31 +25,38 @@ export function InvoiceDraft({
 }) {
   const isAdmin = canAdminister(role);
   return (
-    <PageShell>
-      <PageHeader
-        title={title}
-        badges={<InvoiceStatusBadge status={invoice.status} submitted={release.submission !== null} />}
-        breadcrumbs={[INVOICES_CRUMB]}
-        // A draft is deleted, a waiting one returned by the Admin.
-        actions={
-          !release.submission ? (
-            <DeleteInvoiceDraftButton invoice={invoice} />
-          ) : (
-            isAdmin && <ReturnInvoiceButton invoice={invoice} />
-          )
-        }
-      />
-      <PageBody>
-        <div className="space-y-8">
-          <InvoiceReleaseNotice release={release} isAdmin={isAdmin} />
-          <InvoiceChain invoice={invoice} />
-          <InvoiceFacts invoice={invoice} />
-          <InvoiceInstalments invoice={invoice} />
-          <InvoiceEditor invoice={invoice} action={draftActionOf(role, release)} />
-          <InvoicePrepaymentSkonto invoice={invoice} editable={release.submission === null} />
-          <InvoiceDeductions invoice={invoice} />
-        </div>
-      </PageBody>
-    </PageShell>
+    <RecordPageFrame
+      variant="standard"
+      back={INVOICES_CRUMB}
+      fallback={title}
+      tools={
+        !release.submission ? (
+          <DeleteInvoiceDraftButton invoice={invoice} />
+        ) : isAdmin ? (
+          <ReturnInvoiceButton invoice={invoice} />
+        ) : null
+      }
+      state={{
+        kind: 'ready',
+        title,
+        badges: <InvoiceStatusBadge status={invoice.status} submitted={release.submission !== null} />,
+        main: [
+          {
+            id: 'entwurf',
+            region: (
+              <div className="space-y-8">
+                <InvoiceReleaseNotice release={release} isAdmin={isAdmin} />
+                <InvoiceChain invoice={invoice} />
+                <InvoiceFacts invoice={invoice} />
+                <InvoiceInstalments invoice={invoice} />
+                <InvoiceEditor invoice={invoice} action={draftActionOf(role, release)} />
+                <InvoicePrepaymentSkonto invoice={invoice} editable={release.submission === null} />
+                <InvoiceDeductions invoice={invoice} />
+              </div>
+            ),
+          },
+        ],
+      }}
+    />
   );
 }

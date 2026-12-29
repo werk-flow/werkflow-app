@@ -1,3 +1,4 @@
+import type { CUSTOMER_DECISION_TYPES } from '@werkflow/contracts/customer-decision-types';
 import {
   WORK_ARTIFACT_AUTHORIZED_BY_MAX_LENGTH,
   type WorkArtifactRuleField,
@@ -100,3 +101,12 @@ export function workArtifactRuleMessage({
     ? 'Das Ende muss nach dem Beginn liegen.'
     : REQUIRED_MESSAGES[field];
 }
+
+export const CUSTOMER_DECISION_LABELS: Readonly<Record<(typeof CUSTOMER_DECISION_TYPES)[number], string>> = {
+  customer_acknowledged: 'Bestätigt',
+  customer_reserved: 'Mit Vorbehalt bestätigt',
+  customer_refused: 'Abgelehnt',
+};
+
+export const WORK_ARTIFACT_LEGAL_NOTICE =
+  'Die erfasste Bestätigung oder Unterschrift dokumentiert den Vorgang zu genau dieser Version. WerkFlow bestätigt damit keine besondere Rechtswirksamkeit und keine qualifizierte elektronische Signatur.';

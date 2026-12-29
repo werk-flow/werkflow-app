@@ -7,15 +7,18 @@ import { ListPage, ListPageContent } from '@/components/shared/list-page';
 import { RegionContent, type RegionState } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { Button } from '@/components/ui/button';
+import { TextLink } from '@/components/ui/text-link';
 import { useBusinessDayRefresh } from '@/hooks/use-business-day-refresh';
 import { useGroupRead } from '@/hooks/use-group-read';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { accountingSummary } from '@/lib/accounting/months';
 import type { AccountingMonths } from '@/lib/accounting/months-read';
 import { formatBerlin, formatGermanDate } from '@/lib/utils';
-import { ACCOUNTING_SETTINGS, AccountingMonthRows, AccountingSettingsNote } from './accounting-months-list';
-import { AccountingSummary } from './accounting-months-skeleton';
+import { AccountingMonthRows } from './accounting-months-list';
+import { AccountingSettingsNote, AccountingSummary } from './accounting-months-skeleton';
 import { ACCOUNTING_MONTHS_HEAD } from './invoice-area';
+
+const ACCOUNTING_SETTINGS = '/einstellungen/buchhaltung';
 
 function monthResults(result: AccountingMonths | null): RegionState {
   if (!result) return { kind: 'failed', message: 'Die Übergaben konnten nicht geladen werden' };
@@ -85,7 +88,13 @@ export function AccountingMonthsContent({ result }: { result: AccountingMonths |
               }
             : state
         }
-        sections={shown?.kind !== 'no-accounts' && <AccountingSettingsNote />}
+        sections={
+          shown?.kind !== 'no-accounts' && (
+            <AccountingSettingsNote
+              settings={<TextLink href={ACCOUNTING_SETTINGS}>Einstellungen</TextLink>}
+            />
+          )
+        }
       />
     </ListPage>
   );

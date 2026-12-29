@@ -35,8 +35,8 @@ Rechnung hochladen
 Ausgang
 Eingang
 Offene Posten
-Status
-:
+Buchhaltung
+Status:
 Zu prüfen
 Noch keine Eingangsrechnungen
 Lade die Rechnungen hoch, die du von Lieferanten bekommst. WerkFlow liest E-Rechnungen und trägt die Werte ein.

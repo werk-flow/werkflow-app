@@ -8,6 +8,7 @@ import { compareRecordNumbers } from '@/lib/format/record-number';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { readJobAssignmentOfUser } from '@/lib/jobs/job-access-reads';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { readServiceContact, serviceContactFacts } from './site-contact';
 import { formatSiteRowAddress } from '@/lib/clients/types';
 import type { Tables } from '@werkflow/database-types';
 import { toJson } from '@/lib/supabase/json';
@@ -449,7 +450,7 @@ async function loadFollowUpOwnerOptions(
 function readServiceCaseDetailParts(context: ServiceManagerContext, row: ServiceCaseRow) {
   return Promise.all([
     hydrateListItems(context.admin, context.organizationId, [row]),
-    loadClientOption(context.admin, context.organizationId, row.client_id),
+    readClientOptionRows(context.admin, context.organizationId, row.client_id),
     readCompleteRows(
       (from, to) =>
         context.admin
@@ -465,14 +466,7 @@ function readServiceCaseDetailParts(context: ServiceManagerContext, row: Service
     loadDetailRelations(context.admin, context.organizationId, row.id),
     loadDetailEvidence(context.admin, context.organizationId, row.id),
     loadDetailDocuments(context.admin, context.organizationId, row.id),
-    row.contact_id
-      ? context.admin
-          .from('client_contacts')
-          .select('name')
-          .eq('id', row.contact_id)
-          .eq('organization_id', context.organizationId)
-          .maybeSingle()
-      : Promise.resolve({ data: null, error: null }),
+    readServiceContact(context, row.client_id, row.contact_id),
     loadFollowUpOwnerOptions(context.admin, context.organizationId),
   ]);
 }
@@ -526,22 +520,23 @@ export async function getServiceCaseDetailByNumber(rawCaseNumber: string): Promi
   if (!row) return { success: false, error: 'service_case_not_found' };
 
   try {
-    const [listItems, client, eventsResult, relations, evidence, documents, contactResult, followUpOwners] =
+    const [listItems, options, eventsResult, relations, evidence, documents, contactResult, followUpOwners] =
       await readServiceCaseDetailParts(context, row);
-    if (!listItems[0] || eventsResult.error || contactResult.error) {
+    const site = options.sites.find((candidate) => candidate.id === row.site_id);
+    if (!site || !listItems[0] || eventsResult.error || contactResult.error) {
       logReadFailure('getServiceCaseDetailByNumber: detail read failed', {
-        hydrated: Boolean(listItems[0]),
+        hydrated: Boolean(site && listItems[0]),
         events: eventsResult.error?.code,
         contact: contactResult.error?.code,
       });
       return { success: false, error: 'service_case_load_failed' };
     }
     const events = await loadServiceCaseEvents(context.admin, eventsResult.data);
-    const contactName = contactResult.data?.name ?? null;
     const serviceCase: ServiceCaseDetail = {
       ...listItems[0],
+      ...serviceContactFacts(site, contactResult.data),
       contactId: row.contact_id,
-      contactName,
+      contactName: contactResult.data?.name ?? null,
       originalStatement: row.original_statement,
       originalDetails: row.original_details,
       accessInstructions: row.access_instructions,
@@ -564,7 +559,7 @@ export async function getServiceCaseDetailByNumber(rawCaseNumber: string): Promi
       workspace: {
         serviceCase,
         currentActorId: context.actorId,
-        client,
+        client: toClientOption(options),
         evidenceOptions,
         followUpOwners,
       },

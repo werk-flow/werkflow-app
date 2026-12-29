@@ -1,4 +1,4 @@
-import { useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { useState, type Ref } from 'react';
 import {
   Platform,
   Pressable,
@@ -8,6 +8,7 @@ import {
   type TextInputInstance,
   type TextInputProps,
 } from 'react-native';
+import { useFieldFocus, type FieldHandle } from '@/components/ui/form-scroll';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { useRoleColor } from '@/role-color';
@@ -25,6 +26,7 @@ const KINDS = {
     autoCorrect: false,
   },
   password: { autoComplete: 'current-password', autoCapitalize: 'none', autoCorrect: false },
+  search: { autoComplete: 'off', inputMode: 'search', autoCapitalize: 'none', autoCorrect: false },
   /** The first letter typed replaces the time that stands there. */
   time: { autoComplete: 'off', inputMode: 'numeric', selectTextOnFocus: true, maxLength: 5 },
   /** A few sentences. Its keyboard's button starts a new line. */
@@ -34,11 +36,20 @@ const KINDS = {
     maxLength: 2000,
     placeholder: 'Was soll korrigiert werden?',
   },
+  day: {
+    autoComplete: 'off',
+    inputMode: 'numeric',
+    selectTextOnFocus: true,
+    maxLength: 10,
+    placeholder: 'TT.MM.JJJJ',
+  },
+  number: { autoComplete: 'off', inputMode: 'decimal', maxLength: 20 },
+  /** Between the two steps of a quantity-stepper.tsx. */
+  quantity: { autoComplete: 'off', inputMode: 'decimal', maxLength: 20, textAlign: 'center' },
+  line: { autoComplete: 'off' },
+  /** A few sentences. Its keyboard's button starts a new line. */
+  lines: { autoComplete: 'off', multiline: true },
 } as const satisfies Record<string, TextInputProps>;
-
-const SUBMIT_BEHAVIORS = { next: 'submit', go: 'blurAndSubmit' } as const;
-
-export type TextFieldHandle = { focus: () => void };
 
 /**
  * A labelled field with its problem under it. The password form hides its text until the eye is tapped.
@@ -51,53 +62,69 @@ export function TextField({
   kind,
   initial,
   editable = true,
+  optional = false,
+  maxLength,
+  placeholder,
   onChange,
   error,
   submit,
   onSubmit,
 }: {
-  ref?: Ref<TextFieldHandle>;
+  ref?: Ref<FieldHandle>;
   label: string;
   kind: keyof typeof KINDS;
-  /** What stands in the field when it opens. It is never written again. */
-  initial?: string;
+  /** What stands in the field when it opens, locks or unlocks. */
+  initial?: string | undefined;
   /** False while what stands in the field is being saved. */
   editable?: boolean;
+  optional?: boolean;
+  maxLength?: number;
+  placeholder?: string;
   onChange: (value: string) => void;
   error?: string | undefined;
   /** What the keyboard's own button does, if it has one: go to the `next` field, or `go`, which sends the form. */
   submit?: 'next' | 'go';
   onSubmit?: () => void;
 }) {
-  const input = useRef<TextInputInstance>(null);
+  const { field, control } = useFieldFocus<TextInputInstance>(ref, 'text');
   const [focused, setFocused] = useState(false);
+  // React Native writes a changed defaultValue back to the keyboard. Freeze it for this input's
+  // lifetime. Lock and unlock mount a new input, and the old one reports no blur.
+  const [snapshot, setSnapshot] = useState({ editable, initial });
+  if (editable !== snapshot.editable) {
+    setSnapshot({ editable, initial });
+    setFocused(false);
+  }
   const [shown, setShown] = useState(false);
-  useImperativeHandle(ref, () => ({ focus: () => input.current?.focus() }), []);
   const ring = useRoleColor('ring');
   // iOS takes this colour for the cursor and pales it behind the text. Android paints it as it is.
   const selection = useRoleColor(Platform.OS === 'ios' ? 'ring' : 'selection');
   const isPassword = kind === 'password';
   const border = focused ? 'border-ring' : error ? 'border-destructive' : 'border-input';
   return (
-    <View style={styles.field}>
+    <View ref={field} collapsable={false} style={styles.field}>
       {/* A screen reader reads the label with the field, so it skips the one above it. */}
       <View aria-hidden>
         <Text weight="medium">
           {label}
-          <Text tone="quiet"> *</Text>
+          {!optional && <Text tone="quiet"> *</Text>}
         </Text>
       </View>
       <View className={`rounded-md bg-background ${border}`} style={[styles.box, focused && styles.focused]}>
+        {/* Remount on lock and unlock so an in-flight keyboard event cannot replace a failed save's snapshot. */}
         <TextInput
+          key={editable ? 'editing' : 'locked'}
           editable={editable}
           {...KINDS[kind]}
-          {...(submit && { returnKeyType: submit, submitBehavior: SUBMIT_BEHAVIORS[submit] })}
-          ref={input}
-          defaultValue={initial}
+          {...(placeholder && { placeholder })}
+          {...(maxLength && { maxLength })}
+          {...(submit && { returnKeyType: submit, submitBehavior: 'submit' })}
+          ref={control}
+          defaultValue={snapshot.initial}
           onChangeText={onChange}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
-          accessibilityLabel={`${label}, Pflichtfeld`}
+          accessibilityLabel={optional ? label : `${label}, Pflichtfeld`}
           accessibilityHint={error}
           secureTextEntry={isPassword && !shown}
           onSubmitEditing={onSubmit}
@@ -105,7 +132,11 @@ export function TextField({
           cursorColor={ring}
           selectionColor={selection}
           className="font-sans text-foreground"
-          style={[styles.input, kind === 'reason' && styles.lines, focused && styles.focusedInput]}
+          style={[
+            styles.input,
+            (kind === 'lines' || kind === 'reason') && styles.lines,
+            focused && styles.focusedInput,
+          ]}
         />
         {isPassword && (
           <Pressable

@@ -36,8 +36,8 @@ tags:
 - assertNotVisible:
     id: screen-uhr
 - assertVisible: Heizung warten · AUF-2026-1 · .*
-- assertVisible: Läuft
-- assertVisible: Jetzt · .*
+# A visit's facts are one control, which opens it, so they are read as one.
+- assertVisible: Läuft, Jetzt · .*, Heizung warten, .*
 # The end asks first.
 - tapOn:
     text: Erfassung beenden
@@ -59,10 +59,21 @@ tags:
 - scrollUntilVisible:
     element: Navigation zu Ahornweg 7, 34117 Kassel öffnen
     centerElement: true
+# The simulator cannot call. Check its alert while the visit is in the foreground,
+# before Maps takes over the screen and returns to a refreshing visit list.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: Familie Musterhuber-Beispiel anrufen
+      - assertVisible: Anruf nicht möglich
+      - assertVisible: .*030 23125 012\.
+      - tapOn: OK
+      - assertVisible:
+          id: screen-heute
 - tapOn: Navigation zu Ahornweg 7, 34117 Kassel öffnen
-- assertNotVisible:
-    id: screen-heute
-# On its first start an iPhone's Maps asks for the location. The question would stay over every app.
+# On first launch Maps can still be opening when Maestro checks the old screen.
+# Handle its location question first. Otherwise it stays over every subsequent app.
 - runFlow:
     when:
       platform: iOS
@@ -74,37 +85,32 @@ tags:
       - tapOn:
           text: Don.t Allow
           optional: true
+- assertNotVisible:
+    id: screen-heute
 - launchApp:
     stopApp: false
 - assertVisible:
     id: screen-heute
-- tapOn: Familie Musterhuber-Beispiel anrufen
 - runFlow:
     when:
       platform: Android
     commands:
+      - tapOn: Familie Musterhuber-Beispiel anrufen
       - assertNotVisible:
           id: screen-heute
       - launchApp:
           stopApp: false
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - assertVisible: Anruf nicht möglich
-      - assertVisible: .*030 23125 012\.
-      - tapOn: OK
-- assertVisible:
-    id: screen-heute
+      - assertVisible:
+          id: screen-heute
 # The second visit has neither an address nor a number, so it offers neither.
 - scrollUntilVisible:
-    element: Waschbecken tauschen
+    element: .*Waschbecken tauschen.*
 - assertNotVisible:
     text: Navigation zu .*
-    below: Waschbecken tauschen
+    below: .*Waschbecken tauschen.*
 - assertNotVisible:
     text: .* anrufen
-    below: Waschbecken tauschen
+    below: .*Waschbecken tauschen.*
 # Without signal the pull says so, and the day stays with its age.
 - scrollUntilVisible:
     element: Guten .*
@@ -116,7 +122,7 @@ tags:
 - assertVisible: Gerade kein Netz
 - scrollUntilVisible:
     element: Offline · Stand ..:..
-- assertVisible: Heizung warten
+- assertVisible: .*Heizung warten.*
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
 - scrollUntilVisible:
     element: Guten .*
