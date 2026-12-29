@@ -39,6 +39,14 @@ test('the compiled APK must have the staging id, release permissions, build numb
     expect(() => checkStagingManifest(manifest.replace(from, to), '42', project), from).toThrow();
 });
 
+test('apkanalyzer prints raw JSON quotes but the APK still has to use the staging channel', () => {
+  const raw = manifest.replaceAll('&quot;', '"');
+  checkStagingManifest(raw, '42', project);
+  expect(() => checkStagingManifest(raw.replace('"staging"', '"production"'), '42', project)).toThrow(
+    'The APK must receive only staging updates.',
+  );
+});
+
 test.each(['apk', 'aab'] as const)(
   'the %s must have release bytecode and aligned SQLite libraries in its own layout',
   (format) => {
@@ -165,13 +173,11 @@ function signingRun(overrides: Record<string, string>) {
 if [[ $2 == -decrypt ]]; then printf unsigned > unsigned.apk; else printf ciphertext > staging.cms; fi`,
   );
   stub(
-    'apkanalyzer',
-    `case $2 in
-application-id) echo "$ID" ;;
-version-code) echo "$APK_NUMBER" ;;
-debuggable) echo false ;;
-*) exit 1 ;;
-esac`,
+    'build-tools/36.0.0/aapt2',
+    `[[ "$*" == "dump badging unsigned.apk" ]]
+echo "package: name='$ID' versionCode='$APK_NUMBER' versionName='0.1.0'"
+if [[ $DEBUGGABLE == true ]]; then echo application-debuggable; fi
+exit "$BADGING_EXIT"`,
   );
   stub(
     'unzip',
@@ -190,6 +196,8 @@ if [[ $1 == sign ]]; then printf signed > staging.apk; else exit "$VERIFY"; fi`,
     GITHUB_STEP_SUMMARY: join(cwd, 'summary'),
     GITHUB_RUN_NUMBER: '42',
     APK_NUMBER: '42',
+    DEBUGGABLE: 'false',
+    BADGING_EXIT: '0',
     ID: 'app.werkflow.mobile.staging',
     VERIFY: '0',
     STAGING_APK_KEY: 'sentinel-private',
@@ -208,11 +216,13 @@ if [[ $1 == sign ]]; then printf signed > staging.apk; else exit "$VERIFY"; fi`,
   return { stopped: null, cwd, output: '' };
 }
 
-test('a different digest, customer app, wrong build number or invalid signature stops delivery', () => {
+test('a different digest, failed APK inspection or invalid signature stops delivery', () => {
   for (const override of [
     { DIGEST: 'a'.repeat(64) },
     { ID: 'app.werkflow.mobile' },
     { APK_NUMBER: '41' },
+    { DEBUGGABLE: 'true' },
+    { BADGING_EXIT: '1' },
     { GITHUB_RUN_NUMBER: '1001', APK_NUMBER: '1001' },
     { VERIFY: '1' },
   ]) {

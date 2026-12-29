@@ -5,7 +5,9 @@ import { checkStagingConfig } from './phone-update';
 
 /** @internal Check the native update settings independently of Expo's embedded JavaScript config. */
 export function checkStagingManifest(xml: string, number: string, url: string) {
-  const metadata = checkManifest(xml, { variant: 'staging', number })['meta-data'];
+  // apkanalyzer prints the channel JSON with literal quotes inside a double-quoted XML attribute.
+  const manifest = xml.replace(/android:value="(\{"expo-channel-name":"[a-z]+"\})"/g, "android:value='$1'");
+  const metadata = checkManifest(manifest, { variant: 'staging', number })['meta-data'];
   if (!Array.isArray(metadata)) throw new Error('Missing native update settings');
   const setting = (name: string) => {
     const matches = metadata.filter(

@@ -106,11 +106,11 @@ jobs:
             -recip <(printf '%s\n' "$STAGING_APK_CERT") -inkey <(printf '%s\n' "$STAGING_APK_KEY")
           unset STAGING_APK_KEY
           echo "$DIGEST  unsigned.apk" | sha256sum --check
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          [[ "$(apkanalyzer manifest application-id unsigned.apk)" == app.werkflow.mobile.staging ]]
+          # Read the binary manifest directly. apkanalyzer's field commands reparse its invalid XML.
           (( GITHUB_RUN_NUMBER >= 1 && GITHUB_RUN_NUMBER <= 1000 ))
-          [[ "$(apkanalyzer manifest version-code unsigned.apk)" == "$GITHUB_RUN_NUMBER" ]]
-          [[ "$(apkanalyzer manifest debuggable unsigned.apk)" == false ]]
+          badging=$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging unsigned.apk)
+          [[ "$badging" == "package: name='app.werkflow.mobile.staging' versionCode='$GITHUB_RUN_NUMBER' "* ]]
+          [[ "$badging" != *application-debuggable* ]]
           unzip -p unsigned.apk assets/app.config | jq -e \
             '.extra.variant == "staging" and .updates.requestHeaders["expo-channel-name"] == "staging"'
       - name: Sign and verify
