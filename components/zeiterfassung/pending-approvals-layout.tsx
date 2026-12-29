@@ -13,7 +13,7 @@ const NOTES = [
 
 export function SubmissionHeading({ count, children }: { count: number | null; children: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center gap-1 md:gap-2">
+    <div className="@container flex flex-wrap items-center gap-1 md:gap-2">
       <SectionTitle as="h2" className="text-foreground">
         Zeiteinträge
       </SectionTitle>
@@ -22,7 +22,7 @@ export function SubmissionHeading({ count, children }: { count: number | null; c
       ) : (
         count !== null && <span className="text-action tabular-nums text-muted-foreground">{count}</span>
       )}
-      <div className="ml-auto flex items-center gap-2">{children}</div>
+      <div className="ml-auto flex items-center justify-end gap-2 @max-sm:w-full">{children}</div>
     </div>
   );
 }
