@@ -1,5 +1,5 @@
 // Preloaded in the wrapper subprocess. Dependencies appear only when setup completes.
-import { mock, spyOn } from 'bun:test';
+import { mock, setSystemTime, spyOn } from 'bun:test';
 import { execFileSync, type ExecFileSyncOptions } from 'node:child_process';
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -11,8 +11,19 @@ if (scenario !== 'checkout' && !existsSync('.t3')) {
   writeFileSync('.t3/setup-running', '');
 }
 
+setSystemTime(new Date('2026-01-03T11:00:00+01:00'));
 let elapsed = 0;
 const clock = spyOn(performance, 'now').mockImplementation(() => elapsed);
+if (scenario === 'write-error')
+  mock.module('node:fs', () => ({
+    writeFileSync() {
+      throw new Error('private storage failure');
+    },
+  }));
+if (scenario === 'spawn-error')
+  spyOn(Bun, 'spawn').mockImplementation(() => {
+    throw new Error('private spawn error');
+  });
 if (scenario === 'late-git') {
   // Spend part of the budget before Git starts, then return valid paths after the client gave up.
   clock.mockImplementationOnce(() => 0);

@@ -15,6 +15,7 @@ How to ready a machine for agent work, which background jobs each machine runs, 
    - Register no `supabase` server in user scope: `claude mcp remove --scope user supabase`, and delete `[mcp_servers.supabase]` from `~/.codex/config.toml`.
    - Run `bun install --frozen-lockfile` in the root checkout.
    - Trust the root checkout in Codex; its worktrees inherit the trust. Start Codex at a checkout's root: the script path is relative.
+   - For startup warnings, match the launch time in UTC against the checkout's ignored `.t3/supabase-mcp.*.json` files, newest at `0`. The revision is the launcher's SHA-256. Elapsed time resets after `restart`. A `spawned` event cannot confirm the handshake. Without a matching event, check the client separately for stale status.
 
    Verify in each tool, in a worktree: `list_tables` and `select 1` answer, and a write fails with SQLSTATE 25006. Outside this repository, no `supabase` server starts. Never add a server for PROD. Install no Vercel CLI: a signed-in CLI acts for the whole account, PROD included. After a change to `.codex/hooks.json`, the owner trusts it with `/hooks` in Codex on each machine; Codex skips an untrusted hook.
 5. On `main`, run `bunx supabase start` and `bun run stack:sync`. Create `.env.local-stack-backup` from `supabase status`, then run `bun run env:local`.
