@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
-import { readInBatches } from '@/lib/supabase/query-batches';
+import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { PHONE_KIND } from '@/lib/ui/forgiving-input';
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { z } from '@/lib/zod';
@@ -84,6 +84,43 @@ export async function countUnsentPhotos(
   return counts;
 }
 
+/**
+ * Cases still waiting with no working link. A replaced request's link leads to the current request too.
+ * The left join keeps first-round links but only returns a round for an unanswered, unwithdrawn request.
+ */
+export async function readExpiredLinks(
+  admin: AdminClient,
+  organizationId: string,
+  rows: readonly PhotoCaseProgress[],
+  readAt: Date,
+): Promise<Set<string>> {
+  const waiting = new Map(
+    rows.filter((row) => row.received_at === null).map((row) => [row.id, row.open_round_id]),
+  );
+  const { data, error } = await readInBatches([...waiting.keys()], (batch) =>
+    readCompleteRows(
+      (from, to) =>
+        admin
+          .from('photo_case_tokens')
+          .select('case_id, photo_case_rounds(id)')
+          .eq('organization_id', organizationId)
+          .in('case_id', batch)
+          .eq('kind', 'link')
+          .gt('expires_at', readAt.toISOString())
+          .is('photo_case_rounds.answered_at', null)
+          .is('photo_case_rounds.withdrawn_at', null)
+          .order('id')
+          .range(from, to),
+      LIST_ROW_CAP,
+    ),
+  );
+  if (error) throw new Error('photo_case_link_read_failed');
+  for (const link of data) {
+    if (waiting.get(link.case_id) === null || link.photo_case_rounds) waiting.delete(link.case_id);
+  }
+  return new Set(waiting.keys());
+}
+
 /** Whom a link goes to: the number the office gave, or else the one the customer left, if it can be reached. */
 function linkPhone(row: PhotoCaseProgress): string | null {
   const left = row.client_requests?.caller_phone ?? '';
@@ -97,6 +134,7 @@ export const photoCaseEntry = (
   stage: PhotoCaseStage,
   unsentPhotos: number,
   readAt: Date,
+  expired: ReadonlySet<string>,
 ): PhotoCaseListEntry => ({
   id: row.id,
   customerName: row.customer_name,
@@ -104,6 +142,7 @@ export const photoCaseEntry = (
   stageDate: stageDate(stage, row),
   awaitsCustomer: row.received_at === null,
   reminderDue: isReminderDue(row, readAt),
+  linkExpired: expired.has(row.id),
   unsentPhotos,
   deletable: row.request_id === null,
 });
@@ -122,12 +161,15 @@ export async function readPhotoCasePage(
     Promise.all(PHOTO_CASE_STAGES.map((stage) => countStage(admin, organizationId, stage))),
     readStage(admin, organizationId, query),
   ]);
-  const unsentPhotos = await countUnsentPhotos(
-    admin,
-    organizationId,
-    listed.filter((row) => row.photos_at !== null && row.received_at === null).map((row) => row.id),
-  );
   const readAt = new Date();
+  const [unsentPhotos, expired] = await Promise.all([
+    countUnsentPhotos(
+      admin,
+      organizationId,
+      listed.filter((row) => row.photos_at !== null && row.received_at === null).map((row) => row.id),
+    ),
+    readExpiredLinks(admin, organizationId, listed, readAt),
+  ]);
   const counts = {
     gesendet: 0,
     geoeffnet: 0,
@@ -138,6 +180,8 @@ export async function readPhotoCasePage(
   };
   return {
     counts,
-    entries: listed.map((row) => photoCaseEntry(row, query.stage, unsentPhotos.get(row.id) ?? 0, readAt)),
+    entries: listed.map((row) =>
+      photoCaseEntry(row, query.stage, unsentPhotos.get(row.id) ?? 0, readAt, expired),
+    ),
   };
 }

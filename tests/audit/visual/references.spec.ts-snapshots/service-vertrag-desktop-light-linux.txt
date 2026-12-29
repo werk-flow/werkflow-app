@@ -29,10 +29,6 @@ MK
 Martin Krämer
 Admin
 Service
-Servicefälle
-Anlagen & Geräte
-Wartung
-Bereitschaft
 Wartungsvertrag WDV-2026-001
 Aktiv
 Zur Wartung

@@ -115,6 +115,8 @@ A question card freezes the thread that holds it: T3 refuses a steer into it, an
 
 ## Reach another lead
 
+Keep progress, merges and measurements in the epic's **State** section. Coordinate directly with the lead or helper concerned, including when imposing or lifting shared limits. Message the coordinator once, with the result, only when the coordinator must act on a requested answer or an issue several leads cannot resolve together. Always use `t3_thread_send` with `mode: "queue"` so Tamay's request finishes first. Use question cards for Tamay's decisions.
+
 A comment on another lead's epic wakes nobody. Send the message to their thread, from a werkflow-planning checkout:
 
 ```bash
@@ -129,7 +131,7 @@ A non-zero exit means nothing arrived: no live lead resolved (1) or T3 confirmed
 A lead that grows past about 400k tokens of context makes every wake slow and costly. Hand over before that.
 
 1. At the end of a wake, when your context is at about 400k, bring the epic's **State** and lists up to date.
-2. End your turn with a hand-back that starts `Handover needed:` and links the epic. Every hand-back to the coordinator names your context size, so it can see a handover coming.
+2. End your turn with a hand-back that starts `Handover needed:`, links the epic and gives your context size.
 3. The coordinator calls `t3_thread_send` on your thread with `freshContext: true` and a message such as "Lead <epic>: read its State and lists, then continue with the `run-epic` skill." The thread keeps its PR links and watches, so the fresh session needs no re-link or re-watch. Without a coordinator, the owner sends it.
 
 A fresh lead reads the epic issue, `gh pr view` of each open child PR, and its own skill. It acts only on news newer than each head in the State.
