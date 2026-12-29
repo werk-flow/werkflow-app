@@ -13,16 +13,22 @@ const NOTES = [
 
 export function SubmissionHeading({ count, children }: { count: number | null; children: ReactNode }) {
   return (
-    <div className="@container flex flex-wrap items-center gap-1 md:gap-2">
+    <div className="flex flex-wrap items-center gap-y-1 md:gap-2">
       <SectionTitle as="h2" className="text-foreground">
         Zeiteinträge
       </SectionTitle>
-      {count === 0 ? (
-        <Skeleton className="h-4 w-2" />
-      ) : (
-        count !== null && <span className="text-action tabular-nums text-muted-foreground">{count}</span>
-      )}
-      <div className="ml-auto flex items-center justify-end gap-2 @max-sm:w-full">{children}</div>
+      <div className="mr-0.5 ml-1 grid items-center text-action tabular-nums text-muted-foreground md:mx-0">
+        {/* Measure four digits in the actual font before the queue size is known. */}
+        <span aria-hidden className="invisible col-start-1 row-start-1 md:hidden">
+          0000
+        </span>
+        {count === 0 ? (
+          <Skeleton className="col-start-1 row-start-1 h-4 w-2" />
+        ) : (
+          count !== null && <span className="col-start-1 row-start-1">{count}</span>
+        )}
+      </div>
+      <div className="ml-auto flex items-center gap-0.5 md:gap-2">{children}</div>
     </div>
   );
 }

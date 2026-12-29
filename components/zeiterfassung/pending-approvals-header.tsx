@@ -3,10 +3,11 @@
 import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { APPROVE_ALL, SubmissionHeading } from './pending-approvals-layout';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { RefreshButton } from '@/components/ui/refresh-button';
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import type { PendingSession } from '@/lib/time-tracking/types';
+import { cn } from '@/lib/utils';
 
 /** The sessions the person confirmed for „Alle genehmigen“, as they saw them when the dialog opened. */
 export type ConfirmedSessions = { count: number; entryIds: string[] };
@@ -32,7 +33,7 @@ export function PendingApprovalsHeader({
     <>
       {itemCount !== 0 && (
         <SubmissionHeading count={itemCount}>
-          {sessions.length > 1 && (
+          {sessions.length > 1 ? (
             <Button
               variant="outline"
               onClick={() =>
@@ -44,6 +45,15 @@ export function PendingApprovalsHeader({
             >
               <Check aria-hidden /> {APPROVE_ALL}
             </Button>
+          ) : (
+            // Keep the loading row's wrap point without mounting a bulk action.
+            <span
+              aria-hidden
+              className={cn(buttonVariants({ variant: 'outline' }), 'invisible px-3 md:hidden')}
+            >
+              <span className="size-4" />
+              {APPROVE_ALL}
+            </span>
           )}
           <RefreshButton onRefresh={onRefresh} label="Anträge aktualisieren" />
         </SubmissionHeading>
