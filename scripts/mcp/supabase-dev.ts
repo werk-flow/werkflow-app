@@ -1,6 +1,8 @@
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readStagingAgentKeys } from '../../lib/security/staging-agent-key-file';
+import { devMcpLaunch, mainWorktreeServer, supabaseProjectRefs } from '../../lib/security/supabase-dev-mcp';
 
 /**
  * Claude Code and Codex use this machine's token for read-only access to staging.
@@ -13,16 +15,20 @@ function refuse(why: string): never {
   process.exit(1);
 }
 
-// Bun can cache a failed resolution. Even the project checks import installed packages.
+// Keep all launcher imports local and dependency-free until setup installs the pinned server.
 const markers = join(checkout, '.t3');
 const done = join(markers, 'setup-done');
 const failed = join(markers, 'setup-failed');
-if (existsSync(join(markers, 'setup-running')) && !existsSync(done)) {
-  // Leave time for the handshake within both clients' 30-second startup limit.
-  const deadline = performance.now() + 25_000;
-  while (!existsSync(done) && !existsSync(failed)) {
-    if (performance.now() >= deadline) refuse('worktree setup timed out. Check .t3/setup-running.');
-    await Bun.sleep(100);
+const pending = existsSync(join(markers, 'setup-running')) && !existsSync(done) && !existsSync(failed);
+// Leave time for the handshake within both clients' 30-second startup limit.
+const deadline = performance.now() + 25_000;
+const fallback = pending ? mainWorktreeServer(checkout, deadline) : undefined;
+if (pending) {
+  while (!existsSync(failed)) {
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) refuse('worktree setup timed out. Check .t3/setup-running.');
+    if (fallback || existsSync(done)) break;
+    await Bun.sleep(Math.min(100, remaining));
   }
   // Bun remembers a missing node_modules even before the first dynamic import.
   if (existsSync(done) && 'execve' in process && typeof process.execve === 'function')
@@ -33,10 +39,6 @@ if (existsSync(join(markers, 'setup-running')) && !existsSync(done)) {
     );
 }
 if (existsSync(failed)) refuse('worktree setup failed. Check .t3/setup-failed.');
-
-const { supabaseProjectRefs } = await import('../../lib/security/production-access');
-const { readStagingAgentKeys } = await import('../../lib/security/staging-agent-keys');
-const { devMcpLaunch } = await import('../../lib/security/supabase-dev-mcp');
 
 function agentToken(): string | undefined {
   try {
@@ -72,7 +74,7 @@ const launch = devMcpLaunch({
   args: process.argv.slice(2),
   refs: projectRefs(),
   token: agentToken(),
-  serverEntry: serverEntry(),
+  serverEntry: fallback ?? serverEntry(),
   env: process.env,
 });
 if ('refusal' in launch) refuse(launch.refusal);
@@ -80,7 +82,7 @@ if ('refusal' in launch) refuse(launch.refusal);
 let server: ReturnType<typeof Bun.spawn>;
 try {
   server = Bun.spawn({
-    cmd: [process.execPath, ...launch.args],
+    cmd: [process.execPath, '--no-install', ...launch.args],
     stdin: 'inherit',
     stdout: 'inherit',
     stderr: 'inherit',
