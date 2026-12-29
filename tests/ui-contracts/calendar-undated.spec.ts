@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { appFonts } from './app-fonts';
 
@@ -81,12 +81,65 @@ for (const width of [320, 375, 768, 1280, 1920]) {
               Math.abs(ready[key] - loading[key]),
               `${total} results, ${key}: ${loading[key]} → ${ready[key]}`,
             )
-            .toBeLessThanOrEqual(8);
+            .toBeLessThanOrEqual(2);
         }
       }
     });
   }
 }
+
+async function controlPosition(control: Locator) {
+  return control.evaluate((element) => {
+    const { x, y, height } = element.getBoundingClientRect();
+    return { x, y, height };
+  });
+}
+
+test('the wide rail keeps its panel controls and list link in place through refusal and recovery', async ({
+  page,
+}) => {
+  await openWeek(page, 1920, 'calendar-admin');
+  const queue = page.getByRole('region', { name: 'Ohne Termin', exact: true });
+  const skeleton = queue.locator('[data-slot="skeleton"]');
+  const dispatch = await controlPosition(skeleton.filter({ hasText: 'Einsätze' }));
+  const parking = await controlPosition(skeleton.filter({ hasText: 'geparkt' }));
+  const list = await controlPosition(skeleton.filter({ hasText: 'ansehen' }));
+  const link = queue.getByRole('link');
+  const retry = queue.getByRole('button', { name: 'Erneut versuchen', exact: true });
+
+  async function checkControls(state: string, hasJobs: boolean) {
+    if (hasJobs) {
+      await expect(link).toBeVisible();
+      expect.soft(await controlPosition(link), state + ' list link').toEqual(list);
+    } else {
+      await expect(link).toHaveCount(0);
+    }
+    const toggle = queue.getByTestId('dispatch-panel-toggle');
+    const park = queue.getByRole('button', { name: /^Parkplatz/ });
+    await expect(toggle).toBeEnabled();
+    await expect(park).toBeEnabled();
+    expect.soft(await controlPosition(toggle), state + ' dispatch').toEqual(dispatch);
+    expect.soft(await controlPosition(park), state + ' parking').toEqual(parking);
+  }
+
+  await page.evaluate(() => {
+    window.addEventListener('ui-contract:route-refresh', () => window.renderQueue(1));
+    window.renderQueue(null);
+  });
+  await expect(retry).toBeVisible();
+  await checkControls('failed', false);
+  await retry.press('Enter');
+  await checkControls('one', true);
+  await page.evaluate(() => window.renderQueue(0));
+  await checkControls('empty', false);
+  await page.evaluate(() => window.renderQueue(6));
+  await checkControls('full', true);
+  await page.evaluate(() => window.renderQueue(null));
+  await expect(queue.getByRole('status')).toBeVisible();
+  await checkControls('stale', false);
+  await retry.click();
+  await checkControls('recovered', true);
+});
 
 test('the queue retries independently and holds stale jobs inert until recovery', async ({ page }) => {
   await openWeek(page, 375, 'start');
