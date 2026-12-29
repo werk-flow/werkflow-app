@@ -63,6 +63,7 @@ function OfficeSkeleton(): ReactElement {
       primary={inventoryPrimary(tab)}
     >
       <InventoryResults
+        loadingTab={tab}
         tabs={{ loading: true }}
         filters={tools.filters}
         search={'search' in tools ? tools.search : undefined}
