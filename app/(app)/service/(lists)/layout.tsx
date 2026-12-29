@@ -16,7 +16,7 @@ export default function ServiceListsLayout({ children }: { children: ReactNode }
         title="Service"
         createScope={pathname}
         nav={<AreaNav items={SERVICE_NAV_ITEMS} ariaLabel="Servicebereiche" />}
-        summary={action ? <PageHeaderSlot /> : undefined}
+        summary={action ? <PageHeaderSlot summary /> : undefined}
         primary={action ? { kind: 'create', label: action, docked: true } : null}
       >
         {children}

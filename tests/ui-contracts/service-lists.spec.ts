@@ -421,6 +421,22 @@ for (const list of ['service-case-list', 'equipment-list'] as const) {
     },
   );
 
+  test(list + ' reserves the count line before the header hydrates', async ({ page }) => {
+    await openList(page, list);
+    const header = page.getByRole('main').locator('header');
+    await expect(header.getByRole('status')).toHaveText(cases ? '2 Servicefälle' : '2 Anlagen');
+    for (const width of [320, 375, 768, 1280, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      const serverHeight = await page.evaluate(
+        (cases) => window.serviceListContract.serverHeaderHeight(cases),
+        cases,
+      );
+      expect
+        .soft(serverHeight, 'Server header before hydration at ' + width)
+        .toBe(await header.evaluate((node) => node.clientHeight));
+    }
+  });
+
   test(list + ' keeps the first switch header and failed read aligned without a count', async ({ page }) => {
     await openList(page, list);
     const main = page.getByRole('main');

@@ -196,15 +196,12 @@ export function ServiceListSkeleton({
 
 /** How many entries match. The pager adds the range once there is a second page. */
 export function ServiceListCount({ total, noun }: { total: number | undefined; noun: string }) {
+  if (total === undefined) return null;
   return (
     <PageHeaderActions>
-      {total === undefined ? (
-        <div className="h-5" />
-      ) : (
-        <span role="status">
-          {total} {noun}
-        </span>
-      )}
+      <span role="status">
+        {total} {noun}
+      </span>
     </PageHeaderActions>
   );
 }

@@ -1,4 +1,5 @@
 import { ServiceListSwitchPlaceholder } from '@/components/sidebar/org-switch-overlay';
+import { renderToStaticMarkup } from 'react-dom/server';
 import {
   ServiceCasesPageSkeleton,
   ServiceCasesSwitchSkeleton,
@@ -28,6 +29,7 @@ import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { useSearchParams } from './list-navigation-service-boundaries';
 
 type ServiceListContract = {
+  serverHeaderHeight: (cases: boolean) => number;
   /** Records a row opened through the router, not through its link. */
   opened: string[];
   reads: string[];
@@ -100,6 +102,23 @@ function device(number: number, name: string, more: Partial<EquipmentListItem> =
 }
 
 window.serviceListContract = {
+  // Measure the actual HTML before the count can portal into the header slot.
+  serverHeaderHeight(cases) {
+    const Loading = cases ? ServiceCasesPageSkeleton : EquipmentPageSkeleton;
+    const root = document.createElement('main');
+    root.innerHTML = renderToStaticMarkup(
+      <ContractPathname.Provider value={cases ? '/service/faelle' : '/service/anlagen'}>
+        <ServiceListsLayout>
+          <Loading />
+        </ServiceListsLayout>
+      </ContractPathname.Provider>,
+    );
+    document.body.append(root);
+    const height = root.querySelector('header')?.clientHeight;
+    root.remove();
+    if (!height) throw new Error('Missing server-rendered Service header');
+    return height;
+  },
   opened: [],
   reads: [],
   failing: false,

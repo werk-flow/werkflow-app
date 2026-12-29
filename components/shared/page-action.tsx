@@ -179,10 +179,12 @@ export function PageHeaderSlotProvider({ children }: { children: ReactNode }) {
   return <PageHeaderSlotContext.Provider value={value}>{children}</PageHeaderSlotContext.Provider>;
 }
 
-/** The empty target inside `PageHeader`'s `actions`, or with `phone` inside its `phoneAction`. */
-export function PageHeaderSlot({ phone = false }: { phone?: boolean }) {
+/** A summary reserves its line before hydration and while the count is unavailable. */
+export function PageHeaderSlot({ phone = false, summary = false }: { phone?: boolean; summary?: boolean }) {
   const state = useContext(PageHeaderSlotContext);
-  return <div ref={phone ? state?.setPhoneSlot : state?.setSlot} className="contents" />;
+  return (
+    <div ref={phone ? state?.setPhoneSlot : state?.setSlot} className={summary ? 'min-h-5' : 'contents'} />
+  );
 }
 
 /** Renders its children into the header slot; nothing outside a provider (the org-switch overlay). */
