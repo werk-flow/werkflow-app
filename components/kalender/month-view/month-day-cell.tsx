@@ -1,13 +1,13 @@
 'use client';
 
-import { monthCellProps } from '@/components/shared/calendar-month';
-import { PlainButton } from '@/components/ui/plain-button';
-import { Button } from '@/components/ui/button';
+import {
+  CalendarMonthDate,
+  CalendarMonthMark,
+  CalendarMonthOverflow,
+} from '@/components/shared/calendar-month';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { cn } from '@/lib/utils';
 import { isNoteEntry } from '@/lib/calendar/board';
 import type { BoardLaneItem } from '@/lib/calendar/board-layout';
-import { formatRefusalDate } from '@/lib/calendar/messages';
 import type { MonthCellItem } from '@/lib/calendar/month-cell-items';
 import { MONTH_MAX_VISIBLE_ITEMS } from '@/lib/calendar/month-layout';
 import { pendingBlock } from './month-cell-entry';
@@ -31,13 +31,10 @@ export type MonthDayCellProps = {
   onAdd: (dateIso: string) => void;
 };
 
-function markColor(item: MonthCellItem | MonthBar): string {
-  if (item.kind === 'job')
-    return isNoteEntry(item.job)
-      ? 'border border-dashed border-calendar-note-border'
-      : 'bg-calendar-planning-strong';
-  if (item.kind === 'block') return pendingBlock(item.block) ? 'bg-warning-mid' : 'bg-calendar-actual-border';
-  return item.pending ? 'border border-dashed border-calendar-absence-pending-border' : 'bg-muted-foreground';
+function markTone(item: MonthCellItem | MonthBar) {
+  if (item.kind === 'job') return isNoteEntry(item.job) ? 'note' : 'visit';
+  if (item.kind === 'block') return pendingBlock(item.block) ? 'pendingWork' : 'work';
+  return item.pending ? 'pendingAbsence' : 'absence';
 }
 
 /** The marks belong to the day button. No second set of cards or drag sources on a phone. */
@@ -47,61 +44,10 @@ function phoneMarks({ bars, items }: MonthDayCellProps) {
   return (
     <>
       {marks.map((item) => (
-        <span key={item.key} aria-hidden="true" className={cn('h-1 w-5 rounded-full', markColor(item))} />
+        <CalendarMonthMark key={item.key} tone={markTone(item)} />
       ))}
       {hidden > 0 && <span className="text-2xs font-medium text-muted-foreground">+{hidden}</span>}
     </>
-  );
-}
-
-function dayCellHeader(props: MonthDayCellProps, openDay: () => void): React.JSX.Element {
-  const { cell, desktop, label, canAdd, onAdd, touch } = props;
-  const date = formatRefusalDate(cell.date);
-  const number = (
-    <PlainButton
-      tabIndex={-1}
-      data-month-day-number={cell.date}
-      className={cn(
-        'flex shrink-0 items-center rounded-sm text-sm tabular-nums hover:bg-hover-ghost',
-        desktop ? 'size-6 justify-center' : 'w-full flex-col gap-0.5 pt-1',
-        cell.inMonth && 'font-semibold',
-        (cell.isPast || !cell.inMonth) && 'text-muted-foreground',
-        cell.isToday &&
-          (desktop ? 'bg-primary-text text-background hover:bg-primary-text' : 'text-primary-text'),
-      )}
-      aria-label={`${date} in der Tagesansicht öffnen${!desktop && label ? `, ${label}` : ''}`}
-      onClick={openDay}
-    >
-      <span className={!desktop && label ? 'underline' : undefined}>{Number(cell.date.slice(8))}</span>
-      {!desktop && phoneMarks(props)}
-    </PlainButton>
-  );
-  if (!desktop) return number;
-  return (
-    <div className="flex min-w-0 items-center gap-1 px-1.5">
-      {number}
-      {label && (
-        <span
-          data-calendar-holiday=""
-          className="pointer-events-none truncate text-xs text-calendar-holiday-foreground"
-        >
-          {label}
-        </span>
-      )}
-      {canAdd && (
-        <PlainButton
-          data-interaction-owner="components/kalender/month-view/month-day-cell.tsx#plan-entry"
-          className={cn(
-            'ml-auto size-6 shrink-0 rounded-md text-muted-foreground hover:bg-hover-ghost hover:text-foreground focus-visible:opacity-100 group-hover/cell:opacity-100',
-            !touch && 'opacity-0',
-          )}
-          aria-label={`Termin am ${date} planen`}
-          onClick={() => onAdd(cell.date)}
-        >
-          +
-        </PlainButton>
-      )}
-    </div>
   );
 }
 
@@ -123,55 +69,40 @@ function dayEntries({ cell, items, itemFor, bars, barFor, openMore, onOpenMore }
     }
   }
   return (
-    <div
-      data-month-day={cell.date}
-      className="grid min-w-0 px-1.5"
-      style={{ gridRow: '2 / -1', gridTemplateRows: 'subgrid', gridTemplateColumns: 'minmax(0, 1fr)' }}
-    >
+    <>
       {visible}
       {hidden > 0 && (
         <Popover open={openMore === cell.date} onOpenChange={(open) => onOpenMore(open ? cell.date : null)}>
-          <PopoverTrigger asChild>
-            <Button
-              variant="ghost"
-              size="inline"
-              className="justify-start text-muted-foreground"
-              style={{ gridRow: -2 }}
-            >
-              +{hidden} mehr
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="start" className="space-y-1 p-2" data-month-day-popover={cell.date}>
-            <p className="px-1 pb-1 text-sm font-medium">{formatRefusalDate(cell.date)}</p>
+          <CalendarMonthOverflow
+            Trigger={PopoverTrigger}
+            Content={PopoverContent}
+            date={cell.date}
+            hidden={hidden}
+          >
             {bars.map(({ item }) => barFor(item, true))}
             {items.map((item) => itemFor(item, true))}
-          </PopoverContent>
+          </CalendarMonthOverflow>
         </Popover>
       )}
-    </div>
+    </>
   );
 }
 
 export function MonthDayCell(props: MonthDayCellProps): React.JSX.Element {
-  const { cell, index, label, items, bars, onOpenDay, desktop } = props;
-  const count = items.length + bars.length;
-  const openDay = () => onOpenDay(new Date(`${cell.date}T12:00:00`));
+  const { cell, index, label, items, bars, onOpenDay, desktop, touch, canAdd, onAdd } = props;
   return (
-    <div
-      role="gridcell"
-      data-month-cell={cell.date}
-      data-in-month={cell.inMonth ? 'true' : 'false'}
-      aria-current={cell.isToday ? 'date' : undefined}
-      aria-label={`${formatRefusalDate(cell.date)}${label ? `, ${label}` : ''}${count ? `, ${count} ${count === 1 ? 'Eintrag' : 'Einträge'}` : ''}`}
-      title={label}
-      {...monthCellProps(index, cell.isToday, !!label)}
-      tabIndex={cell.tabStop ? 0 : -1}
-      onDoubleClick={(event) => {
-        if (desktop && event.target instanceof Element && !event.target.closest('button')) openDay();
-      }}
+    <CalendarMonthDate
+      cell={cell}
+      index={index}
+      tabStop={cell.tabStop}
+      desktop={desktop}
+      touch={touch}
+      label={label}
+      count={items.length + bars.length}
+      onOpen={() => onOpenDay(new Date(`${cell.date}T12:00:00`))}
+      onPlan={canAdd ? () => onAdd(cell.date) : undefined}
     >
-      {dayCellHeader(props, openDay)}
-      {desktop && dayEntries(props)}
-    </div>
+      {desktop ? dayEntries(props) : phoneMarks(props)}
+    </CalendarMonthDate>
   );
 }
