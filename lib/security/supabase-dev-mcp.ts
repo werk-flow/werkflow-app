@@ -1,3 +1,24 @@
+// check:changed scans docs/technical/environments.md
+import { execFileSync } from 'node:child_process';
+import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
+import { isJsonRecord } from '../supabase/json';
+
+export const ENVIRONMENTS_DOC = 'docs/technical/environments.md';
+
+/**
+ * The production and staging Supabase project refs, read from the one place the
+ * repository records them: the first row of the cloud-backend table in
+ * docs/technical/environments.md. The production ref stays out of app code
+ * (the prodRefSelectors lint rule), so code reads it from there.
+ */
+export function supabaseProjectRefs(repositoryRoot: string): { production: string; dev: string } | undefined {
+  const doc = readFileSync(resolve(repositoryRoot, ENVIRONMENTS_DOC), 'utf8');
+  const match = /^\| Supabase project \| `([a-z]{20})` \| `([a-z]{20})`/m.exec(doc);
+  const [, production, dev] = match ?? [];
+  return production && dev ? { production, dev } : undefined;
+}
+
 // `scripts/mcp/supabase-dev.ts` starts the pinned Supabase MCP server read-only on staging.
 // The hook checks the configured ref. The wrapper refuses any other ref and passes the agent
 // token only in the server's environment (docs/technical/machine-setup.md, step 4).
@@ -64,4 +85,60 @@ export function devMcpLaunch(input: {
     args: ['--no-env-file', serverEntry, `--project-ref=${refs.dev}`, '--read-only'],
     env: { ...inherited, SUPABASE_ACCESS_TOKEN: token },
   };
+}
+
+const SERVER = '@supabase/mcp-server-supabase';
+
+function mcpManifest(folder: string): Record<string, unknown> | undefined {
+  const file = join(folder, 'package.json');
+  if (realpathSync(file) !== file || !statSync(file).isFile()) return undefined;
+  const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
+  return isJsonRecord(parsed) ? parsed : undefined;
+}
+
+function serverPin(checkout: string): string | undefined {
+  const dependencies = mcpManifest(checkout)?.devDependencies;
+  const version = isJsonRecord(dependencies) ? dependencies[SERVER] : undefined;
+  return typeof version === 'string' && /^\d+\.\d+\.\d+$/.test(version) ? version : undefined;
+}
+
+/** Only a linked checkout with a matching Git backlink can use the main worktree's installed CLI. */
+export function mainWorktreeServer(checkout: string): string | undefined {
+  try {
+    const git = execFileSync(
+      'git',
+      ['rev-parse', '--path-format=absolute', '--absolute-git-dir', '--git-common-dir'],
+      {
+        cwd: checkout,
+        env: { PATH: '/usr/bin:/bin' },
+        stdio: ['ignore', 'pipe', 'ignore'],
+      },
+    );
+    const paths = new TextDecoder('utf-8', { fatal: true }).decode(git).split('\n');
+    const [linked, common] = paths;
+    if (
+      !linked ||
+      !common ||
+      paths.length !== 3 ||
+      paths[2] !== '' ||
+      basename(common) !== '.git' ||
+      dirname(linked) !== join(common, 'worktrees') ||
+      realpathSync(linked) !== linked
+    )
+      return undefined;
+    const backlink = readFileSync(join(linked, 'gitdir'), 'utf8').trimEnd();
+    if (resolve(linked, backlink) !== join(checkout, '.git')) return undefined;
+
+    const main = dirname(common);
+    const pin = serverPin(checkout);
+    if (!pin || serverPin(main) !== pin) return undefined;
+    const folder = join(main, 'node_modules', SERVER);
+    const installed = mcpManifest(folder);
+    if (installed?.name !== SERVER || installed.version !== pin) return undefined;
+    const cli = join(folder, 'dist/cli.js');
+    return realpathSync(cli) === cli && statSync(cli).isFile() ? cli : undefined;
+  } catch {
+    // best-effort: an unverified CLI is unusable. The wrapper still requires local setup to succeed.
+    return undefined;
+  }
 }

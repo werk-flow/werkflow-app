@@ -1,11 +1,13 @@
 // Rule test: the agents' Supabase MCP server starts only on staging, read-only, on the machine's
 // agent token, which reaches the server only in its environment. Every value here is made up.
-// check:changed scans scripts/mcp/supabase-dev.ts
+// check:changed scans scripts/mcp/supabase-dev.ts lib/security/staging-agent-key-file.ts lib/env-file.ts lib/supabase/json.ts
 import { expect, test } from 'bun:test';
-import { copyFileSync, mkdirSync, symlinkSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { temporaryDirectory } from '../testing/temporary-directory';
 
+import { STAGING_AGENT_KEY_FILE } from './staging-agent-keys';
 import { devMcpLaunch } from './supabase-dev-mcp';
 
 const refs = { production: 'prodprodprodprodprod', dev: 'devdevdevdevdevdevde' };
@@ -68,6 +70,9 @@ test('without the refs from the environments doc or the agent token, nothing sta
   expect(JSON.stringify(missing)).toContain('agent-access:check');
 });
 
+const wrapper = 'scripts/mcp/supabase-dev.ts';
+const preload = resolve(import.meta.dir, '../testing/fixtures/mcp-setup.ts');
+
 // A checkout without the environments doc reaches the project check only after imports and resolution.
 test.each([
   ['checkout', 'The project refs cannot be read'],
@@ -76,12 +81,10 @@ test.each([
   ['stuck', 'worktree setup timed out'],
 ])('the wrapper respects worktree setup before loading packages (%s)', (scenario, reason) => {
   const cwd = temporaryDirectory('mcp-setup-');
-  const wrapper = 'scripts/mcp/supabase-dev.ts';
   mkdirSync(join(cwd, 'scripts/mcp'), { recursive: true });
   copyFileSync(resolve(import.meta.dir, '../..', wrapper), join(cwd, wrapper));
   for (const name of ['lib', 'packages', ...(scenario === 'checkout' ? ['node_modules'] : [])])
     symlinkSync(resolve(import.meta.dir, '../..', name), join(cwd, name), 'dir');
-  const preload = resolve(import.meta.dir, '../testing/fixtures/mcp-setup.ts');
   const result = Bun.spawnSync({
     cmd: [process.execPath, '--no-install', '--preload', preload, wrapper, scenario],
     cwd,
@@ -90,4 +93,140 @@ test.each([
   expect(result.stdout.toString()).toBe('');
   expect(result.stderr.toString()).toContain(`[supabase] Refused: ${reason}`);
   expect(result.exitCode, result.stderr.toString()).toBe(1);
+});
+
+const serverName = '@supabase/mcp-server-supabase';
+const pin = '1.2.3';
+const staging = `--project-ref=${refs.dev}`;
+
+function queuedWorktree() {
+  const home = temporaryDirectory('mcp-queued-');
+  const main = join(home, 'main checkout');
+  const cwd = join(home, 'linked');
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=Made Up', '-c', 'user.email=test@example.invalid', ...args], {
+      cwd: main,
+      env: { HOME: home, PATH: process.env.PATH },
+      stdio: 'ignore',
+    });
+  mkdirSync(main);
+  git('init', '-q');
+  git('commit', '-q', '--allow-empty', '-m', 'fixture');
+  git('worktree', 'add', '-q', '--detach', cwd);
+
+  // Copy the launcher sources. A symlink back to this test's lib would expose installed dependencies.
+  for (const file of [
+    wrapper,
+    'lib/env-file.ts',
+    'lib/supabase/json.ts',
+    'lib/security/supabase-dev-mcp.ts',
+    'lib/security/staging-agent-key-file.ts',
+  ]) {
+    const source = resolve(import.meta.dir, '../..', file);
+    mkdirSync(dirname(join(cwd, file)), { recursive: true });
+    if (existsSync(source)) copyFileSync(source, join(cwd, file));
+  }
+  const doc = join(cwd, 'docs/technical/environments.md');
+  mkdirSync(dirname(doc), { recursive: true });
+  writeFileSync(doc, `| Supabase project | \`${refs.production}\` | \`${refs.dev}\` |\n`);
+  writeFileSync(join(cwd, '.env.local'), 'MCP_DECOY=forbidden');
+  const key = join(home, STAGING_AGENT_KEY_FILE);
+  mkdirSync(dirname(key), { recursive: true });
+  writeFileSync(key, `SUPABASE_DEV_ACCESS_TOKEN=${token}\n`);
+  const manifest = JSON.stringify({ devDependencies: { [serverName]: pin } });
+  for (const root of [main, cwd]) writeFileSync(join(root, 'package.json'), manifest);
+  const pkg = join(main, 'node_modules', serverName);
+  mkdirSync(join(pkg, 'dist'), { recursive: true });
+  writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: serverName, version: pin }));
+  const cli = join(pkg, 'dist/cli.js');
+  writeFileSync(
+    cli,
+    `
+    if (process.env.SUPABASE_ACCESS_TOKEN !== '${token}' || process.env.SUPABASE_SECRET_KEY ||
+        process.env.MCP_SETUP || process.env.MCP_DECOY || process.env.GIT_DIR) process.exit(2);
+    process.stdout.write(JSON.stringify(process.argv.slice(2)));
+  `,
+  );
+  const run = (...args: string[]) =>
+    Bun.spawnSync({
+      cmd: [process.execPath, '--no-install', '--preload', preload, wrapper, ...args],
+      cwd,
+      env: {
+        HOME: home,
+        PATH: process.env.PATH,
+        MCP_SETUP: 'queued',
+        SUPABASE_ACCESS_TOKEN: 'sbp_wrong',
+        SUPABASE_SECRET_KEY: 'forbidden',
+        GIT_DIR: home,
+        T3CODE_PROJECT_ROOT: home,
+      },
+    });
+  const refused = (reason: string, ...args: string[]) => {
+    const result = run(...args);
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout.toString()).toBe('');
+    expect(result.stderr.toString()).toContain(`[supabase] Refused: ${reason}`);
+    expect(result.stderr.toString()).not.toContain(token);
+  };
+  return { home, cwd, main, pkg, cli, doc, key, run, refused };
+}
+
+test('the staging launcher starts read-only during a 185-second setup queue without worktree dependencies', () => {
+  const { cwd, run } = queuedWorktree();
+  const result = run(staging);
+  expect(result.exitCode, result.stderr.toString()).toBe(0);
+  expect(result.stdout.toString()).toBe(JSON.stringify([staging, '--read-only']));
+  expect(result.stderr.toString()).toBe('');
+  expect(existsSync(join(cwd, '.t3/setup-done'))).toBe(false);
+  expect(existsSync(join(cwd, 'node_modules'))).toBe(false);
+});
+
+test('a queued launch still requires the requesting refs, exact arguments and a valid key file', () => {
+  const { refused, key, doc, cwd } = queuedWorktree();
+  refused('Production ref refused', `--project-ref=${refs.production}`);
+  refused('Expected the staging ref', '--project-ref=otherotherotherother');
+  refused('Start it as', staging, '--read-only=false');
+  writeFileSync(key, 'SUPABASE_DEV_ACCESS_TOKEN=sbp_short');
+  refused('SUPABASE_DEV_ACCESS_TOKEN is missing', staging);
+  writeFileSync(doc, '');
+  refused('The project refs cannot be read', staging);
+  writeFileSync(join(cwd, '.t3/setup-failed'), '');
+  refused('worktree setup failed', staging);
+});
+
+test('a queued launcher waits for local setup when the main install or Git link is unproven', () => {
+  const { run, refused, main, cwd, pkg, cli, home } = queuedWorktree();
+  const wait = () => refused('worktree setup timed out', staging);
+  const manifest = join(pkg, 'package.json');
+  writeFileSync(manifest, JSON.stringify({ name: serverName, version: '1.2.4' }));
+  wait();
+  writeFileSync(manifest, JSON.stringify({ name: 'another-package', version: pin }));
+  wait();
+  writeFileSync(manifest, JSON.stringify({ name: serverName, version: pin }));
+  const localManifest = join(cwd, 'package.json');
+  const mainManifest = join(main, 'package.json');
+  writeFileSync(localManifest, JSON.stringify({ devDependencies: { [serverName]: '1.2.4' } }));
+  wait();
+  copyFileSync(mainManifest, localManifest);
+  writeFileSync(mainManifest, JSON.stringify({ devDependencies: { [serverName]: '1.2.4' } }));
+  wait();
+  copyFileSync(localManifest, mainManifest);
+  const outside = join(home, 'outside.js');
+  renameSync(cli, outside);
+  wait();
+  symlinkSync(outside, cli);
+  wait();
+  renameSync(outside, cli);
+  expect(run(staging).exitCode).toBe(0);
+  writeFileSync(join(main, '.git/worktrees/linked/gitdir'), join(home, 'elsewhere/.git'));
+  wait();
+});
+
+test('a linked checkout with no setup in progress cannot borrow the main install', () => {
+  const { cwd, refused } = queuedWorktree();
+  mkdirSync(join(cwd, '.t3'));
+  // Give the normal path all guard dependencies, but leave the server absent.
+  renameSync(join(cwd, 'lib'), join(cwd, 'queued-lib'));
+  symlinkSync(resolve(import.meta.dir, '..'), join(cwd, 'lib'), 'dir');
+  refused('the pinned server is not installed', staging);
 });
