@@ -3,28 +3,23 @@
 // "ready" boolean that could drift from its sources. Material demand is never
 // a reservation (P1-26) and tools are never assessed here (P1-32).
 
+import { unitShortLabelOrStored } from '@/lib/inventory/article-terms-format';
+import { formatInventoryQuantity, type JobMaterialLine } from '@/lib/inventory/types';
 import type { PlanningConflict } from '@/lib/planning/types';
 import { formatGermanDate } from '@/lib/utils';
 import type { ReadinessDimension, ReadinessResult, TravelNote, UnplannedReason } from './types';
 
-/**
- * The two readiness chips a calendar card carries while material is not
- * reserved and tools are not assessed: the wording has one home here, beside
- * the dimensions the Einsätze dialog renders in full.
- */
+// The calendar chip describes planning alone. A job line can be reserved separately.
 export const MATERIAL_UNRESERVED_LABEL = 'Material nicht reserviert';
+
+type MaterialLine = Pick<
+  JobMaterialLine,
+  'itemName' | 'unit' | 'plannedQuantity' | 'takenQuantity' | 'availableQuantity' | 'reservations'
+>;
 
 export type MaterialReadinessFacts =
   | { state: 'no_demand' }
-  | {
-      state: 'demand';
-      lines: Array<{
-        itemName: string;
-        plannedQuantity: number;
-        takenQuantity: number;
-        availableQuantity: number;
-      }>;
-    }
+  | { state: 'demand'; lines: MaterialLine[] }
   | { state: 'unknown' };
 
 export type SiteReadinessFacts =
@@ -51,7 +46,26 @@ export type ReadinessFacts = {
   material: MaterialReadinessFacts;
 };
 
-function materialDimension(facts: MaterialReadinessFacts): ReadinessDimension {
+function materialLabel(lines: MaterialLine[], office: boolean): string {
+  if (!office) return 'Material';
+  return lines.some((line) => line.reservations.length > 0)
+    ? 'Material und Reservierung'
+    : 'Material (nicht reserviert)';
+}
+
+function materialDetail(line: MaterialLine, office: boolean): string {
+  const unit = unitShortLabelOrStored(line.unit);
+  const amount = (quantity: number) => formatInventoryQuantity(quantity, unit, 3);
+  const open = Math.max(0, line.plannedQuantity - line.takenQuantity);
+  const detail = `${line.itemName}: ${amount(line.plannedQuantity)} geplant, ${amount(open)} offen, ${amount(line.availableQuantity)} verfügbar`;
+  // Employees receive an empty list even when the line has reservations.
+  if (!office) return `${detail}.`;
+  if (!line.reservations.length) return `${detail} – nicht reserviert.`;
+  const held = line.reservations.reduce((sum, entry) => sum + entry.quantity, 0);
+  return `${detail}, davon ${amount(held)} reserviert.`;
+}
+
+function materialDimension(facts: MaterialReadinessFacts, office: boolean): ReadinessDimension {
   if (facts.state === 'no_demand') {
     return {
       key: 'material',
@@ -61,23 +75,17 @@ function materialDimension(facts: MaterialReadinessFacts): ReadinessDimension {
     };
   }
   if (facts.state === 'demand') {
-    const shortLines = facts.lines.filter(
+    // Availability already includes this line's own holds.
+    const short = facts.lines.some(
       (line) => line.availableQuantity < Math.max(0, line.plannedQuantity - line.takenQuantity),
     );
     return {
       key: 'material',
-      state: shortLines.length > 0 ? 'warning' : 'ok',
-      label: 'Material (nicht reserviert)',
+      state: short ? 'warning' : 'ok',
+      label: materialLabel(facts.lines, office),
       details: [
-        // The open quantity (geplant − entnommen) is the number the warning
-        // decision compares against the current stock.
-        ...facts.lines.map(
-          (line) =>
-            `${line.itemName}: ${Math.max(0, line.plannedQuantity - line.takenQuantity)} offen von ${line.plannedQuantity} geplant, ${line.availableQuantity} aktuell verfügbar – nicht reserviert.`,
-        ),
-        ...(shortLines.length > 0
-          ? ['Der aktuelle Bestand deckt den offenen Bedarf möglicherweise nicht.']
-          : []),
+        ...facts.lines.map((line) => materialDetail(line, office)),
+        ...(short ? ['Der aktuelle Bestand deckt den offenen Bedarf möglicherweise nicht.'] : []),
       ],
     };
   }
@@ -158,7 +166,7 @@ export function composeReadiness(facts: ReadinessFacts): ReadinessResult {
         : ['Fahrzeit nicht bewertet.'],
   };
 
-  const material = materialDimension(facts.material);
+  const material = materialDimension(facts.material, facts.planning.state !== 'office_only');
 
   const tools: ReadinessDimension = {
     key: 'tools',

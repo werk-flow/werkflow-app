@@ -61,7 +61,14 @@ test('job readiness keeps short values beside their labels and follows the recor
 
 test('each stock warning stays visible across the full width below the short checks', async ({ page }) => {
   const lines = ['Ausdehnungsgefäß für Heizungsanlage', 'Anschlussverschraubung mit Dichtung'].map(
-    (itemName) => ({ itemName, plannedQuantity: 3, takenQuantity: 1, availableQuantity: 0 }),
+    (itemName) => ({
+      itemName,
+      unit: 'piece',
+      reservations: [],
+      plannedQuantity: 3,
+      takenQuantity: 1,
+      availableQuantity: 0,
+    }),
   );
   const material = { state: 'demand', lines } as const;
   const region = await openReadiness(page, material);
@@ -103,9 +110,38 @@ test('retrying a failed material check restores the assessment and its start act
   await expect(start).toBeEnabled();
 });
 
-const supplied = {
+const pipe = {
+  itemName: 'Kupferrohr',
+  unit: 'meter',
+  reservations: [],
+  plannedQuantity: 2,
+  takenQuantity: 0.625,
+  availableQuantity: 3,
+};
+const ring = {
+  itemName: 'Dichtring',
+  unit: 'piece',
+  reservations: [],
+  plannedQuantity: 1,
+  takenQuantity: 1,
+  availableQuantity: 0,
+};
+const supplied = { state: 'demand', lines: [pipe] } satisfies MaterialReadinessFacts;
+
+const reserved = {
   state: 'demand',
-  lines: [{ itemName: 'Kupferrohr', plannedQuantity: 2, takenQuantity: 0.625, availableQuantity: 3 }],
+  lines: [
+    {
+      ...pipe,
+      plannedQuantity: 8,
+      takenQuantity: 2,
+      availableQuantity: 6,
+      reservations: [
+        { locationId: 'a', quantity: 4 },
+        { locationId: 'b', quantity: 2 },
+      ],
+    },
+  ],
 } satisfies MaterialReadinessFacts;
 
 async function recordFrame(page: Page, width: number) {
@@ -138,26 +174,38 @@ test.describe('office stock checks', () => {
     }) => {
       const demand = await context.newPage();
       const none = await context.newPage();
-      const views = [page, demand, none];
+      const held = await context.newPage();
+      const views = [page, demand, none, held];
       await Promise.all(views.map((view) => view.clock.setFixedTime(new Date('2026-12-29T10:00:00Z'))));
-      const [, withStock, withoutStock] = await Promise.all([
+      const [, withStock, withoutStock, withReservation] = await Promise.all([
         openReadiness(page, 'loading'),
         openReadiness(demand, supplied),
         openReadiness(none, { state: 'no_demand' }),
+        openReadiness(held, reserved),
       ]);
       await Promise.all(views.map((view) => switchScheme(view, scheme)));
       await expect(
         demand.getByRole('region', { name: 'Einsätze', exact: true }).getByText('08:30', { exact: true }),
       ).toBeVisible();
       await expect(withStock.getByText('Material (nicht reserviert)', { exact: true })).toBeVisible();
+      const reservation = { name: 'Material und Reservierung', exact: true };
+      await expect(withReservation.getByRole('link', reservation)).toBeVisible();
+      const breakdown = held.getByRole('region', reservation);
+      await expect(
+        breakdown.getByText('Kupferrohr: 8 m geplant, 6 m offen, 6 m verfügbar, davon 6 m reserviert.', {
+          exact: true,
+        }),
+      ).toBeVisible();
       await expect(withoutStock.getByText('Kein Materialbedarf geplant.', { exact: true })).toBeVisible();
       for (const width of [320, 375, 768, 1280, 1920]) {
-        const [loading, stock, empty] = await Promise.all([
+        const [loading, stock, empty, booked] = await Promise.all([
           recordFrame(page, width),
           recordFrame(demand, width),
           recordFrame(none, width),
+          recordFrame(held, width),
         ]);
         expect.soft(frameBreaches(loading, stock), 'demand at ' + width).toEqual([]);
+        expect.soft(frameBreaches(loading, booked), 'reserved at ' + width).toEqual([]);
         expect.soft(frameBreaches(loading, empty), 'no demand at ' + width).toEqual([]);
       }
     });
@@ -167,10 +215,7 @@ test.describe('office stock checks', () => {
 test('stock quantities stay in the open and the readiness link lands on them', async ({ page }) => {
   const material: MaterialReadinessFacts = {
     state: 'demand',
-    lines: [
-      { itemName: 'Dichtring', plannedQuantity: 1, takenQuantity: 1, availableQuantity: 0 },
-      ...supplied.lines,
-    ],
+    lines: [ring, ...supplied.lines],
   };
   const checks = await openReadiness(page, material);
   const stock = assessment(material).dimensions.find((check) => check.key === 'material');
@@ -187,10 +232,10 @@ function fourLines(availableQuantity: number) {
   return {
     state: 'demand',
     lines: [
-      { itemName: 'Dichtring', plannedQuantity: 1, takenQuantity: 1, availableQuantity: 0 },
-      { itemName: 'Absperrventil', plannedQuantity: 2, takenQuantity: 2, availableQuantity: 0 },
-      { itemName: 'Kupferrohr', plannedQuantity: 2, takenQuantity: 0.625, availableQuantity },
-      { itemName: 'Rohrdämmung', plannedQuantity: 6, takenQuantity: 0, availableQuantity: 6 },
+      ring,
+      { ...ring, itemName: 'Absperrventil', plannedQuantity: 2, takenQuantity: 2 },
+      { ...pipe, availableQuantity },
+      { ...pipe, itemName: 'Rohrdämmung', plannedQuantity: 6, takenQuantity: 0, availableQuantity: 6 },
     ],
   } satisfies MaterialReadinessFacts;
 }

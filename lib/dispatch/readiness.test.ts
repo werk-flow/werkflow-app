@@ -177,7 +177,7 @@ describe('readiness composition', () => {
     expect(dimension(warned, 'travel').state).toBe('warning');
   });
 
-  test('material demand is labeled "nicht reserviert" and warns on shortfall only', () => {
+  test('unreserved material demand is labeled "nicht reserviert" and warns on shortfall only', () => {
     const covered = composeReadiness(
       facts({
         material: {
@@ -185,6 +185,8 @@ describe('readiness composition', () => {
           lines: [
             {
               itemName: 'Kupferrohr',
+              unit: 'meter',
+              reservations: [],
               plannedQuantity: 5,
               takenQuantity: 0,
               availableQuantity: 20,
@@ -196,6 +198,9 @@ describe('readiness composition', () => {
     expect(dimension(covered, 'material').state).toBe('ok');
     expect(dimension(covered, 'material').label).toContain('nicht reserviert');
     expect(dimension(covered, 'material').details[0]).toContain('nicht reserviert');
+    expect(dimension(covered, 'material').details).toEqual([
+      'Kupferrohr: 5 m geplant, 5 m offen, 20 m verfügbar – nicht reserviert.',
+    ]);
 
     const exactCover = composeReadiness(
       facts({
@@ -204,6 +209,8 @@ describe('readiness composition', () => {
           lines: [
             {
               itemName: 'Kupferrohr',
+              unit: 'meter',
+              reservations: [],
               plannedQuantity: 25,
               takenQuantity: 5,
               availableQuantity: 20,
@@ -221,6 +228,8 @@ describe('readiness composition', () => {
           lines: [
             {
               itemName: 'Kupferrohr',
+              unit: 'meter',
+              reservations: [],
               plannedQuantity: 30,
               takenQuantity: 5,
               availableQuantity: 20,
@@ -230,6 +239,81 @@ describe('readiness composition', () => {
       }),
     );
     expect(dimension(short, 'material').state).toBe('warning');
+  });
+
+  const pipe = {
+    itemName: 'Kupferrohr',
+    unit: 'meter',
+    plannedQuantity: 8,
+    takenQuantity: 2,
+    availableQuantity: 6,
+    reservations: [
+      { locationId: 'lager-a', quantity: 4 },
+      { locationId: 'lager-b', quantity: 2 },
+    ],
+  };
+
+  test('the line holds stock at two places and its availability already includes both holds', () => {
+    const result = composeReadiness(facts({ material: { state: 'demand', lines: [pipe] } }));
+    expect(dimension(result, 'material')).toEqual({
+      key: 'material',
+      label: 'Material und Reservierung',
+      state: 'ok',
+      details: ['Kupferrohr: 8 m geplant, 6 m offen, 6 m verfügbar, davon 6 m reserviert.'],
+    });
+    expect(JSON.stringify(result.snapshot)).not.toContain('lager-');
+  });
+
+  test('a partial reservation and an unreserved line keep separate quantities and units', () => {
+    const lines = [
+      { ...pipe, reservations: [{ locationId: 'lager-a', quantity: 1.375 }] },
+      {
+        itemName: 'Dichtring',
+        unit: 'piece',
+        plannedQuantity: 2,
+        takenQuantity: 1,
+        availableQuantity: 1,
+        reservations: [],
+      },
+    ];
+    const result = composeReadiness(facts({ material: { state: 'demand', lines } }));
+    const material = dimension(result, 'material');
+    expect(material.label).toBe('Material und Reservierung');
+    expect(material.state).toBe('ok');
+    expect(material.details).toEqual([
+      'Kupferrohr: 8 m geplant, 6 m offen, 6 m verfügbar, davon 1,375 m reserviert.',
+      'Dichtring: 2 Stk geplant, 1 Stk offen, 1 Stk verfügbar – nicht reserviert.',
+    ]);
+  });
+
+  test('a hold cannot cover a shortage a second time', () => {
+    const lines = [{ ...pipe, availableQuantity: 5, reservations: [{ locationId: 'lager-a', quantity: 4 }] }];
+    const result = composeReadiness(facts({ material: { state: 'demand', lines } }));
+    const material = dimension(result, 'material');
+    expect(material.state).toBe('warning');
+    expect(material.details).toEqual([
+      'Kupferrohr: 8 m geplant, 6 m offen, 5 m verfügbar, davon 4 m reserviert.',
+      'Der aktuelle Bestand deckt den offenen Bedarf möglicherweise nicht.',
+    ]);
+  });
+
+  test('a field worker sees the same quantities with redacted or populated holds and no reservation claim', () => {
+    const field = (reservations: typeof pipe.reservations) =>
+      composeReadiness(
+        facts({
+          planning: { state: 'office_only' },
+          material: { state: 'demand', lines: [{ ...pipe, reservations }] },
+        }),
+      );
+    const redacted = field([]);
+    expect(dimension(redacted, 'material')).toEqual({
+      key: 'material',
+      label: 'Material',
+      state: 'ok',
+      details: ['Kupferrohr: 8 m geplant, 6 m offen, 6 m verfügbar.'],
+    });
+    expect(field(pipe.reservations)).toEqual(redacted);
+    expect(JSON.stringify(redacted.snapshot)).not.toContain('reserviert');
   });
 
   test('failed material loading is unknown, not zero demand', () => {

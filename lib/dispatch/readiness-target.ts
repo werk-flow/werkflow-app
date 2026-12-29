@@ -55,15 +55,7 @@ async function loadMaterialFacts(jobId: string, context?: ActionContext): Promis
   const result = context ? await readJobMaterialLines(context, jobId) : await getJobMaterialLines(jobId);
   if (!result.success) return { state: 'unknown' };
   if (result.lines.length === 0) return { state: 'no_demand' };
-  return {
-    state: 'demand',
-    lines: result.lines.map((line) => ({
-      itemName: line.itemName,
-      plannedQuantity: line.plannedQuantity,
-      takenQuantity: line.takenQuantity,
-      availableQuantity: line.availableQuantity,
-    })),
-  };
+  return { state: 'demand', lines: result.lines };
 }
 
 type DayVisitRow = Pick<
