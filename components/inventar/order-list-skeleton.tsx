@@ -1,4 +1,4 @@
-import { Building2, CircleCheck, ShoppingCart } from 'lucide-react';
+import { Building2, CircleDashed, ShoppingCart } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { InventoryPhoneList } from './inventory-parts';
@@ -31,7 +31,7 @@ export function PurchaseOrderListSkeleton() {
 
 const ANY = { value: 'Alle', fields: () => null };
 export const ORDER_FILTERS = {
-  state: { label: 'Status', icon: CircleCheck, ...ANY },
+  state: { label: 'Status', icon: CircleDashed, ...ANY },
   supplier: { label: 'Großhändler', icon: Building2, ...ANY },
 };
 
