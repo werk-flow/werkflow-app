@@ -5,6 +5,7 @@ import { SectionError } from '@/components/ui/section-error';
 import { instructionSteps } from './instruction-service-boundaries';
 import { FieldNext } from '@/components/shared/field-record-slots';
 import { FieldRecordPage } from '@/components/shared/field-record-page';
+import { fieldVisitPlace } from '@/components/shared/field-record-visit';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -24,7 +25,7 @@ export function FieldRecordFixture({
       title="Wärmepumpe prüfen"
       status="In Ausführung"
       goal="Prüfe den Anlagendruck."
-      place="Musterstraße 1"
+      place={fieldVisitPlace({ address: 'Musterstraße 1', copy: null, access: null })}
       quick={<Button variant="outline">Route</Button>}
       contact={contact}
       steps={
