@@ -33,13 +33,11 @@ export const bookedValues = z.object({
 });
 
 // The proposed side can be incomplete while the office still has findings to clear.
-const proposed = bookedValues.extend({
-  document_number: z.string().nullable(),
-  document_date: z.iso.date().nullable(),
-  account_number: accountDigits.nullable(),
-  contra_account_number: accountDigits.nullable(),
-  amount_cents: z.number().int().nonnegative().nullable(),
-});
-export const previewBooking = proposed
+export const previewBooking = bookedValues
   .omit({ document_number: true, document_date: true, account_number: true })
-  .extend({ ...bookingCase, purpose: bookingCase.purpose.nullable() });
+  .extend({
+    ...bookingCase,
+    purpose: bookingCase.purpose.nullable(),
+    contra_account_number: accountDigits.nullable(),
+    amount_cents: z.number().int().nonnegative().nullable(),
+  });

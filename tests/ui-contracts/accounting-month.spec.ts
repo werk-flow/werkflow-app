@@ -46,6 +46,9 @@ for (const width of [375, 1280, 1920])
             animations: 'disabled',
           });
         await expect(main.getByText('3 Punkte zu klären')).toBeVisible();
+        await expect(main.getByText('Betrifft RE-2026-0133 und RE-2026-0132.')).toBeVisible();
+        await expect(main.getByText('Betrifft RE-2026-0130.')).toBeVisible();
+        await expect(main.getByText('Betrifft RE-2026-0131.')).toBeVisible();
         await expect(main.getByRole('link', { name: 'Konto eintragen' })).toHaveAttribute(
           'href',
           '/einstellungen/buchhaltung?konto=4',
