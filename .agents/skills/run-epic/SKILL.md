@@ -115,6 +115,8 @@ A question card freezes the thread that holds it: T3 refuses a steer into it, an
 
 ## Reach another lead
 
+For every `t3_thread_send` to the coordinator, set `mode: "queue"` to avoid interrupting the current turn.
+
 A comment on another lead's epic wakes nobody. Send the message to their thread, from a werkflow-planning checkout:
 
 ```bash
