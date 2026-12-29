@@ -259,7 +259,7 @@ export function TimeCorrectionRequests({
           nextStep="Stimmt eine Zeit nicht, korrigiere sie am Eintrag."
         />
       )}
-      <ul className="divide-y">{mode === 'history' ? <HistoryRows>{rows}</HistoryRows> : rows}</ul>
+      <ul className="divide-y">{mode === 'history' ? <HistoryRows key={page}>{rows}</HistoryRows> : rows}</ul>
       {mode === 'history' && (count > LIST_PAGE_SIZE || page > 1) && (
         <ListPagination
           label="Zeitkorrekturen"

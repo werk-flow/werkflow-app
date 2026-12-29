@@ -15,6 +15,7 @@ import {
   type OrganizationTimeTrackingSettings,
 } from '@/lib/time-tracking/settings';
 import { approvalBlocks } from '@/lib/time-tracking/pending-sessions';
+import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { z } from '@/lib/zod';
 import { submittedEntries } from '@/lib/time-tracking/types';
 import type { getPendingSessionDetails } from '@/lib/time-tracking/review-actions';
@@ -156,6 +157,7 @@ declare global {
     uiContractWorkBlock?: RecordedWorkBlock;
     /** The entries the accepted saves of a block changed, with their new instants. */
     uiContractEntryTimes: Array<[entryId: string, timestamp: string]>;
+    correctionHistory?: { total: number; fail?: boolean };
     correctionRead?: 'fail' | 'pair';
     uiContractTimeApprovals: {
       detailReads: number;
@@ -203,7 +205,10 @@ export function readTimeApprovalContract(
   return { success: true, requests };
 }
 
-export function readOwnCorrectionContract() {
+export function readOwnCorrectionContract(input: unknown) {
+  const { page } = z.object({ page: z.number().int().positive() }).parse(input);
+  const { total, fail } = window.correctionHistory ?? { total: 1 };
+  if (fail) return { success: false, error: 'fetch_failed' };
   const request: TimeCorrectionRequest = {
     ...correctionRequest,
     canReview: false,
@@ -212,7 +217,12 @@ export function readOwnCorrectionContract() {
     status: 'clarification_required',
     decisionComment: 'Um wie viel Uhr?',
   };
-  return { success: true, page: { requests: [request], total: 1 } };
+  const offset = (page - 1) * LIST_PAGE_SIZE;
+  const requests = Array.from({ length: Math.min(total - offset, LIST_PAGE_SIZE) }, (_, index) => {
+    const position = offset + index + 1;
+    return position === 1 ? request : { ...request, id: 'history-' + position, currentRevision: position };
+  });
+  return { success: true, page: { requests, total } };
 }
 
 export async function pendingDetailsContract(input: unknown): ReturnType<typeof getPendingSessionDetails> {

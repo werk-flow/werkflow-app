@@ -118,7 +118,7 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'request-work-targets') return readRequestWorkTargetsContract(input);
   if (kind === 'accounting-customers') return customerSearch(input);
   if (kind === 'global-search') return readGlobalSearchContract(input);
-  if (kind === 'time-correction-history') return readOwnCorrectionContract();
+  if (kind === 'time-correction-history') return readOwnCorrectionContract(input);
   if (kind === 'time-correction-form-options') return readTimeCorrectionFormOptionsContract();
   if (kind === 'job-dispatch-cards') {
     window.uiContractServices.navigation.push('read-dispatch');
