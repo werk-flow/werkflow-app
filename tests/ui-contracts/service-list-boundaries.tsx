@@ -1,22 +1,14 @@
 import { ServiceCasesPageSkeleton } from '@/components/loading-states/service-cases-page-skeleton';
 import { EquipmentPageSkeleton } from '@/components/loading-states/equipment-page-skeleton';
-import { SERVICE_NAV_ITEMS } from '@/components/service/service-navigation';
-import { SERVICE_SUBPAGES } from '@/components/service/service-subpages';
-import { ListSubpageFrame } from '@/components/shared/list-subpage';
-import { AreaNav } from '@/components/shared/area-nav';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
+import ServiceListsLayout from '@/app/(app)/service/(lists)/layout';
 import { ContractPathname } from './service-boundaries';
 // The lists „Servicefälle“ and „Anlagen“ on their real navigation, live read and rows. The spec answers each
 // background read and each create; the create dialogs are outside this contract.
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { useEffect, useReducer } from 'react';
-import { EquipmentCreateButton, EquipmentListContent } from '@/components/service/equipment-list-content';
+import { EquipmentListContent } from '@/components/service/equipment-list-content';
 import type { EquipmentCreateSubmission } from '@/components/service/use-equipment-form';
-import {
-  ServiceCaseCreateButton,
-  ServiceCaseListContent,
-} from '@/components/service/service-case-list-content';
+import { ServiceCaseListContent } from '@/components/service/service-case-list-content';
 import type { ServiceCaseCreateSubmission } from '@/components/service/use-service-case-form';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { Button } from '@/components/ui/button';
@@ -188,7 +180,7 @@ export function useRouter(): { push: (href: string) => void; prefetch: () => voi
 
 type DialogProps<Submission> = {
   onOpenChange: (open: boolean) => void;
-  onSubmitted: (submission: Submission) => void;
+  onSubmitted?: (submission: Submission) => void;
 };
 
 function createResult(join: () => void): ServiceCaseCreateSubmission['result'] {
@@ -210,7 +202,8 @@ export function ServiceCaseFormDialog({
 }: DialogProps<ServiceCaseCreateSubmission>): React.JSX.Element {
   function save(): void {
     const draft = serviceCase(3, 'Neuer Wasserschaden');
-    onSubmitted({ draft, result: createResult(() => window.serviceListContract.cases.unshift(draft)) });
+    if (!onSubmitted) window.serviceListContract.opened.push(`/service/faelle/${draft.caseNumber}`);
+    else onSubmitted({ draft, result: createResult(() => window.serviceListContract.cases.unshift(draft)) });
     onOpenChange(false);
   }
   return <Button onClick={save}>Speichern</Button>;
@@ -222,7 +215,8 @@ export function EquipmentFormDialog({
 }: DialogProps<EquipmentCreateSubmission>): React.JSX.Element {
   function save(): void {
     const draft = device(4, 'Neue Wärmepumpe');
-    onSubmitted({ draft, result: createResult(() => window.serviceListContract.equipment.push(draft)) });
+    if (!onSubmitted) window.serviceListContract.opened.push(`/service/anlagen/${draft.equipmentNumber}`);
+    else onSubmitted({ draft, result: createResult(() => window.serviceListContract.equipment.push(draft)) });
     onOpenChange(false);
   }
   return <Button onClick={save}>Speichern</Button>;
@@ -237,35 +231,28 @@ export function ServiceListContractFixture({ list }: { list: 'cases' | 'equipmen
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, readAgain);
   }, []);
   const failed = window.serviceListContract.failing;
-  const cases = list === 'cases';
-  const Create = cases ? ServiceCaseCreateButton : EquipmentCreateButton;
+  const area = input.area ?? (list === 'cases' ? 'faelle' : 'anlagen');
+  const cases = area === 'faelle';
   const Loading = cases ? ServiceCasesPageSkeleton : EquipmentPageSkeleton;
   const content = (
-    <PageShell>
-      <PageHeader title="Service" nav={<AreaNav items={SERVICE_NAV_ITEMS} ariaLabel="Servicebereiche" />} />
-      <PageBody>
-        {window.serviceListContract.loading ? (
-          <Loading />
-        ) : (
-          <ListSubpageFrame copy={SERVICE_SUBPAGES[list]} button={(label) => <Create>{label}</Create>}>
-            {cases ? (
-              <ServiceCaseListContent
-                initialPage={failed ? null : casePage(input)}
-                query={parseServiceCaseListQuery(input)}
-              />
-            ) : (
-              <EquipmentListContent
-                initialPage={failed ? null : equipmentPage(input)}
-                query={parseEquipmentListQuery(input)}
-              />
-            )}
-          </ListSubpageFrame>
-        )}
-      </PageBody>
-    </PageShell>
+    <ServiceListsLayout>
+      {!cases && area !== 'anlagen' ? null : window.serviceListContract.loading ? (
+        <Loading />
+      ) : cases ? (
+        <ServiceCaseListContent
+          initialPage={failed ? null : casePage(input)}
+          query={parseServiceCaseListQuery(input)}
+        />
+      ) : (
+        <EquipmentListContent
+          initialPage={failed ? null : equipmentPage(input)}
+          query={parseEquipmentListQuery(input)}
+        />
+      )}
+    </ServiceListsLayout>
   );
   return (
-    <ContractPathname.Provider value={cases ? '/service/faelle' : '/service/anlagen'}>
+    <ContractPathname.Provider value={'/service/' + area}>
       <RealtimeProvider>
         <BannerProvider>
           <main className="h-dvh">{content}</main>

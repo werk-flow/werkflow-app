@@ -1,6 +1,14 @@
 'use client';
 
-import { createContext, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import { createPortal } from 'react-dom';
 
 import { Button } from '@/components/ui/button';
@@ -28,13 +36,34 @@ const PageActionContext = createContext<PageActionState | null>(null);
 // Only the button reads the loader, so registering it never re-renders the page content.
 const PageActionLoaderContext = createContext<PageActionLoader | null>(null);
 
-export function PageActionProvider({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const [loader, setLoader] = useState<PageActionLoader | null>(null);
-  const [unavailable, setUnavailable] = useState(false);
+/** Forget the previous list's action on navigation. Its cleanup must not clear the new list's loader. */
+function useActionValue<T>(scope: string | undefined, initial: T): [T, (value: T) => void] {
+  const [state, setState] = useState({ scope, value: initial });
+  if (state.scope !== scope) setState({ scope, value: initial });
+  const update = useCallback(
+    (value: T) => {
+      setState((current) =>
+        current.scope === scope && current.value !== value ? { scope, value } : current,
+      );
+    },
+    [scope],
+  );
+  return [state.scope === scope ? state.value : initial, update];
+}
+
+export function PageActionProvider({
+  children,
+  createScope,
+}: {
+  children: ReactNode;
+  createScope?: string | undefined;
+}) {
+  const [open, setOpen] = useActionValue(createScope, false);
+  const [loader, setLoader] = useActionValue<PageActionLoader | null>(createScope, null);
+  const [unavailable, setUnavailable] = useActionValue(createScope, false);
   const value = useMemo<PageActionState>(
     () => ({ open, setOpen, setLoader, unavailable, setUnavailable }),
-    [open, unavailable],
+    [open, setOpen, setLoader, unavailable, setUnavailable],
   );
   return (
     <PageActionContext.Provider value={value}>

@@ -9,6 +9,7 @@ import type { Locator, Page } from '@playwright/test';
 import { worldName } from '../../../lib/testing/seed-world-plan';
 import { requireEnv } from '../../golden/support/env';
 import { testSupabaseClientOptions } from '../../golden/support/client-options';
+import { equipmentListSearch } from '../../golden/support/steps/service';
 import { SERVICE_AREA_HEADER } from '../../golden/support/steps/service-area';
 import { TIME_AREA_HEADER } from '../../golden/support/steps/time-area';
 import type { TestWorld } from '../../golden/support/world';
@@ -31,7 +32,8 @@ export function areaNavigation(header: Locator, area: AreaWithHeader): Locator {
   return header.getByRole('navigation', { name: AREA_HEADERS[area].navigation, exact: true });
 }
 
-export function areaSubpageHeading(page: Page, area: AreaWithHeader): Locator {
+export function areaDestination(page: Page, area: AreaWithHeader): Locator {
+  if (area === 'service') return equipmentListSearch(page);
   return page.getByRole('heading', { level: 2, name: AREA_HEADERS[area].subpageHeading, exact: true });
 }
 
