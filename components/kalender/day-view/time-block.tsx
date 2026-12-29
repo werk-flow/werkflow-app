@@ -78,13 +78,12 @@ function blockText(facts: {
   compact: boolean;
   pendingDelete: boolean;
   hasRequest: boolean;
-  startMinutes: number;
-  recordedEndMinutes: number;
+  interval: string;
   duration: string;
   isOnlyBreak: boolean;
   activityLabel: string;
 }): React.JSX.Element {
-  const { block, compact, pendingDelete, hasRequest, startMinutes, recordedEndMinutes } = facts;
+  const { block, compact, pendingDelete, hasRequest, interval } = facts;
   const { duration, isOnlyBreak, activityLabel } = facts;
   return (
     <span
@@ -101,10 +100,7 @@ function blockText(facts: {
         ))}
       {!compact && (
         <span className="truncate">
-          <span className={figureClass('entry')}>
-            {formatMinutesOfDay(startMinutes)}–
-            {block.isOpen ? 'jetzt' : formatMinutesOfDay(recordedEndMinutes)}
-          </span>
+          <span className={figureClass('entry')}>{interval}</span>
           <span className="ml-1 opacity-80">
             {pendingDelete ? 'Löschen' : isOnlyBreak ? `Pause ${duration}` : duration}
           </span>
@@ -161,12 +157,10 @@ export const TimeBlock = memo(function TimeBlock(props: TimeBlockProps) {
   const compact = style.width < (isOnlyBreak ? 200 : 90);
   const duration = formatDuration(isOnlyBreak ? breakMinutes : durationMinutes);
   const activityLabel = TIME_ACTIVITY_LABELS[activityKind];
-  // A short block has a readable hit area; the bottom rule retains its true time extent.
-  const recordedEndMinutes = segments.reduce(
-    (latest, segment) => Math.max(latest, segment.endMinutes),
-    startMinutes,
-  );
-  const span = `${formatMinutesOfDay(startMinutes)} bis ${block.isOpen ? 'jetzt' : formatMinutesOfDay(recordedEndMinutes)}`;
+  // The day clips the actual end. When the clock goes back it can precede the start on the axis.
+  const start = formatMinutesOfDay(startMinutes);
+  const end = block.isOpen ? 'jetzt' : formatMinutesOfDay(props.endMinutes);
+  const span = `${start} bis ${end}`;
   const counted = isOnlyBreak
     ? `${span}, Pause ${duration}`
     : `Arbeitszeit ${span}, ${activityLabel}, ${duration}${breakMinutes > 0 ? `, Pause ${formatDuration(breakMinutes)}` : ''}`;
@@ -207,8 +201,7 @@ export const TimeBlock = memo(function TimeBlock(props: TimeBlockProps) {
         compact,
         pendingDelete,
         hasRequest,
-        startMinutes,
-        recordedEndMinutes,
+        interval: `${start}–${end}`,
         duration,
         isOnlyBreak,
         activityLabel,
