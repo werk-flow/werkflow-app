@@ -1,33 +1,25 @@
 import { ListResultFrame, ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { MetadataFacts } from '@/components/shared/metadata-value-row';
+import { textPlaceholder } from '@/components/shared/text-placeholder';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
-
 import { RecordNextStep } from '@/components/shared/record-groups';
 import { ListRow } from '@/components/ui/list-row';
-import { Skeleton } from '@/components/ui/skeleton';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 
 export const MONTHS_BACK = { label: 'Buchhaltung', href: '/rechnungen/buchhaltung' };
 export const CONTROL_LABELS = ['Belege', 'Buchungen', 'Soll', 'Haben', 'Summe brutto'];
 
 // Measure wrapping with the same type and row parts as a populated month.
-function placeholder(text: string) {
-  return (
-    <Skeleton>
-      <span className="invisible">{text}</span>
-    </Skeleton>
-  );
-}
-function FindingPlaceholders() {
+function MonthFindingPlaceholders() {
   return (
     <div className="divide-y">
       <ListResultFrame
         title={
           <div className="text-sm font-semibold">
-            {placeholder('Konto für Anzahlungsrechnungen mit 7 % USt. fehlt')}
+            {textPlaceholder('Konto für Anzahlungsrechnungen mit 7 % USt. fehlt')}
           </div>
         }
-        meta={placeholder('Betrifft eine Rechnung. Frag deine Steuerberatung nach dem Konto.')}
+        meta={textPlaceholder('Betrifft eine Rechnung. Frag deine Steuerberatung nach dem Konto.')}
       >
         <ListRow variant="record">
           <ButtonSkeleton variant="outline" size="sm">
@@ -38,10 +30,10 @@ function FindingPlaceholders() {
       <ListResultFrame
         title={
           <div className="text-sm font-semibold">
-            {placeholder('Der vollständige Name des Kunden auf der Rechnung ist zu lang')}
+            {textPlaceholder('Der vollständige Name des Kunden auf der Rechnung ist zu lang')}
           </div>
         }
-        meta={placeholder('Der Name ist zu lang für DATEV. Die betroffenen Belege stehen hier.')}
+        meta={textPlaceholder('Der Name ist zu lang für DATEV. Die betroffenen Belege stehen hier.')}
       />
     </div>
   );
@@ -63,8 +55,8 @@ export function MonthPageSkeleton({ title }: { title?: string }) {
       state={{
         kind: 'ready',
         title: title ?? MONTHS_BACK.label,
-        badges: placeholder('Status'),
-        customer: placeholder('Punkte zu klären'),
+        badges: textPlaceholder('Status'),
+        customer: textPlaceholder('Punkte zu klären'),
         next: {
           region: (
             <RecordNextStep
@@ -72,7 +64,7 @@ export function MonthPageSkeleton({ title }: { title?: string }) {
                 kind: 'loading',
                 content: (
                   <div className="text-xs">
-                    {placeholder(
+                    {textPlaceholder(
                       'Die betroffenen Kunden haben noch keine Debitorennummer. Hier stehen ihre Namen und die Nummern der betroffenen Rechnungen. Danach sind noch weitere Punkte zu klären.',
                     )}
                   </div>
@@ -86,7 +78,7 @@ export function MonthPageSkeleton({ title }: { title?: string }) {
             id: 'punkte',
             title: 'Außerdem zu klären',
             count: null,
-            state: { kind: 'loading', skeleton: <FindingPlaceholders /> },
+            state: { kind: 'loading', skeleton: <MonthFindingPlaceholders /> },
           },
         ],
         facts: [
