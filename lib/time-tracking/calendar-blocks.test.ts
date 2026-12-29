@@ -319,6 +319,22 @@ test.each([
   );
 });
 
+test.each([0, 1])('a break overlapping the edited block by %i ms has no empty share', (overlap) => {
+  const end = Date.UTC(2026, 8, 17, 6, 9, 44);
+  const ranges = getAutomaticBreakRanges(
+    new Date(end - 524_000),
+    new Date(end),
+    { ...automatic, autoBreakThresholdMinutes: 30, autoBreakDurationMinutes: 20 },
+    {
+      countsTowardBreak: true,
+      beforeMinutes: 72 / 60,
+      afterMinutes: 20 - overlap / 60_000,
+      hiddenMinutes: (4000 + overlap) / 60_000,
+    },
+  );
+  expect(ranges).toEqual(overlap ? [{ breakStart: new Date(end - overlap), breakEnd: new Date(end) }] : []);
+});
+
 test("a day counts by the rule at its last recorded entry, not at the calendar's own day end", () => {
   // Work from 12:00 in Berlin; the automatic rule replaces the manual one at 20:00.
   const steps = { autoBreakThresholdMinutes: 360, autoBreakDurationMinutes: 30, secondStep: null };

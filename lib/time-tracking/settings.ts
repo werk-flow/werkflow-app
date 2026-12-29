@@ -319,13 +319,10 @@ export function getAutomaticBreakRanges(
   }
   const ranges: AutomaticBreakRange[] = [];
   for (const span of spans) {
-    const spanFrom = Math.max(blockFrom, span.from);
-    const spanTo = Math.min(blockTo, span.to);
-    if (spanTo <= spanFrom) continue;
-    ranges.push({
-      breakStart: new Date(startMs + (spanFrom - blockFrom) * 60000),
-      breakEnd: new Date(startMs + (spanTo - blockFrom) * 60000),
-    });
+    const fromMs = Math.max(0, Math.round((span.from - blockFrom) * 60_000));
+    const toMs = Math.min(endMs - startMs, Math.round((span.to - blockFrom) * 60_000));
+    if (toMs <= fromMs) continue;
+    ranges.push({ breakStart: new Date(startMs + fromMs), breakEnd: new Date(startMs + toMs) });
   }
   return ranges;
 }
