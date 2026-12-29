@@ -119,7 +119,8 @@ type SectionHeading = {
    * unknown; pass a count that is already known while the content loads.
    */
   count?: number | string | null;
-  action?: SectionAction;
+  /** Read the note first. Phones stack the action below it, with room for a numeric count beside the title. */
+  action?: SectionAction & { afterNote?: true };
   /** Several steps of equal weight in place of the one `action`. */
   actions?: readonly SectionAction[] | undefined;
   /** One muted sentence under the title. */
@@ -148,6 +149,8 @@ export function Section({
   const form = density === 'form';
   const fact = density === 'fact';
   const loading = state.kind === 'loading';
+  const guidance = note && <HeadingNote note={note} loading={loading} />;
+  const noteFirst = action?.afterNote && Boolean(note);
   const heading = title && (
     <SectionTitle
       as="h2"
@@ -170,7 +173,7 @@ export function Section({
           <div
             className={cn(
               'flex flex-wrap items-center gap-x-2.5',
-              (action?.outline || actions) && 'gap-y-2',
+              noteFirst ? 'justify-between' : (action?.outline || actions) && 'gap-y-2',
               form && 'mb-3.5',
             )}
           >
@@ -178,7 +181,7 @@ export function Section({
               {/* The real heading, unseen: the placeholder is as wide and high as the title, wraps included. */}
               {loading && heading ? <Skeleton className="min-w-0">{heading}</Skeleton> : heading}
               {count === null ? (
-                <Skeleton className="w-12 shrink-0 text-action">
+                <Skeleton className={cn(noteFirst ? 'w-4' : 'w-12', 'shrink-0 text-action')}>
                   <span className="invisible">0</span>
                 </Skeleton>
               ) : (
@@ -187,8 +190,9 @@ export function Section({
                 )
               )}
             </div>
+            {noteFirst && <div className="mt-1 w-full md:order-last md:mt-0">{guidance}</div>}
             {action && (
-              <div className="ml-auto shrink-0">
+              <div className={noteFirst ? 'mt-1.5 shrink-0 md:mt-0' : 'ml-auto shrink-0'}>
                 <HeadingAction action={action} loading={loading} />
               </div>
             )}
@@ -200,7 +204,7 @@ export function Section({
               </div>
             )}
           </div>
-          {note && <HeadingNote note={note} loading={loading} />}
+          {!noteFirst && guidance}
         </div>
       )}
       <div data-pattern-region="content">

@@ -32,7 +32,13 @@ export function WorkHandoverPageSkeleton(): ReactElement {
             <Section
               title="Inhalte der nächsten Freigabe"
               count={null}
-              actions={[{ label: 'Entwurf speichern', icon: Save, outline: true, loading: true }]}
+              action={{
+                label: 'Entwurf speichern',
+                icon: Save,
+                outline: true,
+                afterNote: true,
+                loading: true,
+              }}
               note="Arbeitsnachweise sind intern freigegeben. Dokumente müssen für das Kundenpaket bewusst ausgewählt werden."
               state={{
                 kind: 'loading',

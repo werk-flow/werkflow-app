@@ -204,6 +204,37 @@ for (const [state, field, action, kind] of [
   });
 }
 
+test('draft guidance precedes save on phones and sits below the heading and save on desktop', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'work-handover', { stylesheet: true });
+  const title = 'Inhalte der nächsten Freigabe';
+  const section = page.getByRole('region', { name: title, exact: true });
+  const heading = section.getByRole('heading', { name: title, exact: true });
+  const guidance = section.getByText(/^Arbeitsnachweise sind intern/);
+  const save = section.getByRole('button', { name: 'Entwurf speichern', exact: true });
+  await expect(section).toHaveText(/Inhalte der nächsten Freigabe1Arbeitsnachweise .*Entwurf speichern/);
+  for (const width of [320, 375, 768, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 812 });
+    const [label, note, button] = await Promise.all([
+      heading.boundingBox(),
+      guidance.boundingBox(),
+      save.boundingBox(),
+    ]);
+    if (!label || !note || !button) throw new Error(`Incomplete source heading at ${width}px`);
+    expect(note.x).toBe(label.x);
+    if (width < 768) {
+      expect(note.y - label.y - label.height).toBeGreaterThanOrEqual(4);
+      expect(button.y - note.y - note.height).toBe(6);
+      expect(button.x).toBe(label.x);
+    } else {
+      expect(button.x).toBeGreaterThan(label.x + label.width);
+      expect(button.y).toBeLessThanOrEqual(label.y);
+      expect(note.y).toBe(button.y + button.height);
+    }
+  }
+});
+
 test('a long filename wraps on the phone and its whole label toggles the source', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.addInitScript(() => {

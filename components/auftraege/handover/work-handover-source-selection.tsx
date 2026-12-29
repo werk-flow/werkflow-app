@@ -75,16 +75,15 @@ export function WorkHandoverSourceSelection({
       note="Arbeitsnachweise sind intern freigegeben. Dokumente müssen für das Kundenpaket bewusst ausgewählt werden."
       {...(hasSources && { count: availableSources.length })}
       {...((hasSources || staleSourceCount > 0) && {
-        actions: [
-          {
-            label: 'Entwurf speichern',
-            icon: Save,
-            outline: true as const,
-            onClick: actions.saveDraft,
-            pending: isBusy('draft'),
-            disabled: anyBusy,
-          },
-        ],
+        action: {
+          label: 'Entwurf speichern',
+          icon: Save,
+          outline: true,
+          afterNote: true,
+          onClick: actions.saveDraft,
+          pending: isBusy('draft'),
+          disabled: anyBusy,
+        } as const,
       })}
       state={{
         kind: 'ready',

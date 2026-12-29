@@ -32,6 +32,17 @@ test('while it loads, each part of the heading keeps its place and nothing can b
   expect(html).toContain(heading.note);
 });
 
+test('an action after guidance follows one note in reading order, including while loading', () => {
+  const action = { ...link, afterNote: true, outline: true } as const;
+  for (const state of [{ kind: 'ready', content: null }, { kind: 'loading' }] as const) {
+    const html = renderToStaticMarkup(<Section {...heading} action={action} state={state} />);
+    expect(html.split(heading.note)).toHaveLength(2);
+    expect(html.split(link.label)).toHaveLength(2);
+    expect(html).toMatch(/<\/h2>.*3 Einsätze.*Alle Einsätze dieses Auftrags\..*Kalender/);
+    if (state.kind === 'loading') expect(html).not.toMatch(/<(a|button)\b/);
+  }
+});
+
 test('a failed region keeps its heading and action', () => {
   const html = renderToStaticMarkup(
     <Section
