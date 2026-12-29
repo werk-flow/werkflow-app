@@ -265,7 +265,7 @@ export async function transferInventoryStock(input: unknown) {
   const error = await holdWrite('transfer', input);
   return error ? { success: false, error } : { success: true };
 }
-export const setJobMaterialReservation = unexpectedWrite;
+export { setJobMaterialReservation } from './material-boundaries';
 export function useRouter(): {
   replace: (path: string) => void;
   refresh: () => void;

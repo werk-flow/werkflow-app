@@ -1,13 +1,15 @@
 'use client';
 
-import { CheckCircle2, Hammer, PackageCheck, Pencil, RotateCcw, Trash2 } from 'lucide-react';
+import { CheckCircle2, Hammer, RotateCcw } from 'lucide-react';
 
-import { lazyDialog } from '@/components/shared/lazy-dialog';
+import { MaterialMarker, RecordRow } from '@/components/shared/record-rows';
+import { OfficeMaterialActions, type MaterialCommands } from './office-material-actions';
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { ReactElement } from 'react';
 import { TextLink } from '@/components/ui/text-link';
-import { PURCHASE_ORDER_STATE_LABELS } from '@/lib/inventory/order-schemas';
+import { unitShortLabelOrStored } from '@/lib/inventory/article-terms-format';
+import { canReceivePurchaseOrder, PURCHASE_ORDER_STATE_LABELS } from '@/lib/inventory/order-schemas';
 import type { InventoryLocation, JobMaterialLine } from '@/lib/inventory/types';
 import {
   formatInventoryQuantity,
@@ -15,114 +17,137 @@ import {
   JOB_MATERIAL_STATUS_LABELS,
 } from '@/lib/inventory/types';
 import { openMaterialQuantity } from './job-material-dialog-model';
-import { ARCHIVED_PLACE, openPlannedQuantity } from './job-material-reservation-model';
-import { materialQuantityPills } from './material-movement-pill';
+import { ARCHIVED_PLACE } from './job-material-reservation-model';
+import { officeBookedQuantities, materialQuantityPills } from './material-movement-pill';
 
-// Only Admin and Büro reserve (`lab.field.cold-start`).
-export const lazyMaterialReservationDialog = lazyDialog(() =>
-  import('./job-material-reservation-dialog').then((mod) => mod.JobMaterialReservationDialog),
-);
-
-export function materialLineRow({
-  line,
-  isAdminOrManager,
-  showBillableData = isAdminOrManager,
-  pending,
-  locations,
-  readOnly = false,
-  onTake,
-  onUse,
-  onReturn,
-  onEdit,
-  onDelete,
-  onReserve,
-}: {
+type MaterialRow = {
   line: JobMaterialLine;
   isAdminOrManager: boolean;
-  showBillableData?: boolean;
-  /** This line's own action is in flight or settling; other lines stay usable. */
   pending: ReactElement | null;
   locations: InventoryLocation[];
-  readOnly?: boolean;
-  onTake: () => void;
-  onUse: () => void;
-  onReturn: () => void;
-  onEdit: () => void;
-  onDelete: () => void;
-  /** The office's reservation of a planned line; omitted where the line is read-only. */
-  onReserve?: (() => void) | undefined;
-}) {
-  const stillOpen = openMaterialQuantity(line);
+} & ({ readOnly: true } | ({ readOnly?: boolean } & MaterialCommands));
 
+export function materialLineRow(props: MaterialRow) {
+  const { line, isAdminOrManager, pending, locations } = props;
+  const controls = props.readOnly ? null : props;
+  if (isAdminOrManager) {
+    const supply = materialSupply(line);
+    return (
+      <div
+        key={line.id}
+        data-testid="job-material-line"
+        className="border-b pb-2 wrap-anywhere last:border-b-0"
+      >
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <RecordRow
+              kind="quantity"
+              title={line.itemName}
+              quantity={officeQuantity(line)}
+              status={supply ?? movementStatus(line, true)}
+            />
+          </div>
+          {pending}
+          {controls && (
+            <OfficeMaterialActions line={line} locations={locations} commands={controls} isBusy={!!pending} />
+          )}
+        </div>
+        {officeMaterialDetails(line, locations, !!supply)}
+      </div>
+    );
+  }
   return (
     <div key={line.id} className="border-b py-3 last:border-b-0" data-testid="job-material-line">
-      {/* The line sits in a half-width column on detail pages, so its actions always stand below the text. */}
       <div className="flex flex-col gap-3">
-        {materialLineSummary({ line, pending, showBillableData, locations })}
-
-        {!readOnly &&
-          jobMaterialLineActions({
-            isAdminOrManager,
-            isBusy: pending !== null,
-            locations,
-            stillOpen,
-            onTake,
-            onUse,
-            onReturn,
-            onEdit,
-            onDelete,
-            onReserve: isAdminOrManager && openPlannedQuantity(line) > 0 ? onReserve : undefined,
-          })}
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm font-medium wrap-anywhere">{line.itemName}</p>
+            {pending}
+            {movementStatus(line)}
+            {materialExceptions(line)}
+          </div>
+          {materialQuantityPills(line)}
+          {materialOrigin(line, locations)}
+        </div>
+        {controls && fieldMaterialActions(controls, !!pending, openMaterialQuantity(line))}
       </div>
     </div>
   );
 }
 
-/** The line's item, status, booked quantities and Lager. */
-function materialLineSummary({
-  line,
-  pending,
-  showBillableData,
-  locations,
-}: {
-  line: JobMaterialLine;
-  pending: ReactElement | null;
-  showBillableData: boolean;
-  locations: InventoryLocation[];
-}) {
+function movementStatus(line: JobMaterialLine, wrap = false) {
   return (
-    <div className="min-w-0">
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="text-sm font-medium wrap-anywhere">{line.itemName}</p>
-        {pending}
-        <StatusPill domain="jobMaterial" state={line.status}>
-          {JOB_MATERIAL_STATUS_LABELS[line.status]}
+    <StatusPill domain="jobMaterial" state={line.status} wrap={wrap}>
+      {JOB_MATERIAL_STATUS_LABELS[line.status]}
+    </StatusPill>
+  );
+}
+
+function materialSupply(line: JobMaterialLine) {
+  if (line.reservations.length) return <MaterialMarker name="reserved">Reserviert</MaterialMarker>;
+  if (line.order && canReceivePurchaseOrder(line.order.state))
+    return <MaterialMarker name="ordered">{PURCHASE_ORDER_STATE_LABELS[line.order.state]}</MaterialMarker>;
+  return null;
+}
+
+function officeQuantity(line: JobMaterialLine) {
+  return formatInventoryQuantity(
+    line.plannedQuantity || line.takenQuantity,
+    unitShortLabelOrStored(line.unit),
+    3,
+  );
+}
+
+function officeMaterialDetails(line: JobMaterialLine, locations: InventoryLocation[], showMovement: boolean) {
+  const plan =
+    line.plannedQuantity > 0 &&
+    line.takenQuantity > 0 &&
+    'Bedarf ' + formatInventoryQuantity(line.plannedQuantity, line.unit, 3);
+  const details = [plan, officeBookedQuantities(line)].filter(Boolean).join(' · ');
+  return (
+    <div className="text-xs text-muted-foreground">
+      {(line.isUnplanned || line.reservationShortened) && (
+        <div className="flex flex-wrap gap-2">{materialExceptions(line)}</div>
+      )}
+      {details && <p className="tabular-nums">{details}</p>}
+      {materialOrigin(line, locations, { showMovement })}
+    </div>
+  );
+}
+
+function materialExceptions(line: JobMaterialLine) {
+  return (
+    <>
+      {line.isUnplanned && (
+        <StatusPill domain="jobMaterialTake" state="unplanned">
+          Direkt entnommen
         </StatusPill>
-        {line.isUnplanned && (
-          <StatusPill domain="jobMaterialTake" state="unplanned">
-            Direkt entnommen
-          </StatusPill>
-        )}
-        {line.reservationShortened && (
-          <StatusPill domain="jobMaterialTake" state="reservation_shortened">
-            Reservierung gekürzt
-          </StatusPill>
-        )}
-      </div>
-      {materialQuantityPills({
-        unit: line.unit,
-        plannedQuantity: line.plannedQuantity,
-        takenQuantity: line.takenQuantity,
-        usedQuantity: line.usedQuantity,
-        returnedQuantity: line.returnedQuantity,
-        billableQuantity: showBillableData ? line.billableQuantity : null,
-      })}
-      <p className="mt-2 text-xs text-muted-foreground">
+      )}
+      {line.reservationShortened && (
+        <StatusPill domain="jobMaterialTake" state="reservation_shortened">
+          Reservierung gekürzt
+        </StatusPill>
+      )}
+    </>
+  );
+}
+
+function materialOrigin(
+  line: JobMaterialLine,
+  locations: InventoryLocation[],
+  office?: { showMovement: boolean },
+) {
+  return (
+    <>
+      <p className={office ? undefined : 'mt-2 text-xs text-muted-foreground'}>
+        {office?.showMovement && JOB_MATERIAL_STATUS_LABELS[line.status] + ' · '}
         {`${INVENTORY_ITEM_TYPE_LABELS[line.itemType]} · Lager: ${line.preferredLocationName ?? 'Nicht festgelegt'}`}
       </p>
       {line.order && (
         <p className="mt-1 text-xs text-muted-foreground">
-          {`Bestellt bei ${line.order.supplierName} · ${PURCHASE_ORDER_STATE_LABELS[line.order.state]} · `}
+          {`Bestellt bei ${line.order.supplierName} · `}
+          {(!office?.showMovement || line.reservations.length > 0) &&
+            PURCHASE_ORDER_STATE_LABELS[line.order.state] + ' · '}
           {line.order.orderedQuantity !== null &&
             `${new Intl.NumberFormat('de-DE', { maximumFractionDigits: 3 }).format(line.order.receivedQuantity)} von ${formatInventoryQuantity(line.order.orderedQuantity, line.unit, 3)} geliefert · `}
           <TextLink href={`/inventar/bestellungen/${line.order.orderId}`}>Bestellung öffnen</TextLink>
@@ -142,45 +167,18 @@ function materialLineSummary({
         </p>
       )}
       {line.notes && <p className="mt-2 text-xs text-muted-foreground">{line.notes}</p>}
-    </div>
+    </>
   );
 }
 
-/** Take, use, return, and for the office edit and remove; a busy line keeps them disabled. */
-function jobMaterialLineActions({
-  isAdminOrManager,
-  isBusy,
-  locations,
-  stillOpen,
-  onTake,
-  onUse,
-  onReturn,
-  onEdit,
-  onDelete,
-  onReserve,
-}: {
-  isAdminOrManager: boolean;
-  isBusy: boolean;
-  locations: InventoryLocation[];
-  /** Taken and neither used nor returned yet. */
-  stillOpen: number;
-  onTake: () => void;
-  onUse: () => void;
-  onReturn: () => void;
-  onEdit: () => void;
-  onDelete: () => void;
-  onReserve: (() => void) | undefined;
-}) {
-  const canReturn = stillOpen > 0 && (locations.length > 0 || !isAdminOrManager);
+function fieldMaterialActions(
+  { onTake, onUse, onReturn }: MaterialCommands,
+  isBusy: boolean,
+  stillOpen: number,
+) {
   return (
     <div className="flex flex-wrap gap-2">
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={onTake}
-        // eslint-disable-next-line ui/action-disabled-only-while-pending -- availability: without a stock location there is nowhere to book from
-        disabled={isBusy || (isAdminOrManager && locations.length === 0)}
-      >
+      <Button variant="outline" size="sm" onClick={onTake} disabled={isBusy}>
         <CheckCircle2 />
         Entnahme buchen
       </Button>
@@ -188,65 +186,9 @@ function jobMaterialLineActions({
         <Hammer />
         Verbraucht
       </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={onReturn}
-        // eslint-disable-next-line ui/action-disabled-only-while-pending -- availability: nothing taken out, or no stock location to return to
-        disabled={isBusy || !canReturn}
-      >
+      <Button variant="outline" size="sm" onClick={onReturn} disabled={isBusy || stillOpen <= 0}>
         <RotateCcw />
         Zurücklegen
-      </Button>
-      {onReserve && (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onReserve}
-          onPointerEnter={lazyMaterialReservationDialog.preload}
-          onFocus={lazyMaterialReservationDialog.preload}
-          disabled={isBusy}
-        >
-          <PackageCheck />
-          Reservieren
-        </Button>
-      )}
-      {isAdminOrManager && <OfficeLineActions isBusy={isBusy} onEdit={onEdit} onDelete={onDelete} />}
-    </div>
-  );
-}
-
-/** The office's edit and remove of a line; the two icons wrap together. */
-function OfficeLineActions({
-  isBusy,
-  onEdit,
-  onDelete,
-}: {
-  isBusy: boolean;
-  onEdit: () => void;
-  onDelete: () => void;
-}) {
-  return (
-    <div className="flex gap-2">
-      <Button
-        variant="ghost"
-        size="icon"
-        label="Position bearbeiten"
-        className="text-muted-foreground"
-        onClick={onEdit}
-        disabled={isBusy}
-      >
-        <Pencil />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        label="Plan entfernen"
-        className="text-muted-foreground hover:text-destructive"
-        onClick={onDelete}
-        disabled={isBusy}
-      >
-        <Trash2 />
       </Button>
     </div>
   );

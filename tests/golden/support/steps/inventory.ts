@@ -396,6 +396,21 @@ export function jobMaterialLine(page: Page, itemName: string): Locator {
   return confirmed(page.getByRole('main').getByTestId('job-material-line').filter({ hasText: itemName }));
 }
 
+/** The office's commands belong to the chosen line. Field bookings stay direct. */
+export function materialLineMenuButton(page: Page, itemName: string) {
+  return jobMaterialLine(page, itemName).getByRole('button', {
+    name: `Aktionen für ${itemName}`,
+    exact: true,
+  });
+}
+
+export function openMaterialLineCommand(page: Page, itemName: string, name: string) {
+  return openMenuItem(
+    materialLineMenuButton(page, itemName),
+    page.getByRole('menuitem', { name, exact: true }),
+  );
+}
+
 export function jobMaterialLineAction(line: Locator, action: JobMaterialAction): Locator {
   return line.getByRole('button', { name: JOB_MATERIAL_ACTIONS[action].trigger });
 }

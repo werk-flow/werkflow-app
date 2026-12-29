@@ -20,7 +20,8 @@ import type {
   JobMaterialLine,
   ProjectMaterialSummary,
 } from '@/lib/inventory/types';
-import { lazyMaterialReservationDialog, materialLineRow } from './job-material-line-row';
+import { materialLineRow } from './job-material-line-row';
+import { lazyMaterialReservationDialog } from './office-material-actions';
 import { MaterialSelectionDialog } from './job-material-selection-dialog';
 import { jobMaterialsHeader } from './job-materials-header';
 import { InheritedJobMaterialGroups, ProjectMaterialTotals } from './project-material-sections';
@@ -37,7 +38,7 @@ type JobMaterialsSectionProps = {
   inheritedJobGroups?: ProjectMaterialSummary['jobGroups'];
   totals?: ProjectMaterialSummary['totals'];
   readOnly?: boolean;
-  /** Cancelled work takes no order, so the shop shortcut stays away. */
+  /** Cancelled work takes no order. A project may still release its own holds. */
   workCancelled?: boolean;
   /** Received IDS baskets for this work, waiting for the office's takeover. */
   waitingIdsBaskets?: readonly IdsWaitingBasketLink[] | undefined;
@@ -177,6 +178,7 @@ export function JobMaterialsSection({
           openDialog={materialDialog.openDialog}
           onDelete={handleDelete}
           reserve={reserve}
+          workCancelled={workCancelled}
         />
       </StaleRegion>
 
@@ -223,9 +225,11 @@ function JobMaterialLineList({
   readOnly,
   openDialog,
   onDelete,
+  workCancelled,
   reserve,
 }: Pick<JobMaterialLines, 'lines' | 'busyLines' | 'reserve'> & {
   isProjectContext: boolean;
+  workCancelled: boolean;
   isAdminOrManager: boolean;
   locations: InventoryLocation[];
   readOnly: boolean;
@@ -234,6 +238,7 @@ function JobMaterialLineList({
 }) {
   const [reservingLineId, setReservingLineId] = useState<string | null>(null);
   const reservingLine = lines.items.find(({ item }) => item.id === reservingLineId)?.item;
+  const loadingReservation = lazyMaterialReservationDialog.useWaiting(!!reservingLine);
   if (lines.items.length === 0) {
     return (
       <EmptyState
@@ -256,7 +261,10 @@ function JobMaterialLineList({
         materialLineRow({
           line,
           isAdminOrManager,
-          pending: isOptimistic || busyLines.isBusy(line.id) ? <InlinePending active /> : null,
+          pending:
+            isOptimistic || busyLines.isBusy(line.id) || (loadingReservation && reservingLine === line) ? (
+              <InlinePending active />
+            ) : null,
           locations,
           readOnly,
           onTake: () => void busyLines.run(line.id, () => openDialog('take', line)),
@@ -264,13 +272,17 @@ function JobMaterialLineList({
           onReturn: () => void busyLines.run(line.id, () => openDialog('return', line)),
           onEdit: () => void busyLines.run(line.id, () => openDialog('edit', line)),
           onDelete: () => onDelete(line.id),
-          onReserve: () => setReservingLineId(line.id),
+          onReserve:
+            workCancelled && (!isProjectContext || !line.reservations.length)
+              ? undefined
+              : () => setReservingLineId(line.id),
         }),
       )}
       {reservingLine && (
         <lazyMaterialReservationDialog.Dialog
           open
           line={reservingLine}
+          workCancelled={workCancelled}
           locations={locations}
           onOpenChange={(open) => {
             if (!open) setReservingLineId(null);

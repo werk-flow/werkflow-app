@@ -13,24 +13,21 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { MetadataFacts } from '@/components/shared/metadata-value-row';
 import * as labels from './job-record-labels';
 
-const materialActions = (
-  <div className="flex flex-wrap gap-2">
-    {['Entnahme buchen', 'Verbraucht', 'Zurücklegen', 'Reservieren'].map((label) => (
-      <ButtonSkeleton key={label} size="sm" variant="outline" buttonClassName="px-2.5">
-        <span className="size-4" />
-        {label}
-      </ButtonSkeleton>
-    ))}
-    <IconButtonSkeleton />
-    <IconButtonSkeleton />
-  </div>
-);
 const stock = Array.from({ length: 4 }, (_, index) => (
-  <div key={index} className="border-b py-3 last:border-b-0">
-    <RecordRow kind="quantity" loading title="" quantity="" status={null} />
-    {materialActions}
+  <div key={index} className="border-b pb-2 last:border-b-0">
+    <div className="flex items-center gap-2">
+      <div className="min-w-0 flex-1">
+        <RecordRow kind="quantity" loading title="" quantity="" status="Nicht entnommen" />
+      </div>
+      <div className="flex shrink-0">
+        <IconButtonSkeleton />
+        <IconButtonSkeleton />
+      </div>
+    </div>
+    {workPlaceholder('Material · Lager Hauptlager', 'w-fit text-xs')}
   </div>
 ));
+
 function fileRow(key: number) {
   return <RecordRow key={key} kind="file" loading title="" meta=" " icon="document" actions />;
 }
