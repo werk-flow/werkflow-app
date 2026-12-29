@@ -1,7 +1,8 @@
-// Release only, APP_VARIANT=development ENTRY_FILE=src/dictation/device-trial.tsx.
+// Standalone Release only. The trial has its own application ID to preserve WerkFlow Dev.
 // The Router entry would import the session and start store maintenance before the first render.
 import '../global.css';
 import { registerRootComponent, requireNativeModule } from 'expo';
+import { applicationId } from 'expo-application';
 import { NavigationBar } from 'expo-navigation-bar';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -10,10 +11,11 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StandaloneScreen } from '@/components/standalone-screen';
 import { Button } from '@/components/ui/button';
 import { Heading, Text } from '@/components/ui/text';
-import { EMBEDDED_VARIANT } from '@/embedded-variant';
 import { runGermanModelTrial } from './model-trial.fixture';
 
-if (EMBEDDED_VARIANT !== 'development') throw new Error('Diese Prüfung ist nur für WerkFlow Dev verfügbar.');
+if (applicationId !== 'app.werkflow.mobile.trial707') {
+  throw new Error('Diese Prüfung ist nur in der separaten Prüf-App verfügbar.');
+}
 
 type Verdict = Awaited<ReturnType<typeof runGermanModelTrial>>;
 const verdicts: Record<Verdict, string> = {

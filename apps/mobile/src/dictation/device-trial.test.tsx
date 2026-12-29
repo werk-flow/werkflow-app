@@ -1,15 +1,17 @@
 import { expect, jest, mock, test } from 'bun:test';
 import { act, type ComponentProps, type ComponentType } from 'react';
 import type { Button } from '@/components/ui/button';
-import { APP_VARIANTS, appVariantNamed } from '../variant';
+import { APP_VARIANTS } from '../variant';
 
 // Each installed application id needs a fresh module registry.
-const variant = process.env.PHONE_MODEL_TRIAL;
-if (!variant) {
-  for (const name of Object.keys(APP_VARIANTS)) {
-    test(`only the development app registers the standalone model trial (${name})`, () => {
+const trialId = 'app.werkflow.mobile.trial707';
+const installedId = process.env.PHONE_MODEL_TRIAL;
+if (installedId === undefined) {
+  const ordinaryIds = Object.values(APP_VARIANTS).map(({ applicationId }) => applicationId);
+  for (const id of [trialId, ...ordinaryIds, 'app.werkflow.mobile.trial707.extra', null]) {
+    test(`only the isolated app registers the standalone model trial (${id})`, () => {
       const child = Bun.spawnSync([process.execPath, 'test', import.meta.path], {
-        env: { ...process.env, PHONE_MODEL_TRIAL: name },
+        env: { ...process.env, PHONE_MODEL_TRIAL: id ?? '' },
       });
       expect(child.exitCode, child.stderr.toString()).toBe(0);
     });
@@ -17,7 +19,7 @@ if (!variant) {
 } else {
   test('the trial recovers after Settings or a timeout and ignores stale answers', async () => {
     const { textHost, words, buttons, tap } = await import('../components/fixtures');
-    const applicationId = APP_VARIANTS[appVariantNamed(variant)].applicationId;
+    const applicationId = installedId || null;
     const registerRootComponent = mock<(root: ComponentType) => void>();
     const remove = mock();
     const announce = mock();
@@ -50,13 +52,14 @@ if (!variant) {
         return label;
       },
     }));
-    if (variant !== 'development') {
-      await expect(import('./device-trial')).rejects.toThrow('WerkFlow Dev');
+    if (applicationId !== trialId) {
+      await expect(import('./device-trial')).rejects.toThrow('separaten Prüf-App');
       expect(registerRootComponent).not.toHaveBeenCalled();
       expect(bridge).not.toHaveBeenCalled();
       return;
     }
     await import('./device-trial');
+    expect(registerRootComponent).toHaveBeenCalledTimes(1);
     const Root = registerRootComponent.mock.calls[0]?.[0];
     if (!Root) throw new Error('Missing trial root');
     const host = textHost();
