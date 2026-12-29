@@ -9,6 +9,7 @@ import { Section } from '@/components/shared/section';
 import { formatBerlin } from '@/lib/utils';
 import { jobFormEditsSchedule } from '@/lib/jobs/visit-schedule';
 import type { OfficeRecord } from '../lifecycle/work-lifecycle-office';
+import { RecordTitle } from '@/components/shared/record-title';
 import { RecordPage } from '@/components/shared/record-page';
 import { UsableContent } from '@/components/shared/usable-content';
 import { LiveDot } from '@/components/ui/live-dot';
@@ -81,8 +82,8 @@ function jobIdentity({ job, title, active, kiPanel, status }: JobRecordProps) {
   const address = (job.site && formatSiteAddress(job.site)) || job.location;
   return {
     title,
-    customer: job.client?.name,
-    address,
+    customer: job.client?.name && <RecordTitle title={job.client.name} />,
+    address: address && <RecordTitle title={address} />,
     badges: (
       <>
         {status ?? <StatusPill {...jobStatusPill(job)} />}
