@@ -3,7 +3,7 @@
 import { StatusPill } from '@/components/ui/badge';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useCallback, useState } from 'react';
-import { CalendarCheck, FileCheck, MoreVertical, Pencil, Plus, Thermometer, XCircle } from 'lucide-react';
+import { CalendarCheck, FileCheck, Ellipsis, Pencil, Plus, XCircle } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -73,11 +73,9 @@ export function SicknessReportsSection({ recordId }: { recordId: string }) {
   return (
     <section className="min-w-0" data-testid="sickness-reports-section">
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-        <SectionTitle className="text-foreground" icon={<Thermometer className="size-4" />}>
-          Krankmeldungen
-        </SectionTitle>
+        <SectionTitle className="text-foreground">Krankmeldungen</SectionTitle>
         <Button
-          variant="ghost"
+          variant="outline"
           size="sm"
           aria-label="Krankmeldung erfassen"
           onClick={() => setDialogState({ mode: 'record' })}
@@ -136,7 +134,7 @@ function SicknessReportRow({
   return (
     <li className="py-2.5" data-sickness-report={report.id}>
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
+        <div className="min-w-0 wrap-anywhere">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-medium tabular-nums">{formatSicknessRange(report)}</span>
             <StatusPill domain="sickness" state={report.status} size="sm">
@@ -160,7 +158,7 @@ function SicknessReportRow({
                 size="icon"
                 label={`Aktionen für die Krankmeldung vom ${formatSicknessRange(report)}`}
               >
-                <MoreVertical className="size-4" />
+                <Ellipsis className="size-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">

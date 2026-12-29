@@ -1,6 +1,11 @@
 import { requireNativeModule } from 'expo';
 
-type Stored = { protection: string | null; excludedFromBackup: boolean };
+type Stored = {
+  protection: string | null;
+  excludedFromBackup: boolean;
+  /** Whether this build runs only in the simulator, whose disk keeps no protection class and names none. */
+  simulator: boolean;
+};
 type FileProtection = {
   protect: (uri: string) => Promise<void>;
   read: (uri: string) => Promise<Stored>;
@@ -16,7 +21,8 @@ const native = requireNativeModule<FileProtection>('WerkFlowFileProtection');
  */
 export async function protect(uri: string): Promise<void> {
   await native.protect(uri);
-  const { protection, excludedFromBackup } = await native.read(uri);
-  if (protection !== PROTECTION || !excludedFromBackup)
+  const { protection, excludedFromBackup, simulator } = await native.read(uri);
+  const isProtected = protection === PROTECTION || (simulator && protection === null);
+  if (!isProtected || !excludedFromBackup)
     throw new Error(`${uri} has the protection ${protection}, excluded from backup: ${excludedFromBackup}.`);
 }

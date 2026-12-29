@@ -1,0 +1,33 @@
+appId: ${APP_ID}
+name: Keep unsent time through installation, update and rollback
+---
+- launchApp
+- runFlow:
+    file: pending.yaml
+    env:
+      RECEIPT: proof-2-embedded-new-3
+- stopApp
+- evalScript: ${http.get('http://localhost:4698/rollback')}
+- launchApp
+- runFlow:
+    file: pending.yaml
+    env:
+      RECEIPT: proof-2-ota-proof-rollback-3
+- stopApp
+- evalScript: ${http.get('http://localhost:4698/done')}
+- launchApp
+- runFlow:
+    file: pending.yaml
+    env:
+      RECEIPT: proof-2-embedded-none-3
+- scrollUntilVisible:
+    element: Jetzt senden
+- evalScript: ${output.offline = json(http.get('http://localhost:4698/stand-in/time').body)}
+- assertTrue: ${output.offline.recorded === 0}
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- tapOn: Jetzt senden
+- assertNotVisible: Noch nicht übertragen
+- tapOn: Schließen
+- assertVisible:
+    id: proof-2-embedded-none-0
+- assertVisible: Pause seit .* Uhr

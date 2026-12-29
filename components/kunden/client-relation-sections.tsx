@@ -96,16 +96,8 @@ function useLastRelations(relations: ClientRelations | null) {
 }
 
 /** The page places the contacts and the sites; the dialogs stand once beside them. */
-export function useClientRelationSections({
-  clientId,
-  clientAddress,
-  relations,
-  siteRoles,
-  equipment,
-  equipmentLoadFailed,
-  doNotContact,
-  ...contactPress
-}: ClientRelationSectionsInput) {
+export function useClientRelationSections(props: ClientRelationSectionsInput) {
+  const { clientId, clientAddress, relations, siteRoles } = props;
   const { lastRead, refresh } = useLastRelations(relations);
   const { contacts, sites } = lastRead ?? NO_RELATIONS;
   const rowTasks = useRelationRowTasks();
@@ -132,11 +124,12 @@ export function useClientRelationSections({
       <ClientContactsSection
         activeContacts={contactState.activeContacts}
         inactiveContacts={contactState.inactiveContacts}
-        doNotContact={doNotContact}
+        doNotContact={props.doNotContact}
         refresh={refresh}
         error={contactError}
         isPendingRow={isPendingRow}
-        {...contactPress}
+        onRequestContact={props.onRequestContact}
+        isCheckingContact={props.isCheckingContact}
         onAddContact={contactState.openNewContact}
         onEditContact={contactState.openContactEditor}
         onRestoreContact={contactState.toggleContactActive}
@@ -152,12 +145,13 @@ export function useClientRelationSections({
         onOpenRoles={(site) => setRolesSiteId(site.id)}
         activeSites={siteState.activeSites}
         inactiveSites={siteState.inactiveSites}
-        equipment={equipment}
-        equipmentLoadFailed={equipmentLoadFailed}
+        equipment={props.equipment}
+        equipmentLoadFailed={props.equipmentLoadFailed}
         stale={refresh.failed}
         error={siteError}
         isPendingRow={isPendingRow}
-        {...contactPress}
+        onRequestContact={props.onRequestContact}
+        isCheckingContact={props.isCheckingContact}
         onAddSite={siteState.openNewSite}
         onAdoptAddress={siteState.adoptAddressAsSite}
         onEditSite={siteState.openSiteEditor}

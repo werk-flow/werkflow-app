@@ -1063,6 +1063,12 @@ const phoneSymbolSelectors = [
 const phoneSelectors = [
   {
     selector:
+      'JSXOpeningElement:not(:has(> JSXAttribute[name.name="collapsable"][value.expression.raw="false"])) > JSXAttribute[name.name="pointerEvents"][value.type="JSXExpressionContainer"][value.expression.type!="Literal"]',
+    message:
+      'Keep the native parent with collapsable={false} when pointerEvents changes. Android can still hold its children during a screen transition.',
+  },
+  {
+    selector:
       ':matches(MemberExpression[property.name="reloadAsync"], MemberExpression[property.value="reloadAsync"], ImportSpecifier[imported.name="reloadAsync"], ExportSpecifier[local.name="reloadAsync"], ObjectPattern > Property[key.name="reloadAsync"], ObjectPattern > Property[key.value="reloadAsync"])',
     message:
       'Let Expo apply updates at the next cold start. Updates.reloadAsync can interrupt a save or recording.',

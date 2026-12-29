@@ -447,7 +447,7 @@
     "pending": "dialog",
     "reason": "baseline"
   },
-  "components/automationen/automations-content.tsx::deletePhotoCase": {
+  "components/automationen/delete-photo-case-dialog.tsx::deletePhotoCase": {
     "pending": "dialog",
     "reason": "irreversible"
   },
@@ -1556,11 +1556,11 @@
     "reason": "money"
   },
   "components/zeiterfassung/time-period-prepare-form.tsx::prepareTimePeriod": {
-    "pending": "dialog",
+    "pending": "inline",
     "reason": "recorded-time"
   },
   "components/zeiterfassung/time-period-reopen-form.tsx::reopenTimePeriod": {
-    "pending": "inline",
+    "pending": "dialog",
     "reason": "recorded-time"
   },
   "components/zeiterfassung/use-time-correction-dialog.ts::submitTimeCorrection": {

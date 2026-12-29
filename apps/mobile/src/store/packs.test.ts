@@ -77,7 +77,7 @@ function app(phone = { database: memoryDatabase(), vault: memoryVault().vault })
     if (!session.isLive(binding)) return { kind: 'ended' };
     if (reply === 'forbidden') {
       // As the client does it: a refusal lets the app ask who the person still is.
-      onForbidden?.();
+      await onForbidden?.();
       session.checked(binding, meOf(binding.userId, owner.organizationId));
       return { kind: 'refused', status: 403, verdict: { outcome: 'rejected', code: 'forbidden' } };
     }
@@ -480,6 +480,23 @@ describe('whose packs they are', () => {
       expect(running.packs.state(ONE).pack, `after ${steps} steps`).toBeNull();
       expect(running.kept(), `after ${steps} steps`).toEqual([]);
     }
+  });
+
+  test('a renewal waits for an answer already on its way and asks once more, for that one may be older', async () => {
+    const running = app();
+    await running.signIn();
+    const older = Promise.withResolvers<Reply>();
+    running.server.reply = () => older.promise;
+    void running.packs.reload(ONE);
+    running.server.asked = [];
+    const renewed = running.packs.renew(ONE);
+    await rest();
+    expect(running.server.asked).toEqual([]);
+    running.server.reply = () => ({ ...packOf(ONE), version: '2' });
+    older.resolve(packOf(ONE));
+    expect(await renewed).toBe('ok');
+    expect(running.server.asked).toEqual([ONE]);
+    expect((await running.store.read(anna, ONE))?.version).toBe('2');
   });
 
   test('a change of organization leaves nothing of the old one, and an open visit asks in the new one', async () => {
@@ -1355,6 +1372,22 @@ test('a stored pack that expires during the read never reaches a subscriber', as
   packs.watch(ONE);
   await rest();
   expect(shown).toEqual([]);
+  expect(packs.documentAccess(ONE)).toBeUndefined();
+});
+
+test('a pack that expires during reconciliation leaves a failed load without document access', async () => {
+  const { signIn, packs, store } = app();
+  await signIn();
+  const save = store.save;
+  store.save = async (...args) => {
+    const saved = await save(...args);
+    jest.setSystemTime(MIDNIGHT);
+    return saved;
+  };
+  store.read = async () => null;
+  packs.watch(ONE);
+  await rest();
+  expect(packs.state(ONE)).toMatchObject({ pack: null, loading: false, noAnswer: 'failed' });
   expect(packs.documentAccess(ONE)).toBeUndefined();
 });
 

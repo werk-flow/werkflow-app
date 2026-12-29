@@ -85,6 +85,11 @@ type Summary = {
 type DatedRow = Summary & {
   kind: 'dated';
   date: string | null;
+  /** A formatted visit in place of the plain date, or false for a hidden date column. */
+  dateContent?: ReactNode;
+  /** A work row's menu stands outside its link. */
+  actions?: ReactNode;
+  longTitle?: boolean;
   time?: string;
   status: ReactNode;
   /** The row's own step, beside its state. A linked row takes none. */
@@ -134,6 +139,8 @@ function LoadingBar({ second, className }: { second?: boolean; className: string
 
 function RecordSummary({ item, loading }: { item: DatedRow | FileRow; loading: boolean }) {
   const state = item.kind === 'file' && item.status;
+  const cut =
+    item.kind === 'dated' && item.longTitle ? 'line-clamp-2 wrap-anywhere md:line-clamp-1' : 'truncate';
   return (
     <div className="min-w-0 flex-1">
       <div
@@ -141,7 +148,7 @@ function RecordSummary({ item, loading }: { item: DatedRow | FileRow; loading: b
         style={
           item.kind === 'file' ? { fontSize: 'clamp(var(--text-action), 5cqi, var(--text-sm))' } : undefined
         }
-        className={cn('text-sm font-semibold leading-5', item.link ? 'truncate' : 'wrap-anywhere')}
+        className={cn('text-sm font-semibold leading-5', item.link ? cut : 'wrap-anywhere')}
       >
         {loading ? <LoadingBar className="h-3.5 w-2/3" /> : item.title}
       </div>
@@ -172,23 +179,26 @@ function RowState({ loading, children }: { loading: boolean; children: ReactNode
 
 /** The date stays beside the work even when its state moves to a second line. */
 function DatedSummary({ item, loading }: { item: DatedRow; loading: boolean }) {
+  const date = item.dateContent ?? item.date;
   return (
     <>
-      <div
-        className="flex-1 text-action tabular-nums wrap-anywhere sm:flex-none"
-        style={{ minWidth: 96, width: 110 }}
-      >
-        {loading ? (
-          <LoadingBar className="h-3.5 w-3/4" />
-        ) : (
-          <div className={item.date ? undefined : 'text-muted-foreground'}>{item.date ?? 'Noch offen'}</div>
-        )}
-        {item.time && (
-          <div className="mt-0.5 leading-4">
-            {loading ? <LoadingBar second className="h-3 w-2/3" /> : item.time}
-          </div>
-        )}
-      </div>
+      {item.dateContent !== false && (
+        <div
+          className="flex-1 text-action tabular-nums wrap-anywhere sm:flex-none"
+          style={{ minWidth: 96, width: 110 }}
+        >
+          {loading ? (
+            <LoadingBar className="h-3.5 w-3/4" />
+          ) : (
+            <div className={date ? undefined : 'text-muted-foreground'}>{date ?? 'Noch offen'}</div>
+          )}
+          {item.time && (
+            <div className="mt-0.5 leading-4">
+              {loading ? <LoadingBar second className="h-3 w-2/3" /> : item.time}
+            </div>
+          )}
+        </div>
+      )}
       <div
         className={cn(
           'flex w-full min-w-0 flex-col items-start gap-1 sm:flex-1 sm:flex-row sm:gap-4',
@@ -344,9 +354,9 @@ export function RecordRow({ loading = false, ...item }: RecordItem & { loading?:
           content
         )}
       </ListRow>
-      {item.kind === 'file' && item.actions && (
+      {item.actions && (
         <div className="flex min-w-11 shrink-0 justify-center">
-          {loading ? <Skeleton className="size-4" /> : item.actions}
+          {loading && item.kind === 'file' ? <Skeleton className="size-4" /> : item.actions}
         </div>
       )}
     </div>

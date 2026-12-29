@@ -1,0 +1,16 @@
+# The open screen from top to end, PAGES pictures of it.
+appId: ${APP_ID}
+name: Picture pages
+---
+- waitForAnimationToEnd
+- evalScript: ${output.n = 0}
+- repeat:
+    times: ${PAGES}
+    commands:
+      - evalScript: ${output.n = output.n + 1; output.page = 'p' + output.n}
+      - takeScreenshot: "pic-${LOOK}-${NAME}-${output.page}"
+      - swipe:
+          start: 50%, 70%
+          end: 50%, 25%
+          duration: 1200
+      - waitForAnimationToEnd

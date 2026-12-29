@@ -740,6 +740,14 @@ The web and phone show the same approved corrections on a `legacy` clock. `clock
 
 A correction can supply the missing end. The phone then shows `clocked_out` and adds no minutes. It still uses `captureModel` for the next command because the server requires `continue_legacy` while the recorded clock remains open. A correction alone cannot open a recorded clock.
 
+## Amendment 2026-12-27: a customer decision on the phone
+
+The phone keeps the customer's answer and any signature with the exact revision the customer saw. Accepting the draft alone leaves that evidence on the phone. The visit outcome waits for the decision too.
+
+The recorder can confirm discarding the decision and drawing together before sending the draft or after a definitive rejection for invalid input or a missing reference. Editing starts a new revision that needs a fresh customer review. Until confirmation, even a missing reference stays in the signed content. An unanswered send, acceptance or conflict keeps the revision sealed for reconciliation because the server may already hold it or a newer revision.
+
+The decision follows the [draft's access and retention rules](#amendment-2026-11-12-report-drafts). If the customer gives no statement and declines to sign, the worker can save the report with a note. That creates no customer decision and leaves the visit outcome unchanged.
+
 ## Amendment 2026-12-29: the job page brings the report dialog's code
 
 It replaces the way the **Dialog code** rule loads the code; what the field worker gets stays the same. The report dialog's code is now part of a field worker's job page, which their job list prefetches. The first open without signal therefore finds it, and opening a job downloads no code. The page takes the code up once it is idle. An office page still downloads it on the first open, and the next open loads again after a failure and shows one that persists.

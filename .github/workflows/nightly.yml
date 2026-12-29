@@ -115,6 +115,13 @@ jobs:
     with:
       save_cache: ${{ github.ref == 'refs/heads/main' }}
 
+  updates:
+    name: Unsent time across Android updates
+    if: ${{ !inputs.alert_proof }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/phone-update-proof.yml
+
   # Every run on main audits main's lockfile, whatever the full run did. Its own issue reports it, so an
   # advisory never turns into the nightly's alert.
   dependencies:
@@ -160,7 +167,7 @@ jobs:
 
   alert:
     name: Alert
-    needs: [decide, full, quarantine, mobile, staging, proof]
+    needs: [decide, full, quarantine, mobile, updates, staging, proof]
     # Only main speaks for the nightly, and a run a person cancelled says nothing about it. Nothing
     # needs this job and the release gate reads only `Full run / Check`, so it changes no release.
     if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || inputs.alert_proof) }}

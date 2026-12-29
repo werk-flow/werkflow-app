@@ -1,0 +1,32 @@
+{
+  "screens": ["admin-einstellungen-datenexport"],
+  "files": [
+    "app/(app)/einstellungen/datenexport/page.tsx",
+    "app/(app)/einstellungen/datenexport/loading.tsx",
+    "components/loading-states/organization-export-skeleton.tsx",
+    "components/settings/organization-export/organization-export-section.tsx",
+    "components/settings/organization-export/organization-export-card.tsx",
+    "components/settings/organization-export/use-export-builder.ts"
+  ],
+  "layout": {
+    "pattern": "form",
+    "375": {
+      "rows": ["header", "fields"],
+      "components": {
+        "fields": ["form-group-actions", "list-row", "badge", "separator"]
+      }
+    },
+    "1280": {
+      "rows": ["header", "fields"],
+      "components": {
+        "fields": ["form-group-actions", "list-row", "badge", "separator"]
+      }
+    },
+    "1920": {
+      "rows": ["header", "fields"],
+      "components": {
+        "fields": ["form-group-actions", "list-row", "badge", "separator"]
+      }
+    }
+  }
+}

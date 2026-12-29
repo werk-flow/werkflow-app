@@ -1,6 +1,6 @@
 import { addLocalDays } from '@werkflow/domain/berlin';
 import { useRef, useState } from 'react';
-import type { TextFieldHandle } from '@/components/ui/text-field';
+import type { FieldHandle } from '@/components/ui/form-scroll';
 import { CORRECTION_FAILURES, CORRECTION_FILED, REASON_PROBLEMS, TIME_PROBLEMS } from '@/own-time-messages';
 import {
   checkedInput,
@@ -33,16 +33,19 @@ export function useCorrectionForm({
   const factId = useRef<string | null>(null);
   const [recorded] = useState(() => recordedInput(entry));
   const [input, setInput] = useState(recorded);
+  /** What stood in the fields at the last try: they open with it again once the request has failed. */
+  const [sent, setSent] = useState(recorded);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<CorrectionFailure | null>(null);
-  const time = useRef<TextFieldHandle>(null);
-  const reason = useRef<TextFieldHandle>(null);
+  const time = useRef<FieldHandle>(null);
+  const reason = useRef<FieldHandle>(null);
   /** What the fields last told and whether a request runs, ahead of the drawing (components/sign-in-form.ts). */
   const newest = useRef(input);
   const running = useRef(false);
 
   const change = (changed: Partial<CorrectionInput>): void => {
+    if (running.current) return;
     const previous = newest.current;
     const next = { ...previous, ...changed };
     if (previous.day === next.day && previous.time === next.time && previous.reason === next.reason) return;
@@ -63,6 +66,7 @@ export function useCorrectionForm({
     }
     running.current = true;
     setBusy(true);
+    setSent(newest.current);
     factId.current ??= createId();
     const result = await send(operationId, { ...checked.correction, factId: factId.current });
     // The form may still be mounted behind the clock sheet when the request succeeds.
@@ -77,16 +81,17 @@ export function useCorrectionForm({
   }
 
   return {
-    recorded,
     day: input.day,
     stepDay: (days: 1 | -1) => change({ day: addLocalDays(newest.current.day, days) }),
     time: {
       ref: time,
+      initial: sent.time,
       onChange: (typed: string) => change({ time: typed }),
       error: tried && problems?.time ? TIME_PROBLEMS[problems.time] : undefined,
     },
     reason: {
       ref: reason,
+      initial: sent.reason,
       onChange: (typed: string) => change({ reason: typed }),
       error: tried && problems?.reason ? REASON_PROBLEMS[problems.reason] : undefined,
     },
