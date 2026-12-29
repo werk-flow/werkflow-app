@@ -47,11 +47,12 @@ type Leaving =
 
 type PendingWork = Awaited<ReturnType<UnsentWork['count']>>;
 
-/** New work can replace something sent behind the question without changing the count. */
-const addsWork = (agreed: PendingWork, now: PendingWork): boolean =>
-  now.some(({ kind, here, ids, sendable }) => {
+/** A refresh can change where to settle the same work. A new entry can replace one that was sent. */
+const needsFreshConsent = (agreed: PendingWork, now: PendingWork): boolean =>
+  now.some(({ kind, here, ids, sendable, lostAccess }) => {
     const before = agreed.find((row) => row.kind === kind);
-    if (!before || here - sendable > before.here - before.sendable) return true;
+    if (!before || lostAccess !== before.lostAccess || here - sendable > before.here - before.sendable)
+      return true;
     const known = new Set(before.ids);
     return ids.some((id) => !known.has(id));
   });
@@ -240,7 +241,7 @@ export function createLeaving({
             Promise.all([
               store.count(owner, ids),
               store.isStopped(userId, organizationId),
-              work.count(owner, scope),
+              work.count(owner, scope, ids),
             ]),
             STORE_WAIT_MS,
           );
@@ -263,7 +264,13 @@ export function createLeaving({
         if (mustAskFirst()) continue;
         const other = pending
           .filter(({ kind }) => kind !== 'time')
-          .map(({ kind, here, elsewhere, sendable }) => ({ kind, here, elsewhere, sendable }));
+          .map(({ kind, here, elsewhere, sendable, lostAccess }) => ({
+            kind,
+            here,
+            elsewhere,
+            sendable,
+            ...(lostAccess ? { lostAccess } : {}),
+          }));
         if (
           !other.length &&
           counts &&
@@ -280,7 +287,7 @@ export function createLeaving({
           (typeof latest === 'number' && typeof agreed.latest === 'number'
             ? latest <= agreed.latest
             : agreed.latest === latest && agreed.save === save) &&
-          !addsWork(agreed.work, pending) &&
+          !needsFreshConsent(agreed.work, pending) &&
           agreed.stopped === stopped &&
           agreed.outdated === outdated
         )

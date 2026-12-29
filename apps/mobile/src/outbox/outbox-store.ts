@@ -23,8 +23,12 @@ export type KeptTime = {
   next: StoredTimeEvent | undefined;
 };
 
-/** How many events of a person wait, by the organization they belong to. */
+/** How many entries of a person wait, by the organization they belong to. */
 export type UnsentCounts = { here: number; elsewhere: number; lostAccess?: number };
+
+// Until the phone knows the person's memberships, no organization counts as lost.
+export const hasLostAccess = (organizationId: string, memberships: readonly string[] | undefined): boolean =>
+  memberships !== undefined && !memberships.includes(organizationId);
 
 const eventRows = z.array(
   z.object({ operation_id: z.string(), captured_at: z.string(), record: z.string() }),
@@ -204,7 +208,7 @@ export function createOutboxStore(device: DeviceStore) {
           if (row.organization_id === organizationId) {
             here = row.waiting;
             latest = row.latest;
-          } else if (memberships && !memberships.includes(row.organization_id)) lostAccess += row.waiting;
+          } else if (hasLostAccess(row.organization_id, memberships)) lostAccess += row.waiting;
           else elsewhere += row.waiting;
         }
         return { here, latest, elsewhere, ...(lostAccess ? { lostAccess } : {}) };
