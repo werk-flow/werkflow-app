@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Section } from '@/components/shared/section';
 import { Button } from '@/components/ui/button';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
+import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
 import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -89,13 +90,45 @@ export function ReviewButtons({ review, busy }: { review?: (action: ReviewAction
   );
 }
 
+export const WITHDRAW_CORRECTION = 'Zurückziehen';
+export const RESUBMIT_CORRECTION = 'Erneut einreichen';
+
+// The history sits below this list on narrow screens and in the office. Size the
+// placeholder for one question, including its answer field and wrapping actions.
+// Only the response can tell us how many requests and activities there are.
+function QuestionSkeleton() {
+  return (
+    <>
+      <div className="space-y-1">
+        <Skeleton className="h-5 w-80 max-w-full" />
+        <Skeleton className="h-4 w-56 max-w-full" />
+      </div>
+      <div className="grid gap-2">
+        <div className={cn('flex items-center', FIELD_WORKER_TARGET_CLASS)}>
+          <Skeleton className="h-4 w-16" />
+        </div>
+        <Skeleton className="h-16 w-full" />
+      </div>
+      <div className="flex flex-wrap justify-end gap-2">
+        <ButtonSkeleton variant="outline" size="sm">
+          {WITHDRAW_CORRECTION}
+        </ButtonSkeleton>
+        <ButtonSkeleton variant="outline" size="sm" buttonClassName="px-2.5">
+          <span className="size-4" />
+          {RESUBMIT_CORRECTION}
+        </ButtonSkeleton>
+      </div>
+    </>
+  );
+}
+
 export function TimeCorrectionRequestsSkeleton({ mode }: { mode: CorrectionMode }) {
   const approvals = mode === 'approvals';
   const skeleton = (
     <div role="status" aria-busy="true">
       <span className="sr-only">Zeitkorrekturen werden geladen.</span>
       <ul className="divide-y">
-        {[0, 1].map((index) => (
+        {(approvals ? [0, 1] : [0]).map((index) => (
           <CorrectionRow
             key={index}
             heading={
@@ -105,17 +138,23 @@ export function TimeCorrectionRequestsSkeleton({ mode }: { mode: CorrectionMode 
                 <Skeleton className="ml-auto h-5 w-24" />
               </>
             }
-            person={<Skeleton className="h-4 w-64 max-w-full" />}
+            person={<Skeleton className={cn('w-64 max-w-full', approvals ? 'h-4' : 'h-5')} />}
             times={['before', 'proposed'].map((state) => (
               <div key={state} className="min-w-0 flex-1 basis-64 space-y-1">
                 <Skeleton className="h-4 w-24" />
                 <Skeleton className="h-4 w-72 max-w-full" />
-                <Skeleton className="h-4 w-56 max-w-full" />
+                {approvals && <Skeleton className="h-4 w-56 max-w-full" />}
               </div>
             ))}
           >
-            <Skeleton className="h-5 w-80 max-w-full" />
-            {approvals ? <ReviewButtons /> : <Skeleton className="ml-auto h-11 w-32 md:h-7.5" />}
+            {approvals ? (
+              <>
+                <Skeleton className="h-5 w-80 max-w-full" />
+                <ReviewButtons />
+              </>
+            ) : (
+              <QuestionSkeleton />
+            )}
           </CorrectionRow>
         ))}
       </ul>

@@ -47,6 +47,10 @@ for (const role of ['admin', 'employee'] as const) {
   });
 }
 
+function firstRowTop(nodes: Element[]) {
+  return Math.min(...nodes.map((node) => node.getBoundingClientRect().top));
+}
+
 test('the employee day stays above its activities and the first row keeps its loading position', async ({
   page,
 }) => {
@@ -57,8 +61,6 @@ test('the employee day stays above its activities and the first row keeps its lo
   });
   await openContractFixture(page, 'entry-history-employee', { stylesheet: true, extraCss: appFonts() });
   const history = page.getByRole('region', { name: 'Zeiteinträge', exact: true });
-  const firstRowTop = (nodes: Element[]) =>
-    Math.min(...nodes.map((node) => node.getBoundingClientRect().top));
   const loadingRows = history.locator('[data-slot="list-row"][data-skeleton]');
   await expect(loadingRows).toHaveCount(6);
   await page.evaluate(() => document.fonts.ready);
@@ -71,7 +73,7 @@ test('the employee day stays above its activities and the first row keeps its lo
   const rows = history.locator('[data-time-entry]');
   await expect(rows).toHaveCount(50);
   const firstTop = await rows.evaluateAll(firstRowTop);
-  expect(Math.abs(firstTop - loadingTop)).toBeLessThanOrEqual(8);
+  expect(Math.abs(firstTop - loadingTop)).toBeLessThanOrEqual(4);
   await history.getByRole('navigation', { name: 'Zeiteinträge' }).scrollIntoViewIfNeeded();
   await expect(day).toBeInViewport();
 });
@@ -102,6 +104,7 @@ for (const width of [320, 375, 768, 1280, 1920]) {
     const history = page.getByRole('region', { name: 'Zeiteinträge', exact: true });
     const results =
       width >= 768 ? history.getByRole('table') : history.locator('[data-slot="list-row"]:visible');
+    const rows = width >= 768 ? results.locator('tbody tr') : results;
     await expect(results).not.toHaveCount(0);
     await page.evaluate(() => document.fonts.ready);
     const positions = () =>
@@ -112,12 +115,15 @@ for (const width of [320, 375, 768, 1280, 1920]) {
         history
           .getByRole('button', { name: 'Einträge aktualisieren' })
           .evaluate((node) => node.getBoundingClientRect().top),
-        results.evaluateAll((nodes) => Math.min(...nodes.map((node) => node.getBoundingClientRect().top))),
+        results.evaluateAll(firstRowTop),
       ]);
     const waiting = await positions();
+    const loadingTop = await rows.evaluateAll(firstRowTop);
     await page.evaluate(() => window.releaseHistory());
     await expect(history.getByText('6 Einträge gefunden')).toBeVisible();
     const ready = await positions();
+    // Leave the other half of the 8 px allowance for the correction above the list.
+    expect(Math.abs((await rows.evaluateAll(firstRowTop)) - loadingTop)).toBeLessThanOrEqual(4);
     expect(
       Math.max(...ready.map((y, index) => Math.abs(y - (waiting[index] ?? Infinity)))),
     ).toBeLessThanOrEqual(8);

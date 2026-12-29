@@ -15,7 +15,13 @@ import {
   type TimeCorrectionRequest,
 } from '@/lib/time-corrections/types';
 import { cn, formatBerlinDateTime } from '@/lib/utils';
-import { CorrectionRow, ReviewButtons, type ReviewAction } from './time-correction-requests-skeleton';
+import {
+  CorrectionRow,
+  RESUBMIT_CORRECTION,
+  ReviewButtons,
+  WITHDRAW_CORRECTION,
+  type ReviewAction,
+} from './time-correction-requests-skeleton';
 
 function snapshotFacts(request: TimeCorrectionRequest, state: 'before' | 'proposed') {
   return state === 'before' ? request.revision.beforeSnapshot.facts : request.revision.proposedSnapshot.facts;
@@ -169,12 +175,12 @@ function RequesterActions({
       <div className="flex flex-wrap justify-end gap-2">
         {request.canWithdraw && (
           <Button size="sm" variant="outline" onClick={withdraw} disabled={busy}>
-            Zurückziehen
+            {WITHDRAW_CORRECTION}
           </Button>
         )}
         {request.canResubmit && (
           <Button size="sm" variant="outline" onClick={resubmit} disabled={busy}>
-            <RotateCcw aria-hidden /> Erneut einreichen
+            <RotateCcw aria-hidden /> {RESUBMIT_CORRECTION}
           </Button>
         )}
       </div>
