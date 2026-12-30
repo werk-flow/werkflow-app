@@ -15,16 +15,19 @@ const CHECK = 'Check the staging schema against the security rules';
 const TOKEN = 'synthetic-read-token';
 
 test('it runs after the migration, on main only, and the deploy never waits for it', () => {
-  expect(staging.at('on')).toEqual({ push: { branches: ['main'] }, workflow_dispatch: null });
+  expect(Object.keys(Object(staging.at('on')))).toEqual(['push', 'workflow_dispatch']);
+  expect(staging.at('on', 'push')).toEqual({ branches: ['main'] });
   expect(staging.at('jobs', 'migrate', 'if')).toBe("github.ref == 'refs/heads/main'");
   // A condition of its own could run it although `migrate` was skipped, off main.
   expect(staging.at('jobs', 'security', 'needs')).toBe('migrate');
   expect(staging.at('jobs', 'security', 'if')).toBeUndefined();
-  expect(staging.at('jobs', 'deploy', 'needs')).toBe('migrate');
+  expect(staging.at('jobs', 'deploy', 'needs')).toEqual(['migrate', 'budget']);
 });
 
 test('only a dispatch builds the staging app after a successful migration', () => {
-  expect(staging.at('jobs', 'deploy', 'if')).toBe("github.event_name == 'workflow_dispatch'");
+  // Without the budget job's output, on every push, the deploy is skipped (staging-budget.test.ts).
+  expect(staging.at('jobs', 'budget', 'if')).toBe("github.event_name == 'workflow_dispatch'");
+  expect(staging.at('jobs', 'deploy', 'if')).toBe("needs.budget.outputs.build == 'true'");
   expect(staging.at('jobs', 'deploy', 'name')).toBe('Deploy staging');
   expect(staging.step('deploy', 'Deploy this commit to staging').run).toBe(
     'bash .github/scripts/staging-deploy.sh "$GITHUB_SHA"',
@@ -55,7 +58,7 @@ test('the job holds one secret, the read-only staging token, in the environment 
 });
 
 test('the staging backend alert reports only migration and security results, never a cancelled run or off main', () => {
-  expect(staging.at('jobs', 'alert', 'needs')).toEqual(['migrate', 'deploy', 'security']);
+  expect(staging.at('jobs', 'alert', 'needs')).toEqual(['migrate', 'budget', 'deploy', 'security']);
   // Without a status function, a failed or skipped need would skip the report.
   expect(staging.at('jobs', 'alert', 'if')).toBe("${{ !cancelled() && github.ref == 'refs/heads/main' }}");
   const report = staging.step('alert', 'Open, update or close the alert issue');
@@ -90,10 +93,11 @@ test('only the report may write issues and read runs, and it holds no secret', (
     issues: 'write',
   });
   expect(JSON.stringify(staging.at('jobs', 'alert'))).not.toContain('secrets.');
-  for (const job of ['migrate', 'deploy', 'security'])
+  for (const job of ['migrate', 'budget', 'deploy', 'security'])
     expect(staging.at('jobs', job, 'permissions'), job).toBeUndefined();
   expect(Object.keys(Object(staging.at('jobs')))).toEqual([
     'migrate',
+    'budget',
     'deploy',
     'phone',
     'security',
