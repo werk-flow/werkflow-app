@@ -2,6 +2,7 @@ import 'server-only';
 
 import { z } from '@/lib/zod';
 import type { AuthContext } from '@/lib/jobs/auth';
+import { hasStandaloneOfficeJob } from '@/lib/jobs/job-access-reads';
 import type { EffectiveResponsibilityHolder } from '@/lib/responsibilities/resolution';
 import type { AdminClient } from '@/lib/supabase/admin';
 import type { Database } from '@werkflow/database-types';
@@ -38,7 +39,34 @@ export async function loadWorkspaceBasis(
   gate: z.output<typeof gateSnapshotSchema>;
   sources: LoadedSourceOption[];
 }> {
-  const targetData = await loadTargetSnapshot(admin, context.orgId, target);
+  const targetRead = loadTargetSnapshot(admin, context.orgId, target);
+  if (
+    target.targetType === 'job' &&
+    context.isManagerOrAbove &&
+    hasStandaloneOfficeJob(context.orgId, target.targetId)
+  ) {
+    // Job sources need no children. Keep the fresh target authoritative even if a source fails first.
+    const [job, related] = await Promise.allSettled([
+      targetRead,
+      loadPackageGateAndSources(admin, context, target, []),
+    ]);
+    if (job.status === 'rejected') throw job.reason;
+    if (related.status === 'rejected') throw related.reason;
+    return { target: job.value, ...related.value };
+  }
+  const targetData = await targetRead;
+  return {
+    target: targetData,
+    ...(await loadPackageGateAndSources(admin, context, target, targetData.projectJobIds)),
+  };
+}
+
+async function loadPackageGateAndSources(
+  admin: AdminClient,
+  context: AuthContext,
+  target: WorkHandoverTarget,
+  projectJobIds: string[],
+) {
   const targetColumn = target.targetType === 'job' ? 'job_id' : 'project_id';
   const [packageResult, gateResult, sources] = await Promise.all([
     admin
@@ -53,13 +81,13 @@ export async function loadWorkspaceBasis(
       p_target_type: target.targetType,
       p_target_id: target.targetId,
     }),
-    loadAvailableSources(admin, context.orgId, target, targetData.projectJobIds),
+    loadAvailableSources(admin, context.orgId, target, projectJobIds),
   ]);
   const gate = gateSnapshotSchema.safeParse(gateResult.data);
   if (packageResult.error || gateResult.error || !gate.success) {
     throw new Error(mapHandoverError(packageResult.error ?? gateResult.error));
   }
-  return { target: targetData, handoverPackage: packageResult.data, gate: gate.data, sources };
+  return { handoverPackage: packageResult.data, gate: gate.data, sources };
 }
 
 export function toLoadedWorkspace(input: {

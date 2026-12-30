@@ -309,6 +309,22 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     empty: ['Noch keine Zahlung'],
   },
   {
+    id: 'admin-buchhaltung-monat',
+    role: 'admin',
+    route: '/rechnungen/buchhaltung/[monat]',
+    at: () => '/rechnungen/buchhaltung/2025-11',
+    state: 'loading',
+    shows: ['Kontrollsummen'],
+  },
+  {
+    id: 'buero-buchhaltung-monat',
+    role: 'buero',
+    route: '/rechnungen/buchhaltung/[monat]',
+    at: () => '/rechnungen/buchhaltung/2025-11',
+    state: 'loading',
+    shows: ['Kontrollsummen'],
+  },
+  {
     id: 'admin-buchhaltung',
     role: 'admin',
     route: '/rechnungen/buchhaltung',

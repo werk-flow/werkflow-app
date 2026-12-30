@@ -1,8 +1,8 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
-import { cn, toLocalDateString } from '@/lib/utils';
-import { CalendarMonth, useDesktopMonth } from '@/components/shared/calendar-month';
+import { toLocalDateString } from '@/lib/utils';
+import { CalendarMonthGrid, useDesktopMonth } from '@/components/shared/calendar-month';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useBoardHeaderLabels } from '../board/board-header';
 import { canManageBlock } from '@/lib/calendar/day-row-status';
@@ -26,7 +26,6 @@ import { memberDisplayName, type CalendarMember } from '../members';
 import type { CalendarSurfaceActions } from '../board/types';
 import { useCalendarDrag, useDragSurface } from '../drag-engine/drag-engine';
 import type { CalendarMutations } from '../mutations/use-calendar-mutations';
-import { CALENDAR_LAYER_CLASS } from '../surface/layers';
 import { useClock, useNowTick } from '../surface/use-now-tick';
 import { MonthCellEntry } from './month-cell-entry';
 import { monthBars, MonthWeek } from './month-week';
@@ -195,49 +194,34 @@ export function MonthView(props: MonthViewProps): React.JSX.Element {
   );
 
   return (
-    // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- APG grid with a roving tab stop: the day cells take tabIndex (use-month-keyboard.ts), the grid itself is no tab stop
-    <div
-      ref={rootRef}
-      role="grid"
-      aria-label="Monatskalender"
-      data-month-view={anchorIso.slice(0, 7)}
-      className="relative flex min-h-full min-w-0 flex-col"
+    <CalendarMonthGrid
+      gridRef={rootRef}
+      highlightRef={highlightRef}
+      month={anchorIso.slice(0, 7)}
+      desktop={desktop}
       onFocus={keyboard.onFocus}
       onKeyDown={keyboard.onKeyDown}
     >
-      <CalendarMonth desktop={desktop}>
-        {keyboard.weeks.map((week) => (
-          <MonthWeek
-            key={week[0]?.date}
-            week={week}
-            nowTick={nowTick}
-            labels={labels}
-            desktop={desktop}
-            touch={state.touch}
-            bars={bars}
-            conflicts={state.conflicts}
-            itemsByDate={itemsByDate}
-            itemFor={itemFor}
-            openMore={openMore}
-            onOpenMore={setOpenMore}
-            onOpenDay={onOpenDay}
-            canAdd={isAdminOrManager}
-            onAdd={(dateIso) => actions.onAddEntry({ date: dateIso })}
-            onOpenCard={actions.onOpenCard}
-          />
-        ))}
-      </CalendarMonth>
-      <div
-        ref={highlightRef}
-        hidden
-        aria-hidden="true"
-        data-month-highlight=""
-        data-state="valid"
-        className={cn(
-          'pointer-events-none absolute left-0 top-0 rounded-sm ring-2 ring-inset will-change-transform data-[state=valid]:bg-calendar-drop-valid data-[state=valid]:ring-success data-[state=refused]:bg-calendar-drop-refused data-[state=refused]:ring-destructive',
-          CALENDAR_LAYER_CLASS.overlay,
-        )}
-      />
-    </div>
+      {keyboard.weeks.map((week) => (
+        <MonthWeek
+          key={week[0]?.date}
+          week={week}
+          nowTick={nowTick}
+          labels={labels}
+          desktop={desktop}
+          touch={state.touch}
+          bars={bars}
+          conflicts={state.conflicts}
+          itemsByDate={itemsByDate}
+          itemFor={itemFor}
+          openMore={openMore}
+          onOpenMore={setOpenMore}
+          onOpenDay={onOpenDay}
+          canAdd={isAdminOrManager}
+          onAdd={(dateIso) => actions.onAddEntry({ date: dateIso })}
+          onOpenCard={actions.onOpenCard}
+        />
+      ))}
+    </CalendarMonthGrid>
   );
 }

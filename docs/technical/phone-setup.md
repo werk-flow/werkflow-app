@@ -39,7 +39,7 @@ To undo it, remove the exception first and the rule second.
 
 ## Install staging on the owner's Android phone
 
-Use only invented people and jobs on DEV. This temporary install lets the owner try **WerkFlow Staging** before the Play account is ready. Keep the installer private. A managed phone can refuse it. Leave that policy and Play Protect in place.
+Until Play is ready, test **WerkFlow Staging** with invented people and jobs only. Keep the installer private. Never bypass device policies or Play Protect.
 
 ### Set up signing and delivery once
 
@@ -65,10 +65,10 @@ If setup stops during upload, keep the backup. Restore only missing entries from
    ```
 
 4. Stop if decryption fails or the hash differs from `staging.apk` in the run summary. Copy only `staging.apk` by USB to the phone. Open it in **Files**. If prompted, allow installs from this source, install **WerkFlow Staging**, then turn that permission off in **Settings → Apps → Special app access → Install unknown apps → Files**. Delete the transferred file. Even on failure, delete the temporary directory including the delivery key.
-5. Sign in with a DEV test account. Check today's invented visits and the build under **Mehr**. To update, install a newer direct build over this one. If Android refuses an update, stop and check the signing key and build number. Keep the installed app and its data.
+5. Sign in with a staging test account. Check today's invented visits and the build under **Mehr**. Install direct updates over this build. If Android refuses, keep the app and its data. Check the signing key and build number before retrying.
 
 ### Switch to Play internal testing
 
-Play signs the same staging package with a different key. First confirm that the internal track offers the replacement. Finish recordings and drafts. Get online and start signing out to check for [unsent work](phone-store.md#never). Tap **Jetzt senden** where offered. Resolve refusals and check every person and organization that used the phone, including time, materials, reports, signatures, photos and visit outcomes. Confirm receipt on DEV. If anything is waiting, unreadable or uncertain, **keep the app installed**. Never clear storage to get past a warning.
+Play signs the same staging package with a different key. First confirm that the internal track offers the replacement. Finish recordings and drafts. Get online and start signing out to check for [unsent work](phone-store.md#never). Tap **Jetzt senden** where offered. Resolve refusals and check every person and organization that used the phone, including time, materials, reports, signatures, photos and visit outcomes. Confirm receipt on staging. If anything is waiting, unreadable or uncertain, **keep the app installed**. Never clear storage to get past a warning.
 
 Only when all work has arrived, uninstall **WerkFlow Staging**, join the internal test with the invited Google account and install it from Play. Check the same visits after signing in again.

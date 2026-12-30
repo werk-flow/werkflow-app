@@ -338,7 +338,7 @@ describe('a refund mail that cannot go out', () => {
     expect(customerMails()).toHaveLength(0);
     expect(sent).toHaveLength(1);
     expect(sent[0]?.to).toBe('alarm@example.com');
-    expect(sent[0]?.subject).toBe('WerkFlow-Alarm: Abrechnungsmail abgelehnt');
+    expect(sent[0]?.subject).toBe('[Staging] WerkFlow-Alarm: Abrechnungsmail abgelehnt');
     expect(sent[0]?.text).toContain('nicht gesendet (customer_without_email)');
     expect(sent[0]?.text).not.toContain('Sonnenberg');
     expect(mails.get('alarm.mail_failed|cn_test_0001_customer_without_email')?.state).toBe('sent');

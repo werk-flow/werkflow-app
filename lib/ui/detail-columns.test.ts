@@ -32,6 +32,11 @@ type DetailPage = {
 
 const DETAIL_PAGES: readonly DetailPage[] = [
   {
+    route: '/rechnungen/buchhaltung/[monat]',
+    pages: ['components/rechnungen/month-record.tsx'],
+    skeleton: 'components/rechnungen/month-skeleton.tsx',
+  },
+  {
     route: '/auftraege/[jobNumber]',
     pages: ['components/auftraege/job-detail/job-detail-content.tsx'],
     skeleton: 'app/(app)/auftraege/[jobNumber]/loading.tsx',

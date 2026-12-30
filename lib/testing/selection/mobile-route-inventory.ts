@@ -59,6 +59,7 @@ export const DYNAMIC_PHONE_ROUTES = [
   '/angebote/[offerId]',
   '/rechnungen/eingang/[supplierInvoiceId]',
   '/rechnungen/[invoiceId]',
+  '/rechnungen/buchhaltung/[monat]',
   '/auftraege/[jobNumber]',
   '/mitarbeiter/[userId]',
   '/auftraege/[jobNumber]/uebergabe',
