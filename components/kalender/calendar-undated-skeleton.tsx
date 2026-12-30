@@ -39,21 +39,26 @@ export function UndatedFrame({
         </div>
       </div>
       {/* Only the row pushes the plan down. Match two phone cards plus the link,
-          two narrow rows or one wide row. */}
-      {rail ? (
-        children
-      ) : (
-        <div className="flex md:min-h-15">
+          two narrow rows or one wide row. Both layouts share the elements, so a
+          focused job survives the change. */}
+      <div className={rail ? 'contents' : 'flex md:min-h-15'}>
+        {!rail && (
           <div aria-hidden className="grid gap-1 @3xl:hidden">
             <div className="min-h-22 md:min-h-15" />
             <div className="min-h-22 md:min-h-15" />
           </div>
-          <div className={cn('flex min-w-0 flex-1 flex-col', link ? 'justify-between' : 'justify-center')}>
-            {children}
-            {link && <div className="md:hidden">{link}</div>}
-          </div>
+        )}
+        <div
+          className={
+            rail
+              ? 'contents'
+              : cn('flex min-w-0 flex-1 flex-col', link ? 'justify-between' : 'justify-center')
+          }
+        >
+          {children}
+          {!rail && link && <div className="md:hidden">{link}</div>}
         </div>
-      )}
+      </div>
     </section>
   );
 }

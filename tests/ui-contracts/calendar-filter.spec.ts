@@ -53,6 +53,8 @@ for (const [view, role] of [
       const strip = loading.locator('[data-pattern-region="strip"]');
       const expected = await positions(loading, placeholder, strip);
       await expect(filter).toHaveAccessibleName('Filter, 1 aktiv');
+      // A narrow pane shows only the icon and the count: the tooltip names them.
+      await expect(filter).toHaveAttribute('title', 'Filter, 1 aktiv');
       await expect(filter.getByText('1', { exact: true })).toBeVisible();
       const saved = await positions(live, filter, tabs);
       expect(saved).toEqual(expected);

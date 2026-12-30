@@ -1,5 +1,9 @@
 import type { UndatedJobs } from '@/lib/calendar/calendar-undated-read';
-import { readParkedJobsContract, readParkingContextsContract } from './calendar-service-boundaries';
+import {
+  contractJob,
+  readParkedJobsContract,
+  readParkingContextsContract,
+} from './calendar-service-boundaries';
 
 export const role = location.search.includes('employee')
   ? 'employee'
@@ -40,6 +44,8 @@ export async function readInBackground(kind: string, input: { organizationId?: s
   if (kind === 'closed-time-periods') return { success: true, periods: [] };
   if (kind === 'time-approval-holder') return { success: true, holder: null };
   if (kind === 'parked-jobs') return readQueues(input);
+  // Another user planned the job; the queue may still show it.
+  if (kind === 'job-details') return { success: true, job: contractJob('Wärmepumpe installieren') };
   if (kind === 'job-parking-contexts') return readParkingContextsContract();
   throw new Error('Unexpected read: ' + kind);
 }

@@ -187,14 +187,11 @@ function BoardLayoutControls({ preferences, onChange }: Pick<BoardToolbarProps, 
 }
 
 function BoardFilterTrigger({ activeFilters }: { activeFilters: number }) {
+  const label = activeFilters ? `${BOARD_FILTER_LABEL}, ${activeFilters} aktiv` : BOARD_FILTER_LABEL;
   return (
     <BoardFilterSlot>
       <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          className="w-full border-input"
-          aria-label={activeFilters ? `${BOARD_FILTER_LABEL}, ${activeFilters} aktiv` : BOARD_FILTER_LABEL}
-        >
+        <Button variant="outline" className="w-full border-input" aria-label={label} title={label}>
           <SlidersHorizontal aria-hidden />
           <span className="hidden @2xl:block">{BOARD_FILTER_LABEL}</span>
           {activeFilters > 0 && (

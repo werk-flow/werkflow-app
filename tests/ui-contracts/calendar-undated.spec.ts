@@ -286,6 +286,59 @@ test('a request that never arrives locks the old queue until its retry', async (
   await expect(page.getByRole('button', { name: 'Erneut versuchen', exact: true })).toHaveCount(0);
 });
 
+test('a job planned elsewhere says so while the refresh of its old queue hangs', async ({ page }) => {
+  await openWeek(page, 1280, 'calendar');
+  await page.evaluate(() => window.renderQueue(1));
+  const queue = page.getByRole('region', { name: 'Ohne Termin', exact: true });
+  const job = queue.getByRole('button', { name: /^Einplanen:/ });
+  await expect(job).toBeEnabled();
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+  await page.evaluate(() => {
+    window.calendarContract.resolveRead(0, 'Rohrprüfung');
+    window.calendarContract.holdParked = true;
+  });
+  await changeJobs(page, 1, 0);
+  await expect.poll(() => page.evaluate(() => window.calendarContract.parkedReads)).toBe(2);
+  await job.click();
+  const dialog = page.getByRole('dialog', { name: 'Termin planen' });
+  await expect(dialog.getByText(/Dieser Auftrag hat schon einen Termin/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  // The next save's own read overtakes the one that hangs.
+  await page.evaluate(() => {
+    window.calendarContract.holdParked = false;
+    window.calendarContract.planningSaved?.();
+  });
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(3);
+  await page.evaluate(() => window.calendarContract.resolveRead(2, 'Rohrprüfung'));
+  await expect(queue.getByText(/Nichts einzuplanen/)).toBeVisible();
+  await page.evaluate(() => window.calendarContract.resolveParked('Kessel warten'));
+  await expect(job).toHaveCount(0);
+});
+
+test('a focused job keeps its focus as the queue moves between the row and the rail', async ({ page }) => {
+  const { job } = await focusWeekJob(page, 1280, 'calendar');
+  const queue = page.getByRole('region', { name: 'Ohne Termin', exact: true });
+  const jobs = queue.getByRole('button', { name: /^Einplanen:/ });
+  await page.setViewportSize({ width: 1920, height: 844 });
+  await expect(jobs).toHaveCount(6);
+  await expect(job).toBeFocused();
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await expect(jobs).toHaveCount(4);
+  await expect(job).toBeFocused();
+  // The row leaves out the rail's last two jobs, so the queue itself takes the focus.
+  await page.setViewportSize({ width: 1920, height: 844 });
+  await queue.getByRole('button', { name: /^Einplanen: .*prüfen 6/ }).focus();
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await expect(jobs).toHaveCount(4);
+  await expect(queue).toBeFocused();
+  const next = page.getByRole('button', { name: 'Nächste Woche', exact: true });
+  await next.focus();
+  await page.setViewportSize({ width: 1920, height: 844 });
+  await expect(jobs).toHaveCount(6);
+  await expect(next).toBeFocused();
+});
+
 test('a failed read during a drag moves nothing until the drag ends', async ({ page }) => {
   await openWeek(page, 1280, 'calendar');
   await page.evaluate(() => window.renderQueue(6));

@@ -77,6 +77,14 @@ function usePhoneQueueSlot(target: HTMLDivElement | null, setTarget: (node: HTML
   );
 }
 
+type QueueFocus = { focused: HTMLElement; host: Element };
+
+function queueFocus(): QueueFocus | null {
+  const focused = document.activeElement;
+  const host = focused?.closest('[data-portal-host]');
+  return host && focused instanceof HTMLElement ? { focused, host } : null;
+}
+
 /** A single queue follows the calendar pane, including Start's narrower column. */
 export function useCalendarQueue(
   active: boolean,
@@ -89,13 +97,25 @@ export function useCalendarQueue(
   // hydration, then the portal keeps one interactive queue through every resize.
   const firstFrame = active && !hydrated;
   const [wide, setWide] = useState(false);
+  const crossing = useRef<QueueFocus | null>(null);
   const [target, setTarget] = useState<HTMLDivElement | null>(null);
   const phoneSlot = usePhoneQueueSlot(target, setTarget);
+  const takeCrossing = useCallback(() => {
+    const moved = crossing.current;
+    crossing.current = null;
+    return moved;
+  }, []);
   const header = useCallback(
     (pane: HTMLDivElement | null) => {
       if (!active || phone || !pane) return;
+      let before: boolean | null = null;
       function measure(node: HTMLDivElement) {
-        if (node.clientWidth) setWide(node.clientWidth >= 1536);
+        if (!node.clientWidth) return;
+        const next = node.clientWidth >= 1536;
+        // Moving the queue drops its focus, so remember it while it still stands.
+        if (next !== before) crossing.current = queueFocus();
+        before = next;
+        setWide(next);
       }
       measure(pane);
       const observer = new ResizeObserver(() => measure(pane));
@@ -115,10 +135,11 @@ export function useCalendarQueue(
       target,
       setTarget,
       phoneSlot,
+      takeCrossing,
       phone: active && phone,
       total: active ? total : undefined,
     }),
-    [active, firstFrame, header, inert, layout, target, phone, phoneSlot, total],
+    [active, firstFrame, header, inert, layout, target, phone, phoneSlot, takeCrossing, total],
   );
 }
 
@@ -139,7 +160,7 @@ export function CalendarPhoneQueueSlot() {
 /** Keep the same portal host as the week replaces its loading strip. A new host
  * would discard an open planning dialog and the queue's last successful read. */
 function CalendarQueuePosition({ children }: { children: ReactNode }) {
-  const { target, firstFrame } = useContext(CalendarQueueContext) ?? {};
+  const { target, firstFrame, takeCrossing } = useContext(CalendarQueueContext) ?? {};
   const inline = useRef<HTMLDivElement>(null);
   const hydrated = useHydrated();
   const host = useMemo(() => {
@@ -151,8 +172,15 @@ function CalendarQueuePosition({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     if (!host) return;
     (target ?? inline.current)?.appendChild(host);
+    const moved = takeCrossing?.();
+    // Focus that is still somewhere is the user's own.
+    if (moved?.host === host && document.activeElement === document.body) {
+      // The row names fewer jobs than the rail.
+      const kept = host.contains(moved.focused) ? moved.focused : host.querySelector('section');
+      kept?.focus();
+    }
     return () => host.remove();
-  }, [target, host]);
+  }, [target, host, takeCrossing]);
   return (
     <div
       ref={inline}
