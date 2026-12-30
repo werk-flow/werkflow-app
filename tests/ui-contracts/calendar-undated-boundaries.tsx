@@ -27,6 +27,11 @@ const hasWeek = filtered || location.search.includes('populated');
 const root = hasWeek ? null : createRoot(document.body);
 const initialDate = '2026-09-08';
 const busy = location.search.includes('busy');
+const overflow = new URLSearchParams(location.search).get('overflow');
+const people = overflow === 'large' ? 16 : overflow === 'mixed' ? 13 : busy || overflow ? 1 : 0;
+const monday = busy
+  ? ['Wartung', 'Prüfung', 'Einbau']
+  : Array.from({ length: overflow === 'stack' || overflow === 'mixed' ? 14 : 0 }, (_, i) => 'Wartung ' + i);
 const prefetched = {
   initialDate,
   holidayCalendar: EMPTY_HOLIDAY_CALENDAR,
@@ -34,35 +39,29 @@ const prefetched = {
     range: getBerlinWeekFetchRange(initialDate, 1),
     entries: [],
     jobs: [
-      ...(busy
-        ? ['Wartung', 'Prüfung', 'Einbau'].map((title) => ({
-            ...contractJob(title),
-            plannedDate: '2026-09-07',
-            assignedEmployeeRecordIds: ['r1'],
-          }))
-        : []),
+      ...monday.map((title, index) => ({
+        ...contractJob(title),
+        plannedDate: '2026-09-07',
+        assignedEmployeeRecordIds: [overflow === 'mixed' && index >= 12 ? 'r9' : 'r1'],
+      })),
       contractJob('Rohrprüfung'),
     ],
     vacation: [],
     sickness: [],
     board: {
       ...EMPTY_CALENDAR_BOARD,
-      rows: busy
-        ? [
-            {
-              employeeRecordId: 'r1',
-              displayName: 'Alex Test',
-              userId: null,
-              role: null,
-              hasLogin: false,
-              teamId: null,
-              teamName: null,
-              entryDate: null,
-              exitDate: null,
-              accessEndDate: null,
-            },
-          ]
-        : [],
+      rows: Array.from({ length: people }, (_, i) => ({
+        employeeRecordId: 'r' + (i + 1),
+        displayName: overflow ? 'Alex Test ' + String(i + 1).padStart(2, '0') : 'Alex Test',
+        userId: null,
+        role: null,
+        hasLogin: false,
+        teamId: null,
+        teamName: null,
+        entryDate: null,
+        exitDate: null,
+        accessEndDate: null,
+      })),
     },
   },
 };

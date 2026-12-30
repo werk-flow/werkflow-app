@@ -666,6 +666,41 @@ for (const [width, week] of [
   });
 }
 
+async function mondayLayout(plan: Locator) {
+  return plan
+    .locator('section:has(> [data-week-part])')
+    .filter({ hasText: 'Mo 7.9.' })
+    .evaluate((day) => {
+      const groups = [...day.children].slice(1);
+      return {
+        day: day.getBoundingClientRect().height,
+        firstGroup: groups[0]?.getBoundingClientRect().height,
+        people: groups.length,
+        blocks: groups.reduce((count, group) => count + group.childElementCount - 1, 0),
+      };
+    });
+}
+
+for (const width of [320, 375]) {
+  for (const [week, people, blocks] of [
+    ['large', 16, 16],
+    ['stack', 1, 14],
+    ['mixed', 13, 25],
+  ] as const) {
+    test(`a capped week reserves the remaining groups and visits at ${width} px (${week})`, async ({
+      page,
+    }) => {
+      await openWeek(page, width, 'calendar&populated&overflow=' + week);
+      const plan = page.getByRole('region', { name: 'Kalenderansicht', exact: true });
+      const before = await mondayLayout(plan);
+      expect(before).toMatchObject({ people: week === 'large' ? 10 : 1, blocks: 10 });
+      await page.evaluate(() => window.hydrateWeek());
+      await expect(plan.getByRole('button', { name: 'Heute, Di 8.9.', exact: true })).toBeEnabled();
+      expect(await mondayLayout(plan)).toEqual({ ...before, people, blocks });
+    });
+  }
+}
+
 for (const width of [320, 375, 1280]) {
   test(`a saved conflict filter with no matching week rows keeps the toolbar queue through hydration at ${width} px`, async ({
     page,

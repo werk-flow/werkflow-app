@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, useContext, useId, useLayoutEffect, useRef } from 'react';
+import { type CSSProperties, type ReactNode, useContext, useId, useLayoutEffect, useRef } from 'react';
 import { CalendarPhoneQueueSlot, CalendarQueueContext } from '@/components/shared/calendar-page';
 import { PlainButton } from '@/components/ui/plain-button';
 import { ScrollRegion } from '@/components/ui/scroll-region';
@@ -172,9 +172,43 @@ function loadingPhoneVisit({ conflict, details }: PreviewVisit, index: number) {
   );
 }
 
-export function loadingPhoneGroup({ row, key }: BoardRowModel, away: number, visits: PreviewVisit[]) {
+// Sum the spacing units of GROUP, its one-line heading and the blocks below.
+// Keep the two border pixels separate so the estimate scales with the font.
+export function phonePreviewSpace(away = 0) {
+  const gap = 1.5;
+  const notice = gap + 11;
+  let units = away * notice;
+  let borders = 0;
+  let conflicts = 0;
+  return {
+    person(notices: number) {
+      units += 4 + 6.5 + notices * notice;
+    },
+    visit({ conflict, details }: PreviewVisit) {
+      units += gap + 2 * 2.5 + 9 + (details ? 5.5 : 0);
+      borders += 2;
+      if (conflict) conflicts++;
+    },
+    height() {
+      if (!units) return;
+      // The marker needs its own line when the three columns, gaps and padding don't fit.
+      const line = 24 + 28 + 20 + 2 * 2.5 + 2 * 3;
+      const wrap = conflicts
+        ? ` + max(0, sign(var(--spacing) * ${line} + 2px - 100%)) * var(--spacing) * ${conflicts * (1 + 5)}`
+        : '';
+      return `calc(var(--spacing) * ${units} + ${borders}px${wrap})`;
+    },
+  };
+}
+
+export function loadingPhoneGroup(
+  { row, key }: BoardRowModel,
+  away: number,
+  visits: PreviewVisit[],
+  style?: CSSProperties,
+) {
   return (
-    <div key={key} className={GROUP}>
+    <div key={key} className={GROUP} style={style}>
       <div className={HEADING}>
         {row && <div {...skeletonProps('size-6.5 shrink-0 rounded-full')} />}
         <div {...skeletonProps(PHONE_NAME_CLASS)}>
