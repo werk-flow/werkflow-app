@@ -85,6 +85,18 @@ export function TimeCorrectionRequestCard({
   resubmit,
   review,
 }: RowProps) {
+  const reason = (
+    <div>
+      <p>
+        <span className="font-medium">Begründung:</span> {request.revision.reason}
+      </p>
+      {request.decisionComment && (
+        <p id={`correction-feedback-${request.id}`}>
+          <span className="font-medium">Rückmeldung:</span> {request.decisionComment}
+        </p>
+      )}
+    </div>
+  );
   return (
     <CorrectionRow
       id={request.id}
@@ -112,6 +124,21 @@ export function TimeCorrectionRequestCard({
           {request.currentRevision}
         </p>
       }
+      question={
+        request.canResubmit && (
+          <>
+            {reason}
+            <Field label="Antwort" htmlFor={`correction-comment-${request.id}`}>
+              <Textarea
+                aria-describedby={request.decisionComment ? `correction-feedback-${request.id}` : undefined}
+                value={answer}
+                onChange={(event) => onAnswer(event.target.value)}
+                placeholder="Ergänze die angeforderten Angaben"
+              />
+            </Field>
+          </>
+        )
+      }
       times={
         <>
           <SnapshotSummary request={request} state="before" />
@@ -119,25 +146,9 @@ export function TimeCorrectionRequestCard({
         </>
       }
     >
-      <div>
-        <p>
-          <span className="font-medium">Begründung:</span> {request.revision.reason}
-        </p>
-        {request.decisionComment && (
-          <p>
-            <span className="font-medium">Rückmeldung:</span> {request.decisionComment}
-          </p>
-        )}
-      </div>
+      {!request.canResubmit && reason}
       {(request.canWithdraw || request.canResubmit) && (
-        <RequesterActions
-          request={request}
-          busy={busy}
-          answer={answer}
-          onAnswer={onAnswer}
-          withdraw={withdraw}
-          resubmit={resubmit}
-        />
+        <RequesterActions request={request} busy={busy} withdraw={withdraw} resubmit={resubmit} />
       )}
       {request.canReview && <ReviewButtons review={review} busy={busy} />}
     </CorrectionRow>
@@ -147,24 +158,13 @@ export function TimeCorrectionRequestCard({
 function RequesterActions({
   request,
   busy,
-  answer,
-  onAnswer,
   withdraw,
   resubmit,
-}: Pick<RowProps, 'busy' | 'answer' | 'onAnswer' | 'withdraw' | 'resubmit'> & {
+}: Pick<RowProps, 'busy' | 'withdraw' | 'resubmit'> & {
   request: TimeCorrectionRequest;
 }) {
   return (
     <>
-      {request.canResubmit && (
-        <Field label="Antwort" htmlFor={`correction-comment-${request.id}`}>
-          <Textarea
-            value={answer}
-            onChange={(event) => onAnswer(event.target.value)}
-            placeholder="Ergänze die angeforderten Angaben"
-          />
-        </Field>
-      )}
       {request.status === 'clarification_required' && request.canWithdraw && !request.canResubmit && (
         <p className="text-action text-muted-foreground">
           Diese Korrektur kannst du nicht erneut einreichen. Zieh sie zurück. Zeit für eine andere Person

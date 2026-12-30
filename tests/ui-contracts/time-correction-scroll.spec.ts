@@ -85,3 +85,42 @@ test('Tab reveals every office action in both stacked corrections and continues 
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Zeit nachtragen', exact: true })).toBeFocused();
 });
+
+test('phone history shows the reason and question, keeps the question on Tab and reveals the whole returning draft', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.addInitScript(() => {
+    window.correctionHistory = { total: 1 };
+  });
+  await openContractFixture(page, 'entry-history-employee', {
+    stylesheet: true,
+    extraCss: appFonts() + 'main { padding-inline: 1rem; }',
+  });
+  const list = page.getByRole('region', { name: 'Korrekturliste' });
+  const question = list.getByText('Um wie viel Uhr?', { exact: false });
+  const answer = list.getByRole('textbox', { name: 'Antwort' });
+  await expect(answer).toBeAttached();
+  await page.evaluate(() => document.fonts.ready);
+  await expect(list.getByText('Baustelle früher verlassen', { exact: false })).toBeInViewport({ ratio: 1 });
+  await expect(question).toBeInViewport({ ratio: 1 });
+  await expect(answer).toHaveAccessibleDescription(/Um wie viel Uhr\?/);
+  await list.focus();
+  await page.keyboard.press('Tab');
+  await expect(answer).toBeFocused();
+  await expect(question).toBeInViewport({ ratio: 1 });
+  await expect(answer).toBeInViewport({ ratio: 1 });
+
+  const draft = 'Um acht.\nIch war noch im Lager.\nDann kam die Lieferung.\nDanach ging es weiter.';
+  await answer.fill(draft);
+  for (const name of ['Zurückziehen', 'Erneut einreichen']) {
+    await page.keyboard.press('Tab');
+    await expect(list.getByRole('button', { name, exact: true })).toBeFocused();
+  }
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Filter', exact: true })).toBeFocused();
+  for (let step = 0; step < 3; step++) await page.keyboard.press('Shift+Tab');
+  await expect(answer).toBeFocused();
+  await expect(answer).toHaveValue(draft);
+  await expect(answer).toBeInViewport({ ratio: 1 });
+});

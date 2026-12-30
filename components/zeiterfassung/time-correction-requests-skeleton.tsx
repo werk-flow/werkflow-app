@@ -18,8 +18,8 @@ export const CORRECTION_HEADINGS = {
 
 // Three 56 px summaries and the outline inset also fit the wrapped error and retry at 320 px.
 // The wide employee side column can grow without moving the entries.
-// Browsers can scroll only the caret into view. Give the rest of the field
-// scroll padding and leave room for the final button's outline at the end.
+// Browsers center the caret, not the field. Reserve more room above it for the
+// question and the start of a draft, and one outline inset below the actions.
 export function CorrectionHistoryBody({
   children,
   interactive = false,
@@ -33,7 +33,7 @@ export function CorrectionHistoryBody({
       style={{
         height: 'calc(var(--spacing) * 43)',
         maxHeight: '50svh',
-        scrollPaddingBlock: 'calc(var(--spacing) * 10)',
+        scrollPaddingBlock: 'calc(var(--spacing) * 20) var(--spacing)',
       }}
       role={interactive ? 'region' : undefined}
       aria-label={interactive ? 'Korrekturliste' : undefined}
@@ -51,6 +51,7 @@ export function CorrectionRow({
   heading,
   person,
   times,
+  question,
   children,
 }: {
   id?: string;
@@ -59,8 +60,10 @@ export function CorrectionRow({
   heading: ReactNode;
   person: ReactNode;
   times: ReactNode;
+  question?: ReactNode;
   children: ReactNode;
 }) {
+  const snapshots = <div className="flex flex-wrap gap-3">{times}</div>;
   return (
     <ListRow
       variant="record"
@@ -77,7 +80,14 @@ export function CorrectionRow({
           <div className="flex items-center gap-3">{heading}</div>
           {person}
         </div>
-        <div className="flex flex-wrap gap-3">{times}</div>
+        {question ? (
+          <div className="flex flex-col-reverse gap-2 lg:flex-col">
+            {snapshots}
+            <div className="space-y-2">{question}</div>
+          </div>
+        ) : (
+          snapshots
+        )}
         {children}
       </li>
     </ListRow>
