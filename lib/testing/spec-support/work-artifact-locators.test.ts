@@ -10,9 +10,9 @@ const SECTION_OWNERS: Record<string, { path: string; helper: string }> = {
     path: 'tests/golden/support/spec-helpers/work-artifact-dialog.ts',
     helper: 'workArtifactsSection',
   },
-  'work-handover-section': { path: 'tests/golden/support/steps/work.ts', helper: 'workHandoverSection' },
+  'work-handover-section': { path: 'tests/golden/support/steps/work-handover.ts', helper: 'workHandoverSection' },
   'job-dispatch-section': { path: 'tests/golden/support/steps/dispatch.ts', helper: 'jobDispatchSection' },
-  'work-lifecycle-card': { path: 'tests/golden/support/steps/work.ts', helper: 'workLifecycleCard' },
+  'work-lifecycle-card': { path: 'tests/golden/support/steps/work-lifecycle.ts', helper: 'workLifecycleCard' },
 };
 const ROOT = join(import.meta.dir, '../../..');
 

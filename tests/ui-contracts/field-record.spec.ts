@@ -1,4 +1,4 @@
-import { jobInstructionItem, jobInstructionLabel } from '../golden/support/steps/work';
+import { jobInstructionItem, jobInstructionLabel } from '../golden/support/steps/work-instructions';
 import { inScope } from '../../lib/testing/drift/patterns';
 import { expect, test, type Page } from '@playwright/test';
 import { fieldRecordLayout } from '../../lib/testing/drift/field-record-layout';
