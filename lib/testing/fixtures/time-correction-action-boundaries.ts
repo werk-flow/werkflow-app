@@ -30,6 +30,7 @@ const coworkerRecordId = '85000000-0000-4000-8000-000000000008';
 const ownEntryId = '85000000-0000-4000-8000-000000000009';
 const ownReassignRequestId = '85000000-0000-4000-8000-000000000010';
 const legacyEditRequestId = '85000000-0000-4000-8000-000000000011';
+const colleagueRequestId = '85000000-0000-4000-8000-000000000013';
 
 const world = installActionWorld({
   employee_records: [
@@ -49,6 +50,17 @@ const world = installActionWorld({
       subject_user_id: foreignUserId,
       requested_by: foreignUserId,
       source_scope_key: 'scope',
+      current_revision: 1,
+    },
+    // A coworker's edit in the caller's organization, returned with a question.
+    {
+      id: colleagueRequestId,
+      organization_id: ORGANIZATION_A,
+      subject_user_id: colleagueId,
+      requested_by: colleagueId,
+      kind: 'edit',
+      status: 'clarification_required',
+      source_scope_key: 'colleague-scope',
       current_revision: 1,
     },
     // The caller's own reassignment, returned with a question.
@@ -75,6 +87,14 @@ const world = installActionWorld({
     },
   ],
   time_correction_request_revisions: [
+    {
+      organization_id: ORGANIZATION_A,
+      request_id: colleagueRequestId,
+      revision: 1,
+      source_fingerprint: 'colleague',
+      before_snapshot: { schemaVersion: 1, facts: [] },
+      proposed_snapshot: { schemaVersion: 1, facts: [] },
+    },
     {
       organization_id: ORGANIZATION_A,
       request_id: legacyEditRequestId,
@@ -123,12 +143,13 @@ world.tables = new Proxy(tables, {
     return Reflect.get(target, table);
   },
 });
-// withdraw_time_correction refuses an actor who did not file the request
+// withdraw_time_correction and revise_time_correction_request refuse an actor
+// who did not file the request, before they answer a repeated operation id
 // (supabase/tests/p1_22_*.sql); here only that check.
 world.rpc = ({ name, args }) => {
   if (name === 'create_time_correction_request')
     return { data: null, error: { code: 'P0001', message: 'unexpected_submission' } };
-  assert.equal(name, 'withdraw_time_correction');
+  assert.ok(['withdraw_time_correction', 'revise_time_correction_request'].includes(name), name);
   const request = tableRows(world, 'time_correction_requests').find((row) => row.id === args.p_request_id);
   if (!request) return { data: null, error: { code: 'P0001', message: 'time_correction_not_found' } };
   if (request.requested_by !== args.p_actor_id)
@@ -217,6 +238,25 @@ assert.deepEqual(await withdrawTimeCorrection({ requestId: foreignRequestId, ope
 assert.deepEqual(
   world.rpcCalls.map((call) => [call.name, call.args.p_actor_id]),
   [['withdraw_time_correction', CALLER_ID]],
+);
+
+// Nor does anyone answer or withdraw a coworker's request, not even an admin of the same organization.
+for (const attempt of [
+  withdrawTimeCorrection({ requestId: colleagueRequestId, operationId }),
+  resubmitTimeCorrection({
+    requestId: colleagueRequestId,
+    expectedRevision: 1,
+    reason: 'Neu eingereicht',
+    operationId,
+  }),
+])
+  assert.deepEqual(await attempt, { success: false, error: 'time_correction_not_requester' });
+assert.deepEqual(
+  world.rpcCalls.splice(1).map((call) => [call.name, call.args.p_request_id, call.args.p_actor_id]),
+  [
+    ['withdraw_time_correction', colleagueRequestId, CALLER_ID],
+    ['revise_time_correction_request', colleagueRequestId, CALLER_ID],
+  ],
 );
 
 // An employee reads no colleague's provisional summary.

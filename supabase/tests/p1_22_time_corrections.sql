@@ -165,6 +165,45 @@ begin
   if (v_result->>'revision')::bigint is distinct from 2
     or (select count(*) from public.time_correction_request_revisions where request_id = v_request_id) <> 2
   then raise exception 'clarification revision was not appended'; end if;
+  -- A colleague who knows the operation id learns nothing; the author's own repeat gets its first answer.
+  begin
+    perform public.revise_time_correction_request(
+      v_request_id, '22000000-0000-0000-0000-000000000002',
+      '22000000-0000-0000-0000-000000000033', 1,
+      'Eintrag wurde versehentlich doppelt erfasst.', repeat('a', 64), repeat('b', 64),
+      v_before, v_proposed, jsonb_build_array(jsonb_build_object(
+        'kind', 'legacy_entry', 'id', '22000000-0000-0000-0000-000000000020',
+        'version', v_source_version
+      ))
+    );
+    raise exception 'a colleague was answered with the resubmission of another person';
+  exception when others then
+    if sqlerrm not like '%time_correction_not_requester%' then raise; end if;
+  end;
+  v_result := public.revise_time_correction_request(
+    v_request_id, '22000000-0000-0000-0000-000000000003',
+    '22000000-0000-0000-0000-000000000033', 1,
+    'Eintrag wurde versehentlich doppelt erfasst.', repeat('a', 64), repeat('b', 64),
+    v_before, v_proposed, jsonb_build_array(jsonb_build_object(
+      'kind', 'legacy_entry', 'id', '22000000-0000-0000-0000-000000000020',
+      'version', v_source_version
+    ))
+  );
+  if (v_result->>'replayed')::boolean is not true
+    or (v_result->>'revision')::bigint is distinct from 2
+    or (select count(*) from public.time_correction_request_revisions where request_id = v_request_id) <> 2
+    or (select count(*) from public.time_correction_events
+      where request_id = v_request_id and event_type = 'resubmitted') <> 1
+  then raise exception 'the author did not get the first answer of the resubmission again'; end if;
+  begin
+    perform public.withdraw_time_correction(
+      v_request_id, '22000000-0000-0000-0000-000000000003',
+      '22000000-0000-0000-0000-000000000033'
+    );
+    raise exception 'a resubmission was answered as a withdrawal';
+  exception when others then
+    if sqlerrm not like '%time_correction_idempotency_conflict%' then raise; end if;
+  end;
   if (
     select reason from public.time_correction_request_revisions
     where request_id = v_request_id and revision = 1
@@ -380,6 +419,29 @@ begin
   );
   if (v_result->>'replayed')::boolean is not true
   then raise exception 'withdrawal replay failed'; end if;
+  begin
+    perform public.withdraw_time_correction(
+      v_request_two_id, '22000000-0000-0000-0000-000000000002',
+      '22000000-0000-0000-0000-000000000040'
+    );
+    raise exception 'a colleague was answered with the withdrawal of another person';
+  exception when others then
+    if sqlerrm not like '%time_correction_not_requester%' then raise; end if;
+  end;
+  begin
+    perform public.revise_time_correction_request(
+      v_request_two_id, '22000000-0000-0000-0000-000000000003',
+      '22000000-0000-0000-0000-000000000040', 1,
+      'Eintrag wurde versehentlich doppelt erfasst.', repeat('a', 64), repeat('b', 64),
+      v_before, v_proposed, jsonb_build_array(jsonb_build_object(
+        'kind', 'legacy_entry', 'id', '22000000-0000-0000-0000-000000000020',
+        'version', v_source_version
+      ))
+    );
+    raise exception 'a withdrawal was answered as a resubmission';
+  exception when others then
+    if sqlerrm not like '%time_correction_idempotency_conflict%' then raise; end if;
+  end;
   begin
     perform public.withdraw_time_correction(
       v_request_three_id, '22000000-0000-0000-0000-000000000003',
