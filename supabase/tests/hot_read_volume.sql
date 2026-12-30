@@ -480,7 +480,7 @@ set local enable_mergejoin = off;
 do $$ declare
   -- Reads whose touched rows grow with the closed history, and why (werk-flow/werkflow-planning#340).
   -- A read that stops growing fails until its entry goes; pg_temp.history_read_problems judges each entry.
-  history_reads constant jsonb := jsonb_build_object(
+  history_reads constant jsonb not null := jsonb_build_object(
     'dokumente', 'The exact total: one index entry per document of the library, and its protected documents. The page itself reads what it shows.');
   -- The planner's index-end probes (get_actual_variable_range) read a few entries that change with
   -- the statistics; every history in the seed is at least ten times larger.

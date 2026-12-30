@@ -413,10 +413,11 @@ describe('confirmed outcome locators', () => {
     expect(findings).toEqual([]);
   });
 
-  /** The entries that excuse no finding of the scan without exemptions, and those without a reason. */
+  /** The entries that excuse no finding of the support scan without exemptions, and those without a reason. */
   const registerProblems = (register: readonly PendingStateLocator[]) => ({
     excuseNothing: register.filter(
       ({ file, name }) =>
+        !support.includes(file) ||
         !supportFindings(file, readFileSync(join(ROOT, file), 'utf8'), records, []).some(
           (finding) => finding.name === name,
         ),
@@ -428,10 +429,14 @@ describe('confirmed outcome locators', () => {
     expect(registerProblems(PENDING_STATE_LOCATORS)).toEqual({ excuseNothing: [], withoutReason: [] });
   });
 
-  test('planted entries: a confirmed locator and a same-named one without a reason are refused', () => {
+  test('planted entries: a confirmed locator, one outside the scan and a same-named one without a reason are refused', () => {
     const reason = 'the row of a record that is still being saved';
     const confirmedRow = { file: 'tests/golden/support/steps/work.ts', name: 'workDependencyRow', reason };
-    expect(registerProblems([confirmedRow, ...PENDING_STATE_LOCATORS]).excuseNothing).toEqual([confirmedRow]);
+    const outsideScan = { file: 'tests/audit/support/performance-steps.ts', name: 'seededDayCard', reason };
+    expect(registerProblems([confirmedRow, outsideScan, ...PENDING_STATE_LOCATORS]).excuseNothing).toEqual([
+      confirmedRow,
+      outsideScan,
+    ]);
     const sameName = { file: 'tests/golden/support/steps/calendar.ts', name: 'pendingRow', reason: '' };
     expect(registerProblems([sameName, ...PENDING_STATE_LOCATORS]).withoutReason).toEqual([sameName]);
   });
