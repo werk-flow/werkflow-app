@@ -14,7 +14,7 @@ import {
 import { createPortal } from 'react-dom';
 import { MoreHorizontal } from 'lucide-react';
 
-import { buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 
@@ -121,14 +121,15 @@ function RowActionsMenuTrigger({
   onArrowDown,
 }: RowActionsMenuTriggerProps) {
   return (
-    <button
+    <Button
       ref={triggerRef}
       type="button"
-      aria-label="Aktionen öffnen"
+      variant="ghost"
+      size="icon"
+      label="Aktionen öffnen"
       aria-haspopup="menu"
       aria-expanded={open}
       aria-controls={open ? menuId : undefined}
-      className={buttonVariants({ variant: 'ghost', size: 'icon' })}
       disabled={disabled}
       onClick={onToggle}
       onKeyDown={(event) => {
@@ -138,7 +139,7 @@ function RowActionsMenuTrigger({
       }}
     >
       {disabled ? <Spinner /> : <MoreHorizontal className="size-4" />}
-    </button>
+    </Button>
   );
 }
 
