@@ -35,6 +35,7 @@ function pullRequest() {
     ...screens('kunden', 'anlagen', 'heute'),
     [PAGE]: 'old\n',
     'app/other.tsx': 'old\n',
+    [SHARED]: 'export const Badge = 1;',
   });
   git(root, 'checkout', '--quiet', '-b', 'branch');
   /** The verdict on GitHub's checkout: the branch merged into the newest main. */
@@ -228,4 +229,196 @@ test('a body that cannot be read, or a run that names no single pull request, fa
   const { verdict } = converted();
   expect(verdict('', [8])).toContain('The body of #8 cannot be read');
   for (const prs of [[], [7, 8]]) expect(verdict('', prs)).toContain('names no single pull request');
+});
+
+const PREVIEW = 'components/preview.tsx';
+const SHARED = 'components/badge.tsx';
+const OTHER = 'app/other/page.tsx';
+const KUNDEN = 'lib/testing/drift/converted/kunden.json';
+
+function twoPages() {
+  const pr = pullRequest();
+  const head = pr.commit({
+    [KUNDEN]: JSON.stringify({ screens: ['kunden'], files: [PAGE, PREVIEW], layout: {} }),
+    'lib/testing/drift/converted/anlagen.json': JSON.stringify({
+      screens: ['anlagen'],
+      files: [OTHER],
+      layout: {},
+    }),
+    [PAGE]: "import '@/components/preview';",
+    [PREVIEW]: "import { Badge } from './parts';",
+    'components/parts.ts': "export { Badge } from './badge';",
+    [OTHER]: "import('@/components/badge');",
+    'app/layout.tsx': "import '@/components/frame';",
+    'components/frame.tsx': 'export const Frame = 1;',
+  });
+  const rows = (customer = head, preview = head, other = head) =>
+    [
+      line(head, 4),
+      `Mockup rows: kunden 1 from ${PAGE} at ${customer}`,
+      `Mockup rows: kunden 2-3 from ${PREVIEW} at ${preview}`,
+      `Mockup rows: anlagen 4 from ${OTHER} at ${other}`,
+    ].join('\n');
+  return { ...pr, head, rows };
+}
+
+test('only counted, distinct polish references can accompany zero open elements', () => {
+  const { head, verdict } = converted();
+  const polish = (value: string, open = 0) => line(head, 3, open).replace(', at', `, ${value}, at`);
+  expect(verdict(polish('2 polish (V7, V19)'))).toBe('passed');
+  expect(verdict(polish('2 polish (V7, V19)', 1))).toContain('has 1 open');
+  for (const value of [
+    '2 polish',
+    '1 polish (V7, V19)',
+    '2 polish (V7, V7)',
+    '0 polish ()',
+    '1 polish (bad)',
+    '1 polish (V0)',
+    '4 polish (V1, V2, V3, V4)',
+  ])
+    expect(verdict(polish(value))).toContain('polish');
+});
+
+test('each converted screen needs an initial comparison and every numbered element and page file needs coverage', () => {
+  const { verdict, rows, head, start } = twoPages();
+  const body = rows();
+  expect(verdict(body)).toBe('passed');
+  expect(verdict(line(head, 1))).toContain('each screen');
+  expect(verdict(body.slice(body.indexOf('\n')))).toContain('Compare every element');
+  for (const invalid of [
+    body.replace('2-3', '3'),
+    body.replace('2-3', '1-3'),
+    body.replace('2-3', '3-2'),
+    body.replace('4 elements', '3 elements'),
+    body.replace('anlagen 4', 'kunden 4'),
+    body.replace(PREVIEW, PAGE),
+    body.replace(PAGE, 'components/parts.ts'),
+    body.replace('kunden 1', 'kunden 0'),
+    body.replace('kunden 1', 'kunden 1, 1 open'),
+    body + '\nMockup rows: ::error::forged',
+    rows(head, start),
+  ]) {
+    const problem = verdict(invalid);
+    expect(problem).not.toBe('passed');
+    expect(problem).not.toContain('forged');
+  }
+});
+
+test('an unrelated page edit costs no comparisons, and a direct edit needs only its own rows', () => {
+  const { verdict, rows, commit, head } = twoPages();
+  commit({ 'app/elsewhere/page.tsx': 'export default 0;' });
+  expect(verdict(line(head))).toBe('passed');
+  expect(verdict(rows())).toBe('passed');
+  const fixed = commit({ [PAGE]: "import '@/components/preview'; export default 1;" });
+  const stale = verdict(rows(head, fixed, fixed));
+  expect(stale).toContain('kunden 1');
+  expect(stale).not.toContain('kunden 2-3');
+  expect(stale).not.toContain('anlagen 4');
+  expect(verdict(rows(fixed))).toBe('passed');
+  expect(verdict(line(head))).toContain(PAGE);
+});
+
+test('every consumer of an unlisted shared input needs a fresh comparison, including through a re-export', () => {
+  const { verdict, rows, commit, head } = twoPages();
+  const fixed = commit({ [SHARED]: 'export const Badge = 2;' });
+  const stale = verdict(rows(fixed, head, fixed));
+  expect(stale).toContain('kunden 2-3');
+  expect(stale).toContain(SHARED);
+  expect(verdict(rows(fixed, fixed))).toContain('anlagen 4');
+  expect(verdict(rows(head, fixed, fixed))).toContain('kunden 1');
+  expect(verdict(rows(fixed, fixed, fixed))).toBe('passed');
+  const later = commit({ [OTHER]: "import('@/components/badge'); export default 2;" });
+  expect(verdict(rows(fixed, fixed, fixed))).toContain('anlagen 4');
+  expect(verdict(rows(fixed, fixed, later))).toBe('passed');
+});
+
+test('implicit layout dependencies and unknown files invalidate even the rows with no direct import', () => {
+  const { verdict, rows, commit } = twoPages();
+  let previous: string | undefined;
+  for (const path of [
+    'components/frame.tsx',
+    'app/globals.css',
+    'new-folder/theme.ts',
+    'components/unclaimed.tsx',
+  ]) {
+    const changed = commit({ [path]: 'changed' });
+    const stale = verdict(rows(changed, changed, previous));
+    expect(stale).toContain('anlagen 4');
+    expect(stale).toContain(path);
+    expect(verdict(line(changed))).toBe('passed');
+    previous = changed;
+  }
+});
+
+test('unresolved imports and missing records never prove an unrelated edit safe', () => {
+  const pr = twoPages();
+  const dynamic = pr.commit({ [PAGE]: 'import(name);' });
+  pr.commit({ 'app/elsewhere/page.tsx': 'changed' });
+  expect(pr.verdict(line(dynamic))).toContain('app/elsewhere/page.tsx');
+  const legacy = converted();
+  legacy.commit({ 'app/other.tsx': 'new' });
+  expect(legacy.verdict(line(legacy.head))).toContain('app/other.tsx');
+});
+
+test('a later conversion or a narrowed page record cannot inherit the earlier comparison', () => {
+  const pr = pullRequest();
+  const first = pr.commit(pageFile('kunden'));
+  pr.commit(pageFile('anlagen'));
+  expect(pr.verdict(line(first))).toContain('anlagen.json');
+  const { verdict, head, commit } = twoPages();
+  const changed = commit({ ...pageFile('kunden'), [PREVIEW]: 'changed' });
+  expect(verdict(line(head))).toContain('kunden.json');
+  expect(verdict(line(changed))).toBe('passed');
+});
+
+test('a clean merge keeps row evidence, a shared conflict resolution needs another comparison', () => {
+  const { root, rows, verdict, onMain, commit } = twoPages();
+  onMain({ [SHARED]: 'export const Badge = 2;' });
+  git(root, 'merge', '--quiet', '--message', 'merge main', 'main');
+  expect(verdict(rows())).toBe('passed');
+  commit({ [SHARED]: 'export const Badge = 3;' });
+  onMain({ [SHARED]: 'export const Badge = 4;' });
+  const before = git(root, 'rev-parse', 'HEAD');
+  expect(() => git(root, 'merge', '--quiet', 'main')).toThrow();
+  const after = commit({ [SHARED]: 'export const Badge = 5;' });
+  expect(verdict(rows(after, before, after))).toContain('kunden 2-3');
+  expect(verdict(rows(after, after, after))).toBe('passed');
+});
+
+test('adding a role to the same page still needs a full comparison with both screens', () => {
+  const { commit, verdict } = pullRequest();
+  const first = commit(pageFile('kunden'));
+  const second = commit(pageFile('kunden', 'anlagen'));
+  expect(
+    verdict(
+      [
+        line(first, 2),
+        `Mockup rows: kunden 1 from ${PAGE} at ${second}`,
+        `Mockup rows: anlagen 2 from ${PAGE} at ${second}`,
+      ].join('\n'),
+    ),
+  ).toContain('"anlagen" joined');
+  expect(verdict(line(second, 2))).toBe('passed');
+});
+
+test('rows cannot predate the full comparison even when no app file changed', () => {
+  const { commit, verdict, head, rows } = twoPages();
+  const later = commit({ 'docs/README.md': 'changed' });
+  expect(verdict(rows().replace(line(head, 4), line(later, 4)))).toContain('after the full comparison');
+});
+
+test('a stale full line still fails among unrelated files after a merge, as in #1917', () => {
+  const { root, onMain, commit, head, verdict } = twoPages();
+  onMain({ 'docs/README.md': 'new on main' });
+  git(root, 'merge', '--quiet', '--message', 'merge main', 'main');
+  const fixed = commit({
+    ...Object.fromEntries(
+      Array.from({ length: 26 }, (_, index) => [`app/other-${index}/page.tsx`, 'export default 0;']),
+    ),
+    [PREVIEW]: "import { Badge } from './parts'; export default Badge;",
+  });
+  const stale = verdict(line(head, 79));
+  expect(stale).toContain(PREVIEW);
+  expect(stale).toContain('1 app files changed');
+  expect(verdict(line(fixed, 79))).toBe('passed');
 });
