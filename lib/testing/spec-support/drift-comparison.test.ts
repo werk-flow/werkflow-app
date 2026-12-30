@@ -1,8 +1,20 @@
 // Rule test: the comparison of one screen with its design (`bun run compare:screen`) passes only a screen that
 // was captured and measured in every view, and names each planted difference and each missing view.
 import { expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { importLoadingSaxon } from '../../invoicing/fixtures/saxon-import';
-import { comparedWidths, comparisonGrep, failuresOf, isComparisonRun } from '../drift/compare-run';
+import {
+  comparedWidths,
+  comparisonGrep,
+  designOf,
+  designPage,
+  failuresOf,
+  isComparisonRun,
+  recordedViews,
+  runProblems,
+} from '../drift/compare-run';
 import { contactSheet } from '../drift/contact-sheet';
 import type { PartSize } from '../drift/grundlagen';
 import {
@@ -176,6 +188,70 @@ test('a failure of another capture stays out, one that names no capture counts f
     'its test failed: no data',
     'its test failed: no server',
   ]);
+});
+
+test('a run of other code, or one that ended early without a failed test, counts for no view', () => {
+  const run = { runKey: 'r1', status: 'passed', failures: [], sourceDigest: 'a' };
+  const stale = 'run r1 captured the app at another state of the code';
+  expect(runProblems(run, 'a')).toEqual([]);
+  expect(runProblems(run, 'b')).toEqual([stale]);
+  expect(runProblems({ ...run, sourceDigest: undefined }, 'a')).toEqual([stale]);
+  expect(runProblems({ ...run, status: 'interrupted' }, 'a')).toEqual(['run r1 ended as interrupted']);
+  // A failed test is named by failuresOf, for its own capture only.
+  expect(runProblems({ ...run, status: 'failed', failures: [{}] }, 'a')).toEqual([]);
+});
+
+test('a view counts as captured only with both its measurements and its picture', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'recorded-views-'));
+  try {
+    mkdirSync(join(folder, 'drift'), { recursive: true });
+    mkdirSync(join(folder, 'acceptance/shk-betrieb'), { recursive: true });
+    const record = ({ width, scheme }: View, picture: boolean, measured: boolean): void => {
+      const name = `admin-kunden-${width}-${scheme}`;
+      const { image: _image, ...evidence } = shown({ width, scheme });
+      if (measured) writeFileSync(join(folder, 'drift', `${name}.json`), JSON.stringify(evidence));
+      if (picture) writeFileSync(join(folder, 'acceptance/shk-betrieb', `${name}.png`), '');
+    };
+    VIEWS.forEach((view, index) => record(view, index !== 1, index !== 2));
+    const screen = recordedViews(folder, 'admin-kunden', VIEWS);
+    expect(screen.map(({ width, scheme }) => ({ width, scheme }))).toEqual(
+      VIEWS.filter((_, index) => index === 0 || index === 3),
+    );
+    expect(screen[0]?.parts).toEqual(PARTS);
+    const comparison = compareScreen([capture({ screen })]);
+    expect(comparison.missing.map(({ what, views }) => [what, views])).toEqual([
+      ['the screen was not captured', VIEWS.slice(1, 3)],
+    ]);
+    expect(recordedViews(folder, 'buero-kunden', VIEWS)).toEqual([]);
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});
+
+test('a design page is found for its own width only, and an absent one is named', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'design-pages-'));
+  try {
+    writeFileSync(join(folder, 'auftraege-1280.html'), '');
+    expect(designPage(folder, 'auftraege', 1280)).toEqual({ file: join(folder, 'auftraege-1280.html') });
+    expect(designPage(folder, 'auftraege', 375)).toEqual({
+      problem: 'the design page auftraege-375.html is absent',
+    });
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});
+
+test('only a page of this very screen without a layout decides the parts, and a dialog has its own page', () => {
+  const own = { pattern: 'list-page', mockup: 'auftraege' } as const;
+  const borrowed = { pattern: 'list-page' } as const;
+  const list = { layout: undefined, pattern: 'list-page' } as const;
+  expect(designOf({ ...list, row: own })).toEqual({ mockup: 'auftraege', designNamesParts: true });
+  expect(designOf({ ...list, row: borrowed })).toEqual({ mockup: 'auftraege', designNamesParts: false });
+  expect(designOf({ ...list, row: own, layout: {} }).designNamesParts).toBe(false);
+  expect(designOf({ row: own, layout: undefined, pattern: 'dialog' })).toEqual({
+    mockup: 'formular',
+    designNamesParts: false,
+  });
 });
 
 test('the contact sheet labels each side and shows a missing one as missing', () => {

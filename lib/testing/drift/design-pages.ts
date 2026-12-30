@@ -1,8 +1,7 @@
-import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Browser, Page } from '@playwright/test';
 import { DESKTOP, VIEWPORT_HEIGHT } from '../../../tests/audit/support/open-layer-plan';
+import { designPage } from './compare-run';
 import { COMPARED_PARTS } from './compared-parts';
 import { partSizes } from './grundlagen';
 import type { DesignView, View } from './screen-comparison';
@@ -46,16 +45,15 @@ export async function measureDesign(
   input: { pages: string; mockup: string; view: View; state: 'loading' | undefined; image: string },
 ): Promise<DesignView> {
   const { pages, mockup, view, state, image } = input;
-  const file = resolve(pages, `${mockup}-${view.width}.html`);
-  if (!existsSync(file))
-    return { ...view, problem: `the design page ${mockup}-${view.width}.html is absent` };
+  const drawn = designPage(pages, mockup, view.width);
+  if ('problem' in drawn) return { ...view, ...drawn };
   const context = await browser.newContext({
     viewport: { width: view.width, height: VIEWPORT_HEIGHT[view.width] ?? DESKTOP.height },
     deviceScaleFactor: 2,
   });
   const page = await context.newPage();
   try {
-    const url = pathToFileURL(file);
+    const url = pathToFileURL(drawn.file);
     url.searchParams.set('theme', view.scheme);
     if (state) url.searchParams.set('zustand', DESIGN_LOADING);
     await page.goto(url.href);

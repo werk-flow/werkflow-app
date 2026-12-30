@@ -1,11 +1,17 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium, type Browser } from '@playwright/test';
-import { z } from '../lib/zod';
-import { comparedWidths, comparisonGrep, failuresOf } from '../lib/testing/drift/compare-run';
+import {
+  comparedWidths,
+  comparisonGrep,
+  designOf,
+  failuresOf,
+  recordedViews,
+  runProblems,
+} from '../lib/testing/drift/compare-run';
 import { contactSheet, type SheetPair } from '../lib/testing/drift/contact-sheet';
 import { measureDesign } from '../lib/testing/drift/design-pages';
 import {
@@ -14,10 +20,9 @@ import {
   matches,
   type ComparedCapture,
   type DesignView,
-  type ScreenView,
   type View,
 } from '../lib/testing/drift/screen-comparison';
-import { SCREEN_TABLE, mockupOf } from '../lib/testing/drift/screen-table';
+import { SCREEN_TABLE } from '../lib/testing/drift/screen-table';
 import { calculateBuildInputs } from '../lib/testing/evidence/build-identity';
 import { browserRunPaths } from '../lib/testing/runs/run-paths';
 import { companyExamples } from '../tests/audit/support/company/examples';
@@ -33,22 +38,6 @@ import { listRunManifests, type RunManifest } from '../tests/golden/support/run-
 const repositoryRoot = resolve(import.meta.dir, '..');
 const SCHEMES = ['light', 'dark'] as const;
 const USAGE = 'Usage: bun run compare:screen <screen> [--run <run key>] [--designs <folder>]';
-
-const finding = z.object({
-  rule: z.enum(['size', 'type', 'colour', 'glyph', 'primary', 'layout', 'font']),
-  found: z.string(),
-  where: z.string(),
-});
-const part = z.object({ part: z.string(), size: z.string(), where: z.string() });
-/** A view's evidence as tests/audit/support/drift/check.ts writes it. */
-const evidence = z.object({
-  width: z.number(),
-  scheme: z.enum(SCHEMES),
-  pattern: z.string(),
-  roots: z.array(z.string()),
-  findings: z.array(finding),
-  parts: z.array(part),
-});
 
 const seconds = (since: number): string => `${((Date.now() - since) / 1000).toFixed(1)} s`;
 
@@ -77,13 +66,10 @@ function targetsOf(screen: string): Target[] {
   if (targets.length === 0) throw new Error(`The made-up company has no capture of ${screen}.`);
   return targets.map(({ screen: { id, dialog, state } }) => {
     const view = dialog ? 'dialog' : 'page';
-    const { row, layout, pattern } = captureTarget(screen, { id, view });
     return {
       capture: id,
-      // A dialog over a list has the dialog's design, not the list's.
-      mockup: mockupOf(pattern === 'dialog' && row.pattern !== 'dialog' ? { pattern } : row),
       state,
-      designNamesParts: pattern === row.pattern && row.mockup !== undefined && layout === undefined,
+      ...designOf(captureTarget(screen, { id, view })),
       views: comparedWidths(screen, view).flatMap((width) => SCHEMES.map((scheme) => ({ width, scheme }))),
     };
   });
@@ -131,27 +117,6 @@ function recordedRun(runKey: string): RunManifest {
   const run = listRunManifests().find((entry) => entry.runKey === runKey);
   if (!run) throw new Error(`No run ${runKey} under .agent-logs/playwright-runs.`);
   return run;
-}
-
-/** Why no view of a run counts: it did not pass and names no failed test, or it shows other code. */
-function runProblems({ runKey, status, failures, buildInputs }: RunManifest): string[] {
-  const problems: string[] = [];
-  if (status !== 'passed' && failures.length === 0) problems.push(`run ${runKey} ended as ${status}`);
-  if (buildInputs?.sourceDigest !== calculateBuildInputs(repositoryRoot).sourceDigest)
-    problems.push(`run ${runKey} captured the app at another state of the code`);
-  return problems;
-}
-
-/** The recorded views of a capture that also have their image. */
-function screenViews(run: RunManifest, { capture: id, views }: Target): ScreenView[] {
-  const { directory } = browserRunPaths(repositoryRoot, run.runKey);
-  return views.flatMap(({ width, scheme }) => {
-    const name = `${id}-${width}-${scheme}`;
-    const recorded = resolve(directory, 'drift', `${name}.json`);
-    const image = resolve(directory, 'acceptance/shk-betrieb', `${name}.png`);
-    if (!existsSync(recorded) || !existsSync(image)) return [];
-    return [{ image, ...evidence.parse(JSON.parse(readFileSync(recorded, 'utf8'))) }];
-  });
 }
 
 /** Writes the contact sheet as a page of full-size images and as one image. */
@@ -211,11 +176,13 @@ async function main(): Promise<number> {
     const captureStart = Date.now();
     const run = values.run ? recordedRun(values.run) : capture(ids);
     const captured = seconds(captureStart);
-    const problems = runProblems(run);
+    const { sourceDigest } = calculateBuildInputs(repositoryRoot);
+    const problems = runProblems({ ...run, sourceDigest: run.buildInputs?.sourceDigest }, sourceDigest);
+    const { directory } = browserRunPaths(repositoryRoot, run.runKey);
     const captures = targets.map(
       (target): ComparedCapture => ({
         ...target,
-        screen: screenViews(run, target),
+        screen: recordedViews(directory, target.capture, target.views),
         design: designs.get(target.capture) ?? [],
         failures: [...failuresOf(run.failures, target.capture, ids), ...problems],
       }),
