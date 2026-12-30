@@ -230,7 +230,6 @@ function recordDecision(phone: boolean, args: Args) {
 }
 
 world.rpc = ({ name, args }) => {
-  if (name === 'queue_storage_purge') return { data: null, error: null };
   if (name === 'list_profile_references') return listProfileReferencesInWorld(world, args);
   if (name === 'reserve_work_artifact_revision_signature_upload') return reserveRevisionSignature(args);
   if (name === 'record_work_artifact_customer_decision_operation') return recordDecision(true, args);
@@ -352,6 +351,11 @@ const signatureRequest = signatureTicket(signed);
 const signatureId = String(signatureRequest.documentId);
 const firstTicket = await ticket(signatureRequest);
 assert.equal(firstTicket.status, 200, JSON.stringify(firstTicket.body));
+const { uploadUrl } = z.object({ uploadUrl: z.string() }).parse(firstTicket.body);
+assert.equal(
+  decodeURIComponent(new URL(uploadUrl).pathname),
+  `/synthetic-bucket/${ORGANIZATION_A}/staging/${signatureId}/${CALLER_ID}/~foto`,
+);
 assert.deepEqual(reservations.get(signatureId), { ...signed, actorId: CALLER_ID });
 assert.equal((await ticket(signatureRequest)).status, 200, 'a renewed signature ticket was refused');
 const reservationCalls = world.rpcCalls.filter(
@@ -400,7 +404,19 @@ assert.equal(decisionsOn(onRecorded.revisionId), 1);
 // The office changed the content the customer saw: a later revision and a voided Arbeitsnachweis are
 // conflicts; their tickets are too. Nothing is attached to other content.
 const replaced = report();
+const beforeReplacement = signatureTicket(replaced);
+assert.equal((await ticket(beforeReplacement)).status, 200);
 laterRevision(replaced.artifactId);
+const beforeRefusal = world.rpcCalls.length;
+assert.deepEqual(await ticket(beforeReplacement), {
+  status: 409,
+  body: { outcome: 'conflict', code: 'office_changed' },
+});
+assert.deepEqual(
+  world.rpcCalls.slice(beforeRefusal).map(({ name }) => name),
+  ['reserve_work_artifact_revision_signature_upload', 'reserve_work_artifact_revision_signature_upload'],
+  'a refused renewal must not extend the staging deadline through either authentication',
+);
 const voided = report();
 const voidedRow = artifactRows().find((row) => row.id === voided.artifactId);
 assert.ok(voidedRow);

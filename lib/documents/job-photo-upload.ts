@@ -11,7 +11,7 @@ import { z } from '@/lib/zod';
 import type { UploadState } from '@werkflow/contracts/uploads';
 import { normalizeUploadTarget } from './access';
 import { bindUploadPathToCreator } from './storage-path';
-import { issueDocumentUploadTicket, registerDocumentUpload } from './upload-core';
+import { issueDocumentUploadTicket, registerDocumentUpload, type UploadPurpose } from './upload-core';
 import { discardStagedUpload } from './write-support';
 
 // A job photo a phone uploads (decision record 0010, the photo upload
@@ -245,6 +245,7 @@ const TICKET_ERRORS: Partial<Record<string, JobPhotoTicketError>> = {
 export async function reserveJobPhotoUpload(
   caller: ActionContext,
   request: { documentId: string; jobId: string; contentType: string; sizeBytes: number },
+  purpose: UploadPurpose = 'document',
 ): Promise<JobPhotoUploadTicketResult> {
   const { documentId } = request;
   try {
@@ -261,15 +262,19 @@ export async function reserveJobPhotoUpload(
   }
 
   const expiresAt = new Date(Date.now() + JOB_PHOTO_UPLOAD_URL_SECONDS * 1000).toISOString();
-  const ticket = await issueDocumentUploadTicket(caller, {
-    documentId,
-    target: jobTarget(request.jobId),
-    uploadPath: photoUploadPath(caller, documentId),
-    mimeType: request.contentType,
-    fileSizeBytes: request.sizeBytes,
-    pinLength: true,
-    expiresInSeconds: JOB_PHOTO_UPLOAD_URL_SECONDS,
-  });
+  const ticket = await issueDocumentUploadTicket(
+    caller,
+    {
+      documentId,
+      target: jobTarget(request.jobId),
+      uploadPath: photoUploadPath(caller, documentId),
+      mimeType: request.contentType,
+      fileSizeBytes: request.sizeBytes,
+      pinLength: true,
+      expiresInSeconds: JOB_PHOTO_UPLOAD_URL_SECONDS,
+    },
+    purpose,
+  );
   if (!ticket.success) return { success: false, error: TICKET_ERRORS[ticket.error] ?? 'ticket_failed' };
 
   // Claimed only after the job check, and only where no claim is: of two people racing for a new id,
