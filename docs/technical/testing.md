@@ -117,7 +117,7 @@ After a failed release run, pass every failed group with `--group` before the ne
 ```bash
 bun run test:verify --group <ids> --fresh      # run groups even with a proof
 bun run test:runs list|classify|cleanup|prune|recover-interrupted|compare-skeletons
-bun run test:verify --target cloud             # staging canary (after env:dev and test:server cloud)
+bun run test:verify --target cloud             # staging canary (after env:staging and test:server cloud)
 bun run test:diagnostic --grep "<title>" --reuse-run <run-key>   # replay on a retained world
 bun run test:diagnostic:audit --fresh-for <run-key>              # the failed group on a fresh world
 WERKFLOW_UPDATE_VISUAL_REFERENCES=1 bun run test:audit:focused --grep "@AUDIT-VISUAL rendered references"

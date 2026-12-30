@@ -11,9 +11,10 @@
 - Renaming the staging bucket would require copying objects.
 - `DEV` in key names means staging. At renewal keep the exact vendor name and access. Record both with expiry in the [key list](../../.github/scripts/credential-expiry.tsv) or [Credentials](#credentials) for unlisted keys.
 - The expiry check requires `dev` for nonproduction credentials, including CI.
+- `DEV` in code, tests, applied migrations and decision records also means staging. No operator sees the code names, and the records stay as written. Name new code `staging`.
 - MCP clients launch `scripts/mcp/supabase-dev.ts` by path.
 - Worktrees link the owner's staging backup by filename, `.env.dev-backup`.
-- `bun run dev` starts a local server. `env:dev` selects staging for the `cloud` canary.
+- `bun run dev` starts a local server. `cloud` runs the canary on staging.
 
 ## The two cloud backends
 
@@ -108,12 +109,12 @@ The Supabase CLI uses Docker Engine in WSL Ubuntu or Colima on macOS. `supabase/
 
 ## Env-file ownership
 
-`.env.local` selects the backend. Next.js loads no gitignored `-backup` file.
+`.env.local` selects the backend. Next.js ignores the backups.
 
 ```bash
-bun run env:local  # application tests
-bun run env:dev    # staging (canary and inspection)
-bun run env:prod   # production (owner only)
+bun run env:local    # application tests
+bun run env:staging  # canary and inspection
+bun run env:prod     # production (owner only)
 ```
 
 ## Which tool reaches what
@@ -159,8 +160,8 @@ T3 Code runs `scripts/setup-worktree.ts` per worktree.
 
 ## Work on production
 
-- Only the owner may use production from the root checkout. Once `bun run prod-key:unlink` passes, restore `.env.live-backup` (mode 600), `bun run env:prod`, work, `bun run env:dev`; once that succeeds, delete it. No tests or bulk scripts.
-- Owner only. `bun scripts/seed-demo-data.ts --target local|staging|prod` recreates demo organizations. Reset refuses the beta partner’s ID but can delete real accounts. Only local creates a missing owner. Production requires `--confirm-prod` and refuses `DEMO_MEMBER_PASSWORD`. For staging sign-in, set it when seeding, then run `bun run env:dev` before `bun run dev`.
+- Owner only, root checkout. After `bun run prod-key:unlink` passes, restore `.env.live-backup` (mode 600) and run `bun run env:prod`. No tests or bulk scripts. When done, run `bun run env:staging`. Delete the backup only if that succeeds.
+- Owner only. `bun scripts/seed-demo-data.ts --target local|staging|prod` recreates demo organizations. Reset refuses the beta partner’s ID but can delete real accounts. Only local creates a missing owner. Production requires `--confirm-prod` and refuses `DEMO_MEMBER_PASSWORD`. For staging, set it when seeding, then run `bun run env:staging` before `bun run dev`.
 
 ## Release and rollback
 

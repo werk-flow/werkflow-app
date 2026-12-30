@@ -29,6 +29,8 @@ import {
   type JobOptionResult,
 } from './option-types';
 
+export { readSupplierOptions } from './option-records';
+
 type Request = z.output<typeof jobOptionRequestSchema>;
 /** The caller's RLS client for employees, the admin client for managers. */
 type Database = SupabaseClient<DatabaseSchema>;
