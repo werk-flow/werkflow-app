@@ -25,7 +25,8 @@ function image(width: number, height: number, black: readonly (readonly [number,
   return Buffer.concat([
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
     chunk('IHDR', header),
-    chunk('IDAT', deflateSync(raw)),
+    // Store rows without compression so moving a block keeps the file length.
+    chunk('IDAT', deflateSync(raw, { level: 0 })),
     chunk('IEND', Buffer.alloc(0)),
   ]);
 }
@@ -37,6 +38,18 @@ function block(left: number, top: number, width: number, height: number): [numbe
 describe('densestWindow', () => {
   test('finds no differing pixel between identical images', () => {
     expect(densestWindow(image(96, 64), image(96, 64)).pixels).toBe(0);
+  });
+
+  test('rejects identical truncated captures even when every byte matches', () => {
+    const truncated = image(96, 64).subarray(0, 40);
+    expect(() => densestWindow(truncated, Buffer.from(truncated))).toThrow();
+  });
+
+  test('checks the window cap for same-size files with different pixels', () => {
+    const left = image(96, 64, block(10, 10, 5, 5));
+    const right = image(96, 64, block(60, 10, 5, 5));
+    expect(left.length).toBe(right.length);
+    expect(densestWindow(left, right).pixels).toBeGreaterThan(MAX_WINDOW_PIXELS);
   });
 
   test('counts a small changed element whole, even across a cell edge', () => {
