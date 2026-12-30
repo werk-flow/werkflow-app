@@ -298,6 +298,7 @@ const issuedActors = new WeakSet<Actor>();
 /** The run marker in the user's app metadata, which only the secret key can write. */
 const RUN_MARKER = 'werkflow_agent_run';
 const ISSUANCE = 'werkflow_agent_issuance';
+const JOURNEY = 'werkflow_agent_journey';
 
 function issue(actor: Actor): Actor {
   const issued = Object.freeze({ ...actor });
@@ -318,6 +319,17 @@ const userAnswer = z.object({
   email: z.string(),
   app_metadata: z.record(z.string(), z.unknown()).default({}),
 });
+
+function matchesRun(user: z.infer<typeof userAnswer>, runId: string, claim: PhotoClaim | undefined) {
+  const metadata = user.app_metadata;
+  return (
+    metadata[RUN_MARKER] === runId &&
+    (!claim ||
+      (metadata[JOURNEY] === 'photo-link' &&
+        metadata[ISSUANCE] === claim.marker &&
+        (!claim.actorId || claim.actorId === user.id)))
+  );
+}
 
 /** The run's folder under the gitignored `.agent-logs/`, private to this user. */
 function runFolder(runId: string): string {
@@ -348,7 +360,10 @@ export async function createActor(kit: Kit, runId: string, invitedAs?: MemberRol
           email,
           password,
           email_confirm: true,
-          app_metadata: { [RUN_MARKER]: runId, ...(claim && { [ISSUANCE]: claim.marker }) },
+          app_metadata: {
+            [RUN_MARKER]: runId,
+            ...(claim && { [JOURNEY]: 'photo-link', [ISSUANCE]: claim.marker }),
+          },
           user_metadata: { first_name: 'Agent', last_name: runId },
         }),
       }),
@@ -356,11 +371,7 @@ export async function createActor(kit: Kit, runId: string, invitedAs?: MemberRol
     ),
   );
   if (claim) claim.actorId = created.id;
-  if (
-    created.email !== email ||
-    created.app_metadata[RUN_MARKER] !== runId ||
-    (claim && created.app_metadata[ISSUANCE] !== claim.marker)
-  )
+  if (created.email !== email || !matchesRun(created, runId, claim))
     throw new StagingFailure('The created user carries another address or no run marker.');
   const actor = issue({ runId, id: created.id, email, password });
   writeFileSync(join(runFolder(runId), 'actor.json'), JSON.stringify(actor), { mode: 0o600 });
@@ -373,8 +384,7 @@ async function checkedActor(kit: Kit, actorId: string, runId: string) {
   if (
     user.id !== actorId ||
     (claim ? user.email !== runActorEmail(runId) : actorRunId(user.email) !== runId) ||
-    user.app_metadata[RUN_MARKER] !== runId ||
-    (claim && (user.app_metadata[ISSUANCE] !== claim.marker || (claim.actorId && claim.actorId !== actorId)))
+    !matchesRun(user, runId, claim)
   )
     throw new StagingFailure('The user does not carry its run address and marker; nothing changed.');
   return user;

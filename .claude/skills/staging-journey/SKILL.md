@@ -26,7 +26,7 @@ bun run staging:cleanup                     # removes every run older than a day
 bun run staging:cleanup -- --run <run id>   # removes one run now
 ```
 
-For `staging:photo-link`, the lead has ten minutes to [release automations](../../../docs/features/automations.md#current-product-baseline) for the printed organization id on staging. The journey only reads the release. It checks a further request, opens the case PDF, and reports calls, tokens, and US cents for each checked photo and the case. It cleans up only its own run. Keep the printed ids out of public PRs.
+For `staging:photo-link`, the staging app [releases automations](../../../docs/features/automations.md#current-product-baseline) for the new test organization after signup answers. The journey waits for the release before opening the office page. If it is missing, let cleanup finish. Check the deployed commit and [staging logs](#read-stagings-runtime-logs) for `provisionPhotoJourneyRelease`. Never insert a release by hand. The journey checks a further request, opens the case PDF, and reports calls, tokens, and US cents for each checked photo and the case. It cleans up only its own run. Keep printed ids out of public PRs. Never print the private issuance marker.
 
 A journey prints one `[staging]` line per step with ids and states, and ends with `result=passed` or `result=failed`. A failure prints the kit's own words, or for a browser or provider error only the action and its kind, such as `locator.click failed (TimeoutError)`: the last printed step shows where it stopped. It takes no screenshot, since a page may render a provider's error body.
 
