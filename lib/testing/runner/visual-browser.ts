@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { webkit } from '@playwright/test';
+import { webkit, type Browser } from '@playwright/test';
 import { z } from 'zod';
 
 /**
@@ -162,14 +162,15 @@ export async function startVisualBrowser(
 }
 
 /**
- * Starts WebKit in the pinned browser server once, opens a page and closes it. Playwright bounds
- * neither the start nor the page, so both share the server's own readiness limit.
+ * Starts WebKit in the pinned browser server and opens its first page, the slow half of a start.
+ * Playwright bounds neither, so both share the server's own readiness limit.
  */
-export async function warmWebkit(endpoint: string): Promise<void> {
-  const start = async (): Promise<void> => {
-    const browser = await webkit.connect(endpoint);
-    await browser.newPage();
-    await browser.close();
+export async function startWebkit(endpoint: string): Promise<Browser> {
+  const start = async (): Promise<Browser> => {
+    const browser = await webkit.connect(endpoint, { exposeNetwork: '<loopback>' });
+    const first = await browser.newPage();
+    await first.close();
+    return browser;
   };
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<never>((_, reject) => {
@@ -179,7 +180,7 @@ export async function warmWebkit(endpoint: string): Promise<void> {
     );
   });
   try {
-    await Promise.race([start(), late]);
+    return await Promise.race([start(), late]);
   } finally {
     clearTimeout(timer);
   }
