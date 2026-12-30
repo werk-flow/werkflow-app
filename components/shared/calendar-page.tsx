@@ -125,7 +125,11 @@ function CalendarQueuePosition({ children }: { children: ReactNode }) {
     <div
       ref={inline}
       hidden={!!target}
-      className={cn('order-last md:order-first', firstFrame && 'hidden sm:block @min-[1536px]:hidden')}
+      className={cn(
+        'order-last md:order-first',
+        firstFrame &&
+          'hidden sm:block @min-[1536px]:hidden max-sm:group-has-[+_*_[data-empty-week]]/calendar:block',
+      )}
     >
       {host ? createPortal(children, host) : children}
     </div>
@@ -199,7 +203,7 @@ export function CalendarPageHeader({
   );
   return (
     // The pane width, not the viewport, decides whether Start has room for a rail.
-    <div ref={slot?.header} className="@container overflow-y-auto">
+    <div ref={slot?.header} className="group/calendar @container overflow-y-auto">
       <PageHeader
         {...(embedded ? {} : { pattern: 'list-page' })}
         title="Kalender"

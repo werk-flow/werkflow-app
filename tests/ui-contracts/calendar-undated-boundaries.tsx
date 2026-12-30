@@ -1,5 +1,9 @@
 import { role } from './calendar-undated-service-boundaries';
-import { createRoot } from 'react-dom/client';
+import { contractJob } from './calendar-service-boundaries';
+import { EMPTY_CALENDAR_BOARD } from '@/lib/calendar/board';
+import { getBerlinWeekFetchRange } from '@/lib/calendar/business-range';
+import { EMPTY_HOLIDAY_CALENDAR } from '@/lib/personnel/targets';
+import { createRoot, hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { OfficeStartLayout } from '@/components/dashboard/office-start-layout';
 import { CalendarReadError } from '@/components/kalender/calendar-read-error';
@@ -10,7 +14,7 @@ import { OfficeStartPageSkeleton } from '@/components/loading-states/office-star
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { PageShell } from '@/components/shared/page-shell';
 import { BannerProvider } from '@/components/ui/banner';
-import { DEFAULT_CALENDAR_PREFERENCES } from '@/lib/calendar/preferences';
+import { readCalendarPreferences } from '@/lib/calendar/preferences';
 import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
 
 const embedded = location.search.includes('start');
@@ -18,7 +22,21 @@ const loading = embedded ? <OfficeStartPageSkeleton /> : <KalenderPageSkeleton /
 const server = location.search.includes('server');
 // Hold the actual route HTML until the spec supplies the client result.
 if (server) document.body.innerHTML = renderToString(loading);
-const root = createRoot(document.body);
+const filtered = location.search.includes('filtered');
+const root = filtered ? null : createRoot(document.body);
+const initialDate = '2026-09-08';
+const prefetched = {
+  initialDate,
+  holidayCalendar: EMPTY_HOLIDAY_CALENDAR,
+  initialData: {
+    range: getBerlinWeekFetchRange(initialDate, 1),
+    entries: [],
+    jobs: [contractJob('Rohrprüfung')],
+    vacation: [],
+    sickness: [],
+    board: EMPTY_CALENDAR_BOARD,
+  },
+};
 
 function week(total: number | null) {
   const office = role !== 'employee';
@@ -45,17 +63,20 @@ function week(total: number | null) {
               }
       }
       organizationSettings={getDefaultTimeTrackingSettings('org-a')}
-      initialPreferences={{ ...DEFAULT_CALENDAR_PREFERENCES, hideWeekends: true }}
+      initialPreferences={readCalendarPreferences({
+        calendar: { hideWeekends: true, onlyConflicts: filtered },
+      })}
+      {...(filtered ? prefetched : {})}
       initialView="week"
     />
   );
 }
 
 function renderQueue(total: number | null | 'loading' | 'settings') {
-  if (total === 'loading') return root.render(loading);
+  if (total === 'loading') return root?.render(loading);
   const calendar =
     total === 'settings' ? <CalendarReadError kind="preferences_failed" embedded={embedded} /> : week(total);
-  root.render(
+  const tree = (
     <RealtimeProvider>
       <BannerProvider>
         {embedded ? (
@@ -69,14 +90,21 @@ function renderQueue(total: number | null | 'loading' | 'settings') {
           calendar
         )}
       </BannerProvider>
-    </RealtimeProvider>,
+    </RealtimeProvider>
   );
+  if (root) return root.render(tree);
+  document.body.innerHTML = renderToString(tree);
+  window.hydrateWeek = () => {
+    hydrateRoot(document.body, tree);
+  };
 }
 
 declare global {
   interface Window {
     renderQueue: typeof renderQueue;
+    hydrateWeek: () => void;
   }
 }
 window.renderQueue = renderQueue;
-if (!server) renderQueue('loading');
+if (filtered) renderQueue(6);
+else if (!server) renderQueue('loading');

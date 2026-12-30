@@ -199,7 +199,8 @@ function CalendarPlan({
   );
   if (!queue?.active) return content;
   const { viewState, todayIso } = surface;
-  const firstWeek = queue.firstFrame && !isLoading;
+  // A resolved week chooses its phone preview after Plantafel has applied the saved filters.
+  const firstWeek = queue.firstFrame && !isLoading && showUnavailable;
   return (
     <>
       {firstWeek && loadingPhoneWeek(weekColumns(viewState, todayIso), 6, viewState.phoneSelection.date)}

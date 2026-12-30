@@ -32,7 +32,8 @@ async function openWeek(page: Page, width: number, pane: string) {
     route.fulfill({ body: script, contentType: 'text/javascript; charset=utf-8' }),
   );
   await page.addScriptTag({ url: 'http://localhost/week.js' });
-  await expect(page.getByRole('status', { name: 'Kalender wird geladen' })).toBeVisible();
+  if (!pane.includes('filtered'))
+    await expect(page.getByRole('status', { name: 'Kalender wird geladen' })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -488,3 +489,37 @@ test('the first wide week reserves the search field before hydration', async ({ 
   await expect(search).toBeVisible();
   expect((await controlPosition(search)).x).toBe(first);
 });
+
+for (const width of [320, 375, 1280]) {
+  test(`a saved conflict filter with no matching week rows keeps the toolbar queue through hydration at ${width} px`, async ({
+    page,
+  }) => {
+    await openWeek(page, width, 'calendar&filtered');
+    const before = await positions(page);
+    const reset = page.getByRole('button', { name: 'Filter zurücksetzen', exact: true });
+    await expect(reset).toBeVisible();
+    await page.evaluate(() => window.hydrateWeek());
+    const plan = page.getByRole('region', { name: 'Kalenderansicht', exact: true });
+    const job = page.getByRole('button', { name: /^Einplanen: .*prüfen 1/ });
+    await expect(job).toBeEnabled();
+    await expect(plan.getByText('Keine Zeilen für diese Auswahl')).toBeVisible();
+    expect(await positions(page)).toEqual(before);
+    await job.focus();
+    await expect(job).toBeFocused();
+    await reset.press('Enter');
+    await expect(plan.getByText('Rohrprüfung')).toBeVisible();
+    const filter = page.getByRole('button', { name: /^Filter,/ });
+    await filter.press('Enter');
+    await page.getByRole('checkbox', { name: /Nur Konflikte/ }).press('Space');
+    await page.keyboard.press('Escape');
+    await expect(filter).toBeFocused();
+    await expect(reset).toBeVisible();
+    expect(await positions(page)).toEqual(before);
+    expect(
+      await page.evaluate(() => [
+        window.calendarContract.reads.length,
+        window.calendarContract.boardSignals.length,
+      ]),
+    ).toEqual([0, 0]);
+  });
+}

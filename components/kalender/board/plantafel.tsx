@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { PageHeaderActions } from '@/components/shared/page-action';
 import { VisitLegend } from '@/components/shared/calendar-visit';
 import { CalendarGrid, CalendarGridHead, CalendarGridRows } from '@/components/shared/calendar-grid';
@@ -24,7 +24,8 @@ import { useBoardHeaderLabels } from './board-header';
 import { useBoardAbsences } from '../board-absences-context';
 import { BoardRow, type BoardRowProps } from './board-row';
 import { BoardTeamHeader } from './board-team-header';
-import type { PhoneSelection } from './phone-week-parts';
+import { CalendarQueueContext } from '@/components/shared/calendar-page';
+import { loadingPhoneWeek, type PhoneSelection } from './phone-week-parts';
 import { PhoneBoard } from './phone-board';
 import type { CalendarSurfaceActions } from './types';
 import { useBoardSurface } from './use-board-surface';
@@ -258,6 +259,7 @@ function NoBoardVisits({ onReset }: { onReset: () => void }): React.JSX.Element 
 export function Plantafel(props: PlantafelProps): React.JSX.Element {
   const { preferences, actions, phone } = props;
   const view = usePlantafelView(props);
+  const firstFrame = useContext(CalendarQueueContext)?.firstFrame;
   const { rootRef, highlightRef, model, headerLabels, handleKeyDown, collapsedTeams, setCollapsedTeams } =
     view;
   const { columns, rowModels } = model;
@@ -278,7 +280,7 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
 
   const shared = sharedRowProps(props, model, view.rowView);
   const { peopleCount, visitCount } = model.summary;
-  return (
+  const grid = (
     <>
       <PageHeaderActions>
         {actions.isManager && ` · ${peopleCount} Mitarbeiter`}
@@ -311,8 +313,21 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
           )}
         />
       </CalendarGrid>
-      {rowModels.length === 0 && <NoBoardRows onReset={props.onResetFilters} />}
       {rowModels.length > 0 && model.searchHidesVisits && <NoBoardVisits onReset={props.onResetFilters} />}
+    </>
+  );
+  // An empty phone week has no date strip. Its queue stays in the toolbar from the first HTML.
+  const empty = rowModels.length === 0;
+  return (
+    <>
+      {firstFrame && !empty && loadingPhoneWeek(columns, 6, props.phoneSelection.date)}
+      <div
+        className={firstFrame ? 'hidden sm:block' : 'contents'}
+        data-empty-week={firstFrame && empty ? '' : undefined}
+      >
+        {grid}
+      </div>
+      {empty && <NoBoardRows onReset={props.onResetFilters} />}
     </>
   );
 }
