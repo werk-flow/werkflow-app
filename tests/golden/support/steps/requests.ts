@@ -111,16 +111,25 @@ const REQUEST_STATUS_ACTIONS = {
   },
 } as const;
 
+function mainNavigation(page: Page): Locator {
+  return page.getByRole('navigation', { name: 'Hauptnavigation', exact: true });
+}
+
 /**
  * A link of the rendered sidebar, whichever comes first: its loading skeleton carries the same
  * navigation name but no link, so a visible one proves the role's real navigation rendered.
  */
 export function renderedMainNavigation(page: Page): Locator {
-  return page.getByRole('navigation', { name: 'Hauptnavigation', exact: true }).getByRole('link').first();
+  return mainNavigation(page).getByRole('link').first();
 }
 
 /** The sidebar entry of the request list. */
 export function requestsNavLink(page: Page): Locator {
+  return mainNavigation(page).getByRole('link', { name: REQUEST_COPY.navLink, exact: true });
+}
+
+/** An employee must see neither the sidebar entry nor a dashboard shortcut to open requests. */
+export function linksMentioningRequests(page: Page): Locator {
   return page.getByRole('link', { name: REQUEST_COPY.navLink });
 }
 
