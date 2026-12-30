@@ -95,7 +95,7 @@ const REVIEWED_SENTENCES: Readonly<Record<string, string>> = {
   'components/auftraege/project-detail/project-detail-time-summary-card.tsx: Kein geplanter Arbeitsaufwand hinterlegt.':
     'a field value placeholder for the planned effort',
   'components/auftraege/work-pack/field-work-pack-overview.tsx: Keine Adresse hinterlegt':
-    'the address line below the site name while the site has none',
+    'the value of the site’s address while none is entered',
   'components/inventar/job-material-item-picker.tsx: Noch keinem Lager zugeordnet':
     'a fact inside one picker option',
   'components/kalender/calendar-view-tabs.tsx: Keine auswählen':

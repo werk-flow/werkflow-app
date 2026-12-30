@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ts from 'typescript';
 import { listProductSources, parseProductSource, repositoryRoot } from './product-sources';
-import { casesWithoutReason } from './register-reasons';
+import { entriesWithoutReason } from './register-reasons';
 
 // A navigation renders its target route fresh. A `router.refresh()` right
 // after `router.push()` or `router.replace()` is a second navigation to the
@@ -139,11 +139,7 @@ test('every reviewed navigation refresh still exists', () => {
   expect(
     REVIEWED_NAVIGATION_REFRESHES.filter((entry) => !findings.some((finding) => finding.file === entry.file)),
   ).toEqual([]);
-  expect(
-    casesWithoutReason(
-      Object.fromEntries(REVIEWED_NAVIGATION_REFRESHES.map((entry) => [entry.file, entry.reason])),
-    ),
-  ).toEqual([]);
+  expect(entriesWithoutReason(REVIEWED_NAVIGATION_REFRESHES)).toEqual([]);
 });
 
 test('the check reports a refresh after a navigation and passes a refresh in place of one', () => {

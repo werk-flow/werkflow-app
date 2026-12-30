@@ -662,7 +662,7 @@ test('every pending-only write is on the pending-only list with its reason', () 
   );
   expect(
     Object.keys(pending).filter((key) => !(key in listed)),
-    'Make these writes optimistic: change the screen before the await and revert with a message on failure (realtime-and-caching.md, "Feedback and stability"). A write that must wait for the server (money, recorded time, irreversible, a server-only check) joins pending-only-writes.json with its reason, which needs the owner\'s growth label.',
+    'Make these writes optimistic: change the screen before the await and revert with a message on failure (realtime-and-caching.md, "Feedback and stability"). A write that must wait for the server (money, recorded time, irreversible, a server-only check) joins pending-only-writes.json with that reason. Only a `baseline` entry needs the owner\'s growth label.',
   ).toEqual([]);
   expect(
     Object.keys(listed).filter((key) => !(key in pending)),
