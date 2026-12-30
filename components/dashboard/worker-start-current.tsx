@@ -43,7 +43,7 @@ export function WorkerStartCurrent({ assignment }: { assignment: FieldSyncTodayA
       )}
       {place && (
         <p className="mt-0.5 flex items-center gap-1.5 text-muted-foreground">
-          <MapPin aria-hidden className="size-4 shrink-0" />
+          <MapPin aria-hidden size="calc(var(--spacing) * 3.75)" className="shrink-0" />
           {place}
         </p>
       )}
