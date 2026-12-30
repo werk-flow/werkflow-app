@@ -216,8 +216,12 @@ test('a correction question leaves the history below it in place', async ({ page
   const main = page.getByRole('main');
   await expect(main.getByRole('textbox', { name: 'Antwort' })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
+  const placeholders = main.locator('section[inert] [data-skeleton]:visible');
   for (const width of [320, 375, 768, 1280, 1920]) {
     await page.setViewportSize({ width, height: 800 });
+    await expect(placeholders).toHaveCount(3);
+    const loading = main.locator('section[inert] [aria-busy=true]');
+    expect(await loading.evaluate((node) => node.scrollHeight - node.clientHeight), `${width} px`).toBe(0);
     for (const employee of [false, true]) {
       const movement = await main.evaluate((node, fieldWorker) => {
         node.toggleAttribute('data-field-worker', fieldWorker);
@@ -230,11 +234,10 @@ test('a correction question leaves the history below it in place', async ({ page
       expect.soft(Math.abs(movement), `${width} px, employee: ${employee}`).toBeLessThanOrEqual(4);
     }
   }
-  // Only the employee's two-column history reserves the extra questions.
-  const placeholders = main.locator('section[inert] [data-skeleton]:visible');
-  await expect(placeholders).toHaveCount(1);
+  // The side column also draws the answer field and actions on each row.
   await main.evaluate((node) => node.classList.add('@container/detail'));
   await expect(placeholders).toHaveCount(3);
+  await expect(placeholders).toContainText(Array(3).fill('Erneut einreichen'));
   await page.setViewportSize({ width: 375, height: 800 });
-  await expect(placeholders).toHaveCount(1);
+  await expect(placeholders).toHaveCount(3);
 });

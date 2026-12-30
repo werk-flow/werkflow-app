@@ -16,7 +16,8 @@ export const CORRECTION_HEADINGS = {
   approvals: { title: 'Zeitkorrekturen prüfen', note },
 };
 
-// Leave the first answer and the entries heading above the phone dock.
+// Three 56 px summaries and the outline inset also fit the wrapped error and retry at 320 px.
+// The wide employee side column can grow without moving the entries.
 // Browsers can scroll only the caret into view. Give the rest of the field
 // scroll padding and leave room for the final button's outline at the end.
 export function CorrectionHistoryBody({
@@ -28,8 +29,12 @@ export function CorrectionHistoryBody({
 }) {
   return (
     <div
-      className="focus-surface -mx-1 h-72 overflow-y-auto px-1 pb-1 max-md:h-85 lg:h-56 @4xl/detail:contents"
-      style={{ maxHeight: '50svh', scrollPaddingBlock: 'calc(var(--spacing) * 10)' }}
+      className="focus-surface -mx-1 overflow-y-auto px-1 pb-1 @4xl/detail:contents"
+      style={{
+        height: 'calc(var(--spacing) * 43)',
+        maxHeight: '50svh',
+        scrollPaddingBlock: 'calc(var(--spacing) * 10)',
+      }}
       role={interactive ? 'region' : undefined}
       aria-label={interactive ? 'Korrekturliste' : undefined}
       tabIndex={interactive ? 0 : undefined}
@@ -41,7 +46,6 @@ export function CorrectionHistoryBody({
 
 export function CorrectionRow({
   id,
-  asideOnly,
   selected,
   unconfirmed,
   heading,
@@ -50,7 +54,6 @@ export function CorrectionRow({
   children,
 }: {
   id?: string;
-  asideOnly?: boolean;
   selected?: boolean | undefined;
   unconfirmed?: boolean;
   heading: ReactNode;
@@ -66,7 +69,6 @@ export function CorrectionRow({
       asChild
       className={cn(
         'min-w-0 space-y-2 py-3.5 text-sm wrap-anywhere md:py-2.5',
-        !id && asideOnly && 'hidden grid-cols-1 @4xl/detail:grid',
         selected && '-mx-4 bg-accent px-4 sm:-mx-6 sm:px-6',
       )}
     >
@@ -147,23 +149,32 @@ function QuestionSkeleton() {
 
 export function TimeCorrectionRequestsSkeleton({ mode }: { mode: CorrectionMode }) {
   const approvals = mode === 'approvals';
+  const rows = approvals ? [0, 1] : [0, 1, 2];
+  const heading = (
+    <>
+      {approvals && <Skeleton className="size-4.5" />}
+      <Skeleton className="h-5 w-32" />
+      <Skeleton className="ml-auto h-5 w-24" />
+    </>
+  );
   const skeleton = (
-    <div role="status" aria-busy="true">
+    <div role="status" aria-busy="true" className={approvals ? undefined : 'h-full'}>
       <span className="sr-only">Zeitkorrekturen werden geladen.</span>
-      <ul className="divide-y">
-        {/* Only the employee's side column has room for three questions. In a
-            stack keep the last row, which has no divider below it. */}
-        {(approvals ? [0, 1] : [0, 1, 2]).map((index) => (
+      {/* Show all three headings in the stack. The side column also has room for the answers. */}
+      {!approvals && (
+        <ul className="flex h-full flex-col divide-y @4xl/detail:hidden">
+          {rows.map((index) => (
+            <ListRow key={index} variant="record" skeleton asChild className="flex flex-1 items-center gap-3">
+              <li>{heading}</li>
+            </ListRow>
+          ))}
+        </ul>
+      )}
+      <ul className={cn('divide-y', !approvals && 'hidden grid-cols-1 @4xl/detail:grid')}>
+        {rows.map((index) => (
           <CorrectionRow
             key={index}
-            asideOnly={!approvals && index < 2}
-            heading={
-              <>
-                {approvals && <Skeleton className="size-4.5" />}
-                <Skeleton className="h-5 w-32" />
-                <Skeleton className="ml-auto h-5 w-24" />
-              </>
-            }
+            heading={heading}
             person={<Skeleton className={cn('w-64 max-w-full', approvals ? 'h-4' : 'h-5')} />}
             times={['before', 'proposed'].map((state) => (
               <div key={state} className="min-w-0 flex-1 basis-64 space-y-1">

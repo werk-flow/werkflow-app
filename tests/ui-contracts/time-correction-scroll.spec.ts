@@ -42,4 +42,46 @@ test('phone history leaves the entries heading above the dock and shows the full
   expect(outlineBottom).toBeLessThanOrEqual(
     await list.evaluate((node) => node.getBoundingClientRect().bottom),
   );
+  await more.press('Enter');
+  await page.keyboard.press('Tab');
+  const fourth = list.getByTestId('time-correction-history-4');
+  const draft = fourth.getByRole('textbox', { name: 'Antwort' });
+  await expect(draft).toBeFocused();
+  await draft.fill('Ich habe die fehlenden Zeiten mit dem Büro abgeglichen. '.repeat(12));
+  expect(await draft.evaluate((node) => node.clientHeight)).toBeGreaterThan(
+    await list.evaluate((node) => node.clientHeight),
+  );
+  for (const name of ['Zurückziehen', 'Erneut einreichen']) {
+    await page.keyboard.press('Tab');
+    const action = fourth.getByRole('button', { name, exact: true });
+    await expect(action).toBeFocused();
+    await expect(action).toBeInViewport({ ratio: 1 });
+  }
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Filter', exact: true })).toBeFocused();
+});
+
+test('Tab reveals every office action in both stacked corrections and continues to the entries', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.addInitScript(() => {
+    window.correctionHistory = { total: 2, submitted: 'office' };
+  });
+  await openContractFixture(page, 'entry-history-buero', {
+    stylesheet: true,
+    extraCss: appFonts() + 'main { padding-inline: 1rem; }',
+  });
+  const list = page.getByRole('region', { name: 'Korrekturliste' });
+  await list.focus();
+  for (const row of ['history-1', 'history-2']) {
+    for (const name of ['Kommentar', 'Rückfrage', 'Ablehnen', 'Freigeben']) {
+      await page.keyboard.press('Tab');
+      const action = list.getByTestId(`time-correction-${row}`).getByRole('button', { name, exact: true });
+      await expect(action).toBeFocused();
+      await expect(action).toBeInViewport({ ratio: 1 });
+    }
+  }
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Zeit nachtragen', exact: true })).toBeFocused();
 });

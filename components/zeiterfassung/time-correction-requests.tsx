@@ -260,6 +260,7 @@ export function TimeCorrectionRequests({
           {count === 0 && (
             <EmptyState
               size="compact"
+              className="[&>span]:text-inherit"
               title="Noch keine Zeitkorrekturen vorhanden."
               reason="Du hast noch keine Korrektur beantragt."
               nextStep="Stimmt eine Zeit nicht, korrigiere sie am Eintrag."
