@@ -10,7 +10,7 @@ export const MONTHS_BACK = { label: 'Buchhaltung', href: '/rechnungen/buchhaltun
 export const CONTROL_LABELS = ['Belege', 'Buchungen', 'Soll', 'Haben', 'Summe brutto'];
 
 // Measure wrapping with the same type and row parts as a populated month.
-function placeholder(text: string) {
+function separatedPlaceholder(text: string) {
   return textPlaceholder(text, 'ring-2 ring-inset ring-background');
 }
 function MonthFindingPlaceholders() {
@@ -19,10 +19,10 @@ function MonthFindingPlaceholders() {
       <ListResultFrame
         title={
           <div className="text-sm font-semibold">
-            {placeholder('Konto für Anzahlungsrechnungen mit 7 % USt. fehlt')}
+            {separatedPlaceholder('Konto für Anzahlungsrechnungen mit 7 % USt. fehlt')}
           </div>
         }
-        meta={placeholder('Betrifft eine Rechnung. Frag deine Steuerberatung nach dem Konto.')}
+        meta={separatedPlaceholder('Betrifft eine Rechnung. Frag deine Steuerberatung nach dem Konto.')}
         below={
           <ButtonSkeleton variant="outline" size="sm">
             Konto eintragen
@@ -32,7 +32,7 @@ function MonthFindingPlaceholders() {
       <ListResultFrame
         title={
           <div className="text-sm font-semibold">
-            {placeholder('Der vollständige Name des Kunden auf der Rechnung ist zu lang')}
+            {separatedPlaceholder('Der vollständige Name des Kunden auf der Rechnung ist zu lang')}
           </div>
         }
         below={
@@ -40,7 +40,7 @@ function MonthFindingPlaceholders() {
             Name kürzen
           </ButtonSkeleton>
         }
-        meta={placeholder('Der Name ist zu lang für DATEV. Die betroffenen Belege stehen hier.')}
+        meta={separatedPlaceholder('Der Name ist zu lang für DATEV. Die betroffenen Belege stehen hier.')}
       />
     </div>
   );
@@ -62,8 +62,8 @@ export function MonthPageSkeleton({ title }: { title?: string }) {
       state={{
         kind: 'ready',
         title: title ?? MONTHS_BACK.label,
-        badges: placeholder('Status'),
-        customer: placeholder('Punkte zu klären'),
+        badges: separatedPlaceholder('Status'),
+        customer: separatedPlaceholder('Punkte zu klären'),
         next: {
           region: (
             <RecordNextStep
