@@ -12,7 +12,7 @@ import { useRef, useState } from 'react';
 import { ErrorText } from '@/components/ui/error-text';
 import { ListRow } from '@/components/ui/list-row';
 import { SectionError } from '@/components/ui/section-error';
-import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
+import { TableCell, TableRow } from '@/components/ui/table';
 import { formatBerlinDateTime } from '@/lib/utils';
 import { useOrganization } from '@/components/organization/organization-context';
 import { useUserProfile } from '@/components/user/user-profile-context';
@@ -33,7 +33,7 @@ import {
   ADD_TIME,
   HISTORY_TITLE,
   HistoryFrame,
-  EntryHistoryHeader,
+  OfficeHistoryTable,
   EntryHistorySkeleton,
 } from './entry-history-skeleton';
 import { DirectEntryChanges } from './direct-entry-changes';
@@ -206,42 +206,33 @@ function EntryHistoryCards({ entries, intervals, ...actionProps }: OfficeRowsPro
 /* Desktop table */
 function EntryHistoryTable({ entries, intervals, ...actionProps }: OfficeRowsProps) {
   return (
-    <div className="hidden md:block">
-      <Table list>
-        <EntryHistoryHeader />
-        <TableBody>
-          {entries.map((entry) => (
-            <TableRow key={entry.id} data-time-entry={entry.id} data-time-entry-status={entry.status}>
-              <TableCell className="font-semibold">
-                <div className="max-w-50 wrap-anywhere">{getEntryHistoryDisplayName(entry)}</div>
-              </TableCell>
-              <TableCell>{getEntryTypeLabel(entry)}</TableCell>
-              <TableCell>
-                <span className="tabular-nums whitespace-nowrap">
-                  {formatBerlinDateTime(entry.timestamp)}
-                </span>
-              </TableCell>
-              <TableCell>
-                <StatusPill domain="timeEntry" state={entry.status} size="sm">
-                  {TIME_ENTRY_STATUS_LABELS[entry.status]}
-                </StatusPill>
-              </TableCell>
-              <TableCell>{entry.isManual ? 'Ja' : null}</TableCell>
-              <TableCell className="text-muted-foreground">
-                {entry.reviewedAt ? (
-                  <span className="tabular-nums whitespace-nowrap">
-                    {formatBerlinDateTime(entry.reviewedAt)}
-                  </span>
-                ) : (
-                  '–'
-                )}
-              </TableCell>
-              <EntryHistoryActionCell {...officeAction(entry, intervals)} {...actionProps} />
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
+    <OfficeHistoryTable>
+      {entries.map((entry) => (
+        <TableRow key={entry.id} data-time-entry={entry.id} data-time-entry-status={entry.status}>
+          <TableCell className="font-semibold">
+            <div className="max-w-50 wrap-anywhere">{getEntryHistoryDisplayName(entry)}</div>
+          </TableCell>
+          <TableCell>{getEntryTypeLabel(entry)}</TableCell>
+          <TableCell>
+            <span className="tabular-nums whitespace-nowrap">{formatBerlinDateTime(entry.timestamp)}</span>
+          </TableCell>
+          <TableCell>
+            <StatusPill domain="timeEntry" state={entry.status} size="sm" wrap>
+              {TIME_ENTRY_STATUS_LABELS[entry.status]}
+            </StatusPill>
+          </TableCell>
+          <TableCell>{entry.isManual ? 'Ja' : null}</TableCell>
+          <TableCell className="text-muted-foreground">
+            {entry.reviewedAt ? (
+              <span className="tabular-nums whitespace-nowrap">{formatBerlinDateTime(entry.reviewedAt)}</span>
+            ) : (
+              '–'
+            )}
+          </TableCell>
+          <EntryHistoryActionCell {...officeAction(entry, intervals)} {...actionProps} />
+        </TableRow>
+      ))}
+    </OfficeHistoryTable>
   );
 }
 

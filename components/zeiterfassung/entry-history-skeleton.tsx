@@ -15,16 +15,21 @@ import type { HistoryLayout } from './entry-history-read';
 
 // Entry rows do nothing on click, so neither they nor their skeletons hover.
 const ENTRY_HISTORY_COLUMNS: readonly SkeletonColumn[] = [
-  { id: 'employee', header: 'Mitarbeiter', skeleton: <Skeleton className="h-4 w-32" /> },
-  { id: 'type', header: 'Typ', skeleton: <Skeleton className="h-4 w-20" /> },
-  { id: 'timestamp', header: 'Zeitstempel', skeleton: <Skeleton className="h-4 w-32" /> },
-  { id: 'status', header: 'Status', skeleton: <Skeleton className="h-5 w-24" /> },
-  { id: 'manual', header: 'Manuell', skeleton: <Skeleton className="h-4 w-8" /> },
-  { id: 'reviewedAt', header: 'Bearbeitet am', skeleton: <Skeleton className="h-4 w-32" /> },
+  { id: 'employee', header: 'Mitarbeiter', className: 'w-36', skeleton: <Skeleton className="h-4 w-28" /> },
+  { id: 'type', header: 'Typ', className: 'w-32', skeleton: <Skeleton className="h-4 w-20" /> },
+  { id: 'timestamp', header: 'Zeitstempel', className: 'w-40', skeleton: <Skeleton className="h-4 w-32" /> },
+  { id: 'status', header: 'Status', className: 'w-32', skeleton: <Skeleton className="h-5 w-24" /> },
+  { id: 'manual', header: 'Manuell', className: 'w-18', skeleton: <Skeleton className="h-4 w-8" /> },
+  {
+    id: 'reviewedAt',
+    header: 'Bearbeitet am',
+    className: 'w-40',
+    skeleton: <Skeleton className="h-4 w-32" />,
+  },
   {
     id: 'actions',
     header: 'Aktionen',
-    className: 'text-right',
+    className: 'w-40 text-right',
     skeleton: <Skeleton className="ml-auto md:h-7.5 w-28" />,
   },
 ];
@@ -61,17 +66,24 @@ function pinOverflowHeader(head: HTMLTableSectionElement | null) {
   };
 }
 
-export function EntryHistoryHeader() {
+// Let the shared header size the columns, even when the page has no review dates or long actions.
+export function OfficeHistoryTable({ children }: { children: ReactNode }) {
   return (
-    <TableHeader ref={pinOverflowHeader} className="relative z-10 bg-background">
-      <TableRow>
-        {ENTRY_HISTORY_COLUMNS.map((column) => (
-          <TableHead key={column.id} className={column.className}>
-            {column.header}
-          </TableHead>
-        ))}
-      </TableRow>
-    </TableHeader>
+    <div className="hidden md:block">
+      <Table list className="table-fixed">
+        <TableHeader ref={pinOverflowHeader} className="relative z-10 bg-background">
+          <TableRow>
+            {ENTRY_HISTORY_COLUMNS.map((column) => (
+              <TableHead key={column.id} className={column.className}>
+                {column.header}
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        {/* The second correction action can take two lines. Short actions keep their normal size. */}
+        <TableBody className="[&_button]:min-h-min [&_button]:whitespace-normal">{children}</TableBody>
+      </Table>
+    </div>
   );
 }
 
@@ -215,14 +227,9 @@ export function EntryHistorySkeleton({ layout }: { layout: HistoryLayout }) {
       <div className="divide-y md:hidden">
         {Array.from({ length: 6 }, (_, index) => loadingRow(index, true))}
       </div>
-      <div className="hidden md:block">
-        <Table list>
-          <EntryHistoryHeader />
-          <TableBody>
-            <SkeletonRows columns={ENTRY_HISTORY_COLUMNS} rows={8} />
-          </TableBody>
-        </Table>
-      </div>
+      <OfficeHistoryTable>
+        <SkeletonRows columns={ENTRY_HISTORY_COLUMNS} rows={8} />
+      </OfficeHistoryTable>
     </div>
   );
 }

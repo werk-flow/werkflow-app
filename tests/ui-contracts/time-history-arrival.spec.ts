@@ -3,6 +3,9 @@ import { frameBreaches, type LoadingFrame } from '@/lib/testing/skeleton-geometr
 import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
 
+// Include the sidebar, page insets and scrollbar. The office pane at 768 px is only 446 px wide.
+const officePane = '@media (min-width: 768px) { main { padding-inline: 280px 42px; } }';
+
 async function historyFrame(corrections: Locator, entries: Locator): Promise<LoadingFrame> {
   const box = (locator: Locator) =>
     locator.evaluateAll(([first]) => {
@@ -11,11 +14,26 @@ async function historyFrame(corrections: Locator, entries: Locator): Promise<Loa
       return { x, y, width, height };
     });
   const results = entries.locator('[data-slot="list-row"]:visible, tbody tr:visible');
+  const columns = await results.evaluateAll(([first]) => {
+    if (!(first instanceof HTMLTableRowElement)) return {};
+    const heads = first.closest('table')?.tHead?.rows[0]?.cells;
+    if (!heads || heads.length !== 7 || first.cells.length !== heads.length)
+      throw new Error('Expected all seven office history columns');
+    return Object.fromEntries(
+      Array.from(heads, (head) => {
+        const { x, y, width, height } = head.getBoundingClientRect();
+        const cell = first.cells[head.cellIndex]?.getBoundingClientRect();
+        if (cell?.x !== x || cell.width !== width) throw new Error(`Misaligned column: ${head.textContent}`);
+        return [head.textContent, { x, y, width, height }];
+      }),
+    );
+  });
   return {
     headerRetained: true,
     skeletons: {},
     rowCountDependentParts: ['corrections', 'first'],
     parts: {
+      ...columns,
       corrections: await box(corrections),
       heading: await box(entries.getByRole('heading', { name: 'Zeiteinträge', exact: true })),
       refresh: await box(entries.getByRole('button', { name: 'Einträge aktualisieren' })),
@@ -34,11 +52,13 @@ for (const role of ['employee', 'buero'] as const) {
     test(`${role} history stays in place as ${corrections.total} corrections arrive`, async ({ page }) => {
       await page.addInitScript((data) => {
         window.holdHistory = true;
+        // A full office page has only the short action. The other cases include two stacked actions.
+        window.longHistory = 'submitted' in data && data.submitted === 'office';
         window.correctionHistory = data;
       }, corrections);
       await openContractFixture(page, `entry-history-${role}`, {
         stylesheet: true,
-        extraCss: appFonts() + 'main { padding-inline: 1rem; }',
+        extraCss: appFonts() + 'main { padding-inline: 1rem; }' + (own ? '' : officePane),
       });
       const requests = page.getByRole('region', { name: 'Zeitkorrekturen', exact: true });
       const entries = page.getByRole('region', { name: 'Zeiteinträge', exact: true });
@@ -88,3 +108,39 @@ for (const role of ['employee', 'buero'] as const) {
     });
   }
 }
+
+test('the narrow office table keeps both times and the long correction action inside their columns', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await openContractFixture(page, 'entry-history-admin', {
+    stylesheet: true,
+    extraCss: appFonts() + officePane,
+  });
+  const region = page.getByRole('region', { name: 'Tabelle', exact: true });
+  const row = region.locator('[data-time-entry="correction:day:drive"]');
+  const action = row.getByRole('button', { name: 'Tätigkeit danach korrigieren' });
+  await expect(action).toBeEnabled();
+  await page.evaluate(() => document.fonts.ready);
+  expect(await region.evaluate((node) => node.clientWidth)).toBe(446);
+  const cells = row.getByRole('cell');
+  for (const name of ['07.09.2026, 09:00', '08.09.2026, 12:00']) {
+    const time = row.getByRole('cell', { name, exact: true });
+    expect(
+      await time.evaluate((node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return new Set(Array.from(range.getClientRects(), (rect) => rect.top)).size;
+      }),
+      name,
+    ).toBe(1);
+  }
+  expect(
+    await cells.evaluateAll((nodes) =>
+      nodes.filter((cell) => cell.scrollWidth > cell.clientWidth).map((cell) => cell.textContent),
+    ),
+  ).toEqual([]);
+  await region.evaluate((node) => node.scrollTo(node.scrollWidth, 0));
+  await expect(action).toBeInViewport({ ratio: 1 });
+  expect(await action.evaluate((node) => node.scrollHeight - node.clientHeight)).toBe(0);
+});
