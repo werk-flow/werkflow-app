@@ -2915,7 +2915,7 @@
         {
           "file": "supabase/tests/p1_22_time_corrections.sql",
           "kind": "sql",
-          "description": "Stale batch refused without partial application, timeline fence, window projection, grants and Realtime publication; the requester reads own corrections, an outsider reads none of the five correction tables; teardown.",
+          "description": "Stale batch refused without partial application, timeline fence, window projection, grants and Realtime publication; the requester reads own corrections, an outsider reads none of the five correction tables; only the author gets the first answer of a repeated resubmission or withdrawal; teardown.",
           "titles": [
             "stale batch was accepted",
             "failed batch was partially applied",
@@ -2931,6 +2931,11 @@
             "private timeline context is client-readable",
             "requester cannot read their own corrections",
             "outsider read correction rows of another organization",
+            "a colleague was answered with the resubmission of another person",
+            "a colleague was answered with the withdrawal of another person",
+            "a withdrawal was answered as a resubmission",
+            "a resubmission was answered as a withdrawal",
+            "the author did not get the first answer of the resubmission again",
             "organization teardown retained correction requests",
             "organization teardown retained correction applications"
           ]
