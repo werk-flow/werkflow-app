@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 
 import { CreateOfferDialog } from '@/components/angebote/create-offer-dialog';
 import { AcceptOfferButton } from '@/components/angebote/offer-acceptance-dialog';
@@ -249,4 +251,24 @@ function ProfileReady() {
     window.uiContractOfferProfileId = profile?.id ?? null;
   }, [profile]);
   return null;
+}
+
+/** Leave the populated server form on screen until the contract releases its script. */
+export function mountOfferEditorHydration(root: HTMLElement): void {
+  const editor = (contentVersion: number, sections: OfferCostedSection[]) => (
+    <BannerProvider>
+      <UserProfileProvider>
+        <ProfileReady />
+        <OfferContentEditor offer={{ ...OFFER, contentVersion, sections }} />
+      </UserProfileProvider>
+    </BannerProvider>
+  );
+  const page = editor(OFFER.contentVersion, [
+    { title: 'Montage', positions: [{ kind: 'text', name: 'Hinweis', description: 'Alt' }] },
+  ]);
+  root.innerHTML = renderToString(page);
+  window.uiContractHydrateEditor = () => {
+    const hydrated = hydrateRoot(root, page);
+    window.uiContractOfferContentRender = (version, sections) => hydrated.render(editor(version, sections));
+  };
 }
