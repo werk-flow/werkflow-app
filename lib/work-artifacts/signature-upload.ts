@@ -114,7 +114,7 @@ export async function createPhoneSignatureUploadTicket(
   // The phone documents jobs; a project's Arbeitsnachweis, or another job's, is not this upload's.
   if (target.target.kind !== 'job' || target.target.jobId !== request.jobId)
     return { success: false, error: 'work_artifact_not_found' };
-  const ticket = await reserveJobPhotoUpload(context, request);
+  const ticket = await reserveJobPhotoUpload(context, request, 'revision-signature');
   if (!ticket.success) return ticket;
   const { error } = await createSupabaseAdminClient().rpc('reserve_work_artifact_revision_signature_upload', {
     p_actor_id: context.userId,

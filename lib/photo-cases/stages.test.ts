@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { isReminderDue, PHOTO_CASE_STAGES, stageColumns, stageDate } from './stages';
+import { furtherLinkAction, isReminderDue, PHOTO_CASE_STAGES, stageColumns, stageDate } from './stages';
 
 const CREATED = '2026-12-01T08:00:00.000Z';
 const LATER = '2026-12-01T09:00:00.000Z';
@@ -60,6 +60,12 @@ describe('stageDate', () => {
     expect(stageDate('geoeffnet', times)).toBe(LATER);
     expect(stageDate('fotos', times)).toBe('2026-12-02T08:00:00.000Z');
   });
+});
+
+test('only a due reminder with a working link says „Erinnern“', () => {
+  expect(furtherLinkAction({ reminderDue: true, linkExpired: true }).label).toBe('Neuer Link');
+  expect(furtherLinkAction({ reminderDue: true, linkExpired: false }).label).toBe('Erinnern');
+  expect(furtherLinkAction({ reminderDue: false, linkExpired: false }).label).toBe('Neuer Link');
 });
 
 describe('isReminderDue', () => {

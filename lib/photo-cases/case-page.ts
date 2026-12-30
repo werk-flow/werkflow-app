@@ -64,8 +64,6 @@ export type SentPhotoCase = {
 /** One customer's case. Before it is sent, nothing of its content is here: only the stage and how many photos came. */
 export type PhotoCaseDetail = PhotoCaseListEntry & {
   stage: PhotoCaseStage;
-  /** Every link for what is still to be sent ran out, so the customer can open none. */
-  linkExpired: boolean;
   sent: SentPhotoCase | null;
 };
 

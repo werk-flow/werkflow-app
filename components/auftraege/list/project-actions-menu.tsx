@@ -5,23 +5,13 @@ import { useRouter } from 'next/navigation';
 
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { PROJECT_DELETE_HISTORY_MESSAGE, PROJECT_DELETE_MATERIAL_MESSAGE } from '@/lib/jobs/messages';
 import { deleteProject } from '@/lib/projects/actions';
 import { type Job, type Project, type ProjectWithDetails } from '@/lib/jobs/types';
 import { StaleWorkList } from '../shared/stale-work-list';
 import { RowActionsMenu } from '@/components/ui/row-actions-menu';
-import { rowMenuActions } from './job-actions-menu-items';
+import { lazyDeleteWorkDialog, rowMenuActions } from './job-actions-menu-items';
 
 // Only Admin and Büro see a row menu. The edit form downloads when one opens,
 // so the field worker's cold start never carries it (`lab.field.cold-start`).
@@ -71,7 +61,7 @@ function useProjectActionsMenuState({
 }: ProjectDeleteStateInput) {
   const router = useRouter();
   const stale = useContext(StaleWorkList) !== null;
-  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [showDeleteDialog, setShowDeleteDialog] = useState<boolean>();
   // Mount the form only for a row someone edits. Keep it mounted after closing
   // so its exit animation and focus return can finish.
   const [showEditDialog, setShowEditDialog] = useState<boolean>();
@@ -158,7 +148,10 @@ export function ProjectActionsMenu({
     <>
       {!stale && (
         <RowActionsMenu
-          onOpen={lazyEditProjectDialog.preload}
+          onOpen={() => {
+            lazyEditProjectDialog.preload();
+            lazyDeleteWorkDialog.preload();
+          }}
           disabled={isDeleting || editWaiting}
           actions={rowMenuActions({
             openDetails: () => router.push(detailHref),
@@ -168,36 +161,18 @@ export function ProjectActionsMenu({
         />
       )}
 
-      <AlertDialog open={showDeleteDialog} pending={isDeleting} onOpenChange={handleDeleteDialogOpenChange}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Projekt löschen?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Bist du sicher, dass du das Projekt{' '}
-              <span className="font-medium">
-                {project.projectNumber ? `${project.projectNumber} – ` : ''}
-                {project.name}
-              </span>{' '}
-              löschen möchtest? Die zugehörigen Aufträge bleiben erhalten, werden aber vom Projekt getrennt.
-              Diese Aktion kann nicht rückgängig gemacht werden.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter error={error}>
-            <AlertDialogCancel disabled={isDeleting}>Abbrechen</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={stale}
-              onClick={(event) => {
-                event.preventDefault();
-                void handleDelete();
-              }}
-              pending={isDeleting}
-              variant="destructive"
-            >
-              {isDeleting ? 'Wird gelöscht…' : 'Löschen'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {showDeleteDialog !== undefined && (
+        <lazyDeleteWorkDialog.Dialog
+          kind="project"
+          name={`${project.projectNumber ? `${project.projectNumber} – ` : ''}${project.name}`}
+          open={showDeleteDialog}
+          stale={stale}
+          isDeleting={isDeleting}
+          error={error}
+          onOpenChange={handleDeleteDialogOpenChange}
+          onDelete={() => void handleDelete()}
+        />
+      )}
 
       {showEditDialog !== undefined && (
         <lazyEditProjectDialog.Dialog

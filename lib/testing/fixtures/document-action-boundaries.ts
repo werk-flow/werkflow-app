@@ -126,6 +126,7 @@ mock.module('@/lib/storage/r2', () => ({
   copyStorageObject: recordStorage('copyStorageObject'),
   createSignedDownloadUrl: recordStorage('createSignedDownloadUrl'),
   createSignedUploadUrl: recordStorage('createSignedUploadUrl'),
+  signReservedUploadUrl: recordStorage('signReservedUploadUrl'),
   discardStorageObjects: async ({ paths }: { paths: string[] }) => {
     discardedPaths.push(...paths);
   },

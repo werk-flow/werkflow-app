@@ -1,7 +1,8 @@
 import { CircleDashed, Layers, MapPin } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 
-import { ListContentFrame, ListPageRows } from '@/components/shared/list-page-frame';
+import { PageHeaderActions } from '@/components/shared/page-action';
+import { ListContentFrame, ListPageSkeleton } from '@/components/shared/list-page-frame';
 import {
   ListFilterSheetSkeleton,
   ListFiltersSkeleton,
@@ -12,6 +13,8 @@ import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skele
 import { Skeleton } from '@/components/ui/skeleton';
 import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { Table, TableBody } from '@/components/ui/table';
+import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
+import { SERVICE_NAV_ITEMS } from './service-navigation';
 
 // What the lists „Servicefälle“ and „Anlagen“ share with their loading pages. The organization
 // switch loads this file without the lists' dialogs.
@@ -72,22 +75,43 @@ type ServiceList = {
   columns: readonly SkeletonColumn[];
 };
 
-/** The rows as a table from `md`; `ListPageRows` holds the phone's. */
-export function ServiceTable({
+/** Use the same container as Wartung. A sidebar or preview can leave too little room for a table. */
+export function ServiceRows({
   columns,
+  compact,
   children,
 }: {
   columns: ServiceList['columns'];
+  compact: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <div className="hidden md:block">
-      <Table list className="table-fixed" style={{ minWidth: 'calc(var(--spacing) * 180)' }}>
-        <ColumnsTableHeader columns={columns} />
-        <TableBody>{children}</TableBody>
-      </Table>
+    <div className="@container/maintenance">
+      <div className="divide-y @3xl/maintenance:hidden">{compact}</div>
+      <div className="hidden @3xl/maintenance:block">
+        <Table list className="table-fixed">
+          <ColumnsTableHeader columns={columns} />
+          <TableBody>{children}</TableBody>
+        </Table>
+      </div>
     </div>
   );
+}
+
+/** The organization switch replaces the whole page, including the list layout. */
+export function serviceSwitchSkeleton(action: string, List: ComponentType) {
+  return function ServiceSwitchSkeleton() {
+    return (
+      <ListPageSkeleton
+        title="Service"
+        nav={<TabStripSkeleton count={SERVICE_NAV_ITEMS.length} />}
+        summary={null}
+        primary={{ label: action, docked: true }}
+      >
+        <List />
+      </ListPageSkeleton>
+    );
+  };
 }
 
 export function ServiceListSkeleton({
@@ -103,81 +127,84 @@ export function ServiceListSkeleton({
   const { search, columns, phoneMetaHeight, filter } = list;
   const cases = list === SERVICE_CASE_LIST;
   return (
-    <ListContentFrame
-      search={{ ...search, loading: true }}
-      phoneFilter={<ListFilterSheetSkeleton count={cases ? 1 : 0} />}
-      filters={
-        <>
-          <ListFiltersSkeleton filters={[filter]} />
-          {filters}
-        </>
-      }
-      count={
-        <>
-          <span role="status" className="sr-only">
-            {label}
-          </span>
-          <Skeleton className="mt-1.5 mb-1 h-4 w-24 md:my-0" />
-        </>
-      }
-      results={{
-        kind: 'loading',
-        skeleton: (
+    <>
+      <PageHeaderActions>
+        <Skeleton className="h-5 w-24" />
+      </PageHeaderActions>
+      <ListContentFrame
+        search={{ ...search, loading: true }}
+        phoneFilter={<ListFilterSheetSkeleton count={cases ? 1 : 0} />}
+        filters={
           <>
-            <ListPageRows composed>
-              {Array.from({ length: 6 }, (_, index) => (
-                <ListResultSkeleton
-                  key={index}
-                  status={<span className="h-5.5 w-21" />}
-                  subtitle=" "
-                  meta={<span className={phoneMetaHeight} />}
-                />
-              ))}
-            </ListPageRows>
-            <ServiceTable columns={columns}>
-              <SkeletonRows columns={columns} interactive />
-            </ServiceTable>
+            <ListFiltersSkeleton filters={[filter]} />
+            {filters}
           </>
-        ),
-      }}
-      detail={
-        <div className="flex flex-col gap-1.5 pt-1 pb-6">
-          <div className="mb-1 flex items-center gap-1.5">
-            <div className="flex-1">
-              <Skeleton className="h-4 w-24" />
+        }
+        results={{
+          kind: 'loading',
+          skeleton: (
+            <>
+              <span role="status" className="sr-only">
+                {label}
+              </span>
+              <ServiceRows
+                columns={columns}
+                compact={Array.from({ length: 6 }, (_, index) => (
+                  <ListResultSkeleton
+                    key={index}
+                    status={<span className="h-5.5 w-21" />}
+                    subtitle=" "
+                    meta={<span className={phoneMetaHeight} />}
+                  />
+                ))}
+              >
+                <SkeletonRows columns={columns} interactive />
+              </ServiceRows>
+            </>
+          ),
+        }}
+        detail={
+          <div className="flex flex-col gap-1.5 pt-1 pb-6">
+            <div className="mb-1 flex items-center gap-1.5">
+              <div className="flex-1">
+                <Skeleton className="h-4 w-24" />
+              </div>
+              <ButtonSkeleton variant="outline" size="sm">
+                <svg />
+                Öffnen
+              </ButtonSkeleton>
+              <IconButtonSkeleton />
             </div>
-            <ButtonSkeleton variant="outline" size="sm">
-              <svg />
-              Öffnen
-            </ButtonSkeleton>
-            <IconButtonSkeleton />
+            <Skeleton className="h-7 w-2/3" />
+            {cases && <Skeleton className="h-5 w-1/3" />}
+            <Skeleton className="mt-0.5 mb-1 h-5.5 w-1/2" />
+            <div className="grid gap-1 pb-4.5">
+              <Skeleton className="h-5 w-1/2" />
+              <Skeleton className="h-5 w-2/3" />
+            </div>
+            <PreviewFacts
+              facts={Array.from({ length: cases ? 4 : 5 }, (_, index) => ({
+                id: String(index),
+                label: <Skeleton className="h-5 w-16" />,
+                value: <Skeleton className="h-5 w-32" />,
+              }))}
+            />
           </div>
-          <Skeleton className="h-7 w-2/3" />
-          {cases && <Skeleton className="h-5 w-1/3" />}
-          <Skeleton className="mt-0.5 mb-1 h-5.5 w-1/2" />
-          <div className="grid gap-1 pb-4.5">
-            <Skeleton className="h-5 w-1/2" />
-            <Skeleton className="h-5 w-2/3" />
-          </div>
-          <PreviewFacts
-            facts={Array.from({ length: cases ? 4 : 5 }, (_, index) => ({
-              id: String(index),
-              label: <Skeleton className="h-5 w-16" />,
-              value: <Skeleton className="h-5 w-32" />,
-            }))}
-          />
-        </div>
-      }
-    />
+        }
+      />
+    </>
   );
 }
 
 /** How many entries match. The pager adds the range once there is a second page. */
-export function ServiceListCount({ total, noun }: { total: number; noun: string }) {
+export function ServiceListCount({ total, noun }: { total: number | undefined; noun: string }) {
+  if (total === undefined) return null;
   return (
-    <span role="status" className="pt-1.5 md:pt-0">
-      {total} {noun}
-    </span>
+    <PageHeaderActions>
+      <span role="status">
+        {total} {noun}
+      </span>
+    </PageHeaderActions>
   );
 }
 

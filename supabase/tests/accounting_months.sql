@@ -89,7 +89,7 @@ create function pg_temp.partner(client integer, expected integer, given jsonb) r
     gen_random_uuid(), '{"holder_kind":"company"}'::jsonb || given);
 $$;
 create function pg_temp.preview(month date, replaces uuid default null, org integer default 10) returns jsonb language sql as $$
-  select app_private.preview_accounting_export(pg_temp.id(1), pg_temp.id(org), month,
+  select public.preview_accounting_export(pg_temp.id(1), pg_temp.id(org), month,
     (month + interval '1 month - 1 day')::date, replaces);
 $$;
 -- The findings with the names of the partners and the numbers of the documents.
@@ -368,7 +368,7 @@ begin
   perform pg_temp.refused('an Admin cannot list a foreign organization',
     format('select public.list_accounting_months(%L, %L)', pg_temp.id(1), pg_temp.id(11)), 'not_authorized');
   foreach actor in array array[3, 4] loop
-    foreach call in array array['public.list_accounting_months(%L, %L)', 'app_private.preview_accounting_export(%L, %L, ''2026-01-01'', ''2026-01-31'')',
+    foreach call in array array['public.list_accounting_months(%L, %L)', 'public.preview_accounting_export(%L, %L, ''2026-01-01'', ''2026-01-31'')',
       'app_private.close_accounting_export(%L, %L, gen_random_uuid(), ''2026-01-01'', ''2026-01-31'', '''')'] loop
       perform pg_temp.refused(format('%s by actor %s', call, actor), format('select ' || call, pg_temp.id(actor),
         pg_temp.id(10)), 'not_authorized');
@@ -377,12 +377,12 @@ begin
   perform pg_temp.map(0, org => 11, actor => 4);
   perform pg_temp.expect('another organization sees none of it', public.list_accounting_months(pg_temp.id(4), pg_temp.id(11)),
     '{"rows":[],"next_before":null}');
-  perform pg_temp.refused('a comparison with a foreign batch', format($q$select app_private.preview_accounting_export(%L, %L,
+  perform pg_temp.refused('a comparison with a foreign batch', format($q$select public.preview_accounting_export(%L, %L,
     '2026-01-01', '2026-01-31', %L)$q$, pg_temp.id(4), pg_temp.id(11), (select id from public.accounting_exports
       where organization_id = pg_temp.id(10) and number = 2)), 'accounting_export_not_found');
   if exists (select 1 from pg_proc cross join unnest(array['anon', 'authenticated']) client
       where pronamespace in ('app_private'::regnamespace, 'public'::regnamespace)
-        and proname in ('list_accounting_months', 'accounting_months',
+        and proname in ('preview_accounting_export', 'list_accounting_months', 'accounting_months',
         'accounting_export_preview', 'accounting_export_fingerprint', 'datev_text_fault', 'datev_address_faults')
         and has_function_privilege(client, oid, 'EXECUTE')) then
     raise exception 'a browser role reaches the months';

@@ -34,6 +34,7 @@ let registrationCalls = 0;
 const lostAnswer = { data: null, error: { code: '', message: 'TypeError: fetch failed' } };
 
 world.rpc = ({ name, args }) => {
+  if (name === 'queue_storage_purge') return { data: null, error: null };
   assert.equal(name, 'finalize_personnel_document_metadata');
   registrationCalls += 1;
   const registration = registrations.shift();

@@ -51,11 +51,17 @@ function playwrightPart(module: string, ...path: readonly string[]): (...args: u
 function diffImage(actual: Buffer, reference: Buffer): { width: number; data: Uint8Array } | undefined {
   const compare = playwrightPart('playwright-core/lib/coreBundle', 'utils', 'getComparator')('image/png');
   if (!isCallable(compare)) throw new Error('playwright-core has no PNG comparator');
+  // Equal bytes prove every window matches. Still decode once so a corrupt pair fails.
+  const readPng = playwrightPart('playwright-core/lib/utilsBundle', 'PNG', 'sync', 'read');
+  if (actual.equals(reference)) {
+    readPng(actual);
+    return undefined;
+  }
   const result = compare(actual, reference, { maxDiffPixels: 0 });
   if (result === null) return undefined;
   const diff = member(result, 'diff');
   if (!(diff instanceof Uint8Array)) throw new Error('the PNG comparator returned no diff image');
-  const image = playwrightPart('playwright-core/lib/utilsBundle', 'PNG', 'sync', 'read')(diff);
+  const image = readPng(diff);
   const width = member(image, 'width');
   const data = member(image, 'data');
   if (typeof width !== 'number' || !(data instanceof Uint8Array))

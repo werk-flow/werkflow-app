@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "dependencyDigest": "3d78651d5b7d4b5d01069e26a5fd498965c6aedb67fbd8f21857c336df4b63c1",
+  "dependencyDigest": "073d76b85b41f3e90b68478943e401d059615884545e87bafa3307665f732861",
   "exceptions": [
     {
       "package": "minimatch",

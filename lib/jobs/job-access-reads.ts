@@ -23,20 +23,29 @@ type AccessRead<Row> = { data: Row | null; error: PostgrestError | null };
 // keeps the maps for one render; outside a render every call gets new, empty ones.
 const establishedAccess = cache(() => ({
   jobs: new Map<string, OrganizationJob>(),
+  standaloneOfficeJobs: new Set<string>(),
   assignments: new Map<string, { id: string }>(),
   officeSites: new Map<string, OfficeSite | null>(),
 }));
 
 /** A successful office detail read establishes the job and its site, never an assignment. */
 export function establishOfficeJob(organizationId: string, job: JobWithDetails): void {
-  const { jobs, officeSites } = establishedAccess();
+  const { jobs, standaloneOfficeJobs, officeSites } = establishedAccess();
   const key = `${organizationId}/${job.id}`;
   jobs.set(key, { id: job.id, project_id: job.projectId });
+  if (job.organizationId === organizationId && job.projectId === null && job.project === null)
+    standaloneOfficeJobs.add(key);
+  else standaloneOfficeJobs.delete(key);
   const { site } = job;
   if (!job.siteId) officeSites.set(key, null);
   else if (site && site.id === job.siteId && site.organizationId === organizationId)
     officeSites.set(key, { name: site.name, accessNotes: site.accessNotes });
   else officeSites.delete(key);
+}
+
+/** Only an office detail read establishes this, never a field assignment. */
+export function hasStandaloneOfficeJob(organizationId: string, jobId: string): boolean {
+  return establishedAccess().standaloneOfficeJobs.has(`${organizationId}/${jobId}`);
 }
 
 /** Null means no site configured. Undefined leaves readiness to read the target itself. */

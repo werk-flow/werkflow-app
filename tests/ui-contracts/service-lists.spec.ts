@@ -1,4 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
+import { frameBreaches } from '@/lib/testing/skeleton-geometry/geometry';
+import {
+  readSkeletonGeometry,
+  startSkeletonGeometry,
+  stopSkeletonGeometry,
+} from '@/lib/testing/skeleton-geometry/recorder';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
@@ -9,7 +15,7 @@ async function openList(page: Page, list: 'service-case-list' | 'equipment-list'
   await openContractFixture(page, list, {
     stylesheet: true,
     extraCss: appFonts(),
-    heading: list === 'service-case-list' ? 'Servicefälle' : 'Anlagen & Geräte',
+    heading: 'Service',
   });
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
@@ -22,6 +28,34 @@ async function commitNavigation(page: Page): Promise<string> {
     return request;
   });
 }
+
+test('the Wartung link keeps keyboard focus when leaving Anlagen', async ({ page }) => {
+  await openList(page, 'equipment-list');
+  const link = page.getByRole('link', { name: 'Wartung', exact: true });
+  await link.focus();
+  const original = await link.evaluateHandle((node) => node);
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?area=wartung'));
+  await expect(link).toHaveAttribute('aria-current', 'page');
+  expect(await link.evaluate((node, previous) => node === previous, original)).toBe(true);
+  await expect(link).toBeFocused();
+});
+
+test('browser Back closes the equipment dialog without opening a service case', async ({ page }) => {
+  await openList(page, 'service-case-list');
+  await page.evaluate(() => {
+    window.history.pushState(null, '', '/ui-contracts?area=anlagen');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  const save = page.getByRole('button', { name: 'Speichern', exact: true });
+  await page.getByRole('button', { name: 'Anlage', exact: true }).click();
+  await expect(save).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('button', { name: 'Servicefall', exact: true })).toBeVisible();
+  await expect(save).toHaveCount(0);
+  await page.goForward();
+  await expect(page.getByRole('button', { name: 'Anlage', exact: true })).toBeVisible();
+  await expect(save).toHaveCount(0);
+});
 
 // A wide service list shows a row beside it. The click previews, the title link and a narrower screen open
 // the record, and closing gives the focus back to the row.
@@ -118,7 +152,7 @@ test('a new service case leads the list, and a failed refresh keeps the rows wit
 }) => {
   await page.setViewportSize({ width: 1920, height: 1000 });
   await openList(page, 'service-case-list');
-  await page.getByRole('button', { name: 'Servicefall erfassen', exact: true }).click();
+  await page.getByRole('button', { name: 'Servicefall', exact: true }).click();
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
   // A pending row reads as a status, not as a row, so the order comes from the table body.
   const rows = page.getByRole('table').locator('tbody tr');
@@ -207,19 +241,41 @@ test('the equipment list filters, recovers from a failed first read and places a
   await expect(page.getByRole('button', { name: 'Kategorie: Lüftung', exact: true })).toHaveText(
     'Kategorie: Lüftung',
   );
+  // Without rows to own a pending creation, the dialog keeps its normal record navigation.
+  await page.getByRole('button', { name: 'Anlage', exact: true }).click();
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  expect(await page.evaluate(() => window.serviceListContract.opened)).toEqual([
+    '/service/anlagen/ANL-2026-004',
+  ]);
   await page.evaluate(() => {
     window.serviceListContract.failing = false;
   });
   await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
   await expect(rows).toHaveText([/Lüftung Laden/]);
 
-  await page.getByRole('button', { name: 'Anlage erfassen', exact: true }).click();
+  await page.getByRole('button', { name: 'Anlage', exact: true }).click();
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect(rows).toHaveText([/Lüftung Laden/, /Neue Wärmepumpe/]);
   await expect(table.locator('[data-pending-row]')).toBeVisible();
   await page.evaluate(() => window.serviceListContract.settleCreate?.(false));
   await expect(visibleText(page, 'Das Speichern ist fehlgeschlagen.')).toBeVisible();
   await expect(rows).toHaveText([/Lüftung Laden/]);
+});
+
+test('a failed first read leaves service creation with the dialog instead of a missing listener', async ({
+  page,
+}) => {
+  await openList(page, 'service-case-list');
+  await page.evaluate(() => {
+    window.serviceListContract.failing = true;
+    window.listNavigationContract.commit('/ui-contracts?status=all');
+  });
+  await expect(visibleText(page, SERVICE_CASE_LIST.failure)).toBeVisible();
+  await page.getByRole('button', { name: 'Servicefall', exact: true }).click();
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  expect(await page.evaluate(() => window.serviceListContract.opened)).toEqual([
+    '/service/faelle/SRV-2026-003',
+  ]);
 });
 
 test('removing the sole archive chip returns keyboard focus to the toggle', async ({ page }) => {
@@ -272,32 +328,91 @@ async function listPositions(page: Page) {
     });
   });
 }
+
+async function showRead(page: Page, loading: Window['serviceListContract']['loading'], failing = false) {
+  await page.evaluate(
+    ({ event, loading, failing }) => {
+      Object.assign(window.serviceListContract, { loading, failing });
+      window.dispatchEvent(new Event(event));
+    },
+    { event: ROUTE_REFRESH_EVENT, loading, failing },
+  );
+  await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(loading ? 0 : 1);
+}
+
 for (const list of ['service-case-list', 'equipment-list'] as const) {
+  const cases = list === 'service-case-list';
+  test(list + ' keeps the same content regions while the route loads', async ({ page }) => {
+    await openList(page, list);
+    await startSkeletonGeometry(page);
+    for (const width of [1280, 375, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      await showRead(page, 'route');
+      await expect(
+        page.getByRole('main').locator('[data-pattern-region="results"]').getByRole('status'),
+      ).toHaveText(cases ? 'Servicefälle werden geladen.' : 'Anlagen und Geräte werden geladen.');
+      const loading = await readSkeletonGeometry(page);
+      await showRead(page, false);
+      const ready = await readSkeletonGeometry(page);
+      expect(
+        frameBreaches(loading, ready),
+        JSON.stringify({ width, loading: loading.parts, ready: ready.parts }),
+      ).toEqual([]);
+    }
+    await stopSkeletonGeometry(page);
+  });
+  for (const failed of [false, true]) {
+    test(
+      list + ' signals a queued create until the read ' + (failed ? 'fails' : 'succeeds'),
+      async ({ page }) => {
+        await openList(page, list);
+        await showRead(page, 'route');
+        const create = page.getByRole('button', { name: cases ? 'Servicefall' : 'Anlage', exact: true });
+        await create.click();
+        expect(await create.getAttribute('aria-busy')).toBe('true');
+        await expect(create).toBeDisabled();
+        await showRead(page, false, failed);
+        await expect(page.getByRole('button', { name: 'Speichern', exact: true })).toBeVisible();
+        await expect(create).toBeEnabled();
+      },
+    );
+  }
   test(
     list + ' holds the toolbar, results, first row and preview in place while loading',
     async ({ page }) => {
       await openList(page, list);
-      await page.evaluate((event) => {
+      const nav = page.getByRole('navigation', { name: 'Servicebereiche', exact: true });
+      await expect(nav.getByRole('link')).toHaveText([
+        'Servicefälle',
+        'Anlagen & Geräte',
+        'Wartung',
+        'Bereitschaft',
+      ]);
+      await expect(nav.locator('[aria-current="page"]')).toHaveAttribute(
+        'href',
+        cases ? '/service/faelle' : '/service/anlagen',
+      );
+      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+      const main = page.getByRole('main');
+      const header = main.locator('header');
+      await expect(header.getByRole('status')).toHaveText(cases ? '2 Servicefälle' : '2 Anlagen');
+      // Compare the usual one-line status. A long label takes its own line on a phone.
+      await page.evaluate(() => {
         const first = window.serviceListContract.cases[0];
         if (first) first.status = 'new';
-        window.serviceListContract.loading = true;
-        window.dispatchEvent(new Event(event));
-      }, ROUTE_REFRESH_EVENT);
-      await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(0);
-      await page.evaluate((event) => {
-        window.serviceListContract.loading = false;
-        window.dispatchEvent(new Event(event));
-      }, ROUTE_REFRESH_EVENT);
-      await expect(page.getByRole('main').getByRole('textbox')).toBeVisible();
+      });
+      await showRead(page, 'route');
+      await showRead(page, false);
       for (const width of [320, 375, 768, 1280, 1536, 1920]) {
         await page.setViewportSize({ width, height: 900 });
         await expect(page.getByRole('complementary')).toHaveCount(width >= 1536 ? 1 : 0);
         if (list === 'equipment-list' && width >= 768) {
-          const state = page.getByRole('cell', { name: 'Vorübergehend außer Betrieb', exact: true });
-          const badge = state.locator('[data-slot="badge"]');
+          const badge = main
+            .locator('[data-slot="badge"]')
+            .filter({ hasText: 'Vorübergehend außer Betrieb', visible: true });
           await expect(badge).toHaveText('Vorübergehend außer Betrieb');
           const size = await badge.evaluate((element) => {
-            const cell = element.closest('td')?.getBoundingClientRect();
+            const cell = element.closest('td, a')?.getBoundingClientRect();
             const rect = element.getBoundingClientRect();
             return {
               height: rect.height,
@@ -308,30 +423,126 @@ for (const list of ['service-case-list', 'equipment-list'] as const) {
                 element.scrollWidth <= element.clientWidth,
             };
           });
-          expect(size, 'The longest equipment state fits its cell on one line at ' + width).toEqual({
+          expect(size, 'The longest equipment state fits its row on one line at ' + width).toEqual({
             height: 22,
             fits: true,
           });
         }
         const ready = await listPositions(page);
-        await page.evaluate((event) => {
-          window.serviceListContract.loading = true;
-          window.dispatchEvent(new Event(event));
-        }, ROUTE_REFRESH_EVENT);
-        await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(0);
-        const loading = await listPositions(page);
-        expect(loading, String(width)).toHaveLength(ready.length);
-        for (const [index, position] of ready.entries())
-          expect(
-            Math.abs(position - (loading[index] ?? Infinity)),
-            JSON.stringify({ width, index, ready, loading }),
-          ).toBeLessThanOrEqual(8);
-        await page.evaluate((event) => {
-          window.serviceListContract.loading = false;
-          window.dispatchEvent(new Event(event));
-        }, ROUTE_REFRESH_EVENT);
-        await expect(page.getByRole('main').getByRole('textbox')).toBeVisible();
+        for (const phase of ['route', 'switch'] as const) {
+          await showRead(page, phase);
+          await expect(nav).toHaveCount(phase === 'route' ? 1 : 0);
+          await expect(main.locator('[data-pattern-region="primary"]')).toHaveCount(2);
+          const loading = await listPositions(page);
+          expect(loading, String(width)).toHaveLength(ready.length);
+          for (const [index, position] of ready.entries())
+            expect(
+              Math.abs(position - (loading[index] ?? Infinity)),
+              JSON.stringify({ width, index, ready, loading }),
+            ).toBeLessThanOrEqual(8);
+        }
+        await showRead(page, false);
       }
+    },
+  );
+
+  test(list + ' reserves the count line before the header hydrates', async ({ page }) => {
+    await openList(page, list);
+    const header = page.getByRole('main').locator('header');
+    await expect(header.getByRole('status')).toHaveText(cases ? '2 Servicefälle' : '2 Anlagen');
+    for (const width of [320, 375, 768, 1280, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      const serverHeight = await page.evaluate(
+        (cases) => window.serviceListContract.serverHeaderHeight(cases),
+        cases,
+      );
+      expect
+        .soft(serverHeight, 'Server header before hydration at ' + width)
+        .toBe(await header.evaluate((node) => node.clientHeight));
+    }
+  });
+
+  test(list + ' keeps the first switch header and failed read aligned without a count', async ({ page }) => {
+    await openList(page, list);
+    const main = page.getByRole('main');
+    const header = main.locator('header');
+    const search = main.getByRole('textbox');
+    const count = header.getByRole('status');
+    for (const width of [320, 375, 768, 1280, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(count).toHaveText(cases ? '2 Servicefälle' : '2 Anlagen');
+      const height = await header.evaluate((node) => node.clientHeight);
+      const top = await search.evaluate((node) => node.getBoundingClientRect().top);
+      await showRead(page, 'plain');
+      expect
+        .soft(await header.evaluate((node) => node.clientHeight), 'First switch at ' + width)
+        .toBe(height);
+      await expect(count).toHaveCount(0);
+      await showRead(page, false, true);
+      await expect(
+        visibleText(page, cases ? SERVICE_CASE_LIST.failure : EQUIPMENT_LIST.failure),
+      ).toBeVisible();
+      await expect(count).toHaveCount(0);
+      expect.soft(await header.evaluate((node) => node.clientHeight), 'Failed read at ' + width).toBe(height);
+      expect
+        .soft(await search.evaluate((node) => node.getBoundingClientRect().top), 'Search at ' + width)
+        .toBe(top);
+      await page.evaluate(() => {
+        window.serviceListContract.failing = false;
+      });
+      await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).press('Enter');
+      await expect(count).toBeVisible();
+    }
+  });
+
+  test(
+    list + ' keeps every field in one keyboard and touch target beside the tablet sidebar',
+    async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await openList(page, list);
+      const main = page.getByRole('main');
+      // The fixture omits the shell. Leave its sidebar's space beside the list.
+      await main.evaluate((node) => {
+        node.style.width = 'calc(100% - 248px)';
+      });
+      const table = main.getByRole('table');
+      await expect(table.locator('thead')).toHaveCSS('position', 'sticky');
+      await page.setViewportSize({ width: 1024, height: 900 });
+      await expect(table).toHaveCount(0);
+      await page.setViewportSize({ width: 768, height: 900 });
+      const row = main.getByRole('link', { name: cases ? /Heizung im Dachgeschoss/ : /Gastherme Keller/ });
+      const href = cases ? '/service/faelle/SRV-2026-002' : '/service/anlagen/ANL-2026-001';
+      await expect(table).toHaveCount(0);
+      await expect(row).toHaveAttribute('href', href);
+      await expect(row).toContainText('Hausverwaltung Lindenhof · Lindenstraße 4');
+      await expect(row).toContainText(
+        cases ? 'SRV-2026-002 · 1 Anlage · Hoch' : 'ANL-2026-001 · Wärmeerzeugung',
+      );
+      await expect(row).toContainText(cases ? 'Nacharbeit erforderlich' : 'Musterwerk · GT 20');
+      if (!cases) await expect(row).toContainText('Aktiv');
+      const box = await row.evaluate((node) => {
+        const { x, y, width, height } = node.getBoundingClientRect();
+        return {
+          width,
+          height,
+          hit: node.contains(document.elementFromPoint(x + width - 4, y + height - 4)),
+          fits: node.scrollWidth <= node.clientWidth,
+        };
+      });
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.hit).toBe(true);
+      expect(box.fits).toBe(true);
+      await row.focus();
+      await page.keyboard.press('Tab');
+      await expect(
+        main.getByRole('link', { name: cases ? /Wasserhahn tropft/ : /Lüftung Laden/ }),
+      ).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(row).toBeFocused();
+      await page.route('**/service/**', (route) => route.fulfill({ body: '' }));
+      await page.keyboard.press('Enter');
+      await expect(page).toHaveURL('http://localhost' + href);
     },
   );
 }

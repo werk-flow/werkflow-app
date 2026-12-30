@@ -1,0 +1,17 @@
+{
+  "screens": ["admin-buchhaltung-monat", "buero-buchhaltung-monat"],
+  "files": [
+    "app/(app)/rechnungen/(record)/buchhaltung/[monat]/page.tsx",
+    "app/(app)/rechnungen/(record)/buchhaltung/[monat]/loading.tsx",
+    "components/rechnungen/month-record.tsx",
+    "components/rechnungen/month-findings.tsx",
+    "components/rechnungen/month-documents.tsx",
+    "components/rechnungen/month-skeleton.tsx"
+  ],
+  "layout": {
+    "pattern": "record-page",
+    "375": { "rows": ["header", "main", "facts"], "inside": { "main": ["next"] } },
+    "1280": { "rows": ["header", ["facts", "main"]], "inside": { "main": ["next"] } }
+  },
+  "note": "The company has no accounting setup. Hold the record frame while the read runs. Documents follow the facts on the phone."
+}

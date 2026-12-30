@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectNoAxeViolations } from '../audit/support/axe';
+import { switchScheme } from '@/lib/testing/scheme';
 import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
 
@@ -54,7 +55,7 @@ for (const width of [375, 1280]) {
 
   test(`at ${width} the office sees each handover, its predecessor and what is missing without opening a row`, async ({
     page,
-  }) => {
+  }, info) => {
     await open(page, width);
     await expect(page.getByRole('link', { name: 'Buchhaltung' })).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('table')).toHaveCount(phone ? 0 : 1);
@@ -86,12 +87,22 @@ for (const width of [375, 1280]) {
       phone ? 'seit 16.12.2026' : '16.12.2026',
     );
     await expect(rows(page).filter({ hasText: 'November 2026' })).toContainText(phone ? '21 Belege' : '21');
-    await expect(rows(page).getByRole('link')).toHaveCount(0);
-    await expect(rows(page).filter({ hasText: 'November 2026' })).not.toHaveCSS('cursor', 'pointer');
+    await expect(results(page).getByRole('link', { name: /November 2026/ })).toHaveAttribute(
+      'href',
+      '/rechnungen/buchhaltung/2026-11',
+    );
+    for (const row of await rows(page).filter({ hasNotText: 'November 2026' }).all()) {
+      await expect(row.getByRole('link')).toHaveCount(0);
+      await expect(row).not.toHaveCSS('cursor', 'pointer');
+    }
     await expect(page.getByRole('textbox')).toHaveCount(0);
     await expect(results(page).getByRole('button')).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Einstellungen' })).toHaveAttribute('href', settings);
     await expectNoAxeViolations(page, 'accounting months', { include: 'main' });
+    for (const scheme of ['light', 'dark'] as const) {
+      await switchScheme(page, scheme);
+      await page.screenshot({ path: info.outputPath(`list-${width}-${scheme}.png`), animations: 'disabled' });
+    }
   });
 
   test(`at ${width} a late document and a rejected or unsent handover stay distinct after a signal`, async ({

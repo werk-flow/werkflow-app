@@ -4,9 +4,11 @@
 // object, so a finalize whose registration may not have committed can copy
 // it again.
 import assert from 'node:assert/strict';
+import { installActionWorld } from './action-boundary-world';
 import { installInMemoryBucket } from './in-memory-bucket';
 
 const bucket = installInMemoryBucket();
+const world = installActionWorld({});
 const organizationId = '0f0c2e3a-6d4f-4d3a-9e58-2c7b3b7f1a11';
 const documentFolder = `${organizationId}/92000000-0000-4000-8000-000000000011/`;
 const documentPath = `${documentFolder}aufmass.pdf`;
@@ -15,10 +17,23 @@ const upload = (body: string) => ({ body, contentType: 'application/pdf' });
 
 const { copyStagedUpload, createSignedUploadUrl, promoteUploadedObject } = await import('@/lib/storage/r2');
 
-// The signed PUT names the staging key, never the key a document row references.
-const uploadUrl = new URL(
-  await createSignedUploadUrl({ organizationId, path: documentPath, contentType: 'application/pdf' }),
+const sign = () =>
+  createSignedUploadUrl({ organizationId, path: documentPath, contentType: 'application/pdf' });
+world.rpc = () => ({ data: null, error: { code: '08006', message: stagingPath } });
+await assert.rejects(
+  sign,
+  { code: 'upload_not_queued' },
+  'a failed purge reservation must withhold the signed PUT',
 );
+world.rpc = () => ({ data: null, error: null });
+
+// The signed PUT names the staging key, never the key a document row references.
+const uploadUrl = new URL(await sign());
+const queue = {
+  name: 'queue_storage_purge',
+  args: { p_organization_id: organizationId, p_paths: [stagingPath] },
+};
+assert.deepEqual(world.rpcCalls, [queue, queue]);
 assert.equal(uploadUrl.pathname, `/synthetic-bucket/${stagingPath}`);
 
 // Finalize copies the staged bytes to a key of its own in the document's folder and removes the staging object.

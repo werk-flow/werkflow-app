@@ -1,8 +1,11 @@
 import type { AreaNavItem } from '@/components/shared/area-nav';
 
-export const SERVICE_NAV_ITEMS: readonly AreaNavItem[] = [
-  { href: '/service/faelle', label: 'Servicefälle' },
-  { href: '/service/anlagen', label: 'Anlagen & Geräte' },
+export const SERVICE_CASE_ACTION = 'Servicefall';
+export const EQUIPMENT_ACTION = 'Anlage';
+
+export const SERVICE_NAV_ITEMS: readonly (AreaNavItem & { create?: string })[] = [
+  { href: '/service/faelle', label: 'Servicefälle', create: SERVICE_CASE_ACTION },
+  { href: '/service/anlagen', label: 'Anlagen & Geräte', create: EQUIPMENT_ACTION },
   { href: '/service/wartung', label: 'Wartung' },
   { href: '/service/bereitschaft', label: 'Bereitschaft' },
 ];

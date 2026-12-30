@@ -24,23 +24,20 @@ Betrieb
 Kunden
 Inventar
 Dokumente
-Arbeitsvorlagen
 Wochenzahlen
 MK
 Martin Krämer
 Admin
 Service
+1
+Servicefall
+Servicefall
 Servicefälle
 Anlagen & Geräte
 Wartung
 Bereitschaft
-Servicefälle
-Störungen, Reparaturen und vermutete Gewährleistungsfälle vom Eingang bis zur Nacharbeit.
-Servicefall erfassen
 Status:
 Offen
-1
-Servicefall
 Servicefall
 Kunde & Einsatzort
 Dringlichkeit
