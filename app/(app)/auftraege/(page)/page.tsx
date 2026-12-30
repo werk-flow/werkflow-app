@@ -56,7 +56,11 @@ async function AuftraegeData({
     : null;
   if (!read || !members || isAdminOrManager !== (read.undated !== null))
     return (
-      <WorkListResults key={key} queries={queries} failedMembers={members ?? []}>
+      <WorkListResults
+        key={key}
+        queries={queries}
+        failure={{ members: members ?? [], officeColumns: isAdminOrManager ? initialVisibleColumns : null }}
+      >
         {null}
       </WorkListResults>
     );

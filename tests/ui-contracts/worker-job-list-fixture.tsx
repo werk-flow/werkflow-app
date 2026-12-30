@@ -126,7 +126,14 @@ export function WorkerJobListFixture() {
   }, []);
 
   const results = failure ? (
-    <WorkListResults key={org} queries={failure} failedMembers={[]}>
+    <WorkListResults
+      key={org}
+      queries={failure}
+      failure={{
+        members: [],
+        officeColumns: window.officeListContract ? DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS : null,
+      }}
+    >
       {null}
     </WorkListResults>
   ) : (

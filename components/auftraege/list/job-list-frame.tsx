@@ -1,6 +1,9 @@
 import type { ComponentProps, ReactNode, ReactElement } from 'react';
 import { Building2, Calendar, Layers, Users } from 'lucide-react';
 
+import { RegionContent, type RegionState } from '@/components/shared/section';
+import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
+import { AuftraegeTableSkeleton } from './unified-auftraege-table-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ListContentFrame } from '@/components/shared/list-page-frame';
 import { PAGE_TAB } from '@/components/ui/page-tab-classes';
@@ -40,6 +43,23 @@ export function ParkedJump({
       )}
     </div>
   );
+}
+
+/** Saved column choices survive a failed read. Sorting needs rows, retry does not. */
+export function failedJobListResults(officeColumns: AuftraegeColumnId[] | null): RegionState {
+  const failure: RegionState = { kind: 'failed', message: 'Aufträge konnten nicht geladen werden' };
+  if (!officeColumns) return failure;
+  return {
+    kind: 'ready',
+    content: (
+      <div className="@container">
+        <AuftraegeTableSkeleton standalone count={0} visibleColumns={officeColumns} showActions />
+        <div className="@3xl:border-b @3xl:px-3 @3xl:py-2">
+          <RegionContent state={failure} />
+        </div>
+      </div>
+    ),
+  };
 }
 
 type Content = ComponentProps<typeof ListContentFrame<AuftraegeActiveStatusFilter>>;

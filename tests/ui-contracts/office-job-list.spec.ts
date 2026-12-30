@@ -51,6 +51,28 @@ for (const width of [320, 375, 768, 1280, 1920]) {
     }
   });
 }
+
+for (const width of [375, 1280, 1920]) {
+  test(`an office read failure keeps desktop headings and one retry at ${width} px`, async ({ page }) => {
+    await openOffice(page, width);
+    const main = page.getByRole('main');
+    await page.evaluate(() => window.failWorkRead('active'));
+    await expect(main.getByRole('alert')).toContainText('Aufträge konnten nicht geladen werden');
+    await expect(main).not.toContainText('Heizkörper entlüften');
+    const headers = main.getByRole('columnheader');
+    if (width === 375) {
+      await expect(headers).toHaveCount(0);
+    } else {
+      await expect(headers.filter({ hasText: 'Auftrag' })).toBeVisible();
+      await expect(headers.filter({ hasText: 'Status' })).toBeVisible();
+      await expect(headers.getByRole('button')).toHaveCount(0);
+      await expect(main.getByRole('row')).toHaveCount(1);
+    }
+    await main.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+    expect(await page.evaluate(() => window.uiContractServices.navigation)).toContain('refresh');
+  });
+}
+
 test('a failed count preserves the list and never claims that no entries need scheduling', async ({
   page,
 }) => {
