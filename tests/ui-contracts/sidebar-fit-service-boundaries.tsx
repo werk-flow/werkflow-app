@@ -5,6 +5,7 @@ import { lazy, Suspense, type ComponentType, type ReactElement } from 'react';
 // `next/dynamic` does in the browser. The spec measures once the organization switcher settled.
 
 export function usePathname(): string {
+  if (window.monthView) return window.location.pathname;
   return window.sidebarTasksOpen ? '/aufgaben' : '/dashboard';
 }
 

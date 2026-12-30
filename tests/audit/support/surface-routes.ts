@@ -31,6 +31,7 @@ const DYNAMIC_ROUTES: ReadonlySet<string> = new Set<DynamicPhoneRoute>([
   '/angebote/[offerId]',
   '/rechnungen/eingang/[supplierInvoiceId]',
   '/rechnungen/[invoiceId]',
+  '/rechnungen/buchhaltung/[monat]',
   '/auftraege/[jobNumber]',
   '/mitarbeiter/[userId]',
   '/auftraege/[jobNumber]/uebergabe',
@@ -199,6 +200,8 @@ export async function detailDestination(
       };
     case '/angebote/[offerId]':
       return { route: `/angebote/${details.offerId}`, heading: names.offer };
+    case '/rechnungen/buchhaltung/[monat]':
+      return { route: '/rechnungen/buchhaltung/2025-11', heading: 'November 2025' };
     case '/rechnungen/[invoiceId]':
       // A draft has no number: its page is titled „Rechnungsentwurf“.
       return { route: `/rechnungen/${details.invoiceId}`, heading: 'Rechnungsentwurf' };

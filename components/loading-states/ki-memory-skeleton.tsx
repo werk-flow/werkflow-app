@@ -5,18 +5,10 @@ import { KNOWLEDGE } from '@/components/settings/ki-organization-memory-copy';
 import { KiOrganizationMemoryFrame } from '@/components/settings/ki-organization-memory-frame';
 import { AreaForm, AreaLoadingGroup } from '@/components/shared/area-form';
 import { AreaTextRow, AreaTextSkeleton } from '@/components/shared/area-text-row';
+import { textPlaceholder } from '@/components/shared/text-placeholder';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Field } from '@/components/ui/field';
-import { Skeleton } from '@/components/ui/skeleton';
 import { ORGANIZATION_DOCUMENT_LABELS, ORGANIZATION_DOCUMENTS } from '@/lib/ai/memory/note';
-
-function textPlaceholder(text: string) {
-  return (
-    <Skeleton>
-      <span className="invisible">{text}</span>
-    </Skeleton>
-  );
-}
 
 function proposal(replacement: boolean) {
   return (
