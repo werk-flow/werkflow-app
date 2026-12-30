@@ -3,7 +3,8 @@ import ExpoModulesCore
 import Speech
 
 /// The rules are in Dictation.swift and GermanModel.swift. This only connects them to the phone.
-public final class DictationModule: Module {
+/// Its own state belongs to the main thread, and Expo lets a module send events from any.
+public final class DictationModule: Module, @unchecked Sendable {
   /// Made on the first use, on the main thread.
   @MainActor private lazy var dictation = Dictation(
     recognizer: {
