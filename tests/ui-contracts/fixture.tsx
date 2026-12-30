@@ -105,6 +105,8 @@ import { OfflineTodayContractFixture } from './offline-today-boundaries';
 import { ReturnOnSignal } from '@/app/offline/return-on-signal';
 import { RetryButton } from '@/app/offline/retry-button';
 import { WorkerStartContractFixture } from './worker-start-boundaries';
+import { WorkTemplatesFixture } from './work-templates-boundaries';
+import { WorkTemplatesSwitchFixture } from './work-templates-switch-boundaries';
 import { WorkHandoverContractFixture } from './work-handover-boundaries';
 import { EditJobContractFixture } from './edit-job-boundaries';
 import { SiteAccessProposalContractFixture, SiteAccessReviewContractFixture } from './site-access-boundaries';
@@ -1177,6 +1179,10 @@ createRoot(root).render(
     <OfflineClockContractFixture />
   ) : window.uiContractFixture === 'unsent-time-landing' ? (
     <UnsentTimeLandingContractFixture />
+  ) : window.uiContractFixture === 'work-templates-switch' ? (
+    <WorkTemplatesSwitchFixture />
+  ) : window.uiContractFixture === 'work-templates' ? (
+    <WorkTemplatesFixture />
   ) : window.uiContractFixture === 'work-handover' ? (
     <WorkHandoverContractFixture />
   ) : window.uiContractFixture === 'edit-job' ? (

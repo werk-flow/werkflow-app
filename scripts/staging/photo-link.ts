@@ -70,15 +70,16 @@ const network = { timeout: 30_000 };
 
 async function prepare(actor: Actor): Promise<RunOrganization> {
   const org = await withStagingBrowser(kit, (page) => onboardAdmin(kit, page, actor, 'card'));
-  kit.log('waiting for the lead to release automations', { organization: org.id });
-  return waitFor(
-    'automation release',
+  await waitFor(
+    'automation release after signup (check the scheduled build and provisionPhotoJourneyRelease logs)',
     async () => {
       const [row] = await readDev(kit, org, { table: 'automation_releases', columns: ['organization_id'] });
-      return row?.organization_id === org.id ? org : null;
+      return row?.organization_id === org.id ? row : null;
     },
-    10 * 60_000,
+    network.timeout,
   );
+  kit.log('automation release verified', { organization: org.id });
+  return org;
 }
 
 async function linkForCustomer(page: Page, actor: Actor): Promise<string> {

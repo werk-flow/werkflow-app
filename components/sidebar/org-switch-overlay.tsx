@@ -9,6 +9,7 @@ import { usePathname } from 'next/navigation';
 import { SERVICE_NAV_ITEMS } from '@/components/service/service-navigation';
 import { SwitchTargetScope, useOrganization } from '@/components/organization/organization-context';
 import { AreaPageSkeleton } from '@/components/loading-states/area-page-skeleton';
+import { WorkTemplatesSwitchPlaceholder } from '@/components/loading-states/work-templates-switch-placeholder';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RoleName } from '@/components/sidebar/role-name';
@@ -168,7 +169,7 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
   ],
   [
     '/arbeitsvorlagen',
-    titled('Arbeitsvorlagen'),
+    page(WorkTemplatesSwitchPlaceholder),
     () =>
       import('@/components/loading-states/work-templates-page-skeleton').then((m) =>
         page(m.WorkTemplatesPageSkeleton),

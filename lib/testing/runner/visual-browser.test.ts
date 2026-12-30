@@ -34,6 +34,7 @@ test('a contract run starts WebKit only when its arguments select the spec that 
   const selects = (...args: string[]): boolean => selectsSpec(args, resolve(repositoryRoot, markers));
   expect(selects()).toBe(true);
   expect(selects('-g', 'a marker')).toBe(true);
+  expect(selects('--grep=markers.spec.ts')).toBe(true);
   for (const argument of [
     markers,
     `./${markers}`,
@@ -44,6 +45,19 @@ test('a contract run starts WebKit only when its arguments select the spec that 
     expect([argument, selects(calendar, argument)]).toEqual([argument, true]);
   expect(selects(calendar)).toBe(false);
   expect(selects(exactFileFilter(calendar))).toBe(false);
+});
+
+test('a trailing title filter cannot add the WebKit spec to an explicit file selection', () => {
+  const markers = resolve(repositoryRoot, 'tests/ui-contracts/markers.spec.ts');
+  const calendar = 'tests/ui-contracts/calendar.spec.ts';
+  for (const grep of ['-g', '--grep']) {
+    expect(selectsSpec([calendar, grep, 'markers.spec.ts'], markers)).toBe(false);
+    expect(selectsSpec([calendar, 'sidebar.spec.ts', grep, 'tab|menu'], markers)).toBe(false);
+    expect(selectsSpec([calendar, 'markers.spec.ts', grep, 'tab'], markers)).toBe(true);
+    expect(selectsSpec([grep, 'calendar.spec.ts'], markers)).toBe(true);
+    expect(selectsSpec([calendar, '--unknown', grep, 'tab'], markers)).toBe(true);
+    expect(selectsSpec([calendar, grep], markers)).toBe(true);
+  }
 });
 
 test('only a run of visual specs uses the image, and a mixed run is refused', () => {

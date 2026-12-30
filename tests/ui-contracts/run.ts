@@ -73,6 +73,16 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               {
                 filter:
+                  /^(?:@\/lib\/(?:work-templates\/actions|data\/background-read-client)|\.\/work-template-editor-dialog)$/,
+              },
+              (args) => {
+                if (args.importer.endsWith('work-templates-content.tsx'))
+                  return { path: join(import.meta.dir, 'work-templates-boundaries.tsx') };
+              },
+            );
+            builder.onResolve(
+              {
+                filter:
                   /^@\/(components\/organization\/organization-context|lib\/documents\/actions|lib\/data\/background-read-client)$/,
               },
               (args) => {

@@ -150,6 +150,8 @@ const world = await installPageWorld({
 });
 
 const { default: WorkTemplatesPage } = await import('@/app/(app)/arbeitsvorlagen/page');
+const { default: WorkTemplatesLayout } = await import('@/app/(app)/arbeitsvorlagen/layout');
+const { PageHeaderSlotProvider } = await import('@/components/shared/page-action');
 const { default: JobDetailPage } = await import('@/app/(app)/auftraege/[jobNumber]/page');
 const { default: ProjectDetailPage } = await import(
   '@/app/(app)/auftraege/projekt/[projectNumber]/(page)/page'
@@ -242,6 +244,24 @@ async function renderedProp(page: Render, prop: string): Promise<unknown> {
   return field(element, 'props', prop);
 }
 
+// The prefetched header renders independently of the list. Only the active role can open it.
+const templateLayout = () => WorkTemplatesLayout({ children: null });
+signInAs(world, null);
+assert.equal(await refused(templateLayout), 'redirect:/login', 'template layout without a membership');
+assert.equal(
+  await refused(pages['/arbeitsvorlagen']),
+  'redirect:/login',
+  'template list without a membership',
+);
+signInAsMember('admin', ORGANIZATION_B);
+world.memberships.push({ orgId: ORGANIZATION_A, role: 'employee' });
+world.activeOrganizationCookie = ORGANIZATION_A;
+assert.equal(await refused(templateLayout), 'redirect:/dashboard', 'employee with admin access elsewhere');
+world.activeOrganizationCookie = ORGANIZATION_B;
+const templateHeader = async () =>
+  (await renderTree(templateLayout)).find((el) => el.type === PageHeaderSlotProvider);
+assert.equal((await templateHeader())?.key, ORGANIZATION_B, 'admin template header');
+
 // A field worker of the organization reaches no office page of work or service,
 // and no project job or handover that is not assigned to them.
 signInAsMember('employee');
@@ -314,12 +334,13 @@ assert.deepEqual(
   await getWorkHandoverWorkspaceByNumber({ targetType: 'project', targetNumber: projectNumber }),
   { success: false, error: 'work_handover_target_not_found' },
 );
-assert.deepEqual(await renderedProp(pages['/arbeitsvorlagen'], 'initialTemplates'), []);
+assert.deepEqual(field(await renderedProp(pages['/arbeitsvorlagen'], 'read'), 'initialTemplates'), []);
 assert.deepEqual(await getPublishedWorkTemplates('job'), { success: true, data: [] });
 assert.deepEqual(field(await renderedProp(pages['/service/wartung'], 'initial'), 'coverages'), []);
 
 // Büro of the owning organization opens the same numbers and sees the same records.
 signInAsMember('buero');
+assert.equal((await templateHeader())?.key, ORGANIZATION_A, 'Büro template header');
 for (const number of [jobNumber, childJobNumber])
   assert.equal((await getJobByNumber(number)).success, true, `buero opens ${number}`);
 assert.equal((await getProjectByNumber(projectNumber)).success, true, 'buero opens the project');
@@ -333,7 +354,7 @@ assert.ok(
   'buero does not reach the project handover',
 );
 assert.equal(
-  field(await renderedProp(pages['/arbeitsvorlagen'], 'initialTemplates'), '0', 'name'),
+  field(await renderedProp(pages['/arbeitsvorlagen'], 'read'), 'initialTemplates', '0', 'name'),
   'Geschützte Vorlage',
 );
 const published = await getPublishedWorkTemplates('job');

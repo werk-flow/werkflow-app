@@ -655,11 +655,11 @@ export const DIALOG_INVENTORY = {
   'components/auftraege/list/filter-bar.tsx#FilterBar|Filter': {
     audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'customers.work-filter-sheet' }],
   },
-  'components/auftraege/list/job-actions-menu.tsx#DeleteJobDialog|Auftrag löschen?': {
-    audits: [{ route: '/auftraege', role: 'admin', opener: 'work.list-delete-job' }],
-  },
-  'components/auftraege/list/project-actions-menu.tsx#ProjectActionsMenu|Projekt löschen?': {
-    audits: [{ route: '/auftraege', role: 'admin', opener: 'work.list-delete-project' }],
+  'components/auftraege/list/delete-work-dialog.tsx#DeleteWorkDialog|{title}': {
+    audits: [
+      { route: '/auftraege', role: 'admin', opener: 'work.list-delete-job' },
+      { route: '/auftraege', role: 'admin', opener: 'work.list-delete-project' },
+    ],
   },
   'components/auftraege/project-detail/project-detail-dialogs.tsx#ProjectDetailDeleteDialog|Projekt löschen?':
     {

@@ -118,6 +118,8 @@ declare global {
       | 'ki-loading'
       | 'offline-clock'
       | 'unsent-time-landing'
+      | 'work-templates'
+      | 'work-templates-switch'
       | 'work-handover'
       | 'edit-job'
       | 'sidebar'
