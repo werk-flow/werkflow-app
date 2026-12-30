@@ -706,6 +706,40 @@ async function loadWorkerStyles(page: Page) {
   await page.addStyleTag({ path: css });
 }
 
+test('the employee day gives the current visit more room until personal actions have their own column', async ({
+  page,
+}) => {
+  await loadWorkerStyles(page);
+  await openStart(page, { stored: EMPTY_DAY }, '2026-11-17T07:00:00Z');
+  const main = MAIN(page);
+  const section = (name: string) =>
+    main.getByRole('region', { name, exact: true }).evaluate((node) => {
+      const { top, bottom, left, right, width } = node.getBoundingClientRect();
+      return { top, bottom, left, right, width };
+    });
+  for (const width of [375, 1280, 1920, 2200]) {
+    await page.setViewportSize({ width, height: 900 });
+    const clock = await section('Zeiterfassung');
+    const day = await section('Dein Tag');
+    const tasks = await section('Für dich');
+    if (width === 375) {
+      expect(day.top - clock.bottom).toBe(26);
+      expect(tasks.top - day.bottom).toBe(26);
+    } else if (width === 1280) {
+      expect(clock.width / day.width).toBeCloseTo(1.15, 3);
+      expect(day.left - clock.right).toBe(36);
+      expect(tasks.left).toBe(day.left);
+      expect(tasks.top - day.bottom).toBe(30);
+    } else {
+      expect(clock.width).toBeCloseTo(day.width, 1);
+      expect(tasks.width / day.width).toBeCloseTo(0.85, 3);
+      expect(day.left - clock.right).toBe(40);
+      expect(tasks.left - day.right).toBe(40);
+      expect(tasks.right - clock.left).toBe(1640);
+    }
+  }
+});
+
 test('the first visit replaces its loading row without moving the day or its calendar link', async ({
   page,
 }) => {

@@ -120,6 +120,7 @@ export function WorkerStartSkeleton(): ReactElement {
   return (
     <div className="contents" aria-hidden="true">
       <ListDayParts
+        route
         now={
           <div>
             <GreetingSkeleton route />
@@ -130,16 +131,8 @@ export function WorkerStartSkeleton(): ReactElement {
             </SectionSkeleton>
           </div>
         }
-        schedule={
-          <div className="@4xl:pt-6">
-            <SchedulePlaceholder />
-          </div>
-        }
-        personal={
-          <div className="@7xl:pt-6">
-            <TasksPlaceholder />
-          </div>
-        }
+        schedule={<SchedulePlaceholder />}
+        personal={<TasksPlaceholder />}
       />
     </div>
   );

@@ -4,20 +4,23 @@ import { statusMarkColor } from '@/components/auftraege/status-classes';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
-const sectionGap = 'clamp(calc(var(--spacing) * 6), 4cqw, calc(var(--spacing) * 7.5))';
+// The second and third columns each move one section out of the stack.
+// Use the same container switches for the tracks, spacing and route placeholders.
+const sectionGap = 'calc(var(--spacing) * (6.5 + var(--day-split, 0)))';
 
 /** The on-call read starts independently, even while the other three parts load. */
 export function ListDay({ children, onCall }: { children: ReactNode; onCall: ReactNode }) {
   return (
     <div className="@container mx-auto" style={{ maxWidth: 'calc(var(--spacing) * 410)' }}>
       <div
-        className="grid grid-cols-1 items-start"
+        className="grid items-start @4xl:[--day-split:1] @7xl:[--day-wide:1] @7xl:[--day-first:1fr]"
         style={{
           // Fill four rows downwards. Each full-height part starts a new column after it.
           gridAutoFlow: 'column',
           gridTemplateRows: 'auto auto auto 1fr',
+          gridTemplateColumns: 'minmax(0, var(--day-first, 1.15fr))',
           gridAutoColumns: 'minmax(0, 1fr) minmax(0, 0.85fr)',
-          columnGap: 'clamp(calc(var(--spacing) * 9), 3cqw, calc(var(--spacing) * 10))',
+          columnGap: 'calc(var(--spacing) * (9 + var(--day-wide, 0)))',
         }}
       >
         {children}
@@ -32,23 +35,41 @@ export function ListDayParts({
   now,
   schedule,
   personal,
+  route = false,
 }: {
   now: ReactNode;
   schedule: ReactNode;
   personal: ReactNode;
+  route?: boolean;
 }) {
   return (
     <>
       <div
-        className="flex min-w-0 flex-col @4xl:row-span-4"
-        style={{ gap: sectionGap, paddingBottom: sectionGap }}
+        className="flex min-w-0 flex-col"
+        style={{
+          gridRow: 'span calc(1 + 3 * var(--day-split, 0))',
+          gap: sectionGap,
+          paddingBottom: sectionGap,
+        }}
       >
         {now}
       </div>
-      <div className="min-w-0 @7xl:row-span-4" style={{ paddingBottom: sectionGap }}>
+      <div
+        className="min-w-0"
+        style={{
+          gridRow: 'span calc(1 + 3 * var(--day-wide, 0))',
+          paddingBottom: sectionGap,
+          paddingTop: route ? 'calc(var(--spacing) * 6 * var(--day-split, 0))' : undefined,
+        }}
+      >
         {schedule}
       </div>
-      <div className="min-w-0">{personal}</div>
+      <div
+        className="min-w-0"
+        style={{ paddingTop: route ? 'calc(var(--spacing) * 6 * var(--day-wide, 0))' : undefined }}
+      >
+        {personal}
+      </div>
     </>
   );
 }

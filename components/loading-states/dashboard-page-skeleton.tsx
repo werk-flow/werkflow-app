@@ -19,7 +19,7 @@ export function DashboardPageSkeleton(): ReactElement {
   return (
     <PageShell>
       <PageHeader title={<RoleName href="/dashboard" />} />
-      <PageBody>
+      <PageBody className="md:px-8 2xl:px-10">
         <ListDay onCall={<OnCallNowSkeleton />}>
           <WorkerStartSkeleton />
         </ListDay>
