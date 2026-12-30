@@ -4,6 +4,7 @@ import { appendFileSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync, w
 import { totalmem } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { groupGone, runSessionCommand, withTestSession } from '../local-stack/test-session';
+import { diskAdmission, SLOT_TAKEN } from './disk-room';
 import { errorCode } from './error-code';
 import {
   admission,
@@ -18,6 +19,7 @@ import {
   typeCheckRefusal,
   UNIT_PHASE_COST,
   UNIT_PHASE_MARK,
+  watchScript,
   type Admission,
   type HeavyCommand,
   type RoomReading,
@@ -125,8 +127,6 @@ export function startedTogether(starts: ReadonlyMap<number, number>, slot: numbe
   return false;
 }
 
-/** flock's exit code when the slot is taken. */
-const SLOT_TAKEN = 197;
 const WAIT_MILLISECONDS = 5_000;
 
 /** The process environment, or a test's stand-in. */
@@ -382,6 +382,20 @@ function waitForSlotPoll(signal?: AbortSignal): Promise<void> {
   });
 }
 
+function activateSlot(held: HeavySlot, offer: Admission, label: string, waited: boolean): AdmittedSlot {
+  process.env[HEAVY_SLOT_VARIABLE] = String(held.slot);
+  if (waited) console.info(`[heavy-slot] ${label} took heavy slot ${held.slot}.`);
+  if (!offer.unwatched && !offer.measured) console.info(`[heavy-slot] ${label}: ${offer.reason}`);
+  return {
+    ...held,
+    measured: offer.measured,
+    release: () => {
+      delete process.env[HEAVY_SLOT_VARIABLE];
+      held.release();
+    },
+  };
+}
+
 async function waitForHeavySlot(
   label: string,
   directory: string,
@@ -426,6 +440,7 @@ async function waitForHeavySlot(
         `[heavy-slot] ${offer.reason} Until then ${label} is limited only by this machine's ${count} heavy slots.`,
       );
     }
+    let diskWait: string | undefined;
     for (const slot of offer.slots) {
       const held = await tryHeavySlot(directory, slot, process.pid);
       if (held && signal?.aborted) {
@@ -442,17 +457,14 @@ async function waitForHeavySlot(
         break;
       }
       if (held) {
-        process.env[HEAVY_SLOT_VARIABLE] = String(slot);
-        if (explainedWait || lastAhead > 0) console.info(`[heavy-slot] ${label} took heavy slot ${slot}.`);
-        if (!offer.unwatched && !offer.measured) console.info(`[heavy-slot] ${label}: ${offer.reason}`);
-        return {
-          ...held,
-          measured: offer.measured,
-          release: () => {
-            delete process.env[HEAVY_SLOT_VARIABLE];
-            held.release();
-          },
-        };
+        const disk = diskAdmission(offer, 'heavy', watchScript(process.env), directory, `slot-${slot}`);
+        if (!disk.admitted) {
+          held.release();
+          await held.released;
+          diskWait = disk.reason;
+          break;
+        }
+        return activateSlot(held, offer, label, explainedWait || lastAhead > 0);
       }
     }
     if (!explainedWait) {
@@ -461,7 +473,7 @@ async function waitForHeavySlot(
         offer.slots.length > 0
           ? `every heavy slot it may take is busy (${directory}). ${offer.reason}`
           : offer.reason;
-      console.info(`[heavy-slot] ${label} waits: ${why}`);
+      console.info(`[heavy-slot] ${label} waits: ${diskWait ?? why}`);
     }
     await waitForSlotPoll(signal);
   }

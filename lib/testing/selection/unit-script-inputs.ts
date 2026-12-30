@@ -216,6 +216,7 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
       { module: 'lib/security/production-access.ts', test: 'lib/security/production-access.test.ts' },
     ],
   },
+  { path: 'scripts/install-with-room.ts', tests: ['lib/testing/runner/disk-room.test.ts'] },
   {
     path: 'scripts/install-user-guards.ts',
     coveredBy: [
@@ -375,7 +376,6 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     path: 'scripts/setup-worktree.ts',
     coveredBy: [
       { module: 'lib/testing/runner/setup-turn.ts', test: 'lib/testing/runner/setup-turn.test.ts' },
-      { module: 'lib/testing/runner/machine-room.ts', test: 'lib/testing/runner/machine-room.test.ts' },
       { module: 'lib/security/prod-key-file.ts', test: 'lib/security/prod-key-file.test.ts' },
     ],
   },

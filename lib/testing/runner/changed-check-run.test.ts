@@ -113,7 +113,10 @@ async function largeStepsAtOnce(availableGib: number, startsTogether: number, ou
     watching: true,
   };
   // The load line is out of reach, so memory alone decides on any machine that runs this test.
-  writeFileSync(watch, `CLEAR_LOAD_PER_CORE = 1000000\nprint(${JSON.stringify(JSON.stringify(room))})\n`);
+  writeFileSync(
+    watch,
+    `GB = 1024 ** 3\nDISK_LINUX = 40 * GB\nDISK_MAC = 12 * GB\nCLEAR_LOAD_PER_CORE = 1000000\nprint(${JSON.stringify(JSON.stringify(room))})\n`,
+  );
   let started = 0;
   let running = 0;
   let most = 0;
@@ -141,7 +144,8 @@ async function largeStepsAtOnce(availableGib: number, startsTogether: number, ou
     await fetch('${server.url.origin}/end' + step);`;
   const result = await launchChangedCheck(
     repositoryRoot,
-    `process.exitCode = await runChangedCheck(${JSON.stringify(STEPS)}.map((name) => ({
+    `require("node:fs").statfsSync = () => ({bavail: 64, bsize: 1024 ** 3});
+    process.exitCode = await runChangedCheck(${JSON.stringify(STEPS)}.map((name) => ({
       name, command: [process.execPath, '-e', ${JSON.stringify(step)}, name],
     })), repositoryRoot);`,
     {

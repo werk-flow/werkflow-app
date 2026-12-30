@@ -21,6 +21,7 @@ if (waitAt === -1) {
     const verdict = measuredAdmission(start);
     console.log(`${start.padEnd(6)} ${verdict.admitted ? 'admitted' : 'refused '}  ${verdict.reason}`);
   }
+  console.log('Room is a snapshot. For a locked install run bun scripts/install-with-room.ts.');
   console.log(
     'check:changed, test:verify and a build wait for their room by themselves, in one queue: start them, do not wait here first.',
   );

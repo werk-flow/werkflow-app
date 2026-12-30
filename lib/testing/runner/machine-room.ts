@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { cpus, homedir, loadavg } from 'node:os';
 import { join } from 'node:path';
+import { diskAdmission } from './disk-room';
 import { errorCode } from './error-code';
 
 // Admission by measured memory, and for a thread or a further heavy command also by load (owner decision 19,
@@ -120,7 +121,7 @@ export const heavySlotDirectory = (environment: Environment): string =>
  */
 export const heavySlotGroups = (directory: string, slot: string): string => join(directory, `groups-${slot}`);
 
-const watchScript = (environment: Environment): string =>
+export const watchScript = (environment: Environment): string =>
   environment.WERKFLOW_LOAD_WATCH ?? join(homedir(), 'code/werkflow-planning/ops/workstation-load.py');
 
 /** How to install the watch on this machine (docs/technical/machine-setup.md, "Set up a new machine"). */
@@ -510,7 +511,12 @@ export function measuredAdmission(
   start: StartKind,
   environment: Environment = process.env,
   threads = 1,
+  ownLock?: string,
 ): Admission {
   const { reading, processes } = readMachine(environment);
-  return admission(start, reading, runningHeavyCommands(heavySlotDirectory(environment), processes), threads);
+  const directory = heavySlotDirectory(environment);
+  const verdict = admission(start, reading, runningHeavyCommands(directory, processes), threads);
+  return start === 'heavy' || start === 'setup'
+    ? diskAdmission(verdict, start, watchScript(environment), directory, ownLock)
+    : verdict;
 }

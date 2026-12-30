@@ -1,6 +1,9 @@
 import { join } from 'node:path';
 import { hasFlock, tryFlock, type HeldLock } from './heavy-slot';
-import type { Admission } from './machine-room';
+import { heavySlotDirectory, heavySlotGroups, measuredAdmission, type Admission } from './machine-room';
+import { INSTALL_LOCK } from './disk-room';
+import { runSessionCommand, withTestSession } from '../local-stack/test-session';
+import { HEAVY_SLOT_VARIABLE } from './unit-run-weight';
 
 // A new worktree's setup (scripts/setup-worktree.ts) is the one start every
 // thread makes, also a thread the owner starts in T3 Code, which no hook sees.
@@ -16,6 +19,7 @@ const POLL_MILLISECONDS = 30_000;
 const REPEAT_MILLISECONDS = 5 * 60_000;
 
 type SetupTurn = Pick<HeldLock, 'release'>;
+type SetupAdmission = Admission & { readonly disk?: HeldLock | null };
 
 /**
  * Takes the machine's one setup turn for the process `pid`, or resolves null
@@ -42,11 +46,11 @@ export function claimSetupTurn(
  */
 export async function waitForSetupTurn(wait: {
   readonly claim: () => Promise<SetupTurn | null>;
-  readonly admission: () => Admission;
+  readonly admission: () => SetupAdmission | Promise<SetupAdmission>;
   readonly announce: (waiting: { readonly reason: string; readonly since: number } | undefined) => void;
   readonly sleep?: (milliseconds: number) => Promise<void>;
   readonly now?: () => number;
-}): Promise<{ readonly verdict: Admission; readonly turn: SetupTurn }> {
+}): Promise<{ readonly verdict: SetupAdmission; readonly turn: SetupTurn }> {
   const sleep = wait.sleep ?? ((milliseconds) => new Promise((resume) => setTimeout(resume, milliseconds)));
   const now = wait.now ?? Date.now;
   const since = now();
@@ -55,7 +59,7 @@ export async function waitForSetupTurn(wait: {
   let turn: SetupTurn | null = null;
   for (;;) {
     turn ??= await wait.claim();
-    const verdict = turn ? wait.admission() : undefined;
+    const verdict = turn ? await wait.admission() : undefined;
     if (turn && verdict?.admitted) {
       if (announcedAt !== undefined) wait.announce(undefined);
       return { verdict, turn };
@@ -72,5 +76,64 @@ export async function waitForSetupTurn(wait: {
       });
     }
     await sleep(POLL_MILLISECONDS);
+  }
+}
+
+/** Worktrees and scratch installs share the turn. Only an install about to
+ * start holds disk, so a setup waiting for memory never ties up a build. */
+export async function installWithRoom(
+  cwd: string,
+  announce: Parameters<typeof waitForSetupTurn>[0]['announce'],
+  output?: (chunk: Buffer) => void,
+): Promise<number> {
+  const directory = heavySlotDirectory(process.env);
+  const flock = hasFlock();
+  const { verdict, turn } = await waitForSetupTurn({
+    claim: () => claimSetupTurn(directory, process.pid, () => flock),
+    announce,
+    admission: async () => {
+      const disk = flock
+        ? await tryFlock(join(directory, INSTALL_LOCK), process.pid, heavySlotGroups(directory, INSTALL_LOCK))
+        : null;
+      if (flock && !disk)
+        return {
+          admitted: false,
+          measured: false,
+          unwatched: false,
+          reason: 'Another install still holds its disk reservation.',
+        };
+      const result = measuredAdmission('setup', process.env, 1, INSTALL_LOCK);
+      if (!result.admitted) disk?.release();
+      if (!flock && !result.unwatched) throw new Error('Install flock to reserve disk space before setup.');
+      return { ...result, disk };
+    },
+  });
+  if (!verdict.measured) process.stdout.write(`[setup] ${verdict.reason}\n`);
+  const env = { ...process.env };
+  // Use the slot holder's existing orphan teardown, without telling the child it owns a heavy slot.
+  if (flock) process.env[HEAVY_SLOT_VARIABLE] = INSTALL_LOCK;
+  try {
+    return await withTestSession((signal) =>
+      runSessionCommand([process.execPath, 'install', '--frozen-lockfile'], {
+        cwd,
+        env,
+        signal,
+        processGroup: 'record-group',
+        onStdout: (chunk) => {
+          process.stdout.write(chunk);
+          output?.(chunk);
+        },
+        onStderr: (chunk) => {
+          process.stderr.write(chunk);
+          output?.(chunk);
+        },
+      }),
+    );
+  } finally {
+    if (env[HEAVY_SLOT_VARIABLE] === undefined) delete process.env[HEAVY_SLOT_VARIABLE];
+    else process.env[HEAVY_SLOT_VARIABLE] = env[HEAVY_SLOT_VARIABLE];
+    verdict.disk?.release();
+    turn.release();
+    await verdict.disk?.released;
   }
 }

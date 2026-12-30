@@ -315,3 +315,25 @@ test('every path falls into exactly one part of a whole-repository lint', async 
   );
   expect(owners).toEqual(paths.map((path) => [path, 1]));
 });
+
+test('agent installs use the setup turn even after a room check or a change to a fresh scratch directory', () => {
+  for (const command of [
+    'bun install',
+    'bun i --frozen-lockfile',
+    'bun run room | head && bun install --frozen-lockfile',
+    'bun run room --wait setup && bun install',
+    'cd "$scratch" && env CI=1 bun install',
+    'sh -c "bun install --ignore-scripts"',
+    'bun --cwd . install',
+  ])
+    expect(refusal(command), command).toContain('bun scripts/install-with-room.ts');
+  for (const command of [
+    'bun scripts/install-with-room.ts',
+    'bun install --help',
+    'bun run install',
+    'install -Dm644 a b',
+    'bun run room',
+  ])
+    expect(refusal(command)).toBeUndefined();
+  expect(heavyCommandRefusal('bun install', temporaryDirectory('other-project-'))).toBeUndefined();
+});

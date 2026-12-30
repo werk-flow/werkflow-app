@@ -34,5 +34,5 @@ export function dependencyStampProblem(repositoryRoot: string): string | undefin
   const stamp = join(repositoryRoot, STAMP);
   const installed = existsSync(stamp) ? readFileSync(stamp, 'utf8').trim() : undefined;
   if (installed === lockDigest(repositoryRoot)) return undefined;
-  return `This checkout was not installed from its bun.lock and wholesaler-reader pin${installed === undefined ? ' (no install stamp)' : ''}, so a check would fail on modules the change never touched. Run \`bun install --frozen-lockfile\`, then rerun.`;
+  return `This checkout was not installed from its bun.lock and wholesaler-reader pin${installed === undefined ? ' (no install stamp)' : ''}, so a check would fail on modules the change never touched. Run \`bun scripts/install-with-room.ts\`, then rerun.`;
 }

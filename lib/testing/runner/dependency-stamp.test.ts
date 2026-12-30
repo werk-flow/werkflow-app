@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { dependencyStampProblem, writeDependencyStamp } from './dependency-stamp';
 import { temporaryDirectory } from '../temporary-directory';
 
-const INSTALL = '`bun install --frozen-lockfile`';
+const INSTALL = '`bun scripts/install-with-room.ts`';
 const PIN = join('lib', 'inventory', 'wholesaler-reader-pin.json');
 
 function checkout(): string {

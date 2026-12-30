@@ -61,6 +61,7 @@ const LAUNCHERS = new Set([
 ]);
 /** Launcher flags that take the next word as their value. */
 const VALUE_FLAGS: Readonly<Record<string, ReadonlySet<string>>> = {
+  bun: new Set(['--cwd', '--config', '-c']),
   nice: new Set(['-n', '--adjustment']),
   ionice: new Set(['-c', '-n', '-p']),
   timeout: new Set(['-s', '--signal', '-k', '--kill-after']),
@@ -107,7 +108,8 @@ function startedPrograms(words: ShellWord[]): Started[] {
     }
     // `bun run tsc` and `bun x tsc` start the binary. `bun run typecheck` starts a package
     // script, whose wrapper takes the slot itself, so its name passes as a program.
-    if (name === 'bun' && (args[0] === 'run' || args[0] === 'x' || args[0] === 'exec')) args = args.slice(1);
+    const bunLauncher = name === 'bun' && (args[0] === 'run' || args[0] === 'x' || args[0] === 'exec');
+    if (bunLauncher) args = args.slice(1);
     else if (
       (name === 'pnpm' || name === 'npm' || name === 'yarn') &&
       (args[0] === 'exec' || args[0] === 'dlx')
@@ -125,6 +127,8 @@ function startedPrograms(words: ShellWord[]): Started[] {
       else break;
     }
     const head = args[index];
+    if (!bunLauncher && name === 'bun' && (head === 'install' || head === 'i'))
+      return [{ name: 'bun install', args }];
     if (!head) return [{ name, args: [] }];
     name = basename(head).replace(/\.[cm]?js$/, '');
     args = args.slice(index + 1);
@@ -351,7 +355,22 @@ function programRefusal(started: StartedProgram): string | undefined {
  * violation it does not claim to catch, and a command it cannot read passes.
  */
 export function heavyCommandRefusal(command: string, cwd: string): string | undefined {
-  return startedProgramRefusal(command, cwd, programRefusal);
+  // Keep the actionable typecheck/build refusal first in a chain.
+  let install: string | undefined;
+  const heavy = startedProgramRefusal(command, cwd, (started) => {
+    const { name, args, folder } = started;
+    if (name !== 'bun install') return programRefusal(started);
+    if (args.includes('--help') || args.includes('-h')) return undefined;
+    const at = args.indexOf('--cwd');
+    const target = at === -1 ? args.find((arg) => arg.startsWith('--cwd='))?.slice(6) : args[at + 1];
+    const path = target ? resolve(folder, expandHome(target)) : folder;
+    // The checkout may be created earlier in this very command.
+    if (isInCheckout(path) || (!existsSync(join(path, 'package.json')) && isInCheckout(cwd)))
+      install =
+        'Refused: a room check reserves no disk space. Run `bun scripts/install-with-room.ts` in the checkout to install the locked dependencies under the setup turn.';
+    return undefined;
+  });
+  return heavy ?? install;
 }
 
 /**

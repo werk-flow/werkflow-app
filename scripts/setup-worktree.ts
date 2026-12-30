@@ -2,8 +2,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { lstatSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { prodKeyEntries, unlinkProdKeyLinks } from '../lib/security/prod-key-file';
-import { heavySlotDirectory, measuredAdmission } from '../lib/testing/runner/machine-room';
-import { claimSetupTurn, waitForSetupTurn } from '../lib/testing/runner/setup-turn';
+import { installWithRoom } from '../lib/testing/runner/setup-turn';
 
 // T3 Code runs this in the background after it creates a worktree (t3.json).
 // It waits for its turn and for room on the machine (lib/testing/runner/setup-turn.ts),
@@ -76,10 +75,10 @@ async function run(command: string, args: readonly string[], required = true): P
 }
 
 // One setup at a time per machine, and none while the machine takes no start. The marker says why it waits.
-const { verdict, turn } = await waitForSetupTurn({
-  claim: () => claimSetupTurn(heavySlotDirectory(process.env), process.pid),
-  admission: () => measuredAdmission('setup'),
-  announce: (waiting) => {
+let installOutput = '';
+const installed = await installWithRoom(
+  worktree,
+  (waiting) => {
     const since = waiting && new Date(waiting.since).toISOString().slice(11, 16);
     writeFileSync(
       running,
@@ -89,10 +88,14 @@ const { verdict, turn } = await waitForSetupTurn({
     );
     process.stdout.write(waiting ? `[setup] waits: ${waiting.reason}\n` : '[setup] the wait is over.\n');
   },
-});
-if (!verdict.measured) process.stdout.write(`[setup] ${verdict.reason}\n`);
-await run(process.execPath, ['install', '--frozen-lockfile']);
-turn.release();
+  (chunk) => {
+    installOutput = (installOutput + chunk.toString()).slice(-8_000);
+  },
+);
+if (installed !== 0) {
+  failure = installOutput.trimEnd().split('\n').slice(-30).join('\n');
+  process.exit(installed);
+}
 
 // Links replace only links, so a real file the worktree owns always survives.
 function link(path: string, kind: 'file' | 'directory'): void {

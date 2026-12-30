@@ -13,7 +13,7 @@ How to ready a machine for agent work, which background jobs each machine runs, 
 3. Get the staging `.env.local` from the owner's password manager and copy it to `.env.dev-backup`, mode 600. `.env.live-backup` holds PROD keys and stays in the owner's password manager outside their [production session](environments.md#work-on-production).
 4. Each checkout configures the [staging MCP server](environments.md#which-tool-reaches-what) `supabase` in `.mcp.json` (approved in `.claude/settings.json`) and `.codex/config.toml`. Other projects get no server. Each session runs `scripts/mcp/supabase-dev.ts` from its checkout. The script allows only the staging ref and starts the server read-only with the key file's `SUPABASE_DEV_ACCESS_TOKEN`. While setup runs and the local CLI is absent, the script can use the server installed in the same repository's main checkout. Git must confirm the worktree link, and the installed version must match both checkouts' `package.json` pins. Otherwise the script waits for setup. The lookup and wait share one deadline. Setup failure or timeout prevents launch. The MCP hook reads the ref from the configuration. No token goes in the configuration or agent environment. Nobody signs in.
    - Register no `supabase` server in user scope: `claude mcp remove --scope user supabase`, and delete `[mcp_servers.supabase]` from `~/.codex/config.toml`.
-   - Run `bun install --frozen-lockfile` in the root checkout.
+   - Run `bun scripts/install-with-room.ts` in root and scratch checkouts. Setup reserves disk after checkout. Unhooked shells can bypass it.
    - Trust the root checkout in Codex; its worktrees inherit the trust. Start Codex at a checkout's root: the script path is relative.
    - For startup warnings, match the launch time in UTC against the checkout's ignored `.t3/supabase-mcp.*.json` files, newest at `0`. The revision is the launcher's SHA-256. Elapsed time resets after `restart`. A `spawned` event cannot confirm the handshake. A group-writable or world-writable `.t3` directory disables recording. Without a matching event, check the client separately for stale status.
 
@@ -21,9 +21,9 @@ How to ready a machine for agent work, which background jobs each machine runs, 
 5. On `main`, run `bunx supabase start` and `bun run stack:sync`. Create `.env.local-stack-backup` from `supabase status`, then run `bun run env:local`.
 6. Run `bunx playwright install --with-deps chromium` once.
 7. CodeRabbit: `curl -fsSL https://cli.coderabbit.ai/install.sh | sh`. The owner signs in once with `coderabbit auth login`. `bun run review:doctor` confirms both. Agents install CodeRabbit only here.
-8. Install the [background jobs](#background-jobs); `bun run room` prints numbers.
+8. Install the [background jobs](#background-jobs). `bun run room` reserves nothing.
 9. Verify: `bun run agent-access:check` passes, `bun run migrations:check` passes, `bun run prod:inspect` fails and names the PROD inspection job, `bun scripts/check-r2.ts` passes, and `WERKFLOW_VERIFY_LOCAL=1 bun run test:verify --group golden:gg-00` passes beside `bun run test:server local`.
-10. Store the "Setup worktree" action of `t3.json` in this machine's T3 Code settings: T3 Code runs it neither from `t3.json` nor from the project API's `scripts`. On a headless host, put it in `projectScriptOverrides` and in `projectSettingsOverrides.<project>.defaultProjectScripts` of `~/.t3/userdata/settings.json`, then run `t3 service restart`. Verify: a thread launched there gets `.t3/setup-done` and `.env.local` in its worktree.
+10. Copy "Setup worktree" from `t3.json` to T3 Code settings. Neither `t3.json` nor API `scripts` run it. On a headless host, put it in `projectScriptOverrides` and in `projectSettingsOverrides.<project>.defaultProjectScripts` of `~/.t3/userdata/settings.json`, then run `t3 service restart`. Verify: a thread launched there gets `.t3/setup-done` and `.env.local` in its worktree.
 
 ### A headless Linux host
 

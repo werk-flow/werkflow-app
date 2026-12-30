@@ -150,7 +150,7 @@ Between releases, a `@destructive` migration waits only for a production release
 T3 Code runs `scripts/setup-worktree.ts` per worktree.
 
 - Wait for `.t3/setup-done` before any command. `.t3/setup-running` explains delays (`lib/testing/runner/setup-turn.ts`). On `.t3/setup-failed`, fix the cause and rerun `bun scripts/setup-worktree.ts`.
-- After `bun.lock` or `lib/inventory/wholesaler-reader-pin.json` changes, run `bun install --frozen-lockfile`.
+- After `bun.lock` or `lib/inventory/wholesaler-reader-pin.json` changes, run `bun scripts/install-with-room.ts`.
 - A checkout keeps its own `.next`, workspace lock, `.agent-logs/` and ports (`lib/testing/runner/app-port.ts`).
 - Every worktree shares one local stack. Worktrees' browser groups run side by side, except one that measures or restarts a stack service: it holds the stack alone (`lib/testing/runner/stack-lock.ts`).
 - `bun run check:changed`, `test:verify`, `typecheck`, `build` (a test server's too), `lint` over 150 files or without room, and `test:unit` over 20 convention tests take a machine-wide slot (`lib/testing/runner/heavy-slot.ts`): the first unless the machine is blocked, further ones with room under the load line (`bun run room`). The PC refuses `typecheck` and `check:changed`. Serving and CI take none. A hook refuses direct whole-repository `tsc`, any `eslint` or `next build` (`lib/testing/runner/heavy-command.ts`). Other work: `bun scripts/heavy.ts -- <command>`.
