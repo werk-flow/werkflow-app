@@ -52,7 +52,7 @@ export const PENDING_STATE_LOCATORS: readonly { file: string; name: string; reas
     reason: 'month cards with an optimistic move, for the first frame after a drop',
   },
   {
-    file: 'tests/golden/support/steps/work-instructions.ts',
+    file: 'tests/golden/support/steps/work.ts',
     name: 'jobInstructionRowAsShown',
     reason: 'a checklist row while a move or toggle on it is pending, for the first-frame feedback',
   },

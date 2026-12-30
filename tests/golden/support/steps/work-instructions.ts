@@ -4,6 +4,7 @@ import { expectDefined } from '../../../../lib/testing/spec-support/expect-defin
 import { usableContentTarget } from '../browser-observation';
 import { pressKey } from './interaction';
 import { confirmed, visibleText } from './shared';
+import { jobInstructionRowAsShown } from './work';
 
 export const INSTRUCTION_EDITOR_COPY = {
   newItem: 'Neuen Schritt eingeben',
@@ -34,18 +35,6 @@ export async function addJobInstruction(page: Page, content: string): Promise<vo
 /** Every editable text field of the manager's persisted checklist points, in list order. */
 export function jobInstructionEditorFields(page: Page): Locator {
   return page.getByRole('textbox', { name: INSTRUCTION_EDITOR_COPY.editItem });
-}
-
-/**
- * A checklist row by its server id as the list shows it, unconfirmed state
- * included: for the first-frame feedback of a row action, never for a saved
- * result.
- */
-function jobInstructionRowAsShown(page: Page, rowId: string): Locator {
-  return page
-    .getByRole('main')
-    .getByTestId('job-instruction-item')
-    .and(page.locator(`[data-row-id="${rowId}"]`));
 }
 
 /**
