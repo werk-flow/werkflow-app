@@ -5,16 +5,6 @@ import { useRouter } from 'next/navigation';
 
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { deleteJob } from '@/lib/jobs/actions';
 import {
@@ -27,7 +17,7 @@ import { getJobDisplayTitle, type Job, type ProjectWithDetails } from '@/lib/job
 import { knownProjectOption } from '../forms/job-form-options';
 import { StaleWorkList } from '../shared/stale-work-list';
 import { RowActionsMenu } from '@/components/ui/row-actions-menu';
-import { rowMenuActions } from './job-actions-menu-items';
+import { lazyDeleteWorkDialog, rowMenuActions } from './job-actions-menu-items';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 
 // Only Admin and Büro see a row menu. The edit form downloads when one opens,
@@ -132,52 +122,6 @@ function useJobActionsMenuState({ job, onJobDeleted, onDeleteRequested }: JobDel
   };
 }
 
-function DeleteJobDialog({
-  jobName,
-  open,
-  stale,
-  isDeleting,
-  error,
-  onOpenChange,
-  onDelete,
-}: {
-  jobName: string;
-  open: boolean;
-  stale: boolean;
-  isDeleting: boolean;
-  error: string | null;
-  onOpenChange: (open: boolean) => void;
-  onDelete: () => void;
-}) {
-  return (
-    <AlertDialog open={open} pending={isDeleting} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Auftrag löschen?</AlertDialogTitle>
-          <AlertDialogDescription>
-            Bist du sicher, dass du den Auftrag <span className="font-medium">{jobName}</span> löschen
-            möchtest? Diese Aktion kann nicht rückgängig gemacht werden.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter error={error}>
-          <AlertDialogCancel disabled={isDeleting}>Abbrechen</AlertDialogCancel>
-          <AlertDialogAction
-            disabled={stale}
-            onClick={(event) => {
-              event.preventDefault();
-              onDelete();
-            }}
-            pending={isDeleting}
-            variant="destructive"
-          >
-            {isDeleting ? 'Wird gelöscht…' : 'Löschen'}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
-
 export function JobActionsMenu({
   job,
   detailHref,
@@ -209,7 +153,10 @@ export function JobActionsMenu({
     <>
       {!stale && (
         <RowActionsMenu
-          onOpen={lazyEditJobDialog.preload}
+          onOpen={() => {
+            lazyEditJobDialog.preload();
+            lazyDeleteWorkDialog.preload();
+          }}
           disabled={isDeleting || editWaiting}
           actions={rowMenuActions({
             openDetails: () => router.push(detailHref),
@@ -220,8 +167,9 @@ export function JobActionsMenu({
       )}
 
       {showDeleteDialog !== undefined && (
-        <DeleteJobDialog
-          jobName={`${job.jobNumber ? `${job.jobNumber} – ` : ''}${displayTitle}`}
+        <lazyDeleteWorkDialog.Dialog
+          kind="job"
+          name={`${job.jobNumber ? `${job.jobNumber} – ` : ''}${displayTitle}`}
           open={showDeleteDialog}
           stale={stale}
           isDeleting={isDeleting}

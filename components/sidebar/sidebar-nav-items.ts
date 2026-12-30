@@ -10,7 +10,6 @@ import {
   Inbox,
   ListTodo,
   Award,
-  ClipboardList,
   Wrench,
   ReceiptText,
   Receipt,
@@ -136,13 +135,6 @@ const navItems: NavEntry[] = [
     managerOrAbove: true,
   },
   {
-    href: '/arbeitsvorlagen',
-    label: 'Arbeitsvorlagen',
-    icon: ClipboardList,
-    group: 'Betrieb',
-    managerOrAbove: true,
-  },
-  {
     href: '/kennzahlen',
     label: 'Wochenzahlen',
     icon: BarChart3,
@@ -186,6 +178,7 @@ export function navItemsFor(role: OrgRole | undefined): NavItem[] {
 
 /** Whether the item is the highlighted sidebar entry for `pathname`. */
 export function isNavItemActive(item: Pick<NavItem, 'href' | 'activePrefix'>, pathname: string): boolean {
+  if (pathname === '/arbeitsvorlagen') return item.href === '/auftraege';
   const section = item.activePrefix ?? item.href;
   return pathname === section || pathname.startsWith(section + '/');
 }
