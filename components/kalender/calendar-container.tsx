@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useCallback, useEffect, useMemo, useRef } from 'react';
+import { useContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Undo2 } from 'lucide-react';
 import { CalendarDragProvider } from './drag-engine/drag-engine';
 import { CalendarLiveRegion, useCalendarAnnounce } from './surface/live-region';
@@ -200,6 +200,17 @@ function useCalendarCommandKeys(
   });
 }
 
+/** The office week shows its skeleton only on arrival. Once the range has
+ * settled, a join catch-up must not take the same window back to that frame. */
+function useWeekPresented(viewState: CalendarViewState, office: boolean, pending: boolean) {
+  const { view, needed } = viewState;
+  const week = office && view === 'week' ? `${needed.start.getTime()}:${needed.end.getTime()}` : null;
+  const [presented, setPresented] = useState(pending ? null : week);
+  const next = pending && week !== presented ? null : week;
+  if (next !== presented) setPresented(next);
+  return week !== null && week === presented;
+}
+
 /**
  * The second half of the scoped calendar's hooks, built on the reads: the
  * optimistic owner, the manual-entry bridge, the shortcuts, the
@@ -216,7 +227,10 @@ function useScopedCalendarFlows(
   // The skeleton replaces the grid only while no data exists at all (first
   // open, organization switch). Navigating to an uncovered window keeps the
   // grid mounted and marks it busy.
-  const isLoading = readiness.kind === 'loading' && !readiness.hasData;
+  const weekPresented = useWeekPresented(viewState, isAdminOrManager, readiness.kind === 'loading');
+  const awaitingFirstData = readiness.kind === 'loading' && !readiness.hasData;
+  const isLoading = awaitingFirstData && !weekPresented;
+  const showUnavailable = readiness.kind === 'unavailable' || (awaitingFirstData && weekPresented);
   const isReloading = readiness.kind === 'loading' && readiness.hasData;
 
   const mutations = useScopedCalendarMutations(reads);
@@ -260,11 +274,10 @@ function useScopedCalendarFlows(
     members,
   });
 
-  const showUnavailable = !isLoading && readiness.kind === 'unavailable';
   const calendarStale = readiness.kind === 'ready' && readiness.isStale;
   const verticalScroller = useCallback(() => scrollContainerRef.current, []);
   useCalendarStateMarker(scrollContainerRef, {
-    readinessKind: readiness.kind,
+    readinessKind: showUnavailable ? 'unavailable' : readiness.kind,
     calendarStale,
     view,
     neededStartIso: needed.start.toISOString(),
