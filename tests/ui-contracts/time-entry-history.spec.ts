@@ -20,6 +20,14 @@ test('the office phone keeps the longest status at the right of the first line',
   const card = row(page, 'correction:day:start');
   await expect(card.getByText('Arbeit · Start', { exact: true })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
+  const name = card.getByText('Alex Test', { exact: true });
+  const time = card.getByText('07.09.2026, 07:00', { exact: true });
+  for (const width of [320, 375, 640]) {
+    await page.setViewportSize({ width, height: 800 });
+    const secondary = width < 640 ? '14px' : '13px';
+    await expect(name).toHaveCSS('font-size', secondary);
+    await expect(time).toHaveCSS('font-size', secondary);
+  }
   // Stress the existing card with the longest labels without changing the fixture's approved entry.
   await card.getByText('Arbeit · Start', { exact: true }).evaluate((node) => {
     node.textContent = 'Interne Tätigkeit · Start';

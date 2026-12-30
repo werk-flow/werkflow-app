@@ -214,7 +214,13 @@ export function HistoryLoading({ office }: { office: boolean }) {
 export const ACTIVITY_ROW = 'flex flex-col min-h-13 gap-2 md:flex-row md:items-center md:py-2';
 
 function loadingRow(index: number, office: boolean) {
-  const action = <Skeleton className="h-11 w-28 md:h-7.5" />;
+  // The label grows on phones. A fixed width puts the second action too far left.
+  const action = (
+    <Skeleton
+      className="h-11 md:h-7.5"
+      style={{ width: 'calc(var(--text-action) * 8 + var(--spacing) * 2)' }}
+    />
+  );
   return (
     <ListRow key={index} skeleton variant="result" className={office ? 'space-y-1' : ACTIVITY_ROW}>
       <div className="min-w-0 flex-1 space-y-1">

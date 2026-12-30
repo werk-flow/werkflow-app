@@ -176,3 +176,94 @@ test('the narrow office table keeps both times and the long correction action in
   await expect(action).toBeInViewport({ ratio: 1 });
   expect(await action.evaluate((node) => node.scrollHeight - node.clientHeight)).toBe(0);
 });
+
+function correctionBounds(buttons: Locator) {
+  return buttons.evaluateAll((nodes) => {
+    const first = nodes[0]?.getBoundingClientRect();
+    const last = nodes.at(-1)?.getBoundingClientRect();
+    const box = nodes[0]?.closest('[data-slot="list-row"], tr')?.getBoundingClientRect();
+    if (!first || !last || !box) throw new Error('Missing correction target or row');
+    return {
+      left: first.left,
+      right: last.right,
+      lastLeft: last.left,
+      height: first.height,
+      top: first.top - box.top,
+      rowHeight: box.height,
+    };
+  });
+}
+
+for (const role of ['employee', 'buero'] as const) {
+  test(`${role} history keeps correction targets aligned as the row content changes`, async ({ page }) => {
+    const own = role === 'employee';
+    await page.addInitScript(() => {
+      window.holdHistory = true;
+    });
+    await openContractFixture(page, `entry-history-${role}`, {
+      stylesheet: true,
+      extraCss: appFonts() + 'main { padding-inline: 1rem; }' + officePane,
+    });
+    const entries = page.getByRole('region', { name: 'Zeiteinträge', exact: true });
+    const placeholder = entries.locator(
+      own
+        ? '#history-day-loading-0 + div > [data-skeleton]:first-child'
+        : '[data-slot="list-row"][data-skeleton]:first-child:visible, tbody tr:first-child:visible',
+    );
+    await expect(placeholder).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const places = placeholder.locator(
+      ':scope > :last-child [data-slot="skeleton"], :scope > [data-slot="skeleton"]:last-child',
+    );
+    const loading = new Map<number, Awaited<ReturnType<typeof correctionBounds>>>();
+    for (const width of [320, 375, 768, 1280, 1920]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(places).toHaveCount(own ? 2 : 1);
+      loading.set(width, await correctionBounds(places));
+    }
+    await page.evaluate(() => window.releaseHistory());
+    const start = entries.locator('[data-time-entry="correction:day:start"]');
+    const row = start.filter({ visible: true });
+    const buttons = row.getByRole('button');
+    await expect(buttons).toHaveCount(own ? 2 : 1);
+    // Compare the same content as the loading card, without the optional review date.
+    if (!own) {
+      await page.setViewportSize({ width: 375, height: 800 });
+      await row.getByText(/^Bearbeitet am/).evaluate((node) => node.remove());
+    }
+    for (const [width, before] of loading) {
+      await page.setViewportSize({ width, height: 800 });
+      const ready = await correctionBounds(buttons);
+      expect(ready.height).toBe(width < 768 ? 44 : 30);
+      expect(before.height).toBe(ready.height);
+      for (const edge of ['left', 'right', 'top'] as const)
+        expect.soft(Math.abs(ready[edge] - before[edge]), `${edge} at ${width}`).toBeLessThanOrEqual(8);
+    }
+    // Hold the first action constant. Only the optional end or the name length changes.
+    if (own) {
+      await row
+        .getByRole('button', { name: 'Ende korrigieren', exact: true })
+        .evaluate((node) => node.remove());
+    } else {
+      // The office renders both a card and a table row.
+      const names = start.getByText('Alex Test', { exact: true });
+      await expect(names).toHaveCount(2);
+      await names.evaluateAll((nodes) => {
+        for (const name of nodes) name.textContent = 'Alex ' + 'W'.repeat(80);
+      });
+    }
+    await expect(buttons).toHaveCount(1);
+    for (const [width, before] of loading) {
+      await page.setViewportSize({ width, height: 800 });
+      const single = await correctionBounds(buttons);
+      const phone = width < 768;
+      const edge = phone ? 'left' : 'right';
+      expect(single[edge]).toBe(before[edge]);
+      if (!phone && own) expect(single.left).toBeGreaterThanOrEqual(before.lastLeft);
+      const growth = single.rowHeight - before.rowHeight;
+      if (!own) expect(growth).toBeGreaterThan(0);
+      // A card flows below its text. A table or activity row centers the action.
+      expect(Math.abs(single.top - before.top - (phone ? growth : growth / 2))).toBeLessThanOrEqual(1);
+    }
+  });
+}
