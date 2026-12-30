@@ -93,6 +93,7 @@ export function CalendarBody(props: CalendarBodyProps): React.JSX.Element {
         {...unconfirmedMarker(unconfirmed)}
       >
         <CalendarColumn>
+          {staleWeek && !queue?.phone && readError}
           <ScrollRegion
             name="calendar"
             axes="both"
@@ -139,8 +140,9 @@ export function CalendarBody(props: CalendarBodyProps): React.JSX.Element {
           />
         )}
       </div>
-      {/* The retry takes room at the bottom. On a short phone leave at least one queue card above it. */}
-      {staleWeek && readError}
+      {/* The phone queue comes before retry in the tab order. Lay the notice above
+          the plan after the old slot has saved its focus and visible bounds. */}
+      {staleWeek && queue?.phone && <div className="order-first">{readError}</div>}
     </>
   );
 }
@@ -166,7 +168,10 @@ function useCalendarNotice({
   const Notice = staleWeek ? CalendarRetry : SectionError;
   const readError = title ? (
     <Notice
-      className={cn(inset ? 'px-4' : 'px-4 sm:px-6 md:px-8 2xl:px-10', staleWeek && 'border-t py-2 sm:py-4')}
+      className={cn(
+        staleWeek ? 'border-b py-2 sm:py-4' : inset ? 'px-4' : 'px-4 sm:px-6 md:px-8 2xl:px-10',
+        staleWeek && queue?.phone && 'px-4',
+      )}
       title={title}
       onRetry={() => {
         if (queue?.active && showUnavailable) scrollContainerRef.current?.focus({ preventScroll: true });
@@ -204,12 +209,15 @@ function CalendarPlan({
   return (
     <>
       {firstWeek && loadingPhoneWeek(weekColumns(viewState, todayIso), 6, viewState.phoneSelection.date)}
+      {/* Detach both parts together so the queue can measure focus before the dates disappear. */}
       {queue.inert && (
-        <PhoneDates
-          columns={weekColumns(viewState, todayIso)}
-          loading="rows"
-          selectedDate={viewState.phoneSelection.date}
-        />
+        <div className="contents">
+          <PhoneDates
+            columns={weekColumns(viewState, todayIso)}
+            loading="rows"
+            selectedDate={viewState.phoneSelection.date}
+          />
+        </div>
       )}
       {/* Keep the queue outside the inert plan without moving it above the date strip. */}
       <div

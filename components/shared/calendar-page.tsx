@@ -17,6 +17,66 @@ import { EmbeddedCalendarContext } from '@/components/kalender/embedded-calendar
 import { PageHeader } from './page-header';
 import { PageBody, PageShell } from './page-shell';
 
+// React moves the independent queue between the live and disabled date strips.
+// While the host is detached the list can shrink enough to clamp scrollTop.
+function usePhoneQueueSlot(target: HTMLDivElement | null, setTarget: (node: HTMLDivElement | null) => void) {
+  const saved = useRef<{
+    scroller: Element;
+    offset: number;
+    focused: HTMLElement | null;
+    visible: boolean;
+  } | null>(null);
+  useLayoutEffect(() => {
+    const previous = saved.current;
+    saved.current = null;
+    if (!previous || !target) return;
+    const { scroller, offset, focused, visible } = previous;
+    if (!scroller.contains(target)) return;
+    scroller.scrollTop = offset;
+    if (!focused || !target.contains(focused) || document.activeElement !== document.body) return;
+    focused.focus({ preventScroll: true });
+    // A worker who has scrolled past the job must stay with the later visits.
+    if (!visible) return;
+    // The shell can briefly give the pane zero height during recovery.
+    // Wait for its actual bounds and respect any intervening focus or scroll.
+    const restored = scroller.scrollTop;
+    const observer = new ResizeObserver(() => {
+      const pane = scroller.getBoundingClientRect();
+      if (!pane.height) return;
+      observer.disconnect();
+      if (document.activeElement !== focused || scroller.scrollTop !== restored) return;
+      const card = focused.getBoundingClientRect();
+      const strip = scroller.querySelector('[data-week-part]')?.getBoundingClientRect();
+      if (card.top < Math.max(pane.top, strip?.bottom ?? pane.top) || card.bottom > pane.bottom)
+        focused.scrollIntoView({ block: 'center', inline: 'nearest' });
+    });
+    observer.observe(scroller);
+    return () => observer.disconnect();
+  }, [target]);
+  return useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node) return;
+      setTarget(node);
+      return () => {
+        setTarget(null);
+        const scroller = node.closest('[data-calendar-scroll-container]');
+        if (!scroller) return;
+        const active = document.activeElement;
+        const focused = active instanceof HTMLElement && node.contains(active) ? active : null;
+        const pane = scroller.getBoundingClientRect();
+        const card = focused?.getBoundingClientRect();
+        saved.current = {
+          scroller,
+          offset: scroller.scrollTop,
+          focused,
+          visible: !!card && card.bottom > pane.top && card.top < pane.bottom,
+        };
+      };
+    },
+    [setTarget],
+  );
+}
+
 /** A single queue follows the calendar pane, including Start's narrower column. */
 export function useCalendarQueue(
   active: boolean,
@@ -35,39 +95,7 @@ export function useCalendarQueue(
   const snapshot = firstFrame ? preview : undefined;
   const [wide, setWide] = useState(false);
   const [target, setTarget] = useState<HTMLDivElement | null>(null);
-  // The phone replaces its strip when a read fails. Capture focus before React
-  // detaches the old slot, while the independent queue still owns it.
-  const phoneFocus = useRef<HTMLElement | null>(null);
-  const phoneSlot = useCallback((node: HTMLDivElement | null) => {
-    if (!node) return;
-    setTarget(node);
-    return () => {
-      const focused = document.activeElement;
-      phoneFocus.current = focused instanceof HTMLElement && node.contains(focused) ? focused : null;
-      setTarget(null);
-    };
-  }, []);
-  useLayoutEffect(() => {
-    const focused = phoneFocus.current;
-    phoneFocus.current = null;
-    if (!focused || !target?.contains(focused) || document.activeElement !== document.body) return;
-    focused.focus({ preventScroll: true });
-    // The portal can still have zero height until the header yields space.
-    // Reveal a clipped job without pulling someone who scrolled past it back.
-    const scroller = target.closest('[data-calendar-scroll-container]');
-    if (!scroller) return;
-    const observer = new ResizeObserver(() => {
-      const pane = scroller.getBoundingClientRect();
-      if (!pane.height) return;
-      observer.disconnect();
-      if (document.activeElement !== focused) return;
-      const card = focused.getBoundingClientRect();
-      if (card.bottom > pane.top && card.top < pane.bottom)
-        focused.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    });
-    observer.observe(scroller);
-    return () => observer.disconnect();
-  }, [target]);
+  const phoneSlot = usePhoneQueueSlot(target, setTarget);
   const header = useCallback(
     (pane: HTMLDivElement | null) => {
       if (!active || phone || !pane) return;
@@ -173,6 +201,22 @@ type CalendarPageHeaderProps = {
   tools: ReactNode;
 };
 
+function calendarSubtitle(summary: ReactNode, total: number | undefined, withQueue: boolean) {
+  const period = (
+    <>
+      {summary}
+      {total != null && <> · {total} ohne Termin</>}
+    </>
+  );
+  if (!withQueue) return period;
+  return (
+    <div className="flex">
+      <span aria-hidden className="h-10 @3xl:hidden" />
+      <div className="min-w-0">{period}</div>
+    </div>
+  );
+}
+
 /** The period belongs to the title. On narrow screens it shares the arrows' line. */
 export function CalendarPageHeader({
   officeWeek,
@@ -187,6 +231,9 @@ export function CalendarPageHeader({
 }: CalendarPageHeaderProps) {
   const embedded = useContext(EmbeddedCalendarContext);
   const slot = useContext(CalendarQueueContext);
+  // Start already has a title bar protecting the shell actions. Standalone
+  // Kalender must keep its own in place while the short toolbar scrolls.
+  const pinTitle = slot?.inert && !embedded;
   const figures = queue && (
     <div
       data-pattern-region={embedded ? undefined : 'figures'}
@@ -195,34 +242,29 @@ export function CalendarPageHeader({
       {queue}
     </div>
   );
-  const period = (
-    <>
-      {summary}
-      {slot?.total != null && <> · {slot.total} ohne Termin</>}
-    </>
-  );
   return (
     // The pane width, not the viewport, decides whether Start has room for a rail.
-    <div ref={slot?.header} className="group/calendar @container overflow-y-auto">
-      <PageHeader
-        {...(embedded ? {} : { pattern: 'list-page' })}
-        title="Kalender"
-        actions={embedded ? action : <div data-pattern-region="primary">{action}</div>}
-        phoneAction={phoneAction}
-        subtitle={
-          queue ? (
-            <div className="flex">
-              <span aria-hidden className="h-10 @3xl:hidden" />
-              <div className="min-w-0">{period}</div>
-            </div>
-          ) : (
-            period
-          )
-        }
-      />
+    <div
+      ref={slot?.header}
+      className={cn(
+        'group/calendar @container overflow-y-auto',
+        slot?.inert && 'order-first',
+        pinTitle && 'flex flex-col',
+      )}
+    >
+      <div className={slot?.inert && embedded ? undefined : 'contents'}>
+        <PageHeader
+          {...(embedded ? {} : { pattern: 'list-page' })}
+          title="Kalender"
+          actions={embedded ? action : <div data-pattern-region="primary">{action}</div>}
+          phoneAction={phoneAction}
+          subtitle={calendarSubtitle(summary, slot?.total, Boolean(queue))}
+        />
+      </div>
       <div
         className={cn(
           'flex flex-col gap-2 px-4 py-2 sm:px-6 md:px-8 2xl:px-10',
+          pinTitle && 'overflow-y-auto',
           officeWeek && 'md:py-2.5',
           'md:pt-4',
         )}
