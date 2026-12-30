@@ -9,7 +9,7 @@ import {
   showPlanningMonth,
 } from './support/steps/calendar';
 import { addTeamMemberViaManagement, createTeamViaManagement } from './support/steps/qualifications';
-import { createJob } from './support/steps/work';
+import { createJob } from './support/steps/work-creation';
 import { expectLiveWithin, expectReadyWithin } from './support/live';
 import { createRolePage } from './support/sessions';
 
