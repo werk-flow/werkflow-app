@@ -51,6 +51,16 @@ public final class DictationTest {
     same("Its recognizer stops and goes once", phone.calls, "start", "stop", "destroy");
   }
 
+  private static void finishBeforeReady() {
+    var test = new DictationTest();
+    var phone = test.start(1);
+    test.dictation.finish(1);
+    // Android connects to its service first and only then runs the start and the stop.
+    phone.listener.onReadyForSpeech(null);
+    phone.listener.onResults(new Bundle("Zwei"));
+    same("A microphone that is off never listens again", test.sent, "1 processing", "1 final Zwei");
+  }
+
   private static void cancelIsFinal() {
     var test = new DictationTest();
     var old = test.start(1);
@@ -127,6 +137,7 @@ public final class DictationTest {
 
   public static void main(String[] args) {
     wordsArriveOnce();
+    finishBeforeReady();
     cancelIsFinal();
     startReplaces();
     errorsHaveAReason();

@@ -81,6 +81,14 @@ export type DictationEngine = {
 };
 
 const STATE_LIMIT_MS = 5_000;
+/** How long the phone may stay silent once the microphone is off. Each event starts the time again. */
+const SILENCE_LIMIT_MS = 10_000;
+
+type Running = {
+  attempt: number;
+  receive: (event: DictationEvent) => void;
+  silence?: ReturnType<typeof setTimeout>;
+};
 
 /** An unclear model may be tried: the attempt stays offline and reports a missing model itself. */
 export function canDictate({ model }: ModelState): boolean {
@@ -97,20 +105,33 @@ const permissionOf = ({ granted, canAskAgain }: PermissionAnswer): Permission =>
 
 export function dictationEngine(native: NativeDictation): DictationEngine {
   let lastAttempt = 0;
-  let current: { attempt: number; receive: (event: DictationEvent) => void } | undefined;
+  let current: Running | undefined;
 
   function pass(event: DictationEvent): void {
     // An event can already be on its way when its attempt is cancelled.
     if (event.attempt !== current?.attempt) return;
     const { receive } = current;
     if (event.type === 'final' || event.type === 'error') current = undefined;
+    else if (event.type === 'processing' || current.silence) awaitWords(current);
     receive(event);
   }
   native.addListener('onDictation', pass);
 
+  function awaitWords(running: Running): void {
+    clearTimeout(running.silence);
+    running.silence = setTimeout(() => fail(running.attempt, 'silent'), SILENCE_LIMIT_MS);
+  }
+
+  /** Ends an attempt that the phone does not end itself. Its microphone may still be on. */
+  function fail(attempt: number, code: string): void {
+    if (current?.attempt !== attempt) return;
+    ask(attempt, 'cancel');
+    pass({ type: 'error', attempt, reason: 'failed', code });
+  }
+
   /** The phone answers for the attempt itself; a call that fails must still end it. */
   function ask(attempt: number, call: 'start' | 'finish' | 'cancel'): void {
-    native[call](attempt).catch(() => pass({ type: 'error', attempt, reason: 'failed', code: call }));
+    native[call](attempt).catch(() => fail(attempt, call));
   }
 
   async function state(): Promise<ModelState> {
@@ -138,17 +159,23 @@ export function dictationEngine(native: NativeDictation): DictationEngine {
     permission: async () => permissionOf(await native.permission()),
     askPermission: async () => permissionOf(await native.askPermission()),
     start(receive) {
-      if (current) {
-        const { attempt } = current;
-        ask(attempt, 'cancel');
-        pass({ type: 'error', attempt, reason: 'interrupted', code: 'replaced' });
-      }
+      const replaced = current;
+      if (replaced) ask(replaced.attempt, 'cancel');
       const attempt = ++lastAttempt;
       current = { attempt, receive };
       ask(attempt, 'start');
+      // Last, because its receiver may start an attempt of its own, which then replaces this one.
+      replaced?.receive({
+        type: 'error',
+        attempt: replaced.attempt,
+        reason: 'interrupted',
+        code: 'replaced',
+      });
       return {
         finish: () => {
-          if (current?.attempt === attempt) ask(attempt, 'finish');
+          if (current?.attempt !== attempt) return;
+          awaitWords(current);
+          ask(attempt, 'finish');
         },
         cancel: () => {
           if (current?.attempt !== attempt) return;

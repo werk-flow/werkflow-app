@@ -19,7 +19,8 @@ final class SoundConverter: @unchecked Sendable {
     self.target = target
   }
 
-  func convert(_ sound: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+  /// Nothing when the converter still holds the sound back. Sound it cannot convert is an error.
+  func convert(_ sound: AVAudioPCMBuffer) throws -> AVAudioPCMBuffer? {
     if converter?.inputFormat != sound.format {
       converter = AVAudioConverter(from: sound.format, to: target)
       // Otherwise the first buffer waits for sound that never comes.
@@ -28,7 +29,7 @@ final class SoundConverter: @unchecked Sendable {
     let ratio = target.sampleRate / sound.format.sampleRate
     let capacity = AVAudioFrameCount((Double(sound.frameLength) * ratio).rounded(.up)) + 1
     guard let converter, let result = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: capacity)
-    else { return nil }
+    else { throw DictationProblem(failure: .failed, code: "converter") }
     // Read once, on this thread, before `convert` returns.
     nonisolated(unsafe) var next: AVAudioPCMBuffer? = sound
     var problem: NSError?
@@ -37,7 +38,10 @@ final class SoundConverter: @unchecked Sendable {
       state.pointee = next == nil ? .noDataNow : .haveData
       return next
     }
-    return status == .error || result.frameLength == 0 ? nil : result
+    guard status != .error else {
+      throw DictationProblem(failure: .failed, code: "conversion \(problem?.code ?? 0)")
+    }
+    return result.frameLength == 0 ? nil : result
   }
 }
 
@@ -57,7 +61,7 @@ final class SoundConverter: @unchecked Sendable {
       }
       let engine = AVAudioEngine()
       self.engine = engine
-      try session.setCategory(.record, mode: .measurement, options: .duckOthers)
+      try session.setCategory(.record, mode: .measurement)
       try session.setActive(true)
       let input = engine.inputNode
       let format = input.outputFormat(forBus: 0)

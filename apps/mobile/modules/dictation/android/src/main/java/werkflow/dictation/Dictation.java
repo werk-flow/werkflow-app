@@ -111,7 +111,8 @@ final class Dictation {
     }
 
     @Override public void onReadyForSpeech(Bundle params) {
-      if (current == this) send.accept(event(id, "listening"));
+      // A finish can come first: Android only then runs the start and the stop it has queued.
+      if (current == this && !processing) send.accept(event(id, "listening"));
     }
 
     @Override public void onPartialResults(Bundle heard) {

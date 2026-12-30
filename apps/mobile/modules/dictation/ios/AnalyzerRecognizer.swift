@@ -85,7 +85,12 @@ func analyzerProblem(_ error: any Error) -> DictationProblem {
     do {
       let converter = SoundConverter(to: format)
       try sound.start({ [writer] in
-        if let converted = converter.convert($0) { writer.yield(AnalyzerInput(buffer: converted)) }
+        do {
+          if let converted = try converter.convert($0) { writer.yield(AnalyzerInput(buffer: converted)) }
+        } catch {
+          let problem = analyzerProblem(error)
+          Task { @MainActor in report(.error(problem.failure, code: problem.code)) }
+        }
       }) { report(.error(.interrupted, code: $0)) }
       report(.listening)
       guard let end = try await analyzer.analyzeSequence(input) else {

@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, expect, jest, test } from 'bun:test';
-import { canDictate, canInstall, dictationEngine, type DictationEvent, type NativeDictation } from './engine';
+import {
+  canDictate,
+  canInstall,
+  dictationEngine,
+  type Attempt,
+  type DictationEvent,
+  type NativeDictation,
+} from './engine';
 
 /** The phone's side as a script: it keeps what the app asked for and sends what a test tells it to. */
 function phone() {
@@ -9,6 +16,7 @@ function phone() {
     state: (): Promise<unknown> => Promise.resolve({ model: 'installed' }),
     install: (): Promise<void> => Promise.resolve(),
     start: (): Promise<void> => Promise.resolve(),
+    finish: (): Promise<void> => Promise.resolve(),
   };
   const native: NativeDictation = {
     addListener: (_, listener) => {
@@ -19,7 +27,7 @@ function phone() {
     permission: () => Promise.resolve({ granted: false, canAskAgain: true }),
     askPermission: () => Promise.resolve({ granted: false, canAskAgain: false }),
     start: (attempt) => (calls.push(`start ${attempt}`), answers.start()),
-    finish: async (attempt) => void calls.push(`finish ${attempt}`),
+    finish: (attempt) => (calls.push(`finish ${attempt}`), answers.finish()),
     cancel: async (attempt) => void calls.push(`cancel ${attempt}`),
   };
   return { calls, answers, send: (event: DictationEvent) => send(event), engine: dictationEngine(native) };
@@ -139,6 +147,78 @@ test('a second dictation interrupts the first and tells it so', () => {
   engine.start(() => {});
   expect(first).toEqual([{ type: 'error', attempt: 1, reason: 'interrupted', code: 'replaced' }]);
   expect(calls).toEqual(['start 1', 'cancel 1', 'start 2']);
+});
+
+test('a receiver that starts again when it is interrupted leaves no attempt without an end', () => {
+  const { calls, send, engine } = phone();
+  const got: DictationEvent[] = [];
+  const receive = (event: DictationEvent) => void got.push(event);
+  engine.start((event) => {
+    receive(event);
+    engine.start(receive);
+  });
+  engine.start(receive);
+  send({ type: 'final', attempt: 3, text: 'neu' });
+  expect(got).toEqual([
+    { type: 'error', attempt: 1, reason: 'interrupted', code: 'replaced' },
+    { type: 'error', attempt: 2, reason: 'interrupted', code: 'replaced' },
+    { type: 'final', attempt: 3, text: 'neu' },
+  ]);
+  expect(calls).toEqual(['start 1', 'cancel 1', 'start 2', 'cancel 2', 'start 3']);
+});
+
+test('a phone that stays silent after the microphone is off ends the attempt after ten seconds', () => {
+  for (const [ends, turnOff] of [
+    ['by the person', (attempt: Attempt) => attempt.finish()],
+    [
+      'by the phone',
+      (_: Attempt, send: (event: DictationEvent) => void) => send({ type: 'processing', attempt: 1 }),
+    ],
+  ] as const) {
+    const { calls, send, engine } = phone();
+    const got: DictationEvent[] = [];
+    turnOff(
+      engine.start((event) => got.push(event)),
+      send,
+    );
+    jest.advanceTimersByTime(9_000);
+    send({ type: 'interim', attempt: 1, text: 'Zwei' });
+    jest.advanceTimersByTime(9_999);
+    expect(got.at(-1), ends).toEqual({ type: 'interim', attempt: 1, text: 'Zwei' });
+    jest.advanceTimersByTime(1);
+    send({ type: 'final', attempt: 1, text: 'zu spät' });
+    expect(got.at(-1), ends).toEqual({ type: 'error', attempt: 1, reason: 'failed', code: 'silent' });
+    expect(calls.at(-1), ends).toBe('cancel 1');
+  }
+});
+
+test('the wait for the last words ends with its attempt and never starts while the microphone is on', () => {
+  const { calls, send, engine } = phone();
+  const got: DictationEvent[] = [];
+  const receive = (event: DictationEvent) => void got.push(event);
+  engine.start(receive).finish();
+  send({ type: 'final', attempt: 1, text: 'fertig' });
+  const dropped = engine.start(receive);
+  dropped.finish();
+  dropped.cancel();
+  engine.start(receive).finish();
+  engine.start(receive);
+  send({ type: 'listening', attempt: 4 });
+  const before = [...calls];
+  jest.advanceTimersByTime(600_000);
+  expect(calls).toEqual(before);
+  expect(got.at(-1)).toEqual({ type: 'listening', attempt: 4 });
+});
+
+test('a finish that the phone refuses still releases the microphone', async () => {
+  const { calls, answers, engine } = phone();
+  const got: DictationEvent[] = [];
+  answers.finish = () => Promise.reject(new Error('service died'));
+  engine.start((event) => got.push(event)).finish();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(got).toEqual([{ type: 'error', attempt: 1, reason: 'failed', code: 'finish' }]);
+  expect(calls).toEqual(['start 1', 'finish 1', 'cancel 1']);
 });
 
 test('a start that the phone refuses ends its own attempt only', async () => {

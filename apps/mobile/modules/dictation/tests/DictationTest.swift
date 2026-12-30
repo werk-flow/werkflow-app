@@ -188,13 +188,20 @@ struct DictationTest {
     var loudest: Int16 = 0
     let tenth = tone()
     for _ in 0..<600 {
-      guard let part = converter.convert(tenth), let samples = part.int16ChannelData?[0] else { continue }
+      guard let part = try converter.convert(tenth), let samples = part.int16ChannelData?[0] else { continue }
       frames += Int(part.frameLength)
       for i in 0..<Int(part.frameLength) { loudest = max(loudest, samples[i]) }
     }
     // The converter holds back its own delay, at most 20 ms. One lost frame per buffer would exceed that.
     precondition((0..<320).contains(960_000 - frames), "A minute stays a minute: \(frames)")
     precondition(loudest > 12_000 && loudest < 20_000, "The tone stays as loud: \(loudest)")
+
+    // Apple's converter refuses one sample per second.
+    var problem: DictationProblem?
+    do { _ = try SoundConverter(to: format(1, .pcmFormatInt16)).convert(tenth) } catch {
+      problem = error as? DictationProblem
+    }
+    precondition(problem == .init(failure: .failed, code: "converter"), "Sound that cannot be converted is an error")
   }
 
   @MainActor final class Tone: SoundSource {

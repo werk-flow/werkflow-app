@@ -87,9 +87,18 @@ private fun germanSpeech() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private suspend fun germanModel(context: Context): Map<String, String> {
   if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) return mapOf("model" to "unsupported")
+  val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+  try {
+    return askForGerman(context, recognizer)
+  } finally {
+    recognizer.destroy()
+  }
+}
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private suspend fun askForGerman(context: Context, recognizer: SpeechRecognizer): Map<String, String> {
   val answer = CompletableDeferred<Map<String, String>>()
   val callback = GermanModelCallback(Handler(Looper.getMainLooper())) { answer.complete(it) }
-  val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
   try {
     // A service may never answer. The app gives up after the same time (src/dictation/engine.ts).
     return withTimeoutOrNull(5_000) {
@@ -98,7 +107,6 @@ private suspend fun germanModel(context: Context): Map<String, String> {
     } ?: mapOf("model" to "error")
   } finally {
     callback.close()
-    recognizer.destroy()
   }
 }
 
@@ -110,6 +118,9 @@ private suspend fun installGerman(context: Context) {
   try {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
       recognizer.triggerModelDownload(germanSpeech())
+      // Android queues the request until its service is connected, and destroy() empties the queue.
+      // It works in order, so an answer to a later question shows that the request went out.
+      askForGerman(context, recognizer)
       return
     }
     val failure = CompletableDeferred<Int?>()
