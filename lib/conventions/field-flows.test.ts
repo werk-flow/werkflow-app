@@ -319,7 +319,9 @@ test('no flow names a visit by its bare title or expects an iPhone to ask before
 // put Heute back at the top, and a visit keeps its scroll position while the editor is open.
 test('Heute pulls offline and back online before scrolling the visits', () => {
   const [, commands] = flowSchema.parse(Bun.YAML.parse(tree.files.get('heute.yaml') ?? ''));
-  const firstScroll = commands.findIndex((step) => typeof step !== 'string' && step.scrollUntilVisible);
+  const firstScroll = commands.findIndex((step) =>
+    typeof step === 'string' ? step === 'scroll' : 'scrollUntilVisible' in step || 'scroll' in step,
+  );
   expect(firstScroll).toBeGreaterThan(0);
   const atTop = commands.slice(0, firstScroll);
   expect(atTop.filter((step) => typeof step !== 'string' && step.swipe)).toHaveLength(2);
@@ -329,14 +331,19 @@ test('Heute pulls offline and back online before scrolling the visits', () => {
 
 test('the next outcome starts above the previous report before looking down for the saved one', () => {
   const [, commands] = flowSchema.parse(Bun.YAML.parse(tree.files.get('visit-outcome.yaml') ?? ''));
-  const scrolls = commands.flatMap((step) =>
-    typeof step === 'string'
-      ? []
-      : (z.looseObject({ element: z.string() }).safeParse(step.scrollUntilVisible).data ?? []),
+  const previous = commands.findIndex(
+    (step) =>
+      typeof step !== 'string' &&
+      z.looseObject({ element: z.literal('Das Büro prüft den Besuch.') }).safeParse(step.scrollUntilVisible)
+        .success,
   );
-  const previous = scrolls.findIndex((step) => step.element === 'Das Büro prüft den Besuch.');
   expect(previous).toBeGreaterThanOrEqual(0);
-  expect(scrolls[previous + 1]).toMatchObject({ direction: 'UP', element: 'Unterbrochen' });
+  const next = commands.slice(previous + 1);
+  const editor = next.findIndex((step) => typeof step !== 'string' && step.tapOn === 'Einsatz abschließen');
+  expect(editor).toBeGreaterThan(0);
+  expect(next.slice(0, editor)).toContainEqual({
+    scrollUntilVisible: expect.objectContaining({ direction: 'UP', element: 'Unterbrochen' }),
+  });
 });
 
 // "CI ran it on both platforms" needs no report: the parts cover the folder (flow-parts.test.ts), and
