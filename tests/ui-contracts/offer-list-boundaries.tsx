@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { AngeboteNav } from '@/components/angebote/angebote-nav';
 import { OFFER_LIST } from '@/components/angebote/angebote-subpages';
 import { OfferDetailFrame } from '@/components/angebote/offer-detail-frame';
+import { OfferHeaderFacts } from '@/components/angebote/offer-header-facts';
 import { OffersContentLoading } from '@/components/angebote/offer-list-skeleton';
 import { OffersContent } from '@/components/angebote/offers-content';
 import { OrganizationProvider } from '@/components/organization/organization-context';
@@ -124,7 +125,7 @@ function OfferList(): React.JSX.Element {
 }
 
 export function OfferListContractFixture(): React.JSX.Element {
-  useSearchParams();
+  const missing = useSearchParams().has('missing');
   const detail = OFFERS.find((offer) => window.location.pathname === `/angebote/${offer.id}`);
   const catalog = window.location.pathname.startsWith('/angebote/');
   return (
@@ -150,7 +151,43 @@ export function OfferListContractFixture(): React.JSX.Element {
                   offer={{ ...detail, client: { id: detail.clientId, name: detail.clientName }, site: null }}
                   sentRevision={1}
                 >
-                  {null}
+                  {detail.status === 'entwurf' && (
+                    <OfferHeaderFacts
+                      offer={{
+                        ...detail,
+                        version: 1,
+                        contentVersion: 1,
+                        client: { id: detail.clientId, name: detail.clientName },
+                        site: missing
+                          ? null
+                          : {
+                              id: 'site',
+                              name: 'Hinterhaus',
+                              address: 'Friedrich-Wilhelm-Straße 54, Innenhof, 10115 Berlin',
+                            },
+                        contact: missing ? null : { id: 'contact', name: 'Lea Schulz' },
+                        recipient: {
+                          id: 'recipient',
+                          name: detail.recipientName ?? detail.clientName,
+                          address: missing
+                            ? null
+                            : 'Wohnungseigentümergemeinschaftsverwaltung Lindenstraße 5',
+                          isDefault: false,
+                        },
+                        owner: missing ? null : { userId: 'owner', name: 'Kai Meier' },
+                        work: missing ? null : { kind: 'job', id: 'job', label: 'Sanierung Hinterhaus' },
+                        skontoTiers: missing
+                          ? []
+                          : [
+                              { prepaymentShareBasisPoints: 2000, skontoBasisPoints: 200 },
+                              { prepaymentShareBasisPoints: 5000, skontoBasisPoints: 300 },
+                            ],
+                        openingText: missing ? '' : 'Guten Tag,\n\nvielen Dank für die Anfrage.',
+                        closingText: missing ? '' : 'Viele Grüße\nKai Meier',
+                        sections: [],
+                      }}
+                    />
+                  )}
                 </OfferDetailFrame>
               </main>
             ) : catalog ? (
