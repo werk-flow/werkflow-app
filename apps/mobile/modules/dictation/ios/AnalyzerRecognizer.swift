@@ -88,11 +88,10 @@ func analyzerProblem(_ error: any Error) -> DictationProblem {
         if let converted = converter.convert($0) { writer.yield(AnalyzerInput(buffer: converted)) }
       }) { report(.error(.interrupted, code: $0)) }
       report(.listening)
-      if let end = try await analyzer.analyzeSequence(input) {
-        try await analyzer.finalizeAndFinish(through: end)
-      } else {
-        await analyzer.cancelAndFinishNow()
+      guard let end = try await analyzer.analyzeSequence(input) else {
+        throw DictationProblem(failure: .nothingHeard, code: "noSound")
       }
+      try await analyzer.finalizeAndFinish(through: end)
     } catch {
       // Ends the results as well, or this would wait for them for ever.
       await analyzer.cancelAndFinishNow()
