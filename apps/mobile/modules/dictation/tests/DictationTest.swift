@@ -186,12 +186,14 @@ struct DictationTest {
     let converter = SoundConverter(to: format(16_000, .pcmFormatInt16))
     var frames = 0
     var loudest: Int16 = 0
-    for _ in 0..<10 {
-      guard let part = converter.convert(tone()), let samples = part.int16ChannelData?[0] else { continue }
+    let tenth = tone()
+    for _ in 0..<600 {
+      guard let part = converter.convert(tenth), let samples = part.int16ChannelData?[0] else { continue }
       frames += Int(part.frameLength)
       for i in 0..<Int(part.frameLength) { loudest = max(loudest, samples[i]) }
     }
-    precondition(abs(frames - 16_000) < 200, "A second stays a second: \(frames)")
+    // The converter holds back its own delay, at most 20 ms. One lost frame per buffer would exceed that.
+    precondition((0..<320).contains(960_000 - frames), "A minute stays a minute: \(frames)")
     precondition(loudest > 12_000 && loudest < 20_000, "The tone stays as loud: \(loudest)")
   }
 
