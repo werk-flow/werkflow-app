@@ -33,7 +33,7 @@ export function PositionDescriptionField({
           disabled={disabled}
         />
       </Field>
-      <Field density="form" label={pickerLabel} htmlFor={pickerId} hideLabel>
+      <Field density="form" label={pickerLabel} htmlFor={pickerId} hideLabel className="grid-cols-1">
         <TextBlockPicker
           kind="position"
           id={pickerId}
