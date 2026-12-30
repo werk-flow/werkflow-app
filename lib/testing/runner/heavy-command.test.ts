@@ -337,3 +337,29 @@ test('agent installs use the setup turn even after a room check or a change to a
     expect(refusal(command)).toBeUndefined();
   expect(heavyCommandRefusal('bun install', temporaryDirectory('other-project-'))).toBeUndefined();
 });
+
+test('the heavy wrapper cannot substitute a heavy slot for the setup turn', () => {
+  for (const command of [
+    'bun scripts/heavy.ts -- bun install --frozen-lockfile',
+    'bun scripts/heavy.ts bun i',
+    'bun run ./scripts/heavy.ts -- env CI=1 bun ci',
+    'bun scripts/heavy.ts -- sh -c "bun run room && bun ci"',
+    'bun scripts/heavy.ts -- bun add ./fixture',
+  ])
+    expect(refusal(command), command).toContain('bun scripts/install-with-room.ts');
+  expect(refusal('bun scripts/heavy.ts -- echo "bun install"')).toBeUndefined();
+});
+
+test('the hook sends lockfile and dependency changes to the matching guarded command', () => {
+  expect(refusal('bun install --lockfile-only')).toContain(
+    'bun scripts/install-with-room.ts --lockfile-only',
+  );
+  for (const command of ['add', 'remove', 'update', 'a', 'r', 'rm', 'up']) {
+    expect(refusal(`bun ${command} fixture`), command).toContain(
+      `bun scripts/install-with-room.ts ${command}`,
+    );
+    expect(refusal(`bun scripts/install-with-room.ts ${command} fixture`)).toBeUndefined();
+  }
+  expect(refusal('bun scripts/install-with-room.ts --lockfile-only')).toBeUndefined();
+  expect(refusal('bun run update')).toBeUndefined();
+});

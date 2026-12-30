@@ -91,13 +91,16 @@ async function cancel(child: ChildProcess) {
   await stopped;
 }
 
-test('room displays a near-floor refusal and the scratch install chain is stopped by the agent hook', () => {
-  const { cwd, env, display } = workstation(12 * GIB + 32 * 1024 ** 2);
+test.each<[string, number]>([
+  ['bun run room | head && bun install --frozen-lockfile', 12 * GIB + 32 * 1024 ** 2],
+  ['bun run room | head && bun ci', 12 * GIB],
+  ['bun scripts/heavy.ts -- bun install --frozen-lockfile', 14 * GIB],
+])('room displays a refusal and the agent hook stops %s', (command, free) => {
+  const { cwd, env, display } = workstation(free);
   const result = display();
   expect(result.status).toBe(0);
   expect(result.stdout).toMatch(/setup +refused .*disk/);
   expect(result.stdout).toMatch(/device +admitted/);
-  const command = 'bun run room | head && bun install --frozen-lockfile';
   const hook = spawnSync(process.execPath, [join(root, '.claude/hooks/refuse-heavy-commands.ts')], {
     cwd,
     env,
@@ -127,6 +130,52 @@ if (hasFlock()) {
       expect(existsSync(join(cwd, 'node_modules'))).toBe(false);
       if (script === 'setup-worktree')
         expect(readFileSync(join(cwd, '.t3/setup-failed'), 'utf8')).toContain('Cancelled');
+    },
+  );
+
+  test('guarded lockfile-only resolution, ci, add, update and remove keep their Bun behavior', async () => {
+    const { cwd, launch } = workstation(16 * GIB);
+    const fixture = join(cwd, 'fixture');
+    mkdirSync(fixture);
+    writeFileSync(join(fixture, 'package.json'), JSON.stringify({ name: 'fixture', version: '1.0.0' }));
+    writeFileSync(
+      join(cwd, 'package.json'),
+      JSON.stringify({
+        name: 'werkflow-app',
+        dependencies: { fixture: 'file:./fixture' },
+        scripts: { postinstall: 'echo installed > installed' },
+      }),
+    );
+    async function run(...args: string[]) {
+      const child = launch('install-with-room', ...args, '--offline');
+      const output = await until(child, /waits:/);
+      expect(child.exitCode, output).toBe(0);
+      return output;
+    }
+    await run('--lockfile-only');
+    expect(readFileSync(join(cwd, 'bun.lock'), 'utf8')).toContain('fixture');
+    expect(existsSync(join(cwd, 'node_modules'))).toBe(false);
+    expect(existsSync(join(cwd, 'installed'))).toBe(false);
+    await run('ci');
+    expect(existsSync(join(cwd, 'installed'))).toBe(true);
+    const manifest = () => readFileSync(join(cwd, 'package.json'), 'utf8');
+    await run('remove', 'fixture');
+    expect(manifest()).not.toContain('fixture');
+    await run('add', './fixture');
+    expect(manifest()).toContain('fixture');
+    expect(existsSync(join(cwd, 'node_modules', 'fixture', 'package.json'))).toBe(true);
+    expect(await run('update')).toContain('bun update');
+  });
+
+  test.each(['--lockfile-only', 'ci', 'add', 'remove', 'update'])(
+    'guarded %s waits for setup space before starting Bun',
+    async (command) => {
+      const { cwd, launch } = workstation(14 * GIB);
+      const child = launch('install-with-room', command);
+      expect(await until(child, /waits:|bun install/)).toMatch(/waits: .*disk.*4 needed/);
+      await cancel(child);
+      expect(existsSync(join(cwd, 'bun.lock'))).toBe(false);
+      expect(existsSync(join(cwd, 'node_modules'))).toBe(false);
     },
   );
 

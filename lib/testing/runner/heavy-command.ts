@@ -88,6 +88,19 @@ const VALUE_FLAGS: Readonly<Record<string, ReadonlySet<string>>> = {
   ]),
 };
 const ASSIGNMENT = /^[A-Za-z_]\w*=/;
+/** Commands routed through the setup turn by both the hook and install-with-room.ts. */
+export const BUN_INSTALL_COMMANDS: ReadonlySet<string> = new Set([
+  'install',
+  'i',
+  'ci',
+  'add',
+  'a',
+  'remove',
+  'r',
+  'rm',
+  'update',
+  'up',
+]);
 /** tsc flags that print and exit without building the program. */
 const TSC_INFO = new Set(['-v', '--version', '-h', '--help', '--all', '--init', '--showConfig']);
 
@@ -127,9 +140,9 @@ function startedPrograms(words: ShellWord[]): Started[] {
       else break;
     }
     const head = args[index];
-    if (!bunLauncher && name === 'bun' && (head === 'install' || head === 'i'))
-      return [{ name: 'bun install', args }];
     if (!head) return [{ name, args: [] }];
+    if (!bunLauncher && name === 'bun' && BUN_INSTALL_COMMANDS.has(head))
+      return [{ name, args: [head, ...args.slice(0, index), ...args.slice(index + 1)] }];
     name = basename(head).replace(/\.[cm]?js$/, '');
     args = args.slice(index + 1);
   }
@@ -301,16 +314,27 @@ function isRepositoryTypeCheck({ name, args, folder }: StartedProgram): boolean 
   return checksCheckout(project, folder);
 }
 
+/** Inspect the heavy wrapper's command without reparsing its quoted arguments as a shell script. */
+function wrappedRefusal(
+  command: readonly string[],
+  cwd: string,
+  judge: (started: StartedProgram) => string | undefined,
+): string | undefined {
+  const words = command.map((text) => ({ text, raw: text, globs: false, expands: false }));
+  for (const started of startedPrograms(words)) {
+    const reason =
+      'script' in started
+        ? startedProgramRefusal(started.script, cwd, judge)
+        : judge({ ...started, folder: cwd, assignments: [] });
+    if (reason) return reason;
+  }
+  return undefined;
+}
+
 /** Whether a command, given as its words and started in `cwd`, type-checks the whole repository. */
 export const typeChecksRepository = (command: readonly string[], cwd: string): boolean =>
-  startedPrograms(command.map((text) => ({ text, raw: text, globs: false, expands: false }))).some(
-    (started) =>
-      'script' in started
-        ? startedProgramRefusal(started.script, cwd, (nested) =>
-            isRepositoryTypeCheck(nested) ? nested.name : undefined,
-          ) !== undefined
-        : isRepositoryTypeCheck({ ...started, folder: cwd, assignments: [] }),
-  );
+  wrappedRefusal(command, cwd, (started) => (isRepositoryTypeCheck(started) ? started.name : undefined)) !==
+  undefined;
 
 /** The refusal of one started program, or undefined when it is light or sanctioned. */
 function programRefusal(started: StartedProgram): string | undefined {
@@ -348,27 +372,36 @@ function programRefusal(started: StartedProgram): string | undefined {
  * `tsc`, a type-aware eslint in a checkout, or `next build` directly, through any launcher, env prefix, chain or `sh -c`
  * script; or undefined. A `cd` moves the folder for the commands after it;
  * with a subshell, every folder the shell may be in counts.
- * Package scripts and `bun scripts/heavy.ts` take a heavy slot and pass.
+ * A heavy slot covers those checks. Bun dependency changes still need the setup
+ * turn, even inside `bun scripts/heavy.ts`.
  *
  * Threat model: the guard stops habit, an agent typing the heavy command it
  * knows. Deliberate evasion (an alias, a script file, an interpreter) is a rule
  * violation it does not claim to catch, and a command it cannot read passes.
  */
 export function heavyCommandRefusal(command: string, cwd: string): string | undefined {
-  // Keep the actionable typecheck/build refusal first in a chain.
-  let install: string | undefined;
-  const heavy = startedProgramRefusal(command, cwd, (started) => {
-    const { name, args, folder } = started;
-    if (name !== 'bun install') return programRefusal(started);
+  function installRefusal({ name, args, folder }: StartedProgram): string | undefined {
+    // scripts/heavy.ts takes only a heavy slot, never the setup turn.
+    if (name === 'heavy.ts')
+      return wrappedRefusal(args.slice(args.indexOf('--') + 1), folder, installRefusal);
+    const verb = args[0];
+    if (name !== 'bun' || !verb || !BUN_INSTALL_COMMANDS.has(verb)) return undefined;
     if (args.includes('--help') || args.includes('-h')) return undefined;
     const at = args.indexOf('--cwd');
     const target = at === -1 ? args.find((arg) => arg.startsWith('--cwd='))?.slice(6) : args[at + 1];
     const path = target ? resolve(folder, expandHome(target)) : folder;
     // The checkout may be created earlier in this very command.
-    if (isInCheckout(path) || (!existsSync(join(path, 'package.json')) && isInCheckout(cwd)))
-      install =
-        'Refused: a room check reserves no disk space. Run `bun scripts/install-with-room.ts` in the checkout to install the locked dependencies under the setup turn.';
-    return undefined;
+    if (!isInCheckout(path) && (existsSync(join(path, 'package.json')) || !isInCheckout(cwd)))
+      return undefined;
+    const action =
+      (verb === 'install' || verb === 'i') && args.includes('--lockfile-only') ? '--lockfile-only' : verb;
+    return `Refused: this operation needs the setup turn. Run \`bun scripts/install-with-room.ts ${action}\` in the checkout with the remaining arguments.`;
+  }
+  // Keep the actionable typecheck/build refusal first in a chain.
+  let install: string | undefined;
+  const heavy = startedProgramRefusal(command, cwd, (started) => {
+    install ??= installRefusal(started);
+    return programRefusal(started);
   });
   return heavy ?? install;
 }

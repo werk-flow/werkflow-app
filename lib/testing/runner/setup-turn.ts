@@ -85,6 +85,7 @@ export async function installWithRoom(
   cwd: string,
   announce: Parameters<typeof waitForSetupTurn>[0]['announce'],
   output?: (chunk: Buffer) => void,
+  args: readonly string[] = ['install', '--frozen-lockfile'],
 ): Promise<number> {
   const directory = heavySlotDirectory(process.env);
   const flock = hasFlock();
@@ -114,7 +115,7 @@ export async function installWithRoom(
   if (flock) process.env[HEAVY_SLOT_VARIABLE] = INSTALL_LOCK;
   try {
     return await withTestSession((signal) =>
-      runSessionCommand([process.execPath, 'install', '--frozen-lockfile'], {
+      runSessionCommand([process.execPath, ...args], {
         cwd,
         env,
         signal,
