@@ -1,7 +1,7 @@
 import { ListRow } from '@/components/ui/list-row';
 import { OMD_FAILURE_REASONS, type OmdPartOutcome, type OmdStop } from '@/lib/inventory/omd-schemas';
 
-import { RevealedImportRows } from './inventory-import-outcomes';
+import { ImportRowsSection } from './inventory-import-outcomes';
 
 const STOP_MESSAGES: Readonly<Record<OmdStop, string>> = {
   access_denied: OMD_FAILURE_REASONS.access_denied,
@@ -24,18 +24,16 @@ export function OmdRefusedArticles({ refused }: { refused: OmdPartOutcome['refus
   // Hidden while empty: the wholesaler answered for every article.
   if (refused.length === 0) return null;
   return (
-    <section aria-label="Nicht abgefragte Artikel" className="space-y-3">
-      <p className="text-sm font-medium">Artikel ohne neuen Preis</p>
-      <RevealedImportRows
-        rows={refused}
-        rowKey={(row) => row.articleNumber}
-        renderRow={(row) => (
-          <ListRow variant="plain" rowId={`omd-refused-${row.articleNumber}`}>
-            <p className="text-xs text-muted-foreground">Nr. {row.articleNumber}</p>
-            <p className="text-sm text-destructive">{row.reason}</p>
-          </ListRow>
-        )}
-      />
-    </section>
+    <ImportRowsSection
+      title="Artikel ohne neuen Preis"
+      rows={refused}
+      rowKey={(row) => row.articleNumber}
+      renderRow={(row) => (
+        <ListRow variant="record" rowId={`omd-refused-${row.articleNumber}`}>
+          <p className="text-xs text-muted-foreground">Nr. {row.articleNumber}</p>
+          <p className="text-sm text-destructive">{row.reason}</p>
+        </ListRow>
+      )}
+    />
   );
 }

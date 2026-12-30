@@ -1,11 +1,11 @@
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
-import { ShieldCheck } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import type { ResponsibilitySettingsData } from '@/lib/responsibilities/server';
 import { ORGANIZATION_RESPONSIBILITIES, RESPONSIBILITY_LABELS } from '@/lib/responsibilities/types';
+import { EMPLOYEE_RESPONSIBILITIES } from './mitarbeiter-detail-labels';
 import { SectionTitle } from '@/components/shared/section-title';
 
 export function ResponsibilitySummarySection({
@@ -28,11 +28,11 @@ export function ResponsibilitySummarySection({
   );
 
   return (
-    <section className="rounded-lg border bg-card p-3 sm:p-4" aria-labelledby="responsibility-summary-title">
+    <section className="min-w-0 wrap-anywhere" aria-labelledby="responsibility-summary-title">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <SectionTitle id="responsibility-summary-title" icon={<ShieldCheck className="size-4" />}>
-            Verantwortlichkeiten & Vertretung
+          <SectionTitle as="h2" className="text-foreground" id="responsibility-summary-title">
+            {EMPLOYEE_RESPONSIBILITIES}
           </SectionTitle>
           <p className="mt-1 text-xs text-muted-foreground">
             Effektive Freigaben für die aktive Organisation.
@@ -40,7 +40,10 @@ export function ResponsibilitySummarySection({
         </div>
         <Link
           href="/einstellungen/mitarbeiter"
-          className={cn('text-sm font-medium text-primary-text hover:underline', PRESS_FEEDBACK_CLASS)}
+          className={cn(
+            'press-link text-sm font-medium text-primary-text hover:underline',
+            PRESS_FEEDBACK_CLASS,
+          )}
         >
           Einstellungen öffnen
         </Link>

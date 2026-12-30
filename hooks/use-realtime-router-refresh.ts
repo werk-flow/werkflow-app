@@ -46,6 +46,7 @@ export function useRealtimeRouterRefresh({
   const { refresh, isPending } = useRouterRefresh();
   const subscribe = useRealtimeSubscribe();
   const schedulerRef = useRef<TrailingScheduler | null>(null);
+  const queuedEvents = useRef<Array<RealtimeChangeEvent | undefined>>([]);
   // A queued refresh is a busy signal; one parked behind a dialog or a running render is not.
   const [queuedHolder] = useState(() => Symbol('queued route refresh'));
 
@@ -76,12 +77,17 @@ export function useRealtimeRouterRefresh({
         return;
       }
 
+      queuedEvents.current.push(event);
       // Shared debounce with a bounded maximum deferral.
       schedulerRef.current ??= createTrailingScheduler({
         delayMs: REALTIME_DEBOUNCE_MS,
         maxWaitMs: REALTIME_MAX_DEFER_MS,
         run: () => {
           markRouteRefresh(queuedHolder, false);
+          // The answer may have arrived during the debounce. Never wait for it:
+          // Next can start the GET while the action result is still streaming.
+          const batch = queuedEvents.current.splice(0);
+          if (batch.every((change) => change && ownWrites.covers(change))) return;
           countRealtimeRefresh();
           refresh();
         },
@@ -96,6 +102,7 @@ export function useRealtimeRouterRefresh({
     (held: boolean) => {
       if (held) {
         // Preserve queued work until the current interaction or render settles.
+        queuedEvents.current = [];
         if (schedulerRef.current?.cancel()) pendingWhileSuspendedRef.current = true;
         markRouteRefresh(queuedHolder, false);
         return;
@@ -116,16 +123,11 @@ export function useRealtimeRouterRefresh({
     return () => {
       // An event held for a running save is released after unmount; it must schedule nothing.
       enabledRef.current = false;
+      queuedEvents.current = [];
       schedulerRef.current?.cancel();
       markRouteRefresh(queuedHolder, false);
     };
   }, [queuedHolder]);
-
-  useEffect(() => {
-    if (enabled) return;
-    schedulerRef.current?.cancel();
-    markRouteRefresh(queuedHolder, false);
-  }, [enabled, queuedHolder]);
 
   // Server-rendered surfaces always show server data.
   useRealtimeTables({ subscribe, tables, enabled, serverData: true, onEvent: scheduleRefresh });

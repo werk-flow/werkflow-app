@@ -1,10 +1,10 @@
 import { Linking, Platform } from 'react-native';
+import { PAGE_OPEN_FAILED } from '@/clock-messages';
 import { tell } from '@/components/questions';
 import { callFailed, routeFailed } from '@/heute-messages';
 import { routeUrl } from '@/heute/visits';
 
-// The ways from a visit into the phone's own apps. A phone without such an app says so, with what the
-// person needs to go on by hand.
+// The phone tells the person when it cannot open another app.
 
 async function open(url: string, failed: { title: string; message: string }): Promise<void> {
   // Despite the void return type, iOS resolves false for a call on the simulator.
@@ -16,3 +16,8 @@ export const openRoute = (address: string): void =>
   void open(routeUrl(Platform.OS, address), routeFailed(address));
 export const openCall = ({ url, number }: { url: string; number: string }): void =>
   void open(url, callFailed(number));
+export const openPage = (url: string): void =>
+  void open(url, {
+    title: 'Seite nicht geöffnet',
+    message: PAGE_OPEN_FAILED,
+  });

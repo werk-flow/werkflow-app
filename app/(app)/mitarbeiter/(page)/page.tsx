@@ -1,4 +1,5 @@
-import { RegionLoadError } from '@/components/shared/region-load-error';
+import { ListPage } from '@/components/shared/list-page';
+import { CachedReadError } from '@/lib/data/cached-read-failure';
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 
@@ -7,14 +8,8 @@ import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { getCachedOrganizationSettings } from '@/lib/data/cached';
 import { breakPolicyOf } from '@/lib/time-tracking/settings';
-import { InviteDialog } from '@/components/mitarbeiter/invite-dialog';
-import { CreatePersonnelDialog } from '@/components/mitarbeiter/create-personnel-dialog';
 import { MitarbeiterTabs } from '@/components/mitarbeiter/mitarbeiter-tabs';
-import { MitarbeiterContentSkeleton } from '@/components/loading-states/mitarbeiter-content-skeleton';
-import { PageActionProvider } from '@/components/shared/page-action';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { UrlFlashBanner } from '@/components/ui/banner';
+import { MitarbeiterPageSkeleton } from '@/components/loading-states/mitarbeiter-page-skeleton';
 import { getProfilesByIds } from '@/lib/members/actions';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { type OrgRole } from '@/lib/roles';
@@ -76,15 +71,6 @@ function personnelProfileNamesByRecordId(
   return personnelProfileNames;
 }
 
-function MitarbeiterLoadWarning({ failedRegions }: { failedRegions: string[] }) {
-  return (
-    <RegionLoadError className="mb-4" title={`Nicht geladen: ${failedRegions.join(', ')}`}>
-      Die Listen unten können deshalb unvollständig sein. Lade die Seite erneut, bevor du Änderungen
-      vornimmst.
-    </RegionLoadError>
-  );
-}
-
 type MitarbeiterDataProps = {
   activeOrgId: string;
   userId: string;
@@ -108,7 +94,10 @@ async function MitarbeiterData({ activeOrgId, userId, currentUserRole }: Mitarbe
     getTodayTargetsForMembers(),
     getResponsibilitySettingsData(),
     getQualificationWorkspace(),
-    getCachedOrganizationSettings(activeOrgId),
+    getCachedOrganizationSettings(activeOrgId).catch((error: unknown) => {
+      if (!(error instanceof CachedReadError)) throw error;
+      return null;
+    }),
     readPendingJoinRequests(activeOrgId),
   ]);
 
@@ -139,44 +128,36 @@ async function MitarbeiterData({ activeOrgId, userId, currentUserRole }: Mitarbe
   const profileNamesByUserId = profileNamesResult.success ? profileNamesResult.profiles : {};
   const personnelProfileNames = personnelProfileNamesByRecordId(personnelEntries, profileNamesByUserId);
 
-  // A failed read must not look like an empty list (feedback canon: no
-  // silent failures). The tabs still render what did load.
-  const failedRegions = [
-    membersResult.success ? null : 'Mitarbeiter',
-    joinRequestsResult.success ? null : 'Beitrittsanfragen',
-    invitesResult.error ? 'Einladungen' : null,
-    personnelResult.success ? null : 'Personalakten',
-    qualificationWorkspaceResult.success ? null : 'Qualifikationen',
-    targetsResult.success ? null : 'Tagesziele',
-    responsibilitySettingsResult.success ? null : 'Verantwortlichkeiten',
-    profileNamesResult.success ? null : 'Namen ausgeschiedener Mitarbeiter',
-  ].filter((region): region is string => region !== null);
-
   return (
-    <>
-      {failedRegions.length > 0 && <MitarbeiterLoadWarning failedRegions={failedRegions} />}
-      <MitarbeiterTabs
-        members={memberList}
-        invites={inviteList}
-        joinRequests={joinRequestsResult.success ? joinRequestsResult.requests : []}
-        personnelEntries={personnelEntries}
-        personnelProfileNames={personnelProfileNames}
-        targetsByUserId={targetsResult.success ? targetsResult.targetsByUserId : undefined}
-        removalBlockedByUserId={removalBlockedByUserId}
-        nextHolderAccessChangeAt={
-          responsibilitySettingsResult.success
-            ? responsibilitySettingsResult.data.nextHolderAccessChangeAt
-            : null
-        }
-        currentUserId={userId}
-        currentUserRole={currentUserRole}
-        organizationId={activeOrgId}
-        breakPolicy={breakPolicyOf(organizationSettings)}
-        qualificationWorkspace={
-          qualificationWorkspaceResult.success ? qualificationWorkspaceResult.data : null
-        }
-      />
-    </>
+    <MitarbeiterTabs
+      membersFailed={!membersResult.success}
+      invitesFailed={Boolean(invitesResult.error)}
+      failedRegions={[
+        joinRequestsResult.success ? null : 'Beitrittsanfragen',
+        personnelResult.success ? null : 'Personalakten',
+        targetsResult.success ? null : 'Tagesziele',
+        responsibilitySettingsResult.success ? null : 'Verantwortlichkeiten',
+        profileNamesResult.success ? null : 'Namen ausgeschiedener Mitarbeiter',
+        organizationSettings ? null : 'Arbeitszeiteinstellungen',
+      ].filter((region): region is string => region !== null)}
+      members={memberList}
+      invites={inviteList}
+      joinRequests={joinRequestsResult.success ? joinRequestsResult.requests : []}
+      personnelEntries={personnelEntries}
+      personnelProfileNames={personnelProfileNames}
+      targetsByUserId={targetsResult.success ? targetsResult.targetsByUserId : undefined}
+      removalBlockedByUserId={removalBlockedByUserId}
+      nextHolderAccessChangeAt={
+        responsibilitySettingsResult.success
+          ? responsibilitySettingsResult.data.nextHolderAccessChangeAt
+          : null
+      }
+      currentUserId={userId}
+      currentUserRole={currentUserRole}
+      organizationId={activeOrgId}
+      breakPolicy={organizationSettings && breakPolicyOf(organizationSettings)}
+      qualificationWorkspace={qualificationWorkspaceResult.success ? qualificationWorkspaceResult.data : null}
+    />
   );
 }
 
@@ -184,14 +165,7 @@ export default async function MitarbeiterPage() {
   const { user, membership } = await resolvePageMembership();
 
   if (!membership) {
-    return (
-      <PageShell>
-        <PageHeader title="Mitarbeiter" />
-        <PageBody>
-          <p className="text-muted-foreground">Bitte wähle zuerst eine Organisation aus.</p>
-        </PageBody>
-      </PageShell>
-    );
+    return <ListPage title="Mitarbeiter">Bitte wähle zuerst eine Organisation aus.</ListPage>;
   }
 
   const activeOrgId = membership.orgId;
@@ -201,30 +175,8 @@ export default async function MitarbeiterPage() {
   }
 
   return (
-    <PageActionProvider>
-      <PageShell>
-        <Suspense fallback={null}>
-          <UrlFlashBanner
-            paramKey="removed_member"
-            messageTemplate="„{name}“ wurde aus der Organisation entfernt."
-          />
-        </Suspense>
-        <PageHeader
-          title="Mitarbeiter"
-          actions={
-            <>
-              <CreatePersonnelDialog />
-              <InviteDialog />
-            </>
-          }
-        />
-
-        <PageBody>
-          <Suspense fallback={<MitarbeiterContentSkeleton />}>
-            <MitarbeiterData activeOrgId={activeOrgId} userId={user.id} currentUserRole={currentUserRole} />
-          </Suspense>
-        </PageBody>
-      </PageShell>
-    </PageActionProvider>
+    <Suspense fallback={<MitarbeiterPageSkeleton />}>
+      <MitarbeiterData activeOrgId={activeOrgId} userId={user.id} currentUserRole={currentUserRole} />
+    </Suspense>
   );
 }

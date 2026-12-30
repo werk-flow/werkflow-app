@@ -24,7 +24,8 @@ $$;
 -- column, which the RLS policies and lib/conventions/tenant-scope.test.ts key
 -- on. A table that is not organization-owned joins this list with the reason
 -- its rows belong to no organization; a listed table that gains the column or
--- no longer exists fails until the list shrinks.
+-- no longer exists fails until the list shrinks. The profiles filter column
+-- must stay NULL (realtime_deletions.sql), so it cannot identify a tenant.
 do $$
 declare
   global_tables constant text[] := array[
@@ -56,7 +57,7 @@ begin
   where to_regclass('public.' || quote_ident(name)) is null
     or exists (
       select 1 from pg_attribute a
-      where a.attrelid = to_regclass('public.' || quote_ident(name))
+      where name <> 'profiles' and a.attrelid = to_regclass('public.' || quote_ident(name))
         and a.attname = 'organization_id' and not a.attisdropped
     );
   if stale is not null then
@@ -382,6 +383,7 @@ language sql as $$
   with tenant as (
     select c.relname, c.reltype from pg_class c
     where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v')
+      and c.relname <> 'profiles' -- global despite its empty Realtime filter column
       and exists (
         select 1 from pg_attribute a
         where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped
@@ -1682,7 +1684,7 @@ begin
     '{"organizationName":"Payment ledger SQL","profile":{},"files":{},"buyer":{}}',
     public.get_invoice_next_number(org, invoice) ->> 'nextInvoiceNumber',
     (clock_timestamp() at time zone 'Europe/Berlin')::date);
-  perform app_private.record_invoice_payment(actor, org, invoice, gen_random_uuid(), 'payment', 77, '2037-01-20');
+  perform public.record_invoice_payment(actor, org, invoice, gen_random_uuid(), 'payment', 77, '2037-01-20');
   begin
     update public.invoice_payments set amount_cents = 1 where organization_id = org;
     raise exception 'service-role payment update was accepted';

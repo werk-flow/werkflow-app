@@ -1,30 +1,22 @@
 Service
+2
+Anlagen
 Servicefälle
 Anlagen & Geräte
 Wartung
 Bereitschaft
-Anlagen & Geräte
-Installierte Anlagen an Kundeneinsatzorten mit Kennungen, Dokumenten und Servicehistorie.
-Anlage erfassen
-Alle Kategorien
-Archivierte
-anzeigen
+Filter
 Gas-Brennwerttherme
-ANL-2026-001
-·
-Familie Hoffmann
-·
-Einfamilienhaus
 Aktiv
+Familie Hoffmann · Einfamilienhaus
+ANL-2026-001 · Wärmeerzeugung
+Vaillant · ecoTEC plus VC 206/5-5
 Pufferspeicher 800 l
-ANL-2026-002
-·
-Wohnungsbaugenossenschaft Neckartal eG
-·
 Aktiv
-1–2
-von
-2
+Wohnungsbaugenossenschaft Neckartal eG · Wohnanlage Uferweg
+ANL-2026-002 · Speicher & Warmwasser
+Buderus
+Anlage
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen

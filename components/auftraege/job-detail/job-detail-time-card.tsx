@@ -1,8 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronDown, Clock } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 
+import { ListRow } from '@/components/ui/list-row';
+import { figureClass } from '@/components/ui/figure';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LiveDot } from '@/components/ui/live-dot';
 import { PlainButton } from '@/components/ui/plain-button';
@@ -18,17 +20,17 @@ import { StaleRegion } from '@/components/shared/stale-region';
 
 function JobDetailActiveWorkers({ activeWorkers }: Pick<JobDetailTimeSummary, 'activeWorkers'>) {
   return (
-    <div className="rounded-md border bg-panel p-3">
+    <div>
       <div className="mb-2 flex items-center gap-2">
         <LiveDot />
-        <p className="text-xs font-semibold uppercase tracking-wide">Aktiv in Arbeit</p>
+        <p className="text-sm font-medium">Aktiv in Arbeit</p>
       </div>
-      <div className="space-y-2">
+      <div className="divide-y">
         {activeWorkers.map((worker) => (
-          <div key={worker.userId} className="flex items-center gap-3 rounded-md bg-background px-3 py-2">
+          <ListRow variant="record" key={worker.userId} className="flex items-center gap-3">
             <PersonAvatar person={worker.person} className="size-8" fallbackClassName="text-xs font-medium" />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{worker.name}</p>
+              <p className="wrap-anywhere text-sm font-medium">{worker.name}</p>
               <p className="text-xs text-muted-foreground">
                 Eingestempelt seit {formatBerlinTime(worker.clockIn.timestamp)}
                 {' · '}
@@ -36,7 +38,7 @@ function JobDetailActiveWorkers({ activeWorkers }: Pick<JobDetailTimeSummary, 'a
                 {worker.isPending ? ' · ausstehend' : ''}
               </p>
             </div>
-          </div>
+          </ListRow>
         ))}
       </div>
     </div>
@@ -53,11 +55,11 @@ function JobDetailTimeProgress({ totalMinutes, progressTargetMinutes }: JobDetai
   const overrunMinutes = totalMinutes > progressTargetMinutes ? totalMinutes - progressTargetMinutes : 0;
 
   return (
-    <div className="rounded-md border bg-panel p-3">
+    <div>
       <div className="mb-3 flex items-start justify-between gap-3">
         <div>
           <p className="text-xs font-medium text-muted-foreground">Fortschritt nach Arbeitsaufwand</p>
-          <p className="text-sm font-semibold tabular-nums">
+          <p className={figureClass('row')}>
             {formatDurationOrDash(Math.round(totalMinutes))} / {formatDurationOrDash(progressTargetMinutes)}
           </p>
         </div>
@@ -79,18 +81,22 @@ function JobDetailEmployeeMinutes({ perEmployeeMinutes }: Pick<JobDetailTimeSumm
   return (
     <div className="space-y-2">
       <p className="text-xs font-medium text-muted-foreground">Pro Mitarbeiter</p>
-      <div className="divide-y rounded-md border">
+      <div className="divide-y">
         {perEmployeeMinutes.map((emp) => (
-          <div key={emp.userId} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm">
+          <ListRow
+            variant="record"
+            key={emp.userId}
+            className="flex items-center justify-between gap-3 text-sm"
+          >
             <div className="flex min-w-0 items-center gap-2">
               <PersonAvatar person={emp.person} className="size-7" fallbackClassName="text-xs font-medium" />
-              <span className="truncate font-medium">{emp.name}</span>
+              <span className="wrap-anywhere font-medium">{emp.name}</span>
               {emp.isLive && <LiveDot />}
             </div>
             <span className="shrink-0 tabular-nums text-muted-foreground">
               {formatDurationOrDash(Math.round(emp.minutes))}
             </span>
-          </div>
+          </ListRow>
         ))}
       </div>
     </div>
@@ -117,23 +123,23 @@ function JobDetailSessionTimeline({
       <PlainButton
         onClick={() => setShowAllSessions(!showAllSessions)}
         aria-expanded={showAllSessions}
-        className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-hover"
+        className="flex min-h-11 w-full items-center justify-between gap-2 text-action font-semibold text-muted-foreground hover:text-foreground"
       >
         <span>Einzelne Einträge ({allSessions.length})</span>
         <ChevronDown className={cn('size-3.5 transition-transform', showAllSessions && 'rotate-180')} />
       </PlainButton>
 
       {showAllSessions && (
-        <div className="mt-2 max-h-64 divide-y overflow-y-auto rounded-md border">
+        <div className="mt-2 divide-y">
           {allSessions.map((session) => {
             if (!session.clockIn) return null;
 
             const member = sessionPeople.get(session.clockIn.userId);
             return (
-              <div key={session.clockIn.id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
+              <ListRow variant="record" key={session.clockIn.id} className="flex items-center gap-3 text-sm">
                 <PersonAvatar person={member} className="size-7" fallbackClassName="text-xs font-medium" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{getSessionPersonName(member)}</p>
+                  <p className="wrap-anywhere text-sm font-medium">{getSessionPersonName(member)}</p>
                   <p className="text-xs text-muted-foreground">
                     {formatBerlin(session.clockIn.timestamp, 'date')}
                     {' · '}
@@ -145,7 +151,7 @@ function JobDetailSessionTimeline({
                 <span className="shrink-0 text-sm tabular-nums text-muted-foreground">
                   {formatDurationOrDash(Math.round(getSessionDurationMinutes(session)))}
                 </span>
-              </div>
+              </ListRow>
             );
           })}
         </div>
@@ -172,8 +178,8 @@ export function JobDetailTimeCard({
   timeSummary,
 }: JobDetailTimeCardProps) {
   return (
-    <div className="rounded-lg border bg-card p-4 sm:p-5">
-      <SectionTitle icon={<Clock className="size-4" />} className="mb-4">
+    <section aria-labelledby="job-time-title" className="space-y-3">
+      <SectionTitle as="h2" id="job-time-title" className="text-foreground">
         Zeiterfassung &amp; Aktivität
       </SectionTitle>
 
@@ -190,7 +196,7 @@ export function JobDetailTimeCard({
           <JobDetailRecordedTime progressTargetMinutes={progressTargetMinutes} timeSummary={timeSummary} />
         </StaleRegion>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -223,11 +229,7 @@ function JobDetailRecordedTime({
       {hasProgressTarget ? (
         <JobDetailTimeProgress totalMinutes={totalMinutes} progressTargetMinutes={progressTargetMinutes} />
       ) : (
-        <div className="rounded-md border border-dashed bg-panel p-3">
-          <p className="text-xs font-medium text-muted-foreground">
-            Kein geplanter Arbeitsaufwand hinterlegt.
-          </p>
-        </div>
+        <p className="text-xs font-medium text-muted-foreground">Kein geplanter Arbeitsaufwand hinterlegt.</p>
       )}
 
       {/* Per-employee breakdown */}

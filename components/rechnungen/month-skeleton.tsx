@@ -1,10 +1,9 @@
 import { ListResultFrame, ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { MetadataFacts } from '@/components/shared/metadata-value-row';
+import { textPlaceholder } from '@/components/shared/text-placeholder';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
-
 import { RecordNextStep } from '@/components/shared/record-groups';
 import { Pencil } from 'lucide-react';
-import { Skeleton } from '@/components/ui/skeleton';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 
 export const MONTHS_BACK = { label: 'Buchhaltung', href: '/rechnungen/buchhaltung' };
@@ -12,13 +11,9 @@ export const CONTROL_LABELS = ['Belege', 'Buchungen', 'Soll', 'Haben', 'Summe br
 
 // Measure wrapping with the same type and row parts as a populated month.
 function placeholder(text: string) {
-  return (
-    <Skeleton className="ring-2 ring-inset ring-background">
-      <span className="invisible">{text}</span>
-    </Skeleton>
-  );
+  return textPlaceholder(text, 'ring-2 ring-inset ring-background');
 }
-function FindingPlaceholders() {
+function MonthFindingPlaceholders() {
   return (
     <div className="divide-y">
       <ListResultFrame
@@ -87,7 +82,7 @@ export function MonthPageSkeleton({ title }: { title?: string }) {
             id: 'punkte',
             title: 'Außerdem zu klären',
             count: null,
-            state: { kind: 'loading', skeleton: <FindingPlaceholders /> },
+            state: { kind: 'loading', skeleton: <MonthFindingPlaceholders /> },
           },
         ],
         facts: [

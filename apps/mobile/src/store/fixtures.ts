@@ -1,7 +1,8 @@
 import { Database as Sqlite } from 'bun:sqlite';
 import { randomBytes } from 'node:crypto';
 import type { FieldSyncToday } from '@werkflow/contracts/today';
-import { ORGANIZATION } from '../session/fixtures';
+import type { FieldWorkPack } from '@werkflow/contracts/work-pack';
+import { ANNA, ORGANIZATION } from '../session/fixtures';
 import type { Database, DatabaseParts } from './device-store';
 
 /** A day until midnight in Berlin with one job, in which every object of the contract stands. */
@@ -47,6 +48,52 @@ export const keptOf = (userId: string, confirmedAt: string | null = '2026-12-23T
   day: todayOf(userId),
   confirmedAt,
 });
+
+/** The work pack of one of the day's jobs until midnight in Berlin, with nothing in its lists. */
+export const packOf = (
+  jobId: string,
+  { userId, organizationId }: { userId: string; organizationId: string } = {
+    userId: ANNA,
+    organizationId: ORGANIZATION,
+  },
+): FieldWorkPack => {
+  const none = { items: [], overflow: false };
+  return {
+    version: '1',
+    confirmedAt: '2026-12-23T08:00:00.000Z',
+    validUntil: '2026-12-23T23:00:00.000Z',
+    userId,
+    organizationId,
+    job: {
+      id: jobId,
+      jobNumber: null,
+      title: 'Heizung warten',
+      requestedOutcome: null,
+      priority: 'mittel',
+      plannedDate: null,
+      plannedTime: null,
+      plannedWorkingMinutes: null,
+      customerName: null,
+      customerPhone: null,
+      siteName: null,
+      siteAddress: null,
+      accessNotes: null,
+      contactName: null,
+      contactRole: null,
+      contactPhone: null,
+      project: null,
+    },
+    executionState: 'not_started',
+    executionVersion: 0,
+    nextAction: 'start',
+    instructions: none,
+    evidence: none,
+    documents: none,
+    materialLines: none,
+    ownTime: none,
+    blockers: none,
+  };
+};
 
 /**
  * What a statement that reads a damaged page behind the first one ends with, measured with the SQLCipher of
@@ -112,7 +159,10 @@ export function memoryDatabase() {
     };
   }
 
+  let refusals: string | null = null;
   const parts: DatabaseParts = {
+    readRefusals: async () => refusals,
+    writeRefusals: async (value) => void (refusals = value),
     readKey: async () => phone.key,
     writeKey: async (key) => void (phone.key = key),
     deleteKey: async () => void (phone.key = null),

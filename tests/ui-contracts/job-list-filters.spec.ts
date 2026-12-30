@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { openContractFixture } from './open-fixture';
+import { answerFieldEditor, fieldEditorLoads, holdFieldEditor, openContractFixture } from './open-fixture';
 
 const KIM = '81000000-0000-4000-8000-000000000001';
 
@@ -10,12 +10,14 @@ const filter = (section: Locator, label: string) =>
   section.getByRole('button', { name: new RegExp(`^${label}: (?!.* entfernen$)`) });
 const requests = (page: Page) => page.evaluate(() => window.listNavigationContract.requests);
 
-/** Answers the newest request as the server would: its address becomes the page's. */
+/** Answers the newest request as the server would, and waits until the page shows its address. */
 async function settle(page: Page): Promise<URLSearchParams> {
   const request = (await requests(page)).at(-1);
   if (!request) throw new Error('expected a request of the job list');
   await page.evaluate((href) => window.listNavigationContract.commit(href), request);
-  return new URL(request, 'http://localhost').searchParams;
+  const { search, searchParams } = new URL(request, 'http://localhost');
+  await expect.poll(() => page.evaluate(() => window.listNavigationContract.drawn)).toBe(search);
+  return searchParams;
 }
 
 /** The labels of a strip from left to right, counts left out. */
@@ -30,6 +32,80 @@ function drawnOrder(tabs: Locator): Promise<string[]> {
 
 test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-26T10:00:00Z') });
+});
+
+for (const width of [1280, 375]) {
+  const phone = width === 375;
+  const name = phone ? 'Filter' : 'Termin';
+  test(`job filter fields keep their space and take focus after a slow download at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openContractFixture(page, 'job-list-filters', { stylesheet: true });
+    await holdFieldEditor(page);
+    const trigger = phone ? list(page).getByRole('button', { name }) : filter(list(page), name);
+    await trigger.focus();
+    expect(await fieldEditorLoads(page)).toBe(1);
+    await trigger.press('Enter');
+    const layer = page.getByRole('dialog', { name });
+    const first = phone
+      ? layer.getByRole('combobox', { name: 'Monteur' })
+      : layer.getByRole('group', { name: 'Datum von' });
+    const placeholders = layer.locator('[data-slot="skeleton"]:visible');
+    await expect(layer).toBeVisible();
+    await expect(placeholders).not.toHaveCount(0);
+    await expect(first).toHaveCount(0);
+    // The sheet starts on its close button, which stays; the popover holds the focus for its field.
+    const start = phone ? layer.getByRole('button', { name: 'Schließen' }) : layer;
+    await expect(start).toBeFocused();
+    const height = () => layer.evaluate((element) => element.scrollHeight);
+    const waiting = await height();
+    await answerFieldEditor(page, true);
+    await expect(first).toBeVisible();
+    await expect(phone ? start : first).toBeFocused();
+    await expect(layer.locator('[data-slot="skeleton"]')).toHaveCount(0);
+    expect(await height()).toBe(waiting);
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    expect(await fieldEditorLoads(page)).toBe(1);
+  });
+
+  test(`job filter fields offer one retry after a failed download at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openContractFixture(page, 'job-list-filters', { stylesheet: true });
+    await holdFieldEditor(page);
+    const trigger = phone ? list(page).getByRole('button', { name }) : filter(list(page), 'Monteur');
+    await trigger.hover();
+    expect(await fieldEditorLoads(page)).toBe(1);
+    await trigger.click();
+    const layer = page.getByRole('dialog', { name: phone ? name : 'Monteur' });
+    await expect(layer).toBeVisible();
+    await answerFieldEditor(page, false);
+    await expect(layer.getByRole('alert')).toContainText('Filter konnten nicht geladen werden');
+    const retry = layer.getByRole('button', { name: 'Erneut versuchen' });
+    await expect(phone ? layer.getByRole('button', { name: 'Schließen' }) : retry).toBeFocused();
+    await retry.press('Enter');
+    expect(await fieldEditorLoads(page)).toBe(2);
+    await answerFieldEditor(page, true);
+    await expect(layer.getByRole('combobox', { name: 'Monteur' })).toBeFocused();
+    await expect(layer.getByRole('alert')).toHaveCount(0);
+  });
+}
+
+test('a retry started by hovering another filter keeps focus in the open popover', async ({ page }) => {
+  await openContractFixture(page, 'job-list-filters', { stylesheet: true });
+  await holdFieldEditor(page);
+  await filter(list(page), 'Monteur').click();
+  const layer = page.getByRole('dialog', { name: 'Monteur' });
+  await expect(layer).toBeFocused();
+  await answerFieldEditor(page, false);
+  await expect(layer.getByRole('button', { name: 'Erneut versuchen' })).toBeFocused();
+
+  await filter(list(page), 'Termin').hover();
+  expect(await fieldEditorLoads(page)).toBe(2);
+  await expect(layer).toBeFocused();
+  await answerFieldEditor(page, true);
+  await expect(layer.getByRole('combobox', { name: 'Monteur' })).toBeFocused();
 });
 
 test('typing shows at once, asks once after 250 ms and keeps a trailing space', async ({ page }) => {
@@ -134,7 +210,7 @@ test('the tab and the open archive that a link set stay while a search is pendin
   await expect(tab('Alle')).toHaveAttribute('aria-selected', 'true');
 
   const search = archive.getByRole('textbox');
-  await search.press('End');
+  await search.press('ControlOrMeta+ArrowRight');
   await search.pressSequentially('ewanne');
   await expect(search).toBeFocused();
   await expect(search).toHaveValue('badewanne');
@@ -309,19 +385,30 @@ test('at 768 px the status strip gets a full row above search while loading and 
 test('other list toolbars keep their tabs and search fields usable at 768 px', async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
   await openContractFixture(page, 'other-list-toolbars', TABLET);
-  for (const [status, label] of [
-    ['Anfragestatus', 'Anfragen durchsuchen'],
-    ['Rechnungsstatus', 'Rechnungen durchsuchen'],
-  ] as const) {
-    const strip = page.getByRole('tablist', { name: status });
-    const search = page.getByRole('textbox', { name: label });
-    const tabs = await strip.boundingBox();
-    const box = await search.boundingBox();
-    if (!tabs || !box) throw new Error('Missing tabs or search');
-    expect(tabs.y + tabs.height).toBeLessThan(box.y);
-    await expect(strip.getByRole('tab', { selected: true })).toBeInViewport({ ratio: 1 });
-  }
-  // The offer list has a status select beside search.
-  await expect(page.getByRole('combobox', { name: 'Status' })).toBeInViewport({ ratio: 1 });
+  const strip = page.getByRole('tablist', { name: 'Anfragestatus' });
+  const tabs = await strip.boundingBox();
+  const box = await page.getByRole('textbox', { name: 'Anfragen durchsuchen' }).boundingBox();
+  if (!tabs || !box) throw new Error('Missing tabs or search');
+  expect(tabs.y + tabs.height).toBeLessThan(box.y);
+  await expect(strip.getByRole('tab', { selected: true })).toBeInViewport({ ratio: 1 });
+
+  const invoices = page.getByRole('textbox', { name: 'Rechnungen durchsuchen' });
+  const status = page
+    .getByRole('region', { name: 'Rechnungsliste' })
+    .getByRole('button', { name: 'Status: Alle', exact: true });
+  await expect(invoices).toBeInViewport({ ratio: 1 });
+  await expect(status).toBeInViewport({ ratio: 1 });
+  const searchBox = await invoices.boundingBox();
+  const button = await status.boundingBox();
+  if (!searchBox || !button) throw new Error('Missing invoice search or filter');
+  // The width of the machine's font decides whether the filter fits beside the search or takes the next line.
+  const beside = button.x >= searchBox.x + searchBox.width;
+  const below = button.y >= searchBox.y + searchBox.height;
+  expect(beside || below).toBe(true);
+
+  // The offer list has its status and customer filters beside search.
+  const offers = page.getByRole('region', { name: 'Angebotsliste' });
+  for (const name of [/^Status/, /^Kunde/])
+    await expect(offers.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('textbox', { name: 'Angebote durchsuchen' })).toBeInViewport({ ratio: 1 });
 });

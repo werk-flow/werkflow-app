@@ -1,11 +1,11 @@
 'use client';
 
-import { JobSectionHeading } from '@/components/auftraege/shared/job-section-heading';
+import { jobSectionHeading } from '@/components/auftraege/shared/job-section-heading';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SectionError } from '@/components/ui/section-error';
 import { PlainButton } from '@/components/ui/plain-button';
-import { useState, type Dispatch, type ReactElement, type SetStateAction } from 'react';
+import { memo, useCallback, useState, type Dispatch, type ReactElement, type SetStateAction } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ChevronRight, FileText, Plus } from 'lucide-react';
 
@@ -27,6 +27,7 @@ import {
 import {
   noteDraftsOnDevice,
   useArtifactCode,
+  type ArtifactCode,
   type DraftDevice,
   type RestoredDraft,
 } from './use-device-drafts';
@@ -51,6 +52,8 @@ type WorkArtifactsSectionProps = WorkArtifactTarget & {
    * their lead holding is touched.
    */
   refreshOnLeadSignal?: boolean;
+  /** The dialog's code when the page brings it along; otherwise the section downloads it. */
+  ownCode?: ArtifactCode;
 };
 
 export function WorkArtifactsSection({
@@ -67,6 +70,7 @@ export function WorkArtifactsSection({
   defaultSiteId,
   readOnly = false,
   refreshOnLeadSignal = false,
+  ownCode,
 }: WorkArtifactsSectionProps): ReactElement {
   const { selectedId, editing, restoredDraft, draftDevice, ...open } = useOpenArtifact(initialArtifacts);
   // Newest version seen per artifact while the dialog is open. The dialog
@@ -74,10 +78,9 @@ export function WorkArtifactsSection({
   // raise the remote-change hint.
   const [remoteVersions, setRemoteVersions] = useState<Record<string, number>>({});
 
-  // The dialog and everything only it needs load apart from the job page's own code: the job list
-  // prefetches that code, so a dialog in it would count toward the field cold start. A field
-  // worker's page loads it once idle, so a first open without signal finds it.
-  const { code, failure } = useArtifactCode(currentUserId, editing, !isManager && !readOnly);
+  // The dialog and everything only it needs load apart from the office pages' own code. A field
+  // worker's page brings it along (`FieldWorkArtifactsSection`) and takes it up once idle.
+  const { code, failure } = useArtifactCode(currentUserId, editing, !isManager && !readOnly, ownCode);
   const view = useWorkArtifactsLiveView(
     { targetType, targetId, initialArtifacts, editing, setRemoteVersions },
     refreshOnLeadSignal,
@@ -99,14 +102,14 @@ export function WorkArtifactsSection({
         onCreate={open.create}
         onSelect={open.select}
       />
-      <SectionDeviceDrafts
-        code={code}
-        failure={failure}
-        currentUserId={currentUserId}
-        jobId={targetType === 'job' ? targetId : null}
-        onOpen={open.restore}
-        onDevice={open.setDraftDevice}
-      />
+      {sectionDeviceDrafts({
+        code,
+        failure,
+        currentUserId,
+        jobId: targetType === 'job' ? targetId : null,
+        onOpen: open.restore,
+        onDevice: open.setDraftDevice,
+      })}
       {code && (
         <code.WorkArtifactDialogHost
           open={editing}
@@ -140,7 +143,7 @@ export function WorkArtifactsSection({
 }
 
 /** The drafts this device keeps, once the dialog's code is loaded; code that cannot load shows its retry. */
-function SectionDeviceDrafts({
+function sectionDeviceDrafts({
   code,
   failure,
   ...drafts
@@ -177,7 +180,7 @@ function useOpenArtifact(initialArtifacts: WorkArtifactSummary[]) {
     draftDevice,
     setDraftDevice,
     select: setSelectedId,
-    create: () => setCreating(true),
+    create: useCallback(() => setCreating(true), []),
     restore: (draft: RestoredDraft) => {
       setRestoredDraft(draft);
       setCreating(true);
@@ -230,8 +233,8 @@ function useWorkArtifactsLiveView(
   });
 }
 
-/** The saved proofs under their heading; a stale list keeps „Neu“ usable. */
-function WorkArtifactList({
+/** Loading the draft and dialog code in the background does not change the saved proofs. */
+const WorkArtifactList = memo(function WorkArtifactList({
   artifacts,
   readOnly,
   isStale,
@@ -291,15 +294,15 @@ function WorkArtifactList({
     );
   return (
     <section aria-label="Arbeitsnachweise">
-      <JobSectionHeading
-        title="Arbeitsnachweise"
-        count={artifacts.length}
-        refreshing={isRefreshing && 'Arbeitsnachweise werden aktualisiert'}
-        action={readOnly ? undefined : { label: 'Neu', icon: Plus, disabled: !hydrated, onClick: onCreate }}
-      />
+      {jobSectionHeading({
+        title: 'Arbeitsnachweise',
+        count: artifacts.length,
+        refreshing: isRefreshing && 'Arbeitsnachweise werden aktualisiert',
+        action: readOnly ? undefined : { label: 'Neu', icon: Plus, disabled: !hydrated, onClick: onCreate },
+      })}
       <StaleRegion stale={isStale} onRetry={onRetry}>
         {list}
       </StaleRegion>
     </section>
   );
-}
+});

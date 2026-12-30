@@ -1,0 +1,12 @@
+# Brings TEXT into view from anywhere below it. It goes to the page's top first, so that TEXT comes
+# up from the bottom and never stops under a notice.
+appId: ${APP_ID}
+---
+- repeat:
+    times: ${LONG}
+    commands:
+      - swipe:
+          start: 50%, 60%
+          end: 50%, 85%
+          duration: 300
+- runFlow: picture-find-down.yaml

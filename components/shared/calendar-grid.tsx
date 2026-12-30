@@ -26,7 +26,7 @@ export const CALENDAR_WEEK_SCROLL_STYLE = { scrollPaddingLeft: NAME_WIDTH } as c
 /** One week fits a page of 1280 px; several weeks keep wider days and scroll sideways. */
 const DAY_MIN_WIDTH = { week: 104, weeks: 140 } as const;
 // Minimum occupied lane in both the skeleton and the board. Longer titles and chips can grow it.
-const CARD_HEIGHT = { comfortable: 93, compact: 26 } as const;
+const CARD_HEIGHT = { comfortable: 84, compact: 62 } as const;
 const LINE = 1;
 
 export type CalendarDensity = keyof typeof CARD_HEIGHT;
@@ -216,11 +216,13 @@ export function CalendarTeamRow({ children }: { children: ReactNode }): ReactEle
  * cell needs beyond them stays free below, so a card keeps its own height.
  */
 export function CalendarRow({
+  overlaps,
   lanes,
   density,
   children,
   ...props
 }: PartProps & {
+  overlaps?: boolean;
   lanes: number;
   density: CalendarDensity;
   children: ReactNode;
@@ -232,7 +234,7 @@ export function CalendarRow({
       className="grid"
       style={{
         ...COLUMNS_STYLE,
-        gridTemplateRows: `${LINE}px repeat(${Math.max(1, lanes)}, minmax(${lanes ? CARD_HEIGHT[density] : 26}px, auto)) 1fr`,
+        gridTemplateRows: `${overlaps ? 'auto' : LINE + 'px'} repeat(${Math.max(1, lanes)}, minmax(${lanes ? CARD_HEIGHT[density] : 26}px, auto)) 1fr`,
         rowGap: 'var(--calendar-gap)',
       }}
     >

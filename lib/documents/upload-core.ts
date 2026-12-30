@@ -2,7 +2,7 @@ import 'server-only';
 
 import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
-import { createSignedUploadUrl, discardStorageObjects } from '@/lib/storage/r2';
+import { createSignedUploadUrl, discardStorageObjects, signReservedUploadUrl } from '@/lib/storage/r2';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { isConfirmedWriteRefusal } from '@/lib/supabase/write-refusal';
@@ -76,6 +76,8 @@ function uploadLinkTarget(target: NormalizedUploadTarget): { kind: string; id: s
   return null;
 }
 
+export type UploadPurpose = 'document' | 'revision-signature';
+
 type DocumentUploadTicketRequest = {
   documentId: string;
   target: NormalizedUploadTarget;
@@ -88,28 +90,41 @@ type DocumentUploadTicketRequest = {
   expiresInSeconds?: number;
 };
 
-/** Authorizes the target and signs a PUT for the staging key of the document's upload key. */
-export async function issueDocumentUploadTicket(
+/** Shared by ordinary document tickets and the web signature reservation. */
+export async function authorizeDocumentTicket(
   caller: ActionContext,
-  request: DocumentUploadTicketRequest,
-): Promise<DocumentUploadTicketResult> {
+  request: Pick<DocumentUploadTicketRequest, 'target' | 'fileSizeBytes'>,
+): Promise<ActionResult> {
   if (request.fileSizeBytes <= 0) return { success: false, error: 'file_empty' };
   if (request.fileSizeBytes > DOCUMENT_MAX_FILE_SIZE_BYTES)
     return { success: false, error: 'file_too_large' };
 
-  const context = documentContextOf(caller);
-  const access = await authorizeDocumentUploadTarget(context, request.target);
+  return authorizeDocumentUploadTarget(documentContextOf(caller), request.target);
+}
+
+/** Authorizes the target and signs a PUT for the staging key of the document's upload key. */
+export async function issueDocumentUploadTicket(
+  caller: ActionContext,
+  request: DocumentUploadTicketRequest,
+  purpose: UploadPurpose = 'document',
+): Promise<DocumentUploadTicketResult> {
+  const access = await authorizeDocumentTicket(caller, request);
   if (!access.success) return access;
 
   const storagePath = request.uploadPath;
   try {
-    const uploadUrl = await createSignedUploadUrl({
+    const upload = {
       path: storagePath,
       organizationId: caller.orgId,
       contentType: request.mimeType,
       ...(request.pinLength ? { contentLength: request.fileSizeBytes } : {}),
       ...(request.expiresInSeconds === undefined ? {} : { expiresInSeconds: request.expiresInSeconds }),
-    });
+    };
+    // A signature gets its deadline only when the office still has the revision the phone saw.
+    const uploadUrl =
+      purpose === 'revision-signature'
+        ? await signReservedUploadUrl(upload)
+        : await createSignedUploadUrl(upload);
     return { success: true, ticket: { documentId: request.documentId, storagePath, uploadUrl } };
   } catch (error) {
     logError('Failed to create document upload ticket', error);

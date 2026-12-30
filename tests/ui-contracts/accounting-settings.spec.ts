@@ -685,7 +685,7 @@ test('DATEV blur only marks the field just left and submit still focuses the fir
   );
 });
 
-for (const width of [375, 1280])
+for (const width of [375, 1280]) {
   test(`a month opens the folded account and focuses the visible input at ${width}`, async ({ page }) => {
     await open(page, 'saved', width, 'buero', '?konto=5');
     await expect(page.getByRole('button', { name: /3 Fälle/ })).toHaveAttribute('aria-expanded', 'true');
@@ -693,3 +693,21 @@ for (const width of [375, 1280])
       .poll(() => page.evaluate(() => document.activeElement?.id))
       .toBe((width === 375 ? 'card' : 'row') + '-number-5');
   });
+
+  test(`a new month link reopens the folded account without losing edits at ${width}`, async ({ page }) => {
+    await open(page, 'saved', width);
+    const client = page.getByLabel('Mandantennummer');
+    await client.fill('54321');
+    const fold = page.getByRole('button', { name: /3 Fälle/ });
+    for (const index of [5, 7]) {
+      await expect(fold).toHaveAttribute('aria-expanded', 'false');
+      await page.evaluate((i) => window.listNavigationContract.commit(`?konto=${i}`), index);
+      await expect(fold).toHaveAttribute('aria-expanded', 'true');
+      await expect
+        .poll(() => page.evaluate(() => document.activeElement?.id))
+        .toBe((width === 375 ? 'card' : 'row') + '-number-' + index);
+      await expect(client).toHaveValue('54321');
+      await fold.click();
+    }
+  });
+}

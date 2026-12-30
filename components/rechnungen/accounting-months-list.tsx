@@ -10,8 +10,6 @@ import { formatEuroCents } from '@/lib/document-rendering/format';
 import { formatBerlin, formatGermanDate } from '@/lib/utils';
 import { AccountingMonthsTable, OPEN_CHANGE_LABEL } from './accounting-months-skeleton';
 
-export const ACCOUNTING_SETTINGS = '/einstellungen/buchhaltung';
-
 function handoverLabel(row: AccountingMonth, further: boolean) {
   if (row.state === 'open') return further ? 'weitere Übergabe' : null;
   return row.replaces_number === null
@@ -99,13 +97,5 @@ export function AccountingMonthRows({ months }: { months: AccountingMonth[] }) {
         ))}
       </AccountingMonthsTable>
     </>
-  );
-}
-
-export function AccountingSettingsNote() {
-  return (
-    <p className="mt-6 text-action text-muted-foreground">
-      Konten und Debitorennummern stehen in den <TextLink href={ACCOUNTING_SETTINGS}>Einstellungen</TextLink>.
-    </p>
   );
 }

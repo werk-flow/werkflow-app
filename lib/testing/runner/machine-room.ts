@@ -81,8 +81,8 @@ type MachineRoom = Omit<WatchAnswer, 'watching'> & {
 /** The 15-minute load and the logical cores: the kernel numbers the load watch reads. */
 export type MachineLoad = { readonly load: number; readonly cores: number };
 /**
- * A machine without a running watch has no room to read: `unwatched` says why and `fix` how to install it.
- * The agents' limit is no measurement, so a watch whose timer stopped still names it.
+ * The watch can still refuse a start when its timer stops. Without a refusal, the unwatched
+ * fallback keeps the agents' limit and explains how to restore the watch.
  */
 export type RoomReading =
   | { readonly room: MachineRoom }
@@ -202,10 +202,8 @@ function stalledMachine(silent: string, { load, cores }: MachineLoad): { readonl
 }
 
 /**
- * Asks the load watch for this machine's room. Any answer but a complete one from a running watch is
- * "unwatched", except none in time: that machine is blocked. An installed watch answers in well under a
- * second, so only a stalled machine misses the limit. Read as "unwatched", the timeout admitted waiting
- * heavy commands on the PC while it stalled at load 60 (werk-flow/werkflow-app#1263).
+ * A timeout blocks every start. Treating it as "unwatched" admitted waiting heavy commands
+ * on the PC while it stalled at load 60 (werk-flow/werkflow-app#1263).
  */
 export function readMachineRoom(
   environment: Environment = process.env,
@@ -226,7 +224,7 @@ export function readMachineRoom(
       fix,
     };
   }
-  if (!room.watching)
+  if (!room.watching && !blocksStarts(room.blocked))
     return {
       unwatched: 'the load watch has the script but its timer wrote no sample in 5 minutes',
       fix,
@@ -381,6 +379,7 @@ const plural = (count: number, noun: string): string => `${count} ${noun}${count
  * memory decides instead. Critical and every load block still refuse.
  */
 const PRESSURE_WARN = 'macOS reports memory pressure: warn';
+const blocksStarts = (blocked: string | null): boolean => blocked !== null && blocked !== PRESSURE_WARN;
 
 /**
  * Whether a start fits this machine now, with the numbers.
@@ -416,9 +415,8 @@ export function admission(
     const reason = `This machine's memory is not measured: ${reading.unwatched}. ${reading.fix}`;
     return { admitted: start !== 'thread', measured: false, unwatched: true, reason };
   }
-  const { available, floor, load, cores, normalLoad } = reading.room;
-  const blocked = reading.room.blocked === PRESSURE_WARN ? null : reading.room.blocked;
-  if (blocked)
+  const { available, floor, load, cores, normalLoad, blocked } = reading.room;
+  if (blocksStarts(blocked))
     return {
       admitted: false,
       measured: false,

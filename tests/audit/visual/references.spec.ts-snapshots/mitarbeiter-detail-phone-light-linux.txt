@@ -3,31 +3,24 @@ Kevin Schmid
 Kevin Schmid
 Handwerker/in
 kevin.schmid@haustechnik-kraemer.de
-Profil
-Vorname
-Kevin
-Nachname
-Schmid
-E-Mail
-kevin.schmid@haustechnik-kraemer.de
-Rolle
-Handwerker/in
-Beigetreten
-12.01.2026
-Personalien
-Personalnummer
-—
-Telefon
-—
-Private E-Mail
-—
-Straße
-—
-PLZ
-—
-Ort
-—
-Notfallkontakt
+Aktueller Status
+Nicht eingestempelt
+Tagesfortschritt
+0 Min. / 8 Std. (0%)
+Arbeit
+0 Min.
+Pause
+0 Min.
+Überstunden heute
+0 Min.
+Anwesenheit & Stunden
+Diese Woche (12.01.–18.01.)
+Soll: 40 Std.
+KW 3
+6
+h
+8
+h
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen

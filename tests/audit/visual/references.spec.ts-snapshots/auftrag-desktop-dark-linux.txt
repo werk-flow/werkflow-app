@@ -24,7 +24,6 @@ Betrieb
 Kunden
 Inventar
 Dokumente
-Arbeitsvorlagen
 Wochenzahlen
 MK
 Martin Krämer
@@ -35,9 +34,9 @@ Gastherme warten und Abgasmessung
 Nicht begonnen
 Mittel
 Rechnung erstellen
-Arbeitsstand
-Nächster Schritt:
-Mitarbeiter zuweisen und einplanen
+Nächster Schritt: Mitarbeiter zuweisen und einplanen
+Kein Termin · Kevin Schmid
+Einsatz planen
 Nicht begonnen
 Nicht geplant
 Kein Termin
@@ -45,6 +44,10 @@ Ausführung starten
 Stornieren
 Parken
 Einsatzbereitschaft
+2
+von
+6
+erfüllt
 Kapazität & Verfügbarkeit
 Nicht bewertet
 Kein Termin geplant.
@@ -56,13 +59,11 @@ Erfüllt
 Einfamilienhaus
 Fahrzeit
 Nicht bewertet
-Fahrzeit nicht bewertet.
 Material
 Erfüllt
 Kein Materialbedarf geplant.
 Werkzeuge
 Nicht bewertet
-Werkzeugverfügbarkeit nicht bewertet.
 Blocker & Parkplatz
 Blocker hinzufügen
 Keine offenen Blocker.
@@ -71,7 +72,10 @@ Voraussetzungen
 Voraussetzung hinzufügen
 Keine zusätzlichen Voraussetzungen.
 Diese Arbeit wartet auf keine andere. Muss vorher etwas fertig sein, trag es über „Voraussetzung hinzufügen“ ein.
-Abschlussprüfungen und Verlauf
+Abschlussprüfungen
+Verlauf
+Noch keine Änderung protokolliert.
+Der Status dieser Arbeit hat sich seit dem Anlegen nicht geändert. Jeder Wechsel erscheint hier mit Zeit und Person.
 Übergabe an das Büro
 Noch kein Übergabepaket
 Übergabestand ansehen
@@ -82,10 +86,8 @@ Titel
 Gastherme warten und Abgasmessung
 Beschreibung
 Keine Beschreibung
-Status
 Keinem Projekt zugeordnet
 Projektleitung
 Noch keine Projektleitung.
 Sie prüft die Regie- und Änderungsnachweise dieses Auftrags. Benenne sie, damit Nachweise nicht liegen bleiben.
-Projektleitung benennen
 Nicht eingestempelt

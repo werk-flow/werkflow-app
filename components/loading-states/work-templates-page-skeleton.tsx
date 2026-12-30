@@ -1,53 +1,28 @@
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { Card, CardContent } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
+'use client';
 
-// Template cards are not clickable as a whole (the name button and "Öffnen"
-// are), so the placeholders carry no hover.
-export function WorkTemplatesContentSkeleton() {
-  return (
-    <div className="space-y-6">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Skeleton className="h-9" />
-        <Skeleton className="h-9" />
-        <Skeleton className="h-9" />
-      </div>
-      <div className="space-y-3">
-        {Array.from({ length: 6 }, (_, index) => (
-          <Card key={index} className="gap-3 py-4">
-            <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0 space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Skeleton className="h-5 w-40" />
-                  <Skeleton className="h-[22px] w-16" />
-                  <Skeleton className="h-[22px] w-20" />
-                </div>
-                <Skeleton className="h-4 w-64 max-w-full" />
-              </div>
-              <div className="flex shrink-0 gap-2">
-                <Skeleton className="h-9 w-20" />
-                <Skeleton className="size-9" />
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-    </div>
-  );
-}
+import { WorkAreaNav } from '@/components/auftraege/work-area-nav';
+import {
+  TEMPLATE_PRIMARY,
+  TemplateSummary,
+  WorkTemplatesContentSkeleton,
+} from '@/components/arbeitsvorlagen/template-list-frame';
+import { ListPageSkeleton } from '@/components/shared/list-page-frame';
+import { useOrganization } from '@/components/organization/organization-context';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+
+export { WorkTemplatesContentSkeleton };
 
 export function WorkTemplatesPageSkeleton() {
+  const { activeOrg } = useOrganization();
+  if (!activeOrg || !canDoOfficeWork(activeOrg.role)) return <WorkTemplatesContentSkeleton />;
   return (
-    <PageShell>
-      <PageHeader
-        title="Arbeitsvorlagen"
-        subtitle="Wiederverwendbare Aufgaben, Materialplanung und Anforderungen für Aufträge und Projekte."
-        actions={<Skeleton className="h-9 w-32" />}
-      />
-      <PageBody>
-        <WorkTemplatesContentSkeleton />
-      </PageBody>
-    </PageShell>
+    <ListPageSkeleton
+      title="Arbeitsvorlagen"
+      nav={<WorkAreaNav />}
+      summary={<TemplateSummary loading />}
+      primary={TEMPLATE_PRIMARY}
+    >
+      <WorkTemplatesContentSkeleton />
+    </ListPageSkeleton>
   );
 }

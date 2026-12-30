@@ -18,6 +18,7 @@ type WorkLifecycleBlockersSectionProps = {
   snapshot: WorkLifecycleSnapshot;
   isManager: boolean;
   readOnly: boolean;
+  promotedParking: string | undefined;
   ownerNames: Map<string, string>;
   ownOwnerId: string | null;
   rowBusy: { isBusy: (id: string) => boolean };
@@ -74,10 +75,11 @@ function BlockerRowActions({
   );
 }
 
-export function WorkLifecycleBlockersSection({
+export function workLifecycleBlockersSection({
   snapshot,
   isManager,
   readOnly,
+  promotedParking,
   ownerNames,
   ownOwnerId,
   rowBusy,
@@ -125,6 +127,7 @@ export function WorkLifecycleBlockersSection({
                 </p>
               </div>
               {!readOnly &&
+                blocker.id !== promotedParking &&
                 (isManager ||
                   (blocker.kind === 'blocker' &&
                     ownOwnerId !== null &&

@@ -1,0 +1,56 @@
+{
+  "screens": ["admin-inventar-lager"],
+  "files": [
+    "app/(app)/inventar/(page)/page.tsx",
+    "app/(app)/inventar/(page)/loading.tsx",
+    "components/loading-states/inventar-page-skeleton.tsx",
+    "components/inventar/inventory-read.tsx",
+    "components/inventar/inventory-content.tsx",
+    "components/inventar/inventory-dialogs.tsx",
+    "components/inventar/inventory-locations-view.tsx",
+    "components/inventar/stock-count-start-button.tsx",
+    "components/inventar/use-inventory-filters.ts"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "figures", "tools", "tabs", "results", "primary"],
+      "docked": ["primary"],
+      "components": {
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "figures": ["plain-button"],
+        "primary": ["button"],
+        "tools": ["input", "button"],
+        "results": ["list-row", "button"]
+      }
+    },
+    "1280": {
+      "rows": ["header", "figures", ["tabs", "tools"], "filters", "results"],
+      "inside": {
+        "header": ["primary"]
+      },
+      "components": {
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "figures": ["plain-button"],
+        "primary": ["button"],
+        "tools": ["input"],
+        "filters": ["button"],
+        "results": ["list-row", "button"]
+      }
+    },
+    "1920": {
+      "rows": ["header", "figures", ["tabs", "tools"], "filters", "results"],
+      "inside": {
+        "header": ["primary"]
+      },
+      "components": {
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "figures": ["plain-button"],
+        "primary": ["button"],
+        "tools": ["input"],
+        "filters": ["button"],
+        "results": ["list-row", "button"]
+      }
+    }
+  }
+}

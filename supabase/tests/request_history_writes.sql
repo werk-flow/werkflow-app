@@ -77,6 +77,8 @@ create function pg_temp.request_state() returns text language sql as $$
   );
 $$;
 
+grant execute on function pg_temp.request_state() to service_role;
+
 create temporary table request_state_before as select pg_temp.request_state() as state;
 
 -- Every refusal keeps its code and changes nothing.
@@ -299,6 +301,76 @@ begin
 end;
 $$;
 
+reset role;
+
+-- Two editors started with the same request. The second keeps the first's
+-- change, including the exact instant in Berlin's repeated hour.
+set local role service_role;
+do $$
+declare
+  v_org constant uuid := '41704000-0000-0000-0000-000000000010';
+  v_admin constant uuid := '41704000-0000-0000-0000-000000000001';
+  v_office constant uuid := '41704000-0000-0000-0000-000000000002';
+  v_id constant uuid := '41704000-0000-0000-0000-000000000041';
+  v_request public.client_requests;
+  v_case public.photo_cases;
+  v_round uuid;
+  v_before text;
+begin
+  perform public.update_client_request(v_admin, v_org, v_id,
+    '{"callback_due_at":"2026-10-25T02:30:12.123456+01:00","_expected":{"callback_due_at":null}}');
+  v_request := public.update_client_request(v_office, v_org, v_id,
+    '{"summary":"Kessel kalt","_expected":{"summary":"Zweite Anfrage"}}');
+  if v_request.summary is distinct from 'Kessel kalt'
+    or v_request.callback_due_at is distinct from '2026-10-25T01:30:12.123456Z'::timestamptz
+    or (select jsonb_agg(event_payload order by created_by) from public.client_request_events
+      where organization_id = v_org and request_id = v_id and event_type = 'updated')
+      is distinct from '[{"changedFields":["callback_due_at"]},{"changedFields":["summary"]}]'::jsonb
+  then raise exception 'separate edits lost a change or recorded fields outside the patch'; end if;
+
+  v_before := pg_temp.request_state();
+  perform pg_temp.expect_refusal('a stale callback beside a fresh summary', format(
+    'select public.update_client_request(%L,%L,%L,%L)', v_office, v_org, v_id,
+    '{"summary":"Neu","callback_due_at":null,"_expected":{"summary":"Kessel kalt","callback_due_at":null}}'),
+    'stale_request');
+  perform pg_temp.expect_refusal('missing original', format(
+    'select public.update_client_request(%L,%L,%L,%L)', v_admin, v_org, v_id,
+    '{"summary":"Neu","_expected":{}}'), 'invalid_input');
+  perform pg_temp.expect_refusal('extra original', format(
+    'select public.update_client_request(%L,%L,%L,%L)', v_admin, v_org, v_id,
+    '{"summary":"Neu","_expected":{"summary":"Kessel kalt","details":null}}'), 'invalid_input');
+  if pg_temp.request_state() is distinct from v_before then
+    raise exception 'a refused patch changed a field or wrote history';
+  end if;
+  v_request := public.update_client_request(v_admin, v_org, v_id,
+    '{"callback_due_at":null,"_expected":{"callback_due_at":"2026-10-25T01:30:12.123456Z"}}');
+  if v_request.callback_due_at is not null then raise exception 'an explicit callback clear was lost'; end if;
+
+  -- A customer's answer appends directly to the details between opening and saving.
+  insert into public.automation_releases (organization_id) values (v_org);
+  perform public.create_photo_case(v_office, v_org, gen_random_uuid(), 'Rita Beispiel', null, repeat('a',64), repeat('b',64));
+  perform public.send_photo_case(repeat('a',64), 'heizung', '{}', 'Heizung', 'Kalt', null, 'Beispielweg 5');
+  select * into strict v_case from public.photo_cases where organization_id = v_org;
+  perform public.ask_photo_case_customer(v_office, v_org, v_case.id, gen_random_uuid(), 'Typenschild', null,
+    repeat('c',64), repeat('d',64));
+  select id into strict v_round from public.photo_case_rounds where organization_id = v_org and case_id = v_case.id;
+  perform public.send_photo_case_round(v_org, repeat('c',64), v_round, 'Unter der Klappe', '{}');
+  v_request := public.update_client_request(v_admin, v_org, v_case.request_id,
+    '{"summary":"Heizung prüfen","_expected":{"summary":"Heizung"}}');
+  if v_request.summary is distinct from 'Heizung prüfen'
+    or (v_request.details like 'Kalt%Unter der Klappe') is not true
+    or (select count(*) from public.client_request_events
+        where organization_id = v_org and request_id = v_case.request_id and event_type = 'updated') is distinct from 1
+  then raise exception 'a summary edit lost the customer answer or wrote the wrong history'; end if;
+  v_before := pg_temp.request_state();
+  perform pg_temp.expect_refusal('details from before the answer', format(
+    'select public.update_client_request(%L,%L,%L,%L)', v_office, v_org, v_case.request_id,
+    '{"details":"Alt","_expected":{"details":"Kalt"}}'), 'stale_request');
+  if pg_temp.request_state() is distinct from v_before then
+    raise exception 'a stale edit overwrote the answer or wrote history';
+  end if;
+end;
+$$;
 reset role;
 
 do $$

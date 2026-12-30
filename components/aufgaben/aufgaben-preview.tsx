@@ -91,7 +91,7 @@ function leaveTitle({ startDate: start, endDate: end }: Leave) {
 }
 
 export type PreviewEvents = ReturnType<ReturnType<typeof useListPreview<AttentionTask>>['rowProps']>;
-export function TaskEntry(props: Row & { events: PreviewEvents; desktop: boolean }) {
+export function TaskEntry(props: Row & { events: PreviewEvents; desktop: boolean; wrapDetails: boolean }) {
   const { task, section, events, desktop } = props;
   const kind = LABELS[task.sourceType] ?? section.title;
   const icon =
@@ -123,7 +123,13 @@ export function TaskEntry(props: Row & { events: PreviewEvents; desktop: boolean
                 {leave ? leaveTitle(leave) : title}
               </span>
             }
-            description={description}
+            description={
+              props.wrapDetails ? (
+                <span className="whitespace-normal wrap-anywhere">{description}</span>
+              ) : (
+                description
+              )
+            }
           />
         );
       }}

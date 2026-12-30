@@ -1,8 +1,8 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
-import { cn, toLocalDateString } from '@/lib/utils';
-import { CalendarMonth, useDesktopMonth } from '@/components/shared/calendar-month';
+import { toLocalDateString } from '@/lib/utils';
+import { CalendarMonthGrid, useDesktopMonth } from '@/components/shared/calendar-month';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useBoardHeaderLabels } from '../board/board-header';
 import { canManageBlock } from '@/lib/calendar/day-row-status';
@@ -12,7 +12,11 @@ import { monthGridRange, monthWeeks } from '@/lib/calendar/month-layout';
 import type { CalendarJob } from '@/lib/jobs/types';
 import type { JobParkingContext } from '@/lib/parking/types';
 import type { OrganizationHolidayCalendar } from '@/lib/personnel/targets';
-import type { SchoolCalendarEntry } from '@/lib/calendar/board-model';
+import type { CalendarBoardRow } from '@/lib/calendar/board';
+import { groupBoardRows, type SchoolCalendarEntry } from '@/lib/calendar/board-model';
+import { boardJobsByRow } from '@/lib/calendar/board-row-filters';
+import { visitOverlaps } from '@/lib/calendar/visit-overlaps';
+import { useBoardAbsences } from '../board-absences-context';
 import type { SicknessCalendarEntry } from '@/lib/sickness/actions';
 import { calculateCalendarWorkBlocks } from '@/lib/time-tracking/calendar-blocks';
 import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
@@ -22,7 +26,6 @@ import { memberDisplayName, type CalendarMember } from '../members';
 import type { CalendarSurfaceActions } from '../board/types';
 import { useCalendarDrag, useDragSurface } from '../drag-engine/drag-engine';
 import type { CalendarMutations } from '../mutations/use-calendar-mutations';
-import { CALENDAR_LAYER_CLASS } from '../surface/layers';
 import { useClock, useNowTick } from '../surface/use-now-tick';
 import { MonthCellEntry } from './month-cell-entry';
 import { monthBars, MonthWeek } from './month-week';
@@ -33,6 +36,8 @@ export type MonthViewProps = {
   date: Date;
   todayIso: string;
   jobs: CalendarJob[];
+  boardRows: readonly CalendarBoardRow[];
+  memberUserIds: readonly string[] | null;
   entries: TimeEntry[];
   members: CalendarMember[];
   vacation: VacationCalendarEntry[];
@@ -79,6 +84,21 @@ function useMonthViewState(props: MonthViewProps) {
   const range = useMemo(() => monthGridRange(weeks), [weeks]);
 
   const labels = useBoardHeaderLabels(anchorIso, holidays);
+  const { people } = useBoardAbsences();
+  const { boardRows, memberUserIds } = props;
+  // Month has one card per visit, including when several people share it.
+  const conflicts = useMemo(() => {
+    const groups = groupBoardRows({ rows: boardRows, includeUnassigned: false, memberUserIds, teamIds: [] });
+    const byRow = boardJobsByRow({
+      rowModels: groups.flatMap((group) => group.rows),
+      visibleJobs: jobs,
+      people,
+      dispatch: new Map(),
+      dispatchStates: [],
+    });
+    const { rows } = visitOverlaps(byRow, weeks.flat());
+    return new Set([...rows.values()].flatMap(({ visits }) => [...visits.keys()]));
+  }, [boardRows, memberUserIds, jobs, people, weeks]);
 
   const nameByUser = useMemo(
     () => new Map(members.map((member) => [member.user_id, memberDisplayName(member)])),
@@ -109,6 +129,7 @@ function useMonthViewState(props: MonthViewProps) {
     closedPeriods: actions.closedPeriods,
     nowMs: clock,
   });
+  const touch = useMediaQuery('(any-pointer: coarse), (hover: none)');
   const desktop = useDesktopMonth();
   useDragSurface(desktop ? surface : null);
   const keyboard = useMonthKeyboard({ weeks, rootRef, onOpenDay });
@@ -122,12 +143,14 @@ function useMonthViewState(props: MonthViewProps) {
     highlightRef,
     startDrag,
     desktop,
+    touch,
     openMore,
     setOpenMore,
     nowTick,
     anchorIso,
     labels,
     itemsByDate,
+    conflicts,
     keyboard,
     roleByUser,
   };
@@ -141,7 +164,6 @@ export function MonthView(props: MonthViewProps): React.JSX.Element {
   const { rootRef, highlightRef, startDrag, openMore, setOpenMore, nowTick } = state;
   const { desktop, anchorIso, labels, itemsByDate, keyboard, roleByUser } = state;
 
-  const touch = useMediaQuery('(any-pointer: coarse), (hover: none)');
   const bars = useMemo(
     () => monthBars({ vacation, sickness, school, jobs }),
     [vacation, sickness, school, jobs],
@@ -150,6 +172,7 @@ export function MonthView(props: MonthViewProps): React.JSX.Element {
     <MonthCellEntry
       key={item.key}
       item={item}
+      conflict={item.kind === 'job' && state.conflicts.has(item.job.id)}
       full={full}
       lane={lane}
       draggable={isAdminOrManager}
@@ -171,48 +194,34 @@ export function MonthView(props: MonthViewProps): React.JSX.Element {
   );
 
   return (
-    // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- APG grid with a roving tab stop: the day cells take tabIndex (use-month-keyboard.ts), the grid itself is no tab stop
-    <div
-      ref={rootRef}
-      role="grid"
-      aria-label="Monatskalender"
-      data-month-view={anchorIso.slice(0, 7)}
-      className="relative flex min-h-full min-w-0 flex-col"
+    <CalendarMonthGrid
+      gridRef={rootRef}
+      highlightRef={highlightRef}
+      month={anchorIso.slice(0, 7)}
+      desktop={desktop}
       onFocus={keyboard.onFocus}
       onKeyDown={keyboard.onKeyDown}
     >
-      <CalendarMonth desktop={desktop}>
-        {keyboard.weeks.map((week) => (
-          <MonthWeek
-            key={week[0]?.date}
-            week={week}
-            nowTick={nowTick}
-            labels={labels}
-            desktop={desktop}
-            touch={touch}
-            bars={bars}
-            itemsByDate={itemsByDate}
-            itemFor={itemFor}
-            openMore={openMore}
-            onOpenMore={setOpenMore}
-            onOpenDay={onOpenDay}
-            canAdd={isAdminOrManager}
-            onAdd={(dateIso) => actions.onAddEntry({ date: dateIso })}
-            onOpenCard={actions.onOpenCard}
-          />
-        ))}
-      </CalendarMonth>
-      <div
-        ref={highlightRef}
-        hidden
-        aria-hidden="true"
-        data-month-highlight=""
-        data-state="valid"
-        className={cn(
-          'pointer-events-none absolute left-0 top-0 rounded-sm ring-2 ring-inset will-change-transform data-[state=valid]:bg-calendar-drop-valid data-[state=valid]:ring-success data-[state=refused]:bg-calendar-drop-refused data-[state=refused]:ring-destructive',
-          CALENDAR_LAYER_CLASS.overlay,
-        )}
-      />
-    </div>
+      {keyboard.weeks.map((week) => (
+        <MonthWeek
+          key={week[0]?.date}
+          week={week}
+          nowTick={nowTick}
+          labels={labels}
+          desktop={desktop}
+          touch={state.touch}
+          bars={bars}
+          conflicts={state.conflicts}
+          itemsByDate={itemsByDate}
+          itemFor={itemFor}
+          openMore={openMore}
+          onOpenMore={setOpenMore}
+          onOpenDay={onOpenDay}
+          canAdd={isAdminOrManager}
+          onAdd={(dateIso) => actions.onAddEntry({ date: dateIso })}
+          onOpenCard={actions.onOpenCard}
+        />
+      ))}
+    </CalendarMonthGrid>
   );
 }

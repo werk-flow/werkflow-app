@@ -20,9 +20,11 @@ export function PositionDescriptionField({
   onChange: (position: PositionForm) => void;
   disabled: boolean;
 }) {
+  const pickerId = `${id}-text-block`;
+  const pickerLabel = `Textbaustein in die Beschreibung von ${label} einfügen`;
   return (
-    <div className="space-y-2">
-      <Field label="Beschreibung" htmlFor={id}>
+    <div className="min-w-0 space-y-2">
+      <Field density="form" label="Beschreibung" htmlFor={id}>
         <Textarea
           value={position.description}
           onChange={(event) => onChange({ ...position, description: event.target.value })}
@@ -31,14 +33,16 @@ export function PositionDescriptionField({
           disabled={disabled}
         />
       </Field>
-      <TextBlockPicker
-        kind="position"
-        id={`${id}-text-block`}
-        label={`Textbaustein in die Beschreibung von ${label} einfügen`}
-        current={position.description}
-        onInsert={(description) => onChange({ ...position, description })}
-        disabled={disabled}
-      />
+      <Field density="form" label={pickerLabel} htmlFor={pickerId} hideLabel className="grid-cols-1">
+        <TextBlockPicker
+          kind="position"
+          id={pickerId}
+          label={pickerLabel}
+          current={position.description}
+          onInsert={(description) => onChange({ ...position, description })}
+          disabled={disabled}
+        />
+      </Field>
     </div>
   );
 }

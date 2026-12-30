@@ -1,5 +1,5 @@
 import { Pencil, Trash2 } from 'lucide-react';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -26,6 +26,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { DialogTabs, DialogTabPanel } from '@/components/ui/dialog-tabs';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -58,6 +59,7 @@ function StagedLayer({ name, height, children }: { name: string; height: number;
 }
 
 export function LayerBlock() {
+  const [tab, setTab] = useState<'contact' | 'place'>('contact');
   return (
     <Block
       title="Fenster und Menüs"
@@ -82,6 +84,20 @@ export function LayerBlock() {
               </DialogContent>
             </Dialog>
           </StagedLayer>
+        </Group>
+        <Group title="DialogTabs" note="Während du speicherst, bleibt der aktuelle Reiter geöffnet.">
+          <DialogTabs
+            items={[
+              { value: 'contact', label: 'Kontakt' },
+              { value: 'place', label: 'Adresse' },
+            ]}
+            value={tab}
+            onChange={setTab}
+            pending={false}
+          >
+            <DialogTabPanel value="contact">Mara Beispiel</DialogTabPanel>
+            <DialogTabPanel value="place">Musterstraße 7</DialogTabPanel>
+          </DialogTabs>
         </Group>
         <Group title="AlertDialog" note="Fragt nach, bevor etwas endgültig ist.">
           <StagedLayer name="alert-dialog" height={360}>

@@ -39,6 +39,7 @@ let nextRegistration: Registration = 'answered';
 const lostAnswer = { data: null, error: { code: '', message: 'TypeError: fetch failed' } };
 
 world.rpc = ({ name, args }) => {
+  if (name === 'queue_storage_purge') return { data: null, error: null };
   assert.equal(name, 'register_problem_report_file');
   const registration = nextRegistration;
   nextRegistration = 'answered';

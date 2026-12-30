@@ -111,7 +111,7 @@ const DOMAINS: { readonly [D in StatusDomain]: Words<D> } = {
   maintenanceOutcome: { title: 'Ergebnis eines Wartungsbesuchs', words: MAINTENANCE_SCOPE_OUTCOME_LABELS },
   shopBasket: {
     title: 'Empfangener Warenkorb',
-    words: { bestellt: 'Im Shop bestellt', warenkorb: 'Nur Warenkorb' },
+    words: { bestellt: 'Im Shop bestellt', warenkorb: 'Nur Warenkorb', unklar: 'Bestellung unklar' },
   },
   request: { title: 'Anfrage', words: REQUEST_STATUS_LABELS },
   requestUrgency: {

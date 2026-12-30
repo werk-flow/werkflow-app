@@ -81,11 +81,13 @@ export function TimeAccountList({
   today,
   suggestedStartDate,
   isAdmin,
+  hasEmployees = true,
 }: {
   accounts: TimeAccountSettingsData['accounts'];
   today: string;
   suggestedStartDate: string;
   isAdmin: boolean;
+  hasEmployees?: boolean;
 }) {
   // Each opening starts a new draft. The closed dialog stays mounted for its exit and the way back of the focus.
   const [draft, setDraft] = useState<{ id: number; accountId: string; correction: Correction } | null>(null);
@@ -96,7 +98,13 @@ export function TimeAccountList({
         size="compact"
         title="Noch keine Zeitkonten."
         reason="Korrigieren kannst du erst ein eröffnetes Zeitkonto."
-        nextStep={isAdmin ? 'Eröffne die ersten im Bereich darüber.' : 'Zeitkonten eröffnet der Admin.'}
+        nextStep={
+          !isAdmin
+            ? 'Zeitkonten eröffnet der Admin.'
+            : hasEmployees
+              ? 'Eröffne die ersten im Bereich darüber.'
+              : 'Lege zuerst Mitarbeitende an.'
+        }
       />
     );
   // Read from the current accounts, so an open dialog shows a balance another session changed.

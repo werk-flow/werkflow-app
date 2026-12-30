@@ -1,4 +1,4 @@
-import { isStorableText } from './storable-text';
+import { holdsStorableText } from './storable-text';
 import { uuidSchema } from './uuid';
 import { WORK_ARTIFACT_AUTHORIZED_BY_MAX_LENGTH, workArtifactFieldIssues } from './work-artifact-field-rules';
 import {
@@ -143,12 +143,6 @@ export function addFieldRuleIssues(value: WorkArtifactRuleInput, context: RuleIs
   ) {
     context.addIssue({ code: 'custom', path: ['visibility'], message: 'customer_visibility_required' });
   }
-}
-
-/** Whether every text in the value, however deep, is one the database can hold. */
-function holdsStorableText(value: unknown): boolean {
-  if (typeof value === 'string') return isStorableText(value);
-  return typeof value !== 'object' || value === null || Object.values(value).every(holdsStorableText);
 }
 
 /**

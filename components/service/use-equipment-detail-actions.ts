@@ -63,7 +63,7 @@ export function useEquipmentDetailActions(initial: EquipmentDetail): EquipmentDe
   const { activeOrgId } = useOrganization();
   // Reads over GET, outside the Server Action queue the dialogs' saves use.
   const live = useLiveView({
-    tables: ['installed_equipment'],
+    tables: ['installed_equipment', 'client_sites', 'client_contacts'],
     initialData: initial,
     resetKey: initial.id,
     read: async ({ signal }) => {

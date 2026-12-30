@@ -4,8 +4,10 @@ import type { PostgrestError } from '@supabase/supabase-js';
 import { cache } from 'react';
 import { loggedRead, memoizeRequestRead } from '@/lib/data/read-request-cache';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import type { JobSite, JobWithDetails } from './types';
 
 type OrganizationJob = { id: string; project_id: string | null };
+type OfficeSite = Pick<JobSite, 'name' | 'accessNotes'>;
 type AccessRead<Row> = { data: Row | null; error: PostgrestError | null };
 
 // The two facts every job-scoped reader checks before it reads: the job
@@ -21,8 +23,35 @@ type AccessRead<Row> = { data: Row | null; error: PostgrestError | null };
 // keeps the maps for one render; outside a render every call gets new, empty ones.
 const establishedAccess = cache(() => ({
   jobs: new Map<string, OrganizationJob>(),
+  standaloneOfficeJobs: new Set<string>(),
   assignments: new Map<string, { id: string }>(),
+  officeSites: new Map<string, OfficeSite | null>(),
 }));
+
+/** A successful office detail read establishes the job and its site, never an assignment. */
+export function establishOfficeJob(organizationId: string, job: JobWithDetails): void {
+  const { jobs, standaloneOfficeJobs, officeSites } = establishedAccess();
+  const key = `${organizationId}/${job.id}`;
+  jobs.set(key, { id: job.id, project_id: job.projectId });
+  if (job.organizationId === organizationId && job.projectId === null && job.project === null)
+    standaloneOfficeJobs.add(key);
+  else standaloneOfficeJobs.delete(key);
+  const { site } = job;
+  if (!job.siteId) officeSites.set(key, null);
+  else if (site && site.id === job.siteId && site.organizationId === organizationId)
+    officeSites.set(key, { name: site.name, accessNotes: site.accessNotes });
+  else officeSites.delete(key);
+}
+
+/** Only an office detail read establishes this, never a field assignment. */
+export function hasStandaloneOfficeJob(organizationId: string, jobId: string): boolean {
+  return establishedAccess().standaloneOfficeJobs.has(`${organizationId}/${jobId}`);
+}
+
+/** Null means no site configured. Undefined leaves readiness to read the target itself. */
+export function establishedOfficeSite(organizationId: string, jobId: string): OfficeSite | null | undefined {
+  return establishedAccess().officeSites.get(`${organizationId}/${jobId}`);
+}
 
 /**
  * Hands the rest of this render the job and the caller's assignment to it, both read from the

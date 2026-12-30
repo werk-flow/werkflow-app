@@ -1,6 +1,30 @@
 import { expect, test } from 'bun:test';
 import fc from 'fast-check';
-import { parseMonthPreview } from './month-preview';
+import { endedAccountingMonth, parseMonthPreview } from './month-preview';
+
+test('a Berlin month becomes eligible the day after its last day, with both bounds inclusive', () => {
+  const year = fc.integer({ min: 2000, max: 2099 });
+  const month = fc.integer({ min: 1, max: 12 });
+  const offset = fc.integer({ min: -60, max: 60 });
+  fc.assert(
+    fc.property(year, month, offset, (y, m, daysAfterEnd) => {
+      const first = new Date(Date.UTC(y, m - 1, 1)).toISOString().slice(0, 10);
+      const last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+      const today = new Date(Date.UTC(y, m, daysAfterEnd)).toISOString().slice(0, 10);
+      expect(endedAccountingMonth(first.slice(0, 7), today)).toEqual(
+        daysAfterEnd > 0 ? { period_from: first, period_to: last } : null,
+      );
+    }),
+    {
+      examples: [
+        [2024, 2, 0],
+        [2024, 2, 1],
+        [2099, 12, 0],
+        [2099, 12, 1],
+      ],
+    },
+  );
+});
 
 test('customer debit adds and credit subtracts, and a one-cent discrepancy fails the read', () => {
   const amount = fc.integer({ min: 1, max: 999_999_999_999 });

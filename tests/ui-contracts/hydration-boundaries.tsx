@@ -1,21 +1,39 @@
-import { Suspense, startTransition, use, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
+import {
+  Suspense,
+  createContext,
+  lazy,
+  startTransition,
+  use,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  type ReactNode,
+} from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 
 import { JobInstructionItemsCard } from '@/components/auftraege/instructions/job-instruction-items-card';
+import { HeldUntilHydrated } from '@/components/auftraege/job-detail/held-until-hydrated';
+import { ServerHtmlUntilLoaded } from '@/components/auftraege/job-detail/server-html-until-loaded';
 import { BannerProvider } from '@/components/ui/banner';
 import { useLiveAuftraegeData } from '@/hooks/use-live-auftraege-data';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { FeedbackContractFixture } from './feedback-boundaries';
+import { OfferListContractFixture } from './offer-list-boundaries';
 import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
 import { instructionSteps } from './instruction-service-boundaries';
 
-export type HydrationFixtureName = 'instruction-hydration' | 'auftraege-hydration' | 'request-list-hydration';
+export type HydrationFixtureName =
+  | 'instruction-hydration'
+  | 'auftraege-hydration'
+  | 'request-list-hydration'
+  | 'offer-list-hydration'
+  | 'late-code-hydration';
 
 declare global {
   interface Window {
     /** Applies the page's one change after hydration: a server refresh or an own-action echo. */
-    hydrationContract: { change: () => void; clickOnLayout?: HTMLElement };
+    hydrationContract: { change: () => void; clickOnLayout?: HTMLElement; codeArrives?: () => void };
     /** Root commits counted by the spec's DevTools hook. */
     hydrationCommits: { count: number };
     /** The instruction page for the office, or with a second step. */
@@ -117,21 +135,81 @@ function AuftraegePage(): React.JSX.Element {
   );
 }
 
-function RequestListPage(): React.JSX.Element {
+function ListPage({ offers }: { offers: boolean }): React.JSX.Element {
   // React has attached the row handlers, but the media query has yet to subscribe.
   useLayoutEffect(() => window.hydrationContract.clickOnLayout?.click(), []);
   useEffect(() => {
-    document.title = 'Anfragen sind bedienbar';
+    document.title = offers ? 'Angebote sind bedienbar' : 'Anfragen sind bedienbar';
+  }, [offers]);
+  return offers ? <OfferListContractFixture /> : <FeedbackContractFixture name="request-list" />;
+}
+
+const LiveConnection = createContext('getrennt');
+
+// A page whose own code is a later download, below a provider that changes in the meantime.
+function LateCodeFrame({ children }: { children: ReactNode }): React.JSX.Element {
+  const [connection, setConnection] = useState('getrennt');
+  useEffect(() => {
+    window.hydrationContract = {
+      ...window.hydrationContract,
+      change: () => setConnection('verbunden'),
+    };
   }, []);
-  return <FeedbackContractFixture name="request-list" />;
+  return (
+    <LiveConnection value={connection}>
+      <output aria-label="Verbindung">{connection}</output>
+      <Suspense fallback={<p>Lädt</p>}>{children}</Suspense>
+    </LiveConnection>
+  );
+}
+
+function LatePage(): React.JSX.Element {
+  return (
+    <HeldUntilHydrated>
+      <input aria-label="Neuen Schritt eingeben" />
+      <output aria-label="Verbindung der Seite">{use(LiveConnection)}</output>
+    </HeldUntilHydrated>
+  );
+}
+
+function mountLateCodePage(root: HTMLElement): void {
+  const code = Promise.withResolvers<{ default: typeof LatePage }>();
+  const load = () => code.promise;
+  const LoadedPage = lazy(load);
+  window.hydrationContract = {
+    change: () => undefined,
+    codeArrives: () => code.resolve({ default: LatePage }),
+  };
+  // The server holds the code: it sends the page inside the wrapper
+  // (`lib/ui/held-until-hydrated.test.tsx`).
+  root.innerHTML = renderToString(
+    <LateCodeFrame>
+      <div className="contents">
+        <LatePage />
+      </div>
+    </LateCodeFrame>,
+  );
+  hydrateRoot(
+    root,
+    <LateCodeFrame>
+      <ServerHtmlUntilLoaded load={load}>
+        <LoadedPage />
+      </ServerHtmlUntilLoaded>
+    </LateCodeFrame>,
+  );
 }
 
 /** Server-renders the page and hydrates it, so the boundary hydrates at offscreen priority as in the app. */
 export function mountHydrationFixture(root: HTMLElement, name: HydrationFixtureName): void {
-  if (name === 'request-list-hydration') {
+  if (name === 'request-list-hydration' || name === 'offer-list-hydration') {
     // The server's frame stays until the spec has measured it.
-    root.innerHTML = renderToString(<RequestListPage />);
-    window.hydrationContract = { change: () => void hydrateRoot(root, <RequestListPage />) };
+    const list = <ListPage offers={name === 'offer-list-hydration'} />;
+    root.innerHTML = renderToString(list);
+    window.hydrationContract = { change: () => void hydrateRoot(root, list) };
+    return;
+  }
+  if (name === 'late-code-hydration') {
+    mountLateCodePage(root);
     return;
   }
   const page = name === 'instruction-hydration' ? <InstructionPage /> : <AuftraegePage />;

@@ -1,6 +1,7 @@
 'use client';
 
 import type { ReactElement, ReactNode } from 'react';
+import { FieldNext } from '@/components/shared/field-record-slots';
 import { LogOut } from 'lucide-react';
 
 import { useClockState } from '@/components/clock-state-context';
@@ -103,6 +104,16 @@ function GateRow({ sentence, children }: { sentence: string; children?: ReactNod
  * The running-clock gate. The viewer's own time ends here; when it is the only
  * open point, the same click completes execution.
  */
+type RunningClockGateProps = {
+  count: number;
+  owner: RunningClockOwner;
+  endCompletes: boolean;
+  isPrimary: boolean;
+  completeExecution: () => Promise<string | null>;
+  refreshGates: () => Promise<void>;
+  onRefusal: (message: string | null) => void;
+};
+
 function RunningClockGate({
   count,
   owner,
@@ -111,15 +122,7 @@ function RunningClockGate({
   completeExecution,
   refreshGates,
   onRefusal,
-}: {
-  count: number;
-  owner: RunningClockOwner;
-  endCompletes: boolean;
-  isPrimary: boolean;
-  completeExecution: () => Promise<string | null>;
-  refreshGates: () => Promise<void>;
-  onRefusal: (message: string | null) => void;
-}): ReactElement {
+}: RunningClockGateProps): ReactElement {
   const { clockOut } = useClockState();
   const { showBanner } = useBanner();
   const { run, isPending } = usePendingTask();
@@ -161,17 +164,19 @@ function RunningClockGate({
   return (
     <GateRow sentence={runningClockSentence(owner, count)}>
       {owner === 'own' || owner === 'own-and-others' ? (
-        <Button
-          type="button"
-          size={isPrimary ? 'form-submit' : 'sm'}
-          variant={isPrimary ? 'default' : 'outline'}
-          data-testid={isPrimary ? 'field-primary-next-action' : undefined}
-          pending={isPending}
-          onClick={() => void run(endOwnTime)}
-        >
-          <LogOut />
-          {endCompletes ? 'Zeit beenden und abschließen' : 'Zeit beenden'}
-        </Button>
+        <FieldNext active={isPrimary}>
+          <Button
+            type="button"
+            size={isPrimary ? 'form-submit' : 'sm'}
+            variant={isPrimary ? 'default' : 'outline'}
+            data-testid={isPrimary ? 'field-primary-next-action' : undefined}
+            pending={isPending}
+            onClick={() => void run(endOwnTime)}
+          >
+            <LogOut />
+            {endCompletes ? 'Zeit beenden und abschließen' : 'Zeit beenden'}
+          </Button>
+        </FieldNext>
       ) : owner === 'others' ? (
         <span className="text-muted-foreground">
           {count === 1
