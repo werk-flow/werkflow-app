@@ -615,6 +615,12 @@ test('planted overrides: no helper, branch or changed object hides a raw organiz
     ],
     [`let a = { p_organization_id: rawInput };\n${built}${call('a')}`, '', raw],
     [
+      `const tenant = { p_organization_id: rawInput }; const payload = { ...tenant, p_job_id: id };\n${built}${call("rpcArgs('close_job', { ...payload })")}`,
+      '',
+      raw,
+    ],
+    [`const a = { ...b }; const b = { ...a };\n${call('a')}`, '', unread],
+    [
       `${built}${call('{ p_organization_id: auth.context.orgId, ...(rawInput ? { p_organization_id: rawInput } : {}) }')}`,
       '',
       raw,

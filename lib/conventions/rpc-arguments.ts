@@ -9,39 +9,41 @@ const UNREADABLE: ShownOrganization = { values: [], passed: 'unknown' };
 /**
  * Reads an object literal, `rpcArgs(name, {...})`, a binding of the same
  * function and spreads of these. Anything else is unreadable, a helper's answer
- * included: what it returns depends on code this scan does not run.
+ * included: what it returns depends on code this scan does not run. A cycle
+ * is unreadable too.
  */
 export function shownOrganization(
   argument: ts.Expression | undefined,
   names: readonly string[],
-  depth = 0,
+  visited: ReadonlySet<ts.Node> = new Set(),
 ): ShownOrganization {
   if (!argument) return { values: [], passed: 'never' };
-  if (depth > 4) return UNREADABLE;
   const node = unwrap(argument);
+  if (visited.has(node)) return UNREADABLE;
+  const path = new Set(visited).add(node);
   if (ts.isObjectLiteralExpression(node)) {
-    const parts = node.properties.map((property) => shownByProperty(property, names, depth));
+    const parts = node.properties.map((property) => shownByProperty(property, names, path));
     const values = parts.flatMap((part) => part.values);
     if (parts.some(({ passed }) => passed === 'always')) return { values, passed: 'always' };
     return { values, passed: parts.every(({ passed }) => passed === 'never') ? 'never' : 'unknown' };
   }
   if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'rpcArgs')
-    return shownOrganization(node.arguments[1], names, depth + 1);
+    return shownOrganization(node.arguments[1], names, path);
   if (!ts.isIdentifier(node)) return UNREADABLE;
   const initializer = bindingInitializer(enclosingFunction(node) ?? node.getSourceFile(), node.text);
-  return initializer ? shownOrganization(initializer, names, depth + 1) : UNREADABLE;
+  return initializer ? shownOrganization(initializer, names, path) : UNREADABLE;
 }
 
 function shownByProperty(
   property: ts.ObjectLiteralElementLike,
   names: readonly string[],
-  depth: number,
+  visited: ReadonlySet<ts.Node>,
 ): ShownOrganization {
   if (ts.isSpreadAssignment(property)) {
     const branches = conditionalBranches(unwrap(property.expression));
-    if (!branches) return shownOrganization(property.expression, names, depth + 1);
+    if (!branches) return shownOrganization(property.expression, names, visited);
     // A condition may leave out what one side names, so it never counts as always passed.
-    const shown = branches.map((branch) => shownOrganization(branch, names, depth + 1));
+    const shown = branches.map((branch) => shownOrganization(branch, names, visited));
     return {
       values: shown.flatMap(({ values }) => values),
       passed: shown.every(({ passed }) => passed === 'never') ? 'never' : 'unknown',
