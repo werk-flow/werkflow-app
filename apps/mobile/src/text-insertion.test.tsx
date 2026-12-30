@@ -66,8 +66,8 @@ if (process.env.PHONE_INSERTION_TEST !== '1') {
     host = textHost();
     return show();
   }
-  async function noted(limit?: number) {
-    const place = await notePlace(open(), limit);
+  async function noted() {
+    const place = await notePlace(open());
     if (!place) throw new Error('The field is gone');
     return place;
   }
@@ -77,9 +77,9 @@ if (process.env.PHONE_INSERTION_TEST !== '1') {
     changes.mockClear();
   });
 
-  test('the phone gets the noted field, text, selection and limit back, and tells the change itself', async () => {
-    const place = await noted(2000);
-    expect(await insertWords(place, 'Tür')).toEqual({ outcome: 'inserted' });
+  test('the phone gets the noted field, text and selection back with the limit of now, and tells the change itself', async () => {
+    const place = await noted();
+    expect(await insertWords(place, 'Tür', 2000)).toEqual({ outcome: 'inserted' });
     expect(native.insert.mock.calls).toEqual([[tags, '🔧 alt\nÖl', 3, 6, 2000, 'Tür']]);
     expect(changes).not.toHaveBeenCalled();
   });
@@ -121,7 +121,7 @@ if (process.env.PHONE_INSERTION_TEST !== '1') {
       readFileSync(new URL(`../modules/text-insertion/${path}`, import.meta.url), 'utf8');
     const java = source('android/src/main/java/werkflow/insertion/FieldEdit.java');
     const answers = Array.from(java.matchAll(/return "(\w+)"/g), ([, answer]) => answer);
-    expect(answers.sort()).toEqual([...android, 'inserted'].sort());
+    expect([...new Set(answers)].sort()).toEqual([...android, 'inserted'].sort());
     const swift = /enum Insertion: String \{\s+case (.+)/
       .exec(source('ios/FieldEdit.swift'))?.[1]
       ?.split(', ');

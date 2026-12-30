@@ -1,10 +1,9 @@
 import { requireNativeModule } from 'expo';
 import { findNodeHandle, type TextInputInstance } from 'react-native';
 
-/** Where words belong. The text and its selection, in UTF-16 units, prove later that nobody typed since. */
+/** Where words belong. Text and selection, in UTF-16 units, show later whether the field still looks the same. */
 export interface Place {
   tag: number;
-  limit: number | undefined;
   text: string;
   start: number;
   end: number;
@@ -36,22 +35,23 @@ const native = requireNativeModule<{
 }>('WerkFlowTextInsertion');
 
 /**
- * Notes the cursor or selection of a multi-line field, or answers `null` once the field is gone. `limit` is
- * its `maxLength`. On Android this also ends the keyboard's hold on the last word, without a change.
+ * Notes the cursor or selection of a multi-line field, or answers `null` once the field is gone. On Android
+ * this also ends the keyboard's hold on the last word, without a change.
  */
-export async function notePlace(field: TextInputInstance | null, limit?: number): Promise<Place | null> {
+export async function notePlace(field: TextInputInstance | null): Promise<Place | null> {
   const tag = findNodeHandle(field);
   const noted = tag ? await native.note(tag) : null;
-  return tag && noted ? { tag, limit, ...noted } : null;
+  return tag && noted ? { tag, ...noted } : null;
 }
 
 /**
  * Puts the words there exactly as they are. The field then reports its new text through `onChange`, as after
  * typing. A refusal leaves the field alone and returns the words: note the same field again to offer them.
+ * `limit` is the field's `maxLength` of now, not of the noting: the phone would cut off what exceeds it.
  */
-export async function insertWords(place: Place, words: string): Promise<Insertion> {
+export async function insertWords(place: Place, words: string, limit?: number): Promise<Insertion> {
   if (!words) return { outcome: 'inserted' };
-  const { tag, limit, text, start, end } = place;
+  const { tag, text, start, end } = place;
   const answer = await native.insert(tag, text, start, end, limit ?? null, words);
   return answer === 'inserted' ? { outcome: answer } : { outcome: 'refused', reason: answer, words };
 }
