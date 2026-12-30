@@ -114,7 +114,9 @@ export function EntryHistoryFilters(props: Filters) {
             <ListFilters filters={choices} />
           </>
         }
-        refresh={<RefreshButton onRefresh={onRefresh} label="Einträge aktualisieren" />}
+        refresh={
+          !props.rangeProblem && <RefreshButton onRefresh={onRefresh} label="Einträge aktualisieren" />
+        }
       />
       {filters.some((filter) => filter.clear) && (
         <div className="md:hidden">

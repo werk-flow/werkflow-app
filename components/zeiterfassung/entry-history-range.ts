@@ -30,6 +30,13 @@ export function historyRange(dateFrom: Date, dateTo: Date): { from: string; to: 
   };
 }
 
+export const REVERSED_HISTORY_RANGE = '„Von“ darf nicht später sein als „Bis“.';
+
+function rangeProblem(from: Date | undefined, to: Date | undefined): string | null {
+  if (!from || !to) return 'Ohne Von- und Bis-Datum zeigt die Liste keine Einträge.';
+  return toLocalDateString(from) > toLocalDateString(to) ? REVERSED_HISTORY_RANGE : null;
+}
+
 /**
  * The Verlauf's filters: status, person and the chosen dates. The default range
  * starts from the Berlin business date, which the server render and the browser
@@ -52,6 +59,7 @@ export function useHistoryFilters() {
     setDateTo(dates.to);
   }
   return {
+    rangeProblem: rangeProblem(dateFrom, dateTo),
     initialFrom: initial.from,
     initialTo: initial.to,
     statusFilter,

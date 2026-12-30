@@ -8,6 +8,8 @@ declare global {
   interface Window {
     longHistory?: boolean;
     holdHistory?: boolean;
+    failHistory?: boolean;
+    historyWindowReads?: { kind: string; from: string; to: string; signal: AbortSignal }[];
     releaseHistory: () => void;
     finishHistoryRefresh: (change: RefreshChange) => void;
   }
@@ -60,7 +62,13 @@ function clockIn(userId: string, time: string, index: number): TimeEntry {
   };
 }
 
-export async function readInBackground(kind: string, input: { status?: string }) {
+export async function readInBackground(
+  kind: string,
+  input: { status?: string; from?: string; to?: string },
+  signal: AbortSignal,
+) {
+  const { from, to } = input;
+  if (from && to) window.historyWindowReads?.push({ kind, from, to, signal });
   switch (kind) {
     case 'time-entry-audit-events': {
       const before = {
@@ -114,6 +122,7 @@ export async function readInBackground(kind: string, input: { status?: string })
       return { success: true, events: [repeatedHour, employeeEdit, deletion, edit, decision] };
     }
     case 'time-entries': {
+      if (window.failHistory) return { success: false, error: 'fetch_failed' };
       if (window.holdHistory)
         await new Promise<void>((resolve) => {
           window.releaseHistory = resolve;

@@ -89,7 +89,7 @@ async function readEntryHistory(
   knownNames: ProfileNames,
   signal: AbortSignal,
 ): Promise<LiveViewResult<EntryHistoryData>> {
-  // The view reads only with a complete date range (its `enabled`).
+  // The view reads only with a complete, ordered date range (its `enabled`).
   if (!dateFrom || !dateTo) return { ok: false };
   try {
     const range = historyRange(dateFrom, dateTo);
@@ -325,7 +325,7 @@ function EntryHistoryFound({ layout, data, onResetFilters, ...actionProps }: Ent
 
 type EntryHistoryRegionProps = Omit<EntryHistoryRowsProps, 'entries'> & {
   layout: HistoryLayout;
-  hasRange: boolean;
+  rangeProblem: string | null;
   view: LiveViewState<EntryHistoryData>;
   /** The last read failed: the rows stay, marked stale and inert below its retry. */
   isStale: boolean;
@@ -335,7 +335,7 @@ type EntryHistoryRegionProps = Omit<EntryHistoryRowsProps, 'entries'> & {
 /** Results: a failed refresh keeps the last rows, marked stale and inert below its retry. */
 function EntryHistoryRegion({
   layout,
-  hasRange,
+  rangeProblem,
   view,
   isStale,
   onResetFilters,
@@ -343,10 +343,10 @@ function EntryHistoryRegion({
 }: EntryHistoryRegionProps) {
   const loadError = <SectionError title="Die Einträge konnten nicht geladen werden" onRetry={view.replace} />;
 
-  return !hasRange ? (
+  return rangeProblem ? (
     <EmptyState
       title="Zeitraum wählen"
-      reason="Ohne Von- und Bis-Datum zeigt die Liste keine Einträge."
+      reason={rangeProblem}
       resetLabel="Standardzeitraum zeigen"
       onReset={onResetFilters}
     />
@@ -414,7 +414,6 @@ export function EntryHistory({
   const hydrated = useHydrated();
   const filters = useHistoryFilters();
   const { dateFrom, dateTo, statusFilter, memberFilter } = filters;
-  const hasRange = dateFrom !== undefined && dateTo !== undefined;
   // Undefined closes the dialog, null adds time without an entry.
   const [correction, setCorrection] = useState<HistoryCorrection | null>();
   // The corrected row (or the toolbar for an added time) shows the settle
@@ -432,7 +431,7 @@ export function EntryHistory({
       memberFilter,
       withDirectChanges: showDirectEntryChanges,
     },
-    hasRange,
+    filters.rangeProblem === null,
   );
 
   const { withdraw, withdrawError } = useWithdrawSubmission(settling, view.refresh);
@@ -457,7 +456,7 @@ export function EntryHistory({
       <ErrorText>{withdrawError}</ErrorText>
       <EntryHistoryRegion
         layout={layout}
-        hasRange={hasRange}
+        rangeProblem={filters.rangeProblem}
         view={view}
         isStale={view.isStale}
         onResetFilters={filters.resetFilters}
