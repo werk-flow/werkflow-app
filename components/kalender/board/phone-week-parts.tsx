@@ -91,6 +91,7 @@ export function PhoneDates(props: DatesProps) {
         className={DATE_STRIP}
         style={queue?.phone ? QUEUE_STRIP : undefined}
         aria-hidden={loading ? true : undefined}
+        inert={Boolean(loading)}
       >
         <ScrollRegion name="tab-strip" ref={strip} className="flex gap-1.5 [scrollbar-width:none]">
           {columns.length === 0 &&
