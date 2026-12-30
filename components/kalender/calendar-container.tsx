@@ -8,7 +8,6 @@ import { useCalendarMutations, type CalendarMutations } from './mutations/use-ca
 import { useQualificationWarningConfirmation } from '@/components/auftraege/shared/qualification-warning-dialog-lazy';
 import { CalendarTimeCorrectionDialog } from './calendar-time-correction-dialog';
 import { useBanner } from '@/components/ui/banner';
-import { UndatedPreview } from './calendar-undated';
 import { CalendarPage, CalendarQueueContext, useCalendarQueue } from '@/components/shared/calendar-page';
 import { PageHeaderSlotProvider } from '@/components/shared/page-action';
 import { EmbeddedCalendarContext } from './embedded-calendar-context';
@@ -18,7 +17,6 @@ import type { OrgRole } from '@/lib/roles';
 import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { OrganizationHolidayCalendar } from '@/lib/personnel/targets';
 import type { CalendarPreferences } from '@/lib/calendar/preferences';
-import type { UndatedJobs } from '@/lib/calendar/calendar-undated-read';
 import { isCalendarShortcutKey } from '@/lib/calendar/shortcut-guard';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { toLocalDateString } from '@/lib/utils';
@@ -57,7 +55,6 @@ export interface CalendarContainerProps {
   initialPreferences: CalendarPreferences;
   /** The landing view the page resolved from the preferences and the role (D1). */
   initialView: CalendarView;
-  undatedJobs?: UndatedJobs | null | undefined;
 }
 
 export function CalendarContainer(props: CalendarContainerProps): React.JSX.Element {
@@ -87,7 +84,6 @@ function useScopedCalendarReads({
   initialDate,
   initialPreferences,
   initialView,
-  undatedJobs,
 }: CalendarContainerProps) {
   const { scopeActive, isScopeActive } = useScopeActive();
   const { showBanner } = useBanner();
@@ -121,7 +117,6 @@ function useScopedCalendarReads({
     holidayCalendar,
     isAdminOrManager,
     isScopeActive,
-    undatedJobs,
   });
   return {
     embedded,
@@ -324,15 +319,10 @@ function ScopedCalendarContainer(props: CalendarContainerProps) {
   // The board, its card popovers, the header's create dialog and the overlay
   // dialogs all mark absent people from the days this range loaded.
   const absences = useIndexedBoardAbsences(data.range.board);
-  const queue = useCalendarQueue(
-    isAdminOrManager && viewState.view === 'week' && data.undated !== undefined,
-    phone,
-    {
-      total: data.undated?.failed ? undefined : data.undated?.shown?.total,
-      inert: flows.calendarStale || flows.isReloading,
-      preview: (layout) => data.undated && <UndatedPreview queue={data.undated} layout={layout} />,
-    },
-  );
+  const queue = useCalendarQueue(isAdminOrManager && viewState.view === 'week', phone, {
+    total: data.undated?.failed ? undefined : data.undated?.shown?.total,
+    inert: flows.calendarStale || flows.isReloading,
+  });
 
   return (
     <BoardAbsencesContext value={absences}>

@@ -10,17 +10,16 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Marker } from '@/components/ui/marker';
 import { PlainButton } from '@/components/ui/plain-button';
 import { SectionError } from '@/components/ui/section-error';
-import { useHydrated } from '@/hooks/use-hydrated';
 import type { UndatedJobs } from '@/lib/calendar/calendar-undated-read';
 import { jobListHref } from '@/lib/jobs/list-page';
 import { cn } from '@/lib/utils';
 import {
-  CalendarPanelSkeleton,
   PREVIEW_CARD_CONTENT,
   PREVIEW_TITLE,
   previewCard,
   previewGrid,
   UndatedFrame,
+  undatedPlaceholder,
   WIDE_QUEUE_ROW,
   type UndatedLayout,
 } from './calendar-undated-skeleton';
@@ -49,9 +48,8 @@ function UndatedCards({
 }: {
   jobs: UndatedJobs['jobs'];
   layout: UndatedLayout;
-  onPlan?: ((id: string) => void) | undefined;
+  onPlan: (id: string) => void;
 }) {
-  const hydrated = useHydrated();
   return (
     <div className={previewGrid(layout)}>
       {jobs.slice(0, layout === 'rail' ? 6 : 4).map((job, index) => {
@@ -60,13 +58,12 @@ function UndatedCards({
         return (
           <PlainButton
             key={job.id}
-            disabled={!hydrated || !onPlan}
             className={cn(previewCard(layout, index), 'text-left hover:bg-hover')}
             aria-label={`Einplanen: ${label}`}
             title={label}
             onFocus={Planning.preload}
             onPointerEnter={Planning.preload}
-            onClick={() => onPlan?.(job.id)}
+            onClick={() => onPlan(job.id)}
           >
             <span className={PREVIEW_CARD_CONTENT}>
               <span className="min-w-0 flex-1">
@@ -94,29 +91,26 @@ function UndatedCards({
   );
 }
 
-/** The server can show the jobs in each responsive slot before the pane is measured.
- * Only the live queue retries, plans and owns a dialog. */
-export function UndatedPreview({
+function UndatedPreview({
   layout,
   queue: { shown, failed, retry: readAgain },
-  actions = <CalendarPanelSkeleton />,
-  visible = true,
+  actions,
   onPlan,
 }: {
   layout: UndatedLayout;
   queue: UndatedQueue;
-  actions?: ReactNode;
-  visible?: boolean;
-  onPlan?: ((id: string) => void) | undefined;
+  actions: ReactNode;
+  onPlan: (id: string) => void;
 }) {
   const current = failed ? null : shown;
   const region = useRef<HTMLElement>(null);
-  if (!visible) return actions;
   function retry() {
     // Keep focus in the queue when its retry disappears, including an empty result.
     region.current?.focus({ preventScroll: true });
     return readAgain();
   }
+  if (!shown && !failed)
+    return <UndatedFrame ref={region} layout={layout} actions={actions} {...undatedPlaceholder(layout)} />;
   return (
     <UndatedFrame
       ref={region}
@@ -159,7 +153,7 @@ export function UndatedPreview({
   );
 }
 
-/** Keeps both panel controls live on failure. Its jobs come with the calendar's own reads. */
+/** Keeps both panel controls live before the first answer and on failure. */
 export function CalendarUndated({
   queue,
   layout = 'row',
@@ -174,11 +168,11 @@ export function CalendarUndated({
   children: ReactNode;
 }) {
   const [jobId, setJobId] = useState<string | null>(null);
-  if (!queue) return children;
+  if (!queue || !visible) return children;
   return (
     <>
-      <UndatedPreview visible={visible} layout={layout} queue={queue} actions={children} onPlan={setJobId} />
-      {visible && jobId && (
+      <UndatedPreview layout={layout} queue={queue} actions={children} onPlan={setJobId} />
+      {jobId && (
         <Planning.Dialog
           open
           jobId={jobId}

@@ -29,18 +29,6 @@ const other = {
   location: null,
 };
 const world = await installPageWorld({ jobs: [job, other] });
-const cached = { ...(await import('@/lib/data/cached')) };
-const { getDefaultTimeTrackingSettings } = await import('@/lib/time-tracking/settings');
-mock.module('@/lib/data/cached', () => ({
-  ...cached,
-  getCachedOrganizationSettings: async () => getDefaultTimeTrackingSettings(ORGANIZATION_A),
-  getCachedOrganizationCalendar: async () => ({
-    holidayRegion: null,
-    holidayRegionHistory: [],
-    closureDays: [],
-  }),
-}));
-
 const jobActions = { ...(await import('@/lib/jobs/actions')) };
 let parkedFails = false;
 mock.module('@/lib/jobs/actions', () => ({
@@ -49,14 +37,6 @@ mock.module('@/lib/jobs/actions', () => ({
     parkedFails ? { success: false, error: 'fetch_failed' } : { success: true, jobs: [] },
 }));
 const { readCalendarQueues, readUndatedJobs } = await import('@/lib/calendar/calendar-undated-read');
-const { readCalendarPage } = await import('@/components/kalender/calendar-page-read');
-const calendar = (currentUserRole: 'admin' | 'buero' | 'employee') =>
-  readCalendarPage({
-    activeOrgId: ORGANIZATION_A,
-    userId: CALLER_ID,
-    currentUserRole,
-    businessDate: '2026-09-08',
-  });
 const section = (ids: string[], total: number) => ({
   entries: ids.map((id) => ({
     type: 'standalone-job',
@@ -77,9 +57,6 @@ world.rpc = ({ name }) => ({ data: name === 'list_job_entries_page' ? pages : []
 
 signInAs(world, 'employee');
 assert.equal(await readUndatedJobs(ORGANIZATION_A), null);
-const employee = await calendar('employee');
-assert.equal(employee.kind, 'ready');
-assert.equal(field(employee, 'props', 'undatedJobs'), undefined);
 signInAs(world, 'admin', ORGANIZATION_B);
 assert.equal(await readUndatedJobs(ORGANIZATION_A), null);
 assert.ok(
@@ -89,9 +66,7 @@ assert.ok(
 
 for (const role of ['admin', 'buero'] as const) {
   signInAs(world, role);
-  const page = await calendar(role);
-  assert.equal(page.kind, 'ready');
-  assert.deepEqual(field(page, 'props', 'undatedJobs'), {
+  assert.deepEqual(await readUndatedJobs(ORGANIZATION_A), {
     total: 9,
     jobs: [
       { id: other.id, title: other.title, customer: null, location: null },
@@ -146,18 +121,11 @@ world.rpc = ({ name }) =>
     ? { data: null, error: { message: 'unavailable' } }
     : { data: [], error: null };
 assert.deepEqual(await readCalendarQueues(both), { success: true, jobs: [], undated: null });
-const failed = await calendar('buero');
-assert.equal(failed.kind, 'ready');
-assert.ok(field(failed, 'props', 'initialData', 'board'));
-assert.equal(field(failed, 'props', 'undatedJobs'), null);
 
 const { CalendarUndated } = await import('@/components/kalender/calendar-undated');
-const render = (data: Awaited<ReturnType<typeof readUndatedJobs>> | undefined) =>
+const render = (shown: Awaited<ReturnType<typeof readUndatedJobs>>, failed = !shown) =>
   renderToStaticMarkup(
-    <CalendarUndated
-      queue={data === undefined ? undefined : { shown: data, failed: data === null, retry: async () => {} }}
-      onPlanned={() => {}}
-    >
+    <CalendarUndated queue={{ shown, failed, retry: async () => {} }} onPlanned={() => {}}>
       Einsätze
     </CalendarUndated>,
   );
@@ -169,7 +137,10 @@ assert.ok(ready.includes(`aria-label="Einplanen: ${fullLabel}"`));
 assert.ok(ready.includes(`title="${fullLabel}"`));
 assert.ok(ready.includes(`aria-label="Einplanen: ${other.title}"`));
 assert.match(ready, />—<\/span>/);
-assert.equal(render(undefined), 'Einsätze');
+const waiting = render(null, false);
+assert.match(waiting, /data-slot="skeleton"/);
+assert.match(waiting, /Einsätze/);
+assert.doesNotMatch(waiting, /Erneut versuchen|data-slot="empty-state"/);
 assert.match(render(null), /Erneut versuchen/);
 assert.doesNotMatch(render(null), /Einplanen|Alle 0 ansehen/);
 assert.match(render({ jobs: [], total: 0 }), /data-slot="empty-state"/);

@@ -16,11 +16,12 @@ declare global {
     refuseParkedHalf?: boolean;
   }
 }
-export function undatedJobs(total: number | null): UndatedJobs | null {
+function undatedJobs(total: number | null): UndatedJobs | null {
   if (total === null) return null;
   return {
     total,
-    jobs: Array.from({ length: total }, (_, index) => ({
+    // The server names six jobs at most.
+    jobs: Array.from({ length: Math.min(total, 6) }, (_, index) => ({
       id: String(index),
       title: `Wärmepumpe installieren und Leitungen prüfen ${index + 1}`,
       customer: 'Testbau',
@@ -29,8 +30,8 @@ export function undatedJobs(total: number | null): UndatedJobs | null {
   };
 }
 async function readQueues(input: { organizationId?: string }) {
-  const parked = await readParkedJobsContract();
   const undated = input.organizationId ? undatedJobs(window.undatedOnServer) : undefined;
+  const parked = await readParkedJobsContract();
   return window.refuseParkedHalf
     ? { success: false, error: 'fetch_failed', undated }
     : { ...parked, undated };

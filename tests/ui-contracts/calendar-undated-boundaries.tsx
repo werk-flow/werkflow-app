@@ -1,4 +1,4 @@
-import { role, undatedJobs } from './calendar-undated-service-boundaries';
+import { role } from './calendar-undated-service-boundaries';
 import { contractJob } from './calendar-service-boundaries';
 import { EMPTY_CALENDAR_BOARD } from '@/lib/calendar/board';
 import { getBerlinWeekFetchRange } from '@/lib/calendar/business-range';
@@ -66,7 +66,7 @@ const prefetched = {
   },
 };
 
-function week(total: number | null) {
+function week() {
   const office = role !== 'employee';
   return (
     <CalendarContainer
@@ -75,7 +75,6 @@ function week(total: number | null) {
       currentUserRole={role}
       isAdminOrManager={office}
       members={[{ user_id: 'contract-caller', first_name: 'Alex', last_name: 'Test', email: '', role }]}
-      undatedJobs={office ? undatedJobs(total) : undefined}
       organizationSettings={getDefaultTimeTrackingSettings('org-a')}
       initialPreferences={readCalendarPreferences({
         calendar: {
@@ -90,11 +89,16 @@ function week(total: number | null) {
   );
 }
 
+/** Opens the calendar over this server queue. An open calendar reads it again. */
+let open = false;
 function renderQueue(total: number | null | 'loading' | 'settings') {
+  const wasOpen = open;
+  open = total !== 'loading' && total !== 'settings';
   if (total === 'loading') return root?.render(loading);
   if (total !== 'settings') window.undatedOnServer = total;
+  if (wasOpen && open) return void window.calendarContract.readQueues?.();
   const calendar =
-    total === 'settings' ? <CalendarReadError kind="preferences_failed" embedded={embedded} /> : week(total);
+    total === 'settings' ? <CalendarReadError kind="preferences_failed" embedded={embedded} /> : week();
   const tree = (
     <RealtimeProvider>
       <BannerProvider>

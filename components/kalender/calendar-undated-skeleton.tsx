@@ -91,19 +91,17 @@ export function CalendarPanelSkeleton() {
   );
 }
 
-export function CalendarUndatedSkeleton({ layout = 'row' }: { layout?: UndatedLayout | undefined }) {
-  return (
-    <UndatedFrame
-      layout={layout}
-      heading={<Skeleton className="h-5 w-32" />}
-      actions={<CalendarPanelSkeleton />}
-      link={buttonSkeleton({
-        variant: 'link',
-        size: 'sm',
-        buttonClassName: 'px-0',
-        children: 'Alle 6 ansehen',
-      })}
-    >
+/** The queue before its first answer, in the frame that then keeps its place. */
+export function undatedPlaceholder(layout: UndatedLayout) {
+  return {
+    heading: <Skeleton className="h-5 w-32" />,
+    link: buttonSkeleton({
+      variant: 'link',
+      size: 'sm',
+      buttonClassName: 'px-0',
+      children: 'Alle 6 ansehen',
+    }),
+    children: (
       <div className={layout === 'row' ? WIDE_QUEUE_ROW : undefined}>
         <div className={previewGrid(layout)}>
           {Array.from({ length: layout === 'rail' ? 6 : 4 }, (_, index) => (
@@ -125,6 +123,10 @@ export function CalendarUndatedSkeleton({ layout = 'row' }: { layout?: UndatedLa
           ))}
         </div>
       </div>
-    </UndatedFrame>
-  );
+    ),
+  };
+}
+
+export function CalendarUndatedSkeleton({ layout = 'row' }: { layout?: UndatedLayout | undefined }) {
+  return <UndatedFrame layout={layout} actions={<CalendarPanelSkeleton />} {...undatedPlaceholder(layout)} />;
 }

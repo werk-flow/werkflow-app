@@ -11,7 +11,6 @@ import { getVacationCalendarEntries } from '@/lib/vacation/calendar-actions';
 import { toCalendarJob } from '@/lib/planning/view-model';
 import type { CalendarContainerProps, CalendarView } from '@/components/kalender/calendar-container';
 import type { CalendarInitialData } from '@/components/kalender/use-calendar-range-data';
-import { readUndatedJobs } from '@/lib/calendar/calendar-undated-read';
 import { firstCalendarView, type CalendarFetchRange } from '@/lib/calendar/navigation';
 import {
   getBerlinDayFetchRange,
@@ -91,7 +90,6 @@ async function readCalendarWindow({
     vacationResult,
     sicknessResult,
     boardResult,
-    undatedJobs,
   ] = await Promise.all([
     completeCalendarEntryRead(
       getTimeEntries({
@@ -108,10 +106,8 @@ async function readCalendarWindow({
     getVacationCalendarEntries(dates),
     getSicknessCalendarEntries(dates),
     getCalendarBoardContext({ organizationId: activeOrgId, fromDate: fromIso, toDate: toIso }),
-    isAdminOrManager ? readUndatedJobs(activeOrgId) : undefined,
   ]);
   return {
-    undatedJobs,
     entriesResult,
     members,
     jobsResult,
@@ -219,7 +215,6 @@ export async function readCalendarPage({
       members,
       organizationSettings,
       holidayCalendar,
-      ...(reads.undatedJobs !== undefined && { undatedJobs: reads.undatedJobs }),
       initialData: calendarInitialData(range, reads),
       initialDate: businessDate,
       initialPreferences: preferences,
