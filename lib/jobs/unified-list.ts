@@ -80,6 +80,21 @@ export function getEntryUnifiedStatus(entry: UnifiedListEntry): UnifiedStatus {
     : getProjectUnifiedStatus(entry.project);
 }
 
+/** The entries of a section by status, and those without a date. */
+export function countEntries(
+  entries: UnifiedListEntry[],
+): Record<'alle' | 'not_started' | 'in_progress' | 'interrupted' | 'undated', number> {
+  const counts = { alle: entries.length, not_started: 0, in_progress: 0, interrupted: 0, undated: 0 };
+  for (const entry of entries) {
+    const status = getEntryUnifiedStatus(entry);
+    if (status === 'not_started' || status === 'in_progress' || status === 'interrupted') counts[status] += 1;
+    // The entry's own date, as the server counts: a project without a start stays undated although its jobs have dates.
+    if (!(entry.type === 'project' ? entry.project.plannedStartDate : entry.job.plannedDate))
+      counts.undated += 1;
+  }
+  return counts;
+}
+
 /**
  * Build the sorted unified list from raw jobs and projects arrays.
  * Standalone jobs (no projectId) and projects become top-level entries.

@@ -1,39 +1,15 @@
-import { StaleRegion } from '@/components/shared/stale-region';
-import { useGroupRead } from '@/hooks/use-group-read';
-import { UNDATED_COUNT_FAILED } from './work-list-copy';
-import { RegionLoadError } from '@/components/shared/region-load-error';
 import { memo } from 'react';
 import { ListFigures } from '@/components/shared/list-figures';
 import { PageHeaderActions } from '@/components/shared/page-action';
 import { JobListSummary, JobListSummarySkeleton } from './list/job-list-frame';
 
-export type OfficeList = {
-  organizationId: string;
-  undated: number | 'load_failed';
-  planHref: string;
-};
-
-function UndatedCount({ office }: { office: OfficeList }) {
-  const { shown, stale } = useGroupRead(
-    typeof office.undated === 'number' ? office.undated : null,
-    office.organizationId,
-  );
-  return (
-    <>
-      {shown === null && <RegionLoadError title={UNDATED_COUNT_FAILED} />}
-      {stale.stale && (
-        <StaleRegion stale onRetry={stale.onRetry}>
-          {shown} ohne Termin
-        </StaleRegion>
-      )}
-    </>
-  );
-}
-
 type WorkListFiguresProps =
   | {
       loading?: never;
-      office?: OfficeList | undefined;
+      office?: never;
+      /** Only the office gets the count of work without a date, and the list to plan it. */
+      undated: number | undefined;
+      planHref: string | undefined;
       total: number;
       running: number;
       interrupted: number;
@@ -42,6 +18,8 @@ type WorkListFiguresProps =
   | {
       loading: true;
       office: boolean;
+      undated?: never;
+      planHref?: never;
       total?: never;
       running?: never;
       interrupted?: never;
@@ -55,25 +33,25 @@ type WorkListFiguresProps =
 export const WorkListFigures = memo(function WorkListFigures({
   loading,
   office,
+  undated,
+  planHref = '',
   total = 0,
   running = 0,
   interrupted = 0,
   interruptedHref = '',
 }: WorkListFiguresProps) {
-  const undated = !loading && typeof office?.undated === 'number' ? office.undated : undefined;
   const first = (loading ? office : undated !== undefined)
     ? [
         {
           label: 'ohne Termin',
           value: undated ?? '–',
           family: 'waiting' as const,
-          action: { label: 'Planen', href: loading ? '' : (office?.planHref ?? '') },
+          action: { label: 'Planen', href: planHref },
         },
       ]
     : [];
   return (
     <>
-      {!loading && office && <UndatedCount office={office} />}
       <PageHeaderActions>
         {loading ? (
           <JobListSummarySkeleton />

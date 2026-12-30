@@ -1,8 +1,8 @@
 'use client';
-import { WorkListFigures, type OfficeList } from '../work-list-figures';
+import { WorkListFigures } from '../work-list-figures';
 import { useWorkListPreview } from '../use-work-list-preview';
 import { useListNavigation } from '@/hooks/use-list-navigation';
-import type { JobListPagination } from '@/lib/jobs/list-page';
+import type { JobListPagination, SectionCounts } from '@/lib/jobs/list-page';
 
 import { useRef, useState, type ComponentProps, type Ref } from 'react';
 import { SectionTitle } from '@/components/shared/section-title';
@@ -18,7 +18,6 @@ import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { useLiveAuftraegeData } from '@/hooks/use-live-auftraege-data';
 import type { AuftraegeActiveStatusFilter } from './auftraege-list-filters';
 import {
-  activeStatusCounts,
   AuftraegeCollapsibleSection,
   AuftraegeSectionTable,
   FilteredTable,
@@ -35,6 +34,8 @@ import { useAuftraegeSections, type AuftraegeSectionQuery } from './use-auftraeg
 const lazyCreateDialogs = lazyDialog(() =>
   import('./auftraege-create-dialogs').then((mod) => mod.AuftraegeCreateDialogs),
 );
+
+type OfficeList = { organizationId: string; planHref: string };
 
 interface AuftraegeContentProps {
   jobs: Job[];
@@ -60,6 +61,7 @@ type AuftraegeActiveSectionProps = {
   activeStatusFilter: AuftraegeActiveStatusFilter;
   onStatusFilterChange: (status: AuftraegeActiveStatusFilter) => void;
   rawActive: UnifiedListEntry[];
+  counts: SectionCounts;
   query: AuftraegeSectionQuery;
   members: OrgMemberOption[];
   parkedCount: number;
@@ -73,6 +75,7 @@ function AuftraegeActiveSection({
   activeStatusFilter,
   onStatusFilterChange,
   rawActive,
+  counts,
   query,
   members,
   parkedCount,
@@ -80,7 +83,6 @@ function AuftraegeActiveSection({
   sectionTableProps,
 }: AuftraegeActiveSectionProps) {
   const { pagination, clientMap } = sectionTableProps;
-  const counts = activeStatusCounts(rawActive, pagination);
   const table = {
     ...sectionTableProps,
     section: 'active' as const,
@@ -101,7 +103,8 @@ function AuftraegeActiveSection({
     <ActiveJobListFrame
       figures={
         <WorkListFigures
-          office={office}
+          planHref={office?.planHref}
+          undated={counts.undated}
           total={counts.alle}
           running={counts.in_progress}
           interrupted={counts.interrupted}
@@ -141,19 +144,11 @@ function AuftraegeActiveSection({
   );
 }
 
-/** The entries a section holds before its search and filters. */
-function sectionCount(
-  section: 'parked' | 'archived',
-  rawEntries: UnifiedListEntry[],
-  pagination: JobListPagination | undefined,
-): number {
-  return pagination?.pages[section].sectionTotal ?? rawEntries.length;
-}
-
 type AuftraegeSecondarySectionProps = {
   section: 'parked' | 'archived';
   /** The disclosure heading, also the label of the section's pagination. */
   title: string;
+  count: number;
   rawEntries: UnifiedListEntry[];
   query: AuftraegeSectionQuery;
   members: OrgMemberOption[];
@@ -168,6 +163,7 @@ type AuftraegeSecondarySectionProps = {
 function AuftraegeSecondarySection({
   section,
   title,
+  count,
   rawEntries,
   query,
   members,
@@ -177,7 +173,6 @@ function AuftraegeSecondarySection({
   isArchive,
   sectionTableProps,
 }: AuftraegeSecondarySectionProps) {
-  const count = sectionCount(section, rawEntries, sectionTableProps.pagination);
   // Hidden while empty: Parkplatz and Archiv are side lists; the main list explains an empty page.
   if (count === 0) return null;
   return (
@@ -239,6 +234,7 @@ function useAuftraegeContentState({
     setJobAssignmentMap,
     initialJobs,
     initialProjects,
+    pagination,
   });
 
   return {
@@ -277,7 +273,7 @@ export function AuftraegeContent(props: AuftraegeContentProps) {
   const { clientMap, members, isAdminOrManager, visibleColumns, pagination } = props;
   const state = useAuftraegeContentState(props);
   const { list, navigation, activeQuery, archivedQuery } = state;
-  const { rawActive, rawParked, rawArchived } = list;
+  const { rawActive, rawParked, rawArchived, counts } = list;
   usePageActionLoader(
     isAdminOrManager ? lazyCreateDialogs.preload : null,
     lazyCreateDialogs.useWaiting(state.createDialogOpen),
@@ -310,9 +306,10 @@ export function AuftraegeContent(props: AuftraegeContentProps) {
           activeStatusFilter={state.activeStatus}
           onStatusFilterChange={state.changeActiveStatus}
           rawActive={rawActive}
+          counts={counts.active}
           query={activeQuery}
           members={members}
-          parkedCount={sectionCount('parked', rawParked, pagination)}
+          parkedCount={counts.parked}
           onJumpToParked={state.jumpToParked}
           sectionTableProps={sectionTableProps}
         />
@@ -320,6 +317,7 @@ export function AuftraegeContent(props: AuftraegeContentProps) {
         <AuftraegeSecondarySection
           section="parked"
           title="Parkplatz"
+          count={counts.parked}
           headingRef={state.parkedHeading}
           rawEntries={rawParked}
           query={state.parkedQuery}
@@ -332,6 +330,7 @@ export function AuftraegeContent(props: AuftraegeContentProps) {
         <AuftraegeSecondarySection
           section="archived"
           title="Archiv"
+          count={counts.archived}
           rawEntries={rawArchived}
           query={archivedQuery}
           members={members}

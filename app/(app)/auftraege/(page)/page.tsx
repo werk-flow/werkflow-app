@@ -43,7 +43,7 @@ async function AuftraegeData({
     readWorkList(queries, activeOrgId, userId),
     getOrgMembersForUser(activeOrgId, userId),
   ]);
-  const read = list.status === 'fulfilled' ? list.value : null;
+  const page = list.status === 'fulfilled' ? list.value : null;
   const team = people.status === 'fulfilled' ? people.value : null;
   const key = `${activeOrgId}:${userId}:${isAdminOrManager}`;
   const members = team?.success
@@ -54,7 +54,9 @@ async function AuftraegeData({
         role: member.role,
       }))
     : null;
-  if (!read || !members || isAdminOrManager !== (read.undated !== null))
+  // Only the office's read counts the work without a date, so the page never shows a list read for another role.
+  const readForOffice = page?.pagination.pages.active.statusCounts.undated !== undefined;
+  if (!page || !members || isAdminOrManager !== readForOffice)
     return (
       <WorkListResults
         key={key}
@@ -64,7 +66,6 @@ async function AuftraegeData({
         {null}
       </WorkListResults>
     );
-  const { page, undated } = read;
   return (
     <WorkListResults key={key} queries={queries}>
       <AuftraegeContent
@@ -75,8 +76,8 @@ async function AuftraegeData({
         pagination={page.pagination}
         interruptedHref={jobListHref({ active: { status: 'interrupted' } })}
         office={
-          isAdminOrManager && undated !== null
-            ? { organizationId: activeOrgId, undated, planHref: jobListHref({ active: { undated: true } }) }
+          isAdminOrManager
+            ? { organizationId: activeOrgId, planHref: jobListHref({ active: { undated: true } }) }
             : undefined
         }
         isAdminOrManager={isAdminOrManager}

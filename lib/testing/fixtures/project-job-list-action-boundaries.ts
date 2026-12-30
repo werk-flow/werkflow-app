@@ -67,7 +67,6 @@ world.tables.work_blockers = [
 const empty = {
   entries: [],
   total: 0,
-  sectionTotal: 0,
   statusCounts: { alle: 0, not_started: 0, in_progress: 0, interrupted: 0 },
 };
 const entries = [jobId, projectId, foreignJobId].map((id) => ({
@@ -81,7 +80,7 @@ const entries = [jobId, projectId, foreignJobId].map((id) => ({
   assignedUserIds: [],
 }));
 world.rpc = () => ({
-  data: { active: empty, parked: { ...empty, entries, total: 3, sectionTotal: 3 }, archived: empty },
+  data: { active: empty, parked: { ...empty, entries, total: 3 }, archived: empty },
   error: null,
 });
 const queries = { active: jobListQuery(), parked: jobListQuery(), archived: jobListQuery() };
@@ -124,30 +123,29 @@ assert.deepEqual(await childReason(), [[jobId, undefined]]);
 const { readWorkList, readWorkListPreview } = await import('@/lib/jobs/work-list-read');
 world.failingTables.clear();
 const filtered = { ...queries, active: jobListQuery({ search: 'Wartung', entryType: 'jobs', page: 3 }) };
+const undatedCount = async (organizationId: string, userId: string) => {
+  const page = await readWorkList(filtered, organizationId, userId);
+  return page?.pagination.pages.active.statusCounts.undated;
+};
+// The function counts for the office only, by the role the server hands it.
 world.rpc = ({ args }) => ({
-  data: JSON.stringify(args.p_queries).includes('"undated":true')
-    ? { active: { total: 9 } }
-    : { active: empty, parked: empty, archived: empty },
+  data: {
+    active: {
+      ...empty,
+      statusCounts: { ...empty.statusCounts, ...(args.p_is_manager === true && { undated: 9 }) },
+    },
+    parked: empty,
+    archived: empty,
+  },
   error: null,
 });
-const fieldStart = world.rpcCalls.length;
-assert.equal((await readWorkList(filtered, ORGANIZATION_A, CALLER_ID))?.undated, null);
-assert.equal(world.rpcCalls.length - fieldStart, 1, 'employees never request an office figure');
+const callsBefore = world.rpcCalls.length;
+assert.equal(await undatedCount(ORGANIZATION_A, CALLER_ID), undefined);
 signInAs(world, 'admin');
-assert.equal((await readWorkList(filtered, ORGANIZATION_A, CALLER_ID))?.undated, 9);
-assert.deepEqual(
-  world.rpcCalls.at(-1)?.args.p_queries,
-  { active: { ...jobListQuery({ undated: true, enabled: false }), workStates: true } },
-  'the undated figure includes projects and ignores search, page and type',
-);
+assert.equal(await undatedCount(ORGANIZATION_A, CALLER_ID), 9);
+assert.equal(world.rpcCalls.length - callsBefore, 2, 'one read per list, with its figure');
 assert.equal(await readWorkList(filtered, ORGANIZATION_B, CALLER_ID), null);
-
 assert.equal(await readWorkList(filtered, ORGANIZATION_A, 'other'), null);
-world.rpc = ({ args }) => {
-  if (JSON.stringify(args.p_queries).includes('"undated":true')) throw new Error('count unavailable');
-  return { data: { active: empty, parked: empty, archived: empty }, error: null };
-};
-assert.equal((await readWorkList(filtered, ORGANIZATION_A, CALLER_ID))?.undated, 'load_failed');
 
 const target = { organizationId: ORGANIZATION_A, targetType: 'job', targetId: jobId } as const;
 const projectTarget = { ...target, targetType: 'project', targetId: projectId } as const;

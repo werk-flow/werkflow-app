@@ -1,7 +1,7 @@
 import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { LIST_PAGE_SIZE, parseListPage } from '@/lib/ui/list-pagination';
-import type { SortColumn, UnifiedListEntry } from './unified-list';
+import { countEntries, type SortColumn, type UnifiedListEntry } from './unified-list';
 import { resolveAuftraegeSortColumn, type AuftraegeColumnId } from './auftraege-table-columns';
 
 export const JOB_LIST_SECTIONS = ['active', 'parked', 'archived'] as const;
@@ -124,12 +124,36 @@ export function jobListQuery(overrides: Partial<JobListQuery> = {}): JobListQuer
   };
 }
 
+/** What a section holds before its search and filters. Only the office's active section counts the entries without a date. */
+export type SectionCounts = Record<JobListQuery['status'], number> & { undated?: number | undefined };
+
+/**
+ * A section's counts with the user's own changes the server does not know yet: its counts, moved by the
+ * difference between the shown entries and the ones its page brought. The next page brings the changed
+ * entries together with their counts, and a failed change leaves the shown entries, so nothing counts twice.
+ */
+export function currentSectionCounts(
+  shown: UnifiedListEntry[],
+  served: UnifiedListEntry[],
+  server: SectionCounts | undefined,
+): SectionCounts {
+  const { undated, ...now } = countEntries(shown);
+  if (!server) return now;
+  const before = countEntries(served);
+  return {
+    alle: server.alle + now.alle - before.alle,
+    not_started: server.not_started + now.not_started - before.not_started,
+    in_progress: server.in_progress + now.in_progress - before.in_progress,
+    interrupted: server.interrupted + now.interrupted - before.interrupted,
+    undated: server.undated === undefined ? undefined : server.undated + undated - before.undated,
+  };
+}
+
 /** A section's page as the browser gets it. A project's row takes its job counts from the project. */
 type JobListSectionPage = {
   entries: { id: string; type: 'standalone-job' | 'project'; assignedUserIds: string[] }[];
   total: number;
-  sectionTotal: number;
-  statusCounts: Record<JobListQuery['status'], number>;
+  statusCounts: SectionCounts;
 };
 export type JobListPages = Record<JobListSection, JobListSectionPage>;
 export type JobListQueries = Record<JobListSection, JobListQuery>;

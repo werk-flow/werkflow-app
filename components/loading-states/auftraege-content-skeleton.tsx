@@ -37,7 +37,12 @@ export function AuftraegeContentSkeleton({
       results={{
         kind: 'loading',
         skeleton: (
-          <AuftraegeTableSkeleton standalone count={9} showActions={office} visibleColumns={visibleColumns} />
+          <AuftraegeTableSkeleton
+            standalone
+            count={activeOrg && !office ? 9 : 5}
+            showActions={office}
+            visibleColumns={visibleColumns}
+          />
         ),
       }}
     />

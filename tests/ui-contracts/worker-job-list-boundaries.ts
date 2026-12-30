@@ -1,7 +1,25 @@
 import { readInBackground as readFixture } from './background-read-boundaries';
-import { unexpectedWrite } from './held-write-boundary';
+import type { CreateJobInput } from '@/lib/jobs/actions';
+import type { CreateJobResult } from '@/lib/jobs/types';
+import { holdWrite, unexpectedWrite } from './held-write-boundary';
+// These two import each other. The other order reads `job` before it exists.
+import { createJob as createWarnedJob } from './warning-download-boundaries';
+import { job } from './edit-job-boundaries';
 
-export { createJob } from './warning-download-boundaries';
+export const CREATED_JOB_ID = 'created';
+export const createdJob = () => ({
+  ...job,
+  id: CREATED_JOB_ID,
+  jobNumber: 'AUF-2026-157',
+  title: 'Ventil tauschen',
+});
+
+export async function createJob(input: CreateJobInput): Promise<CreateJobResult> {
+  if (window.uiContractWarnings) return createWarnedJob(input);
+  return (await holdWrite('create-job', input))
+    ? { success: false, error: 'unexpected_error' }
+    : { success: true, job: createdJob() };
+}
 export const createProject = unexpectedWrite;
 export const deleteJob = unexpectedWrite;
 export const deleteProject = unexpectedWrite;
@@ -31,7 +49,6 @@ declare global {
     workPreviewReads: string[];
     workLead?: string;
     failWorkPreview?: boolean;
-    failedWorkCount?: boolean;
   }
 }
 window.workPreviewReads = [];

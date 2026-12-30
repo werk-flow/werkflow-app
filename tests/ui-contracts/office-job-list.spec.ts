@@ -1,15 +1,21 @@
 import { expect, test, type Page } from '@playwright/test';
-import { UNDATED_COUNT_FAILED, PREVIEW_FAILED } from '@/components/auftraege/work-list-copy';
+import { PREVIEW_FAILED } from '@/components/auftraege/work-list-copy';
 import { openContractFixture } from './open-fixture';
 
-async function openOffice(page: Page, width: number, failedCount = false) {
+declare global {
+  interface Window {
+    /** The header's summary in the first DOM change that shows the created row. */
+    firstCreateFrame?: Promise<string | undefined>;
+  }
+}
+
+async function openOffice(page: Page, width: number) {
   await page.setViewportSize({ width, height: 950 });
-  await page.addInitScript((failed) => {
+  await page.addInitScript(() => {
     window.workerListContract = true;
     window.officeListContract = true;
     window.projectListContract = true;
-    window.failedWorkCount = failed;
-  }, failedCount);
+  });
   await openContractFixture(page, 'job-list-filters', {
     stylesheet: true,
     heading: 'Aktuelle Aufträge und Projekte',
@@ -81,6 +87,68 @@ test('the wide office preview groups address and lead directly below the metadat
   });
 });
 
+/** Every count the page shows, in the frame it shows them. */
+const shownCounts = (page: Page) =>
+  page.evaluate(() => {
+    const text = (element: Element | null | undefined) => element?.textContent?.replace(/\s+/g, ' ').trim();
+    const main = document.querySelector('main');
+    const tabs = Array.from(main?.querySelectorAll('[role="tab"], [role="radio"]') ?? [], text);
+    return {
+      summary: main?.innerText.match(/\d+ Eintr[^\n]*/)?.[0],
+      undated: text(main?.querySelector('a[href="/auftraege?active_undated=1"]')),
+      tabs,
+      row: main?.innerText.includes('Ventil tauschen'),
+    };
+  });
+
+for (const accepted of [true, false]) {
+  test(`the counts follow an own create in the first frame and ${accepted ? 'count it once' : 'go back when it fails'}`, async ({
+    page,
+  }) => {
+    await openOffice(page, 1280);
+    const before = await shownCounts(page);
+    expect(before.summary).toBe('3 Einträge · 7 ohne Termin · 1 in Ausführung');
+    expect(before.undated).toContain('7');
+    await page
+      .getByRole('main')
+      .locator('[data-pattern-region="primary"]')
+      .getByRole('button', { name: 'Auftrag', exact: true })
+      .click();
+    const form = page.getByRole('dialog');
+    await form.getByRole('textbox', { name: 'Titel', exact: true }).fill('Ventil tauschen');
+    await page.evaluate(() => {
+      window.firstCreateFrame = new Promise((resolve) => {
+        const main = document.querySelector('main');
+        if (!main) return;
+        const observer = new MutationObserver(() => {
+          if (!main.innerText.includes('Ventil tauschen')) return;
+          observer.disconnect();
+          resolve(main.innerText.match(/\d+ Eintr[^\n]*/)?.[0]);
+        });
+        observer.observe(main, { childList: true, subtree: true, characterData: true });
+      });
+    });
+    await form.getByRole('button', { name: 'Auftrag anlegen', exact: true }).click();
+    expect(await page.evaluate(() => window.firstCreateFrame)).toBe(
+      '4 Einträge · 8 ohne Termin · 1 in Ausführung',
+    );
+    const pending = await shownCounts(page);
+    expect(pending.undated).toContain('8');
+    expect(pending.tabs).not.toEqual(before.tabs);
+    await expect.poll(() => page.evaluate(() => Boolean(window.uiContractWrites.answer))).toBe(true);
+    await page.evaluate((refusal) => window.uiContractWrites.answer?.(refusal), accepted ? null : 'refused');
+    if (!accepted) {
+      await expect.poll(() => shownCounts(page)).toEqual(before);
+      return;
+    }
+    await expect(page.getByRole('alert').filter({ hasText: 'Auftrag erfolgreich erstellt!' })).toBeVisible();
+    expect(await shownCounts(page)).toEqual(pending);
+    await page.getByRole('button', { name: 'Neu geladen' }).click();
+    await expect(page.getByRole('row').filter({ hasText: 'Ventil tauschen' })).toHaveCount(1);
+    expect(await shownCounts(page)).toEqual(pending);
+  });
+}
+
 for (const width of [375, 1280, 1920]) {
   test(`an office read failure keeps desktop headings and one retry at ${width} px`, async ({ page }) => {
     await openOffice(page, width);
@@ -102,16 +170,6 @@ for (const width of [375, 1280, 1920]) {
   });
 }
 
-test('a failed count preserves the list and never claims that no entries need scheduling', async ({
-  page,
-}) => {
-  await openOffice(page, 1280, true);
-  await expect(page.getByRole('alert')).toContainText(UNDATED_COUNT_FAILED);
-  await expect(page.getByRole('row').filter({ hasText: 'Heizkörper entlüften' })).toBeVisible();
-  await expect(page.getByRole('main')).not.toContainText('0 ohne Termin');
-  await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
-  expect(await page.evaluate(() => window.uiContractServices.navigation)).toContain('refresh');
-});
 test('a failed office preview retries locally and never leaves old facts on another row', async ({
   page,
 }) => {
@@ -134,30 +192,6 @@ test('a failed office preview retries locally and never leaves old facts on anot
   await expect(pane).not.toContainText('Musterweg 1');
   expect(await page.evaluate(() => window.workPreviewReads)).toEqual(['project', 'project', 'job']);
   expect(await page.evaluate(() => window.uiContractServices.navigation)).not.toContain('refresh');
-});
-
-test('a later count failure keeps the last figure inert without blocking the new rows', async ({ page }) => {
-  await openOffice(page, 1280);
-  await expect(page.getByRole('link', { name: '7 ohne Termin Planen' })).toBeVisible();
-  await page.evaluate(() => {
-    window.failedWorkCount = true;
-  });
-  await page.getByRole('button', { name: 'Neu zugeteilt' }).click();
-  const stale = page.getByRole('main').locator('[data-stale]');
-  await expect(stale.locator('[inert]')).toContainText(/7\s*ohne Termin/);
-  await expect(stale.locator('[inert]')).not.toContainText(/Ansehen|Im Kalender/);
-  await expect(page.getByRole('link', { name: '0 unterbrochen Ansehen' })).toHaveAttribute(
-    'href',
-    '/auftraege?active_status=interrupted',
-  );
-  await expect(page.getByRole('link', { name: '1 in Ausführung Im Kalender' })).toHaveAttribute(
-    'href',
-    '/kalender',
-  );
-  await expect(page.getByRole('row').filter({ hasText: 'Pumpe prüfen' })).toBeVisible();
-  await expect(page.getByRole('row').filter({ hasText: 'Heizkörper entlüften' })).toHaveCount(0);
-  await stale.getByRole('button', { name: 'Erneut versuchen' }).click();
-  expect(await page.evaluate(() => window.uiContractServices.navigation)).toContain('refresh');
 });
 
 test('the open preview follows lead changes and keeps stale facts until retry', async ({ page }) => {

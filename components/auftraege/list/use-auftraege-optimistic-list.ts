@@ -6,6 +6,7 @@ import { useBanner } from '@/components/ui/banner';
 import type { useLiveAuftraegeData } from '@/hooks/use-live-auftraege-data';
 import { useOptimisticList, type InsertPlacement } from '@/hooks/use-optimistic-list';
 import { type Job, type ProjectWithDetails } from '@/lib/jobs/types';
+import { currentSectionCounts, type JobListPagination } from '@/lib/jobs/list-page';
 import { buildUnifiedList, splitEntries } from '@/lib/jobs/unified-list';
 import type { AuftraegeRowFeedback } from './unified-auftraege-entry-list';
 import { useAuftraegeCreateActions } from './use-auftraege-create-actions';
@@ -27,21 +28,26 @@ type AuftraegeOptimisticListOptions = Pick<
 > & {
   initialJobs: Job[];
   initialProjects: ProjectWithDetails[];
+  pagination: JobListPagination | undefined;
 };
 
-type AuftraegeListSectionsInput = Pick<AuftraegeOptimisticListOptions, 'initialJobs' | 'initialProjects'> & {
+type AuftraegeListSectionsInput = Pick<
+  AuftraegeOptimisticListOptions,
+  'initialJobs' | 'initialProjects' | 'pagination'
+> & {
   jobOverlay: ReturnType<typeof useOptimisticList<Job>>['items'];
   projectOverlay: ReturnType<typeof useOptimisticList<ProjectWithDetails>>['items'];
   settlingIds: AuftraegeRowFeedback['settlingIds'];
 };
 
-/** The sections, row feedback and picker jobs derived from the merged optimistic view. */
+/** The sections with their counts, row feedback and picker jobs derived from the merged optimistic view. */
 function useAuftraegeListSections({
   jobOverlay,
   projectOverlay,
   settlingIds,
   initialJobs,
   initialProjects,
+  pagination,
 }: AuftraegeListSectionsInput) {
   const visibleJobs = useMemo(() => jobOverlay.map((entry) => entry.item), [jobOverlay]);
   const visibleProjects = useMemo(() => projectOverlay.map((entry) => entry.item), [projectOverlay]);
@@ -75,6 +81,16 @@ function useAuftraegeListSections({
     parked: rawParked,
     archived: rawArchived,
   } = useMemo(() => splitEntries(unifiedEntries), [unifiedEntries]);
+  const served = useMemo(
+    () => splitEntries(buildUnifiedList(initialJobs, initialProjects)),
+    [initialJobs, initialProjects],
+  );
+  const counts = {
+    active: currentSectionCounts(rawActive, served.active, pagination?.pages.active.statusCounts),
+    parked: currentSectionCounts(rawParked, served.parked, pagination?.pages.parked.statusCounts).alle,
+    archived: currentSectionCounts(rawArchived, served.archived, pagination?.pages.archived.statusCounts)
+      .alle,
+  };
 
   const initialIds = useMemo(
     () => new Set([...initialJobs, ...initialProjects].map((entry) => entry.id)),
@@ -85,7 +101,7 @@ function useAuftraegeListSections({
     [rowFeedback.pendingIds, settlingIds],
   );
 
-  return { dialogJobs, rowFeedback, rawActive, rawParked, rawArchived, initialIds, localPendingIds };
+  return { dialogJobs, rowFeedback, rawActive, rawParked, rawArchived, counts, initialIds, localPendingIds };
 }
 
 /**
@@ -101,6 +117,7 @@ export function useAuftraegeOptimisticList({
   setJobAssignmentMap,
   initialJobs,
   initialProjects,
+  pagination,
 }: AuftraegeOptimisticListOptions) {
   // Own-action feedback (feedback canon): a create shows a pending row until
   // the server confirms, a delete removes the row before the server answers,
@@ -152,17 +169,17 @@ export function useAuftraegeOptimisticList({
     handleProjectCreated: localUpdates.handleProjectCreated,
   });
 
-  const { dialogJobs, rowFeedback, rawActive, rawParked, rawArchived, initialIds, localPendingIds } =
-    useAuftraegeListSections({ jobOverlay, projectOverlay, settlingIds, initialJobs, initialProjects });
+  const sections = useAuftraegeListSections({
+    jobOverlay,
+    projectOverlay,
+    settlingIds,
+    initialJobs,
+    initialProjects,
+    pagination,
+  });
 
   return {
-    dialogJobs,
-    rowFeedback,
-    rawActive,
-    rawParked,
-    rawArchived,
-    initialIds,
-    localPendingIds,
+    ...sections,
     ...rowActions,
     ...createActions,
   };

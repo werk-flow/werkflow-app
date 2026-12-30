@@ -11,6 +11,7 @@ import { JOB_LIST_REFRESH } from '@/components/auftraege/list/job-list-frame';
 import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
 import { ROLE_NAMES } from '@/lib/ui/nav-names';
 import { job } from './edit-job-boundaries';
+import { CREATED_JOB_ID, createdJob } from './worker-job-list-boundaries';
 
 declare global {
   interface Window {
@@ -71,23 +72,27 @@ function AssignedEntries({ jobs }: { jobs: Job[] }) {
   const empty = {
     entries: [],
     total: 0,
-    sectionTotal: 0,
     statusCounts: { alle: 0, in_progress: 0, interrupted: 0, not_started: 0 },
   };
   const projects = window.projectListContract ? [project] : [];
   const total = jobs.length + projects.length;
+  const withState = (state: Job['executionState']) =>
+    jobs.filter((entry) => entry.executionState === state).length;
   const active = {
     entries: [
       ...projects.map(({ id }) => ({ id, type: 'project' as const, assignedUserIds: ['worker'] })),
       ...jobs.map(({ id }) => ({ id, type: 'standalone-job' as const, assignedUserIds: ['worker'] })),
     ],
     total,
-    sectionTotal: total,
     statusCounts: {
       alle: total,
-      not_started: projects.length,
-      in_progress: 1,
-      interrupted: jobs.length - 1,
+      not_started: projects.length + withState('not_started'),
+      in_progress: withState('in_progress'),
+      interrupted: withState('interrupted'),
+      // Other pages hold undated work too. The created job counts once the server knows it.
+      ...(window.officeListContract && {
+        undated: 7 + jobs.filter(({ id }) => id === CREATED_JOB_ID).length,
+      }),
     },
   };
   return (
@@ -103,7 +108,6 @@ function AssignedEntries({ jobs }: { jobs: Job[] }) {
         window.officeListContract
           ? {
               organizationId: first.organizationId,
-              undated: window.failedWorkCount ? 'load_failed' : 7,
               planHref: jobListHref({ active: { undated: true } }),
             }
           : undefined
@@ -144,6 +148,7 @@ export function WorkerJobListFixture() {
   return (
     <BannerProvider>
       <button onClick={() => setJobs([second])}>Neu zugeteilt</button>
+      <button onClick={() => setJobs([first, second, createdJob()])}>Neu geladen</button>
       <button onClick={() => setOrg('second')}>Betrieb wechseln</button>
       <div className="flex">
         {window.projectListContract && <div className="hidden w-62 shrink-0 md:block" />}

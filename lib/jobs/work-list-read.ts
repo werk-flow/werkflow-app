@@ -2,40 +2,24 @@ import 'server-only';
 
 import type { ActionResult } from '@/lib/action-result';
 import { formatSiteRowAddress } from '@/lib/clients/types';
-import { logReadErrors, logReadFailure } from '@/lib/data/read-request-cache';
+import { logReadErrors } from '@/lib/data/read-request-cache';
 import { readCurrentWorkLeadName } from '@/lib/projects/work-lead-reads';
 import { workLeadTargetSchema, type WorkLeadTarget } from '@/lib/projects/work-lead-types';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { authenticateAndAuthorize, type AuthContext } from './auth';
-import { jobListQuery, type JobListQueries } from './list-page';
-import { countJobListEntries, readJobListPage } from './list-server';
+import { authenticateAndAuthorize } from './auth';
+import type { JobListQueries } from './list-page';
+import { readJobListPage } from './list-server';
 
-async function countUndated(context: AuthContext) {
-  try {
-    return await countJobListEntries(context, 'active', jobListQuery({ undated: true }));
-  } catch (error) {
-    logReadFailure('Work list count failed', error);
-    return 'load_failed' as const;
-  }
-}
-
-/** The list and the office's unfiltered figure share the same verified caller. */
+/** The list of the verified caller, only while the page asks for that same person and organization. */
 export async function readWorkList(
   queries: JobListQueries,
   organizationId: string,
   userId: string,
-): Promise<{
-  page: Exclude<Awaited<ReturnType<typeof readJobListPage>>, 'load_failed'>;
-  undated: number | 'load_failed' | null;
-} | null> {
+): Promise<Exclude<Awaited<ReturnType<typeof readJobListPage>>, 'load_failed'> | null> {
   const auth = await authenticateAndAuthorize();
   if (!auth.success || auth.context.orgId !== organizationId || auth.context.userId !== userId) return null;
-  const { context } = auth;
-  const [page, undated] = await Promise.all([
-    readJobListPage(context, queries, true),
-    context.isManagerOrAbove ? countUndated(context) : null,
-  ]);
-  return page === 'load_failed' ? null : { page, undated };
+  const page = await readJobListPage(auth.context, queries, true);
+  return page === 'load_failed' ? null : page;
 }
 
 /** Only the server chooses the site and the parent project for lead fallback. */
