@@ -4,6 +4,7 @@ import type { ComponentProps } from 'react';
 import { Clock, Lock, Pencil, Undo2 } from 'lucide-react';
 
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
+import { INLINE_FILTER_ICON } from '@/components/shared/list-filter-buttons';
 import { Button } from '@/components/ui/button';
 import { TableActionsCell } from '@/components/ui/row-actions';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -16,6 +17,9 @@ import { getEntryTypeLabel } from './entry-history-labels';
 // The actions of a row in the Verlauf: „Korrigieren“ on accepted time,
 // „Zurückziehen“ on the viewer's own pending manual submission, or why
 // neither applies.
+
+// Keep the button's full icon space so adjacent targets stay put.
+const PENCIL_STYLE = { ...INLINE_FILTER_ICON, marginInlineEnd: 'calc(var(--spacing) / 4)' };
 
 export type HistoryCorrection = {
   entry: TimeEntry;
@@ -46,7 +50,7 @@ export type EntryHistoryRowActionProps = {
 function ClosedMonthLabel({ className }: { className?: string | undefined }) {
   return (
     <span className={cn('inline-flex items-center gap-1.5 text-action text-muted-foreground', className)}>
-      <Lock className="size-4" aria-hidden="true" /> Monat abgeschlossen
+      <Lock className="shrink-0" style={INLINE_FILTER_ICON} aria-hidden="true" /> Monat abgeschlossen
     </span>
   );
 }
@@ -84,7 +88,7 @@ export function EntryHistoryRowAction({
   if (entry.pendingCorrectionRequestId) {
     return (
       <span className="inline-flex items-center gap-1.5 text-action text-muted-foreground">
-        <Clock className="size-4" aria-hidden /> Korrektur in Prüfung
+        <Clock className="shrink-0" style={INLINE_FILTER_ICON} aria-hidden /> Korrektur in Prüfung
       </span>
     );
   }
@@ -108,7 +112,7 @@ export function EntryHistoryRowAction({
         setCorrectionEntry({ entry, timeOnly: boundary, interval: boundary ? null : (interval ?? null) })
       }
     >
-      <Pencil aria-hidden /> {label}
+      <Pencil style={PENCIL_STYLE} aria-hidden /> {label}
     </Button>
   );
   if (timeOnly && recordedTypeOf(entry) === 'break_end' && interval?.start.id === entry.id) {

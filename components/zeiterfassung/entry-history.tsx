@@ -180,8 +180,8 @@ function EntryHistoryCards({ entries, intervals, ...actionProps }: OfficeRowsPro
           data-time-entry={entry.id}
           data-time-entry-status={entry.status}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm font-semibold">{getEntryTypeLabel(entry)}</span>
+          <div className="flex items-start justify-between gap-2">
+            <span className="min-w-0 text-sm font-semibold">{getEntryTypeLabel(entry)}</span>
             <StatusPill domain="timeEntry" state={entry.status} size="sm">
               {TIME_ENTRY_STATUS_LABELS[entry.status]}
             </StatusPill>
