@@ -307,13 +307,18 @@ test('a job planned elsewhere says so while the refresh of its old queue hangs',
   // The next save's own read overtakes the one that hangs.
   await page.evaluate(() => {
     window.calendarContract.holdParked = false;
+    window.undatedOnServer = 2;
     window.calendarContract.planningSaved?.();
   });
   await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(3);
   await page.evaluate(() => window.calendarContract.resolveRead(2, 'Rohrprüfung'));
-  await expect(queue.getByText(/Nichts einzuplanen/)).toBeVisible();
-  await page.evaluate(() => window.calendarContract.resolveParked('Kessel warten'));
-  await expect(job).toHaveCount(0);
+  await expect(job).toHaveCount(2);
+  // The late answer is dropped without a trace, so give it two frames to land.
+  await page.evaluate(async () => {
+    window.calendarContract.resolveParked('Kessel warten');
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  await expect(job).toHaveCount(2);
 });
 
 test('a focused job keeps its focus as the queue moves between the row and the rail', async ({ page }) => {

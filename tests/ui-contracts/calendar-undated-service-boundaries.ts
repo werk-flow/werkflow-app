@@ -40,12 +40,13 @@ async function readQueues(input: { organizationId?: string }) {
     ? { success: false, error: 'fetch_failed', undated }
     : { ...parked, undated };
 }
-export async function readInBackground(kind: string, input: { organizationId?: string }) {
+export async function readInBackground(kind: string, input: { organizationId?: string; jobId?: string }) {
   if (kind === 'closed-time-periods') return { success: true, periods: [] };
   if (kind === 'time-approval-holder') return { success: true, holder: null };
   if (kind === 'parked-jobs') return readQueues(input);
-  // Another user planned the job; the queue may still show it.
-  if (kind === 'job-details') return { success: true, job: contractJob('Wärmepumpe installieren') };
+  // Another user planned the queue's first job; the queue may still show it.
+  if (kind === 'job-details' && input.jobId === '0')
+    return { success: true, job: { ...contractJob('Wärmepumpe installieren'), id: input.jobId } };
   if (kind === 'job-parking-contexts') return readParkingContextsContract();
   throw new Error('Unexpected read: ' + kind);
 }
