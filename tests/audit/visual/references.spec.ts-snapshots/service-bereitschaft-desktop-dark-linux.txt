@@ -1,33 +1,3 @@
-HK
-Haustechnik Krämer GmbH
-Admin
-Suchen
-Strg
-K
-Start
-Aufgaben
-3
-3 offene Aufgaben und Benachrichtigungen
-Ausführung
-Aufträge
-Kalender
-Service
-Verkauf
-Anfragen
-Angebote
-Rechnungen
-Team
-Zeiterfassung
-Mitarbeiter
-Qualifikationen
-Betrieb
-Kunden
-Inventar
-Dokumente
-Wochenzahlen
-MK
-Martin Krämer
-Admin
 Service
 Servicefälle
 Anlagen & Geräte
@@ -41,4 +11,3 @@ Diese Woche
 Noch keine Bereitschaft in dieser Woche
 Für diese Woche ist niemand außerhalb der Arbeitszeit eingeteilt.
 Erste Bereitschaft planen
-Nicht eingestempelt

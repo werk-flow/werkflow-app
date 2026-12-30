@@ -1,33 +1,3 @@
-HK
-Haustechnik Krämer GmbH
-Admin
-Suchen
-Strg
-K
-Start
-Aufgaben
-3
-3 offene Aufgaben und Benachrichtigungen
-Ausführung
-Aufträge
-Kalender
-Service
-Verkauf
-Anfragen
-Angebote
-Rechnungen
-Team
-Zeiterfassung
-Mitarbeiter
-Qualifikationen
-Betrieb
-Kunden
-Inventar
-Dokumente
-Wochenzahlen
-MK
-Martin Krämer
-Admin
 Aufträge
 A-2026-0101
 Gastherme warten und Abgasmessung
@@ -90,4 +60,3 @@ Keinem Projekt zugeordnet
 Projektleitung
 Noch keine Projektleitung.
 Sie prüft die Regie- und Änderungsnachweise dieses Auftrags. Benenne sie, damit Nachweise nicht liegen bleiben.
-Nicht eingestempelt
