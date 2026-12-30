@@ -56,7 +56,15 @@ mock.module('@/lib/data/cached', () => ({
   getUserWithMemberships: async () => current && { user: current, memberships: null },
 }));
 mock.module('@/lib/org/generate-code', () => ({ generateUniqueOrgCode: async () => 'ABCDEF' }));
-mock.module('next/server', () => ({ after: () => signals++ }));
+const afterAnswer: Array<() => Promise<void>> = [];
+mock.module('next/server', () => ({
+  after: (task: () => Promise<void>) => afterAnswer.push(task),
+}));
+mock.module('@/lib/werkflow-billing/waiting-signals', () => ({
+  runSignalsWaitingForOrganization: async () => {
+    signals++;
+  },
+}));
 mock.module('next/headers', () => ({
   cookies: async () => ({
     get: () => ({ value: ORGANIZATION_B }),
@@ -116,6 +124,8 @@ async function check(reason: string, scenario: Scenario, released = false) {
   };
 
   const result = await createOrganization(scenario.input ?? name);
+  assert.deepEqual(tableRows(world, 'automation_releases'), [], 'signup must finish before test setup');
+  await Promise.all(afterAnswer.splice(0).map((task) => task()));
   if (!caller || scenario.creationFailed) {
     assert.deepEqual(
       result,
@@ -140,7 +150,7 @@ async function check(reason: string, scenario: Scenario, released = false) {
   assert.ok(!JSON.stringify(logged).includes(markers.werkflow_agent_issuance), 'logged the private issuance');
 }
 
-await check('a verified photo run needs a real release before onboarding answers', {}, true);
+await check('a verified photo run gets its release after onboarding answers', {}, true);
 for (const [key, value] of Object.entries(staging)) {
   await check(`missing ${key}`, { environment: { [key]: '' } });
   await check(`lookalike ${key}`, { environment: { [key]: `${value}.example.test` } });

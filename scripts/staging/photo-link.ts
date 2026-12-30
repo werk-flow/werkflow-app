@@ -54,6 +54,7 @@ import {
   readPhotoAttempts,
   runPhotoJourney,
   signIn,
+  waitFor,
   withStagingBrowser,
   type Actor,
   type RunOrganization,
@@ -69,11 +70,14 @@ const network = { timeout: 30_000 };
 
 async function prepare(actor: Actor): Promise<RunOrganization> {
   const org = await withStagingBrowser(kit, (page) => onboardAdmin(kit, page, actor, 'card'));
-  const [row] = await readDev(kit, org, { table: 'automation_releases', columns: ['organization_id'] });
-  if (row?.organization_id !== org.id)
-    throw new StagingFailure(
-      'Photo setup found no release. Check the scheduled staging build and the app logs for provisionPhotoJourneyRelease.',
-    );
+  await waitFor(
+    'automation release after signup (check the scheduled build and provisionPhotoJourneyRelease logs)',
+    async () => {
+      const [row] = await readDev(kit, org, { table: 'automation_releases', columns: ['organization_id'] });
+      return row?.organization_id === org.id ? row : null;
+    },
+    network.timeout,
+  );
   kit.log('automation release verified', { organization: org.id });
   return org;
 }
