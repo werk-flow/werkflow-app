@@ -165,7 +165,7 @@ import { CustomerPaymentTermsContractFixture } from './customer-payment-terms-bo
 import { CustomerPhotosContractFixture } from './customer-photos-boundaries';
 import { BillingReviewContractFixture } from './billing-review-boundaries';
 import { WorkInvoiceFromRemainingContractFixture } from './work-invoice-from-remaining-boundaries';
-import { OffersContractFixture } from './offers-boundaries';
+import { mountOfferEditorHydration, OffersContractFixture } from './offers-boundaries';
 import { OfferListContractFixture } from './offer-list-boundaries';
 import { OfferWorkLinkContractFixture } from './offer-work-link-boundaries';
 import {
@@ -828,6 +828,8 @@ if (hydrationRoot?.dataset.fixture === 'invoice-deliveries-hydration')
   mountInvoiceDeliveriesHydration(hydrationRoot);
 else if (hydrationRoot?.dataset.fixture === 'invoice-editor-hydration')
   mountInvoiceEditorHydration(hydrationRoot);
+else if (hydrationRoot?.dataset.fixture === 'offer-editor-hydration')
+  mountOfferEditorHydration(hydrationRoot);
 else if (hydrationRoot)
   mountHydrationFixture(
     hydrationRoot,

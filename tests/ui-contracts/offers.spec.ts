@@ -568,6 +568,44 @@ test('an untouched recorded default recipient saves as none, and „Der Kunde se
   expect(customer).toMatchObject({ recipientClientId: '94000000-0000-4000-8000-000000000001' });
 });
 
+test('a slow offer editor accepts edits only once it can save the visible description', async ({ page }) => {
+  await openHydrationFixture(page, 'offer-editor-hydration');
+  const description = page.getByLabel('Beschreibung', { exact: true });
+  await expect(description).toHaveValue('Alt');
+  // Bypass Playwright's readiness wait and try to replace the server text before React takes over.
+  await description.click({ force: true });
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('Neu');
+  await expect(description).toHaveValue('Alt');
+  await page.evaluate(() => window.uiContractHydrateEditor?.());
+  await description.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('Neu');
+  await expect(description).toHaveValue('Neu');
+  await page.evaluate(() => window.todayRefreshProfile.release());
+  await expect.poll(() => page.evaluate(() => window.uiContractOfferProfileId)).toBeTruthy();
+  await expect(description).toHaveValue('Neu');
+
+  const save = page.getByRole('button', { name: 'Speichern', exact: true });
+  const sections = [
+    { title: 'Montage', positions: [{ kind: 'text' as const, name: 'Hinweis', description: 'Neu' }] },
+  ];
+  await save.click();
+  await expectHeldWrite(page, 'save-offer-content');
+  const first = await page.evaluate(() => window.uiContractWrites.calls[0]?.input);
+  expect(first).toMatchObject({ expectedContentVersion: 1, sections });
+  await answerHeldWrite(page, 'save_failed');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(description).toHaveValue('Neu');
+  await save.click();
+  await expectHeldWrite(page, 'save-offer-content', 'save-offer-content');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[1]?.input)).toEqual(first);
+  await answerHeldWrite(page, null);
+  await page.evaluate((content) => window.uiContractOfferContentRender?.(2, content), sections);
+  await expect(visibleText(page, 'Positionen gespeichert.', true)).toBeVisible();
+  await expect(description).toHaveValue('Neu');
+});
+
 // „Titel und Positionen“: the submit stays enabled; a press with an unnamed
 // Titel marks it, focuses it and sends nothing; the amounts follow the typed
 // position; a save shows pending in its first frame and names the content
@@ -591,6 +629,8 @@ test('a content save marks a Titel without a name, then sends the whole content 
   await title.fill('Wartung');
   await editor.getByRole('button', { name: 'Position', exact: true }).click();
   await editor.getByRole('textbox', { name: 'Bezeichnung' }).fill('Wartung Gastherme');
+  const description = editor.getByRole('textbox', { name: 'Beschreibung', exact: true });
+  await description.fill('Dichtung prüfen');
   await editor.getByRole('textbox', { name: 'Menge' }).fill('1,5');
   await editor.getByRole('textbox', { name: 'Einzelpreis netto' }).fill('72,50');
   await expect(editor.getByText('Summe Titel 1: 108,75 €')).toBeVisible();
@@ -601,11 +641,17 @@ test('a content save marks a Titel without a name, then sends the whole content 
   await expectHeldWrite(page, 'save-offer-content');
   expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
     expectedContentVersion: 1,
-    sections: [{ title: 'Wartung', positions: [{ kind: 'free', quantity: '1.5', unitPriceCents: 7250 }] }],
+    sections: [
+      {
+        title: 'Wartung',
+        positions: [{ kind: 'free', description: 'Dichtung prüfen', quantity: '1.5', unitPriceCents: 7250 }],
+      },
+    ],
   });
   await answerHeldWrite(page, 'offer_changed');
   await expect(editor.getByText(/Jemand hat die Positionen gerade geändert/)).toBeVisible();
   await expect(title).toHaveValue('Wartung');
+  await expect(description).toHaveValue('Dichtung prüfen');
   await expect(save).toBeEnabled();
   // The refusal renders the newer content, as its revalidated answer does: „Neu laden“ takes it.
   await page.evaluate(() => window.uiContractOfferContentRender?.(2, [{ title: 'Heizung', positions: [] }]));

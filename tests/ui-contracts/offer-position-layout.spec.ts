@@ -16,6 +16,20 @@ async function openEditor(page: Page, width: number) {
   return page.getByRole('form', { name: 'Titel und Positionen' });
 }
 
+test('Kalkulation follows Titel und Positionen one heading level deeper', async ({ page }) => {
+  const editor = await openEditor(page, 1280);
+  await editor.getByRole('button', { name: 'Titel hinzufügen', exact: true }).click();
+  const title = editor.getByRole('heading', { name: 'Titel und Positionen', exact: true, level: 3 });
+  const panel = editor.getByRole('region', { name: 'Kalkulation', exact: true });
+  const calculation = panel.getByRole('heading', { name: 'Kalkulation', exact: true, level: 4 });
+  await expect(title.or(calculation)).toHaveText(['Titel und Positionen', 'Kalkulation']);
+  const bottom = (element: Element) => element.getBoundingClientRect().bottom;
+  const top = (element: Element) => element.getBoundingClientRect().top;
+  expect((await editor.getByRole('list').evaluate(top)) - (await title.evaluate(bottom))).toBe(14);
+  const note = panel.getByText('Nur für das Büro. Das Angebot zeigt keine Kosten.', { exact: true });
+  expect((await note.evaluate(top)) - (await calculation.evaluate(bottom))).toBe(14);
+});
+
 test('at 1024px a wrapped cost label keeps the cost and markup inputs level', async ({ page }) => {
   const editor = await openEditor(page, 1024);
   await page.evaluate(() =>

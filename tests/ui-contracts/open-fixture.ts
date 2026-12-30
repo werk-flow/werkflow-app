@@ -72,6 +72,7 @@ export async function openHydrationFixture(
     | 'auftraege-hydration'
     | 'invoice-deliveries-hydration'
     | 'invoice-editor-hydration'
+    | 'offer-editor-hydration'
     | 'request-list-hydration'
     | 'offer-list-hydration'
     | 'late-code-hydration',

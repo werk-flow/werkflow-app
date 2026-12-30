@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
 import { useUserProfile } from '@/components/user/user-profile-context';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@werkflow/copy/action-messages';
@@ -288,6 +289,8 @@ function useNewKey(): () => string {
  */
 export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
   const { showBanner } = useBanner();
+  // The server shows the fields before React can include their edits in the save.
+  const hydrated = useHydrated();
   // The saved content is on screen once the page renders the content version the save answered.
   const settle = useSettleOnChange(offer.contentVersion);
   const { run, isPending: pending } = usePendingTask();
@@ -335,20 +338,17 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
   };
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-6" aria-labelledby="offer-content-title">
-      <SectionTitle as="h3" id="offer-content-title">
+    <form
+      onSubmit={submit}
+      noValidate
+      inert={!hydrated}
+      className="space-y-6"
+      aria-labelledby="offer-content-title"
+    >
+      <SectionTitle as="h3" id="offer-content-title" className="mb-3.5 text-foreground">
         Titel und Positionen
       </SectionTitle>
-      {newerElsewhere && (
-        <ReloadNotice
-          onReload={() => {
-            reload();
-            setError(null);
-          }}
-        >
-          Jemand hat die Positionen inzwischen geändert. Lade sie neu, deine Eingaben gehen dabei verloren.
-        </ReloadNotice>
-      )}
+      {newerElsewhere && <ReloadNotice onReload={reload} />}
       <OfferSectionList
         offerId={offer.id}
         sections={draft.sections}
@@ -386,10 +386,12 @@ function SaveRow({ error, pending }: { error: string | null; pending: boolean })
 }
 
 /** A newer version is on the page while own input waits: the sentence names what changed. */
-function ReloadNotice({ children, onReload }: { children: React.ReactNode; onReload: () => void }) {
+function ReloadNotice({ onReload }: { onReload: () => void }) {
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-lg border border-warning-line bg-warning-soft p-3 text-sm text-warning-soft-foreground">
-      <p className="min-w-0 flex-1">{children}</p>
+      <p className="min-w-0 flex-1">
+        Jemand hat die Positionen inzwischen geändert. Lade sie neu, deine Eingaben gehen dabei verloren.
+      </p>
       <Button type="button" variant="outline" size="sm" onClick={onReload}>
         Neu laden
       </Button>
