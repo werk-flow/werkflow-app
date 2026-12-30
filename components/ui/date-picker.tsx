@@ -19,25 +19,27 @@ import { useDatePickerSegments } from '@/components/ui/use-date-picker-segments'
 
 const DATE_SEGMENTS = ['day', 'month', 'year'] as const;
 
-interface DatePickerProps {
+type DatePickerProps = {
   value: Date | undefined;
   onChange: (date: Date | undefined) => void;
   placeholder?: string;
-  size?: 'list-filter';
   disabled?: boolean;
   // Lets a form Label point at the picker (htmlFor/id) and gives the group a
   // field-specific accessible name instead of the generic "Datum".
   id?: string;
-  ariaLabel?: string;
   /** The id of the form this field belongs to when it stands outside it, such as in a table cell. */
   form?: string;
-}
+} & (
+  | { size?: 'list-filter'; ariaLabel?: string }
+  // An inline filter shows its accessible name inside the frame, beside the editable date.
+  | { size: 'inline-filter'; ariaLabel: string }
+);
 
 type DateSegment = (typeof DATE_SEGMENTS)[number];
 
 function datePickerClassName(
   disabled: boolean,
-  filter: boolean,
+  size: DatePickerProps['size'],
   field: ReturnType<typeof useFieldContext>,
 ): string {
   return cn(
@@ -47,7 +49,8 @@ function datePickerClassName(
     FIELD_WORKER_AUTO_HEIGHT_CLASS,
     field?.invalid && 'border-destructive',
     field?.form && ['h-11 md:h-9', formControlClass(disabled, field.invalid)],
-    filter && 'h-11 px-0 py-0 md:h-9',
+    size === 'list-filter' && 'h-11 px-0 py-0 md:h-9',
+    size === 'inline-filter' && 'gap-0 px-2.5 pl-1 py-0 font-semibold md:text-action',
     disabled && ['pointer-events-none cursor-not-allowed', !field?.form && 'opacity-50'],
   );
 }
@@ -85,14 +88,14 @@ function DateGrid({ value, onSelect }: DateSelection) {
 
 function DatePickerCalendarPopover({
   open,
-  filter,
+  size,
   setOpen,
   disabled,
   value,
   onSelect,
 }: {
   open: boolean;
-  filter: boolean;
+  size: DatePickerProps['size'];
   setOpen: (open: boolean) => void;
   disabled: boolean;
 } & DateSelection) {
@@ -111,7 +114,9 @@ function DatePickerCalendarPopover({
           className={plainButtonClassName(
             cn(
               'inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground transition-colors',
-              filter ? 'size-11 -my-1.5 md:size-9' : 'mr-1.5',
+              !size && 'mr-1.5',
+              size === 'list-filter' && 'size-11 -my-1.5 md:size-9',
+              size === 'inline-filter' && 'h-9 px-1.5',
             ),
           )}
           onPointerEnter={calendar.preload}
@@ -133,49 +138,42 @@ function DatePickerCalendarPopover({
 }
 
 function DatePickerSegments({
+  compact,
   activeSegment,
   displayDay,
   displayMonth,
   displayYear,
 }: {
+  compact: boolean;
   activeSegment: DateSegment | null;
   displayDay: string;
   displayMonth: string;
   displayYear: string;
 }) {
+  const digits = compact ? 'tabular-nums' : 'px-1 tabular-nums';
+  const dot = (
+    <span className={compact ? 'tabular-nums select-none' : 'text-muted-foreground select-none'}>.</span>
+  );
   return (
     <>
-      <span data-segment="day" className={cn(segmentClassName(activeSegment === 'day'), 'px-1 tabular-nums')}>
+      <span data-segment="day" className={cn(segmentClassName(activeSegment === 'day'), digits)}>
         {displayDay}
       </span>
-      <span className="text-muted-foreground select-none">.</span>
-      <span
-        data-segment="month"
-        className={cn(segmentClassName(activeSegment === 'month'), 'px-1 tabular-nums')}
-      >
+      {dot}
+      <span data-segment="month" className={cn(segmentClassName(activeSegment === 'month'), digits)}>
         {displayMonth}
       </span>
-      <span className="text-muted-foreground select-none">.</span>
-      <span
-        data-segment="year"
-        className={cn(segmentClassName(activeSegment === 'year'), 'px-1 tabular-nums')}
-      >
+      {dot}
+      <span data-segment="year" className={cn(segmentClassName(activeSegment === 'year'), digits)}>
         {displayYear}
       </span>
     </>
   );
 }
 
-export function DatePicker({
-  value,
-  onChange,
-  placeholder = 'Datum wählen',
-  disabled = false,
-  size,
-  id,
-  ariaLabel,
-  form,
-}: DatePickerProps) {
+export function DatePicker(props: DatePickerProps) {
+  const { value, onChange, placeholder = 'Datum wählen', disabled = false } = props;
+  const { size, id, ariaLabel, form } = props;
   const field = useFieldContext();
   const {
     open,
@@ -226,21 +224,27 @@ export function DatePicker({
         const segment = clickedSegment(event.target, DATE_SEGMENTS);
         if (segment) handleSegmentClick(segment);
       }}
-      className={datePickerClassName(disabled, size === 'list-filter', field)}
+      className={datePickerClassName(disabled, size, field)}
     >
       <DatePickerCalendarPopover
         open={open}
-        filter={size === 'list-filter'}
+        size={size}
         setOpen={setOpen}
         disabled={disabled}
         value={value}
         onSelect={handleCalendarSelect}
       />
 
+      {size === 'inline-filter' && (
+        <span aria-hidden className="mr-1.5 font-normal text-muted-foreground">
+          {ariaLabel}:
+        </span>
+      )}
       {!hasValue && !isFocused ? (
         <span className="text-muted-foreground select-none">{placeholder}</span>
       ) : (
         <DatePickerSegments
+          compact={size === 'inline-filter'}
           activeSegment={activeSegment}
           displayDay={displayDay}
           displayMonth={displayMonth}

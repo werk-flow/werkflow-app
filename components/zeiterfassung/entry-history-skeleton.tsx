@@ -1,7 +1,11 @@
 import type { ReactNode } from 'react';
 import { Clock, Users } from 'lucide-react';
 import { DetailColumns } from '@/components/shared/detail-columns';
-import { ListFiltersSkeleton, ListFilterSheetSkeleton } from '@/components/shared/list-filter-buttons';
+import {
+  FILTER_TRIGGER,
+  ListFiltersSkeleton,
+  ListFilterSheetSkeleton,
+} from '@/components/shared/list-filter-buttons';
 import { ListDayTitle, SectionTitle } from '@/components/shared/section-title';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { ListRow } from '@/components/ui/list-row';
@@ -89,6 +93,8 @@ export function OfficeHistoryTable({ children }: { children: ReactNode }) {
 
 export const ADD_TIME = 'Zeit nachtragen';
 export const HISTORY_TITLE = 'Zeiteinträge';
+export const FROM_DATE = 'Von';
+export const TO_DATE = 'Bis';
 export const MEMBER_FILTER = { label: 'Mitarbeiter', icon: Users, value: 'Alle Mitarbeiter' };
 export const STATUS_FILTER = { label: 'Status', icon: Clock, value: 'Alle' };
 
@@ -128,7 +134,10 @@ export function HistoryToolbar({
   return (
     <div className="flex flex-wrap items-center gap-2.5">
       <div className="md:hidden">{phone}</div>
-      <div className="hidden flex-1 flex-wrap items-center gap-2.5 md:flex">{desktop}</div>
+      {/* Only the desktop filters and their placeholders share the smaller icons and regular labels. */}
+      <div className="hidden flex-1 flex-wrap items-center gap-2.5 md:flex [&_svg]:size-3.75! [&_svg+span]:[font-weight:initial]">
+        {desktop}
+      </div>
       <div className="ml-auto">{refresh}</div>
     </div>
   );
@@ -173,8 +182,16 @@ export function HistoryLoading({ office }: { office: boolean }) {
           phone={<ListFilterSheetSkeleton />}
           desktop={
             <>
-              <Skeleton className="h-9 w-48" />
-              <Skeleton className="h-9 w-48" />
+              {/* Measure the same label and tabular digits without loading the calendar. */}
+              {[FROM_DATE, TO_DATE].map((label) => (
+                <ButtonSkeleton key={label} variant="outline" buttonClassName={FILTER_TRIGGER}>
+                  <svg />
+                  <span>{label}:</span>
+                  <span className="flex tabular-nums">
+                    <span>00</span>.<span>00</span>.<span>0000</span>
+                  </span>
+                </ButtonSkeleton>
+              ))}
               <ListFiltersSkeleton filters={office ? [MEMBER_FILTER, STATUS_FILTER] : [STATUS_FILTER]} />
             </>
           }

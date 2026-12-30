@@ -1,7 +1,7 @@
 'use client';
 
 import { CalendarDays } from 'lucide-react';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { ListFilterSheet, ListFilterChips, ListFilters } from '@/components/shared/list-filters';
 import { Field } from '@/components/ui/field';
 import { RefreshButton } from '@/components/ui/refresh-button';
@@ -12,7 +12,7 @@ import { TIME_ENTRY_STATUS_LABELS } from '@/lib/time-tracking/types';
 import { formatLocalCalendarDay } from '@/lib/utils';
 import { formatProfileName, type MemberListEntry } from '@/lib/members/profile-name';
 import type { useHistoryFilters } from './entry-history-range';
-import { HistoryToolbar, MEMBER_FILTER, STATUS_FILTER } from './entry-history-skeleton';
+import { FROM_DATE, HistoryToolbar, TO_DATE, MEMBER_FILTER, STATUS_FILTER } from './entry-history-skeleton';
 
 type HistoryFilter = ComponentProps<typeof ListFilterSheet>['filters'][number];
 type Filters = ReturnType<typeof useHistoryFilters> & {
@@ -26,11 +26,16 @@ function dateFilter(
   value: Date | undefined,
   set: (date: Date | undefined) => void,
   initial: Date | undefined,
-): HistoryFilter {
+): HistoryFilter & { desktop: ReactNode } {
   return {
     label,
     icon: CalendarDays,
     value: value ? formatLocalCalendarDay(value, 'date') : '–',
+    desktop: (
+      <Field key={label} label={label} hideLabel>
+        <DatePicker size="inline-filter" value={value} onChange={set} placeholder="–" ariaLabel={label} />
+      </Field>
+    ),
     fields: () => (
       <Field label={label} className="min-w-48 whitespace-nowrap md:flex md:items-center">
         <DatePicker size="list-filter" value={value} onChange={set} placeholder={label} ariaLabel={label} />
@@ -94,8 +99,8 @@ function historyStatusFilter({ statusFilter, setStatusFilter }: Filters): Histor
 export function EntryHistoryFilters(props: Filters) {
   const { dateFrom, setDateFrom, dateTo, setDateTo, members, initialFrom, initialTo, onRefresh } = props;
   const dates = [
-    dateFilter('Von', dateFrom, setDateFrom, initialFrom),
-    dateFilter('Bis', dateTo, setDateTo, initialTo),
+    dateFilter(FROM_DATE, dateFrom, setDateFrom, initialFrom),
+    dateFilter(TO_DATE, dateTo, setDateTo, initialTo),
   ];
   const choices = [...(members.length ? [memberFilter(props)] : []), historyStatusFilter(props)];
   const filters = [...dates, ...choices];
@@ -105,9 +110,7 @@ export function EntryHistoryFilters(props: Filters) {
         phone={<ListFilterSheet filters={filters} />}
         desktop={
           <>
-            {dates.map(({ label, fields }, index) => (
-              <div key={label}>{fields(label, index === 0)}</div>
-            ))}
+            {dates.map(({ desktop }) => desktop)}
             <ListFilters filters={choices} />
           </>
         }

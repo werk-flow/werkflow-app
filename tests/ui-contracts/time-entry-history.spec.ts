@@ -264,3 +264,65 @@ for (const role of ['admin', 'employee'] as const) {
     });
   }
 }
+
+test('desktop history filters keep inline dates editable in the narrow office pane', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
+  await openContractFixture(page, 'entry-history-buero', {
+    stylesheet: true,
+    extraCss: appFonts() + 'main { padding-inline: 280px 42px; }',
+  });
+  const start = page.getByRole('group', { name: 'Von', exact: true });
+  const end = page.getByRole('group', { name: 'Bis', exact: true });
+  const status = page.getByRole('button', { name: /^Status: / });
+  await expect(start).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  for (const [control, label, value] of [
+    [start, 'Von:', '10'],
+    [end, 'Bis:', '23'],
+    [status, 'Status:', 'Alle'],
+  ] as const) {
+    await expect(control).toHaveCSS('height', '36px');
+    await expect(control).toHaveCSS('border-left-width', '1px');
+    const icons = control.locator('svg');
+    await expect(icons).toHaveCount(control === status ? 2 : 1);
+    for (const icon of await icons.all()) await expect(icon).toHaveCSS('width', '15px');
+    const inset = await control.evaluate((node) => {
+      const icon = node.querySelector('svg');
+      if (!icon) throw new Error('Missing filter icon');
+      return icon.getBoundingClientRect().left - node.getBoundingClientRect().left - node.clientLeft;
+    });
+    expect(inset).toBe(10);
+    const caption = control.getByText(label, { exact: true });
+    const selection = control.getByText(value, { exact: true });
+    await expect(caption).toHaveCSS('font-size', '13px');
+    await expect(caption).toHaveCSS('font-weight', '400');
+    await expect(selection).toHaveCSS('font-size', '13px');
+    await expect(selection).toHaveCSS('font-weight', '600');
+  }
+
+  await start.getByText('08', { exact: true }).click();
+  await expect(start).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(start).toContainText('10.07.2026');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.type('12');
+  await expect(start).toContainText('12.07.2026');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(end).toBeFocused();
+  await end.getByRole('button', { name: 'Kalender öffnen' }).click();
+  await page
+    .getByRole('grid')
+    .getByRole('button', { name: /24\. September 2026/ })
+    .click();
+  await expect(end).toContainText('24.09.2026');
+  await status.click();
+  await page.getByRole('combobox', { name: 'Status' }).click();
+  await page.getByRole('option', { name: 'Abgelehnt' }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Filter zurücksetzen' }).click();
+  await expect(start).toContainText('10.08.2026');
+  await expect(end).toContainText('23.09.2026');
+  await expect(status).toHaveAccessibleName('Status: Alle');
+});
