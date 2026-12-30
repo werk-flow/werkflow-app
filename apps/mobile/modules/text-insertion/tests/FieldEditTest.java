@@ -102,7 +102,7 @@ public class FieldEditTest {
   }
 
   private String insert(FieldEdit.Place place, String words) {
-    return FieldEdit.insert(field, place, null, words);
+    return FieldEdit.insert(field, place, words);
   }
 
   private InputConnection keyboard() {
@@ -119,23 +119,22 @@ public class FieldEditTest {
     assertEquals(end, field.getSelectionEnd());
   }
 
-  private void refuses(String reason, FieldEdit.Place place, Integer limit, String words) {
+  private void refuses(String reason, FieldEdit.Place place, String words) {
     String text = field.getText().toString();
     int start = field.getSelectionStart(), end = field.getSelectionEnd();
     host.changes.clear();
     Keyboard.restarts.clear();
-    assertEquals(reason, FieldEdit.insert(field, place, limit, words));
+    assertEquals(reason, FieldEdit.insert(field, place, words));
     shows(text, start, end);
     assertEquals(List.of(), host.changes);
     assertEquals(List.of(), Keyboard.restarts);
   }
 
   @Test public void replacesTheSelectionAtTheExactLimitAndLeavesTheCursorBehindTheWords() {
-    // The field's own filter counts the same way, so nothing is cut.
     field.setFilters(new InputFilter[] {new InputFilter.LengthFilter(11)});
     var place = FieldEdit.note(field);
-    refuses("full", place, 11, "Tür🔩!");
-    assertEquals("inserted", FieldEdit.insert(field, place, 11, "Tür🔩"));
+    refuses("full", place, "Tür🔩!");
+    assertEquals("inserted", insert(place, "Tür🔩"));
     shows("🔧 Tür🔩\nÖl", 8, 8);
     assertEquals(List.of("🔧 Tür🔩\nÖl|8-8", "🔧 Tür🔩\nÖl|8-8"), host.changes);
   }
@@ -145,7 +144,7 @@ public class FieldEditTest {
     var place = FieldEdit.note(field);
     assertEquals("inserted", insert(place, "e Tür"));
     shows("🔧 alte Tür\nÖl", 11, 11);
-    refuses("changed", place, null, "e Tür");
+    refuses("changed", place, "e Tür");
   }
 
   @Test public void aFieldNobodyTouchedTakesTheWordsAtItsEnd() {
@@ -175,32 +174,32 @@ public class FieldEditTest {
   @Test public void aMovedCursorRefuses() {
     var place = FieldEdit.note(field);
     field.setSelection(3, 5);
-    refuses("moved", place, null, "neu");
+    refuses("moved", place, "neu");
     field.setSelection(4, 6);
-    refuses("moved", place, null, "neu");
+    refuses("moved", place, "neu");
   }
 
   @Test public void typingRefusesEvenWithTheOldSelection() {
     var place = FieldEdit.note(field);
     field.getText().replace(3, 6, "Gas");
     field.setSelection(3, 6);
-    refuses("changed", place, null, "neu");
+    refuses("changed", place, "neu");
   }
 
   @Test public void aLockedFieldAndAGoneFieldRefuse() {
     var place = FieldEdit.note(field);
     field.setEnabled(false);
-    refuses("locked", place, null, "neu");
+    refuses("locked", place, "neu");
     field.setEnabled(true);
     screen.removeView(field);
-    refuses("gone", place, null, "neu");
+    refuses("gone", place, "neu");
   }
 
   @Test public void neverSplitsACharacter() {
     field.setSelection(0, 1);
-    refuses("split", FieldEdit.note(field), null, "neu");
+    refuses("split", FieldEdit.note(field), "neu");
     field.setSelection(1, 2);
-    refuses("split", FieldEdit.note(field), null, "neu");
+    refuses("split", FieldEdit.note(field), "neu");
   }
 
   @Test public void aPlaceWithoutACompositionLeavesTheKeyboardAlone() {
@@ -238,7 +237,7 @@ public class FieldEditTest {
     var connection = keyboard();
     connection.setComposingRegion(3, 6);
     connection.setComposingText("alte", 1);
-    refuses("changed", place, null, " Tür");
+    refuses("changed", place, " Tür");
     shows("🔧 alte\nÖl", 7, 7);
     assertTrue(composing());
   }

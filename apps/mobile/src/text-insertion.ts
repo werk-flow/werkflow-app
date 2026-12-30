@@ -47,7 +47,8 @@ export async function notePlace(field: TextInputInstance | null): Promise<Place 
 /**
  * Puts the words there exactly as they are. The field then reports its new text through `onChange`, as after
  * typing. A refusal leaves the field alone and returns the words: note the same field again to offer them.
- * `limit` is the field's `maxLength` of now, not of the noting: the phone would cut off what exceeds it.
+ * `limit` is the field's `maxLength` of now, for the iPhone: it would cut off what exceeds it, and its field
+ * does not tell the limit. Android asks its own field.
  */
 export async function insertWords(place: Place, words: string, limit?: number): Promise<Insertion> {
   if (!words) return { outcome: 'inserted' };

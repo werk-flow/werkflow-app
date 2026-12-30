@@ -4,6 +4,7 @@ import static android.view.inputmethod.BaseInputConnection.getComposingSpanStart
 import static android.view.inputmethod.BaseInputConnection.removeComposingSpans;
 
 import android.text.Editable;
+import android.text.InputFilter;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 
@@ -35,7 +36,7 @@ final class FieldEdit {
   }
 
   /** Answers `inserted`, or why the field stays as it is. */
-  static String insert(EditText field, Place noted, Integer limit, String words) {
+  static String insert(EditText field, Place noted, String words) {
     if (!field.isAttachedToWindow()) return "gone";
     if (!field.isEnabled()) return "locked";
     Place now = place(field);
@@ -43,8 +44,11 @@ final class FieldEdit {
     if (now.start != noted.start || now.end != noted.end) return "moved";
     if (splitsPair(now.text, now.start) || splitsPair(now.text, now.end)) return "split";
     String result = now.text.substring(0, now.start) + words + now.text.substring(now.end);
-    // The field's own LengthFilter would keep the beginning of the words and drop the rest.
-    if (limit != null && result.length() > limit) return "full";
+    // The field's own LengthFilter would keep the beginning of the words and drop the rest. The limit that
+    // JavaScript knows can be a step ahead of it.
+    for (InputFilter filter : field.getFilters()) {
+      if (filter instanceof InputFilter.LengthFilter length && result.length() > length.getMax()) return "full";
+    }
 
     Editable text = field.getText();
     // A keyboard may have marked the word at the cursor again, although nobody typed.
