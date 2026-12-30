@@ -6,7 +6,7 @@ import Speech
 @main
 struct DictationTest {
   static func main() async throws {
-    await attempts()
+    attempts()
     transcripts()
     states()
     problems()
