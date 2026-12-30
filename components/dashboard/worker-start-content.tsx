@@ -69,7 +69,11 @@ class VisitSlot extends Component<VisitSlotProps, unknown, FocusPosition | null>
 }
 
 // One device read supplies both the rows and the matching visit beside the clock.
-function Schedule({ sources, today, currentHost }: Extract<WorkerStartPart, { part: 'schedule' }>) {
+function WorkerStartSchedule({
+  sources,
+  today,
+  currentHost,
+}: Extract<WorkerStartPart, { part: 'schedule' }>) {
   const day = useWorkerStartDay(sources.useUserId(), sources.useEmployeeOrgId());
   const online = useOnline();
   const clock = sources.useClock();
@@ -84,6 +88,6 @@ function Schedule({ sources, today, currentHost }: Extract<WorkerStartPart, { pa
 }
 
 export const WorkerStartContent = memo(function WorkerStartContent(props: WorkerStartPart): ReactElement {
-  if (props.part === 'schedule') return <Schedule {...props} />;
+  if (props.part === 'schedule') return <WorkerStartSchedule {...props} />;
   return <ClockSummary {...props} />;
 });
