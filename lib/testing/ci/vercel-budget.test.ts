@@ -127,9 +127,11 @@ test('missing, late or incomplete numbers give no verdict', () => {
   const builds = twoBuildsADay(now);
   expect(() => withinBuildBudget([], builds, now)).toThrow('missing or late');
   expect(() => withinBuildBudget(charges, builds, now + DAY + HOUR)).toThrow('missing or late');
-  // A day without any charge would make its builds look free.
-  const withoutADay = charges.filter(({ start }) => start !== JANUARY.periodStart + 6 * DAY);
-  expect(() => withinBuildBudget(withoutADay, builds, now)).toThrow('missing or late');
+  // A day without any charge would look free, in the averages and in what the period has used.
+  for (const missing of [6, 1, 0]) {
+    const withoutADay = charges.filter(({ start }) => start !== JANUARY.periodStart + missing * DAY);
+    expect(() => withinBuildBudget(withoutADay, builds, now), String(missing)).toThrow('missing or late');
+  }
   expect(() => withinBuildBudget(charges, [], now)).toThrow('do not fit the builds');
   const withoutBuilds = charges.filter(({ appBuild }) => !appBuild);
   expect(() => withinBuildBudget(withoutBuilds, builds, now)).toThrow('do not fit the builds');
