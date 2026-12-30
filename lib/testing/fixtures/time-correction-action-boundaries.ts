@@ -410,7 +410,7 @@ for (const missing of [1, 2]) {
   let page = 0;
   world.readAnswers.set('time_correction_request_sources', () => {
     page += 1;
-    return page === missing ? { data: null, error: null } : {};
+    return { data: page === missing ? null : links.slice(0, ROW_PAGE_SIZE), error: null };
   });
   assert.deepEqual(await resubmitLongRequest(), { success: false, error: 'load_failed' });
   assert.equal(page, missing);
