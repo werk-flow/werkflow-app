@@ -201,10 +201,7 @@ async function checkCopy(
     // held back, reported, and withdrawn: the daily run scrubs it again.
     logError('problem report hand-out: a current copy names its organization');
     // tenant-scope: cross-organization-by-design — a report thread names a report of any organization; the loaded report's own organization scopes the call
-    const { error } = await admin.rpc(
-      'withdraw_problem_report_copy',
-      withdrawArguments(report),
-    );
+    const { error } = await admin.rpc('withdraw_problem_report_copy', withdrawArguments(report));
     if (error) logError('problem report hand-out: copy withdrawal failed', error);
     return 'copy_unavailable';
   } catch (thrown) {
@@ -369,10 +366,7 @@ export async function writeBackProblemReport(
   const loaded = await loadReport(admin, reportId);
   if (!loaded.ok) return loaded;
   // tenant-scope: cross-organization-by-design — a report thread answers a report of any organization; the loaded report's own organization scopes the call
-  const { error } = await admin.rpc(
-    'triage_problem_report',
-    writeBackArguments(loaded.report, writeBack),
-  );
+  const { error } = await admin.rpc('triage_problem_report', writeBackArguments(loaded.report, writeBack));
   if (!error) return { ok: true };
   if (error.message !== 'triage_conflict')
     return refusalOf(error, 'writeBackProblemReport: write-back failed');
