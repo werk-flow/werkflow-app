@@ -230,6 +230,7 @@ function recordDecision(phone: boolean, args: Args) {
 }
 
 world.rpc = ({ name, args }) => {
+  if (name === 'queue_storage_purge') return { data: null, error: null };
   if (name === 'list_profile_references') return listProfileReferencesInWorld(world, args);
   if (name === 'reserve_work_artifact_revision_signature_upload') return reserveRevisionSignature(args);
   if (name === 'record_work_artifact_customer_decision_operation') return recordDecision(true, args);

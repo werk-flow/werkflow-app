@@ -186,6 +186,16 @@ export async function createSignedUploadUrl({
   expiresInSeconds?: number;
 }): Promise<string> {
   const stagingPath = uploadStagingPath(organizationId, path);
+  // The customer photo route already queued both keys under the case lock in reserve_photo_case_file.
+  if (!stagingPath.startsWith(`${organizationId}/staging/fotos/`)) {
+    // Load the server-only client here so Bun scripts can still import the storage adapter.
+    const { createSupabaseAdminClient } = await import('../supabase/admin');
+    const { error } = await createSupabaseAdminClient().rpc('queue_storage_purge', {
+      p_organization_id: organizationId,
+      p_paths: [stagingPath],
+    });
+    if (error) throw Object.assign(new Error('upload_not_queued'), { code: 'upload_not_queued' });
+  }
   const command = new PutObjectCommand({
     Bucket: getR2BucketName(),
     Key: stagingPath,
