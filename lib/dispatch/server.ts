@@ -515,6 +515,7 @@ export async function loadEmployeeDispatchCards(input: {
 
   const dispatchSelect = 'id, organization_id, occurrence_id, job_id, status, current_revision_id';
   const [jobDispatchResult, occurrenceDispatchResult] = await Promise.all([
+    // unpaged-read: one-row — planning_dispatches_active_job_key allows one active dispatch per job.
     admin
       .from('planning_dispatches')
       .select(dispatchSelect)

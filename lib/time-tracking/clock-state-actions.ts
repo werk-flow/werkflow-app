@@ -25,6 +25,7 @@ import { getDayBounds } from './action-access';
  * Best-effort: clock out the current user in any org where they are currently working today.
  * Used before sign-out so users don't get "stuck clocked in".
  */
+// separate-writes: independent — every open session and every organization's open day ends in a write of its own; one refusal must not keep the person clocked in elsewhere, and the answer names the organizations that failed.
 export async function clockOutBeforeSignOut(): Promise<
   { success: true; clockedOutOrgIds: string[] } | (ActionFailure & { failedOrgIds?: string[] })
 > {
@@ -38,6 +39,7 @@ export async function clockOutBeforeSignOut(): Promise<
     const openOrgs = await getOpenSessionOrgsForUserOnDay(admin, user.id, new Date(), 'entries-only');
     if (!openOrgs) return { success: false, error: 'fetch_failed' };
     // tenant-scope: cross-organization-by-design — sign-out ends the signed-in user's own open sessions in every organization they belong to.
+    // unpaged-read: one-row — time_sessions_open_user_unique allows one open session per person.
     const { data: canonicalSessions, error: canonicalSessionsError } = await admin
       .from('time_sessions')
       .select('id, organization_id, version, status, started_at')

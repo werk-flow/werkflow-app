@@ -56,6 +56,7 @@ export async function getUserEntriesForDay(
 ): Promise<TimeEntryRow[] | null> {
   const { start, end } = getDayBounds(date);
 
+  // unpaged-read: one-day — one person's clock entries of one day in one organization.
   const { data, error } = await admin
     .from('time_entries')
     .select('*')

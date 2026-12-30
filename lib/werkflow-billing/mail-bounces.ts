@@ -45,6 +45,7 @@ async function handleBillingMailSignal({ type, messageId }: ResendSignal): Promi
   const problem = PROBLEM_BY_TYPE[type];
   if (!problem) return ownsMessage(messageId);
 
+  // unpaged-read: one-row — the mail provider gives each accepted mail its own message id, so one id marks one billing mail.
   const { data, error } = await createSupabaseAdminClient().rpc('mark_werkflow_billing_mail_undelivered', {
     p_provider_message_id: messageId,
     p_problem: problem,

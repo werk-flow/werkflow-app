@@ -92,6 +92,7 @@ async function redeemAfterCodeExchange(
   if (verdict === 'limited') return inviteError('too_many_attempts');
   if (verdict === 'unavailable') return inviteError('redeem_failed');
 
+  // unpaged-read: one-row — the function redeems the one invitation of this unique code and answers with a single row.
   const { data, error } = await createSupabaseAdminClient().rpc('redeem_organization_invite_for_user', {
     p_invite_code: inviteCode,
     p_user_id: userId,

@@ -161,6 +161,7 @@ export default async function AnfrageDetailPage({ params }: { params: Promise<{ 
       billingPartiesResult,
     ],
   ] = await Promise.all([
+    // unpaged-read: one-record — the history of one customer request: one row per step the customer or the office took.
     admin
       .from('client_request_events')
       .select('*')

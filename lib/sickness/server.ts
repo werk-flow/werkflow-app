@@ -18,6 +18,7 @@ export async function loadSicknessReportsForRecord(
   employeeRecordId: string,
 ): Promise<SicknessReport[] | null> {
   const admin = createSupabaseAdminClient();
+  // unpaged-read: one-record — one person's sick notes, one row per reported absence.
   const { data, error } = await admin
     .from('sickness_reports')
     .select('*')

@@ -377,6 +377,7 @@ export async function updateDocumentLinks(
   });
 }
 
+// separate-writes: independent — each document is authorized and linked by its own update_document_links call; a refused document keeps the links of the others, and the answer counts both.
 export async function linkDocumentsToTarget(
   rawInput: LinkDocumentsToTargetInput,
 ): Promise<LinkDocumentsToTargetResult> {
@@ -532,6 +533,7 @@ export async function getDocumentDetails(rawDocumentId: string): Promise<Documen
 
   const releasedVersionNumbers = existing.protectedAccess?.releasedVersionNumbers ?? null;
 
+  // unpaged-read: one-record — the versions of one document: one row per file a person uploaded for it.
   const baseVersionsQuery = auth.context.admin
     .from('document_versions')
     .select('*')
@@ -601,6 +603,7 @@ export async function permanentlyDeleteDocument(rawDocumentId: string): Promise<
   // the backup window, so a restored row still finds its file. A refusal (a
   // protected personnel document, a released handover or another `on delete
   // restrict` reference) queues nothing.
+  // unpaged-read: array-value — answers with one text[] of the document's storage paths, which this action does not read.
   const { error } = await auth.context.admin.rpc('permanently_delete_document', {
     p_actor_id: auth.context.userId,
     p_organization_id: auth.context.orgId,

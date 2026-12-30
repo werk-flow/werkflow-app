@@ -656,6 +656,7 @@ async function storePayrollExportPackage(input: {
   }
 }
 
+// separate-writes: outside-system — reserve_payroll_export reserves the export before its ZIP is stored, and finalize_payroll_export releases it after; fail_payroll_export marks a failed one, and the next reservation of the period fails one whose process stopped.
 export async function generatePayrollExport(
   formInput: FormData,
 ): Promise<TimeAccountActionResult<'generateExport'>> {

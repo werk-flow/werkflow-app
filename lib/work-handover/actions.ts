@@ -116,12 +116,14 @@ async function loadWorkspace(
   const handoverPackage = basis.handoverPackage;
   const [draftResult, releasesResult, eventsResult] = handoverPackage
     ? await Promise.all([
+        // unpaged-read: capped — save_work_handover_draft refuses a package with more than 200 items.
         admin
           .from('work_handover_draft_items')
           .select('*')
           .eq('organization_id', context.orgId)
           .eq('package_id', handoverPackage.id)
           .order('sort_order'),
+        // unpaged-read: one-record — the releases of one Übergabe, each approved by the office.
         admin
           .from('work_handover_releases')
           .select(

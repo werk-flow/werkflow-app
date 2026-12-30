@@ -108,11 +108,13 @@ export async function getWeeklyTargets(rawInput: { userId: string }): Promise<We
     }
 
     const [schedulesResult, conditionsResult, calendar, absencesOf] = await Promise.all([
+      // unpaged-read: one-record — one person's work schedules, unique per start date: one row per change of their working week.
       admin
         .from('work_schedules')
         .select('*')
         .eq('organization_id', orgId)
         .eq('employee_record_id', record.id),
+      // unpaged-read: one-record — one person's employment conditions, unique per start date: one row per change of their contract.
       admin
         .from('employment_conditions')
         .select('*')

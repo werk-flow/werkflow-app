@@ -59,6 +59,7 @@ export async function createAndMailOrganizationInvite(
   if (organizationError) return { success: false, error: 'insert_failed' };
   if (!organization) return { success: false, error: 'org_not_found' };
 
+  // unpaged-read: one-row — answers whether the one account of this address exists, in a single row.
   const { data: userCheckResult, error: userCheckError } = await admin.rpc('check_user_exists_by_email', {
     p_email: email,
   });
@@ -85,6 +86,7 @@ export async function createAndMailOrganizationInvite(
   if (verdict === 'unavailable') return { success: false, error: 'unexpected_error' };
 
   const inviteCode = randomUUID();
+  // unpaged-read: one-row — creates one invitation and answers with its id and the id it replaced.
   const { data: created, error: createError } = await admin.rpc(
     'create_organization_invite',
     rpcArgs('create_organization_invite', {

@@ -383,6 +383,7 @@ export async function prepareJobUpdate({
     } else {
       const { data: currentAssignments, error: assignmentLoadError } = await loggedRead(
         'updateJob: assignments read failed',
+        // unpaged-read: one-record — the people assigned to one job, each once: at most the company's members.
         admin.from('job_assignments').select('user_id').eq('organization_id', orgId).eq('job_id', jobId),
       );
       if (assignmentLoadError) return { success: false, error: 'load_failed' };

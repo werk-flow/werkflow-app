@@ -7,8 +7,8 @@
 // check:changed scans supabase/tests/{hot_read_volume,security_boundaries}.sql tests/golden/support/timeouts.ts
 // check:changed scans lib/conventions/{action-failure-shape,database-business-dates,database-function-races,duplicate-helpers,effective-member-checks}.test.ts
 // check:changed scans lib/conventions/{form-validation-focus,live-view-reads,live-view-stale,navigation-refresh}.test.ts
-// check:changed scans lib/conventions/{portable-script-dates,read-error-visibility,related-writes,reviewed-set-actions}.test.ts
-// check:changed scans lib/conventions/{route-loading,route-render-owner,server-action-feedback,tenant-scope,unpaged-reads}.test.ts
+// check:changed scans lib/conventions/{portable-script-dates,read-error-visibility,reviewed-set-actions}.test.ts
+// check:changed scans lib/conventions/{route-loading,route-render-owner,server-action-feedback,tenant-scope}.test.ts
 // check:changed scans lib/{ai/live/transfer-budget,attention/count-volume,realtime/debounce-ownership,ui/empty-state-copy}.test.ts
 // check:changed scans lib/{security/rate-limit-inventory,testing/spec-support/{confirmed-locators,persisted-returns}}.test.ts
 import { expect, test } from 'bun:test';
@@ -266,20 +266,6 @@ test('a JSON array keys by its items, so replacing one is growth', () => {
   expect(
     growth(list, JSON.stringify({ files: ['a.ts', 'b.ts'] }), JSON.stringify({ files: ['b.ts'] })),
   ).toEqual([]);
-});
-
-test('the reviewed separate writes refuse a new action and let a removed one pass', () => {
-  const list = SHRINK_ONLY_LISTS.find((entry) => entry.id === 'reviewed separate writes');
-  if (!list) throw new Error('reviewed separate writes is not registered in SHRINK_ONLY_LISTS');
-  const current = workingTreeText(list.file);
-  if (current === null) throw new Error(`${list.file} is missing`);
-  const opening = /(const ALLOWED_SEPARATE_WRITES: [^=]+= \{\n)/;
-  expect(current).toMatch(opening);
-  const planted = current.replace(opening, `$1  'lib/probe/actions.ts::saveTwice': 'planted reason',\n`);
-  expect(growth(list, current, planted)).toEqual([
-    'reviewed separate writes (lib/conventions/related-writes.test.ts) gained "lib/probe/actions.ts::saveTwice"',
-  ]);
-  expect(growth(list, planted, current)).toEqual([]);
 });
 
 test('the browser wait registry ratchets each exported wait', () => {

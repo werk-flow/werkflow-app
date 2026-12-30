@@ -26,6 +26,7 @@ export async function getOpenSessionOrgsForUserOnDay(
   const effectiveEnd = new Date(Math.min(end.getTime(), Date.now())).toISOString();
 
   // tenant-scope: cross-organization-by-design — one person works in one organization at a time, so the open-session guard reads that person's entries in every organization and returns only organization names.
+  // unpaged-read: one-day — one person's clock entries of one day, in every organization they belong to.
   const { data: rows, error } = await admin
     .from('time_entries')
     .select('organization_id, entry_type, timestamp, status')

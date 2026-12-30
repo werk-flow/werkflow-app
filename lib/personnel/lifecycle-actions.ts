@@ -193,6 +193,7 @@ export async function getPersonnelLifecycle(
   const context = await requireManagerRecord(employeeRecordId);
   if (!context.success) return context;
   const { admin, organizationId, userId, role } = context;
+  // unpaged-read: one-record — one person's personnel documents, each filed by hand.
   const documentsQuery = admin
     .from('personnel_documents')
     .select(
@@ -209,12 +210,14 @@ export async function getPersonnelLifecycle(
       readAccessLifecycle(admin, organizationId, employeeRecordId),
       readEmploymentLifecycle(admin, organizationId, employeeRecordId),
       readLoginState(admin, organizationId, userId),
+      // unpaged-read: one-record — one person's onboarding plans, each started by hand.
       admin
         .from('personnel_onboarding_plans')
         .select('*')
         .eq('employee_record_id', employeeRecordId)
         .eq('organization_id', organizationId)
         .order('created_at', { ascending: false }),
+      // unpaged-read: one-record — the items of one person's onboarding plans; a template gives a plan at most 50.
       admin
         .from('personnel_onboarding_requirements')
         .select('*')
@@ -453,6 +456,7 @@ export async function getOwnPersonnelActions(): Promise<LifecycleResult<OwnPerso
   const context = await getSelfContext();
   if (!context.success) return context;
   const [requirementsResult, documentsResult] = await Promise.all([
+    // unpaged-read: one-record — the open items of the caller's own onboarding plans; a template gives a plan at most 50.
     context.admin
       .from('personnel_onboarding_requirements')
       .select('*')
@@ -460,6 +464,7 @@ export async function getOwnPersonnelActions(): Promise<LifecycleResult<OwnPerso
       .eq('organization_id', context.organizationId)
       .in('state', ['missing', 'pending', 'blocked'])
       .order('due_date', { ascending: true, nullsFirst: false }),
+    // unpaged-read: one-record — the released documents of the caller's own personnel record, each filed by hand.
     context.admin
       .from('personnel_documents')
       .select(

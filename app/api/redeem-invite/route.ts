@@ -59,6 +59,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: 'unexpected_error' }, { status: 503 });
     }
 
+    // unpaged-read: one-row — the function redeems the one invitation of this unique code and answers with a single row.
     const { data: redeemResult, error: redeemError } = await createSupabaseAdminClient().rpc(
       'redeem_organization_invite_for_user',
       {

@@ -207,6 +207,7 @@ export async function resubmitTimeCorrection(rawInput: {
       ),
       loggedRead(
         'resubmitTimeCorrection: time_correction_request_sources read failed',
+        // unpaged-read: one-record — the recorded entries that one revision of one correction request replaces.
         admin
           .from('time_correction_request_sources')
           .select('*')

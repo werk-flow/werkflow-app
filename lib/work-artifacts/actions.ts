@@ -9,6 +9,7 @@ import { loggedRead, logReadErrors } from '@/lib/data/read-request-cache';
 import { authenticateAndAuthorize, type AuthContext } from '@/lib/jobs/auth';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { isJsonRecord, toJson } from '@/lib/supabase/json';
+import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { captureUsage } from '@/lib/usage-statistics/capture';
 import type { Database, Json } from '@werkflow/database-types';
@@ -104,34 +105,46 @@ export async function getWorkArtifactDetail(
   const { admin } = opened;
   const orgId = auth.context.orgId;
   const [revisions, actions, lines, defects, changes, documents, sources, extra] = await Promise.all([
+    // unpaged-read: one-record — the revisions of one Arbeitsnachweis: one row per save by a person.
     admin
       .from('work_artifact_revisions')
       .select('*')
       .eq('organization_id', orgId)
       .eq('artifact_id', artifactId)
       .order('revision_number', { ascending: false }),
+    // unpaged-read: one-record — the review and signature steps of one Arbeitsnachweis, each taken by a person.
     admin
       .from('work_artifact_actions')
       .select('*')
       .eq('organization_id', orgId)
       .eq('artifact_id', artifactId)
       .order('created_at', { ascending: false }),
-    admin
-      .from('work_artifact_measurement_lines')
-      .select('*, work_artifact_revisions!inner(artifact_id)')
-      .eq('organization_id', orgId)
-      .eq('work_artifact_revisions.artifact_id', artifactId)
-      .order('line_number'),
+    // Every revision keeps up to 200 lines of its own, so six saves of a long Aufmaß pass one page.
+    readCompleteRows(
+      (from, to) =>
+        admin
+          .from('work_artifact_measurement_lines')
+          .select('*, work_artifact_revisions!inner(artifact_id)')
+          .eq('organization_id', orgId)
+          .eq('work_artifact_revisions.artifact_id', artifactId)
+          .order('line_number')
+          .order('id')
+          .range(from, to),
+      LIST_ROW_CAP,
+    ),
+    // unpaged-read: one-record — one row per revision of one Arbeitsnachweis (its primary key is revision_id).
     admin
       .from('work_artifact_defect_details')
       .select('*, work_artifact_revisions!inner(artifact_id)')
       .eq('organization_id', orgId)
       .eq('work_artifact_revisions.artifact_id', artifactId),
+    // unpaged-read: one-record — one row per revision of one Arbeitsnachweis (its primary key is revision_id).
     admin
       .from('work_artifact_change_details')
       .select('*, work_artifact_revisions!inner(artifact_id)')
       .eq('organization_id', orgId)
       .eq('work_artifact_revisions.artifact_id', artifactId),
+    // unpaged-read: one-record — the files linked to one Arbeitsnachweis, each linked or exported by a step of its own.
     admin
       .from('work_artifact_revision_documents')
       .select(
@@ -140,6 +153,7 @@ export async function getWorkArtifactDetail(
       .eq('organization_id', orgId)
       .eq('work_artifact_revisions.artifact_id', artifactId)
       .order('created_at'),
+    // unpaged-read: one-record — the times and materials linked to one Arbeitsnachweis, each linked by a step of its own.
     admin
       .from('work_artifact_revision_sources')
       .select('*, work_artifact_revisions!inner(artifact_id)')
