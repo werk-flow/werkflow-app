@@ -5,6 +5,7 @@ import { OFFER_LIST } from '@/components/angebote/angebote-subpages';
 import { OfferDetailFrame } from '@/components/angebote/offer-detail-frame';
 import { OfferHeaderFacts } from '@/components/angebote/offer-header-facts';
 import { OffersContentLoading } from '@/components/angebote/offer-list-skeleton';
+import { OfferPositionsSkeleton } from '@/components/angebote/offers-skeleton';
 import { OffersContent } from '@/components/angebote/offers-content';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
@@ -125,7 +126,8 @@ function OfferList(): React.JSX.Element {
 }
 
 export function OfferListContractFixture(): React.JSX.Element {
-  const missing = useSearchParams().has('missing');
+  const params = useSearchParams();
+  const missing = params.has('missing');
   const detail = OFFERS.find((offer) => window.location.pathname === `/angebote/${offer.id}`);
   const catalog = window.location.pathname.startsWith('/angebote/');
   return (
@@ -187,6 +189,9 @@ export function OfferListContractFixture(): React.JSX.Element {
                         sections: [],
                       }}
                     />
+                  )}
+                  {detail.status === 'entwurf' && params.get('positionsLoading') === '1' && (
+                    <OfferPositionsSkeleton />
                   )}
                 </OfferDetailFrame>
               </main>
