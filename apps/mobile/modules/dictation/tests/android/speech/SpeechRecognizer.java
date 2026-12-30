@@ -3,8 +3,10 @@ package android.speech;
 import android.content.Intent;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Executor;
 
-// Records what the attempt asks of its recognizer. The constants are Android's.
+// Records what reaches Android's service. As from Android 14 on, everything asked before the service is
+// connected waits in one queue and then runs in order, destroy() included. The constants are Android's.
 public final class SpeechRecognizer {
   public static final String RESULTS_RECOGNITION = "results_recognition";
   public static final int ERROR_NETWORK_TIMEOUT = 1;
@@ -17,10 +19,32 @@ public final class SpeechRecognizer {
 
   public final List<String> calls = new ArrayList<>();
   public RecognitionListener listener;
+  private final List<Runnable> queue = new ArrayList<>();
+  private boolean connected;
+  private RecognitionSupportCallback question;
+
+  private void ask(String call) {
+    if (connected) calls.add(call);
+    else queue.add(() -> calls.add(call));
+  }
+
+  public void connect() {
+    connected = true;
+    queue.forEach(Runnable::run);
+    queue.clear();
+  }
+
+  // What Android's own service base class answers where the maker did not write a check.
+  public void answer() { question.onError(ERROR_CANNOT_CHECK_SUPPORT); }
+
+  public void checkRecognitionSupport(Intent intent, Executor executor, RecognitionSupportCallback callback) {
+    question = callback;
+    ask("check");
+  }
 
   public void setRecognitionListener(RecognitionListener listener) { this.listener = listener; }
-  public void startListening(Intent intent) { calls.add("start"); }
-  public void stopListening() { calls.add("stop"); }
-  public void cancel() { calls.add("cancel"); }
-  public void destroy() { calls.add("destroy"); }
+  public void startListening(Intent intent) { ask("start"); }
+  public void stopListening() { ask("stop"); }
+  public void cancel() { ask("cancel"); }
+  public void destroy() { ask("destroy"); }
 }

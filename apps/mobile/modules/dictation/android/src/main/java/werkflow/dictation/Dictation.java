@@ -3,10 +3,13 @@ package werkflow.dictation;
 import android.content.Intent;
 import android.os.Bundle;
 import android.speech.RecognitionListener;
+import android.speech.RecognitionSupport;
+import android.speech.RecognitionSupportCallback;
 import android.speech.SpeechRecognizer;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -17,12 +20,15 @@ import java.util.function.Supplier;
  */
 final class Dictation {
   private final Supplier<SpeechRecognizer> recognizers;
+  private final Executor main;
   private final Intent speech;
   private final Consumer<Map<String, Object>> send;
   private Attempt current;
 
-  Dictation(Supplier<SpeechRecognizer> recognizers, Intent speech, Consumer<Map<String, Object>> send) {
+  Dictation(
+      Supplier<SpeechRecognizer> recognizers, Executor main, Intent speech, Consumer<Map<String, Object>> send) {
     this.recognizers = recognizers;
+    this.main = main;
     this.speech = speech;
     this.send = send;
   }
@@ -36,15 +42,22 @@ final class Dictation {
       send.accept(error(id, "notAvailable", "noRecognizer"));
       return;
     }
-    current = new Attempt(id, recognizer);
-    recognizer.setRecognitionListener(current);
-    recognizer.startListening(speech);
+    Attempt attempt = new Attempt(id, recognizer);
+    current = attempt;
+    recognizer.setRecognitionListener(attempt);
+    // Android queues what comes before its service is connected. From Android 14 on, destroy() waits in that
+    // queue too, so a start in it would open the microphone of an ended attempt. Any answer to this question,
+    // a refusal as well, shows that the service is connected.
+    recognizer.checkRecognitionSupport(speech, main, new RecognitionSupportCallback() {
+      @Override public void onSupportResult(RecognitionSupport support) { attempt.listen(); }
+      @Override public void onError(int error) { attempt.listen(); }
+    });
   }
 
   void finish(int id) {
     if (current == null || current.id != id || current.processing) return;
     if (!current.ready) {
-      // Android would still run the start it has queued, and open the microphone after all.
+      // Without a recording there is nothing to stop, and a microphone about to open must stay off.
       drop("nothingHeard", "early");
       return;
     }
@@ -93,12 +106,20 @@ final class Dictation {
   private final class Attempt implements RecognitionListener {
     private final int id;
     private final SpeechRecognizer recognizer;
+    private boolean asked;
     private boolean ready;
     private boolean processing;
 
     Attempt(int id, SpeechRecognizer recognizer) {
       this.id = id;
       this.recognizer = recognizer;
+    }
+
+    /** Only the first answer counts: a second one must not start again. */
+    private void listen() {
+      if (current != this || asked) return;
+      asked = true;
+      recognizer.startListening(speech);
     }
 
     private void end(Map<String, Object> last) {

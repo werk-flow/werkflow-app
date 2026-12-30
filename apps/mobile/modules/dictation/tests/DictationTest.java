@@ -5,6 +5,7 @@ import android.speech.SpeechRecognizer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 // Run by tests/check-android.sh. The host scripts the recognizer: its order of events proves
 // what the attempt does with them, not what a phone sends.
@@ -16,7 +17,7 @@ public final class DictationTest {
     if (!available) throw new UnsupportedOperationException();
     made.add(new SpeechRecognizer());
     return made.get(made.size() - 1);
-  }, null, this::write);
+  }, Runnable::run, null, this::write);
 
   private void write(Map<String, Object> event) {
     var line = event.get("attempt") + " " + event.get("type");
@@ -24,9 +25,16 @@ public final class DictationTest {
     sent.add(line);
   }
 
-  private SpeechRecognizer start(int attempt) {
+  private SpeechRecognizer unconnected(int attempt) {
     dictation.start(attempt);
     return made.get(made.size() - 1);
+  }
+
+  private SpeechRecognizer start(int attempt) {
+    var phone = unconnected(attempt);
+    phone.connect();
+    phone.answer();
+    return phone;
   }
 
   private static void same(String rule, List<String> got, String... expected) {
@@ -48,7 +56,7 @@ public final class DictationTest {
     phone.listener.onPartialResults(new Bundle("spät"));
     same("One attempt ends once", test.sent,
         "1 listening", "1 interim Zwei Dicht", "1 processing", "1 final Zwei Dichtungen");
-    same("Its recognizer stops and goes once", phone.calls, "start", "stop", "destroy");
+    same("Its recognizer stops and goes once", phone.calls, "check", "start", "stop", "destroy");
   }
 
   private static void finishBeforeReady() {
@@ -56,11 +64,33 @@ public final class DictationTest {
     var phone = test.start(1);
     test.dictation.finish(1);
     test.dictation.interrupt();
-    // Android connects to its service first and only then runs what it has queued. A destroy empties that.
     phone.listener.onReadyForSpeech(null);
     phone.listener.onResults(new Bundle("Zwei"));
     same("Nothing was heard before the microphone was on", test.sent, "1 error nothingHeard early");
-    same("and it never comes on", phone.calls, "start", "cancel", "destroy");
+    same("and it never comes on", phone.calls, "check", "start", "cancel", "destroy");
+  }
+
+  private static void endBeforeConnected() {
+    for (Consumer<Dictation> end : List.<Consumer<Dictation>>of(
+        it -> it.finish(1), it -> it.cancel(1), Dictation::interrupt, Dictation::close)) {
+      var early = new DictationTest();
+      var phone = early.unconnected(1);
+      end.accept(early.dictation);
+      phone.connect();
+      phone.answer();
+      same("An attempt that ended before the service was there never listens", phone.calls, "check", "cancel", "destroy");
+
+      var late = new DictationTest();
+      phone = late.unconnected(1);
+      phone.connect();
+      end.accept(late.dictation);
+      phone.answer();
+      same("nor one that ended before the answer", phone.calls, "check", "cancel", "destroy");
+    }
+    var twice = new DictationTest();
+    var phone = twice.start(1);
+    phone.answer();
+    same("A second answer starts nothing", phone.calls, "check", "start");
   }
 
   private static void cancelIsFinal() {
@@ -68,7 +98,7 @@ public final class DictationTest {
     var old = test.start(1);
     test.dictation.cancel(1);
     test.dictation.cancel(1);
-    same("Cancel releases its own recognizer", old.calls, "start", "cancel", "destroy");
+    same("Cancel releases its own recognizer", old.calls, "check", "start", "cancel", "destroy");
     // Android never reports the end of the cancelled attempt.
     var next = test.start(2);
     old.listener.onReadyForSpeech(null);
@@ -77,7 +107,7 @@ public final class DictationTest {
     test.dictation.finish(1);
     test.dictation.cancel(1);
     same("A late event of the old attempt reaches nobody", test.sent);
-    same("The old attempt cannot touch the new recognizer", next.calls, "start");
+    same("The old attempt cannot touch the new recognizer", next.calls, "check", "start");
     next.listener.onResults(new Bundle("neu"));
     same("The new attempt keeps its own words", test.sent, "2 final neu");
   }
@@ -86,7 +116,7 @@ public final class DictationTest {
     var test = new DictationTest();
     var old = test.start(1);
     test.start(2);
-    same("A new start releases the old recognizer", old.calls, "start", "cancel", "destroy");
+    same("A new start releases the old recognizer", old.calls, "check", "start", "cancel", "destroy");
   }
 
   private static void errorsHaveAReason() {
@@ -102,7 +132,7 @@ public final class DictationTest {
       var phone = test.start(1);
       phone.listener.onError(expected.getKey());
       same("Reason", test.sent, "1 error " + expected.getValue() + " " + expected.getKey());
-      same("An error releases the recognizer", phone.calls, "start", "destroy");
+      same("An error releases the recognizer", phone.calls, "check", "start", "destroy");
     }
     var silent = new DictationTest();
     silent.start(1).listener.onResults(new Bundle(" "));
@@ -120,7 +150,7 @@ public final class DictationTest {
     test.dictation.interrupt();
     phone.listener.onResults(new Bundle("alt"));
     same("The background ends an open microphone", test.sent, "1 error interrupted background");
-    same("and releases it", phone.calls, "start", "cancel", "destroy");
+    same("and releases it", phone.calls, "check", "start", "cancel", "destroy");
 
     var spoken = new DictationTest();
     var done = spoken.start(1);
@@ -135,12 +165,13 @@ public final class DictationTest {
     torn.dictation.close();
     last.listener.onResults(new Bundle("alt"));
     same("Teardown is silent", torn.sent);
-    same("and releases the recognizer", last.calls, "start", "cancel", "destroy");
+    same("and releases the recognizer", last.calls, "check", "start", "cancel", "destroy");
   }
 
   public static void main(String[] args) {
     wordsArriveOnce();
     finishBeforeReady();
+    endBeforeConnected();
     cancelIsFinal();
     startReplaces();
     errorsHaveAReason();

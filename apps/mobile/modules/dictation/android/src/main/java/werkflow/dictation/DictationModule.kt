@@ -32,7 +32,7 @@ class DictationModule : Module() {
     Dictation({
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) throw UnsupportedOperationException()
       SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
-    }, germanSpeech()) { event -> sendEvent("onDictation", event) }
+    }, { work -> onMain(work::run) }, germanSpeech()) { event -> sendEvent("onDictation", event) }
   }
 
   override fun definition() = ModuleDefinition {
