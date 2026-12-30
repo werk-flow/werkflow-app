@@ -5,8 +5,10 @@
 // that this person saw this exact work instruction revision — never
 // attendance, time, or a customer promise.
 
+import { createPortal } from 'react-dom';
+import { FieldNoticeSlot, FieldStale, useFieldTab } from '@/components/shared/field-record-slots';
 import { StaleRegion } from '@/components/shared/stale-region';
-import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useContext, useCallback, useState, type ReactElement, type ReactNode } from 'react';
 
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
@@ -14,73 +16,59 @@ import { useServerAction } from '@/hooks/use-server-action';
 import { SectionError } from '@/components/ui/section-error';
 import { acknowledgeDispatch, challengeDispatch } from '@/lib/dispatch/actions';
 import { readInBackground } from '@/lib/data/background-read-client';
-import { dispatchErrorMessage, type EmployeeDispatchCard } from '@/lib/dispatch/types';
-import type { FieldDispatchState } from '@/lib/dispatch/field-state';
+import { dispatchErrorMessage } from '@/lib/dispatch/types';
+import { blocksFieldLifecycleActions } from '@/lib/dispatch/field-state';
 import { JobDispatchCard, JOB_DISPATCH_CARD_SKELETON } from './job-dispatch-card';
+import type { JobDispatchDetails } from './job-dispatch-details';
 import { useJobDispatchChallenge } from './use-job-dispatch-challenge';
 import { JobDispatchChallengeDialog } from './job-dispatch-challenge-dialog';
-import { JobSectionHeading } from '../shared/job-section-heading';
+import { jobSectionHeading } from '../shared/job-section-heading';
 
-type JobDispatchSectionProps = {
-  jobId: string;
-  initialCards?: EmployeeDispatchCard[] | undefined;
-  initialError?: string | null;
-  readOnly?: boolean;
-  onStateChange?: (state: FieldDispatchState) => void;
-};
-
-// The live cards of this job and the load state reported to the parent. The
-// background read stays in this file (lib/data/background-read-http.test.ts).
-function useJobDispatchCards({
-  jobId,
-  initialCards,
-  initialError,
-  onStateChange,
-}: {
-  jobId: string;
-  initialCards: JobDispatchSectionProps['initialCards'];
-  initialError: string | null;
-  onStateChange: JobDispatchSectionProps['onStateChange'];
-}) {
-  const view = useLiveView<EmployeeDispatchCard[]>({
+/** Once the first route succeeded, only the live reader decides which dispatch takes priority. */
+export function useJobDispatchCards(
+  jobId: string,
+  initialCards?: JobDispatchDetails[],
+  initialError: string | null = null,
+) {
+  const visitError = useFieldTab() && initialError;
+  const [waiting, setWaiting] = useState(Boolean(visitError));
+  const view = useLiveView<JobDispatchDetails[]>({
     tables: ['planning_dispatches', 'planning_dispatch_recipients', 'planning_dispatch_acknowledgements'],
-    read: async ({ signal }): Promise<LiveViewResult<EmployeeDispatchCard[]>> => {
+    read: async ({ signal }): Promise<LiveViewResult<JobDispatchDetails[]>> => {
       const result = await readInBackground('job-dispatch-cards', { jobId }, signal);
       return result.success
         ? { ok: true, data: result.cards }
         : { ok: false, error: dispatchErrorMessage(result.error) };
     },
+    enabled: !waiting,
     initialData: initialCards,
     resetKey: jobId,
   });
-  const { refresh } = view;
-  const cards = view.data ?? null;
-  // An initial load failure must stay visible; transient later failures keep
-  // last-known cards (the primitive's keep-last-known).
-  const loadError =
-    view.data !== undefined
-      ? null
-      : view.isLoading
-        ? initialError
-        : (view.error ?? dispatchErrorMessage('load_failed'));
+  // The disabled view has no reads in flight. Seed it once on recovery, before subscribing.
+  if (waiting && initialCards) {
+    view.setData(() => initialCards);
+    setWaiting(false);
+  }
 
-  // Latest-callback ref: an inline parent callback must not refire this
-  // effect (its own setState would re-render the parent every time).
-  const onStateChangeRef = useRef(onStateChange);
-  useEffect(() => {
-    onStateChangeRef.current = onStateChange;
+  const cards = view.data;
+  const primaryPendingDispatchId = cards?.find((card) => card.myState === 'ausstehend')?.dispatchId;
+  const loadError = cards
+    ? null
+    : view.isLoading
+      ? initialError
+      : (view.error ?? dispatchErrorMessage('load_failed'));
+  const blocked = blocksFieldLifecycleActions({
+    status: view.isStale || loadError ? 'error' : cards ? 'ready' : 'loading',
+    hasPending: primaryPendingDispatchId !== undefined,
   });
-  useEffect(() => {
-    onStateChangeRef.current?.({
-      status: view.data !== undefined ? 'ready' : view.isLoading && !initialError ? 'loading' : 'error',
-      hasPending: view.data?.some((card) => card.myState === 'ausstehend') ?? false,
-    });
-  }, [view.data, view.isLoading, initialError]);
-
   return {
     cards,
+    primaryPendingDispatchId,
+    blocked,
+    waiting,
+    visitError,
     loadError,
-    refresh,
+    refresh: view.refresh,
     retry: view.replace,
     isStale: view.isStale,
   };
@@ -95,7 +83,7 @@ async function acknowledgeDispatchCard({
   setActionError,
   refresh,
 }: {
-  card: EmployeeDispatchCard;
+  card: JobDispatchDetails;
   runOnCard: ReturnType<typeof useBusyIds>['run'];
   setActionError: (error: DispatchActionError | null) => void;
   refresh: () => Promise<void>;
@@ -126,7 +114,7 @@ async function acknowledgeDispatchCard({
 const DISPATCH_TITLE = 'Mein Einsatz';
 
 /** The same region frame for its ready, failed and loading states. */
-function jobDispatchFrame(children: ReactNode, loading = false) {
+function jobDispatchFrame(children: ReactNode, count = 0, loading = false) {
   return (
     <section
       className="min-w-0"
@@ -134,40 +122,41 @@ function jobDispatchFrame(children: ReactNode, loading = false) {
       aria-busy={loading || undefined}
       data-testid="job-dispatch-section"
     >
-      <JobSectionHeading title={DISPATCH_TITLE} count={0} />
+      {jobSectionHeading({ title: DISPATCH_TITLE, count })}
       {children}
     </section>
   );
 }
 
-export function JobDispatchSection({
-  jobId,
-  initialCards,
-  initialError = null,
-  readOnly = false,
-  onStateChange,
-}: JobDispatchSectionProps): ReactElement | null {
+export function JobDispatchSection({ jobId }: { jobId: string }) {
+  const view = useJobDispatchCards(jobId);
+  return <JobDispatchCards view={view} readOnly={false} />;
+}
+
+export function JobDispatchCards({
+  view,
+  readOnly,
+}: {
+  view: ReturnType<typeof useJobDispatchCards>;
+  readOnly: boolean;
+}): ReactElement | null {
+  const notice = useContext(FieldNoticeSlot);
   // The acknowledge failure belongs to the card it was clicked on.
-  const [actionError, setActionError] = useState<{
-    dispatchId: string;
-    message: string;
-  } | null>(null);
+  const [actionError, setActionError] = useState<DispatchActionError | null>(null);
   const { run: runOnCard, isBusy: isCardBusy } = useBusyIds();
   const { run: runChallenge, isPending: isChallenging } = useServerAction(challengeDispatch);
-  const { cards, loadError, refresh, retry, isStale } = useJobDispatchCards({
-    jobId,
-    initialCards,
-    initialError,
-    onStateChange,
-  });
+  const { cards, primaryPendingDispatchId, loadError, refresh, retry, isStale } = view;
+  // The dock names no visit, so it may only confirm when a single one waits.
+  const docked = cards?.filter((card) => card.myState === 'ausstehend').length === 1;
 
   const handleAcknowledge = useCallback(
-    (card: EmployeeDispatchCard) => acknowledgeDispatchCard({ card, runOnCard, setActionError, refresh }),
+    (card: JobDispatchDetails) => acknowledgeDispatchCard({ card, runOnCard, setActionError, refresh }),
     [refresh, runOnCard],
   );
 
   const challenge = useJobDispatchChallenge({
     readOnly,
+    cards: isStale ? null : (cards ?? null),
     refresh,
     runChallenge,
   });
@@ -176,39 +165,46 @@ export function JobDispatchSection({
   // "kein Einsatz".
   if (loadError) return jobDispatchFrame(<SectionError title={loadError} onRetry={retry} />);
   if (!cards) return JOB_DISPATCH_LOADING;
-  // Hidden while empty: the job has no visit to confirm.
-  if (cards.length === 0) return null;
-  const primaryPendingDispatchId = cards.find((card) => card.myState === 'ausstehend')?.dispatchId;
-
-  return jobDispatchFrame(
-    <>
+  // Hidden while empty: no visit to confirm, failed read to retry or open challenge to finish.
+  if (!cards.length && !isStale && !challenge.challengeTarget) return null;
+  const frame =
+    (cards.length > 0 || isStale) &&
+    jobDispatchFrame(
       <StaleRegion stale={isStale} onRetry={retry}>
-        {cards.map((card) => (
-          <JobDispatchCard
-            key={card.dispatchId}
-            card={card}
-            primaryPendingDispatchId={primaryPendingDispatchId}
-            readOnly={readOnly}
-            isCardBusy={isCardBusy}
-            actionError={actionError}
-            handleAcknowledge={handleAcknowledge}
-            onChallenge={() => challenge.startChallenge(card)}
-          />
-        ))}
-      </StaleRegion>
-
+        <FieldStale.Provider value={isStale}>
+          {cards.map((card) => (
+            <JobDispatchCard
+              key={card.dispatchId}
+              card={card}
+              primaryPendingDispatchId={primaryPendingDispatchId}
+              docked={docked}
+              readOnly={readOnly}
+              isCardBusy={isCardBusy}
+              actionError={actionError}
+              handleAcknowledge={handleAcknowledge}
+              onChallenge={() => challenge.startChallenge(card)}
+            />
+          ))}
+        </FieldStale.Provider>
+      </StaleRegion>,
+      cards.length,
+    );
+  return (
+    <>
+      {primaryPendingDispatchId && notice ? createPortal(frame, notice) : frame}
       <JobDispatchChallengeDialog
         isOpen={!readOnly && challenge.challengeTarget !== null}
         challengeReason={challenge.challengeReason}
         setChallengeReason={challenge.setChallengeReason}
         challengeError={challenge.challengeError}
+        closed={challenge.closed}
         isChallenging={isChallenging}
         handleChallenge={challenge.handleChallenge}
         cancelChallenge={challenge.cancelChallenge}
       />
-    </>,
+    </>
   );
 }
 
 /** Build the static region once; parent updates reuse its host nodes and registry recipes. */
-const JOB_DISPATCH_LOADING = jobDispatchFrame(JOB_DISPATCH_CARD_SKELETON, true);
+const JOB_DISPATCH_LOADING = jobDispatchFrame(JOB_DISPATCH_CARD_SKELETON, 0, true);

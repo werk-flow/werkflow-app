@@ -1,12 +1,16 @@
 import { useState } from 'react';
 
 import { EditJobDialog } from '@/components/auftraege/forms/edit-job-dialog';
+import { JobDetailOverview } from '@/components/auftraege/job-detail/job-detail-overview';
+import { OrganizationProvider } from '@/components/organization/organization-context';
+import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { JobDetailHeader } from '@/components/auftraege/job-detail/job-detail-header';
 import { BannerProvider } from '@/components/ui/banner';
 import type { JobWithDetails } from '@/lib/jobs/types';
 
 declare global {
   interface Window {
+    uiContractVisit?: Pick<JobWithDetails, 'plannedDate' | 'scheduledVisitCount'>;
     uiContractSavedRelations?: boolean;
     uiContractRelationsFailure?: boolean;
     uiContractHoldRelations?: boolean;
@@ -68,6 +72,28 @@ export function EditJobContractFixture(): React.JSX.Element {
           handleEditDialogOpenChange={setEditOpen}
           setShowDeleteDialog={() => undefined}
         />
+        {window.uiContractVisit && (
+          <OrganizationProvider
+            initialMemberships={[]}
+            initialActiveOrgId={null}
+            initialActiveOrgCookieNeedsSync={false}
+          >
+            <RealtimeProvider>
+              <JobDetailOverview
+                liveJob={{ ...shownJob, ...window.uiContractVisit }}
+                displayTitle={job.title}
+                parentProject={undefined}
+                editing={editOpen}
+                openEditDialog={() => setEditOpen(true)}
+                isAdminOrManager
+                lifecycleSnapshot={window.uiContractLifecycle.snapshot}
+                handoverWorkspace="not_reviewer"
+                originRequest={undefined}
+                requestEntries={[]}
+              />
+            </RealtimeProvider>
+          </OrganizationProvider>
+        )}
         <EditJobDialog
           job={shownJob}
           open={editOpen}

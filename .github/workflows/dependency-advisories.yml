@@ -53,5 +53,5 @@ jobs:
           RESULTS: ${{ needs.audit.result }}
           ALERT_DETAIL: >-
             The log of the Audit job names each unreviewed advisory and expired exception, or says that the
-            registry gave no answer. Until the audit of main is green, a release stops too.
+            registry gave no answer. Fix it on main even if a release carries the same finding from production.
         run: bash .github/scripts/alert-issue.sh run "$TITLE" "$RESULTS"

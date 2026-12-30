@@ -23,14 +23,10 @@ const NAMES = 'Łukasz Yılmaz Şahin Ğ Škoda Dvořák Nguyễn Đặng Țăra
 const DRAWN = /[^\p{White_Space}\p{C}]/gu;
 const used = new Set([...collectUiStringCatalog(root), NAMES].join('').match(DRAWN));
 
-for (const [file, undrawn] of [
-  ['text.woff2', []],
-  // IBM Plex Sans has no ✗; only a hint in running text uses it.
-  ['heading.woff2', ['✗']],
-] as const)
+for (const file of ['text.woff2', 'heading.woff2'])
   test(`${file} holds every character of our copy and of our customers' names`, () => {
     const held = charactersOf(file);
-    expect([...used].filter((character) => !held.has(character.codePointAt(0) ?? 0))).toEqual([...undrawn]);
+    expect([...used].filter((character) => !held.has(character.codePointAt(0) ?? 0))).toEqual([]);
   });
 
 test('the figure font draws every character of the words beside a number', () => {

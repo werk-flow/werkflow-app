@@ -128,6 +128,8 @@ type SecretColumn = (typeof SECRET_COLUMNS)[keyof typeof SECRET_COLUMNS][number]
  * mislead, so the export leaves them out. R4's number series moved to invoice_number_series.
  */
 const RETIRED_COLUMNS = {
+  // A global profile has no organization. Only the Realtime filter needs this empty column.
+  profiles: ['organization_id'],
   invoice_settings: [
     'number_prefix',
     'number_with_year',
@@ -314,6 +316,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   personnel_onboarding_template_versions: 'Personal_Einarbeitungsvorlagen_Fassungen',
   personnel_onboarding_templates: 'Personal_Einarbeitungsvorlagen',
   personnel_requirement_references: 'Personal_Anforderungen_Verweise',
+  photo_case_rounds: 'Fotos_vor_der_Fahrt_Nachgereicht',
   photo_cases: 'Fotos_vor_der_Fahrt',
   planning_customer_commitment_events: 'Planung_Kundenzusagen_Ereignisse',
   planning_customer_commitments: 'Planung_Kundenzusagen',

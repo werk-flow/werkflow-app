@@ -77,19 +77,18 @@ const uuidSelectors = [
 
 const alwaysOnSelectors = [...authSelectors, ...uuidSelectors];
 
-// The production Supabase project ref must never reach app or test code: a
-// leaked ref in the harness would write test data into real customer state.
-// scripts/ is exempt (the deliberate one-way auth-config sync reads prod).
+// A leaked ref could send test writes to customer data. scripts/ is exempt
+// because the one-way Auth sync reads production settings.
+const prodRefMessage =
+  'Keep the production Supabase project ref out of app and test code. Use the local stack or staging for tests (docs/technical/environments.md).';
 const prodRefSelectors = [
   {
     selector: 'Literal[value=/jbgaqpdjauzoocplgdsn/]',
-    message:
-      'The PRODUCTION Supabase project ref is banned outside scripts/ — dev code and the test harness must only reach the dev project (docs/technical/environments.md).',
+    message: prodRefMessage,
   },
   {
     selector: 'TemplateElement[value.raw=/jbgaqpdjauzoocplgdsn/]',
-    message:
-      'The PRODUCTION Supabase project ref is banned outside scripts/ — dev code and the test harness must only reach the dev project (docs/technical/environments.md).',
+    message: prodRefMessage,
   },
 ];
 
@@ -1061,6 +1060,12 @@ const phoneSymbolSelectors = [
   ]),
 ];
 const phoneSelectors = [
+  {
+    selector:
+      'JSXOpeningElement:not(:has(> JSXAttribute[name.name="collapsable"][value.expression.raw="false"])) > JSXAttribute[name.name="pointerEvents"][value.type="JSXExpressionContainer"][value.expression.type!="Literal"]',
+    message:
+      'Keep the native parent with collapsable={false} when pointerEvents changes. Android can still hold its children during a screen transition.',
+  },
   {
     selector:
       ':matches(MemberExpression[property.name="reloadAsync"], MemberExpression[property.value="reloadAsync"], ImportSpecifier[imported.name="reloadAsync"], ExportSpecifier[local.name="reloadAsync"], ObjectPattern > Property[key.name="reloadAsync"], ObjectPattern > Property[key.value="reloadAsync"])',

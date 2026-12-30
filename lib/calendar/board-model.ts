@@ -14,7 +14,6 @@ import type { SicknessCalendarEntry } from '@/lib/sickness/actions';
 import { calculateCalendarWorkBlocks } from '@/lib/time-tracking/calendar-blocks';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { unavailabilityOn, type Unavailability } from '@/lib/planning/availability';
-import { toLocalDateString } from '@/lib/utils';
 import type { VacationCalendarEntry } from '@/lib/vacation/calendar-actions';
 
 /**
@@ -249,7 +248,9 @@ export function absenceItems(input: {
   school: readonly SchoolCalendarEntry[];
   /** One person's absences on the board; null lists everyone's (the month). */
   employeeRecordId: string | null;
+  omitPersonName?: boolean;
 }): BoardAbsenceItem[] {
+  const person = (name: string) => (input.omitPersonName ? '' : ` – ${name}`);
   const items: BoardAbsenceItem[] = [];
   for (const entry of input.vacation) {
     if (input.employeeRecordId !== null && entry.employeeRecordId !== input.employeeRecordId) continue;
@@ -261,7 +262,7 @@ export function absenceItems(input: {
       sortMinutes: -2,
       kind: 'vacation',
       pending: entry.status === 'pending',
-      label: `Urlaub – ${entry.personName}${half}${entry.status === 'pending' ? ' (angefragt)' : ''}`,
+      label: `Urlaub${person(entry.personName)}${half}${entry.status === 'pending' ? ' (angefragt)' : ''}`,
     });
   }
   for (const entry of input.sickness) {
@@ -274,7 +275,7 @@ export function absenceItems(input: {
       sortMinutes: -2,
       kind: 'sickness',
       pending: false,
-      label: `Abwesend – ${entry.personName}${half}${entry.openEnded ? ' (bis auf Weiteres)' : ''}`,
+      label: `Abwesend${person(entry.personName)}${half}${entry.openEnded ? ' (bis auf Weiteres)' : ''}`,
     });
   }
   for (const entry of input.school) {
@@ -286,13 +287,13 @@ export function absenceItems(input: {
       sortMinutes: -2,
       kind: 'school',
       pending: false,
-      label: `${ABSENCE_LABELS.school} – ${entry.personName}`,
+      label: `${ABSENCE_LABELS.school}${person(entry.personName)}`,
     });
   }
   return items;
 }
 
-/** Recorded time per person and local date, with the provisional flag, for the actual-time strip. */
+/** Recorded time per person and Berlin date, with the provisional flag, for the actual-time strip. */
 export function actualMinutesByUserDate(
   entries: readonly TimeEntry[],
   now = new Date(),
@@ -308,7 +309,7 @@ export function actualMinutesByUserDate(
     for (const block of calculateCalendarWorkBlocks(userEntries)) {
       const start = new Date(block.start);
       const end = block.end ? new Date(block.end) : now;
-      const date = toLocalDateString(start);
+      const date = formatBerlinLocalDate(start);
       const key = `${userId}:${date}`;
       const current = totals.get(key) ?? { minutes: 0, pending: false };
       current.minutes += Math.max(0, (end.getTime() - start.getTime()) / 60_000);

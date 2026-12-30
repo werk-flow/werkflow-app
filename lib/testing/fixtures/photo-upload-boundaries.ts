@@ -34,6 +34,7 @@ const world = installActionWorld({
     token_hash: hash(token),
     organization_id: ORGANIZATION_A,
     case_id,
+    round_id: null,
     expires_at: '2999-01-01T00:00:00.000Z',
   })),
 });

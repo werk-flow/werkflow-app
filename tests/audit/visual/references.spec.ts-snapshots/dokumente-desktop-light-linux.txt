@@ -24,23 +24,20 @@ Betrieb
 Kunden
 Inventar
 Dokumente
-Arbeitsvorlagen
 Wochenzahlen
 MK
 Martin Krämer
 Admin
 Dokumente
-Organisiere Dateien, Bilder, Verträge und Auftragsdokumente an einem Ort.
 Hochladen oder Erstellen
 Dokumente
 Verknüpfungen
 Alle Dateien
 Papierkorb
-Filter
-Dokumente
-1–4
-von
-4
+Kategorie:
+Alle
+Verknüpfung:
+Alle
 Name
 Typ
 Verknüpft mit

@@ -1,6 +1,6 @@
 'use client';
 
-import { useId } from 'react';
+import { useEffectEvent, useId, useLayoutEffect, useState } from 'react';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useRouter } from 'next/navigation';
 import {
@@ -44,6 +44,7 @@ interface EntryDetailsDialogProps {
   onRefresh: () => void;
   reviewOnCard?: boolean;
   startInEditMode?: boolean | undefined;
+  onEditingChange?: (editing: boolean) => void;
   jobName?: string | null | undefined;
   entryUserRole?: OrgRole | undefined;
 }
@@ -93,7 +94,6 @@ function useEntryDetailsDialog({
   const handleSaveEdit = () =>
     saveEntryDetailsEdit({
       context: commandContext,
-      session,
       snapshot,
       draft,
       displayedBreaks: breaks.displayedBreaks,
@@ -133,12 +133,39 @@ function useEntryDetailsDialog({
   };
 }
 
-export function EntryDetailsDialog(props: EntryDetailsDialogProps) {
+/** A refresh can split the selected block or leave no selection at all. Only an edit keeps its target. */
+function EntryDetailsHost(
+  props: Omit<EntryDetailsDialogProps, 'session'> & { session: WorkSession | undefined },
+) {
+  const [edit, setEdit] = useState<Pick<EntryDetailsDialogProps, 'session' | 'jobName'>>();
+  const { session, jobName } = edit ?? props;
+  if (!session) return null;
+  return (
+    <EntryDetailsDialog
+      {...props}
+      session={session}
+      jobName={jobName}
+      onEditingChange={(editing) => {
+        setEdit(editing ? { session, jobName } : undefined);
+        props.onEditingChange?.(editing);
+      }}
+    />
+  );
+}
+
+export { EntryDetailsHost as EntryDetailsDialog };
+
+function EntryDetailsDialog(props: EntryDetailsDialogProps) {
   const { open, onOpenChange, session } = props;
   const details = useEntryDetailsDialog(props);
   const { isBusy, isPending, snapshot, editFormId, canEdit, canApprove, draft, handleSaveEdit } = details;
   const { isEditing, handleStartEdit, handleCancelEdit } = draft;
+  const reportEditing = useEffectEvent((editing: boolean) => props.onEditingChange?.(editing));
+  useLayoutEffect(() => {
+    reportEditing(open && isEditing);
+  }, [open, isEditing]);
 
+  const { totalWorkMinutes } = details.contentProps.breaks;
   const entryContent = <EntryDetailsContent session={session} {...details.contentProps} />;
 
   return (
@@ -147,11 +174,7 @@ export function EntryDetailsDialog(props: EntryDetailsDialogProps) {
         <DialogHeader>
           <DialogTitle>Eintrag Details</DialogTitle>
           <DialogDescription>
-            {getEntryDetailsDescription(
-              session,
-              snapshot.isOrphan,
-              details.contentProps.breaks.totalWorkMinutes,
-            )}
+            {getEntryDetailsDescription(session, snapshot.isOrphan, totalWorkMinutes)}
           </DialogDescription>
         </DialogHeader>
 

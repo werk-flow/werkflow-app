@@ -24,7 +24,6 @@ Betrieb
 Kunden
 Inventar
 Dokumente
-Arbeitsvorlagen
 Wochenzahlen
 MK
 Martin Krämer
@@ -35,11 +34,9 @@ Rechnung erstellen
 Ausgang
 Eingang
 Offene Posten
+Buchhaltung
+Status:
 Alle
-Entwurf
-Zur Freigabe
-Ausgestellt
-Storniert
 Rechnungsnummer
 Kunde
 Status

@@ -20,12 +20,12 @@ import {
   confirmed,
   datePickerDigits,
   expectVisibleAfterSave,
-  metadataEditButton,
   pageHeader,
   selectFromSearchable,
   SHARED_COPY,
   typeIntoDatePicker,
   visibleText,
+  openMenuItem,
 } from './shared';
 import { dismissDialog, settledBeforeTimeout } from './interaction';
 import { getEmployeeRecordById, type PersistedEmployeeRecord } from '../db/personnel';
@@ -143,7 +143,10 @@ export function defaultTargetMarker(row: Locator): Locator {
 
 /** The header of a personnel record detail page (title and state badges). */
 export function personnelRecordHeader(page: Page, recordName: string): Locator {
-  return pageHeader(page).filter({ has: page.getByRole('heading', { name: recordName }) });
+  return page
+    .getByRole('main')
+    .locator('.record-summary')
+    .filter({ has: page.getByRole('heading', { name: recordName, exact: true }) });
 }
 
 // P1-03: personnel identity and date-effective employment conditions.
@@ -208,7 +211,7 @@ function isoToGermanDate(dateIso: string): string {
 
 /** Sets the exit date inline and proves it persisted across a reload. */
 export async function editPersonnelExitDate(page: Page, dateIso: string): Promise<void> {
-  const editButton = metadataEditButton(page.getByRole('main'), PERSONNEL_FIELDS.exit_date);
+  const editButton = personnelFieldEditButton(page, PERSONNEL_FIELDS.exit_date);
   await editButton.click();
   await typeIntoDatePicker(page.getByRole('main'), SHARED_COPY.field.date, datePickerDigits(dateIso), 10);
   await page.getByRole('button', { name: SHARED_COPY.action.save, exact: true }).click();
@@ -217,9 +220,16 @@ export async function editPersonnelExitDate(page: Page, dateIso: string): Promis
   await expect(visibleText(page, isoToGermanDate(dateIso))).toBeVisible();
 }
 
+export function personnelActionsButton(page: Page): Locator {
+  return pageHeader(page).getByRole('button', { name: 'Weitere Aktionen', exact: true });
+}
+
 /** The page action that opens the „Personalakte anlegen“ dialog. */
-export function createPersonnelRecordButton(page: Page): Locator {
-  return page.getByRole('button', { name: PERSONNEL_COPY.createRecord });
+export function createPersonnelRecordButton(page: Page): Promise<Locator> {
+  return openMenuItem(
+    personnelActionsButton(page),
+    page.getByRole('menuitem', { name: PERSONNEL_COPY.createRecord }),
+  );
 }
 
 /** Fields of the personnel record and condition dialogs, by their DOM id. */
@@ -431,7 +441,7 @@ export async function createPersonnelRecordViaDialog(
   },
 ): Promise<PersistedEmployeeRecord> {
   await page.goto('/mitarbeiter');
-  await createPersonnelRecordButton(page).click();
+  await (await createPersonnelRecordButton(page)).click();
   await expect(page.getByRole('heading', { name: PERSONNEL_COPY.createRecord })).toBeVisible();
 
   const dialog = page.getByRole('dialog');

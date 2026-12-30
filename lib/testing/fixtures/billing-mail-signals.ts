@@ -104,11 +104,13 @@ globalThis.fetch = Object.assign(
   { preconnect: fetch.preconnect },
 );
 
-process.env.VERCEL_ENV = 'preview';
-process.env.RESEND_API_KEY = 're_test_synthetic';
-process.env.FROM_EMAIL = 'WerkFlow <rechnung@example.com>';
-process.env.WERKFLOW_ALARM_EMAIL = 'alarm@example.com';
-process.env.WERKFLOW_BILLING_REPLY_TO = 'abrechnung@example.com';
+const mailEnvironment = {
+  RESEND_API_KEY: 're_test_synthetic',
+  FROM_EMAIL: 'WerkFlow <rechnung@example.com>',
+  WERKFLOW_ALARM_EMAIL: 'alarm@example.com',
+  WERKFLOW_BILLING_REPLY_TO: 'abrechnung@example.com',
+};
+Object.assign(process.env, mailEnvironment, { VERCEL_ENV: 'preview' });
 
 const { createFakeStripeGateway } = await import('./fake-stripe-gateway');
 const { signalFamilyFor } = await import('@/lib/werkflow-billing/signals/dispatch');
@@ -211,7 +213,7 @@ assert.deepEqual(
   resendBodies.map((body) => [body.to, body.subject]),
   [
     ['rechnung@sonnenberg.example', 'Die Lastschrift für WerkFlow hat nicht geklappt'],
-    ['alarm@example.com', 'WerkFlow-Alarm: Zahlung fehlgeschlagen'],
+    ['alarm@example.com', '[Staging] WerkFlow-Alarm: Zahlung fehlgeschlagen'],
   ],
 );
 assert.ok(resendBodies[0]?.text.includes('SK5GYCE1-0001'));
@@ -259,7 +261,9 @@ assert.equal(await deliver('invoice.payment_failed', 'in_test_0004'), 'email_val
 assert.equal(mailRow('payment_failed', 'in_test_0004')?.failureCode, 'email_validation_error');
 assert.equal(mailRow('alarm.mail_failed', 'in_test_0004')?.state, 'sent');
 assert.ok(
-  sentTo('alarm@example.com').some((body) => body.subject === 'WerkFlow-Alarm: Abrechnungsmail abgelehnt'),
+  sentTo('alarm@example.com').some(
+    (body) => body.subject === '[Staging] WerkFlow-Alarm: Abrechnungsmail abgelehnt',
+  ),
 );
 assert.equal(await deliver('invoice.payment_failed', 'in_test_0004'), null);
 assert.equal(mailRow('payment_failed', 'in_test_0004')?.state, 'sent');
@@ -302,7 +306,7 @@ assert.equal(
 // A returned debit raises debit_reversed and mails no customer.
 const beforeDispute = sentTo('rechnung@sonnenberg.example').length;
 assert.equal(await deliver('charge.dispute.created', 'dp_test_0001'), null);
-assert.equal(sentTo('alarm@example.com').at(-1)?.subject, 'WerkFlow-Alarm: Zahlung zurückgeholt');
+assert.equal(sentTo('alarm@example.com').at(-1)?.subject, '[Staging] WerkFlow-Alarm: Zahlung zurückgeholt');
 assert.equal(sentTo('rechnung@sonnenberg.example').length, beforeDispute);
 
 // An inactive mandate mails the customer and raises mandate_inactive; an active one does nothing.
@@ -311,7 +315,10 @@ assert.equal(
   sentTo('rechnung@sonnenberg.example').at(-1)?.subject,
   'Dein Lastschriftmandat für WerkFlow gilt nicht mehr',
 );
-assert.equal(sentTo('alarm@example.com').at(-1)?.subject, 'WerkFlow-Alarm: Lastschriftmandat ungültig');
+assert.equal(
+  sentTo('alarm@example.com').at(-1)?.subject,
+  '[Staging] WerkFlow-Alarm: Lastschriftmandat ungültig',
+);
 const beforeActive = resendBodies.length;
 assert.equal(await deliver('mandate.updated', 'mandate_test_0002'), null);
 assert.equal(await deliver('mandate.updated', 'mandate_test_0001'), null);
@@ -328,6 +335,18 @@ assert.equal(
   sentTo('alarm@example.com').filter((body) => body.subject.includes('Rechnungsprüfung')).length,
   1,
 );
+
+// The supplied deployment determines the bounce subject even when the process runs in Preview.
+for (const [VERCEL_ENV, subject] of [
+  ['preview', '[Staging] WerkFlow-Alarm: Abrechnungsmail kam nicht an'],
+  ['production', 'WerkFlow-Alarm: Abrechnungsmail kam nicht an'],
+] as const) {
+  await raiseBillingAlarm(
+    { kind: 'mail_bounced', stripeObjectId: `invoice_in_test_${VERCEL_ENV}` },
+    { ...mailEnvironment, VERCEL_ENV },
+  );
+  assert.equal(sentTo('alarm@example.com').at(-1)?.subject, subject);
+}
 
 // A Stripe read that fails throws a code, so Stripe delivers again.
 assert.equal(await deliver('invoice.payment_failed', 'in_test_missing'), 'stripe_read_failed');

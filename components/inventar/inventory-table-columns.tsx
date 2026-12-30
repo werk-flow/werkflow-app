@@ -1,3 +1,6 @@
+import type { ReactNode } from 'react';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
+import { TRANSFER_STOCK } from './inventory-parts';
 import { ListPageRows } from '@/components/shared/list-page-frame';
 import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -17,9 +20,12 @@ import { cn } from '@/lib/utils';
 // before the article's numbers and the reserved amount below „Bestand“, so
 // „Verfügbar“ and „Status“ stay in sight.
 export const ITEM_COLUMN_CLASS = {
+  actions:
+    'sm:[@media(hover:hover)_and_(pointer:fine)]:opacity-0 sm:group-hover:opacity-100 group-focus-within:opacity-100',
   wideOnly: 'hidden 2xl:table-cell',
   withoutOwnColumn: '2xl:hidden',
-  location: 'w-1/4 wrap-anywhere 2xl:w-auto',
+  name: 'sticky left-0 w-11/50 min-w-40 bg-background 2xl:w-auto',
+  location: 'w-1/4 min-w-48 wrap-anywhere 2xl:w-auto',
   onHand: 'min-w-32 2xl:min-w-auto',
   available: 'min-w-24.5 2xl:min-w-auto',
 } as const;
@@ -28,7 +34,7 @@ export const INVENTORY_ITEM_COLUMNS: readonly SkeletonColumn[] = [
   {
     id: 'name',
     header: 'Artikel',
-    className: 'w-11/50 min-w-40 2xl:w-auto',
+    className: ITEM_COLUMN_CLASS.name,
     skeleton: (
       <div className="space-y-1">
         <Skeleton className="h-4 w-36 max-w-full" />
@@ -47,7 +53,7 @@ export const INVENTORY_ITEM_COLUMNS: readonly SkeletonColumn[] = [
     id: 'location',
     header: 'Lager',
     className: ITEM_COLUMN_CLASS.location,
-    skeleton: <Skeleton className="h-4 w-28" />,
+    skeleton: <TransferPlaceholder />,
   },
   {
     id: 'onHand',
@@ -87,12 +93,37 @@ export const INVENTORY_ITEM_COLUMNS: readonly SkeletonColumn[] = [
     header: hiddenHeader('Aktionen'),
     action: true,
     skeleton: (
-      <div className="flex size-9 items-center justify-center">
+      <div className={cn('flex size-9 items-center justify-center', ITEM_COLUMN_CLASS.actions)}>
         <Skeleton className="size-4" />
       </div>
     ),
   },
 ];
+
+function TransferPlaceholder() {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <div className="space-y-1">
+        <Skeleton className="h-3 w-20" />
+        <Skeleton className="h-3 w-16" />
+      </div>
+      <ButtonSkeleton variant="outline" size="sm">
+        {TRANSFER_STOCK}
+      </ButtonSkeleton>
+    </div>
+  );
+}
+
+export function ArticleTable({ children }: { children: ReactNode }) {
+  return (
+    <div className="hidden md:block">
+      <Table list scrollLabel="Artikel">
+        <ColumnsTableHeader columns={INVENTORY_ITEM_COLUMNS} />
+        <TableBody>{children}</TableBody>
+      </Table>
+    </div>
+  );
+}
 
 /** The articles while they load: rows on a phone, the table from the tablet on. */
 export function InventoryItemsSkeleton() {
@@ -100,23 +131,22 @@ export function InventoryItemsSkeleton() {
     <>
       <ListPageRows composed>
         {Array.from({ length: 7 }, (_, index) => (
-          <ListResultSkeleton
-            key={index}
-            status={<span className="w-20 py-0.75 text-xs">Status</span>}
-            subtitle=" "
-            meta={<span className="h-4" />}
-            actions
-          />
+          <div key={index}>
+            <ListResultSkeleton
+              status={<span className="w-20 py-0.75 text-xs">Status</span>}
+              subtitle=" "
+              meta={<span className="h-8" />}
+              actions
+            />
+            <div className="-my-1.5 mb-3.5">
+              <TransferPlaceholder />
+            </div>
+          </div>
         ))}
       </ListPageRows>
-      <div className="hidden md:block">
-        <Table list>
-          <ColumnsTableHeader columns={INVENTORY_ITEM_COLUMNS} />
-          <TableBody>
-            <SkeletonRows columns={INVENTORY_ITEM_COLUMNS} rows={9} />
-          </TableBody>
-        </Table>
-      </div>
+      <ArticleTable>
+        <SkeletonRows columns={INVENTORY_ITEM_COLUMNS} rows={9} />
+      </ArticleTable>
     </>
   );
 }

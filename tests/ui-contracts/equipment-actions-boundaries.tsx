@@ -17,6 +17,9 @@ const contractEquipment: EquipmentDetail = {
   clientName: 'Familie Hoffmann',
   siteId: 'contract-site',
   siteName: 'Wohnhaus',
+  contactName: 'Kim Beispiel',
+  contactPhone: '030 5550100',
+  routeAddress: 'Lindenweg 4, 34260 Kaufungen',
   siteAddress: 'Lindenweg 4, 34260 Kaufungen',
   parentEquipmentId: null,
   archivedAt: null,
@@ -83,14 +86,35 @@ const workOptions: EquipmentSourceOption[] = [
 declare global {
   interface Window {
     uiContractEquipment: EquipmentDetail;
+    holdEquipmentRead?: boolean;
+    releaseEquipmentRead?: () => void;
+    equipmentOrganizationChanged?: boolean;
+    equipmentFindingsFailed?: boolean;
+    releaseFindingsRead?: () => void;
   }
 }
 
 window.uiContractEquipment = contractEquipment;
 
-export function readEquipmentContract(kind: 'equipment-detail' | 'equipment-sources', input: unknown) {
-  if (kind === 'equipment-detail')
+export async function readEquipmentContract(
+  kind: 'equipment-detail' | 'equipment-sources' | 'equipment-open-findings',
+  input: unknown,
+) {
+  if (kind === 'equipment-open-findings') {
+    if (window.equipmentFindingsFailed)
+      await new Promise<void>((resolve) => {
+        window.releaseFindingsRead = resolve;
+      });
+    return { success: true, findings: [] };
+  }
+  if (kind === 'equipment-detail') {
+    if (window.holdEquipmentRead)
+      await new Promise<void>((resolve) => {
+        window.releaseEquipmentRead = resolve;
+      });
+    if (window.equipmentOrganizationChanged) return { success: false, error: 'organization_changed' };
     return { success: true, equipment: structuredClone(window.uiContractEquipment) };
+  }
   const forWork = typeof input === 'object' && input !== null && 'work' in input && input.work !== null;
   return { success: true, options: forWork ? workOptions : documentOptions };
 }

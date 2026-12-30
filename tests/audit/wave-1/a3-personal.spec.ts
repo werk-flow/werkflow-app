@@ -100,7 +100,9 @@ async function expectHistoryAttribution(page: Page, eventLabel: string, actorNam
   const event = firstPersonnelHistoryEvent(page, eventLabel);
   await expect(event).toBeVisible();
   await expect(event).toContainText(actorName);
-  await expect(event).toContainText(/\d{2}\.\d{2}\.\d{4},? \d{2}:\d{2}/);
+  const timestamp = event.getByRole('time');
+  await expect(timestamp).toContainText(/^\d{2}\.\d{2}\.\d{4}/);
+  await expect(timestamp).toContainText(/\d{2}:\d{2}$/);
 }
 
 async function navigateMonthViewTo(page: Page, dateIso: string): Promise<void> {
@@ -156,7 +158,7 @@ test.describe('Wave 1 Audit A3 Personal @AUDIT-W1-A3', () => {
 
     await adminPage.goto('/mitarbeiter');
     try {
-      await createPersonnelRecordButton(adminPage).click();
+      await (await createPersonnelRecordButton(adminPage)).click();
       try {
         await waitForRouteIntercept(intercepted);
       } catch (error) {
@@ -299,7 +301,7 @@ test.describe('Wave 1 Audit A3 Personal @AUDIT-W1-A3', () => {
     }
 
     await adminPage.goto('/mitarbeiter');
-    await createPersonnelRecordButton(adminPage).click();
+    await (await createPersonnelRecordButton(adminPage)).click();
     const duplicateDialog = adminPage.getByRole('dialog');
     await personnelField(duplicateDialog, 'lastName').fill(`Dora Doppel-A3-${world.runId}`);
     const duplicateNumberInput = personnelField(duplicateDialog, 'number');

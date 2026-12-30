@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { expectDockedActions } from './dialog-actions';
+import { expectSeparatePriceConfirmation } from './price-confirmation';
 import { openContractFixture } from './open-fixture';
 import { switchScheme } from '../../lib/testing/scheme';
 
@@ -183,6 +184,11 @@ test('a changed rebate prices the own articles again, and the confirm sends that
       priceFingerprint,
     })),
   ).toEqual([{ rebates: { AR1: null, CU1: 2500 }, priceFingerprint: (2500).toString(16).padStart(32, '0') }]);
+});
+
+test('a double tap cannot accept repriced supplier files', async ({ page }) => {
+  const dialog = await openPreview(page);
+  await expectSeparatePriceConfirmation(dialog.getByRole('button', { name: 'Übernehmen', exact: true }));
 });
 
 test('prices changed since the price preview are shown again before anything is confirmed', async ({

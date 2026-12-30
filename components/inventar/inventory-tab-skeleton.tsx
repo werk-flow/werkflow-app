@@ -1,13 +1,15 @@
 import { Warehouse } from 'lucide-react';
 import type { ReactElement } from 'react';
 
-import { Section } from '@/components/shared/section';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   COUNT_STOCK,
   LocationsFrame,
+  PlaceSection,
   StockRow,
+  StockRows,
+  TRANSFER_STOCK,
   TAB_CONTENT_CLASS,
   type InventoryTab,
 } from './inventory-parts';
@@ -30,7 +32,7 @@ export function InventoryTabSkeleton({ tab }: { tab: InventoryTab }): ReactEleme
 /** The articles of a Lager while they load. */
 export function StockRowsSkeleton({ rows }: { rows: number }): ReactElement {
   return (
-    <div className="divide-y">
+    <StockRows>
       {Array.from({ length: rows }, (_, index) => (
         <StockRow
           key={index}
@@ -39,12 +41,12 @@ export function StockRowsSkeleton({ rows }: { rows: number }): ReactElement {
           quantity={<Skeleton className="my-1 h-3 w-20" />}
           action={
             <ButtonSkeleton variant="outline" size="sm">
-              Umlagern
+              {TRANSFER_STOCK}
             </ButtonSkeleton>
           }
         />
       ))}
-    </div>
+    </StockRows>
   );
 }
 
@@ -59,13 +61,12 @@ function LocationsSkeleton(): ReactElement {
       }
     >
       {Array.from({ length: 4 }, (_, index) => (
-        <Section
+        <PlaceSection
           key={index}
-          title="Lager Werkstraße"
-          icon={Warehouse}
+          title="Lager"
           count={null}
           note="Lager"
-          action={{ ...COUNT_STOCK, onClick: () => undefined }}
+          action={{ ...COUNT_STOCK, loading: true }}
           state={{ kind: 'loading', skeleton: <StockRowsSkeleton rows={6} /> }}
         />
       ))}

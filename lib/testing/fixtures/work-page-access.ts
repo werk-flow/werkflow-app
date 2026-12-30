@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import type { ReactElement } from 'react';
 import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
-import { field, installPageWorld, refusal, renderTree, type Render } from './page-render';
+import { field, installPageWorld, refusal, renderTree, shownElement, type Render } from './page-render';
 
 const projectId = '6b000000-0000-4000-8000-000000000001';
 const jobId = '6b000000-0000-4000-8000-000000000002';
@@ -150,6 +150,8 @@ const world = await installPageWorld({
 });
 
 const { default: WorkTemplatesPage } = await import('@/app/(app)/arbeitsvorlagen/page');
+const { default: WorkTemplatesLayout } = await import('@/app/(app)/arbeitsvorlagen/layout');
+const { PageHeaderSlotProvider } = await import('@/components/shared/page-action');
 const { default: JobDetailPage } = await import('@/app/(app)/auftraege/[jobNumber]/page');
 const { default: ProjectDetailPage } = await import(
   '@/app/(app)/auftraege/projekt/[projectNumber]/(page)/page'
@@ -164,9 +166,9 @@ const { default: ProjectJobHandoverPage } = await import(
   '@/app/(app)/auftraege/(uebergabe)/projekt/[projectNumber]/[jobNumber]/uebergabe/page'
 );
 const { default: EquipmentDetailPage } = await import('@/app/(app)/service/anlagen/[equipmentNumber]/page');
-const { default: ServiceCasesPage } = await import('@/app/(app)/service/faelle/(page)/page');
+const { default: ServiceCasesPage } = await import('@/app/(app)/service/(lists)/faelle/page');
 const { default: ServiceCaseDetailPage } = await import('@/app/(app)/service/faelle/[caseNumber]/page');
-const { default: MaintenancePage } = await import('@/app/(app)/service/wartung/(page)/page');
+const { default: MaintenancePage } = await import('@/app/(app)/service/(lists)/wartung/page');
 const { WorkHandoverPage } = await import('@/components/auftraege/handover/work-handover-page');
 const { getJobByNumber } = await import('@/lib/jobs/actions');
 const { getProjectByNumber } = await import('@/lib/projects/actions');
@@ -242,6 +244,24 @@ async function renderedProp(page: Render, prop: string): Promise<unknown> {
   return field(element, 'props', prop);
 }
 
+// The prefetched header renders independently of the list. Only the active role can open it.
+const templateLayout = () => WorkTemplatesLayout({ children: null });
+signInAs(world, null);
+assert.equal(await refused(templateLayout), 'redirect:/login', 'template layout without a membership');
+assert.equal(
+  await refused(pages['/arbeitsvorlagen']),
+  'redirect:/login',
+  'template list without a membership',
+);
+signInAsMember('admin', ORGANIZATION_B);
+world.memberships.push({ orgId: ORGANIZATION_A, role: 'employee' });
+world.activeOrganizationCookie = ORGANIZATION_A;
+assert.equal(await refused(templateLayout), 'redirect:/dashboard', 'employee with admin access elsewhere');
+world.activeOrganizationCookie = ORGANIZATION_B;
+const templateHeader = async () =>
+  (await renderTree(templateLayout)).find((el) => el.type === PageHeaderSlotProvider);
+assert.equal((await templateHeader())?.key, ORGANIZATION_B, 'admin template header');
+
 // A field worker of the organization reaches no office page of work or service,
 // and no project job or handover that is not assigned to them.
 signInAsMember('employee');
@@ -314,12 +334,13 @@ assert.deepEqual(
   await getWorkHandoverWorkspaceByNumber({ targetType: 'project', targetNumber: projectNumber }),
   { success: false, error: 'work_handover_target_not_found' },
 );
-assert.deepEqual(await renderedProp(pages['/arbeitsvorlagen'], 'initialTemplates'), []);
+assert.deepEqual(field(await renderedProp(pages['/arbeitsvorlagen'], 'read'), 'initialTemplates'), []);
 assert.deepEqual(await getPublishedWorkTemplates('job'), { success: true, data: [] });
 assert.deepEqual(field(await renderedProp(pages['/service/wartung'], 'initial'), 'coverages'), []);
 
 // Büro of the owning organization opens the same numbers and sees the same records.
 signInAsMember('buero');
+assert.equal((await templateHeader())?.key, ORGANIZATION_A, 'Büro template header');
 for (const number of [jobNumber, childJobNumber])
   assert.equal((await getJobByNumber(number)).success, true, `buero opens ${number}`);
 assert.equal((await getProjectByNumber(projectNumber)).success, true, 'buero opens the project');
@@ -333,7 +354,7 @@ assert.ok(
   'buero does not reach the project handover',
 );
 assert.equal(
-  field(await renderedProp(pages['/arbeitsvorlagen'], 'initialTemplates'), '0', 'name'),
+  field(await renderedProp(pages['/arbeitsvorlagen'], 'read'), 'initialTemplates', '0', 'name'),
   'Geschützte Vorlage',
 );
 const published = await getPublishedWorkTemplates('job');
@@ -409,14 +430,13 @@ world.rpc = (request) => {
 async function shownWhile(page: Render, failing: number): Promise<Shown> {
   readCount = 0;
   failingRead = failing;
-  let root: ReactElement | undefined;
+  let root: ReactElement;
   try {
-    [root] = await renderTree(page);
+    root = await shownElement(page);
   } catch (error) {
     if (error instanceof Error && error.message.startsWith('redirect:')) return 'sent away';
     throw error;
   }
-  assert.ok(root, 'the page rendered nothing');
   if (root.type === RegionLoadError) return 'failed';
   if (root.type === LedProjectPage) return 'lead page';
   return root.type === RouteRedirect ? 'sent away' : 'work';

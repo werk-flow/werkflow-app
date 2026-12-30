@@ -138,7 +138,10 @@ for (const scope of [
   { projectIds: [projectB], jobIds: [] },
 ]) {
   leadScope = scope;
-  assert.deepEqual(await approve(changeRecord, changeRevision), { success: false, error: 'not_responsible' });
+  assert.deepEqual(await approve(changeRecord, changeRevision), {
+    success: false,
+    error: 'work_artifact_not_found',
+  });
   assert.deepEqual(await getWorkArtifacts(jobTarget), notAuthorized);
   assert.deepEqual(await getWorkArtifactDetail(changeRecord), notAuthorized);
 }

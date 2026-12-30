@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLeavePageWarning } from '@/components/dokumente/document-upload-rows';
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
-import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { FormLayout, type EmbeddedFormState } from '@/components/shared/form-layout';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
@@ -13,13 +12,19 @@ import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
 import { reviewIncomingInvoice } from '@/lib/incoming-invoices/review-actions';
 import { buildInvoiceRevision } from '@/lib/incoming-invoices/typed-values';
 import { invoiceRefusalText } from '@/lib/incoming-invoices/write-refusals';
+import { createChangeSettlement } from '@/lib/ui/change-settlement';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { InvoiceDuplicateNotice, type ReviewMatches } from './duplicate-notice';
 import { InvoiceSupplierDialog } from './supplier-dialog';
 import { IncomingValues } from './values';
 import { invoiceFields, changedInvoiceFields, InvoiceFields, type ReviewErrors } from './values-form-fields';
 
-function useReviewExit(dirty: boolean, pending: boolean, close: () => void, finish: () => void) {
+function useReviewExit(
+  dirty: boolean,
+  pending: boolean,
+  close: () => void,
+  finish: (latest: boolean) => void,
+) {
   const [leave, setLeave] = useState<{ href?: string; latest?: boolean } | null>(null);
   const router = useRouter();
   useLeavePageWarning(dirty);
@@ -37,7 +42,7 @@ function useReviewExit(dirty: boolean, pending: boolean, close: () => void, fini
     return () => document.removeEventListener('click', guard, true);
   }, [dirty]);
   return {
-    cancel: (latest = false) => (dirty ? setLeave({ latest }) : finish()),
+    cancel: (latest = false) => (dirty ? setLeave({ latest }) : finish(latest)),
     question: (
       <ConfirmActionDialog
         title="Ungespeicherte Änderungen verwerfen?"
@@ -52,12 +57,48 @@ function useReviewExit(dirty: boolean, pending: boolean, close: () => void, fini
         open={!!leave && dirty}
         onOpenChange={(open) => !open && setLeave(null)}
         onConfirm={() => {
-          if (!leave?.href) return finish();
+          if (!leave?.href) return finish(!!leave?.latest);
           close();
           router.push(leave.href);
         }}
       />
     ),
+  };
+}
+
+const refreshFailure = 'Die Ansicht ist noch nicht aktuell. Versuche es erneut.';
+
+function useReviewRefresh(shownVersion: number, close: () => void, assign: boolean) {
+  const [targetVersion, setTargetVersion] = useState(0);
+  const [timedOut, setTimedOut] = useState(false);
+  const { showBanner } = useBanner();
+  const router = useRouter();
+  const waiting = shownVersion < targetVersion;
+  useEffect(() => {
+    if (targetVersion && !waiting) close();
+  }, [targetVersion, waiting, close]);
+  // An intermediate revision must neither settle the wait nor restart its deadline.
+  useEffect(() => {
+    if (!waiting) return;
+    if (timedOut) {
+      if (!assign) return showBanner({ variant: 'error', message: refreshFailure });
+      return;
+    }
+    const settlement = createChangeSettlement();
+    void settlement.wait(15_000).then((outcome) => {
+      if (outcome === 'timed-out') setTimedOut(true);
+    });
+    return settlement.cancel;
+  }, [waiting, timedOut, assign, showBanner]);
+  function retry() {
+    setTimedOut(false);
+    router.refresh();
+  }
+  return {
+    targetVersion,
+    waitFor: setTargetVersion,
+    retry: timedOut ? retry : null,
+    error: timedOut && assign ? refreshFailure : null,
   };
 }
 
@@ -75,29 +116,37 @@ function useReviewForm(props: {
   const { draft, edited, edit } = useFormDraft(() => initial);
   const { showBanner } = useBanner();
   const { run, isPending: writing } = useServerAction(reviewIncomingInvoice);
-  const settle = useSettleOnChange(shownVersion);
-  const [targetVersion, setTargetVersion] = useState(0);
-  const isPending = writing || !!targetVersion;
-  useEffect(() => {
-    if (targetVersion && shownVersion >= targetVersion) close();
-  }, [targetVersion, shownVersion, close]);
-  useLayoutEffect(() => setBusy(edited || isPending), [edited, isPending, setBusy]);
+  const refresh = useReviewRefresh(shownVersion, close, assign);
+  const locked = writing || !!refresh.targetVersion;
+  useLayoutEffect(() => setBusy(edited || locked), [edited, locked, setBusy]);
   const [attemptKey] = useState(() => crypto.randomUUID());
   const [errors, setErrors] = useState<ReviewErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [matches, setMatches] = useState<ReviewMatches>([]);
   const [current, setCurrent] = useState<InvoiceRecord | null>(null);
-  const finish = () => (current ? setTargetVersion(current.version) : close());
-  const { cancel, question } = useReviewExit(edited && !targetVersion, isPending, close, finish);
+  const [dismissed, setDismissed] = useState(false);
+  function finish(latest: boolean) {
+    if (writing) return;
+    if (current) refresh.waitFor(current.version);
+    else if (!refresh.targetVersion) return close();
+    // Dismiss only the dialog. The step keeps the same revision lock and refresh deadline.
+    if (assign && !latest) setDismissed(true);
+  }
+  const exit = useReviewExit(edited && !refresh.targetVersion, locked, close, finish);
   const override = matches.length > 0;
   function change(patch: Partial<typeof draft>) {
     edit(patch);
     if (!errors.serviceEnd && !errors.prepaid) setErrors({});
+    else if ('invoiceNumber' in patch && errors.invoiceNumber) {
+      const remaining = { ...errors };
+      delete remaining.invoiceNumber;
+      setErrors(remaining);
+    }
     setError(null);
     if (!('reason' in patch)) setMatches([]);
   }
   async function save() {
-    if (current || isPending) return;
+    if (current || locked) return;
     const edits = changedInvoiceFields(initial, draft);
     const check = buildInvoiceRevision(record.values, edits);
     const problems: ReviewErrors = check.ok ? {} : check.errors;
@@ -108,7 +157,6 @@ function useReviewForm(props: {
       requestAnimationFrame(() => focusFirstInvalidField(problems));
       return;
     }
-    const mark = settle.markChange();
     const result = await run({
       organizationId,
       invoiceId: record.id,
@@ -119,38 +167,56 @@ function useReviewForm(props: {
     }).catch(() => null);
     if (result?.success) {
       showBanner({ variant: 'success', message: assign ? 'Lieferant zugeordnet.' : 'Werte gespeichert.' });
-      setTargetVersion(result.version);
-      if (shownVersion < result.version) void settle(mark);
+      refresh.waitFor(result.version);
       return;
     }
     if (result && 'knownInvoices' in result) setMatches(result.knownInvoices);
     if (result && 'current' in result) setCurrent(result.current);
     setError(result && 'knownInvoices' in result ? null : invoiceRefusalText(result?.error ?? 'save_failed'));
   }
-  return { draft, change, save, cancel, question, errors, error, isPending, current, matches, edited };
+  return { exit, draft, change, save, errors, error, locked, current, matches, edited, refresh, dismissed };
 }
 
 export function InvoiceValuesForm(props: Parameters<typeof useReviewForm>[0]) {
   const { snapshot, assign } = props;
   const review = useReviewForm(props);
-  const { draft, change, save, cancel, errors, error, isPending, current, matches } = review;
+  const { draft, change, save, errors, error, locked, current, matches, refresh } = review;
+  const { cancel, question } = review.exit;
+  const { retry, targetVersion } = refresh;
+  const showRefresh = !!current || !!retry || (assign && !!targetVersion);
+  const refreshButton = (
+    <Button
+      type="button"
+      variant="outline"
+      data-focus-key={assign ? 'invoice-supplier' : undefined}
+      pending={locked && !retry}
+      onClick={retry ?? (() => cancel(true))}
+    >
+      {retry ? 'Erneut versuchen' : 'Neue Fassung öffnen'}
+    </Button>
+  );
+  if (review.dismissed)
+    return (
+      <>
+        <p role="status">{refresh.error ?? 'Die Rechnung wird aktualisiert.'}</p>
+        {refreshButton}
+      </>
+    );
   const override = matches.length > 0;
-  const canCancel = snapshot.record.values || review.edited;
-  const duplicate = { matches, reason: draft.reason, pending: isPending, error: errors.reason };
+  const canCancel = !targetVersion && (snapshot.record.values || review.edited);
+  const duplicate = { matches, reason: draft.reason, pending: locked, error: errors.reason };
   const fields = (
     <>
-      <InvoiceFields {...{ snapshot, draft, errors }} edit={change} disabled={isPending} />
+      <InvoiceFields {...{ snapshot, draft, errors }} edit={change} disabled={locked} />
       {override && <InvoiceDuplicateNotice {...duplicate} change={(reason) => change({ reason })} />}
       {current && (
         <>
           <strong>Jetzt gespeichert</strong>
           {current.values?.supplier_name && <span>{current.values.supplier_name}</span>}
           {current.values && <IncomingValues values={current.values} />}
-          <Button type="button" variant="outline" pending={isPending} onClick={() => cancel(true)}>
-            Neue Fassung öffnen
-          </Button>
         </>
       )}
+      {showRefresh && refreshButton}
     </>
   );
   const form: EmbeddedFormState = {
@@ -158,11 +224,11 @@ export function InvoiceValuesForm(props: Parameters<typeof useReviewForm>[0]) {
     onSubmit: () => void save(),
     submit: {
       label: override ? 'Trotzdem aufnehmen' : assign ? 'Zuordnen' : 'Werte speichern',
-      pending: isPending && !current,
+      pending: locked && !showRefresh,
       requiresSeparateClick: override,
-      disabled: !!current,
+      disabled: showRefresh,
     },
-    error: current ? invoiceRefusalText('stale_version') : error,
+    error: targetVersion ? refresh.error : current ? invoiceRefusalText('stale_version') : error,
     sections: [{ fields }],
   };
   return (
@@ -172,7 +238,7 @@ export function InvoiceValuesForm(props: Parameters<typeof useReviewForm>[0]) {
       ) : (
         <FormLayout state={form} {...(canCancel && { cancel: () => cancel() })} />
       )}
-      {review.question}
+      {question}
     </>
   );
 }

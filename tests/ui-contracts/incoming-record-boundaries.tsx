@@ -37,6 +37,7 @@ declare global {
       | 'clean'
       | 'proposal'
       | 'mismatch'
+      | 'unnumbered'
       | 'standard'
       | 'assigned'
       | 'pdf-scan'
@@ -236,6 +237,8 @@ const states = { approve: 'approved', reject: 'rejected', dispute: 'disputed', r
 async function write(kind: keyof typeof states | 'day', input: { day?: string | null; version: number }) {
   const error = await holdWrite(kind, input);
   if (error === 'lost') throw new Error('answer lost');
+  // The server answers a repeated attempt from its first result and changes nothing.
+  if (error === 'replayed') return { success: true, version: input.version + 1 };
   if (!error || error === 'stale_version') {
     window.invoiceRevision = (window.invoiceRevision ?? input.version) + 1;
     if (!error) {
@@ -304,6 +307,7 @@ export function IncomingRecordFixture() {
   const original = mode === 'xml-failed' ? 'failed' : mode === 'xml' ? record.values : null;
   if (mode === 'xml' && invoice.values) invoice.values = { ...invoice.values, supplier_id: null };
   if (mode === 'unsupported') invoice.document = { id, name: 'Beleg.xml', mime_type: 'application/xml' };
+  if (mode === 'unnumbered' && invoice.values) invoice.values = { ...invoice.values, invoice_number: null };
   if (mode === 'mismatch' && invoice.values) {
     invoice.approval_refusal = 'amounts_do_not_add_up';
     invoice.values = { ...invoice.values, gross_cents: 149000 };
@@ -383,6 +387,7 @@ export function IncomingRecordFixture() {
 
 export async function reviewIncomingInvoice(input: unknown) {
   const error = await holdWrite('review', input);
+  if (error === 'replayed') return { success: true, version: 3 };
   if (error === 'supplier_invoice_duplicate')
     return {
       success: false,

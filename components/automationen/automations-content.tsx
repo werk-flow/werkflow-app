@@ -2,58 +2,25 @@
 
 import { useState, type ComponentProps, type ReactElement } from 'react';
 
-import { ListPage, ListPageContent, ListPagePager } from '@/components/shared/list-page';
+import { ListPage, ListPageContent } from '@/components/shared/list-page';
 import { Section } from '@/components/shared/section';
-import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import type { EmptyStateProps } from '@/components/ui/empty-state';
 import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { useListNavigation } from '@/hooks/use-list-navigation';
-import { useServerAction } from '@/hooks/use-server-action';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
-import { deletePhotoCase } from '@/lib/photo-cases/actions';
 import type { PhotoCaseListEntry, PhotoCaseListQuery, PhotoCasePage } from '@/lib/photo-cases/list-page';
-import { PHOTO_CASE_DELETE_FAILED, PHOTO_CASE_REFUSALS } from '@/lib/photo-cases/messages';
 import { PHOTO_CASE_STAGE_LABELS, type PhotoCaseStage } from '@/lib/photo-cases/stages';
 import { lastListPage } from '@/lib/ui/list-pagination';
-import { describeFailure } from '@werkflow/copy/action-messages';
-import { NEW_PHOTO_LINK, PhotoCasesFrame } from './automations-frame';
+import { NEW_PHOTO_LINK, PhotoCaseFigures } from './automations-frame';
+import { DeletePhotoCaseDialog } from './delete-photo-case-dialog';
+import { PHOTO_CASE_LIVE_TABLES } from './live-tables';
 import { PhotoCaseRows } from './photo-case-rows';
-import { NewPhotoLinkDialog, PhotoLinkDialog, usePhotoLinkDialog } from './photo-link-dialog';
-import { StageChart } from './stage-chart';
-
-function DeletePhotoCaseDialog({
-  organizationId,
-  entry,
-  onClose,
-}: {
-  organizationId: string;
-  entry: PhotoCaseListEntry;
-  onClose: () => void;
-}) {
-  const { showBanner } = useBanner();
-  const { run } = useServerAction(deletePhotoCase);
-  return (
-    <ConfirmActionDialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={`Kunde „${entry.customerName}“ löschen?`}
-      description="Sein Link funktioniert dann nicht mehr. Das lässt sich nicht rückgängig machen."
-      confirmLabel="Endgültig löschen"
-      variant="destructive"
-      onConfirm={async () => {
-        const result = await run({ organizationId, caseId: entry.id });
-        // Someone else deleted the customer first: that is what this press wanted.
-        if (!result.success && result.error !== 'photo_case_not_found')
-          return describeFailure(result.error, PHOTO_CASE_REFUSALS, PHOTO_CASE_DELETE_FAILED);
-        showBanner({ variant: 'success', message: `„${entry.customerName}“ wurde gelöscht.` });
-        return null;
-      }}
-    />
-  );
-}
+import { PhotoLinkDialog } from './case-request-dialogs';
+import { NewPhotoLinkDialog, usePhotoLinkDialog } from './photo-link-dialog';
+import { useLastGoodData } from './use-last-good-data';
 
 const customerCount = (counts: PhotoCasePage['counts']) =>
   Object.values(counts).reduce((sum, count) => sum + count, 0);
@@ -88,7 +55,8 @@ function StageCustomers({
   query: { stage, page },
   data: { counts, entries },
   onCreate,
-  ...rowActions
+  onFurtherLink,
+  onDelete,
 }: {
   query: PhotoCaseListQuery;
   data: PhotoCasePage;
@@ -100,7 +68,17 @@ function StageCustomers({
       count={counts[stage]}
       state={
         entries.length > 0
-          ? { kind: 'ready', content: <PhotoCaseRows stage={stage} entries={entries} {...rowActions} /> }
+          ? {
+              kind: 'ready',
+              content: (
+                <PhotoCaseRows
+                  stage={stage}
+                  entries={entries}
+                  onFurtherLink={onFurtherLink}
+                  onDelete={onDelete}
+                />
+              ),
+            }
           : {
               kind: 'empty',
               empty: emptyStage(page > lastListPage(counts[stage]), customerCount(counts) === 0, onCreate),
@@ -110,26 +88,19 @@ function StageCustomers({
   );
 }
 
-/** The cases, and what decides whether the member still does office work. */
-const LIVE_TABLES = [
-  'employee_records',
-  'organization_members',
-  'personnel_access_lifecycles',
-  'personnel_onboarding_requirements',
-  'photo_cases',
-] as const;
-
 type AutomationsProps = { organizationId: string; query: PhotoCaseListQuery };
 
 /** `/automationen` of an organization with the release. `data` is null when the read failed. */
 export function AutomationsContent({ data, ...props }: AutomationsProps & { data: PhotoCasePage | null }) {
   const key = `${props.organizationId}:${props.query.stage}:${props.query.page}`;
-  // Keep the last good customers and an open dialog on a failed refresh, never across organizations, stages or pages.
-  const [last, setLast] = useState({ key, data });
-  if (last.key !== key || (data && last.data !== data)) setLast({ key, data });
-  const shown = data ?? (last.key === key ? last.data : null);
+  const shown = useLastGoodData(key, data);
   return shown ? (
-    <LoadedAutomations {...props} data={shown} refreshFailed={!data} />
+    <LoadedAutomations
+      organizationId={props.organizationId}
+      query={props.query}
+      data={shown}
+      refreshFailed={!data}
+    />
   ) : (
     <ListPage title="Automationen">
       <ListPageContent
@@ -153,6 +124,31 @@ function LastGoodCases({ refreshFailed, children }: { refreshFailed: boolean; ch
   );
 }
 
+/** Deletes a case from the list, which offers it only before the case is sent. */
+function UnsentCaseDeletion({
+  organizationId,
+  entry,
+  onClose,
+}: {
+  organizationId: string;
+  entry: PhotoCaseListEntry;
+  onClose: () => void;
+}) {
+  const { showBanner } = useBanner();
+  return (
+    <DeletePhotoCaseDialog
+      organizationId={organizationId}
+      photoCase={entry}
+      sent={null}
+      open
+      onOpenChange={(open) => !open && onClose()}
+      onDeleted={() => {
+        showBanner({ variant: 'success', message: `Der Link für „${entry.customerName}“ wurde gelöscht.` });
+      }}
+    />
+  );
+}
+
 /** The chart, and the customers of the chosen stage. */
 function LoadedAutomations({
   organizationId,
@@ -160,13 +156,15 @@ function LoadedAutomations({
   data,
   refreshFailed,
 }: AutomationsProps & { data: PhotoCasePage; refreshFailed: boolean }) {
-  useRealtimeRouterRefresh({ tables: LIVE_TABLES });
+  useRealtimeRouterRefresh({ tables: PHOTO_CASE_LIVE_TABLES });
   const navigation = useListNavigation();
   const [chosen, setChosen] = useState(query.stage);
   const [deleting, setDeleting] = useState<PhotoCaseListEntry | null>(null);
   const dialog = usePhotoLinkDialog(organizationId);
+  const { step } = dialog;
   const { counts } = data;
   const customers = customerCount(counts);
+  const summary = `${customers} ${customers === 1 ? 'Kunde' : 'Kunden'}`;
 
   const choose = (stage: PhotoCaseStage) => {
     setChosen(stage);
@@ -176,16 +174,16 @@ function LoadedAutomations({
     <ListPage
       title="Automationen"
       primary={{ ...NEW_PHOTO_LINK, kind: 'action', onClick: dialog.openForm }}
-      summary={
-        <span className="text-sm">
-          {customers} {customers === 1 ? 'Kunde' : 'Kunden'}
-        </span>
-      }
+      summary={<span className="text-sm">{summary}</span>}
     >
       <LastGoodCases refreshFailed={refreshFailed}>
-        <PhotoCasesFrame
-          chart={
-            <StageChart counts={counts} selected={navigation.busy ? chosen : query.stage} onSelect={choose} />
+        <ListPageContent
+          figures={
+            <PhotoCaseFigures
+              counts={counts}
+              selected={navigation.busy ? chosen : query.stage}
+              onSelect={choose}
+            />
           }
           results={{
             kind: 'ready',
@@ -199,18 +197,16 @@ function LoadedAutomations({
               />
             ),
           }}
-          pagination={
-            <ListPagePager
-              label="Kunden"
-              page={query.page}
-              total={counts[query.stage]}
-              busy={navigation.busy}
-              onPageChange={(page) => navigation.navigate({ page })}
-            />
-          }
+          pagination={{
+            label: 'Kunden',
+            page: query.page,
+            total: counts[query.stage],
+            busy: navigation.busy,
+            onPageChange: (page) => navigation.navigate({ page }),
+          }}
         />
       </LastGoodCases>
-      {dialog.step?.kind === 'form' ? (
+      {step?.kind === 'form' ? (
         <NewPhotoLinkDialog
           organizationId={organizationId}
           onClose={dialog.close}
@@ -221,12 +217,10 @@ function LoadedAutomations({
           }}
         />
       ) : (
-        dialog.step && (
-          <PhotoLinkDialog step={dialog.step} onClose={dialog.close} onRetry={dialog.issueFurther} />
-        )
+        step && <PhotoLinkDialog open step={step} onOpenChange={dialog.close} onRetry={dialog.issueFurther} />
       )}
       {deleting && (
-        <DeletePhotoCaseDialog
+        <UnsentCaseDeletion
           organizationId={organizationId}
           entry={deleting}
           onClose={() => setDeleting(null)}

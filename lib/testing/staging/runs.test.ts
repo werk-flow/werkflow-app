@@ -7,6 +7,7 @@ import {
   actorRunId,
   factLine,
   failureText,
+  isMemberRole,
   namedStep,
   newRunId,
   originsFact,
@@ -29,6 +30,7 @@ const OLD = '2026-11-25T15:00:00Z';
 const FRESH = '2026-11-26T10:00:00Z';
 const RUN = '20261125-1500-a1b2c3';
 const OTHER_RUN = '20261126-1000-d4e5f6';
+const LEGACY_ADMIN = `agent+${RUN}@werkflow-agents.test`;
 
 const actor = (id: string, runId: string, createdAt: string): ActorRow => ({
   id,
@@ -44,13 +46,15 @@ test('a run id names its UTC minute and six hex digits, and refuses less randomn
   expect(() => newRunId(NOW, 'a1b2')).toThrow();
   expect(() => newRunId(NOW, 'zzzzzz')).toThrow();
   expect(runOrganizationName(RUN)).toBe('Agenten-Test 20261125-1500-a1b2c3');
-  expect(runActorEmail(RUN)).toBe('agent+20261125-1500-a1b2c3@werkflow-agents.test');
 });
 
 describe('actor addresses', () => {
-  test('an actor that receives no mail keeps the reserved .test domain', () => {
-    expect(runActorEmail(RUN).endsWith('.test')).toBe(true);
+  test('billing mail goes to a simulated Admin address unique to the run', () => {
+    expect(runActorEmail(RUN)).toBe(`delivered+agent-admin-${RUN}@resend.dev`);
+    expect(runActorEmail(OTHER_RUN)).not.toBe(runActorEmail(RUN));
+    expect(() => runActorEmail('not-a-run')).toThrow(StagingFailure);
     expect(actorRunId(runActorEmail(RUN))).toBe(RUN);
+    expect(isMemberRole('admin')).toBe(false);
   });
 
   test("an invited member gets Resend's simulated delivery address, one per run and role", () => {
@@ -66,7 +70,12 @@ describe('actor addresses', () => {
     for (const email of [
       'delivered@resend.dev',
       `delivered+gg-${RUN}@resend.dev`,
-      `delivered+agent-admin-${RUN}@resend.dev`,
+      `delivered+agent-owner-${RUN}@resend.dev`,
+      `extra-delivered+agent-admin-${RUN}@resend.dev`,
+      `delivered+agent-admin-${RUN}@resend.dev.example`,
+      `delivered+agent-admin-${RUN}0@resend.dev`,
+      `${LEGACY_ADMIN}.example`,
+      `agent+${RUN}0@werkflow-agents.test`,
       `delivered+agent-buero-${RUN}@resend.dev.example`,
       `bounced+agent-buero-${RUN}@resend.dev`,
       `delivered+agent-buero-${RUN}@werkflow-agents.test`,
@@ -79,7 +88,8 @@ describe('actor addresses', () => {
   test('staging cleanup reads only users whose run address matches their own marker', () => {
     const { query, parameters } = runActorsQuery();
     // Each parameter is one run address with `{run}`, which the query fills with the user's own marker.
-    expect(parameters.map((address) => address.replace('{run}', RUN))).toEqual([
+    expect(parameters.map((address) => address.replace('{run}', RUN)).sort()).toEqual([
+      LEGACY_ADMIN,
       runActorEmail(RUN),
       runMemberEmail(RUN, 'buero'),
       runMemberEmail(RUN, 'employee'),
@@ -89,6 +99,16 @@ describe('actor addresses', () => {
     expect(query).toContain("run.marker ~ '^20[0-9]{6}-[0-9]{4}-[0-9a-f]{6}$' and email in (");
     // No pattern match: an unmarked look-alike address never leaves the database.
     expect(query).not.toContain(' like ');
+  });
+
+  test('solo cleanup requires the exact new Admin address and its own valid marker', () => {
+    const { query, parameters } = runActorsQuery(RUN);
+    const email = `delivered+agent-admin-${RUN}@resend.dev`;
+    expect(parameters.toSorted()).toEqual([RUN, email]);
+    expect(query).toContain(
+      `where run.marker = $${parameters.indexOf(RUN) + 1} and email = $${parameters.indexOf(email) + 1}`,
+    );
+    expect(() => runActorsQuery('not-a-run')).toThrow(StagingFailure);
   });
 });
 
@@ -107,21 +127,6 @@ describe('cleanup selection', () => {
     {
       id: 'partner',
       email: `agent+${RUN}@partner.example`,
-      createdAt: OLD,
-      runMarker: RUN,
-      retiredMarker: null,
-    },
-    // A run address someone typed by hand: no marker, or one for another run.
-    {
-      id: 'look-alike',
-      email: runActorEmail('20261120-0900-abcdef'),
-      createdAt: OLD,
-      runMarker: null,
-      retiredMarker: null,
-    },
-    {
-      id: 'wrong-marker',
-      email: runActorEmail('20261120-0900-fedcba'),
       createdAt: OLD,
       runMarker: RUN,
       retiredMarker: null,
@@ -148,6 +153,23 @@ describe('cleanup selection', () => {
       { runId: OTHER_RUN, actorId: 'actor-fresh', organizationIds: ['org-fresh'], retired: null },
     ]);
     expect(selectRuns(actors, organizations, '20261126-1200-000000', NOW)).toEqual([]);
+  });
+
+  test('only an exact Admin address with its own marker qualifies for normal cleanup, including older runs', () => {
+    for (const email of [runActorEmail(RUN), LEGACY_ADMIN]) {
+      const admin = { ...actor('actor-old', RUN, OLD), email };
+      const candidates = [
+        admin,
+        { ...admin, id: 'unmarked', runMarker: null },
+        { ...admin, id: 'wrong-marker', runMarker: OTHER_RUN },
+        { ...admin, email: `${email}.example` },
+        { ...admin, email: email.replace(RUN, 'bad'), runMarker: 'bad' },
+      ];
+      for (const scope of [null, RUN])
+        expect(selectRuns(candidates, organizations, scope, NOW)).toEqual([
+          { runId: RUN, actorId: 'actor-old', organizationIds: ['org-run'], retired: null },
+        ]);
+    }
   });
 
   test("a run's member is selected by its simulated address and marker, never without the marker", () => {
@@ -325,7 +347,27 @@ describe('printing', () => {
       '[staging] dashboard shown: organization=org-1 livemode=false attempts=2',
     );
     expect(factLine('run')).toBe('[staging] run');
-    expect(() => factLine('actor', { email: runActorEmail(RUN) })).toThrow(/ids and states only/);
+    for (const email of [runActorEmail(RUN), LEGACY_ADMIN, runMemberEmail(RUN, 'buero')]) {
+      expect(() => factLine('actor', { email })).toThrow(/ids and states only/);
+      expect(failureText(new StagingFailure(`actor ${email}`), [])).toBe('actor [address]');
+    }
     expect(() => factLine('key', { value: 'sbp_0a0a0a0a0a' })).toThrow(/ids and states only/);
   });
+});
+
+test('photo link fragments, raw tokens and passwords cannot enter printed facts or failures', () => {
+  const token = 'a'.repeat(43);
+  const link = `https://example.test/fotos#${token}`;
+  const password = 'Synthetic-password';
+  const secrets = [token, password];
+  for (const value of [link, token, password]) {
+    expect(() => factLine('link', { value }, secrets)).toThrow();
+    expect(() => factLine(value, {}, secrets)).toThrow();
+    expect(() => factLine('link', { [value]: 'hidden' }, secrets)).toThrow();
+    expect(failureText(new StagingFailure(value), secrets)).not.toContain(value);
+  }
+  expect(failureText(new Error(`${token}: provider body`), secrets)).toBe('[redacted] failed (Error)');
+  expect(failureText(new Error(`page.goto: ${link} provider body`), secrets)).toBe(
+    'page.goto failed (Error)',
+  );
 });

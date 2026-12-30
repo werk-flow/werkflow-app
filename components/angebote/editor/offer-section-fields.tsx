@@ -1,11 +1,14 @@
 'use client';
 
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { Plus } from 'lucide-react';
 
 import { move } from '@/components/arbeitsvorlagen/work-template-editor-shared';
 import { InvoiceLineSourceNote } from '@/components/rechnungen/invoice-line-source-note';
+import { OrderButtons } from '@/components/angebote/order-buttons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { AREA_COLUMN } from '@/components/shared/page-shell';
+import { FormPair } from '@/components/shared/form-pair';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { formatEuroCents } from '@/lib/document-rendering/format';
@@ -33,58 +36,6 @@ import { PositionDescriptionField } from './offer-position-description';
 import { AMOUNT_KIND } from '@/lib/ui/amount-input';
 
 type Errors = Record<string, string | undefined>;
-
-/** Up, down and remove for a Titel or a position; the labels name which one. */
-export function OrderButtons({
-  label,
-  index,
-  count,
-  onMove,
-  onRemove,
-  disabled,
-}: {
-  label: string;
-  index: number;
-  count: number;
-  onMove: (direction: -1 | 1) => void;
-  onRemove: () => void;
-  disabled: boolean;
-}) {
-  return (
-    <div className="flex shrink-0 items-center gap-1">
-      <Button
-        type="button"
-        size="icon"
-        label={`${label} nach oben`}
-        variant="ghost"
-        disabled={disabled || index === 0}
-        onClick={() => onMove(-1)}
-      >
-        <ArrowUp className="size-4" />
-      </Button>
-      <Button
-        type="button"
-        size="icon"
-        label={`${label} nach unten`}
-        variant="ghost"
-        disabled={disabled || index === count - 1}
-        onClick={() => onMove(1)}
-      >
-        <ArrowDown className="size-4" />
-      </Button>
-      <Button
-        type="button"
-        size="icon"
-        label={`${label} entfernen`}
-        variant="ghost"
-        disabled={disabled}
-        onClick={onRemove}
-      >
-        <Trash2 className="size-4" />
-      </Button>
-    </div>
-  );
-}
 
 type OfferSectionFieldsProps = {
   /** The offer whose customer's conditions price a Position from an article or a Leistung. */
@@ -126,14 +77,15 @@ export function OfferSectionFields({
   const titleId = contentFieldId(index, 'title');
   const setPositions = (positions: PositionForm[]) => onChange({ ...section, positions });
   return (
-    <li className="space-y-3 rounded-lg border p-3 sm:p-4">
+    <li style={AREA_COLUMN} className="grid min-w-0 grid-cols-1 gap-4 not-first:mt-7.5 md:gap-4.5">
       <div className="flex items-end gap-2">
         <Field
+          density="form"
           label={`Titel ${number}`}
           htmlFor={titleId}
           required
           error={errors[titleId]}
-          className="min-w-0 flex-1"
+          className="flex-1"
         >
           <Input
             value={section.title}
@@ -198,7 +150,7 @@ function PositionList({
   if (positions.length === 0) return null;
   const numbers = positionNumbers(number, positions);
   return (
-    <ol className="divide-y rounded-lg border">
+    <ol className="divide-y">
       {positions.map((position, index) => (
         <PositionFields
           key={position.key}
@@ -255,7 +207,7 @@ function SectionFooter({
     />
   );
   return (
-    <div className="flex flex-wrap items-start justify-between gap-2">
+    <div className="grid min-w-0 grid-cols-1 gap-4 md:gap-4.5">
       <div className="flex min-w-0 flex-wrap items-start gap-2">
         <Button type="button" variant="outline" size="sm" onClick={() => onAdd('free')} disabled={disabled}>
           <Plus className="size-4" />
@@ -275,18 +227,20 @@ function SectionFooter({
           <Plus className="size-4" />
           Nachlass oder Zuschlag
         </Button>
+      </div>
+      <FormPair>
         {picker('leistung', 'Leistung')}
         {picker('article', 'Artikel')}
-        <OfferPackagePicker
-          offerId={offerId}
-          id={`offer-section-${sectionIndex}-package`}
-          label={`Leistungspaket in Titel ${number} einfügen`}
-          onPick={onPickCatalog}
-          onAdd={(positions) => onAddCatalog('package', positions)}
-          disabled={disabled}
-        />
-      </div>
-      <p className="text-sm font-medium tabular-nums">
+      </FormPair>
+      <OfferPackagePicker
+        offerId={offerId}
+        id={`offer-section-${sectionIndex}-package`}
+        label={`Leistungspaket in Titel ${number} einfügen`}
+        onPick={onPickCatalog}
+        onAdd={(positions) => onAddCatalog('package', positions)}
+        disabled={disabled}
+      />
+      <p className="text-right text-sm font-medium tabular-nums">
         {`Summe Titel ${number}: `}
         {netCents === null ? '–' : formatEuroCents(netCents)}
       </p>
@@ -328,7 +282,7 @@ function PositionHead({
       : position.kind === 'free' &&
         { normal: null, bedarf: 'Bedarf', alternative: 'Alternative' }[position.positionType];
   return (
-    <>
+    <div className="min-w-0 space-y-1 wrap-anywhere">
       <div className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-2 text-sm text-muted-foreground tabular-nums">
           {number ?? <Badge variant="secondary">Text</Badge>}
@@ -341,7 +295,7 @@ function PositionHead({
       {position.kind === 'free' && position.packageSource && (
         <PositionPackageNote packageSource={position.packageSource} />
       )}
-    </>
+    </div>
   );
 }
 
@@ -358,10 +312,16 @@ function PositionFields({
 }: PositionProps) {
   const label = number ? `Position ${number}` : 'Text';
   return (
-    <li aria-label={label} className="space-y-3 p-3 sm:p-4">
+    <li aria-label={label} className="grid min-w-0 grid-cols-1 gap-4 py-4 first:pt-0 last:pb-0 md:gap-4.5">
       <PositionHead label={label} number={number} position={position} order={order} disabled={disabled} />
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Bezeichnung" htmlFor={fieldId('name')} required error={errors[fieldId('name')]}>
+      <FormPair>
+        <Field
+          density="form"
+          label="Bezeichnung"
+          htmlFor={fieldId('name')}
+          required
+          error={errors[fieldId('name')]}
+        >
           <Input
             value={position.name}
             onChange={(event) => onChange({ ...position, name: event.target.value })}
@@ -377,7 +337,7 @@ function PositionFields({
           onChange={onChange}
           disabled={disabled}
         />
-      </div>
+      </FormPair>
       {position.kind === 'adjustment' && (
         <AdjustmentFields
           fieldId={fieldId}
@@ -405,22 +365,13 @@ function PositionFields({
             errors={errors}
             disabled={disabled}
           />
-          <PositionCostFields
-            costId={fieldId('cost')}
-            markupId={fieldId('markup')}
-            position={position}
-            figures={figures}
-            onChange={onChange}
-            errors={errors}
-            disabled={disabled}
-          />
         </>
       )}
     </li>
   );
 }
 
-/** Menge, Einheit, Netto-Preis, MwSt. and the position's amount. */
+/** One grid keeps cost and markup under quantity and unit, even when a field shows an error. */
 function PositionAmountFields({
   fieldId,
   position,
@@ -432,8 +383,15 @@ function PositionAmountFields({
   const unitId = fieldId('unit');
   const taxId = `${fieldId('price')}-tax`;
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(4,minmax(0,1fr))_auto] sm:items-end">
-      <Field label="Menge" htmlFor={fieldId('quantity')} required error={errors[fieldId('quantity')]}>
+    <div className="grid min-w-0 grid-cols-1 gap-4 wrap-anywhere hyphens-auto sm:gap-x-6 lg:grid-cols-5 lg:gap-y-4.5">
+      <Field
+        density="form"
+        className="grid-cols-1"
+        label="Menge"
+        htmlFor={fieldId('quantity')}
+        required
+        error={errors[fieldId('quantity')]}
+      >
         <Input
           inputMode="decimal"
           autoComplete="off"
@@ -450,6 +408,8 @@ function PositionAmountFields({
         disabled={disabled}
       />
       <Field
+        density="form"
+        className="grid-cols-1"
         label={position.priceQuantity === 1 ? 'Einzelpreis netto' : `Netto je ${position.priceQuantity}`}
         htmlFor={fieldId('price')}
         required
@@ -464,7 +424,7 @@ function PositionAmountFields({
         />
       </Field>
       <PositionTaxField id={taxId} position={position} onChange={onChange} disabled={disabled} />
-      <p className="col-span-2 text-right text-sm font-medium tabular-nums sm:col-span-1 sm:min-w-28 sm:pb-2">
+      <p className="min-w-0 text-right text-sm font-medium tabular-nums self-start lg:mt-8">
         <span className="sr-only">
           {position.positionType === 'normal' ? 'Betrag netto: ' : 'Betrag netto, nicht in der Summe: '}
         </span>
@@ -474,6 +434,15 @@ function PositionAmountFields({
             ? formatEuroCents(figures.saleCents)
             : `(${formatEuroCents(figures.saleCents)})`}
       </p>
+      <PositionCostFields
+        costId={fieldId('cost')}
+        markupId={fieldId('markup')}
+        position={position}
+        figures={figures}
+        onChange={onChange}
+        errors={errors}
+        disabled={disabled}
+      />
     </div>
   );
 }

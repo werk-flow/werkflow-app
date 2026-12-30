@@ -1,7 +1,8 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { PhotoVerdict } from '../../../../lib/photo-cases/photo-check';
 import type { PhotoCaseStage } from '../../../../lib/photo-cases/stages';
-import { releaseAutomations, seedPhotoLink } from '../../../golden/support/db/photo-cases';
+import { releaseAutomations, seedPhotoLink, seedSentPhotoCase } from '../../../golden/support/db/photo-cases';
+import { seedFurtherRequest } from '../../../golden/support/db/photo-case-rounds';
 import {
   arrivedPhoto,
   customerAnswer,
@@ -22,6 +23,7 @@ import { stateCaptureId } from '../acceptance-state-plan';
 import type { StandaloneCapture } from '../acceptance-standalone';
 import { acceptanceSet, type SetCapture } from '../acceptance-sets';
 import { ensureArrivedPhotos, ensureCustomerPhoto } from '../customer-photo-fixtures';
+import { CASE_PAGE_CAPTURES } from '../photo-case-page-captures';
 
 const screen = {
   role: 'admin',
@@ -89,6 +91,20 @@ const takePlate = async (page: Page, world: TestWorld): Promise<void> => {
   await page.getByRole('button', { name: 'Ohne Foto weiter', exact: true }).click();
   await expect(customerStep(page, 'Foto 2 von 3: Typenschild')).toBeVisible();
   await takeCustomerPhoto(page);
+};
+
+/** Opens the link of a further request; every visit gets a sent case of its own. */
+const openFurther = async (page: Page, world: TestWorld, withdrawn = false): Promise<void> => {
+  const caseId = await seedSentPhotoCase(world, {
+    customer: 'Erika Beispiel',
+    requestNumber: `ANF-${crypto.randomUUID().slice(0, 8)}`,
+    photos: [],
+  });
+  const wanted = 'Ein Foto vom Typenschild der Heizung. Es klebt meist unten am Gerät.';
+  await page.goto(await seedFurtherRequest(world, caseId, { wanted, withdrawn }));
+  await expect(
+    customerStep(page, withdrawn ? 'Sie müssen nichts mehr schicken' : 'Es fehlt noch etwas'),
+  ).toBeVisible();
 };
 
 // The page behind the link, step by step (werk-flow/werkflow-planning#1277). Every visit opens a link of its own.
@@ -200,6 +216,25 @@ const customerSteps: readonly StandaloneCapture[] = [
       await expect(customerStep(page, 'Alles ist angekommen')).toBeVisible();
     },
   },
+  { id: 'kunde-nachreichen', ...customerPage, visit: async (page, world) => openFurther(page, world) },
+  {
+    id: 'kunde-nachreichen-foto-fehlt',
+    ...customerPage,
+    visit: async (page, world) => {
+      await openFurther(page, world);
+      await takeCustomerPhoto(page);
+      await expect(visibleText(page, 'Foto 1 ist da.')).toBeVisible();
+      // Only this photo fails: the next width visits the same page again, and its first photo must arrive.
+      await page.route('**/api/fotos/foto-ticket', (route) => route.abort(), { times: 1 });
+      await takeCustomerPhoto(page);
+      await expect(page.getByRole('button', { name: 'Noch einmal übertragen', exact: true })).toBeVisible();
+    },
+  },
+  {
+    id: 'kunde-zurueckgenommen',
+    ...customerPage,
+    visit: async (page, world) => openFurther(page, world, true),
+  },
   {
     id: 'kunde-unbekannter-link',
     ...customerPage,
@@ -284,6 +319,7 @@ acceptanceSet({
       },
     },
     { id: 'admin-kunde-loeschen', ...filled, view: { kind: 'dialog', opener: 'settings.photo-case-delete' } },
+    ...CASE_PAGE_CAPTURES,
   ],
   standalone: customerSteps,
 });

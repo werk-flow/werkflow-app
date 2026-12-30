@@ -75,7 +75,7 @@ export function PersonnelLifecycleSection({
 
   return (
     <section
-      className="@container min-w-0 space-y-6 @[70rem]/detail:col-span-2 @7xl/detail:col-span-1"
+      className="@container min-w-0 space-y-6"
       aria-labelledby="personnel-lifecycle-title"
       data-testid="personnel-lifecycle"
     >

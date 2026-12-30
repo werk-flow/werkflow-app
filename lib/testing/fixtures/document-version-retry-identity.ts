@@ -46,6 +46,7 @@ const world = installActionWorld({
   profiles: [],
 });
 world.rpc = ({ name, args }) => {
+  if (name === 'queue_storage_purge') return { data: null, error: null };
   if (name !== 'finalize_document_version_upload') {
     return { data: null, error: { message: `${name} is outside this fixture` } };
   }

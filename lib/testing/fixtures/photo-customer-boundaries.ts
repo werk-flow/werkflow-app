@@ -17,6 +17,9 @@ const TOKENS = {
   expired: 'e'.repeat(43),
   ended: 'r'.repeat(43),
   sent: 's'.repeat(43),
+  asked: 'a'.repeat(43),
+  answered: 'b'.repeat(43),
+  withdrawn: 'w'.repeat(43),
   closing: 'c'.repeat(43),
 };
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -34,6 +37,11 @@ const ENTRY = {
 const CASE = '12771000-0000-4000-8000-0000000000c1';
 const PHOTO = { id: '12771000-0000-4000-8000-000000000011', topic: 'heizung', slot: 'typenschild' };
 const STORED_PHOTO = { ...PHOTO, id: '12771000-0000-4000-8000-000000000012' };
+/** What the office asked for after the first sending, in a case of its own. */
+const FURTHER_CASE = '12771000-0000-4000-8000-0000000000c2';
+const ROUND = '12771000-0000-4000-8000-0000000000d1';
+const FURTHER_PHOTO = { id: '12771000-0000-4000-8000-000000000013', topic: 'nachgereicht', slot: 'eins' };
+const FURTHER_STATES = ['asked', 'answered', 'withdrawn'];
 
 installInMemoryBucket();
 const world = installActionWorld({
@@ -47,14 +55,18 @@ const world = installActionWorld({
   automation_releases: [{ organization_id: ORGANIZATION_A }],
   photo_case_files: [
     { ...STORED_PHOTO, organization_id: ORGANIZATION_A, case_id: CASE, title: 'Typenschild' },
+    // A separate read outside the opening lock would see a different upload for the same slot.
+    { ...PHOTO, id: ROUND, organization_id: ORGANIZATION_A, case_id: FURTHER_CASE, document_id: ROUND },
+    { ...FURTHER_PHOTO, id: ATTEMPT, organization_id: ORGANIZATION_A, case_id: FURTHER_CASE },
     // Another case of the same organization, and the same case id under another organization.
     { ...PHOTO, organization_id: ORGANIZATION_A, case_id: ATTEMPT, title: 'Typenschild' },
     { ...PHOTO, id: CASE, organization_id: ORGANIZATION_B, case_id: CASE, title: 'Typenschild' },
-  ],
+  ].map((photo) => ({ document_id: null, ...photo })),
   photo_case_tokens: Object.entries(TOKENS).map(([state, token]) => ({
     token_hash: hash(token),
     organization_id: state === 'ended' ? ORGANIZATION_B : ORGANIZATION_A,
-    case_id: CASE,
+    case_id: FURTHER_STATES.includes(state) ? FURTHER_CASE : CASE,
+    round_id: FURTHER_STATES.includes(state) ? ROUND : null,
     expires_at: state === 'expired' ? '2020-01-01T00:00:00.000Z' : '2999-01-01T00:00:00.000Z',
   })),
 });
@@ -75,11 +87,34 @@ world.rpc = ({ name, args }) => {
       ? { data: null, error: null }
       : invalid;
   }
-  if (args.p_link_hash === hash(TOKENS.valid))
-    return { data: name === 'reserve_photo_case_file' && args.p_file_id === STORED_PHOTO.id, error: null };
-  if (args.p_link_hash === hash(TOKENS.sent)) return { data: true, error: null };
-  return invalid;
+  const state = LINKS.get(args.p_link_hash);
+  if (!state) return invalid;
+  if (name === 'open_photo_case_round')
+    return {
+      data: [
+        {
+          state,
+          round_id: ROUND,
+          wanted: state === 'asked' ? 'Ein <b>Foto</b>' : null,
+          photos: state === 'asked' ? [FURTHER_PHOTO] : [],
+        },
+      ],
+      error: null,
+    };
+  if (name === 'reserve_photo_case_file' && state === 'ready')
+    return { data: args.p_file_id === STORED_PHOTO.id, error: null };
+  return state === 'withdrawn'
+    ? { data: null, error: { code: 'P0001', message: 'photo_case_withdrawn' } }
+    : { data: state === 'received', error: null };
 };
+/** What the database says each link stands for. */
+const LINKS = new Map<unknown, string>([
+  [hash(TOKENS.valid), 'ready'],
+  [hash(TOKENS.sent), 'received'],
+  [hash(TOKENS.asked), 'asked'],
+  [hash(TOKENS.answered), 'received'],
+  [hash(TOKENS.withdrawn), 'withdrawn'],
+]);
 
 const handlers = {
   oeffnen: (await import('@/app/api/fotos/oeffnen/route')).POST,
@@ -224,8 +259,12 @@ for (const step of STEPS) {
 }
 limits.unavailable = false;
 
-// A valid link shows the business's name and phone number and nothing else of either side.
-const business = { name: 'Haustechnik Sonnenberg GmbH', phone: '0221 5550100' };
+// A valid link shows the business's name, address and phone number and nothing else of either side.
+const business = {
+  name: 'Haustechnik Sonnenberg GmbH',
+  address: ['Sonnenweg 1', '01234 Sonnenstadt'],
+  phone: '0221 5550100',
+};
 assert.deepEqual(await withToken('oeffnen', TOKENS.valid), {
   status: 200,
   // Of its photos, the page gets what it asked for, never a picture or a path, and none of another case.
@@ -236,6 +275,94 @@ assert.deepEqual(await withToken('oeffnen', TOKENS.sent), {
   status: 200,
   body: { state: 'received', business },
 });
+
+// A link for something further shows that request and what waits for it: of the first round not even that there were
+// photos. Once it is answered or taken back it shows no text either.
+assert.deepEqual(await withToken('oeffnen', TOKENS.asked), {
+  status: 200,
+  body: {
+    state: 'asked',
+    business,
+    photos: [FURTHER_PHOTO],
+    request: { id: ROUND, text: 'Ein <b>Foto</b>' },
+  },
+});
+assert.deepEqual(storeCalls(), [
+  {
+    name: 'open_photo_case_round',
+    args: { p_organization_id: ORGANIZATION_A, p_link_hash: hash(TOKENS.asked) },
+  },
+]);
+for (const [token, state] of [
+  [TOKENS.answered, 'received'],
+  [TOKENS.withdrawn, 'withdrawn'],
+] as const)
+  assert.deepEqual(await withToken('oeffnen', token), { status: 200, body: { state, business } });
+
+// The office takes the request back while the page opens, and the next one already has a photo: the page names nothing of it.
+const answersOf = world.rpc;
+const files = world.tables.photo_case_files ?? [];
+const NEXT_PHOTO = '12771000-0000-4000-8000-000000000014';
+world.rpc = (call) => {
+  const answer = answersOf(call);
+  if (call.name === 'open_photo_case_round')
+    files.push({
+      ...FURTHER_PHOTO,
+      id: NEXT_PHOTO,
+      organization_id: ORGANIZATION_A,
+      case_id: FURTHER_CASE,
+      document_id: null,
+    });
+  return answer;
+};
+const openedMeanwhile = await withToken('oeffnen', TOKENS.asked);
+assert.equal(openedMeanwhile.status, 200);
+assert.ok(!JSON.stringify(openedMeanwhile.body).includes(NEXT_PHOTO), 'a photo of the next request is named');
+world.rpc = answersOf;
+files.splice(
+  files.findIndex(({ id }) => id === NEXT_PHOTO),
+  1,
+);
+
+// Its answer reaches the function of the further sending under the link's own organization; a text of blanks is none.
+const ANSWER = { requestId: ROUND, text: ' Unten <i>links</i>. ', photoIds: [FURTHER_PHOTO.id] };
+const furtherCall = (answer: object) => call('senden', { token: TOKENS.asked, ...ANSWER, ...answer });
+for (const [text, stored] of [
+  [ANSWER.text, 'Unten <i>links</i>.'],
+  [' \n ', null],
+] as const) {
+  assert.deepEqual(await furtherCall({ text }), { status: 200, body: { repeated: false } });
+  assert.deepEqual(storeCalls(), [
+    {
+      name: 'send_photo_case_round',
+      args: {
+        p_organization_id: ORGANIZATION_A,
+        p_link_hash: hash(TOKENS.asked),
+        p_round_id: ROUND,
+        p_answer: stored,
+        p_photo_ids: [FURTHER_PHOTO.id],
+      },
+    },
+  ]);
+}
+assert.deepEqual(await call('senden', { token: TOKENS.withdrawn, ...ANSWER }), {
+  status: 409,
+  body: { error: 'photo_case_withdrawn' },
+});
+// No link does the other round's work, and no answer is larger than its page allows.
+const REFUSED_INPUT = { status: 400, body: { error: 'invalid_input' } };
+for (const refused of [
+  () => call('senden', { token: TOKENS.valid, ...ANSWER }),
+  () => withToken('senden', TOKENS.asked),
+  () => call('foto-fertig', { token: TOKENS.valid, ...FURTHER_PHOTO }),
+  () => withToken('foto-fertig', TOKENS.asked),
+  () => furtherCall({ text: 'x'.repeat(2001) }),
+  () => furtherCall({ photoIds: Array.from({ length: 6 }, () => FURTHER_PHOTO.id) }),
+  () => furtherCall({ requestId: 'N-1' }),
+]) {
+  assert.deepEqual(await refused(), REFUSED_INPUT);
+  assert.deepEqual(storeCalls(), []);
+}
 
 // The entry reaches the database as the office reads it; a repeat of a sent case says that nothing was changed.
 for (const [token, repeated] of [

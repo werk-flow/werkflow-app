@@ -30,6 +30,7 @@ interface UnifiedAuftraegeTableProps {
   pagedChildren?: boolean | undefined;
   projectAssignmentMap?: Record<string, string[]> | undefined;
   entries: UnifiedListEntry[];
+  preview?: UnifiedAuftraegeEntryListProps['preview'];
   clientMap: Record<string, string>;
   isAdminOrManager: boolean;
   sortColumn: SortColumn;
@@ -127,7 +128,7 @@ type UnifiedAuftraegeDesktopTableProps = {
 /** The desktop table: sortable header and the rows of jobs and expandable projects. */
 function UnifiedAuftraegeDesktopTable({ listProps, sort, table }: UnifiedAuftraegeDesktopTableProps) {
   return (
-    <div className="hidden md:block">
+    <div className={listProps.pagedChildren ? 'hidden @3xl:block' : 'hidden md:block'}>
       <Table list>
         <ColumnsTableHeader columns={table.columns} sort={sort} />
         <TableBody>
@@ -146,6 +147,7 @@ function UnifiedAuftraegeDesktopTable({ listProps, sort, table }: UnifiedAuftrae
 
 export function UnifiedAuftraegeTable({
   resetFilters,
+  preview,
   createAction,
   pagedChildren = false,
   projectAssignmentMap = {},
@@ -193,6 +195,7 @@ export function UnifiedAuftraegeTable({
   }
 
   const listProps: UnifiedAuftraegeEntryListProps = {
+    preview,
     entries,
     pagedChildren,
     projectAssignmentMap,
@@ -217,12 +220,12 @@ export function UnifiedAuftraegeTable({
   };
 
   return (
-    <>
+    <div className={pagedChildren ? '@container' : undefined}>
       {/* Mobile */}
       <UnifiedAuftraegeMobileCards {...listProps} />
 
       {/* Desktop */}
       <UnifiedAuftraegeDesktopTable listProps={listProps} sort={sort} table={table} />
-    </>
+    </div>
   );
 }

@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, type ReactElement } from 'react';
-import { History } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
@@ -19,10 +18,12 @@ const LOAD_FAILED = 'Ältere Einträge konnten nicht geladen werden. Versuche es
 export function EquipmentPredecessorHistorySection({
   equipmentId,
   initial,
+  stale,
 }: {
   equipmentId: string;
   initial: EquipmentPredecessorHistory;
-}): ReactElement | null {
+  stale: boolean;
+}): ReactElement {
   const [loaded, setLoaded] = useState<{
     firstPage: string;
     events: EquipmentPredecessorEvent[];
@@ -34,8 +35,6 @@ export function EquipmentPredecessorHistorySection({
   // first page that differs (a backdated event) starts the paging over.
   const firstPage = initial.events.map((event) => event.id).join(',');
   const older = loaded?.firstPage === firstPage ? loaded : undefined;
-  // Hidden while empty: the replaced Anlage has no history to continue.
-  if (initial.events.length === 0) return null;
   // An event recorded while paging shifts later offsets by one; each event shows once.
   const events = [
     ...new Map([...initial.events, ...(older?.events ?? [])].map((event) => [event.id, event])).values(),
@@ -59,16 +58,7 @@ export function EquipmentPredecessorHistorySection({
   }
 
   return (
-    <section className="rounded-lg border p-4" aria-labelledby="equipment-predecessor-history">
-      <div className="flex items-center gap-2">
-        <History className="size-4 text-muted-foreground" />
-        <h2 id="equipment-predecessor-history" className="text-base font-semibold">
-          Historie beim Vorgänger
-        </h2>
-      </div>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Was an der ersetzten Anlage passiert ist, neueste zuerst.
-      </p>
+    <>
       <EquipmentHistoryTimeline
         events={events}
         origin={(event) => `beim Vorgänger ${event.equipmentNumber} · ${event.equipmentName}`}
@@ -80,12 +70,13 @@ export function EquipmentPredecessorHistorySection({
           size="sm"
           className="mt-4"
           pending={isPending}
+          disabled={stale}
           onClick={() => void loadOlder(nextOffset)}
         >
           Ältere Einträge laden
         </Button>
       )}
       <ErrorText>{error}</ErrorText>
-    </section>
+    </>
   );
 }

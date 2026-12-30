@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
 
-import { logReadFailure } from '@/lib/data/read-request-cache';
+import { loggedRead, logReadFailure } from '@/lib/data/read-request-cache';
 import { toJob, type UpdateJobResult } from '@/lib/jobs/types';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { jobPlanWriteFailure } from '@/lib/jobs/write-refusals';
@@ -162,14 +162,31 @@ export async function transitionWorkExecution(input: {
   toState: WorkExecutionState;
   reason?: string;
   overrideGates?: boolean;
-}): Promise<WorkTransitionResult> {
+}): Promise<WorkTransitionResult & { jobUpdatedAt?: string }> {
   const parsed = transitionInputSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const auth = await authenticateAndAuthorize();
   if (!auth.success) return auth;
   const result = await transitionWorkExecutionAs(auth.context, parsed.data);
-  if (result.success) revalidateWork();
-  return result;
+  if (!result.success) return result;
+  revalidateWork();
+  if (parsed.data.targetType !== 'job') return result;
+
+  // The event's default and jobs_updated_at both use this transaction's now().
+  // Reading jobs here could pick up a later editor's stamp instead.
+  const { data, error } = await loggedRead(
+    'transitionWorkExecution: event read failed',
+    createSupabaseAdminClient()
+      .from('work_execution_events')
+      .select('created_at')
+      .eq('organization_id', auth.context.orgId)
+      .eq('job_id', parsed.data.targetId)
+      .eq('id', result.transition.event_id)
+      .single(),
+  );
+  // The write committed. On failure, leave the live refresh enabled.
+  if (error) return result;
+  return { ...result, jobUpdatedAt: data.created_at };
 }
 
 export async function clearProjectWorkExecutionOverride(input: {

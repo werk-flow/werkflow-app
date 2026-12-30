@@ -62,9 +62,9 @@ describe('day layout', () => {
 
   test('minutes into the day clamp to the day and short gaps count as travel', () => {
     const dayStart = new Date(2026, 8, 8, 0, 0, 0);
-    expect(minutesIntoDay(new Date(2026, 8, 8, 9, 30), dayStart)).toBe(570);
-    expect(minutesIntoDay(new Date(2026, 8, 7, 23, 0), dayStart)).toBe(0);
-    expect(minutesIntoDay(new Date(2026, 8, 9, 1, 0), dayStart)).toBe(1440);
+    expect(minutesIntoDay(new Date('2026-09-08T07:30:00Z'), dayStart)).toBe(570);
+    expect(minutesIntoDay(new Date('2026-09-07T21:00:00Z'), dayStart)).toBe(0);
+    expect(minutesIntoDay(new Date('2026-09-08T23:00:00Z'), dayStart)).toBe(1440);
     expect(
       travelGaps([
         { key: 'a', startMinutes: 480, endMinutes: 540 },
@@ -156,11 +156,10 @@ test('a resized end leaves a short break alone that starts with its block, so th
   ).toEqual([{ entryId: 'out', newUserId: 'u1', newTimestamp: '2026-09-07T22:30:00.000Z' }]);
 });
 
-describe('a DST day keeps the wall-clock grid', () => {
-  // The day view runs in the browser's zone; the business zone is the one that has the DST days.
-  const zone = process.env.TZ;
+describe.each(['Europe/Berlin', 'America/New_York', 'Asia/Tokyo'])('Berlin clock changes in %s', (device) => {
+  const zone = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   beforeAll(() => {
-    process.env.TZ = 'Europe/Berlin';
+    process.env.TZ = device;
   });
   afterAll(() => {
     process.env.TZ = zone;
@@ -171,10 +170,12 @@ describe('a DST day keeps the wall-clock grid', () => {
     const tenAm = Date.parse('2026-10-25T09:00:00Z');
     expect(minutesIntoDay(new Date(tenAm), dayStart)).toBe(600);
     expect(instantAtMinutes(dayStart, 600)).toBe(tenAm);
+    expect(instantAtMinutes(dayStart, 1440)).toBe(Date.parse('2026-10-25T23:00:00Z'));
+    expect(instantAtMinutes(dayStart, 150.5)).toBe(Date.parse('2026-10-25T00:30:30Z'));
     // The repeated hour shares its minutes: 02:30 summer time and 02:30 winter time.
     expect(wallMinutesFrom(dayStart, Date.parse('2026-10-25T00:30:00Z'))).toBe(150);
     expect(wallMinutesFrom(dayStart, Date.parse('2026-10-25T01:30:00Z'))).toBe(150);
-    expect(minutesIntoDay(new Date(2026, 9, 26, 0, 30), dayStart)).toBe(1440);
+    expect(minutesIntoDay(new Date('2026-10-25T23:30:00Z'), dayStart)).toBe(1440);
   });
 
   test('on the spring-forward day 10:00 sits at minute 600 and the skipped hour moves forward', () => {

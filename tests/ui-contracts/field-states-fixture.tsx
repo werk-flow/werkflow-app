@@ -11,6 +11,7 @@ import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { Input } from '@/components/ui/input';
 import { MonthPicker } from '@/components/ui/month-picker';
 import { QuantityStepper } from '@/components/ui/quantity-stepper';
+import { RadioGroup } from '@/components/ui/radio-group';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
@@ -97,6 +98,19 @@ export function FormPartsFixture(): ReactElement {
       <Field label="Hinweis">
         <Textarea value={note} maxLength={40} onChange={(event) => setNote(event.target.value)} />
       </Field>
+      {['', 'niedrig'].map((value) => (
+        <Field key={value} label={value ? 'Gesperrte Auswahl' : 'Ohne Auswahl'}>
+          <RadioGroup<string>
+            options={[
+              { value: 'niedrig', label: 'Niedrig', disabled: true },
+              { value: 'mittel', label: 'Mittel' },
+              { value: 'hoch', label: 'Hoch' },
+            ]}
+            value={value}
+            onChange={noop}
+          />
+        </Field>
+      ))}
       <CreateJobPlanningFields
         form={{
           ...planning,

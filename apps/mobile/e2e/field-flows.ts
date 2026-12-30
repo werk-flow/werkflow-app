@@ -75,4 +75,31 @@ export const FIELD_FLOWS: Readonly<Record<`${string}-F${number}`, FieldFlow>> = 
     screens: { '(app)/mehr/zeitkorrektur.tsx': 'screen-zeitkorrektur' },
     flows: ['time-correction.yaml'],
   },
+  'E16-F07': {
+    does: 'Opens an Einsatz and its instructions with or without signal',
+    platforms: BOTH,
+    screens: { '(app)/(heute)/einsatz/[jobId].tsx': 'screen-einsatz' },
+    flows: ['visit.yaml'],
+  },
+  'E16-F08': {
+    does: 'Writes an Arbeitsnachweis with photos and compares a refused decision before the customer signs again',
+    platforms: BOTH,
+    screens: {
+      '(app)/(heute)/einsatz/arbeitsnachweis/[jobId].tsx': 'screen-arbeitsnachweis',
+      '(app)/(heute)/einsatz/vergleich/[reportId].tsx': 'screen-vergleich',
+    },
+    flows: ['work-report.yaml'],
+  },
+  'E16-F09': {
+    does: 'Books material on an Einsatz, including offline',
+    platforms: BOTH,
+    screens: { '(app)/(heute)/einsatz/material.tsx': 'screen-material' },
+    flows: ['material.yaml'],
+  },
+  'E16-F10': {
+    does: 'Reports how an Einsatz ended, also without signal',
+    platforms: BOTH,
+    screens: { '(app)/(heute)/einsatz/abschluss/[jobId].tsx': 'screen-abschluss' },
+    flows: ['visit-outcome.yaml'],
+  },
 };

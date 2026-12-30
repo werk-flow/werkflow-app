@@ -6,6 +6,7 @@ import { useBanner } from '@/components/ui/banner';
 import type { useBusyIds } from '@/hooks/use-busy-id';
 import type { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { useServerAction } from '@/hooks/use-server-action';
+import { ownWrites } from '@/lib/realtime/own-writes';
 import type { ActionResult } from '@/lib/action-result';
 import {
   createJobMaterialLine,
@@ -53,13 +54,16 @@ async function bookMaterialRow(
   const preferredLocationId = row.locationId && row.locationId !== NO_LOCATION_VALUE ? row.locationId : null;
 
   return mode === 'plan' && jobId
-    ? await createJobMaterialLine({
-        jobId,
-        itemId: row.itemId,
-        preferredLocationId,
-        plannedQuantity: quantity,
-        notes: row.notes,
-      })
+    ? await ownWrites.track(
+        createJobMaterialLine({
+          jobId,
+          itemId: row.itemId,
+          preferredLocationId,
+          plannedQuantity: quantity,
+          notes: row.notes,
+        }),
+        { table: 'job_material_lines', jobId, itemId: row.itemId },
+      )
     : mode === 'plan' && projectId
       ? await createProjectMaterialLine({
           projectId,

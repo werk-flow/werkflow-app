@@ -1,6 +1,5 @@
 import dynamic from 'next/dynamic';
 import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
-import { RegionLoadError } from '@/components/shared/region-load-error';
 import { readOrganizationExports } from '@/lib/org-export/reads';
 import { readSettingsSectionMembership } from '@/lib/settings/section-access';
 
@@ -27,13 +26,12 @@ export default async function DatenexportSettingsPage() {
   const result = await readOrganizationExports(membership.orgId);
 
   return (
-    <div className="space-y-6">
+    <>
       <LiveRouteRefresh tables={['organization_exports']} />
-      {result.success ? (
-        <OrganizationExportSection exports={result.exports} />
-      ) : (
-        <RegionLoadError title="Datenexporte konnten nicht geladen werden" />
-      )}
-    </div>
+      <OrganizationExportSection
+        organizationId={membership.orgId}
+        exports={result.success ? result.exports : null}
+      />
+    </>
   );
 }

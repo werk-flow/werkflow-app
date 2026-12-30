@@ -78,7 +78,7 @@ begin
 end $$;
 -- What the accountant's next batch of this month would book.
 create function pg_temp.batch() returns jsonb language sql as $$
-  select nullif(app_private.preview_accounting_export(
+  select nullif(public.preview_accounting_export(
     '13331000-0000-4000-8000-000000000002', '13331000-0000-4000-8000-000000000010',
     date_trunc('month', pg_temp.today())::date,
     (date_trunc('month', pg_temp.today()) + interval '1 month - 1 day')::date) -> 'documents', '[]');
@@ -119,7 +119,7 @@ begin
       'supplier_payments_from', pg_temp.today() - 60),
     '[{"purpose":"expense","tax_category":"S","tax_rate_basis_points":1900,"account_number":"3200","tax_key":"9"},
       {"purpose":"money","account_number":"1200"}]');
-  perform app_private.record_supplier_invoice_payment(office, org, overpaid, gen_random_uuid(), 'payment', 1500,
+  perform public.record_supplier_invoice_payment(office, org, overpaid, gen_random_uuid(), 'payment', 1500,
     pg_temp.today());
   batch := pg_temp.batch();
   balance := pg_temp.supplier_balance();
@@ -159,18 +159,18 @@ begin
     jsonb_build_object('id', entry, 'other_document_id', invoice, 'other_document_number', 'R-101'));
   perform pg_temp.refused('a used up credit note', format('select pg_temp.set_off(%L, %L, 1)', credit, larger),
     'set_off_exceeds_open');
-  perform pg_temp.refused('a refund of a used up credit note', format($q$select app_private.record_supplier_invoice_payment(
+  perform pg_temp.refused('a refund of a used up credit note', format($q$select public.record_supplier_invoice_payment(
     %L, %L, %L, gen_random_uuid(), 'refund', 1, %L)$q$, office, org, credit, pg_temp.today()), 'refund_exceeds_credit');
   -- What the supplier is owed after its credits stays; only the two amounts it is made of are smaller.
   perform pg_temp.expect('the supplier''s balance', pg_temp.supplier_balance(), balance || jsonb_build_object(
     'open_cents', (balance ->> 'open_cents')::bigint - 4760, 'credit_cents', (balance ->> 'credit_cents')::bigint - 4760));
 
   -- A reduction of a used up credit note leaves an amount to pay on it, and nothing to set off.
-  reduction := app_private.record_supplier_invoice_payment(office, org, credit, gen_random_uuid(), 'reduction', 100,
+  reduction := public.record_supplier_invoice_payment(office, org, credit, gen_random_uuid(), 'reduction', 100,
     pg_temp.today(), 'Kulanz');
   perform pg_temp.expect('a used up credit note offers no set-off', public.list_open_item_page(office, org, 'supplier',
     false, 'R-103') #> '{rows,0}', '{"open_cents":100,"credit_cents":0,"set_off_invoice_count":0}');
-  perform app_private.reverse_invoice_payment(office, org, reduction, gen_random_uuid(), pg_temp.today(), 'Irrtum');
+  perform public.reverse_invoice_payment(office, org, reduction, gen_random_uuid(), pg_temp.today(), 'Irrtum');
 
   -- Neither document leaves its approval while the set-off stands.
   perform pg_temp.refused('reopening the invoice', format('select pg_temp.decide(%L, ''reopen'')', invoice),
@@ -180,11 +180,11 @@ begin
 
   -- The negative invoice pays the rest of the invoice down to zero.
   perform pg_temp.set_off(negative, invoice, 5950);
-  perform app_private.record_supplier_invoice_payment(office, org, invoice, gen_random_uuid(), 'reduction', 1190,
+  perform public.record_supplier_invoice_payment(office, org, invoice, gen_random_uuid(), 'reduction', 1190,
     pg_temp.today(), 'Kulanz');
   perform pg_temp.expect('two credits and a reduction close the invoice', pg_temp.detail(invoice),
     '{"open_cents":0,"credit_cents":0,"set_off_cents":10710}');
-  perform app_private.reverse_invoice_payment(office, org, (pg_temp.detail(invoice) #>> '{facts,0,id}')::uuid,
+  perform public.reverse_invoice_payment(office, org, (pg_temp.detail(invoice) #>> '{facts,0,id}')::uuid,
     gen_random_uuid(), pg_temp.today(), 'Irrtum');
   if (select count(*) from public.invoice_payments where organization_id = org and kind in ('payment', 'refund'))
     is distinct from paid then
@@ -269,7 +269,7 @@ begin
   end loop;
   foreach client in array array['anon', 'authenticated'] loop
     if has_table_privilege(client, 'public.supplier_credit_set_offs', 'SELECT, INSERT, UPDATE, DELETE')
-      or exists (select 1 from pg_proc where pronamespace = 'app_private'::regnamespace
+      or exists (select 1 from pg_proc where pronamespace in ('app_private'::regnamespace, 'public'::regnamespace)
         and proname in ('set_off_supplier_credit', 'reverse_supplier_credit_set_off', 'write_supplier_credit_set_off')
         and has_function_privilege(client, oid, 'EXECUTE')) then
       raise exception '% can reach the set-offs', client;

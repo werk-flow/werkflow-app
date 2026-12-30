@@ -32,7 +32,16 @@ export function TaskTabs({ desktop, counts, ...props }: Switch & { desktop: bool
     />
   );
 }
-export function AreaTabs(props: Switch) {
+export function AreaTabs(props: Switch & { areas?: ReadonlySet<string> | null }) {
   if (props.loading) return <TabStripSkeleton viewSwitch items={AREAS} />;
-  return <PageTabs label="Bereich" viewSwitch items={AREAS} value={props.value} onChange={props.onChange} />;
+  const { areas } = props;
+  return (
+    <PageTabs
+      label="Bereich"
+      viewSwitch
+      items={AREAS.filter(({ value }) => !areas || value === 'Alle' || areas.has(value))}
+      value={props.value}
+      onChange={props.onChange}
+    />
+  );
 }

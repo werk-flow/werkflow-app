@@ -66,7 +66,8 @@ export function useSkontoDay(record: InvoiceRecord, organizationId: string) {
           return;
         }
         attempt.settle();
-        await settle(since);
+        // A repeated save can answer for a version that was on screen before it started.
+        if (version < result.version) await settle(since);
         dates.discard(id);
       },
     },

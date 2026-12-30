@@ -8,10 +8,12 @@ import { SHARED_COPY } from './shared';
  * and dialogs of the area live in service.ts.
  */
 
-/** The action and the dialog title of a new service case. */
+/** The header uses the noun. The dialog names the action. */
+const SERVICE_CASE_ACTION = 'Servicefall';
 export const SERVICE_CASE_CREATE = 'Servicefall erfassen';
 
 export const EQUIPMENT_FORM_COPY = {
+  action: 'Anlage',
   create: 'Anlage erfassen',
   technicalSection: 'Technische Angaben und Kennungen',
   lifecycleSection: 'Installation, Inbetriebnahme und Gewährleistung',
@@ -23,12 +25,18 @@ export const MAINTENANCE_FORM_COPY = {
   createPlan: 'Wartungsplan anlegen',
 } as const;
 
-/** The service area's header: title, subpage navigation and the equipment subpage heading. */
+/** The service area's header: title and subpage navigation. */
 export const SERVICE_AREA_HEADER = {
   title: 'Service',
   navigation: 'Servicebereiche',
-  subpageHeading: 'Anlagen & Geräte',
 } as const;
+
+export function equipmentListSearch(page: Page): Locator {
+  return page.getByRole('textbox', {
+    name: 'Anlagen nach Nummer, Name, Hersteller, Modell, Kunde oder Kennung durchsuchen',
+    exact: true,
+  });
+}
 
 /** A create dialog of the service area, its first input and its submit. */
 type ServiceDialogForm = {
@@ -43,7 +51,7 @@ type ServiceDialogForm = {
 const SERVICE_DIALOG_FORMS: Record<string, readonly ServiceDialogForm[]> = {
   '/service/faelle': [
     {
-      open: SERVICE_CASE_CREATE,
+      open: SERVICE_CASE_ACTION,
       title: SERVICE_CASE_CREATE,
       input: '#service-summary',
       save: SHARED_COPY.action.save,
@@ -52,7 +60,7 @@ const SERVICE_DIALOG_FORMS: Record<string, readonly ServiceDialogForm[]> = {
   ],
   '/service/anlagen': [
     {
-      open: EQUIPMENT_FORM_COPY.create,
+      open: EQUIPMENT_FORM_COPY.action,
       title: EQUIPMENT_FORM_COPY.create,
       input: '#equipment-name',
       save: SHARED_COPY.action.save,
@@ -87,9 +95,9 @@ export function serviceDialogForms(route: string): readonly ServiceDialogForm[] 
   return SERVICE_DIALOG_FORMS[route] ?? [];
 }
 
-/** The „Servicefall erfassen“ trigger of the service case list. */
+/** The create button in the service case list header. */
 export function serviceCaseCaptureButton(scope: Page | Locator): Locator {
-  return scope.getByRole('button', { name: SERVICE_CASE_CREATE, exact: true });
+  return scope.getByRole('button', { name: SERVICE_CASE_ACTION, exact: true });
 }
 
 export function serviceFormTrigger(page: Page, form: ServiceDialogForm): Locator {

@@ -30,6 +30,7 @@ import {
   moveRequestDocumentToTrash,
   noAssigneeOption,
   REQUEST_DETAIL_TEXT,
+  linksMentioningRequests,
   requestBacklink,
   requestCaptureButton,
   openRequestCloseItem,
@@ -552,6 +553,6 @@ test.describe('A2 Anfragen @AUDIT-W1-A2', () => {
     await employeePage.goto('/dashboard');
     // The absence counts only once the employee's sidebar rendered its links, not on its loading shell.
     await expect(renderedMainNavigation(employeePage)).toBeVisible();
-    await expect(requestsNavLink(employeePage)).toHaveCount(0);
+    await expect(linksMentioningRequests(employeePage)).toHaveCount(0);
   });
 });

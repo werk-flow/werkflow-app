@@ -40,6 +40,8 @@ const requested: string[] = [];
 const rounds = new Map<string, number>();
 let round = 0;
 let embed: unknown;
+let visitCount: unknown;
+let jobQuery: URLSearchParams;
 let failPage = false;
 
 // Run the reader through PostgREST's real builder, including the tenant and job filters.
@@ -52,10 +54,13 @@ async function respond(input: RequestInfo | URL) {
   await new Promise<void>((resolve) => setImmediate(resolve));
   round++;
   const query = url.searchParams;
-  const embedded = table === 'jobs' && query.get('select')?.includes('detail_team:job_assignments(*)');
+  const select = query.get('select') ?? '';
+  const embedded = table === 'jobs' && select.includes('detail_team:job_assignments(*)');
+  if (embedded) jobQuery = query;
   if (
     failing.has(table) ||
     (embedded && failing.has('job_assignments')) ||
+    (embedded && select.includes('planning_occurrences') && failing.has('planning_occurrences')) ||
     (table === 'job_assignments' && failPage)
   )
     return Response.json({ code: '08006', message: 'connection failed' }, { status: 400 });
@@ -66,9 +71,9 @@ async function respond(input: RequestInfo | URL) {
   );
   const offset = Number(query.get('offset'));
   const page = result.slice(offset, offset + ROW_PAGE_SIZE);
-  return Response.json(embedded ? page.map((row) => ({ ...row, detail_team: embed })) : page, {
-    headers: { 'Content-Range': '0-0/1' },
-  });
+  return Response.json(
+    embedded ? page.map((row) => ({ ...row, detail_team: embed, scheduled_visits: visitCount })) : page,
+  );
 }
 
 const client = createClient<Database>('http://127.0.0.1:54321', 'synthetic-key', {
@@ -80,6 +85,8 @@ const logged = spyOn(console, 'error').mockImplementation(() => undefined);
 beforeEach(() => {
   failing.clear();
   embed = team;
+  visitCount = [{ count: 1 }];
+  jobQuery = new URLSearchParams();
   failPage = false;
   rounds.clear();
   round = 0;
@@ -93,6 +100,16 @@ afterAll(() => {
 });
 
 const read = () => readJobByNumber(employee, job.job_number, 'detail');
+
+test('the job lookup counts scheduled visits by job, never by legacy source or a separate request', async () => {
+  expect((await read()).success).toBe(true);
+  expect(requested).not.toContain('planning_occurrences');
+  expect(jobQuery.get('select')).toContain(
+    'scheduled_visits:planning_occurrences!planning_occurrences_job_id_fkey(count)',
+  );
+  expect(jobQuery.get('scheduled_visits.organization_id')).toBe(`eq.${employee.orgId}`);
+  expect(jobQuery.get('scheduled_visits.status')).toBe('eq.scheduled');
+});
 
 test('an assigned worker gets the project customer, visits and field-only team details', async () => {
   expect(await read()).toMatchObject({
@@ -122,7 +139,7 @@ test('another organization and a missing job stay absent even with a failing pro
   expect(logged).not.toHaveBeenCalled();
 });
 
-test('only the team grants access and a parallel project failure stays private on denial', async () => {
+test('only the team grants access and visit count and project failures stay private on denial', async () => {
   rows.job_assignments = [
     { ...member, user_id: 'coworker' },
     { ...member, organization_id: 'other' },
@@ -130,6 +147,9 @@ test('only the team grants access and a parallel project failure stays private o
   ];
   embed = [{ ...member, user_id: 'coworker' }];
   expect(await read()).toEqual({ success: false, error: 'not_authorized' });
+  visitCount = undefined;
+  expect(await read()).toEqual({ success: false, error: 'not_authorized' });
+  visitCount = [{ count: 1 }];
   failing.add('projects');
   const denied = await read();
   expect(denied).toEqual({ success: false, error: 'not_authorized' });
@@ -149,10 +169,37 @@ for (const table of Object.keys(rows)) {
   });
 }
 
+test('the office gets the exact visit total by id, including zero and more than a page', async () => {
+  for (const count of [0, ROW_PAGE_SIZE + 1]) {
+    visitCount = [{ count }];
+    const result = await readJobById({ ...employee, isManagerOrAbove: true }, job.id, 'detail');
+    expect(result).toMatchObject({ success: true, job: { scheduledVisitCount: count } });
+  }
+  expect(requested).not.toContain('planning_occurrences');
+});
+
+test('a missing or malformed visit count fails the read instead of allowing a schedule edit', async () => {
+  for (visitCount of [
+    undefined,
+    null,
+    [],
+    [null],
+    [{}],
+    [{ count: '0' }],
+    [{ count: -1 }],
+    [{ count: 0.5 }],
+    [{ count: 0 }, { count: 1 }],
+  ]) {
+    expect(await read()).toEqual({ success: false, error: 'load_failed' });
+    expect(logged).toHaveBeenCalledWith(expect.any(String), { code: 'malformed_result' });
+    logged.mockClear();
+  }
+});
+
 test('customer, team names and relations start together after the job and project', async () => {
   expect((await read()).success).toBe(true);
   expect(requested).not.toContain('job_assignments');
-  for (const table of ['clients', 'client_sites', 'client_contacts', 'planning_occurrences'])
+  for (const table of ['clients', 'client_sites', 'client_contacts'])
     expect(rounds.get(table)).toBe(rounds.get('profiles'));
 });
 

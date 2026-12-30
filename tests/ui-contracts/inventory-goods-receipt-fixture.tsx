@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { ReceivableLine } from '@/components/inventar/goods-receipt-button';
+import type { ReceivableLine } from '@/components/inventar/use-goods-receipt';
 import { GoodsReceiptDialog } from '@/components/inventar/goods-receipt-dialog';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
@@ -29,7 +29,7 @@ const LINES = [
 ];
 
 // The order goes to a Lager that is no longer active, so the receipt starts without a place.
-const ORDER: PurchaseOrderDetail = {
+export const ORDER: PurchaseOrderDetail = {
   id: '43400000-0000-4000-8000-000000000010',
   state: 'bestellt',
   supplierName: 'Rohrhandel Weserland',

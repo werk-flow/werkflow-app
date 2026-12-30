@@ -12,7 +12,6 @@ import { getInstalledEquipmentForClient } from '@/lib/installed-equipment/action
 import { getOrgMembersForUser } from '@/lib/members/queries';
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
 import { KundenDetailContent } from '@/components/kunden/kunden-detail-content';
-import { RecordPage } from '@/components/shared/record-page';
 import { RouteRedirect } from '@/components/shared/route-redirect';
 import { SiteAccessReviewOpener } from '@/components/kunden/site-access-review';
 import { readSiteAccessReview } from '@/lib/site-access-proposals/review-read';
@@ -104,19 +103,13 @@ async function KundenDetailData({ clientId }: { clientId: string }) {
     requestsResult,
   ] = await readKundenDetail(clientId, activeOrgId, user.id);
 
+  const recordKey = `${activeOrgId}:${user.id}:${clientId}`;
   // A missing or forbidden client leaves the page; a failed read must not look like one.
   if (
     !clientResult.success &&
     (clientResult.error === 'load_failed' || clientResult.error === 'unexpected_error')
   ) {
-    return (
-      <RecordPage
-        variant="standard"
-        back={{ label: 'Kunden', href: '/kunden' }}
-        fallback="Kunde"
-        state={{ kind: 'failed', message: 'Der Kunde konnte nicht geladen werden' }}
-      />
-    );
+    return <KundenDetailContent key={recordKey} read={null} />;
   }
 
   if (!clientResult.success) {
@@ -131,16 +124,17 @@ async function KundenDetailData({ clientId }: { clientId: string }) {
 
   return (
     <KundenDetailContent
-      client={client}
-      archivedAt={archivedAt}
-      sourceNumber={sourceNumber}
-      siteRoles={siteRolesResult.success ? siteRolesResult.roles : null}
-      relations={
-        relationsResult.success ? { contacts: relationsResult.contacts, sites: relationsResult.sites } : null
-      }
-      documents={clientDocumentsResult.success ? clientDocumentsResult.documents : null}
-      linkedWork={
-        jobsResult.success
+      key={recordKey}
+      read={{
+        client,
+        archivedAt,
+        sourceNumber,
+        siteRoles: siteRolesResult.success ? siteRolesResult.roles : null,
+        relations: relationsResult.success
+          ? { contacts: relationsResult.contacts, sites: relationsResult.sites }
+          : null,
+        documents: clientDocumentsResult.success ? clientDocumentsResult.documents : null,
+        linkedWork: jobsResult.success
           ? {
               jobs: jobsResult.jobs,
               projects: jobsResult.projects,
@@ -148,18 +142,18 @@ async function KundenDetailData({ clientId }: { clientId: string }) {
               jobAssignmentMap: jobsResult.jobAssignmentMap,
               nextVisits: jobsResult.nextVisits,
             }
-          : null
-      }
-      members={membersResult.success ? membersResult.members.map(customerPageMember) : null}
-      visibleColumns={visibleColumns}
-      currentUserId={user.id}
-      relationshipBundle={relationshipResult.success ? relationshipResult.data : null}
-      equipment={equipmentResult.success ? equipmentResult.equipment : []}
-      equipmentLoadFailed={!equipmentResult.success}
-      offers={offers}
-      conditions={conditions}
-      paymentTerms={paymentTerms}
-      requests={requestsResult.success ? requestsResult.requests : null}
+          : null,
+        members: membersResult.success ? membersResult.members.map(customerPageMember) : null,
+        visibleColumns,
+        currentUserId: user.id,
+        relationshipBundle: relationshipResult.success ? relationshipResult.data : null,
+        equipment: equipmentResult.success ? equipmentResult.equipment : [],
+        equipmentLoadFailed: !equipmentResult.success,
+        offers,
+        conditions,
+        paymentTerms,
+        requests: requestsResult.success ? requestsResult.requests : null,
+      }}
     />
   );
 }

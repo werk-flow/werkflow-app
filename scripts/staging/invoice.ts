@@ -4,13 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, type Page } from '@playwright/test';
 
 import { readOriginal } from '../../lib/testing/staging/original';
-import {
-  MEMBER_ROLES,
-  StagingFailure,
-  newRunId,
-  runOrganizationName,
-  type MemberRole,
-} from '../../lib/testing/staging/runs';
+import { MEMBER_ROLES, StagingFailure, newRunId, type MemberRole } from '../../lib/testing/staging/runs';
 import { SEND_INVITE_MESSAGES } from '../../components/mitarbeiter/invite-messages';
 import { ROLE_LABELS } from '../../lib/roles';
 import { DEFAULT_SETTINGS_SECTION_SLUG, getSettingsHref } from '../../lib/settings/sections';
@@ -20,11 +14,9 @@ import {
   createActor,
   failureLine,
   loadKit,
-  payInCheckout,
   pendingInviteCode,
   readDev,
   readStripe,
-  runOrganization,
   signIn,
   waitFor,
   withStagingBrowser,
@@ -32,6 +24,7 @@ import {
   type CheckoutMethod,
   type RunOrganization,
 } from './kit';
+import { onboardAdmin } from './onboarding';
 
 // `bun run staging:invoice` (.claude/skills/staging-journey/SKILL.md): E13's sandbox invoice end to
 // end on staging (werk-flow/werkflow-planning#245). For the test SEPA account and then the test card,
@@ -72,18 +65,7 @@ type Paid = { organization: RunOrganization; subscriptionId: string };
 /** Steps 1 and 2: the Admin pays in the sandbox Checkout and creates the run's organization. */
 async function payAndCreateOrganization(page: Page, admin: Actor, method: CheckoutMethod): Promise<Paid> {
   begin(`${method}: checkout`, 'checkout');
-  await signIn(page, admin);
-  await page.goto('/upgrade');
-  await hydrated(page);
-  await page.getByRole('button', { name: 'Weiter zur Zahlung' }).click();
-  await payInCheckout(page, method);
-  await hydrated(page);
-  await page.getByLabel('Name der Organisation').fill(runOrganizationName(admin.runId));
-  await page.getByRole('button', { name: 'Organisation erstellen' }).click();
-  await expect(
-    page.getByRole('alert').filter({ hasText: 'Organisation erstellt — Du bist jetzt Admin.' }),
-  ).toBeVisible({ timeout: 30_000 });
-  const organization = await runOrganization(kit, admin);
+  const organization = await onboardAdmin(kit, page, admin, method);
   const subscription = await waitFor(
     'active subscription on staging',
     async () => {
