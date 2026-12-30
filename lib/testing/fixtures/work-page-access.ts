@@ -407,6 +407,7 @@ assert.ok(
 // the failure, or its failed state with a retry. A failed read never sends a caller away as if their work
 // were missing or forbidden, never decides that they lead it, and never opens work to a caller without it.
 const { RegionLoadError } = await import('@/components/shared/region-load-error');
+const { RecordPageFrame } = await import('@/components/shared/record-page-frame');
 const { RouteRedirect } = await import('@/components/shared/route-redirect');
 const { LedProjectPage } = await import('@/components/auftraege/project-detail/led-project-overview');
 type Shown = 'work' | 'lead page' | 'sent away' | 'failed';
@@ -438,6 +439,8 @@ async function shownWhile(page: Render, failing: number): Promise<Shown> {
     throw error;
   }
   if (root.type === RegionLoadError) return 'failed';
+  if (page === jobPage && root.type === RecordPageFrame && field(root.props, 'state', 'kind') === 'failed')
+    return 'failed';
   if (root.type === LedProjectPage) return 'lead page';
   return root.type === RouteRedirect ? 'sent away' : 'work';
 }
