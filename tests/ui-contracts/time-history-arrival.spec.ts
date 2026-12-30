@@ -92,6 +92,9 @@ for (const role of ['employee', 'buero'] as const) {
       if (corrections.total === 4) {
         await page.setViewportSize({ width: 375, height: 812 });
         const more = requests.getByRole('button', { name: 'Alle anzeigen', exact: true });
+        // End must scroll the collapsed phone preview, even when the media query changes after resize.
+        await expect(more).toBeVisible();
+        await expect(more).toHaveAttribute('aria-expanded', 'false');
         const list = requests.getByRole('region', { name: 'Korrekturliste' });
         await list.focus();
         await page.keyboard.press('End');
