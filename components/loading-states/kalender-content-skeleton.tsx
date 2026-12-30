@@ -96,7 +96,7 @@ function WeekSkeleton({
 }): ReactElement {
   return (
     <>
-      <div aria-hidden="true" className="hidden sm:block">
+      <div aria-hidden="true" className="contents max-sm:hidden">
         <VisitLegend />
         <CalendarGrid columns={columns}>
           <CalendarGridHead columns={columns} loading="rows" />

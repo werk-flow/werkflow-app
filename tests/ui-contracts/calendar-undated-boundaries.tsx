@@ -2,6 +2,7 @@ import { role } from './calendar-undated-service-boundaries';
 import { createRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { OfficeStartLayout } from '@/components/dashboard/office-start-layout';
+import { CalendarReadError } from '@/components/kalender/calendar-read-error';
 import { CalendarContainer } from '@/components/kalender/calendar-container';
 import { EmbeddedCalendarContext } from '@/components/kalender/embedded-calendar-context';
 import { KalenderPageSkeleton } from '@/components/loading-states/kalender-page-skeleton';
@@ -19,10 +20,9 @@ const server = location.search.includes('server');
 if (server) document.body.innerHTML = renderToString(loading);
 const root = createRoot(document.body);
 
-function renderQueue(total: number | null | 'loading') {
-  if (total === 'loading') return root.render(loading);
+function week(total: number | null) {
   const office = role !== 'employee';
-  const calendar = (
+  return (
     <CalendarContainer
       organizationId="org-a"
       currentUserId="contract-caller"
@@ -49,6 +49,12 @@ function renderQueue(total: number | null | 'loading') {
       initialView="week"
     />
   );
+}
+
+function renderQueue(total: number | null | 'loading' | 'settings') {
+  if (total === 'loading') return root.render(loading);
+  const calendar =
+    total === 'settings' ? <CalendarReadError kind="preferences_failed" embedded={embedded} /> : week(total);
   root.render(
     <RealtimeProvider>
       <BannerProvider>

@@ -307,3 +307,77 @@ test('the phone dates leave the focused queue retry clickable in a short Start p
   await expect(retry).toHaveCount(0);
   await expect(queue).toBeFocused();
 });
+
+test('a catch-up after the first week failed keeps the retry and the current queue', async ({ page }) => {
+  await openWeek(page, 375, 'start');
+  await page.evaluate(() => window.renderQueue(6));
+  const plan = page.getByRole('region', { name: 'Kalenderansicht' });
+  const retry = plan.getByRole('button', { name: 'Erneut versuchen' });
+  const job = page.getByRole('button', { name: /^Einplanen: .*prüfen 1/ });
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+  await page.evaluate(() => window.calendarContract.resolveRead(0, '', false));
+  await expect(retry).toBeVisible();
+  await job.focus();
+  await page.evaluate(() => window.calendarContract.emit('jobs'));
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(2);
+  expect(await retry.isVisible()).toBe(true);
+  await expect(job).toBeFocused();
+  await expect(plan).toHaveAttribute('data-calendar-state', 'unavailable');
+  await page.evaluate(() => window.calendarContract.resolveRead(1, '', false));
+  await expect(retry).toBeEnabled();
+  await retry.press('Enter');
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(3);
+  await expect(retry).toBeDisabled();
+  await page.evaluate(() => window.calendarContract.resolveRead(2, 'Rohrprüfung'));
+  await expect(plan.getByText('Rohrprüfung')).toBeVisible();
+  await expect(plan).toBeFocused();
+});
+
+for (const pane of ['calendar', 'start']) {
+  test(`${pane} returns settings retry focus to the week unless the user moved on`, async ({ page }) => {
+    await openWeek(page, 375, pane);
+    const plan = page.getByRole('region', { name: 'Kalenderansicht' });
+    const retry = page.getByRole('button', { name: 'Erneut versuchen' });
+    await page.evaluate(() => window.renderQueue('settings'));
+    await retry.press('Enter');
+    await page.evaluate(() => window.renderQueue(6));
+    await expect(plan).toBeVisible();
+    expect(await plan.evaluate((node) => node === document.activeElement)).toBe(true);
+    if (pane === 'start') {
+      await page.evaluate(() => window.renderQueue('settings'));
+      await retry.press('Enter');
+      const tasks = page.getByRole('tab', { name: 'Aufgaben' });
+      await tasks.focus();
+      await page.evaluate(() => window.renderQueue(6));
+      await expect(retry).toHaveCount(0);
+      await expect(tasks).toBeFocused();
+    }
+  });
+}
+
+test('the 768 px legend stays readable while the week reveals Wednesday', async ({ page }) => {
+  await openWeek(page, 768, 'calendar');
+  await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
+  await page.evaluate(() => window.renderQueue(6));
+  const plan = page.getByRole('region', { name: 'Kalenderansicht' });
+  async function checkWeek() {
+    await expect(plan.locator('[data-today]')).toBeVisible();
+    const viewport = await plan.boundingBox();
+    const today = await plan.locator('[data-today]').boundingBox();
+    if (!viewport || !today) throw new Error('Missing week or today');
+    const legend = await controlPosition(plan.getByText('Geplant', { exact: true }));
+    expect.soft(today.x + today.width).toBe(viewport.x + viewport.width);
+    expect.soft(legend.x).toBe(viewport.x);
+  }
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+  await checkWeek();
+  await page.evaluate(() => window.calendarContract.resolveRead(0, '', false));
+  const retry = plan.getByRole('button', { name: 'Erneut versuchen' });
+  await expect(retry).toBeVisible();
+  await checkWeek();
+  await retry.press('Enter');
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(2);
+  await page.evaluate(() => window.calendarContract.resolveRead(1, 'Rohrprüfung'));
+  await expect(plan.getByText('Rohrprüfung')).toBeVisible();
+  await checkWeek();
+});
