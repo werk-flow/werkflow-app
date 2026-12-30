@@ -77,7 +77,7 @@ async function openMoreActivities(page: Page, state: LiveClockState) {
   await page.route('**/api/time-tracking-state?**', (route) =>
     route.fulfill({ json: { success: true, state } }),
   );
-  await mountClock(page, { withStyles: true });
+  await mountClock(page);
   await page.getByRole('button', { name: 'Laufende Zeiterfassung öffnen' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Weitere Aktivitäten …' }).click();
   return page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Aktivität wechseln' }) });
@@ -133,19 +133,22 @@ for (const { name, state, initial, jobId } of [
   });
 }
 
+async function openFromJobPage(page: Page, state: LiveClockState) {
+  await page.route('**/api/time-tracking-state?**', (route) =>
+    route.fulfill({ json: { success: true, state } }),
+  );
+  await mountClock(page);
+  await page.getByRole('button', { name: 'Aktivität am Auftrag wählen' }).click();
+  return page.getByRole('dialog');
+}
+
 for (const { name, state, jobId } of [
-  { name: 'takes its job when none is running', state: RUNNING_CLOCK_STATE, jobId: OPENED_JOB_ID },
   { name: 'takes its job on a break', state: BREAK_CLOCK_STATE, jobId: OPENED_JOB_ID },
   { name: 'takes its job when the running job is ineligible', state: LOST_ASSIGNMENT, jobId: OPENED_JOB_ID },
   { name: 'keeps an eligible running job', state: RESUMED_CLOCK_STATE, jobId: RESUME_JOB.id },
 ]) {
   test(`switching to travel from a job page ${name}`, async ({ page }) => {
-    await page.route('**/api/time-tracking-state?**', (route) =>
-      route.fulfill({ json: { success: true, state } }),
-    );
-    await mountClock(page);
-    await page.getByRole('button', { name: 'Aktivität am Auftrag wählen' }).click();
-    const dialog = page.getByRole('dialog');
+    const dialog = await openFromJobPage(page, state);
     const confirm = dialog.getByRole('button', { name: 'Aktivität wechseln' });
     await expect(confirm).toBeDisabled();
     await dialog.getByRole('button', { name: 'Fahrt', exact: true }).click();
@@ -153,6 +156,29 @@ for (const { name, state, jobId } of [
     await expect
       .poll(() => page.evaluate(() => window.clockContract.transitions))
       .toMatchObject([{ action: 'switch', selection: { kind: 'travel', allocationKind: 'job', jobId } }]);
+  });
+}
+
+for (const { name, state, confirm, action } of [
+  {
+    name: 'puts work without a job on it',
+    state: RUNNING_CLOCK_STATE,
+    confirm: 'Aktivität wechseln',
+    action: 'switch',
+  },
+  {
+    name: 'recovers work on an ineligible job',
+    state: { ...LOST_ASSIGNMENT, recoveryReason: 'open_too_long' },
+    confirm: 'Prüfen und fortsetzen',
+    action: 'recover_continue',
+  },
+]) {
+  test(`confirming the untouched dialog from a job page ${name}`, async ({ page }) => {
+    const dialog = await openFromJobPage(page, state);
+    await dialog.getByRole('button', { name: confirm }).click();
+    await expect
+      .poll(() => page.evaluate(() => window.clockContract.transitions))
+      .toMatchObject([{ action, selection: { kind: 'work', allocationKind: 'job', jobId: OPENED_JOB_ID } }]);
   });
 }
 

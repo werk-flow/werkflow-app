@@ -91,6 +91,7 @@ type TimeActivityDraft = ReturnType<typeof useTimeActivityDraft>['draft'];
 /** The activity the dialog builds: kind, job and qualifiers, seeded from the running activity. */
 function useTimeActivityDraft(state: LiveClockState | null, preferredJobId: string | null) {
   const current = state?.currentActivity;
+  const running = current?.jobId ?? null;
   const [kind, setKind] = useState<TimeSegmentKind>(current?.kind ?? 'work');
   // Undefined follows the clock's default. Null is an explicit choice of no job.
   const [pickedJobId, setJobId] = useState<string | null>();
@@ -105,7 +106,7 @@ function useTimeActivityDraft(state: LiveClockState | null, preferredJobId: stri
   const draft = {
     kind,
     setKind,
-    jobId: pickedJobId === undefined ? (current?.jobId ?? null) : pickedJobId,
+    jobId: pickedJobId === undefined ? (running ?? preferredJobId) : pickedJobId,
     setJobId,
     internalType,
     setInternalType,
@@ -120,11 +121,9 @@ function useTimeActivityDraft(state: LiveClockState | null, preferredJobId: stri
   const isUnchanged = isUnchangedActivity(state, draft, recovery);
   // Show what is running until the selection changes. The running job then carries over only
   // while the resume activity still holds it, which is while its person may clock on it.
-  if (!isUnchanged && pickedJobId === undefined) {
-    const running = current?.jobId ?? null;
-    const isEligible = running !== null && running === state?.resumeActivity?.jobId;
-    const fallback = preferredJobId === running ? null : preferredJobId;
-    draft.jobId = isEligible ? running : fallback;
+  const isIneligible = running !== null && running !== state?.resumeActivity?.jobId;
+  if (!isUnchanged && pickedJobId === undefined && isIneligible) {
+    draft.jobId = preferredJobId === running ? null : preferredJobId;
   }
   return { draft, isUnchanged, recovery };
 }
