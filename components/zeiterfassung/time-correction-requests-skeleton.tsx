@@ -16,8 +16,9 @@ export const CORRECTION_HEADINGS = {
   approvals: { title: 'Zeitkorrekturen prüfen', note },
 };
 
-// A stack shares the first screen with the entries. Only the side column can
-// grow with the number of corrections and the length of their answers.
+// Leave the first answer and the entries heading above the phone dock.
+// Browsers can scroll only the caret into view. Give the rest of the field
+// scroll padding and leave room for the final button's outline at the end.
 export function CorrectionHistoryBody({
   children,
   interactive = false,
@@ -27,7 +28,7 @@ export function CorrectionHistoryBody({
 }) {
   return (
     <div
-      className="focus-surface -mx-1 h-96 max-h-[50svh] overflow-y-auto px-1 md:h-72 @4xl/detail:contents"
+      className="focus-surface -mx-1 h-85 max-h-[50svh] scroll-py-10 overflow-y-auto px-1 pb-1 md:h-72 lg:h-56 @4xl/detail:contents"
       role={interactive ? 'region' : undefined}
       aria-label={interactive ? 'Korrekturliste' : undefined}
       tabIndex={interactive ? 0 : undefined}

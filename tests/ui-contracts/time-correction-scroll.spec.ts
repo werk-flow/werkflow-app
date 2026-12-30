@@ -1,0 +1,45 @@
+import { expect, test } from '@playwright/test';
+import { appFonts } from './app-fonts';
+import { openContractFixture } from './open-fixture';
+
+test('phone history leaves the entries heading above the dock and shows the full disclosure outline', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.addInitScript(() => {
+    window.correctionHistory = { total: 4 };
+  });
+  await openContractFixture(page, 'entry-history-employee', {
+    stylesheet: true,
+    extraCss: appFonts() + 'main { padding-inline: 1rem; }',
+  });
+  const corrections = page.getByRole('region', { name: 'Zeitkorrekturen', exact: true });
+  const list = corrections.getByRole('region', { name: 'Korrekturliste' });
+  const more = list.getByRole('button', { name: 'Alle anzeigen', exact: true });
+  const heading = page.getByRole('heading', { name: 'Zeiteinträge', exact: true });
+  await expect(more).toBeAttached();
+  await page.evaluate(() => document.fonts.ready);
+  // At 375 × 812 the employee shell leaves y 165–633 between the history tabs and the clock dock.
+  const top = await corrections.evaluate((node) => node.getBoundingClientRect().top);
+  const bottom = await heading.evaluate((node) => node.getBoundingClientRect().bottom);
+  expect.soft(bottom - top).toBeLessThanOrEqual(633 - 165);
+
+  await list.focus();
+  await page.keyboard.press('Tab');
+  const answer = list.getByTestId('time-correction-contract-correction').getByRole('textbox');
+  await expect(answer).toBeFocused();
+  await expect(answer).toBeInViewport({ ratio: 1 });
+
+  const third = list.getByTestId('time-correction-history-3');
+  await third.getByRole('button', { name: 'Erneut einreichen' }).press('Tab');
+  await expect(more).toBeFocused();
+  const outlineBottom = await more.evaluate((button) => {
+    const style = getComputedStyle(button);
+    return (
+      button.getBoundingClientRect().bottom + parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth)
+    );
+  });
+  expect(outlineBottom).toBeLessThanOrEqual(
+    await list.evaluate((node) => node.getBoundingClientRect().bottom),
+  );
+});
