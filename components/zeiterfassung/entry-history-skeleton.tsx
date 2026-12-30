@@ -214,17 +214,28 @@ export function HistoryLoading({ office }: { office: boolean }) {
 export const ACTIVITY_ROW = 'flex flex-col min-h-13 gap-2 md:flex-row md:items-center md:py-2';
 
 function loadingRow(index: number, office: boolean) {
+  const action = <Skeleton className="h-11 w-28 md:h-7.5" />;
   return (
     <ListRow key={index} skeleton variant="result" className={office ? 'space-y-1' : ACTIVITY_ROW}>
       <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <Skeleton className="h-5 w-24" />
           <Skeleton className="h-5 w-20" />
         </div>
         {office && <Skeleton className="h-5 w-32" />}
         {office && <Skeleton className="h-5 w-40" />}
       </div>
-      <Skeleton className="h-11 w-28 md:h-7.5" />
+      {office ? (
+        action
+      ) : (
+        <div className="flex flex-wrap items-center gap-1">
+          {action}
+          {/* Show a separately correctable end once per day. */}
+          {index === 0 && (
+            <Skeleton className="h-11 md:h-7.5" style={{ width: 'calc(var(--text-action) * 11)' }} />
+          )}
+        </div>
+      )}
     </ListRow>
   );
 }

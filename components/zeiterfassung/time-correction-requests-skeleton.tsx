@@ -1,5 +1,6 @@
 import { Check, HelpCircle, X } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { DETAIL_CONTAINER } from '@/components/shared/detail-columns';
 import { Section } from '@/components/shared/section';
 import { Button } from '@/components/ui/button';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
@@ -172,10 +173,26 @@ export function TimeCorrectionRequestsSkeleton({ mode }: { mode: CorrectionMode 
       <span className="sr-only">Zeitkorrekturen werden geladen.</span>
       {/* Show all three headings in the stack. The side column also has room for the answers. */}
       {!approvals && (
-        <ul className="flex h-full flex-col divide-y @4xl/detail:hidden">
+        <ul className={cn(DETAIL_CONTAINER, 'flex h-full flex-col divide-y @4xl/detail:hidden')}>
           {rows.map((index) => (
             <ListRow key={index} variant="record" skeleton asChild className="flex flex-1 items-center gap-3">
-              <li>{heading}</li>
+              <li>
+                {heading}
+                {/* Only the wide office stack shows a review bar above the fold.
+                    At that width the employee already sees the side column instead. */}
+                {index === rows.length - 1 && (
+                  <div className="hidden gap-2 @4xl/detail:flex">
+                    <Skeleton className="h-7.5 w-24" />
+                    {['clarify', 'reject', 'approve'].map((action) => (
+                      <Skeleton
+                        key={action}
+                        className="h-7.5"
+                        style={{ width: 'calc(var(--spacing) * 27)' }}
+                      />
+                    ))}
+                  </div>
+                )}
+              </li>
             </ListRow>
           ))}
         </ul>

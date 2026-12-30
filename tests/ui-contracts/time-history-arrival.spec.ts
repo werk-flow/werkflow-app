@@ -66,22 +66,50 @@ for (const role of ['employee', 'buero'] as const) {
       await expect(requests.locator('[aria-busy=true]')).toBeVisible();
       await expect(entries.locator('[data-skeleton]:visible')).not.toHaveCount(0);
       await page.evaluate(() => document.fonts.ready);
-      const measure = async () => {
+      const measure = async (state: 'loading' | 'entriesOnly' | 'ready') => {
         const frames = new Map<number, LoadingFrame>();
         for (const width of [320, 375, 640, 768, 1280, 1920]) {
           await page.setViewportSize({ width, height: 800 });
-          frames.set(width, await historyFrame(requests, entries));
+          const frame = await historyFrame(requests, entries);
+          frames.set(width, frame);
+          if (!('submitted' in corrections)) continue;
+          if (state !== 'ready') {
+            const summaries = requests.locator('li[data-skeleton]:visible');
+            await expect(summaries).toHaveCount(3);
+            await expect(requests.getByRole('button', { includeHidden: true })).toHaveCount(0);
+            if (width <= 768)
+              await expect(summaries.locator('[data-slot="skeleton"]:visible')).toHaveCount(6);
+          }
+          // Narrow office review buttons start below the scroll pane. The wide pane shows one set.
+          if (!own && width <= 768) continue;
+          const placeholderRow = own
+            ? entries.locator('#history-day-loading-0 + div > [data-skeleton]:first-child')
+            : requests.locator('li[data-skeleton]:visible');
+          const readyRow = own
+            ? entries.locator('[data-time-entry="correction:day:start"]')
+            : requests.getByTestId('time-correction-history-1');
+          const actions = (own ? state === 'loading' : state !== 'ready')
+            ? placeholderRow.locator(':scope > :last-child > [data-slot="skeleton"]:visible')
+            : readyRow.getByRole('button');
+          const boxes = await actions.evaluateAll((buttons) =>
+            buttons.map((button) => {
+              const { x, y, width, height } = button.getBoundingClientRect();
+              return { x, y, width, height };
+            }),
+          );
+          expect(boxes, `${state} at ${width} px`).toHaveLength(own ? 2 : 4);
+          for (const [index, box] of boxes.entries()) frame.parts[`action ${index}`] = box;
         }
         return frames;
       };
-      const loading = await measure();
+      const loading = await measure('loading');
       await page.evaluate(() => window.releaseHistory());
       await expect(entries.locator('[data-time-entry]:visible')).not.toHaveCount(0);
-      const entriesOnly = await measure();
+      const entriesOnly = await measure('entriesOnly');
       await page.evaluate(() => window.releaseCorrections());
       await expect(requests.locator('[aria-busy=true]')).toHaveCount(0);
       await expect(requests.locator('[data-testid^="time-correction-"]')).toHaveCount(corrections.total);
-      const ready = await measure();
+      const ready = await measure('ready');
       for (const [width, frame] of ready) {
         for (const [state, before] of Object.entries({ loading, entriesOnly })) {
           const previous = before.get(width);

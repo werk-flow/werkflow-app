@@ -77,9 +77,14 @@ test('the employee day stays above its activities and the first row keeps its lo
     { height: 34, activities: 3 },
     { height: 34, activities: 2 },
   ]);
-  const actions = loadingRows.locator(':scope > [data-slot="skeleton"]');
+  const actions = loadingRows.locator(':scope > :last-child > [data-slot="skeleton"]:first-child');
   await expect(actions).toHaveCount(5);
   for (const action of await actions.all()) await expect(action).toHaveCSS('height', '44px');
+  expect(
+    await actions.evaluateAll((buttons) =>
+      buttons.map((button) => button.nextElementSibling?.getBoundingClientRect().height ?? 0),
+    ),
+  ).toEqual([44, 0, 0, 44, 0]);
   const loadingTop = await loadingRows.evaluateAll(firstRowTop);
   await page.evaluate(() => window.releaseHistory());
   const day = history.getByRole('heading', { level: 3 });
