@@ -1,12 +1,17 @@
 import 'server-only';
 
+import { getParkedJobs } from '@/lib/jobs/actions';
 import { jobListQuery } from '@/lib/jobs/list-page';
 import { readJobListPage } from '@/lib/jobs/list-server';
 import { getJobDisplayTitle } from '@/lib/jobs/types';
 import { splitEntries } from '@/lib/jobs/unified-list';
 import { logError } from '@/lib/logging';
 import { resolveActionContext } from '@/lib/org/action-context';
-import type { UndatedJobs } from './calendar-undated';
+
+export type UndatedJobs = {
+  total: number;
+  jobs: { id: string; title: string; customer: string | null; location: string | null }[];
+};
 
 /** The office preview uses the active list's own order and total, independent of the visible dates. */
 export async function readUndatedJobs(organizationId: string): Promise<UndatedJobs | null> {
@@ -45,4 +50,20 @@ export async function readUndatedJobs(organizationId: string): Promise<UndatedJo
     logError('kalender.page.undated_read_failed', error);
     return null;
   }
+}
+
+/**
+ * The Parkplatz and, for a caller that names its organization, the jobs without a date. Each keeps
+ * its own outcome: `undated` is null after its read failed and absent when nobody asked for it.
+ */
+export async function readCalendarQueues({
+  organizationId,
+}: {
+  organizationId?: string | undefined;
+}): Promise<Awaited<ReturnType<typeof getParkedJobs>> & { undated: UndatedJobs | null | undefined }> {
+  const [parked, undated] = await Promise.all([
+    getParkedJobs(),
+    organizationId ? readUndatedJobs(organizationId) : undefined,
+  ]);
+  return { ...parked, undated };
 }

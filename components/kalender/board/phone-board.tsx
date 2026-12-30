@@ -168,7 +168,7 @@ function coversDate(date: string) {
     item.startDate <= date && date < item.endDateExclusive;
 }
 
-function personDay(props: PhoneProps, group: PhoneRow, date: string) {
+function phoneGroupDay(props: PhoneProps, group: PhoneRow, date: string) {
   const { person, visits, absences } = group;
   const covers = coversDate(date);
   const jobs = visits.filter(covers);
@@ -180,7 +180,7 @@ function personDay(props: PhoneProps, group: PhoneRow, date: string) {
 function phonePersonDay(props: PhoneProps, group: PhoneRow, column: BoardColumn) {
   const { person } = group;
   const { date } = column;
-  const items = personDay(props, group, date);
+  const items = phoneGroupDay(props, group, date);
   if (!items) return null;
   const { jobs, away } = items;
   const empty = !jobs.length && !away.length;
@@ -279,7 +279,7 @@ export function phoneWeekPreview(props: PhoneProps) {
     const groups = [];
     for (const [index, person] of model.rowModels.entries()) {
       const group = (rows[index] ??= phoneWeekRow(props, person, null));
-      const items = personDay(props, group, column.date);
+      const items = phoneGroupDay(props, group, column.date);
       if (!items) continue;
       const away = Math.min(items.away.length, remaining);
       const visits = items.jobs

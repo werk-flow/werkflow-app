@@ -1,7 +1,7 @@
 'use client';
 
 import type { TimeEntry } from '@/lib/time-tracking/types';
-import { CalendarUndated, type UndatedJobs } from './calendar-undated';
+import { CalendarUndated } from './calendar-undated';
 import type { UndatedLayout } from './calendar-undated-skeleton';
 import { CalendarHeader } from './calendar-header';
 import { Button } from '@/components/ui/button';
@@ -14,6 +14,7 @@ import type { CalendarMember } from './members';
 import type { CalendarOverlays } from './use-calendar-overlays';
 import type { CalendarViewScope } from './use-calendar-view-scope';
 import type { CalendarViewState } from './use-calendar-view-state';
+import type { UndatedQueue } from './use-parking-data';
 
 type CalendarToolbarProps = {
   viewState: CalendarViewState;
@@ -22,7 +23,7 @@ type CalendarToolbarProps = {
   members: CalendarMember[];
   isAdminOrManager: boolean;
   phone: boolean;
-  undatedJobs?: UndatedJobs | null | undefined;
+  undated: UndatedQueue | undefined;
   undatedLayout?: UndatedLayout | undefined;
   parkingFailed: boolean;
   parkingLoading: boolean;
@@ -39,7 +40,7 @@ export function CalendarToolbar({
   members,
   isAdminOrManager,
   phone,
-  undatedJobs,
+  undated,
   undatedLayout,
   parkingFailed,
   parkingLoading,
@@ -61,12 +62,7 @@ export function CalendarToolbar({
       onSilentRefresh={onSilentRefresh}
       queue={
         isAdminOrManager && (
-          <CalendarUndated
-            visible={board}
-            data={undatedJobs}
-            layout={undatedLayout}
-            onPlanned={onSilentRefresh}
-          >
+          <CalendarUndated visible={board} queue={undated} layout={undatedLayout} onPlanned={onSilentRefresh}>
             <Button
               variant={overlays.dispatchPanelOpen ? 'selected' : 'ghost'}
               size="sm"

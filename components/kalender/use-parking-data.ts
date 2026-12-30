@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { readInBackground } from '@/lib/data/background-read-client';
+import type { UndatedJobs } from '@/lib/calendar/calendar-undated-read';
 import type { CalendarJob } from '@/lib/jobs/types';
 import { liveUpdatesHeld } from '@/lib/ui/interaction-hold';
 import type { JobParkingContext } from '@/lib/parking/types';
@@ -12,14 +13,52 @@ type ParkingReadOptions = {
   isAdminOrManager: boolean;
 };
 
+type ReadQueue = { shown: UndatedJobs | null; failed: boolean };
+/** The jobs without a date: the last list that arrived, and whether a later read of them failed. */
+export type UndatedQueue = ReadQueue & { retry: () => Promise<unknown> };
+
+function nextQueue(previous: UndatedJobs | null, read: UndatedJobs | null): ReadQueue {
+  return { shown: read ?? previous, failed: read === null };
+}
+
+/** A new page render replaces the queue. Without server data the caller has none. */
+function useUndatedQueue(server: UndatedJobs | null | undefined) {
+  const [state, setState] = useState({ server, queue: nextQueue(null, server ?? null) });
+  if (server !== state.server) setState({ server, queue: nextQueue(state.queue.shown, server ?? null) });
+  const commitUndated = useCallback(
+    (read: UndatedJobs | null) =>
+      setState((current) => ({ ...current, queue: nextQueue(current.queue.shown, read) })),
+    [],
+  );
+  return { undatedQueue: server === undefined ? undefined : state.queue, commitUndated };
+}
+
+/** The page already rendered the jobs without a date, so its first read asks for the Parkplatz alone. */
+export function useFirstParkedRead(
+  missing: boolean,
+  read: (onlyEvents: boolean, withUndated: boolean) => Promise<boolean>,
+) {
+  useEffect(() => {
+    if (missing) void read(false, false);
+  }, [missing, read]);
+}
+
 /**
  * Parked jobs are not range-scoped; they ride the planning invalidation set
  * through `readPlanningExtras` and keep their own generation guard. The
  * request id ref lets an operation start obsolete a running read. An
  * optimistic edit through `updateParkedJobs` stays unconfirmed until the next
- * read replaces the list (lib/ui/unconfirmed.ts).
+ * read replaces the list (lib/ui/unconfirmed.ts). The jobs without a date come
+ * with every read after the first, which the page already rendered. A request
+ * that never arrives reports the Parkplatz failure for both.
  */
-export function useParkedJobs({ isScopeActive, isAdminOrManager }: ParkingReadOptions) {
+export function useParkedJobs({
+  isScopeActive,
+  isAdminOrManager,
+  organizationId,
+  undatedJobs,
+}: ParkingReadOptions & { organizationId: string; undatedJobs: UndatedJobs | null | undefined }) {
+  const { undatedQueue, commitUndated } = useUndatedQueue(undatedJobs);
   const [parked, setParked] = useState<{ jobs: CalendarJob[]; unconfirmed: boolean; loaded: boolean }>({
     jobs: [],
     loaded: false,
@@ -28,22 +67,27 @@ export function useParkedJobs({ isScopeActive, isAdminOrManager }: ParkingReadOp
   const [parkedJobsFailed, setParkedJobsFailed] = useState(false);
   const parkedJobsRequestIdRef = useRef(0);
   const readParkedJobs = useCallback(
-    async (onlyEvents: boolean): Promise<boolean> => {
+    async (onlyEvents: boolean, withUndated = true): Promise<boolean> => {
       if (!isScopeActive() || !isAdminOrManager) return false;
       const requestId = ++parkedJobsRequestIdRef.current;
-      const result = await readInBackground('parked-jobs', {}).catch(() => null);
+      const result = await readInBackground('parked-jobs', withUndated ? { organizationId } : {}).catch(
+        () => null,
+      );
       if (!isScopeActive() || parkedJobsRequestIdRef.current !== requestId) return false;
+      // Nothing moves under a drag or the cursor: the live view reads once after the hold.
+      const held = onlyEvents && liveUpdatesHeld();
+      if (!held && result && 'undated' in result && result.undated !== undefined)
+        commitUndated(result.undated);
       if (!result?.success) {
         setParkedJobsFailed(true);
         return false;
       }
-      // Nothing moves under a drag or the cursor: the live view reads once after the hold.
-      if (onlyEvents && liveUpdatesHeld()) return true;
+      if (held) return true;
       setParkedJobsFailed(false);
       setParked({ jobs: result.jobs, unconfirmed: false, loaded: true });
       return true;
     },
-    [isAdminOrManager, isScopeActive],
+    [isAdminOrManager, isScopeActive, organizationId, commitUndated],
   );
   const fetchParkedJobs = useCallback(() => readParkedJobs(false), [readParkedJobs]);
   const readPlanningExtras = useCallback<PlanningExtrasRead>(
@@ -56,10 +100,12 @@ export function useParkedJobs({ isScopeActive, isAdminOrManager }: ParkingReadOp
     [],
   );
   return {
+    undated: undatedQueue && { ...undatedQueue, retry: fetchParkedJobs },
     parkedJobsFailed,
     parkedJobs: parked.jobs,
     parkedJobsUnconfirmed: parked.unconfirmed,
     updateParkedJobs,
+    readParkedJobs,
     fetchParkedJobs,
     readPlanningExtras,
     parkedJobsRequestIdRef,

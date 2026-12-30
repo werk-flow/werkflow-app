@@ -90,6 +90,16 @@ for (const width of [320, 375, 768, 1280, 1920]) {
   }
 }
 
+/** One job event, answered with the same week and the given queue. */
+async function changeJobs(page: Page, read: number, total: number | null) {
+  await page.evaluate((count) => {
+    window.undatedOnServer = count;
+    window.calendarContract.emit('jobs');
+  }, total);
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(read + 1);
+  await page.evaluate((index) => window.calendarContract.resolveRead(index, 'Rohrprüfung'), read);
+}
+
 async function controlPosition(control: Locator) {
   return control.evaluate((element) => {
     const { x, y, height } = element.getBoundingClientRect();
@@ -125,8 +135,8 @@ test('the wide rail keeps its panel controls and list link in place through refu
   }
 
   await page.evaluate(() => {
-    window.addEventListener('ui-contract:route-refresh', () => window.renderQueue(1));
     window.renderQueue(null);
+    window.undatedOnServer = 1;
   });
   await expect(retry).toBeVisible();
   await checkControls('failed', false);
@@ -136,7 +146,10 @@ test('the wide rail keeps its panel controls and list link in place through refu
   await checkControls('empty', false);
   await page.evaluate(() => window.renderQueue(6));
   await checkControls('full', true);
-  await page.evaluate(() => window.renderQueue(null));
+  await page.evaluate(() => {
+    window.renderQueue(null);
+    window.undatedOnServer = 1;
+  });
   await expect(queue.getByRole('status')).toBeVisible();
   await checkControls('stale', false);
   await retry.click();
@@ -150,8 +163,8 @@ test('the queue retries independently and holds stale jobs inert until recovery'
   const retry = queue.getByRole('button', { name: 'Erneut versuchen', exact: true });
   const job = queue.getByRole('button', { name: /^Einplanen:/ });
   await page.evaluate(() => {
-    window.addEventListener('ui-contract:route-refresh', () => window.renderQueue(1));
     window.renderQueue(null);
+    window.undatedOnServer = 1;
   });
   await expect(retry).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
@@ -159,7 +172,7 @@ test('the queue retries independently and holds stale jobs inert until recovery'
   await expect(plan.getByText('Rohrprüfung')).toBeVisible();
   await retry.press('Enter');
   await expect(job).toBeEnabled();
-  await page.evaluate(() => window.renderQueue(null));
+  await changeJobs(page, 1, null);
   await expect(queue.getByRole('status')).toBeVisible();
   await expect(job).toBeVisible();
   // Stale jobs remain visible. Neither keyboard focus nor a pointer can reach them.
@@ -176,12 +189,77 @@ test('the queue retries independently and holds stale jobs inert until recovery'
     }),
   ).toEqual({ inert: true, focused: false, hit: false });
   await expect(queue.getByTestId('dispatch-panel-toggle')).toBeEnabled();
+  await page.evaluate(() => (window.undatedOnServer = 1));
   await retry.click();
   await expect(retry).toHaveCount(0);
   await job.focus();
   await expect(job).toBeFocused();
   await expect(plan.getByText('Rohrprüfung')).toBeVisible();
-  expect(await page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+  expect(await page.evaluate(() => window.calendarContract.reads.length)).toBe(2);
+});
+
+test('one planning change reads both queues once without a page reload', async ({ page }) => {
+  await openWeek(page, 1920, 'calendar');
+  await page.evaluate(() => {
+    window.addEventListener('ui-contract:route-refresh', () => {
+      throw new Error('The calendar reloaded its page');
+    });
+    window.renderQueue(6);
+  });
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  const queue = page.getByRole('region', { name: 'Ohne Termin', exact: true });
+  const jobs = queue.getByRole('button', { name: /^Einplanen:/ });
+  const parkedReads = () => page.evaluate(() => window.calendarContract.parkedReads);
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+  await page.evaluate(() => window.calendarContract.resolveRead(0, 'Rohrprüfung'));
+  await expect(jobs).toHaveCount(6);
+  expect(await parkedReads()).toBe(1);
+
+  await changeJobs(page, 1, 5);
+  await expect(jobs).toHaveCount(5);
+  expect(await parkedReads()).toBe(2);
+
+  // A saved dialog updates the queue even while Realtime delivers nothing.
+  await page.evaluate(() => {
+    window.undatedOnServer = 4;
+    window.calendarContract.planningSaved?.();
+  });
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(3);
+  await page.evaluate(() => window.calendarContract.resolveRead(2, 'Rohrprüfung'));
+  await expect(jobs).toHaveCount(4);
+  expect(await parkedReads()).toBe(3);
+  expect(errors).toEqual([]);
+});
+
+test('the queue and the Parkplatz each update while the other read fails', async ({ page }) => {
+  await openWeek(page, 1920, 'calendar');
+  await page.evaluate(() => window.renderQueue(6));
+  const queue = page.getByRole('region', { name: 'Ohne Termin', exact: true });
+  const jobs = queue.getByRole('button', { name: /^Einplanen:/ });
+  const queueRetry = queue.getByRole('button', { name: 'Erneut versuchen', exact: true });
+  const parkingAlert = page.getByRole('alert').filter({ hasText: 'Parkplatz konnte nicht aktualisiert' });
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+  await page.evaluate(() => window.calendarContract.resolveRead(0, 'Rohrprüfung'));
+  await expect(jobs).toHaveCount(6);
+
+  await page.evaluate(() => (window.refuseParkedHalf = true));
+  await changeJobs(page, 1, 5);
+  await expect(parkingAlert).toBeVisible();
+  await expect(jobs).toHaveCount(5);
+  await expect(queueRetry).toHaveCount(0);
+
+  await page.evaluate(() => {
+    window.refuseParkedHalf = false;
+    window.calendarContract.holdParked = true;
+  });
+  await changeJobs(page, 2, null);
+  await expect.poll(() => page.evaluate(() => window.calendarContract.parkedReads)).toBe(3);
+  await page.evaluate(() => window.calendarContract.resolveParked('Heizkörper tauschen'));
+  await expect(queueRetry).toBeVisible();
+  await expect(jobs).toHaveCount(5);
+  await expect(parkingAlert).toHaveCount(0);
+  await expect(queue.getByRole('button', { name: /^Parkplatz.*1/ })).toBeEnabled();
 });
 
 for (const [pane, width] of [
@@ -441,7 +519,6 @@ test('a failed refresh leaves a scrolled-away queue job offscreen', async ({ pag
 test('the phone dates leave the focused queue retry clickable in a short Start pane', async ({ page }) => {
   await openWeek(page, 320, 'start');
   await page.evaluate(() => {
-    window.addEventListener('ui-contract:route-refresh', () => window.renderQueue(1));
     window.renderQueue(6);
   });
   const plan = page.getByRole('region', { name: 'Kalenderansicht' });
@@ -451,7 +528,10 @@ test('the phone dates leave the focused queue retry clickable in a short Start p
   await expect(plan.getByText('Rohrprüfung')).toBeVisible();
   // On a 320 × 480 phone the Start shell and bottom bar leave 78 px for the week.
   await plan.evaluate((node) => (node.style.maxHeight = '78px'));
-  await page.evaluate(() => window.renderQueue(null));
+  await page.evaluate(() => {
+    window.renderQueue(null);
+    window.undatedOnServer = 1;
+  });
   const retry = queue.getByRole('button', { name: 'Erneut versuchen', exact: true });
   await retry.focus();
   await expect(retry).toBeFocused();

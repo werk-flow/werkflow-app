@@ -41,7 +41,14 @@ mock.module('@/lib/data/cached', () => ({
   }),
 }));
 
-const { readUndatedJobs } = await import('@/components/kalender/calendar-undated-read');
+const jobActions = { ...(await import('@/lib/jobs/actions')) };
+let parkedFails = false;
+mock.module('@/lib/jobs/actions', () => ({
+  ...jobActions,
+  getParkedJobs: async () =>
+    parkedFails ? { success: false, error: 'fetch_failed' } : { success: true, jobs: [] },
+}));
+const { readCalendarQueues, readUndatedJobs } = await import('@/lib/calendar/calendar-undated-read');
 const { readCalendarPage } = await import('@/components/kalender/calendar-page-read');
 const calendar = (currentUserRole: 'admin' | 'buero' | 'employee') =>
   readCalendarPage({
@@ -104,6 +111,25 @@ for (const role of ['admin', 'buero'] as const) {
 }
 
 const preview = await readUndatedJobs(ORGANIZATION_A);
+// One request reads both queues. Each keeps its own outcome, and `{}` still reads the Parkplatz alone.
+const listReads = () => world.rpcCalls.filter((call) => call.name === 'list_job_entries_page').length;
+const readsBefore = listReads();
+assert.deepEqual(await readCalendarQueues({}), { success: true, jobs: [], undated: undefined });
+assert.deepEqual(await readCalendarQueues({ organizationId: ORGANIZATION_B }), {
+  success: true,
+  jobs: [],
+  undated: null,
+});
+assert.equal(listReads(), readsBefore, 'an unnamed or foreign organization reached the job list');
+const both = { organizationId: ORGANIZATION_A };
+assert.deepEqual(await readCalendarQueues(both), { success: true, jobs: [], undated: preview });
+parkedFails = true;
+assert.deepEqual(await readCalendarQueues(both), {
+  success: false,
+  error: 'fetch_failed',
+  undated: preview,
+});
+parkedFails = false;
 for (const change of [
   { status: 'geparkt' },
   { execution_state: 'handed_over' },
@@ -119,18 +145,19 @@ world.rpc = ({ name }) =>
   name === 'list_job_entries_page'
     ? { data: null, error: { message: 'unavailable' } }
     : { data: [], error: null };
+assert.deepEqual(await readCalendarQueues(both), { success: true, jobs: [], undated: null });
 const failed = await calendar('buero');
 assert.equal(failed.kind, 'ready');
 assert.ok(field(failed, 'props', 'initialData', 'board'));
 assert.equal(field(failed, 'props', 'undatedJobs'), null);
 
-// Only the surrounding route and its subscription are absent from this render.
-mock.module('@/components/ui/refresh-button', () => ({ useRouterRefresh: () => ({ isPending: false }) }));
-mock.module('@/hooks/use-realtime-router-refresh', () => ({ useRealtimeRouterRefresh: () => undefined }));
 const { CalendarUndated } = await import('@/components/kalender/calendar-undated');
 const render = (data: Awaited<ReturnType<typeof readUndatedJobs>> | undefined) =>
   renderToStaticMarkup(
-    <CalendarUndated data={data} onPlanned={() => {}}>
+    <CalendarUndated
+      queue={data === undefined ? undefined : { shown: data, failed: data === null, retry: async () => {} }}
+      onPlanned={() => {}}
+    >
       Einsätze
     </CalendarUndated>,
   );

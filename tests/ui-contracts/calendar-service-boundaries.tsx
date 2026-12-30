@@ -64,6 +64,8 @@ declare global {
       /** While true, each parked-jobs read waits for `resolveParked`. */
       rejectParked: boolean;
       holdParked: boolean;
+      /** What a saved planning dialog calls in the calendar. */
+      planningSaved?: () => void;
       parkedReads: number;
       resolveParked: (label: string) => void;
       /** While true, each Parkplatz context read waits for `resolveContexts`. */
@@ -264,7 +266,8 @@ export function createSupabaseBrowserClient() {
   };
 }
 
-export function CalendarDialogs() {
+export function CalendarDialogs({ data }: { data: { handleSilentRefresh: () => void } }) {
+  window.calendarContract.planningSaved = data.handleSilentRefresh;
   return null;
 }
 export function CalendarEntryDialog() {

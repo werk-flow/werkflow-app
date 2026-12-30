@@ -8,7 +8,7 @@ import { useCalendarMutations, type CalendarMutations } from './mutations/use-ca
 import { useQualificationWarningConfirmation } from '@/components/auftraege/shared/qualification-warning-dialog-lazy';
 import { CalendarTimeCorrectionDialog } from './calendar-time-correction-dialog';
 import { useBanner } from '@/components/ui/banner';
-import { UndatedPreview, type UndatedJobs } from './calendar-undated';
+import { UndatedPreview } from './calendar-undated';
 import { CalendarPage, CalendarQueueContext, useCalendarQueue } from '@/components/shared/calendar-page';
 import { PageHeaderSlotProvider } from '@/components/shared/page-action';
 import { EmbeddedCalendarContext } from './embedded-calendar-context';
@@ -18,6 +18,7 @@ import type { OrgRole } from '@/lib/roles';
 import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { OrganizationHolidayCalendar } from '@/lib/personnel/targets';
 import type { CalendarPreferences } from '@/lib/calendar/preferences';
+import type { UndatedJobs } from '@/lib/calendar/calendar-undated-read';
 import { isCalendarShortcutKey } from '@/lib/calendar/shortcut-guard';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { toLocalDateString } from '@/lib/utils';
@@ -86,6 +87,7 @@ function useScopedCalendarReads({
   initialDate,
   initialPreferences,
   initialView,
+  undatedJobs,
 }: CalendarContainerProps) {
   const { scopeActive, isScopeActive } = useScopeActive();
   const { showBanner } = useBanner();
@@ -119,6 +121,7 @@ function useScopedCalendarReads({
     holidayCalendar,
     isAdminOrManager,
     isScopeActive,
+    undatedJobs,
   });
   return {
     embedded,
@@ -322,12 +325,12 @@ function ScopedCalendarContainer(props: CalendarContainerProps) {
   // dialogs all mark absent people from the days this range loaded.
   const absences = useIndexedBoardAbsences(data.range.board);
   const queue = useCalendarQueue(
-    isAdminOrManager && viewState.view === 'week' && props.undatedJobs !== undefined,
+    isAdminOrManager && viewState.view === 'week' && data.undated !== undefined,
     phone,
     {
-      total: props.undatedJobs?.total,
+      total: data.undated?.failed ? undefined : data.undated?.shown?.total,
       inert: flows.calendarStale || flows.isReloading,
-      preview: (layout) => <UndatedPreview data={props.undatedJobs ?? null} layout={layout} />,
+      preview: (layout) => data.undated && <UndatedPreview queue={data.undated} layout={layout} />,
     },
   );
 
@@ -346,7 +349,7 @@ function ScopedCalendarContainer(props: CalendarContainerProps) {
               />
             )}
             <CalendarToolbar
-              undatedJobs={props.undatedJobs}
+              undated={data.undated}
               undatedLayout={queue.layout}
               viewState={viewState}
               viewScope={viewScope}

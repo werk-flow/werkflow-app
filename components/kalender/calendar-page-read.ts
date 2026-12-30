@@ -11,6 +11,7 @@ import { getVacationCalendarEntries } from '@/lib/vacation/calendar-actions';
 import { toCalendarJob } from '@/lib/planning/view-model';
 import type { CalendarContainerProps, CalendarView } from '@/components/kalender/calendar-container';
 import type { CalendarInitialData } from '@/components/kalender/use-calendar-range-data';
+import { readUndatedJobs } from '@/lib/calendar/calendar-undated-read';
 import { firstCalendarView, type CalendarFetchRange } from '@/lib/calendar/navigation';
 import {
   getBerlinDayFetchRange,
@@ -25,7 +26,6 @@ import { type OrgRole } from '@/lib/roles';
 import { getOrgMembersForUser } from '@/lib/members/queries';
 import type { MemberListEntry } from '@/lib/members/profile-name';
 import { addLocalDays } from '@werkflow/domain/berlin';
-import { readUndatedJobs } from './calendar-undated-read';
 
 /** The calendar's first render, or which read kept it from rendering. */
 export type CalendarPageRead =

@@ -10,9 +10,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Marker } from '@/components/ui/marker';
 import { PlainButton } from '@/components/ui/plain-button';
 import { SectionError } from '@/components/ui/section-error';
-import { useGroupRead } from '@/hooks/use-group-read';
 import { useHydrated } from '@/hooks/use-hydrated';
-import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
+import type { UndatedJobs } from '@/lib/calendar/calendar-undated-read';
 import { jobListHref } from '@/lib/jobs/list-page';
 import { cn } from '@/lib/utils';
 import {
@@ -25,16 +24,12 @@ import {
   WIDE_QUEUE_ROW,
   type UndatedLayout,
 } from './calendar-undated-skeleton';
+import type { UndatedQueue } from './use-parking-data';
 
 const Planning = lazyDialog(() =>
   import('@/components/ki/ki-planning-dialog').then((m) => m.KiPlanningDialog),
 );
 const allJobs = jobListHref({ active: { undated: true, entryType: 'jobs' } });
-
-export type UndatedJobs = {
-  total: number;
-  jobs: { id: string; title: string; customer: string | null; location: string | null }[];
-};
 
 function undatedLink(total: number) {
   if (!total) return null;
@@ -100,27 +95,27 @@ function UndatedCards({
 }
 
 /** The server can show the jobs in each responsive slot before the pane is measured.
- * Only the live queue owns a realtime subscription, planning actions and a dialog. */
+ * Only the live queue retries, plans and owns a dialog. */
 export function UndatedPreview({
   layout,
-  data,
+  queue: { shown, failed, retry: readAgain },
   actions = <CalendarPanelSkeleton />,
   visible = true,
   onPlan,
 }: {
   layout: UndatedLayout;
-  data: UndatedJobs | null;
+  queue: UndatedQueue;
   actions?: ReactNode;
   visible?: boolean;
   onPlan?: ((id: string) => void) | undefined;
 }) {
-  const { shown, stale } = useGroupRead(data);
+  const current = failed ? null : shown;
   const region = useRef<HTMLElement>(null);
   if (!visible) return actions;
   function retry() {
     // Keep focus in the queue when its retry disappears, including an empty result.
     region.current?.focus({ preventScroll: true });
-    return stale.onRetry();
+    return readAgain();
   }
   return (
     <UndatedFrame
@@ -130,14 +125,14 @@ export function UndatedPreview({
       heading={
         <>
           <Marker name="undated">Ohne Termin</Marker>
-          {data && <span className="text-muted-foreground tabular-nums">{data.total}</span>}
+          {current && <span className="text-muted-foreground tabular-nums">{current.total}</span>}
         </>
       }
-      link={data && undatedLink(data.total)}
+      link={current && undatedLink(current.total)}
     >
       {shown ? (
         <StaleRegion
-          stale={stale.stale}
+          stale={failed}
           onRetry={retry}
           className={cn(layout === 'row' && shown.total > 0 && WIDE_QUEUE_ROW)}
         >
@@ -164,29 +159,25 @@ export function UndatedPreview({
   );
 }
 
-/** Mounted inside the calendar keyed by organization, user and role. Keep both panel controls live on failure. */
+/** Keeps both panel controls live on failure. Its jobs come with the calendar's own reads. */
 export function CalendarUndated({
-  data,
+  queue,
   layout = 'row',
   visible = true,
   onPlanned,
   children,
 }: {
-  data: UndatedJobs | null | undefined;
+  queue: UndatedQueue | undefined;
   layout?: UndatedLayout | undefined;
   visible?: boolean;
   onPlanned: () => void;
   children: ReactNode;
 }) {
-  const refresh = useRealtimeRouterRefresh({
-    tables: ['jobs', 'clients', 'job_assignments', 'projects', 'work_blockers'],
-    enabled: data !== undefined,
-  });
   const [jobId, setJobId] = useState<string | null>(null);
-  if (data === undefined) return children;
+  if (!queue) return children;
   return (
     <>
-      <UndatedPreview visible={visible} layout={layout} data={data} actions={children} onPlan={setJobId} />
+      <UndatedPreview visible={visible} layout={layout} queue={queue} actions={children} onPlan={setJobId} />
       {visible && jobId && (
         <Planning.Dialog
           open
@@ -197,7 +188,6 @@ export function CalendarUndated({
           onSaved={() => {
             setJobId(null);
             onPlanned();
-            refresh();
           }}
         />
       )}

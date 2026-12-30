@@ -1,4 +1,4 @@
-import { role } from './calendar-undated-service-boundaries';
+import { role, undatedJobs } from './calendar-undated-service-boundaries';
 import { contractJob } from './calendar-service-boundaries';
 import { EMPTY_CALENDAR_BOARD } from '@/lib/calendar/board';
 import { getBerlinWeekFetchRange } from '@/lib/calendar/business-range';
@@ -75,21 +75,7 @@ function week(total: number | null) {
       currentUserRole={role}
       isAdminOrManager={office}
       members={[{ user_id: 'contract-caller', first_name: 'Alex', last_name: 'Test', email: '', role }]}
-      undatedJobs={
-        !office
-          ? undefined
-          : total === null
-            ? null
-            : {
-                total,
-                jobs: Array.from({ length: total }, (_, index) => ({
-                  id: String(index),
-                  title: `Wärmepumpe installieren und Leitungen prüfen ${index + 1}`,
-                  customer: 'Testbau',
-                  location: 'Kassel',
-                })),
-              }
-      }
+      undatedJobs={office ? undatedJobs(total) : undefined}
       organizationSettings={getDefaultTimeTrackingSettings('org-a')}
       initialPreferences={readCalendarPreferences({
         calendar: {
@@ -106,6 +92,7 @@ function week(total: number | null) {
 
 function renderQueue(total: number | null | 'loading' | 'settings') {
   if (total === 'loading') return root?.render(loading);
+  if (total !== 'settings') window.undatedOnServer = total;
   const calendar =
     total === 'settings' ? <CalendarReadError kind="preferences_failed" embedded={embedded} /> : week(total);
   const tree = (

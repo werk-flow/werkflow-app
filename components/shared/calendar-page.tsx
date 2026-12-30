@@ -143,7 +143,12 @@ function CalendarQueuePosition({ children }: { children: ReactNode }) {
   const { target, firstFrame } = useContext(CalendarQueueContext) ?? {};
   const inline = useRef<HTMLDivElement>(null);
   const hydrated = useHydrated();
-  const host = useMemo(() => (hydrated ? document.createElement('div') : null), [hydrated]);
+  const host = useMemo(() => {
+    if (!hydrated) return null;
+    const node = document.createElement('div');
+    node.dataset.portalHost = '';
+    return node;
+  }, [hydrated]);
   useLayoutEffect(() => {
     if (!host) return;
     (target ?? inline.current)?.appendChild(host);
