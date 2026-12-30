@@ -131,6 +131,8 @@ export function TimeCorrectionRequestCard({
             <Field label="Antwort" htmlFor={`correction-comment-${request.id}`}>
               <Textarea
                 aria-describedby={request.decisionComment ? `correction-feedback-${request.id}` : undefined}
+                // Tab can leave half of a partly visible field hidden once the caret is in view.
+                onFocus={(event) => event.currentTarget.scrollIntoView({ block: 'nearest' })}
                 value={answer}
                 onChange={(event) => onAnswer(event.target.value)}
                 placeholder="Ergänze die angeforderten Angaben"
