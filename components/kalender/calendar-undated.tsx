@@ -16,6 +16,7 @@ import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { jobListHref } from '@/lib/jobs/list-page';
 import { cn } from '@/lib/utils';
 import {
+  CalendarPanelSkeleton,
   PREVIEW_CARD_CONTENT,
   previewCard,
   previewGrid,
@@ -51,7 +52,7 @@ function UndatedCards({
 }: {
   jobs: UndatedJobs['jobs'];
   layout: UndatedLayout;
-  onPlan: (id: string) => void;
+  onPlan?: ((id: string) => void) | undefined;
 }) {
   const hydrated = useHydrated();
   return (
@@ -62,13 +63,13 @@ function UndatedCards({
         return (
           <PlainButton
             key={job.id}
-            disabled={!hydrated}
+            disabled={!hydrated || !onPlan}
             className={cn(previewCard(layout, index), 'text-left hover:bg-hover')}
             aria-label={`Einplanen: ${label}`}
             title={label}
             onFocus={Planning.preload}
             onPointerEnter={Planning.preload}
-            onClick={() => onPlan(job.id)}
+            onClick={() => onPlan?.(job.id)}
           >
             <span className={PREVIEW_CARD_CONTENT}>
               <span className="min-w-0 flex-1">
@@ -83,7 +84,70 @@ function UndatedCards({
           </PlainButton>
         );
       })}
+      {/* The wide row keeps four equal slots even with fewer jobs. */}
+      {layout === 'row' &&
+        Array.from({ length: Math.max(0, 4 - jobs.length) }, (_, index) => (
+          <span
+            key={index}
+            aria-hidden
+            className="hidden min-w-0 flex-1 px-2.5 border border-transparent @3xl:block"
+          />
+        ))}
     </div>
+  );
+}
+
+/** The server can show the jobs in each responsive slot before the pane is measured.
+ * Only the live queue owns a realtime subscription, planning actions and a dialog. */
+export function UndatedPreview({
+  layout,
+  data,
+  actions = <CalendarPanelSkeleton />,
+  visible = true,
+  onPlan,
+}: {
+  layout: UndatedLayout;
+  data: UndatedJobs | null;
+  actions?: ReactNode;
+  visible?: boolean;
+  onPlan?: ((id: string) => void) | undefined;
+}) {
+  const { shown, stale } = useGroupRead(data);
+  if (!visible) return actions;
+  return (
+    <UndatedFrame
+      layout={layout}
+      actions={actions}
+      heading={
+        <>
+          <Marker name="undated">Ohne Termin</Marker>
+          {data && <span className="text-muted-foreground tabular-nums">{data.total}</span>}
+        </>
+      }
+      link={data && undatedLink(data.total)}
+    >
+      {shown ? (
+        <StaleRegion {...stale}>
+          {shown.total ? (
+            <UndatedCards jobs={shown.jobs} layout={layout} onPlan={onPlan} />
+          ) : (
+            <EmptyState
+              size={layout === 'rail' ? 'compact' : 'region'}
+              className="py-0"
+              title="Nichts einzuplanen"
+              reason="Alle aktuellen Einzelaufträge haben einen Termin."
+              done
+            />
+          )}
+        </StaleRegion>
+      ) : (
+        <SectionError
+          className={layout === 'row' ? 'items-center py-0 *:gap-1.5 @3xl:[&>div]:flex' : undefined}
+          title="Aufträge ohne Termin konnten nicht geladen werden"
+          onRetry={stale.onRetry}
+        />
+      )}
+    </UndatedFrame>
   );
 }
 
@@ -101,49 +165,16 @@ export function CalendarUndated({
   onPlanned: () => void;
   children: ReactNode;
 }) {
-  const { shown, stale } = useGroupRead(data ?? null);
   const refresh = useRealtimeRouterRefresh({
     tables: ['jobs', 'clients', 'job_assignments', 'projects', 'work_blockers'],
     enabled: data !== undefined,
   });
   const [jobId, setJobId] = useState<string | null>(null);
-  if (!visible || data === undefined) return children;
+  if (data === undefined) return children;
   return (
     <>
-      <UndatedFrame
-        layout={layout}
-        actions={children}
-        heading={
-          <>
-            <Marker name="undated">Ohne Termin</Marker>
-            {data && <span className="text-muted-foreground tabular-nums">{data.total}</span>}
-          </>
-        }
-        link={data && undatedLink(data.total)}
-      >
-        {shown ? (
-          <StaleRegion {...stale}>
-            {shown.total ? (
-              <UndatedCards jobs={shown.jobs} layout={layout} onPlan={setJobId} />
-            ) : (
-              <EmptyState
-                size={layout === 'rail' ? 'compact' : 'region'}
-                className="py-0"
-                title="Nichts einzuplanen"
-                reason="Alle aktuellen Einzelaufträge haben einen Termin."
-                done
-              />
-            )}
-          </StaleRegion>
-        ) : (
-          <SectionError
-            className={layout === 'row' ? 'items-center py-0 *:gap-1.5 @3xl:[&>div]:flex' : undefined}
-            title="Aufträge ohne Termin konnten nicht geladen werden"
-            onRetry={stale.onRetry}
-          />
-        )}
-      </UndatedFrame>
-      {jobId && (
+      <UndatedPreview visible={visible} layout={layout} data={data} actions={children} onPlan={setJobId} />
+      {visible && jobId && (
         <Planning.Dialog
           open
           jobId={jobId}

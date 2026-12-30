@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useContext, useLayoutEffect, useMemo, useRef } from 'react';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
 import {
   CalendarGrid,
@@ -20,12 +20,12 @@ import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/setti
 import type { WorkSession } from '@/lib/time-tracking/types';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { useCalendarAnnounce } from './surface/live-region';
-import { PhoneDates } from './board/phone-week-parts';
+import { loadingPhoneWeek, PhoneDates } from './board/phone-week-parts';
 import { calendarAnchorDate, isCurrentCalendarPeriod } from '@/lib/calendar/navigation';
 import { cn, formatGermanDate, toLocalDateString } from '@/lib/utils';
 import { Plantafel } from './board/plantafel';
 import type { CalendarSurfaceActions } from './board/types';
-import { CalendarColumn } from '@/components/shared/calendar-page';
+import { CalendarColumn, CalendarQueueContext } from '@/components/shared/calendar-page';
 import { DayView } from './day-view/day-view';
 import { MonthView } from './month-view/month-view';
 import type { CalendarMutations } from './mutations/use-calendar-mutations';
@@ -89,6 +89,7 @@ export function CalendarBody({
   // The phone panel covers the calendar. Move the one retry into the panel while it is open.
   const inPanel = parkingFailed && overlays.parkplatzOpen;
   const inert = isReloading || calendarStale;
+  const holdWeek = useContext(CalendarQueueContext)?.inert;
   const unavailable = showUnavailable ? surface.viewState.view : null;
   const failure = calendarReadFailure(calendarStale, parkingFailed, unavailable);
   const readError = failure ? (
@@ -109,20 +110,19 @@ export function CalendarBody({
             name="calendar"
             axes="both"
             focusable={{ label: 'Kalenderansicht' }}
-            className={cn('flex-1 overscroll-none transition-opacity', inert && 'opacity-60')}
+            className={cn('flex-1 overscroll-none transition-opacity', inert && !holdWeek && 'opacity-60')}
             data-calendar-scroll-container=""
             style={surface.viewState.view === 'week' ? CALENDAR_WEEK_SCROLL_STYLE : undefined}
             aria-busy={isReloading || undefined}
-            inert={inert || undefined}
+            inert={(inert && !holdWeek) || undefined}
             ref={scrollContainerRef}
           >
-            {showUnavailable ? (
-              <FailedSurface {...surface} error={inPanel ? null : readError} />
-            ) : isLoading ? (
-              <LoadingSurface {...surface} />
-            ) : (
-              <CalendarSurface {...surface} />
-            )}
+            <CalendarPlan
+              surface={surface}
+              isLoading={isLoading}
+              showUnavailable={showUnavailable}
+              error={inPanel ? null : readError}
+            />
           </ScrollRegion>
         </CalendarColumn>
         {surface.isAdminOrManager && overlays.dispatchPanelOpen && (
@@ -147,6 +147,49 @@ export function CalendarBody({
             onScheduleJob={(job) => setScheduleParkedJob(job)}
           />
         )}
+      </div>
+    </>
+  );
+}
+
+function CalendarPlan({
+  surface,
+  isLoading,
+  showUnavailable,
+  error,
+}: {
+  surface: CalendarSurfaceProps;
+  isLoading: boolean;
+  showUnavailable: boolean;
+  error: React.ReactNode;
+}) {
+  const queue = useContext(CalendarQueueContext);
+  const content = showUnavailable ? (
+    <FailedSurface {...surface} error={error} />
+  ) : isLoading ? (
+    <LoadingSurface {...surface} />
+  ) : (
+    <CalendarSurface {...surface} />
+  );
+  if (!queue?.active) return content;
+  const { viewState, todayIso } = surface;
+  const firstWeek = queue.firstFrame && !isLoading;
+  return (
+    <>
+      {firstWeek && loadingPhoneWeek(weekColumns(viewState, todayIso), 6, viewState.phoneSelection.date)}
+      {queue.inert && (
+        <PhoneDates
+          columns={weekColumns(viewState, todayIso)}
+          loading="rows"
+          selectedDate={viewState.phoneSelection.date}
+        />
+      )}
+      {/* Keep the queue outside the inert plan without moving it above the date strip. */}
+      <div
+        inert={queue.inert}
+        className={firstWeek ? 'hidden sm:block' : queue.inert ? 'opacity-60' : 'contents'}
+      >
+        {content}
       </div>
     </>
   );

@@ -206,7 +206,7 @@ export function BoardToolbar(props: BoardToolbarProps) {
   const search = board && <BoardSearch preferences={preferences} onChange={onChange} phone={phone} />;
   return (
     <>
-      {!phone && search}
+      {!phone && search && <div className="hidden sm:block">{search}</div>}
       {members.length > 0 && (
         <CalendarMemberFilter
           members={members}

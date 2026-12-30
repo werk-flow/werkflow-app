@@ -12,12 +12,27 @@ import {
 import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
 import { useHydrated } from '@/hooks/use-hydrated';
+import { CalendarUndatedSkeleton, type UndatedLayout } from '@/components/kalender/calendar-undated-skeleton';
 import { EmbeddedCalendarContext } from '@/components/kalender/embedded-calendar-context';
 import { PageHeader } from './page-header';
 import { PageBody, PageShell } from './page-shell';
 
 /** A single queue follows the calendar pane, including Start's narrower column. */
-export function useCalendarQueue(active: boolean, phone: boolean, total?: number) {
+export function useCalendarQueue(
+  active: boolean,
+  phone: boolean,
+  options?: {
+    total: number | undefined;
+    inert: boolean;
+    preview: (layout: UndatedLayout) => ReactNode;
+  },
+) {
+  const { total, inert, preview } = options ?? {};
+  const hydrated = useHydrated();
+  // The server does not know the pane width. CSS chooses a read-only preview until
+  // hydration, then the portal keeps one interactive queue through every resize.
+  const firstFrame = active && !hydrated;
+  const snapshot = firstFrame ? preview : undefined;
   const [wide, setWide] = useState(false);
   const [target, setTarget] = useState<HTMLDivElement | null>(null);
   const header = useCallback(
@@ -36,6 +51,10 @@ export function useCalendarQueue(active: boolean, phone: boolean, total?: number
   const layout: 'rail' | 'row' = active && !phone && wide ? 'rail' : 'row';
   return useMemo(
     () => ({
+      active,
+      firstFrame,
+      snapshot,
+      inert: active && phone && !!inert,
       layout,
       header,
       target,
@@ -43,7 +62,7 @@ export function useCalendarQueue(active: boolean, phone: boolean, total?: number
       phone: active && phone,
       total: active ? total : undefined,
     }),
-    [active, header, layout, target, phone, total],
+    [active, firstFrame, header, inert, layout, target, phone, snapshot, total],
   );
 }
 
@@ -51,14 +70,15 @@ export const CalendarQueueContext = createContext<ReturnType<typeof useCalendarQ
 
 /** Outside the sticky dates and their hidden loading placeholders. */
 export function CalendarPhoneQueueSlot() {
-  const { phone, setTarget } = useContext(CalendarQueueContext) ?? {};
+  const { firstFrame, phone, setTarget, snapshot } = useContext(CalendarQueueContext) ?? {};
+  if (firstFrame) return <div className="px-4 pb-4">{snapshot?.('row') ?? <CalendarUndatedSkeleton />}</div>;
   return phone ? <div ref={setTarget} className="px-4 pb-4" /> : null;
 }
 
 /** Keep the same portal host as the week replaces its loading strip. A new host
  * would discard an open planning dialog and the queue's last successful read. */
 function CalendarQueuePosition({ children }: { children: ReactNode }) {
-  const target = useContext(CalendarQueueContext)?.target;
+  const { target, firstFrame } = useContext(CalendarQueueContext) ?? {};
   const inline = useRef<HTMLDivElement>(null);
   const hydrated = useHydrated();
   const host = useMemo(() => (hydrated ? document.createElement('div') : null), [hydrated]);
@@ -68,7 +88,11 @@ function CalendarQueuePosition({ children }: { children: ReactNode }) {
     return () => host.remove();
   }, [target, host]);
   return (
-    <div ref={inline} hidden={!!target} className="order-last md:order-first">
+    <div
+      ref={inline}
+      hidden={!!target}
+      className={cn('order-last md:order-first', firstFrame && 'hidden sm:block @min-[1536px]:hidden')}
+    >
       {host ? createPortal(children, host) : children}
     </div>
   );
@@ -136,7 +160,7 @@ export function CalendarPageHeader({
     </>
   );
   return (
-    // When the phone plan is inert its queue moves here. A short screen must still reach the plan retry.
+    // The pane width, not the viewport, decides whether Start has room for a rail.
     <div ref={slot?.header} className="@container overflow-y-auto">
       <PageHeader
         {...(embedded ? {} : { pattern: 'list-page' })}
@@ -182,15 +206,22 @@ export function CalendarPageHeader({
 /** Phone lists have their own inset. A desktop calendar lines up with its tools. */
 export function CalendarColumn({ children }: { children: ReactNode }) {
   const embedded = useContext(EmbeddedCalendarContext);
-  const { layout, setTarget } = useContext(CalendarQueueContext) ?? {};
+  const { firstFrame, layout, setTarget, snapshot } = useContext(CalendarQueueContext) ?? {};
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 md:gap-7 overflow-hidden sm:px-6 md:px-8 2xl:px-10">
-      {layout === 'rail' && <div className="w-72 shrink-0 overflow-y-auto" ref={setTarget} />}
-      <div
-        data-pattern-region={embedded ? undefined : 'results'}
-        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-      >
-        {children}
+    <div className="@container flex min-h-0 min-w-0 flex-1">
+      <div className="flex min-h-0 min-w-0 flex-1 md:gap-7 overflow-hidden sm:px-6 md:px-8 2xl:px-10">
+        {firstFrame && (
+          <div className="hidden w-72 shrink-0 overflow-y-auto @min-[1536px]:block">
+            {snapshot?.('rail') ?? <CalendarUndatedSkeleton layout="rail" />}
+          </div>
+        )}
+        {layout === 'rail' && <div className="w-72 shrink-0 overflow-y-auto" ref={setTarget} />}
+        <div
+          data-pattern-region={embedded ? undefined : 'results'}
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+        >
+          {children}
+        </div>
       </div>
     </div>
   );

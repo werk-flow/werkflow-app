@@ -1,7 +1,7 @@
 'use client';
 
-import { type ReactNode, useId, useLayoutEffect, useRef } from 'react';
-import { CalendarPhoneQueueSlot } from '@/components/shared/calendar-page';
+import { type ReactNode, useContext, useId, useLayoutEffect, useRef } from 'react';
+import { CalendarPhoneQueueSlot, CalendarQueueContext } from '@/components/shared/calendar-page';
 import { PlainButton } from '@/components/ui/plain-button';
 import { ScrollRegion } from '@/components/ui/scroll-region';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -66,6 +66,7 @@ type DatesProps = { columns: readonly BoardColumn[] } & (
 /** Only the strip scrolls sideways. With a loaded list, focus its day. Without one, the caller opens that day directly. */
 export function PhoneDates(props: DatesProps) {
   const { columns, id, selection, loading } = props;
+  const queue = useContext(CalendarQueueContext);
   const selected = selection?.date ?? props.selectedDate ?? columns[0]?.date;
   const strip = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -74,6 +75,7 @@ export function PhoneDates(props: DatesProps) {
     if (root && tab)
       root.scrollLeft += inlineScrollDelta(root.getBoundingClientRect(), tab.getBoundingClientRect());
   }, [selected, columns]);
+  if (queue?.inert && !loading) return null;
   return (
     <>
       <div data-week-part="" className={DATE_STRIP} aria-hidden={loading ? true : undefined}>

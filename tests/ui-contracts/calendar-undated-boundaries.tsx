@@ -1,5 +1,6 @@
 import { role } from './calendar-undated-service-boundaries';
 import { createRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { OfficeStartLayout } from '@/components/dashboard/office-start-layout';
 import { CalendarContainer } from '@/components/kalender/calendar-container';
 import { EmbeddedCalendarContext } from '@/components/kalender/embedded-calendar-context';
@@ -11,12 +12,15 @@ import { BannerProvider } from '@/components/ui/banner';
 import { DEFAULT_CALENDAR_PREFERENCES } from '@/lib/calendar/preferences';
 import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
 
-const root = createRoot(document.body);
 const embedded = location.search.includes('start');
+const loading = embedded ? <OfficeStartPageSkeleton /> : <KalenderPageSkeleton />;
+const server = location.search.includes('server');
+// Hold the actual route HTML until the spec supplies the client result.
+if (server) document.body.innerHTML = renderToString(loading);
+const root = createRoot(document.body);
 
 function renderQueue(total: number | null | 'loading') {
-  if (total === 'loading')
-    return root.render(embedded ? <OfficeStartPageSkeleton /> : <KalenderPageSkeleton />);
+  if (total === 'loading') return root.render(loading);
   const office = role !== 'employee';
   const calendar = (
     <CalendarContainer
@@ -69,4 +73,4 @@ declare global {
   }
 }
 window.renderQueue = renderQueue;
-renderQueue('loading');
+if (!server) renderQueue('loading');

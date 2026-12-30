@@ -8,7 +8,7 @@ import { useCalendarMutations, type CalendarMutations } from './mutations/use-ca
 import { useQualificationWarningConfirmation } from '@/components/auftraege/shared/qualification-warning-dialog-lazy';
 import { CalendarTimeCorrectionDialog } from './calendar-time-correction-dialog';
 import { useBanner } from '@/components/ui/banner';
-import type { UndatedJobs } from './calendar-undated';
+import { UndatedPreview, type UndatedJobs } from './calendar-undated';
 import { CalendarPage, CalendarQueueContext, useCalendarQueue } from '@/components/shared/calendar-page';
 import { PageHeaderSlotProvider } from '@/components/shared/page-action';
 import { EmbeddedCalendarContext } from './embedded-calendar-context';
@@ -310,8 +310,12 @@ function ScopedCalendarContainer(props: CalendarContainerProps) {
   const absences = useIndexedBoardAbsences(data.range.board);
   const queue = useCalendarQueue(
     isAdminOrManager && viewState.view === 'week' && props.undatedJobs !== undefined,
-    phone && !flows.calendarStale && !flows.isReloading,
-    props.undatedJobs?.total,
+    phone,
+    {
+      total: props.undatedJobs?.total,
+      inert: flows.calendarStale || flows.isReloading,
+      preview: (layout) => <UndatedPreview data={props.undatedJobs ?? null} layout={layout} />,
+    },
   );
 
   return (
