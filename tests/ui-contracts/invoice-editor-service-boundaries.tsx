@@ -12,6 +12,7 @@ import type {
   SetInvoiceKindSeriesInput,
 } from '@/lib/invoices/settings';
 import { holdWrite, unexpectedWrite } from './held-write-boundary';
+import { answerReads, unexpectedRead } from './background-read-boundaries';
 
 export async function readInvoiceLineSource(input: InvoiceLineSourceRef) {
   const refusal = await holdWrite('readInvoiceLineSource', input);
@@ -147,3 +148,10 @@ export async function getInvoiceDeliveryDefaults(invoiceId: string) {
     },
   };
 }
+
+answerReads({
+  'invoice-delivery-defaults': (input) =>
+    input && typeof input === 'object' && 'invoiceId' in input
+      ? getInvoiceDeliveryDefaults(String(input.invoiceId))
+      : unexpectedRead('invoice-delivery-defaults', input),
+});

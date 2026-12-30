@@ -2,6 +2,7 @@
 // A count and a write stay open until the spec lets them answer.
 import type { VacationRequestListItem } from '@/lib/vacation/actions';
 import { holdWrite } from './held-write-boundary';
+import { answerReads } from './background-read-boundaries';
 
 type VacationActions = typeof import('@/lib/vacation/actions');
 
@@ -93,3 +94,8 @@ export async function createVacationRequest(
   state.requests = [created, ...state.requests];
   return { success: true, request: created };
 }
+
+answerReads({
+  'own-vacation-overview': () => readOwnVacationContract(),
+  'vacation-days-preview': () => readVacationDaysContract(),
+});

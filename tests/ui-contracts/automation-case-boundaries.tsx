@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CaseContent } from '@/components/automationen/case-content';
 import type { AnsweredRequest, PhotoCaseDetail, SentPhotoCase } from '@/lib/photo-cases/case-page';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 const ORGANIZATION = '12790000-0000-4000-8000-0000000000aa';
 /** One colored pixel: a photo the browser can show. */

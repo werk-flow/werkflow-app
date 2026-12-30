@@ -4,6 +4,7 @@ import { SupplierCatalogOptions } from '@/components/inventar/supplier-catalog-o
 import { Input } from '@/components/ui/input';
 import type { InventoryPickerOption } from '@/lib/inventory/types';
 import type { SupplierCatalogOption } from '@/lib/inventory/wholesaler-import-schemas';
+import { answerReads } from './background-read-boundaries';
 
 // The material dialog's catalog options over a stand-in of the catalog search
 // and the adopt (lib/inventory/supplier-catalog-actions.ts): one made-up
@@ -34,7 +35,7 @@ const OPTION: SupplierCatalogOption = {
   priceQuantity: 100,
 };
 
-export function initializeSupplierCatalogBoundary(): void {
+function initializeSupplierCatalogBoundary(): void {
   window.uiContractSupplierCatalog = { adopted: [], refuseAdopt: null };
 }
 
@@ -75,3 +76,9 @@ export function SupplierCatalogContractFixture(): React.JSX.Element {
     </main>
   );
 }
+
+initializeSupplierCatalogBoundary();
+
+answerReads({
+  'supplier-catalog-search': () => readSupplierCatalogContract(),
+});

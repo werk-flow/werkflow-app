@@ -20,6 +20,7 @@ import type { UserProfile } from '@/lib/profile-reference';
 import type { OrgRole } from '@/lib/roles';
 import type { AiThreadHeading, AiThreadSummary, AiThreadWindow } from '@/lib/ai/thread-types';
 import type { KiStarter } from '@/lib/ui/ki-starters';
+import { answerReads } from './background-read-boundaries';
 
 export { describeTurnRefusal };
 
@@ -283,3 +284,9 @@ export function KiPanelContractFixture(): React.JSX.Element {
     </BannerProvider>
   );
 }
+
+answerReads({
+  // The chat's threads open empty: the spec drives each turn.
+  'ki-thread-window': (input) => readKiThreadWindowContract(input),
+  'ki-tool-detail': (input) => readKiToolDetailContract(input),
+});

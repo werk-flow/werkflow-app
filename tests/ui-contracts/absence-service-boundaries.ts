@@ -8,6 +8,8 @@ import type {
 } from '@/lib/sickness/actions';
 import type { SicknessReport } from '@/lib/sickness/types';
 import type { ClosedMonths } from '@/lib/time-accounts/closed-months-missing-absences';
+import { answerReads } from './background-read-boundaries';
+import { absenceAffectedVisitsInputSchema } from '@/lib/calendar/absence-visits-types';
 
 export const ABSENT_RECORD_ID = '00000000-0000-4000-8000-000000000021';
 export const PRESENT_RECORD_ID = '00000000-0000-4000-8000-000000000022';
@@ -164,3 +166,10 @@ export async function cancelSicknessReport(): Promise<ChangeSicknessDaysResult> 
 export async function setSicknessEvidence(): Promise<never> {
   throw new Error('Unexpected evidence change in isolated UI contracts.');
 }
+
+answerReads({
+  'absence-affected-visits': (input) =>
+    readAffectedVisitsContract(absenceAffectedVisitsInputSchema.parse(input)),
+  'own-sickness-reports': () => readOwnSicknessContract(),
+  'sickness-reports-for-record': () => readRecordSicknessContract(),
+});

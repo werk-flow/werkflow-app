@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/button';
 import type { CreateJobInput, updateJobAssignments as serverUpdateJobAssignments } from '@/lib/jobs/actions';
 import type { CreateJobResult, UpdateJobAssignmentsResult, UpdateJobResult } from '@/lib/jobs/types';
 import type { AssignmentEvaluation } from '@/lib/qualifications/types';
-import { job } from './edit-job-boundaries';
+import { job } from './example-job';
 import { unexpectedWrite } from './held-write-boundary';
 
 declare global {

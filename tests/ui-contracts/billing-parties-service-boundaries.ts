@@ -1,5 +1,6 @@
 import type { ResolvedBillingVersion } from '@/lib/billing-parties/resolve';
 import type { BillingWorkKind } from '@/lib/billing-parties/types';
+import { answerReads, unexpectedRead } from './background-read-boundaries';
 
 const weg = {
   id: 'contract-client-weg',
@@ -62,3 +63,11 @@ export async function readSiteBillingRecipientContract(): Promise<{
     recipient: { id: 'contract-client-lindenhof', name: 'Hausverwaltung Lindenhof GmbH' },
   };
 }
+
+answerReads({
+  'work-billing-parties': (input) =>
+    window.uiContractFixture === 'billing-parties'
+      ? readCaseBillingContract()
+      : unexpectedRead('work-billing-parties', input),
+  'site-billing-recipient': () => readSiteBillingRecipientContract(),
+});

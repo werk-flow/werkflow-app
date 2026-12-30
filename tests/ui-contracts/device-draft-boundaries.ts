@@ -4,6 +4,8 @@
 // person's. The device store itself is the browser's real IndexedDB, and the
 // sync handler is the spec's `page.route`.
 import { contractDocument } from './document-upload-boundaries';
+import { answerReads } from './background-read-boundaries';
+import { waitForHeldList } from './work-artifact-boundaries';
 
 type UploadClient = typeof import('@/lib/documents/upload-client');
 
@@ -62,3 +64,10 @@ export function readDraftJobAccessContract():
     ? { success: false, error: 'not_authorized' }
     : { success: true, artifacts: [] };
 }
+
+answerReads({
+  'work-artifacts': async () => {
+    await waitForHeldList();
+    return readDraftJobAccessContract();
+  },
+});

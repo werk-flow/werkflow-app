@@ -6,6 +6,7 @@
 import { OfferRevisionDelivery } from '@/components/angebote/offer-revision-delivery';
 import { BannerProvider } from '@/components/ui/banner';
 import { holdWrite } from './held-write-boundary';
+import { answerReads } from './background-read-boundaries';
 
 const OFFER_ID = '98400000-0000-4000-8000-000000000001';
 const HOUR = 3_600_000;
@@ -94,3 +95,7 @@ export function OfferDeliveryContractFixture(): React.JSX.Element {
     </BannerProvider>
   );
 }
+
+answerReads({
+  'offer-revision-delivery': (input) => readOfferRevisionDeliveryContract(input),
+});

@@ -3,6 +3,7 @@ import type { updateJob as ServerUpdateJob } from '@/lib/jobs/actions';
 import type { PlanningConflict } from '@/lib/planning/types';
 import { holdWrite, unexpectedWrite } from './held-write-boundary';
 import { reviewTimeCorrectionContract } from './time-approval-boundaries';
+import { answerReads } from './background-read-boundaries';
 
 /**
  * The write boundary of the calendar views' contracts (P1-24a): every
@@ -123,3 +124,7 @@ export function unparkJobIntoSchedule(input: unknown): Promise<Result> {
 // These contracts exercise the reads and dialogs without persisting dispatch changes.
 export const previewBatchReschedule = unexpectedWrite;
 export const batchReschedule = unexpectedWrite;
+
+answerReads({
+  'time-correction-form-options': () => readTimeCorrectionFormOptionsContract(),
+});

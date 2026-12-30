@@ -6,17 +6,12 @@ import { BannerProvider } from '@/components/ui/banner';
 import { countAttentionItems } from '@/lib/attention/resolution';
 import type { AttentionOverview, AttentionTask } from '@/lib/attention/types';
 import { holdWrite } from './held-write-boundary';
+import { answerReads } from './background-read-boundaries';
+import './aufgaben-state';
 
 declare global {
   interface Window {
     uiContractTaskRole?: 'admin' | 'buero' | 'employee';
-    uiContractAufgaben: {
-      /** Reads of the own personnel actions, one per mounted section. */
-      ownActionReads: number;
-      switchOrg?: (org: string) => void;
-      /** Answers the held overview read; null until the page asked for it. */
-      releaseOverview: (() => void) | null;
-    };
     /** What the overview read answers at once. Without it, the read waits for `releaseOverview` and uses the answer then, empty by default. */
     uiContractAttentionRead?: {
       rejectRead: boolean;
@@ -26,8 +21,6 @@ declare global {
     };
   }
 }
-
-window.uiContractAufgaben = { ownActionReads: 0, releaseOverview: null };
 
 const EMPTY_OVERVIEW: AttentionOverview = {
   businessDate: '2026-10-01',
@@ -126,3 +119,7 @@ export function AufgabenContractFixture() {
     </CalendarOrganizationContext>
   );
 }
+
+answerReads({
+  'attention-overview': () => readAttentionOverviewContract(),
+});

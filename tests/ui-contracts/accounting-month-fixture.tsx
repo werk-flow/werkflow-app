@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { MonthRecord } from '@/components/rechnungen/month-record';
 import { MonthPageSkeleton } from '@/components/rechnungen/month-skeleton';
 import { parseMonthPreview } from '@/lib/accounting/month-preview';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 const longName = 'Wohnungsbaugenossenschaft Neuhausen und Umgebung eG';
 function exampleMonth(blocked: boolean) {

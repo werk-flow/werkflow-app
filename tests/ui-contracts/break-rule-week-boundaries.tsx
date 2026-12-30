@@ -17,6 +17,7 @@ import { EMPTY_HOLIDAY_CALENDAR, resolveDailyTargets, type DailyTarget } from '@
 import { addLocalDays } from '@werkflow/domain/berlin';
 import type { BreakPolicy } from '@/lib/time-tracking/settings';
 import type { TimeEntry } from '@/lib/time-tracking/types';
+import { answerReads } from './background-read-boundaries';
 
 const ORGANIZATION_ID = '10000000-0000-4000-8000-000000000161';
 const USER_ID = '20000000-0000-4000-8000-000000000161';
@@ -345,3 +346,10 @@ export function BreakRuleWeekFixture() {
     </RealtimeProvider>
   );
 }
+
+answerReads({
+  'time-entries': (input) => readBreakRuleWeekEntries(input),
+  'break-policy': () => readBreakRuleWeekPolicy(),
+  // The week views read their targets: without them a week owes no overtime.
+  'weekly-targets': () => readBreakRuleWeekTargetsLive(),
+});

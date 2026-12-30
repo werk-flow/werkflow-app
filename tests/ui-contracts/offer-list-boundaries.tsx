@@ -15,6 +15,7 @@ import { parseOfferListQuery } from '@/lib/offers/list-page';
 import type { OfferListEntry, OfferPreview } from '@/lib/offers/types';
 import { z } from '@/lib/zod';
 import { useSearchParams } from './list-navigation-service-boundaries';
+import { answerReads } from './background-read-boundaries';
 
 // The offer list as its page mounts it: the URL selects the rows, and each preview read waits until
 // the spec answers it. `?neu=1` puts a newer offer first, `?umbenannt=1` renames the first customer,
@@ -156,3 +157,7 @@ export function OfferListContractFixture(): React.JSX.Element {
     </BannerProvider>
   );
 }
+
+answerReads({
+  'offer-preview': (input) => readOfferPreviewContract(input),
+});

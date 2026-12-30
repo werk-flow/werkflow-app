@@ -35,7 +35,7 @@ const location: InventoryLocation = {
   isActive: true,
 };
 
-export function initializeInventoryMovementsBoundary(): void {
+function initializeInventoryMovementsBoundary(): void {
   window.uiContractStockPageChanges = [];
 }
 
@@ -298,3 +298,5 @@ export function InventoryMovementsContractFixture(): React.JSX.Element {
 export function useSearchParams() {
   return new URLSearchParams({ tab: window.uiContractInventoryTab ?? 'all' });
 }
+
+initializeInventoryMovementsBoundary();

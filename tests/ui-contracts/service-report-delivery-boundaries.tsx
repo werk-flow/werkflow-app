@@ -9,6 +9,7 @@ import { ServiceReportDeliveryDialog } from '@/components/service/service-report
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { holdWrite, unexpectedWrite } from './held-write-boundary';
+import { answerReads } from './background-read-boundaries';
 
 const REPORT_ID = '98300000-0000-4000-8000-000000000001';
 
@@ -99,3 +100,7 @@ export function ServiceReportDeliveryContractFixture(): React.JSX.Element {
     </BannerProvider>
   );
 }
+
+answerReads({
+  'service-report-delivery': () => readServiceReportDeliveryContract(),
+});

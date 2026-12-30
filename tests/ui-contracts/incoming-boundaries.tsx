@@ -6,7 +6,7 @@ import { incomingQuery, incomingStates } from '@/lib/incoming-invoices/list';
 import type { IncomingPage } from '@/lib/incoming-invoices/page-read';
 import { ContractPathname } from './service-boundaries';
 import { useSearchParams } from './list-navigation-service-boundaries';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 type Row = IncomingPage['rows'][number];
 function invoice(

@@ -9,6 +9,7 @@ import type {
 } from '@/lib/work-artifacts/types';
 import { contractDocument } from './document-upload-boundaries';
 import { unexpectedWrite } from './held-write-boundary';
+import { answerReads } from './background-read-boundaries';
 
 type WorkArtifactActions = typeof import('@/lib/work-artifacts/actions');
 type CustomerDecisionActions = typeof import('@/lib/work-artifacts/customer-decision-actions');
@@ -378,3 +379,8 @@ export const fulfillInstructionEvidence = unexpectedWrite;
 export const linkWorkArtifactDocument = unexpectedWrite;
 export const linkWorkArtifactSource = unexpectedWrite;
 export const removeInstructionEvidenceFulfillment = unexpectedWrite;
+
+answerReads({
+  'work-artifact-detail': () => readWorkArtifactDetailContract(),
+  'document-view-url': () => readSignatureViewContract(),
+});

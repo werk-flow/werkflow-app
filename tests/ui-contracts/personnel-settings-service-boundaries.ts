@@ -8,6 +8,7 @@ import type {
 } from '@/lib/responsibilities/types';
 import type { SubstituteAbsenceSpan } from '@/lib/responsibilities/substitute-absence';
 import { holdWrite } from './held-write-boundary';
+import { answerReads } from './background-read-boundaries';
 
 type Configuration = {
   responsibility: OrganizationResponsibility;
@@ -75,3 +76,7 @@ export const endResponsibilityDelegation = (delegationId: string) =>
   held('endResponsibilityDelegation', { delegationId });
 export const publishPersonnelOnboardingTemplate = (input: unknown) =>
   held('publishPersonnelOnboardingTemplate', input);
+
+answerReads({
+  'responsibility-substitute-absences': () => readSubstituteAbsencesContract(),
+});

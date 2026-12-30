@@ -11,6 +11,7 @@ import type {
   MaintenanceEvidenceOption,
 } from '@/lib/maintenance/types';
 import { holdWrite } from './held-write-boundary';
+import { answerReads } from './background-read-boundaries';
 
 type Owners = MaintenanceCatalogs['followUpOwners'];
 
@@ -164,3 +165,7 @@ export function MaintenanceDialogContractFixture() {
     </BannerProvider>
   );
 }
+
+answerReads({
+  'maintenance-evidence-options': () => readMaintenanceEvidenceContract(),
+});

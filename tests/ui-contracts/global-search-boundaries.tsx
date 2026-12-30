@@ -4,6 +4,7 @@ import { GlobalSearchDialog } from '@/components/search/global-search-dialog';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import type { GlobalSearchResult, SearchGroup, SearchSource } from '@/lib/search/global-search';
+import { answerReads } from './background-read-boundaries';
 
 const organizationId = '48700000-0000-4000-8000-000000000010';
 
@@ -211,3 +212,7 @@ export function GlobalSearchContractFixture(): React.JSX.Element {
     </BannerProvider>
   );
 }
+
+answerReads({
+  'global-search': (input) => readGlobalSearchContract(input),
+});

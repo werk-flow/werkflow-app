@@ -5,6 +5,7 @@ import type { CalendarBoardInput, CalendarBoardResult } from '@/lib/calendar/boa
 import type { CalendarJob } from '@/lib/jobs/types';
 import type { JobParkingContext } from '@/lib/parking/types';
 import type { REALTIME_DELETION_TABLE, RealtimeTable } from '@/lib/realtime/tables';
+import { answerReads } from './background-read-boundaries';
 
 export const CalendarOrganizationContext = createContext('org-a');
 export function useOrganization(): { activeOrgId: string } {
@@ -274,3 +275,8 @@ export function ManualEntryDialog() {
   return null;
 }
 export async function saveCalendarPreferences() {}
+
+answerReads({
+  'parked-jobs': () => readParkedJobsContract(),
+  'job-parking-contexts': () => readParkingContextsContract(),
+});

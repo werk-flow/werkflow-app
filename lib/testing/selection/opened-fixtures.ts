@@ -1,0 +1,75 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import ts from 'typescript';
+
+// The contract runner is an input of every component area, so what it imports stays small: Bun's own
+// import scan here, not the repository's import graph.
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Every text the file writes, as a pattern: `.*` stands for each part only known at run time. A text
+ * with nothing but such parts is left out: whatever fills them is written out where it comes from.
+ */
+function writtenTexts(path: string, source: string): RegExp[] {
+  const texts = new Set<string>();
+  const add = (...parts: string[]): void => {
+    if (parts.some(Boolean)) texts.add(parts.map(escaped).join('.*'));
+  };
+  const visit = (node: ts.Node): void => {
+    if (ts.isStringLiteralLike(node)) add(node.text);
+    else if (ts.isTemplateExpression(node))
+      add(node.head.text, ...node.templateSpans.map((span) => span.literal.text));
+    else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+      if (ts.isStringLiteralLike(node.left)) add(node.left.text, '');
+      if (ts.isStringLiteralLike(node.right)) add('', node.right.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile(path, source, ts.ScriptTarget.Latest));
+  return [...texts].map((text) => new RegExp(`^${text}$`));
+}
+
+/** The files of `directory` that the source of `path` imports when it runs. */
+function importedWithin(directory: string, path: string, source: string): string[] {
+  const loader = path.endsWith('x') ? 'tsx' : 'ts';
+  return new Bun.Transpiler({ loader })
+    .scanImports(source)
+    .filter(({ path: name }) => name.startsWith('.') || name.startsWith('@/'))
+    .map(({ path: name }) => Bun.resolveSync(name, dirname(path)))
+    .filter((file) => file.startsWith(`${directory}/`));
+}
+
+/**
+ * The contract fixtures the specs can open: every name that a spec of `directory`, or a module there
+ * that it runs, writes out or can put together. All of them when a spec can open one and no name can
+ * be read. A name this misses is not built, so loadContractBundle (open-fixture.ts) fails the test.
+ */
+export function openedFixtures(
+  directory: string,
+  fixtures: readonly string[],
+  specs: readonly string[],
+): Set<string> {
+  const read = new Map<string, { names: string[]; imports: string[] }>();
+  const readFile = (path: string) => {
+    const known = read.get(path);
+    if (known) return known;
+    const source = readFileSync(path, 'utf8');
+    const texts = writtenTexts(path, source);
+    const entry = {
+      names: fixtures.filter((name) => texts.some((text) => text.test(name))),
+      imports: importedWithin(directory, path, source),
+    };
+    read.set(path, entry);
+    return entry;
+  };
+  const opened = new Set<string>();
+  for (const spec of specs) {
+    // A set's iterator also visits the files added during the walk.
+    const run = new Set([join(directory, spec)]);
+    for (const path of run) for (const file of readFile(path).imports) run.add(file);
+    const names = [...run].flatMap((path) => readFile(path).names);
+    if (!names.length && run.has(join(directory, 'open-fixture.ts'))) return new Set(fixtures);
+    for (const name of names) opened.add(name);
+  }
+  return opened;
+}

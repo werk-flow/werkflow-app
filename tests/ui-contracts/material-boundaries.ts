@@ -3,7 +3,8 @@
 // write gate; an accepted plan becomes a line of the next route read.
 import type { InventoryLocation, InventoryPickerOption, JobMaterialLine } from '@/lib/inventory/types';
 import { holdWrite } from './held-write-boundary';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
+import { answerReads } from './background-read-boundaries';
 
 export const materialContractItem: InventoryPickerOption = {
   id: 'contract-item',
@@ -143,3 +144,9 @@ export async function readMaterialPickerContract(): Promise<{
 }> {
   return { success: true, items: [materialContractItem], locations: [materialContractLocation] };
 }
+
+answerReads({
+  'job-material-lines': () => readMaterialLinesContract(),
+  'inventory-picker-page': () => readMaterialPickerContract(),
+  'job-inventory-picker-options': () => readMaterialPickerContract(),
+});

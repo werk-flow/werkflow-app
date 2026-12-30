@@ -4,6 +4,7 @@ import type {
   PlanningOptionRequest,
   PlanningOptionResult,
 } from '@/lib/planning/option-types';
+import { answerReads } from './background-read-boundaries';
 
 declare global {
   interface Window {
@@ -57,3 +58,7 @@ export function readPlanningOptionContract(
   }
   return new Promise((resolve) => pending.set(index, resolve));
 }
+
+answerReads({
+  'planning-options': (input, signal) => readPlanningOptionContract(input, signal),
+});

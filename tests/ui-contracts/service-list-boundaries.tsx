@@ -25,8 +25,9 @@ import { parseEquipmentListQuery } from '@/lib/installed-equipment/list-page';
 import type { EquipmentListItem } from '@/lib/installed-equipment/types';
 import { parseServiceCaseListQuery } from '@/lib/service-cases/list-page';
 import type { ServiceCaseListItem } from '@/lib/service-cases/types';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { useSearchParams } from './list-navigation-service-boundaries';
+import { answerReads } from './background-read-boundaries';
 
 type ServiceListContract = {
   serverHeaderHeight: (cases: boolean) => number;
@@ -293,3 +294,8 @@ export function ServiceListContractFixture({ list }: { list: 'cases' | 'equipmen
     </ContractPathname.Provider>
   );
 }
+
+answerReads({
+  'service-case-page': () => readServiceListContract('service-case-page'),
+  'equipment-page': () => readServiceListContract('equipment-page'),
+});
