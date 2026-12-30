@@ -1,6 +1,7 @@
 'use client';
 
-import { memo, type ReactElement } from 'react';
+import type { FieldSyncTodayAssignment } from '@werkflow/contracts/today';
+import { Component, memo, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 
 import { useHydrated } from '@/hooks/use-hydrated';
@@ -34,6 +35,39 @@ function ClockSummary({ sources, today }: StartProps) {
   return clockLines(useHydrated() ? workerStartClockView(clock, today) : { kind: 'loading' });
 }
 
+type VisitSlotProps = { host: HTMLDivElement | null; assignment: FieldSyncTodayAssignment | null };
+type FocusPosition = { body: HTMLElement; target: Element; top: number };
+
+// Measure before React inserts the visit and its dock action, then keep the same
+// keyboard target in view before paint. Never scroll back to a control the user left.
+class VisitSlot extends Component<VisitSlotProps, unknown, FocusPosition | null> {
+  getSnapshotBeforeUpdate(previous: VisitSlotProps): FocusPosition | null {
+    const { host, assignment } = this.props;
+    if (!host || !assignment || (previous.host && previous.assignment)) return null;
+    const target = document.activeElement;
+    if (!target?.matches(':focus-visible')) return null;
+    const body = host.closest<HTMLElement>('[data-page-body]');
+    if (!body?.contains(target)) return null;
+    const bounds = target.getBoundingClientRect();
+    const viewport = body.getBoundingClientRect();
+    if (bounds.top < viewport.top || bounds.bottom > viewport.bottom) return null;
+    return { body, target, top: bounds.top };
+  }
+
+  componentDidUpdate(_previous: VisitSlotProps, _state: unknown, position?: FocusPosition | null) {
+    if (!position || document.activeElement !== position.target) return;
+    const { body, target, top } = position;
+    const bounds = target.getBoundingClientRect();
+    const shift = Math.max(bounds.top - top, bounds.bottom - body.getBoundingClientRect().bottom);
+    if (shift > 0) body.scrollTop += shift;
+  }
+
+  render() {
+    const { host, assignment } = this.props;
+    return host && assignment && createPortal(<WorkerStartCurrent assignment={assignment} />, host);
+  }
+}
+
 // One device read supplies both the rows and the matching visit beside the clock.
 function Schedule({ sources, today, currentHost }: Extract<WorkerStartPart, { part: 'schedule' }>) {
   const day = useWorkerStartDay(sources.useUserId(), sources.useEmployeeOrgId());
@@ -43,7 +77,7 @@ function Schedule({ sources, today, currentHost }: Extract<WorkerStartPart, { pa
     online && day.stored && !day.failure ? currentAssignment(clock, day.stored.snapshot, today) : null;
   return (
     <>
-      {current && currentHost && createPortal(<WorkerStartCurrent assignment={current} />, currentHost)}
+      <VisitSlot host={currentHost} assignment={current} />
       <WorkerStartEinsaetze {...day} online={online} current={current} />
     </>
   );

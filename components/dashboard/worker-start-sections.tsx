@@ -11,7 +11,6 @@ import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SectionError } from '@/components/ui/section-error';
-import { Skeleton } from '@/components/ui/skeleton';
 import type { ReadFailure } from '@/hooks/use-client-read';
 import type { StoredToday } from '@/lib/field-sync/device/today-store';
 import { formatDuration } from '@/lib/time-tracking/helpers';
@@ -23,6 +22,8 @@ import {
   startHeadingClass,
   CALENDAR_LABEL,
   CLOCK_LINK,
+  CLOCK_LINES_CLASS,
+  ClockPlaceholder,
   EinsaetzeSkeleton,
   TASK_LINK,
 } from './worker-start-skeleton';
@@ -269,15 +270,14 @@ export function clockLines(view: WorkerStartClockView): ReactElement {
         </span>
       );
   } else if (view.kind === 'loading') {
-    status = <Skeleton className="h-4 w-36" />;
-    hours = <Skeleton className="h-4 w-44" />;
+    return <ClockPlaceholder />;
   } else {
     // The clock dock shows the failure and its retry; one failure gets one surface.
     status = <span className="text-muted-foreground">Die Uhr ist gerade nicht erreichbar.</span>;
     hours = <span className="text-muted-foreground">Deine Stunden siehst du in der Zeiterfassung.</span>;
   }
   return (
-    <div className="min-w-0 space-y-1 text-sm">
+    <div className={cn(CLOCK_LINES_CLASS, 'min-w-0 text-sm')}>
       <div className="flex min-h-5 items-center">{status}</div>
       <div className="flex min-h-5 items-center">{hours}</div>
     </div>

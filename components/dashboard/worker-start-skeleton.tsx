@@ -79,9 +79,12 @@ function SectionSkeleton({
   );
 }
 
+// The as-of duration can wrap on a phone. Keep its extra line through loading and short replies.
+export const CLOCK_LINES_CLASS = 'flex min-h-16 flex-col justify-center gap-1 sm:min-h-0';
+
 export function ClockPlaceholder() {
   return (
-    <div className="w-full space-y-1">
+    <div className={cn(CLOCK_LINES_CLASS, 'w-full')}>
       <Skeleton className="h-5 w-48" />
       <Skeleton className="h-5 w-40" />
     </div>

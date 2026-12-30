@@ -510,6 +510,22 @@ test('„Bereitschaft jetzt“ whose first read fails shows its failure with a r
   await expect(failure).toHaveCount(0);
 });
 
+async function confirmFirstVisit(page: Page) {
+  const jobId = '9b000000-0000-4000-8000-000000000021';
+  const working: LiveClockState = {
+    ...RUNNING_CLOCK_STATE,
+    organizationId: TWO_EINSAETZE.snapshot.organizationId,
+    activeJobId: jobId,
+    currentActivity: { kind: 'work', allocationKind: 'job', jobId },
+    fetchedAt: '2026-11-17T07:15:00Z',
+  };
+  await page.evaluate(
+    (state) =>
+      window.workerStartContract.setClock({ state, confirmed: state, isReady: true, statusError: null }),
+    working,
+  );
+}
+
 test('only the confirmed scheduled job gets the current summary, site shortcuts and running row', async ({
   page,
 }) => {
@@ -526,19 +542,7 @@ test('only the confirmed scheduled job gets the current summary, site shortcuts 
   const row = einsaetze(page).getByRole('link', { name: /Heizung tauschen/ });
   await expect(row).toBeVisible();
   await expect(current).toHaveCount(0);
-  const jobId = '9b000000-0000-4000-8000-000000000021';
-  const working: LiveClockState = {
-    ...RUNNING_CLOCK_STATE,
-    organizationId: snapshot.organizationId,
-    activeJobId: jobId,
-    currentActivity: { kind: 'work', allocationKind: 'job', jobId },
-    fetchedAt: '2026-11-17T07:15:00Z',
-  };
-  await page.evaluate(
-    (state) =>
-      window.workerStartContract.setClock({ state, confirmed: state, isReady: true, statusError: null }),
-    working,
-  );
+  await confirmFirstVisit(page);
   await expect(current).toHaveAttribute('href', '/auftraege/AUF-2026-21');
   await expect(current).toHaveAttribute('data-automatic-prefetch', 'false');
   await expect(row).toContainText('Läuft');
@@ -705,3 +709,48 @@ test('the first visit replaces its loading row without moving the day or its cal
   await expect(einsaetze(page)).toBeVisible();
   expect(await positions(einsaetze(page))).toEqual(loading);
 });
+
+for (const width of [320, 375]) {
+  test(`a late current visit keeps the focused Kalender in place at ${width}px`, async ({ page }) => {
+    await loadWorkerStyles(page);
+    await page.setViewportSize({ width, height: 550 });
+    const snapshot = TWO_EINSAETZE.snapshot;
+    const stored = {
+      ...TWO_EINSAETZE,
+      snapshot: {
+        ...snapshot,
+        assignments: snapshot.assignments.map((assignment) => ({
+          ...assignment,
+          requestedOutcome:
+            'Die Anlage im Heizungskeller austauschen und anschließend gemeinsam mit der Hausverwaltung in Betrieb nehmen.',
+        })),
+      },
+    };
+    await openStart(page, { stored }, '2026-11-17T07:15:00Z');
+    await expect(einsaetze(page)).toBeVisible();
+    const clock = MAIN(page).getByTestId('worker-start-clock');
+    const calendar = MAIN(page).getByRole('link', { name: 'Kalender', exact: true });
+    const open = MAIN(page).getByRole('link', { name: 'Einsatz öffnen', exact: true });
+    await expect(open).toHaveCount(0);
+    await page.keyboard.press('Tab');
+    await expect(clock).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(calendar).toBeFocused();
+    await expect(calendar).toBeInViewport({ ratio: 1 });
+    const before = await calendar.evaluate((node) => node.getBoundingClientRect().top);
+    const loading = await clock.evaluate((node) => node.getBoundingClientRect().height);
+    expect.soft(loading).toBe(86);
+    await confirmFirstVisit(page);
+    await expect(open).toHaveCount(1);
+    await expect(calendar).toBeFocused();
+    expect.soft(await clock.evaluate((node) => node.getBoundingClientRect().height)).toBe(loading);
+    expect
+      .soft(Math.abs((await calendar.evaluate((node) => node.getBoundingClientRect().top)) - before))
+      .toBeLessThanOrEqual(8);
+    await expect(calendar).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Tab');
+    await expect(einsaetze(page).getByRole('link', { name: /Heizung tauschen/ })).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(calendar).toBeFocused();
+  });
+}
