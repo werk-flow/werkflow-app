@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom';
 import { BulkBar } from '@/components/shared/bulk-bar';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
-import { Section } from '@/components/shared/section';
+import { RegionContent, Section, type RegionState } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -23,6 +23,7 @@ import { DecisionReasonDialog } from './decision-reason-dialog';
 import { TimeCorrectionRequestCard } from './time-correction-requests-card';
 import {
   CORRECTION_HEADINGS,
+  CorrectionHistoryBody,
   TimeCorrectionRequestsSkeleton,
   type CorrectionMode,
   type ReviewAction,
@@ -234,40 +235,51 @@ export function TimeCorrectionRequests({
 
   if (view.isLoading) return <TimeCorrectionRequestsSkeleton mode={mode} />;
   const heading = CORRECTION_HEADINGS[mode];
-  if (!view.data)
-    return (
-      <Section
-        {...heading}
-        state={{
-          kind: 'failed',
-          message: 'Die Zeitkorrekturen konnten nicht geladen werden',
-          retry: view.replace,
-        }}
-      />
+  if (!view.data) {
+    const failure: RegionState = {
+      kind: 'failed',
+      message: 'Die Zeitkorrekturen konnten nicht geladen werden',
+      retry: view.replace,
+    };
+    if (mode === 'approvals') return <Section {...heading} state={failure} />;
+    const content = (
+      <CorrectionHistoryBody>
+        <RegionContent state={failure} />
+      </CorrectionHistoryBody>
     );
+    return <Section {...heading} state={{ kind: 'ready', content }} />;
+  }
 
   // Hidden while empty: the time entries section covers an empty approval queue.
   if (mode === 'approvals' && !list.items.length && !view.isStale && !dialog) return null;
   const count = mode === 'approvals' ? list.items.length : view.data.total;
   const content = (
     <StaleRegion stale={view.isStale} onRetry={view.replace}>
-      {count === 0 && mode === 'history' && (
-        <EmptyState
-          size="compact"
-          title="Noch keine Zeitkorrekturen vorhanden."
-          reason="Du hast noch keine Korrektur beantragt."
-          nextStep="Stimmt eine Zeit nicht, korrigiere sie am Eintrag."
-        />
-      )}
-      <ul className="divide-y">{mode === 'history' ? <HistoryRows key={page}>{rows}</HistoryRows> : rows}</ul>
-      {mode === 'history' && (count > LIST_PAGE_SIZE || page > 1) && (
-        <ListPagination
-          label="Zeitkorrekturen"
-          page={page}
-          total={count}
-          busy={view.isRefreshing}
-          onPageChange={setPage}
-        />
+      {mode === 'history' ? (
+        <CorrectionHistoryBody interactive={count > 0}>
+          {count === 0 && (
+            <EmptyState
+              size="compact"
+              title="Noch keine Zeitkorrekturen vorhanden."
+              reason="Du hast noch keine Korrektur beantragt."
+              nextStep="Stimmt eine Zeit nicht, korrigiere sie am Eintrag."
+            />
+          )}
+          <ul className="divide-y">
+            <HistoryRows key={page}>{rows}</HistoryRows>
+          </ul>
+          {(count > LIST_PAGE_SIZE || page > 1) && (
+            <ListPagination
+              label="Zeitkorrekturen"
+              page={page}
+              total={count}
+              busy={view.isRefreshing}
+              onPageChange={setPage}
+            />
+          )}
+        </CorrectionHistoryBody>
+      ) : (
+        <ul className="divide-y">{rows}</ul>
       )}
     </StaleRegion>
   );

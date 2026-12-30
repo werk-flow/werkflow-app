@@ -18,7 +18,7 @@ const ENTRY_HISTORY_COLUMNS: readonly SkeletonColumn[] = [
   { id: 'employee', header: 'Mitarbeiter', skeleton: <Skeleton className="h-4 w-32" /> },
   { id: 'type', header: 'Typ', skeleton: <Skeleton className="h-4 w-20" /> },
   { id: 'timestamp', header: 'Zeitstempel', skeleton: <Skeleton className="h-4 w-32" /> },
-  { id: 'status', header: 'Status', skeleton: <Skeleton className="h-5 w-20" /> },
+  { id: 'status', header: 'Status', skeleton: <Skeleton className="h-5 w-24" /> },
   { id: 'manual', header: 'Manuell', skeleton: <Skeleton className="h-4 w-8" /> },
   { id: 'reviewedAt', header: 'Bearbeitet am', skeleton: <Skeleton className="h-4 w-32" /> },
   {
@@ -210,7 +210,7 @@ export function EntryHistorySkeleton({ layout }: { layout: HistoryLayout }) {
       </div>
     );
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <Skeleton className="h-5 w-36" />
       <div className="divide-y md:hidden">
         {Array.from({ length: 6 }, (_, index) => loadingRow(index, true))}

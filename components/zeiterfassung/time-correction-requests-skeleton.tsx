@@ -16,6 +16,27 @@ export const CORRECTION_HEADINGS = {
   approvals: { title: 'Zeitkorrekturen prüfen', note },
 };
 
+// A stack shares the first screen with the entries. Only the side column can
+// grow with the number of corrections and the length of their answers.
+export function CorrectionHistoryBody({
+  children,
+  interactive = false,
+}: {
+  children: ReactNode;
+  interactive?: boolean;
+}) {
+  return (
+    <div
+      className="focus-surface -mx-1 h-96 max-h-[50svh] overflow-y-auto px-1 md:h-72 @4xl/detail:contents"
+      role={interactive ? 'region' : undefined}
+      aria-label={interactive ? 'Korrekturliste' : undefined}
+      tabIndex={interactive ? 0 : undefined}
+    >
+      {children}
+    </div>
+  );
+}
+
 export function CorrectionRow({
   id,
   asideOnly,
@@ -167,7 +188,11 @@ export function TimeCorrectionRequestsSkeleton({ mode }: { mode: CorrectionMode 
     <Section
       {...CORRECTION_HEADINGS[mode]}
       count={null}
-      state={approvals ? { kind: 'loading', skeleton } : { kind: 'ready', content: skeleton }}
+      state={
+        approvals
+          ? { kind: 'loading', skeleton }
+          : { kind: 'ready', content: <CorrectionHistoryBody>{skeleton}</CorrectionHistoryBody> }
+      }
     />
   );
 }

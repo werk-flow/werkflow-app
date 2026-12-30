@@ -157,7 +157,8 @@ declare global {
     uiContractWorkBlock?: RecordedWorkBlock;
     /** The entries the accepted saves of a block changed, with their new instants. */
     uiContractEntryTimes: Array<[entryId: string, timestamp: string]>;
-    correctionHistory?: { total: number; fail?: boolean };
+    correctionHistory?: { total: number; fail?: boolean; submitted?: 'own' | 'office' };
+    releaseCorrections: () => void;
     correctionRead?: 'fail' | 'pair';
     uiContractTimeApprovals: {
       detailReads: number;
@@ -205,9 +206,13 @@ export function readTimeApprovalContract(
   return { success: true, requests };
 }
 
-export function readOwnCorrectionContract(input: unknown) {
+export async function readOwnCorrectionContract(input: unknown) {
   const { page } = z.object({ page: z.number().int().positive() }).parse(input);
-  const { total, fail } = window.correctionHistory ?? { total: 1 };
+  if (window.holdHistory)
+    await new Promise<void>((resolve) => {
+      window.releaseCorrections = resolve;
+    });
+  const { total, fail, submitted } = window.correctionHistory ?? { total: 1 };
   if (fail) return { success: false, error: 'fetch_failed' };
   const request: TimeCorrectionRequest = {
     ...correctionRequest,
@@ -218,10 +223,62 @@ export function readOwnCorrectionContract(input: unknown) {
     decisionComment: 'Um wie viel Uhr?',
   };
   const offset = (page - 1) * LIST_PAGE_SIZE;
-  const requests = Array.from({ length: Math.min(total - offset, LIST_PAGE_SIZE) }, (_, index) => {
-    const position = offset + index + 1;
-    return position === 1 ? request : { ...request, id: 'history-' + position, currentRevision: position };
-  });
+  const requests = Array.from(
+    { length: Math.min(total - offset, LIST_PAGE_SIZE) },
+    (_, index): TimeCorrectionRequest => {
+      const position = offset + index + 1;
+      if (submitted) {
+        const office = submitted === 'office';
+        const fact = {
+          employeeRecordId: correctionRequest.subjectEmployeeRecordId,
+          userId: correctionRequest.subjectUserId,
+          jobId: null,
+          isManual: true,
+        };
+        return {
+          ...correctionRequest,
+          id: 'history-' + position,
+          kind: 'add',
+          canReview: office,
+          canWithdraw: !office,
+          revision: {
+            ...correctionRequest.revision,
+            reason: 'Arbeitsbeginn nach dem Materialeinkauf nachgetragen.',
+            proposedSnapshot: {
+              schemaVersion: 1,
+              facts: [
+                {
+                  ...fact,
+                  factId: 'in',
+                  entryType: 'clock_in',
+                  timestamp: '2026-10-01T05:00:00Z',
+                  activityKind: 'work',
+                },
+                {
+                  ...fact,
+                  factId: 'out',
+                  entryType: 'clock_out',
+                  timestamp: '2026-10-01T07:30:00Z',
+                  activityKind: null,
+                },
+              ],
+            },
+          },
+          activities: {
+            before: [],
+            proposed: [
+              {
+                times: '07:00–09:30',
+                kind: 'Arbeit',
+                job: position === 1 ? null : 'Heizung im Dachgeschoss des Hinterhauses instand setzen',
+              },
+            ],
+          },
+        };
+      }
+      return position === 1 ? request : { ...request, id: 'history-' + position, currentRevision: position };
+    },
+  );
   return { success: true, page: { requests, total } };
 }
 
