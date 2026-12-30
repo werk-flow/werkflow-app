@@ -5,6 +5,8 @@ import { useState, type SetStateAction } from 'react';
 
 import { move } from '@/components/arbeitsvorlagen/work-template-editor-shared';
 import { InvoiceTotals } from '@/components/rechnungen/invoice-totals';
+import { FormBody } from '@/components/shared/form-body';
+import { AREA_COLUMN } from '@/components/shared/page-shell';
 import { SectionTitle } from '@/components/shared/section-title';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
@@ -301,8 +303,7 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
   const figures = liveContentFigures(draft.sections);
   const newKey = useNewKey();
 
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
+  const submit = () => {
     setAttempted(true);
     if (!parsed.ok) {
       focusFirstInvalidField(parsed.errors);
@@ -336,7 +337,13 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
   };
 
   return (
-    <OfferContentForm onSubmit={submit}>
+    <OfferContentForm
+      sections={draft.sections}
+      figures={figures}
+      error={error}
+      pending={pending}
+      onSubmit={submit}
+    >
       {newerElsewhere && (
         <ReloadNotice
           onReload={() => {
@@ -363,47 +370,45 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
         disabled={pending}
       />
       <ErrorText className="break-words">{notice}</ErrorText>
-      <InvoiceTotals amounts={figures?.amounts ?? null} />
-      <OfferCalculationPanel sections={draft.sections} calculation={figures?.calculation ?? null} />
-      <SaveRow error={error} pending={pending} />
     </OfferContentForm>
   );
 }
 
-function OfferContentForm({
-  onSubmit,
-  children,
-}: {
-  onSubmit: React.FormEventHandler<HTMLFormElement>;
+function OfferContentForm(props: {
+  sections: SectionForm[];
+  figures: ReturnType<typeof liveContentFigures>;
+  error: string | null;
+  pending: boolean;
+  onSubmit: () => void;
   children: React.ReactNode;
 }) {
+  const { sections, figures, error, pending, onSubmit, children } = props;
   // The server shows the fields before React can include their edits in the save.
   const hydrated = useHydrated();
-  return (
-    <form
-      onSubmit={onSubmit}
-      noValidate
-      inert={!hydrated}
-      className="space-y-6"
-      aria-labelledby="offer-content-title"
-    >
+  const positions = (
+    <div>
       <SectionTitle as="h3" id="offer-content-title" className="mb-3.5 text-foreground">
         Titel und Positionen
       </SectionTitle>
-      {children}
-    </form>
+      <div className="space-y-4">{children}</div>
+    </div>
   );
-}
-
-/** The save's failure sentence beside „Speichern“. */
-function SaveRow({ error, pending }: { error: string | null; pending: boolean }) {
+  const calculation = figures?.calculation ?? null;
   return (
-    <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-end">
-      <ErrorText>{error}</ErrorText>
-      <Button type="submit" pending={pending}>
-        <Save className="size-4" />
-        Speichern
-      </Button>
+    <div role="form" aria-labelledby="offer-content-title" style={AREA_COLUMN} inert={!hydrated}>
+      <FormBody
+        state={{
+          kind: 'ready',
+          sections: [
+            { fields: positions },
+            { fields: <InvoiceTotals amounts={figures?.amounts ?? null} /> },
+            { fields: <OfferCalculationPanel sections={sections} calculation={calculation} /> },
+          ],
+          error,
+          onSubmit,
+          submit: { label: 'Speichern', icon: Save, pending },
+        }}
+      />
     </div>
   );
 }

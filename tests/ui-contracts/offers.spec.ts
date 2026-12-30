@@ -597,8 +597,10 @@ test('a slow offer editor accepts edits only once it can save the visible descri
   await answerHeldWrite(page, 'save_failed');
   await expect(page.getByRole('alert')).toBeVisible();
   await expect(description).toHaveValue('Neu');
-  await save.click();
+  await save.press('Enter');
   await expectHeldWrite(page, 'save-offer-content', 'save-offer-content');
+  await expect(save).toHaveAttribute('aria-busy', 'true');
+  await expect(page.getByRole('alert')).toHaveCount(0);
   expect(await page.evaluate(() => window.uiContractWrites.calls[1]?.input)).toEqual(first);
   await answerHeldWrite(page, null);
   await page.evaluate((content) => window.uiContractOfferContentRender?.(2, content), sections);
