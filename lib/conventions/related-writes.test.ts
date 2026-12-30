@@ -8,7 +8,7 @@ import {
   resolveModuleFile,
   type SourceHost,
 } from './module-imports';
-import { callReasons } from './call-reasons';
+import { CALL_REASON_ROOTS, callReasons } from './call-reasons';
 import { listProductSources, parseProductSource } from './product-sources';
 
 // Tier 2 for "related writes are one transaction" (docs/technical/code-quality.md).
@@ -331,7 +331,7 @@ function separateWriteProblems(files: readonly string[], host: SourceHost): stri
 
 test('Server Actions write related rows in one database function', () => {
   expect(
-    separateWriteProblems(listProductSources(['app', 'lib']), repositorySources),
+    separateWriteProblems(listProductSources(CALL_REASON_ROOTS['separate-writes']), repositorySources),
     'Move the related writes into one transaction-backed database function, or say above the action why they stay separate.',
   ).toEqual([]);
 });

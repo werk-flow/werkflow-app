@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ts from 'typescript';
-import { callReasons } from './call-reasons';
+import { CALL_REASON_ROOTS, callReasons } from './call-reasons';
 import { listProductSources, parseProductSource, repositoryRoot } from './product-sources';
 import {
   boundName,
@@ -336,7 +336,7 @@ test('every read of an organization-sized table or a set-returning function is b
   expect(tables.has('clients') && tables.has('jobs') && tables.has('projects')).toBe(true);
   const functions = setReturningFunctions();
   expect(functions.size).toBeGreaterThan(5);
-  const problems = listProductSources().flatMap((file) => {
+  const problems = listProductSources(CALL_REASON_ROOTS['unpaged-read']).flatMap((file) => {
     const text = readFileSync(resolve(repositoryRoot, file), 'utf8');
     return /\.from\(|\.rpc\(|unpaged-read:/.test(text) ? unexplainedReads(file, text, tables, functions) : [];
   });

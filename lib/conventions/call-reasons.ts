@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { PRODUCT_ROOTS, type ProductRoot } from './product-source-root';
 
 // The reasons that stand beside the code they excuse. A rule test finds a case
 // in today's code, and the case passes only with a comment directly above it:
@@ -7,7 +8,15 @@ import ts from 'typescript';
 //
 // The reason comes from the rule's closed set. One comment excuses one case,
 // so a second case beside it states its own reason, and a comment that excuses
-// no case fails. Whether the reason is true is the reviewer's to judge.
+// no case fails, also in a file the rule never reads. Whether the reason is true is the reviewer's to judge.
+
+/** The rules whose cases state their reason, each with the product roots its scan reads. */
+export const CALL_REASON_ROOTS = {
+  'separate-writes': ['app', 'lib'],
+  'unpaged-read': PRODUCT_ROOTS,
+} as const satisfies Readonly<Record<string, readonly ProductRoot[]>>;
+
+type CallReasonRule = keyof typeof CALL_REASON_ROOTS;
 
 /** Shorter than this, an explanation names a category at best, not why this case is right. */
 const MINIMUM_EXPLANATION_LENGTH = 30;
@@ -24,7 +33,7 @@ export type CallReasons = {
 /** The comments of one rule in one file. */
 export function callReasons(
   source: ts.SourceFile,
-  rule: string,
+  rule: CallReasonRule,
   reasons: Readonly<Record<string, string>>,
 ): CallReasons {
   const lines = source.text.split(/\r?\n/);
