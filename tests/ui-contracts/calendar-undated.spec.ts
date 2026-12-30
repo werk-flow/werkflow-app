@@ -622,6 +622,50 @@ for (const [pane, width] of [
   });
 }
 
+async function visibleDays(plan: Locator) {
+  return plan.evaluate((root) =>
+    [...root.querySelectorAll('section:has([data-week-part])')]
+      .filter((day) => {
+        const { width, top } = day.getBoundingClientRect();
+        return width > 0 && top < root.getBoundingClientRect().bottom;
+      })
+      .map((day) => {
+        const { y, height } = day.getBoundingClientRect();
+        return [y, height];
+      }),
+  );
+}
+
+for (const [width, week] of [
+  [320, 'busy'],
+  [375, 'unassigned'],
+  [375, 'busy&nomatch'],
+] as const) {
+  test(`the prefetched ${width} px week reserves visible days through hydration (${week})`, async ({
+    page,
+  }) => {
+    await openWeek(page, width, 'calendar&populated&' + week);
+    const plan = page.getByRole('region', { name: 'Kalenderansicht', exact: true });
+    const before = await visibleDays(plan);
+    const queue = await positions(page);
+    await page.evaluate(() => window.hydrateWeek());
+    await expect(plan.getByRole('button', { name: 'Heute, Di 8.9.', exact: true })).toBeEnabled();
+    const ready = await visibleDays(plan);
+    expect(ready.length).toBeGreaterThanOrEqual(week === 'unassigned' ? 3 : 2);
+    expect(before).toHaveLength(ready.length);
+    expect(await positions(page)).toEqual(queue);
+    const values = before.flat();
+    for (const [index, value] of ready.flat().entries())
+      expect(Math.abs(value - (values[index] ?? Infinity))).toBeLessThanOrEqual(8);
+    expect(
+      await page.evaluate(() => [
+        window.calendarContract.reads.length,
+        window.calendarContract.boardSignals.length,
+      ]),
+    ).toEqual([0, 0]);
+  });
+}
+
 for (const width of [320, 375, 1280]) {
   test(`a saved conflict filter with no matching week rows keeps the toolbar queue through hydration at ${width} px`, async ({
     page,

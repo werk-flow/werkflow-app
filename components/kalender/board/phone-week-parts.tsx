@@ -4,7 +4,8 @@ import { type ReactNode, useContext, useId, useLayoutEffect, useRef } from 'reac
 import { CalendarPhoneQueueSlot, CalendarQueueContext } from '@/components/shared/calendar-page';
 import { PlainButton } from '@/components/ui/plain-button';
 import { ScrollRegion } from '@/components/ui/scroll-region';
-import { Skeleton } from '@/components/ui/skeleton';
+import type { BoardRowModel } from '@/lib/calendar/board-model';
+import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
 import { WEEKDAY_SHORT, type BoardColumn } from '@/lib/calendar/board-layout';
 import { formatRefusalDate } from '@/lib/calendar/messages';
 import { calendarWeekPeriod } from '@/lib/calendar/header-labels';
@@ -15,6 +16,8 @@ import { CALENDAR_LAYER_CLASS } from '../surface/layers';
 
 export type PhoneSelection = { date: string; select: (date: string) => void };
 export const PHONE_DAY_CLASS = 'px-4 pb-4';
+export const PHONE_NAME_CLASS = 'min-w-0 wrap-anywhere font-semibold';
+export const UNASSIGNED_HEADING = 'Ohne Zuweisung';
 const GROUP = 'mt-4 flex min-w-0 flex-col gap-1.5';
 const HEADING = 'flex min-w-0 items-center gap-2 text-action';
 const VISIBLE_DAYS = 5;
@@ -66,7 +69,7 @@ type DatesProps = { columns: readonly BoardColumn[] } & (
   | {
       id?: never;
       selection?: never;
-      loading: 'rows';
+      loading: 'rows' | 'preview';
       selectedDate?: string | undefined;
     }
 );
@@ -86,6 +89,8 @@ export function PhoneDates(props: DatesProps) {
       root.scrollLeft += inlineScrollDelta(root.getBoundingClientRect(), tab.getBoundingClientRect());
   }, [selected, columns, queue?.target]);
   if (queue?.inert && !loading) return null;
+  // A prefetched week opens on Monday. Only the live strip needs the rest of the horizon.
+  const days = loading === 'preview' ? columns.slice(0, VISIBLE_DAYS) : columns;
   return (
     <>
       <div
@@ -98,15 +103,30 @@ export function PhoneDates(props: DatesProps) {
         <ScrollRegion name="tab-strip" ref={strip} className="flex gap-1.5 [scrollbar-width:none]">
           {columns.length === 0 &&
             Array.from({ length: VISIBLE_DAYS }, (_, slot) => <Skeleton key={slot} style={DATE_STYLE} />)}
-          {columns.map(({ weekday, date, isToday }) => {
+          {days.map(({ weekday, date, isToday }) => {
             const active = date === selected;
+            const content = (
+              <>
+                {WEEKDAY_SHORT[weekday]}
+                <span className={cn('text-sm', !active && !isToday && 'text-foreground')}>
+                  {Number(date.slice(8))}
+                </span>
+              </>
+            );
+            const dateClass = dateButtonClass(active, isToday);
+            if (loading === 'preview')
+              return (
+                <div key={date} style={DATE_STYLE} className={dateClass}>
+                  {content}
+                </div>
+              );
             const label = `${WEEKDAY_SHORT[weekday]} ${formatRefusalDate(date)}`;
             return (
               <PlainButton
                 data-week-date=""
                 key={date}
                 style={DATE_STYLE}
-                className={dateButtonClass(active, isToday)}
+                className={dateClass}
                 aria-label={isToday ? `Heute, ${label}` : label}
                 aria-current={isToday ? 'date' : undefined}
                 aria-pressed={active}
@@ -121,10 +141,7 @@ export function PhoneDates(props: DatesProps) {
                   }
                 }}
               >
-                {WEEKDAY_SHORT[weekday]}
-                <span className={cn('text-sm', !active && !isToday && 'text-foreground')}>
-                  {Number(date.slice(8))}
-                </span>
+                {content}
               </PlainButton>
             );
           })}
@@ -132,6 +149,44 @@ export function PhoneDates(props: DatesProps) {
       </div>
       <CalendarPhoneQueueSlot />
     </>
+  );
+}
+
+type PreviewVisit = { conflict: boolean; details: boolean };
+
+function loadingPhoneVisit({ conflict, details }: PreviewVisit, index: number) {
+  // The time, title and conflict marker wrap on the same line as the phone card.
+  return (
+    <div key={index} {...skeletonProps('rounded-sm border border-transparent py-2.5 px-3')}>
+      {conflict ? (
+        <div className="flex flex-wrap gap-x-2.5 gap-y-1">
+          <div className="w-24" />
+          <div className="w-28 h-9" />
+          <div className="w-20 h-5" />
+        </div>
+      ) : (
+        <div className="h-9" />
+      )}
+      {details && <div className="h-5.5" />}
+    </div>
+  );
+}
+
+export function loadingPhoneGroup({ row, key }: BoardRowModel, away: number, visits: PreviewVisit[]) {
+  return (
+    <div key={key} className={GROUP}>
+      <div className={HEADING}>
+        {row && <div {...skeletonProps('size-6.5 shrink-0 rounded-full')} />}
+        <div {...skeletonProps(PHONE_NAME_CLASS)}>
+          <span className="invisible">{row?.displayName ?? UNASSIGNED_HEADING}</span>
+        </div>
+        {row && <div className="w-20 shrink-0" />}
+      </div>
+      {Array.from({ length: visits.length ? away : Math.max(1, away) }, (_, index) => (
+        <div key={index} {...skeletonProps('rounded-sm h-11')} />
+      ))}
+      {visits.map(loadingPhoneVisit)}
+    </div>
   );
 }
 

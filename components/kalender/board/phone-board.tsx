@@ -28,7 +28,15 @@ import { BarSegment } from '../surface/bar-segment';
 import { CalendarCard, unavailableAssigneeWarnings, visitDetails } from '../surface/calendar-card';
 import type { PlantafelProps } from './plantafel';
 import type { PlantafelModel } from './use-plantafel-model';
-import { PhoneDates, PhoneGroup, PHONE_DAY_CLASS, PHONE_DAY_OFFSET } from './phone-week-parts';
+import {
+  loadingPhoneGroup,
+  UNASSIGNED_HEADING,
+  PHONE_NAME_CLASS,
+  PhoneDates,
+  PhoneGroup,
+  PHONE_DAY_CLASS,
+  PHONE_DAY_OFFSET,
+} from './phone-week-parts';
 
 type PhoneProps = Pick<
   PlantafelProps,
@@ -40,22 +48,22 @@ type PhoneProps = Pick<
 };
 
 /** Resolve each person's week once, including visits that continue past midnight. */
-function phoneWeekRows({
-  model: { columns, rowModels, jobsByRow, days, planned },
-  vacation,
-  sickness,
-  school,
-}: PhoneProps) {
-  const dates = columns.map((c) => c.date);
-  return rowModels.map((person) => {
+function phoneWeekRows(
+  { model: { columns, rowModels, jobsByRow, days, planned }, vacation, sickness, school }: PhoneProps,
+  mode: 'preview' | 'ready',
+) {
+  const preview = mode === 'preview';
+  const dates = preview ? null : columns.map((c) => c.date);
+  // The unassigned row may be absent from an individual day.
+  const visible = preview ? rowModels.slice(0, PREVIEW_BLOCKS + 1) : rowModels;
+  return visible.map((person) => {
     const row = person.row;
-    const total = row && plannedHoursTotal(row.employeeRecordId, dates, days, planned);
-    const visits = (jobsByRow.get(person.key) ?? [])
-      .flatMap((job) => {
-        const span = occurrenceSpan(job);
-        return span ? [{ job, ...span }] : [];
-      })
-      .sort((a, b) => a.startDate.localeCompare(b.startDate) || a.sortMinutes - b.sortMinutes);
+    const total = dates && row ? plannedHoursTotal(row.employeeRecordId, dates, days, planned) : null;
+    const visits = (jobsByRow.get(person.key) ?? []).flatMap((job) => {
+      const span = occurrenceSpan(job);
+      return span ? [{ job, ...span }] : [];
+    });
+    visits.sort((a, b) => a.startDate.localeCompare(b.startDate) || a.sortMinutes - b.sortMinutes);
     const absences = row
       ? absenceItems({
           employeeRecordId: row.employeeRecordId,
@@ -73,14 +81,14 @@ type PhoneRow = ReturnType<typeof phoneWeekRows>[number];
 
 function phoneHeading({ person, total }: PhoneRow) {
   const row = person.row;
-  if (!row) return 'Ohne Zuweisung';
+  if (!row) return UNASSIGNED_HEADING;
   const hours = total && describePlannedHours(total);
   return (
     <>
       <span aria-hidden="true" className="flex">
         <InitialsStack people={[{ name: row.displayName, initials: getNameInitials(row.displayName) }]} />
       </span>
-      <span className="min-w-0 wrap-anywhere font-semibold">{row.displayName}</span>
+      <span className={PHONE_NAME_CLASS}>{row.displayName}</span>
       {hours && total && (
         <span
           title={hours.description}
@@ -121,6 +129,10 @@ function dayNotice({ model, preferences, headerLabels }: PhoneProps, { row }: Bo
   return null;
 }
 
+function hasConflict(model: PlantafelModel, key: string, job: CalendarJob, date: string) {
+  return model.overlaps.rows.get(key)?.visits.get(job.id)?.has(date) ?? false;
+}
+
 function PhoneVisit({
   props,
   person,
@@ -149,20 +161,28 @@ function PhoneVisit({
       {...unavailableAssigneeWarnings(job, people)}
       details={details}
       running={model.running.get(key) === job.id && column.isToday}
-      conflict={model.overlaps.rows.get(key)?.visits.get(job.id)?.has(column.date) ?? false}
+      conflict={hasConflict(model, key, job, column.date)}
       onOpen={(element) => actions.onOpenCard(job, element, row, details)}
     />
   );
 }
 
-function phonePersonDay(props: PhoneProps, group: PhoneRow, column: BoardColumn) {
+function personDay(props: PhoneProps, group: PhoneRow, date: string) {
   const { person, visits, absences } = group;
-  const { date } = column;
   const covers = (item: { startDate: string; endDateExclusive: string }) =>
     item.startDate <= date && date < item.endDateExclusive;
   const jobs = visits.filter(covers);
   const away = absences.filter(covers);
   if (!person.row && !jobs.length && props.model.rowModels.length > 1) return null;
+  return { jobs, away };
+}
+
+function phonePersonDay(props: PhoneProps, group: PhoneRow, column: BoardColumn) {
+  const { person } = group;
+  const { date } = column;
+  const items = personDay(props, group, date);
+  if (!items) return null;
+  const { jobs, away } = items;
   const empty = !jobs.length && !away.length;
   return (
     <PhoneGroup key={person.key} heading={props.actions.isManager && phoneHeading(group)}>
@@ -198,10 +218,63 @@ function phonePersonDay(props: PhoneProps, group: PhoneRow, column: BoardColumn)
   );
 }
 
+function phoneDayTitle(column: BoardColumn, label: string | undefined) {
+  return (
+    <div data-week-part="" className="flex flex-wrap items-baseline gap-2">
+      <span data-week-date="" className={cn('font-semibold', column.isToday && 'text-primary-text')}>
+        {WEEKDAY_SHORT[column.weekday]} {formatRefusalDate(column.date)}
+      </span>
+      {label && <span className="text-xs text-muted-foreground">{label}</span>}
+    </div>
+  );
+}
+
+// The first paint has room for a few groups below the queue. Complete the
+// last date, but bound both the roster work and the markup on large boards.
+const PREVIEW_BLOCKS = 10;
+export function phoneWeekPreview(props: PhoneProps) {
+  const { model, phoneSelection, headerLabels } = props;
+  const rows = phoneWeekRows(props, 'preview');
+  const days = [];
+  let remaining = PREVIEW_BLOCKS;
+  // Count both headings and cards. A search reset takes the space of three parts.
+  let partsLeft = model.searchHidesVisits ? 4 : 7;
+  for (const column of model.columns) {
+    const groups = [];
+    for (const group of rows) {
+      const items = personDay(props, group, column.date);
+      if (!items) continue;
+      const away = Math.min(items.away.length, remaining);
+      const visits = items.jobs.slice(0, remaining - away).map(({ job }) => ({
+        conflict: hasConflict(model, group.person.key, job, column.date),
+        details: props.preferences.density === 'comfortable' && job.entryKind !== 'internal',
+      }));
+      groups.push(loadingPhoneGroup(group.person, away, visits));
+      const blocks = Math.max(1, away + visits.length);
+      partsLeft -= 1 + blocks;
+      remaining -= blocks;
+      if (!remaining) break;
+    }
+    days.push(
+      <section key={column.date} aria-hidden className={PHONE_DAY_CLASS}>
+        {phoneDayTitle(column, headerLabels.get(column.date))}
+        {groups}
+      </section>,
+    );
+    if (!remaining || partsLeft <= 0) break;
+  }
+  return (
+    <div className={model.searchHidesVisits ? 'order-last sm:hidden' : 'sm:hidden'}>
+      <PhoneDates columns={model.columns} loading="preview" selectedDate={phoneSelection.date} />
+      {days}
+    </div>
+  );
+}
+
 export function PhoneBoard(props: PhoneProps) {
   const { model, headerLabels, phoneSelection } = props;
   const id = useId();
-  const rows = phoneWeekRows(props);
+  const rows = phoneWeekRows(props, 'ready');
   return (
     <div data-plantafel="" data-layout="list" aria-label="Woche">
       <PhoneDates columns={model.columns} id={id} selection={phoneSelection} />
@@ -217,12 +290,7 @@ export function PhoneBoard(props: PhoneProps) {
             style={{ scrollMarginTop: PHONE_DAY_OFFSET }}
             aria-label={`${WEEKDAY_SHORT[column.weekday]} ${formatRefusalDate(column.date)}`}
           >
-            <div data-week-part="" className="flex flex-wrap items-baseline gap-2">
-              <span data-week-date="" className={cn('font-semibold', column.isToday && 'text-primary-text')}>
-                {WEEKDAY_SHORT[column.weekday]} {formatRefusalDate(column.date)}
-              </span>
-              {label && <span className="text-xs text-muted-foreground">{label}</span>}
-            </div>
+            {phoneDayTitle(column, label)}
             {rows.map((row) => phonePersonDay(props, row, column))}
           </section>
         );

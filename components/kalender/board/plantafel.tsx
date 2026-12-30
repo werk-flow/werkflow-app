@@ -26,7 +26,8 @@ import { BoardRow, type BoardRowProps } from './board-row';
 import { BoardTeamHeader } from './board-team-header';
 import { CalendarQueueContext } from '@/components/shared/calendar-page';
 import { loadingPhoneWeek, type PhoneSelection } from './phone-week-parts';
-import { PhoneBoard } from './phone-board';
+import { EmbeddedCalendarContext } from '../embedded-calendar-context';
+import { PhoneBoard, phoneWeekPreview } from './phone-board';
 import type { CalendarSurfaceActions } from './types';
 import { useBoardSurface } from './use-board-surface';
 import { usePlantafelModel, type PlantafelModel } from './use-plantafel-model';
@@ -259,6 +260,7 @@ function NoBoardVisits({ onReset }: { onReset: () => void }): React.JSX.Element 
 export function Plantafel(props: PlantafelProps): React.JSX.Element {
   const { preferences, actions, phone } = props;
   const view = usePlantafelView(props);
+  const embedded = useContext(EmbeddedCalendarContext);
   const firstFrame = useContext(CalendarQueueContext)?.firstFrame;
   const { rootRef, highlightRef, model, headerLabels, handleKeyDown, collapsedTeams, setCollapsedTeams } =
     view;
@@ -280,6 +282,8 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
 
   const shared = sharedRowProps(props, model, view.rowView);
   const { peopleCount, visitCount } = model.summary;
+  const empty = rowModels.length === 0;
+  const reset = !empty && model.searchHidesVisits && <NoBoardVisits onReset={props.onResetFilters} />;
   const grid = (
     <>
       <PageHeaderActions>
@@ -313,16 +317,25 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
           )}
         />
       </CalendarGrid>
-      {rowModels.length > 0 && model.searchHidesVisits && <NoBoardVisits onReset={props.onResetFilters} />}
+      {embedded && reset}
     </>
   );
   // An empty phone week has no date strip. Its queue stays in the toolbar from the first HTML.
-  const empty = rowModels.length === 0;
-  return (
+  const preview =
+    firstFrame &&
+    !empty &&
+    (embedded
+      ? loadingPhoneWeek(columns, 6, props.phoneSelection.date)
+      : phoneWeekPreview({ ...props, model, headerLabels, nowMs: view.rowView.nowMs }));
+  const content = (
     <>
-      {firstFrame && !empty && loadingPhoneWeek(columns, 6, props.phoneSelection.date)}
+      {preview}
       <div className={firstFrame ? cn('hidden sm:block', empty && 'no-rows') : 'contents'}>{grid}</div>
+      {!embedded && reset}
       {empty && <NoBoardRows onReset={props.onResetFilters} />}
     </>
   );
+  // In the standalone week one reset follows the desktop grid but precedes the phone list.
+  if (embedded || !actions.isManager) return content;
+  return <div className={preview && reset ? 'flex flex-col' : 'contents'}>{content}</div>;
 }

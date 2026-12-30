@@ -26,16 +26,44 @@ const filtered = location.search.includes('filtered');
 const hasWeek = filtered || location.search.includes('populated');
 const root = hasWeek ? null : createRoot(document.body);
 const initialDate = '2026-09-08';
+const busy = location.search.includes('busy');
 const prefetched = {
   initialDate,
   holidayCalendar: EMPTY_HOLIDAY_CALENDAR,
   initialData: {
     range: getBerlinWeekFetchRange(initialDate, 1),
     entries: [],
-    jobs: [contractJob('Rohrprüfung')],
+    jobs: [
+      ...(busy
+        ? ['Wartung', 'Prüfung', 'Einbau'].map((title) => ({
+            ...contractJob(title),
+            plannedDate: '2026-09-07',
+            assignedEmployeeRecordIds: ['r1'],
+          }))
+        : []),
+      contractJob('Rohrprüfung'),
+    ],
     vacation: [],
     sickness: [],
-    board: EMPTY_CALENDAR_BOARD,
+    board: {
+      ...EMPTY_CALENDAR_BOARD,
+      rows: busy
+        ? [
+            {
+              employeeRecordId: 'r1',
+              displayName: 'Alex Test',
+              userId: null,
+              role: null,
+              hasLogin: false,
+              teamId: null,
+              teamName: null,
+              entryDate: null,
+              exitDate: null,
+              accessEndDate: null,
+            },
+          ]
+        : [],
+    },
   },
 };
 
@@ -65,7 +93,11 @@ function week(total: number | null) {
       }
       organizationSettings={getDefaultTimeTrackingSettings('org-a')}
       initialPreferences={readCalendarPreferences({
-        calendar: { hideWeekends: true, onlyConflicts: filtered },
+        calendar: {
+          hideWeekends: true,
+          onlyConflicts: filtered,
+          search: location.search.includes('nomatch') ? 'Heizung' : '',
+        },
       })}
       {...(hasWeek ? prefetched : {})}
       initialView="week"
