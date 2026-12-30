@@ -5,6 +5,7 @@
 // each through `window.workerStartContract`.
 import { useSyncExternalStore } from 'react';
 
+import type { WorkerStartSources } from '@/components/dashboard/worker-start-content';
 import type { AttentionCounts } from '@/lib/attention/types';
 import type { StoredToday } from '@/lib/field-sync/device/today-store';
 import type { OnCallOverview } from '@/lib/on-call/types';
@@ -116,8 +117,17 @@ function subscribe(listener: () => void): () => void {
 }
 
 export function useClockState(): ClockView {
-  return useSyncExternalStore(subscribe, () => clock);
+  const readClock = () => clock;
+  return useSyncExternalStore(subscribe, readClock, readClock);
 }
+
+/** The shell clock may already have changed when the lazy content hydrates. */
+export const hydrationSources: WorkerStartSources = {
+  useClock: () => ({ ...useClockState(), marker: null, isPending: false }),
+  useActionableCount: () => counts.actionableCount,
+  useUserId: () => scope.userId,
+  useEmployeeOrgId: () => (scope.role === 'employee' ? scope.organizationId : null),
+};
 
 export function useAttentionCounts(): AttentionCounts {
   return useSyncExternalStore(subscribe, () => counts);

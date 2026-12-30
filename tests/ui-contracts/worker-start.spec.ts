@@ -280,6 +280,45 @@ test('a failed re-read keeps the day it read before beside its failure and retry
   await expect(einsaetze(page).getByRole('link')).toHaveCount(2);
 });
 
+async function showStoppedClock(page: Page) {
+  await page.evaluate(
+    (state) =>
+      window.workerStartContract.setClock({ state, confirmed: state, isReady: true, statusError: null }),
+    STOPPED_CLOCK,
+  );
+}
+
+for (const arrival of ['before', 'after']) {
+  test(`the server clock link keeps focus when the clock arrives ${arrival} hydration`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.evaluate(() => {
+      window.workerStartServer = true;
+    });
+    await openStart(page, { stored: EMPTY_DAY }, CLOCK_DAY);
+    const link = MAIN(page).getByTestId('worker-start-clock');
+    const placeholders = link.locator('[data-slot="skeleton"]');
+    await expect(placeholders).toHaveCount(2);
+    await page.keyboard.press('Tab');
+    await expect(link).toBeFocused();
+    const original = await link.elementHandle();
+    if (arrival === 'before') await showStoppedClock(page);
+    await page.evaluate(() => window.hydrateWorkerStart());
+    if (arrival === 'after') {
+      // The device read starts in the content's mount effect, inside Suspense.
+      await expect(MAIN(page).getByText('Keine Einsätze heute')).toBeVisible();
+      await expect(placeholders).toHaveCount(2);
+      await showStoppedClock(page);
+    }
+    await expect(link).toContainText('Heute gearbeitet: 7 Std. 32 Min.');
+    await expect(link).toHaveAttribute('href', '/zeiterfassung');
+    await expect(link).toHaveCount(1);
+    expect(errors).toEqual([]);
+    expect(await link.evaluate((node, server) => node === server, original)).toBe(true);
+    await expect(link).toBeFocused();
+  });
+}
+
 test('a running clock shows what runs since when and today’s working time up to the clock’s state', async ({
   page,
 }) => {
@@ -301,11 +340,7 @@ test('a stopped clock shows today’s working time, and an unreachable clock no 
 }) => {
   await openStart(page, { stored: EMPTY_DAY }, CLOCK_DAY);
   const clock = MAIN(page).getByTestId('worker-start-clock');
-  await page.evaluate(
-    (state) =>
-      window.workerStartContract.setClock({ state, confirmed: state, isReady: true, statusError: null }),
-    STOPPED_CLOCK,
-  );
+  await showStoppedClock(page);
   await expect(clock).toContainText('Du bist nicht eingestempelt.');
   await expect(clock).toContainText('Heute gearbeitet: 7 Std. 32 Min.');
 
@@ -325,11 +360,7 @@ test('a clock state of the day before shows no hours as today’s', async ({ pag
   // The page stayed open past Berlin midnight and the clock has not read again yet.
   await openStart(page, { stored: EMPTY_DAY }, '2026-09-13T06:00:00Z');
   const clock = MAIN(page).getByTestId('worker-start-clock');
-  await page.evaluate(
-    (state) =>
-      window.workerStartContract.setClock({ state, confirmed: state, isReady: true, statusError: null }),
-    STOPPED_CLOCK,
-  );
+  await showStoppedClock(page);
   await expect(clock).toContainText('Deine Stunden von heute siehst du in der Zeiterfassung.');
   await expect(clock).not.toContainText('gearbeitet:');
 });
