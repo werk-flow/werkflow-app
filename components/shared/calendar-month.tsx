@@ -73,14 +73,15 @@ export function CalendarMonthWeek({ desktop, children }: MonthGridProps): ReactE
 }
 
 /** One background per date. A bar can cross several of them on the week's tracks. */
-function monthCellProps(index: number, today: boolean, holiday: boolean) {
+function monthCellProps(index: number, desktop: boolean, today: boolean, holiday: boolean) {
   return {
     className: cn(
       'group/cell focus-surface relative grid min-w-0 border-calendar-grid',
-      index > 0 && 'border-l',
+      index > 0 && !today && 'border-l',
       index >= 5 && 'bg-calendar-cell-off',
       holiday && 'bg-calendar-holiday',
-      today && 'rounded-md border border-primary-text',
+      today && 'rounded-md',
+      today && desktop && 'border border-primary-text',
     ),
     style: { gridColumn: index + 1, gridRow: '1 / -1', gridTemplateRows: 'subgrid' },
   };
@@ -90,7 +91,7 @@ export function LoadingMonthWeek({ desktop }: { desktop: boolean }): ReactElemen
   return (
     <CalendarMonthWeek desktop={desktop}>
       {WEEKDAY_SHORT.map((day, index) => (
-        <div key={day} role="gridcell" {...monthCellProps(index, false, false)}>
+        <div key={day} role="gridcell" {...monthCellProps(index, desktop, false, false)}>
           <Skeleton className={cn('m-2 h-4 w-5', !desktop && 'mx-auto')} />
           {desktop && index % 3 === 0 && <Skeleton className="mx-1 h-6 rounded-sm" />}
         </div>
@@ -300,13 +301,17 @@ function monthDateHeader({ cell, desktop, touch, label, children, onOpen, onPlan
     <PlainButton
       tabIndex={-1}
       data-month-day-number={cell.date}
+      // The 45px phone track already reserves a 44px target and a divider. A rem minimum can exceed it.
+      style={desktop ? undefined : { minWidth: 0 }}
       className={cn(
         'flex shrink-0 items-center rounded-sm text-sm tabular-nums hover:bg-hover-ghost',
-        desktop ? 'size-6 justify-center' : 'w-full min-w-11 flex-col gap-0.5 pt-1',
+        desktop ? 'size-6 justify-center' : 'w-full flex-col gap-0.5 pt-1',
         cell.inMonth && 'font-semibold',
         (cell.isPast || !cell.inMonth) && 'text-muted-foreground',
         cell.isToday &&
-          (desktop ? 'bg-primary-text text-background hover:bg-primary-text' : 'text-primary-text'),
+          (desktop
+            ? 'bg-primary-text text-background hover:bg-primary-text'
+            : 'rounded-md border border-primary-text text-primary-text'),
       )}
       aria-label={`${date} in der Tagesansicht öffnen${!desktop && label ? `, ${label}` : ''}`}
       onClick={onOpen}
@@ -360,7 +365,7 @@ export function CalendarMonthDate(
       aria-current={cell.isToday ? 'date' : undefined}
       aria-label={`${formatRefusalDate(cell.date)}${label ? `, ${label}` : ''}${count ? `, ${count} ${count === 1 ? 'Eintrag' : 'Einträge'}` : ''}`}
       title={label}
-      {...monthCellProps(index, cell.isToday, !!label)}
+      {...monthCellProps(index, desktop, cell.isToday, !!label)}
       tabIndex={tabStop ? 0 : -1}
       onDoubleClick={(event) => {
         if (desktop && event.target instanceof Element && !event.target.closest('button')) onOpen();
