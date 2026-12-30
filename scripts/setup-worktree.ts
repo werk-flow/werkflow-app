@@ -22,7 +22,7 @@ const done = join(markers, 'setup-done');
 const failed = join(markers, 'setup-failed');
 rmSync(done, { force: true });
 rmSync(failed, { force: true });
-mkdirSync(markers, { recursive: true });
+mkdirSync(markers, { recursive: true, mode: 0o700 });
 writeFileSync(running, `${process.pid}\n`);
 
 let failure = '';

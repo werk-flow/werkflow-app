@@ -1,14 +1,17 @@
 'use client';
 
 import { useMemo } from 'react';
-import { CalendarMonthWeek } from '@/components/shared/calendar-month';
+import {
+  CalendarMonthAbsence,
+  CalendarMonthSpan,
+  CalendarMonthVisit,
+  CalendarMonthWeek,
+} from '@/components/shared/calendar-month';
 import { isStartedOccurrence } from '@/lib/calendar/board';
 import { packLanes, type BoardSpanItem } from '@/lib/calendar/board-layout';
 import { absenceItems, type BoardAbsenceItem } from '@/lib/calendar/board-model';
 import { isMultiDay, type MonthCellItem } from '@/lib/calendar/month-cell-items';
 import { MONTH_MAX_VISIBLE_ITEMS } from '@/lib/calendar/month-layout';
-import { BarSegment } from '../surface/bar-segment';
-import { CalendarCard } from '../surface/calendar-card';
 import { MonthDayCell, type MonthDayCellProps } from './month-day-cell';
 import type { MonthViewProps } from './month-view';
 import type { MonthGridCell } from './use-month-keyboard';
@@ -82,24 +85,21 @@ export function MonthWeek({
   const lanes = useMemo(() => monthLanes(bars, week), [bars, week]);
   const barFor = (item: MonthBar, full = false) =>
     item.kind === 'job' ? (
-      <CalendarCard
+      <CalendarMonthVisit
         key={item.key}
         job={item.job}
         conflict={conflicts.has(item.job.id)}
-        size="month"
-        compact={!full}
+        spanning
+        full={full}
         locked={isStartedOccurrence(item.job, nowTick)}
-        className="w-full"
         onOpen={(element) => onOpenCard(item.job, element, null)}
       />
     ) : (
-      <BarSegment
+      <CalendarMonthAbsence
         key={item.key}
-        tone={item.pending ? 'absence-pending' : 'absence'}
-        edge="single"
+        pending={item.pending}
         label={item.label}
         startDate={item.startDate}
-        className="h-6"
       />
     );
 
@@ -107,8 +107,15 @@ export function MonthWeek({
     <CalendarMonthWeek desktop={day.desktop}>
       {week.map((cell, index) => (
         <MonthDayCell
-          {...day}
           key={cell.date}
+          desktop={day.desktop}
+          touch={day.touch}
+          itemFor={day.itemFor}
+          openMore={day.openMore}
+          onOpenMore={day.onOpenMore}
+          onOpenDay={day.onOpenDay}
+          canAdd={day.canAdd}
+          onAdd={day.onAdd}
           cell={cell}
           index={index}
           label={labels.get(cell.date)}
@@ -121,15 +128,9 @@ export function MonthWeek({
         lanes.map(
           ({ item, column, span, lane }) =>
             lane < MONTH_MAX_VISIBLE_ITEMS && (
-              <div
-                key={item.key}
-                role="gridcell"
-                aria-colspan={span}
-                className="relative min-w-0 px-1.5"
-                style={{ gridColumn: `${column + 1} / span ${span}`, gridRow: lane + 2 }}
-              >
+              <CalendarMonthSpan key={item.key} column={column} span={span} lane={lane}>
                 {barFor(item)}
-              </div>
+              </CalendarMonthSpan>
             ),
         )}
     </CalendarMonthWeek>

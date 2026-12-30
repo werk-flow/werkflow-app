@@ -176,10 +176,16 @@ $$;
 -- revision; another person's, revision's or Arbeitsnachweis's id, and an id a
 -- document holds, are taken; a revision the person may not decide on gets none.
 do $$
+declare
+  v_stage constant text := '71800000-0000-4000-8000-000000000010/staging/'
+    || '71800000-0000-4000-8000-000000000081/71800000-0000-4000-8000-000000000002/~foto';
 begin
   perform public.reserve_work_artifact_revision_signature_upload('71800000-0000-4000-8000-000000000002',
     '71800000-0000-4000-8000-000000000010', '71800000-0000-4000-8000-000000000030',
     '71800000-0000-4000-8000-000000000031', '71800000-0000-4000-8000-000000000081');
+  update public.storage_purge_queue set purge_after = now() + interval '1 day'
+    where storage_path = v_stage and purge_after = now() + interval '8 days';
+  if not found then raise exception 'the phone signature did not queue its staging key for eight days'; end if;
   -- A renewed ticket reserves the same id again.
   perform public.reserve_work_artifact_revision_signature_upload('71800000-0000-4000-8000-000000000002',
     '71800000-0000-4000-8000-000000000010', '71800000-0000-4000-8000-000000000030',
@@ -189,12 +195,19 @@ begin
         and revision_id = '71800000-0000-4000-8000-000000000031') <> 1
   then raise exception 'a renewed reservation did not keep one reservation for the revision'; end if;
 
+  update public.storage_purge_queue set purge_after = now() + interval '1 day'
+    where storage_path = v_stage and purge_after = now() + interval '8 days';
+  if not found then raise exception 'a renewed signature did not renew the staging deadline'; end if;
+
   perform pg_temp.expect_refusal('another person''s reservation of a reserved id',
     pg_temp.reserve_sql(3, '71800000-0000-4000-8000-000000000030', '71800000-0000-4000-8000-000000000031',
       '71800000-0000-4000-8000-000000000081'), 'work_artifact_signature_upload_taken');
   perform pg_temp.expect_refusal('a reservation of a reserved id for another revision',
     pg_temp.reserve_sql(2, '71800000-0000-4000-8000-000000000070', '71800000-0000-4000-8000-000000000071',
       '71800000-0000-4000-8000-000000000081'), 'work_artifact_signature_upload_taken');
+  if (select purge_after from public.storage_purge_queue where storage_path = v_stage)
+      is distinct from now() + interval '1 day'
+  then raise exception 'a refused signature moved the staging deadline'; end if;
   perform pg_temp.register(2, '71800000-0000-4000-8000-000000000089');
   perform pg_temp.expect_refusal('a reservation of a registered document''s id',
     pg_temp.reserve_sql(2, '71800000-0000-4000-8000-000000000070', '71800000-0000-4000-8000-000000000071',

@@ -20,7 +20,7 @@ const monthRow = z.discriminatedUnion('state', [
     replaces_number: count.nullable(),
   }),
 ]);
-const page = z.object({ rows: z.array(monthRow), next_before: firstDay.nullable() });
+export const accountingMonthsPage = z.object({ rows: z.array(monthRow), next_before: firstDay.nullable() });
 
 export type AccountingMonth = z.output<typeof monthRow>;
 export type AccountingMonths =
@@ -62,7 +62,7 @@ export async function readAccountingMonths(
       ...(before && { p_before: before }),
       p_limit: 60,
     });
-    const parsed = page.safeParse(data);
+    const parsed = accountingMonthsPage.safeParse(data);
     if (error || !parsed.success) throw new Error('accounting_months_read_failed');
     const { rows: batch, next_before: next } = parsed.data;
     if (next && (next !== batch.at(-1)?.month || (before && next >= before)))

@@ -13,6 +13,7 @@ create temporary table ink_cleanup (statement text) on commit drop;
 insert into ink_cleanup values ($cleanup$
   delete from public.work_artifacts where organization_id = '72420000-0000-4000-8000-000000000010';
   delete from public.organizations where id = '72420000-0000-4000-8000-000000000010';
+  delete from public.storage_purge_queue where organization_id = '72420000-0000-4000-8000-000000000010';
   delete from auth.users where id = '72420000-0000-4000-8000-000000000001';
 $cleanup$);
 select dblink_exec('ink_first', statement) from ink_cleanup;

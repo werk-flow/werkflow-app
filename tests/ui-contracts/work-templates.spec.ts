@@ -80,26 +80,90 @@ test('template counts overlap for a published draft and follow the target, descr
   await expect(tab('Aktive Vorlagen 2')).toHaveAttribute('aria-selected', 'true');
 });
 
-test('the phone target sheet sits beside search, applies the choice and returns focus after clearing', async ({
+test('phone Ziel applies a choice beside search in one press and restores focus on selection and clear', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 900 });
   await openTemplates(page);
   await page.evaluate(() => window.showTemplateRows());
-  const trigger = page.getByRole('button', { name: 'Filter', exact: true });
+  const trigger = page.getByRole('button', { name: /^Ziel: (Alle|Nur Projekte)$/ });
   const search = page.getByRole('textbox', { name: 'Arbeitsvorlagen suchen' });
-  await expect(trigger).toBeVisible();
+  await expect(trigger).toHaveCSS('height', '44px');
   expect((await trigger.boundingBox())?.y).toBe((await search.boundingBox())?.y);
   await trigger.click();
-  const sheet = page.getByRole('dialog', { name: 'Filter', exact: true });
-  await sheet.getByRole('radio', { name: 'Nur Projekte' }).check();
-  await sheet.getByRole('button', { name: 'Ergebnisse anzeigen' }).click();
+  const option = page.getByRole('menuitemradio', { name: 'Nur Projekte' });
+  await option.click();
+  await expect(option).toBeHidden();
+  await expect(trigger).toHaveAccessibleName('Ziel: Nur Projekte');
+  await expect(trigger).toBeFocused();
   await expect(page.getByRole('button', { name: 'Ausbau', exact: true })).toBeVisible();
   const job = page.getByRole('button', { name: 'Wartung', exact: true });
   await expect(job).toHaveCount(0);
   await page.getByRole('button', { name: 'Ziel: Nur Projekte entfernen' }).click();
   await expect(trigger).toBeFocused();
   await expect(job).toBeVisible();
+});
+
+test('at 320 px each status fits beside its name and the target stays below', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await openTemplates(page);
+  await page.evaluate(() => window.showTemplateRows());
+  for (const [name, status, target] of [
+    ['Wartung', 'Version 2', 'Auftrag'],
+    ['Ausbau', 'Entwurf', 'Projekt'],
+    ['Altbau', 'Archiviert', 'Auftrag'],
+  ] as const) {
+    if (name === 'Altbau') await page.getByRole('tab', { name: /^Archiv/ }).click();
+    const title = await page.getByRole('button', { name, exact: true }).boundingBox();
+    const row = page.getByRole('main').locator('[data-slot="list-row"]').filter({ hasText: name });
+    const state = row.getByText(status, { exact: true });
+    expect(await state.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const pill = await state.boundingBox();
+    const badge = await row.getByText(target, { exact: true }).boundingBox();
+    if (!title || !pill || !badge) throw new Error(`Missing template metadata for ${name}`);
+    expect(pill.x).toBeGreaterThanOrEqual(title.x + title.width);
+    expect(Math.abs(pill.y + pill.height / 2 - title.y - title.height / 2)).toBeLessThan(1);
+    expect(pill.x + pill.width).toBeLessThanOrEqual(320);
+    expect(badge.y).toBeGreaterThanOrEqual(pill.y + pill.height);
+  }
+});
+
+test('desktop Öffnen appears on row hover and keyboard focus and opens exactly once', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openTemplates(page);
+  await page.evaluate(() => window.showTemplateRows());
+  const row = page.getByRole('row').filter({ hasText: 'Wartung' });
+  const open = row.getByRole('button', { name: 'Öffnen', exact: true });
+  await expect(open).toHaveCSS('opacity', '0');
+  await row.hover();
+  await expect(open).toHaveCSS('opacity', '1');
+  await expect(open).toHaveCSS('height', '30px');
+  await expect(open).toHaveCSS('border-top-width', '1px');
+  await page.getByRole('heading', { name: 'Arbeitsvorlagen', exact: true }).hover();
+  await expect(open).toHaveCSS('opacity', '0');
+  await row.getByRole('button', { name: 'Wartung', exact: true }).focus();
+  await expect(open).toHaveCSS('opacity', '1');
+  await page.keyboard.press('Tab');
+  await expect(open).toBeFocused();
+  await page.keyboard.press('Enter');
+  expect(await page.evaluate(() => window.templateOpens)).toEqual(['job']);
+});
+
+test.describe('touch desktop', () => {
+  test.use({ hasTouch: true, viewport: { width: 1280, height: 900 } });
+  test('Öffnen is available without hover and keeps restore separate', async ({ page }) => {
+    await openTemplates(page);
+    await page.evaluate(() => window.showTemplateRows());
+    await page.getByRole('tab', { name: /^Archiv/ }).tap();
+    const open = page.getByRole('button', { name: 'Öffnen', exact: true });
+    await expect(open).toHaveCSS('opacity', '1');
+    await open.tap();
+    await page.getByRole('button', { name: 'Arbeitsvorlage reaktivieren' }).tap();
+    expect(await page.evaluate(() => [window.templateOpens, window.templateArchives])).toEqual([
+      ['archive'],
+      [['archive', false]],
+    ]);
+  });
 });
 
 for (const width of [375, 1280]) {
@@ -112,7 +176,7 @@ for (const width of [375, 1280]) {
     await page.getByRole('textbox', { name: 'Arbeitsvorlagen suchen' }).fill('Wartung');
     const name = page.getByRole('button', { name: 'Wartung', exact: true });
     await name.press('Enter');
-    await expect(page.getByRole('button', { name: 'Öffnen', exact: true })).toHaveCount(0);
+    if (width === 375) await expect(page.getByRole('button', { name: 'Öffnen', exact: true })).toHaveCount(0);
     await page
       .getByRole('main')
       .getByText('Keine Beschreibung', { exact: true })

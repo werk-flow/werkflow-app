@@ -1,5 +1,6 @@
 'use client';
 
+import { FormPair } from '@/components/shared/form-pair';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
@@ -40,8 +41,8 @@ function AdjustmentChoiceFields({
   disabled: boolean;
 }) {
   return (
-    <>
-      <Field label="Art" htmlFor={`${id}-direction`}>
+    <FormPair>
+      <Field density="form" label="Art" htmlFor={`${id}-direction`}>
         <Select
           value={position.adjustment}
           onValueChange={(next) => {
@@ -62,7 +63,7 @@ function AdjustmentChoiceFields({
           </SelectContent>
         </Select>
       </Field>
-      <Field label="Bezogen auf" htmlFor={`${id}-scope`}>
+      <Field density="form" label="Bezogen auf" htmlFor={`${id}-scope`}>
         <Select
           value={position.adjustmentScope}
           onValueChange={(next) => {
@@ -83,7 +84,7 @@ function AdjustmentChoiceFields({
           </SelectContent>
         </Select>
       </Field>
-    </>
+    </FormPair>
   );
 }
 
@@ -103,6 +104,8 @@ export function PositionUnitField({
 }) {
   return (
     <Field
+      density="form"
+      className="grid-cols-1"
       label="Einheit"
       htmlFor={id}
       required
@@ -140,7 +143,7 @@ export function PositionTaxField({
   disabled: boolean;
 }) {
   return (
-    <Field label="MwSt." htmlFor={id}>
+    <Field density="form" label="MwSt." htmlFor={id}>
       <Select
         value={String(position.taxRateBasisPoints)}
         onValueChange={(value) => {
@@ -179,8 +182,14 @@ function AdjustmentValueFields({
   disabled: boolean;
 }) {
   return position.adjustmentScope === 'betrag' ? (
-    <>
-      <Field label="Betrag netto" htmlFor={fieldId('price')} required error={errors[fieldId('price')]}>
+    <FormPair>
+      <Field
+        density="form"
+        label="Betrag netto"
+        htmlFor={fieldId('price')}
+        required
+        error={errors[fieldId('price')]}
+      >
         <Input
           kind={AMOUNT_KIND}
           value={position.price}
@@ -195,14 +204,14 @@ function AdjustmentValueFields({
         onChange={onChange}
         disabled={disabled}
       />
-    </>
+    </FormPair>
   ) : (
     <Field
+      density="form"
       label="Prozent"
       htmlFor={fieldId('percent')}
       required
       error={errors[fieldId('percent')]}
-      className="col-span-2"
     >
       <Input
         inputMode="decimal"
@@ -240,25 +249,23 @@ export function AdjustmentFields({
   const fixed = position.adjustmentScope === 'betrag';
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(4,minmax(0,1fr))_auto] sm:items-end">
-        <AdjustmentChoiceFields
-          id={fieldId('percent')}
-          position={position}
-          onChange={onChange}
-          disabled={disabled}
-        />
-        <AdjustmentValueFields
-          fieldId={fieldId}
-          position={position}
-          onChange={onChange}
-          errors={errors}
-          disabled={disabled}
-        />
-        <p className="col-span-2 text-right text-sm font-medium tabular-nums sm:col-span-1 sm:min-w-28 sm:pb-2">
-          <span className="sr-only">Betrag netto: </span>
-          {figures === null ? '–' : formatEuroCents(figures.saleCents)}
-        </p>
-      </div>
+      <AdjustmentChoiceFields
+        id={fieldId('percent')}
+        position={position}
+        onChange={onChange}
+        disabled={disabled}
+      />
+      <AdjustmentValueFields
+        fieldId={fieldId}
+        position={position}
+        onChange={onChange}
+        errors={errors}
+        disabled={disabled}
+      />
+      <p className="text-right text-sm font-medium tabular-nums">
+        <span className="sr-only">Betrag netto: </span>
+        {figures === null ? '–' : formatEuroCents(figures.saleCents)}
+      </p>
       {!fixed && (
         <p className="text-xs text-muted-foreground">
           {position.adjustmentScope === 'titel'

@@ -4,8 +4,9 @@ import { PageHeaderSlot, PageHeaderActions } from '@/components/shared/page-acti
 import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Layers } from 'lucide-react';
-import { ListFiltersSkeleton, ListFilterSheetSkeleton } from '@/components/shared/list-filter-buttons';
-import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
+import { ListFiltersSkeleton } from '@/components/shared/list-filter-buttons';
+import { Button } from '@/components/ui/button';
+import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import {
   ColumnsTableHeader,
   hiddenHeader,
@@ -22,6 +23,7 @@ export const TEMPLATE_REFRESH = 'Tabelle aktualisieren';
 export const TEMPLATE_LOAD_FAILURE = 'Arbeitsvorlagen konnten nicht geladen werden';
 
 export type TemplateStatus = 'active' | 'draft' | 'published' | 'archived';
+const OPEN_TEMPLATE = 'Öffnen';
 const TEMPLATE_TABS: { value: TemplateStatus; label: string; hidePhoneCount: boolean }[] = [
   { value: 'active', hidePhoneCount: true, label: 'Aktive Vorlagen' },
   { value: 'draft', hidePhoneCount: true, label: 'Entwürfe' },
@@ -59,7 +61,14 @@ export function TemplateResults({
         ...search,
       }}
       filters={filters ?? <ListFiltersSkeleton filters={[TEMPLATE_TARGET]} />}
-      phoneFilter={phoneFilter ?? <ListFilterSheetSkeleton />}
+      phoneFilter={
+        phoneFilter ?? (
+          <ButtonSkeleton variant="outline">
+            {TEMPLATE_TARGET.label}
+            <svg />
+          </ButtonSkeleton>
+        )
+      }
       chips={chips}
       results={results}
     />
@@ -79,7 +88,19 @@ const COLUMNS: SkeletonColumn[] = [
   },
   { id: 'target', header: 'Ziel', className: 'w-28', skeleton: <Skeleton className="h-5 w-16" /> },
   { id: 'status', header: 'Status', className: 'w-32', skeleton: <Skeleton className="h-5 w-20" /> },
-  { id: 'actions', header: hiddenHeader('Aktionen'), className: 'w-16', skeleton: <IconButtonSkeleton /> },
+  {
+    id: 'actions',
+    header: hiddenHeader('Aktionen'),
+    className: 'w-44',
+    skeleton: (
+      <div className="flex items-center justify-end gap-2">
+        <ButtonSkeleton variant="outline" size="sm">
+          {OPEN_TEMPLATE}
+        </ButtonSkeleton>
+        <IconButtonSkeleton />
+      </div>
+    ),
+  },
 ];
 
 export function TemplateRows({ phone, desktop }: { phone: ReactNode; desktop: ReactNode }) {
@@ -108,17 +129,29 @@ function phoneContent(
   return (
     <div className="flex items-center justify-between gap-3">
       <div className="min-w-0 flex-1">
-        {name}
-        <div className="mt-0.5 truncate text-xs text-muted-foreground">{description}</div>
-        <div className="mt-1 flex flex-wrap items-center gap-2">
-          {target}
+        <div className="flex items-center gap-2">
+          {name}
           {status}
         </div>
+        <div className="mt-0.5 truncate text-xs text-muted-foreground">{description}</div>
+        <div className="mt-1 flex">{target}</div>
       </div>
       {actions}
     </div>
   );
 }
+
+type TemplateRowProps = {
+  phone: boolean;
+  name: string;
+  description: string;
+  status: ReactNode;
+  target: ReactNode;
+  actions: ReactNode;
+  isPending: boolean;
+  optimistic: boolean;
+  open: () => void;
+};
 
 export function TemplateResultRow({
   phone,
@@ -130,17 +163,7 @@ export function TemplateResultRow({
   isPending,
   optimistic,
   open,
-}: {
-  phone: boolean;
-  name: string;
-  description: string;
-  status: ReactNode;
-  target: ReactNode;
-  actions: ReactNode;
-  isPending: boolean;
-  optimistic: boolean;
-  open: () => void;
-}) {
+}: TemplateRowProps) {
   const title = (
     <PlainButton
       className="block max-w-full truncate text-left text-sm font-semibold press-link"
@@ -174,6 +197,7 @@ export function TemplateResultRow({
     );
   return (
     <TableRow
+      className="group"
       interactive={!isPending}
       unconfirmed={optimistic}
       aria-busy={isPending}
@@ -187,8 +211,19 @@ export function TemplateResultRow({
       </TableCell>
       <TableCell>{target}</TableCell>
       <TableCell>{status}</TableCell>
-      <TableActionsCell>
-        <div className="flex items-center gap-2">{actions}</div>
+      <TableActionsCell className="text-right">
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="sm:[@media(hover:hover)_and_(pointer:fine)]:opacity-0 sm:group-hover:opacity-100 group-focus-within:opacity-100"
+            disabled={isPending}
+            onClick={open}
+          >
+            {OPEN_TEMPLATE}
+          </Button>
+          {actions}
+        </div>
       </TableActionsCell>
     </TableRow>
   );
@@ -216,9 +251,9 @@ export function WorkTemplatesContentSkeleton() {
   const count = 4;
   const row = phoneContent(
     <Skeleton className="h-5 w-1/2" />,
-    <Skeleton className="h-5 w-20" />,
+    <Skeleton className="h-5.5 w-20" />,
     <Skeleton className="my-0.5 h-3 w-2/3" />,
-    <Skeleton className="h-5 w-16" />,
+    <Skeleton className="h-5.5 w-16" />,
     <IconButtonSkeleton />,
   );
   return (

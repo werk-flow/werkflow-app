@@ -1,7 +1,7 @@
 Arbeitsvorlagen
 Aufträge
 Arbeitsvorlagen
-Filter
+Ziel
 Aktive Vorlagen
 1
 Entwürfe
@@ -11,9 +11,9 @@ Veröffentlicht
 Archiv
 0
 Jährliche Thermenwartung
+Version 1
 Keine Beschreibung
 Auftrag
-Version 1
 Vorlage
 Aufgaben
 3

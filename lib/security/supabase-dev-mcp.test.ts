@@ -1,12 +1,24 @@
 // Rule test: the agents' Supabase MCP server starts only on staging, read-only, on the machine's
 // agent token, which reaches the server only in its environment. Every value here is made up.
 // check:changed scans scripts/mcp/supabase-dev.ts lib/security/staging-agent-key-file.ts lib/env-file.ts lib/supabase/json.ts
+// check:changed scans lib/security/supabase-dev-mcp-evidence.ts lib/security/hex-sha256.ts
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { temporaryDirectory } from '../testing/temporary-directory';
 
+import { hexSha256 } from './hex-sha256';
 import { STAGING_AGENT_KEY_FILE } from './staging-agent-keys';
 import { devMcpLaunch } from './supabase-dev-mcp';
 
@@ -73,13 +85,42 @@ test('without the refs from the environments doc or the agent token, nothing sta
 const wrapper = 'scripts/mcp/supabase-dev.ts';
 const preload = resolve(import.meta.dir, '../testing/fixtures/mcp-setup.ts');
 
+function evidence(cwd: string) {
+  const folder = join(cwd, '.t3');
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder)
+    .filter((name) => name.startsWith('supabase-mcp.'))
+    .sort()
+    .reverse()
+    .map((name) => {
+      const file = join(folder, name);
+      expect(statSync(file).mode & 0o777).toBe(0o600);
+      const entry: unknown = JSON.parse(readFileSync(file, 'utf8'));
+      return entry;
+    });
+}
+
+function event(category: string, setup: string, elapsedMs = 0) {
+  return {
+    utc: '2026-01-03T10:00:00.000Z',
+    revision: hexSha256(readFileSync(resolve(import.meta.dir, '../..', wrapper))),
+    setup,
+    elapsedMs,
+    category,
+  };
+}
+
 // A checkout without the environments doc reaches the project check only after imports and resolution.
 test.each([
-  ['checkout', 'The project refs cannot be read'],
-  ['done', 'The project refs cannot be read'],
-  ['failed', 'worktree setup failed'],
-  ['stuck', 'worktree setup timed out'],
-])('the wrapper respects worktree setup before loading packages (%s)', (scenario, reason) => {
+  ['checkout', 'The project refs cannot be read', [event('access-refusal', 'none')]],
+  [
+    'done',
+    'The project refs cannot be read',
+    [event('restart', 'done', 16_000), event('access-refusal', 'done')],
+  ],
+  ['failed', 'worktree setup failed', [event('setup-failure', 'failed', 16_000)]],
+  ['stuck', 'worktree setup timed out', [event('setup-timeout', 'running', 25_000)]],
+])('the wrapper respects worktree setup before loading packages (%s)', (scenario, reason, events) => {
   const cwd = temporaryDirectory('mcp-setup-');
   mkdirSync(join(cwd, 'scripts/mcp'), { recursive: true });
   copyFileSync(resolve(import.meta.dir, '../..', wrapper), join(cwd, wrapper));
@@ -93,6 +134,7 @@ test.each([
   expect(result.stdout.toString()).toBe('');
   expect(result.stderr.toString()).toContain(`[supabase] Refused: ${reason}`);
   expect(result.exitCode, result.stderr.toString()).toBe(1);
+  expect(evidence(cwd)).toEqual(events);
 });
 
 const serverName = '@supabase/mcp-server-supabase';
@@ -120,6 +162,8 @@ function queuedWorktree(scenario = 'queued') {
     'lib/env-file.ts',
     'lib/supabase/json.ts',
     'lib/security/supabase-dev-mcp.ts',
+    'lib/security/supabase-dev-mcp-evidence.ts',
+    'lib/security/hex-sha256.ts',
     'lib/security/staging-agent-key-file.ts',
   ]) {
     const source = resolve(import.meta.dir, '../..', file);
@@ -179,7 +223,55 @@ test('the staging launcher starts read-only during a 185-second setup queue with
   expect(result.stderr.toString()).toBe('');
   expect(existsSync(join(cwd, '.t3/setup-done'))).toBe(false);
   expect(existsSync(join(cwd, 'node_modules'))).toBe(false);
+  expect(evidence(cwd)).toEqual([event('spawned', 'running'), event('child-exit', 'running')]);
 });
+
+test('a spawn error records only its category and startup metadata', () => {
+  const { cwd, refused } = queuedWorktree('spawn-error');
+  refused('the server could not start.', staging);
+  expect(evidence(cwd)).toEqual([event('spawn-failure', 'running')]);
+});
+
+test('only recent startup events survive, without arguments, keys, paths or child output', () => {
+  const { cwd, run, refused, cli } = queuedWorktree();
+  for (let i = 0; i < 9; i++) refused('Start it as', staging, '--private=decoy');
+  writeFileSync(cli, "process.stderr.write('private error'); process.exit(42)");
+  const result = run(staging);
+  expect(result.exitCode, result.stderr.toString()).toBe(42);
+  expect(result.stderr.toString()).toBe('private error');
+  expect(evidence(cwd)).toEqual([
+    ...Array.from({ length: 6 }, () => event('access-refusal', 'running')),
+    event('spawned', 'running'),
+    event('child-exit', 'running'),
+  ]);
+});
+
+test.each(['folder', 'file', 'write-error'])(
+  'unsafe evidence storage leaves launch and refusal unchanged (%s)',
+  (kind) => {
+    const { cwd, home, run, refused } = queuedWorktree(kind);
+    const folder = join(cwd, '.t3');
+    const outside = join(home, 'outside');
+    mkdirSync(outside);
+    if (kind === 'folder') symlinkSync(outside, folder, 'dir');
+    else mkdirSync(folder, { mode: 0o700 });
+    writeFileSync(join(folder, 'setup-running'), '');
+    const target = join(outside, 'untouched');
+    writeFileSync(target, 'private');
+    if (kind === 'file') {
+      symlinkSync(target, join(folder, 'supabase-mcp.0.json'));
+      writeFileSync(join(folder, 'supabase-mcp.1.json'), 'older event', { mode: 0o600 });
+    }
+    const before = readdirSync(folder).sort();
+    refused('Production ref refused', `--project-ref=${refs.production}`);
+    const result = run(staging);
+    expect(result.exitCode, result.stderr.toString()).toBe(0);
+    expect(result.stdout.toString()).toBe(JSON.stringify([staging, '--read-only']));
+    expect(result.stderr.toString()).toBe('');
+    expect(readFileSync(target, 'utf8')).toBe('private');
+    expect(readdirSync(folder).sort()).toEqual(before);
+  },
+);
 
 test('Git gets only the remaining setup budget and a late success cannot start the server', async () => {
   const { cwd, refused } = queuedWorktree('late-git');
@@ -265,4 +357,9 @@ test('a linked checkout outside setup runs its own CLI and refuses an unavailabl
   // Block package resolution here even if a parent of the temporary directory has an install.
   writeFileSync(local, JSON.stringify({ name: serverName, version: pin, exports: {} }));
   refused('the pinned server is not installed', staging);
+  expect(evidence(cwd)).toEqual([
+    event('spawned', 'none'),
+    event('child-exit', 'none'),
+    event('missing-dependencies', 'none'),
+  ]);
 });

@@ -751,6 +751,12 @@ begin
 
   perform public.reserve_work_artifact_signature_upload(v_employee, v_org, v_artifact,
     '26140000-0000-0000-0000-0000000000a1');
+  if not exists (
+    select 1 from public.storage_purge_queue
+    where organization_id = v_org
+      and storage_path = v_org || '/staging/26140000-0000-0000-0000-0000000000a1/' || v_employee || '/Unterschrift.png'
+      and purge_after = now() + interval '8 days'
+  ) then raise exception 'the web signature reservation did not queue its staging key'; end if;
   perform public.finalize_document_upload(v_employee, v_org, '26140000-0000-0000-0000-0000000000a1',
     null, v_org || '/a1/unterschrift.png', 'unterschrift.png', 'unterschrift.png', 'photo', 'image/png', 20,
     'job', '26140000-0000-0000-0000-000000000022');
