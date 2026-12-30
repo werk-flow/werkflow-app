@@ -111,6 +111,9 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
   const draft = offer.status === 'entwurf';
   const kiButton = offerKiButton(membership.orgId, user.id, membership.role, offer);
   const regions = readOfferRegions(membership.orgId, offer, newest);
+  const work =
+    offer.status === 'angenommen' ? regions.then(({ work }) => (work === 'failed' ? null : work)) : null;
+  const decision = <OfferDecision decisions={decisions} work={work} />;
   return (
     <OfferUnsavedProvider>
       <OfferDetailFrame offer={offer} sentRevision={newest?.revision ?? 0}>
@@ -120,11 +123,7 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
           <OfferControls regions={regions} offer={offer} newest={newest} kiButton={kiButton} />
         </Suspense>
         <OfferHeaderFacts offer={offer} />
-        <Suspense fallback={null}>
-          {regions.then(({ work }) => (
-            <OfferDecision decisions={decisions} work={work === 'failed' ? null : work} />
-          ))}
-        </Suspense>
+        {draft ? <Suspense fallback={null}>{regions.then(() => decision)}</Suspense> : decision}
         <OfferRevisions offerId={offer.id} revisions={revisions} editing={draft} />
         {draft && (
           <Suspense fallback={<OfferPositionsSkeleton sections={offer.sections} />}>

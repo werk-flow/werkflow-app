@@ -337,6 +337,9 @@ for (const [name, sections] of drafts) {
     await expect(editor.getByRole('listitem')).toHaveCount(
       sections.length + sections.flatMap((section) => section.positions).length,
     );
+    if (sections[0] === twoLines) {
+      await expect(editor.getByRole('listitem', { name: 'Position 1.2', exact: true })).toBeVisible();
+    }
     for (const width of [320, 375, 768, 1024, 1280, 1920]) {
       const viewport = { width, height: 900 };
       await Promise.all([loadingPage.setViewportSize(viewport), page.setViewportSize(viewport)]);
