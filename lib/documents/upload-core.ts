@@ -88,17 +88,24 @@ type DocumentUploadTicketRequest = {
   expiresInSeconds?: number;
 };
 
+/** Shared by ordinary document tickets and the web signature reservation. */
+export async function authorizeDocumentTicket(
+  caller: ActionContext,
+  request: Pick<DocumentUploadTicketRequest, 'target' | 'fileSizeBytes'>,
+): Promise<ActionResult> {
+  if (request.fileSizeBytes <= 0) return { success: false, error: 'file_empty' };
+  if (request.fileSizeBytes > DOCUMENT_MAX_FILE_SIZE_BYTES)
+    return { success: false, error: 'file_too_large' };
+
+  return authorizeDocumentUploadTarget(documentContextOf(caller), request.target);
+}
+
 /** Authorizes the target and signs a PUT for the staging key of the document's upload key. */
 export async function issueDocumentUploadTicket(
   caller: ActionContext,
   request: DocumentUploadTicketRequest,
 ): Promise<DocumentUploadTicketResult> {
-  if (request.fileSizeBytes <= 0) return { success: false, error: 'file_empty' };
-  if (request.fileSizeBytes > DOCUMENT_MAX_FILE_SIZE_BYTES)
-    return { success: false, error: 'file_too_large' };
-
-  const context = documentContextOf(caller);
-  const access = await authorizeDocumentUploadTarget(context, request.target);
+  const access = await authorizeDocumentTicket(caller, request);
   if (!access.success) return access;
 
   const storagePath = request.uploadPath;
