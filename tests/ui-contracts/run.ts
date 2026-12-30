@@ -568,7 +568,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/ui\/module-download$/ }, (args) => {
               if (
                 args.importer.endsWith('metadata-section.tsx') ||
-                args.importer.endsWith('use-job-list-filters.tsx')
+                args.importer.endsWith('use-job-list-filters.tsx') ||
+                args.importer.endsWith('/ui/date-picker.tsx')
               )
                 return { path: join(import.meta.dir, 'field-editor-boundary.ts') };
             });

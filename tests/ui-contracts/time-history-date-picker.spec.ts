@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { appFonts } from './app-fonts';
-import { openContractFixture } from './open-fixture';
+import { answerFieldEditor, fieldEditorLoads, holdFieldEditor, openContractFixture } from './open-fixture';
 
 test.use({ hasTouch: true });
 
@@ -107,3 +107,22 @@ for (const way of ['pointer', 'keyboard'] as const) {
     await expect(date).toContainText('11.12.2026');
   });
 }
+
+test('a retried calendar download keeps the keyboard in the calendar', async ({ page }) => {
+  await openContractFixture(page, 'forgiving-field', { stylesheet: true });
+  await holdFieldEditor(page);
+  const date = page.getByRole('group', { name: 'Termin am', exact: true });
+  await date.locator('[data-segment="day"]').click();
+  await page.keyboard.press('Alt+ArrowDown');
+  await answerFieldEditor(page, false);
+  const retry = page.getByRole('button', { name: 'Erneut versuchen' });
+  await retry.press('Enter');
+  await expect(retry).toHaveCount(0);
+  expect(await fieldEditorLoads(page)).toBe(2);
+  await answerFieldEditor(page, true);
+  const grid = page.getByRole('grid');
+  await expect(grid.getByRole('button', { name: /10\. Dezember 2026/ })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(grid.getByRole('button', { name: /11\. Dezember 2026/ })).toBeFocused();
+  await expect(date).toContainText('10.12.2026');
+});

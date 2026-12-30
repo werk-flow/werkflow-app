@@ -10,6 +10,7 @@ import {
 import { CalendarIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useMediaQuery } from '@/hooks/use-media-query';
+import { focusLayerRetry } from '@/lib/ui/focus-on-mount';
 import { moduleDownload } from '@/lib/ui/module-download';
 
 import { cn } from '@/lib/utils';
@@ -84,7 +85,13 @@ function DateGrid({ value, onSelect, popup }: DateSelection & { popup: RefObject
     }
   }, [download.status, popup]);
   if (download.status === 'failed') {
-    return <SectionError title="Kalender konnte nicht geladen werden" onRetry={calendar.preload} />;
+    return (
+      <SectionError
+        title="Kalender konnte nicht geladen werden"
+        retryRef={focusLayerRetry}
+        onRetry={calendar.preload}
+      />
+    );
   }
   if (download.status !== 'loaded') {
     return (
