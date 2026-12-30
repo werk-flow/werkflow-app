@@ -8,7 +8,7 @@ import { compile } from '@tailwindcss/node';
 import { Scanner } from '@tailwindcss/oxide';
 import { z } from 'zod';
 import { REACT_COMPILER_OPTIONS } from '@/lib/react-compiler';
-import { CONTRACT_BUNDLE_MINIFY } from '@/lib/testing/contract-bundle-minify';
+import { compactContractBundle, CONTRACT_BUNDLE_MINIFY } from '@/lib/testing/contract-bundle-minify';
 import { calculateCandidateFingerprint } from '@/lib/testing/evidence/candidate-identity';
 import { withWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { runWithLogCleanup } from '@/lib/testing/runner/command-log';
@@ -1213,8 +1213,9 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
     const bundle = build.outputs.find((output) => output.path.endsWith('/fixture.js'));
     if (!bundle) throw new Error('UI contract fixture bundle is missing.');
     // Refuse an empty bundle before Playwright launches a browser.
-    const bundleSource = await readFile(bundle.path, 'utf8');
+    const bundleSource = await compactContractBundle(await readFile(bundle.path, 'utf8'));
     if (!bundleSource.trim()) throw new Error('UI contract fixture bundle is empty.');
+    await writeFile(bundle.path, bundleSource);
     bundleSha256 = createHash('sha256').update(bundleSource).digest('hex');
     // The app's compiled stylesheet, for contracts that assert rendered
     // geometry (clipping, touch targets). Specs opt in with addStyleTag.
