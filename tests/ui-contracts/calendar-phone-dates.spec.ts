@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
 
-test('an overflowing phone week skips disabled dates in both directions and keeps the queue reachable', async ({
+test('an overflowing phone week skips disabled dates and reveals the selected day after retry', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 844 });
@@ -30,10 +30,27 @@ test('an overflowing phone week skips disabled dates in both directions and keep
   await expect(plan.getByText('Rohrprüfung')).toBeVisible();
   await plan.press('Tab');
   await expect(plan.getByRole('button', { name: 'Mo 7.9.', exact: true })).toBeFocused();
+  const sunday = plan.getByRole('button', { name: 'So 13.9.', exact: true });
+  await sunday.press('Enter');
+  await expect(sunday).toHaveAttribute('aria-pressed', 'true');
+  await expect(sunday).toBeInViewport({ ratio: 1 });
 
   await page.evaluate(() => window.calendarContract.emit('jobs'));
   await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(2);
   await page.evaluate(() => window.calendarContract.resolveRead(1, '', false));
-  await expect(page.getByRole('alert').getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+  const retry = page.getByRole('alert').getByRole('button', { name: 'Erneut versuchen' });
+  await expect(retry).toBeVisible();
+  const scrollTop = await plan.evaluate((node) => node.scrollTop);
+  expect(scrollTop).toBeGreaterThan(0);
   await checkDisabledDates();
+
+  await retry.press('Enter');
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(3);
+  // Return to the visits after tabbing through the queue.
+  await plan.evaluate((node, top) => (node.scrollTop = top), scrollTop);
+  await page.evaluate(() => window.calendarContract.resolveRead(2, 'Rohrprüfung bestätigt'));
+  await expect(plan).toBeFocused();
+  await expect(plan).toHaveJSProperty('scrollTop', scrollTop);
+  await expect(sunday).toHaveAttribute('aria-pressed', 'true');
+  await expect(sunday).toBeInViewport({ ratio: 1 });
 });
