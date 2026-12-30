@@ -77,12 +77,14 @@ export function PhoneDates(props: DatesProps) {
   const queue = useContext(CalendarQueueContext);
   const selected = selection?.date ?? props.selectedDate ?? columns[0]?.date;
   const strip = useRef<HTMLDivElement>(null);
+  // Retry replaces the strip without changing the selection. Measure when the queue
+  // reattaches, since reading layout before then can clamp the calendar's scrollTop.
   useLayoutEffect(() => {
     const root = strip.current;
     const tab = root?.querySelector<HTMLElement>('[aria-pressed=true]');
     if (root && tab)
       root.scrollLeft += inlineScrollDelta(root.getBoundingClientRect(), tab.getBoundingClientRect());
-  }, [selected, columns]);
+  }, [selected, columns, queue?.target]);
   if (queue?.inert && !loading) return null;
   return (
     <>
@@ -91,6 +93,7 @@ export function PhoneDates(props: DatesProps) {
         className={DATE_STRIP}
         style={queue?.phone ? QUEUE_STRIP : undefined}
         aria-hidden={loading ? true : undefined}
+        inert={Boolean(loading)}
       >
         <ScrollRegion name="tab-strip" ref={strip} className="flex gap-1.5 [scrollbar-width:none]">
           {columns.length === 0 &&
