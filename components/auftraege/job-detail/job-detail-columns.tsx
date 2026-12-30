@@ -10,6 +10,7 @@ import { MetadataFieldEditor } from '@/components/shared/metadata-field-editor';
 import { MetadataSection, type MetadataField } from '@/components/shared/metadata-section';
 import { EntityLinkCard } from '@/components/shared/entity-link-card';
 import { RegionLoadError } from '@/components/shared/region-load-error';
+import { Section } from '@/components/shared/section';
 import { ContextualDocumentsSection } from '@/components/dokumente/contextual-documents-section';
 import { JobMaterialsSection } from '@/components/inventar/job-materials-section';
 import { ApplyWorkTemplateCard } from '@/components/arbeitsvorlagen/apply-work-template-card';
@@ -305,6 +306,12 @@ type JobDetailSideColumnProps = {
   workLeadSection: ReactNode;
 };
 
+const recordMaterialFailure = {
+  kind: 'failed',
+  message: 'Material konnte nicht geladen werden',
+  detail: 'Du kannst den Auftrag weiter ansehen.',
+} as const;
+
 export function jobSideParts({
   record,
   liveJob,
@@ -366,6 +373,8 @@ export function jobSideParts({
           workCancelled={liveJob.executionState === 'cancelled'}
           waitingIdsBaskets={waitingIdsBaskets}
         />
+      ) : record ? (
+        <Section title="Material" state={recordMaterialFailure} />
       ) : (
         <RegionLoadError title="Material und Inventar konnten nicht geladen werden" />
       ),
