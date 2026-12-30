@@ -67,24 +67,13 @@ export function designOf({
 }: {
   row: Parameters<typeof mockupOf>[0];
   layout: unknown;
-  pattern: typeof row.pattern;
+  pattern: string;
 }): { mockup: ReturnType<typeof mockupOf>; designNamesParts: boolean } {
   const own = pattern === row.pattern;
   return {
-    mockup: mockupOf(own || pattern !== 'dialog' ? row : { pattern }),
+    mockup: mockupOf(own || pattern !== 'dialog' ? row : { pattern: 'dialog' }),
     designNamesParts: own && row.mockup !== undefined && layout === undefined,
   };
-}
-
-/** The file that draws a design at one width, or that it is absent. */
-export function designPage(
-  pages: string,
-  mockup: string,
-  width: number,
-): { file: string } | { problem: string } {
-  const name = `${mockup}-${width}.html`;
-  const file = resolve(pages, name);
-  return existsSync(file) ? { file } : { problem: `the design page ${name} is absent` };
 }
 
 const finding = z.object({

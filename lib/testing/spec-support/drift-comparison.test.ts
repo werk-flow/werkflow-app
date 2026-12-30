@@ -9,13 +9,13 @@ import {
   comparedWidths,
   comparisonGrep,
   designOf,
-  designPage,
   failuresOf,
   isComparisonRun,
   recordedViews,
   runProblems,
 } from '../drift/compare-run';
 import { contactSheet } from '../drift/contact-sheet';
+import { measureDesign } from '../drift/design-pages';
 import type { PartSize } from '../drift/grundlagen';
 import {
   compareScreen,
@@ -208,8 +208,8 @@ test('a view counts as captured only with both its measurements and its picture'
     mkdirSync(join(folder, 'acceptance/shk-betrieb'), { recursive: true });
     const record = ({ width, scheme }: View, picture: boolean, measured: boolean): void => {
       const name = `admin-kunden-${width}-${scheme}`;
-      const { image: _image, ...evidence } = shown({ width, scheme });
-      if (measured) writeFileSync(join(folder, 'drift', `${name}.json`), JSON.stringify(evidence));
+      if (measured)
+        writeFileSync(join(folder, 'drift', `${name}.json`), JSON.stringify(shown({ width, scheme })));
       if (picture) writeFileSync(join(folder, 'acceptance/shk-betrieb', `${name}.png`), '');
     };
     VIEWS.forEach((view, index) => record(view, index !== 1, index !== 2));
@@ -228,12 +228,23 @@ test('a view counts as captured only with both its measurements and its picture'
   }
 });
 
-test('a design page is found for its own width only, and an absent one is named', () => {
+test('a design page is opened at its own width only, and an absent one is named', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'design-pages-'));
+  const browser = { newContext: () => Promise.reject(new Error('the browser was opened')) };
+  const measure = (width: number): Promise<DesignView> =>
+    measureDesign(browser, {
+      pages: folder,
+      mockup: 'auftraege',
+      view: { width, scheme: 'dark' },
+      state: undefined,
+      image: join(folder, 'design.png'),
+    });
   try {
     writeFileSync(join(folder, 'auftraege-1280.html'), '');
-    expect(designPage(folder, 'auftraege', 1280)).toEqual({ file: join(folder, 'auftraege-1280.html') });
-    expect(designPage(folder, 'auftraege', 375)).toEqual({
+    await expect(measure(1280)).rejects.toThrow('the browser was opened');
+    expect(await measure(375)).toEqual({
+      width: 375,
+      scheme: 'dark',
       problem: 'the design page auftraege-375.html is absent',
     });
   } finally {
