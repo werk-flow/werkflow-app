@@ -19,7 +19,7 @@ const GROUP = 'mt-4 flex min-w-0 flex-col gap-1.5';
 const HEADING = 'flex min-w-0 items-center gap-2 text-action';
 const VISIBLE_DAYS = 5;
 const DATE_STYLE = { height: 52, minWidth: `max(44px, calc((100% - 24px) / ${VISIBLE_DAYS}))` };
-const DATE_STRIP = cn('bg-background px-4 pb-3.5', CALENDAR_LAYER_CLASS.sticky);
+const DATE_STRIP = cn('sticky top-0 bg-background px-4 pb-3.5', CALENDAR_LAYER_CLASS.sticky);
 export const PHONE_DAY_OFFSET = DATE_STYLE.height + 14;
 // Keep a centered queue control clear of the strip even in a short Start pane.
 // Sticky inset percentages resolve against the calendar scrollport.
@@ -68,7 +68,6 @@ type DatesProps = { columns: readonly BoardColumn[] } & (
       selection?: never;
       loading: 'rows';
       selectedDate?: string | undefined;
-      scrollWithQueue?: boolean;
     }
 );
 
@@ -85,13 +84,12 @@ export function PhoneDates(props: DatesProps) {
       root.scrollLeft += inlineScrollDelta(root.getBoundingClientRect(), tab.getBoundingClientRect());
   }, [selected, columns]);
   if (queue?.inert && !loading) return null;
-  const sticky = !(loading && props.scrollWithQueue);
   return (
     <>
       <div
         data-week-part=""
-        className={cn(DATE_STRIP, sticky && 'sticky top-0')}
-        style={queue?.phone && sticky ? QUEUE_STRIP : undefined}
+        className={DATE_STRIP}
+        style={queue?.phone ? QUEUE_STRIP : undefined}
         aria-hidden={loading ? true : undefined}
       >
         <ScrollRegion name="tab-strip" ref={strip} className="flex gap-1.5 [scrollbar-width:none]">

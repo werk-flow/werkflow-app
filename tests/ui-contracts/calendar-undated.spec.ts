@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { textInDom } from '../golden/support/steps/shared';
 import { appFonts } from './app-fonts';
 
 let script: string;
@@ -239,29 +240,48 @@ test('the phone queue stays usable below the dates while a new week is inert', a
   await expect(plan.getByText('Rohrprüfung bestätigt')).toBeVisible();
 });
 
-for (const pane of ['calendar', 'start']) {
-  test(`${pane} keeps the phone queue focused and dates above a stale plan`, async ({ page }) => {
-    await openWeek(page, 375, pane);
-    await page.evaluate(() => window.renderQueue(6));
-    await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
-    await page.evaluate(() => window.calendarContract.resolveRead(0, 'Rohrprüfung'));
-    const plan = page.getByRole('region', { name: 'Kalenderansicht' });
-    const job = page.getByRole('button', { name: /^Einplanen: .*prüfen 1/ });
+async function focusWeekJob(page: Page, width: number, pane: string) {
+  await openWeek(page, width, pane);
+  await page.evaluate(() => window.renderQueue(6));
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+  await page.evaluate(() => window.calendarContract.resolveRead(0, 'Rohrprüfung'));
+  const plan = page.getByRole('region', { name: 'Kalenderansicht' });
+  const job = page.getByRole('button', { name: /^Einplanen: .*prüfen 1/ });
+  await expect(plan.getByText('Rohrprüfung')).toBeVisible();
+  await job.focus();
+  await expect(job).toBeFocused();
+  return { plan, job };
+}
+
+async function refuseRefresh(page: Page) {
+  await page.evaluate(() => window.calendarContract.emit('jobs'));
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(2);
+  await page.evaluate(() => window.calendarContract.resolveRead(1, '', false));
+  const alert = page.getByRole('alert').filter({ hasText: 'Kalender konnte nicht aktualisiert' });
+  const retry = alert.getByRole('button', { name: 'Erneut versuchen' });
+  await expect(retry).toBeInViewport({ ratio: 1 });
+  return { alert, retry };
+}
+
+for (const [pane, width] of [
+  ['start', 320],
+  ['calendar', 375],
+  ['start', 375],
+] as const) {
+  test(`${pane} at ${width} keeps the phone queue focused, dates and visits in place after a refused refresh`, async ({
+    page,
+  }) => {
+    const { plan, job } = await focusWeekJob(page, width, pane);
     const monday = plan.locator('button[data-week-date][aria-label^="Mo"]');
-    await expect(plan.getByText('Rohrprüfung')).toBeVisible();
-    await job.focus();
-    await expect(job).toBeFocused();
     const before = await positions(page);
     const date = await controlPosition(monday);
-    await page.evaluate(() => window.calendarContract.emit('jobs'));
-    await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(2);
-    await page.evaluate(() => window.calendarContract.resolveRead(1, '', false));
-    const alert = page.getByRole('alert').filter({ hasText: 'Kalender konnte nicht aktualisiert' });
-    const retry = alert.getByRole('button', { name: 'Erneut versuchen' });
-    await expect(retry).toBeInViewport({ ratio: 1 });
+    const visit = plan.getByText('Rohrprüfung');
+    const readyVisit = await controlPosition(visit);
+    const { alert, retry } = await refuseRefresh(page);
     expect(await positions(page)).toEqual(before);
     expect(await controlPosition(monday)).toEqual(date);
     expect((await controlPosition(alert)).y).toBeGreaterThanOrEqual(before.y + before.height);
+    expect(await controlPosition(visit)).toEqual(readyVisit);
     await expect(plan.locator('[inert] [data-plantafel]')).toContainText('Rohrprüfung');
     await expect(job).toBeFocused();
     // A worker who already scrolled past the queue must still see the retry.
@@ -279,6 +299,36 @@ for (const pane of ['calendar', 'start']) {
     expect(await positions(page)).toEqual(before);
   });
 }
+
+test('a refused refresh leaves the wide rail and visits in place', async ({ page }) => {
+  const { plan, job } = await focusWeekJob(page, 1920, 'calendar');
+  const before = await positions(page);
+  const visit = plan.getByText('Rohrprüfung');
+  const staleVisit = textInDom(page, 'Rohrprüfung');
+  const readyVisit = await controlPosition(visit);
+  await refuseRefresh(page);
+  await expect(job).toBeFocused();
+  await expect(job).toBeEnabled();
+  expect(await positions(page)).toEqual(before);
+  expect(await controlPosition(staleVisit)).toEqual(readyVisit);
+  expect(await staleVisit.evaluate((node) => Boolean(node.closest('[inert]')))).toBe(true);
+});
+
+test('a short Start pane keeps the focused job and plan retry reachable together', async ({ page }) => {
+  const { plan, job } = await focusWeekJob(page, 320, 'start');
+  // Simulate the 78 px left for the week below the Start header and above the phone dock.
+  await page.setViewportSize({ width: 320, height: 356 });
+  await job.scrollIntoViewIfNeeded();
+  const { retry } = await refuseRefresh(page);
+  await expect(job).toBeFocused();
+  await expect(job).toBeInViewport({ ratio: 1 });
+  await job.click({ trial: true });
+  await retry.click({ trial: true });
+  const visit = plan.getByText('Rohrprüfung');
+  await visit.scrollIntoViewIfNeeded();
+  await expect(visit).toBeInViewport({ ratio: 1 });
+  await expect(retry).toBeInViewport({ ratio: 1 });
+});
 
 test('the phone dates leave the focused queue retry clickable in a short Start pane', async ({ page }) => {
   await openWeek(page, 320, 'start');

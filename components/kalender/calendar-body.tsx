@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useLayoutEffect, useMemo, useRef } from 'react';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
 import {
   CalendarGrid,
@@ -19,9 +19,8 @@ import type { OrgRole } from '@/lib/roles';
 import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { WorkSession } from '@/lib/time-tracking/types';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
-import { CALENDAR_LAYER_CLASS } from './surface/layers';
 import { useCalendarAnnounce } from './surface/live-region';
-import { loadingPhoneWeek, PHONE_DAY_OFFSET, PhoneDates } from './board/phone-week-parts';
+import { loadingPhoneWeek, PhoneDates } from './board/phone-week-parts';
 import { calendarAnchorDate, isCurrentCalendarPeriod } from '@/lib/calendar/navigation';
 import { cn, formatGermanDate, toLocalDateString } from '@/lib/utils';
 import { Plantafel } from './board/plantafel';
@@ -74,56 +73,46 @@ type CalendarBodyProps = CalendarSurfaceProps & {
  * settlement read lands: the range owner knows that window, not which card
  * moved, so every card in it counts as unconfirmed (lib/ui/unconfirmed.ts).
  */
-export function CalendarBody({
-  overlays,
-  scrollContainerRef,
-  isLoading,
-  isReloading,
-  calendarStale,
-  showUnavailable,
-  ...surface
-}: CalendarBodyProps): React.JSX.Element {
+export function CalendarBody(props: CalendarBodyProps): React.JSX.Element {
+  const { overlays, scrollContainerRef, isLoading, isReloading, calendarStale, showUnavailable, ...surface } =
+    props;
   useTodayJump(scrollContainerRef, surface, !isLoading && !isReloading && !showUnavailable && !calendarStale);
   const { parkFlowRef, setParkingContextJob, setScheduleParkedJob } = surface.parkFlow;
   const unconfirmed = surface.data.range.isUnconfirmed || surface.data.parkedJobsUnconfirmed;
   const { parkingFailed } = surface.data;
-  // The phone panel covers the calendar. Move the one retry into the panel while it is open.
-  const inPanel = parkingFailed && overlays.parkplatzOpen;
-  const inert = isReloading || calendarStale;
+  const { inPanel, staleWeek, readError } = useCalendarNotice(props);
   const queue = useContext(CalendarQueueContext);
   const holdWeek = queue?.inert;
-  const stalePhone = holdWeek && calendarStale && !inPanel;
-  const unavailable = showUnavailable ? surface.viewState.view : null;
-  const inPlan = showUnavailable || stalePhone;
-  const readError = useCalendarNotice({
-    title: calendarReadFailure(calendarStale, parkingFailed, unavailable),
-    staleWeek: calendarStale && surface.isAdminOrManager && surface.viewState.view === 'week' && !inPanel,
-    inset: inPanel || unavailable === 'week',
-    refresh: surface.data.handleManualRefresh,
-    focusOnRetry: stalePhone || (queue?.active && showUnavailable) ? scrollContainerRef : null,
-  });
+  const inert = (isReloading || calendarStale) && !holdWeek;
   return (
     <>
-      {!inPlan && !inPanel && readError}
+      {!showUnavailable && !staleWeek && !inPanel && readError}
       {/* Each panel sits beside the calendar on a desktop, so the board keeps every column reachable. */}
-      <div className="flex min-h-0 flex-1" {...unconfirmedMarker(unconfirmed)}>
+      <div
+        className={cn('flex flex-1', staleWeek ? 'min-h-16' : 'min-h-0')}
+        {...unconfirmedMarker(unconfirmed)}
+      >
         <CalendarColumn>
           <ScrollRegion
             name="calendar"
             axes="both"
             focusable={{ label: 'Kalenderansicht' }}
-            className={cn('flex-1 overscroll-none transition-opacity', inert && !holdWeek && 'opacity-60')}
+            className={cn(
+              'flex-1 overscroll-none transition-opacity',
+              inert && 'opacity-60',
+              queue?.phone && '[overflow-anchor:none]',
+            )}
             data-calendar-scroll-container=""
             style={surface.viewState.view === 'week' ? CALENDAR_WEEK_SCROLL_STYLE : undefined}
             aria-busy={isReloading || undefined}
-            inert={(inert && !holdWeek) || undefined}
+            inert={inert || undefined}
             ref={scrollContainerRef}
           >
             <CalendarPlan
               surface={surface}
               isLoading={isLoading}
               showUnavailable={showUnavailable}
-              error={inPlan && !inPanel ? readError : null}
+              error={showUnavailable && !inPanel ? readError : null}
             />
           </ScrollRegion>
         </CalendarColumn>
@@ -150,38 +139,43 @@ export function CalendarBody({
           />
         )}
       </div>
+      {/* The retry takes room at the bottom. On a short phone leave at least one queue card above it. */}
+      {staleWeek && readError}
     </>
   );
 }
 
 function useCalendarNotice({
-  title,
-  staleWeek,
-  inset,
-  refresh,
-  focusOnRetry,
-}: {
-  title: string | null;
-  staleWeek: boolean;
-  inset: boolean;
-  refresh: CalendarData['handleManualRefresh'];
-  focusOnRetry: CalendarBodyProps['scrollContainerRef'] | null;
-}) {
-  const retry = useServerAction(refresh);
-  if (!title) return null;
+  calendarStale,
+  showUnavailable,
+  viewState,
+  overlays,
+  data,
+  isAdminOrManager,
+  scrollContainerRef,
+}: CalendarBodyProps) {
+  const queue = useContext(CalendarQueueContext);
+  const retry = useServerAction(data.handleManualRefresh);
+  // A phone panel covers the calendar. Show the one retry there while it is open.
+  const inPanel = data.parkingFailed && overlays.parkplatzOpen;
+  const staleWeek = calendarStale && isAdminOrManager && viewState.view === 'week' && !inPanel;
+  const unavailable = showUnavailable ? viewState.view : null;
+  const title = calendarReadFailure(calendarStale, data.parkingFailed, unavailable, staleWeek);
+  const inset = inPanel || unavailable === 'week';
   // A stale plan is inert. Keep focus in its notice until the plan can receive it.
-  const Notice = staleWeek && !focusOnRetry ? CalendarRetry : SectionError;
-  return (
+  const Notice = staleWeek ? CalendarRetry : SectionError;
+  const readError = title ? (
     <Notice
-      className={inset ? 'px-4' : 'px-4 sm:px-6 md:px-8 2xl:px-10'}
+      className={cn(inset ? 'px-4' : 'px-4 sm:px-6 md:px-8 2xl:px-10', staleWeek && 'border-t py-2 sm:py-4')}
       title={title}
       onRetry={() => {
-        focusOnRetry?.current?.focus({ preventScroll: true });
+        if (queue?.active && showUnavailable) scrollContainerRef.current?.focus({ preventScroll: true });
         void retry.run();
       }}
       retryPending={retry.isPending}
     />
-  );
+  ) : null;
+  return { inPanel, staleWeek, readError };
 }
 
 function CalendarPlan({
@@ -210,7 +204,11 @@ function CalendarPlan({
     <>
       {firstWeek && loadingPhoneWeek(weekColumns(viewState, todayIso), 6, viewState.phoneSelection.date)}
       {queue.inert && (
-        <HeldPhoneWeek viewState={viewState} todayIso={todayIso} notice={!showUnavailable && error} />
+        <PhoneDates
+          columns={weekColumns(viewState, todayIso)}
+          loading="rows"
+          selectedDate={viewState.phoneSelection.date}
+        />
       )}
       {/* Keep the queue outside the inert plan without moving it above the date strip. */}
       <div
@@ -219,49 +217,6 @@ function CalendarPlan({
       >
         {content}
       </div>
-    </>
-  );
-}
-
-/** Keep retry below the current queue. When the strip and notice cannot fit
- * together, let the disabled dates scroll away so the entire notice is reachable. */
-function HeldPhoneWeek({
-  viewState,
-  todayIso,
-  notice,
-}: Pick<CalendarSurfaceProps, 'viewState' | 'todayIso'> & { notice: React.ReactNode }) {
-  const [compact, setCompact] = useState(false);
-  const alert = useCallback((node: HTMLDivElement | null) => {
-    const scroller = node?.parentElement;
-    if (!node || !scroller) return;
-    const observer = new ResizeObserver(() => {
-      setCompact(scroller.clientHeight < PHONE_DAY_OFFSET + node.offsetHeight);
-      const overflow = node.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
-      if (overflow > 0) scroller.scrollTop += overflow;
-    });
-    observer.observe(scroller);
-    observer.observe(node);
-    // The portal fills the queue slot after the strip mounts.
-    if (node.previousElementSibling) observer.observe(node.previousElementSibling);
-    return () => observer.disconnect();
-  }, []);
-  return (
-    <>
-      <PhoneDates
-        columns={weekColumns(viewState, todayIso)}
-        loading="rows"
-        selectedDate={viewState.phoneSelection.date}
-        scrollWithQueue={compact}
-      />
-      {notice && (
-        <div
-          ref={alert}
-          className={cn('sticky bg-background', CALENDAR_LAYER_CLASS.sticky)}
-          style={{ top: compact ? undefined : PHONE_DAY_OFFSET }}
-        >
-          {notice}
-        </div>
-      )}
     </>
   );
 }
@@ -338,6 +293,7 @@ function calendarReadFailure(
   calendarStale: boolean,
   parkingFailed: boolean,
   unavailable: CalendarViewState['view'] | null,
+  staleWeek: boolean,
 ): string | null {
   if (unavailable === 'week' && !parkingFailed)
     return 'Der Plan konnte nicht geladen werden. Du kannst weiterhin zu einem anderen Zeitraum wechseln.';
@@ -350,7 +306,8 @@ function calendarReadFailure(
     return 'Der Parkplatz konnte nicht aktualisiert werden. Du kannst den Kalender weiter nutzen.';
   if (parkingFailed)
     return 'Kalender und Parkplatz konnten nicht aktualisiert werden. Du siehst den letzten bekannten Stand.';
-  return 'Der Kalender konnte nicht aktualisiert werden. Angezeigt wird der letzte bekannte Stand.';
+  const detail = staleWeek ? 'Du siehst den letzten Stand.' : 'Angezeigt wird der letzte bekannte Stand.';
+  return `Der Kalender konnte nicht aktualisiert werden. ${detail}`;
 }
 
 /** What the week board, the day view and the month all take. */

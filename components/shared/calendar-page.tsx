@@ -50,8 +50,23 @@ export function useCalendarQueue(
   useLayoutEffect(() => {
     const focused = phoneFocus.current;
     phoneFocus.current = null;
-    if (focused && target?.contains(focused) && document.activeElement === document.body)
-      focused.focus({ preventScroll: true });
+    if (!focused || !target?.contains(focused) || document.activeElement !== document.body) return;
+    focused.focus({ preventScroll: true });
+    // The portal can still have zero height until the header yields space.
+    // Reveal a clipped job without pulling someone who scrolled past it back.
+    const scroller = target.closest('[data-calendar-scroll-container]');
+    if (!scroller) return;
+    const observer = new ResizeObserver(() => {
+      const pane = scroller.getBoundingClientRect();
+      if (!pane.height) return;
+      observer.disconnect();
+      if (document.activeElement !== focused) return;
+      const card = focused.getBoundingClientRect();
+      if (card.bottom > pane.top && card.top < pane.bottom)
+        focused.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+    observer.observe(scroller);
+    return () => observer.disconnect();
   }, [target]);
   const header = useCallback(
     (pane: HTMLDivElement | null) => {
