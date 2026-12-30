@@ -1,10 +1,16 @@
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { frameBreaches, type LoadingFrame } from '@/lib/testing/skeleton-geometry/geometry';
 import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
 
 // Include the sidebar, page insets and scrollbar. The office pane at 768 px is only 446 px wide.
 const officePane = '@media (min-width: 768px) { main { padding-inline: 280px 42px; } }';
+
+/** A resize resolves before the page has its new width, so a measurement must wait for that width. */
+async function resizeTo(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 800 });
+  await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width);
+}
 
 async function historyFrame(corrections: Locator, entries: Locator): Promise<LoadingFrame> {
   const box = (locator: Locator) =>
@@ -69,7 +75,7 @@ for (const role of ['employee', 'buero'] as const) {
       const measure = async (state: 'loading' | 'entriesOnly' | 'ready') => {
         const frames = new Map<number, LoadingFrame>();
         for (const width of [320, 375, 640, 768, 1280, 1920]) {
-          await page.setViewportSize({ width, height: 800 });
+          await resizeTo(page, width);
           const frame = await historyFrame(requests, entries);
           frames.set(width, frame);
           if (!('submitted' in corrections)) continue;
@@ -217,7 +223,7 @@ for (const role of ['employee', 'buero'] as const) {
     );
     const loading = new Map<number, Awaited<ReturnType<typeof correctionBounds>>>();
     for (const width of [320, 375, 768, 1280, 1920]) {
-      await page.setViewportSize({ width, height: 800 });
+      await resizeTo(page, width);
       await expect(places).toHaveCount(own ? 2 : 1);
       loading.set(width, await correctionBounds(places));
     }
@@ -232,7 +238,7 @@ for (const role of ['employee', 'buero'] as const) {
       await row.getByText(/^Bearbeitet am/).evaluate((node) => node.remove());
     }
     for (const [width, before] of loading) {
-      await page.setViewportSize({ width, height: 800 });
+      await resizeTo(page, width);
       const ready = await correctionBounds(buttons);
       expect(ready.height).toBe(width < 768 ? 44 : 30);
       expect(before.height).toBe(ready.height);
@@ -254,7 +260,7 @@ for (const role of ['employee', 'buero'] as const) {
     }
     await expect(buttons).toHaveCount(1);
     for (const [width, before] of loading) {
-      await page.setViewportSize({ width, height: 800 });
+      await resizeTo(page, width);
       const single = await correctionBounds(buttons);
       const phone = width < 768;
       const edge = phone ? 'left' : 'right';
