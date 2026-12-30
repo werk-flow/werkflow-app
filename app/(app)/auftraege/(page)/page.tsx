@@ -1,4 +1,4 @@
-import { loadJobListPage } from '@/lib/jobs/list-server';
+import { readWorkList } from '@/lib/jobs/work-list-read';
 import {
   defaultJobListDirection,
   jobListHref,
@@ -40,10 +40,10 @@ async function AuftraegeData({
     archived: parseJobListQuery(params, 'archived', initialVisibleColumns, direction),
   };
   const [list, people] = await Promise.allSettled([
-    loadJobListPage(queries, true),
+    readWorkList(queries, activeOrgId, userId),
     getOrgMembersForUser(activeOrgId, userId),
   ]);
-  const page = list.status === 'fulfilled' ? list.value : null;
+  const read = list.status === 'fulfilled' ? list.value : null;
   const team = people.status === 'fulfilled' ? people.value : null;
   const key = `${activeOrgId}:${userId}:${isAdminOrManager}`;
   const members = team?.success
@@ -54,12 +54,17 @@ async function AuftraegeData({
         role: member.role,
       }))
     : null;
-  if (!page || !members)
+  if (!read || !members || isAdminOrManager !== (read.undated !== null))
     return (
-      <WorkListResults key={key} queries={queries} failedMembers={members ?? []}>
+      <WorkListResults
+        key={key}
+        queries={queries}
+        failure={{ members: members ?? [], officeColumns: isAdminOrManager ? initialVisibleColumns : null }}
+      >
         {null}
       </WorkListResults>
     );
+  const { page, undated } = read;
   return (
     <WorkListResults key={key} queries={queries}>
       <AuftraegeContent
@@ -68,7 +73,12 @@ async function AuftraegeData({
         jobAssignmentMap={page.jobAssignmentMap}
         clientMap={page.clientMap}
         pagination={page.pagination}
-        interruptedHref={isAdminOrManager ? undefined : jobListHref({ active: { status: 'interrupted' } })}
+        interruptedHref={jobListHref({ active: { status: 'interrupted' } })}
+        office={
+          isAdminOrManager && undated !== null
+            ? { organizationId: activeOrgId, undated, planHref: jobListHref({ active: { undated: true } }) }
+            : undefined
+        }
         isAdminOrManager={isAdminOrManager}
         visibleColumns={initialVisibleColumns}
         members={members}

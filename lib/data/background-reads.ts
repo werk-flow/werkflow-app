@@ -47,6 +47,8 @@ import { getEquipmentSourceOptions } from '@/lib/installed-equipment/source-opti
 import { getOrgMembersAction, getProfilesByIds } from '@/lib/members/actions';
 import { getJobDetails, getNextJobNumber, getParkedJobs } from '@/lib/jobs/actions';
 import { getJobInstructionItems, getProjectInstructionItems } from '@/lib/jobs/instruction-items-actions';
+import { workLeadTargetSchema } from '@/lib/projects/work-lead-types';
+import { readWorkListPreview } from '@/lib/jobs/work-list-read';
 import { getProjectJobPage } from '@/lib/jobs/list-actions';
 import { readEntityOptions } from '@/lib/jobs/option-server';
 import { jobOptionRequestSchema } from '@/lib/jobs/option-types';
@@ -442,6 +444,9 @@ export const BACKGROUND_READS = {
   'project-job-page': defineRead(
     z.object({ projectId: uuidSchema, page: z.number().int().min(1).max(1_000_000) }),
     (input) => getProjectJobPage(input),
+  ),
+  'work-list-preview': defineRead(workLeadTargetSchema.extend({ organizationId: uuidSchema }), (input) =>
+    readWorkListPreview(input),
   ),
   'job-details': defineRead(jobInput, (input) => getJobDetails(input.jobId)),
   'project-details': defineRead(projectInput, (input) => getProjectDetails(input.projectId)),

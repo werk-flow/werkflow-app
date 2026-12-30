@@ -1100,11 +1100,14 @@ type WorkCreateTab = keyof typeof WORK_CREATE_COPY.tab;
 
 /** The Aufträge list's trigger of the job-or-project creation dialog. */
 export function workCreateButton(page: Page): Locator {
-  return page.getByRole('button', { name: SHARED_COPY.action.create, exact: true });
+  return page
+    .getByRole('main')
+    .locator('[data-pattern-region="primary"]')
+    .getByRole('button', { name: WORK_CREATE_COPY.tab.job, exact: true });
 }
 
 export function workCreateHeading(scope: Page | Locator): Locator {
-  return scope.getByRole('heading', { name: WORK_CREATE_COPY.title });
+  return scope.getByRole('heading', { name: WORK_CREATE_COPY.title, exact: true });
 }
 
 export function workCreateDialog(page: Page): Locator {

@@ -1,12 +1,11 @@
 'use client';
-import { WorkListFigures } from '../work-list-figures';
+import { WorkListFigures, type OfficeList } from '../work-list-figures';
 import { useWorkListPreview } from '../use-work-list-preview';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import type { JobListPagination } from '@/lib/jobs/list-page';
 
 import { useRef, useState, type ComponentProps, type Ref } from 'react';
 import { SectionTitle } from '@/components/shared/section-title';
-import { RefreshButton } from '@/components/ui/refresh-button';
 
 import { usePageAction, usePageActionLoader } from '@/components/shared/page-action';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
@@ -27,7 +26,7 @@ import {
   SecondaryJobListToolbar,
   useJobListFilterSlots,
 } from './auftraege-list-sections';
-import { JobListSections, ActiveJobListFrame, JOB_LIST_REFRESH, ParkedJump } from './job-list-frame';
+import { JobListSections, ActiveJobListFrame, ParkedJump } from './job-list-frame';
 import { useAuftraegeOptimisticList } from './use-auftraege-optimistic-list';
 import { useAuftraegeSections, type AuftraegeSectionQuery } from './use-auftraege-section-query';
 
@@ -46,7 +45,8 @@ interface AuftraegeContentProps {
   isAdminOrManager: boolean;
   visibleColumns: AuftraegeColumnId[];
   pagination?: JobListPagination;
-  interruptedHref?: string | undefined;
+  interruptedHref: string;
+  office?: OfficeList | undefined;
 }
 
 type AuftraegeSectionTableSharedProps = Omit<
@@ -55,7 +55,8 @@ type AuftraegeSectionTableSharedProps = Omit<
 >;
 
 type AuftraegeActiveSectionProps = {
-  interruptedHref?: string | undefined;
+  interruptedHref: string;
+  office?: OfficeList | undefined;
   activeStatusFilter: AuftraegeActiveStatusFilter;
   onStatusFilterChange: (status: AuftraegeActiveStatusFilter) => void;
   rawActive: UnifiedListEntry[];
@@ -68,6 +69,7 @@ type AuftraegeActiveSectionProps = {
 
 function AuftraegeActiveSection({
   interruptedHref,
+  office,
   activeStatusFilter,
   onStatusFilterChange,
   rawActive,
@@ -88,22 +90,23 @@ function AuftraegeActiveSection({
   };
   const entries = useAuftraegeSectionEntries(table);
   const preview = useWorkListPreview(
-    interruptedHref ? entries : [],
+    entries,
     clientMap,
     JSON.stringify(pagination?.queries.active) ?? '',
+    office?.organizationId,
+    sectionTableProps.localPendingIds,
   );
   const slots = useJobListFilterSlots(query, members, true);
   return (
     <ActiveJobListFrame
       figures={
-        interruptedHref ? (
-          <WorkListFigures
-            total={counts.alle}
-            running={counts.in_progress}
-            interrupted={counts.interrupted}
-            interruptedHref={interruptedHref}
-          />
-        ) : undefined
+        <WorkListFigures
+          office={office}
+          total={counts.alle}
+          running={counts.in_progress}
+          interrupted={counts.interrupted}
+          interruptedHref={interruptedHref}
+        />
       }
       detail={preview.detail}
       titleId="auftraege-active-title"
@@ -112,7 +115,6 @@ function AuftraegeActiveSection({
           Aktuelle Aufträge und Projekte
         </SectionTitle>
       }
-      refresh={<RefreshButton label={JOB_LIST_REFRESH} />}
       counts={counts}
       tabs={{ value: activeStatusFilter, onChange: onStatusFilterChange }}
       jump={<ParkedJump count={parkedCount} onJump={onJumpToParked} />}
@@ -303,6 +305,7 @@ export function AuftraegeContent(props: AuftraegeContentProps) {
     <UsableContent name="auftraege" count={state.jobs.length}>
       <JobListSections onIntent={warmBillingSection}>
         <AuftraegeActiveSection
+          office={props.office}
           interruptedHref={props.interruptedHref}
           activeStatusFilter={state.activeStatus}
           onStatusFilterChange={state.changeActiveStatus}
