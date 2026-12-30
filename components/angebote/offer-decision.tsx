@@ -1,3 +1,5 @@
+import { Suspense } from 'react';
+
 import { SectionTitle } from '@/components/shared/section-title';
 import { OfferWorkLink } from '@/components/angebote/offer-work-link';
 import { TextLink } from '@/components/ui/text-link';
@@ -15,7 +17,13 @@ import { formatBerlin, formatGermanDate } from '@/lib/utils';
  * rejection or withdrawal of the offer. The screen states what the office
  * recorded; it claims no signature and no legal effect.
  */
-export function OfferDecision({ decisions, work }: { decisions: OfferDecisions; work: OfferWork | null }) {
+export function OfferDecision({
+  decisions,
+  work,
+}: {
+  decisions: OfferDecisions;
+  work: Promise<OfferWork | null> | null;
+}) {
   const standing = decisions.acceptances.find((acceptance) => !acceptance.withdrawal);
   const withdrawn = decisions.acceptances.filter((acceptance) => acceptance.withdrawal);
   const { closing } = decisions;
@@ -62,7 +70,13 @@ export function OfferDecision({ decisions, work }: { decisions: OfferDecisions; 
   );
 }
 
-function StandingAcceptance({ acceptance, work }: { acceptance: OfferAcceptance; work: OfferWork | null }) {
+function StandingAcceptance({
+  acceptance,
+  work,
+}: {
+  acceptance: OfferAcceptance;
+  work: Promise<OfferWork | null> | null;
+}) {
   return (
     <div className="space-y-4 rounded-lg border bg-card p-4 text-sm">
       <div className="space-y-1 wrap-anywhere">
@@ -89,12 +103,17 @@ function StandingAcceptance({ acceptance, work }: { acceptance: OfferAcceptance;
             </TextLink>
           </p>
         )}
-        {work && (
-          <p>
-            {`In Arbeit als ${work.kind === 'job' ? 'Auftrag' : 'Projekt'} `}
-            <OfferWorkLink work={work} />
-          </p>
-        )}
+        <Suspense fallback={null}>
+          {work?.then(
+            (linked) =>
+              linked && (
+                <p>
+                  {`In Arbeit als ${linked.kind === 'job' ? 'Auftrag' : 'Projekt'} `}
+                  <OfferWorkLink work={linked} />
+                </p>
+              ),
+          )}
+        </Suspense>
       </div>
       <div className="space-y-3">
         <p className="font-medium">Auftragsumfang</p>

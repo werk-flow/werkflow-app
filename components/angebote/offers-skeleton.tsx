@@ -29,9 +29,14 @@ export function OfferActionsSkeleton({
 }) {
   const draft = status === 'entwurf';
   const sent = status === 'gesendet' && revised;
+  const closed = status === 'abgelehnt' || status === 'zurueckgezogen';
 
   return (
-    <div role="status" aria-label="Angebot wird geladen" className="flex flex-wrap items-center gap-2">
+    <div
+      role="status"
+      aria-label="Angebot wird geladen"
+      className={closed ? 'sr-only' : 'flex flex-wrap items-center gap-2'}
+    >
       {ki && (
         <ButtonSkeleton variant="outline">
           <svg />
@@ -58,6 +63,12 @@ export function OfferActionsSkeleton({
           </ButtonSkeleton>
           <ButtonSkeleton variant="outline">Ablehnung erfassen</ButtonSkeleton>
           <ButtonSkeleton variant="outline">Zurückziehen</ButtonSkeleton>
+        </>
+      )}
+      {status === 'angenommen' && (
+        <>
+          <ButtonSkeleton>In Arbeit übernehmen</ButtonSkeleton>
+          <ButtonSkeleton variant="outline">Annahme zurücknehmen</ButtonSkeleton>
         </>
       )}
     </div>
