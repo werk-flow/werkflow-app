@@ -1,11 +1,14 @@
 'use client';
 
-import { EQUIPMENT_LIST, ServiceListSkeleton } from '@/components/service/service-list-frame';
-import { SERVICE_SUBPAGES } from '@/components/service/service-subpages';
-import { ListSubpageSkeleton } from '@/components/shared/list-subpage';
+import { EQUIPMENT_ACTION } from '@/components/service/service-navigation';
+import {
+  EQUIPMENT_LIST,
+  ServiceListSkeleton,
+  serviceSwitchSkeleton,
+} from '@/components/service/service-list-frame';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 
-export function EquipmentListSkeleton() {
+export function EquipmentPageSkeleton() {
   return (
     <ServiceListSkeleton
       list={EQUIPMENT_LIST}
@@ -15,10 +18,4 @@ export function EquipmentListSkeleton() {
   );
 }
 
-export function EquipmentPageSkeleton() {
-  return (
-    <ListSubpageSkeleton copy={SERVICE_SUBPAGES.equipment}>
-      <EquipmentListSkeleton />
-    </ListSubpageSkeleton>
-  );
-}
+export const EquipmentSwitchSkeleton = serviceSwitchSkeleton(EQUIPMENT_ACTION, EquipmentPageSkeleton);

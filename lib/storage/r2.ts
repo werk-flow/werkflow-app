@@ -168,23 +168,35 @@ export function uploadStagingPath(organizationId: string, path: string): string 
   return `${organizationId}/staging/${path.slice(organizationId.length + 1)}`;
 }
 
-/**
- * Signs a PUT for the staging key of `path`, never for `path` itself;
- * `copyStagedUpload` copies the bytes to a key of its own at finalize.
- */
-export async function createSignedUploadUrl({
-  organizationId,
-  path,
-  contentType,
-  contentLength,
-  expiresInSeconds = SIGNED_UPLOAD_URL_EXPIRES_SECONDS,
-}: OrganizationScope & {
+type UploadScope = OrganizationScope & {
   path: string;
   contentType: string;
   /** The declared size in bytes, pinned like the type: storage refuses a body of any other length. */
   contentLength?: number;
   expiresInSeconds?: number;
-}): Promise<string> {
+};
+
+/** Queue the staging key before giving the caller a PUT URL, even if they never finalize it. */
+export async function createSignedUploadUrl(scope: UploadScope): Promise<string> {
+  const stagingPath = uploadStagingPath(scope.organizationId, scope.path);
+  // Load the server-only client here so Bun scripts can still import the storage adapter.
+  const { createSupabaseAdminClient } = await import('../supabase/admin');
+  const { error } = await createSupabaseAdminClient().rpc('queue_storage_purge', {
+    p_organization_id: scope.organizationId,
+    p_paths: [stagingPath],
+  });
+  if (error) throw Object.assign(new Error('upload_not_queued'), { code: 'upload_not_queued' });
+  return signReservedUploadUrl(scope);
+}
+
+/** Only release this URL once the upload's own reservation has queued its staging key. */
+export async function signReservedUploadUrl({
+  organizationId,
+  path,
+  contentType,
+  contentLength,
+  expiresInSeconds = SIGNED_UPLOAD_URL_EXPIRES_SECONDS,
+}: UploadScope): Promise<string> {
   const stagingPath = uploadStagingPath(organizationId, path);
   const command = new PutObjectCommand({
     Bucket: getR2BucketName(),

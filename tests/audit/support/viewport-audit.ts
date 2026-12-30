@@ -4,7 +4,7 @@ import { showAppFonts } from './app-fonts';
 import { expect } from './fixtures';
 import { installShiftRecorder, shiftsAfterUsable } from './layout-shifts';
 import { expectNoSidewaysOverflow, expectPhoneMeasures } from './layout-measure';
-import { areaHeaderTitle, areaNavigation, areaSubpageHeading, dateTimeFieldGrid } from './layout-fixtures';
+import { areaHeaderTitle, areaNavigation, areaDestination, dateTimeFieldGrid } from './layout-fixtures';
 import { pressKey } from '../../golden/support/steps/interaction';
 import { inventoryLocationCard, inventoryTab } from '../../golden/support/steps/inventory';
 import {
@@ -302,7 +302,7 @@ export async function expectAreaHeader(page: Page, route: string): Promise<void>
   const destination = isTimeArea ? '/zeiterfassung/zeitkonto' : '/service/anlagen';
   await navigation.locator(`a[href="${destination}"]`).click();
   await expect(page).toHaveURL(new RegExp(`${destination}$`));
-  await expect(areaSubpageHeading(page, area)).toBeVisible();
+  await expect(areaDestination(page, area)).toBeVisible();
   await expect(navigation.locator('[aria-current="page"]')).toHaveAttribute('href', destination);
   expect(await headerNode.evaluate((node) => node.isConnected)).toBe(true);
   expect(await navigationNode.evaluate((node) => node.isConnected)).toBe(true);

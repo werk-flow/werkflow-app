@@ -1,17 +1,15 @@
 'use client';
 
-import { useState, type ReactElement, type ReactNode } from 'react';
+import type { ReactElement } from 'react';
 
-import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
+import { PageActionButton, usePageAction, usePageActionLoader } from '@/components/shared/page-action';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { useOrganization } from '@/components/organization/organization-context';
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
-import { ListPageContent, ListPageRows } from '@/components/shared/list-page';
 import { useRowPreview } from '@/components/shared/list-preview';
 import { ListResultRow } from '@/components/shared/list-rows';
 import { RegionContent, type RegionState } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
-import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Field } from '@/components/ui/field';
 import { PendingRow } from '@/components/ui/pending-row';
@@ -38,14 +36,16 @@ import {
   ServiceCasePreview,
   ServiceCaseTableRow,
 } from './service-case-list-rows';
-import { CustomerSite, SERVICE_CASE_LIST, ServiceListCount, ServiceTable } from './service-list-frame';
+import { CustomerSite, SERVICE_CASE_LIST, ServiceRows } from './service-list-frame';
+import { ServiceListBody, type ServiceRowPreview } from './service-list-rows';
 import { createSubmissionChannel } from './submission-channel';
-import type { ServiceRowPreview } from './service-list-rows';
 import { useServiceList, usePendingCreates } from './use-service-list';
 
-const { Dialog: ServiceCaseFormDialog } = lazyDialog(() =>
-  import('./service-case-form-dialog').then((module) => module.ServiceCaseFormDialog),
-);
+const {
+  Dialog: ServiceCaseFormDialog,
+  preload,
+  useWaiting,
+} = lazyDialog(() => import('./service-case-form-dialog').then((module) => module.ServiceCaseFormDialog));
 
 const submissions = createSubmissionChannel<ServiceCaseCreateSubmission>();
 
@@ -66,41 +66,42 @@ function ServiceCaseRows({
   preview: ServiceRowPreview<ServiceCaseListItem>;
 }): ReactElement {
   return (
-    <>
-      <ListPageRows composed>
-        {pending.map((draft) => (
-          <div key={draft.id} data-pending-row="" {...unconfirmedMarker(true)}>
+    <ServiceRows
+      columns={SERVICE_CASE_LIST.columns}
+      compact={
+        <>
+          {pending.map((draft) => (
             <ListResultRow
+              key={draft.id}
               pending
               title={draft.summary}
               status={<CasePill status={draft.status} />}
               subtitle={`${draft.clientName} · ${draft.siteName}`}
               meta={SERVICE_CASE_URGENCY_LABELS[draft.urgency]}
             />
-          </div>
-        ))}
-        {cases.map((item) => (
-          <ServiceCasePhoneRow key={item.id} item={item} />
-        ))}
-      </ListPageRows>
-      <ServiceTable columns={SERVICE_CASE_LIST.columns}>
-        {pending.map((draft) => (
-          <PendingRow
-            key={draft.id}
-            columns={SERVICE_CASE_LIST.columns}
-            cells={{
-              case: <span className="truncate font-semibold">{draft.summary}</span>,
-              site: <CustomerSite {...draft} />,
-              urgency: SERVICE_CASE_URGENCY_LABELS[draft.urgency],
-              status: <CasePill status={draft.status} />,
-            }}
-          />
-        ))}
-        {cases.map((item) => (
-          <ServiceCaseTableRow key={item.id} item={item} preview={preview} />
-        ))}
-      </ServiceTable>
-    </>
+          ))}
+          {cases.map((item) => (
+            <ServiceCasePhoneRow key={item.id} item={item} />
+          ))}
+        </>
+      }
+    >
+      {pending.map((draft) => (
+        <PendingRow
+          key={draft.id}
+          columns={SERVICE_CASE_LIST.columns}
+          cells={{
+            case: <span className="truncate font-semibold">{draft.summary}</span>,
+            site: <CustomerSite clientName={draft.clientName} siteName={draft.siteName} />,
+            urgency: SERVICE_CASE_URGENCY_LABELS[draft.urgency],
+            status: <CasePill status={draft.status} />,
+          }}
+        />
+      ))}
+      {cases.map((item) => (
+        <ServiceCaseTableRow key={item.id} item={item} preview={preview} />
+      ))}
+    </ServiceRows>
   );
 }
 
@@ -158,6 +159,8 @@ export function ServiceCaseListContent({
   initialPage: ServiceCasePage | null;
   query: ServiceCaseListQuery;
 }): ReactElement {
+  const { open, setOpen } = usePageAction();
+  usePageActionLoader(preload, useWaiting(open));
   const key = `${query.search}|${query.status}|${query.page}`;
   const { page, commitPage, stale, pastEnd, pagination, filters, setFilters, navigate } = useServiceList(
     key,
@@ -172,65 +175,65 @@ export function ServiceCaseListContent({
     navigate({ status: next === 'open' ? null : next, page: 1 });
   }
 
+  const controls = caseStatusFilter(filters.status, changeStatus);
   return (
-    <ListPageContent
-      search={{
-        ...SERVICE_CASE_LIST.search,
-        value: filters.search,
-        onChange: (value) => {
-          setFilters({ ...filters, search: value });
-          navigate({ q: value, page: 1 }, 250);
-        },
-      }}
-      {...caseStatusFilter(filters.status, changeStatus)}
-      count={
-        page && page.total > 0 ? (
-          <ServiceListCount total={page.total} noun={page.total === 1 ? 'Servicefall' : 'Servicefälle'} />
-        ) : null
-      }
-      resetKey={key}
-      results={
-        page
-          ? {
-              kind: 'ready',
-              content: (
-                <ServiceCaseListResults
-                  page={page}
-                  query={query}
-                  preview={preview}
-                  onCommit={commitPage}
-                  stale={stale.stale}
-                  pastEnd={pastEnd}
-                  onResetFilters={() => {
-                    // Back to every status, not the fresh-visit default: open cases may be the very ones missing.
-                    setFilters({ ...filters, search: '', status: 'all' });
-                    navigate({ q: null, status: 'all', page: null });
-                  }}
-                />
-              ),
-            }
-          : { kind: 'failed', message: SERVICE_CASE_LIST.failure }
-      }
-      {...(pagination && { pagination })}
-      {...(preview.current && {
-        detail: (
-          <StaleRegion {...stale} notice={null}>
-            <ServiceCasePreview item={preview.current} onClose={preview.close} />
-          </StaleRegion>
-        ),
-      })}
-    />
+    <>
+      {open &&
+        (page ? (
+          <ServiceCaseFormDialog open onOpenChange={setOpen} onSubmitted={submissions.announce} />
+        ) : (
+          <ServiceCaseFormDialog open onOpenChange={setOpen} />
+        ))}
+      <ServiceListBody
+        search={{
+          ...SERVICE_CASE_LIST.search,
+          value: filters.search,
+          onChange: (value) => {
+            setFilters({ ...filters, search: value });
+            navigate({ q: value, page: 1 }, 250);
+          },
+        }}
+        controls={controls}
+        resetKey={key}
+        results={
+          page
+            ? {
+                kind: 'ready',
+                content: (
+                  <ServiceCaseListResults
+                    page={page}
+                    query={query}
+                    preview={preview}
+                    onCommit={commitPage}
+                    stale={stale.stale}
+                    pastEnd={pastEnd}
+                    onResetFilters={() => {
+                      // Back to every status, not the fresh-visit default: open cases may be the very ones missing.
+                      setFilters({ ...filters, search: '', status: 'all' });
+                      navigate({ q: null, status: 'all', page: null });
+                    }}
+                  />
+                ),
+              }
+            : { kind: 'failed', message: SERVICE_CASE_LIST.failure }
+        }
+        pagination={pagination}
+        total={page?.total}
+        singular="Servicefall"
+        plural="Servicefälle"
+        stale={stale}
+        detail={preview.current && <ServiceCasePreview item={preview.current} onClose={preview.close} />}
+      />
+    </>
   );
 }
 
 function ServiceCaseEmptyState({
   hasAnyCase,
   onResetFilters,
-  onCreate,
 }: {
   hasAnyCase: boolean;
   onResetFilters: () => void;
-  onCreate: () => void;
 }): ReactElement {
   return hasAnyCase ? (
     <EmptyState
@@ -242,11 +245,7 @@ function ServiceCaseEmptyState({
     <EmptyState
       title="Noch keine Servicefälle"
       reason="Ein Servicefall entsteht, wenn eine Störung oder Reparatur gemeldet wird."
-      action={
-        <Button variant="outline" onClick={onCreate}>
-          Ersten Servicefall erfassen
-        </Button>
-      }
+      action={<PageActionButton variant="outline">Ersten Servicefall erfassen</PageActionButton>}
     />
   );
 }
@@ -287,39 +286,17 @@ function ServiceCaseListResults({
         : { ok: false as const, error: result.error, onCommit: () => onCommit(null) };
     },
   });
-  const [createOpen, setCreateOpen] = useState(false);
   const pending = usePendingCreates(submissions, page.cases, live);
 
   return (
-    <>
-      <StaleRegion stale={stale || live.isStale} onRetry={live.replace} notice={SERVICE_CASE_LIST.stale}>
-        {pastEnd && pending.length === 0 ? (
-          <RegionContent state={pastEnd} />
-        ) : page.cases.length === 0 && pending.length === 0 ? (
-          <ServiceCaseEmptyState
-            hasAnyCase={page.hasAnyCase}
-            onResetFilters={onResetFilters}
-            onCreate={() => setCreateOpen(true)}
-          />
-        ) : (
-          <ServiceCaseRows pending={pending} cases={page.cases} preview={preview} />
-        )}
-      </StaleRegion>
-      {createOpen && (
-        <ServiceCaseFormDialog open onOpenChange={setCreateOpen} onSubmitted={submissions.announce} />
+    <StaleRegion stale={stale || live.isStale} onRetry={live.replace} notice={SERVICE_CASE_LIST.stale}>
+      {pastEnd && pending.length === 0 ? (
+        <RegionContent state={pastEnd} />
+      ) : page.cases.length === 0 && pending.length === 0 ? (
+        <ServiceCaseEmptyState hasAnyCase={page.hasAnyCase} onResetFilters={onResetFilters} />
+      ) : (
+        <ServiceCaseRows pending={pending} cases={page.cases} preview={preview} />
       )}
-    </>
-  );
-}
-
-export function ServiceCaseCreateButton({ children }: { children: ReactNode }): ReactElement {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button type="button" onClick={() => setOpen(true)}>
-        {children}
-      </Button>
-      {open && <ServiceCaseFormDialog open onOpenChange={setOpen} onSubmitted={submissions.announce} />}
-    </>
+    </StaleRegion>
   );
 }

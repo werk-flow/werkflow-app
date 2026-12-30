@@ -8,19 +8,21 @@ async function open(
   state: 'empty' | 'saved' | 'failed' | 'loading',
   width = 375,
   role: 'admin' | 'buero' = 'buero',
+  query = '',
 ) {
   await page.setViewportSize({ width, height: width === 375 ? 812 : 800 });
   await page.route('http://localhost/logo-text-dark.svg', (route) =>
     route.fulfill({ path: 'public/logo-text-dark.svg', contentType: 'image/svg+xml' }),
   );
   await page.addInitScript(
-    ({ role, state }) => {
+    ({ role, state, query }) => {
       window.sidebarFitRole = role;
       window.sidebarSettings = 'section';
       window.accountingState = state;
-      if (location.pathname === '/ui-contracts') history.replaceState(null, '', '/einstellungen/buchhaltung');
+      if (location.pathname === '/ui-contracts')
+        history.replaceState(null, '', '/einstellungen/buchhaltung' + query);
     },
-    { role, state },
+    { role, state, query },
   );
   await openContractFixture(page, 'sidebar-fit', {
     stylesheet: true,
@@ -126,7 +128,9 @@ async function refresh(page: Page) {
   await expect(page.getByRole('main').getByText(/von Jan Muster/)).toBeVisible();
 }
 
-test('a failed refresh hides the form but keeps newer edits through retry', async ({ page }) => {
+test('a failed refresh keeps the expanded form and newer edits but blocks saving until retry', async ({
+  page,
+}, info) => {
   await open(page, 'saved');
   const save = page.getByRole('button', { name: 'Speichern' });
   const client = page.getByLabel('Mandantennummer');
@@ -134,11 +138,24 @@ test('a failed refresh hides the form but keeps newer edits through retry', asyn
   await save.click();
   await expectHeldWrite(page, 'mapping');
   await client.fill('12345');
+  const fold = page.getByRole('button', { name: /3 Fälle/ });
+  await fold.click();
   await answerHeldWrite(page, null);
   await page.evaluate(() => window.refreshAccounting('failed'));
   await expect(page.getByRole('button', { name: /erneut versuchen/i })).toBeVisible();
-  await expect(page.getByRole('form')).toHaveCount(0);
+  const retained = page
+    .getByRole('main')
+    .locator('form')
+    .filter({ hasText: /Konten/ });
+  await expect(retained).toBeVisible();
+  await expect(retained.getByLabel('Mandantennummer')).toHaveValue('12345');
+  await expect(retained.getByText(/3 Fälle/)).toHaveAttribute('aria-expanded', 'true');
+  await expect(retained.getByText('Speichern', { exact: true })).toBeDisabled();
+  await page.screenshot({ path: info.outputPath('settings-retained.png'), animations: 'disabled' });
+  await page.getByRole('button', { name: /erneut versuchen/i }).click();
   await refresh(page);
+  await expect(fold).toHaveAttribute('aria-expanded', 'true');
+  await expect(save).toBeEnabled();
   await expect(client).toHaveValue('12345');
   await save.click();
   await expectHeldWrite(page, 'mapping', 'mapping');
@@ -667,3 +684,30 @@ test('DATEV blur only marks the field just left and submit still focuses the fir
     /gültiges Länderkürzel/,
   );
 });
+
+for (const width of [375, 1280]) {
+  test(`a month opens the folded account and focuses the visible input at ${width}`, async ({ page }) => {
+    await open(page, 'saved', width, 'buero', '?konto=5');
+    await expect(page.getByRole('button', { name: /3 Fälle/ })).toHaveAttribute('aria-expanded', 'true');
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.id))
+      .toBe((width === 375 ? 'card' : 'row') + '-number-5');
+  });
+
+  test(`a new month link reopens the folded account without losing edits at ${width}`, async ({ page }) => {
+    await open(page, 'saved', width);
+    const client = page.getByLabel('Mandantennummer');
+    await client.fill('54321');
+    const fold = page.getByRole('button', { name: /3 Fälle/ });
+    for (const index of [5, 7]) {
+      await expect(fold).toHaveAttribute('aria-expanded', 'false');
+      await page.evaluate((i) => window.listNavigationContract.commit(`?konto=${i}`), index);
+      await expect(fold).toHaveAttribute('aria-expanded', 'true');
+      await expect
+        .poll(() => page.evaluate(() => document.activeElement?.id))
+        .toBe((width === 375 ? 'card' : 'row') + '-number-' + index);
+      await expect(client).toHaveValue('54321');
+      await fold.click();
+    }
+  });
+}

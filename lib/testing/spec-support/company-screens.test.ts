@@ -1,7 +1,7 @@
 // Rule test: every inventoried screen shows the made-up company's data in a capture, or has its reason why no company can fill it.
 // check:changed scans app/**/page.tsx tests/audit/support/company/screens.ts lib/testing/selection/{mobile,standalone}-route-inventory.ts
 import { expect, test } from 'bun:test';
-import { COMPANY_SCREENS, SCREENS_WITHOUT_DATA } from '../../../tests/audit/support/company/screens';
+import { importLoadingSaxon } from '../../invoicing/fixtures/saxon-import';
 import {
   DYNAMIC_PHONE_ROUTES,
   EMPLOYEE_PHONE_ROUTES,
@@ -9,6 +9,10 @@ import {
   MANAGER_PHONE_ROUTES,
 } from '../selection/mobile-route-inventory';
 import { STANDALONE_SCREENS } from '../selection/standalone-route-inventory';
+
+const { COMPANY_SCREENS, SCREENS_WITHOUT_DATA } = await importLoadingSaxon(
+  () => import('../../../tests/audit/support/company/screens'),
+);
 
 const routesOf = (roles: readonly string[]): string[] =>
   COMPANY_SCREENS.filter(({ role }) => roles.includes(role)).map(({ route }) => route);

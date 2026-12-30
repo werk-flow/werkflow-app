@@ -5,7 +5,7 @@ import { settled } from '../session/fixtures';
 import { APP_VARIANTS } from '../variant';
 
 if (process.env.PHONE_PROFILE_LINKS !== '1') {
-  test('profile links report a browser that does not open and stay quiet on success', () => {
+  test('profile and sign-in links report a browser that does not open and stay quiet on success', () => {
     const child = Bun.spawnSync([process.execPath, 'test', import.meta.path], {
       env: { ...process.env, PHONE_PROFILE_LINKS: '1' },
     });
@@ -32,26 +32,38 @@ if (process.env.PHONE_PROFILE_LINKS !== '1') {
       return children;
     },
     Linking: { openURL },
+    Keyboard: { dismiss: mock() },
     Alert: { alert },
   }));
   mock.module('expo-router', () => ({ useRouter: () => ({}) }));
   mock.module('@/components/ui/screen', () => ({ Screen: view }));
   mock.module('@/role-color', () => ({ useRoleColor: () => 'black' }));
   mock.module('@/embedded-variant', () => ({ EMBEDDED_VARIANT: 'staging' }));
-  mock.module('@/session/phone-session', () => ({ useMe: () => null }));
+  mock.module('@/components/standalone-screen', () => ({ StandaloneScreen: view }));
+  mock.module('@/components/ui/text-field', () => ({ TextField: view }));
+  mock.module('@/session/phone-session', () => ({
+    signIn: mock(),
+    wipe: mock(),
+    useMe: () => null,
+    useHeldWork: () => ({ held: [] }),
+    useOutdated: () => false,
+  }));
   const { default: Profile } = await import('../app/(app)/mehr/profil');
+  const { SignInScreen } = await import('./sign-in-screen');
 
   const failure = [
     'Seite nicht geöffnet',
     'Du kannst die Seite gerade nicht im Browser öffnen. Versuche es erneut.',
   ];
-  const words = renderToStaticMarkup(createElement(Profile));
-  for (const [label, url] of [
-    ['Impressum', 'https://www.werk-flow.app/impressum'],
-    ['Datenschutz', 'https://www.werk-flow.app/datenschutz'],
-    ['Konto löschen (im Browser)', `${APP_VARIANTS.staging.webUrl}/einstellungen/konto-sicherheit`],
+  for (const [screen, label, url] of [
+    [Profile, 'Impressum', 'https://www.werk-flow.app/impressum'],
+    [Profile, 'Datenschutz', 'https://www.werk-flow.app/datenschutz'],
+    [Profile, 'Konto löschen (im Browser)', `${APP_VARIANTS.staging.webUrl}/einstellungen/konto-sicherheit`],
+    [SignInScreen, 'Passwort vergessen?', `${APP_VARIANTS.staging.webUrl}/forgot-password`],
   ] as const) {
     test(`${label} opens before membership is known and reports both browser failures`, async () => {
+      presses.clear();
+      const words = renderToStaticMarkup(createElement(screen));
       expect(words).toContain(label);
       const press = presses.get(label);
       if (!press) throw new Error(`Missing accessible label: ${label}`);

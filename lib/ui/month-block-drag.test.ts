@@ -268,6 +268,18 @@ test('a break that ends with the shift, without work after it, moves with its bl
   });
 });
 
+test('a block belongs to its Berlin start day and must clear both sides of midnight', () => {
+  process.env.TZ = 'Asia/Tokyo';
+  const night = recordedAt(['2026-10-05T23:30', '2026-10-06T00:30']);
+  const morning = recordedAt(['2026-10-08T00:15', '2026-10-08T01:00']);
+  const next = drag(night, '2026-10-07', { others: [morning] });
+  expect(next.cell).toBe('2026-10-05');
+  expect(next.allowed).toBe(false);
+  expect(drag(morning, '2026-10-06', { others: [night] }).allowed).toBe(false);
+  const adjacent = recordedAt(['2026-10-08T00:30', '2026-10-08T01:00']);
+  expect(drag(night, '2026-10-07', { others: [adjacent] }).allowed).toBe(true);
+});
+
 test('the check while dragging compares the times the drop proposes with the other blocks of the day', () => {
   const allowedBeside = (start: string, end: string) =>
     drag(recordedAt(['2026-03-28T14:00', '2026-03-28T15:00']), '2026-03-29', {

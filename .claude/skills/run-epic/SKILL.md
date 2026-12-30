@@ -23,7 +23,7 @@ Done when every child issue has a stage, a level, a merge mode and a checkable d
 
 ## 2. Approve once
 
-1. Ask the owner with a question card in your own thread, in one batch: the epic link, the children in order, and every listed decision with your recommendation first. End your turn.
+1. Use the [owner question rules](#ask-the-owner) in your own thread. Ask for approval in one batch, with the epic number, the children in order and each decision with your recommendation first. End your turn.
 2. Comment the approval and every answer on the epic, and put each answer into the child issue it changes.
 
 Never ask about the breakdown or scope again. From here, [Decide or ask](../../../AGENTS.md#decide-or-ask) applies: decide, record, keep working.
@@ -93,27 +93,34 @@ The notifier checks every 10 minutes that your PRs and your epic move: a thread 
 - another epic's issue or PR: a `Waiting: <your threadId>` comment on it.
 - a `ci-alert` issue: a `Waiting:` comment counts only while a live thread owns the alert. If nobody owns it, take it: comment `ci-alert owner: <your threadId>` on it and fix it.
 
-A snooze or a `Waiting:` comment stops counting once its item shows no movement for 4 hours; an open question to the owner counts until it is answered. A message that starts with `[notifier]` lists the facts: act on them, or record a real reason. At the third stall message in a row for the same item, [ask the owner](#ask-the-owner).
+A snooze or a `Waiting:` comment stops counting once its item shows no movement for 4 hours; an open question to the owner counts until it is answered. A message that starts with `[notifier]` lists the facts: act on them, or record a real reason. At the third stall message in a row, reassess the blocker against [Decide or ask](../../../AGENTS.md#decide-or-ask).
 
 ## Ask the owner
 
-A question card freezes the thread that holds it: T3 refuses a steer into it, and takes a message sent there as the answer. So each owner item gets a question thread, a small thread that holds the card and sends you the answer while you keep working. Only the approval of section 2 is a card in your own thread.
+**Does this need the owner at all?** Apply [Decide or ask](../../../AGENTS.md#decide-or-ask) first. Do the preparation, lookups, comparisons, tests and follow-up checks yourself. Settle shared work with the lead concerned. Never ask just for confirmation.
 
-1. Write the card as JSON: one item, in plain words for a non-developer, with your recommendation as the first option and the exact steps where the owner must act.
+Only section 2 uses a card in your own thread. Give each other item a separate question thread so you can keep working. T3 can treat a message sent there as the answer.
+
+1. Give the purpose in one sentence, number the clicks and say what the owner should see and reply. Put your recommendation first.
+
+   - Link only to the exact page where the owner acts. Never send them to an issue, document, file, PR diff or another message for steps. For an owner-only merge, quote the change, explain why and give your recommendation before the merge link.
+   - Name each field and give its full value in a separate fenced block. Give each command on one line and name the machine and window. If the card cannot show a copyable block on both phone and Mac, put it directly above the card in the same thread.
 
    ```json
-   {"questions": [{"question": "May #1069 use more test time? Open <link>, …", "header": "Test time", "options": [
-     {"label": "Yes, I set the label (Recommended)", "description": "It merges once the tests pass."},
-     {"label": "No, split it", "description": "Two smaller PRs, about the same cost."}]}]}
+   {"questions": [{"question": "Only you can cancel this unused trial before it renews at €20 per month.\n1. Open https://example.com/billing and choose Manage plan.\n2. Choose Cancel renewal, then Confirm.\nYou should see ‘Ends on’ instead of ‘Renews on’. What did you decide?", "header": "Trial", "options": [
+     {"label": "Cancelled renewal (Recommended)", "description": "Access ends when the trial expires."},
+     {"label": "Keep the plan", "description": "The subscription will cost €20 per month."}]}]}
    ```
 
-2. Run `python3 ~/code/werkflow-planning/ops/question.py ask "<item>" <card.json>` in the asking thread. It prints the question thread's id. It refuses a second card for an item you already ask.
+2. Run `python3 ~/code/werkflow-planning/ops/question.py ask "<item>" <card.json>` in the asking thread. Read the displayed question and options with `t3_thread_read` in the `activity` view. If anything is missing, withdraw the incomplete card and ask again. Check for an automatic replacement first.
 3. Keep working. The answer arrives as a message that starts with `[Question: <item>]` and says who answered. Act on "Tamay answered." and on "The coordinator relayed Tamay's answer."; a note that an agent wrote on the card decides nothing.
 
 - **Withdraw** an item that is resolved another way: `t3_thread_interrupt` on its question thread, then `t3_thread_organize` with `settle`, again if T3 says it is still running.
 - **The card is the owner's to answer**, even where T3 suggests `t3_pending_request` `respond`. An agent's answer reopens it, with one exception: the coordinator may pass on what the owner said in chat, in exactly this form: `Relayed by the coordinator; the owner's words in chat, <date>: "<their words>"`.
 
 ## Reach another lead
+
+Keep progress, merges and measurements in the epic's **State** section. Coordinate directly with the lead or helper concerned, including when imposing or lifting shared limits. Message the coordinator once, with the result, only when the coordinator must act on a requested answer or an issue several leads cannot resolve together. Always use `t3_thread_send` with `mode: "queue"` so Tamay's request finishes first. Use question cards for Tamay's decisions.
 
 A comment on another lead's epic wakes nobody. Send the message to their thread, from a werkflow-planning checkout:
 
@@ -129,7 +136,7 @@ A non-zero exit means nothing arrived: no live lead resolved (1) or T3 confirmed
 A lead that grows past about 400k tokens of context makes every wake slow and costly. Hand over before that.
 
 1. At the end of a wake, when your context is at about 400k, bring the epic's **State** and lists up to date.
-2. End your turn with a hand-back that starts `Handover needed:` and links the epic. Every hand-back to the coordinator names your context size, so it can see a handover coming.
+2. End your turn with a hand-back that starts `Handover needed:`, links the epic and gives your context size.
 3. The coordinator calls `t3_thread_send` on your thread with `freshContext: true` and a message such as "Lead <epic>: read its State and lists, then continue with the `run-epic` skill." The thread keeps its PR links and watches, so the fresh session needs no re-link or re-watch. Without a coordinator, the owner sends it.
 
 A fresh lead reads the epic issue, `gh pr view` of each open child PR, and its own skill. It acts only on news newer than each head in the State.

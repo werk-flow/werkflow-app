@@ -1,5 +1,6 @@
 import type { TestInfo } from '@playwright/test';
 import type { CaptureSpec } from './acceptance-rounds';
+import { prepareAccountingMonths, prepareOpenAccountingMonth } from './accounting-months-fixture';
 import { parseDeliverySeed } from './invoice-delivery-fixtures';
 import { incomingRecordHref } from '../../../lib/incoming-invoices/list';
 import { assignedIncomingRecord } from './assigned-incoming-record';
@@ -17,6 +18,8 @@ export async function captureCommercialSkeleton(
 ): Promise<void> {
   // An empty release list is one sentence. Its groups, rows and button need waiting invoices.
   if (capture.route === '/rechnungen/freigabe') await prepareReleaseQueue(world);
+  // Without accounts the month list is one sentence too.
+  if (capture.route === '/rechnungen/buchhaltung') prepareAccountingMonths(world.orgId, world.users.admin.id);
   let route: string;
   if (capture.route === '/rechnungen/[invoiceId]') {
     const issued = issuedInvoiceSeed(world);
@@ -24,6 +27,10 @@ export async function captureCommercialSkeleton(
   } else if (capture.route === '/rechnungen/eingang/[supplierInvoiceId]') {
     const record = await assignedIncomingRecord(world, world.orgId, world.users.admin.id);
     route = incomingRecordHref(record.supplier_invoice_id);
+  } else if (capture.route === '/rechnungen/buchhaltung/[monat]') {
+    route = await surfaceFixture(world, 'accounting.openMonth', async () =>
+      prepareOpenAccountingMonth(world.orgId, world.users.admin.id),
+    );
   } else {
     route = (await surfaceDestination(capture.route, page, world, businessDate)).route;
   }

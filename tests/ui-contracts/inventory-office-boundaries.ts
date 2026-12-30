@@ -1,10 +1,13 @@
 import { holdWrite, unexpectedWrite } from './held-write-boundary';
 
 // Stand-ins of the office's /inventar: realtime stays quiet, the spec answers
-// each read itself, and the create contract holds its write.
+// each read itself, and the spec controls both writes.
 export function useRealtimeRouterRefresh(): void {}
 export const addArticlePrice = unexpectedWrite;
-export const adjustInventoryStock = unexpectedWrite;
+export async function adjustInventoryStock(input: unknown) {
+  const refusal = await holdWrite('adjust-stock', input);
+  return refusal ? { success: false, error: refusal } : { success: true };
+}
 export const createInventoryLocation = unexpectedWrite;
 export const cancelPurchaseOrder = unexpectedWrite;
 export const createPurchaseOrder = unexpectedWrite;

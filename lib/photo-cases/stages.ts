@@ -55,6 +55,18 @@ export const stageDate = (
   times: StageTimes & { readonly link_issued_at: string },
 ): string => (stage === 'gesendet' ? null : times[REACHED_AT[stage]]) ?? times.link_issued_at;
 
+/** A due row keeps its button after expiry. Only the wording changes. */
+export function furtherLinkAction({
+  reminderDue,
+  linkExpired,
+}: {
+  reminderDue: boolean;
+  linkExpired: boolean;
+}): { label: string; remind: boolean } {
+  const remind = reminderDue && !linkExpired;
+  return { label: remind ? 'Erinnern' : 'Neuer Link', remind };
+}
+
 const REMINDER_AFTER_MS = 2 * 24 * 60 * 60 * 1000;
 
 /**

@@ -24,7 +24,6 @@ Betrieb
 Kunden
 Inventar
 Dokumente
-Arbeitsvorlagen
 Wochenzahlen
 MK
 Martin Krämer
@@ -34,6 +33,7 @@ Rechnungen
 Ausgang
 Eingang
 Offene Posten
+Buchhaltung
 0 €
 Offen bei Kunden
 Anzeigen

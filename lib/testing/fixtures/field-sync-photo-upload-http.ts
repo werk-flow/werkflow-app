@@ -1,16 +1,6 @@
-// The actual field sync route handlers of a job photo's upload, over the
-// in-memory database and an in-memory bucket behind the actual storage
-// adapter: the ticket (POST /api/field-sync/v1/uploads), the upload state
-// (GET /api/field-sync/v1/uploads/{documentId}) and the `document.register`
-// operation (POST /api/field-sync/v1/operations). The device creates the
-// document id; the first ticket claims it for one person and the server
-// derives its one key. A renewed ticket signs the same key and never replaces
-// the bytes; a ticket and a state read for another person's id, a foreign job
-// or after a revoked membership are refused; a registration under a revoked or
-// suspended membership and a registration before the upload write nothing;
-// the staged bytes stay until the database answered; a document id registers
-// once and a resend answers replayed, also after the document was deleted, and
-// also when the deletion lands while the resend runs.
+// Real job photo routes and web uploads over the in-memory database and bucket.
+// A phone keeps one key per person and document through renewals and lost answers.
+// A web draft can send the local file again when the staging key has expired.
 import assert from 'node:assert/strict';
 import { S3Client, S3ServiceException } from '@aws-sdk/client-s3';
 import { setSystemTime, spyOn } from 'bun:test';
@@ -23,6 +13,7 @@ import {
   listProfileReferencesInWorld,
   signInAs,
 } from './action-boundary-world';
+import { installBrowserTransfer } from './browser-transfer';
 import { installInMemoryBucket } from './in-memory-bucket';
 
 setSystemTime(new Date('2026-12-05T07:45:00.000Z'));
@@ -65,6 +56,7 @@ const tableOf = (name: string): Record<string, unknown>[] => {
 };
 world.rpc = ({ name, args }) => {
   if (name === 'list_profile_references') return listProfileReferencesInWorld(world, args);
+  if (name === 'queue_storage_purge') return { data: null, error: null };
   assert.equal(name, 'finalize_document_upload');
   const documentId = String(args.p_document_id);
   const deletedHere = (row: Record<string, unknown>) =>
@@ -119,7 +111,7 @@ world.rpc = ({ name, args }) => {
 const { POST: postTicket } = await import('@/app/api/field-sync/v1/uploads/route');
 const { GET: getState, HEAD: headState } = await import('@/app/api/field-sync/v1/uploads/[documentId]/route');
 const { POST: postOperations } = await import('@/app/api/field-sync/v1/operations/route');
-const { createDocumentUploadTicket, finalizeDocumentUpload } = await import('@/lib/documents/upload-actions');
+const { createDocumentUploadTicket } = await import('@/lib/documents/upload-actions');
 const { uploadStagingPath } = await import('@/lib/storage/r2');
 
 let nextId = 0;
@@ -272,12 +264,19 @@ assert.deepEqual(await state(documentId), { status: 200, body: { documentId, sta
 // The device puts its bytes. A renewed ticket signs the same key again and never replaces them.
 bucket.set(ownKey, photoBytes);
 assert.deepEqual(await state(documentId), { status: 200, body: { documentId, state: 'uploaded' } });
+const beforeRenewal = world.rpcCalls.length;
 const renewed = await ticket({ ...first, contentType: 'image/png' });
 assert.equal(renewed.status, 200, JSON.stringify(renewed.body));
 assert.equal(
   decodeURIComponent(new URL(ticketSchema.parse(renewed.body).uploadUrl).pathname),
   signed.pathname,
 );
+// Both the bearer ticket and the cookie ticket must renew this key's purge date.
+const requeue = {
+  name: 'queue_storage_purge',
+  args: { p_organization_id: ORGANIZATION_A, p_paths: [ownKey] },
+};
+assert.deepEqual(world.rpcCalls.slice(beforeRenewal), [requeue, requeue]);
 assert.deepEqual(bucket.get(ownKey), photoBytes, 'a renewed ticket replaced the uploaded bytes');
 assert.deepEqual(
   [...bucket.keys()],
@@ -735,7 +734,27 @@ for (const table of ['documents', 'job_assignments']) {
   assert.deepEqual(bucket.get(stagingKey(CALLER_ID, waiting)), photoBytes, 'a failed read removed the bytes');
 }
 
-// The web's upload keeps its flow: its finalize still removes the staging object it promoted.
+// The web draft retains its Blob while offline. Only the database decides when a queued key is due.
+const { purgeDueStorageObjects } = await import('@/lib/storage/purge');
+const { uploadDocumentDirect } = await import('@/lib/documents/upload-client');
+const transfer = installBrowserTransfer(bucket);
+const local = new Blob([photoBytes.body], { type: photoBytes.contentType });
+const queued: string[] = [];
+world.rpc = (call) => {
+  if (call.name === 'queue_storage_purge') {
+    assert.equal(call.args.p_organization_id, ORGANIZATION_A);
+    queued.push(...z.array(z.string()).length(1).parse(call.args.p_paths));
+    return { data: null, error: null };
+  }
+  if (call.name === 'claim_storage_purge') {
+    const data = queued
+      .splice(0)
+      .map((storage_path) => ({ id: id(), organization_id: ORGANIZATION_A, storage_path }));
+    return { data, error: null };
+  }
+  if (call.name === 'complete_storage_purge') return { data: null, error: null };
+  return realRpc(call);
+};
 const webTicket = await createDocumentUploadTicket({
   kind: 'job',
   jobId: assignedJobId,
@@ -744,14 +763,26 @@ const webTicket = await createDocumentUploadTicket({
   mimeType: 'image/jpeg',
 });
 assert.ok(webTicket.success, JSON.stringify(webTicket));
-const webStaging = uploadStagingPath(ORGANIZATION_A, webTicket.ticket.storagePath);
+const { documentId: webId, storagePath } = webTicket.ticket;
+const webStaging = uploadStagingPath(ORGANIZATION_A, storagePath);
+assert.deepEqual(queued, [webStaging]);
 bucket.set(webStaging, photoBytes);
-const webFinalize = await finalizeDocumentUpload({
-  kind: 'job',
-  jobId: assignedJobId,
-  documentId: webTicket.ticket.documentId,
-  fileName: 'Zähler.jpg',
+assert.deepEqual(await purgeDueStorageObjects(), { ok: true, purged: 1, failed: 0 });
+assert.equal(bucket.has(webStaging), false, 'the purge left the abandoned upload');
+const retry = await uploadDocumentDirect({
+  file: new File([local], 'Zähler.jpg', { type: local.type }),
+  target: { kind: 'job', jobId: assignedJobId },
   category: 'photo',
+  expectedUploaderId: CALLER_ID,
+  transferred: { documentId: webId, storagePath, version: null },
 });
-assert.equal(webFinalize.success, true, JSON.stringify(webFinalize));
-assert.equal(bucket.has(webStaging), false, "the web's finalize kept its staging object");
+assert.ok(retry.status === 'saved' && retry.saved, JSON.stringify(retry));
+assert.equal(transfer.sent, 1, 'a missing stage must send the local bytes once');
+const [newStage] = queued;
+assert.ok(newStage && newStage.startsWith(`${ORGANIZATION_A}/staging/${retry.saved.id}/`));
+assert.equal(bucket.has(newStage), false, "the web's finalize kept its staging object");
+// Even a PUT after finalize is covered by the ticket's queue entry.
+bucket.set(newStage, { ...photoBytes, body: 'late-data' });
+assert.deepEqual(await purgeDueStorageObjects(), { ok: true, purged: 1, failed: 0 });
+assert.equal(bucket.has(newStage), false);
+assert.deepEqual(bucket.get(retry.saved.storagePath), photoBytes);

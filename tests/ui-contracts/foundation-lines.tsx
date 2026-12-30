@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Ban, ClipboardCheck, PackagePlus } from 'lucide-react';
+import { Ban, ClipboardCheck, PackagePlus, ShoppingBasket, ShoppingCart } from 'lucide-react';
 
 import { QuantityRow } from '@/components/shared/quantity-row';
 import { RecordRow } from '@/components/shared/record-rows';
@@ -7,7 +7,13 @@ import { RecordTable } from '@/components/shared/record-table';
 import { KindIcon } from '@/components/ui/kind-icon';
 import { Example, Group } from './foundation-parts';
 
-const STEPS = { 'Ware buchen': PackagePlus, 'Bestand zählen': ClipboardCheck, Stornieren: Ban } as const;
+const STEPS = {
+  'Im Shop bestellen': ShoppingCart,
+  'Empfangene Warenkörbe': ShoppingBasket,
+  'Ware buchen': PackagePlus,
+  'Bestand zählen': ClipboardCheck,
+  Stornieren: Ban,
+} as const;
 
 /** The lines of an order, a basket and a count, and what happened to them. */
 export function FoundationLines() {

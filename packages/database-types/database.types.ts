@@ -26304,6 +26304,15 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      list_accounting_months: {
+        Args: {
+          p_actor_id: string;
+          p_before?: string;
+          p_limit?: number;
+          p_organization_id: string;
+        };
+        Returns: Json;
+      };
       list_client_price_conditions: {
         Args: {
           p_client_id: string;
@@ -27020,6 +27029,17 @@ export type Database = {
           p_sources: Json;
         };
         Returns: string;
+      };
+      preview_accounting_export: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_period_from: string;
+          p_period_to: string;
+          p_replaces_export_id?: string;
+          p_tax_splits?: Json;
+        };
+        Returns: Json;
       };
       preview_inventory_import:
         | {

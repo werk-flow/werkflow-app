@@ -44,7 +44,7 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
   };
   type Props = { ref?: Ref<object>; children?: ReactNode };
   mock.module('react-native', () => ({
-    Linking: { openURL: mock() },
+    Linking: { openURL: mock(async () => false) },
     Platform: { OS: 'ios' },
     RefreshControl: words,
     Pressable: ({
@@ -200,11 +200,15 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
       expect(signIn).not.toHaveBeenCalled();
       await act(async () => {
         password.onChangeText('Richtig-2026');
-        go();
+        tap('Passwort vergessen?');
       });
+      expect(signIn).not.toHaveBeenCalled();
+      expect(dismiss).not.toHaveBeenCalled();
+      await act(async () => go());
       expect(cursor).toBeUndefined();
       expect(dismiss).toHaveBeenCalledTimes(1);
       expect(signIn).toHaveBeenCalledTimes(1);
+      expect(signIn).toHaveBeenCalledWith('monteur@example.com', 'Richtig-2026');
     } finally {
       host.close();
     }

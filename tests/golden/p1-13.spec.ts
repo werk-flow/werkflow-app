@@ -80,11 +80,11 @@ test.describe('P1-13 versioned work templates @P1-13', () => {
     await test.step('Publish version 2 with a changed point', async () => {
       await adminPage.goto('/arbeitsvorlagen');
       await workTemplateSearch(adminPage).fill(name);
-      await workTemplateOpenButton(adminPage).click();
+      await workTemplateOpenButton(adminPage, name).click();
       let editor = adminPage.getByRole('dialog');
       await workTemplateEditorAction(editor, 'newVersion').click();
       await expect(editor).toHaveCount(0);
-      await workTemplateOpenButton(adminPage).click();
+      await workTemplateOpenButton(adminPage, name).click();
       editor = adminPage.getByRole('dialog');
       await (await inputByValue(editor, SHARED_COPY.field.name, checkPoint)).fill(changedCheckPoint);
       await workTemplateEditorAction(editor, 'publish').click();

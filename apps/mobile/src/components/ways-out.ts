@@ -1,4 +1,5 @@
 import { Linking, Platform } from 'react-native';
+import { PAGE_OPEN_FAILED } from '@/clock-messages';
 import { tell } from '@/components/questions';
 import { callFailed, routeFailed } from '@/heute-messages';
 import { routeUrl } from '@/heute/visits';
@@ -18,5 +19,5 @@ export const openCall = ({ url, number }: { url: string; number: string }): void
 export const openPage = (url: string): void =>
   void open(url, {
     title: 'Seite nicht geöffnet',
-    message: 'Du kannst die Seite gerade nicht im Browser öffnen. Versuche es erneut.',
+    message: PAGE_OPEN_FAILED,
   });

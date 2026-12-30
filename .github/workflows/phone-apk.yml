@@ -70,7 +70,7 @@ jobs:
           echo "digest=$(sha256sum "$APK" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           openssl cms -encrypt -binary -aes-256-gcm -outform DER -in "$APK" -out unsigned.cms \
             -recip <(printf '%s\n' "$STAGING_APK_CERT") -keyopt rsa_padding_mode:oaep
-          echo "Android staging / DEV · $GITHUB_SHA · build $APP_BUILD_NUMBER · staging channel · runtime $RUNTIME" >> "$GITHUB_STEP_SUMMARY"
+          echo "Android staging · $GITHUB_SHA · build $APP_BUILD_NUMBER · staging channel · runtime $RUNTIME" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned

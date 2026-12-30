@@ -105,6 +105,8 @@ import { OfflineTodayContractFixture } from './offline-today-boundaries';
 import { ReturnOnSignal } from '@/app/offline/return-on-signal';
 import { RetryButton } from '@/app/offline/retry-button';
 import { WorkerStartContractFixture } from './worker-start-boundaries';
+import { WorkTemplatesFixture } from './work-templates-boundaries';
+import { WorkTemplatesSwitchFixture } from './work-templates-switch-boundaries';
 import { WorkHandoverContractFixture } from './work-handover-boundaries';
 import { EditJobContractFixture } from './edit-job-boundaries';
 import { SiteAccessProposalContractFixture, SiteAccessReviewContractFixture } from './site-access-boundaries';
@@ -119,6 +121,7 @@ import {
 } from './problem-report-boundaries';
 import { SupportFilingContractFixture } from './support-filing-boundaries';
 import { SupportQueueContractFixture } from './support-queue-boundaries';
+import { AccountingMonthsFixture } from './accounting-months-fixture';
 import { IncomingRecordFixture } from './incoming-record-boundaries';
 import { IncomingFixture } from './incoming-boundaries';
 import { OpenItemsContractFixture } from './open-items-boundaries';
@@ -857,6 +860,8 @@ createRoot(root).render(
     <SupportTriageContractFixture />
   ) : window.uiContractFixture === 'support-queue' ? (
     <SupportQueueContractFixture />
+  ) : window.uiContractFixture === 'accounting-months' ? (
+    <AccountingMonthsFixture />
   ) : window.uiContractFixture === 'incoming-record' ? (
     <IncomingRecordFixture />
   ) : window.uiContractFixture === 'incoming-invoices' ? (
@@ -1171,6 +1176,10 @@ createRoot(root).render(
     <OfflineClockContractFixture />
   ) : window.uiContractFixture === 'unsent-time-landing' ? (
     <UnsentTimeLandingContractFixture />
+  ) : window.uiContractFixture === 'work-templates-switch' ? (
+    <WorkTemplatesSwitchFixture />
+  ) : window.uiContractFixture === 'work-templates' ? (
+    <WorkTemplatesFixture />
   ) : window.uiContractFixture === 'work-handover' ? (
     <WorkHandoverContractFixture />
   ) : window.uiContractFixture === 'edit-job' ? (
