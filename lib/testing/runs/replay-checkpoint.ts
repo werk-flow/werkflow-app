@@ -1,6 +1,6 @@
-import * as fs from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { crc32, inflateRawSync } from 'node:zlib';
+import { inflateRawSync } from 'node:zlib';
 import { browserRunPaths } from './run-paths';
 import { isJsonRecord } from '../../supabase/json';
 
@@ -18,74 +18,51 @@ const CENTRAL_DIRECTORY_ENTRY = 0x02014b50;
 const LOCAL_FILE_HEADER = 0x04034b50;
 const ZIP64_MARKER = 0xffffffff;
 
-// Replay already holds the archive. Failure output reads only the directory and matching entries.
-function zipRange(zip: Buffer | number, offset: number, length: number): Buffer {
-  if (typeof zip !== 'number') return zip.subarray(offset, offset + length);
-  const bytes = Buffer.alloc(length);
-  if (fs.readSync(zip, bytes, 0, length, offset) !== length) throw new Error('Truncated trace');
-  return bytes;
-}
-
-function* traceEntries(
-  zip: Buffer | number,
-  matches: (name: string) => boolean,
-  budget: { remaining: number },
-): Generator<Buffer> {
-  let size: number;
-  if (typeof zip === 'number') {
-    const stat = fs.fstatSync(zip);
-    if (!stat.isFile()) return;
-    size = stat.size;
-  } else size = zip.length;
-  if (size < 22) return;
-  // Playwright writes no ZIP comment. Keep support for commented archives in replay.
-  const tail = typeof zip === 'number' ? zipRange(zip, size - 22, 22) : zip;
-  const searchStart = Math.max(0, tail.length - 22 - 0xffff);
-  let end = tail.length - 22;
-  while (end >= searchStart && tail.readUInt32LE(end) !== END_OF_CENTRAL_DIRECTORY) end--;
-  if (end < searchStart) return;
-  const entryCount = tail.readUInt16LE(end + 10);
-  const directorySize = tail.readUInt32LE(end + 12);
-  const directoryStart = tail.readUInt32LE(end + 16);
-  if (directoryStart === ZIP64_MARKER || directoryStart + directorySize !== size - tail.length + end) return;
-  if (typeof zip === 'number' && directorySize > 8 * 1024 ** 2) return;
-  const directory = zipRange(zip, directoryStart, directorySize);
-  let offset = 0;
-  for (let index = 0; index < entryCount; index += 1) {
-    if (offset + 46 > directory.length || directory.readUInt32LE(offset) !== CENTRAL_DIRECTORY_ENTRY) return;
-    const central = directory.subarray(offset);
-    const nameLength = central.readUInt16LE(28);
-    offset += 46 + nameLength + central.readUInt16LE(30) + central.readUInt16LE(32);
-    if (offset > directory.length) return;
-    const name = central.toString('utf8', 46, 46 + nameLength);
-    if (!matches(name)) continue;
-    const method = central.readUInt16LE(10);
-    const compressedSize = central.readUInt32LE(20);
-    const rawSize = central.readUInt32LE(24);
-    const localOffset = central.readUInt32LE(42);
-    const cost = Math.max(compressedSize, rawSize);
-    if (!rawSize || cost === ZIP64_MARKER || cost > budget.remaining || localOffset + 30 > directoryStart)
-      continue;
-    const local = zipRange(zip, localOffset, 30);
-    if (local.readUInt32LE(0) !== LOCAL_FILE_HEADER || local.readUInt16LE(8) !== method) continue;
-    const dataStart = localOffset + 30 + nameLength + local.readUInt16LE(28);
-    if (dataStart + compressedSize > directoryStart || local.readUInt16LE(26) !== nameLength) continue;
-    if (zipRange(zip, localOffset + 30, nameLength).toString('utf8') !== name) continue;
-    if (central.readUInt16LE(8) & 1 || (method !== 0 && method !== 8)) continue;
-    budget.remaining -= cost;
-    const data = zipRange(zip, dataStart, compressedSize);
-    try {
-      const raw = method === 0 ? data : inflateRawSync(data, { maxOutputLength: rawSize });
-      if (raw.length === rawSize && crc32(raw) === central.readUInt32LE(16)) yield raw;
-    } catch {
-      // -- A damaged stream supplies no evidence. Other contexts can still be readable.
+/**
+ * The entries of a zip archive, read through its central directory. Playwright writes traces as
+ * plain (non-zip64) archives of stored or deflated entries; anything else yields nothing or reads
+ * as null, so a changed trace format degrades the notice instead of breaking the replay.
+ */
+function* zipEntries(zip: Buffer): Generator<{ name: string; read: () => Buffer | null }> {
+  if (zip.length < 22) return;
+  const searchStart = Math.max(0, zip.length - 22 - 0xffff);
+  let end = -1;
+  for (let offset = zip.length - 22; offset >= searchStart; offset -= 1) {
+    if (zip.readUInt32LE(offset) === END_OF_CENTRAL_DIRECTORY) {
+      end = offset;
+      break;
     }
+  }
+  if (end < 0) return;
+  const entryCount = zip.readUInt16LE(end + 10);
+  let offset = zip.readUInt32LE(end + 16);
+  if (offset === ZIP64_MARKER) return;
+  for (let index = 0; index < entryCount; index += 1) {
+    if (offset + 46 > zip.length || zip.readUInt32LE(offset) !== CENTRAL_DIRECTORY_ENTRY) return;
+    const method = zip.readUInt16LE(offset + 10);
+    const compressedSize = zip.readUInt32LE(offset + 20);
+    const nameLength = zip.readUInt16LE(offset + 28);
+    const extraLength = zip.readUInt16LE(offset + 30);
+    const commentLength = zip.readUInt16LE(offset + 32);
+    const localOffset = zip.readUInt32LE(offset + 42);
+    const name = zip.toString('utf8', offset + 46, offset + 46 + nameLength);
+    offset += 46 + nameLength + extraLength + commentLength;
+    const read = () => {
+      if (compressedSize === ZIP64_MARKER || localOffset + 30 > zip.length) return null;
+      if (zip.readUInt32LE(localOffset) !== LOCAL_FILE_HEADER) return null;
+      const dataStart =
+        localOffset + 30 + zip.readUInt16LE(localOffset + 26) + zip.readUInt16LE(localOffset + 28);
+      const data = zip.subarray(dataStart, dataStart + compressedSize);
+      if (method === 0) return Buffer.from(data);
+      if (method === 8) return inflateRawSync(data);
+      return null;
+    };
+    yield { name, read };
   }
 }
 
 export function readZipEntry(zip: Buffer, entryName: string): Buffer | null {
-  for (const entry of traceEntries(zip, (name) => name === entryName, { remaining: ZIP64_MARKER }))
-    return entry;
+  for (const entry of zipEntries(zip)) if (entry.name === entryName) return entry.read();
   return null;
 }
 
@@ -103,59 +80,46 @@ function traceEvent(line: string): Record<string, unknown> | null {
     const value: unknown = JSON.parse(line);
     return isJsonRecord(value) ? value : null;
   } catch {
-    // -- Invalid lines supply no trace evidence.
+    // -- Invalid trace lines supply no optional notice and do not change the result.
     return null;
   }
 }
 
 const NETWORK_CHANGE = 'net::ERR_NETWORK_CHANGED';
 
-function traceHasNetworkChange(path: string, budget: { remaining: number }): boolean {
-  const file = fs.openSync(path, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
-  try {
-    const network = (name: string) => /^(?:\d+-)?trace\.network$/.test(name);
-    for (const bytes of traceEntries(file, network, budget)) {
-      for (const [line] of bytes.toString('utf8').matchAll(/[^\n]+/g)) {
-        if (!line.includes('_failureText')) continue;
-        const event = traceEvent(line);
-        if (event?.type !== 'resource-snapshot' || !isJsonRecord(event.snapshot)) continue;
-        const response = event.snapshot.response;
-        if (isJsonRecord(response) && response._failureText === NETWORK_CHANGE) return true;
-      }
+function recordsNetworkChange(zip: Buffer): boolean {
+  for (const entry of zipEntries(zip)) {
+    if (!/^(?:\d+-)?trace\.network$/.test(entry.name)) continue;
+    for (const line of entry.read()?.toString('utf8').split('\n') ?? []) {
+      if (!line.includes(NETWORK_CHANGE)) continue;
+      const event = traceEvent(line);
+      if (event?.type !== 'resource-snapshot' || !isJsonRecord(event.snapshot)) continue;
+      const { response } = event.snapshot;
+      if (isJsonRecord(response) && response._failureText === NETWORK_CHANGE) return true;
     }
-    return false;
-  } finally {
-    fs.closeSync(file);
   }
+  return false;
 }
 
-/** Display only. The original failure and verification reason are inputs to retry policy. */
+/** For display only. Retry policy reads the original failure. */
 export function browserFailureSummary(input: {
   repositoryRoot: string;
   runKey: string;
   message: string;
 }): string {
-  const { message } = input;
-  const instruction = 'Check the cause and classify the failure manually.';
-  if (message.includes(NETWORK_CHANGE) && message.endsWith(instruction)) return message;
-  try {
-    const { results } = browserRunPaths(fs.realpathSync(input.repositoryRoot), input.runKey);
-    if (fs.realpathSync(results) !== results) return message;
-    const budget = { remaining: 16 * 1024 ** 2 };
-    for (const test of fs.readdirSync(results, { withFileTypes: true })) {
-      if (!test.isDirectory()) continue;
-      try {
-        if (!traceHasNetworkChange(resolve(results, test.name, 'trace.zip'), budget)) continue;
-        const error = message.includes(NETWORK_CHANGE) ? 'this network error' : NETWORK_CHANGE;
-        return [message, `Playwright trace recorded ${error}. ${instruction}`].filter(Boolean).join('\n');
-      } catch {
-        // -- One missing or damaged trace must not hide another test's trace.
-      }
+  if (/net::ERR_NETWORK_CHANGED(?!\w)/.test(input.message)) return input.message;
+  const { results } = browserRunPaths(input.repositoryRoot, input.runKey);
+  const recorded = (existsSync(results) ? readdirSync(results) : []).some((test) => {
+    try {
+      return recordsNetworkChange(readFileSync(resolve(results, test, 'trace.zip')));
+    } catch {
+      // -- A missing or damaged trace supplies no notice and must not hide another test's trace.
+      return false;
     }
-  } catch {
-    // -- Missing or unreadable results leave the original failure visible.
-  }
-  return message;
+  });
+  if (!recorded) return input.message;
+  const notice = `Playwright trace recorded ${NETWORK_CHANGE}. Check the cause and classify the failure manually.`;
+  return [input.message, notice].filter(Boolean).join('\n');
 }
 
 /** The stages of a test from the event lines of Playwright's `test.trace`. */
@@ -197,18 +161,16 @@ export function retainedTestStages(input: {
   testId: string;
   failedTestIds: readonly string[];
 }): TraceStages | null {
-  if (!fs.existsSync(input.resultsDirectory)) return null;
-  const traces = fs
-    .readdirSync(input.resultsDirectory, { withFileTypes: true })
+  if (!existsSync(input.resultsDirectory)) return null;
+  const traces = readdirSync(input.resultsDirectory, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => resolve(input.resultsDirectory, entry.name))
-    .filter((directory) => fs.existsSync(resolve(directory, 'trace.zip')));
+    .filter((directory) => existsSync(resolve(directory, 'trace.zip')));
   const wanted = titlePath(input.testId.split(' › '));
   const named = traces.find((directory) => {
     const contextPath = resolve(directory, 'error-context.md');
-    if (!fs.existsSync(contextPath)) return false;
-    const nameLine = fs
-      .readFileSync(contextPath, 'utf8')
+    if (!existsSync(contextPath)) return false;
+    const nameLine = readFileSync(contextPath, 'utf8')
       .split('\n')
       .find((line) => line.startsWith('- Name: '));
     return (
@@ -222,7 +184,7 @@ export function retainedTestStages(input: {
   const directory = named ?? onlyFailure;
   if (!directory) return null;
   try {
-    const text = readZipEntry(fs.readFileSync(resolve(directory, 'trace.zip')), 'test.trace');
+    const text = readZipEntry(readFileSync(resolve(directory, 'trace.zip')), 'test.trace');
     return text ? traceStages(text.toString('utf8')) : null;
   } catch {
     // -- A damaged trace only removes the optional stage notice; the replay still runs.

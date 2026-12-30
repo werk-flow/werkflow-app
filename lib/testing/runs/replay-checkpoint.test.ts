@@ -1,19 +1,17 @@
 import { expect, test } from 'bun:test';
-import { mkdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { crc32, deflateRawSync } from 'node:zlib';
-import * as checkpoint from './replay-checkpoint';
-import { browserRunPaths } from './run-paths';
-import { temporaryDirectory } from '../temporary-directory';
-
-const {
+import { deflateRawSync } from 'node:zlib';
+import {
   browserFailureSummary,
   readZipEntry,
   repeatedReplayProblem,
   replayStageNotice,
   retainedTestStages,
   traceStages,
-} = checkpoint;
+} from './replay-checkpoint';
+import { browserRunPaths } from './run-paths';
+import { temporaryDirectory } from '../temporary-directory';
 
 /** A minimal archive in the layout Playwright writes: local headers, central directory, end record. */
 function zipOf(entries: { name: string; text: string; deflate: boolean }[]): Buffer {
@@ -27,14 +25,12 @@ function zipOf(entries: { name: string; text: string; deflate: boolean }[]): Buf
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
     local.writeUInt16LE(entry.deflate ? 8 : 0, 8);
-    local.writeUInt32LE(crc32(raw), 14);
     local.writeUInt32LE(data.length, 18);
     local.writeUInt32LE(raw.length, 22);
     local.writeUInt16LE(name.length, 26);
     const central = Buffer.alloc(46);
     central.writeUInt32LE(0x02014b50, 0);
     central.writeUInt16LE(entry.deflate ? 8 : 0, 10);
-    central.writeUInt32LE(crc32(raw), 16);
     central.writeUInt32LE(data.length, 20);
     central.writeUInt32LE(raw.length, 24);
     central.writeUInt16LE(name.length, 28);
@@ -92,116 +88,6 @@ test('a stored and a deflated entry read back; a missing entry or a foreign file
   expect(readZipEntry(Buffer.from('not a zip archive at all, only text'), 'test.trace')).toBeNull();
 });
 
-const networkChange = 'net::ERR_NETWORK_CHANGED';
-const networkEvent = lines([
-  {
-    type: 'resource-snapshot',
-    snapshot: {
-      request: { url: 'https://example.invalid/private' },
-      response: { _failureText: networkChange },
-    },
-  },
-]);
-const storedNetwork = { name: 'trace.network', text: networkEvent, deflate: false };
-const failure = 'Timed out waiting for the form.\nFailed step: Save';
-
-function traceFixture() {
-  const repositoryRoot = temporaryDirectory('trace-network-');
-  const results = browserRunPaths(repositoryRoot, 'failed').results;
-  const writeTrace = (directory: string, zip: Buffer) => {
-    mkdirSync(directory, { recursive: true });
-    writeFileSync(join(directory, 'trace.zip'), zip);
-  };
-  const summary = (message = failure) => browserFailureSummary({ repositoryRoot, runKey: 'failed', message });
-  return { repositoryRoot, results, writeTrace, summary };
-}
-
-test('a network entry cannot point to an unrelated local resource', () => {
-  const zip = zipOf([storedNetwork]);
-  zip.write('resources/abc', 30);
-  expect(readZipEntry(zip, 'trace.network')).toBeNull();
-});
-
-test('the failure keeps its step and names the recorded network error once across contexts and traces', () => {
-  const { results, writeTrace, summary } = traceFixture();
-  writeTrace(join(results, 'first'), Buffer.from('damaged zip'));
-  writeTrace(
-    join(results, 'second'),
-    zipOf([
-      { name: '0-trace.network', text: '{}', deflate: false },
-      { name: '12-trace.network', text: `invalid\n${networkEvent}\n${networkEvent}`, deflate: true },
-    ]),
-  );
-  const expected = `${failure}\nPlaywright trace recorded ${networkChange}. Check the cause and classify the failure manually.`;
-  expect(summary()).toBe(expected);
-  writeTrace(join(results, 'third'), zipOf([storedNetwork]));
-  expect(summary()).toBe(expected);
-  writeTrace(join(results, 'second'), Buffer.from('damaged zip'));
-  expect(summary()).toBe(expected);
-  expect(summary(expected)).toBe(expected);
-  const alreadyNamed = summary(`Navigation failed with ${networkChange}`);
-  expect(alreadyNamed.split(networkChange)).toHaveLength(2);
-  expect(alreadyNamed).toContain('classify the failure manually');
-  expect(summary('')).toContain(networkChange);
-});
-
-test('URL, body, other errors, changed events and resources supply no network diagnosis', () => {
-  const { results, writeTrace, summary } = traceFixture();
-  const text = lines([
-    {
-      type: 'resource-snapshot',
-      snapshot: {
-        request: { url: networkChange },
-        response: { content: { text: networkChange }, _failureText: 'net::ERR_FAILED' },
-      },
-    },
-    { type: 'resource-snapshot', snapshot: { response: { _failureText: networkChange + '_OTHER' } } },
-    { type: 'other', snapshot: { response: { _failureText: networkChange } } },
-    { type: 'resource-snapshot', snapshot: { _failureText: networkChange } },
-    { type: 'resource-snapshot', snapshot: null },
-  ]);
-  writeTrace(
-    join(results, 'test'),
-    zipOf([
-      { name: 'trace.network', text, deflate: true },
-      { name: 'resources/trace.network', text: networkEvent, deflate: true },
-      { name: 'test.trace', text: networkEvent, deflate: false },
-    ]),
-  );
-  expect(summary()).toBe(failure);
-});
-
-test('missing traces, another run and links outside the results leave the original failure alone', () => {
-  const { repositoryRoot, results, writeTrace, summary } = traceFixture();
-  const elsewhere = join(browserRunPaths(repositoryRoot, 'other').results, 'test');
-  writeTrace(elsewhere, zipOf([storedNetwork]));
-  expect(summary()).toBe(failure);
-  mkdirSync(join(results, 'test'), { recursive: true });
-  symlinkSync(elsewhere, join(results, 'linked'));
-  symlinkSync(join(elsewhere, 'trace.zip'), join(results, 'test/trace.zip'));
-  expect(summary()).toBe(failure);
-  renameSync(results, results + '-old');
-  symlinkSync(browserRunPaths(repositoryRoot, 'other').results, results);
-  expect(summary()).toBe(failure);
-});
-
-test('damaged or oversized network data cannot replace the original failure', () => {
-  const { results, writeTrace, summary } = traceFixture();
-  const directory = join(results, 'test');
-  const zip = zipOf([{ ...storedNetwork, deflate: true }]);
-  zip.fill(0xff, 30 + 'trace.network'.length, 34 + 'trace.network'.length);
-  writeTrace(directory, zip);
-  expect(summary()).toBe(failure);
-  const large = zipOf([
-    { ...storedNetwork, text: networkEvent + '\n'.repeat(17 * 1024 ** 2), deflate: true },
-  ]);
-  writeTrace(directory, large);
-  expect(summary()).toBe(failure);
-  large.writeUInt32LE(1, large.readUInt32LE(large.length - 6) + 24);
-  writeTrace(directory, large);
-  expect(summary()).toBe(failure);
-});
-
 test('only top-level stages count, a retried inner check does not fail its stage, and the failed stage is named', () => {
   expect(traceStages(A5_TRACE)).toEqual({
     completed: ['Azubi-Standard aus'],
@@ -215,14 +101,14 @@ test('only top-level stages count, a retried inner check does not fail its stage
   expect(traceStages(`${setupOnly}\nnot json`)).toEqual({ completed: [], failed: null, bodyStarted: false });
 });
 
-function resultsWith(traces: { directory: string; name?: string }[]): string {
+function resultsWith(traces: { directory: string; name?: string; text?: string }[]): string {
   const scratch = temporaryDirectory('replay-checkpoint-');
   for (const trace of traces) {
     const directory = join(scratch, trace.directory);
     mkdirSync(directory);
     writeFileSync(
       join(directory, 'trace.zip'),
-      zipOf([{ name: 'test.trace', text: A5_TRACE, deflate: true }]),
+      zipOf([{ name: 'test.trace', text: trace.text ?? A5_TRACE, deflate: true }]),
     );
     if (trace.name)
       writeFileSync(join(directory, 'error-context.md'), `# Test info\n\n- Name: ${trace.name}\n`);
@@ -245,6 +131,74 @@ test('the retained trace is found by the error context name, or as the only trac
   expect(
     retainedTestStages({ resultsDirectory: unnamed, testId: TEST_ID, failedTestIds: [TEST_ID, 'x'] }),
   ).toBeNull();
+});
+
+test('a retained trace without a test body shows that the body never started', () => {
+  const hookOnly = lines([{ type: 'before', callId: 'hook@1', method: 'hook', title: 'Before Hooks' }]);
+  for (const text of ['', hookOnly]) {
+    const resultsDirectory = resultsWith([{ directory: 'only', text }]);
+    expect(
+      retainedTestStages({ resultsDirectory, testId: TEST_ID, failedTestIds: [TEST_ID] })?.bodyStarted,
+    ).toBe(false);
+  }
+});
+
+const networkChange = 'net::ERR_NETWORK_CHANGED';
+const failure = 'Timed out waiting for the form.\nFailed step: Save';
+const resource = (response: object) => ({ type: 'resource-snapshot', snapshot: { response } });
+const networkEvent = lines([resource({ _failureText: networkChange })]);
+
+function failedRun() {
+  const repositoryRoot = temporaryDirectory('trace-network-');
+  const { results } = browserRunPaths(repositoryRoot, 'failed');
+  return {
+    writeTrace: (name: string, zip: Buffer) => {
+      mkdirSync(join(results, name), { recursive: true });
+      writeFileSync(join(results, name, 'trace.zip'), zip);
+    },
+    summary: (message = failure) => browserFailureSummary({ repositoryRoot, runKey: 'failed', message }),
+  };
+}
+
+test('a recorded network change is named once after the failure, also beside a damaged trace', () => {
+  const { writeTrace, summary } = failedRun();
+  expect(summary()).toBe(failure);
+  writeTrace('first', Buffer.from('damaged zip'));
+  expect(summary()).toBe(failure);
+  const text = `invalid\n${networkEvent}\n${networkEvent}`;
+  writeTrace(
+    'second',
+    zipOf([
+      { name: '0-trace.network', text: '{}', deflate: false },
+      { name: '12-trace.network', text, deflate: true },
+    ]),
+  );
+  const notice = `Playwright trace recorded ${networkChange}. Check the cause and classify the failure manually.`;
+  expect(summary()).toBe(`${failure}\n${notice}`);
+  expect(summary('')).toBe(notice);
+  const named = `page.goto: ${networkChange} at /login`;
+  expect(summary(named)).toBe(named);
+  expect(summary(`${networkChange}_OTHER`)).toContain(notice);
+});
+
+test('only the failure text of a network resource counts as a network change', () => {
+  const { writeTrace, summary } = failedRun();
+  const text = lines([
+    resource({ content: { text: networkChange }, _failureText: 'net::ERR_FAILED' }),
+    resource({ _failureText: `${networkChange}_OTHER` }),
+    { type: 'other', snapshot: { response: { _failureText: networkChange } } },
+    { type: 'resource-snapshot', snapshot: { request: { url: networkChange } } },
+    { type: 'resource-snapshot', snapshot: null },
+  ]);
+  writeTrace(
+    'test',
+    zipOf([
+      { name: 'trace.network', text, deflate: true },
+      { name: 'resources/trace.network', text: networkEvent, deflate: true },
+      { name: 'test.trace', text: networkEvent, deflate: false },
+    ]),
+  );
+  expect(summary()).toBe(failure);
 });
 
 test('the notice names the last completed stage and the failed one', () => {
