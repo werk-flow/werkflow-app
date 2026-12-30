@@ -16,7 +16,8 @@ const job = {
   status: 'nicht_bearbeitet',
   client: customer,
   client_id: customer.id,
-  location: 'Kassel',
+  location:
+    'Musterweg 47, Hinterhof am Werkstattgebäude, Eingang Nord über die Außentreppe, Technikraum hinter der zweiten Brandschutztür, 34117 Kassel',
   description: 'Not part of the preview',
 };
 const other = {
@@ -102,6 +103,7 @@ for (const role of ['admin', 'buero'] as const) {
   assert.equal(field(query, 'archived', 'enabled'), false);
 }
 
+const preview = await readUndatedJobs(ORGANIZATION_A);
 for (const change of [
   { status: 'geparkt' },
   { execution_state: 'handed_over' },
@@ -132,13 +134,14 @@ const render = (data: Awaited<ReturnType<typeof readUndatedJobs>> | undefined) =
       Einsätze
     </CalendarUndated>,
   );
-const ready = render({
-  jobs: [{ id: job.id, title: job.title, customer: customer.name, location: job.location }],
-  total: 9,
-});
+const ready = render(preview);
 assert.match(ready, /Alle 9 ansehen/);
 assert.match(ready, /href="\/auftraege\?active_undated=1&amp;active_type=jobs"/);
-assert.match(ready, /Einplanen: Bad sanieren, Testbau · Kassel/);
+const fullLabel = `${job.title}, ${customer.name} · ${job.location}`;
+assert.ok(ready.includes(`aria-label="Einplanen: ${fullLabel}"`));
+assert.ok(ready.includes(`title="${fullLabel}"`));
+assert.ok(ready.includes(`aria-label="Einplanen: ${other.title}"`));
+assert.match(ready, />—<\/span>/);
 assert.equal(render(undefined), 'Einsätze');
 assert.match(render(null), /Erneut versuchen/);
 assert.doesNotMatch(render(null), /Einplanen|Alle 0 ansehen/);

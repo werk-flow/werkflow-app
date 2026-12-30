@@ -72,6 +72,7 @@ export function previewCard(layout: UndatedLayout, index: number) {
 
 /** On the phone the inner row brings the card's inset up to three spacing units on both axes. */
 export const PREVIEW_CARD_CONTENT = 'flex min-w-0 flex-1 items-center gap-2 px-0.5 py-1 md:px-0 md:py-0';
+export const PREVIEW_TITLE = 'text-action leading-tight';
 
 export function CalendarPanelSkeleton() {
   return (
@@ -105,7 +106,7 @@ export function CalendarUndatedSkeleton({ layout = 'row' }: { layout?: UndatedLa
           <div className={previewCard(layout, index)} key={index}>
             <div className={PREVIEW_CARD_CONTENT}>
               <div className="min-w-0 flex-1">
-                <Skeleton className="h-5 w-full" />
+                <Skeleton className={PREVIEW_TITLE}>&nbsp;</Skeleton>
                 <Skeleton className="h-4 w-3/4" />
               </div>
               <Skeleton className="size-4 md:hidden" />

@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 import {
   CalendarPanelSkeleton,
   PREVIEW_CARD_CONTENT,
+  PREVIEW_TITLE,
   previewCard,
   previewGrid,
   UndatedFrame,
@@ -73,7 +74,7 @@ function UndatedCards({
           >
             <span className={PREVIEW_CARD_CONTENT}>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-action font-semibold">{job.title}</span>
+                <span className={cn('block truncate font-semibold', PREVIEW_TITLE)}>{job.title}</span>
                 <span className="block truncate text-xs text-muted-foreground">{place || '—'}</span>
               </span>
               <ChevronRight className="size-4 shrink-0 text-muted-foreground md:hidden" aria-hidden />
