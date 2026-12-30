@@ -38,7 +38,7 @@ export async function readWorkList(
   return page === 'load_failed' ? null : { page, undated };
 }
 
-/** A project job has its own site, but its project's lead. Only the server chooses those IDs. */
+/** Only the server chooses the site and the parent project for lead fallback. */
 export async function readWorkListPreview(
   input: WorkLeadTarget & { organizationId: string },
 ): Promise<ActionResult<{ address: string | null; lead: string | null }>> {
@@ -83,10 +83,7 @@ export async function readWorkListPreview(
           .eq('id', siteId)
           .maybeSingle()
       : null,
-    readCurrentWorkLeadName(
-      orgId,
-      projectId ? { targetType: 'project', targetId: projectId } : { targetType, targetId },
-    ),
+    readCurrentWorkLeadName(orgId, parsed.data, projectId),
   ]);
   if (site?.error || !lead.success) {
     logReadErrors('Work preview site read failed', site?.error);

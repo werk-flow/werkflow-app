@@ -201,9 +201,34 @@ assert.deepEqual(await readWorkListPreview(target), {
   address: 'Musterweg 1, 12345 Musterstadt',
   lead: 'Kim Muster',
 });
+const ownLead = {
+  organization_id: ORGANIZATION_A,
+  job_id: jobId,
+  ended_at: null,
+  employee_record_id: '8b000000-0000-4000-8000-000000000007',
+};
+world.tables.employee_records.push({
+  organization_id: ORGANIZATION_A,
+  id: ownLead.employee_record_id,
+  user_id: null,
+  first_name: 'Alex',
+  last_name: 'Beispiel',
+});
+world.tables.work_leads.push(ownLead);
+assert.deepEqual(await readWorkListPreview(target), {
+  success: true,
+  address: 'Musterweg 1, 12345 Musterstadt',
+  lead: 'Alex Beispiel',
+});
 assert.deepEqual(await readWorkListPreview(projectTarget), {
   success: true,
   address: null,
+  lead: 'Kim Muster',
+});
+Object.assign(ownLead, { ended_at: '2026-03-02' });
+assert.deepEqual(await readWorkListPreview(target), {
+  success: true,
+  address: 'Musterweg 1, 12345 Musterstadt',
   lead: 'Kim Muster',
 });
 world.failingTables.add('client_sites');
