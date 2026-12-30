@@ -244,7 +244,7 @@ esac
 `,
     { mode: 0o755 },
   );
-  const run = spawnSync('bash', [join(checkout, '.github/scripts/staging-deployed.sh')], {
+  const run = spawnSync('bash', [resolve(import.meta.dir, '../../.github/scripts/staging-deployed.sh')], {
     encoding: 'utf8',
     env: {
       NODE_ENV: 'test',

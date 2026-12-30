@@ -33,9 +33,10 @@ iso() { jq -rn --argjson time "$1" '$time | todate'; }
 # Nine days of builds hold the averages' seven charge days. 32 days of charges hold any whole period.
 builds="https://api.vercel.com/v6/deployments?$team&$app&state=READY,ERROR&limit=100&since=$(((now - 9 * day) * 1000))"
 charges="https://api.vercel.com/v1/billing/charges?$team&from=$(iso $((now - 32 * day)))&to=$(iso $((now + day)))"
-# Vercel answers 503 while its billing data is unavailable. Its words stay out of the log.
+# Vercel answers 503 while its billing data is unavailable, which counts as unreadable. Its words stay
+# out of the log.
 read_vercel() {
-  VERCEL_API_RETRY_SECONDS=120 vercel_api --compressed --max-time 120 --retry 3 "$1" 2> /dev/null
+  VERCEL_API_RETRY_SECONDS=120 vercel_api --compressed --max-time 120 "$1" 2> /dev/null
 }
 
 verdict="$({ read_vercel "$builds" | jq -c . 2> /dev/null && read_vercel "$charges"; } \
