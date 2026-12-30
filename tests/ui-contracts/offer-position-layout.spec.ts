@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import type { OfferCostedSection } from '@/lib/offers/types';
 import { showAppFonts } from '../audit/support/app-fonts';
 import { appFonts } from './app-fonts';
 import { expectRow } from './form-row';
@@ -184,20 +185,26 @@ function positionLayout(root: Element) {
     const { top, width, height, left } = element.getBoundingClientRect();
     return [left - frame.left, top - frame.top, width, height];
   };
-  const list = root.querySelector('ol ol');
   const ready = root.getAttribute('role') === 'form';
-  const fields = list?.firstElementChild;
-  const additions = list?.nextElementSibling;
+  const groups = root.querySelector('ol');
   return {
     width: frame.width,
-    title: bounds(list?.previousElementSibling),
-    first: bounds(fields),
-    lineParts: Array.from(fields?.children ?? [], bounds),
-    amounts: Array.from(fields?.lastElementChild?.children ?? [], bounds),
-    second: bounds(list?.lastElementChild),
-    additions: bounds(additions),
-    controls: Array.from(additions?.children ?? [], bounds),
-    addButtons: Array.from(additions?.firstElementChild?.children ?? [], bounds),
+    groups: Array.from(groups?.children ?? [], (group) => {
+      const additions = group.lastElementChild;
+      return {
+        frame: bounds(group),
+        title: bounds(group.firstElementChild),
+        rows: Array.from(group.querySelector('ol')?.children ?? [], (line) => ({
+          frame: bounds(line),
+          parts: Array.from(line.children, bounds),
+          amounts:
+            line.children.length === 4 ? Array.from(line.lastElementChild?.children ?? [], bounds) : [],
+        })),
+        footer: bounds(additions),
+        controls: Array.from(additions?.children ?? [], bounds),
+        addButtons: Array.from(additions?.firstElementChild?.children ?? [], bounds),
+      };
+    }),
     totals: bounds(ready ? root.querySelector('[aria-label="Summen"]') : root.children[1]),
     calculation: bounds(
       ready ? root.querySelector('[aria-labelledby="offer-calculation-title"]') : root.children[2],
@@ -211,60 +218,136 @@ function positionLayout(root: Element) {
   };
 }
 
-test('the draft placeholder keeps the two lines, totals, calculation and save in place', async ({ page }) => {
+const priced = {
+  kind: 'free',
+  name: 'Ölkessel und Öltank demontieren und entsorgen',
+  description: 'Tank 3.000 l, gereinigt übergeben. Entsorgungsnachweis inklusive.',
+  positionType: { kind: 'normal' },
+  quantity: '1',
+  unit: 'flat_rate',
+  unitPriceCents: 189000,
+  priceQuantity: 1,
+  taxRateBasisPoints: 1900,
+  cost: { amountCents: 131000, priceQuantity: 1 },
+  source: null,
+  priceSource: { kind: 'manuell' },
+  packageSource: null,
+} satisfies OfferCostedSection['positions'][number];
+const twoLines: OfferCostedSection = {
+  title: 'Demontage und Vorbereitung',
+  positions: [
+    priced,
+    {
+      ...priced,
+      name: 'Fundament für die Außeneinheit',
+      description: '',
+      unitPriceCents: 74500,
+      cost: { amountCents: 48000, priceQuantity: 1 },
+    },
+  ],
+};
+const varied: OfferCostedSection[] = [
+  twoLines,
+  {
+    title: 'Wärmeerzeugung und Inbetriebnahme der Anlage im Altbau mit einer zweiten Wohneinheit',
+    positions: [
+      {
+        ...priced,
+        description:
+          'Anlage sichern.\n\nVor dem Ausbau den Heizkreis entleeren und den Anschluss prüfen. '.repeat(3),
+      },
+      {
+        ...priced,
+        description: '',
+        positionType: { kind: 'alternative', alternativeTo: 1 },
+        unitPriceCents: 150000,
+      },
+      { ...priced, description: 'Reserve', positionType: { kind: 'bedarf' } },
+    ],
+  },
+  {
+    title: 'Montage',
+    positions: [
+      {
+        ...priced,
+        description: '',
+        cost: null,
+        source: {
+          kind: 'article',
+          id: '20000000-0000-4000-8000-00000000000a',
+          name: 'Sicherheitsgruppe für Trinkwassererwärmer mit Absperrventil und Druckminderer',
+          number: 'S-1',
+          archived: true,
+        },
+      },
+      { kind: 'text', name: 'Hinweis', description: 'Zugang zum Heizraum freihalten. '.repeat(8) },
+      {
+        kind: 'adjustment',
+        name: 'Nachlass',
+        description: '',
+        adjustment: { direction: 'rabatt', scope: 'angebot', percentHundredths: 300 },
+      },
+      {
+        kind: 'adjustment',
+        name: 'Zuschlag',
+        description: '',
+        adjustment: { direction: 'zuschlag', scope: 'betrag', amountCents: 1500, taxRateBasisPoints: 700 },
+      },
+    ],
+  },
+];
+
+async function openPlaceholder(page: Page, sections: OfferCostedSection[]) {
   await openContractFixture(page, 'offer-list', {
     stylesheet: true,
     heading: 'Angebote',
     extraCss: `${appFonts()} @media (min-width: 768px) { main { margin-left: 248px } }`,
   });
-  await page.evaluate(() =>
-    window.listNavigationContract.commit('/angebote/offer-steigleitung?positionsLoading=1'),
-  );
+  await page.evaluate((content) => {
+    window.offerPreviewContract.sections = content;
+    window.listNavigationContract.commit('/angebote/offer-steigleitung?positionsLoading=1');
+  }, sections);
   const loading = page.getByRole('status', { name: 'Positionen werden geladen', exact: true });
-  await expect(loading.getByRole('listitem')).toHaveCount(3);
+  await expect(loading).toBeVisible();
+  await expect(loading.getByRole('listitem')).toHaveCount(
+    sections.length + sections.flatMap((section) => section.positions).length,
+  );
   await expect(loading.getByRole('button')).toHaveCount(0);
   await showAppFonts(page);
-  const placeholders = [];
-  for (const width of [320, 375, 768, 1024, 1280, 1920]) {
-    await page.setViewportSize({ width, height: 900 });
-    placeholders.push({ width, layout: await loading.evaluate(positionLayout) });
-  }
+  return loading;
+}
 
-  const editor = await openEditor(page, 1280);
-  await page.evaluate(() => {
-    window.uiContractOfferContentRender?.(2, [
-      {
-        title: 'Demontage und Vorbereitung',
-        // The long draft's first group. At tablet width only the first description grows past the minimum.
-        positions: ['Ölkessel und Öltank demontieren und entsorgen', 'Fundament für die Außeneinheit'].map(
-          (name, index) => ({
-            kind: 'free',
-            name,
-            description:
-              index === 0 ? 'Tank 3.000 l, gereinigt übergeben. Entsorgungsnachweis inklusive.' : '',
-            positionType: { kind: 'normal' },
-            quantity: '1',
-            unit: 'flat_rate',
-            unitPriceCents: index === 0 ? 189000 : 74500,
-            priceQuantity: 1,
-            taxRateBasisPoints: 1900,
-            cost: { amountCents: index === 0 ? 131000 : 48000, priceQuantity: 1 },
-            source: null,
-            priceSource: { kind: 'manuell' },
-            packageSource: null,
-          }),
-        ),
-      },
+const drafts: [string, OfferCostedSection[]][] = [
+  ['two lines', [twoLines]],
+  ['wrapped descriptions and mixed line kinds', varied],
+  ['an empty draft', []],
+];
+
+for (const [name, sections] of drafts) {
+  test(`the draft placeholder keeps ${name}, totals, calculation and save in place`, async ({
+    page,
+    context,
+  }) => {
+    const loadingPage = await context.newPage();
+    const [loading, editor] = await Promise.all([
+      openPlaceholder(loadingPage, sections),
+      openEditor(page, 1280),
     ]);
+    await page.evaluate((content) => window.uiContractOfferContentRender?.(2, content), sections);
+    await expect(editor.getByRole('listitem')).toHaveCount(
+      sections.length + sections.flatMap((section) => section.positions).length,
+    );
+    for (const width of [320, 375, 768, 1024, 1280, 1920]) {
+      const viewport = { width, height: 900 };
+      await Promise.all([loadingPage.setViewportSize(viewport), page.setViewportSize(viewport)]);
+      const layout = await loading.evaluate(positionLayout);
+      await page.getByRole('main').evaluate((element, size) => {
+        element.style.maxWidth = size + 'px';
+      }, layout.width);
+      const loaded = await editor.evaluate(positionLayout);
+      expect(loaded.overflow).toBe(0);
+      expect(layout, 'draft geometry at ' + width + 'px').toEqual(loaded);
+    }
+    await loadingPage.close();
   });
-  await expect(editor.getByRole('listitem', { name: 'Position 1.2', exact: true })).toBeVisible();
-  for (const { width, layout } of placeholders) {
-    await page.setViewportSize({ width, height: 900 });
-    await page.getByRole('main').evaluate((element, size) => {
-      element.style.maxWidth = size + 'px';
-    }, layout.width);
-    const loaded = await editor.evaluate(positionLayout);
-    expect(loaded.overflow).toBe(0);
-    expect(layout, 'draft geometry at ' + width + 'px').toEqual(loaded);
-  }
-});
+}

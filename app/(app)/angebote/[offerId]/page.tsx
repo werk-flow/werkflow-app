@@ -127,7 +127,7 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
         </Suspense>
         <OfferRevisions offerId={offer.id} revisions={revisions} editing={draft} />
         {draft && (
-          <Suspense fallback={<OfferPositionsSkeleton />}>
+          <Suspense fallback={<OfferPositionsSkeleton sections={offer.sections} />}>
             {regions.then(({ aiDraft }) => (
               <>
                 {aiDraft && aiDraft !== 'failed' && <OfferAiDraftLabel note={aiDraft} />}

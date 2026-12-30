@@ -14,7 +14,7 @@ import { BannerProvider } from '@/components/ui/banner';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
 import type { ActionResult } from '@/lib/action-result';
 import { parseOfferListQuery } from '@/lib/offers/list-page';
-import type { OfferListEntry, OfferPreview } from '@/lib/offers/types';
+import type { OfferCostedSection, OfferListEntry, OfferPreview } from '@/lib/offers/types';
 import { z } from '@/lib/zod';
 import { useSearchParams } from './list-navigation-service-boundaries';
 import { answerReads } from './background-read-boundaries';
@@ -27,6 +27,7 @@ type PreviewResult = ActionResult<{ preview: OfferPreview }>;
 declare global {
   interface Window {
     offerPreviewContract: {
+      sections: OfferCostedSection[];
       requests: string[];
       answer: (index: number, result: PreviewResult) => void;
     };
@@ -34,6 +35,7 @@ declare global {
 }
 const pending: Array<(result: PreviewResult) => void> = [];
 window.offerPreviewContract = {
+  sections: [],
   requests: [],
   answer(index, result) {
     const settle = pending[index];
@@ -192,7 +194,7 @@ export function OfferListContractFixture(): React.JSX.Element {
                     />
                   )}
                   {detail.status === 'entwurf' && params.get('positionsLoading') === '1' && (
-                    <OfferPositionsSkeleton />
+                    <OfferPositionsSkeleton sections={window.offerPreviewContract.sections} />
                   )}
                 </OfferDetailFrame>
               </main>
