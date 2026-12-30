@@ -30,6 +30,7 @@ import { CalendarColumn, CalendarQueueContext } from '@/components/shared/calend
 import { DayView } from './day-view/day-view';
 import { MonthView } from './month-view/month-view';
 import type { CalendarMutations } from './mutations/use-calendar-mutations';
+import { CalendarRetry } from './calendar-read-error';
 import { DispatchPanel } from './dispatch-panel';
 import { ParkplatzPanel } from './parkplatz-panel';
 import type { CalendarData } from './use-calendar-data';
@@ -96,6 +97,7 @@ export function CalendarBody({
   const inPlan = showUnavailable || stalePhone;
   const readError = useCalendarNotice({
     title: calendarReadFailure(calendarStale, parkingFailed, unavailable),
+    staleWeek: calendarStale && surface.isAdminOrManager && surface.viewState.view === 'week' && !inPanel,
     inset: inPanel || unavailable === 'week',
     refresh: surface.data.handleManualRefresh,
     focusOnRetry: stalePhone || (queue?.active && showUnavailable) ? scrollContainerRef : null,
@@ -154,18 +156,23 @@ export function CalendarBody({
 
 function useCalendarNotice({
   title,
+  staleWeek,
   inset,
   refresh,
   focusOnRetry,
 }: {
   title: string | null;
+  staleWeek: boolean;
   inset: boolean;
   refresh: CalendarData['handleManualRefresh'];
   focusOnRetry: CalendarBodyProps['scrollContainerRef'] | null;
 }) {
   const retry = useServerAction(refresh);
-  return title ? (
-    <SectionError
+  if (!title) return null;
+  // A stale plan is inert. Keep focus in its notice until the plan can receive it.
+  const Notice = staleWeek && !focusOnRetry ? CalendarRetry : SectionError;
+  return (
+    <Notice
       className={inset ? 'px-4' : 'px-4 sm:px-6 md:px-8 2xl:px-10'}
       title={title}
       onRetry={() => {
@@ -174,7 +181,7 @@ function useCalendarNotice({
       }}
       retryPending={retry.isPending}
     />
-  ) : null;
+  );
 }
 
 function CalendarPlan({

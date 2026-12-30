@@ -142,17 +142,8 @@ export function CalendarNotice({ embedded = false, children }: { embedded?: bool
   );
 }
 
-/** The period belongs to the title. On narrow screens it shares the arrows' line. */
-export function CalendarPageHeader({
-  summary,
-  phonePeriod,
-  action,
-  phoneAction,
-  queue,
-  tabs,
-  navigation,
-  tools,
-}: {
+type CalendarPageHeaderProps = {
+  officeWeek: boolean;
   summary: ReactNode;
   phonePeriod: ReactNode;
   action: ReactNode;
@@ -161,7 +152,20 @@ export function CalendarPageHeader({
   tabs: ReactNode;
   navigation: ReactNode;
   tools: ReactNode;
-}) {
+};
+
+/** The period belongs to the title. On narrow screens it shares the arrows' line. */
+export function CalendarPageHeader({
+  officeWeek,
+  summary,
+  phonePeriod,
+  action,
+  phoneAction,
+  queue,
+  tabs,
+  navigation,
+  tools,
+}: CalendarPageHeaderProps) {
   const embedded = useContext(EmbeddedCalendarContext);
   const slot = useContext(CalendarQueueContext);
   const figures = queue && (
@@ -197,9 +201,15 @@ export function CalendarPageHeader({
           )
         }
       />
-      <div className="flex flex-col gap-2 px-4 py-2 sm:px-6 md:px-8 md:pt-4 2xl:px-10">
+      <div
+        className={cn(
+          'flex flex-col gap-2 px-4 py-2 sm:px-6 md:px-8 2xl:px-10',
+          officeWeek && 'md:py-2.5',
+          'md:pt-4',
+        )}
+      >
         {figures && <CalendarQueuePosition>{figures}</CalendarQueuePosition>}
-        <div className="@container flex flex-wrap items-center gap-2">
+        <div className={cn('@container flex flex-wrap items-center gap-2', officeWeek && 'md:gap-2.5')}>
           <div data-pattern-region={embedded ? undefined : 'tabs'} className="min-w-0 md:order-first">
             {tabs}
           </div>
@@ -212,7 +222,11 @@ export function CalendarPageHeader({
           </div>
           <div
             data-pattern-region={embedded ? undefined : 'filters'}
-            className={cn('ml-auto flex items-center gap-2', queue && 'min-w-40 justify-end')}
+            className={cn(
+              'ml-auto flex items-center gap-2',
+              officeWeek && 'md:gap-2.5',
+              queue && 'min-w-40 justify-end',
+            )}
           >
             {tools}
           </div>

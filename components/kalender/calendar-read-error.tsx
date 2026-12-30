@@ -7,9 +7,20 @@ import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { SectionError } from '@/components/ui/section-error';
 import type { CalendarPageRead } from './calendar-page-read';
 
-/** A retry replaces the entire fallback. Hand focus to the new calendar only
- * when the user stayed with the retry through the route refresh. */
-function useRetryFocus(isPending: boolean) {
+/** Hand focus to the recovered calendar only if the user stayed with the retry. */
+export function CalendarRetry({
+  title,
+  children,
+  className,
+  onRetry,
+  retryPending,
+}: {
+  title: string;
+  children?: React.ReactNode;
+  className?: string;
+  onRetry: () => void;
+  retryPending: boolean;
+}) {
   const region = useRef<HTMLDivElement>(null);
   const retry = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
@@ -27,10 +38,26 @@ function useRetryFocus(isPending: boolean) {
     };
   }, []);
   useLayoutEffect(() => {
-    if (!isPending && region.current === document.activeElement)
+    if (!retryPending && region.current === document.activeElement)
       retry.current?.focus({ preventScroll: true });
-  }, [isPending]);
-  return { region, retry };
+  }, [retryPending]);
+  return (
+    <div ref={region} tabIndex={-1}>
+      <SectionError
+        className={className}
+        retryRef={retry}
+        title={title}
+        onRetry={() => {
+          // The button disables while pending. Keep its keyboard place in the region.
+          region.current?.focus({ preventScroll: true });
+          onRetry();
+        }}
+        retryPending={retryPending}
+      >
+        {children}
+      </SectionError>
+    </div>
+  );
 }
 
 export function CalendarReadError({
@@ -41,31 +68,23 @@ export function CalendarReadError({
   embedded?: boolean;
 }) {
   const { refresh, isPending } = useRouterRefresh();
-  const { region, retry } = useRetryFocus(isPending);
   return (
     <CalendarNotice embedded={embedded}>
-      <div ref={region} tabIndex={-1}>
-        <SectionError
-          retryRef={retry}
-          title={
-            kind === 'preferences_failed'
-              ? 'Deine Kalenderansicht konnte nicht geladen werden'
-              : 'Der Kalender konnte nicht geladen werden'
-          }
-          onRetry={() => {
-            // The button disables while pending. Keep its keyboard place in the region.
-            region.current?.focus({ preventScroll: true });
-            refresh();
-          }}
-          retryPending={isPending}
-        >
-          {kind === 'members_failed'
-            ? 'Die Mitarbeiterliste ist gerade nicht erreichbar.'
-            : kind === 'window_failed'
-              ? 'Die Termine und Arbeitszeiten sind gerade nicht erreichbar.'
-              : undefined}
-        </SectionError>
-      </div>
+      <CalendarRetry
+        title={
+          kind === 'preferences_failed'
+            ? 'Deine Kalenderansicht konnte nicht geladen werden'
+            : 'Der Kalender konnte nicht geladen werden'
+        }
+        onRetry={refresh}
+        retryPending={isPending}
+      >
+        {kind === 'members_failed'
+          ? 'Die Mitarbeiterliste ist gerade nicht erreichbar.'
+          : kind === 'window_failed'
+            ? 'Die Termine und Arbeitszeiten sind gerade nicht erreichbar.'
+            : undefined}
+      </CalendarRetry>
     </CalendarNotice>
   );
 }

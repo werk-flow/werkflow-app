@@ -365,9 +365,17 @@ test('the 768 px legend stays readable while the week reveals Wednesday', async 
     const viewport = await plan.boundingBox();
     const today = await plan.locator('[data-today]').boundingBox();
     if (!viewport || !today) throw new Error('Missing week or today');
-    const legend = await controlPosition(plan.getByText('Geplant', { exact: true }));
+    const legend = await plan.getByText('Geplant', { exact: true }).boundingBox();
+    if (!legend) throw new Error('Missing first week legend entry');
     expect.soft(today.x + today.width).toBe(viewport.x + viewport.width);
     expect.soft(legend.x).toBe(viewport.x);
+    const running = await plan.getByText('In Ausführung', { exact: true }).boundingBox();
+    if (!running) throw new Error('Missing week legend');
+    expect.soft(running.x - legend.x - legend.width).toBe(18);
+    const tabs = await page.getByRole('tablist', { name: 'Kalenderansicht' }).boundingBox();
+    const back = await page.getByRole('button', { name: 'Vorherige Woche' }).boundingBox();
+    if (!tabs || !back) throw new Error('Missing week controls');
+    expect.soft(back.x - tabs.x - tabs.width).toBe(10);
   }
   await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
   await checkWeek();
@@ -380,4 +388,53 @@ test('the 768 px legend stays readable while the week reveals Wednesday', async 
   await page.evaluate(() => window.calendarContract.resolveRead(1, 'Rohrprüfung'));
   await expect(plan.getByText('Rohrprüfung')).toBeVisible();
   await checkWeek();
+});
+
+test('a stale office week keeps retry focus until it recovers or the user switches panes', async ({
+  page,
+}) => {
+  await openWeek(page, 768, 'start');
+  await page.evaluate(() => window.renderQueue(6));
+  const plan = page.getByRole('region', { name: 'Kalenderansicht' });
+  const retry = page.getByRole('button', { name: 'Erneut versuchen', exact: true });
+  async function answer(index: number, success: boolean) {
+    await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(index + 1);
+    await page.evaluate(([i, ok]) => window.calendarContract.resolveRead(i, 'Rohrprüfung', ok), [
+      index,
+      success,
+    ] as const);
+  }
+  await answer(0, true);
+  await expect(plan.getByText('Rohrprüfung')).toBeVisible();
+  await page.evaluate(() => window.calendarContract.emit('jobs'));
+  await answer(1, false);
+  await expect(plan).toHaveAttribute('inert', '');
+  await retry.press('Enter');
+  await answer(2, false);
+  await expect(retry).toBeEnabled();
+  await expect(retry).toBeFocused();
+  await retry.press('Enter');
+  await answer(3, true);
+  await expect(plan).toBeFocused();
+  await page.evaluate(() => window.calendarContract.emit('jobs'));
+  await answer(4, false);
+  await retry.press('Enter');
+  const tasks = page.getByRole('tab', { name: 'Aufgaben' });
+  await tasks.focus();
+  await answer(5, true);
+  await expect(page.getByRole('button', { name: 'Erneut versuchen', includeHidden: true })).toHaveCount(0);
+  await expect(tasks).toBeFocused();
+});
+
+test('the first wide week reserves the search field before hydration', async ({ page }) => {
+  await openWeek(page, 1920, 'calendar&server');
+  const first = await page.evaluate(() => {
+    const tools = document.querySelector('[data-pattern-region="filters"]');
+    if (!tools) throw new Error('Missing calendar filters');
+    return tools.getBoundingClientRect().x;
+  });
+  await page.evaluate(() => window.renderQueue(6));
+  const search = page.getByRole('textbox', { name: 'Plantafel durchsuchen' });
+  await expect(search).toBeVisible();
+  expect((await controlPosition(search)).x).toBe(first);
 });
