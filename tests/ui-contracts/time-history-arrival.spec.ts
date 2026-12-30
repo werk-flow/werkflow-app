@@ -14,31 +14,32 @@ async function historyFrame(corrections: Locator, entries: Locator): Promise<Loa
       return { x, y, width, height };
     });
   const results = entries.locator('[data-slot="list-row"]:visible, tbody tr:visible');
-  const columns = await results.evaluateAll(([first]) => {
-    if (!(first instanceof HTMLTableRowElement)) return {};
-    const heads = first.closest('table')?.tHead?.rows[0]?.cells;
-    if (!heads || heads.length !== 7 || first.cells.length !== heads.length)
-      throw new Error('Expected all seven office history columns');
-    return Object.fromEntries(
-      Array.from(heads, (head) => {
-        const { x, y, width, height } = head.getBoundingClientRect();
-        const cell = first.cells[head.cellIndex]?.getBoundingClientRect();
-        if (cell?.x !== x || cell.width !== width) throw new Error(`Misaligned column: ${head.textContent}`);
-        return [head.textContent, { x, y, width, height }];
-      }),
-    );
-  });
+  const [columns, correctionBox, heading, refresh, firstRow] = await Promise.all([
+    results.evaluateAll(([first]) => {
+      if (!(first instanceof HTMLTableRowElement)) return {};
+      const heads = first.closest('table')?.tHead?.rows[0]?.cells;
+      if (!heads || heads.length !== 7 || first.cells.length !== heads.length)
+        throw new Error('Expected all seven office history columns');
+      return Object.fromEntries(
+        Array.from(heads, (head) => {
+          const { x, y, width, height } = head.getBoundingClientRect();
+          const cell = first.cells[head.cellIndex]?.getBoundingClientRect();
+          if (cell?.x !== x || cell.width !== width)
+            throw new Error(`Misaligned column: ${head.textContent}`);
+          return [head.textContent, { x, y, width, height }];
+        }),
+      );
+    }),
+    box(corrections),
+    box(entries.getByRole('heading', { name: 'Zeiteinträge', exact: true })),
+    box(entries.getByRole('button', { name: 'Einträge aktualisieren' })),
+    box(results),
+  ]);
   return {
     headerRetained: true,
     skeletons: {},
     rowCountDependentParts: ['corrections', 'first'],
-    parts: {
-      ...columns,
-      corrections: await box(corrections),
-      heading: await box(entries.getByRole('heading', { name: 'Zeiteinträge', exact: true })),
-      refresh: await box(entries.getByRole('button', { name: 'Einträge aktualisieren' })),
-      first: await box(results),
-    },
+    parts: { ...columns, corrections: correctionBox, heading, refresh, first: firstRow },
   };
 }
 
