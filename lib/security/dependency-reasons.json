@@ -1,5 +1,6 @@
 {
   "packages": {
+    "esbuild": "The UI contract fixture needs shorter identifiers on every page load, and esbuild preserves the component names the render recorder reads when Bun would rename them.",
     "expo-application": "The phone reads its identity, version and build number from the installed app so an update cannot change them.",
     "expo-image-manipulator": "The system picker can retain GPS tags, so the phone needs Expo’s native decoder to render upright JPEGs from camera and library images including HEIC.",
     "expo-image-picker": "The phone uses Expo’s system picker and camera to attach photos to an Arbeitsnachweis.",
