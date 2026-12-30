@@ -81,10 +81,10 @@ function incomingReasonOpener(label: string, title: string, reopen = false): Dia
           return invoice;
         });
         await page.goto('/rechnungen/eingang/' + id);
-      }
+      } else return page.getByRole('button', { name: label, exact: true });
       return openMenuItem(invoiceMenu(context), page.getByRole('menuitem', { name: label, exact: true }));
     },
-    returnFocus: invoiceMenu,
+    ...(reopen && { returnFocus: invoiceMenu }),
     layer: (page) => page.getByRole('dialog', { name: title, exact: true }),
   };
 }
@@ -628,6 +628,21 @@ export const COMMERCIAL_OPENERS = {
   ),
   'commercial.incoming-reject': incomingReasonOpener('Ablehnen', 'Rechnung ablehnen'),
   'commercial.incoming-reopen': incomingReasonOpener('Wieder öffnen', 'Rechnung wieder öffnen', true),
+  'commercial.incoming-discard': {
+    trigger: async ({ page }) => {
+      const main = page.getByRole('main');
+      await main.getByRole('button', { name: 'Weitere Aktionen' }).click();
+      await page.getByRole('menuitem', { name: 'Werte korrigieren' }).click();
+      await main.getByLabel('Rechnungsnummer').fill('E-2');
+      return main.getByRole('button', { name: 'Abbrechen' });
+    },
+    layer: (page) => page.getByRole('alertdialog', { name: 'Ungespeicherte Änderungen verwerfen?' }),
+  },
+  'commercial.incoming-supplier': {
+    trigger: async ({ page }) =>
+      page.getByRole('main').getByRole('button', { name: 'Lieferant zuordnen', exact: true }),
+    layer: (page) => page.getByRole('dialog', { name: 'Lieferant zuordnen' }),
+  },
   'commercial.incoming-duplicate': {
     trigger: ({ page }) => offerDuplicate(page),
     layer: (page) => page.getByRole('dialog', { name: 'Rechnung trotzdem aufnehmen?' }),

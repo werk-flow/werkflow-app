@@ -57,7 +57,7 @@ create function pg_temp.register(n integer, file text, given jsonb, source text 
 $$;
 create function pg_temp.review(invoice uuid, version integer, given jsonb, known uuid[] default '{}',
   reason text default null, source text default 'typed') returns integer language sql as $$
-  select app_private.review_supplier_invoice('10630000-0000-4000-8000-000000000002',
+  select public.review_supplier_invoice('10630000-0000-4000-8000-000000000002',
     '10630000-0000-4000-8000-000000000010', invoice, version, gen_random_uuid(), source, given, known, reason);
 $$;
 create function pg_temp.decide(invoice uuid, version integer, decision text, reason text default null)
@@ -268,8 +268,8 @@ begin
     'supplier_missing');
   perform pg_temp.review(invoice, 1, pg_temp.values_of('R 1090', '{"lines":[{"name":"Rohre","net_cents":9000}]}'),
     source => 'proposed');
-  if app_private.review_supplier_invoice(office, org, invoice, 2, key, 'typed', corrected) is distinct from 3
-    or app_private.review_supplier_invoice(office, org, invoice, 2, key, 'typed', corrected) is distinct from 3 then
+  if public.review_supplier_invoice(office, org, invoice, 2, key, 'typed', corrected) is distinct from 3
+    or public.review_supplier_invoice(office, org, invoice, 2, key, 'typed', corrected) is distinct from 3 then
     raise exception 'a retried review must answer its first version';
   end if;
   if (select array_agg(r.version || ' ' || r.value_source || ' ' || r.invoice_number || ' ' || l.name order by r.version)
@@ -462,7 +462,7 @@ begin
   foreach actor in array array['10630000-0000-4000-8000-000000000003'::uuid, other_admin] loop
     perform pg_temp.refused('registration', format('select pg_temp.register(104, ''d'', null, null, actor => %L)', actor),
       'not_authorized');
-    perform pg_temp.refused('review', format($q$select app_private.review_supplier_invoice(%L, %L, %L, 12, gen_random_uuid(),
+    perform pg_temp.refused('review', format($q$select public.review_supplier_invoice(%L, %L, %L, 12, gen_random_uuid(),
       'typed', '{"kind":"invoice"}')$q$, actor, org, invoice), 'not_authorized');
     perform pg_temp.refused('decision', format($q$select public.decide_supplier_invoice(%L, %L, %L, 12,
       gen_random_uuid(), 'reopen', 'x')$q$, actor, org, invoice), 'not_authorized');
@@ -472,7 +472,7 @@ begin
   perform pg_temp.refused('foreign document', format($q$select public.register_supplier_invoice(%L, %L,
     gen_random_uuid(), '10630000-0000-4000-8000-000000000130', %L, repeat('c', 64))$q$, other_admin, other_org,
     org || '/130/beleg.pdf'), 'document_not_found');
-  perform pg_temp.refused('foreign review', format($q$select app_private.review_supplier_invoice(%L, %L, %L, 12,
+  perform pg_temp.refused('foreign review', format($q$select public.review_supplier_invoice(%L, %L, %L, 12,
     gen_random_uuid(), 'typed', '{"kind":"invoice"}')$q$, other_admin, other_org, invoice), 'supplier_invoice_not_found');
   perform pg_temp.refused('foreign decision', format($q$select public.decide_supplier_invoice(%L, %L, %L, 12,
     gen_random_uuid(), 'reopen', 'x')$q$, other_admin, other_org, invoice), 'supplier_invoice_not_found');

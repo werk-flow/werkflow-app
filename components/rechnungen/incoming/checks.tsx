@@ -35,10 +35,10 @@ export function InvoiceChecks({ record, skonto }: { record: InvoiceRecord; skont
         </Marker>
       )}
       {!clear &&
-        texts.map((text) => (
+        texts.map((text, index) => (
           <div key={text}>
             <Marker
-              name={reading?.rule_check === 'passed' && !other?.findings.length ? 'fulfilled' : 'review'}
+              name={reading?.rule_check === 'passed' && index === texts.length - 1 ? 'fulfilled' : 'review'}
               wrap
             >
               {text}

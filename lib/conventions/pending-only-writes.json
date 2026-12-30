@@ -1115,6 +1115,10 @@
     "pending": "dialog",
     "reason": "money"
   },
+  "components/rechnungen/incoming/values-form.tsx::reviewIncomingInvoice": {
+    "pending": "dialog",
+    "reason": "money"
+  },
   "components/rechnungen/invoice-cancel.tsx::cancelInvoice": {
     "pending": "dialog",
     "reason": "money"
