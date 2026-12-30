@@ -1,8 +1,8 @@
 import { useState } from 'react';
 
-import { AngeboteAreaFrame } from '@/components/angebote/angebote-area-frame';
 import { AngeboteNav } from '@/components/angebote/angebote-nav';
 import { OFFER_LIST } from '@/components/angebote/angebote-subpages';
+import { OfferDetailFrame } from '@/components/angebote/offer-detail-frame';
 import { OffersContentLoading } from '@/components/angebote/offer-list-skeleton';
 import { OffersContent } from '@/components/angebote/offers-content';
 import { OrganizationProvider } from '@/components/organization/organization-context';
@@ -126,6 +126,7 @@ function OfferList(): React.JSX.Element {
 
 export function OfferListContractFixture(): React.JSX.Element {
   useSearchParams();
+  const detail = OFFERS.find((offer) => window.location.pathname === `/angebote/${offer.id}`);
   const catalog = window.location.pathname.startsWith('/angebote/');
   return (
     <BannerProvider>
@@ -144,10 +145,19 @@ export function OfferListContractFixture(): React.JSX.Element {
       >
         <OpenDialogProvider>
           <RealtimeProvider>
-            {catalog ? (
-              <AngeboteAreaFrame>
+            {detail ? (
+              <main className="[--shell-actions:--spacing(20)] md:[--shell-actions:0px]">
+                <OfferDetailFrame
+                  offer={{ ...detail, client: { id: detail.clientId, name: detail.clientName }, site: null }}
+                  sentRevision={1}
+                >
+                  {null}
+                </OfferDetailFrame>
+              </main>
+            ) : catalog ? (
+              <ListPage title="Angebote" nav={<AngeboteNav />} primary={null}>
                 <p>Katalog</p>
-              </AngeboteAreaFrame>
+              </ListPage>
             ) : (
               <OfferList />
             )}

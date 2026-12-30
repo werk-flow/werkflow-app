@@ -100,7 +100,12 @@ export function AcceptOfferButton({
   return (
     <>
       {sent && (
-        <Button type="button" disabled={!hydrated} onClick={() => setOpened(sent)}>
+        <Button
+          type="button"
+          variant={offer.status === 'entwurf' ? 'outline' : 'default'}
+          disabled={!hydrated}
+          onClick={() => setOpened(sent)}
+        >
           <CheckCircle2 className="size-4" />
           Annahme erfassen
         </Button>

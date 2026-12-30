@@ -1,11 +1,8 @@
-import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
-import { cn } from '@/lib/utils';
-import { ArrowLeft } from 'lucide-react';
-import Link from 'next/link';
+import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 
 import { OfferContentEditor } from '@/components/angebote/editor/offer-content-editor';
-import { AcceptOfferButton, type AcceptanceRevision } from '@/components/angebote/offer-acceptance-dialog';
+import { AcceptOfferButton } from '@/components/angebote/offer-acceptance-dialog';
 import { OfferAiDraftLabel } from '@/components/angebote/offer-ai-draft-label';
 import { ConvertOfferButton } from '@/components/angebote/offer-conversion-dialog';
 import { OfferDecision } from '@/components/angebote/offer-decision';
@@ -18,11 +15,14 @@ import { StartOfferRevisionButton } from '@/components/angebote/offer-revision-s
 import { OfferRevisions } from '@/components/angebote/offer-revisions';
 import { OfferSendActions } from '@/components/angebote/offer-sending';
 import { OfferUnsavedProvider } from '@/components/angebote/offer-unsaved';
-import { OfferStatusBadge } from '@/components/angebote/offers-list';
-import { OfferDetailSkeleton } from '@/components/angebote/offers-skeleton';
+import { OfferDetailFrame } from '@/components/angebote/offer-detail-frame';
+import {
+  OfferActionsSkeleton,
+  OfferDetailSkeleton,
+  OfferPositionsSkeleton,
+} from '@/components/angebote/offers-skeleton';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { RouteRedirect } from '@/components/shared/route-redirect';
-import { SubpageHeader } from '@/components/shared/subpage-header';
 import { readLatestAiDraftVersion } from '@/lib/ai/drafts';
 import { isAiReleasedFor } from '@/lib/ai/release-gate';
 import { logError } from '@/lib/logging';
@@ -32,7 +32,6 @@ import { readSentRevision } from '@/lib/offers/decision-reads';
 import { readOfferWithRevisions } from '@/lib/offers/reads';
 import type { OfferRevision, OfferWithCosts } from '@/lib/offers/types';
 import { readOfferExtra, readOfferWork } from '@/lib/orders/reads';
-import type { OfferExtra, OfferWork } from '@/lib/orders/types';
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -93,7 +92,11 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
         return 'failed' as const;
       });
   if (page === 'failed') {
-    return <RegionLoadError title="Das Angebot konnte nicht geladen werden" />;
+    return (
+      <OfferDetailFrame>
+        <RegionLoadError title="Das Angebot konnte nicht geladen werden" />
+      </OfferDetailFrame>
+    );
   }
   // No offer id, another organization's offer, or one that is gone: back to the list.
   if (!page) {
@@ -104,64 +107,131 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
     );
   }
   const { offer, revisions, decisions } = page;
+  const [newest] = revisions;
+  const draft = offer.status === 'entwurf';
+  const kiButton = offerKiButton(membership.orgId, user.id, membership.role, offer);
+  const regions = readOfferRegions(membership.orgId, offer, newest);
+  return (
+    <OfferUnsavedProvider>
+      <OfferDetailFrame offer={offer} sentRevision={newest?.revision ?? 0}>
+        <Suspense
+          fallback={<OfferActionsSkeleton status={offer.status} revised={!!newest} ki={!!kiButton} />}
+        >
+          <OfferControls regions={regions} offer={offer} newest={newest} kiButton={kiButton} />
+        </Suspense>
+        <OfferHeaderFacts offer={offer} />
+        <Suspense fallback={null}>
+          {regions.then(({ work }) => (
+            <OfferDecision decisions={decisions} work={work === 'failed' ? null : work} />
+          ))}
+        </Suspense>
+        <OfferRevisions offerId={offer.id} revisions={revisions} editing={draft} />
+        {draft && (
+          <Suspense fallback={<OfferPositionsSkeleton />}>
+            {regions.then(({ aiDraft }) => (
+              <>
+                {aiDraft && aiDraft !== 'failed' && <OfferAiDraftLabel note={aiDraft} />}
+                <OfferContentEditor key={offer.id} offer={offer} />
+              </>
+            ))}
+          </Suspense>
+        )}
+      </OfferDetailFrame>
+    </OfferUnsavedProvider>
+  );
+}
+
+/** The second wave depends on the snapshot. Its reads never hold back the identity, facts or history. */
+async function readOfferRegions(
+  organizationId: string,
+  offer: OfferWithCosts,
+  newest: OfferRevision | undefined,
+) {
   // Only a draft's header changes; its picker offers the office's members as responsible.
   const owners =
     offer.status === 'entwurf'
-      ? await getManagerAssigneeOptions(createSupabaseAdminClient(), membership.orgId)
+      ? await getManagerAssigneeOptions(createSupabaseAdminClient(), organizationId)
       : null;
   // A sent offer, or the draft of its next revision, awaits the customer's decision on the newest
   // sent revision, whose frozen content and tiers the Annahme offers options and tiers from.
-  const [newest] = revisions;
   const [awaited, work, extra, aiDraft] = await Promise.all([
     newest && (offer.status === 'gesendet' || offer.status === 'entwurf')
-      ? readSentRevision(membership.orgId, offer.id, newest.revision).catch((error: unknown) => {
+      ? readSentRevision(organizationId, offer.id, newest.revision).catch((error: unknown) => {
           logError('angebot.revision_read_failed', error);
           return 'failed' as const;
         })
       : null,
     // An accepted offer either became work or offers „In Arbeit übernehmen“.
     offer.status === 'angenommen'
-      ? readOfferWork(membership.orgId, offer.id).catch((error: unknown) => {
+      ? readOfferWork(organizationId, offer.id).catch((error: unknown) => {
           logError('angebot.order_read_failed', error);
           return 'failed' as const;
         })
       : null,
     // A Nachtragsangebot names its Nachtrag and changes its order instead of becoming work.
-    readOfferExtra(membership.orgId, offer.id).catch((error: unknown) => {
+    readOfferExtra(organizationId, offer.id).catch((error: unknown) => {
       logError('angebot.extra_read_failed', error);
       return 'failed' as const;
     }),
-    readOfferAiDraft(membership.orgId, offer),
+    readOfferAiDraft(organizationId, offer),
   ]);
 
+  const sent = awaited && awaited !== 'failed' ? { ...awaited, organizationId } : null;
+  return { owners, sent, revisionFailed: awaited === 'failed', work, extra, aiDraft };
+}
+
+async function OfferControls({
+  regions,
+  offer,
+  newest,
+  kiButton,
+}: {
+  regions: ReturnType<typeof readOfferRegions>;
+  offer: OfferWithCosts;
+  newest: OfferRevision | undefined;
+  kiButton: React.ReactNode;
+}) {
+  const { owners, sent, revisionFailed, work, extra, aiDraft } = await regions;
+  const sentRevision = newest?.revision ?? 0;
   return (
-    <OfferUnsavedProvider>
-      <div className="space-y-6">
-        <OfferPageHeader
-          offer={offer}
-          owners={owners}
-          revisions={revisions}
-          sent={awaited && awaited !== 'failed' ? { ...awaited, organizationId: membership.orgId } : null}
-          work={work}
-          extra={extra}
-          kiButton={offerKiButton(membership.orgId, user.id, membership.role, offer)}
-        />
-        <OfferReadFailures
-          revision={awaited === 'failed'}
-          work={work === 'failed'}
-          owners={owners !== null && !owners.success}
-          extra={extra === 'failed'}
-          aiDraft={aiDraft === 'failed'}
-        />
-        {extra && extra !== 'failed' && <OfferExtraNote extra={extra} />}
-        <OfferHeaderFacts offer={offer} />
-        <OfferDecision decisions={decisions} work={work === 'failed' ? null : work} />
-        <OfferRevisions offerId={offer.id} revisions={revisions} editing={offer.status === 'entwurf'} />
-        {aiDraft && aiDraft !== 'failed' && <OfferAiDraftLabel note={aiDraft} />}
-        {/* Only a draft's content changes; a sent offer is edited as the draft of its next revision. */}
-        {offer.status === 'entwurf' && <OfferContentEditor key={offer.id} offer={offer} />}
+    <>
+      <div className="flex flex-wrap items-center gap-2 empty:hidden">
+        {kiButton}
+        {owners?.success && <EditOfferHeaderButton offer={offer} owners={owners.options} />}
+        {/* Each stays mounted past its change, so an open dialog settles and confirms before it closes. */}
+        <OfferSendActions offer={offer} sendable={offer.status === 'entwurf'} />
+        {sentRevision > 0 && (
+          <StartOfferRevisionButton
+            offer={offer}
+            sentRevision={sentRevision}
+            startable={offer.status === 'gesendet'}
+          />
+        )}
+        {newest && <AcceptOfferButton offer={offer} revision={newest} sent={sent} />}
+        {sentRevision > 0 && (offer.status === 'gesendet' || offer.status === 'entwurf') && (
+          <>
+            <OfferReasonButton offer={offer} step="abgelehnt" />
+            <OfferReasonButton offer={offer} step="zurueckgezogen" />
+          </>
+        )}
+        {/* Once work exists from the Annahme it stands; until then it can become work or be withdrawn.
+                A Nachtragsangebot's Annahme changed its order already. */}
+        {offer.status === 'angenommen' && work !== 'failed' && extra === null && (
+          <ConvertOfferButton offer={offer} converted={work !== null} />
+        )}
+        {offer.status === 'angenommen' && work === null && extra === null && (
+          <OfferReasonButton offer={offer} step="annahme" />
+        )}
       </div>
-    </OfferUnsavedProvider>
+      <OfferReadFailures
+        revision={revisionFailed}
+        work={work === 'failed'}
+        owners={owners !== null && !owners.success}
+        extra={extra === 'failed'}
+        aiDraft={aiDraft === 'failed'}
+      />
+      {extra && extra !== 'failed' && <OfferExtraNote extra={extra} />}
+    </>
   );
 }
 
@@ -202,86 +272,5 @@ function OfferReadFailures(failed: {
         </RegionLoadError>
       )}
     </>
-  );
-}
-
-/** The way back, the title, the number with the revision the page shows and the actions of the offer's state. */
-function OfferPageHeader({
-  offer,
-  owners,
-  revisions,
-  sent,
-  work,
-  extra,
-  kiButton,
-}: {
-  offer: OfferWithCosts;
-  owners: Awaited<ReturnType<typeof getManagerAssigneeOptions>> | null;
-  revisions: OfferRevision[];
-  /** The newest sent revision while the customer's decision is open; null while it cannot be read. */
-  sent: AcceptanceRevision | null;
-  /** The work an accepted offer became; `failed` while that cannot be read, so neither step is offered. */
-  work: OfferWork | 'failed' | null;
-  /** The Nachtrag a Nachtragsangebot prices; `failed` while that cannot be read, so neither step is offered. */
-  extra: OfferExtra | 'failed' | null;
-  /** „Mit KI erstellen“, for a draft in a released organization. */
-  kiButton: React.ReactNode;
-}) {
-  // The newest sent revision; a draft is the one after it.
-  const sentRevision = revisions[0]?.revision ?? 0;
-  const shownRevision = offer.status === 'entwurf' ? sentRevision + 1 : sentRevision;
-  return (
-    <div className="space-y-2">
-      <Link
-        href="/angebote"
-        className={cn(
-          'inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground hover:text-foreground focus-control',
-          PRESS_FEEDBACK_CLASS,
-        )}
-      >
-        <ArrowLeft className="size-4" />
-        Alle Angebote
-      </Link>
-      <SubpageHeader
-        // A title or customer name can hold a word wider than a phone.
-        title={<span className="wrap-anywhere">{offer.title}</span>}
-        description={
-          <span className="wrap-anywhere">
-            {`${offer.offerNumber}${shownRevision ? `, Revision ${shownRevision}` : ''} · für ${offer.client.name}`}
-          </span>
-        }
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <OfferStatusBadge status={offer.status} validUntil={offer.validUntil} />
-            {kiButton}
-            {owners?.success && <EditOfferHeaderButton offer={offer} owners={owners.options} />}
-            {/* Each stays mounted past its change, so an open dialog settles and confirms before it closes. */}
-            <OfferSendActions offer={offer} sendable={offer.status === 'entwurf'} />
-            {sentRevision > 0 && (
-              <StartOfferRevisionButton
-                offer={offer}
-                sentRevision={sentRevision}
-                startable={offer.status === 'gesendet'}
-              />
-            )}
-            {revisions[0] && <AcceptOfferButton offer={offer} revision={revisions[0]} sent={sent} />}
-            {sentRevision > 0 && (offer.status === 'gesendet' || offer.status === 'entwurf') && (
-              <>
-                <OfferReasonButton offer={offer} step="abgelehnt" />
-                <OfferReasonButton offer={offer} step="zurueckgezogen" />
-              </>
-            )}
-            {/* Once work exists from the Annahme it stands; until then it can become work or be withdrawn.
-                A Nachtragsangebot's Annahme changed its order already. */}
-            {offer.status === 'angenommen' && work !== 'failed' && extra === null && (
-              <ConvertOfferButton offer={offer} converted={work !== null} />
-            )}
-            {offer.status === 'angenommen' && work === null && extra === null && (
-              <OfferReasonButton offer={offer} step="annahme" />
-            )}
-          </div>
-        }
-      />
-    </div>
   );
 }
