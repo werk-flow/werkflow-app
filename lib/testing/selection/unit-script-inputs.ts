@@ -304,6 +304,10 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   {
+    path: 'scripts/redraw-references.ts',
+    coveredBy: [{ module: 'lib/testing/visual-redraw.ts', test: 'lib/testing/visual-redraw.test.ts' }],
+  },
+  {
     path: 'scripts/refresh-group-durations.ts',
     coveredBy: [
       {

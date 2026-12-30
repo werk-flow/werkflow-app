@@ -68,7 +68,7 @@ function mergedText(base: Buffer, ours: Buffer, theirs: Buffer): File {
 }
 
 /** One reference file after the merge, or a conflict when both sides changed the same part of it. */
-export function mergedReference(path: string, { base, ours, theirs }: Sides): { file: File } | 'conflict' {
+function mergedReference(path: string, { base, ours, theirs }: Sides): { file: File } | 'conflict' {
   if (same(ours, base) || same(ours, theirs)) return { file: theirs };
   if (same(theirs, base)) return { file: ours };
   if (!base || !ours || !theirs) return 'conflict';
