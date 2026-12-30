@@ -79,41 +79,59 @@ function SectionSkeleton({
   );
 }
 
+export function ClockPlaceholder() {
+  return (
+    <div className="w-full space-y-1">
+      <Skeleton className="h-5 w-48" />
+      <Skeleton className="h-5 w-40" />
+    </div>
+  );
+}
+
+export function SchedulePlaceholder() {
+  return (
+    <SectionSkeleton kind="einsaetze">
+      <EinsaetzeSkeleton />
+    </SectionSkeleton>
+  );
+}
+
+function TasksPlaceholder() {
+  return (
+    <SectionSkeleton kind="tasks">
+      <div className="border-t">
+        <div className={cn(buttonVariants(TASK_LINK))}>
+          <Skeleton className="h-5 w-32" />
+          <Skeleton className="size-4" />
+        </div>
+      </div>
+    </SectionSkeleton>
+  );
+}
+
 /** Only a confirmed assignment adds a current visit beneath the clock. */
-export function WorkerStartSkeleton({ embedded = false }: { embedded?: boolean }): ReactElement {
+export function WorkerStartSkeleton(): ReactElement {
   return (
     <div className="contents" aria-hidden="true">
       <ListDayParts
         now={
           <div>
-            {!embedded && <GreetingSkeleton route />}
+            <GreetingSkeleton route />
             <SectionSkeleton kind="clock">
               <div className={cn(buttonVariants(CLOCK_LINK))}>
-                <div className="w-full space-y-1">
-                  <Skeleton className="h-5 w-48" />
-                  <Skeleton className="h-5 w-40" />
-                </div>
+                <ClockPlaceholder />
               </div>
             </SectionSkeleton>
           </div>
         }
         schedule={
-          <div className={embedded ? undefined : '@4xl:pt-6'}>
-            <SectionSkeleton kind="einsaetze">
-              <EinsaetzeSkeleton />
-            </SectionSkeleton>
+          <div className="@4xl:pt-6">
+            <SchedulePlaceholder />
           </div>
         }
         personal={
-          <div className={embedded ? undefined : '@7xl:pt-6'}>
-            <SectionSkeleton kind="tasks">
-              <div className="border-t">
-                <div className={cn(buttonVariants(TASK_LINK))}>
-                  <Skeleton className="h-5 w-32" />
-                  <Skeleton className="size-4" />
-                </div>
-              </div>
-            </SectionSkeleton>
+          <div className="@7xl:pt-6">
+            <TasksPlaceholder />
           </div>
         }
       />

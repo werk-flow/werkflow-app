@@ -1,22 +1,15 @@
 'use client';
 
-import { memo, useCallback, useState, type ReactElement } from 'react';
+import { memo, type ReactElement } from 'react';
+import { createPortal } from 'react-dom';
 
-import { useBusinessDayRefresh } from '@/hooks/use-business-day-refresh';
 import { useHydrated } from '@/hooks/use-hydrated';
-import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { useOnline } from '@/lib/field-sync/device/shown-clock';
-import { ListDayParts } from '@/components/shared/list-day';
 import { currentAssignment, type StartClock } from './worker-start-rows';
 import { WorkerStartCurrent } from './worker-start-current';
 import { workerStartClockView } from './worker-start-clock';
 import { useWorkerStartDay } from './worker-start-day';
-import {
-  clockLines,
-  WorkerStartClock,
-  WorkerStartEinsaetze,
-  WorkerStartTasks,
-} from './worker-start-sections';
+import { clockLines, WorkerStartEinsaetze } from './worker-start-sections';
 
 /**
  * The shell state the start page follows, read through hooks the page part hands in
@@ -26,42 +19,37 @@ import {
  */
 export type WorkerStartSources = {
   useClock: () => StartClock;
-  useActionableCount: () => number;
   useUserId: () => string | null;
   /** The active organization while the person works in it as `employee`, else null. */
   useEmployeeOrgId: () => string | null;
 };
 
-type SourcesProps = { sources: WorkerStartSources };
+type StartProps = { sources: WorkerStartSources; today: string };
+export type WorkerStartPart = StartProps &
+  ({ part: 'clock' } | { part: 'schedule'; currentHost: HTMLDivElement | null });
 
-/** The only component that follows the attention counts. */
-function PersonalTasks({ sources }: SourcesProps): ReactElement {
-  return <WorkerStartTasks count={sources.useActionableCount()} />;
+function ClockSummary({ sources, today }: StartProps) {
+  const clock = sources.useClock();
+  // The shell clock can answer before this boundary hydrates. Client revisits already have its value.
+  return clockLines(useHydrated() ? workerStartClockView(clock, today) : { kind: 'loading' });
 }
 
-/** The clock identifies the current job. Only the scoped device snapshot supplies its details. */
-export const WorkerStartContent = memo(function WorkerStartContent({ sources }: SourcesProps): ReactElement {
+// One device read supplies both the rows and the matching visit beside the clock.
+function Schedule({ sources, today, currentHost }: Extract<WorkerStartPart, { part: 'schedule' }>) {
   const day = useWorkerStartDay(sources.useUserId(), sources.useEmployeeOrgId());
   const online = useOnline();
   const clock = sources.useClock();
-  const [today, setToday] = useState(getBusinessTodayIso);
-  useBusinessDayRefresh(useCallback(() => setToday(getBusinessTodayIso()), []));
-  // The shell clock can answer before this boundary hydrates. Client revisits already have its value.
-  const summary = clockLines(useHydrated() ? workerStartClockView(clock, today) : { kind: 'loading' });
   const current =
     online && day.stored && !day.failure ? currentAssignment(clock, day.stored.snapshot, today) : null;
   return (
-    <div className="contents" data-testid="worker-start">
-      <ListDayParts
-        now={
-          <>
-            <WorkerStartClock>{summary}</WorkerStartClock>
-            {current && <WorkerStartCurrent assignment={current} />}
-          </>
-        }
-        schedule={<WorkerStartEinsaetze {...day} online={online} current={current} />}
-        personal={<PersonalTasks sources={sources} />}
-      />
-    </div>
+    <>
+      {current && currentHost && createPortal(<WorkerStartCurrent assignment={current} />, currentHost)}
+      <WorkerStartEinsaetze {...day} online={online} current={current} />
+    </>
   );
+}
+
+export const WorkerStartContent = memo(function WorkerStartContent(props: WorkerStartPart): ReactElement {
+  if (props.part === 'schedule') return <Schedule {...props} />;
+  return <ClockSummary {...props} />;
 });

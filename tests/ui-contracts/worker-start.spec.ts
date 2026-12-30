@@ -288,8 +288,10 @@ async function showStoppedClock(page: Page) {
   );
 }
 
-for (const arrival of ['before', 'after']) {
-  test(`the server clock link keeps focus when the clock arrives ${arrival} hydration`, async ({ page }) => {
+for (const arrival of ['before hydration', 'after hydration', 'after Tab to Kalender']) {
+  test(`the server clock link preserves keyboard focus when the clock arrives ${arrival}`, async ({
+    page,
+  }) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.evaluate(() => {
@@ -302,12 +304,24 @@ for (const arrival of ['before', 'after']) {
     await page.keyboard.press('Tab');
     await expect(link).toBeFocused();
     const original = await link.elementHandle();
-    if (arrival === 'before') await showStoppedClock(page);
+    if (arrival === 'before hydration') await showStoppedClock(page);
     await page.evaluate(() => window.hydrateWorkerStart());
-    if (arrival === 'after') {
+    await expect(MAIN(page).getByText('Gerade hat niemand Bereitschaft.')).toBeVisible();
+    expect(
+      await original.evaluate(
+        (node) => node.isConnected && node === document.activeElement && node.matches(':focus-visible'),
+      ),
+    ).toBe(true);
+    await page.evaluate(() => window.workerStartPending?.resolve());
+    const calendar = MAIN(page).getByRole('link', { name: 'Kalender', exact: true });
+    if (arrival !== 'before hydration') {
       // The device read starts in the content's mount effect, inside Suspense.
       await expect(MAIN(page).getByText('Keine Einsätze heute')).toBeVisible();
       await expect(placeholders).toHaveCount(2);
+      if (arrival === 'after Tab to Kalender') {
+        await page.keyboard.press('Tab');
+        await expect(calendar).toBeFocused();
+      }
       await showStoppedClock(page);
     }
     await expect(link).toContainText('Heute gearbeitet: 7 Std. 32 Min.');
@@ -315,7 +329,9 @@ for (const arrival of ['before', 'after']) {
     await expect(link).toHaveCount(1);
     expect(errors).toEqual([]);
     expect(await link.evaluate((node, server) => node === server, original)).toBe(true);
-    await expect(link).toBeFocused();
+    const target = arrival === 'after Tab to Kalender' ? calendar : link;
+    await expect(target).toBeFocused();
+    expect(await target.evaluate((node) => node.matches(':focus-visible'))).toBe(true);
   });
 }
 

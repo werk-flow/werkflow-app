@@ -1,29 +1,29 @@
-import { Suspense } from 'react';
 import { hydrateRoot } from 'react-dom/client';
-import { renderToString } from 'react-dom/server';
+import { renderToReadableStream, renderToString } from 'react-dom/server';
 import { WorkerStart } from '@/components/dashboard/worker-start';
-import { WorkerStartContent } from '@/components/dashboard/worker-start-content';
-import { ListDay } from '@/components/shared/list-day';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { hydrationSources } from './worker-start-service-boundaries';
+import { PageShell } from '@/components/shared/page-shell';
 
 declare global {
   interface Window {
     workerStartServer?: boolean;
+    workerStartPending?: PromiseWithResolvers<void>;
     hydrateWorkerStart: () => void;
   }
 }
 
-/** Leave the server link interactive while the shell clock and the lazy content race. */
-function prepareStart(host: HTMLDivElement | null) {
-  if (!host) return;
-  const content = (
-    <Suspense>
-      <WorkerStartContent sources={hydrationSources} />
-    </Suspense>
-  );
+// The bundle shares one lazy import between server and browser. Suspend its first
+// client read so the real parent can mount the dock before the day hydrates.
+async function prepareStart(host: HTMLDivElement) {
+  const content = <WorkerStart />;
+  // Resolve the lazy module first. innerHTML cannot execute React's streaming reveal script.
+  const stream = await renderToReadableStream(content);
+  await stream.allReady;
+  await stream.cancel();
   host.innerHTML = renderToString(content);
-  window.hydrateWorkerStart = () => void hydrateRoot(host, content);
+  window.hydrateWorkerStart = () => {
+    window.workerStartPending = Promise.withResolvers<void>();
+    hydrateRoot(host, content);
+  };
 }
 
 /** The field worker's start page over the stand-ins of worker-start-service-boundaries.ts. */
@@ -32,11 +32,12 @@ export function WorkerStartContractFixture(): React.JSX.Element {
     <main data-field-worker="" className="h-dvh">
       <PageShell pattern="list-page">
         {window.workerStartServer ? (
-          <PageBody>
-            <ListDay onCall={null}>
-              <div className="contents" ref={prepareStart} />
-            </ListDay>
-          </PageBody>
+          <div
+            className="contents"
+            ref={(host) => {
+              if (host) void prepareStart(host);
+            }}
+          />
         ) : (
           <WorkerStart />
         )}
