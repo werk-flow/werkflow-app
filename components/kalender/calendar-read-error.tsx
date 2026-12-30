@@ -1,5 +1,4 @@
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { CalendarNotice } from '@/components/shared/calendar-page';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import type { CalendarPageRead } from './calendar-page-read';
 
@@ -15,21 +14,17 @@ export function CalendarReadError({
   kind: Exclude<CalendarPageRead['kind'], 'ready'>;
   embedded?: boolean;
 }) {
-  // Every failure keeps the calendar's title, on the office start the page's level-one heading.
-  const failure =
-    kind === 'preferences_failed' ? (
-      <RegionLoadError title="Deine Kalenderansicht konnte nicht geladen werden" />
-    ) : (
-      <RegionLoadError title="Der Kalender konnte nicht geladen werden">
-        {kind === 'members_failed'
-          ? 'Die Mitarbeiterliste ist gerade nicht erreichbar.'
-          : 'Die Termine und Arbeitszeiten sind gerade nicht erreichbar.'}
-      </RegionLoadError>
-    );
   return (
-    <PageShell>
-      <PageHeader title="Kalender" />
-      {embedded ? <div className="p-4 sm:p-6">{failure}</div> : <PageBody>{failure}</PageBody>}
-    </PageShell>
+    <CalendarNotice embedded={embedded}>
+      {kind === 'preferences_failed' ? (
+        <RegionLoadError title="Deine Kalenderansicht konnte nicht geladen werden" />
+      ) : (
+        <RegionLoadError title="Der Kalender konnte nicht geladen werden">
+          {kind === 'members_failed'
+            ? 'Die Mitarbeiterliste ist gerade nicht erreichbar.'
+            : 'Die Termine und Arbeitszeiten sind gerade nicht erreichbar.'}
+        </RegionLoadError>
+      )}
+    </CalendarNotice>
   );
 }

@@ -2,7 +2,12 @@
 
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
-import { CALENDAR_WEEK_SCROLL_STYLE } from '@/components/shared/calendar-grid';
+import {
+  CalendarGrid,
+  CalendarGridHead,
+  CALENDAR_WEEK_SCROLL_STYLE,
+} from '@/components/shared/calendar-grid';
+import { VisitLegend } from '@/components/shared/calendar-visit';
 import { useServerAction } from '@/hooks/use-server-action';
 import { ScrollRegion } from '@/components/ui/scroll-region';
 import { SectionError } from '@/components/ui/section-error';
@@ -83,10 +88,12 @@ export function CalendarBody({
   const retry = useServerAction(surface.data.handleManualRefresh);
   // The phone panel covers the calendar. Move the one retry into the panel while it is open.
   const inPanel = parkingFailed && overlays.parkplatzOpen;
-  const failure = calendarReadFailure(calendarStale, parkingFailed, showUnavailable);
+  const inert = isReloading || calendarStale;
+  const unavailable = showUnavailable ? surface.viewState.view : null;
+  const failure = calendarReadFailure(calendarStale, parkingFailed, unavailable);
   const readError = failure ? (
     <SectionError
-      className={inPanel ? 'px-4' : 'px-4 sm:px-6 md:px-8 2xl:px-10'}
+      className={inPanel || unavailable === 'week' ? 'px-4' : 'px-4 sm:px-6 md:px-8 2xl:px-10'}
       title={failure}
       onRetry={() => void retry.run()}
       retryPending={retry.isPending}
@@ -102,11 +109,11 @@ export function CalendarBody({
             name="calendar"
             axes="both"
             focusable={{ label: 'Kalenderansicht' }}
-            className={cn('flex-1 overscroll-none transition-opacity', isReloading && 'opacity-60')}
+            className={cn('flex-1 overscroll-none transition-opacity', inert && 'opacity-60')}
             data-calendar-scroll-container=""
             style={surface.viewState.view === 'week' ? CALENDAR_WEEK_SCROLL_STYLE : undefined}
             aria-busy={isReloading || undefined}
-            inert={isReloading || calendarStale || undefined}
+            inert={inert || undefined}
             ref={scrollContainerRef}
           >
             {showUnavailable ? (
@@ -163,22 +170,33 @@ function FailedSurface({
   data,
   error,
 }: CalendarSurfaceProps & { error: React.ReactNode }) {
+  const columns = viewState.view === 'week' ? weekColumns(viewState, todayIso) : null;
+  const notice = error ?? <p className="p-4">Kalender konnte nicht geladen werden.</p>;
+  if (!columns) return notice;
+  if (!phone)
+    return (
+      <>
+        <VisitLegend />
+        <CalendarGrid columns={columns} role="table" aria-label="Wochentage">
+          <CalendarGridHead columns={columns} loading="rows" />
+        </CalendarGrid>
+        <div className="sticky left-0 border-b py-2">{notice}</div>
+      </>
+    );
   return (
     <>
-      {phone && viewState.view === 'week' && (
-        <PhoneDates
-          columns={weekColumns(viewState, todayIso)}
-          selection={{
-            date: viewState.phoneSelection.date,
-            select: (date) => {
-              // The failed week covers this day, so navigation alone would keep showing the failure.
-              data.handleSilentRefresh();
-              viewState.handleOpenDay(calendarAnchorDate(date));
-            },
-          }}
-        />
-      )}
-      {error ?? <p className="p-4">Kalender konnte nicht geladen werden.</p>}
+      <PhoneDates
+        columns={columns}
+        selection={{
+          date: viewState.phoneSelection.date,
+          select: (date) => {
+            // The failed week covers this day, so navigation alone would keep showing the failure.
+            data.handleSilentRefresh();
+            viewState.handleOpenDay(calendarAnchorDate(date));
+          },
+        }}
+      />
+      {notice}
     </>
   );
 }
@@ -205,8 +223,10 @@ function LoadingSurface({
 function calendarReadFailure(
   calendarStale: boolean,
   parkingFailed: boolean,
-  unavailable: boolean,
+  unavailable: CalendarViewState['view'] | null,
 ): string | null {
+  if (unavailable === 'week' && !parkingFailed)
+    return 'Der Plan konnte nicht geladen werden. Du kannst weiterhin zu einem anderen Zeitraum wechseln.';
   if (unavailable)
     return parkingFailed
       ? 'Kalender und Parkplatz konnten nicht geladen werden. Die Navigation bleibt möglich.'

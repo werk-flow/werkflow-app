@@ -2,7 +2,7 @@
 
 import { CountBadge } from '@/components/ui/badge';
 // eslint-disable-next-line no-restricted-syntax -- A button opens the registered SearchInput, as in GlobalSearchButton.
-import { CircleHelp, Search } from 'lucide-react';
+import { CircleHelp, Search, SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { SearchInput } from '@/components/ui/search-input';
@@ -16,7 +16,12 @@ import {
   type CalendarPreferences,
 } from '@/lib/calendar/preferences';
 
-import { BOARD_FILTER_LABEL, BOARD_HORIZON_CLASS, BoardDensityLabel } from './board-parts';
+import {
+  BOARD_FILTER_LABEL,
+  BOARD_FILTER_WIDTH,
+  BOARD_HORIZON_CLASS,
+  BoardDensityLabel,
+} from './board-parts';
 
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '@/hooks/use-media-query';
@@ -196,10 +201,11 @@ export function BoardToolbar(props: BoardToolbarProps) {
         <PopoverTrigger asChild>
           <Button
             variant="outline"
-            className="min-w-11 border-input"
-            aria-label={activeFilters ? `Filter, ${activeFilters} aktiv` : 'Filter'}
+            className={`${BOARD_FILTER_WIDTH} border-input`}
+            aria-label={activeFilters ? `${BOARD_FILTER_LABEL}, ${activeFilters} aktiv` : BOARD_FILTER_LABEL}
           >
-            {BOARD_FILTER_LABEL}
+            <SlidersHorizontal aria-hidden />
+            <span className="hidden @2xl:block">{BOARD_FILTER_LABEL}</span>
             {activeFilters > 0 && (
               <CountBadge tone="inverted" size="xs">
                 {activeFilters}
@@ -207,7 +213,11 @@ export function BoardToolbar(props: BoardToolbarProps) {
             )}
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-80 space-y-4" collisionPadding={8}>
+        <PopoverContent
+          align="end"
+          className="w-[min(20rem,calc(100vw-1rem))] space-y-4"
+          collisionPadding={8}
+        >
           {phone && search}
           {board && <BoardLayoutControls preferences={preferences} onChange={onChange} />}
           <CalendarLayers

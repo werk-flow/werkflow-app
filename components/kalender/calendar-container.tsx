@@ -8,7 +8,8 @@ import { useCalendarMutations, type CalendarMutations } from './mutations/use-ca
 import { useQualificationWarningConfirmation } from '@/components/auftraege/shared/qualification-warning-dialog-lazy';
 import { CalendarTimeCorrectionDialog } from './calendar-time-correction-dialog';
 import { useBanner } from '@/components/ui/banner';
-import { CalendarPage } from '@/components/shared/calendar-page';
+import type { UndatedJobs } from './calendar-undated';
+import { CalendarPage, CalendarQueueContext, useCalendarQueue } from '@/components/shared/calendar-page';
 import { PageHeaderSlotProvider } from '@/components/shared/page-action';
 import { EmbeddedCalendarContext } from './embedded-calendar-context';
 import { usePlanningWarningConfirmation } from './use-planning-warning-dialog';
@@ -55,6 +56,7 @@ export interface CalendarContainerProps {
   initialPreferences: CalendarPreferences;
   /** The landing view the page resolved from the preferences and the role (D1). */
   initialView: CalendarView;
+  undatedJobs?: UndatedJobs | null | undefined;
 }
 
 export function CalendarContainer(props: CalendarContainerProps): React.JSX.Element {
@@ -306,60 +308,69 @@ function ScopedCalendarContainer(props: CalendarContainerProps) {
   // The board, its card popovers, the header's create dialog and the overlay
   // dialogs all mark absent people from the days this range loaded.
   const absences = useIndexedBoardAbsences(data.range.board);
+  const queue = useCalendarQueue(
+    isAdminOrManager && viewState.view === 'week' && props.undatedJobs !== undefined,
+    phone && !flows.calendarStale && !flows.isReloading,
+    props.undatedJobs?.total,
+  );
 
   return (
     <BoardAbsencesContext value={absences}>
-      <CalendarPage embedded={reads.embedded}>
-        <PageHeaderSlotProvider>
-          {mutations.timeCorrectionDraft && (
-            <CalendarTimeCorrectionDialog
-              organizationId={organizationId}
-              draft={mutations.timeCorrectionDraft}
-              rows={boardRows}
-              onClose={mutations.closeTimeCorrection}
-              onSubmitted={handleSilentRefresh}
+      <CalendarQueueContext value={queue}>
+        <CalendarPage embedded={reads.embedded}>
+          <PageHeaderSlotProvider>
+            {mutations.timeCorrectionDraft && (
+              <CalendarTimeCorrectionDialog
+                organizationId={organizationId}
+                draft={mutations.timeCorrectionDraft}
+                rows={boardRows}
+                onClose={mutations.closeTimeCorrection}
+                onSubmitted={handleSilentRefresh}
+              />
+            )}
+            <CalendarToolbar
+              undatedJobs={props.undatedJobs}
+              undatedLayout={queue.layout}
+              viewState={viewState}
+              viewScope={viewScope}
+              overlays={overlays}
+              members={members}
+              isAdminOrManager={isAdminOrManager}
+              phone={phone}
+              parkingFailed={data.parkingFailed}
+              parkingLoading={data.parkingLoading}
+              parkplatzButtonRef={reads.parkplatzButtonRef}
+              onManualEntrySuccess={handleManualEntrySuccess}
+              onSilentRefresh={handleSilentRefresh}
             />
-          )}
-          <CalendarToolbar
-            viewState={viewState}
-            viewScope={viewScope}
-            overlays={overlays}
-            members={members}
-            isAdminOrManager={isAdminOrManager}
-            phone={phone}
-            parkingFailed={data.parkingFailed}
-            parkingLoading={data.parkingLoading}
-            parkplatzButtonRef={reads.parkplatzButtonRef}
-            onManualEntrySuccess={handleManualEntrySuccess}
-            onSilentRefresh={handleSilentRefresh}
-          />
-          <CalendarBody
-            {...shared}
-            scrollContainerRef={flows.scrollContainerRef}
-            isLoading={flows.isLoading}
-            isReloading={flows.isReloading}
-            calendarStale={flows.calendarStale}
-            showUnavailable={flows.showUnavailable}
-            viewState={viewState}
-            surfaceActions={flows.surfaceActions}
-            phone={phone}
-            organizationSettings={props.organizationSettings}
-            onSessionClick={flows.handleSessionClick}
-            verticalScroller={flows.verticalScroller}
-            todayIso={todayIso}
-          />
-          <CalendarDialogs
-            {...shared}
-            members={members}
-            boardRows={boardRows}
-            showBanner={showBanner}
-            announce={announce}
-            onManualEntrySuccess={handleManualEntrySuccess}
-          />
-          {reads.warningDialog}
-          {reads.planningWarningDialog}
-        </PageHeaderSlotProvider>
-      </CalendarPage>
+            <CalendarBody
+              {...shared}
+              scrollContainerRef={flows.scrollContainerRef}
+              isLoading={flows.isLoading}
+              isReloading={flows.isReloading}
+              calendarStale={flows.calendarStale}
+              showUnavailable={flows.showUnavailable}
+              viewState={viewState}
+              surfaceActions={flows.surfaceActions}
+              phone={phone}
+              organizationSettings={props.organizationSettings}
+              onSessionClick={flows.handleSessionClick}
+              verticalScroller={flows.verticalScroller}
+              todayIso={todayIso}
+            />
+            <CalendarDialogs
+              {...shared}
+              members={members}
+              boardRows={boardRows}
+              showBanner={showBanner}
+              announce={announce}
+              onManualEntrySuccess={handleManualEntrySuccess}
+            />
+            {reads.warningDialog}
+            {reads.planningWarningDialog}
+          </PageHeaderSlotProvider>
+        </CalendarPage>
+      </CalendarQueueContext>
     </BoardAbsencesContext>
   );
 }
