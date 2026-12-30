@@ -54,6 +54,7 @@ const refusalAfterCommit: Record<string, string> = {
   finalize_document_version_upload: 'version_conflict',
 };
 world.rpc = ({ name, args }) => {
+  if (name === 'queue_storage_purge') return { data: null, error: null };
   if (name === 'list_profile_references') return listProfileReferencesInWorld(world, args);
   const refusal = refusalAfterCommit[name];
   if (!refusal) return { data: null, error: { message: `${name} is outside this fixture` } };

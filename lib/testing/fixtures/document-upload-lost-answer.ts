@@ -57,6 +57,7 @@ let nextRegistration: Registration = 'answered';
 const lostAnswer = { data: null, error: { code: '', message: 'TypeError: fetch failed' } };
 
 world.rpc = ({ name, args }) => {
+  if (name === 'queue_storage_purge') return { data: null, error: null };
   if (name === 'list_profile_references') return listProfileReferencesInWorld(world, args);
   if (name !== 'finalize_document_upload') {
     return { data: null, error: { message: `${name} is outside this fixture` } };
