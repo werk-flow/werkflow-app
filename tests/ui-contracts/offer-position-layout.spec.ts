@@ -2,15 +2,15 @@ import { expect, test, type Page } from '@playwright/test';
 import { showAppFonts } from '../audit/support/app-fonts';
 import { appFonts } from './app-fonts';
 import { expectRow } from './form-row';
-import { openContractFixture } from './open-fixture';
+import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 async function openEditor(page: Page, width: number) {
   await page.setViewportSize({ width, height: 900 });
   // Reproduce the space left by the rail and page insets at each change of columns.
-  const available = width === 768 ? 456 : width === 1024 ? 728 : width;
+  const available = width === 768 ? 456 : width === 1024 ? 728 : width - 32;
   await openContractFixture(page, 'offers', {
     stylesheet: true,
-    extraCss: `${appFonts()} form { max-width: ${available}px }`,
+    extraCss: `${appFonts()} main { max-width: ${available}px }`,
   });
   await showAppFonts(page);
   return page.getByRole('form', { name: 'Titel und Positionen' });
@@ -29,6 +29,47 @@ test('Kalkulation follows Titel und Positionen one heading level deeper', async 
   const note = panel.getByText('Nur für das Büro. Das Angebot zeigt keine Kosten.', { exact: true });
   expect((await note.evaluate(top)) - (await calculation.evaluate(bottom))).toBe(14);
 });
+
+for (const width of [320, 375, 1280]) {
+  test(`at ${width}px totals and a failed save stay in the offer form column`, async ({ page }) => {
+    const editor = await openEditor(page, width);
+    await editor.getByRole('button', { name: 'Titel hinzufügen', exact: true }).click();
+    const title = editor.getByRole('textbox', { name: 'Titel 1' });
+    await title.fill('Wartung');
+    const save = editor.getByRole('button', { name: 'Speichern', exact: true });
+    const totals = editor.getByRole('region', { name: 'Summen', exact: true });
+    const calculation = editor.getByRole('region', { name: 'Kalkulation', exact: true });
+    const rect = (element: Element) => {
+      const { top, bottom, left, right, width, height } = element.getBoundingClientRect();
+      return { top, bottom, left, right, width, height };
+    };
+    const column = await editor.evaluate(rect);
+    const sums = await totals.evaluate(rect);
+    const panel = await calculation.evaluate(rect);
+    const button = await save.evaluate(rect);
+    expect(column.width).toBe(Math.min(width - 32, 880));
+    expect(sums.right).toBe(column.right);
+    expect(panel.top - sums.bottom).toBe(30);
+    expect(button.right).toBe(column.right);
+    expect(button.height).toBe(width < 768 ? 52 : 36);
+    if (width < 768) expect(button.left).toBe(column.left);
+    expect(button.top - panel.bottom).toBe(28 + 1 + 16);
+
+    await save.press('Enter');
+    await expectHeldWrite(page, 'save-offer-content');
+    await expect(save).toHaveAttribute('aria-busy', 'true');
+    await answerHeldWrite(page, 'save_failed');
+    const failure = editor.getByRole('alert');
+    await expect(failure).toBeInViewport({ ratio: 1 });
+    const message = await failure.evaluate(rect);
+    expect(message.top - (await calculation.evaluate(rect)).bottom).toBe(16);
+    const actions = editor.locator('[data-pattern-region="actions"]');
+    expect((await actions.evaluate(rect)).top - message.bottom).toBe(28);
+    await expect(actions.getByRole('button')).toHaveText('Speichern');
+    await expect(title).toHaveValue('Wartung');
+    await expect(save).toBeEnabled();
+  });
+}
 
 test('at 1024px a wrapped cost label keeps the cost and markup inputs level', async ({ page }) => {
   const editor = await openEditor(page, 1024);
