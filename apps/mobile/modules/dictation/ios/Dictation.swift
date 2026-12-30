@@ -103,7 +103,9 @@ struct Transcript {
     return settled + " " + next
   }
 
-  var last: DictationEvent {
-    settled.isEmpty ? .error(.nothingHeard, code: "empty") : .final(settled)
+  /// Silence after a pause does not undo the words before it.
+  func end(_ problem: DictationProblem = .init(failure: .nothingHeard, code: "empty")) -> DictationEvent {
+    problem.failure == .nothingHeard && !settled.isEmpty
+      ? .final(settled) : .error(problem.failure, code: problem.code)
   }
 }
