@@ -38,7 +38,7 @@ read_vercel() {
   VERCEL_API_RETRY_SECONDS=120 vercel_api --compressed --max-time 120 --retry 3 "$1" 2> /dev/null
 }
 
-verdict="$({ read_vercel "$builds" | jq -c . && read_vercel "$charges"; } \
+verdict="$({ read_vercel "$builds" | jq -c . 2> /dev/null && read_vercel "$charges"; } \
   | bun --no-install scripts/ci/vercel-budget.ts "$now" 2> /dev/null)" || verdict=unreadable
 
 case "$verdict" in

@@ -111,7 +111,9 @@ export function withinBuildBudget(
   if (now - lastEnd > DAY + HOUR) throw new Error('The charges are missing or late.');
 
   const recent = complete.filter(({ start }) => start > lastEnd - (AVERAGE_DAYS + 0.5) * DAY);
-  const firstStart = earliest(recent.map(({ start }) => start));
+  const days = new Set(recent.map(({ start }) => start));
+  if (days.size !== AVERAGE_DAYS) throw new Error('The charges are missing or late.');
+  const firstStart = earliest([...days]);
   if (buildStarts.length >= DEPLOYMENT_PAGE && earliest(buildStarts) >= firstStart) {
     throw new Error('The list of builds is cut off.');
   }
@@ -122,7 +124,9 @@ export function withinBuildBudget(
   const period = currentPeriod(charges, now);
   const used = sumCosts(charges.filter(({ periodStart }) => periodStart === period.start));
   const otherCostsPerDay = sumCosts(recent.filter(({ appBuild }) => !appBuild)) / AVERAGE_DAYS;
-  const daysLeft = Math.ceil((period.end - now) / DAY);
+  // From the newest complete day, so a day that just ended without its charges yet still counts as
+  // to be paid. Rounded, since one day of the period can have 23 or 25 hours.
+  const daysLeft = Math.round((period.end - Math.max(lastEnd, period.start)) / DAY);
   const leftPerDay = (PLAN_CREDIT - used) / daysLeft - otherCostsPerDay;
   return leftPerDay >= (DAILY_BUILDS * buildCosts) / builds;
 }

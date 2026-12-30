@@ -146,8 +146,10 @@ test('unreadable charges stop a dispatch by hand and let the nightly build', () 
   writeFileSync(join(stub, 'charges'), `{"message":"${PRIVATE}"}\n`);
   unreadable(false);
   answerCharges(0.4);
-  writeFileSync(join(stub, 'deployments'), '');
-  unreadable(false);
+  for (const answer of ['', '[']) {
+    writeFileSync(join(stub, 'deployments'), answer);
+    unreadable(false);
+  }
 });
 
 test('a runner without Bun counts as unreadable, so the nightly still builds', () => {
@@ -211,11 +213,10 @@ test('unreadable charges have their own alert, which a pause closes and an unche
   expect(report.run).toBe('bash .github/scripts/alert-issue.sh run "$TITLE" "$RESULTS"');
 });
 
-/** Runs staging-deployed.sh against GitHub's answers: each run's id, and its Deploy staging job. */
-function deployed(
-  runs: { sha: string; job?: { conclusion: string | null; status: string } }[],
-  jobs?: unknown,
-) {
+type DeployJob = { conclusion: string | null; status: string };
+
+/** Runs staging-deployed.sh against GitHub's answers: each run's Deploy staging job, one per attempt. */
+function deployed(runs: { sha: string; job?: DeployJob | DeployJob[] }[], jobs?: unknown) {
   writeFileSync(
     join(stub, 'runs.json'),
     JSON.stringify({ workflow_runs: runs.map(({ sha }, id) => ({ id, head_sha: sha })) }),
@@ -227,7 +228,7 @@ function deployed(
         jobs ?? {
           jobs: [
             { name: 'Migrate staging', status: 'completed', conclusion: 'success' },
-            ...(job ? [{ name: 'Deploy staging', ...job }] : []),
+            ...[job ?? []].flat().map((attempt) => ({ name: 'Deploy staging', ...attempt })),
           ],
         },
       ),
@@ -237,7 +238,7 @@ function deployed(
     `#!/usr/bin/env bash
 case "$2" in
   */workflows/staging.yml/runs\\?branch=main\\&event=workflow_dispatch\\&per_page=100) cat "$STUB/runs.json" ;;
-  */runs/*/jobs\\?per_page=100) id="\${2%/jobs*}"; cat "$STUB/jobs-\${id##*/}.json" ;;
+  */runs/*/jobs\\?filter=all\\&per_page=100) id="\${2%/jobs*}"; cat "$STUB/jobs-\${id##*/}.json" ;;
   *) exit 1 ;;
 esac
 `,
@@ -275,6 +276,8 @@ test('the deployed commit is the newest whose Deploy staging succeeded, and a ne
   expect(later.said).toContain('/runs/1: Deploy staging is skipped.');
   expect(deployed([{ sha: a }, { sha: b, job: paused }]).commit).toBe('none');
   expect(deployed([]).commit).toBe('none');
+  // A rerun that paused leaves the first attempt's deploy in place.
+  expect(deployed([{ sha: a, job: [paused, success] }])).toEqual({ passed: true, commit: a, said: '' });
   // An answer of another shape proves no deploy and no lack of one.
   expect(deployed([{ sha: a, job: success }], { message: 'x' })).toMatchObject({ passed: false, commit: '' });
   expect(deployed([{ sha: 'main', job: success }])).toMatchObject({ passed: false, commit: '' });

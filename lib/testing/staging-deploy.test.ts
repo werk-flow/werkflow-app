@@ -306,7 +306,7 @@ case "$*" in
   'api repos/owner/repo/actions/workflows/staging.yml/runs?branch=main&event=workflow_dispatch&per_page=100')
     test "$FAIL" != runs || exit 1
     cat "$STUB/runs" ;;
-  'api repos/owner/repo/actions/runs/'?'/jobs?per_page=100')
+  'api repos/owner/repo/actions/runs/'?'/jobs?filter=all&per_page=100')
     test "$FAIL" != jobs || exit 1
     id="\${2%/jobs*}"
     cat "$STUB/jobs-\${id##*/}" ;;
