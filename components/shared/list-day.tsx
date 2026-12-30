@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 // Use the same container switches for the tracks and spacing.
 const sectionGap = 'calc(var(--spacing) * (6.5 + var(--day-split, 0)))';
 
+export const PERSONAL_ICON = 'size-5 shrink-0 sm:size-4.5';
 export const DAY_WIDTH = { maxWidth: 'calc(var(--spacing) * 410)' };
 
 /** The on-call read starts independently, even while the other three parts load. */
@@ -26,7 +27,7 @@ export function ListDay({ children, onCall }: { children: ReactNode; onCall: Rea
         }}
       >
         {children}
-        <div className="min-w-0 border-t pt-2">{onCall}</div>
+        <div className="min-w-0">{onCall}</div>
       </div>
     </div>
   );

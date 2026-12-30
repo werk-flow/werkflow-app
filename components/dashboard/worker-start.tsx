@@ -73,7 +73,7 @@ export function WorkerStart(): ReactElement {
     <>
       <TodayRefreshOnStart />
       <WorkerStartBody firstName={profile?.firstName ?? null}>
-        <ListDay onCall={<OnCallNowCard />}>
+        <ListDay onCall={<OnCallNowCard employeeDay />}>
           <div className="contents" data-testid="worker-start">
             <ListDayParts
               now={

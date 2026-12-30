@@ -1,6 +1,6 @@
 import type { ReactElement, ReactNode } from 'react';
 
-import { DAY_WIDTH, ListDayParts, ListDayRowSkeleton } from '@/components/shared/list-day';
+import { DAY_WIDTH, ListDayParts, ListDayRowSkeleton, PERSONAL_ICON } from '@/components/shared/list-day';
 import { PageBody } from '@/components/shared/page-shell';
 import { SectionTitle } from '@/components/shared/section-title';
 import { PAGE_TITLE_CLASS } from '@/components/shared/page-title';
@@ -27,10 +27,13 @@ export const CLOCK_LINK = {
   className: 'w-full justify-between gap-3 rounded-lg bg-card px-3 py-2 font-normal sm:py-3',
 } as const;
 
+// The field shell sets a 44 px minimum on phone controls. Stretch the link across its whole row.
+export const TASK_ROW = 'flex min-h-12';
+export const TASK_CONTENT = 'flex w-full items-center gap-3';
 export const TASK_LINK = {
   variant: 'link',
   size: 'list-action',
-  className: 'w-full justify-between gap-3 px-0 text-sm',
+  className: 'w-full rounded-none border-t px-0 py-2.5 text-sm leading-normal',
 } as const;
 
 /** Three Einsätze while the phone reads its day. */
@@ -61,7 +64,8 @@ function WorkerGreeting({ firstName }: { firstName: string | null }) {
   return (
     <>
       <SectionTitle as="h2" className={cn(GREETING_CLASS, 'text-foreground wrap-anywhere')}>
-        {greeting(now, firstName)}
+        {/* Heute is a title. Drop just the sentence ending added by the shared greeting. */}
+        {greeting(now, firstName).replace(/\.$/, '')}
       </SectionTitle>
       <p className={cn(DATE_CLASS, 'text-muted-foreground')}>
         {weekday}, {date}
@@ -138,10 +142,13 @@ export function SchedulePlaceholder() {
 function TasksPlaceholder() {
   return (
     <SectionSkeleton kind="tasks">
-      <div className="border-t">
+      <div className={TASK_ROW}>
         <div className={cn(buttonVariants(TASK_LINK))}>
-          <Skeleton className="h-5 w-32" />
-          <Skeleton className="size-4" />
+          <div className={TASK_CONTENT}>
+            <Skeleton className={PERSONAL_ICON} />
+            <Skeleton className="h-5 w-24" />
+            <Skeleton className={cn(PERSONAL_ICON, 'ml-auto')} />
+          </div>
         </div>
       </div>
     </SectionSkeleton>

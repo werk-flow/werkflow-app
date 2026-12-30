@@ -5,7 +5,7 @@ import { Calendar, ChevronRight, ListChecks, WifiOff } from 'lucide-react';
 import Link from 'next/link';
 import { memo, useEffect, useState, type ReactElement, type ReactNode } from 'react';
 
-import { DAY_TIME_TRACK, dayRowClass } from '@/components/shared/list-day';
+import { DAY_TIME_TRACK, PERSONAL_ICON, dayRowClass } from '@/components/shared/list-day';
 import { SectionTitle } from '@/components/shared/section-title';
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -25,7 +25,9 @@ import {
   clockSummaryRows,
   ClockPlaceholder,
   EinsaetzeSkeleton,
+  TASK_CONTENT,
   TASK_LINK,
+  TASK_ROW,
 } from './worker-start-skeleton';
 
 // The three parts of a field worker's start page, from what the page hands
@@ -296,12 +298,14 @@ export function WorkerStartClock({ children }: { children: ReactNode }): ReactEl
 export function WorkerStartTasks({ count }: { count: number }): ReactElement {
   return (
     <StartSection kind="tasks" title="Für dich" count={count > 0 ? `${count} offen` : undefined}>
-      <div className="border-t">
+      <div className={TASK_ROW}>
         <Button asChild {...TASK_LINK}>
           <Link href="/aufgaben" prefetch={false} data-testid="worker-start-tasks">
-            <ListChecks className="size-4" aria-hidden="true" />
-            <span className="flex-1 text-left">Alle Aufgaben</span>
-            <ChevronRight className="size-4" aria-hidden="true" />
+            <span className={TASK_CONTENT}>
+              <ListChecks className={PERSONAL_ICON} aria-hidden />
+              Alle Aufgaben
+              <ChevronRight className={cn(PERSONAL_ICON, 'ml-auto')} aria-hidden />
+            </span>
           </Link>
         </Button>
       </div>

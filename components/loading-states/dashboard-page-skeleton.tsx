@@ -17,12 +17,23 @@ import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 export function DashboardPageSkeleton(): ReactElement {
   const { activeOrg } = useOrganization();
   if (activeOrg && canDoOfficeWork(activeOrg.role)) return <OfficeStartPageSkeleton />;
+  const employeeDay = activeOrg?.role === 'employee';
   const day = (
-    <ListDay onCall={<OnCallNowSkeleton />}>
+    <ListDay
+      onCall={
+        employeeDay ? (
+          <OnCallNowSkeleton employeeDay />
+        ) : (
+          <div className="border-t pt-2">
+            <OnCallNowSkeleton />
+          </div>
+        )
+      }
+    >
       <WorkerStartSkeleton />
     </ListDay>
   );
-  if (activeOrg?.role !== 'employee') {
+  if (!employeeDay) {
     return (
       <PageShell>
         <PageHeader title={<RoleName href="/dashboard" />} />

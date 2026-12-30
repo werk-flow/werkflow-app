@@ -463,6 +463,42 @@ test('the own open Aufgaben show their count and lead to the Aufgaben', async ({
   await expect(personal.getByRole('link', { name: 'Alle Aufgaben', exact: true })).toBeVisible();
 });
 
+test('even at zero tasks the on-call heading directly follows the full task link', async ({ page }) => {
+  await loadWorkerStyles(page);
+  await openStart(page, { stored: EMPTY_DAY });
+  const main = MAIN(page);
+  const tasks = main.getByRole('link', { name: 'Alle Aufgaben', exact: true });
+  const heading = main.getByRole('heading', { name: 'Bereitschaft jetzt', level: 2, exact: true });
+  await expect(main.getByText('Gerade hat niemand Bereitschaft.')).toBeVisible();
+  await expect(tasks.locator('svg')).toHaveCount(2);
+  await expect(heading.locator('svg')).toHaveCount(1);
+  await expect(main.getByRole('link', { name: /Bereitschaft/ })).toHaveCount(0);
+  await expect(main.getByRole('button', { name: /Bereitschaft/ })).toHaveCount(0);
+  for (const width of [320, 375, 768, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const row of [tasks, heading]) {
+      await expect(row).toHaveCSS('height', '48px');
+      await expect(row).toHaveCSS('border-top-width', '1px');
+      await expect(row).toHaveCSS('padding-top', '10px');
+      const icon = row === tasks ? 'svg.lucide-list-checks' : 'svg.lucide-phone-call';
+      await expect(row.locator(icon)).toHaveCSS('width', width < 640 ? '20px' : '18px');
+      await expect(row.locator('span')).toHaveCSS('font-size', width < 640 ? '15px' : '14px');
+    }
+    const bottom = await tasks.evaluate((el) => el.getBoundingClientRect().bottom);
+    expect(await heading.evaluate((el) => el.getBoundingClientRect().top)).toBe(bottom);
+    const inset = await tasks.evaluate((link) => {
+      const row = link.getBoundingClientRect();
+      const [icon, chevron] = link.querySelectorAll('svg');
+      if (!icon || !chevron) throw new Error('Missing task link icon or chevron');
+      return [
+        icon.getBoundingClientRect().left - row.left,
+        row.right - chevron.getBoundingClientRect().right,
+      ];
+    });
+    expect(inset).toEqual([0, 0]);
+  }
+});
+
 test('„Bereitschaft jetzt“ follows the day, the clock and the Aufgaben, with who is on call and the own next shift', async ({
   page,
 }) => {
@@ -474,10 +510,13 @@ test('„Bereitschaft jetzt“ follows the day, the clock and the Aufgaben, with
           startsAt: '2026-11-17T16:00:00.000Z',
           endsAt: '2026-11-18T06:00:00.000Z',
           label: null,
-          handoverNote: '',
+          handoverNote: 'Schlüssel im Büro abholen.',
           cancelledAt: null,
           version: 1,
-          members: [{ employeeRecordId: 'er-1', name: 'Max Mustermann', phone: '0711 9876543' }],
+          members: [
+            { employeeRecordId: 'er-1', name: 'Max Mustermann', phone: '0711 9876543' },
+            { employeeRecordId: 'er-2', name: 'Kim Muster', phone: null },
+          ],
           history: [],
         },
       ],
@@ -493,18 +532,23 @@ test('„Bereitschaft jetzt“ follows the day, the clock and the Aufgaben, with
     };
   });
   await openStart(page, { stored: EMPTY_DAY }, '2026-11-17T17:00:00.000Z');
-  const onCall = MAIN(page).getByText('Bereitschaft jetzt', { exact: true });
+  const onCall = MAIN(page).getByRole('heading', { level: 2, name: 'Bereitschaft jetzt', exact: true });
   await expect(onCall).toBeVisible();
   await expect(MAIN(page)).toContainText('Max Mustermann');
+  await expect(MAIN(page).getByText('Telefonnummer fehlt')).toBeVisible();
+  await expect(MAIN(page).getByText('Schlüssel im Büro abholen.')).toBeVisible();
   const phone = MAIN(page).getByRole('link', { name: /0711 9876543/ });
   await expect(phone).toHaveAttribute('href', 'tel:07119876543');
   // The registry's contract proves what the class paints.
   await expect(phone).toHaveClass(/(^| )press-feedback( |$)/);
   await expect(MAIN(page).getByText('Deine nächste Bereitschaft')).toBeVisible();
-  // The on-call details follow the personal tasks.
-  const tasks = await MAIN(page).getByTestId('worker-start-tasks').boundingBox();
-  const card = await onCall.boundingBox();
-  expect(tasks && card && card.y > tasks.y).toBe(true);
+  // The heading is not a disclosure. Tab goes straight to the phone.
+  const tasks = MAIN(page).getByRole('link', { name: 'Alle Aufgaben', exact: true });
+  await tasks.focus();
+  await page.keyboard.press('Tab');
+  await expect(phone).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(tasks).toBeFocused();
   // A field worker reads the card; planning stays with Admin and Büro.
   await expect(MAIN(page).getByRole('link', { name: 'Bereitschaft planen' })).toHaveCount(0);
 });
@@ -616,7 +660,7 @@ test('the greeting follows Berlin time and the profile, and the calendar is reac
 }) => {
   await openStart(page, { stored: null }, '2026-11-17T22:59:30Z');
   const main = MAIN(page);
-  await expect(main.getByRole('heading', { name: 'Guten Abend.', exact: true })).toBeVisible();
+  await expect(main.getByRole('heading', { name: 'Guten Abend', exact: true })).toBeVisible();
   await expect(main.getByText('Dienstag, 17. November', { exact: true })).toBeVisible();
   const calendar = main.getByRole('link', { name: 'Kalender', exact: true });
   await expect(calendar).toHaveAttribute('href', '/kalender');
@@ -630,7 +674,7 @@ test('the greeting follows Berlin time and the profile, and the calendar is reac
   await page.clock.fastForward(60_000);
   await expect(main.getByText('Mittwoch, 18. November', { exact: true })).toBeVisible();
   await page.clock.fastForward(5 * 60 * 60 * 1000);
-  await expect(main.getByRole('heading', { name: 'Guten Morgen, Kim.', exact: true })).toBeVisible();
+  await expect(main.getByRole('heading', { name: 'Guten Morgen, Kim', exact: true })).toBeVisible();
 });
 
 test('the greeting and Berlin date keep their spacing when a long first name wraps', async ({ page }) => {
@@ -660,16 +704,16 @@ test('the greeting and Berlin date keep their spacing when a long first name wra
   };
   for (const width of [320, 375, 768, 1280, 1920]) {
     await page.setViewportSize({ width, height: 900 });
-    await check('Guten Tag.', width < 640);
+    await check('Guten Tag', width < 640);
   }
   await page.setViewportSize({ width: 320, height: 900 });
-  const firstName = 'MaximilianeAlexandrineKatharinaElisabeth';
+  const firstName = 'MaximilianeAlexandrineKatharinaElisabeth J.';
   await page.evaluate(
     ({ userId, organizationId, firstName }) =>
       window.workerStartContract.setScope({ userId, organizationId, firstName, role: 'employee' }),
     { ...EMPTY_DAY.snapshot, firstName },
   );
-  const label = `Guten Tag, ${firstName}.`;
+  const label = `Guten Tag, ${firstName}`;
   await check(label, true);
   const heading = title(label);
   expect(await heading.evaluate((node) => node.getBoundingClientRect().height)).toBeGreaterThan(30);
