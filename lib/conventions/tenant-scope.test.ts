@@ -10,7 +10,7 @@ import {
 } from './organization-origin';
 import { listProductSources, repositoryRoot } from './product-sources';
 import { organizationArgument } from './rpc-arguments';
-import { lineComments, type LineComment } from './source-comments';
+import { commentsAbove, lineComments, type LineComment } from './source-comments';
 import {
   bindingInitializer,
   chainCalls,
@@ -195,15 +195,10 @@ function annotationOf(
   top: ts.Expression,
   call: ts.CallExpression,
 ): Annotation | undefined {
-  const source = call.getSourceFile();
-  const start = chainAnchor(top).getStart(source);
-  const commentLines = new Set(comments.filter(({ ownLine }) => ownLine).map(({ line }) => line));
-  const anchorLine = source.getLineAndCharacterOfPosition(start).line;
-  let firstLine = anchorLine;
-  while (commentLines.has(firstLine - 1)) firstLine -= 1;
-  const chainStart = Math.max(start, top.pos);
+  const above = new Set(commentsAbove(comments, top).map(({ pos }) => pos));
+  const chainStart = Math.max(chainAnchor(top).getStart(), top.pos);
   return (
-    annotations.findLast(({ line, ownLine }) => ownLine && line >= firstLine && line < anchorLine) ??
+    annotations.findLast(({ pos }) => above.has(pos)) ??
     annotations.find(({ pos }) => pos >= chainStart && pos < call.getEnd() && !insideArgument(pos, call))
   );
 }
@@ -539,9 +534,7 @@ test('each call of a function without an organization argument states its own re
   expect(problems(call)).toEqual([has('no tenant-scope annotation')]);
   // The reason of the first caller never covers a second one, in the next statement or in the same line.
   expect(problems(`${reason}\n${call}\n${call}`)).toEqual([has('no tenant-scope annotation')]);
-  expect(problems(`${reason}\n${call} ${call}`)).toEqual([
-    has('a tenant-scope annotation that already excuses another call'),
-  ]);
+  expect(problems(`${reason}\n${call} ${call}`)).toEqual([has('no tenant-scope annotation')]);
   expect(
     problems(`// tenant-scope: reviewed — the function refuses an actor who is not the author\n${call}`),
   ).toEqual([has('unknown tenant-scope reason "reviewed"')]);
@@ -640,6 +633,12 @@ test('planted comments: only a real comment of the call itself is its reason', (
       `const auth = await resolveActionContext(); if (!auth.success) return auth;\nawait admin.rpc('withdraw_own_request', {\n  p_id: await first(\n    // ${text}\n    admin.from('jobs').select('id').eq('organization_id', auth.context.orgId),\n  ),\n});`,
     ),
   ).toEqual([none]);
+  // Nor does the comment of a scoped query excuse the next one in its line.
+  expect(
+    actionFindings(
+      `const auth = await resolveActionContext(); if (!auth.success) return auth;\nawait Promise.all([\n  // ${text}\n  admin.from('jobs').select('id').eq('organization_id', auth.context.orgId), admin.from('jobs').select('id'),\n]);`,
+    ),
+  ).toEqual(['jobs: no organization filter and no tenant-scope annotation']);
   // Text in a string or a template is no comment.
   expect(actionFindings(`const note = \`\n// ${text}\n\`; ${call}`)).toEqual([none]);
   expect(
