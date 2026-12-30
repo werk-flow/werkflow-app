@@ -31,7 +31,8 @@ import { detailDestination } from './surface-routes';
 import { prepareVisualCalendarWeek, VISUAL_NAMES, type VisualDetails } from './visual-fixtures';
 
 // The page families of the visual references (tests/audit/visual/references.spec.ts):
-// one reference per family, desktop and phone, each in light and dark mode.
+// one reference per family, desktop and phone, each in light and dark mode. An app family's
+// reference shows its page alone; the shell around it has its own few (`SHELL_REFERENCES`).
 // A family stands for the inventory routes that render its page (`covers`);
 // lib/testing/selection/visual-families.test.ts fails when a route of the
 // inventories has no family or a family lacks one of its references.
@@ -607,6 +608,70 @@ export const STANDALONE_FAMILIES: readonly StandaloneFamily[] = [
   { id: 'support-aufnehmen', screen: '/support/aufnehmen', heading: 'Meldung aufnehmen' },
   { id: 'support-meldung', screen: '/support/meldungen/[reportId]', heading: 'Meldung Nr. 1' },
 ];
+
+/**
+ * The navigation entry the shell marks on a page, by the first segment of its address: the entry of
+ * that name, unless it stands here (`null`: none); the rail marks the account card on „Meine
+ * Meldungen“ and the gear in the settings, which their own shell references show.
+ */
+const ENTRY_OF_AREA: Readonly<Record<string, string | null>> = {
+  arbeitsvorlagen: '/auftraege',
+  service: '/service/faelle',
+  // The audit world's organization is not released for these two, so its navigation lacks them.
+  ki: null,
+  automationen: null,
+  meldungen: null,
+  einstellungen: null,
+};
+
+/** The first segment of an app address. */
+const areaOf = (route: string): string => /^\/([a-z-]+)/.exec(route)?.[1] ?? '';
+
+export function currentEntryOf(route: string): string | null {
+  const area = areaOf(route);
+  return area in ENTRY_OF_AREA ? (ENTRY_OF_AREA[area] ?? null) : `/${area}`;
+}
+
+/**
+ * The states of the app shell with a reference of their own, each with the page that shows it: an
+ * entry current with its count, the account card current, the gear current, and nothing current. The
+ * phone shows neither card nor gear.
+ */
+const SHELL_STATES = {
+  aufgaben: '/aufgaben',
+  meldungen: '/meldungen',
+  einstellungen: '/einstellungen/profil',
+  ruhe: '/kalender',
+} as const;
+export type ShellState = keyof typeof SHELL_STATES;
+export type ShellDevice = 'desktop' | 'phone';
+
+/** The state the shell shows on a page once its current entry is drawn like the others. */
+export function shellStateOf(route: string, device: ShellDevice): ShellState {
+  const area = areaOf(route);
+  if (area === 'aufgaben') return 'aufgaben';
+  if (device === 'desktop' && (area === 'meldungen' || area === 'einstellungen')) return area;
+  return 'ruhe';
+}
+
+/** Every reference of the app shell. No family shows the Büro's shell, so its navigation needs one state. */
+export const SHELL_REFERENCES = (['admin', 'buero', 'employee'] as const).flatMap((role) =>
+  (['desktop', 'phone'] as const).flatMap((device) =>
+    (['aufgaben', 'meldungen', 'einstellungen', 'ruhe'] as const)
+      .filter((state) => role !== 'buero' || state === 'aufgaben')
+      .filter((state) => shellStateOf(SHELL_STATES[state], device) === state)
+      .map((state) => ({ role, device, state, route: SHELL_STATES[state] })),
+  ),
+);
+
+export function shellReferenceName(
+  role: 'admin' | 'buero' | 'employee',
+  device: ShellDevice,
+  state: ShellState,
+  scheme: 'light' | 'dark',
+): string {
+  return `shell-${role}-${device}-${state}-${scheme}`;
+}
 
 /**
  * The order the spec runs the app families in: a calendar family plans the

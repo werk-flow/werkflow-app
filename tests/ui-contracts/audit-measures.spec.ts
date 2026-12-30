@@ -10,6 +10,7 @@ import { expectNoAxeViolations } from '../audit/support/axe';
 import { expectKeyboardPath } from '../audit/support/keyboard-path';
 import { expectDialogFits, expectNoSidewaysOverflow } from '../audit/support/layout-measure';
 import { expectPrimaryActions, primaryView } from '../audit/support/primary-actions';
+import { expectShellFit } from '../audit/support/shell-regions';
 import { trackLabNetwork, type LabNetwork } from '../audit/support/lab-network';
 import { installLabProbe } from '../audit/support/lab-probe';
 import { recordLabStep } from '../audit/support/lab-recorder';
@@ -68,6 +69,59 @@ test('the dialog measure fails a confirmation whose footer scrolls away and pass
     '<div role="alertdialog" aria-label="Probe" style="max-height:700px;display:flex;flex-direction:column"><div data-slot="alert-dialog-body" style="min-height:0;flex:1;overflow-y:auto"><p style="margin-top:1200px">Lang</p></div><div data-slot="alert-dialog-footer"><button>Abbrechen</button></div></div>',
   );
   await expectDialogFits(dialog, 'scroll body');
+});
+
+/** The app shell's frame around a page, with one place each for a planted defect. */
+function shellAround({ page = '', column = '', rail = '', current = 'aria-current="page"' }) {
+  const link = (href: string, state = '') =>
+    `<a href="${href}" ${state} style="display:block;${state ? 'background:gold' : ''}"><i>o</i><span>${href}</span></a>`;
+  return `<!doctype html><html lang="de"><body style="margin:0;height:900px;overflow:hidden">
+<aside data-app-shell data-shell-region="rail" style="position:absolute;left:0;top:0;width:248px;height:900px;${rail}">
+<nav>${link('/kunden', current)}${link('/aufgaben')}</nav></aside>
+<div style="position:absolute;left:248px;right:0;top:0;height:900px;overflow:clip">
+<div data-app-shell style="display:none"></div>
+<main style="height:100%;overflow:hidden"><div style="height:100%;box-sizing:border-box;padding-bottom:73px;${column}">
+<h1 style="margin:0">Kunden</h1>${page}</div></main></div>
+<nav data-app-shell data-shell-region="tabs" style="display:none"></nav>
+<div data-app-shell data-clock-fab style="position:fixed;left:248px;right:0;bottom:0;height:73px">Uhr</div>
+</body></html>`;
+}
+
+test('the shell measure fails on each fault between the shell and the page, and passes a page that fits', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const fits = async (frame: Parameters<typeof shellAround>[0], current: string | null = '/kunden') => {
+    await page.setContent(shellAround(frame));
+    await expectShellFit(page, 'Probe', { desktop: true, current });
+  };
+  await fits({});
+  // A gap, a page column that runs under the dock, and a missing piece.
+  await expect(fits({ rail: 'width:240px' })).rejects.toThrow(/left edge is at 248, not 240/);
+  await expect(fits({ column: 'padding-bottom:0' })).rejects.toThrow(
+    /page column’s bottom is at 900, not 827/,
+  );
+  await expect(fits({ rail: 'display:none' })).rejects.toThrow(/the rail does not show/);
+  // A page over the shell, seen by the pointer or not, and a word under the dock.
+  const cover = 'position:fixed;left:0;top:300px;width:400px;height:40px';
+  await expect(fits({ page: `<p style="${cover}">Quer</p>` })).rejects.toThrow(
+    /the rail is covered by „Quer“/,
+  );
+  await expect(fits({ page: `<p style="${cover};pointer-events:none">Quer</p>` })).rejects.toThrow(
+    /„Quer“ of the page lies under or over the rail/,
+  );
+  await expect(
+    fits({ page: '<p style="position:absolute;top:840px;margin:0">Verdeckt</p>' }),
+  ).rejects.toThrow(/„Verdeckt“ of the page lies under or over the clock dock/);
+  // The wrong entry, none, and a current entry that looks like the others.
+  await expect(fits({}, '/aufgaben')).rejects.toThrow(/marks the area the page belongs to/);
+  await expect(fits({ current: '' })).rejects.toThrow(/marks the area the page belongs to/);
+  await page.setContent(shellAround({}));
+  await page.getByRole('link', { name: '/kunden' }).evaluate((link) => link.removeAttribute('style'));
+  await page.addStyleTag({ content: 'a{display:block}' });
+  await expect(expectShellFit(page, 'Probe', { desktop: true, current: '/kunden' })).rejects.toThrow(
+    /the current entry „.*“ looks like the others/,
+  );
 });
 
 test('the page measure fails on an unnamed sideways scroller and passes a named region', async ({ page }) => {

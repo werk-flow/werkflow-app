@@ -4,11 +4,16 @@ import { expect, test } from '../support/fixtures';
 import { standaloneScreen } from '../../../lib/testing/selection/standalone-route-inventory';
 import { shellSettlePlan } from '../support/acceptance-settle-plan';
 import { settleShell } from '../support/settle-shell';
+import { expectShellFit, withCurrentEntryAtRest } from '../support/shell-regions';
 import { documentViewerFrame } from '../../golden/support/steps/documents';
 import { openStandaloneScreen } from '../support/standalone-sessions';
 import {
   APP_FAMILY_RUN_ORDER,
+  SHELL_REFERENCES,
   STANDALONE_FAMILIES,
+  currentEntryOf,
+  shellReferenceName,
+  shellStateOf,
   stepCalendarToNextWeek,
   type AppFamily,
   type StandaloneFamily,
@@ -17,6 +22,7 @@ import {
   DESKTOP,
   PHONE,
   expectReference,
+  expectShellReference,
   holdWallClock,
   pageBody,
   settlePage,
@@ -34,6 +40,9 @@ import { switchScheme } from '../../../lib/testing/scheme';
 // accepted screen looks fails until the owner accepts the new picture. Each
 // family renders its desktop and its phone reference, each in light and dark
 // mode. The app families run in `APP_FAMILY_RUN_ORDER`, the calendar last.
+// The app shell has its own few references and runs first. Every app family then compares its page
+// alone, checks that the shell around it matches the shell's reference, and measures how the two fit
+// (tests/audit/support/shell-regions.ts), so a shell change rewrites no page's reference.
 // docs/technical/standards-audit.md owns the acceptance and update rules.
 // Each converted company screen is held to Grundlagen and its pattern here too
 // (lib/testing/drift/screen-table.ts), so every product change checks it.
@@ -41,24 +50,25 @@ import { switchScheme } from '../../../lib/testing/scheme';
 
 type Replacements = readonly (readonly [string, string])[];
 
+type Device = 'desktop' | 'phone';
+type Scheme = 'light' | 'dark';
+
 /** The desktop, then the phone, each opened anew at its width on a held wall clock and compared in light and dark. */
-async function expectFamilyReferences(
+async function inEachView(
   page: Page,
-  id: string,
   open: (viewport: { width: number; height: number }) => Promise<void>,
-  replacements: Replacements,
-  options: { calendarWeek: boolean },
+  compare: (view: { device: Device; scheme: Scheme }) => Promise<void>,
 ): Promise<void> {
   await holdWallClock(page);
-  for (const [name, viewport] of [
+  for (const [device, viewport] of [
     ['desktop', DESKTOP],
     ['phone', PHONE],
   ] as const) {
     await switchScheme(page, 'light');
     await open(viewport);
-    await expectReference(page, `${id}-${name}-light`, replacements, options);
+    await compare({ device, scheme: 'light' });
     await switchScheme(page, 'dark');
-    await expectReference(page, `${id}-${name}-dark`, replacements, options);
+    await compare({ device, scheme: 'dark' });
   }
   await switchScheme(page, 'light');
 }
@@ -86,8 +96,18 @@ async function expectAppFamily(
     await settlePage(page, body);
     if (family.readyText) await expect(body.getByText(family.readyText)).toBeVisible();
   };
-  await expectFamilyReferences(page, family.id, open, replacements, {
-    calendarWeek: Boolean(family.calendarWeek ?? family.embeddedCalendar),
+  await inEachView(page, open, async ({ device, scheme }) => {
+    const name = `${family.id}-${device}-${scheme}`;
+    await expectReference(page, name, replacements, {
+      calendarWeek: Boolean(family.calendarWeek ?? family.embeddedCalendar),
+      region: 'page',
+    });
+    await expectShellFit(page, name, { desktop: device === 'desktop', current: currentEntryOf(route) });
+    const state = shellStateOf(route, device);
+    await expectShellReference(page, shellReferenceName(family.role, device, state, scheme), {
+      atRest: state === 'ruhe',
+      on: name,
+    });
   });
 }
 
@@ -104,8 +124,34 @@ async function expectStandaloneFamily(
     await expect(main.getByRole('heading', { level: 1, name: family.heading, exact: true })).toBeVisible();
     await settlePage(page, main);
   };
-  await expectFamilyReferences(page, family.id, open, replacements, { calendarWeek: false });
+  await inEachView(page, open, ({ device, scheme }) =>
+    expectReference(page, `${family.id}-${device}-${scheme}`, replacements),
+  );
 }
+
+test.describe('@AUDIT-VISUAL rendered references of the app shell', () => {
+  for (const { role, device, state, route } of SHELL_REFERENCES)
+    test(`the ${role} shell on the ${device} matches its reference „${state}“`, async ({
+      rolePage,
+      world,
+    }) => {
+      await prepareVisualWorld(world);
+      const page = await rolePage(role);
+      const replacements = await visualReplacements(world);
+      await holdWallClock(page);
+      await page.setViewportSize(device === 'desktop' ? DESKTOP : PHONE);
+      await page.goto(route);
+      await settleShell(page, shellSettlePlan('page', route).whenReady);
+      await settlePage(page, pageBody(page.getByRole('main')));
+      for (const scheme of ['light', 'dark'] as const) {
+        await switchScheme(page, scheme);
+        const name = shellReferenceName(role, device, state, scheme);
+        await expectShellFit(page, name, { desktop: device === 'desktop', current: currentEntryOf(route) });
+        const compare = () => expectReference(page, name, replacements, { region: 'shell' });
+        await (state === 'ruhe' ? withCurrentEntryAtRest(page, compare) : compare());
+      }
+    });
+});
 
 test.describe('@AUDIT-VISUAL rendered references of every page family', () => {
   for (const family of APP_FAMILY_RUN_ORDER) {

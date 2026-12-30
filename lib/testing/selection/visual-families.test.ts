@@ -6,8 +6,11 @@ import { expect, test } from 'bun:test';
 import {
   APP_FAMILIES,
   APP_FAMILY_RUN_ORDER,
+  SHELL_REFERENCES,
   STANDALONE_FAMILIES,
   familyReferenceNames,
+  shellReferenceName,
+  shellStateOf,
 } from '../../../tests/audit/support/visual-families';
 import {
   DYNAMIC_PHONE_ROUTES,
@@ -58,6 +61,28 @@ function requiredFiles(ids: readonly string[]): string[] {
   );
 }
 
+/** The files of the app shell's own references. */
+function shellFiles(): string[] {
+  return SHELL_REFERENCES.flatMap(({ role, device, state }) =>
+    (['light', 'dark'] as const).flatMap((scheme) =>
+      ['png', 'txt'].map(
+        (type) => `${shellReferenceName(role, device, state, scheme)}${PLATFORM_SUFFIX}.${type}`,
+      ),
+    ),
+  );
+}
+
+test('every app family finds the reference of the shell around it', () => {
+  const shells = SHELL_REFERENCES.map(({ role, device, state }) => `${role} ${device} ${state}`);
+  for (const { id, role, covers } of APP_FAMILIES)
+    for (const route of covers) {
+      for (const device of ['desktop', 'phone'] as const)
+        expect(shells, `${id} on the ${device}`).toContain(
+          `${role} ${device} ${shellStateOf(route, device)}`,
+        );
+    }
+});
+
 test('every page of the inventories belongs to exactly one visual family', () => {
   const covered = familyPages();
   expect(covered.filter((page, index) => covered.indexOf(page) !== index)).toEqual([]);
@@ -78,10 +103,10 @@ test('the invoice release reference requires loaded queue content and accepts an
   expect('Zu viele Rechnungen warten').not.toMatch(queue?.readyText ?? /^$/);
 });
 
-test('every family has its desktop and phone references in light and dark, and no reference is orphaned', () => {
+test('every family has its desktop and phone references in light and dark, the app shell has its own, and no reference is orphaned', () => {
   const ids = [...APP_FAMILIES, ...STANDALONE_FAMILIES].map((family) => family.id);
   const present = new Set(readdirSync(SNAPSHOTS));
-  const required = requiredFiles(ids);
+  const required = [...requiredFiles(ids), ...shellFiles()];
   expect(required.filter((file) => !present.has(file))).toEqual([]);
   expect([...present].filter((file) => !required.includes(file)).toSorted()).toEqual([]);
 });
