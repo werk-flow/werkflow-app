@@ -14,7 +14,7 @@ export type UndatedJobs = {
 };
 
 /** The office preview uses the active list's own order and total, independent of the visible dates. */
-export async function readUndatedJobs(organizationId: string): Promise<UndatedJobs | null> {
+async function readUndatedJobs(organizationId: string): Promise<UndatedJobs | null> {
   try {
     const auth = await resolveActionContext();
     if (!auth.success || auth.context.orgId !== organizationId || !auth.context.isManagerOrAbove) return null;

@@ -18,12 +18,6 @@ type ReadQueue = { shown: UndatedJobs | null; failed: boolean };
 /** Neither shown nor failed means that the first read still runs. */
 export type UndatedQueue = ReadQueue & { retry: () => Promise<unknown> };
 
-/** Undefined: the whole request failed. Shown jobs stay, since the Parkplatz notice speaks for both. */
-function nextQueue(current: ReadQueue, read: UndatedJobs | null | undefined): ReadQueue {
-  if (read) return { shown: read, failed: false };
-  return read === null || !current.shown ? { ...current, failed: true } : current;
-}
-
 /**
  * Parked jobs are not range-scoped; they ride the planning invalidation set
  * through `readPlanningExtras` and keep their own generation guard. The
@@ -51,15 +45,14 @@ export function useParkedJobs({
       const requestId = ++parkedJobsRequestIdRef.current;
       const result = await readInBackground('parked-jobs', { organizationId }).catch(() => null);
       if (!isScopeActive() || parkedJobsRequestIdRef.current !== requestId) return false;
-      // Nothing moves under a drag or the cursor: the live view reads once after the hold.
-      const held = onlyEvents && liveUpdatesHeld();
+      // Nothing moves under a drag or the cursor, no failure notice either: the live view reads once after the hold.
+      if (onlyEvents && liveUpdatesHeld()) return true;
       const read = result && 'undated' in result ? result.undated : undefined;
-      if (!held) setUndated((current) => nextQueue(current, read));
+      setUndated((current) => ({ shown: read ?? current.shown, failed: !read }));
       if (!result?.success) {
         setParkedJobsFailed(true);
         return false;
       }
-      if (held) return true;
       setParkedJobsFailed(false);
       setParked({ jobs: result.jobs, unconfirmed: false, loaded: true });
       return true;

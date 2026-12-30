@@ -266,6 +266,60 @@ test('a first read that never arrives offers a retry instead of an empty queue',
   await expect(queue.getByRole('button', { name: /^Einplanen:/ })).toHaveCount(2);
 });
 
+test('a request that never arrives locks the old queue until its retry', async ({ page }) => {
+  await openWeek(page, 1280, 'calendar');
+  await page.evaluate(() => window.renderQueue(1));
+  const queue = page.getByRole('region', { name: 'Ohne Termin', exact: true });
+  const job = queue.getByRole('button', { name: /^Einplanen:/ });
+  const retry = queue.getByRole('button', { name: 'Erneut versuchen', exact: true });
+  await expect(job).toBeEnabled();
+  await page.evaluate(() => (window.calendarContract.rejectParked = true));
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+  await page.evaluate(() => window.calendarContract.resolveRead(0, 'Rohrprüfung'));
+  // The last job was planned, but the read that would say so is lost.
+  await changeJobs(page, 1, 0);
+  await expect(retry).toBeVisible();
+  expect(await job.evaluate((node) => Boolean(node.closest('[inert]')))).toBe(true);
+  await page.evaluate(() => (window.calendarContract.rejectParked = false));
+  await retry.click();
+  await expect(queue.getByText(/Nichts einzuplanen/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Erneut versuchen', exact: true })).toHaveCount(0);
+});
+
+test('a failed read during a drag moves nothing until the drag ends', async ({ page }) => {
+  await openWeek(page, 1280, 'calendar');
+  await page.evaluate(() => window.renderQueue(6));
+  const plan = page.getByRole('region', { name: 'Kalenderansicht', exact: true });
+  const alert = page.getByRole('alert').filter({ hasText: 'Parkplatz konnte nicht aktualisiert' });
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+  await page.evaluate(() => window.calendarContract.resolveRead(0, 'Rohrprüfung'));
+  await expect(plan.getByText('Rohrprüfung')).toBeVisible();
+  const before = await positions(page);
+  await page.evaluate(() => {
+    window.calendarContract.holdParked = true;
+    window.refuseParkedHalf = true;
+  });
+  await changeJobs(page, 1, null, 'work_blockers');
+  await expect.poll(() => page.evaluate(() => window.calendarContract.parkedReads)).toBe(2);
+  await page.evaluate(() => {
+    document.body.dispatchEvent(new Event('gotpointercapture', { bubbles: true }));
+    window.calendarContract.resolveParked('Kessel warten');
+  });
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.getAttribute('data-live-read-held')))
+    .toBe('true');
+  await expect(alert).toHaveCount(0);
+  expect(await positions(page)).toEqual(before);
+  // The catch-up after the drag reports what still fails.
+  await page.evaluate(() => {
+    window.calendarContract.holdParked = false;
+    document.body.dispatchEvent(new Event('lostpointercapture', { bubbles: true }));
+  });
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(3);
+  await page.evaluate(() => window.calendarContract.resolveRead(2, 'Rohrprüfung'));
+  await expect(alert).toBeVisible();
+});
+
 test('the queue and the Parkplatz each update while the other read fails', async ({ page }) => {
   await openWeek(page, 1920, 'calendar');
   await page.evaluate(() => window.renderQueue(6));
@@ -517,7 +571,7 @@ test('a joint week and parking refusal leaves the first short Start job and one 
   await page.setViewportSize({ width: 320, height: 356 });
   await job.scrollIntoViewIfNeeded();
   await page.evaluate(() => {
-    window.calendarContract.rejectParked = true;
+    window.refuseParkedHalf = true;
     window.calendarContract.emit('jobs');
   });
   await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(2);

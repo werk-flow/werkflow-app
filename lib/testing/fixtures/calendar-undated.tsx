@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
+import type { UndatedJobs } from '@/lib/calendar/calendar-undated-read';
 import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
 import { field, installPageWorld } from './page-render';
 
@@ -36,7 +37,8 @@ mock.module('@/lib/jobs/actions', () => ({
   getParkedJobs: async () =>
     parkedFails ? { success: false, error: 'fetch_failed' } : { success: true, jobs: [] },
 }));
-const { readCalendarQueues, readUndatedJobs } = await import('@/lib/calendar/calendar-undated-read');
+const { readCalendarQueues } = await import('@/lib/calendar/calendar-undated-read');
+const readQueue = async (organizationId: string) => (await readCalendarQueues({ organizationId })).undated;
 const section = (ids: string[], total: number) => ({
   entries: ids.map((id) => ({
     type: 'standalone-job',
@@ -56,9 +58,9 @@ const pages = { active: section([other.id, job.id], 9), parked: section([], 4), 
 world.rpc = ({ name }) => ({ data: name === 'list_job_entries_page' ? pages : [], error: null });
 
 signInAs(world, 'employee');
-assert.equal(await readUndatedJobs(ORGANIZATION_A), null);
+assert.equal(await readQueue(ORGANIZATION_A), null);
 signInAs(world, 'admin', ORGANIZATION_B);
-assert.equal(await readUndatedJobs(ORGANIZATION_A), null);
+assert.equal(await readQueue(ORGANIZATION_A), null);
 assert.ok(
   !world.rpcCalls.some((call) => call.name === 'list_job_entries_page'),
   'employee or foreign organization reached the job list',
@@ -66,7 +68,7 @@ assert.ok(
 
 for (const role of ['admin', 'buero'] as const) {
   signInAs(world, role);
-  assert.deepEqual(await readUndatedJobs(ORGANIZATION_A), {
+  assert.deepEqual(await readQueue(ORGANIZATION_A), {
     total: 9,
     jobs: [
       { id: other.id, title: other.title, customer: null, location: null },
@@ -85,7 +87,8 @@ for (const role of ['admin', 'buero'] as const) {
   assert.equal(field(query, 'archived', 'enabled'), false);
 }
 
-const preview = await readUndatedJobs(ORGANIZATION_A);
+const preview = await readQueue(ORGANIZATION_A);
+assert.ok(preview);
 // One request reads both queues. Each keeps its own outcome, and `{}` still reads the Parkplatz alone.
 const listReads = () => world.rpcCalls.filter((call) => call.name === 'list_job_entries_page').length;
 const readsBefore = listReads();
@@ -112,10 +115,10 @@ for (const change of [
   { project_id: other.id },
 ]) {
   world.tables.jobs = [{ ...job, ...change }, other];
-  assert.equal(await readUndatedJobs(ORGANIZATION_A), null, 'a changed job must not be offered for planning');
+  assert.equal(await readQueue(ORGANIZATION_A), null, 'a changed job must not be offered for planning');
 }
 pages.active = section([], 0);
-assert.deepEqual(await readUndatedJobs(ORGANIZATION_A), { total: 0, jobs: [] });
+assert.deepEqual(await readQueue(ORGANIZATION_A), { total: 0, jobs: [] });
 world.rpc = ({ name }) =>
   name === 'list_job_entries_page'
     ? { data: null, error: { message: 'unavailable' } }
@@ -123,7 +126,7 @@ world.rpc = ({ name }) =>
 assert.deepEqual(await readCalendarQueues(both), { success: true, jobs: [], undated: null });
 
 const { CalendarUndated } = await import('@/components/kalender/calendar-undated');
-const render = (shown: Awaited<ReturnType<typeof readUndatedJobs>>, failed = !shown) =>
+const render = (shown: UndatedJobs | null, failed = !shown) =>
   renderToStaticMarkup(
     <CalendarUndated queue={{ shown, failed, retry: async () => {} }} onPlanned={() => {}}>
       Einsätze
