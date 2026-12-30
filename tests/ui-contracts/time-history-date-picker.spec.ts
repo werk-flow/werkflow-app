@@ -4,10 +4,13 @@ import { openContractFixture } from './open-fixture';
 
 test.use({ hasTouch: true });
 
-for (const role of ['employee', 'buero'] as const) {
-  test(`the first ${role} history calendar keeps all six weeks reachable`, async ({ page }) => {
-    const phone = role === 'employee';
-    await page.setViewportSize(phone ? { width: 375, height: 812 } : { width: 1280, height: 800 });
+for (const width of [320, 375, 1280]) {
+  const phone = width < 768;
+  const role = phone ? 'employee' : 'buero';
+  test(`the first ${role} history calendar keeps all six weeks reachable at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: phone ? 812 : 800 });
     await page.clock.setFixedTime(new Date(phone ? '2026-12-30T10:00:00Z' : '2027-01-29T10:00:00Z'));
     await page.addInitScript((own) => {
       window.correctionHistory = own ? { total: 1, submitted: 'own' } : { total: 2, submitted: 'office' };
@@ -31,6 +34,18 @@ for (const role of ['employee', 'buero'] as const) {
     if (!phone) await page.getByRole('button', { name: 'Zum vorherigen Monat' }).tap();
     const grid = page.getByRole('grid');
     await expect(grid.getByRole('button')).toHaveCount(42);
+    if (phone) {
+      const popup = page.getByRole('dialog').filter({ has: grid });
+      await expect(popup).toBeInViewport({ ratio: 1 });
+      expect(
+        await grid.getByRole('button').evaluateAll((days) =>
+          days.every((day) => {
+            const box = day.getBoundingClientRect();
+            return box.width >= 44 && box.height >= 44;
+          }),
+        ),
+      ).toBe(true);
+    }
     await expect(grid).toBeInViewport({ ratio: 1 });
     const day = phone ? 29 : 30;
     await grid.getByRole('button', { name: new RegExp(`${day}\\. November 2026`) }).tap();
@@ -38,3 +53,41 @@ for (const role of ['employee', 'buero'] as const) {
     await expect(start).toContainText(`${day}.11.2026`);
   });
 }
+
+test('Alt+Down opens on the selected day and returns to the segmented field without submitting', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'forgiving-field', { stylesheet: true });
+  const date = page.getByRole('group', { name: 'Termin am', exact: true });
+  const grid = page.getByRole('grid');
+  const selected = grid.getByRole('button', { name: /10\. Dezember 2026/ });
+  const note = page.getByRole('textbox', { name: 'Notiz' });
+  await note.click();
+  await page.keyboard.press('Tab');
+  await expect(date).toBeFocused();
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect(selected).toBeFocused();
+  await expect(date).toHaveAttribute('aria-keyshortcuts', 'Alt+ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await expect(grid.getByRole('button', { name: /11\. Dezember 2026/ })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(date).toBeFocused();
+  await expect(date).toContainText('10.12.2026');
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect(selected).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.getByRole('button', { name: 'Zum nächsten Monat' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(selected).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(grid).toHaveCount(0);
+  await expect(date).toBeFocused();
+  await expect(date).toContainText('17.12.2026');
+  const saved = page.getByLabel('Gespeicherte Termine');
+  await expect(saved).toBeEmpty();
+  await page.keyboard.press('ArrowUp');
+  await expect(date).toContainText('18.12.2026');
+  await page.keyboard.press('Enter');
+  await expect(saved).toHaveText('Wartung 2026-12-18');
+});

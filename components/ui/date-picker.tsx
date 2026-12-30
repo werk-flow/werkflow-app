@@ -8,7 +8,8 @@ import {
 } from '@/components/ui/field-worker-targets';
 
 import { CalendarIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useMediaQuery } from '@/hooks/use-media-query';
 import { moduleDownload } from '@/lib/ui/module-download';
 
 import { cn } from '@/lib/utils';
@@ -66,8 +67,22 @@ type DateSelection = {
   onSelect: (date: Date | undefined) => void;
 };
 
-function DateGrid({ value, onSelect }: DateSelection) {
+// DayPicker gives just one day a Tab stop, the selection or today's date.
+function calendarDay(popup: HTMLElement) {
+  return popup.querySelector<HTMLButtonElement>('button[data-day][tabindex="0"]');
+}
+
+function DateGrid({ value, onSelect, popup }: DateSelection & { popup: RefObject<HTMLDivElement | null> }) {
+  // Seven employee targets need 308 px. Keep their size and leave room for both borders.
+  const narrow = useMediaQuery('(width < 21rem)');
   const download = calendar.useDownload();
+  useEffect(() => {
+    // Radix focused the loading panel. A late download must leave a new focus alone.
+    const panel = popup.current;
+    if (download.status === 'loaded' && panel && panel === document.activeElement) {
+      calendarDay(panel)?.focus({ preventScroll: true });
+    }
+  }, [download.status, popup]);
   if (download.status === 'failed') {
     return <SectionError title="Kalender konnte nicht geladen werden" onRetry={calendar.preload} />;
   }
@@ -81,6 +96,7 @@ function DateGrid({ value, onSelect }: DateSelection) {
   return (
     <download.module.Calendar
       mode="single"
+      {...(narrow && { className: 'px-1' })}
       selected={value}
       {...(value && { defaultMonth: value })}
       onSelect={onSelect}
@@ -89,28 +105,33 @@ function DateGrid({ value, onSelect }: DateSelection) {
 }
 
 function DatePickerCalendarPopover({
-  open,
+  trigger,
+  picker,
+  onKeyboardEscape,
   size,
-  setOpen,
   disabled,
   value,
-  onSelect,
 }: {
-  open: boolean;
+  trigger: RefObject<HTMLButtonElement | null>;
+  picker: Pick<ReturnType<typeof useDatePickerSegments>, 'open' | 'setOpen' | 'handleCalendarSelect'>;
+  onKeyboardEscape: () => void;
   size: DatePickerProps['size'];
-  setOpen: (open: boolean) => void;
   disabled: boolean;
-} & DateSelection) {
+  value: DatePickerProps['value'];
+}) {
+  const popup = useRef<HTMLDivElement>(null);
   const [side, setSide] = useState<'top' | 'bottom'>('bottom');
+  const keyboard = useRef(false);
 
   function changeOpen(next: boolean) {
     if (next) calendar.preload();
-    setOpen(next);
+    picker.setOpen(next);
   }
   return (
-    <Popover open={open} onOpenChange={changeOpen}>
+    <Popover open={picker.open} onOpenChange={changeOpen}>
       <PopoverTrigger asChild>
         <button
+          ref={trigger}
           type="button"
           aria-label="Kalender öffnen"
           tabIndex={-1}
@@ -128,6 +149,7 @@ function DatePickerCalendarPopover({
           onFocus={calendar.preload}
           onClick={(e) => {
             e.stopPropagation();
+            keyboard.current = e.detail === 0;
             // Radix caps the grid at the space it found for the shorter loading state.
             // Start on the roomier side so a six-week month can grow into that space.
             const { top, bottom } = e.currentTarget.getBoundingClientRect();
@@ -141,8 +163,22 @@ function DatePickerCalendarPopover({
           />
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="start" side={side}>
-        <DateGrid value={value} onSelect={onSelect} />
+      <PopoverContent
+        ref={popup}
+        className="w-auto p-0"
+        align="start"
+        side={side}
+        onOpenAutoFocus={(event) => {
+          const day = popup.current && calendarDay(popup.current);
+          if (!day) return;
+          event.preventDefault();
+          day.focus({ preventScroll: true });
+        }}
+        onEscapeKeyDown={() => {
+          if (keyboard.current) onKeyboardEscape();
+        }}
+      >
+        <DateGrid popup={popup} value={value} onSelect={picker.handleCalendarSelect} />
       </PopoverContent>
     </Popover>
   );
@@ -186,22 +222,10 @@ export function DatePicker(props: DatePickerProps) {
   const { value, onChange, placeholder = 'Datum wählen', disabled = false } = props;
   const { size, id, ariaLabel, form } = props;
   const field = useFieldContext();
-  const {
-    open,
-    setOpen,
-    containerRef,
-    activeSegment,
-    isFocused,
-    inputBuffer,
-    day,
-    month,
-    year,
-    handleSegmentClick,
-    handleFocus,
-    handleBlur,
-    handleKeyDown,
-    handleCalendarSelect,
-  } = useDatePickerSegments(value, onChange, disabled);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const { containerRef, handleFocus, handleBlur, handleSegmentClick, handleKeyDown, ...picker } =
+    useDatePickerSegments(value, onChange, disabled);
+  const { activeSegment, isFocused, inputBuffer, day, month, year } = picker;
 
   const pad = (n: number | undefined, len: number) =>
     n !== undefined ? String(n).padStart(len, '0') : '–'.repeat(len);
@@ -224,13 +248,24 @@ export function DatePicker(props: DatePickerProps) {
         [field?.describedBy, field?.requiredDescriptionId].filter(Boolean).join(' ') || undefined
       }
       aria-disabled={disabled || undefined}
+      aria-keyshortcuts={disabled ? undefined : 'Alt+ArrowDown'}
+      title={disabled ? undefined : 'Kalender öffnen (Alt + Pfeil nach unten)'}
       data-invalid={field?.invalid || undefined}
       data-active={isFocused || undefined}
       data-form={form}
       tabIndex={disabled ? -1 : 0}
       onFocus={handleFocus}
       onBlur={handleBlur}
-      onKeyDown={handleKeyDown}
+      onKeyDown={(event) => {
+        // Keys in the portalled grid belong to the calendar, never to the segments.
+        if (event.target !== event.currentTarget) return;
+        if (event.altKey && event.key === 'ArrowDown' && !disabled) {
+          event.preventDefault();
+          trigger.current?.click();
+          return;
+        }
+        handleKeyDown(event);
+      }}
       onClick={(event) => {
         const segment = clickedSegment(event.target, DATE_SEGMENTS);
         if (segment) handleSegmentClick(segment);
@@ -238,12 +273,12 @@ export function DatePicker(props: DatePickerProps) {
       className={datePickerClassName(disabled, size, field)}
     >
       <DatePickerCalendarPopover
-        open={open}
+        trigger={trigger}
+        picker={picker}
+        onKeyboardEscape={() => containerRef.current?.focus()}
         size={size}
-        setOpen={setOpen}
         disabled={disabled}
         value={value}
-        onSelect={handleCalendarSelect}
       />
 
       {size === 'inline-filter' && (
