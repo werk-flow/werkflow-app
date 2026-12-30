@@ -7,7 +7,7 @@ import { StaleRegion } from '@/components/shared/stale-region';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { SectionError } from '@/components/ui/section-error';
-import { JobPreviewFactsSkeleton } from './list/job-list-frame';
+import { JobPreviewFacts, JobPreviewFactsSkeleton } from './list/job-list-frame';
 import { MapPin, UserRound } from 'lucide-react';
 import { ListPreview } from '@/components/shared/list-rows';
 import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
@@ -52,10 +52,10 @@ function OfficeFacts(input: BackgroundReadInput<'work-list-preview'>) {
       <SectionError title={view.error ?? PREVIEW_FAILED} onRetry={view.replace} />
     );
   const facts = (
-    <>
+    <JobPreviewFacts>
       {data.address && <FactLine icon={MapPin}>{data.address}</FactLine>}
       {data.lead && <FactLine icon={UserRound}>Bauleitung {data.lead}</FactLine>}
-    </>
+    </JobPreviewFacts>
   );
   return view.isStale ? (
     <StaleRegion stale onRetry={view.replace}>
@@ -96,17 +96,18 @@ export default function WorkListPreview({
           {customer && <span className="wrap-anywhere">{customer}</span>}
         </>
       }
+      facts={
+        organizationId && (
+          <OfficeFacts
+            key={`${organizationId}:${entry.type}:${record.id}`}
+            organizationId={organizationId}
+            targetType={job ? 'job' : 'project'}
+            targetId={record.id}
+          />
+        )
+      }
     >
-      {organizationId ? (
-        <OfficeFacts
-          key={`${organizationId}:${entry.type}:${record.id}`}
-          organizationId={organizationId}
-          targetType={job ? 'job' : 'project'}
-          targetId={record.id}
-        />
-      ) : (
-        job && record.location && <FactLine icon={MapPin}>{record.location}</FactLine>
-      )}
+      {!organizationId && job && record.location && <FactLine icon={MapPin}>{record.location}</FactLine>}
     </ListPreview>
   );
 }

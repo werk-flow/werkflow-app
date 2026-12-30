@@ -167,11 +167,15 @@ export function JobListSummarySkeleton() {
   return <Skeleton className="h-5 w-24" />;
 }
 
+export function JobPreviewFacts({ children }: { children: ReactNode }) {
+  return <div className="mt-1 grid gap-2.5 empty:hidden [&_svg]:size-3.75">{children}</div>;
+}
+
 export function JobPreviewFactsSkeleton() {
   return (
-    <>
+    <JobPreviewFacts>
       <Skeleton className="h-5 w-full" />
       <Skeleton className="h-5 w-32" />
-    </>
+    </JobPreviewFacts>
   );
 }
