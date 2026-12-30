@@ -266,7 +266,7 @@ export function clockLines(view: WorkerStartClockView): ReactElement {
       ) : (
         <span className="tabular-nums text-muted-foreground">
           {view.asOf ? `Heute bis ${formatBerlinTime(view.asOf)} Uhr gearbeitet: ` : 'Heute gearbeitet: '}
-          <span className="text-foreground">{formatDuration(view.workingMinutes)}</span>
+          <span className="whitespace-nowrap text-foreground">{formatDuration(view.workingMinutes)}</span>
         </span>
       );
   } else if (view.kind === 'loading') {
