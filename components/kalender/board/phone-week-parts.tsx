@@ -1,6 +1,7 @@
 'use client';
 
-import { type ReactNode, useId, useLayoutEffect, useRef } from 'react';
+import { type ReactNode, useContext, useId, useLayoutEffect, useRef } from 'react';
+import { CalendarPhoneQueueSlot, CalendarQueueContext } from '@/components/shared/calendar-page';
 import { PlainButton } from '@/components/ui/plain-button';
 import { ScrollRegion } from '@/components/ui/scroll-region';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -18,8 +19,11 @@ const GROUP = 'mt-4 flex min-w-0 flex-col gap-1.5';
 const HEADING = 'flex min-w-0 items-center gap-2 text-action';
 const VISIBLE_DAYS = 5;
 const DATE_STYLE = { height: 52, minWidth: `max(44px, calc((100% - 24px) / ${VISIBLE_DAYS}))` };
-const DATE_STRIP = cn('sticky top-0 bg-background px-4 pb-3.5', CALENDAR_LAYER_CLASS.sticky);
+const DATE_STRIP = cn('bg-background px-4 pb-3.5', CALENDAR_LAYER_CLASS.sticky);
 export const PHONE_DAY_OFFSET = DATE_STYLE.height + 14;
+// Keep a centered queue control clear of the strip even in a short Start pane.
+// Sticky inset percentages resolve against the calendar scrollport.
+const QUEUE_STRIP = { top: `min(0px, 100% - ${3 * PHONE_DAY_OFFSET}px)` };
 
 export function phoneWeekPeriod(date: string, today: string, anchor: Date, weeks: number) {
   return (
@@ -64,12 +68,14 @@ type DatesProps = { columns: readonly BoardColumn[] } & (
       selection?: never;
       loading: 'rows';
       selectedDate?: string | undefined;
+      scrollWithQueue?: boolean;
     }
 );
 
 /** Only the strip scrolls sideways. With a loaded list, focus its day. Without one, the caller opens that day directly. */
 export function PhoneDates(props: DatesProps) {
   const { columns, id, selection, loading } = props;
+  const queue = useContext(CalendarQueueContext);
   const selected = selection?.date ?? props.selectedDate ?? columns[0]?.date;
   const strip = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -78,43 +84,53 @@ export function PhoneDates(props: DatesProps) {
     if (root && tab)
       root.scrollLeft += inlineScrollDelta(root.getBoundingClientRect(), tab.getBoundingClientRect());
   }, [selected, columns]);
+  if (queue?.inert && !loading) return null;
+  const sticky = !(loading && props.scrollWithQueue);
   return (
-    <div data-week-part="" className={DATE_STRIP} aria-hidden={loading ? true : undefined}>
-      <ScrollRegion name="tab-strip" ref={strip} className="flex gap-1.5 [scrollbar-width:none]">
-        {columns.length === 0 &&
-          Array.from({ length: VISIBLE_DAYS }, (_, slot) => <Skeleton key={slot} style={DATE_STYLE} />)}
-        {columns.map(({ weekday, date, isToday }) => {
-          const active = date === selected;
-          const label = `${WEEKDAY_SHORT[weekday]} ${formatRefusalDate(date)}`;
-          return (
-            <PlainButton
-              data-week-date=""
-              key={date}
-              style={DATE_STYLE}
-              className={dateButtonClass(active, isToday)}
-              aria-label={isToday ? `Heute, ${label}` : label}
-              aria-current={isToday ? 'date' : undefined}
-              aria-pressed={active}
-              aria-controls={id && id + date}
-              disabled={Boolean(loading)}
-              onClick={() => {
-                selection?.select(date);
-                const section = id && document.getElementById(id + date);
-                if (section) {
-                  section.focus({ preventScroll: true });
-                  section.scrollIntoView({ block: 'start', inline: 'nearest' });
-                }
-              }}
-            >
-              {WEEKDAY_SHORT[weekday]}
-              <span className={cn('text-sm', !active && !isToday && 'text-foreground')}>
-                {Number(date.slice(8))}
-              </span>
-            </PlainButton>
-          );
-        })}
-      </ScrollRegion>
-    </div>
+    <>
+      <div
+        data-week-part=""
+        className={cn(DATE_STRIP, sticky && 'sticky top-0')}
+        style={queue?.phone && sticky ? QUEUE_STRIP : undefined}
+        aria-hidden={loading ? true : undefined}
+      >
+        <ScrollRegion name="tab-strip" ref={strip} className="flex gap-1.5 [scrollbar-width:none]">
+          {columns.length === 0 &&
+            Array.from({ length: VISIBLE_DAYS }, (_, slot) => <Skeleton key={slot} style={DATE_STYLE} />)}
+          {columns.map(({ weekday, date, isToday }) => {
+            const active = date === selected;
+            const label = `${WEEKDAY_SHORT[weekday]} ${formatRefusalDate(date)}`;
+            return (
+              <PlainButton
+                data-week-date=""
+                key={date}
+                style={DATE_STYLE}
+                className={dateButtonClass(active, isToday)}
+                aria-label={isToday ? `Heute, ${label}` : label}
+                aria-current={isToday ? 'date' : undefined}
+                aria-pressed={active}
+                aria-controls={id && id + date}
+                disabled={Boolean(loading)}
+                onClick={() => {
+                  selection?.select(date);
+                  const section = id && document.getElementById(id + date);
+                  if (section) {
+                    section.focus({ preventScroll: true });
+                    section.scrollIntoView({ block: 'start', inline: 'nearest' });
+                  }
+                }}
+              >
+                {WEEKDAY_SHORT[weekday]}
+                <span className={cn('text-sm', !active && !isToday && 'text-foreground')}>
+                  {Number(date.slice(8))}
+                </span>
+              </PlainButton>
+            );
+          })}
+        </ScrollRegion>
+      </div>
+      <CalendarPhoneQueueSlot />
+    </>
   );
 }
 

@@ -36,7 +36,7 @@ for (const [view, role] of [
       await page.clock.setFixedTime(new Date('2026-09-08T10:00:00Z'));
       await page.addInitScript((hash) => {
         location.hash = hash;
-      }, `${view}:${role}`);
+      }, `${view}:undated:${role}`);
       await openContractFixture(page, 'office-start', {
         stylesheet: true,
         extraCss: appFonts() + '@media(min-width:768px){body{margin-left:248px}}',

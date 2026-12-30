@@ -1,9 +1,121 @@
 'use client';
-import { useContext, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
+import { useHydrated } from '@/hooks/use-hydrated';
+import { CalendarUndatedSkeleton, type UndatedLayout } from '@/components/kalender/calendar-undated-skeleton';
 import { EmbeddedCalendarContext } from '@/components/kalender/embedded-calendar-context';
 import { PageHeader } from './page-header';
 import { PageBody, PageShell } from './page-shell';
+
+/** A single queue follows the calendar pane, including Start's narrower column. */
+export function useCalendarQueue(
+  active: boolean,
+  phone: boolean,
+  options?: {
+    total: number | undefined;
+    inert: boolean;
+    preview: (layout: UndatedLayout) => ReactNode;
+  },
+) {
+  const { total, inert, preview } = options ?? {};
+  const hydrated = useHydrated();
+  // The server does not know the pane width. CSS chooses a read-only preview until
+  // hydration, then the portal keeps one interactive queue through every resize.
+  const firstFrame = active && !hydrated;
+  const snapshot = firstFrame ? preview : undefined;
+  const [wide, setWide] = useState(false);
+  const [target, setTarget] = useState<HTMLDivElement | null>(null);
+  // The phone replaces its strip when a read fails. Capture focus before React
+  // detaches the old slot, while the independent queue still owns it.
+  const phoneFocus = useRef<HTMLElement | null>(null);
+  const phoneSlot = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    setTarget(node);
+    return () => {
+      const focused = document.activeElement;
+      phoneFocus.current = focused instanceof HTMLElement && node.contains(focused) ? focused : null;
+      setTarget(null);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const focused = phoneFocus.current;
+    phoneFocus.current = null;
+    if (focused && target?.contains(focused) && document.activeElement === document.body)
+      focused.focus({ preventScroll: true });
+  }, [target]);
+  const header = useCallback(
+    (pane: HTMLDivElement | null) => {
+      if (!active || phone || !pane) return;
+      function measure(node: HTMLDivElement) {
+        if (node.clientWidth) setWide(node.clientWidth >= 1536);
+      }
+      measure(pane);
+      const observer = new ResizeObserver(() => measure(pane));
+      observer.observe(pane);
+      return () => observer.disconnect();
+    },
+    [active, phone],
+  );
+  const layout: 'rail' | 'row' = active && !phone && wide ? 'rail' : 'row';
+  return useMemo(
+    () => ({
+      active,
+      firstFrame,
+      snapshot,
+      inert: active && phone && !!inert,
+      layout,
+      header,
+      target,
+      setTarget,
+      phoneSlot,
+      phone: active && phone,
+      total: active ? total : undefined,
+    }),
+    [active, firstFrame, header, inert, layout, target, phone, phoneSlot, snapshot, total],
+  );
+}
+
+export const CalendarQueueContext = createContext<ReturnType<typeof useCalendarQueue> | null>(null);
+
+/** Outside the sticky dates and their hidden loading placeholders. */
+export function CalendarPhoneQueueSlot() {
+  const { firstFrame, phone, phoneSlot, snapshot } = useContext(CalendarQueueContext) ?? {};
+  if (firstFrame) return <div className="px-4 pb-4">{snapshot?.('row') ?? <CalendarUndatedSkeleton />}</div>;
+  return phone ? <div ref={phoneSlot} className="px-4 pb-4" /> : null;
+}
+
+/** Keep the same portal host as the week replaces its loading strip. A new host
+ * would discard an open planning dialog and the queue's last successful read. */
+function CalendarQueuePosition({ children }: { children: ReactNode }) {
+  const { target, firstFrame } = useContext(CalendarQueueContext) ?? {};
+  const inline = useRef<HTMLDivElement>(null);
+  const hydrated = useHydrated();
+  const host = useMemo(() => (hydrated ? document.createElement('div') : null), [hydrated]);
+  useLayoutEffect(() => {
+    if (!host) return;
+    (target ?? inline.current)?.appendChild(host);
+    return () => host.remove();
+  }, [target, host]);
+  return (
+    <div
+      ref={inline}
+      hidden={!!target}
+      className={cn('order-last md:order-first', firstFrame && 'hidden sm:block @min-[1536px]:hidden')}
+    >
+      {host ? createPortal(children, host) : children}
+    </div>
+  );
+}
 
 export function CalendarPage({ embedded, children }: { embedded: boolean; children: ReactNode }) {
   // One scrollbar gutter for the title, tools and results. Start already provides it.
@@ -51,16 +163,24 @@ export function CalendarPageHeader({
   tools: ReactNode;
 }) {
   const embedded = useContext(EmbeddedCalendarContext);
+  const slot = useContext(CalendarQueueContext);
   const figures = queue && (
     <div
       data-pattern-region={embedded ? undefined : 'figures'}
-      className="flex items-center justify-end gap-2 order-last md:order-first"
+      className="flex items-center justify-end gap-2"
     >
       {queue}
     </div>
   );
+  const period = (
+    <>
+      {summary}
+      {slot?.total != null && <> · {slot.total} ohne Termin</>}
+    </>
+  );
   return (
-    <div className="@container overflow-y-auto">
+    // The pane width, not the viewport, decides whether Start has room for a rail.
+    <div ref={slot?.header} className="@container overflow-y-auto">
       <PageHeader
         {...(embedded ? {} : { pattern: 'list-page' })}
         title="Kalender"
@@ -70,22 +190,22 @@ export function CalendarPageHeader({
           queue ? (
             <div className="flex">
               <span aria-hidden className="h-10 @3xl:hidden" />
-              <div className="min-w-0">{summary}</div>
+              <div className="min-w-0">{period}</div>
             </div>
           ) : (
-            summary
+            period
           )
         }
       />
       <div className="flex flex-col gap-2 px-4 py-2 sm:px-6 md:px-8 md:pt-4 2xl:px-10">
-        {figures}
+        {figures && <CalendarQueuePosition>{figures}</CalendarQueuePosition>}
         <div className="@container flex flex-wrap items-center gap-2">
-          <div data-pattern-region={embedded ? undefined : 'tabs'} className="min-w-0">
+          <div data-pattern-region={embedded ? undefined : 'tabs'} className="min-w-0 md:order-first">
             {tabs}
           </div>
           <div
             data-pattern-region={embedded ? undefined : 'tools'}
-            className="flex items-center gap-0.5 max-md:order-first max-md:w-full"
+            className="order-first flex items-center gap-0.5 max-md:w-full"
           >
             <div className="mr-auto text-action text-muted-foreground md:hidden">{phonePeriod}</div>
             {navigation}
@@ -105,12 +225,23 @@ export function CalendarPageHeader({
 /** Phone lists have their own inset. A desktop calendar lines up with its tools. */
 export function CalendarColumn({ children }: { children: ReactNode }) {
   const embedded = useContext(EmbeddedCalendarContext);
+  const { firstFrame, layout, setTarget, snapshot } = useContext(CalendarQueueContext) ?? {};
   return (
-    <div
-      data-pattern-region={embedded ? undefined : 'results'}
-      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden sm:px-6 md:px-8 2xl:px-10"
-    >
-      {children}
+    <div className="@container flex min-h-0 min-w-0 flex-1">
+      <div className="flex min-h-0 min-w-0 flex-1 md:gap-7 overflow-hidden sm:px-6 md:px-8 2xl:px-10">
+        {firstFrame && (
+          <div className="hidden w-72 shrink-0 overflow-y-auto @min-[1536px]:block">
+            {snapshot?.('rail') ?? <CalendarUndatedSkeleton layout="rail" />}
+          </div>
+        )}
+        {layout === 'rail' && <div className="w-72 shrink-0 overflow-y-auto" ref={setTarget} />}
+        <div
+          data-pattern-region={embedded ? undefined : 'results'}
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+        >
+          {children}
+        </div>
+      </div>
     </div>
   );
 }

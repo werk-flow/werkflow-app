@@ -1,11 +1,21 @@
 'use client';
 
-import { CalendarPlus, Send } from 'lucide-react';
+import { CalendarPlus } from 'lucide-react';
 import { BOARD_FILTER_LABEL, BoardFilterSlot } from '@/components/kalender/board/board-parts';
 import { CalendarViewTabs, MemberFilterLabel } from '@/components/kalender/calendar-view-tabs';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
 import { useOrganization } from '@/components/organization/organization-context';
-import { CalendarPage, CalendarColumn, CalendarPageHeader } from '@/components/shared/calendar-page';
+import {
+  CalendarPanelSkeleton,
+  CalendarUndatedSkeleton,
+} from '@/components/kalender/calendar-undated-skeleton';
+import {
+  CalendarPage,
+  CalendarColumn,
+  CalendarPageHeader,
+  CalendarQueueContext,
+  useCalendarQueue,
+} from '@/components/shared/calendar-page';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { ScrollRegion } from '@/components/ui/scroll-region';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -20,21 +30,24 @@ export function KalenderPageSkeleton({ embedded = false }: { embedded?: boolean 
   const { activeOrg } = useOrganization();
   const office = activeOrg !== null && canDoOfficeWork(activeOrg.role);
   const view = firstCalendarView(office);
+  const queue = useCalendarQueue(office, useMediaQuery('(max-width: 639px)'));
   return (
-    <CalendarPage embedded={embedded}>
-      <CalendarHeaderSkeleton office={office} />
-      <CalendarColumn>
-        {/* The live calendar's own region, so a week wider than the column stays inside it. */}
-        <ScrollRegion name="calendar" className="flex-1 overflow-hidden">
-          {/* Only the scoped page read knows the saved horizon and weekend setting. */}
-          <KalenderContentSkeleton view={view} isAdminOrManager={office} />
-        </ScrollRegion>
-      </CalendarColumn>
-    </CalendarPage>
+    <CalendarQueueContext value={queue}>
+      <CalendarPage embedded={embedded}>
+        <CalendarHeaderSkeleton office={office} layout={queue.layout} />
+        <CalendarColumn>
+          {/* The live calendar's own region, so a week wider than the column stays inside it. */}
+          <ScrollRegion name="calendar" className="flex-1 overflow-hidden">
+            {/* Only the scoped page read knows the saved horizon and weekend setting. */}
+            <KalenderContentSkeleton view={view} isAdminOrManager={office} />
+          </ScrollRegion>
+        </CalendarColumn>
+      </CalendarPage>
+    </CalendarQueueContext>
   );
 }
 
-export function CalendarHeaderSkeleton({ office }: { office: boolean }) {
+export function CalendarHeaderSkeleton({ office, layout }: { office: boolean; layout?: 'row' | 'rail' }) {
   const view = firstCalendarView(office);
   const date = calendarAnchorDate(useHydrated() ? getBusinessTodayIso() : '2026-12-16');
   const wide = useMediaQuery('(min-width: 1536px)');
@@ -63,19 +76,7 @@ export function CalendarHeaderSkeleton({ office }: { office: boolean }) {
           period(true)
         )
       }
-      queue={
-        office && (
-          <>
-            <ButtonSkeleton size="sm" variant="ghost">
-              <Send />
-              Einsätze
-            </ButtonSkeleton>
-            <ButtonSkeleton size="sm" variant="link" className="*:px-0">
-              0 geparkt
-            </ButtonSkeleton>
-          </>
-        )
-      }
+      queue={office && (layout ? <CalendarUndatedSkeleton layout={layout} /> : <CalendarPanelSkeleton />)}
       tabs={<CalendarViewTabs loading />}
       navigation={
         <>
@@ -91,7 +92,7 @@ export function CalendarHeaderSkeleton({ office }: { office: boolean }) {
           {office && (
             <>
               {wide ? <Skeleton className="h-9 w-40" /> : <IconButtonSkeleton className="hidden sm:block" />}
-              <ButtonSkeleton variant="outline" className="*:gap-1.5">
+              <ButtonSkeleton variant="outline" buttonClassName="gap-1.5">
                 <MemberFilterLabel count={null} />
               </ButtonSkeleton>
             </>

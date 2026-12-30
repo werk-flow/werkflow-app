@@ -1,6 +1,8 @@
 'use client';
 
 import type { TimeEntry } from '@/lib/time-tracking/types';
+import { CalendarUndated, type UndatedJobs } from './calendar-undated';
+import type { UndatedLayout } from './calendar-undated-skeleton';
 import { CalendarHeader } from './calendar-header';
 import { Button } from '@/components/ui/button';
 import { Send } from 'lucide-react';
@@ -20,6 +22,8 @@ type CalendarToolbarProps = {
   members: CalendarMember[];
   isAdminOrManager: boolean;
   phone: boolean;
+  undatedJobs?: UndatedJobs | null | undefined;
+  undatedLayout?: UndatedLayout | undefined;
   parkingFailed: boolean;
   parkingLoading: boolean;
   parkplatzButtonRef: React.RefObject<HTMLButtonElement | null>;
@@ -35,6 +39,8 @@ export function CalendarToolbar({
   members,
   isAdminOrManager,
   phone,
+  undatedJobs,
+  undatedLayout,
   parkingFailed,
   parkingLoading,
   parkplatzButtonRef,
@@ -55,7 +61,12 @@ export function CalendarToolbar({
       onSilentRefresh={onSilentRefresh}
       queue={
         isAdminOrManager && (
-          <>
+          <CalendarUndated
+            visible={board}
+            data={undatedJobs}
+            layout={undatedLayout}
+            onPlanned={onSilentRefresh}
+          >
             <Button
               variant={overlays.dispatchPanelOpen ? 'selected' : 'ghost'}
               size="sm"
@@ -80,7 +91,7 @@ export function CalendarToolbar({
                 setDispatchPanelOpen(false);
               }}
             />
-          </>
+          </CalendarUndated>
         )
       }
       tabs={<CalendarViewTabs value={view} onChange={setView} />}

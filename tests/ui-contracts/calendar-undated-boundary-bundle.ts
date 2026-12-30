@@ -1,5 +1,7 @@
 import { join } from 'node:path';
 
+// The shared Start fixture always has a full preview. Supply the route result
+// independently of the held week, using the same calendar service doubles.
 const bundle = await Bun.build({
   entrypoints: [join(import.meta.dir, 'calendar-undated-boundaries.tsx')],
   target: 'browser',

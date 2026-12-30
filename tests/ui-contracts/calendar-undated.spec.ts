@@ -35,6 +35,59 @@ async function openWeek(page: Page, width: number, pane: string) {
   await page.evaluate(() => document.fonts.ready);
 }
 
+async function positions(page: Page) {
+  const queue = page.getByRole('region', { name: 'Ohne Termin', exact: true });
+  await expect(queue).toHaveCount(1);
+  return queue.evaluate((element) => {
+    const plan = document.querySelector('[data-scroll-region="calendar"]');
+    if (!plan) throw new Error('Missing calendar surface');
+    if (element.scrollWidth > element.clientWidth) throw new Error('Queue overflows its pane');
+    const { x, y, height } = element.getBoundingClientRect();
+    const box = plan.getBoundingClientRect();
+    return { x, y, height, planX: box.x, planY: box.y };
+  });
+}
+
+for (const width of [320, 375, 768, 1280, 1920]) {
+  for (const pane of ['calendar', 'start']) {
+    test(`${pane} at ${width} px keeps the undated queue and plan in place`, async ({ page }) => {
+      await openWeek(page, width, pane);
+      const queue = page.getByRole('region', { name: 'Ohne Termin', exact: true });
+      const plan = page.getByRole('region', { name: 'Kalenderansicht', exact: true });
+      for (const [index, total] of [null, 0, 1, 6].entries()) {
+        if (index > 0) await page.evaluate(() => window.renderQueue('loading'));
+        await expect(page.getByRole('status', { name: 'Kalender wird geladen' })).toBeVisible();
+        const loading = await positions(page);
+        await page.evaluate((count) => window.renderQueue(count), total);
+        if (total === null) {
+          await expect(queue.getByRole('alert').getByRole('button')).toBeInViewport({ ratio: 1 });
+        } else if (total === 0) {
+          await expect(queue.getByText(/Nichts einzuplanen/)).toBeVisible();
+        } else {
+          await expect(queue.getByRole('link')).toBeVisible();
+        }
+        const rail = width === 1920 && pane === 'calendar';
+        await expect(queue.getByRole('button', { name: /^Einplanen:/ })).toHaveCount(
+          Math.min(total ?? 0, width < 768 ? 2 : rail ? 6 : 4),
+        );
+        await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(index + 1);
+        await page.evaluate((i) => window.calendarContract.resolveRead(i, 'Rohrprüfung'), index);
+        await expect(plan.getByText('Rohrprüfung')).toBeVisible();
+        const ready = await positions(page);
+        for (const key of ['x', 'y', 'height', 'planX', 'planY'] as const) {
+          if (key === 'height' && rail) continue;
+          expect
+            .soft(
+              Math.abs(ready[key] - loading[key]),
+              `${total} results, ${key}: ${loading[key]} → ${ready[key]}`,
+            )
+            .toBeLessThanOrEqual(2);
+        }
+      }
+    });
+  }
+}
+
 async function controlPosition(control: Locator) {
   return control.evaluate((element) => {
     const { x, y, height } = element.getBoundingClientRect();
@@ -42,17 +95,233 @@ async function controlPosition(control: Locator) {
   });
 }
 
-test('a catch-up after the first week failed keeps the retry', async ({ page }) => {
+test('the wide rail keeps its panel controls and list link in place through refusal and recovery', async ({
+  page,
+}) => {
+  await openWeek(page, 1920, 'calendar-admin');
+  const queue = page.getByRole('region', { name: 'Ohne Termin', exact: true });
+  const skeleton = queue.locator('[data-slot="skeleton"]');
+  const dispatch = await controlPosition(skeleton.filter({ hasText: 'Einsätze' }));
+  const parking = await controlPosition(skeleton.filter({ hasText: 'geparkt' }));
+  const list = await controlPosition(skeleton.filter({ hasText: 'ansehen' }));
+  const link = queue.getByRole('link');
+  const retry = queue.getByRole('button', { name: 'Erneut versuchen', exact: true });
+
+  async function checkControls(state: string, hasJobs: boolean) {
+    if (hasJobs) {
+      await expect(link).toBeVisible();
+      expect.soft(await controlPosition(link), state + ' list link').toEqual(list);
+    } else {
+      await expect(link).toHaveCount(0);
+    }
+    const toggle = queue.getByTestId('dispatch-panel-toggle');
+    const park = queue.getByRole('button', { name: /^Parkplatz/ });
+    await expect(toggle).toBeEnabled();
+    await expect(park).toBeEnabled();
+    expect.soft(await controlPosition(toggle), state + ' dispatch').toEqual(dispatch);
+    expect.soft(await controlPosition(park), state + ' parking').toEqual(parking);
+  }
+
+  await page.evaluate(() => {
+    window.addEventListener('ui-contract:route-refresh', () => window.renderQueue(1));
+    window.renderQueue(null);
+  });
+  await expect(retry).toBeVisible();
+  await checkControls('failed', false);
+  await retry.press('Enter');
+  await checkControls('one', true);
+  await page.evaluate(() => window.renderQueue(0));
+  await checkControls('empty', false);
+  await page.evaluate(() => window.renderQueue(6));
+  await checkControls('full', true);
+  await page.evaluate(() => window.renderQueue(null));
+  await expect(queue.getByRole('status')).toBeVisible();
+  await checkControls('stale', false);
+  await retry.click();
+  await checkControls('recovered', true);
+});
+
+test('the queue retries independently and holds stale jobs inert until recovery', async ({ page }) => {
   await openWeek(page, 375, 'start');
-  await page.evaluate(() => window.renderWeek('week'));
+  const queue = page.getByRole('region', { name: 'Ohne Termin', exact: true });
+  const plan = page.getByRole('region', { name: 'Kalenderansicht', exact: true });
+  const retry = queue.getByRole('button', { name: 'Erneut versuchen', exact: true });
+  const job = queue.getByRole('button', { name: /^Einplanen:/ });
+  await page.evaluate(() => {
+    window.addEventListener('ui-contract:route-refresh', () => window.renderQueue(1));
+    window.renderQueue(null);
+  });
+  await expect(retry).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+  await page.evaluate(() => window.calendarContract.resolveRead(0, 'Rohrprüfung'));
+  await expect(plan.getByText('Rohrprüfung')).toBeVisible();
+  await retry.press('Enter');
+  await expect(job).toBeEnabled();
+  await page.evaluate(() => window.renderQueue(null));
+  await expect(queue.getByRole('status')).toBeVisible();
+  await expect(job).toBeVisible();
+  // Stale jobs remain visible. Neither keyboard focus nor a pointer can reach them.
+  expect(
+    await job.evaluate((el) => {
+      el.focus();
+      const box = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      return {
+        inert: Boolean(el.closest('[inert]')),
+        focused: document.activeElement === el,
+        hit: el.contains(hit),
+      };
+    }),
+  ).toEqual({ inert: true, focused: false, hit: false });
+  await expect(queue.getByTestId('dispatch-panel-toggle')).toBeEnabled();
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await job.focus();
+  await expect(job).toBeFocused();
+  await expect(plan.getByText('Rohrprüfung')).toBeVisible();
+  expect(await page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+});
+
+for (const [pane, width] of [
+  ['calendar', 375],
+  ['start', 375],
+  ['calendar', 1920],
+  ['start', 1920],
+] as const) {
+  test(`${pane} at ${width} px reserves the queue and calendar before hydration`, async ({ page }) => {
+    await openWeek(page, width, pane + '-server');
+    const before = await positions(page);
+    await page.evaluate(() => window.renderQueue(6));
+    await expect(page.getByRole('button', { name: /^Einplanen: .*prüfen 1/ })).toBeEnabled();
+    const after = await positions(page);
+    for (const key of ['x', 'y', 'height', 'planX', 'planY'] as const) {
+      expect(Math.abs(after[key] - before[key]), key).toBeLessThanOrEqual(8);
+    }
+  });
+}
+
+test('the phone queue stays usable below the dates while a new week is inert', async ({ page }) => {
+  await openWeek(page, 375, 'calendar');
+  await page.evaluate(() => window.renderQueue(6));
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+  await page.evaluate(() => window.calendarContract.resolveRead(0, 'Rohrprüfung'));
+  const plan = page.getByRole('region', { name: 'Kalenderansicht' });
+  await expect(plan.getByText('Rohrprüfung')).toBeVisible();
+  const before = await positions(page);
+  const dates = plan.locator('button[data-week-date]');
+  const monday = dates.and(plan.locator('[aria-label^="Mo"]'));
+  const first = await controlPosition(monday);
+  await page.getByRole('button', { name: 'Nächste Woche' }).click();
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(2);
+  await expect(plan).toHaveAttribute('aria-busy', 'true');
+  await expect(plan.locator('[inert] [data-plantafel]')).toBeVisible();
+  await expect(dates).toHaveCount(5);
+  expect(await controlPosition(monday)).toEqual(first);
+  expect(await positions(page)).toEqual(before);
+  const job = page.getByRole('button', { name: /^Einplanen: .*prüfen 1/ });
+  await job.focus();
+  await expect(job).toBeFocused();
+  await page.evaluate(() => window.calendarContract.resolveRead(1, '', false));
+  const retry = plan.getByRole('button', { name: 'Erneut versuchen' });
+  await expect(retry).toBeVisible();
+  expect(await positions(page)).toEqual(before);
+  await retry.press('Enter');
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(3);
+  await page.evaluate(() => window.calendarContract.resolveRead(2, 'Rohrprüfung'));
+  await expect(plan).toHaveAttribute('data-calendar-state', 'ready');
+  await expect(retry).toHaveCount(0);
+  await expect(monday).toBeEnabled();
+  expect(await positions(page)).toEqual(before);
+  // The fixture visit is on 8 September, outside the recovered week.
+  await page.getByRole('button', { name: 'Heute', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(4);
+  await page.evaluate(() => window.calendarContract.resolveRead(3, 'Rohrprüfung bestätigt'));
+  await expect(plan.getByText('Rohrprüfung bestätigt')).toBeVisible();
+});
+
+for (const pane of ['calendar', 'start']) {
+  test(`${pane} keeps the phone queue focused and dates above a stale plan`, async ({ page }) => {
+    await openWeek(page, 375, pane);
+    await page.evaluate(() => window.renderQueue(6));
+    await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+    await page.evaluate(() => window.calendarContract.resolveRead(0, 'Rohrprüfung'));
+    const plan = page.getByRole('region', { name: 'Kalenderansicht' });
+    const job = page.getByRole('button', { name: /^Einplanen: .*prüfen 1/ });
+    const monday = plan.locator('button[data-week-date][aria-label^="Mo"]');
+    await expect(plan.getByText('Rohrprüfung')).toBeVisible();
+    await job.focus();
+    await expect(job).toBeFocused();
+    const before = await positions(page);
+    const date = await controlPosition(monday);
+    await page.evaluate(() => window.calendarContract.emit('jobs'));
+    await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(2);
+    await page.evaluate(() => window.calendarContract.resolveRead(1, '', false));
+    const alert = page.getByRole('alert').filter({ hasText: 'Kalender konnte nicht aktualisiert' });
+    const retry = alert.getByRole('button', { name: 'Erneut versuchen' });
+    await expect(retry).toBeInViewport({ ratio: 1 });
+    expect(await positions(page)).toEqual(before);
+    expect(await controlPosition(monday)).toEqual(date);
+    expect((await controlPosition(alert)).y).toBeGreaterThanOrEqual(before.y + before.height);
+    await expect(plan.locator('[inert] [data-plantafel]')).toContainText('Rohrprüfung');
+    await expect(job).toBeFocused();
+    // A worker who already scrolled past the queue must still see the retry.
+    await plan.evaluate((node) => (node.scrollTop = node.scrollHeight));
+    await expect(retry).toBeInViewport({ ratio: 1 });
+    await retry.press('Enter');
+    await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(3);
+    await expect(retry).toBeDisabled();
+    await page.evaluate(() => window.calendarContract.resolveRead(2, 'Rohrprüfung bestätigt'));
+    await expect(plan.getByText('Rohrprüfung bestätigt')).toBeVisible();
+    await expect(alert).toHaveCount(0);
+    await expect(plan).toBeFocused();
+    await plan.evaluate((node) => (node.scrollTop = 0));
+    await expect(monday).toBeEnabled();
+    expect(await positions(page)).toEqual(before);
+  });
+}
+
+test('the phone dates leave the focused queue retry clickable in a short Start pane', async ({ page }) => {
+  await openWeek(page, 320, 'start');
+  await page.evaluate(() => {
+    window.addEventListener('ui-contract:route-refresh', () => window.renderQueue(1));
+    window.renderQueue(6);
+  });
+  const plan = page.getByRole('region', { name: 'Kalenderansicht' });
+  const queue = page.getByRole('region', { name: 'Ohne Termin' });
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+  await page.evaluate(() => window.calendarContract.resolveRead(0, 'Rohrprüfung'));
+  await expect(plan.getByText('Rohrprüfung')).toBeVisible();
+  // On a 320 × 480 phone the Start shell and bottom bar leave 78 px for the week.
+  await plan.evaluate((node) => (node.style.maxHeight = '78px'));
+  await page.evaluate(() => window.renderQueue(null));
+  const retry = queue.getByRole('button', { name: 'Erneut versuchen', exact: true });
+  await retry.focus();
+  await expect(retry).toBeFocused();
+  expect(
+    await retry.evaluate((button) => {
+      const box = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    }),
+  ).toBe(true);
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect(queue).toBeFocused();
+});
+
+test('a catch-up after the first week failed keeps the retry and the current queue', async ({ page }) => {
+  await openWeek(page, 375, 'start');
+  await page.evaluate(() => window.renderQueue(6));
   const plan = page.getByRole('region', { name: 'Kalenderansicht' });
   const retry = plan.getByRole('button', { name: 'Erneut versuchen' });
+  const job = page.getByRole('button', { name: /^Einplanen: .*prüfen 1/ });
   await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
   await page.evaluate(() => window.calendarContract.resolveRead(0, '', false));
   await expect(retry).toBeVisible();
+  await job.focus();
   await page.evaluate(() => window.calendarContract.emit('jobs'));
   await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(2);
   expect(await retry.isVisible()).toBe(true);
+  await expect(job).toBeFocused();
   await expect(plan).toHaveAttribute('data-calendar-state', 'unavailable');
   await page.evaluate(() => window.calendarContract.resolveRead(1, '', false));
   await expect(retry).toBeEnabled();
@@ -69,17 +338,17 @@ for (const pane of ['calendar', 'start']) {
     await openWeek(page, 375, pane);
     const plan = page.getByRole('region', { name: 'Kalenderansicht' });
     const retry = page.getByRole('button', { name: 'Erneut versuchen' });
-    await page.evaluate(() => window.renderWeek('settings'));
+    await page.evaluate(() => window.renderQueue('settings'));
     await retry.press('Enter');
-    await page.evaluate(() => window.renderWeek('week'));
+    await page.evaluate(() => window.renderQueue(6));
     await expect(plan).toBeVisible();
     expect(await plan.evaluate((node) => node === document.activeElement)).toBe(true);
     if (pane === 'start') {
-      await page.evaluate(() => window.renderWeek('settings'));
+      await page.evaluate(() => window.renderQueue('settings'));
       await retry.press('Enter');
       const tasks = page.getByRole('tab', { name: 'Aufgaben' });
       await tasks.focus();
-      await page.evaluate(() => window.renderWeek('week'));
+      await page.evaluate(() => window.renderQueue(6));
       await expect(retry).toHaveCount(0);
       await expect(tasks).toBeFocused();
     }
@@ -89,7 +358,7 @@ for (const pane of ['calendar', 'start']) {
 test('the 768 px legend stays readable while the week reveals Wednesday', async ({ page }) => {
   await openWeek(page, 768, 'calendar');
   await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
-  await page.evaluate(() => window.renderWeek('week'));
+  await page.evaluate(() => window.renderQueue(6));
   const plan = page.getByRole('region', { name: 'Kalenderansicht' });
   async function checkWeek() {
     await expect(plan.locator('[data-today]')).toBeVisible();

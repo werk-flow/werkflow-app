@@ -20,7 +20,7 @@ const server = location.search.includes('server');
 if (server) document.body.innerHTML = renderToString(loading);
 const root = createRoot(document.body);
 
-function week() {
+function week(total: number | null) {
   const office = role !== 'employee';
   return (
     <CalendarContainer
@@ -29,6 +29,21 @@ function week() {
       currentUserRole={role}
       isAdminOrManager={office}
       members={[{ user_id: 'contract-caller', first_name: 'Alex', last_name: 'Test', email: '', role }]}
+      undatedJobs={
+        !office
+          ? undefined
+          : total === null
+            ? null
+            : {
+                total,
+                jobs: Array.from({ length: total }, (_, index) => ({
+                  id: String(index),
+                  title: `Wärmepumpe installieren und Leitungen prüfen ${index + 1}`,
+                  customer: 'Testbau',
+                  location: 'Kassel',
+                })),
+              }
+      }
       organizationSettings={getDefaultTimeTrackingSettings('org-a')}
       initialPreferences={{ ...DEFAULT_CALENDAR_PREFERENCES, hideWeekends: true }}
       initialView="week"
@@ -36,10 +51,10 @@ function week() {
   );
 }
 
-function renderWeek(state: 'week' | 'loading' | 'settings') {
-  if (state === 'loading') return root.render(loading);
+function renderQueue(total: number | null | 'loading' | 'settings') {
+  if (total === 'loading') return root.render(loading);
   const calendar =
-    state === 'settings' ? <CalendarReadError kind="preferences_failed" embedded={embedded} /> : week();
+    total === 'settings' ? <CalendarReadError kind="preferences_failed" embedded={embedded} /> : week(total);
   root.render(
     <RealtimeProvider>
       <BannerProvider>
@@ -60,8 +75,8 @@ function renderWeek(state: 'week' | 'loading' | 'settings') {
 
 declare global {
   interface Window {
-    renderWeek: typeof renderWeek;
+    renderQueue: typeof renderQueue;
   }
 }
-window.renderWeek = renderWeek;
-if (!server) renderWeek('loading');
+window.renderQueue = renderQueue;
+if (!server) renderQueue('loading');
