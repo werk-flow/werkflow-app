@@ -1,11 +1,15 @@
 import type { ReactElement, ReactNode } from 'react';
 
-import { ListDayParts, ListDayRowSkeleton } from '@/components/shared/list-day';
+import { DAY_WIDTH, ListDayParts, ListDayRowSkeleton } from '@/components/shared/list-day';
+import { PageBody } from '@/components/shared/page-shell';
+import { SectionTitle } from '@/components/shared/section-title';
 import { PAGE_TITLE_CLASS } from '@/components/shared/page-title';
+import { useMountedWallClockTick } from '@/hooks/use-wall-clock-tick';
+import { greeting } from '@/lib/ui/greeting';
 import { buttonSkeleton } from '@/components/ui/button-skeleton';
 import { buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { cn } from '@/lib/utils';
+import { cn, formatBerlin } from '@/lib/utils';
 
 export type StartSectionKind = 'clock' | 'einsaetze' | 'tasks';
 
@@ -13,7 +17,8 @@ export function startHeadingClass(kind: StartSectionKind) {
   return cn('flex flex-wrap items-center gap-x-2.5', kind === 'clock' ? 'mb-3' : 'mb-2.5');
 }
 
-export const GREETING_CLASS = cn(PAGE_TITLE_CLASS, 'text-greeting');
+const GREETING_CLASS = cn(PAGE_TITLE_CLASS, 'text-greeting leading-tight');
+const DATE_CLASS = 'mt-1 text-action leading-normal';
 export const CALENDAR_LABEL = 'Kalender';
 
 export const CLOCK_LINK = {
@@ -39,13 +44,41 @@ export function EinsaetzeSkeleton(): ReactElement {
   );
 }
 
-/** The route already has a desktop title. Reserve only the date beneath it in each column. */
-export function GreetingSkeleton({ route = false }: { route?: boolean }) {
+/** Only the greeting follows the hour. The recorded time and saved day have their own refresh rules. */
+function WorkerGreeting({ firstName }: { firstName: string | null }) {
+  const instant = useMountedWallClockTick(60 * 60 * 1000);
+  if (instant === null) {
+    return (
+      <>
+        <Skeleton className={cn(GREETING_CLASS, 'h-lh w-52')} />
+        <Skeleton className={cn(DATE_CLASS, 'h-lh w-36')} />
+      </>
+    );
+  }
+  const now = new Date(instant);
+  const [weekday] = formatBerlin(now, 'longWeekdayDate').split(',');
+  const date = formatBerlin(now, 'longDate').replace(/\s+\d{4}$/, '');
   return (
-    <div className="mb-6" aria-hidden="true">
-      <Skeleton className={cn(GREETING_CLASS, 'h-lh w-52', route && 'md:hidden')} />
-      <Skeleton className={cn('mt-1 h-5 w-36', route && 'md:hidden')} />
-    </div>
+    <>
+      <SectionTitle as="h2" className={cn(GREETING_CLASS, 'text-foreground wrap-anywhere')}>
+        {greeting(now, firstName)}
+      </SectionTitle>
+      <p className={cn(DATE_CLASS, 'text-muted-foreground')}>
+        {weekday}, {date}
+      </p>
+    </>
+  );
+}
+
+/** The shell already knows the employee while the day is still loading. */
+export function WorkerStartBody({ children, firstName }: { children: ReactNode; firstName: string | null }) {
+  return (
+    <PageBody className="pt-3.75 md:px-8 md:pt-7 2xl:px-10 2xl:pt-8">
+      <div className="mx-auto mb-5.5" style={DAY_WIDTH}>
+        <WorkerGreeting firstName={firstName} />
+      </div>
+      <div data-pattern-region="results">{children}</div>
+    </PageBody>
   );
 }
 
@@ -120,16 +153,12 @@ export function WorkerStartSkeleton(): ReactElement {
   return (
     <div className="contents" aria-hidden="true">
       <ListDayParts
-        route
         now={
-          <div>
-            <GreetingSkeleton route />
-            <SectionSkeleton kind="clock">
-              <div className={cn(buttonVariants(CLOCK_LINK))}>
-                <ClockPlaceholder />
-              </div>
-            </SectionSkeleton>
-          </div>
+          <SectionSkeleton kind="clock">
+            <div className={cn(buttonVariants(CLOCK_LINK))}>
+              <ClockPlaceholder />
+            </div>
+          </SectionSkeleton>
         }
         schedule={<SchedulePlaceholder />}
         personal={<TasksPlaceholder />}

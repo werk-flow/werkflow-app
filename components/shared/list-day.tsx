@@ -5,13 +5,15 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
 // The second and third columns each move one section out of the stack.
-// Use the same container switches for the tracks, spacing and route placeholders.
+// Use the same container switches for the tracks and spacing.
 const sectionGap = 'calc(var(--spacing) * (6.5 + var(--day-split, 0)))';
+
+export const DAY_WIDTH = { maxWidth: 'calc(var(--spacing) * 410)' };
 
 /** The on-call read starts independently, even while the other three parts load. */
 export function ListDay({ children, onCall }: { children: ReactNode; onCall: ReactNode }) {
   return (
-    <div className="@container mx-auto" style={{ maxWidth: 'calc(var(--spacing) * 410)' }}>
+    <div className="@container mx-auto" style={DAY_WIDTH}>
       <div
         className="grid items-start @4xl:[--day-split:1] @7xl:[--day-wide:1] @7xl:[--day-first:1fr]"
         style={{
@@ -35,12 +37,10 @@ export function ListDayParts({
   now,
   schedule,
   personal,
-  route = false,
 }: {
   now: ReactNode;
   schedule: ReactNode;
   personal: ReactNode;
-  route?: boolean;
 }) {
   return (
     <>
@@ -59,17 +59,11 @@ export function ListDayParts({
         style={{
           gridRow: 'span calc(1 + 3 * var(--day-wide, 0))',
           paddingBottom: sectionGap,
-          paddingTop: route ? 'calc(var(--spacing) * 6 * var(--day-split, 0))' : undefined,
         }}
       >
         {schedule}
       </div>
-      <div
-        className="min-w-0"
-        style={{ paddingTop: route ? 'calc(var(--spacing) * 6 * var(--day-wide, 0))' : undefined }}
-      >
-        {personal}
-      </div>
+      <div className="min-w-0">{personal}</div>
     </>
   );
 }

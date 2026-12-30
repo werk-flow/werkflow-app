@@ -633,6 +633,49 @@ test('the greeting follows Berlin time and the profile, and the calendar is reac
   await expect(main.getByRole('heading', { name: 'Guten Morgen, Kim.', exact: true })).toBeVisible();
 });
 
+test('the greeting and Berlin date keep their spacing when a long first name wraps', async ({ page }) => {
+  await loadWorkerStyles(page);
+  await openStart(page, { stored: null }, '2026-11-17T10:00:00Z');
+  const main = MAIN(page);
+  const title = (name: string) => main.getByRole('heading', { name, level: 2, exact: true });
+  const date = main.getByText('Dienstag, 17. November', { exact: true });
+  const clock = main.getByRole('region', { name: 'Zeiterfassung', exact: true });
+  const check = async (label: string, phone: boolean) => {
+    const heading = title(label);
+    await expect(heading).toHaveCSS('font-size', phone ? '24px' : '26px');
+    await expect(heading).toHaveCSS('font-weight', '600');
+    await expect(heading).toHaveCSS('line-height', phone ? '30px' : '32.5px');
+    await expect(date).toHaveCSS('font-size', phone ? '14px' : '13px');
+    await expect(date).toHaveCSS('line-height', phone ? '21px' : '19.5px');
+    const bottom = await heading.evaluate((node) => node.getBoundingClientRect().bottom);
+    const top = await clock.evaluate((node) => node.getBoundingClientRect().top);
+    const gaps = await date.evaluate(
+      (node, edges) => {
+        const rect = node.getBoundingClientRect();
+        return [rect.top - edges.bottom, edges.top - rect.bottom];
+      },
+      { bottom, top },
+    );
+    expect(gaps).toEqual([4, 22]);
+  };
+  for (const width of [320, 375, 768, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await check('Guten Tag.', width < 640);
+  }
+  await page.setViewportSize({ width: 320, height: 900 });
+  const firstName = 'MaximilianeAlexandrineKatharinaElisabeth';
+  await page.evaluate(
+    ({ userId, organizationId, firstName }) =>
+      window.workerStartContract.setScope({ userId, organizationId, firstName, role: 'employee' }),
+    { ...EMPTY_DAY.snapshot, firstName },
+  );
+  const label = `Guten Tag, ${firstName}.`;
+  await check(label, true);
+  const heading = title(label);
+  expect(await heading.evaluate((node) => node.getBoundingClientRect().height)).toBeGreaterThan(30);
+  expect(await heading.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
+});
+
 test('one project link stays above the phone clock, moves into the desktop panel and leaves on expiry', async ({
   page,
 }) => {
