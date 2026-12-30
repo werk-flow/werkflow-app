@@ -7,6 +7,7 @@ import { z } from '@/lib/zod';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { logError } from '@/lib/logging';
 import { uuidSchema } from '@/lib/validation/uuid';
+import { provisionPhotoJourneyRelease } from './photo-journey-release';
 import { generateUniqueOrgCode } from './generate-code';
 import { CURRENT_ORG_COOKIE, CURRENT_ORG_MAX_AGE } from './cookies';
 import { getAuthenticatedUser } from '@/lib/data/cached';
@@ -132,6 +133,9 @@ export async function createOrganization(name: string): Promise<CreateOrganizati
       path: '/',
     });
 
+    if (existingOrganizations?.length === 0) {
+      await provisionPhotoJourneyRelease(admin, user, { organizationId, name: parsedName.data, uniqueCode });
+    }
     return { success: true, organizationId };
   } catch (error) {
     logError('createOrganization: unexpected failure', error);
