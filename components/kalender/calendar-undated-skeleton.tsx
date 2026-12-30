@@ -35,11 +35,15 @@ export function UndatedFrame({
       {rail ? (
         children
       ) : (
-        <div
-          className={cn('flex min-h-45 flex-col md:min-h-15', link ? 'justify-between' : 'justify-center')}
-        >
-          <div className={cn('@max-3xl:min-h-31', !link && 'flex flex-col justify-center')}>{children}</div>
-          {link && <div className="md:hidden">{link}</div>}
+        <div className="flex md:min-h-15">
+          <div aria-hidden className="grid gap-1 @3xl:hidden">
+            <div className="min-h-22 md:min-h-15" />
+            <div className="min-h-22 md:min-h-15" />
+          </div>
+          <div className={cn('flex min-w-0 flex-1 flex-col', link ? 'justify-between' : 'justify-center')}>
+            <div>{children}</div>
+            {link && <div className="md:hidden">{link}</div>}
+          </div>
         </div>
       )}
     </section>
@@ -52,11 +56,14 @@ export function previewGrid(layout: UndatedLayout) {
 
 export function previewCard(layout: UndatedLayout, index: number) {
   return cn(
-    'flex min-w-0 items-center gap-2 rounded-md border border-dashed border-input bg-card',
-    layout === 'rail' ? 'px-3 py-2.5' : 'px-2.5 py-2 max-md:p-3',
+    'flex min-w-0 rounded-md border border-dashed border-input bg-card',
+    layout === 'rail' ? 'px-3 py-2.5' : 'px-2.5 py-2',
     index >= 2 && 'max-md:hidden',
   );
 }
+
+/** On the phone the inner row brings the card's inset up to three spacing units on both axes. */
+export const PREVIEW_CARD_CONTENT = 'flex min-w-0 flex-1 items-center gap-2 px-0.5 py-1 md:px-0 md:py-0';
 
 export function CalendarUndatedSkeleton({
   layout = 'row',
@@ -80,17 +87,19 @@ export function CalendarUndatedSkeleton({
       <div className={previewGrid(layout)}>
         {Array.from({ length: layout === 'rail' ? 6 : 4 }, (_, index) => (
           <div className={previewCard(layout, index)} key={index}>
-            <div className="min-w-0 flex-1">
-              <Skeleton className="h-5 w-full" />
-              <Skeleton className="h-4 w-3/4" />
+            <div className={PREVIEW_CARD_CONTENT}>
+              <div className="min-w-0 flex-1">
+                <Skeleton className="h-5 w-full" />
+                <Skeleton className="h-4 w-3/4" />
+              </div>
+              <Skeleton className="size-4 md:hidden" />
+              {buttonSkeleton({
+                size: 'sm',
+                variant: 'ghost',
+                className: 'max-md:hidden',
+                children: 'Einplanen',
+              })}
             </div>
-            <Skeleton className="size-4 md:hidden" />
-            {buttonSkeleton({
-              size: 'sm',
-              variant: 'ghost',
-              className: 'max-md:hidden',
-              children: 'Einplanen',
-            })}
           </div>
         ))}
       </div>

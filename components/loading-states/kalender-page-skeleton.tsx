@@ -1,7 +1,7 @@
 'use client';
 
 import { CalendarPlus, Send } from 'lucide-react';
-import { BOARD_FILTER_LABEL, BOARD_FILTER_WIDTH } from '@/components/kalender/board/board-parts';
+import { BOARD_FILTER_LABEL, BoardFilterSlot } from '@/components/kalender/board/board-parts';
 import { CalendarViewTabs, MemberFilterLabel } from '@/components/kalender/calendar-view-tabs';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
 import { useOrganization } from '@/components/organization/organization-context';
@@ -54,7 +54,7 @@ export function CalendarHeaderSkeleton({ office, layout }: { office: boolean; la
         <Send />
         Einsätze
       </ButtonSkeleton>
-      <ButtonSkeleton size="sm" variant="link" className="*:px-0">
+      <ButtonSkeleton size="sm" variant="link" buttonClassName="px-0">
         0 geparkt
       </ButtonSkeleton>
     </>
@@ -103,14 +103,16 @@ export function CalendarHeaderSkeleton({ office, layout }: { office: boolean; la
           {office && (
             <>
               {wide ? <Skeleton className="h-9 w-40" /> : <IconButtonSkeleton className="hidden sm:block" />}
-              <ButtonSkeleton variant="outline" className="*:gap-1.5">
+              <ButtonSkeleton variant="outline" buttonClassName="gap-1.5">
                 <MemberFilterLabel count={null} />
               </ButtonSkeleton>
             </>
           )}
-          <ButtonSkeleton variant="outline" className={BOARD_FILTER_WIDTH}>
-            {BOARD_FILTER_LABEL}
-          </ButtonSkeleton>
+          <BoardFilterSlot>
+            <ButtonSkeleton variant="outline" className="w-full">
+              {BOARD_FILTER_LABEL}
+            </ButtonSkeleton>
+          </BoardFilterSlot>
         </>
       }
     />

@@ -15,7 +15,13 @@ import { useHydrated } from '@/hooks/use-hydrated';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { jobListHref } from '@/lib/jobs/list-page';
 import { cn } from '@/lib/utils';
-import { previewCard, previewGrid, UndatedFrame, type UndatedLayout } from './calendar-undated-skeleton';
+import {
+  PREVIEW_CARD_CONTENT,
+  previewCard,
+  previewGrid,
+  UndatedFrame,
+  type UndatedLayout,
+} from './calendar-undated-skeleton';
 
 const Planning = lazyDialog(() =>
   import('@/components/ki/ki-planning-dialog').then((m) => m.KiPlanningDialog),
@@ -64,13 +70,15 @@ function UndatedCards({
             onPointerEnter={Planning.preload}
             onClick={() => onPlan(job.id)}
           >
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-action font-semibold">{job.title}</span>
-              <span className="block truncate text-xs text-muted-foreground">{place || '—'}</span>
-            </span>
-            <ChevronRight className="size-4 shrink-0 text-muted-foreground md:hidden" aria-hidden />
-            <span className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'max-md:hidden' })}>
-              Einplanen
+            <span className={PREVIEW_CARD_CONTENT}>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-action font-semibold">{job.title}</span>
+                <span className="block truncate text-xs text-muted-foreground">{place || '—'}</span>
+              </span>
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground md:hidden" aria-hidden />
+              <span className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'max-md:hidden' })}>
+                Einplanen
+              </span>
             </span>
           </PlainButton>
         );

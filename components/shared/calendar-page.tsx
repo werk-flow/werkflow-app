@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { cn } from '@/lib/utils';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { EmbeddedCalendarContext } from '@/components/kalender/embedded-calendar-context';
 import { PageHeader } from './page-header';
@@ -142,27 +143,33 @@ export function CalendarPageHeader({
         title="Kalender"
         actions={embedded ? action : <div data-pattern-region="primary">{action}</div>}
         phoneAction={phoneAction}
-        subtitle={queue ? <div className="@max-3xl:min-h-10">{period}</div> : period}
+        subtitle={
+          queue ? (
+            <div className="flex">
+              <span aria-hidden className="h-10 @3xl:hidden" />
+              <div className="min-w-0">{period}</div>
+            </div>
+          ) : (
+            period
+          )
+        }
       />
       <div className="flex flex-col gap-2 px-4 py-2 sm:px-6 md:px-8 md:pt-4 2xl:px-10">
         {figures && <CalendarQueuePosition>{figures}</CalendarQueuePosition>}
         <div className="@container flex flex-wrap items-center gap-2">
-          <div
-            data-pattern-region={embedded ? undefined : 'tabs'}
-            className={queue ? 'min-w-0 @max-xs:w-full' : 'min-w-0'}
-          >
+          <div data-pattern-region={embedded ? undefined : 'tabs'} className="min-w-0 md:order-first">
             {tabs}
           </div>
           <div
             data-pattern-region={embedded ? undefined : 'tools'}
-            className="flex items-center gap-0.5 max-md:order-first max-md:w-full"
+            className="order-first flex items-center gap-0.5 max-md:w-full"
           >
             <div className="mr-auto text-action text-muted-foreground md:hidden">{phonePeriod}</div>
             {navigation}
           </div>
           <div
             data-pattern-region={embedded ? undefined : 'filters'}
-            className="ml-auto flex items-center gap-2"
+            className={cn('ml-auto flex items-center gap-2', queue && 'min-w-40 justify-end')}
           >
             {tools}
           </div>

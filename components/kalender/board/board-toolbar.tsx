@@ -16,12 +16,7 @@ import {
   type CalendarPreferences,
 } from '@/lib/calendar/preferences';
 
-import {
-  BOARD_FILTER_LABEL,
-  BOARD_FILTER_WIDTH,
-  BOARD_HORIZON_CLASS,
-  BoardDensityLabel,
-} from './board-parts';
+import { BOARD_FILTER_LABEL, BOARD_HORIZON_CLASS, BoardDensityLabel, BoardFilterSlot } from './board-parts';
 
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '@/hooks/use-media-query';
@@ -182,6 +177,28 @@ function BoardLayoutControls({ preferences, onChange }: Pick<BoardToolbarProps, 
   );
 }
 
+function BoardFilterTrigger({ activeFilters }: { activeFilters: number }) {
+  return (
+    <BoardFilterSlot>
+      <PopoverTrigger asChild>
+        <Button
+          variant="outline"
+          className="w-full border-input"
+          aria-label={activeFilters ? `${BOARD_FILTER_LABEL}, ${activeFilters} aktiv` : BOARD_FILTER_LABEL}
+        >
+          <SlidersHorizontal aria-hidden />
+          <span className="hidden @2xl:block">{BOARD_FILTER_LABEL}</span>
+          {activeFilters > 0 && (
+            <CountBadge tone="inverted" size="xs">
+              {activeFilters}
+            </CountBadge>
+          )}
+        </Button>
+      </PopoverTrigger>
+    </BoardFilterSlot>
+  );
+}
+
 export function BoardToolbar(props: BoardToolbarProps) {
   const { preferences, onChange, teams, showActualTime, board, phone, members } = props;
   const [open, setOpen] = useState(false);
@@ -198,21 +215,7 @@ export function BoardToolbar(props: BoardToolbarProps) {
         />
       )}
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button
-            variant="outline"
-            className={`${BOARD_FILTER_WIDTH} border-input`}
-            aria-label={activeFilters ? `${BOARD_FILTER_LABEL}, ${activeFilters} aktiv` : BOARD_FILTER_LABEL}
-          >
-            <SlidersHorizontal aria-hidden />
-            <span className="hidden @2xl:block">{BOARD_FILTER_LABEL}</span>
-            {activeFilters > 0 && (
-              <CountBadge tone="inverted" size="xs">
-                {activeFilters}
-              </CountBadge>
-            )}
-          </Button>
-        </PopoverTrigger>
+        <BoardFilterTrigger activeFilters={activeFilters} />
         <PopoverContent
           align="end"
           className="w-[min(20rem,calc(100vw-1rem))] space-y-4"
