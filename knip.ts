@@ -24,7 +24,7 @@ const TOOLING = [
   'lib/conventions/**',
   'lib/ui/{action-prechecks,dialog-discovery,role-prechecks}.ts',
   'lib/security/supabase-project-checks.ts',
-  // Read by scripts/inspect-production.ts and scripts/sync-dev-auth-from-prod.ts only.
+  // Only the production inspector and staging Auth sync use this.
   'lib/security/production-inspection.ts',
   // Read by scripts/prod-watch.ts only, which .github/workflows/prod-watch.yml runs.
   'lib/production-watch/**',
@@ -141,7 +141,7 @@ const config: KnipConfig = {
   ignoreIssues: {
     // The shadcn registry keeps its full component API (owner decision, CL-D4).
     'components/ui/**': ['exports', 'types', 'duplicates'],
-    // Generated from the DEV schema; every table type is exported by design.
+    // Generated types cover every table.
     'packages/database-types/database.types.ts': ['exports', 'types'],
     // A boundary module mirrors the export surface of the module it replaces.
     'tests/ui-contracts/*boundar*.{ts,tsx}': ['exports', 'types'],
