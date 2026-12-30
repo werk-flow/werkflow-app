@@ -70,7 +70,8 @@ const MAX_DEPTH = 4;
 /**
  * Why a write waits for the server's answer (realtime-and-caching.md,
  * "Feedback and stability"). `baseline` marks a write that should become
- * optimistic: the UI overhaul's screen waves empty it.
+ * optimistic: that debt only shrinks (lib/testing/publication/shrink-only-lists.ts),
+ * and the UI overhaul's screen waves empty it. A write with another reason may join.
  */
 const PENDING_REASONS: ReadonlySet<string> = new Set([
   'money',
@@ -80,7 +81,7 @@ const PENDING_REASONS: ReadonlySet<string> = new Set([
   'baseline',
 ]);
 
-/** `file::action` -> where the write shows that it waits, and why it waits. Shrink-only. */
+/** `file::action` -> where the write shows that it waits, and why it waits. */
 const PENDING_ONLY_WRITES: Readonly<Record<string, { pending: string; reason: string }>> = pendingOnlyWrites;
 
 /** "file::actionName" -> why this write needs no owner hook in this file. */

@@ -7,6 +7,7 @@ import ts from 'typescript';
 
 import { MEASUREMENT_DIGEST_SUPPORT_FILES } from '../../../eslint-rules/playwright-spec-rules.mjs';
 import { createProbeLinter } from '../../../eslint-rules/probe-linter.mjs';
+import { casesWithoutReason } from '../../conventions/register-reasons';
 
 // The screen or the URL can show what the UI echoed before the write
 // persisted; the database cannot. A helper therefore returns nothing, a
@@ -21,7 +22,7 @@ const HELPER_FOLDERS = [
 ];
 const DB_FOLDER = 'tests/golden/support/db';
 
-/** Helpers that return something else by purpose. Shrink-only: an entry leaves when its helper changes. */
+/** Helpers that return something else by purpose, each with its reason. An entry leaves when its helper changes. */
 const NON_PERSISTED_RETURNS: readonly { file: string; name: string; reason: string }[] = [
   {
     file: 'tests/golden/support/spec-helpers/work-artifact-dialog.ts',
@@ -31,7 +32,7 @@ const NON_PERSISTED_RETURNS: readonly { file: string; name: string; reason: stri
   {
     file: 'tests/audit/support/calendar-live.ts',
     name: 'expectCalendarChangeWithin',
-    reason: 'returns a measured duration',
+    reason: 'returns how long a calendar change took to show, not a saved row',
   },
   {
     file: 'tests/audit/support/lab-recorder.ts',
@@ -207,6 +208,13 @@ describe('persisted returns', () => {
       (entry) => !all.some((finding) => finding.file === entry.file && finding.name === entry.name),
     );
     expect(stale).toEqual([]);
+    expect(
+      casesWithoutReason(
+        Object.fromEntries(
+          NON_PERSISTED_RETURNS.map((entry) => [`${entry.file} ${entry.name}`, entry.reason]),
+        ),
+      ),
+    ).toEqual([]);
   });
 
   test('every Persisted alias is declared in db/ as Persisted<...>', () => {

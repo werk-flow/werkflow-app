@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
 import ts from 'typescript';
 import { listProductSources, parseProductSource, repositoryRoot } from './product-sources';
+import { casesWithoutReason } from './register-reasons';
 
 // One save is one route render (realtime-and-caching.md, "Checklist"). In
 // Next 16 a Server Action that revalidates (`revalidatePath`, `updateTag`, a
@@ -28,7 +29,7 @@ const REVALIDATING_CALLS = new Set(['revalidatePath', 'updateTag']);
 // explicit cookie write anywhere else counts.
 const SESSION_COOKIE_MODULE = 'lib/supabase/server.ts';
 
-/** Reviewed pairs of a client refresh and a revalidating action. Shrink-only. */
+/** Reviewed pairs of a client refresh and a revalidating action, each with its reason. */
 const REVIEWED_DOUBLE_RENDERS: readonly { file: string; action: string; reason: string }[] = [
   {
     file: 'app/(auth)/signup/signup-form.tsx',
@@ -260,6 +261,13 @@ test('every reviewed double render still exists', () => {
     (entry) => !findings.some((finding) => finding.file === entry.file && finding.action === entry.action),
   );
   expect(stale).toEqual([]);
+  expect(
+    casesWithoutReason(
+      Object.fromEntries(
+        REVIEWED_DOUBLE_RENDERS.map((entry) => [`${entry.file} ${entry.action}`, entry.reason]),
+      ),
+    ),
+  ).toEqual([]);
 });
 
 test('the check reports a refresh after a revalidating action and passes one after a plain action', () => {

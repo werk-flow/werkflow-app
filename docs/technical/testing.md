@@ -64,6 +64,8 @@ Use a reachable thread. A systemd user service, else a detached launcher, keeps 
 
 CI refuses a new entry or raised ceiling in a `SHRINK_ONLY_LISTS` list (`lib/testing/publication/shrink-only-lists.ts`). Fix the code. For a right exception, open a PR naming added entries and ask the owner for `approved: list growth` (agent context budget: `approved: context growth`). Never add one yourself: it waives the whole PR's growth. Changing one reruns Fast (`list-growth.yml`); if that fails, push a commit.
 
+An exception register is no shrink-only list: add the case with the reason it is right. Its own test fails on a missing reason (`lib/conventions/register-reasons.ts`), and the reviewer judges whether the reason is true.
+
 ## When a proof is valid
 
 A proof is a passing result whose fingerprint matches the current inputs; a later failure on the same inputs replaces it. Product code, migrations, generated types and `app/globals.css` are not browser-group inputs: selection covers them, and a selected group needs a pass on the current content of its selecting files. A comment edit keeps a proof.

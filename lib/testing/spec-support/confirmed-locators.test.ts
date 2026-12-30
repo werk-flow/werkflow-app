@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import ts from 'typescript';
 
 import { MEASUREMENT_DIGEST_SUPPORT_FILES } from '../../../eslint-rules/playwright-spec-rules.mjs';
+import { casesWithoutReason } from '../../conventions/register-reasons';
 
 // A browser assertion about a saved result reads the saved result
 // (testing.md, "Spec checklist"). Optimistic layers show a record before any
@@ -34,7 +35,7 @@ const SPEC_FOLDERS = ['tests/golden', 'tests/audit'];
 /** Support files that own no record locator: the database layer and the settle step. */
 const NOT_LOCATOR_OWNERS = ['tests/golden/support/db/', 'tests/golden/support/steps/interaction.ts'];
 
-/** Locators that find unconfirmed content by purpose. Shrink-only: an entry leaves when its function goes. */
+/** Locators that find unconfirmed content by purpose, each with its reason. An entry leaves when its function goes. */
 export const PENDING_STATE_LOCATORS: readonly { file: string; name: string; reason: string }[] = [
   {
     file: 'tests/golden/support/steps/shared.ts',
@@ -406,6 +407,11 @@ describe('confirmed outcome locators', () => {
       (entry) => !readFileSync(join(ROOT, entry.file), 'utf8').includes(`function ${entry.name}(`),
     );
     expect(stale).toEqual([]);
+    expect(
+      casesWithoutReason(
+        Object.fromEntries(PENDING_STATE_LOCATORS.map((entry) => [entry.name, entry.reason])),
+      ),
+    ).toEqual([]);
   });
 
   test('planted probes: an unwrapped record locator, a record function and an absence are found', () => {

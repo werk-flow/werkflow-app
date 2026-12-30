@@ -460,7 +460,7 @@ set local enable_seqscan = off;
 set local enable_mergejoin = off;
 do $$ declare
   -- Reads whose touched rows grow with the closed history, and why (werk-flow/werkflow-planning#340).
-  -- Shrink-only: a read that stops growing fails until its entry goes.
+  -- A read that stops growing fails until its entry goes, and so does an entry without its reason.
   history_reads constant jsonb := jsonb_build_object(
     'dokumente', 'The exact total: one index entry per document of the library, and its protected documents. The page itself reads what it shows.');
   -- The planner's index-end probes (get_actual_variable_range) read a few entries that change with
@@ -563,6 +563,9 @@ begin
     if jsonb_array_length((read || (read->'approvals'))->label) is distinct from 1 then
       raise exception 'expected one open row in % in the large company', label;
     end if;
+  end loop;
+  for label in select key from jsonb_each_text(history_reads) where length(btrim(value)) < 30 loop
+    raise exception 'hot read % has no reason in history_reads: say why its rows may grow with the history', label;
   end loop;
   select jsonb_object_agg(rel, seq_scans + index_scans) into seeded_scans from pg_temp.table_reads();
   for label, read in select key, value from jsonb_each(reads) loop
