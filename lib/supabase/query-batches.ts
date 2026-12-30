@@ -94,20 +94,42 @@ interface BatchAnswer<Row, ReadError> {
   complete?: true;
 }
 
-/** An unpaged answer of exactly `ROW_PAGE_SIZE` rows may be cut, and PostgREST does not say so. */
-function refuseCutAnswer<Row, ReadError>(
-  answer: BatchAnswer<Row, ReadError>,
-): BatchAnswer<Row, ReadError | PostgrestError> {
-  if (answer.complete || answer.data?.length !== ROW_PAGE_SIZE) return answer;
+/** A failure that this module finds in an answer PostgREST calls a success. */
+function readFailure(name: string, code: string, message: string): PostgrestError {
+  return { name, code, message, details: '', hint: '' };
+}
+
+type AnsweredRows<Row, ReadError> =
+  | { data: Row[]; error: null }
+  | { data: null; error: ReadError | PostgrestError };
+
+/**
+ * The rows of an answer, or its error. A list read answers `[]` when nothing
+ * matches. `data: null` without an error is an empty HTTP 404, as a gateway
+ * sends it, and says nothing about the rows.
+ */
+function answeredRows<Row, ReadError>(answer: {
+  data: Row[] | null;
+  error: ReadError | null;
+}): AnsweredRows<Row, ReadError> {
+  if (answer.error) return { data: null, error: answer.error };
+  if (answer.data) return { data: answer.data, error: null };
   return {
     data: null,
-    error: {
-      name: 'RowOverflowError',
-      code: 'row_overflow',
-      message: 'A batch filled the response limit, so rows may be missing.',
-      details: '',
-      hint: '',
-    },
+    error: readFailure('MissingPageError', 'missing_page', 'A list read answered neither rows nor an error.'),
+  };
+}
+
+/** An unpaged answer of exactly `ROW_PAGE_SIZE` rows may be cut, and PostgREST does not say so. */
+function refuseCutAnswer<Row, ReadError>(answer: BatchAnswer<Row, ReadError>): AnsweredRows<Row, ReadError> {
+  if (answer.complete || answer.data?.length !== ROW_PAGE_SIZE) return answeredRows(answer);
+  return {
+    data: null,
+    error: readFailure(
+      'RowOverflowError',
+      'row_overflow',
+      'A batch filled the response limit, so rows may be missing.',
+    ),
   };
 }
 
@@ -149,23 +171,23 @@ export const ROW_PAGE_SIZE = 1_000;
 
 /**
  * Reads every row through `range` pages until a short page, or reports an
- * overflow once more than `cap` rows exist. The page builder must apply a
+ * overflow once more than `cap` rows exist. A page that answers neither rows
+ * nor an error fails the read with `missing_page`. The page builder must apply a
  * deterministic order (end with an `id` tiebreaker) or pages can overlap.
  */
 export async function readAllRows<Row, ReadError extends { message: string }>(
   page: (from: number, to: number) => PromiseLike<{ data: Row[] | null; error: ReadError | null }>,
   options: { cap: number },
-): Promise<{ data: Row[]; error: ReadError | null; overflow: boolean }> {
+): Promise<{ data: Row[]; error: ReadError | PostgrestError | null; overflow: boolean }> {
   if (!Number.isInteger(options.cap) || options.cap < 1)
     throw new Error('A row cap must be a positive integer.');
   const rows: Row[] = [];
   for (let from = 0; ; from += ROW_PAGE_SIZE) {
-    const result = await page(from, from + ROW_PAGE_SIZE - 1);
-    if (result.error) return { data: [], error: result.error, overflow: false };
-    const batch = result.data ?? [];
-    rows.push(...batch);
+    const result = answeredRows(await page(from, from + ROW_PAGE_SIZE - 1));
+    if (result.data === null) return { data: [], error: result.error, overflow: false };
+    rows.push(...result.data);
     if (rows.length > options.cap) return { data: [], error: null, overflow: true };
-    if (batch.length < ROW_PAGE_SIZE) return { data: rows, error: null, overflow: false };
+    if (result.data.length < ROW_PAGE_SIZE) return { data: rows, error: null, overflow: false };
   }
 }
 
@@ -188,7 +210,7 @@ export async function readCompleteRows<Row, ReadError extends { message: string 
   cap: number,
 ): Promise<{
   data: Row[];
-  error: ReadError | { code: 'row_overflow'; message: string } | null;
+  error: ReadError | PostgrestError | { code: 'row_overflow'; message: string } | null;
   complete: true;
 }> {
   const result = await readAllRows(page, { cap });

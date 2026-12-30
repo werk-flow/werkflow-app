@@ -25,7 +25,7 @@ import { getDayBounds } from './action-access';
  * Best-effort: clock out the current user in any org where they are currently working today.
  * Used before sign-out so users don't get "stuck clocked in".
  */
-// separate-writes: independent — the open session and every organization's open day end in a write of its own; one refusal must not keep the person clocked in elsewhere, and the answer names the organizations that failed. Ending an irregular session takes two: the first marks it recovery_required, the second ends it. The mark must survive a failed end, because it keeps the session out of the normal flow until the person or the office settles its time.
+// separate-writes: independent — the open session and every organization's open day end in a write of its own; one refusal must not keep the person clocked in elsewhere, and the answer names the organizations that failed. A session already marked recovery_required, or open for 30 hours or more, ends in one recover_end call. When the normal end answers recovery_required, it has set that mark, and a second call ends the session. The mark must survive a failed end, because it keeps the session out of the normal flow until the person or the office settles its time.
 export async function clockOutBeforeSignOut(): Promise<
   { success: true; clockedOutOrgIds: string[] } | (ActionFailure & { failedOrgIds?: string[] })
 > {

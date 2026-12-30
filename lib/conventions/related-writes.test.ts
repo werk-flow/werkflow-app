@@ -19,9 +19,10 @@ import { stringValue, unwrap } from './query-chains';
 // or review_time_entries do.
 //
 // The scan covers every exported function of a 'use server' module under app/
-// and lib/. A write is an `.insert(`, `.update(`, `.upsert(` or `.delete(` on a
-// `.from(...)` chain (storage excluded), also through a variable or a local
-// function that holds the chain, or an `.rpc(name)` whose name is chosen at runtime or does not
+// and lib/. A write is any `.insert(` or `.upsert(`, which only the database
+// client has here, an `.update(` or `.delete(` with a `.from(...)` anywhere in
+// what it is called on (storage excluded), also in a local variable or function
+// named there, or an `.rpc(name)` whose name is chosen at runtime or does not
 // start with a read verb and is neither a named read (READ_RPC_NAMES) nor the
 // attempt counter (UNRELATED_RPC_NAMES). Writes of functions declared in the
 // same module count where they are called. A call to an imported function counts
@@ -34,7 +35,9 @@ import { stringValue, unwrap } from './query-chains';
 // directly above it says why they stay apart (call-reasons.ts). Calls through an
 // object, such as a namespace import or a default import, are out of reach.
 
-const WRITE_METHODS = new Set(['insert', 'update', 'upsert', 'delete']);
+/** Only the database client has these. A map, a hash or a cookie jar has the other two. */
+const TABLE_ONLY_WRITES = new Set(['insert', 'upsert']);
+const SHARED_WRITES = new Set(['update', 'delete']);
 const READ_RPC =
   /^(get|list|search|generate|read|count|is|has|can|find|load|select|resolve|check|preview|evaluate|calculate|compute)_/;
 /** Stable SQL reads whose names start with no read verb. */
@@ -73,13 +76,14 @@ function memberCall(call: ts.CallExpression): { method: string; receiver: ts.Exp
   return method === undefined ? undefined : { method, receiver: callee.expression };
 }
 
-/** Every value a local variable or arrow function of this name holds in the functions around `node` and in the module. */
-function heldValues(node: ts.Node, name: string): ts.Expression[] {
-  const values: ts.Expression[] = [];
+/** Every value a local variable or function of this name holds in the functions around `node` and in the module. */
+function heldValues(node: ts.Node, name: string): ts.Node[] {
+  const values: ts.Node[] = [];
   for (let scope: ts.Node | undefined = node; scope; scope = scope.parent) {
     if (!ts.isFunctionLike(scope) && !ts.isSourceFile(scope)) continue;
     const owner = scope;
     ts.forEachChild(owner, function visit(child) {
+      if (ts.isFunctionDeclaration(child) && child.name?.text === name && child.body) values.push(child.body);
       // Another function's variable of the same name is another variable.
       if (ts.isFunctionLike(child) && !(child.pos <= node.pos && node.end <= child.end)) return;
       if (ts.isVariableDeclaration(child) && ts.isIdentifier(child.name) && child.name.text === name) {
@@ -98,26 +102,28 @@ function heldValues(node: ts.Node, name: string): ts.Expression[] {
   return values;
 }
 
-/** Whether the value is a query on a table, not yet awaited: a `.from(…)` chain, or a variable or local function that holds one. */
-function isTableQuery(value: ts.Expression, depth = 0): boolean {
-  const node = unwrap(value);
-  if (depth > 4 || ts.isAwaitExpression(node.parent)) return false;
-  if (ts.isIdentifier(node)) return heldValues(node, node.text).some((held) => isTableQuery(held, depth + 1));
-  if (ts.isConditionalExpression(node))
-    return isTableQuery(node.whenTrue, depth) || isTableQuery(node.whenFalse, depth);
-  if (ts.isArrowFunction(node) && !ts.isBlock(node.body)) return isTableQuery(node.body, depth + 1);
-  if (!ts.isCallExpression(node)) return false;
-  const member = memberCall(node);
-  if (!member) return ts.isIdentifier(node.expression) && isTableQuery(node.expression, depth);
-  return member.method === 'from'
-    ? !/\.storage\b/.test(member.receiver.getText())
-    : isTableQuery(member.receiver, depth);
+/** `.from(` on these names no table: a storage bucket and the built-in converters. */
+const NO_TABLE = /\.storage\b|^(Array|Buffer|Uint8Array)$/;
+
+/** Whether a table, `….from(…)` outside storage, is named anywhere in the node or in a local name it uses. */
+function namesTable(node: ts.Node, seen = new Set<ts.Node>()): boolean {
+  if (seen.has(node)) return false;
+  seen.add(node);
+  if (ts.isCallExpression(node)) {
+    const member = memberCall(node);
+    if (member?.method === 'from' && !NO_TABLE.test(member.receiver.getText())) return true;
+  }
+  if (ts.isIdentifier(node)) return heldValues(node, node.text).some((held) => namesTable(held, seen));
+  // The name behind a dot is a member, not a local name.
+  if (ts.isPropertyAccessExpression(node)) return namesTable(node.expression, seen);
+  return ts.forEachChild(node, (child) => namesTable(child, seen)) ?? false;
 }
 
 function isDirectWrite(call: ts.CallExpression): boolean {
   const member = memberCall(call);
   if (!member) return false;
-  if (WRITE_METHODS.has(member.method)) return isTableQuery(member.receiver);
+  if (TABLE_ONLY_WRITES.has(member.method)) return true;
+  if (SHARED_WRITES.has(member.method)) return namesTable(member.receiver);
   const name = stringValue(call.arguments[0] && unwrap(call.arguments[0]));
   if (member.method !== 'rpc') return false;
   // A name chosen at runtime may be a write.
@@ -344,13 +350,6 @@ function writeCounts(modules: readonly ModuleFacts[]): WriteCounts {
   return counts;
 }
 
-/** The top-level statement that declares the function, which its comment stands above. */
-function declaringStatement(declaration: ts.Node): ts.Node {
-  let node = declaration;
-  while (!ts.isSourceFile(node.parent)) node = node.parent;
-  return node;
-}
-
 /**
  * Every exported function of a `'use server'` module that writes twice on one
  * path without its own reason, and every reason that excuses no such function.
@@ -364,7 +363,7 @@ function separateWriteProblems(files: readonly string[], host: SourceHost): stri
     const problems = actions.flatMap(([name, writes]) => {
       const declaration = local.get(name);
       if (writes < FINDING_WRITES || !declaration) return [];
-      const problem = reasons.problemAt(declaringStatement(declaration));
+      const problem = reasons.problemAt(declaration);
       return problem === null ? [] : [`${file}::${name} ${problem}`];
     });
     const unused = reasons
@@ -442,6 +441,23 @@ describe('an action states why its writes stay separate', () => {
     ]);
   });
 
+  test('a reason above two declarations counts for the first one only', () => {
+    const declared = (first: string, second: string): string[] => {
+      const text = `'use server';\n// separate-writes: outside-system — ${WHY}\nexport const first = async () => { ${first} }, second = async () => { ${second} };`;
+      return separateWriteProblems(['lib/probe/actions.ts'], (file) =>
+        file === 'lib/probe/actions.ts' ? text : null,
+      );
+    };
+    const missing =
+      'lib/probe/actions.ts::second has no "// separate-writes: <reason> — <why>" comment directly above it';
+    expect(declared(TWO_WRITES, '')).toEqual([]);
+    expect(declared(TWO_WRITES, TWO_WRITES)).toEqual([missing]);
+    expect(declared('', TWO_WRITES)).toEqual([
+      missing,
+      'lib/probe/actions.ts:2 excuses no action that writes twice; remove the comment',
+    ]);
+  });
+
   test('an unknown reason, a missing explanation and a reason without two writes are refused', () => {
     expect(problems([`// separate-writes: reviewed — ${WHY}`, TWO_WRITES])[0]).toContain(
       'has the unknown separate-writes reason "reviewed"',
@@ -463,6 +479,11 @@ describe('an action states why its writes stay separate', () => {
       "await db.from('job_assignments')['insert'](row);",
       "await db['from']('job_assignments').insert(row);",
       "await (db.from('job_assignments').insert)(row);",
+      "await (cached ?? db.from('job_assignments')).insert(row);",
+      "await (cached ?? db.from('job_assignments')).delete().eq('id', row);",
+      "function table() { return db.from('job_assignments'); } await table().insert(row);",
+      "function table() { return db.from('job_assignments'); } await table().update(row).eq('id', row);",
+      'await assignments.upsert(row);',
       "await db['rpc']('assign_job', row);",
       "await (db.rpc)('assign_job', row);",
       'await db.rpc(operation, row);',
@@ -474,6 +495,8 @@ describe('an action states why its writes stay separate', () => {
     for (const harmless of [
       "const q = db.from('job_assignments'); await q.select('id');",
       'const seen = new Set(); seen.delete(row);',
+      'const seen = new Set(Array.from(rows)); seen.delete(row);',
+      "createHash('sha256').update(Buffer.from(row));",
       "const { data: rows } = await db.from('job_assignments').select('id'); rows.update(row);",
       "await db.storage.from('files').update(row);",
     ])

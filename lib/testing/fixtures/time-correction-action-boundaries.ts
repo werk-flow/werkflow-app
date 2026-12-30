@@ -376,10 +376,10 @@ const sourceLinks = (count: number) =>
     request_id: longRequestId,
     revision: 1,
     ordinal: index + 1,
-    source_kind: 'time_segment',
+    source_kind: 'canonical_segment',
     source_version: '1',
     time_entry_id: null,
-    time_segment_id: `segment-${index + 1}`,
+    time_segment_id: `86000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
     time_session_id: null,
     correction_application_id: null,
   }));
@@ -404,4 +404,16 @@ assert.deepEqual(sentSources, [
 ]);
 tables.time_correction_request_sources = sourceLinks(LIST_ROW_CAP + 1);
 assert.deepEqual(await resubmitLongRequest(), { success: false, error: 'load_failed' });
+// An empty HTTP 404 answers neither rows nor an error, on the first page or the second.
+tables.time_correction_request_sources = links;
+for (const missing of [1, 2]) {
+  let page = 0;
+  world.readAnswers.set('time_correction_request_sources', () => {
+    page += 1;
+    return page === missing ? { data: null, error: null } : {};
+  });
+  assert.deepEqual(await resubmitLongRequest(), { success: false, error: 'load_failed' });
+  assert.equal(page, missing);
+}
+world.readAnswers.delete('time_correction_request_sources');
 assert.equal(sentSources.length, 1, 'an incomplete revision is submitted');
