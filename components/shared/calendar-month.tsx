@@ -22,7 +22,7 @@ export function useDesktopMonth(): boolean {
 
 // With the parking panel beside the grid, scroll inside the calendar before a title disappears.
 function monthColumns(desktop: boolean) {
-  return { gridTemplateColumns: desktop ? 'repeat(7, minmax(100px, 1fr))' : 'repeat(7, minmax(46px, 1fr))' };
+  return { gridTemplateColumns: desktop ? 'repeat(7, minmax(100px, 1fr))' : 'repeat(7, minmax(45px, 1fr))' };
 }
 
 /** The weekday line and equal weeks fill the calendar's scroller, even in a short month. */
@@ -302,7 +302,7 @@ function monthDateHeader({ cell, desktop, touch, label, children, onOpen, onPlan
       data-month-day-number={cell.date}
       className={cn(
         'flex shrink-0 items-center rounded-sm text-sm tabular-nums hover:bg-hover-ghost',
-        desktop ? 'size-6 justify-center' : 'w-full flex-col gap-0.5 pt-1',
+        desktop ? 'size-6 justify-center' : 'w-full min-w-11 flex-col gap-0.5 pt-1',
         cell.inMonth && 'font-semibold',
         (cell.isPast || !cell.inMonth) && 'text-muted-foreground',
         cell.isToday &&

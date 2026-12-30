@@ -285,7 +285,7 @@ test.describe('month on touch screens', () => {
     });
   }
 
-  for (const width of [375, 390]) {
+  for (const width of [320, 375, 390]) {
     test(`at ${width} the month fits seven day targets with marks and no hidden cards`, async ({ page }) => {
       await page.setViewportSize({ width, height: 812 });
       const grid = page.getByRole('grid', { name: 'Monatskalender' });
@@ -367,7 +367,7 @@ async function weekBoxes(region: Locator) {
   );
 }
 
-for (const width of [375, 768, 1280]) {
+for (const width of [320, 375, 768, 1280, 1920]) {
   test(`at ${width} loading and ready share the weekday line and week heights with and without a date`, async ({
     page,
   }) => {

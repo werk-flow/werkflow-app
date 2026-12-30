@@ -71,6 +71,16 @@ test('Tab reaches today as the one day stop and arrow keys move inside the grid'
   expect(await tabStops(page)).toEqual(['2026-07-05']);
 });
 
+test('at 320 the last Sunday stays fully visible when moving right from Saturday', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 812 });
+  await expect(card(page, 'Monatsauftrag')).toHaveCount(0);
+  await monthCell(page, '2026-07-04').focus();
+  await page.keyboard.press('ArrowRight');
+  const sunday = monthCell(page, '2026-07-05');
+  await expect(sunday).toBeFocused();
+  await expect(sunday.getByRole('button')).toBeInViewport({ ratio: 1 });
+});
+
 test('Enter and Space open the focused day, Enter on a chip opens the chip', async ({ page }) => {
   await monthCell(page, '2026-06-17').focus();
   await page.keyboard.press('Enter');
