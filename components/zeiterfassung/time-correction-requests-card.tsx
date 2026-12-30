@@ -1,6 +1,7 @@
 'use client';
 
 import { RotateCcw } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -81,9 +82,8 @@ export function TimeCorrectionRequestCard({
   selection,
   answer,
   onAnswer,
-  withdraw,
-  resubmit,
   review,
+  ...requester
 }: RowProps) {
   const reason = (
     <div>
@@ -148,12 +148,35 @@ export function TimeCorrectionRequestCard({
         </>
       }
     >
-      {!request.canResubmit && reason}
-      {(request.canWithdraw || request.canResubmit) && (
-        <RequesterActions request={request} busy={busy} withdraw={withdraw} resubmit={resubmit} />
-      )}
-      {request.canReview && <ReviewButtons review={review} busy={busy} />}
+      <CorrectionFooter inline={request.canReview && !selection} reason={!request.canResubmit && reason}>
+        {(request.canWithdraw || request.canResubmit) && (
+          <RequesterActions request={request} busy={busy} {...requester} />
+        )}
+        {request.canReview && <ReviewButtons review={review} busy={busy} />}
+      </CorrectionFooter>
     </CorrectionRow>
+  );
+}
+
+function CorrectionFooter({
+  inline,
+  reason,
+  children,
+}: {
+  inline: boolean;
+  reason: ReactNode;
+  children: ReactNode;
+}) {
+  return inline ? (
+    <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
+      {reason}
+      <div className="grow">{children}</div>
+    </div>
+  ) : (
+    <>
+      {reason}
+      {children}
+    </>
   );
 }
 

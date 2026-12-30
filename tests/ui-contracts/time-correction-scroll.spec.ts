@@ -61,30 +61,50 @@ test('phone history leaves the entries heading above the dock and shows the full
   await expect(page.getByRole('button', { name: 'Filter', exact: true })).toBeFocused();
 });
 
-test('Tab reveals every office action in both stacked corrections and continues to the entries', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await page.addInitScript(() => {
-    window.correctionHistory = { total: 2, submitted: 'office' };
-  });
-  await openContractFixture(page, 'entry-history-buero', {
-    stylesheet: true,
-    extraCss: appFonts() + 'main { padding-inline: 1rem; }',
-  });
-  const list = page.getByRole('region', { name: 'Korrekturliste' });
-  await list.focus();
-  for (const row of ['history-1', 'history-2']) {
-    for (const name of ['Kommentar', 'Rückfrage', 'Ablehnen', 'Freigeben']) {
-      await page.keyboard.press('Tab');
-      const action = list.getByTestId(`time-correction-${row}`).getByRole('button', { name, exact: true });
-      await expect(action).toBeFocused();
-      await expect(action).toBeInViewport({ ratio: 1 });
+for (const width of [375, 1280, 1920]) {
+  test(`office history at ${width} px shows complete review actions and tabs through both rows to entries`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await page.addInitScript(() => {
+      window.correctionHistory = { total: 2, submitted: 'office' };
+    });
+    const desktop = width >= 1280;
+    await openContractFixture(page, 'entry-history-buero', {
+      stylesheet: true,
+      extraCss:
+        appFonts() + (desktop ? 'main { padding-inline: 280px 42px; }' : 'main { padding-inline: 1rem; }'),
+    });
+    const list = page.getByRole('region', { name: 'Korrekturliste' });
+    await list.focus();
+    await page.evaluate(() => document.fonts.ready);
+    for (const row of ['history-1', 'history-2']) {
+      const fitsAtRest = desktop && row === 'history-1';
+      for (const name of ['Kommentar', 'Rückfrage', 'Ablehnen', 'Freigeben']) {
+        const action = list.getByTestId(`time-correction-${row}`).getByRole('button', { name, exact: true });
+        if (fitsAtRest) await expect(action).toBeInViewport({ ratio: 1 });
+        await page.keyboard.press('Tab');
+        await expect(action).toBeFocused();
+        await expect(action).toBeInViewport({ ratio: 1 });
+        if (fitsAtRest) {
+          expect(await list.evaluate((pane) => pane.scrollTop), name).toBe(0);
+          const clearance = await list.evaluate((pane) => {
+            const button = document.activeElement;
+            if (!button) throw new Error('Missing focused action');
+            const style = getComputedStyle(button);
+            const ring = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+            const rect = button.getBoundingClientRect();
+            const edge = pane.getBoundingClientRect();
+            return Math.min(edge.bottom - rect.bottom, edge.right - rect.right) - ring;
+          });
+          expect(clearance, name).toBeGreaterThanOrEqual(0);
+        }
+      }
     }
-  }
-  await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Zeit nachtragen', exact: true })).toBeFocused();
-});
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: 'Zeit nachtragen', exact: true })).toBeFocused();
+  });
+}
 
 for (const width of [375, 768]) {
   test(`history at ${width} px shows the question at rest and on Tab and the entire draft on return`, async ({
