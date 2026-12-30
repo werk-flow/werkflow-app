@@ -44,13 +44,14 @@ const admin = 'https://madeup.supabase.co/auth/v1/admin/users';
 const sql = 'https://api.supabase.com/v1/projects/madeup/database/query/read-only';
 
 async function failedCreation(
-  reply: 'occupied' | 'unmarked' | 'lost' | 'race' | 'replaced' | { email: string },
+  reply: 'occupied' | 'unmarked' | 'lost' | 'race' | 'other-journey' | 'replaced' | { email: string },
 ) {
   const lines: string[] = [];
   const kit = fakeKit(lines);
   const calls: string[] = [];
   const queries: string[] = [];
   let issuance: string | undefined;
+  let journey: string | undefined;
   let createdEmail: string | undefined;
   const answer = async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
     const url = String(input);
@@ -75,6 +76,7 @@ async function failedCreation(
       return Response.json([]);
     }
     if (url === admin && typeof init?.body === 'string') {
+      journey = /"werkflow_agent_journey":"([^"]+)"/.exec(init.body)?.[1];
       issuance = /"werkflow_agent_issuance":"([a-f0-9]+)"/.exec(init.body)?.[1];
       createdEmail = /"email":"([^"]+)"/.exec(init.body)?.[1];
     }
@@ -90,6 +92,7 @@ async function failedCreation(
         email: typeof reply === 'string' ? adminEmail : reply.email,
         app_metadata: {
           werkflow_agent_run: reply === 'lost' ? 'changed' : run,
+          werkflow_agent_journey: reply === 'other-journey' ? 'invoice' : journey,
           werkflow_agent_issuance: reply === 'race' ? 'another-creation' : issuance,
         },
       });
@@ -112,7 +115,8 @@ async function failedCreation(
   }
   if (reply !== 'occupied') {
     expect(createdEmail).toBe(adminEmail);
-    expect(issuance).toBeTruthy();
+    expect(journey).toBe('photo-link');
+    expect(issuance).toMatch(/^[a-f0-9]{48}$/);
     expect(lines.join(' ')).not.toContain(issuance ?? '');
   }
   expect(lines.at(-1)).toContain('result=failed');
@@ -133,6 +137,7 @@ test('an occupied run id stops before creation, re-key or cleanup', async () => 
 test('a concurrent creation, replaced actor or changed Admin address cannot be re-keyed with the same run mark', async () => {
   for (const reply of [
     'race',
+    'other-journey',
     'replaced',
     { email: `agent+${run}@werkflow-agents.test` },
     { email: runMemberEmail(run, 'employee') },
