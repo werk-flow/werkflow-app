@@ -5,7 +5,7 @@ import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
 
-import { loggedRead, logReadErrors } from '@/lib/data/read-request-cache';
+import { loggedRead } from '@/lib/data/read-request-cache';
 import { authenticateAndAuthorize, type AuthContext } from '@/lib/jobs/auth';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { isJsonRecord, toJson } from '@/lib/supabase/json';
@@ -40,7 +40,7 @@ import {
 import {
   artifactTargetOf,
   readArtifactForDetail,
-  readMeasurementLines,
+  readArtifactDetailRows,
   refuseHiddenCoworkerDraft,
   toVisibleArtifactDetail,
 } from './detail';
@@ -104,71 +104,19 @@ export async function getWorkArtifactDetail(
   if (!opened.success) return opened;
   const { admin } = opened;
   const orgId = auth.context.orgId;
-  const [revisions, actions, lines, defects, changes, documents, sources, extra] = await Promise.all([
-    // unpaged-read: one-record — the revisions of one Arbeitsnachweis: one row per save by a person.
-    admin
-      .from('work_artifact_revisions')
-      .select('*')
-      .eq('organization_id', orgId)
-      .eq('artifact_id', artifactId)
-      .order('revision_number', { ascending: false }),
-    // unpaged-read: one-record — the review and signature steps of one Arbeitsnachweis, each taken by a person.
-    admin
-      .from('work_artifact_actions')
-      .select('*')
-      .eq('organization_id', orgId)
-      .eq('artifact_id', artifactId)
-      .order('created_at', { ascending: false }),
-    readMeasurementLines(admin, orgId, artifactId),
-    // unpaged-read: one-record — one row per revision of one Arbeitsnachweis (its primary key is revision_id).
-    admin
-      .from('work_artifact_defect_details')
-      .select('*, work_artifact_revisions!inner(artifact_id)')
-      .eq('organization_id', orgId)
-      .eq('work_artifact_revisions.artifact_id', artifactId),
-    // unpaged-read: one-record — one row per revision of one Arbeitsnachweis (its primary key is revision_id).
-    admin
-      .from('work_artifact_change_details')
-      .select('*, work_artifact_revisions!inner(artifact_id)')
-      .eq('organization_id', orgId)
-      .eq('work_artifact_revisions.artifact_id', artifactId),
-    // unpaged-read: one-record — the files linked to one Arbeitsnachweis, each linked or exported by a step of its own.
-    admin
-      .from('work_artifact_revision_documents')
-      .select(
-        '*, work_artifact_revisions!inner(artifact_id), ordinary_documents(id, organization_id, deleted_at, category, retention_class, uploaded_by, inventory_goods_receipt_originals(document_id))',
-      )
-      .eq('organization_id', orgId)
-      .eq('work_artifact_revisions.artifact_id', artifactId)
-      .order('created_at'),
-    // unpaged-read: one-record — the times and materials linked to one Arbeitsnachweis, each linked by a step of its own.
-    admin
-      .from('work_artifact_revision_sources')
-      .select('*, work_artifact_revisions!inner(artifact_id)')
-      .eq('organization_id', orgId)
-      .eq('work_artifact_revisions.artifact_id', artifactId)
-      .order('created_at'),
+  const [rows, extra] = await Promise.all([
+    readArtifactDetailRows(admin, orgId, artifactId),
     opened.artifact.kind === 'change_work' ? readFieldArtifactExtra(orgId, artifactId) : null,
   ]);
-  const errors = [revisions, actions, lines, defects, changes, documents, sources].map(({ error }) => error);
-  if (errors.some(Boolean)) {
-    logReadErrors('getWorkArtifactDetail: read failed', ...errors);
-    return { success: false, error: 'work_artifact_load_failed' };
-  }
-  const canReview = await canReviewArtifact(auth.context, opened, revisions.data ?? [], opened.via);
+  if (!rows) return { success: false, error: 'work_artifact_load_failed' };
+  const canReview = await canReviewArtifact(auth.context, opened, rows.revisions, opened.via);
   // A permission or Nachtrag that could not be read fails the detail, never hides it.
   if (canReview === null || extra === 'load_failed')
     return { success: false, error: 'work_artifact_load_failed' };
   const viewer = { canReview, leadReadOnly: opened.via === 'lead', ...(extra ? { extra } : {}) };
   const detail = toVisibleArtifactDetail(auth.context, opened.artifact, {
-    revisions: revisions.data ?? [],
-    actions: actions.data ?? [],
-    lines: lines.data ?? [],
-    defects: defects.data ?? [],
-    changes: changes.data ?? [],
-    documents: documents.data ?? [],
+    ...rows,
     audience: opened.via === 'lead' ? 'shared-report' : audience.data,
-    sources: sources.data ?? [],
   });
   return { success: true, artifact: { ...viewer, ...detail } };
 }

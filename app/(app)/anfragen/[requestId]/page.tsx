@@ -31,6 +31,7 @@ import {
   type LabelWave,
 } from '@/lib/requests/detail-reads';
 import { formatProfileName, getManagerAssigneeOptions } from '@/lib/members/profile-name';
+import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 
 /** The request's history as its card lists it: who acted, and whether WerkFlow KI made the change. */
 function historyEntries(
@@ -130,6 +131,22 @@ function readRequestWave(admin: AdminClient, membership: UserOrg, requestId: str
   ]);
 }
 
+/** The whole history of the request, the newest step first. */
+function readRequestEvents(admin: AdminClient, organizationId: string, requestId: string) {
+  return readCompleteRows(
+    (from, to) =>
+      admin
+        .from('client_request_events')
+        .select('*')
+        .eq('request_id', requestId)
+        .eq('organization_id', organizationId)
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(from, to),
+    LIST_ROW_CAP,
+  );
+}
+
 export default async function AnfrageDetailPage({ params }: { params: Promise<{ requestId: string }> }) {
   const { requestId } = await params;
 
@@ -161,13 +178,7 @@ export default async function AnfrageDetailPage({ params }: { params: Promise<{ 
       billingPartiesResult,
     ],
   ] = await Promise.all([
-    // unpaged-read: one-record — the history of one customer request: one row per step the customer or the office took.
-    admin
-      .from('client_request_events')
-      .select('*')
-      .eq('request_id', requestId)
-      .eq('organization_id', activeOrgId)
-      .order('created_at', { ascending: false }),
+    readRequestEvents(admin, activeOrgId, requestId),
     readRequestWave(admin, membership, requestId),
   ]);
 

@@ -26,8 +26,9 @@ import {
 // `{ head: true }`, or when it runs inside the page callback of `readAllRows`,
 // `readCompleteRows` or `readInBatches`. A builder returned by a local factory
 // (`const base = () => admin.from(…)…`) is bounded when every call of the
-// factory is. A read that something else bounds (the entries of one day, the
-// versions of one document) says so in a comment directly above it:
+// factory is. Few rows today bound nothing: the rows of one record or one day are
+// paged too. A read that something else limits (a unique key, a limit the
+// database enforces) says so in a comment directly above it:
 // `// unpaged-read: <reason> — <why>`, with a reason from UNPAGED_READ_REASONS
 // and one comment per read (call-reasons.ts).
 //
@@ -92,8 +93,7 @@ const UNPAGED_READ_REASONS = {
   'one-row': 'a unique key, or the function itself, answers with at most one row',
   'array-value': 'the function returns one array value, not a set of rows, so the row cap never cuts it',
   capped: 'the input schema or the database refuses more rows than the comment names',
-  'one-day': "one person's rows of one day",
-  'one-record': 'the rows of one parent record, each added by a separate step of a person',
+  'outside-key': 'an outside system gives the key to one row, and no rule of the database repeats that',
   'small-table': 'the function reads a table of SMALL_ORGANIZATION_TABLES',
 } as const;
 
@@ -406,8 +406,8 @@ test('the scan reports the silently truncated read and accepts the bounded forms
 });
 
 test('each unpaged read states its own reason, and no reason stands without one', () => {
-  const WHY = 'the history of one project, one row per change by hand';
-  const reason = `// unpaged-read: one-record — ${WHY}`;
+  const WHY = 'the save function refuses a project with more than 200 rows';
+  const reason = `// unpaged-read: capped — ${WHY}`;
   const problems = (...lines: string[]): string[] =>
     unexplainedReads(
       'lib/planted.ts',
@@ -422,13 +422,25 @@ test('each unpaged read states its own reason, and no reason stands without one'
   expect(problems(reason, jobs, jobs)).toEqual([
     'lib/planted.ts:4 the read of jobs has no "// unpaged-read: <reason> — <why>" comment directly above it',
   ]);
-  expect(problems(reason, `${jobs} ${rows}`)).toEqual([
-    'lib/planted.ts:3 the read of rpc:list_rows shares its unpaged-read comment with another case; give each its own',
+  // A reason belongs to the read it stands before, not to the next one in its line, bounded or not.
+  const second =
+    'the read of rpc:list_rows has no "// unpaged-read: <reason> — <why>" comment directly above it';
+  expect(problems(reason, `${jobs} ${rows}`)).toEqual([`lib/planted.ts:3 ${second}`]);
+  const byId = "admin.from('jobs').select('*').eq('id', id)";
+  expect(
+    problems('return Promise.all([', reason, `${byId}, admin.rpc('list_rows', { p_id: id }),`, ']);'),
+  ).toEqual([`lib/planted.ts:4 ${second}`, 'lib/planted.ts:3 excuses no unpaged read; remove the comment']);
+  expect(
+    problems(reason, `const a = await ${byId}, b = await admin.rpc('list_rows', { p_id: id });`),
+  ).toEqual([`lib/planted.ts:3 ${second}`, 'lib/planted.ts:2 excuses no unpaged read; remove the comment']);
+  // Text in a template literal is no comment.
+  expect(problems('return `', reason, "${JSON.stringify(await admin.from('jobs').select('*'))}`;")).toEqual([
+    'lib/planted.ts:4 the read of jobs has no "// unpaged-read: <reason> — <why>" comment directly above it',
   ]);
   expect(problems(`// unpaged-read: reviewed — ${WHY}`, jobs)[0]).toContain(
     'unknown unpaged-read reason "reviewed"',
   );
-  expect(problems('// unpaged-read: one-record — one project', rows)).toEqual([
+  expect(problems('// unpaged-read: capped — one project', rows)).toEqual([
     'lib/planted.ts:3 the read of rpc:list_rows needs a "— <why>" of 30 or more characters',
   ]);
   expect(problems(reason, "await admin.from('jobs').select('id').limit(5);")).toEqual([

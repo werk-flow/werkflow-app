@@ -67,6 +67,10 @@ import {
   readEmploymentLifecycle,
   readLoginState,
   readOnboardingPlans,
+  readOnboardingRequirements,
+  readOpenRequirements,
+  readPersonnelDocuments,
+  readReleasedPersonnelDocuments,
   refuseUnfitAccessStep,
   refuseUnfitEmploymentStep,
   type PersonnelLifecycleSteps,
@@ -194,32 +198,16 @@ export async function getPersonnelLifecycle(
   const context = await requireManagerRecord(employeeRecordId);
   if (!context.success) return context;
   const { admin, organizationId, userId, role } = context;
-  // unpaged-read: one-record — one person's personnel documents, each filed by hand.
-  const documentsQuery = admin
-    .from('personnel_documents')
-    .select(
-      '*, documents!inner(id, display_name, current_version_number, deleted_at), personnel_document_releases(document_version_number, revoked_at)',
-    )
-    .eq('employee_record_id', employeeRecordId)
-    .eq('organization_id', organizationId)
-    .order('updated_at', { ascending: false });
-  const authorizedDocumentsQuery = canAdminister(role)
-    ? documentsQuery
-    : documentsQuery.eq('access_class', 'personnel_standard');
   const [access, employment, loginState, plans, requirements, documents, templates, inventory] =
     await Promise.all([
       readAccessLifecycle(admin, organizationId, employeeRecordId),
       readEmploymentLifecycle(admin, organizationId, employeeRecordId),
       readLoginState(admin, organizationId, userId),
       readOnboardingPlans(admin, organizationId, employeeRecordId),
-      // unpaged-read: one-record — the items of one person's onboarding plans; a template gives a plan at most 50.
-      admin
-        .from('personnel_onboarding_requirements')
-        .select('*')
-        .eq('employee_record_id', employeeRecordId)
-        .eq('organization_id', organizationId)
-        .order('sort_order'),
-      authorizedDocumentsQuery,
+      readOnboardingRequirements(admin, organizationId, employeeRecordId),
+      readPersonnelDocuments(admin, organizationId, employeeRecordId, {
+        protectedClasses: canAdminister(role),
+      }),
       readPublishedTemplates(admin, organizationId),
       loadTransitionInventory({ ...context, employeeRecordId }),
     ]);
@@ -451,22 +439,8 @@ export async function getOwnPersonnelActions(): Promise<LifecycleResult<OwnPerso
   const context = await getSelfContext();
   if (!context.success) return context;
   const [requirementsResult, documentsResult] = await Promise.all([
-    // unpaged-read: one-record — the open items of the caller's own onboarding plans; a template gives a plan at most 50.
-    context.admin
-      .from('personnel_onboarding_requirements')
-      .select('*')
-      .eq('employee_record_id', context.employeeRecordId)
-      .eq('organization_id', context.organizationId)
-      .in('state', ['missing', 'pending', 'blocked'])
-      .order('due_date', { ascending: true, nullsFirst: false }),
-    // unpaged-read: one-record — the released documents of the caller's own personnel record, each filed by hand.
-    context.admin
-      .from('personnel_documents')
-      .select(
-        '*, documents!inner(id, display_name, current_version_number, deleted_at), personnel_document_releases!inner(document_version_number, revoked_at)',
-      )
-      .eq('employee_record_id', context.employeeRecordId)
-      .eq('organization_id', context.organizationId),
+    readOpenRequirements(context.admin, context.organizationId, context.employeeRecordId),
+    readReleasedPersonnelDocuments(context.admin, context.organizationId, context.employeeRecordId),
   ]);
   if (requirementsResult.error || documentsResult.error) {
     logError('Failed to load own personnel actions', requirementsResult.error ?? documentsResult.error);

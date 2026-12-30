@@ -3,10 +3,10 @@ import 'server-only';
 import type { Database } from '@werkflow/database-types';
 import { isFieldWorkDocument } from '@/lib/documents/field-access';
 import type { ActionFailure } from '@/lib/action-result';
-import { loggedRead } from '@/lib/data/read-request-cache';
+import { loggedRead, logReadErrors } from '@/lib/data/read-request-cache';
 import type { AuthContext } from '@/lib/jobs/auth';
 import type { AdminClient } from '@/lib/supabase/admin';
-import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
+import { LIST_ROW_CAP, readCompleteRows, type CompleteRead } from '@/lib/supabase/query-batches';
 
 import { isHiddenCoworkerDraft, redactWorkArtifactActionForField } from './field-visibility';
 import { mayWriteTarget } from './target-access';
@@ -51,11 +51,11 @@ type OpenedArtifact = {
  * The measurement lines of every revision. Each revision keeps up to 200 of
  * its own, so six saves of a long Aufmaß pass one page.
  */
-export async function readMeasurementLines(
+function readMeasurementLines(
   admin: AdminClient,
   orgId: string,
   artifactId: string,
-): Promise<{ data: MeasurementLine[]; error: { code?: string; message: string } | null }> {
+): CompleteRead<MeasurementLine> {
   return readCompleteRows(
     (from, to) =>
       admin
@@ -68,6 +68,136 @@ export async function readMeasurementLines(
         .range(from, to),
     LIST_ROW_CAP,
   );
+}
+
+type ArtifactDetailRows = {
+  revisions: StoredWorkArtifactRevisionRow[];
+  actions: WorkArtifactActionRow[];
+  lines: MeasurementLine[];
+  defects: Array<WorkArtifactDetail['defectDetails'][number] & RevisionJoin>;
+  changes: Array<WorkArtifactDetail['changeDetails'][number] & RevisionJoin>;
+  documents: Attachment[];
+  sources: Array<WorkArtifactDetail['sources'][number] & RevisionJoin>;
+};
+
+/** The files linked to every revision. */
+function readRevisionDocuments(
+  admin: AdminClient,
+  orgId: string,
+  artifactId: string,
+): CompleteRead<Attachment> {
+  return readCompleteRows(
+    (from, to) =>
+      admin
+        .from('work_artifact_revision_documents')
+        .select(
+          '*, work_artifact_revisions!inner(artifact_id), ordinary_documents(id, organization_id, deleted_at, category, retention_class, uploaded_by, inventory_goods_receipt_originals(document_id))',
+        )
+        .eq('organization_id', orgId)
+        .eq('work_artifact_revisions.artifact_id', artifactId)
+        .order('created_at')
+        .order('id')
+        .range(from, to),
+    LIST_ROW_CAP,
+  );
+}
+
+/** The times and materials linked to every revision. */
+function readRevisionSourceRows(
+  admin: AdminClient,
+  orgId: string,
+  artifactId: string,
+): CompleteRead<ArtifactDetailRows['sources'][number]> {
+  return readCompleteRows(
+    (from, to) =>
+      admin
+        .from('work_artifact_revision_sources')
+        .select('*, work_artifact_revisions!inner(artifact_id)')
+        .eq('organization_id', orgId)
+        .eq('work_artifact_revisions.artifact_id', artifactId)
+        .order('created_at')
+        .order('id')
+        .range(from, to),
+    LIST_ROW_CAP,
+  );
+}
+
+/**
+ * Every row of one Arbeitsnachweis: its revisions, steps, measurement lines,
+ * defect and change details, files and sources. Nothing limits how often a
+ * person saves or links, so each read runs to its end.
+ * A failed read is logged and answers null.
+ */
+export async function readArtifactDetailRows(
+  admin: AdminClient,
+  orgId: string,
+  artifactId: string,
+): Promise<ArtifactDetailRows | null> {
+  const [revisions, actions, lines, defects, changes, documents, sources] = await Promise.all([
+    readCompleteRows(
+      (from, to) =>
+        admin
+          .from('work_artifact_revisions')
+          .select('*')
+          .eq('organization_id', orgId)
+          .eq('artifact_id', artifactId)
+          .order('revision_number', { ascending: false })
+          .order('id')
+          .range(from, to),
+      LIST_ROW_CAP,
+    ),
+    readCompleteRows(
+      (from, to) =>
+        admin
+          .from('work_artifact_actions')
+          .select('*')
+          .eq('organization_id', orgId)
+          .eq('artifact_id', artifactId)
+          .order('created_at', { ascending: false })
+          .order('id')
+          .range(from, to),
+      LIST_ROW_CAP,
+    ),
+    readMeasurementLines(admin, orgId, artifactId),
+    readCompleteRows(
+      (from, to) =>
+        admin
+          .from('work_artifact_defect_details')
+          .select('*, work_artifact_revisions!inner(artifact_id)')
+          .eq('organization_id', orgId)
+          .eq('work_artifact_revisions.artifact_id', artifactId)
+          .order('revision_id')
+          .range(from, to),
+      LIST_ROW_CAP,
+    ),
+    readCompleteRows(
+      (from, to) =>
+        admin
+          .from('work_artifact_change_details')
+          .select('*, work_artifact_revisions!inner(artifact_id)')
+          .eq('organization_id', orgId)
+          .eq('work_artifact_revisions.artifact_id', artifactId)
+          .order('revision_id')
+          .range(from, to),
+      LIST_ROW_CAP,
+    ),
+    readRevisionDocuments(admin, orgId, artifactId),
+    readRevisionSourceRows(admin, orgId, artifactId),
+  ]);
+  const errors = [revisions, actions, lines, defects, changes, documents, sources].map(({ error }) => error);
+  if (errors.some(Boolean)) {
+    logReadErrors('getWorkArtifactDetail: read failed', ...errors);
+    return null;
+  }
+  return {
+    revisions: revisions.data,
+    actions: actions.data,
+    lines: lines.data,
+    defects: defects.data,
+    changes: changes.data,
+    documents: documents.data,
+    sources: sources.data,
+  };
 }
 
 /** The artifact in the caller's organization, the job or project it belongs to and the caller's access to that. */
@@ -183,16 +313,7 @@ function visibleAttachments(context: AuthContext, audience: AttachmentAudience, 
 export function toVisibleArtifactDetail(
   context: AuthContext,
   artifact: WorkArtifactRow,
-  rows: {
-    revisions: StoredWorkArtifactRevisionRow[];
-    actions: WorkArtifactActionRow[];
-    lines: MeasurementLine[];
-    defects: Array<WorkArtifactDetail['defectDetails'][number] & RevisionJoin>;
-    changes: Array<WorkArtifactDetail['changeDetails'][number] & RevisionJoin>;
-    documents: Attachment[];
-    audience: AttachmentAudience;
-    sources: Array<WorkArtifactDetail['sources'][number] & RevisionJoin>;
-  },
+  rows: ArtifactDetailRows & { audience: AttachmentAudience },
 ): Omit<WorkArtifactDetail, 'canReview' | 'leadReadOnly'> {
   const disclosedRevisionIds = new Set(
     rows.actions

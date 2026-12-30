@@ -656,7 +656,7 @@ async function storePayrollExportPackage(input: {
   }
 }
 
-// separate-writes: outside-system — reserve_payroll_export reserves the export before its ZIP is stored, and finalize_payroll_export releases it after; fail_payroll_export marks a failed one, and the next reservation of the period fails one whose process stopped.
+// separate-writes: outside-system — reserve_payroll_export reserves the export before its ZIP is stored; after it come the documents row and finalize_payroll_export, which releases the export. When finalizing fails, the documents row is deleted again and fail_payroll_export marks the export. An export whose process stopped stays reserved until a reservation of the same period, 15 minutes or more after its last change, marks it failed; its file and documents row stay (werk-flow/werkflow-planning#1514).
 export async function generatePayrollExport(
   formInput: FormData,
 ): Promise<TimeAccountActionResult<'generateExport'>> {

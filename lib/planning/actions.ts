@@ -297,6 +297,25 @@ function visitChanged(
   return shown.version !== version || !samePeople(expectedEmployeeRecordIds, shown.employeeRecordIds);
 }
 
+/** Everyone assigned to the visit. */
+function readVisitPeople(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  organizationId: string,
+  occurrenceId: string,
+) {
+  return readCompleteRows(
+    (from, to) =>
+      admin
+        .from('planning_occurrence_assignments')
+        .select('id, employee_record_id, team_source_id')
+        .eq('organization_id', organizationId)
+        .eq('occurrence_id', occurrenceId)
+        .order('id')
+        .range(from, to),
+    LIST_ROW_CAP,
+  );
+}
+
 export async function updatePlanningCalendarEntry(
   occurrenceId: string,
   rawInput: UpdatePlanningCalendarInput,
@@ -328,12 +347,7 @@ export async function updatePlanningCalendarEntry(
   if (!occurrence) return { success: false, error: 'not_found' };
   // After the version, never beside it: people read before a newer version would pass its check and undo a change.
   const [{ data: currentAssignments, error: assignmentError }, selection] = await Promise.all([
-    // unpaged-read: one-record — the people assigned to one visit, each once: at most the company's staff.
-    admin
-      .from('planning_occurrence_assignments')
-      .select('id, employee_record_id, team_source_id')
-      .eq('organization_id', auth.context.orgId)
-      .eq('occurrence_id', occurrenceId),
+    readVisitPeople(admin, auth.context.orgId, occurrenceId),
     resolveSelectedPlanningAssignments(admin, auth.context.orgId, input),
   ]);
   if (assignmentError) {

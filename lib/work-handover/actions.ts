@@ -19,6 +19,7 @@ import { attemptStoragePath, discardStorageObjects, putStorageObject } from '@/l
 import { logError } from '@/lib/logging';
 import { isConfirmedWriteRefusal } from '@/lib/supabase/write-refusal';
 import type { WorkTargetType } from '@/lib/work-lifecycle/types';
+import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import { mapHandoverError } from './errors';
 import { buildWorkHandoverExport } from './export';
 import { deterministicWorkHandoverUuid } from './identity';
@@ -123,15 +124,20 @@ async function loadWorkspace(
           .eq('organization_id', context.orgId)
           .eq('package_id', handoverPackage.id)
           .order('sort_order'),
-        // unpaged-read: one-record — the releases of one Übergabe, each approved by the office.
-        admin
-          .from('work_handover_releases')
-          .select(
-            'id, release_number, commercial_readiness, reviewed_at, package_document_id, overridden_gates, override_reason',
-          )
-          .eq('organization_id', context.orgId)
-          .eq('package_id', handoverPackage.id)
-          .order('release_number', { ascending: false }),
+        readCompleteRows(
+          (from, to) =>
+            admin
+              .from('work_handover_releases')
+              .select(
+                'id, release_number, commercial_readiness, reviewed_at, package_document_id, overridden_gates, override_reason',
+              )
+              .eq('organization_id', context.orgId)
+              .eq('package_id', handoverPackage.id)
+              .order('release_number', { ascending: false })
+              .order('id')
+              .range(from, to),
+          LIST_ROW_CAP,
+        ),
         admin
           .from('work_handover_events')
           .select('id, event_type, reason, created_at, release_id')

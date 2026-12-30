@@ -1,5 +1,6 @@
 'use server';
 
+import { readEmploymentConditions, readWorkSchedules } from './condition-reads';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { boundedText, normalizeOptionalText, nullableBoundedText } from '@/lib/validation/text';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
@@ -223,20 +224,8 @@ export async function getPersonnelDetail(
     const { row } = found;
 
     const [conditionsResult, schedulesResult, eventsResult, profileResult] = await Promise.all([
-      // unpaged-read: one-record — one person's employment conditions, unique per start date: one row per change of their contract.
-      admin
-        .from('employment_conditions')
-        .select('*')
-        .eq('organization_id', orgId)
-        .eq('employee_record_id', row.id)
-        .order('valid_from', { ascending: false }),
-      // unpaged-read: one-record — one person's work schedules, unique per start date: one row per change of their working week.
-      admin
-        .from('work_schedules')
-        .select('*')
-        .eq('organization_id', orgId)
-        .eq('employee_record_id', row.id)
-        .order('valid_from', { ascending: false }),
+      readEmploymentConditions(admin, orgId, row.id),
+      readWorkSchedules(admin, orgId, row.id),
       admin
         .from('employee_record_events')
         .select('*')

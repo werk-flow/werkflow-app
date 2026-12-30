@@ -179,6 +179,9 @@ export const RANGE_NOT_SATISFIABLE = 'PGRST103';
  */
 export const LIST_ROW_CAP = 10_000;
 
+/** What a complete read of a table answers: every row, or the error that kept it from them. */
+export type CompleteRead<Row> = Promise<{ data: Row[]; error: { code?: string; message: string } | null }>;
+
 /** Complete bounded reads whose overflow follows the same failure path as a query error. */
 export async function readCompleteRows<Row, ReadError extends { message: string }>(
   page: (from: number, to: number) => PromiseLike<{ data: Row[] | null; error: ReadError | null }>,

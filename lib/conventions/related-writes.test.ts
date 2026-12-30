@@ -10,6 +10,7 @@ import {
 } from './module-imports';
 import { CALL_REASON_ROOTS, callReasons } from './call-reasons';
 import { listProductSources, parseProductSource } from './product-sources';
+import { stringValue, unwrap } from './query-chains';
 
 // Tier 2 for "related writes are one transaction" (docs/technical/code-quality.md).
 // A Server Action that writes in two statements leaves half its change behind
@@ -19,7 +20,8 @@ import { listProductSources, parseProductSource } from './product-sources';
 //
 // The scan covers every exported function of a 'use server' module under app/
 // and lib/. A write is an `.insert(`, `.update(`, `.upsert(` or `.delete(` on a
-// `.from(...)` chain (storage excluded) or an `.rpc('name')` whose name does not
+// `.from(...)` chain (storage excluded), also through a variable or a local
+// function that holds the chain, or an `.rpc(name)` whose name is chosen at runtime or does not
 // start with a read verb and is neither a named read (READ_RPC_NAMES) nor the
 // attempt counter (UNRELATED_RPC_NAMES). Writes of functions declared in the
 // same module count where they are called. A call to an imported function counts
@@ -62,22 +64,65 @@ type Scope = {
   importedWriters: ReadonlyMap<string, number>;
 };
 
-function isDirectWrite(call: ts.CallExpression): boolean {
-  if (!ts.isPropertyAccessExpression(call.expression)) return false;
-  const method = call.expression.name.text;
-  if (WRITE_METHODS.has(method)) {
-    const chain = call.expression.expression.getText();
-    return /\.from\(/.test(chain) && !/\.storage\b/.test(chain);
+/** The function a call names on an object, also as `(db.rpc)(…)` and `db['rpc'](…)`. */
+function memberCall(call: ts.CallExpression): { method: string; receiver: ts.Expression } | undefined {
+  const callee = unwrap(call.expression);
+  if (ts.isPropertyAccessExpression(callee)) return { method: callee.name.text, receiver: callee.expression };
+  if (!ts.isElementAccessExpression(callee)) return undefined;
+  const method = stringValue(unwrap(callee.argumentExpression));
+  return method === undefined ? undefined : { method, receiver: callee.expression };
+}
+
+/** Every value a local variable or arrow function of this name holds in the functions around `node` and in the module. */
+function heldValues(node: ts.Node, name: string): ts.Expression[] {
+  const values: ts.Expression[] = [];
+  for (let scope: ts.Node | undefined = node; scope; scope = scope.parent) {
+    if (!ts.isFunctionLike(scope) && !ts.isSourceFile(scope)) continue;
+    const owner = scope;
+    ts.forEachChild(owner, function visit(child) {
+      // Another function's variable of the same name is another variable.
+      if (ts.isFunctionLike(child) && !(child.pos <= node.pos && node.end <= child.end)) return;
+      if (ts.isVariableDeclaration(child) && ts.isIdentifier(child.name) && child.name.text === name) {
+        if (child.initializer) values.push(child.initializer);
+      } else if (
+        ts.isBinaryExpression(child) &&
+        child.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+        ts.isIdentifier(child.left) &&
+        child.left.text === name
+      )
+        values.push(child.right);
+      ts.forEachChild(child, visit);
+    });
+    if (values.length > 0) return values;
   }
-  const [name] = call.arguments;
-  return (
-    method === 'rpc' &&
-    name !== undefined &&
-    ts.isStringLiteral(name) &&
-    !READ_RPC.test(name.text) &&
-    !READ_RPC_NAMES.has(name.text) &&
-    !UNRELATED_RPC_NAMES.has(name.text)
-  );
+  return values;
+}
+
+/** Whether the value is a query on a table, not yet awaited: a `.from(…)` chain, or a variable or local function that holds one. */
+function isTableQuery(value: ts.Expression, depth = 0): boolean {
+  const node = unwrap(value);
+  if (depth > 4 || ts.isAwaitExpression(node.parent)) return false;
+  if (ts.isIdentifier(node)) return heldValues(node, node.text).some((held) => isTableQuery(held, depth + 1));
+  if (ts.isConditionalExpression(node))
+    return isTableQuery(node.whenTrue, depth) || isTableQuery(node.whenFalse, depth);
+  if (ts.isArrowFunction(node) && !ts.isBlock(node.body)) return isTableQuery(node.body, depth + 1);
+  if (!ts.isCallExpression(node)) return false;
+  const member = memberCall(node);
+  if (!member) return ts.isIdentifier(node.expression) && isTableQuery(node.expression, depth);
+  return member.method === 'from'
+    ? !/\.storage\b/.test(member.receiver.getText())
+    : isTableQuery(member.receiver, depth);
+}
+
+function isDirectWrite(call: ts.CallExpression): boolean {
+  const member = memberCall(call);
+  if (!member) return false;
+  if (WRITE_METHODS.has(member.method)) return isTableQuery(member.receiver);
+  const name = stringValue(call.arguments[0] && unwrap(call.arguments[0]));
+  if (member.method !== 'rpc') return false;
+  // A name chosen at runtime may be a write.
+  if (name === undefined) return true;
+  return !READ_RPC.test(name) && !READ_RPC_NAMES.has(name) && !UNRELATED_RPC_NAMES.has(name);
 }
 
 function functionWrites(declaration: ts.FunctionLikeDeclaration, scope: Scope): number {
@@ -407,6 +452,32 @@ describe('an action states why its writes stay separate', () => {
     expect(problems([`// separate-writes: independent — ${WHY}`, "await db.rpc('settle_mail');"])).toEqual([
       'lib/probe/actions.ts:2 excuses no action that writes twice; remove the comment',
     ]);
+  });
+
+  test('a write through a variable, a local function or a quoted name is a write', () => {
+    const insert = "await db.from('jobs').insert(job);";
+    for (const second of [
+      "const q = db.from('job_assignments'); await q.insert(row);",
+      "let q; q = db.from('job_assignments'); await q.insert(row);",
+      "const base = () => db.from('job_assignments'); await base().insert(row);",
+      "await db.from('job_assignments')['insert'](row);",
+      "await db['from']('job_assignments').insert(row);",
+      "await (db.from('job_assignments').insert)(row);",
+      "await db['rpc']('assign_job', row);",
+      "await (db.rpc)('assign_job', row);",
+      'await db.rpc(operation, row);',
+    ]) {
+      expect(problems(['', `${insert} ${second}`])).toHaveLength(1);
+      // The attempt counter beside them hides neither.
+      expect(problems(['', `await db.rpc('consume_rate_limit'); ${insert} ${second}`])).toHaveLength(1);
+    }
+    for (const harmless of [
+      "const q = db.from('job_assignments'); await q.select('id');",
+      'const seen = new Set(); seen.delete(row);',
+      "const { data: rows } = await db.from('job_assignments').select('id'); rows.update(row);",
+      "await db.storage.from('files').update(row);",
+    ])
+      expect(problems(['', `${insert} ${harmless}`])).toEqual([]);
   });
 
   test('an attempt counter is no related write, and a queued file is one', () => {

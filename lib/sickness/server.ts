@@ -18,13 +18,18 @@ export async function loadSicknessReportsForRecord(
   employeeRecordId: string,
 ): Promise<SicknessReport[] | null> {
   const admin = createSupabaseAdminClient();
-  // unpaged-read: one-record — one person's sick notes, one row per reported absence.
-  const { data, error } = await admin
-    .from('sickness_reports')
-    .select('*')
-    .eq('organization_id', organizationId)
-    .eq('employee_record_id', employeeRecordId)
-    .order('start_date', { ascending: false });
+  const { data, error } = await readCompleteRows(
+    (from, to) =>
+      admin
+        .from('sickness_reports')
+        .select('*')
+        .eq('organization_id', organizationId)
+        .eq('employee_record_id', employeeRecordId)
+        .order('start_date', { ascending: false })
+        .order('id')
+        .range(from, to),
+    LIST_ROW_CAP,
+  );
 
   if (error) {
     logError('Failed to load sickness reports:', error);

@@ -10,6 +10,7 @@ import { toJson } from '@/lib/supabase/json';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import type { z } from '@/lib/zod';
 import type { JobSchedule } from '@/lib/planning/legacy-visit-window';
+import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import type { updateJobArgumentsSchema } from './action-schemas';
 import {
   assessAssignmentSelection,
@@ -383,8 +384,17 @@ export async function prepareJobUpdate({
     } else {
       const { data: currentAssignments, error: assignmentLoadError } = await loggedRead(
         'updateJob: assignments read failed',
-        // unpaged-read: one-record — the people assigned to one job, each once: at most the company's members.
-        admin.from('job_assignments').select('user_id').eq('organization_id', orgId).eq('job_id', jobId),
+        readCompleteRows(
+          (from, to) =>
+            admin
+              .from('job_assignments')
+              .select('user_id')
+              .eq('organization_id', orgId)
+              .eq('job_id', jobId)
+              .order('id')
+              .range(from, to),
+          LIST_ROW_CAP,
+        ),
       );
       if (assignmentLoadError) return { success: false, error: 'load_failed' };
       finalSelectedUserIds = (currentAssignments ?? []).map((row) => row.user_id);

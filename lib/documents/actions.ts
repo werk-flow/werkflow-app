@@ -8,6 +8,7 @@ import { getOrgMembersForUser } from '@/lib/members/queries';
 import { createSignedDownloadUrl } from '@/lib/storage/r2';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { uuidSchema } from '@/lib/validation/uuid';
+import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import {
   ensureClientManagerAccess,
   ensureEmployeeManagerAccess,
@@ -533,19 +534,20 @@ export async function getDocumentDetails(rawDocumentId: string): Promise<Documen
 
   const releasedVersionNumbers = existing.protectedAccess?.releasedVersionNumbers ?? null;
 
-  // unpaged-read: one-record — the versions of one document: one row per file a person uploaded for it.
-  const baseVersionsQuery = auth.context.admin
-    .from('document_versions')
-    .select('*')
-    .eq('document_id', existing.document.id)
-    .eq('organization_id', auth.context.orgId);
-  const scopedVersionsQuery = releasedVersionNumbers
-    ? baseVersionsQuery.in('version_number', releasedVersionNumbers)
-    : baseVersionsQuery;
   const versionsPromise =
     releasedVersionNumbers?.length === 0
       ? Promise.resolve({ data: [], error: null })
-      : scopedVersionsQuery.order('version_number', { ascending: false });
+      : readCompleteRows((from, to) => {
+          const versions = auth.context.admin
+            .from('document_versions')
+            .select('*')
+            .eq('document_id', existing.document.id)
+            .eq('organization_id', auth.context.orgId);
+          const released = releasedVersionNumbers
+            ? versions.in('version_number', releasedVersionNumbers)
+            : versions;
+          return released.order('version_number', { ascending: false }).range(from, to);
+        }, LIST_ROW_CAP);
   const [versionsResult, auditResult] = await Promise.all([
     versionsPromise,
     existing.protectedAccess && !existing.protectedAccess.managedByCaller
