@@ -3,6 +3,7 @@
 import { memo, useCallback, useState, type ReactElement } from 'react';
 
 import { useBusinessDayRefresh } from '@/hooks/use-business-day-refresh';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { useOnline } from '@/lib/field-sync/device/shown-clock';
 import { ListDayParts } from '@/components/shared/list-day';
@@ -45,6 +46,8 @@ export const WorkerStartContent = memo(function WorkerStartContent({ sources }: 
   const clock = sources.useClock();
   const [today, setToday] = useState(getBusinessTodayIso);
   useBusinessDayRefresh(useCallback(() => setToday(getBusinessTodayIso()), []));
+  // The shell clock can answer before this boundary hydrates. Client revisits already have its value.
+  const summary = clockLines(useHydrated() ? workerStartClockView(clock, today) : { kind: 'loading' });
   const current =
     online && day.stored && !day.failure ? currentAssignment(clock, day.stored.snapshot, today) : null;
   return (
@@ -52,7 +55,7 @@ export const WorkerStartContent = memo(function WorkerStartContent({ sources }: 
       <ListDayParts
         now={
           <>
-            <WorkerStartClock>{clockLines(workerStartClockView(clock, today))}</WorkerStartClock>
+            <WorkerStartClock>{summary}</WorkerStartClock>
             {current && <WorkerStartCurrent assignment={current} />}
           </>
         }
