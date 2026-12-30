@@ -34,6 +34,6 @@ Mockup rows: admin-example 9-12 from components/example/preview.tsx at abc1234
 
 Use one full line with these rows. Cover every number once and every file in each screen's converted page record. A single row takes its number alone. Use the full comparison commit or a later PR commit. Name all files that draw those elements. Reviewers check the assignments and the visual judgment.
 
-`Check` (`lib/testing/ci/design-comparison.ts`, Tier 2) follows imports and shared layouts. It names stale rows and the input that changed. An edit confined to another page keeps the comparison. Unknown inputs require a fresh comparison. A merge of `main` keeps the evidence. A conflict resolution counts as a PR edit. After a rebase, compare again on a commit of the rebased PR.
+`Check` (`lib/testing/ci/design-comparison.ts`, Tier 2) follows imports and shared layouts. A screen can fetch data without importing the handler. Changes to a route handler or its runtime dependencies therefore require a recheck of all rows. `Check` names stale rows and the input that changed. An edit confined to another page keeps the comparison. Unknown inputs require a fresh comparison. A merge of `main` keeps the evidence. A conflict resolution counts as a PR edit. After a rebase, compare again on a commit of the rebased PR.
 
 After editing the body, rerun the failed `Check` job. A body edit starts no run. The queue relies on the green PR check because its squash no longer contains the named commits.

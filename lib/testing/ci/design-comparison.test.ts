@@ -236,7 +236,7 @@ const SHARED = 'components/badge.tsx';
 const OTHER = 'app/other/page.tsx';
 const KUNDEN = 'lib/testing/drift/converted/kunden.json';
 
-function twoPages() {
+function twoPages(extra: Record<string, string> = {}) {
   const pr = pullRequest();
   const head = pr.commit({
     [KUNDEN]: JSON.stringify({ screens: ['kunden'], files: [PAGE, PREVIEW], layout: {} }),
@@ -251,6 +251,7 @@ function twoPages() {
     [OTHER]: "import('@/components/badge');",
     'app/layout.tsx': "import '@/components/frame';",
     'components/frame.tsx': 'export const Frame = 1;',
+    ...extra,
   });
   const rows = (customer = head, preview = head, other = head) =>
     [
@@ -330,6 +331,39 @@ test('every consumer of an unlisted shared input needs a fresh comparison, inclu
   const later = commit({ [OTHER]: "import('@/components/badge'); export default 2;" });
   expect(verdict(rows(fixed, fixed, fixed))).toContain('anlagen 4');
   expect(verdict(rows(fixed, fixed, later))).toBe('passed');
+});
+
+test('an action behind a shared navigation fetch stays a screen input even when another page imports it', () => {
+  const action = 'lib/attention/actions.ts';
+  const elsewhere = 'app/elsewhere/page.tsx';
+  const { verdict, rows, commit, head } = twoPages({
+    'components/frame.tsx': "export const counts = () => fetch('/api/attention-counts');",
+    'app/api/attention-counts/route.ts':
+      "export { getAttentionCounts as GET } from '@/lib/attention/actions';",
+    [action]: "export { read as getAttentionCounts } from './read';",
+    'lib/attention/read.ts': 'export const read = () => 1;',
+    [elsewhere]: "import '@/lib/attention/actions';",
+  });
+  commit({ [elsewhere]: "import '@/lib/attention/actions'; export default 1;" });
+  expect(verdict(rows())).toBe('passed');
+  const fixed = commit({
+    [action]: "import { read } from './read'; export const getAttentionCounts = () => read() + 1;",
+  });
+  expect(verdict(line(head))).toContain(action);
+  expect(verdict(rows(fixed, head, fixed))).toContain('kunden 2-3');
+  const later = commit({ 'lib/attention/read.ts': 'export const read = () => 2;' });
+  expect(verdict(rows(fixed, fixed, fixed))).toContain('lib/attention/read.ts');
+  expect(verdict(rows(later, later, later))).toBe('passed');
+});
+
+test('an unresolved handler import prevents reuse even for a file another page imports', () => {
+  const { commit, verdict, head } = twoPages({
+    'app/api/[id]/route.ts': 'export const GET = () => import(name);',
+    'app/elsewhere/page.tsx': "import '@/lib/data';",
+    'lib/data.ts': 'export default 1;',
+  });
+  commit({ 'lib/data.ts': 'export default 2;' });
+  expect(verdict(line(head))).toContain('lib/data.ts');
 });
 
 test('implicit layout dependencies and unknown files invalidate even the rows with no direct import', () => {

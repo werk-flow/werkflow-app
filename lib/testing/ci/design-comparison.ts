@@ -122,13 +122,17 @@ const ROUTE = /^app\/(?:.*\/)?(page|layout|template|loading|error|not-found)\.ts
 function affectedInputs(git: ComparisonInput['git'], screens: Screen[]) {
   const tracked = new Set(git('ls-files', '-z').split('\0').filter(Boolean));
   const routes = [...tracked].filter((file) => ROUTE.test(file));
+  // A fetch leaves no import edge from the screen to the handler. Even a module that another page
+  // imports directly can supply the shared navigation through HTTP.
+  const handlers = [...tracked].filter((file) => /^app\/(?:.*\/)?route\.[jt]sx?$/.test(file));
   const roots = screens.flatMap((screen) => screen.files.filter((file) => tracked.has(file)));
   const graph = sourceImportGraph(
     git('rev-parse', '--show-toplevel'),
     [...tracked],
-    [...routes, ...roots],
+    [...routes, ...handlers, ...roots],
     'runtime',
   );
+  const http = closure(graph, handlers);
   return (screen: Screen, files: string[], changed: string[]): string[] => {
     const pages = screen.files.filter((file) => file.endsWith('/page.tsx') && ROUTE.test(file));
     if (!pages.length || screen.files.some((file) => !graph.has(file))) return [...changed];
@@ -139,8 +143,8 @@ function affectedInputs(git: ComparisonInput['git'], screens: Screen[]) {
         (!screen.files.includes(file) || file.endsWith('/layout.tsx') || file.endsWith('/template.tsx')),
     );
     const inputs = closure(graph, [...files, ...ancestors]);
-    if (inputs.unresolved) return [...changed];
-    return changed.filter((file) => inputs.files.has(file) || !graph.has(file));
+    if (http.unresolved || inputs.unresolved) return [...changed];
+    return changed.filter((file) => http.files.has(file) || inputs.files.has(file) || !graph.has(file));
   };
 }
 
