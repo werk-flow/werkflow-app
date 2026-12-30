@@ -43,6 +43,11 @@ final class Dictation {
 
   void finish(int id) {
     if (current == null || current.id != id || current.processing) return;
+    if (!current.ready) {
+      // Android would still run the start it has queued, and open the microphone after all.
+      drop("nothingHeard", "early");
+      return;
+    }
     current.recognizer.stopListening();
     current.onEndOfSpeech();
   }
@@ -53,10 +58,13 @@ final class Dictation {
 
   /** The app leaves the screen. Words already spoken may still arrive: their microphone is off. */
   void interrupt() {
-    if (current == null || current.processing) return;
+    if (current != null && !current.processing) drop("interrupted", "background");
+  }
+
+  private void drop(String reason, String code) {
     int id = current.id;
     close();
-    send.accept(error(id, "interrupted", "background"));
+    send.accept(error(id, reason, code));
   }
 
   /** Drops the attempt without a word. */
@@ -85,6 +93,7 @@ final class Dictation {
   private final class Attempt implements RecognitionListener {
     private final int id;
     private final SpeechRecognizer recognizer;
+    private boolean ready;
     private boolean processing;
 
     Attempt(int id, SpeechRecognizer recognizer) {
@@ -111,8 +120,9 @@ final class Dictation {
     }
 
     @Override public void onReadyForSpeech(Bundle params) {
-      // A finish can come first: Android only then runs the start and the stop it has queued.
-      if (current == this && !processing) send.accept(event(id, "listening"));
+      if (current != this || ready) return;
+      ready = true;
+      send.accept(event(id, "listening"));
     }
 
     @Override public void onPartialResults(Bundle heard) {

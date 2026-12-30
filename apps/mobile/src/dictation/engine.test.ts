@@ -192,6 +192,37 @@ test('a phone that stays silent after the microphone is off ends the attempt aft
   }
 });
 
+test('a phone that never says it listens ends the attempt after ten seconds', () => {
+  const { calls, send, engine } = phone();
+  const got: DictationEvent[] = [];
+  engine.start((event) => got.push(event));
+  jest.advanceTimersByTime(9_999);
+  expect(got).toEqual([]);
+  jest.advanceTimersByTime(1);
+  send({ type: 'listening', attempt: 1 });
+  expect(got).toEqual([{ type: 'error', attempt: 1, reason: 'failed', code: 'silent' }]);
+  expect(calls).toEqual(['start 1', 'cancel 1']);
+});
+
+test('an attempt that ended keeps no timer', () => {
+  for (const [ends, end] of [
+    ['final', (_, send) => send({ type: 'final', attempt: 1, text: 'fertig' })],
+    ['error', (_, send) => send({ type: 'error', attempt: 1, reason: 'failed', code: '5' })],
+    ['cancelled', (attempt) => attempt.cancel()],
+  ] satisfies [string, (attempt: Attempt, send: (event: DictationEvent) => void) => void][]) {
+    const { send, engine } = phone();
+    const attempt = engine.start(() => {});
+    attempt.finish();
+    end(attempt, send);
+    expect(jest.getTimerCount(), ends).toBe(0);
+  }
+  const { send, engine } = phone();
+  engine.start(() => {}).finish();
+  engine.start(() => {});
+  send({ type: 'listening', attempt: 2 });
+  expect(jest.getTimerCount(), 'replaced').toBe(0);
+});
+
 test('the wait for the last words ends with its attempt and never starts while the microphone is on', () => {
   const { calls, send, engine } = phone();
   const got: DictationEvent[] = [];

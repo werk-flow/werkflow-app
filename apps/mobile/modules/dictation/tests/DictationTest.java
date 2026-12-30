@@ -55,10 +55,12 @@ public final class DictationTest {
     var test = new DictationTest();
     var phone = test.start(1);
     test.dictation.finish(1);
-    // Android connects to its service first and only then runs the start and the stop.
+    test.dictation.interrupt();
+    // Android connects to its service first and only then runs what it has queued. A destroy empties that.
     phone.listener.onReadyForSpeech(null);
     phone.listener.onResults(new Bundle("Zwei"));
-    same("A microphone that is off never listens again", test.sent, "1 processing", "1 final Zwei");
+    same("Nothing was heard before the microphone was on", test.sent, "1 error nothingHeard early");
+    same("and it never comes on", phone.calls, "start", "cancel", "destroy");
   }
 
   private static void cancelIsFinal() {
@@ -122,10 +124,11 @@ public final class DictationTest {
 
     var spoken = new DictationTest();
     var done = spoken.start(1);
+    done.listener.onReadyForSpeech(null);
     spoken.dictation.finish(1);
     spoken.dictation.interrupt();
     done.listener.onResults(new Bundle("fertig"));
-    same("Words already spoken still arrive", spoken.sent, "1 processing", "1 final fertig");
+    same("Words already spoken still arrive", spoken.sent, "1 listening", "1 processing", "1 final fertig");
 
     var torn = new DictationTest();
     var last = torn.start(1);

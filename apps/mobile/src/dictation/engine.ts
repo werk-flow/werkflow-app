@@ -81,12 +81,13 @@ export type DictationEngine = {
 };
 
 const STATE_LIMIT_MS = 5_000;
-/** How long the phone may stay silent once the microphone is off. Each event starts the time again. */
+/** How long the phone may stay silent before it listens and, from each event on, once the microphone is off. */
 const SILENCE_LIMIT_MS = 10_000;
 
 type Running = {
   attempt: number;
   receive: (event: DictationEvent) => void;
+  finishing?: boolean;
   silence?: ReturnType<typeof setTimeout>;
 };
 
@@ -111,13 +112,19 @@ export function dictationEngine(native: NativeDictation): DictationEngine {
     // An event can already be on its way when its attempt is cancelled.
     if (event.attempt !== current?.attempt) return;
     const { receive } = current;
+    clearTimeout(current.silence);
     if (event.type === 'final' || event.type === 'error') current = undefined;
-    else if (event.type === 'processing' || current.silence) awaitWords(current);
+    else if (event.type === 'processing' || current.finishing) awaitWords(current);
     receive(event);
   }
   native.addListener('onDictation', pass);
 
   function awaitWords(running: Running): void {
+    running.finishing = true;
+    awaitPhone(running);
+  }
+
+  function awaitPhone(running: Running): void {
     clearTimeout(running.silence);
     running.silence = setTimeout(() => fail(running.attempt, 'silent'), SILENCE_LIMIT_MS);
   }
@@ -160,9 +167,14 @@ export function dictationEngine(native: NativeDictation): DictationEngine {
     askPermission: async () => permissionOf(await native.askPermission()),
     start(receive) {
       const replaced = current;
-      if (replaced) ask(replaced.attempt, 'cancel');
+      if (replaced) {
+        clearTimeout(replaced.silence);
+        ask(replaced.attempt, 'cancel');
+      }
       const attempt = ++lastAttempt;
       current = { attempt, receive };
+      // Android can fail to reach its recognizer without a word.
+      awaitPhone(current);
       ask(attempt, 'start');
       // Last, because its receiver may start an attempt of its own, which then replaces this one.
       replaced?.receive({
@@ -179,6 +191,7 @@ export function dictationEngine(native: NativeDictation): DictationEngine {
         },
         cancel: () => {
           if (current?.attempt !== attempt) return;
+          clearTimeout(current.silence);
           current = undefined;
           ask(attempt, 'cancel');
         },
