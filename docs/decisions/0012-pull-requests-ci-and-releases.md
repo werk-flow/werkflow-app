@@ -226,3 +226,11 @@ Keep the alert and fix the dependency on `main`. PRs, the queue, and full runs k
 ## Amendment 2026-12-29: Use the scheduled staging build
 
 The scheduled nightly owns the [staging build](../technical/environments.md#vercel). This supersedes the manual build in the 26 December amendment. To avoid extra Vercel charges, agents wait for a build that includes their change before running a journey or inviting the owner to try it.
+
+## Amendment 2026-12-29: staging command
+
+DEV means [staging](../technical/environments.md#env-file-ownership). Use `bun run env:staging` on task branches.
+
+## Amendment 2026-12-29: task branches
+
+Use `env:staging` for canaries and inspection, `env:local` for application tests.

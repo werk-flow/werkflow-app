@@ -50,7 +50,7 @@
     "test:ui": "bun tests/ui-contracts/run.ts",
     "test:golden:focused": "bun scripts/run-playwright.ts iteration golden",
     "env:local": "bun scripts/switch-env.ts local",
-    "env:dev": "bun scripts/switch-env.ts dev",
+    "env:staging": "bun scripts/switch-env.ts staging",
     "env:prod": "bun scripts/switch-env.ts prod",
     "test:canary:focused": "bun scripts/run-playwright.ts iteration canary",
     "test:audit:focused": "bun scripts/run-playwright.ts iteration audit",

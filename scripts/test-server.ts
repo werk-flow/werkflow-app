@@ -198,7 +198,7 @@ await withTestSession(async (signal) => {
   };
   await withWorkspaceTestLock({ operation: `prepare ${target} test server`, repositoryRoot }, async () => {
     if (target === 'local') await waitForLocalStackHealth(signal);
-    await run([process.execPath, 'run', target === 'local' ? 'env:local' : 'env:dev']);
+    await run([process.execPath, 'run', target === 'local' ? 'env:local' : 'env:staging']);
     if (target === 'local') await run(['docker', 'start', 'supabase_edge_runtime_werkflow-app']);
     await run([process.execPath, 'run', 'test:preflight', 'backend', target]);
     if (prebuilt) await run([process.execPath, 'run', 'test:preflight', 'build', target]);
