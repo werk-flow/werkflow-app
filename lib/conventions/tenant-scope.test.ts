@@ -591,43 +591,50 @@ test('planted overrides: no helper, branch or changed object hides a raw organiz
   const args = 'args(auth.context.orgId, rawInput)';
   const raw = "rpc close_job: organization value `rawInput` is the Server Action's raw parameter rawInput";
   const unread = 'rpc close_job: does not visibly pass its organization and has no tenant-scope annotation';
-  const cases: [body: string, helper: string, problem: string][] = [
+  const cases: [problem: string, body: string, helper?: string][] = [
     [
+      unread,
       call(args),
       'function args(org, x) { return { p_organization_id: org, ...(x ? { p_organization_id: x } : {}) }; }',
-      unread,
     ],
     [
+      unread,
       call(`{ ...${args} }`),
       'function args(org, x) { if (x) return; return { p_organization_id: org }; }',
-      unread,
     ],
-    [`const args = (org) => ({ p_organization_id: org }); ${call('args(rawInput)')}`, '', unread],
+    [unread, `const args = (org) => ({ p_organization_id: org }); ${call('args(rawInput)')}`],
     [
+      unread,
       call(args),
       'function args(org, x) { const a = { p_organization_id: org }; if (x) a.p_organization_id = x; return a; }',
-      unread,
     ],
     [
+      'rpc close_job: does not visibly pass its organization and has tenant-scope own-user-row, but arguments the scan cannot read need built-from-context or cross-organization-by-design',
       `${own}${call('args()')}`,
       'function args() { return { p_organization_id: undefined }; }',
-      'rpc close_job: does not visibly pass its organization and has tenant-scope own-user-row, but arguments the scan cannot read need built-from-context or cross-organization-by-design',
     ],
-    [`let a = { p_organization_id: rawInput };\n${built}${call('a')}`, '', raw],
+    [raw, `let a = { p_organization_id: rawInput };\n${built}${call('a')}`],
     [
+      raw,
       `const tenant = { p_organization_id: rawInput }; const payload = { ...tenant, p_job_id: id };\n${built}${call("rpcArgs('close_job', { ...payload })")}`,
-      '',
-      raw,
     ],
-    [`const a = { ...b }; const b = { ...a };\n${call('a')}`, '', unread],
+    [unread, `const a = { ...b }; const b = { ...a };\n${call('a')}`],
     [
-      `${built}${call('{ p_organization_id: auth.context.orgId, ...(rawInput ? { p_organization_id: rawInput } : {}) }')}`,
-      '',
       raw,
+      `const inner = () => { const a = { p_organization_id: auth.context.orgId }; }; const a = { p_organization_id: rawInput };\n${built}${call("rpcArgs('close_job', a)")}`,
     ],
-    [`${built}${call('{ ...rest, ...(rest && { p_organization_id: rawInput }) }')}`, '', raw],
+    [unread, `const inner = (a) => a; const a = { p_organization_id: auth.context.orgId };\n${call('a')}`],
+    [
+      HAS_NO_ORGANIZATION,
+      `const cursor = after !== undefined && { p_after: after };\n${built}${call('{ p_limit: 100, ...cursor }')}`,
+    ],
+    [
+      raw,
+      `${built}${call('{ p_organization_id: auth.context.orgId, ...(rawInput ? { p_organization_id: rawInput } : {}) }')}`,
+    ],
+    [raw, `${built}${call('{ ...rest, ...(rest && { p_organization_id: rawInput }) }')}`],
   ];
-  for (const [body, helper, problem] of cases)
+  for (const [problem, body, helper] of cases)
     expect(
       actionFindings(
         `const auth = await resolveActionContext(); if (!auth.success) return auth;\nconst admin = createSupabaseAdminClient();\n${body}`,

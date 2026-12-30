@@ -1,16 +1,41 @@
 import ts from 'typescript';
-import { bindingInitializer, enclosingFunction, unwrap } from './query-chains';
+import { enclosingFunction, unwrap } from './query-chains';
 
 /** What arguments show of the organization: its values on any path, and whether one of them is always passed. */
 type ShownOrganization = { values: ts.Expression[]; passed: 'always' | 'never' | 'unknown' };
 
 const UNREADABLE: ShownOrganization = { values: [], passed: 'unknown' };
 
+/** The initializers of every declaration of the name in the function, nested ones, parameters and patterns included. */
+function declaredValues(scope: ts.Node, name: string): (ts.Expression | undefined)[] {
+  const values: (ts.Expression | undefined)[] = [];
+  ts.forEachChild(scope, function visit(node) {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === name)
+      values.push(node.initializer);
+    else if (
+      (ts.isParameter(node) || ts.isBindingElement(node) || ts.isFunctionDeclaration(node)) &&
+      node.name &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === name
+    )
+      values.push(undefined);
+    ts.forEachChild(node, visit);
+  });
+  return values;
+}
+
+/** Values that may be passed: never the organization when none can name it, and otherwise not known. */
+function anyOf(shown: readonly ShownOrganization[]): ShownOrganization {
+  const never = shown.length > 0 && shown.every(({ passed }) => passed === 'never');
+  return { values: shown.flatMap(({ values }) => values), passed: never ? 'never' : 'unknown' };
+}
+
 /**
- * Reads an object literal, `rpcArgs(name, {...})`, a binding of the same
- * function and spreads of these. Anything else is unreadable, a helper's answer
- * included: what it returns depends on code this scan does not run. A cycle
- * is unreadable too.
+ * Reads an object literal, `rpcArgs(name, {...})`, a condition, a binding of the
+ * same function and spreads of these. Anything else is unreadable, a helper's
+ * answer included: what it returns depends on code this scan does not run. So
+ * is a cycle, and a name the function declares twice, whose values are all
+ * still shown.
  */
 export function shownOrganization(
   argument: ts.Expression | undefined,
@@ -21,46 +46,36 @@ export function shownOrganization(
   const node = unwrap(argument);
   if (visited.has(node)) return UNREADABLE;
   const path = new Set(visited).add(node);
+  const read = (value: ts.Expression | undefined): ShownOrganization =>
+    value ? shownOrganization(value, names, path) : UNREADABLE;
   if (ts.isObjectLiteralExpression(node)) {
-    const parts = node.properties.map((property) => shownByProperty(property, names, path));
+    const parts = node.properties.map((property) =>
+      ts.isSpreadAssignment(property) ? read(property.expression) : shownByProperty(property, names),
+    );
     const values = parts.flatMap((part) => part.values);
     if (parts.some(({ passed }) => passed === 'always')) return { values, passed: 'always' };
     return { values, passed: parts.every(({ passed }) => passed === 'never') ? 'never' : 'unknown' };
   }
+  if (ts.isConditionalExpression(node)) return anyOf([read(node.whenTrue), read(node.whenFalse)]);
+  // `condition && { … }` spreads nothing when the condition fails.
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken)
+    return anyOf([read(node.right)]);
   if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'rpcArgs')
     return shownOrganization(node.arguments[1], names, path);
   if (!ts.isIdentifier(node)) return UNREADABLE;
-  const initializer = bindingInitializer(enclosingFunction(node) ?? node.getSourceFile(), node.text);
-  return initializer ? shownOrganization(initializer, names, path) : UNREADABLE;
+  const declared = declaredValues(enclosingFunction(node) ?? node.getSourceFile(), node.text).map(read);
+  const [only] = declared;
+  return only && declared.length === 1 ? only : { ...anyOf(declared), passed: 'unknown' };
 }
 
 function shownByProperty(
-  property: ts.ObjectLiteralElementLike,
+  property: Exclude<ts.ObjectLiteralElementLike, ts.SpreadAssignment>,
   names: readonly string[],
-  visited: ReadonlySet<ts.Node>,
 ): ShownOrganization {
-  if (ts.isSpreadAssignment(property)) {
-    const branches = conditionalBranches(unwrap(property.expression));
-    if (!branches) return shownOrganization(property.expression, names, visited);
-    // A condition may leave out what one side names, so it never counts as always passed.
-    const shown = branches.map((branch) => shownOrganization(branch, names, visited));
-    return {
-      values: shown.flatMap(({ values }) => values),
-      passed: shown.every(({ passed }) => passed === 'never') ? 'never' : 'unknown',
-    };
-  }
   if (!property.name || ts.isComputedPropertyName(property.name)) return UNREADABLE;
   if (!names.includes(property.name.text)) return { values: [], passed: 'never' };
   if (ts.isShorthandPropertyAssignment(property)) return { values: [property.name], passed: 'always' };
   return ts.isPropertyAssignment(property)
     ? { values: [property.initializer], passed: 'always' }
     : UNREADABLE;
-}
-
-/** What `condition ? a : b` or `condition && a` spreads. */
-function conditionalBranches(node: ts.Expression): ts.Expression[] | undefined {
-  if (ts.isConditionalExpression(node)) return [node.whenTrue, node.whenFalse];
-  return ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
-    ? [node.right]
-    : undefined;
 }
