@@ -118,7 +118,10 @@ async function measureDesigns(
 function capture(captures: readonly string[]): RunManifest {
   const grep = comparisonGrep(captures);
   const known = new Set(listRunManifests().map(({ runKey }) => runKey));
-  spawnSync('bun', ['run', 'test:audit:focused', '--grep', grep], { cwd: repositoryRoot, stdio: 'inherit' });
+  spawnSync(process.execPath, ['run', 'test:audit:focused', '--grep', grep], {
+    cwd: repositoryRoot,
+    stdio: 'inherit',
+  });
   const run = listRunManifests().findLast((entry) => !known.has(entry.runKey) && entry.grep === grep);
   if (!run) throw new Error('The capture left no run, so nothing was compared. Its output above says why.');
   return run;

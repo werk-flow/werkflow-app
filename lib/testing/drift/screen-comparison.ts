@@ -5,7 +5,7 @@ import type { DriftFinding, DriftRule, PartSize } from './grundlagen';
 // hands both over. A view that was not captured, a design page that is absent and a test that failed are
 // missing, and a comparison with anything missing never passes.
 
-export type Scheme = 'light' | 'dark';
+type Scheme = 'light' | 'dark';
 export type View = { width: number; scheme: Scheme };
 
 /** What the company run recorded of one capture in one view (tests/audit/support/drift/check.ts). */
@@ -205,7 +205,7 @@ export function comparisonReport(screen: string, comparison: Comparison): string
   return [
     `# ${screen}: ${verdict}`,
     '',
-    `${compared} of ${needed} views compared, ${differences.length} differences, ${missing.length} missing, ${unjudged.length} to judge by eye.`,
+    `Views compared: ${compared} of ${needed}. Differences: ${differences.length}. Missing: ${missing.length}. To judge by eye: ${unjudged.length}.`,
     ...(differences.length > 0 ? ['', '## Differences', '', ...partRows(differences)] : []),
     ...(missing.length > 0
       ? [
