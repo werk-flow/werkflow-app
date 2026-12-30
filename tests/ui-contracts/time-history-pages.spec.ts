@@ -102,6 +102,40 @@ test('the employee day stays above its activities and the first row keeps its lo
   await expect(day).toBeInViewport();
 });
 
+for (const [role, width] of [
+  ['employee', 320],
+  ['buero', 375],
+] as const) {
+  test(`the ${role} phone filter keeps its icon and touch target as history downloads at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.addInitScript(() => {
+      window.holdApprovalDownloads = [];
+    });
+    await openContractFixture(page, `entry-history-${role}`, {
+      stylesheet: true,
+      extraCss: appFonts() + 'main { padding-inline: 1rem; }',
+    });
+    const history = page.getByRole('region', { name: 'Zeiteinträge', exact: true });
+    const placeholder = history.locator('[data-slot="skeleton"]:visible').filter({ hasText: /^Filter$/ });
+    await expect(placeholder).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const waiting = await placeholder.boundingBox();
+    const icon = await placeholder.locator('svg').boundingBox();
+    expect(icon).toMatchObject({ width: 15, height: 15 });
+    expect(waiting?.height).toBe(44);
+    await page.evaluate(() => {
+      for (const release of window.holdApprovalDownloads ?? []) release();
+    });
+    const filter = history.getByRole('button', { name: 'Filter', exact: true });
+    await expect(filter).toBeVisible();
+    expect(await filter.boundingBox()).toEqual(waiting);
+    expect(await filter.locator('svg').boundingBox()).toEqual(icon);
+    expect(await history.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
+  });
+}
+
 test('the phone shows the active status after the sheet closes and clears it from the chip', async ({
   page,
 }) => {
@@ -113,8 +147,13 @@ test('the phone shows the active status after the sheet closes and clears it fro
   await page.getByRole('option', { name: 'Abgelehnt' }).click();
   await sheet.getByRole('button', { name: 'Ergebnisse anzeigen' }).click();
   await expect(page.getByRole('main').getByText('Keine Einträge gefunden', { exact: true })).toBeVisible();
+  const counted = page.getByRole('button', { name: /^Filter\s*1$/ });
+  await expect(counted).toBeFocused();
+  await expect(counted).toHaveCSS('height', '44px');
+  expect(await counted.locator('svg').boundingBox()).toMatchObject({ width: 15, height: 15 });
   await page.getByRole('button', { name: 'Status: Abgelehnt entfernen' }).click();
   await expect(page.getByRole('button', { name: 'Filter', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Filter', exact: true })).toBeFocused();
   await expect(page.getByRole('heading', { level: 3 })).toBeVisible();
 });
 

@@ -47,11 +47,20 @@ export function FilterWords({
   );
 }
 
+// Keep the label and count in place when the sheet uses the smaller inline icon.
+const INLINE_SHEET_ICON = { ...INLINE_FILTER_ICON, marginInlineEnd: 'calc(var(--spacing) / 4)' };
+type SheetButton = { count?: number; inlineIcon?: boolean };
+
 /** The phone's one button for every filter, with the number of active ones. */
-export function FilterSheetWords({ count, loading }: { count: number; loading?: boolean }): ReactElement {
+export function FilterSheetWords({
+  count = 0,
+  loading,
+  inlineIcon,
+}: SheetButton & { loading?: boolean }): ReactElement {
+  const style = inlineIcon ? INLINE_SHEET_ICON : undefined;
   return (
     <>
-      {loading ? ICON_SPACE : <SlidersHorizontal />}
+      {loading ? <svg style={style} /> : <SlidersHorizontal style={style} />}
       Filter{count > 0 && <span className="tabular-nums">{count}</span>}
     </>
   );
@@ -65,10 +74,10 @@ export function ListFiltersSkeleton({ filters }: { filters: readonly FilterButto
   ));
 }
 
-export function ListFilterSheetSkeleton({ count = 0 }: { count?: number }): ReactElement {
+export function ListFilterSheetSkeleton(props: SheetButton): ReactElement {
   return (
     <ButtonSkeleton variant="outline" buttonClassName={FILTER_SPACE}>
-      <FilterSheetWords count={count} loading />
+      <FilterSheetWords {...props} loading />
     </ButtonSkeleton>
   );
 }

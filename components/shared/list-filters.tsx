@@ -99,7 +99,7 @@ export function ListFilters({ filters }: Props) {
   return filters.map((filter) => <FilterPopover key={filter.label} filter={filter} />);
 }
 
-export function ListFilterSheet({ filters }: Props) {
+export function ListFilterSheet({ filters, inlineIcon = false }: Props & { inlineIcon?: boolean }) {
   // The sheet returns focus by key when its first press replaced the opener.
   const focusKey = useId();
   const [started, setStarted] = useState(false);
@@ -115,10 +115,10 @@ export function ListFilterSheet({ filters }: Props) {
         data-focus-key={focusKey}
         {...triggerProps(started, () => setStarted(true), preload)}
       >
-        <FilterSheetWords count={count} />
+        <FilterSheetWords count={count} inlineIcon={inlineIcon} />
       </Button>
     ),
-    [started, count, focusKey, preload],
+    [started, count, inlineIcon, focusKey, preload],
   );
   if (!started) return trigger;
   return (

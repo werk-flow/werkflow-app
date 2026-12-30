@@ -186,7 +186,7 @@ export function HistoryLoading({ office }: { office: boolean }) {
       }
       filters={
         <HistoryToolbar
-          phone={<ListFilterSheetSkeleton />}
+          phone={<ListFilterSheetSkeleton inlineIcon />}
           desktop={
             <>
               {/* Measure the same label and tabular digits without loading the calendar. */}

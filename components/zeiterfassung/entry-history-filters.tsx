@@ -107,7 +107,7 @@ export function EntryHistoryFilters(props: Filters) {
   return (
     <>
       <HistoryToolbar
-        phone={<ListFilterSheet filters={filters} />}
+        phone={<ListFilterSheet filters={filters} inlineIcon />}
         desktop={
           <>
             {dates.map(({ desktop }) => desktop)}
