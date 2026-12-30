@@ -9,7 +9,6 @@ import { loggedRead, logReadErrors } from '@/lib/data/read-request-cache';
 import { authenticateAndAuthorize, type AuthContext } from '@/lib/jobs/auth';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { isJsonRecord, toJson } from '@/lib/supabase/json';
-import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { captureUsage } from '@/lib/usage-statistics/capture';
 import type { Database, Json } from '@werkflow/database-types';
@@ -41,6 +40,7 @@ import {
 import {
   artifactTargetOf,
   readArtifactForDetail,
+  readMeasurementLines,
   refuseHiddenCoworkerDraft,
   toVisibleArtifactDetail,
 } from './detail';
@@ -119,19 +119,7 @@ export async function getWorkArtifactDetail(
       .eq('organization_id', orgId)
       .eq('artifact_id', artifactId)
       .order('created_at', { ascending: false }),
-    // Every revision keeps up to 200 lines of its own, so six saves of a long Aufmaß pass one page.
-    readCompleteRows(
-      (from, to) =>
-        admin
-          .from('work_artifact_measurement_lines')
-          .select('*, work_artifact_revisions!inner(artifact_id)')
-          .eq('organization_id', orgId)
-          .eq('work_artifact_revisions.artifact_id', artifactId)
-          .order('line_number')
-          .order('id')
-          .range(from, to),
-      LIST_ROW_CAP,
-    ),
+    readMeasurementLines(admin, orgId, artifactId),
     // unpaged-read: one-record — one row per revision of one Arbeitsnachweis (its primary key is revision_id).
     admin
       .from('work_artifact_defect_details')

@@ -6,6 +6,7 @@ import type { ActionFailure } from '@/lib/action-result';
 import { loggedRead } from '@/lib/data/read-request-cache';
 import type { AuthContext } from '@/lib/jobs/auth';
 import type { AdminClient } from '@/lib/supabase/admin';
+import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 
 import { isHiddenCoworkerDraft, redactWorkArtifactActionForField } from './field-visibility';
 import { mayWriteTarget } from './target-access';
@@ -23,6 +24,7 @@ import type {
 // caller and authorizes the target before it reads the detail rows.
 
 type RevisionJoin = { work_artifact_revisions: unknown; revision_id: string };
+type MeasurementLine = WorkArtifactDetail['measurementLines'][number] & RevisionJoin;
 
 const FIELD_DISCLOSING_ARTIFACT_ACTIONS = new Set<WorkArtifactActionType>([
   'review_requested',
@@ -44,6 +46,29 @@ type OpenedArtifact = {
   mayWrite: boolean;
   currentRevision: Pick<WorkArtifactRevisionRow, 'visibility' | 'created_by'> | null;
 };
+
+/**
+ * The measurement lines of every revision. Each revision keeps up to 200 of
+ * its own, so six saves of a long Aufmaß pass one page.
+ */
+export async function readMeasurementLines(
+  admin: AdminClient,
+  orgId: string,
+  artifactId: string,
+): Promise<{ data: MeasurementLine[]; error: { code?: string; message: string } | null }> {
+  return readCompleteRows(
+    (from, to) =>
+      admin
+        .from('work_artifact_measurement_lines')
+        .select('*, work_artifact_revisions!inner(artifact_id)')
+        .eq('organization_id', orgId)
+        .eq('work_artifact_revisions.artifact_id', artifactId)
+        .order('line_number')
+        .order('id')
+        .range(from, to),
+    LIST_ROW_CAP,
+  );
+}
 
 /** The artifact in the caller's organization, the job or project it belongs to and the caller's access to that. */
 export async function readArtifactForDetail(
@@ -161,7 +186,7 @@ export function toVisibleArtifactDetail(
   rows: {
     revisions: StoredWorkArtifactRevisionRow[];
     actions: WorkArtifactActionRow[];
-    lines: Array<WorkArtifactDetail['measurementLines'][number] & RevisionJoin>;
+    lines: MeasurementLine[];
     defects: Array<WorkArtifactDetail['defectDetails'][number] & RevisionJoin>;
     changes: Array<WorkArtifactDetail['changeDetails'][number] & RevisionJoin>;
     documents: Attachment[];

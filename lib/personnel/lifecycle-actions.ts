@@ -66,6 +66,7 @@ import {
   readAccessLifecycle,
   readEmploymentLifecycle,
   readLoginState,
+  readOnboardingPlans,
   refuseUnfitAccessStep,
   refuseUnfitEmploymentStep,
   type PersonnelLifecycleSteps,
@@ -210,13 +211,7 @@ export async function getPersonnelLifecycle(
       readAccessLifecycle(admin, organizationId, employeeRecordId),
       readEmploymentLifecycle(admin, organizationId, employeeRecordId),
       readLoginState(admin, organizationId, userId),
-      // unpaged-read: one-record — one person's onboarding plans, each started by hand.
-      admin
-        .from('personnel_onboarding_plans')
-        .select('*')
-        .eq('employee_record_id', employeeRecordId)
-        .eq('organization_id', organizationId)
-        .order('created_at', { ascending: false }),
+      readOnboardingPlans(admin, organizationId, employeeRecordId),
       // unpaged-read: one-record — the items of one person's onboarding plans; a template gives a plan at most 50.
       admin
         .from('personnel_onboarding_requirements')

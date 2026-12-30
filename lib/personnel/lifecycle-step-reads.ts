@@ -9,8 +9,8 @@ import type { Database } from '@werkflow/database-types';
 import type { PersonnelAccessTransitionKind, PersonnelEmploymentTransitionKind } from './lifecycle';
 import { allowedAccessSteps, allowedEmploymentSteps, OPEN_REQUIREMENT_STATES } from './lifecycle-steps';
 
-// The reads behind the lifecycle steps: the view offers the steps that fit,
-// and the transition actions refuse any other step before the database call.
+// The reads behind the lifecycle view and its steps: the view offers the steps
+// that fit, and the transition actions refuse any other step before the database call.
 
 type Tables = Database['public']['Tables'];
 type AccessLifecycleRow = Tables['personnel_access_lifecycles']['Row'];
@@ -59,6 +59,21 @@ export async function readEmploymentLifecycle(
     .eq('employee_record_id', employeeRecordId)
     .eq('organization_id', organizationId)
     .maybeSingle();
+}
+
+/** The person's onboarding plans, the newest first. */
+export async function readOnboardingPlans(
+  admin: AdminClient,
+  organizationId: string,
+  employeeRecordId: string,
+): Promise<ReadResult<Tables['personnel_onboarding_plans']['Row'][]>> {
+  // unpaged-read: one-record — one person's onboarding plans, each started by hand.
+  return admin
+    .from('personnel_onboarding_plans')
+    .select('*')
+    .eq('employee_record_id', employeeRecordId)
+    .eq('organization_id', organizationId)
+    .order('created_at', { ascending: false });
 }
 
 /** The person's membership in the organization and their login; a record without a login has neither. */
