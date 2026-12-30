@@ -22,7 +22,7 @@ import {
   startHeadingClass,
   CALENDAR_LABEL,
   CLOCK_LINK,
-  CLOCK_LINES_CLASS,
+  clockSummaryRows,
   ClockPlaceholder,
   EinsaetzeSkeleton,
   TASK_LINK,
@@ -276,12 +276,7 @@ export function clockLines(view: WorkerStartClockView): ReactElement {
     status = <span className="text-muted-foreground">Die Uhr ist gerade nicht erreichbar.</span>;
     hours = <span className="text-muted-foreground">Deine Stunden siehst du in der Zeiterfassung.</span>;
   }
-  return (
-    <div className={cn(CLOCK_LINES_CLASS, 'min-w-0 text-action max-sm:leading-4')}>
-      <div className="flex min-h-5 items-center">{status}</div>
-      <div className="flex min-h-5 items-center">{hours}</div>
-    </div>
-  );
+  return clockSummaryRows(status, hours);
 }
 
 /** The clock part, linking to the Zeiterfassung; `children` are its `clockLines`. */

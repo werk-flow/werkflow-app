@@ -351,6 +351,7 @@ test('a running clock shows what runs since when and today’s working time up t
   // 30 recorded minutes and 30 running ones up to the state's 10:30.
   const status = clock.getByText('Du arbeitest gerade. Seit 10:00 Uhr.', { exact: true });
   await expect(status).toBeVisible();
+  await expect(status).toHaveCSS('line-height', '16px');
   // An ellipsis hides the last digit of the start time without changing the DOM text.
   expect(await status.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
   await expect(clock).toContainText('Heute bis 10:30 Uhr gearbeitet: 1 Std.');
@@ -360,11 +361,24 @@ test('a running clock shows what runs since when and today’s working time up t
 test('a stopped clock shows today’s working time, and an unreachable clock no false hours', async ({
   page,
 }) => {
+  await loadWorkerStyles(page);
   await openStart(page, { stored: EMPTY_DAY }, CLOCK_DAY);
   const clock = MAIN(page).getByTestId('worker-start-clock');
+  const checkClockSize = async () => {
+    for (const width of [320, 375, 768, 1280, 1920]) {
+      await page.setViewportSize({ width, height: 844 });
+      const size = await clock.evaluate((node) => ({
+        height: node.getBoundingClientRect().height,
+        overflow: node.scrollWidth - node.clientWidth,
+      }));
+      expect(size, `Clock link at ${width}px`).toEqual({ height: width <= 375 ? 86 : 66, overflow: 0 });
+    }
+  };
+  await checkClockSize();
   await showStoppedClock(page);
   await expect(clock).toContainText('Du bist nicht eingestempelt.');
   await expect(clock).toContainText('Heute gearbeitet: 7 Std. 32 Min.');
+  await checkClockSize();
 
   await page.evaluate(() =>
     window.workerStartContract.setClock({
@@ -376,6 +390,7 @@ test('a stopped clock shows today’s working time, and an unreachable clock no 
   );
   await expect(clock).toContainText('Die Uhr ist gerade nicht erreichbar.');
   await expect(clock).not.toContainText('gearbeitet:');
+  await checkClockSize();
 });
 
 test('a clock state of the day before shows no hours as today’s', async ({ page }) => {

@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 
 import { ListDayParts, ListDayRowSkeleton } from '@/components/shared/list-day';
 import { PAGE_TITLE_CLASS } from '@/components/shared/page-title';
@@ -19,7 +19,7 @@ export const CALENDAR_LABEL = 'Kalender';
 export const CLOCK_LINK = {
   variant: 'outline',
   size: 'choice',
-  className: 'w-full justify-between gap-3 rounded-lg bg-card px-3 py-2 font-normal sm:py-2.5',
+  className: 'w-full justify-between gap-3 rounded-lg bg-card px-3 py-2 font-normal sm:py-3',
 } as const;
 
 export const TASK_LINK = {
@@ -79,16 +79,19 @@ function SectionSkeleton({
   );
 }
 
-// On phones both the status and the hours can wrap. Keep four lines and their gap even while loading.
-export const CLOCK_LINES_CLASS = 'flex min-h-17 flex-col justify-center gap-1 sm:min-h-0';
-
-export function ClockPlaceholder() {
+// Reserve two lines per row on phones, including while the clock is loading.
+export function clockSummaryRows(status: ReactNode, hours: ReactNode) {
+  const row = 'flex min-h-8 items-center sm:min-h-0';
   return (
-    <div className={cn(CLOCK_LINES_CLASS, 'w-full')}>
-      <Skeleton className="h-5 w-48" />
-      <Skeleton className="h-5 w-40" />
+    <div className="flex min-w-0 flex-col gap-y-1 text-action leading-4 sm:gap-y-2">
+      <div className={row}>{status}</div>
+      <div className={row}>{hours}</div>
     </div>
   );
+}
+
+export function ClockPlaceholder() {
+  return clockSummaryRows(<Skeleton className="h-4 w-48" />, <Skeleton className="h-4 w-40" />);
 }
 
 export function SchedulePlaceholder() {
