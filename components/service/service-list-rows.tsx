@@ -1,12 +1,14 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactElement, ReactNode } from 'react';
+import { ListPageContent } from '@/components/shared/list-page';
 import type { useRowPreview } from '@/components/shared/list-preview';
 import { useRecordNavigation } from '@/components/shared/record-title';
 import { PlainButton } from '@/components/ui/plain-button';
 import { TableCell, TableRow } from '@/components/ui/table';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
-import { CustomerSite } from './service-list-frame';
+import { StaleRegion } from '@/components/shared/stale-region';
+import { CustomerSite, ServiceListCount } from './service-list-frame';
 
 export type ServiceRowPreview<T> = ReturnType<typeof useRowPreview<T>>;
 
@@ -71,5 +73,64 @@ export function ServiceTableRow({
       </TableCell>
       {children}
     </TableRow>
+  );
+}
+
+type ListContent = ComponentProps<typeof ListPageContent>;
+
+/** A failed first read keeps the toolbar. Only a successful page can supply a pager and a preview. */
+export function ServiceListBody({
+  controls,
+  pagination,
+  total,
+  singular,
+  plural,
+  detail,
+  stale,
+  ...props
+}: Pick<ListContent, 'search' | 'resetKey' | 'results'> & {
+  controls: Pick<ListContent, 'phoneFilter' | 'filters' | 'chips'>;
+  pagination: ListContent['pagination'];
+  total: number | undefined;
+  singular: string;
+  plural: string;
+  detail: ReactElement | undefined;
+  stale: Pick<ComponentProps<typeof StaleRegion>, 'stale' | 'onRetry'>;
+}) {
+  return (
+    <>
+      <ServiceListCount total={total} noun={total === 1 ? singular : plural} />
+      <ListPageContent
+        {...props}
+        {...controls}
+        {...(pagination && { pagination })}
+        {...(detail && {
+          detail: (
+            <StaleRegion {...stale} notice={null}>
+              {detail}
+            </StaleRegion>
+          ),
+        })}
+      />
+    </>
+  );
+}
+
+/** Long state labels sit beneath the identity instead of taking space from the title. */
+export function ServicePhoneMeta({
+  identity,
+  make,
+  status,
+}: {
+  identity: string;
+  make?: string;
+  status: ReactNode;
+}) {
+  return (
+    <div className="min-w-0 space-y-0.5 wrap-anywhere">
+      <p className="tabular-nums">{identity}</p>
+      {make && <p>{make}</p>}
+      {status}
+    </div>
   );
 }

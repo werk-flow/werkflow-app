@@ -73,6 +73,16 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               {
                 filter:
+                  /^(?:@\/lib\/(?:work-templates\/actions|data\/background-read-client)|\.\/work-template-editor-dialog)$/,
+              },
+              (args) => {
+                if (args.importer.endsWith('work-templates-content.tsx'))
+                  return { path: join(import.meta.dir, 'work-templates-boundaries.tsx') };
+              },
+            );
+            builder.onResolve(
+              {
+                filter:
                   /^@\/(components\/organization\/organization-context|lib\/documents\/actions|lib\/data\/background-read-client)$/,
               },
               (args) => {
@@ -598,6 +608,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               )
                 return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
             });
+            builder.onResolve({ filter: /^next\/navigation$/ }, (args) => {
+              if (args.importer.endsWith('/components/settings/accounting-settings.tsx'))
+                return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
+            });
             builder.onResolve(
               { filter: /^@\/lib\/invoices\/(?:open-item-actions|reverse-payment-action)$/ },
               () => ({
@@ -609,7 +623,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               { filter: /^(?:next\/navigation|next\/link|@\/hooks\/use-realtime-router-refresh)$/ },
               (args) => {
                 if (
-                  !/\/(?:(?:open-items|incoming)-[^/]+|incoming\/(?:record|next-step))\.tsx$/.test(
+                  !/\/(?:(?:open-items|incoming|accounting-months|month)-[^/]+|incoming\/(?:record|next-step))\.tsx$/.test(
                     args.importer,
                   )
                 )

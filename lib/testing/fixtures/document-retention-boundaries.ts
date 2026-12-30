@@ -131,6 +131,7 @@ mock.module('@/lib/storage/r2', () => ({
   copyStorageObject: unusedStorage,
   createSignedDownloadUrl: unusedStorage,
   createSignedUploadUrl: unusedStorage,
+  signReservedUploadUrl: unusedStorage,
   discardStorageObjects: unusedStorage,
   copyStagedUpload: unusedStorage,
   uploadStagingPath: (path: string) => `staging/${path}`,

@@ -18,7 +18,6 @@ import {
   createInstalledEquipment,
   customerEquipmentFact,
   equipmentEvent,
-  equipmentListSearch,
   equipmentRelation,
   fieldPackEquipmentHeading,
   linkInstalledEquipmentSourceToJob,
@@ -27,6 +26,7 @@ import {
   transitionInstalledEquipment,
   updateInstalledEquipmentModel,
 } from './support/steps/service';
+import { equipmentListSearch } from './support/steps/service-area';
 import { updateEquipmentFieldFacts } from './support/steps/equipment-field-facts';
 import { testData, textInDom, visibleText } from './support/steps/shared';
 import { fieldPackTab, openFieldWorkPack } from './support/steps/work';

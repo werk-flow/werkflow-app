@@ -1,22 +1,17 @@
 import { Suspense, type ReactNode } from 'react';
-import { Plus } from 'lucide-react';
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
-import {
-  PageActionButton,
-  PageActionProvider,
-  PageHeaderSlot,
-  PageHeaderSlotProvider,
-} from '@/components/shared/page-action';
+import { PageActionProvider, PageHeaderSlot, PageHeaderSlotProvider } from '@/components/shared/page-action';
 import { UrlFlashBanner } from '@/components/ui/banner';
 import { ROLE_NAMES } from '@/lib/ui/nav-names';
 import { JOB_LIST_REFRESH } from '@/components/auftraege/list/job-list-frame';
 import { ListPage } from '@/components/shared/list-page';
-import { AuftraegePageSkeleton } from '@/components/loading-states/auftraege-page-skeleton';
+import { AuftraegePageSkeleton, OfficeJobList } from '@/components/loading-states/auftraege-page-skeleton';
 
 async function JobListFrame({ children }: { children: ReactNode }) {
   const { membership } = await resolvePageMembership();
-  if (membership && !canDoOfficeWork(membership.role))
+  if (!membership) return <ListPage title={ROLE_NAMES['/auftraege'].office}>{children}</ListPage>;
+  if (!canDoOfficeWork(membership.role))
     return (
       <PageHeaderSlotProvider key={membership.orgId}>
         <ListPage
@@ -30,31 +25,17 @@ async function JobListFrame({ children }: { children: ReactNode }) {
     );
   return (
     <>
-      {membership && (
-        <Suspense fallback={null}>
-          <UrlFlashBanner
-            paramKey="deleted_job"
-            messageTemplate="Auftrag „{name}“ wurde erfolgreich gelöscht."
-          />
-          <UrlFlashBanner
-            paramKey="deleted_project"
-            messageTemplate="Projekt „{name}“ wurde erfolgreich gelöscht."
-          />
-        </Suspense>
-      )}
-      <ListPage
-        title={ROLE_NAMES['/auftraege'].office}
-        compactAction={
-          membership ? (
-            <PageActionButton>
-              <Plus />
-              <span className="sr-only sm:not-sr-only">Erstellen</span>
-            </PageActionButton>
-          ) : undefined
-        }
-      >
-        {children}
-      </ListPage>
+      <Suspense fallback={null}>
+        <UrlFlashBanner
+          paramKey="deleted_job"
+          messageTemplate="Auftrag „{name}“ wurde erfolgreich gelöscht."
+        />
+        <UrlFlashBanner
+          paramKey="deleted_project"
+          messageTemplate="Projekt „{name}“ wurde erfolgreich gelöscht."
+        />
+      </Suspense>
+      <OfficeJobList>{children}</OfficeJobList>
     </>
   );
 }

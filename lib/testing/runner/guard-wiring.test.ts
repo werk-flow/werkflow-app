@@ -78,6 +78,15 @@ test('both agent tools run the production MCP guard before every MCP tool', () =
   expect(guardedTools('.codex/hooks.json', tools, PRODUCTION_MCP_GUARD)).toEqual(tools);
 });
 
+test('both agents check only T3 thread sends for queue mode and still run the production guard', () => {
+  const sends = ['mcp__t3-code__t3_thread_send', 'mcp__t3_code__t3_thread_send'];
+  const others = ['mcp__t3-code__t3_thread_read', 'mcp__other__t3_thread_send', 'Bash'];
+  for (const file of ['.claude/settings.json', '.codex/hooks.json']) {
+    expect(guardedTools(file, [...sends, ...others], '.claude/hooks/queue-coordinator.ts')).toEqual(sends);
+    expect(guardedTools(file, sends, PRODUCTION_MCP_GUARD)).toEqual(sends);
+  }
+});
+
 // No agent starts a sign-in or runs an account-wide CLI (lib/security/account-sign-in.ts); both
 // tools name every shell call `Bash`.
 test('both agent tools run the sign-in guard before every shell call', () => {

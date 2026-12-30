@@ -4,6 +4,7 @@ import { ShoppingBasket } from 'lucide-react';
 
 import { ListResultRow } from '@/components/shared/list-rows';
 import { BasketReturnPill } from './ids-basket-return';
+import { InventoryReadRegion } from './inventory-read';
 import { OrderTarget, positionCount } from './order-state-badge';
 import { TextLink } from '@/components/ui/text-link';
 import { Section } from '@/components/shared/section';
@@ -17,10 +18,16 @@ import { formatBerlinDateTime } from '@/lib/utils';
 const basketHref = (id: string) => `/inventar/warenkoerbe/${id}`;
 
 /** „Empfangene Warenkörbe“: nothing while none waits; a failed read with its retry. */
-export function IdsWaitingBasketList({ baskets }: { baskets: IdsWaitingBaskets }) {
+export function IdsWaitingBasketList({
+  baskets,
+  stale,
+}: {
+  baskets: IdsWaitingBaskets | null;
+  stale: boolean;
+}) {
   // Hidden while empty: only companies with a shop connection receive baskets.
-  if (baskets.status === 'loaded' && !baskets.baskets.length) return null;
-  return (
+  if (!baskets || (baskets.status === 'loaded' && !baskets.baskets.length)) return null;
+  const section = (
     <Section
       title="Empfangene Warenkörbe"
       icon={ShoppingBasket}
@@ -34,6 +41,16 @@ export function IdsWaitingBasketList({ baskets }: { baskets: IdsWaitingBaskets }
             }
       }
     />
+  );
+  return stale ? (
+    <InventoryReadRegion
+      stale
+      notice="Die empfangenen Warenkörbe konnten nicht aktualisiert werden und sind eventuell nicht mehr aktuell."
+    >
+      {section}
+    </InventoryReadRegion>
+  ) : (
+    section
   );
 }
 

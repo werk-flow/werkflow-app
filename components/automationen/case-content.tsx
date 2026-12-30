@@ -26,7 +26,7 @@ import {
   type SentPhotoCase,
 } from '@/lib/photo-cases/case-page';
 import { PHOTO_CASE_DELETE_FAILED, PHOTO_CASE_REFUSALS, PHOTO_CHECK_NOTE } from '@/lib/photo-cases/messages';
-import { PHOTO_CASE_STAGE_DATE_WORDS } from '@/lib/photo-cases/stages';
+import { furtherLinkAction, PHOTO_CASE_STAGE_DATE_WORDS } from '@/lib/photo-cases/stages';
 import { requestDetailHref } from '@/lib/requests/types';
 import { phoneHref } from '@/lib/ui/contact-links';
 import { PHONE_KIND } from '@/lib/ui/forgiving-input';
@@ -177,7 +177,7 @@ function sentSections(
 
 /** Where an unsent case stands, and the further link that moves it on. */
 function openSections(data: PhotoCaseDetail, disabled: boolean, onFurtherLink: () => void): CaseSections {
-  const remind = data.reminderDue && !data.linkExpired;
+  const { label, remind } = furtherLinkAction(data);
   return {
     facts: contactSections(data.customerPhone),
     main: [
@@ -196,7 +196,7 @@ function openSections(data: PhotoCaseDetail, disabled: boolean, onFurtherLink: (
             onFocus={lazyLinkDialog.preload}
             onClick={onFurtherLink}
           >
-            {remind ? 'Erinnern' : 'Neuer Link'}
+            {label}
           </Button>
         </div>,
       ),
@@ -224,7 +224,7 @@ function photoCaseSections(
           key={missing.id}
           missing={missing}
           words={openCaseWords(data)}
-          remind={data.reminderDue && !data.linkExpired}
+          linkLabel={furtherLinkAction(data).label}
           disabled={disabled}
           error={request.error}
           preloadLink={lazyLinkDialog.preload}

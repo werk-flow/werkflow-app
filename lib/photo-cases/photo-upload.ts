@@ -1,7 +1,7 @@
 import 'server-only';
 
 import {
-  createSignedUploadUrl,
+  signReservedUploadUrl,
   discardStorageObjects,
   putStorageObject,
   readStorageObject,
@@ -31,7 +31,7 @@ export function photoKeys(
 
 /** Lets the phone put one JPEG of exactly this size under the staging key. */
 export const signPhotoUpload = (link: CustomerLink, id: string, sizeBytes: number): Promise<string> =>
-  createSignedUploadUrl({
+  signReservedUploadUrl({
     organizationId: link.organizationId,
     path: photoKeys(link, id).path,
     contentType: 'image/jpeg',

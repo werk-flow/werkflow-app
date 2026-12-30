@@ -89,7 +89,7 @@ create function pg_temp.partner(client integer, expected integer, given jsonb) r
     gen_random_uuid(), '{"holder_kind":"company"}'::jsonb || given);
 $$;
 create function pg_temp.preview(month date, replaces uuid default null, org integer default 10) returns jsonb language sql as $$
-  select app_private.preview_accounting_export(pg_temp.id(1), pg_temp.id(org), month,
+  select public.preview_accounting_export(pg_temp.id(1), pg_temp.id(org), month,
     (month + interval '1 month - 1 day')::date, replaces);
 $$;
 -- The findings with the names of the partners and the numbers of the documents.
@@ -112,13 +112,21 @@ create function pg_temp.batch(batch uuid, org integer default 10) returns jsonb 
   select public.get_accounting_export(pg_temp.id(1), pg_temp.id(org), batch);
 $$;
 create function pg_temp.months(before date default null, most integer default 24, org integer default 10) returns jsonb
-language sql as $$ select app_private.list_accounting_months(pg_temp.id(1), pg_temp.id(org), before, most); $$;
+language sql as $$ select public.list_accounting_months(pg_temp.id(1), pg_temp.id(org), before, most); $$;
 -- The rows as [month, state, documents, sum, findings, number, replaced number].
 create function pg_temp.short(answer jsonb) returns jsonb language sql as $$
   select coalesce(jsonb_agg(jsonb_build_array(entry -> 'month', entry -> 'state', entry -> 'document_count', entry -> 'sum_cents',
     entry -> 'finding_count', entry -> 'number', entry -> 'replaces_number') order by place), '[]')
   from jsonb_array_elements(answer -> 'rows') with ordinality given (entry, place);
 $$;
+-- A transaction signals once per organization. Consume each signal so one source cannot cover another.
+-- Only this fixture can remove a signal. The writes under test still run as service_role.
+create function pg_temp.expect_signal(source text) returns void language plpgsql security definer set search_path = '' as $$
+begin
+  delete from public.open_item_signals where organization_id = pg_temp.id(12);
+  if not found then raise exception 'missing accounting signal after %', source; end if;
+end $$;
+revoke all on function pg_temp.expect_signal(text) from public;
 grant execute on all functions in schema pg_temp to service_role;
 set local role service_role;
 
@@ -326,20 +334,25 @@ values (pg_temp.id(12), pg_temp.id(202), 'S', 1900, 10000, 1900);
 insert into public.supplier_invoice_events (organization_id, supplier_invoice_id, event_type, state, version, actor_id, attempt_key)
 values (pg_temp.id(12), pg_temp.id(201), 'approved', 'approved', 2, pg_temp.id(1), gen_random_uuid());
 set local session_replication_role = origin;
+set constraints public.signal_open_item_change immediate;
 set local role service_role;
 do $$
 declare
   give constant text := $q$select public.save_accounting_partner_account(%L, %L, null, %L, %s, gen_random_uuid(), %L)$q$;
 begin
   perform pg_temp.map(0, '{"customer_invoices_from":null,"supplier_invoices_from":"2026-01-01"}', org => 12);
+  perform pg_temp.expect_signal('mapping');
   execute format(give, pg_temp.id(1), pg_temp.id(12), pg_temp.id(30), 0, '{"account_number":"10050","holder_kind":"company"}');
+  perform pg_temp.expect_signal('partner insert');
   perform pg_temp.expect('a supplier on a customer''s number', pg_temp.causes('2026-02-01', org => 12),
     '[{"reason":"partner_account_outside_range","first_number":"70000","last_number":"99999","partners":["Rohrhandel Muster"],
       "documents":["R-1"]}]');
   perform pg_temp.refused('closing it', $q$select pg_temp.close('2026-02-01', pg_temp.fingerprint('2026-02-01', org => 12),
     org => 12)$q$, 'accounting_export_blocked');
   execute format(give, pg_temp.id(1), pg_temp.id(12), pg_temp.id(30), 1, '{"account_number":"70050","holder_kind":"company"}');
+  perform pg_temp.expect_signal('partner update');
   perform pg_temp.close('2026-02-01', pg_temp.fingerprint('2026-02-01', org => 12), org => 12);
+  perform pg_temp.expect_signal('handover');
   perform pg_temp.expect('on its own side it closes', pg_temp.short(pg_temp.months(org => 12)),
     '[["2026-02-01","draft",1,11900,null,1,null]]');
 end $$;
@@ -350,21 +363,26 @@ declare
   actor integer;
   call text;
 begin
+  perform pg_temp.expect('Büro sees the same months as Admin',
+    public.list_accounting_months(pg_temp.id(2), pg_temp.id(10)), pg_temp.months());
+  perform pg_temp.refused('an Admin cannot list a foreign organization',
+    format('select public.list_accounting_months(%L, %L)', pg_temp.id(1), pg_temp.id(11)), 'not_authorized');
   foreach actor in array array[3, 4] loop
-    foreach call in array array['list_accounting_months(%L, %L)', 'preview_accounting_export(%L, %L, ''2026-01-01'', ''2026-01-31'')',
-      'close_accounting_export(%L, %L, gen_random_uuid(), ''2026-01-01'', ''2026-01-31'', '''')'] loop
-      perform pg_temp.refused(format('%s by actor %s', call, actor), format('select app_private.' || call, pg_temp.id(actor),
+    foreach call in array array['public.list_accounting_months(%L, %L)', 'public.preview_accounting_export(%L, %L, ''2026-01-01'', ''2026-01-31'')',
+      'app_private.close_accounting_export(%L, %L, gen_random_uuid(), ''2026-01-01'', ''2026-01-31'', '''')'] loop
+      perform pg_temp.refused(format('%s by actor %s', call, actor), format('select ' || call, pg_temp.id(actor),
         pg_temp.id(10)), 'not_authorized');
     end loop;
   end loop;
   perform pg_temp.map(0, org => 11, actor => 4);
-  perform pg_temp.expect('another organization sees none of it', app_private.list_accounting_months(pg_temp.id(4), pg_temp.id(11)),
+  perform pg_temp.expect('another organization sees none of it', public.list_accounting_months(pg_temp.id(4), pg_temp.id(11)),
     '{"rows":[],"next_before":null}');
-  perform pg_temp.refused('a comparison with a foreign batch', format($q$select app_private.preview_accounting_export(%L, %L,
+  perform pg_temp.refused('a comparison with a foreign batch', format($q$select public.preview_accounting_export(%L, %L,
     '2026-01-01', '2026-01-31', %L)$q$, pg_temp.id(4), pg_temp.id(11), (select id from public.accounting_exports
       where organization_id = pg_temp.id(10) and number = 2)), 'accounting_export_not_found');
   if exists (select 1 from pg_proc cross join unnest(array['anon', 'authenticated']) client
-      where pronamespace = 'app_private'::regnamespace and proname in ('list_accounting_months', 'accounting_months',
+      where pronamespace in ('app_private'::regnamespace, 'public'::regnamespace)
+        and proname in ('preview_accounting_export', 'list_accounting_months', 'accounting_months',
         'accounting_export_preview', 'accounting_export_fingerprint', 'datev_text_fault', 'datev_address_faults')
         and has_function_privilege(client, oid, 'EXECUTE')) then
     raise exception 'a browser role reaches the months';

@@ -285,6 +285,22 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     heading: 'Rechnungen',
   },
   {
+    id: 'rechnungen-buchhaltung-monat',
+    role: 'admin',
+    covers: ['/rechnungen/buchhaltung/[monat]'],
+    route: fixed('/rechnungen/buchhaltung/2025-11'),
+    heading: 'November 2025',
+    readyText: /^In diesem Monat gibt es nichts zu übergeben\.$/,
+  },
+  {
+    id: 'rechnungen-buchhaltung',
+    role: 'admin',
+    covers: ['/rechnungen/buchhaltung'],
+    route: fixed('/rechnungen/buchhaltung'),
+    heading: 'Rechnungen',
+    readyText: /^Noch keine Konten eingetragen$/,
+  },
+  {
     id: 'rechnungen-offene-posten',
     role: 'admin',
     covers: ['/rechnungen/offene-posten'],

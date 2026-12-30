@@ -73,8 +73,8 @@ async function templateDraftName({ page, world }: SurfaceContext): Promise<strin
 }
 
 async function openTemplateDraftEditor(context: SurfaceContext): Promise<Locator> {
-  await templateDraftName(context);
-  await workTemplateOpenButton(context.page).click();
+  const name = await templateDraftName(context);
+  await workTemplateOpenButton(context.page, name).click();
   const editor = workTemplateDraftEditor(context.page, 1);
   await expect(editor).toBeVisible();
   return editor;
@@ -155,8 +155,8 @@ export const REQUESTS_OPENERS = {
   },
   'templates.editor': {
     trigger: async (context) => {
-      await templateDraftName(context);
-      return workTemplateOpenButton(context.page);
+      const name = await templateDraftName(context);
+      return workTemplateOpenButton(context.page, name);
     },
     layer: (page) => workTemplateDraftEditor(page, 1),
   },

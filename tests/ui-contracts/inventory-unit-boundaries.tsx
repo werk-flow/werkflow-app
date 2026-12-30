@@ -1,4 +1,5 @@
 import { use, useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { StockAdjustmentDialog } from '@/components/inventar/inventory-stock-adjustment-dialog';
 import type { StockDialogState } from '@/components/inventar/inventory-form-state';
 import { ItemDialog } from '@/components/inventar/inventory-item-dialog';
@@ -11,8 +12,9 @@ import { LocationsView } from '@/components/inventar/inventory-locations-view';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableRow } from '@/components/ui/table';
 import { inventoryPageQuerySchema } from '@/lib/inventory/list-page';
+import type { IdsWaitingBaskets } from '@/lib/ids/basket-schemas';
 import type { InventoryLocation, InventoryOverview, InventoryOverviewItem } from '@/lib/inventory/types';
-import { ENTRIES } from './inventory-movements-boundaries';
+import { ENTRIES, basket, order } from './inventory-movements-boundaries';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 
 // An article saved before the unit list with a unit outside it, beside one
@@ -28,6 +30,13 @@ declare global {
       answer:
         | 'loaded'
         | 'created'
+        | 'orders'
+        | 'orders-without-baskets'
+        | 'orders-failed'
+        | 'basket-failed'
+        | 'orders-and-baskets-failed'
+        | 'booked'
+        | 'long-place'
         | 'material'
         | 'planned'
         | 'movements'
@@ -178,7 +187,13 @@ export function InventoryUnitContractFixture(): React.JSX.Element {
   );
 }
 
-type OfficeRead = { readKey: string; historyFailed?: boolean; overview: InventoryOverview | null };
+type OfficeRead = {
+  readKey: string;
+  historyFailed?: boolean;
+  ordersFailed?: boolean;
+  waitingBaskets?: IdsWaitingBaskets;
+  overview: InventoryOverview | null;
+};
 
 /** The office's page, whose next refresh fails, succeeds again or answers for another query. */
 export function InventoryRefreshContractFixture(): React.JSX.Element {
@@ -195,7 +210,8 @@ export function InventoryRefreshContractFixture(): React.JSX.Element {
       const next = inventoryRead(answer);
       window.uiContractInventoryTab = next.readKey;
       if (settle) settle(next);
-      else setRead(next);
+      // Let the contract measure the first render before a lazy tab's import resolves.
+      else flushSync(() => setRead(next));
       settle = null;
     };
     // As in Next, a refresh the page asked for stays open until its read answers.
@@ -203,7 +219,8 @@ export function InventoryRefreshContractFixture(): React.JSX.Element {
     window.addEventListener(ROUTE_REFRESH_EVENT, hold);
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, hold);
   }, []);
-  const { readKey, overview, historyFailed } = read instanceof Promise ? use(read) : read;
+  const { readKey, overview, historyFailed, ordersFailed, waitingBaskets } =
+    read instanceof Promise ? use(read) : read;
   return (
     <main style={{ height: '100vh' }}>
       {loading ? (
@@ -219,8 +236,18 @@ export function InventoryRefreshContractFixture(): React.JSX.Element {
                 ? { status: 'failed' }
                 : { status: 'loaded', entries: ENTRIES, total: ENTRIES.length, hasAny: true, people: [] }
           }
-          orders={null}
-          waitingBaskets={null}
+          orders={
+            readKey !== 'orders'
+              ? null
+              : ordersFailed
+                ? { status: 'failed' }
+                : {
+                    status: 'loaded',
+                    rows: [order, { ...order, id: 'second', supplierOrderNumber: 'GM-20500' }],
+                    total: 2,
+                  }
+          }
+          waitingBaskets={waitingBaskets ?? null}
         />
       )}
     </main>
@@ -332,6 +359,44 @@ function inventoryRead(answer: Parameters<Window['uiContractAnswerInventoryRead'
       const overview = officeOverview();
       overview.page.query = inventoryPageQuerySchema.parse({ tab: 'movements' });
       return { readKey: 'movements', overview, historyFailed: answer === 'movements-failed' };
+    }
+    case 'orders':
+    case 'orders-without-baskets':
+    case 'orders-failed':
+    case 'orders-and-baskets-failed':
+    case 'basket-failed': {
+      const overview = officeOverview();
+      overview.page.query = inventoryPageQuerySchema.parse({ tab: 'orders' });
+      return {
+        readKey: 'orders',
+        overview,
+        ordersFailed: answer === 'orders-failed' || answer === 'orders-and-baskets-failed',
+        waitingBaskets:
+          answer === 'basket-failed' || answer === 'orders-and-baskets-failed'
+            ? { status: 'failed' }
+            : { status: 'loaded', baskets: answer === 'orders-without-baskets' ? [] : [basket] },
+      };
+    }
+    case 'long-place': {
+      const overview = locationOverview();
+      const item = overview.items[0];
+      if (!item) throw new Error('Expected stock in the location fixture.');
+      item.stockByLocation = item.stockByLocation.map((stock) => ({
+        ...stock,
+        locationName: 'Servicefahrzeug für Heizungsmodernisierung und Trinkwasserhygiene',
+      }));
+      overview.page.query = inventoryPageQuerySchema.parse({});
+      overview.page.ids = [item.id];
+      return { readKey: 'all', overview };
+    }
+    case 'booked': {
+      const overview = officeOverview();
+      const item = overviewItem(listedItem.id, listedItem.name, listedItem.unit);
+      item.totalOnHand = item.availableQuantity = 5.125;
+      item.stockByLocation = item.stockByLocation.map((stock) => ({ ...stock, quantityOnHand: 5.125 }));
+      overview.items[0] = item;
+      overview.summary.totalOnHand += 1.125;
+      return { readKey: 'all', overview };
     }
     case 'created':
       return { readKey: 'all', overview: createdOverview() };

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { useServerAction } from '@/hooks/use-server-action';
 import { cn } from '@/lib/utils';
 
-const DEFAULT_NOTICE =
+export const DEFAULT_STALE_NOTICE =
   'Diese Angaben konnten nicht aktualisiert werden und sind eventuell nicht mehr aktuell.';
 
 /**
@@ -23,7 +23,7 @@ export function StaleRegion({
   stale,
   onRetry,
   retryPending = false,
-  notice = DEFAULT_NOTICE,
+  notice = DEFAULT_STALE_NOTICE,
   fill = false,
   className,
   children,

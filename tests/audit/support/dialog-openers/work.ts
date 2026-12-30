@@ -1,4 +1,4 @@
-import { expect, type Locator } from '@playwright/test';
+import { expect, type Locator, type Request, type Route } from '@playwright/test';
 import type { DialogOpenerId } from '../../../../lib/testing/selection/dialog-inventory';
 import {
   workArtifactCreateButton,
@@ -222,12 +222,27 @@ export const WORK_OPENERS = {
   'work.loading': {
     loading: true,
     trigger: async ({ page }) => {
-      // Hold the first dialog chunk; the next document load cancels the request.
-      await page.route(
-        '**/_next/static/chunks/*.js',
-        (route) => (route.request().resourceType() === 'script' ? Promise.resolve() : route.fallback()),
-        { times: 1 },
-      );
+      // The templates prefetch can arrive first. Hold only the lazy creation module
+      // until the next document load cancels its request.
+      const chunks = '**/_next/static/chunks/*.js';
+      const holdCreation = async (route: Route): Promise<void> => {
+        if (route.request().resourceType() !== 'script') return route.fallback();
+        const response = await route.fetch();
+        try {
+          if ((await response.text()).includes('AuftraegeCreateDialogs')) return;
+          await route.fulfill({ response });
+        } finally {
+          await response.dispose();
+        }
+      };
+      await page.route(chunks, holdCreation);
+      // The list updates its URL before Enter. Keep the hold across same-document navigation.
+      const releaseOnDocument = async (request: Request): Promise<void> => {
+        if (!request.isNavigationRequest() || request.frame() !== page.mainFrame()) return;
+        page.off('request', releaseOnDocument);
+        await page.unroute(chunks, holdCreation);
+      };
+      page.on('request', releaseOnDocument);
       return workCreateButton(page);
     },
     layer: (page) => page.getByRole('dialog', { name: 'Formular wird geladen', exact: true }),
