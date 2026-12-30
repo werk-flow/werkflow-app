@@ -2,11 +2,10 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Browser, Page } from '@playwright/test';
-import { VIEWPORT_HEIGHT, DESKTOP } from '../open-layer-plan';
-import { openPage } from '../../../golden/support/streamed-content';
-import { COMPARED_PARTS } from '../../../../lib/testing/drift/compared-parts';
-import { partSizes } from '../../../../lib/testing/drift/grundlagen';
-import type { DesignView, View } from '../../../../lib/testing/drift/screen-comparison';
+import { DESKTOP, VIEWPORT_HEIGHT } from '../../../tests/audit/support/open-layer-plan';
+import { COMPARED_PARTS } from './compared-parts';
+import { partSizes } from './grundlagen';
+import type { DesignView, View } from './screen-comparison';
 
 // The pages of the signed-off design, one self-contained HTML file per mockup and width in the private
 // planning repository. They are read where they lie: nothing of them enters this repository, and their
@@ -54,7 +53,7 @@ export async function measureDesign(
     viewport: { width: view.width, height: VIEWPORT_HEIGHT[view.width] ?? DESKTOP.height },
     deviceScaleFactor: 2,
   });
-  const page = await openPage(context);
+  const page = await context.newPage();
   try {
     const url = pathToFileURL(file);
     url.searchParams.set('theme', view.scheme);

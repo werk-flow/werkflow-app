@@ -7,6 +7,7 @@ import { chromium, type Browser } from '@playwright/test';
 import { z } from '../lib/zod';
 import { comparedWidths, comparisonGrep, failuresOf } from '../lib/testing/drift/compare-run';
 import { contactSheet, type SheetPair } from '../lib/testing/drift/contact-sheet';
+import { measureDesign } from '../lib/testing/drift/design-pages';
 import {
   compareScreen,
   comparisonReport,
@@ -22,7 +23,6 @@ import { browserRunPaths } from '../lib/testing/runs/run-paths';
 import { companyExamples } from '../tests/audit/support/company/examples';
 import { COMPANY_SCREENS } from '../tests/audit/support/company/screens';
 import { captureTarget } from '../tests/audit/support/drift/check';
-import { measureDesign } from '../tests/audit/support/drift/design-pages';
 import { listRunManifests, type RunManifest } from '../tests/golden/support/run-state';
 
 /**
