@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { Send } from 'lucide-react';
 import { ButtonSkeleton, buttonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -7,12 +7,14 @@ import { cn } from '@/lib/utils';
 export type UndatedLayout = 'row' | 'rail';
 
 export function UndatedFrame({
+  ref,
   heading,
   actions,
   link,
   children,
   layout,
 }: {
+  ref?: Ref<HTMLElement>;
   heading: ReactNode;
   actions: ReactNode;
   link?: ReactNode;
@@ -21,7 +23,12 @@ export function UndatedFrame({
 }) {
   const rail = layout === 'rail';
   return (
-    <section aria-label="Ohne Termin" className="@container w-full min-w-0">
+    <section
+      ref={ref}
+      tabIndex={ref ? -1 : undefined}
+      aria-label="Ohne Termin"
+      className="@container w-full min-w-0"
+    >
       {/* Keep the rail's link above the variable preview and its panel controls
           on their own line even when a failed read removes the count. */}
       <div className="flex flex-wrap items-center gap-x-2">

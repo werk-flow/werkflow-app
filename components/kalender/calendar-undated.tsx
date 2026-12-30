@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { StaleRegion } from '@/components/shared/stale-region';
@@ -113,9 +113,16 @@ export function UndatedPreview({
   onPlan?: ((id: string) => void) | undefined;
 }) {
   const { shown, stale } = useGroupRead(data);
+  const region = useRef<HTMLElement>(null);
   if (!visible) return actions;
+  function retry() {
+    // Keep focus in the queue when its retry disappears, including an empty result.
+    region.current?.focus({ preventScroll: true });
+    return stale.onRetry();
+  }
   return (
     <UndatedFrame
+      ref={region}
       layout={layout}
       actions={actions}
       heading={
@@ -127,7 +134,7 @@ export function UndatedPreview({
       link={data && undatedLink(data.total)}
     >
       {shown ? (
-        <StaleRegion {...stale}>
+        <StaleRegion stale={stale.stale} onRetry={retry}>
           {shown.total ? (
             <UndatedCards jobs={shown.jobs} layout={layout} onPlan={onPlan} />
           ) : (
@@ -144,7 +151,7 @@ export function UndatedPreview({
         <SectionError
           className={layout === 'row' ? 'items-center py-0 *:gap-1.5 @3xl:[&>div]:flex' : undefined}
           title="Aufträge ohne Termin konnten nicht geladen werden"
-          onRetry={stale.onRetry}
+          onRetry={retry}
         />
       )}
     </UndatedFrame>

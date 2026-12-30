@@ -238,3 +238,72 @@ test('the phone queue stays usable below the dates while a new week is inert', a
   await page.evaluate(() => window.calendarContract.resolveRead(3, 'Rohrprüfung bestätigt'));
   await expect(plan.getByText('Rohrprüfung bestätigt')).toBeVisible();
 });
+
+for (const pane of ['calendar', 'start']) {
+  test(`${pane} keeps the phone queue focused and dates above a stale plan`, async ({ page }) => {
+    await openWeek(page, 375, pane);
+    await page.evaluate(() => window.renderQueue(6));
+    await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+    await page.evaluate(() => window.calendarContract.resolveRead(0, 'Rohrprüfung'));
+    const plan = page.getByRole('region', { name: 'Kalenderansicht' });
+    const job = page.getByRole('button', { name: /^Einplanen: .*prüfen 1/ });
+    const monday = plan.locator('button[data-week-date][aria-label^="Mo"]');
+    await expect(plan.getByText('Rohrprüfung')).toBeVisible();
+    await job.focus();
+    await expect(job).toBeFocused();
+    const before = await positions(page);
+    const date = await controlPosition(monday);
+    await page.evaluate(() => window.calendarContract.emit('jobs'));
+    await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(2);
+    await page.evaluate(() => window.calendarContract.resolveRead(1, '', false));
+    const alert = page.getByRole('alert').filter({ hasText: 'Kalender konnte nicht aktualisiert' });
+    const retry = alert.getByRole('button', { name: 'Erneut versuchen' });
+    await expect(retry).toBeInViewport({ ratio: 1 });
+    expect(await positions(page)).toEqual(before);
+    expect(await controlPosition(monday)).toEqual(date);
+    expect((await controlPosition(alert)).y).toBeGreaterThanOrEqual(before.y + before.height);
+    await expect(plan.locator('[inert] [data-plantafel]')).toContainText('Rohrprüfung');
+    await expect(job).toBeFocused();
+    // A worker who already scrolled past the queue must still see the retry.
+    await plan.evaluate((node) => (node.scrollTop = node.scrollHeight));
+    await expect(retry).toBeInViewport({ ratio: 1 });
+    await retry.press('Enter');
+    await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(3);
+    await expect(retry).toBeDisabled();
+    await page.evaluate(() => window.calendarContract.resolveRead(2, 'Rohrprüfung bestätigt'));
+    await expect(plan.getByText('Rohrprüfung bestätigt')).toBeVisible();
+    await expect(alert).toHaveCount(0);
+    await expect(plan).toBeFocused();
+    await plan.evaluate((node) => (node.scrollTop = 0));
+    await expect(monday).toBeEnabled();
+    expect(await positions(page)).toEqual(before);
+  });
+}
+
+test('the phone dates leave the focused queue retry clickable in a short Start pane', async ({ page }) => {
+  await openWeek(page, 320, 'start');
+  await page.evaluate(() => {
+    window.addEventListener('ui-contract:route-refresh', () => window.renderQueue(1));
+    window.renderQueue(6);
+  });
+  const plan = page.getByRole('region', { name: 'Kalenderansicht' });
+  const queue = page.getByRole('region', { name: 'Ohne Termin' });
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+  await page.evaluate(() => window.calendarContract.resolveRead(0, 'Rohrprüfung'));
+  await expect(plan.getByText('Rohrprüfung')).toBeVisible();
+  // On a 320 × 480 phone the Start shell and bottom bar leave 78 px for the week.
+  await plan.evaluate((node) => (node.style.maxHeight = '78px'));
+  await page.evaluate(() => window.renderQueue(null));
+  const retry = queue.getByRole('button', { name: 'Erneut versuchen', exact: true });
+  await retry.focus();
+  await expect(retry).toBeFocused();
+  expect(
+    await retry.evaluate((button) => {
+      const box = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    }),
+  ).toBe(true);
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect(queue).toBeFocused();
+});

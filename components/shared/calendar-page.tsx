@@ -35,6 +35,24 @@ export function useCalendarQueue(
   const snapshot = firstFrame ? preview : undefined;
   const [wide, setWide] = useState(false);
   const [target, setTarget] = useState<HTMLDivElement | null>(null);
+  // The phone replaces its strip when a read fails. Capture focus before React
+  // detaches the old slot, while the independent queue still owns it.
+  const phoneFocus = useRef<HTMLElement | null>(null);
+  const phoneSlot = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    setTarget(node);
+    return () => {
+      const focused = document.activeElement;
+      phoneFocus.current = focused instanceof HTMLElement && node.contains(focused) ? focused : null;
+      setTarget(null);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const focused = phoneFocus.current;
+    phoneFocus.current = null;
+    if (focused && target?.contains(focused) && document.activeElement === document.body)
+      focused.focus({ preventScroll: true });
+  }, [target]);
   const header = useCallback(
     (pane: HTMLDivElement | null) => {
       if (!active || phone || !pane) return;
@@ -59,10 +77,11 @@ export function useCalendarQueue(
       header,
       target,
       setTarget,
+      phoneSlot,
       phone: active && phone,
       total: active ? total : undefined,
     }),
-    [active, firstFrame, header, inert, layout, target, phone, snapshot, total],
+    [active, firstFrame, header, inert, layout, target, phone, phoneSlot, snapshot, total],
   );
 }
 
@@ -70,9 +89,9 @@ export const CalendarQueueContext = createContext<ReturnType<typeof useCalendarQ
 
 /** Outside the sticky dates and their hidden loading placeholders. */
 export function CalendarPhoneQueueSlot() {
-  const { firstFrame, phone, setTarget, snapshot } = useContext(CalendarQueueContext) ?? {};
+  const { firstFrame, phone, phoneSlot, snapshot } = useContext(CalendarQueueContext) ?? {};
   if (firstFrame) return <div className="px-4 pb-4">{snapshot?.('row') ?? <CalendarUndatedSkeleton />}</div>;
-  return phone ? <div ref={setTarget} className="px-4 pb-4" /> : null;
+  return phone ? <div ref={phoneSlot} className="px-4 pb-4" /> : null;
 }
 
 /** Keep the same portal host as the week replaces its loading strip. A new host

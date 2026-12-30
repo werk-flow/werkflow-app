@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useLayoutEffect, useMemo, useRef } from 'react';
+import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
 import {
   CalendarGrid,
@@ -19,8 +19,9 @@ import type { OrgRole } from '@/lib/roles';
 import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { WorkSession } from '@/lib/time-tracking/types';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
+import { CALENDAR_LAYER_CLASS } from './surface/layers';
 import { useCalendarAnnounce } from './surface/live-region';
-import { loadingPhoneWeek, PhoneDates } from './board/phone-week-parts';
+import { loadingPhoneWeek, PHONE_DAY_OFFSET, PhoneDates } from './board/phone-week-parts';
 import { calendarAnchorDate, isCurrentCalendarPeriod } from '@/lib/calendar/navigation';
 import { cn, formatGermanDate, toLocalDateString } from '@/lib/utils';
 import { Plantafel } from './board/plantafel';
@@ -85,24 +86,23 @@ export function CalendarBody({
   const { parkFlowRef, setParkingContextJob, setScheduleParkedJob } = surface.parkFlow;
   const unconfirmed = surface.data.range.isUnconfirmed || surface.data.parkedJobsUnconfirmed;
   const { parkingFailed } = surface.data;
-  const retry = useServerAction(surface.data.handleManualRefresh);
   // The phone panel covers the calendar. Move the one retry into the panel while it is open.
   const inPanel = parkingFailed && overlays.parkplatzOpen;
   const inert = isReloading || calendarStale;
-  const holdWeek = useContext(CalendarQueueContext)?.inert;
+  const queue = useContext(CalendarQueueContext);
+  const holdWeek = queue?.inert;
+  const stalePhone = holdWeek && calendarStale && !inPanel;
   const unavailable = showUnavailable ? surface.viewState.view : null;
-  const failure = calendarReadFailure(calendarStale, parkingFailed, unavailable);
-  const readError = failure ? (
-    <SectionError
-      className={inPanel || unavailable === 'week' ? 'px-4' : 'px-4 sm:px-6 md:px-8 2xl:px-10'}
-      title={failure}
-      onRetry={() => void retry.run()}
-      retryPending={retry.isPending}
-    />
-  ) : null;
+  const inPlan = showUnavailable || stalePhone;
+  const readError = useCalendarNotice({
+    title: calendarReadFailure(calendarStale, parkingFailed, unavailable),
+    inset: inPanel || unavailable === 'week',
+    refresh: surface.data.handleManualRefresh,
+    focusOnRetry: stalePhone || (queue?.active && showUnavailable) ? scrollContainerRef : null,
+  });
   return (
     <>
-      {!showUnavailable && !inPanel && readError}
+      {!inPlan && !inPanel && readError}
       {/* Each panel sits beside the calendar on a desktop, so the board keeps every column reachable. */}
       <div className="flex min-h-0 flex-1" {...unconfirmedMarker(unconfirmed)}>
         <CalendarColumn>
@@ -121,7 +121,7 @@ export function CalendarBody({
               surface={surface}
               isLoading={isLoading}
               showUnavailable={showUnavailable}
-              error={inPanel ? null : readError}
+              error={inPlan && !inPanel ? readError : null}
             />
           </ScrollRegion>
         </CalendarColumn>
@@ -152,6 +152,31 @@ export function CalendarBody({
   );
 }
 
+function useCalendarNotice({
+  title,
+  inset,
+  refresh,
+  focusOnRetry,
+}: {
+  title: string | null;
+  inset: boolean;
+  refresh: CalendarData['handleManualRefresh'];
+  focusOnRetry: CalendarBodyProps['scrollContainerRef'] | null;
+}) {
+  const retry = useServerAction(refresh);
+  return title ? (
+    <SectionError
+      className={inset ? 'px-4' : 'px-4 sm:px-6 md:px-8 2xl:px-10'}
+      title={title}
+      onRetry={() => {
+        focusOnRetry?.current?.focus({ preventScroll: true });
+        void retry.run();
+      }}
+      retryPending={retry.isPending}
+    />
+  ) : null;
+}
+
 function CalendarPlan({
   surface,
   isLoading,
@@ -178,11 +203,7 @@ function CalendarPlan({
     <>
       {firstWeek && loadingPhoneWeek(weekColumns(viewState, todayIso), 6, viewState.phoneSelection.date)}
       {queue.inert && (
-        <PhoneDates
-          columns={weekColumns(viewState, todayIso)}
-          loading="rows"
-          selectedDate={viewState.phoneSelection.date}
-        />
+        <HeldPhoneWeek viewState={viewState} todayIso={todayIso} notice={!showUnavailable && error} />
       )}
       {/* Keep the queue outside the inert plan without moving it above the date strip. */}
       <div
@@ -191,6 +212,49 @@ function CalendarPlan({
       >
         {content}
       </div>
+    </>
+  );
+}
+
+/** Keep retry below the current queue. When the strip and notice cannot fit
+ * together, let the disabled dates scroll away so the entire notice is reachable. */
+function HeldPhoneWeek({
+  viewState,
+  todayIso,
+  notice,
+}: Pick<CalendarSurfaceProps, 'viewState' | 'todayIso'> & { notice: React.ReactNode }) {
+  const [compact, setCompact] = useState(false);
+  const alert = useCallback((node: HTMLDivElement | null) => {
+    const scroller = node?.parentElement;
+    if (!node || !scroller) return;
+    const observer = new ResizeObserver(() => {
+      setCompact(scroller.clientHeight < PHONE_DAY_OFFSET + node.offsetHeight);
+      const overflow = node.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
+      if (overflow > 0) scroller.scrollTop += overflow;
+    });
+    observer.observe(scroller);
+    observer.observe(node);
+    // The portal fills the queue slot after the strip mounts.
+    if (node.previousElementSibling) observer.observe(node.previousElementSibling);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <>
+      <PhoneDates
+        columns={weekColumns(viewState, todayIso)}
+        loading="rows"
+        selectedDate={viewState.phoneSelection.date}
+        scrollWithQueue={compact}
+      />
+      {notice && (
+        <div
+          ref={alert}
+          className={cn('sticky bg-background', CALENDAR_LAYER_CLASS.sticky)}
+          style={{ top: compact ? undefined : PHONE_DAY_OFFSET }}
+        >
+          {notice}
+        </div>
+      )}
     </>
   );
 }
