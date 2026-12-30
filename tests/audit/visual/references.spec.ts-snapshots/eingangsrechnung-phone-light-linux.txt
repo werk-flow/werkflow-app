@@ -2,6 +2,11 @@ Eingangsrechnungen
 RE-2026-0417
 Haustechnik Sonnenberg und Partner GmbH
 Zu prüfen
+Lieferant zuordnen
+Auf der Rechnung steht Haustechnik Sonnenberg und Partner GmbH. Danach kannst du sie freigeben.
+Lieferant zuordnen
+Als strittig markieren
+Ablehnen
 Prüfung
 Die Prüfung der E-Rechnung hat keinen Fehler ergeben. Vergleiche die Angaben mit dem Original.
 Ob es die Rechnung schon gibt, prüft WerkFlow, sobald der Lieferant zugeordnet ist.
@@ -16,23 +21,6 @@ Brutto
 262,99 €
 Netto
 221,00 €
-USt. 19 %
-41,99 €
-Fällig am
-12.01.2026
-Skonto bis
-—
-Leistung
-12.01.2026
-Bestell­nummer
-Bestellnummer
-B-4711
-USt-IdNr.
-DE123456789
-Original
-Öffnen
-Lieferung.pdf
-PDF
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen
