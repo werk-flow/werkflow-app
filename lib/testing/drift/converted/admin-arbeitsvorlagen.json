@@ -15,7 +15,7 @@
       "docked": ["primary"],
       "components": {
         "tabs": ["tabs-list", "tabs-trigger"],
-        "tools": ["input", "button"],
+        "tools": ["input", "dropdown-menu-trigger"],
         "primary": ["button"],
         "results": ["list-row", "badge", "button"]
       }

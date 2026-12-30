@@ -4,7 +4,7 @@ import { StaleRegion } from '@/components/shared/stale-region';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useEffect, useMemo, useState, type ComponentProps, type ReactElement } from 'react';
 import { useServerAction } from '@/hooks/use-server-action';
-import { Archive, RotateCcw } from 'lucide-react';
+import { Archive, ChevronDown, RotateCcw } from 'lucide-react';
 
 import {
   PageActionButton,
@@ -15,7 +15,14 @@ import {
 import { Badge, StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
-import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
+import { ListFilterChips, ListFilters } from '@/components/shared/list-filters';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { RadioGroup } from '@/components/ui/radio-group';
 import { RefreshButton } from '@/components/ui/refresh-button';
 import { useBanner } from '@/components/ui/banner';
@@ -117,6 +124,42 @@ function optimisticTemplate(tempId: string, input: CreateTemplateInput): WorkTem
   };
 }
 
+function PhoneTarget({
+  target,
+  onChange,
+}: {
+  target: TargetFilter;
+  onChange: (value: TargetFilter) => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="outline"
+          data-list-filter={TEMPLATE_TARGET.label}
+          aria-label={`${TEMPLATE_TARGET.label}: ${targetLabel(target)}`}
+        >
+          {TEMPLATE_TARGET.label}
+          <ChevronDown />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuRadioGroup value={target}>
+          {TARGET_FILTERS.map(({ value, label }) => (
+            <DropdownMenuRadioItem key={value} value={value} onSelect={() => onChange(value)}>
+              {label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function targetLabel(target: TargetFilter) {
+  return TARGET_FILTERS.find((option) => option.value === target)?.label ?? TEMPLATE_TARGET.value;
+}
+
 function targetFilters(
   target: TargetFilter,
   onChange: (value: TargetFilter) => void,
@@ -124,7 +167,7 @@ function targetFilters(
   return [
     {
       ...TEMPLATE_TARGET,
-      value: TARGET_FILTERS.find((option) => option.value === target)?.label ?? TEMPLATE_TARGET.value,
+      value: targetLabel(target),
       fields: (id) => (
         <Field label={TEMPLATE_TARGET.label} density="form" htmlFor={id}>
           <RadioGroup options={TARGET_FILTERS} value={target} onChange={onChange} stacked="phone" />
@@ -180,7 +223,7 @@ function LoadedTemplates({
         tabs={{ value: statusFilter, onChange: setStatusFilter, counts }}
         search={{ value: search, onChange: setSearch, onRefresh: retry }}
         filters={<ListFilters filters={filters} />}
-        phoneFilter={<ListFilterSheet filters={filters} />}
+        phoneFilter={<PhoneTarget target={targetFilter} onChange={setTargetFilter} />}
         chips={<ListFilterChips filters={filters} />}
         results={{
           kind: 'ready',
