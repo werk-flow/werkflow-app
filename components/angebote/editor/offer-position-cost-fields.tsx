@@ -31,8 +31,9 @@ export function PositionCostFields({
   disabled: boolean;
 }) {
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(4,minmax(0,1fr))_auto] sm:items-end">
+    <>
       <Field
+        density="form"
         label={
           position.costPriceQuantity === 1 ? 'Kosten netto' : `Kosten netto je ${position.costPriceQuantity}`
         }
@@ -48,7 +49,12 @@ export function PositionCostFields({
         />
       </Field>
       {/* Live, not on save: a markup is never stored, so it never stops a save. */}
-      <Field label="Aufschlag %" htmlFor={markupId} error={markupSentence(position) ?? undefined}>
+      <Field
+        density="form"
+        label="Aufschlag %"
+        htmlFor={markupId}
+        error={markupSentence(position) ?? undefined}
+      >
         <Input
           inputMode="decimal"
           autoComplete="off"
@@ -58,10 +64,10 @@ export function PositionCostFields({
           disabled={disabled}
         />
       </Field>
-      <p className="col-span-2 text-sm text-muted-foreground tabular-nums sm:flex sm:justify-end sm:pb-2">
+      <p className="min-w-0 text-right text-sm text-balance wrap-anywhere text-muted-foreground tabular-nums lg:col-span-3 self-start lg:mt-8">
         {positionMarginSentence(figures)}
       </p>
-    </div>
+    </>
   );
 }
 
