@@ -11,6 +11,7 @@
 - Renaming the staging bucket would require copying objects.
 - `DEV` in key names means staging. At renewal keep the exact vendor name and access. Record both with expiry in the [key list](../../.github/scripts/credential-expiry.tsv) or [Credentials](#credentials) for unlisted keys.
 - The expiry check requires `dev` for nonproduction credentials, including CI.
+- `DEV` in code, tests, applied migrations and decision records also means staging. No operator sees the code names, and the records stay as written. Name new code `staging`.
 - MCP clients launch `scripts/mcp/supabase-dev.ts` by path.
 - Worktrees link the owner's staging backup by filename, `.env.dev-backup`.
 - `bun run dev` starts a local server. `cloud` runs the canary on staging.
