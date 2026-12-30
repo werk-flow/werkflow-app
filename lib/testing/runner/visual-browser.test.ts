@@ -34,6 +34,7 @@ test('a contract run starts WebKit only when its arguments select the spec that 
   const selects = (...args: string[]): boolean => selectsSpec(args, resolve(repositoryRoot, markers));
   expect(selects()).toBe(true);
   expect(selects('-g', 'a marker')).toBe(true);
+  expect(selects('--grep=markers.spec.ts')).toBe(true);
   for (const argument of [
     markers,
     `./${markers}`,
