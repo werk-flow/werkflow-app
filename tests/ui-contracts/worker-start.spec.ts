@@ -591,6 +591,46 @@ async function confirmFirstVisit(page: Page) {
   );
 }
 
+test('a confirmed clock waits for the matching day before showing the site and visit action', async ({
+  page,
+}) => {
+  await loadWorkerStyles(page);
+  await page.setViewportSize({ width: 320, height: 550 });
+  await openStart(page, { stored: null }, '2026-11-17T07:15:00Z');
+  const main = MAIN(page);
+  const open = main.getByRole('link', { name: 'Einsatz öffnen', exact: true });
+  const calendar = main.getByRole('link', { name: 'Kalender', exact: true });
+  await expect(calendar).toBeVisible();
+  const top = await calendar.evaluate((node) => node.getBoundingClientRect().top);
+  await confirmFirstVisit(page);
+  await expect(main.getByTestId('worker-start-clock')).toContainText('Heute bis 08:15 Uhr gearbeitet');
+  await expect(main.getByTestId('worker-start-einsaetze-loading')).toBeVisible();
+  await expect(open).toHaveCount(0);
+  expect(await calendar.evaluate((node) => node.getBoundingClientRect().top)).toBe(top);
+
+  const snapshot = TWO_EINSAETZE.snapshot;
+  const siteAddress = 'Fernwärmeübergabestation am Heizkraftwerk 123, 70173 Stuttgart';
+  const assignments = snapshot.assignments.map((job) => ({ ...job, siteAddress }));
+  await page.evaluate((day) => window.workerStartContract.save(day), {
+    ...TWO_EINSAETZE,
+    snapshot: { ...snapshot, assignments },
+  });
+  await expect(open).toBeVisible();
+  const site = main.getByRole('paragraph').filter({ hasText: siteAddress });
+  await expect(site).toBeVisible();
+  await expect(site).toHaveCSS('column-gap', '6px');
+  await expect(site).toHaveCSS('margin-top', '2px');
+  await expect(site).toHaveClass(/text-muted-foreground/);
+  const pin = site.locator('svg');
+  await expect(pin).toHaveAttribute('aria-hidden', 'true');
+  await expect(pin).toHaveCSS('width', '15px');
+  await expect(pin).toHaveCSS('height', '15px');
+  expect(await site.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
+  expect(
+    await site.evaluate((node) => node.clientHeight / parseFloat(getComputedStyle(node).lineHeight)),
+  ).toBeGreaterThan(1);
+});
+
 test('only the confirmed scheduled job gets the current summary, site shortcuts and running row', async ({
   page,
 }) => {
@@ -754,6 +794,7 @@ test('one project link stays above the phone clock, moves into the desktop panel
   const open = main.getByRole('link', { name: 'Einsatz öffnen', exact: true });
   const caption = main.getByText('Jetzt: Wartung Gastherme', { exact: true });
   await expect(main.getByText('1 Einsatz', { exact: true })).toBeVisible();
+  await expect(main.getByRole('paragraph').filter({ hasText: 'Wohnung Musterfrau' })).toBeVisible();
   await expect(open).toHaveAttribute('href', '/auftraege/projekt/PRJ-2026-3/AUF-2026-22');
   await expect(main.getByRole('link', { name: 'Route', exact: true })).toHaveCount(0);
   await expect(main.getByRole('link', { name: 'Anrufen', exact: true })).toHaveCount(0);
