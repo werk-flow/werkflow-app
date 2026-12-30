@@ -143,13 +143,12 @@ world.tables = new Proxy(tables, {
     return Reflect.get(target, table);
   },
 });
-// withdraw_time_correction and revise_time_correction_request refuse an actor
-// who did not file the request, before they answer a repeated operation id
-// (supabase/tests/p1_22_*.sql); here only that check.
+// withdraw_time_correction refuses an actor who did not file the request, before
+// it answers a repeated operation id (supabase/tests/p1_22_*.sql); here only that check.
 world.rpc = ({ name, args }) => {
   if (name === 'create_time_correction_request')
     return { data: null, error: { code: 'P0001', message: 'unexpected_submission' } };
-  assert.ok(['withdraw_time_correction', 'revise_time_correction_request'].includes(name), name);
+  assert.equal(name, 'withdraw_time_correction');
   const request = tableRows(world, 'time_correction_requests').find((row) => row.id === args.p_request_id);
   if (!request) return { data: null, error: { code: 'P0001', message: 'time_correction_not_found' } };
   if (request.requested_by !== args.p_actor_id)
@@ -202,16 +201,7 @@ assert.deepEqual(await submission(ORGANIZATION_A, foreignRecordId), {
   error: 'subject_not_found',
 });
 
-// A request of another organization is refused before a revision or decision is written.
-assert.deepEqual(
-  await resubmitTimeCorrection({
-    requestId: foreignRequestId,
-    expectedRevision: 1,
-    reason: 'Neu eingereicht',
-    operationId,
-  }),
-  notAMember,
-);
+// A request of another organization is refused before a decision is written.
 assert.deepEqual(
   await reviewTimeCorrectionsBatch({
     requests: [{ requestId: foreignRequestId, expectedRevision: 1 }],
@@ -230,32 +220,28 @@ assert.deepEqual(
 );
 assert.equal(world.rpcCalls.length, 0);
 
-// A withdrawal names the session user, so another person's request is refused by its one call.
-assert.deepEqual(await withdrawTimeCorrection({ requestId: foreignRequestId, operationId }), {
-  success: false,
-  error: 'time_correction_not_requester',
-});
-assert.deepEqual(
-  world.rpcCalls.map((call) => [call.name, call.args.p_actor_id]),
-  [['withdraw_time_correction', CALLER_ID]],
-);
-
-// Nor does anyone answer or withdraw a coworker's request, not even an admin of the same organization.
-for (const attempt of [
-  withdrawTimeCorrection({ requestId: colleagueRequestId, operationId }),
-  resubmitTimeCorrection({
-    requestId: colleagueRequestId,
-    expectedRevision: 1,
-    reason: 'Neu eingereicht',
-    operationId,
-  }),
-])
-  assert.deepEqual(await attempt, { success: false, error: 'time_correction_not_requester' });
+// Another person's request answers like an id that does not exist, in another
+// organization and in the own one, for an admin too: nobody learns which ids exist.
+const missing = { success: false, error: 'request_not_found' };
+for (const [requestId, whose] of [
+  [unknownRequestId, 'unknown'],
+  [foreignRequestId, 'foreign'],
+  [colleagueRequestId, 'coworker'],
+] as const) {
+  assert.deepEqual(await withdrawTimeCorrection({ requestId, operationId }), missing, `withdraws ${whose}`);
+  for (const expectedRevision of [1, 2])
+    assert.deepEqual(
+      await resubmitTimeCorrection({ requestId, expectedRevision, reason: 'Neu eingereicht', operationId }),
+      missing,
+      `resubmits ${whose} at revision ${expectedRevision}`,
+    );
+}
+// Only the withdrawal asks the database, and it names the signed-in person.
 assert.deepEqual(
   world.rpcCalls.splice(1).map((call) => [call.name, call.args.p_request_id, call.args.p_actor_id]),
   [
+    ['withdraw_time_correction', foreignRequestId, CALLER_ID],
     ['withdraw_time_correction', colleagueRequestId, CALLER_ID],
-    ['revise_time_correction_request', colleagueRequestId, CALLER_ID],
   ],
 );
 

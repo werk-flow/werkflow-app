@@ -190,6 +190,8 @@ begin
     ))
   );
   if (v_result->>'replayed')::boolean is not true
+    or (v_result->>'requestId')::uuid is distinct from v_request_id
+    or v_result->>'status' is distinct from 'submitted'
     or (v_result->>'revision')::bigint is distinct from 2
     or (select count(*) from public.time_correction_request_revisions where request_id = v_request_id) <> 2
     or (select count(*) from public.time_correction_events
@@ -418,6 +420,8 @@ begin
     '22000000-0000-0000-0000-000000000040'
   );
   if (v_result->>'replayed')::boolean is not true
+    or (v_result->>'requestId')::uuid is distinct from v_request_two_id
+    or v_result->>'status' is distinct from 'withdrawn'
   then raise exception 'withdrawal replay failed'; end if;
   begin
     perform public.withdraw_time_correction(
@@ -455,6 +459,43 @@ begin
     select 1 from public.time_correction_requests
     where id = v_request_two_id and status = 'withdrawn'
   ) then raise exception 'withdrawal deleted its request'; end if;
+
+  -- A suspended author withdraws nothing and gets no earlier answer.
+  insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
+  values ('22000000-0000-0000-0000-000000000010', v_employee_record_id, 'suspended', now());
+  begin
+    perform public.withdraw_time_correction(
+      v_request_three_id, '22000000-0000-0000-0000-000000000003',
+      '22000000-0000-0000-0000-000000000046'
+    );
+    raise exception 'a suspended author withdrew a request';
+  exception when others then
+    if sqlerrm not like '%time_correction_not_a_member%' then raise; end if;
+  end;
+  begin
+    perform public.withdraw_time_correction(
+      v_request_two_id, '22000000-0000-0000-0000-000000000003',
+      '22000000-0000-0000-0000-000000000040'
+    );
+    raise exception 'a suspended author was answered with their withdrawal';
+  exception when others then
+    if sqlerrm not like '%time_correction_not_a_member%' then raise; end if;
+  end;
+  begin
+    perform public.revise_time_correction_request(
+      v_request_id, '22000000-0000-0000-0000-000000000003',
+      '22000000-0000-0000-0000-000000000033', 1,
+      'Eintrag wurde versehentlich doppelt erfasst.', repeat('a', 64), repeat('b', 64),
+      v_before, v_proposed, jsonb_build_array(jsonb_build_object(
+        'kind', 'legacy_entry', 'id', '22000000-0000-0000-0000-000000000020',
+        'version', v_source_version
+      ))
+    );
+    raise exception 'a suspended author was answered with their resubmission';
+  exception when others then
+    if sqlerrm not like '%time_correction_not_a_member%' then raise; end if;
+  end;
+  delete from public.personnel_access_lifecycles where employee_record_id = v_employee_record_id;
 
   begin
     perform public.create_time_correction_request(

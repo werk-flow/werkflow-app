@@ -5,9 +5,12 @@
 -- it was told the first result. The resubmission also took the operation id of
 -- any event of the request, so a withdrawal's id was answered as "submitted".
 --
--- Now each function locks the request, refuses anyone but its author, and only
--- then answers a repeat, which must name the same request and the same kind of
--- event. The lock comes before the lookup, so a repeat that waited for the
+-- Neither asked whether the author still has access, so a suspended person could
+-- withdraw a request.
+--
+-- Now each function locks the request, refuses anyone but its author and an
+-- author without current access, and only then answers a repeat, which must name
+-- the same request and the same kind of event. The lock comes before the lookup, so a repeat that waited for the
 -- first call answers its result instead of refusing the changed status.
 --
 -- Expand-only: signatures, grants, settings, answers and refusal codes stay.
@@ -60,6 +63,9 @@ begin
   if not found then raise exception 'time_correction_not_found'; end if;
   if v_request.requested_by is distinct from p_actor_id then
     raise exception 'time_correction_not_requester';
+  end if;
+  if app_private.effective_member_role(v_request.organization_id, p_actor_id) is null then
+    raise exception 'time_correction_not_a_member';
   end if;
 
   select * into v_existing from public.time_correction_events
@@ -194,6 +200,9 @@ begin
   if not found then raise exception 'time_correction_not_found'; end if;
   if v_request.requested_by is distinct from p_actor_id then
     raise exception 'time_correction_not_requester';
+  end if;
+  if app_private.effective_member_role(v_request.organization_id, p_actor_id) is null then
+    raise exception 'time_correction_not_a_member';
   end if;
 
   select * into v_existing from public.time_correction_events
