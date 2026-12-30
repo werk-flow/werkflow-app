@@ -257,8 +257,9 @@ export function DatePicker(props: DatePickerProps) {
       onFocus={handleFocus}
       onBlur={handleBlur}
       onKeyDown={(event) => {
-        // Keys in the portalled grid belong to the calendar, never to the segments.
-        if (event.target !== event.currentTarget) return;
+        // Keys in the portalled grid belong to the calendar, never to the segments. The calendar button
+        // holds the focus after a pointer opening and Escape, so its keys still edit them.
+        if (event.target instanceof Node && !event.currentTarget.contains(event.target)) return;
         if (event.altKey && event.key === 'ArrowDown' && !disabled) {
           event.preventDefault();
           trigger.current?.click();

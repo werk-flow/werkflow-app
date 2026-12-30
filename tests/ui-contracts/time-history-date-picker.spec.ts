@@ -91,3 +91,19 @@ test('Alt+Down opens on the selected day and returns to the segmented field with
   await page.keyboard.press('Enter');
   await expect(saved).toHaveText('Wartung 2026-12-18');
 });
+
+for (const way of ['pointer', 'keyboard'] as const) {
+  test(`Escape after a ${way} opening leaves the segments editable`, async ({ page }) => {
+    await openContractFixture(page, 'forgiving-field', { stylesheet: true });
+    const date = page.getByRole('group', { name: 'Termin am', exact: true });
+    await date.locator('[data-segment="day"]').click();
+    if (way === 'pointer') await date.getByRole('button', { name: 'Kalender öffnen' }).click();
+    else await page.keyboard.press('Alt+ArrowDown');
+    await expect(page.getByRole('grid').getByRole('button', { name: /10\. Dezember 2026/ })).toBeFocused();
+    await page.keyboard.press('Escape');
+    // The closing popup returns the focus only when it leaves the page.
+    await expect(page.getByRole('grid')).toHaveCount(0);
+    await page.keyboard.press('ArrowUp');
+    await expect(date).toContainText('11.12.2026');
+  });
+}
