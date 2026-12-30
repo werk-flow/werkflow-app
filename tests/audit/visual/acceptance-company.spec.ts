@@ -4,6 +4,7 @@ import { companyExamples } from '../support/company/examples';
 import { COMPANY_SCREENS } from '../support/company/screens';
 import { inEachCompanyView } from '../support/company/views';
 import { expectNoDrift } from '../support/drift/check';
+import { comparedWidths, isComparisonRun } from '../../../lib/testing/drift/compare-run';
 
 // Every screen of the app with the data of one made-up SHK company on an ordinary
 // working day (tests/audit/support/company/), one test per screen and role. Each
@@ -57,7 +58,9 @@ test.describe(`@AUDIT-VISUAL-ACCEPT @ACCEPT ${SET}`, () => {
             { tall: width === 375, ...(held ? { held } : {}) },
           );
         },
-        screen.captureWidths,
+        isComparisonRun(process.env.WERKFLOW_TEST_GREP)
+          ? comparedWidths(screenId, capture.view)
+          : screen.captureWidths,
       );
     });
 });

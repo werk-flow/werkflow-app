@@ -1,0 +1,194 @@
+// Rule test: the comparison of one screen with its design (`bun run compare:screen`) passes only a screen that
+// was captured and measured in every view, and names each planted difference and each missing view.
+import { expect, test } from 'bun:test';
+import { importLoadingSaxon } from '../../invoicing/fixtures/saxon-import';
+import { comparedWidths, comparisonGrep, failuresOf, isComparisonRun } from '../drift/compare-run';
+import { contactSheet } from '../drift/contact-sheet';
+import type { PartSize } from '../drift/grundlagen';
+import {
+  compareScreen,
+  comparisonReport,
+  matches,
+  type ComparedCapture,
+  type DesignView,
+  type ScreenView,
+  type View,
+} from '../drift/screen-comparison';
+
+const { COMPANY_SCREENS } = await importLoadingSaxon(
+  () => import('../../../tests/audit/support/company/screens'),
+);
+const { companyExamples } = await importLoadingSaxon(
+  () => import('../../../tests/audit/support/company/examples'),
+);
+
+const VIEWS: readonly View[] = [1280, 375].flatMap((width) => [
+  { width, scheme: 'light' as const },
+  { width, scheme: 'dark' as const },
+]);
+const button = (size: string): PartSize => ({ part: 'button', size, where: 'button „Anlegen“' });
+const badge: PartSize = { part: 'badge', size: '22 px high', where: 'span „Offen“' };
+const PARTS = [button('36 px high'), badge];
+
+const shown = (view: View, change: Partial<ScreenView> = {}): ScreenView => ({
+  ...view,
+  image: 'screen.png',
+  pattern: 'list-page',
+  roots: ['list-page'],
+  findings: [],
+  parts: PARTS,
+  ...change,
+});
+const drawn = (view: View, parts: readonly PartSize[] = PARTS): DesignView => ({
+  ...view,
+  image: 'design.png',
+  parts,
+});
+
+const capture = (change: Partial<ComparedCapture> = {}): ComparedCapture => ({
+  capture: 'admin-kunden',
+  views: VIEWS,
+  screen: VIEWS.map((view) => shown(view)),
+  design: VIEWS.map((view) => drawn(view)),
+  designNamesParts: true,
+  failures: [],
+  ...change,
+});
+
+test('a screen that shows its design in every view matches', () => {
+  const comparison = compareScreen([capture()]);
+  expect(comparison).toEqual({ compared: 4, needed: 4, differences: [], missing: [], unjudged: [] });
+  expect(matches(comparison)).toBe(true);
+  expect(comparisonReport('admin-kunden', comparison)).toContain('# admin-kunden: MATCHES');
+});
+
+test('a wrong element is one difference that names every view with it', () => {
+  const screen = VIEWS.map((view) =>
+    shown(view, view.width === 375 ? { parts: [button('30 px high'), badge] } : {}),
+  );
+  const comparison = compareScreen([capture({ screen })]);
+  expect(comparison.differences).toEqual([
+    {
+      captures: ['admin-kunden'],
+      part: 'button',
+      design: '36 px high',
+      screen: '30 px high',
+      where: 'button „Anlegen“',
+      views: VIEWS.filter(({ width }) => width === 375),
+    },
+  ]);
+  expect(matches(comparison)).toBe(false);
+  expect(comparisonReport('admin-kunden', comparison)).toContain(
+    '| 1 | admin-kunden | button | 36 px high | 30 px high | button „Anlegen“ | 375 |',
+  );
+});
+
+test('the same difference in two captures is one row, in other views another', () => {
+  const small = (width: number): ScreenView[] =>
+    VIEWS.map((view) => shown(view, view.width >= width ? { parts: [button('30 px high'), badge] } : {}));
+  const office = (screen: ScreenView[]): ComparedCapture => capture({ capture: 'buero-kunden', screen });
+  const same = compareScreen([capture({ screen: small(375) }), office(small(375))]);
+  expect(same.differences.map(({ captures }) => captures)).toEqual([['admin-kunden', 'buero-kunden']]);
+  const apart = compareScreen([capture({ screen: small(375) }), office(small(1280))]);
+  expect(apart.differences.map(({ captures, views }) => [captures, views.length])).toEqual([
+    [['admin-kunden'], 4],
+    [['buero-kunden'], 2],
+  ]);
+});
+
+test('a missing element is a difference, and stands for the eye where the design names no parts', () => {
+  const screen = VIEWS.map((view) => shown(view, { parts: [badge] }));
+  const bare = compareScreen([capture({ screen })]);
+  expect(bare.differences.map(({ part, screen: found }) => [part, found])).toEqual([['button', 'none']]);
+  expect(matches(bare)).toBe(false);
+  const arranged = compareScreen([capture({ screen, designNamesParts: false })]);
+  expect(arranged.differences).toEqual([]);
+  expect(arranged.unjudged.map(({ part, screen: found }) => [part, found])).toEqual([['button', 'none']]);
+});
+
+test('a drift finding and a wrong page part are differences', () => {
+  const screen = VIEWS.map((view) =>
+    shown(view, {
+      roots: [],
+      findings: [{ rule: 'layout', found: 'region filter is missing', where: 'main' }],
+    }),
+  );
+  const { differences } = compareScreen([capture({ screen })]);
+  expect(differences.map(({ part, screen: found }) => [part, found])).toEqual([
+    ['page part', 'none'],
+    ['layout', 'region filter is missing'],
+  ]);
+});
+
+test('a view that was not captured is missing, and the rest never passes for it', () => {
+  const comparison = compareScreen([capture({ screen: VIEWS.slice(0, 3).map((view) => shown(view)) })]);
+  expect(comparison.compared).toBe(3);
+  expect(comparison.missing).toEqual([
+    { captures: ['admin-kunden'], what: 'the screen was not captured', views: VIEWS.slice(3) },
+  ]);
+  expect(matches(comparison)).toBe(false);
+  const report = comparisonReport('admin-kunden', comparison);
+  expect(report).toContain('# admin-kunden: INCOMPLETE');
+  expect(report).toContain('| admin-kunden | the screen was not captured | 375 dark |');
+});
+
+test('an absent design and a failed test are missing, never a pass', () => {
+  const design = VIEWS.map((view) => ({ ...view, problem: 'the design page kunden-375.html is absent' }));
+  const absent = compareScreen([capture({ design })]);
+  expect(absent.compared).toBe(0);
+  expect(absent.missing.map(({ what, views }) => [what, views.length])).toEqual([
+    ['the design page kunden-375.html is absent', 4],
+  ]);
+  expect(matches(absent)).toBe(false);
+  expect(matches(compareScreen([capture({ design: [] })]))).toBe(false);
+  expect(matches(compareScreen([capture({ failures: ['its test failed: no data'] })]))).toBe(false);
+  expect(matches(compareScreen([]))).toBe(false);
+});
+
+test('each screen’s run takes exactly its own captures, and only that run records instead of failing', () => {
+  const examples = companyExamples(COMPANY_SCREENS);
+  const titles = examples.map(({ screen }) => `@ACCEPT shk-betrieb ${screen.id}`);
+  for (const screenId of new Set(examples.map((example) => example.screenId))) {
+    const own = examples.filter((example) => example.screenId === screenId).map(({ screen }) => screen.id);
+    const grep = comparisonGrep(own);
+    expect(isComparisonRun(grep)).toBe(true);
+    expect(titles.filter((title) => new RegExp(grep).test(title))).toEqual(
+      own.map((id) => `@ACCEPT shk-betrieb ${id}`),
+    );
+  }
+  for (const grep of [null, '', '@ACCEPT', '@ACCEPT shk-betrieb', '@ACCEPT shk-betrieb admin-kunden'])
+    expect(isComparisonRun(grep)).toBe(false);
+});
+
+test('a screen is compared at every width of its layout, or of the design where it has none', () => {
+  expect(comparedWidths('admin-kunden', 'page')).toEqual([1920, 1280, 375]);
+  expect(comparedWidths('admin-kunden', 'dialog')).toEqual([1920, 1280, 375]);
+  expect(comparedWidths('buero-abrechnung-auftrag', 'page')).toEqual([1280, 375]);
+});
+
+test('a failure of another capture stays out, one that names no capture counts for each', () => {
+  const failures = [
+    { title: '@ACCEPT shk-betrieb admin-kunden', message: 'no data\nat line 1' },
+    { title: '@ACCEPT shk-betrieb buero-kunden', message: 'no session' },
+    { title: 'global setup', message: 'no server' },
+  ];
+  expect(failuresOf(failures, 'admin-kunden', ['admin-kunden', 'buero-kunden'])).toEqual([
+    'its test failed: no data',
+    'its test failed: no server',
+  ]);
+});
+
+test('the contact sheet labels each side and shows a missing one as missing', () => {
+  const sheet = contactSheet('admin-kunden', [
+    {
+      capture: 'admin-kunden',
+      width: 375,
+      scheme: 'dark',
+      design: { image: 'design.png' },
+      screen: { problem: 'the screen was not captured' },
+    },
+  ]);
+  expect(sheet).toContain('<b>Design</b> 375 dark');
+  expect(sheet).toContain('<b>Screen</b> 375 dark');
+  expect(sheet).toContain('Missing: the screen was not captured');
+});
