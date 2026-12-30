@@ -195,7 +195,7 @@ export async function readSupportQueuePage(
       'readSupportQueuePage: report count failed',
       narrowQueue(
         admin
-          // tenant-scope: cross-organization-by-design — the count of the same queue
+          // tenant-scope: cross-organization-by-design — the count of the same queue, across every organization
           .from('problem_reports')
           .select('id', { count: 'exact' })
           .limit(1),
