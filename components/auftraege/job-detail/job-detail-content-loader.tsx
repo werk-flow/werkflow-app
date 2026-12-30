@@ -1,9 +1,11 @@
 'use client';
 
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactElement } from 'react';
 import dynamic from 'next/dynamic';
 
 import { useOrganization } from '@/components/organization/organization-context';
+import { StaleRegion } from '@/components/shared/stale-region';
+import { useGroupRead } from '@/hooks/use-group-read';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { downloadJobDetailContent, loadJobDetailContent } from './job-detail-content-download';
 import { ServerHtmlUntilLoaded } from './server-html-until-loaded';
@@ -16,11 +18,21 @@ import { ServerHtmlUntilLoaded } from './server-html-until-loaded';
 // page itself and the browser fetches them with the HTML.
 const JobDetailContent = dynamic(() => import('./job-detail-content').then((mod) => mod.JobDetailContent));
 
-export function OfficeJobPage(props: ComponentProps<typeof JobDetailContent>) {
+type OfficeJobPageProps = {
+  /** The address the page answers: only the same one keeps its last job after a failed read. */
+  readKey: string;
+} & (Omit<ComponentProps<typeof JobDetailContent>, 'pageStale'> | { failure: ReactElement });
+
+/** The office's job page. After a failed refresh the last read of this job stays, marked as outdated. */
+export function OfficeJobPage(props: OfficeJobPageProps) {
+  const { shown, stale } = useGroupRead('failure' in props ? null : props, props.readKey);
+  if (!shown) return 'failure' in props ? props.failure : null;
   return (
-    <ServerHtmlUntilLoaded load={loadJobDetailContent}>
-      <JobDetailContent {...props} />
-    </ServerHtmlUntilLoaded>
+    <StaleRegion fill {...stale}>
+      <ServerHtmlUntilLoaded load={loadJobDetailContent}>
+        <JobDetailContent {...shown} pageStale={stale.stale} />
+      </ServerHtmlUntilLoaded>
+    </StaleRegion>
   );
 }
 

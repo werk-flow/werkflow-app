@@ -1,0 +1,187 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { composeReadiness } from '@/lib/dispatch/readiness';
+import { DEFAULT_STALE_NOTICE } from '@/components/shared/stale-region';
+import { textInDom, visibleText } from '../golden/support/steps/shared';
+import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { nextStepPanel, openContractFixture } from './open-fixture';
+
+type Answer = NonNullable<Window['uiContractOfficeJob']>;
+const RETRY = { name: 'Erneut versuchen', exact: true } as const;
+const REGIONS = ['instructionItems', 'initialArtifacts', 'documents', 'materialLines'] as const;
+const PEOPLE_FAILED = 'Die Mitarbeiter konnten nicht geladen werden.';
+const MATERIAL_FAILED = 'Material und Inventar konnten nicht geladen werden';
+const ROWS = ['Arbeitsschritt', 'Bericht', 'Plan.pdf', 'Heizkörper'];
+
+const { dimensions, unplannedReason } = composeReadiness({
+  planning: { state: 'assessed', localDate: '2027-01-15', conflicts: [] },
+  site: { known: true, name: 'Werkhalle Nord', accessNotes: null },
+  travelNotes: [],
+  material: { state: 'no_demand' },
+});
+
+/** The job page after its first server answer. */
+async function openJob(page: Page, answer: Answer = { failed: [] }) {
+  await page.addInitScript(
+    ({ first, readiness }) => {
+      window.uiContractOfficeJob = first;
+      window.uiContractLifecycleSeed = { readiness };
+    },
+    { first: answer, readiness: { dimensions, unplannedReason, snapshot: [] } },
+  );
+  await openContractFixture(page, 'office-job-page');
+}
+
+/** What the server answers from now on; a retry reads it. */
+async function answerWith(page: Page, answer: Answer) {
+  await page.evaluate((next) => {
+    window.uiContractOfficeJob = next;
+  }, answer);
+}
+
+/** Someone else's change renders the page again with this answer. */
+async function refreshWith(page: Page, answer: Answer) {
+  await answerWith(page, answer);
+  await page.evaluate((event) => window.dispatchEvent(new Event(event)), ROUTE_REFRESH_EVENT);
+}
+
+const routeReads = (page: Page) =>
+  page.evaluate(() => window.uiContractServices.navigation.filter((call) => call === 'refresh').length);
+const main = (page: Page) => page.getByRole('main');
+const row = (page: Page, job: 'Erster' | 'Zweiter', name: string) =>
+  main(page).getByText(`${job} ${name}`, { exact: true });
+/** Every region that shows its last read as outdated, or the one with this content. */
+const staleRegions = (page: Page, content = '') =>
+  main(page).locator('[data-stale]').filter({ hasText: content });
+const startWork = (page: Page) =>
+  nextStepPanel(page).getByRole('button', { name: 'Ausführung starten', includeHidden: true });
+const nextStep = (page: Page, step: string) =>
+  nextStepPanel(page).getByRole('heading', { name: `Nächster Schritt: ${step}`, includeHidden: true });
+
+async function expectHeld(content: Locator) {
+  await expect(content).toBeVisible();
+  expect(await content.evaluate((node) => node.closest('[inert]') !== null)).toBe(true);
+}
+
+test('a failed refresh keeps the same job’s rows as outdated, and one retry clears every region', async ({
+  page,
+}) => {
+  await openJob(page);
+  await refreshWith(page, { failed: [...REGIONS] });
+  const notices = page.getByRole('status').filter({ hasText: DEFAULT_STALE_NOTICE });
+  for (const name of ROWS) await expectHeld(row(page, 'Erster', name));
+  await expect(notices).toHaveCount(REGIONS.length);
+
+  await answerWith(page, { failed: [] });
+  await staleRegions(page, 'Erster Heizkörper').getByRole('button', RETRY).click();
+  await expect(notices).toHaveCount(0);
+  await expect(main(page).locator('[inert]')).toHaveCount(0);
+  expect(await routeReads(page)).toBe(1);
+});
+
+test('a failed read of another job shows failures instead of the last job’s rows, and one retry fills every region', async ({
+  page,
+}) => {
+  await openJob(page);
+  await refreshWith(page, { failed: [...REGIONS], other: true });
+  await expect(page.getByRole('heading', { name: 'Pumpe tauschen' })).toBeVisible();
+  for (const job of ['Erster', 'Zweiter'] as const)
+    for (const name of ROWS) await expect(row(page, job, name)).toHaveCount(0);
+  await expect(staleRegions(page)).toHaveCount(0);
+
+  await answerWith(page, { failed: [], other: true });
+  await page.getByRole('region', { name: 'Material', exact: true }).getByRole('button', RETRY).click();
+  for (const name of ROWS) await expect(row(page, 'Zweiter', name)).toBeVisible();
+  expect(await routeReads(page)).toBe(1);
+});
+
+test('a failed job read keeps the last page of this job below one notice and advises no start', async ({
+  page,
+}) => {
+  await openJob(page);
+  await expect(startWork(page)).toBeVisible();
+  await refreshWith(page, { failed: ['job'] });
+  const notice = page.getByRole('status').filter({ hasText: DEFAULT_STALE_NOTICE });
+  await expect(notice).toHaveCount(1);
+  for (const name of ROWS) await expectHeld(row(page, 'Erster', name));
+  await expect(nextStep(page, 'Einsatzbereitschaft prüfen')).toBeVisible();
+  await expect(startWork(page)).toHaveCount(0);
+
+  await answerWith(page, { failed: [] });
+  await notice.getByRole('button', RETRY).click();
+  await expect(notice).toHaveCount(0);
+  await expect(startWork(page)).toBeEnabled();
+  await expect(main(page).locator('[inert]')).toHaveCount(0);
+
+  await refreshWith(page, { failed: ['job'], other: true });
+  await expect(page.getByRole('alert')).toContainText('Der Auftrag konnte nicht geladen werden');
+  for (const name of ROWS) await expect(row(page, 'Erster', name)).toHaveCount(0);
+});
+
+test('an outdated Arbeitsstand advises no start until its retry succeeds', async ({ page }) => {
+  await openJob(page);
+  await expect(nextStep(page, 'Arbeit starten')).toBeVisible();
+  await refreshWith(page, { failed: ['lifecycleSnapshot', 'materialLines'] });
+  await expect(nextStep(page, 'Einsatzbereitschaft prüfen')).toBeVisible();
+  await expect(startWork(page)).toHaveCount(0);
+  await expectHeld(row(page, 'Erster', 'Heizkörper'));
+
+  await answerWith(page, { failed: [] });
+  await staleRegions(page, 'Erster Heizkörper').getByRole('button', RETRY).click();
+  await expect(nextStep(page, 'Arbeit starten')).toBeVisible();
+  await expect(startWork(page)).toBeEnabled();
+  await expect(main(page).locator('[inert]')).toHaveCount(0);
+  expect(await routeReads(page)).toBe(1);
+});
+
+test('failed picker reads stay inside their pickers and recover there', async ({ page }) => {
+  await openJob(page, { failed: ['members', 'inventoryItems', 'inventoryLocations'] });
+  await expect(row(page, 'Erster', 'Heizkörper')).toBeVisible();
+  for (const failure of [PEOPLE_FAILED, MATERIAL_FAILED])
+    await expect(textInDom(page, failure)).toHaveCount(0);
+
+  const people = page.getByRole('dialog', { name: 'Mitarbeiter zuweisen' });
+  await page.getByRole('button', { name: 'Zuweisen', exact: true }).click();
+  await people.getByRole('combobox', { name: 'Mitarbeiter' }).click();
+  await expect(visibleText(page, PEOPLE_FAILED)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(people).toHaveCount(0);
+
+  const material = page.getByRole('dialog', { name: 'Material planen' });
+  await page.getByRole('button', { name: 'Material planen', exact: true }).click();
+  await expect(material.getByRole('alert')).toContainText(MATERIAL_FAILED);
+  await answerWith(page, { failed: [] });
+  await material.getByRole('button', RETRY).click();
+  await expect(material.getByRole('alert')).toHaveCount(0);
+  await expect(material.getByRole('button', { name: /Kupferrohr 15 mm/ })).toBeVisible();
+  expect(await routeReads(page)).toBe(1);
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'Zuweisen', exact: true }).click();
+  await people.getByRole('combobox', { name: 'Mitarbeiter' }).click();
+  await expect(page.getByRole('option', { name: /Alex Muster/ })).toBeVisible();
+});
+
+test('a failed document read keeps the link action of a report and its retry inside the picker', async ({
+  page,
+}) => {
+  await openJob(page, { failed: ['documents'] });
+  await row(page, 'Erster', 'Bericht').click();
+  const report = page.getByRole('dialog');
+  await report.getByRole('button', { name: 'Dokument verknüpfen' }).click();
+  await report.getByRole('combobox', { name: 'Dokument auswählen' }).click();
+  // The dialog hides the page behind it from the accessibility tree, so this is the picker's own.
+  await expect(page.getByRole('alert')).toContainText('Dokumente und Bilder konnten nicht geladen werden');
+  await answerWith(page, { failed: [] });
+  await page.getByRole('button', RETRY).click();
+  await expect(page.getByRole('option', { name: 'Erster Plan.pdf' })).toBeVisible();
+});
+
+test('a role without the permission sees neither the action nor a failure in its place', async ({ page }) => {
+  await openJob(page, { failed: ['members', 'inventoryItems', 'inventoryLocations'], employee: true });
+  await expect(row(page, 'Erster', 'Heizkörper')).toBeVisible();
+  for (const action of ['Zuweisen', 'Material planen', 'Reservieren'])
+    await expect(page.getByRole('button', { name: action, exact: true })).toHaveCount(0);
+  for (const failure of [PEOPLE_FAILED, MATERIAL_FAILED])
+    await expect(textInDom(page, failure)).toHaveCount(0);
+});

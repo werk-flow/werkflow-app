@@ -272,6 +272,7 @@ async function checkJob() {
         members={[]}
         currentUserId={adminId}
         isAdminOrManager
+        pageStale={false}
         instructionItems={[]}
         initialArtifacts={[]}
         documents={[]}

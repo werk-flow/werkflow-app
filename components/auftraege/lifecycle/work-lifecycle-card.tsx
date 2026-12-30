@@ -1,12 +1,21 @@
 'use client';
 
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactElement,
+} from 'react';
 
 import { useLiveView } from '@/hooks/use-live-view';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useBanner } from '@/components/ui/banner';
 import { cardProps } from '@/components/ui/card';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
+import { DEFAULT_STALE_NOTICE, type StaleRegion } from '@/components/shared/stale-region';
 import { SectionError } from '@/components/ui/section-error';
 import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { isFieldWorkPackReadOnly } from '@/lib/jobs/field-work-pack';
@@ -80,6 +89,8 @@ type WorkLifecycleCardProps = {
   readOnly?: boolean;
   /** The office job page's own parts and steps. */
   office?: { work: OfficeWork; jobSteps?: JobSteps } | undefined;
+  /** The page's own read of this Arbeitsstand; `noticeAbove` where the page already shows its notice. */
+  route?: Pick<ComponentProps<typeof StaleRegion>, 'stale' | 'onRetry'> & { noticeAbove: boolean };
 };
 
 export function WorkLifecycleLoadError(): ReactElement {
@@ -203,9 +214,17 @@ function useShownWorkLifecycle({
         setRemoteUpdateDialog(shown.dialog);
     },
   });
-  // A retry can supply the first snapshot after the view mounted without data.
-  if (initialSnapshot && !view.data) view.setData(() => initialSnapshot);
   const confirmedSnapshot = held !== null && held.dialog === dialog ? held.snapshot : (view.data ?? null);
+  // The route reads the material lines once for its rows and for this readiness, so a refresh
+  // brings both or fails both. Only an answer older than the view's own stays out.
+  const [routeSnapshot, setRouteSnapshot] = useState(initialSnapshot);
+  if (initialSnapshot && (initialSnapshot !== routeSnapshot || !view.data)) {
+    setRouteSnapshot(initialSnapshot);
+    if (!view.data || initialSnapshot.executionVersion >= view.data.executionVersion) {
+      if (shownDialog && confirmedSnapshot) setHeld({ dialog: shownDialog, snapshot: confirmedSnapshot });
+      view.setData(() => initialSnapshot);
+    }
+  }
   useLayoutEffect(() => {
     shownRef.current = shownDialog &&
       confirmedSnapshot && { dialog: shownDialog, snapshot: confirmedSnapshot };
@@ -327,6 +346,22 @@ function workLifecycleCardSummary(snapshot: WorkLifecycleSnapshot, isManager: bo
   return { parking, blockingCount, unmetDependencies, canStart, nextAction };
 }
 
+/** A failed route read leaves the regions around the card outdated too, so one retry reads them all. */
+function viewOnRoute<View extends { isStale: boolean; replace: () => Promise<void> }>(
+  view: View,
+  route: WorkLifecycleCardProps['route'],
+): View & { staleNotice: string | null } {
+  if (!route?.stale) return { ...view, staleNotice: DEFAULT_STALE_NOTICE };
+  return {
+    ...view,
+    isStale: true,
+    replace: async () => {
+      await route.onRetry();
+    },
+    staleNotice: route.noticeAbove ? null : DEFAULT_STALE_NOTICE,
+  };
+}
+
 export function WorkLifecycleCard({
   initialSnapshot,
   targetLabel,
@@ -335,12 +370,14 @@ export function WorkLifecycleCard({
   hasPendingDispatch = false,
   readOnly = false,
   office,
+  route,
 }: WorkLifecycleCardProps): ReactElement {
   const state = useWorkLifecycleCardState({ initialSnapshot, fieldMode });
   const failure = initialSnapshot ? null : <WorkLifecycleLoadError />;
   if (!state)
     return office?.jobSteps?.record?.({ overview: <WorkLifecycleLoadError /> }) ?? <WorkLifecycleLoadError />;
-  const { dialog, setDialog, rowBusy, view, pendingState, snapshot, refresh } = state;
+  const { dialog, setDialog, rowBusy, pendingState, snapshot, refresh } = state;
+  const view = viewOnRoute(state.view, route);
   const summary = workLifecycleCardSummary(snapshot, isManager);
   const { parking, blockingCount, unmetDependencies, canStart, nextAction } = summary;
   const header = { snapshot, pendingState, nextAction: nextAction.label, canStart, parking, blockingCount };

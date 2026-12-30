@@ -140,6 +140,7 @@ function jobOrdersSection(
   return (
     <>
       <WorkOrdersSection
+        key={`orders:${jobId}`}
         orders={ordersResult?.success ? ordersResult.orders : 'failed'}
         extras={ordersResult?.success ? ordersResult.extras : 'failed'}
         offerWork={extraOfferWork({
@@ -150,6 +151,7 @@ function jobOrdersSection(
         skontoTerms={skontoResult && workSkontoTermsState(skontoResult)}
       />
       <WorkChargingBasisSection
+        key={`basis:${jobId}`}
         target={{ targetType: 'job', targetId: jobId }}
         bases={chargingResult?.success ? { versions: chargingResult.versions } : 'failed'}
         order={presence?.job ? 'present' : presence?.project ? 'project' : 'none'}
@@ -189,23 +191,22 @@ function memberOptions(rows: Extract<JobDetailReads[1], { success: true }>['memb
   }));
 }
 
-async function jobReadFailure(job?: Pick<JobByNumber['job'], 'jobNumber' | 'title'>) {
-  const { RecordPageFrame } = await import('@/components/shared/record-page-frame');
-  // An empty fallback reserves the title without using the URL, a navigation preview or the description.
-  return (
-    <RecordPageFrame
-      variant="standard"
-      back={JOB_BACK}
-      number={job?.jobNumber ?? 'Auftrag'}
-      fallback={job?.title.trim() ?? ''}
-      state={{ kind: 'failed', message: 'Der Auftrag konnte nicht geladen werden' }}
-    />
-  );
-}
-
 /** A missing or forbidden job leaves the page; a failed read must not look like one. */
-function jobReadRefusal(error: string) {
-  if (!isWorkAbsent(error)) return jobReadFailure();
+async function jobReadRefusal(error: string, jobNumber: string) {
+  if (!isWorkAbsent(error)) {
+    const { RecordPageFrame } = await import('@/components/shared/record-page-frame');
+    // An empty fallback reserves the title without using the URL or a navigation preview.
+    const failure = (
+      <RecordPageFrame
+        variant="standard"
+        back={JOB_BACK}
+        number="Auftrag"
+        fallback=""
+        state={{ kind: 'failed', message: 'Der Auftrag konnte nicht geladen werden' }}
+      />
+    );
+    return <OfficeJobPage readKey={jobNumber} failure={failure} />;
+  }
   return (
     <RouteRedirect href="/auftraege">
       <JobDetailLoading />
@@ -241,14 +242,11 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
     skontoResult,
   ] = await loadJobDetailReads(supabase, { jobNumber, activeOrgId, userId: user.id });
 
-  if (!result.success) return jobReadRefusal(result.error);
-
-  if (!membersResult.success) return jobReadFailure(result.job);
+  if (!result.success) return jobReadRefusal(result.error, jobNumber);
 
   const { job } = result;
-  const members = memberOptions(membersResult.members);
-
-  // A failed read stays null so that its region shows the failure instead of an empty list.
+  // A failed read stays null so that its region or picker shows the failure instead of an empty list.
+  const members = membersResult.success ? memberOptions(membersResult.members) : null;
   const instructionItems = instructionItemsResult?.success ? instructionItemsResult.items : null;
   const documents = documentsResult?.success ? documentsResult.documents : null;
   const materialLines = materialLinesResult?.success ? materialLinesResult.lines : null;
@@ -263,6 +261,7 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
 
   return (
     <OfficeJobPage
+      readKey={jobNumber}
       job={job}
       members={members}
       isAdminOrManager={isAdminOrManager}

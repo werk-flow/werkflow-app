@@ -18,6 +18,8 @@ import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { QuantityStepper } from '@/components/ui/quantity-stepper';
 import { SearchableSelect } from '@/components/ui/searchable-select';
+import { SectionError } from '@/components/ui/section-error';
+import type { ReadFailure } from '@/hooks/use-client-read';
 import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import type { setJobMaterialReservation } from '@/lib/inventory/reservation-actions';
@@ -57,16 +59,21 @@ export function JobMaterialReservationDialog({
   open,
   line,
   locations,
+  catalogFailure,
   onOpenChange,
   reserve,
 }: {
   open: boolean;
   line: JobMaterialLine;
   locations: InventoryLocation[];
+  /** The Lager read failed; the dialog keeps the last known Lager, if any, and retries. */
+  catalogFailure: ReadFailure | null;
   onOpenChange: (open: boolean) => void;
   reserve: Reserve;
 }) {
-  const places = reservationPlaces(line, locations);
+  // Lager never read: „Kein freier Bestand“ or an archived name would be a wrong answer.
+  const unknown = catalogFailure !== null && locations.length === 0;
+  const places = unknown ? [] : reservationPlaces(line, locations);
   const form = useReservationForm({ line, places, onOpenChange, reserve });
   return (
     <Dialog open={open} onOpenChange={onOpenChange} pending={form.isPending}>
@@ -77,7 +84,8 @@ export function JobMaterialReservationDialog({
             <DialogDescription>{line.itemName}</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
-            <ReservationFields line={line} places={places} form={form} />
+            {catalogFailure && <SectionError failure={catalogFailure} />}
+            {!unknown && <ReservationFields line={line} places={places} form={form} />}
             <HeldPlaces line={line} places={places} form={form} />
             <ErrorText>{form.error}</ErrorText>
           </DialogBody>

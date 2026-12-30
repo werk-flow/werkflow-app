@@ -38,7 +38,7 @@ declare global {
 }
 
 /** A line whose two pieces a worker took for the job; the use contract starts from it. */
-const takenContractLine: JobMaterialLine = {
+export const takenContractLine: JobMaterialLine = {
   id: 'contract-taken-line',
   jobId: 'contract-job',
   projectId: null,

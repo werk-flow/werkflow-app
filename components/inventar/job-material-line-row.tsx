@@ -29,6 +29,7 @@ export function materialLineRow({
   showBillableData = isAdminOrManager,
   pending,
   locations,
+  locationsUnknown = false,
   readOnly = false,
   onTake,
   onUse,
@@ -43,6 +44,8 @@ export function materialLineRow({
   /** This line's own action is in flight or settling; other lines stay usable. */
   pending: ReactElement | null;
   locations: InventoryLocation[];
+  /** The Lager could not be read: no Lager is no answer, and the dialog says why. */
+  locationsUnknown?: boolean;
   readOnly?: boolean;
   onTake: () => void;
   onUse: () => void;
@@ -58,13 +61,13 @@ export function materialLineRow({
     <div key={line.id} className="border-b py-3 last:border-b-0" data-testid="job-material-line">
       {/* The line sits in a half-width column on detail pages, so its actions always stand below the text. */}
       <div className="flex flex-col gap-3">
-        {materialLineSummary({ line, pending, showBillableData, locations })}
+        {materialLineSummary({ line, pending, showBillableData, locations, locationsUnknown })}
 
         {!readOnly &&
           jobMaterialLineActions({
             isAdminOrManager,
             isBusy: pending !== null,
-            locations,
+            hasLocation: locations.length > 0 || locationsUnknown,
             stillOpen,
             onTake,
             onUse,
@@ -84,11 +87,13 @@ function materialLineSummary({
   pending,
   showBillableData,
   locations,
+  locationsUnknown,
 }: {
   line: JobMaterialLine;
   pending: ReactElement | null;
   showBillableData: boolean;
   locations: InventoryLocation[];
+  locationsUnknown: boolean;
 }) {
   return (
     <div className="min-w-0">
@@ -132,12 +137,12 @@ function materialLineSummary({
         <p className="mt-1 text-xs text-muted-foreground">
           Reserviert:{' '}
           {line.reservations
-            .map(
-              (reservation) =>
-                `${formatInventoryQuantity(reservation.quantity, line.unit, 3)} in ${
-                  locations.find((location) => location.id === reservation.locationId)?.name ?? ARCHIVED_PLACE
-                }`,
-            )
+            .map((reservation) => {
+              const quantity = formatInventoryQuantity(reservation.quantity, line.unit, 3);
+              if (locationsUnknown) return quantity;
+              const place = locations.find((location) => location.id === reservation.locationId);
+              return `${quantity} in ${place?.name ?? ARCHIVED_PLACE}`;
+            })
             .join(', ')}
         </p>
       )}
@@ -150,7 +155,7 @@ function materialLineSummary({
 function jobMaterialLineActions({
   isAdminOrManager,
   isBusy,
-  locations,
+  hasLocation,
   stillOpen,
   onTake,
   onUse,
@@ -161,7 +166,8 @@ function jobMaterialLineActions({
 }: {
   isAdminOrManager: boolean;
   isBusy: boolean;
-  locations: InventoryLocation[];
+  /** Without a Lager there is nowhere to book from or return to. */
+  hasLocation: boolean;
   /** Taken and neither used nor returned yet. */
   stillOpen: number;
   onTake: () => void;
@@ -171,15 +177,14 @@ function jobMaterialLineActions({
   onDelete: () => void;
   onReserve: (() => void) | undefined;
 }) {
-  const canReturn = stillOpen > 0 && (locations.length > 0 || !isAdminOrManager);
+  const canReturn = stillOpen > 0 && (hasLocation || !isAdminOrManager);
   return (
     <div className="flex flex-wrap gap-2">
       <Button
         variant="outline"
         size="sm"
         onClick={onTake}
-        // eslint-disable-next-line ui/action-disabled-only-while-pending -- availability: without a stock location there is nowhere to book from
-        disabled={isBusy || (isAdminOrManager && locations.length === 0)}
+        disabled={isBusy || (isAdminOrManager && !hasLocation)}
       >
         <CheckCircle2 />
         Entnahme buchen
@@ -188,13 +193,7 @@ function jobMaterialLineActions({
         <Hammer />
         Verbraucht
       </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={onReturn}
-        // eslint-disable-next-line ui/action-disabled-only-while-pending -- availability: nothing taken out, or no stock location to return to
-        disabled={isBusy || !canReturn}
-      >
+      <Button variant="outline" size="sm" onClick={onReturn} disabled={isBusy || !canReturn}>
         <RotateCcw />
         Zurücklegen
       </Button>

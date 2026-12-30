@@ -7,6 +7,7 @@ import { useOrganization } from '@/components/organization/organization-context'
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { SectionError } from '@/components/ui/section-error';
+import type { ReadFailure } from '@/hooks/use-client-read';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { EmployeeMultiSelect, type OrgMemberOption } from '../shared/employee-multi-select';
 import type { JobDetailAssignments } from './use-job-detail-assignments';
@@ -51,12 +52,14 @@ function useAssignmentAvailability(open: boolean, localDate: string | null) {
 type JobDetailAssignDialogBodyProps = {
   assignment: JobDetailAssignments;
   members: OrgMemberOption[];
+  membersFailure: ReadFailure | null;
   assessedForDate: string | null;
 };
 
 function JobDetailAssignDialogBody({
   assignment,
   members,
+  membersFailure,
   assessedForDate,
   open,
 }: JobDetailAssignDialogBodyProps & { open: boolean }) {
@@ -74,6 +77,7 @@ function JobDetailAssignDialogBody({
       <Field label="Mitarbeiter">
         <EmployeeMultiSelect
           members={members}
+          loadFailure={membersFailure}
           selectedIds={assignSelectedIds}
           onSelectionChange={setAssignSelectedIds}
           assessedForDate={assessedForDate}

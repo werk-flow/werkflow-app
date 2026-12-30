@@ -134,6 +134,7 @@ describe('the material search', () => {
         onSearchChange={() => {}}
         filteredItems={[]}
         hasMoreItems={false}
+        catalogFailed={false}
         isSearching={false}
         searchFailed={false}
         onRetrySearch={() => {}}

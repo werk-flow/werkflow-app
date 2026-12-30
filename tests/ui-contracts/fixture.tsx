@@ -110,6 +110,7 @@ import { WorkTemplatesFixture } from './work-templates-boundaries';
 import { WorkTemplatesSwitchFixture } from './work-templates-switch-boundaries';
 import { WorkHandoverContractFixture } from './work-handover-boundaries';
 import { EditJobContractFixture } from './edit-job-boundaries';
+import { OfficeJobPageFixture } from './office-job-page-boundaries';
 import { SiteAccessProposalContractFixture, SiteAccessReviewContractFixture } from './site-access-boundaries';
 import { CalendarContractFixture } from './calendar-boundaries';
 import { CalendarParkContractFixture } from './calendar-park-boundaries';
@@ -1094,6 +1095,8 @@ createRoot(root).render(
     <ScheduleParkedPickerContractFixture />
   ) : window.uiContractFixture === 'route-refresh' ? (
     <RouteRefreshFixture />
+  ) : window.uiContractFixture === 'office-job-page' ? (
+    <OfficeJobPageFixture />
   ) : window.uiContractFixture === 'office-job-transition' ? (
     <OfficeJobRefreshFixture>
       <LifecycleRouteFixture />

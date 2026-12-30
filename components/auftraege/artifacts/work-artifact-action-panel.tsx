@@ -9,6 +9,7 @@ import { InlinePending } from '@/components/ui/inline-pending';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import type { ReadFailure } from '@/hooks/use-client-read';
 import type { OrganizationDocument } from '@/lib/documents/types';
 import { isExportableRevision } from '@/lib/work-artifacts/field-visibility';
 import type { WorkArtifactDetail, WorkArtifactTimeSourceOption } from '@/lib/work-artifacts/types';
@@ -29,6 +30,7 @@ type WorkArtifactActionPanelProps = {
   isManager: boolean;
   currentUserId: string;
   documents: OrganizationDocument[];
+  documentsFailure: ReadFailure | null;
   timeEntryOptions: WorkArtifactTimeSourceOption[];
   evidenceRequirements: WorkArtifactEvidenceRequirement[];
 };
@@ -40,16 +42,28 @@ function WorkArtifactLinkDisclosures({
   editor,
   links,
   documents,
+  documentsFailure,
   timeEntryOptions,
   evidenceRequirements,
 }: Pick<
   WorkArtifactActionPanelProps,
-  'currentRevision' | 'editor' | 'links' | 'documents' | 'timeEntryOptions' | 'evidenceRequirements'
+  | 'currentRevision'
+  | 'editor'
+  | 'links'
+  | 'documents'
+  | 'documentsFailure'
+  | 'timeEntryOptions'
+  | 'evidenceRequirements'
 >) {
   return (
     <>
-      {documents.length > 0 && (
-        <WorkArtifactDocumentLinkDisclosure editor={editor} links={links} documents={documents} />
+      {(documents.length > 0 || documentsFailure) && (
+        <WorkArtifactDocumentLinkDisclosure
+          editor={editor}
+          links={links}
+          documents={documents}
+          documentsFailure={documentsFailure}
+        />
       )}
       {timeEntryOptions.length > 0 && (
         <WorkArtifactTimeLinkDisclosure editor={editor} links={links} timeEntryOptions={timeEntryOptions} />
@@ -77,7 +91,8 @@ function WorkArtifactDocumentLinkDisclosure({
   editor,
   links,
   documents,
-}: WorkArtifactLinkDisclosureProps & Pick<WorkArtifactActionPanelProps, 'documents'>) {
+  documentsFailure,
+}: WorkArtifactLinkDisclosureProps & Pick<WorkArtifactActionPanelProps, 'documents' | 'documentsFailure'>) {
   const { anyBusy, isBusy } = editor;
   const { documentId, selectDocument, documentError, documentRelation, setDocumentRelation, linkDocument } =
     links;
@@ -92,6 +107,7 @@ function WorkArtifactDocumentLinkDisclosure({
             placeholder="Dokument wählen"
             searchPlaceholder="Dokument suchen…"
             emptyMessage="Kein Dokument gefunden"
+            loadFailure={documentsFailure}
           />
         </Field>
         <Select
@@ -215,6 +231,7 @@ export function WorkArtifactActionPanel({
   isManager,
   currentUserId,
   documents,
+  documentsFailure,
   timeEntryOptions,
   evidenceRequirements,
 }: WorkArtifactActionPanelProps) {
@@ -257,6 +274,7 @@ export function WorkArtifactActionPanel({
         editor={editor}
         links={links}
         documents={documents}
+        documentsFailure={documentsFailure}
         timeEntryOptions={timeEntryOptions}
         evidenceRequirements={evidenceRequirements}
       />

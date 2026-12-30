@@ -7,29 +7,22 @@ import { useBusinessDayRefresh } from '@/hooks/use-business-day-refresh';
 
 import { DetailColumns } from '@/components/shared/detail-columns';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { UsableContent } from '@/components/shared/usable-content';
 import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
-import type { WorkArtifactSummary } from '@/lib/work-artifacts/types';
 import type { WorkRequestEntry } from '@/lib/requests/types';
 import type { WorkBillingParties } from '@/lib/billing-parties/types';
 
 import { readInBackground } from '@/lib/data/background-read-client';
 import { isJobTimeEventRelevant, JOB_TIME_LIVE_TABLES } from '@/lib/time-tracking/job-time-live-tables';
 import { useLiveView } from '@/hooks/use-live-view';
-import {
-  getJobDisplayTitle,
-  type JobWithDetails,
-  type JobInstructionItemWithDetails,
-  type Project,
-} from '@/lib/jobs/types';
+import { getJobDisplayTitle, type JobWithDetails, type Project } from '@/lib/jobs/types';
 
 import type { OrgMemberOption } from '../shared/employee-multi-select';
-import type { OrganizationDocument } from '@/lib/documents/types';
-import type { InventoryLocation, InventoryPickerOption, JobMaterialLine } from '@/lib/inventory/types';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import { useJobMainParts, jobSideParts } from './job-detail-columns';
+import { JobChargingBasisSection, JobOrdersSection } from './job-order-sections';
 import { WorkLeadSection } from '../project-detail/work-lead-section';
-import type { WorkLeadPanel } from '@/lib/projects/work-lead-types';
 import { JobDetailContentDialogs, useJobDetailDialogVisibility } from './job-detail-content-dialogs';
 import { HeldUntilHydrated } from './held-until-hydrated';
 import { JobRecord } from './job-record';
@@ -40,11 +33,11 @@ import { useJobDetailAssignments } from './use-job-detail-assignments';
 import { useJobDetailMetadataFields } from './use-job-detail-metadata-fields';
 import { useJobDetailRefreshGate } from './use-job-detail-refresh-gate';
 import { useJobDetailTimeSummary, type JobRecordedTime } from './use-job-detail-time-summary';
+import { useJobReads, type JobReads, type JobServerReads } from './use-job-reads';
 import type { IdsWaitingBasketLink } from '@/lib/ids/basket-schemas';
 
 // Parts the page hands over finished. They travel in this download (`job-detail-content-loader.tsx`).
-export { WorkChargingBasisSection } from './work-charging-basis-section';
-export { WorkOrdersSection } from './work-orders-section';
+export { JobChargingBasisSection as WorkChargingBasisSection, JobOrdersSection as WorkOrdersSection };
 
 /** The shown job: the server prop, patched optimistically by saves until the next server read. */
 function useJobDetailLiveJob(job: JobWithDetails) {
@@ -97,18 +90,12 @@ function useJobDetailTimeEntries(jobId: string) {
   };
 }
 
-interface JobDetailContentProps {
+interface JobDetailContentProps extends JobServerReads {
   job: JobWithDetails;
   parentProject?: Pick<Project, 'id' | 'name' | 'projectNumber'>;
-  members: OrgMemberOption[];
+  /** The page's own refresh failed: everything here is its last read, inert below its notice. */
+  pageStale: boolean;
   isAdminOrManager: boolean;
-  // Null: the server read failed, and the region shows the failure.
-  instructionItems: JobInstructionItemWithDetails[] | null;
-  initialArtifacts: WorkArtifactSummary[] | null;
-  documents: OrganizationDocument[] | null;
-  materialLines: JobMaterialLine[] | null;
-  inventoryItems: InventoryPickerOption[] | null;
-  inventoryLocations: InventoryLocation[] | null;
   /** The office's alone: received IDS baskets for this job, waiting for a takeover. */
   waitingIdsBaskets?: readonly IdsWaitingBasketLink[] | undefined;
   currentUserId: string;
@@ -120,8 +107,6 @@ interface JobDetailContentProps {
   requestEntries: WorkRequestEntry[] | undefined;
   // Office-only; undefined when the server read failed, and the section reads it.
   billingParties?: WorkBillingParties | undefined;
-  /** Admin and Büro on a standalone job: its „Projektleitung“; absent where the screen names none. */
-  workLeadPanel?: WorkLeadPanel | 'failed';
   /** Admin and Büro: the server-rendered „Auftragsumfang“ of the offers the job was converted from. */
   ordersSection?: ReactNode;
   /** WerkFlow KI's button for this job, in a released organization (components/ki/ki-panel-entry.tsx). */
@@ -134,7 +119,10 @@ function useJobDetailContentView({
   parentProject,
   members,
   isAdminOrManager,
-}: Pick<JobDetailContentProps, 'job' | 'parentProject' | 'members' | 'isAdminOrManager'>) {
+}: Pick<JobDetailContentProps, 'job' | 'isAdminOrManager'> & {
+  parentProject: JobDetailContentProps['parentProject'] | undefined;
+  members: OrgMemberOption[];
+}) {
   const { liveJob, setLiveJob, applyLiveJobPatch } = useJobDetailLiveJob(job);
   const { activeJobIds } = useActiveJobs();
   const displayTitle = getJobDisplayTitle(liveJob);
@@ -188,20 +176,28 @@ function useJobDetailContentView({
 
 type JobDetailContentView = ReturnType<typeof useJobDetailContentView>;
 
-function useJobSections(content: JobDetailContentProps, view: JobDetailContentView, record: boolean) {
-  const data = { ...content, ...view, ...view.dialogs, record };
+function useJobSections(
+  content: JobDetailContentProps,
+  reads: JobReads,
+  view: JobDetailContentView,
+  record: boolean,
+) {
+  const data = { ...content, ...view, ...view.dialogs, reads, record };
   const { billingParties, ordersSection } = content;
   const main = useJobMainParts({ ...data, ...view.assignment, billingParties, ordersSection });
   const side = jobSideParts({
     ...data,
-    workLeadSection: content.workLeadPanel ? (
-      <WorkLeadSection
-        targetType="job"
-        targetId={view.liveJob.id}
-        panel={content.workLeadPanel === 'failed' ? null : content.workLeadPanel}
-        members={content.members}
-      />
-    ) : null,
+    workLeadSection: reads.lead && (
+      <StaleRegion {...reads.lead.stale}>
+        <WorkLeadSection
+          targetType="job"
+          targetId={view.liveJob.id}
+          panel={reads.lead.shown}
+          members={reads.members}
+          membersFailure={reads.membersFailure}
+        />
+      </StaleRegion>
+    ),
   });
   return { ...main, ...side };
 }
@@ -233,12 +229,14 @@ function JobDetailContentColumns({ parts }: { parts: JobSections }) {
 }
 
 export function JobDetailContent(props: JobDetailContentProps) {
-  const { parentProject, members, isAdminOrManager } = props;
-  const view = useJobDetailContentView(props);
+  const { job, parentProject, isAdminOrManager, pageStale } = props;
+  const reads = useJobReads(props, job.id);
+  const { members } = reads;
+  const view = useJobDetailContentView({ job, parentProject, members, isAdminOrManager });
   const { liveJob, displayTitle, dialogs, projectInfo } = view;
 
   const record = isAdminOrManager && !parentProject;
-  const parts = useJobSections(props, view, record);
+  const parts = useJobSections(props, reads, view, record);
   const recordProps = {
     job: liveJob,
     title: displayTitle,
@@ -257,6 +255,7 @@ export function JobDetailContent(props: JobDetailContentProps) {
       parentProject={parentProject}
       displayTitle={displayTitle}
       isAdminOrManager={isAdminOrManager}
+      pageStale={pageStale}
       lifecycleSnapshot={props.lifecycleSnapshot}
       handoverWorkspace={props.handoverWorkspace}
       originRequest={props.originRequest}
@@ -297,6 +296,7 @@ export function JobDetailContent(props: JobDetailContentProps) {
         projectInfo={projectInfo}
         displayTitle={displayTitle}
         members={members}
+        membersFailure={reads.membersFailure}
         assignment={view.assignment}
         applyLiveJobPatch={view.applyLiveJobPatch}
         isDeletingRef={view.isDeletingRef}

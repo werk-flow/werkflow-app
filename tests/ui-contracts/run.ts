@@ -517,6 +517,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('work-handover-section.tsx') ||
                 args.importer.endsWith('page-header.tsx') ||
                 args.importer.endsWith('record-actions.tsx') ||
+                args.importer.endsWith('job-detail-assignees-card.tsx') ||
                 args.importer.endsWith('ids-basket-takeover.tsx') ||
                 args.importer.endsWith('chat-page.tsx') ||
                 args.importer.endsWith('form-body.tsx') ||
@@ -663,6 +664,28 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               (args) => {
                 if (/\/components\/service\/(?:use-)?equipment-/.test(args.importer))
                   return { path: join(import.meta.dir, 'equipment-actions-boundaries.tsx') };
+              },
+            );
+            // The office job page's own download, loaded in the browser.
+            builder.onResolve({ filter: /^next\/dynamic$/ }, (args) => {
+              if (
+                /\/(?:job-detail-content-loader|work-billing-parties-bare-loader)\.tsx$/.test(args.importer)
+              )
+                return { path: join(import.meta.dir, 'sidebar-fit-service-boundaries.tsx') };
+            });
+            // The office job page's writes that no contract submits.
+            builder.onResolve(
+              {
+                filter:
+                  /^@\/lib\/(?:projects\/work-lead|qualifications\/requirement|orders\/extra|work-templates)(?:-|\/)actions$/,
+              },
+              (args) => {
+                if (
+                  /\/(?:work-lead-section|job-qualification-section|extra-offer-button|order-extra-dialog|use-apply-work-template)\.tsx?$/.test(
+                    args.importer,
+                  )
+                )
+                  return { path: join(import.meta.dir, 'office-job-service-boundaries.ts') };
               },
             );
             builder.onResolve({ filter: /^@\/lib\/jobs\/instruction-items-actions$/ }, () => ({

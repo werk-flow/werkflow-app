@@ -59,7 +59,7 @@ type WorkLifecycleCardSectionsProps = {
   office: (OfficeStep & { work: OfficeWork }) | null;
   snapshot: WorkLifecycleSnapshot;
   transitions: readonly WorkExecutionState[];
-  view: WorkLifecycleView;
+  view: WorkLifecycleView & { staleNotice: string | null };
   refresh: LiveViewState<WorkLifecycleSnapshot>['refresh'];
   isManager: boolean;
   fieldMode: boolean;
@@ -155,8 +155,9 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
       : props,
   );
   const history = (props.office?.work.completion ?? workLifecycleGatesAndHistory)(snapshot, record);
+  const region = { stale: view.isStale, onRetry: view.replace, notice: view.staleNotice };
   const lifecycle = (
-    <StaleRegion stale={view.isStale} onRetry={view.replace} className="flex flex-col gap-4">
+    <StaleRegion {...region} className="flex flex-col gap-4">
       {next?.panel}
       {tab ? (
         <div data-field-tab="work" hidden={tab !== 'work'} className="space-y-4">

@@ -53,8 +53,9 @@ world.rpc = ({ name }) =>
     ? { data: null, error: { message: 'unavailable' } }
     : { data: null, error: null };
 
-async function failedRecord(title: string | null) {
+async function failedRecord() {
   const root = await shownElement(page);
+  assert.equal(root.type, OfficeJobPage, 'only this page can keep the last read of the job');
   click = undefined;
   const html = renderToStaticMarkup(root);
   assert.match(html, /data-pattern="record-page"/, 'the failure lost the job frame');
@@ -62,11 +63,19 @@ async function failedRecord(title: string | null) {
   assert.match(html, /role="alert"/);
   assert.match(html, /<button[^>]*>.*Erneut versuchen<\/button>/);
   assert.equal(html.match(/<button\b/g)?.length, 1, 'only retry is available');
-  assert.equal(html.includes(job.job_number), title !== null);
-  assert.equal(html.includes(job.title), Boolean(title));
-  if (!title) assert.match(html, /<h1[^>]*>.*data-slot="skeleton".*<\/h1>/);
+  assert.equal(html.includes(job.job_number), false);
+  assert.equal(html.includes(job.title), false);
+  assert.match(html, /<h1[^>]*>.*data-slot="skeleton".*<\/h1>/);
   assert.ok(!html.includes(job.description));
   assert.ok(!html.includes(job.id));
+}
+
+/** Only the people picker needs the members, so their failed read must not take the page. */
+async function openWithoutMembers() {
+  const root = await shownElement(page);
+  assert.equal(root.type, OfficeJobPage);
+  assert.equal(field(root.props, 'job', 'title'), job.title);
+  assert.equal(field(root.props, 'members'), null, 'the picker must learn of the failure');
 }
 
 async function retryRecord() {
@@ -82,16 +91,11 @@ async function retryRecord() {
 for (const role of ['admin', 'buero'] as const) {
   signInAs(world, role);
   world.failingTables.add('jobs');
-  await failedRecord(null);
+  await failedRecord();
   world.failingTables.clear();
   await retryRecord();
   membersFail = true;
-  await failedRecord(job.title);
-  membersFail = false;
-  await retryRecord();
-  membersFail = true;
-  world.tables.jobs = [{ ...job, title: '  ' }];
-  await failedRecord('');
+  await openWithoutMembers();
   world.tables.jobs = [];
   assert.equal(await refusal(page), 'route-redirect:/auftraege');
   world.tables.jobs = [job];

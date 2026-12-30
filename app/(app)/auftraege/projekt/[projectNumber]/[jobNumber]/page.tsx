@@ -153,17 +153,11 @@ function nestedJobDetailRegions(
     chargingResult,
     skontoResult,
   }: Awaited<ReturnType<typeof loadNestedJobDetailReads>>,
-  memberRows: readonly OrgMemberInfo[],
+  memberRows: readonly OrgMemberInfo[] | null,
   // The job read: its order presence and billing parties sit beside the job.
   { job, orders, billingParties }: Pick<JobByNumber, 'orders' | 'billingParties'> & { job: { id: string } },
 ) {
-  const members: OrgMemberOption[] = memberRows.map((member) => ({
-    userId: member.user_id,
-    firstName: member.first_name,
-    lastName: member.last_name,
-    role: member.role,
-  }));
-  // A failed read stays null so that its region shows the failure instead of an empty list.
+  // A failed read stays null so that its region or picker shows the failure instead of an empty list.
   const instructionItems = instructionItemsResult?.success ? instructionItemsResult.items : null;
   const documents = documentsResult?.success ? documentsResult.documents : null;
   const materialLines = materialLinesResult?.success ? materialLinesResult.lines : null;
@@ -175,6 +169,14 @@ function nestedJobDetailRegions(
     : handoverWorkspaceResult?.error === 'work_handover_not_authorized'
       ? 'not_reviewer'
       : null;
+
+  const members: OrgMemberOption[] | null =
+    memberRows?.map((member) => ({
+      userId: member.user_id,
+      firstName: member.first_name,
+      lastName: member.last_name,
+      role: member.role,
+    })) ?? null;
 
   return {
     members,
@@ -190,6 +192,7 @@ function nestedJobDetailRegions(
     ordersSection: (
       <>
         <WorkOrdersSection
+          key={`orders:${job.id}`}
           orders={ordersResult?.success ? ordersResult.orders : 'failed'}
           extras={ordersResult?.success ? ordersResult.extras : 'failed'}
           offerWork={extraOfferWork({
@@ -200,6 +203,7 @@ function nestedJobDetailRegions(
           skontoTerms={skontoResult && workSkontoTermsState(skontoResult)}
         />
         <WorkChargingBasisSection
+          key={`basis:${job.id}`}
           target={{ targetType: 'job', targetId: job.id }}
           bases={chargingResult?.success ? { versions: chargingResult.versions } : 'failed'}
           order={orders?.job ? 'present' : orders?.project ? 'project' : 'none'}
@@ -234,12 +238,23 @@ async function NestedJobDetailData({
   const { projectResult, jobResult, membersResult } = reads;
 
   // A missing or forbidden job leaves the page; a failed read must not look like one.
+  const readKey = `${projectNumber}/${jobNumber}`;
   if (!jobResult.success && !isWorkAbsent(jobResult.error)) {
-    return <RegionLoadError title="Der Auftrag konnte nicht geladen werden" />;
+    return (
+      <OfficeJobPage
+        readKey={readKey}
+        failure={<RegionLoadError title="Der Auftrag konnte nicht geladen werden" />}
+      />
+    );
   }
 
   if (!projectResult.success && !isWorkAbsent(projectResult.error)) {
-    return <RegionLoadError title="Das Projekt konnte nicht geladen werden" />;
+    return (
+      <OfficeJobPage
+        readKey={readKey}
+        failure={<RegionLoadError title="Das Projekt konnte nicht geladen werden" />}
+      />
+    );
   }
 
   if (!projectResult.success || !jobResult.success) {
@@ -250,13 +265,13 @@ async function NestedJobDetailData({
     );
   }
 
-  if (!membersResult.success) {
-    return <RegionLoadError title="Der Auftrag konnte nicht geladen werden" />;
-  }
-
   const { project } = projectResult.details;
   const { job } = jobResult;
-  const regions = nestedJobDetailRegions(reads, membersResult.members, jobResult);
+  const regions = nestedJobDetailRegions(
+    reads,
+    membersResult.success ? membersResult.members : null,
+    jobResult,
+  );
   if (job.project?.id !== project.id) {
     return (
       <RouteRedirect href="/auftraege">
@@ -267,6 +282,7 @@ async function NestedJobDetailData({
 
   return (
     <OfficeJobPage
+      readKey={readKey}
       job={job}
       parentProject={{
         id: project.id,

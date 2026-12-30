@@ -127,6 +127,7 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
       ? { success: false, error: 'load_failed' }
       : { success: true, cards: contractDispatchCards() };
   }
+  if (kind === 'time-entries-for-job') return { success: true, entries: [], participants: [] };
   if (kind === 'work-lifecycle-snapshot') return getWorkLifecycleSnapshot();
   if (kind === 'work-predecessor-search') return readPredecessorsContract(input);
   if (kind === 'pending-vacation-for-approver' || kind === 'decidable-approved-vacation')

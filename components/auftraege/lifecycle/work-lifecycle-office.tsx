@@ -53,6 +53,7 @@ export type OfficeStep = {
 type OfficeControls = {
   office: OfficeStep;
   snapshot: WorkLifecycleSnapshot;
+  view: { isStale: boolean };
   transitions: readonly WorkExecutionState[];
   pendingState: WorkExecutionState | null;
   openDialog: WorkLifecycleDialogOpener;
@@ -68,9 +69,16 @@ type Recommendation = {
   unpark?: string;
 };
 
+/** Whether the readiness is unread or outdated, so nobody may be advised to start on it. */
+function readinessUnknown({ snapshot, view }: Pick<OfficeControls, 'snapshot' | 'view'>): boolean {
+  if (view.isStale || snapshot.readinessLoadFailed) return true;
+  return snapshot.readiness?.dimensions.some((check) => check.loadFailed) ?? false;
+}
+
 function recommendation({
   office: { step, jobSteps },
   snapshot,
+  view,
   transitions,
   pendingState,
   openDialog,
@@ -116,12 +124,7 @@ function recommendation({
     case 'not_started':
     case 'interrupted': {
       const completing = step.kind === 'in_progress';
-      if (
-        !completing &&
-        (snapshot.readinessLoadFailed || snapshot.readiness?.dimensions.some((check) => check.loadFailed))
-      ) {
-        return { label: 'Einsatzbereitschaft prüfen' };
-      }
+      if (!completing && readinessUnknown({ snapshot, view })) return { label: 'Einsatzbereitschaft prüfen' };
       if (completing && failingCompletionGates(snapshot.gates).length)
         return {
           label,
@@ -381,7 +384,7 @@ function officeHistory(snapshot: WorkLifecycleSnapshot) {
 function recordParts(
   overview: ReactElement,
   header: Parameters<typeof workStatusBadges>[0] & { pendingState: WorkExecutionState | null },
-  view: Pick<LiveViewState<WorkLifecycleSnapshot>, 'isStale' | 'replace'>,
+  view: Pick<LiveViewState<WorkLifecycleSnapshot>, 'isStale' | 'replace'> & { staleNotice: string | null },
   status: JobStatus,
 ): OfficeRecord {
   const { snapshot, pendingState } = header;
@@ -401,7 +404,7 @@ function recordParts(
       </StaleRegion>
     ),
     history: (
-      <StaleRegion stale={view.isStale} onRetry={view.replace}>
+      <StaleRegion stale={view.isStale} onRetry={view.replace} notice={view.staleNotice}>
         {stock && (
           <section
             ref={retainStockFocus}

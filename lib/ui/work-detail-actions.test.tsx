@@ -29,6 +29,7 @@ const details = {
   initialArtifacts: [],
   instructionItems: [],
   lifecycleSnapshot: null,
+  pageStale: false,
   handoverWorkspace: 'not_reviewer' as const,
 };
 

@@ -16,6 +16,7 @@ import type { JobWithDetails } from '@/lib/jobs/types';
 declare global {
   interface Window {
     uiContractJobReadFailed?: boolean;
+    uiContractJobMaterialReadiness?: Window['uiContractLifecycle']['snapshot']['readiness'];
     uiContractJobRecord?: 'loading' | 'ready';
     uiContractVisit?: Pick<JobWithDetails, 'plannedDate' | 'scheduledVisitCount'>;
     uiContractSavedRelations?: boolean;
@@ -116,6 +117,7 @@ export function EditJobContractFixture({ client }: OfficeFixtureProps): React.JS
                 editing={editOpen}
                 openEditDialog={() => setEditOpen(true)}
                 isAdminOrManager
+                pageStale={false}
                 lifecycleSnapshot={window.uiContractLifecycle.snapshot}
                 handoverWorkspace="not_reviewer"
                 originRequest={undefined}
@@ -140,8 +142,12 @@ export function EditJobContractFixture({ client }: OfficeFixtureProps): React.JS
 function OfficeRecordFixture({ client }: OfficeFixtureProps) {
   const dialogs = useJobDetailDialogVisibility();
   const [failed, setFailed] = useState(!!window.uiContractJobReadFailed);
+  const [materialReadiness, setMaterialReadiness] = useState(window.uiContractJobMaterialReadiness);
   useEffect(() => {
-    const refresh = () => setFailed(!!window.uiContractJobReadFailed);
+    const refresh = () => {
+      setFailed(!!window.uiContractJobReadFailed);
+      setMaterialReadiness(window.uiContractJobMaterialReadiness);
+    };
     window.addEventListener(ROUTE_REFRESH_EVENT, refresh);
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, refresh);
   }, []);
@@ -170,6 +176,8 @@ function OfficeRecordFixture({ client }: OfficeFixtureProps) {
     ],
   };
   const empty = <></>;
+  const snapshot = window.uiContractLifecycle.snapshot;
+  const route = materialReadiness === undefined ? snapshot : { ...snapshot, readiness: materialReadiness };
   return (
     <JobDetailOverview
       liveJob={work}
@@ -178,7 +186,8 @@ function OfficeRecordFixture({ client }: OfficeFixtureProps) {
       editing={dialogs.showEditDialog}
       openEditDialog={() => dialogs.handleEditDialogOpenChange(true)}
       isAdminOrManager
-      lifecycleSnapshot={failed ? null : window.uiContractLifecycle.snapshot}
+      pageStale={false}
+      lifecycleSnapshot={failed ? null : route}
       handoverWorkspace="not_reviewer"
       originRequest={undefined}
       requestEntries={[]}

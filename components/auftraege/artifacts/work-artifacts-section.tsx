@@ -14,6 +14,7 @@ import { KindIcon } from '@/components/ui/kind-icon';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { useLiveView } from '@/hooks/use-live-view';
 import { isLeadSignal, withLeadSignal } from '@/lib/projects/work-lead-signal';
+import type { ReadFailure } from '@/hooks/use-client-read';
 import type { OrganizationDocument } from '@/lib/documents/types';
 import { readInBackground } from '@/lib/data/background-read-client';
 import {
@@ -39,6 +40,8 @@ type WorkArtifactsSectionProps = WorkArtifactTarget & {
   isManager: boolean;
   currentUserId: string;
   documents: OrganizationDocument[];
+  /** The document read failed; only the document choice shows it. */
+  documentsFailure?: ReadFailure | null;
   evidenceRequirements?: WorkArtifactEvidenceRequirement[];
   timeEntryOptions?: WorkArtifactTimeSourceOption[];
   /** The viewer's recorded time of today on the job: a new work report's Beginn and Ende. */
@@ -63,16 +66,15 @@ export function WorkArtifactsSection({
   initialArtifacts,
   isManager,
   currentUserId,
-  documents,
   evidenceRequirements = [],
   timeEntryOptions = [],
   recordedVisit = NO_RECORDED_VISIT,
   instructionOptions = [],
-  defaultSiteId,
   readOnly = false,
   bare = false,
   refreshOnLeadSignal = false,
   ownCode,
+  ...dialogOptions
 }: WorkArtifactsSectionProps): ReactElement {
   const { selectedId, editing, restoredDraft, draftDevice, ...open } = useOpenArtifact(initialArtifacts);
   // Newest version seen per artifact while the dialog is open. The dialog
@@ -122,12 +124,11 @@ export function WorkArtifactsSection({
           initialSummary={artifacts.find((artifact) => artifact.id === selectedId) ?? null}
           isManager={isManager}
           currentUserId={currentUserId}
-          documents={documents}
+          {...dialogOptions}
           evidenceRequirements={evidenceRequirements}
           timeEntryOptions={timeEntryOptions}
           recordedVisit={recordedVisit}
           instructionOptions={instructionOptions}
-          defaultSiteId={defaultSiteId}
           readOnly={readOnly}
           draftDevice={targetType === 'job' ? draftDevice : null}
           restoredDraft={restoredDraft}
