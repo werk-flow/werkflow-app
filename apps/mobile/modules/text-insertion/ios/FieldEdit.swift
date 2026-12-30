@@ -34,7 +34,13 @@ enum FieldEdit {
 
     if !text.isEqual(to: result) {
       guard let range = field.selectedTextRange else { return .changed }
+      // The keyboard learns of an edit only from this. Otherwise it still corrects the word before the cursor,
+      // although the person did not finish it.
+      field.inputDelegate?.textWillChange(field)
+      field.inputDelegate?.selectionWillChange(field)
       field.replace(range, withText: words)
+      field.inputDelegate?.selectionDidChange(field)
+      field.inputDelegate?.textDidChange(field)
       // A delegate can turn the edit down or alter it. Then the words stay with the caller.
       guard (field.text as NSString).isEqual(to: result) else { return .changed }
     }

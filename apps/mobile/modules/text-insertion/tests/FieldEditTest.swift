@@ -12,6 +12,7 @@ struct FieldEditTest {
     fields()
     characters()
     refusedEdit()
+    keyboard()
     print("All rules hold")
   }
 
@@ -110,6 +111,30 @@ struct FieldEditTest {
     screen.refuses("A selection that ends inside a character", .split)
     field.half = NSRange(location: 1, length: 1)
     screen.refuses("A selection that starts inside a character", .split)
+  }
+
+  /// Stands where iOS has its keyboard.
+  @MainActor final class Keyboard: NSObject, UITextInputDelegate {
+    var heard: [String] = []
+    private func hear(_ event: String, _ input: (any UITextInput)?) {
+      heard.append("\(event) \((input as? UITextView)?.text ?? "nothing")")
+    }
+    func textWillChange(_ input: (any UITextInput)?) { hear("text will", input) }
+    func textDidChange(_ input: (any UITextInput)?) { hear("text did", input) }
+    func selectionWillChange(_ input: (any UITextInput)?) { hear("selection will", input) }
+    func selectionDidChange(_ input: (any UITextInput)?) { hear("selection did", input) }
+    @available(iOS 18.4, *)
+    func conversationContext(_ context: UIConversationContext?, didChange input: (any UITextInput)?) {}
+  }
+
+  @MainActor static func keyboard() {
+    let screen = Screen("Thsi", 4, 0)
+    let keyboard = Keyboard()
+    screen.field.inputDelegate = keyboard
+    precondition(screen.inserts(" zwei") == .inserted)
+    precondition(
+      keyboard.heard.first == "text will Thsi" && keyboard.heard.last == "text did Thsi zwei",
+      "The keyboard hears of the edit before and after it: \(keyboard.heard)")
   }
 
   @MainActor static func refusedEdit() {
