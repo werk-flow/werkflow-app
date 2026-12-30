@@ -118,9 +118,13 @@ function useTimeActivityDraft(state: LiveClockState | null, preferredJobId: stri
   };
   const recovery = Boolean(state?.recoveryReason);
   const isUnchanged = isUnchangedActivity(state, draft, recovery);
-  // Show what is running until the selection changes. Only the resume job may carry over.
+  // Show what is running until the selection changes. The running job then carries over only
+  // while the resume activity still holds it, which is while its person may clock on it.
   if (!isUnchanged && pickedJobId === undefined) {
-    draft.jobId = state?.isClockedIn ? (state.resumeActivity?.jobId ?? null) : preferredJobId;
+    const running = current?.jobId ?? null;
+    const isEligible = running !== null && running === state?.resumeActivity?.jobId;
+    const fallback = preferredJobId === running ? null : preferredJobId;
+    draft.jobId = isEligible ? running : fallback;
   }
   return { draft, isUnchanged, recovery };
 }

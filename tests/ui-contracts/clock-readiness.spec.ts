@@ -3,7 +3,7 @@ import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-loc
 import type { LiveClockState } from '@/lib/time-tracking/types';
 import { expectGone } from '../golden/support/steps/shared';
 import { clockDock, clockStatus } from '../golden/support/steps/time-clock';
-import { CLOCK_ORGANIZATION_ID, RUNNING_CLOCK_STATE } from './clock-state-fixture';
+import { CLOCK_ORGANIZATION_ID, OPENED_JOB_ID, RUNNING_CLOCK_STATE } from './clock-state-fixture';
 import { CLOCKED_OUT_STATE } from './clock-unsent-support';
 import { loadContractBundle } from './open-fixture';
 
@@ -130,6 +130,29 @@ for (const { name, state, initial, jobId } of [
           selection: { kind: 'travel', allocationKind: jobId ? 'job' : 'unallocated', jobId },
         },
       ]);
+  });
+}
+
+for (const { name, state, jobId } of [
+  { name: 'takes its job when none is running', state: RUNNING_CLOCK_STATE, jobId: OPENED_JOB_ID },
+  { name: 'takes its job on a break', state: BREAK_CLOCK_STATE, jobId: OPENED_JOB_ID },
+  { name: 'takes its job when the running job is ineligible', state: LOST_ASSIGNMENT, jobId: OPENED_JOB_ID },
+  { name: 'keeps an eligible running job', state: RESUMED_CLOCK_STATE, jobId: RESUME_JOB.id },
+]) {
+  test(`switching to travel from a job page ${name}`, async ({ page }) => {
+    await page.route('**/api/time-tracking-state?**', (route) =>
+      route.fulfill({ json: { success: true, state } }),
+    );
+    await mountClock(page);
+    await page.getByRole('button', { name: 'Aktivität am Auftrag wählen' }).click();
+    const dialog = page.getByRole('dialog');
+    const confirm = dialog.getByRole('button', { name: 'Aktivität wechseln' });
+    await expect(confirm).toBeDisabled();
+    await dialog.getByRole('button', { name: 'Fahrt', exact: true }).click();
+    await confirm.click();
+    await expect
+      .poll(() => page.evaluate(() => window.clockContract.transitions))
+      .toMatchObject([{ action: 'switch', selection: { kind: 'travel', allocationKind: 'job', jobId } }]);
   });
 }
 
