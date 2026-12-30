@@ -67,7 +67,7 @@ The check sees edits to digest inputs. A change elsewhere that alters what a see
 The lab world holds six weeks of visits and time and no documents, so a read that walks an organization's history costs there what a read that seeks its window costs. `sql:hot-read-volume` (`supabase/tests/hot_read_volume.sql`) runs each hot read in its app call shape on an organization with a year of closed history and on one without, and compares the rows each touched per table.
 
 1. Add a read that a daily journey runs on a table that grows with history to its `reads`, with the tables it bounds by organization.
-2. When it fails, fix the predicate or the index. A read whose rows grow with the history by design goes into `history_reads` with its reason.
+2. When it fails, fix the predicate or the index. A read that must grow with the history goes into `history_reads` with its reason.
 
 Wrong turn: an EXPLAIN check that the read uses an index. A filter on visit starts seeks one, yet walks earlier visits. Wrong turn: comparing plans across runs or table sizes. The planner's choice on a small seed flips between runs, with or without ANALYZE, so the test compares the two organizations under one plan: it measures them back to back and locks the measured tables, whose statistics and sizes the planner reads.
 

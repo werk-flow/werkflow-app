@@ -70,8 +70,7 @@ const MAX_DEPTH = 4;
 /**
  * Why a write waits for the server's answer (realtime-and-caching.md,
  * "Feedback and stability"). `baseline` marks a write that should become
- * optimistic: that debt only shrinks (lib/testing/publication/shrink-only-lists.ts),
- * and the UI overhaul's screen waves empty it. A write with another reason may join.
+ * optimistic: those entries only shrink. A write with another reason may join.
  */
 const PENDING_REASONS: ReadonlySet<string> = new Set([
   'money',

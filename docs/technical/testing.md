@@ -62,9 +62,9 @@ Use a reachable thread. A systemd user service, else a detached launcher, keeps 
 
 ### Grow a shrink-only list
 
-CI refuses a new entry or raised ceiling in a `SHRINK_ONLY_LISTS` list (`lib/testing/publication/shrink-only-lists.ts`). Fix the code. For a right exception, open a PR naming added entries and ask the owner for `approved: list growth` (agent context budget: `approved: context growth`). Never add one yourself: it waives the whole PR's growth. Changing one reruns Fast (`list-growth.yml`); if that fails, push a commit.
+CI refuses a new entry or raised ceiling in a `SHRINK_ONLY_LISTS` list (`lib/testing/publication/shrink-only-lists.ts`). Fix the code, or ask the owner for `approved: list growth` (agent context budget: `approved: context growth`). Never add one yourself: it waives the whole PR's growth. Changing one reruns Fast (`list-growth.yml`); if that fails, push.
 
-An exception register is no shrink-only list: add the case with the reason it is right. Its own test fails on a missing reason (`lib/conventions/register-reasons.ts`), and the reviewer judges whether the reason is true.
+Other exception registers take cases with reasons (`lib/conventions/register-reasons.ts`); review judges them.
 
 ## When a proof is valid
 
