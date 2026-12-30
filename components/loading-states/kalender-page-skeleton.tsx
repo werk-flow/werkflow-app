@@ -1,7 +1,11 @@
 'use client';
 
 import { CalendarPlus, Send } from 'lucide-react';
-import { BOARD_FILTER_LABEL, BoardFilterSlot } from '@/components/kalender/board/board-parts';
+import {
+  BOARD_FILTER_LABEL,
+  BoardFilterSlot,
+  BoardSearchSkeleton,
+} from '@/components/kalender/board/board-parts';
 import { CalendarViewTabs, MemberFilterLabel } from '@/components/kalender/calendar-view-tabs';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
 import { useOrganization } from '@/components/organization/organization-context';
@@ -10,7 +14,6 @@ import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skele
 import { ScrollRegion } from '@/components/ui/scroll-region';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useHydrated } from '@/hooks/use-hydrated';
-import { useMediaQuery } from '@/hooks/use-media-query';
 import { calendarActionLabel, formatDateDisplay } from '@/lib/calendar/header-labels';
 import { calendarAnchorDate, firstCalendarView } from '@/lib/calendar/navigation';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
@@ -37,7 +40,6 @@ export function KalenderPageSkeleton({ embedded = false }: { embedded?: boolean 
 export function CalendarHeaderSkeleton({ office }: { office: boolean }) {
   const view = firstCalendarView(office);
   const date = calendarAnchorDate(useHydrated() ? getBusinessTodayIso() : '2026-12-16');
-  const wide = useMediaQuery('(min-width: 1536px)');
   const period = (compact: boolean) => (
     <Skeleton className="w-fit">
       <span className="invisible">{formatDateDisplay(date, view, 1, compact)}</span>
@@ -45,6 +47,7 @@ export function CalendarHeaderSkeleton({ office }: { office: boolean }) {
   );
   return (
     <CalendarPageHeader
+      officeWeek={office}
       action={
         <ButtonSkeleton>
           <CalendarPlus />
@@ -90,7 +93,7 @@ export function CalendarHeaderSkeleton({ office }: { office: boolean }) {
         <>
           {office && (
             <>
-              {wide ? <Skeleton className="h-9 w-40" /> : <IconButtonSkeleton className="hidden sm:block" />}
+              <BoardSearchSkeleton />
               <ButtonSkeleton variant="outline" className="*:gap-1.5">
                 <MemberFilterLabel count={null} />
               </ButtonSkeleton>

@@ -1,5 +1,17 @@
 import type { ReactElement, ReactNode } from 'react';
 import { Rows3 } from 'lucide-react';
+import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
+import { Skeleton } from '@/components/ui/skeleton';
+
+/** Reserve the field before hydration knows whether the toolbar has room for it. */
+export function BoardSearchSkeleton() {
+  return (
+    <>
+      <IconButtonSkeleton className="hidden sm:block 2xl:hidden" />
+      <Skeleton className="hidden h-9 w-40 2xl:block" />
+    </>
+  );
+}
 
 /** The board settings inside Filter. */
 export const BOARD_HORIZON_CLASS = 'h-11 w-[7.5rem] md:h-9';

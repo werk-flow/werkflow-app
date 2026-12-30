@@ -16,9 +16,16 @@ import {
   type CalendarPreferences,
 } from '@/lib/calendar/preferences';
 
-import { BOARD_FILTER_LABEL, BOARD_HORIZON_CLASS, BoardDensityLabel, BoardFilterSlot } from './board-parts';
+import {
+  BOARD_FILTER_LABEL,
+  BOARD_HORIZON_CLASS,
+  BoardDensityLabel,
+  BoardFilterSlot,
+  BoardSearchSkeleton,
+} from './board-parts';
 
 import { useLayoutEffect, useRef, useState } from 'react';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { CalendarLayers, CalendarMemberFilter, layerClass } from '../calendar-filters';
 import type { CalendarMember } from '../members';
@@ -130,6 +137,7 @@ function BoardSearch({
   onChange,
   phone,
 }: Pick<BoardToolbarProps, 'preferences' | 'onChange' | 'phone'>) {
+  const hydrated = useHydrated();
   const wide = useMediaQuery('(min-width: 1536px)');
   const [open, setOpen] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -137,6 +145,7 @@ function BoardSearch({
     if (open) input.current?.focus();
   }, [open]);
   const label = 'Plantafel durchsuchen';
+  if (!hydrated && !preferences.search) return <BoardSearchSkeleton />;
   if (!phone && !wide && !open && !preferences.search)
     return (
       <Button variant="ghost" size="icon" label={label} onClick={() => setOpen(true)}>
