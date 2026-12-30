@@ -8,6 +8,7 @@ import {
 } from '@/components/ui/field-worker-targets';
 
 import { CalendarIcon } from 'lucide-react';
+import { useState } from 'react';
 import { moduleDownload } from '@/lib/ui/module-download';
 
 import { cn } from '@/lib/utils';
@@ -100,6 +101,8 @@ function DatePickerCalendarPopover({
   setOpen: (open: boolean) => void;
   disabled: boolean;
 } & DateSelection) {
+  const [side, setSide] = useState<'top' | 'bottom'>('bottom');
+
   function changeOpen(next: boolean) {
     if (next) calendar.preload();
     setOpen(next);
@@ -125,6 +128,10 @@ function DatePickerCalendarPopover({
           onFocus={calendar.preload}
           onClick={(e) => {
             e.stopPropagation();
+            // Radix caps the grid at the space it found for the shorter loading state.
+            // Start on the roomier side so a six-week month can grow into that space.
+            const { top, bottom } = e.currentTarget.getBoundingClientRect();
+            setSide(top > window.innerHeight - bottom ? 'top' : 'bottom');
             changeOpen(true);
           }}
         >
@@ -134,7 +141,7 @@ function DatePickerCalendarPopover({
           />
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="start">
+      <PopoverContent className="w-auto p-0" align="start" side={side}>
         <DateGrid value={value} onSelect={onSelect} />
       </PopoverContent>
     </Popover>
