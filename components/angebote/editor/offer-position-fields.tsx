@@ -105,6 +105,7 @@ export function PositionUnitField({
   return (
     <Field
       density="form"
+      className="grid-cols-1"
       label="Einheit"
       htmlFor={id}
       required

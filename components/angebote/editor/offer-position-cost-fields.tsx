@@ -8,6 +8,9 @@ import { markupSentence, withCostOrMarkup, type PositionForm } from '@/lib/offer
 import { formatMarginPercent } from './offer-calculation-panel';
 import { AMOUNT_KIND } from '@/lib/ui/amount-input';
 
+// Share label and input rows on desktop. An inline error takes a third row below the inputs.
+const COST_FIELD = 'grid-cols-1 lg:row-span-2 lg:grid-rows-subgrid lg:has-[[role=alert]]:row-span-3';
+
 /**
  * Kosten and Aufschlag, office-only: a markup on the cost sets the price,
  * and the Position's cost and margin follow every keystroke.
@@ -31,9 +34,10 @@ export function PositionCostFields({
   disabled: boolean;
 }) {
   return (
-    <>
+    <div className="grid grid-cols-1 gap-y-4 lg:col-span-full lg:grid-cols-subgrid lg:gap-y-1.5">
       <Field
         density="form"
+        className={COST_FIELD}
         label={
           position.costPriceQuantity === 1 ? 'Kosten netto' : `Kosten netto je ${position.costPriceQuantity}`
         }
@@ -51,6 +55,7 @@ export function PositionCostFields({
       {/* Live, not on save: a markup is never stored, so it never stops a save. */}
       <Field
         density="form"
+        className={COST_FIELD}
         label="Aufschlag %"
         htmlFor={markupId}
         error={markupSentence(position) ?? undefined}
@@ -64,10 +69,10 @@ export function PositionCostFields({
           disabled={disabled}
         />
       </Field>
-      <p className="min-w-0 text-right text-sm text-balance wrap-anywhere text-muted-foreground tabular-nums lg:col-span-3 self-start lg:mt-8">
+      <p className="min-w-0 text-right text-sm text-balance text-muted-foreground tabular-nums lg:col-span-3 lg:col-start-3 lg:row-start-2 lg:self-center">
         {positionMarginSentence(figures)}
       </p>
-    </>
+    </div>
   );
 }
 

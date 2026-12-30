@@ -383,9 +383,10 @@ function PositionAmountFields({
   const unitId = fieldId('unit');
   const taxId = `${fieldId('price')}-tax`;
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-4 sm:gap-x-6 lg:grid-cols-5 lg:gap-y-4.5">
+    <div className="grid min-w-0 grid-cols-1 gap-4 wrap-anywhere hyphens-auto sm:gap-x-6 lg:grid-cols-5 lg:gap-y-4.5">
       <Field
         density="form"
+        className="grid-cols-1"
         label="Menge"
         htmlFor={fieldId('quantity')}
         required
@@ -408,6 +409,7 @@ function PositionAmountFields({
       />
       <Field
         density="form"
+        className="grid-cols-1"
         label={position.priceQuantity === 1 ? 'Einzelpreis netto' : `Netto je ${position.priceQuantity}`}
         htmlFor={fieldId('price')}
         required
@@ -422,7 +424,7 @@ function PositionAmountFields({
         />
       </Field>
       <PositionTaxField id={taxId} position={position} onChange={onChange} disabled={disabled} />
-      <p className="min-w-0 text-right text-sm font-medium wrap-anywhere tabular-nums self-start lg:mt-8">
+      <p className="min-w-0 text-right text-sm font-medium tabular-nums self-start lg:mt-8">
         <span className="sr-only">
           {position.positionType === 'normal' ? 'Betrag netto: ' : 'Betrag netto, nicht in der Summe: '}
         </span>
