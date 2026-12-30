@@ -28,7 +28,8 @@ export function CorrectionHistoryBody({
 }) {
   return (
     <div
-      className="focus-surface -mx-1 h-85 max-h-[50svh] scroll-py-10 overflow-y-auto px-1 pb-1 md:h-72 lg:h-56 @4xl/detail:contents"
+      className="focus-surface -mx-1 h-72 overflow-y-auto px-1 pb-1 max-md:h-85 lg:h-56 @4xl/detail:contents"
+      style={{ maxHeight: '50svh', scrollPaddingBlock: 'calc(var(--spacing) * 10)' }}
       role={interactive ? 'region' : undefined}
       aria-label={interactive ? 'Korrekturliste' : undefined}
       tabIndex={interactive ? 0 : undefined}
@@ -65,7 +66,7 @@ export function CorrectionRow({
       asChild
       className={cn(
         'min-w-0 space-y-2 py-3.5 text-sm wrap-anywhere md:py-2.5',
-        !id && asideOnly && 'hidden @4xl/detail:block',
+        !id && asideOnly && 'hidden grid-cols-1 @4xl/detail:grid',
         selected && '-mx-4 bg-accent px-4 sm:-mx-6 sm:px-6',
       )}
     >

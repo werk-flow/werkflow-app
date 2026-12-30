@@ -101,6 +101,8 @@ export function EntryHistoryRowAction({
     <Button
       variant="ghost"
       size="sm"
+      className={align === 'end' ? 'whitespace-normal' : undefined}
+      style={align === 'end' ? { minHeight: 'min-content' } : undefined}
       disabled={!hydrated}
       onClick={() =>
         setCorrectionEntry({ entry, timeOnly: boundary, interval: boundary ? null : (interval ?? null) })

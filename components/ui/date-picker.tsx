@@ -1,5 +1,6 @@
 'use client';
 
+import { INLINE_FILTER_ICON } from '@/components/shared/list-filter-buttons';
 import { plainButtonClassName } from '@/components/ui/plain-button';
 import {
   FIELD_WORKER_TARGET_CLASS,
@@ -127,7 +128,10 @@ function DatePickerCalendarPopover({
             changeOpen(true);
           }}
         >
-          <CalendarIcon className="size-4" />
+          <CalendarIcon
+            className="size-4"
+            style={size === 'inline-filter' ? INLINE_FILTER_ICON : undefined}
+          />
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="start">

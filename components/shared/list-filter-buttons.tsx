@@ -7,11 +7,16 @@ import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 // loading view draws them without the popover and the sheet they open.
 
 export type FilterButton = {
+  /** Beside an editable date, match its smaller icon and regular label. */
+  inline?: boolean;
   label: string;
   icon: LucideIcon;
   /** A multi-select can summarize its values with a count. */
   value: string | number;
 };
+
+const inlineIconSize = 'calc(var(--spacing) * 3.75)';
+export const INLINE_FILTER_ICON = { width: inlineIconSize, height: inlineIconSize };
 
 const FILTER_SPACE = 'max-w-full gap-1.5 has-[>svg]:px-2.5';
 
@@ -26,15 +31,18 @@ const ICON_SPACE = <svg />;
 export function FilterWords({
   label,
   icon: Icon,
+  inline,
   value,
   loading,
 }: FilterButton & { loading?: boolean }): ReactElement {
+  const style = inline ? INLINE_FILTER_ICON : undefined;
+  const placeholder = inline ? <svg style={style} /> : ICON_SPACE;
   return (
     <>
-      {loading ? ICON_SPACE : <Icon />}
-      <span className="font-medium">{`${label}: `}</span>
+      {loading ? placeholder : <Icon style={style} />}
+      <span className={inline ? 'font-normal' : 'font-medium'}>{`${label}: `}</span>
       {loading ? value : <span className="truncate text-foreground">{value}</span>}
-      {loading ? ICON_SPACE : <ChevronDown />}
+      {loading ? placeholder : <ChevronDown style={style} />}
     </>
   );
 }

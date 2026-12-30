@@ -48,8 +48,13 @@ export function ListDayTitle({ id, children }: { id: string; children: ReactNode
     <h3
       id={id}
       // Day labels use the surrounding list’s medium weight. The heading face only has 600.
-      style={{ fontFamily: 'inherit' }}
-      className="flex min-h-8.5 items-center bg-background text-xs font-medium text-muted-foreground max-md:sticky max-md:top-0 max-md:z-10"
+      // Offset PageBody’s top padding at each phone width.
+      style={{
+        fontFamily: 'inherit',
+        minHeight: 'calc(var(--spacing) * 8.5)',
+        top: 'calc(var(--spacing) * -4)',
+      }}
+      className="sticky z-10 flex items-center bg-background text-xs font-medium text-muted-foreground sm:-top-6! md:static"
     >
       {children}
     </h3>

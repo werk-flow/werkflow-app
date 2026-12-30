@@ -32,6 +32,7 @@ import { EntryHistoryFilters } from './entry-history-filters';
 import {
   ADD_TIME,
   HISTORY_TITLE,
+  HISTORY_NAME,
   HistoryFrame,
   OfficeHistoryTable,
   EntryHistorySkeleton,
@@ -210,7 +211,9 @@ function EntryHistoryTable({ entries, intervals, ...actionProps }: OfficeRowsPro
       {entries.map((entry) => (
         <TableRow key={entry.id} data-time-entry={entry.id} data-time-entry-status={entry.status}>
           <TableCell className="font-semibold">
-            <div className="max-w-50 wrap-anywhere">{getEntryHistoryDisplayName(entry)}</div>
+            <div className="wrap-anywhere" style={HISTORY_NAME}>
+              {getEntryHistoryDisplayName(entry)}
+            </div>
           </TableCell>
           <TableCell>{getEntryTypeLabel(entry)}</TableCell>
           <TableCell>

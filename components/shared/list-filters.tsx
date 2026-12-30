@@ -69,7 +69,7 @@ function focusFilter(event: Event) {
 
 function FilterPopover({ filter }: { filter: Filter }) {
   const [started, setStarted] = useState(false);
-  const { label, icon, value, preload } = filter;
+  const { label, icon, value, preload, inline = false } = filter;
   const trigger = useMemo(
     () => (
       <Button
@@ -79,10 +79,10 @@ function FilterPopover({ filter }: { filter: Filter }) {
         data-list-filter={label}
         {...triggerProps(started, () => setStarted(true), preload)}
       >
-        <FilterWords label={label} icon={icon} value={value} />
+        <FilterWords label={label} icon={icon} value={value} inline={inline} />
       </Button>
     ),
-    [started, label, icon, value, preload],
+    [started, label, icon, value, preload, inline],
   );
   if (!started) return trigger;
   return (

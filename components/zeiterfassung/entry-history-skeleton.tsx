@@ -3,6 +3,7 @@ import { Clock, Users } from 'lucide-react';
 import { DetailColumns } from '@/components/shared/detail-columns';
 import {
   FILTER_TRIGGER,
+  INLINE_FILTER_ICON,
   ListFiltersSkeleton,
   ListFilterSheetSkeleton,
 } from '@/components/shared/list-filter-buttons';
@@ -18,12 +19,17 @@ import type { HistoryLayout } from './entry-history-read';
 // none of that code and no control: what it imports loads with every page that can lead here.
 
 // Entry rows do nothing on click, so neither they nor their skeletons hover.
-const ENTRY_HISTORY_COLUMNS: readonly SkeletonColumn[] = [
+const ENTRY_HISTORY_COLUMNS: readonly (SkeletonColumn & { width?: string })[] = [
   { id: 'employee', header: 'Mitarbeiter', className: 'w-36', skeleton: <Skeleton className="h-4 w-28" /> },
   { id: 'type', header: 'Typ', className: 'w-32', skeleton: <Skeleton className="h-4 w-20" /> },
   { id: 'timestamp', header: 'Zeitstempel', className: 'w-40', skeleton: <Skeleton className="h-4 w-32" /> },
   { id: 'status', header: 'Status', className: 'w-32', skeleton: <Skeleton className="h-5 w-24" /> },
-  { id: 'manual', header: 'Manuell', className: 'w-18', skeleton: <Skeleton className="h-4 w-8" /> },
+  {
+    id: 'manual',
+    header: 'Manuell',
+    width: 'calc(var(--spacing) * 18)',
+    skeleton: <Skeleton className="h-4 w-8" />,
+  },
   {
     id: 'reviewedAt',
     header: 'Bearbeitet am',
@@ -78,14 +84,17 @@ export function OfficeHistoryTable({ children }: { children: ReactNode }) {
         <TableHeader ref={pinOverflowHeader} className="relative z-10 bg-background">
           <TableRow>
             {ENTRY_HISTORY_COLUMNS.map((column) => (
-              <TableHead key={column.id} className={column.className}>
+              <TableHead
+                key={column.id}
+                className={column.className}
+                style={column.width ? { width: column.width } : undefined}
+              >
                 {column.header}
               </TableHead>
             ))}
           </TableRow>
         </TableHeader>
-        {/* The second correction action can take two lines. Short actions keep their normal size. */}
-        <TableBody className="[&_button]:min-h-min [&_button]:whitespace-normal">{children}</TableBody>
+        <TableBody>{children}</TableBody>
       </Table>
     </div>
   );
@@ -95,8 +104,9 @@ export const ADD_TIME = 'Zeit nachtragen';
 export const HISTORY_TITLE = 'Zeiteinträge';
 export const FROM_DATE = 'Von';
 export const TO_DATE = 'Bis';
-export const MEMBER_FILTER = { label: 'Mitarbeiter', icon: Users, value: 'Alle Mitarbeiter' };
-export const STATUS_FILTER = { label: 'Status', icon: Clock, value: 'Alle' };
+export const HISTORY_NAME = { maxWidth: 'calc(var(--spacing) * 50)' };
+export const MEMBER_FILTER = { inline: true, label: 'Mitarbeiter', icon: Users, value: 'Alle Mitarbeiter' };
+export const STATUS_FILTER = { inline: true, label: 'Status', icon: Clock, value: 'Alle' };
 
 export function HistoryColumns({
   office,
@@ -134,10 +144,7 @@ export function HistoryToolbar({
   return (
     <div className="flex flex-wrap items-center gap-2.5">
       <div className="md:hidden">{phone}</div>
-      {/* Only the desktop filters and their placeholders share the smaller icons and regular labels. */}
-      <div className="hidden flex-1 flex-wrap items-center gap-2.5 md:flex [&_svg]:size-3.75! [&_svg+span]:[font-weight:initial]">
-        {desktop}
-      </div>
+      <div className="hidden flex-1 flex-wrap items-center gap-2.5 md:flex">{desktop}</div>
       <div className="ml-auto">{refresh}</div>
     </div>
   );
@@ -185,8 +192,8 @@ export function HistoryLoading({ office }: { office: boolean }) {
               {/* Measure the same label and tabular digits without loading the calendar. */}
               {[FROM_DATE, TO_DATE].map((label) => (
                 <ButtonSkeleton key={label} variant="outline" buttonClassName={FILTER_TRIGGER}>
-                  <svg />
-                  <span>{label}:</span>
+                  <svg style={INLINE_FILTER_ICON} />
+                  <span className="font-normal">{label}:</span>
                   <span className="flex tabular-nums">
                     <span>00</span>.<span>00</span>.<span>0000</span>
                   </span>
@@ -204,7 +211,7 @@ export function HistoryLoading({ office }: { office: boolean }) {
   );
 }
 
-export const ACTIVITY_ROW = 'flex flex-col gap-2 md:min-h-13 md:flex-row md:items-center md:py-2';
+export const ACTIVITY_ROW = 'flex flex-col min-h-13 gap-2 md:flex-row md:items-center md:py-2';
 
 function loadingRow(index: number, office: boolean) {
   return (
@@ -227,7 +234,7 @@ export function EntryHistorySkeleton({ layout }: { layout: HistoryLayout }) {
     return (
       <div className="space-y-5" aria-hidden>
         {[3, 2].map((rows, day) => (
-          <div key={day} className="[&>h3]:-top-4 sm:[&>h3]:-top-6">
+          <div key={day}>
             <ListDayTitle id={`history-day-loading-${day}`}>
               <span {...skeletonProps('h-4 w-52')} />
             </ListDayTitle>

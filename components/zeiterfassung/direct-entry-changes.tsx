@@ -13,6 +13,7 @@ import {
 } from '@/lib/time-tracking/types';
 import { formatBerlin, formatBerlinDateTime } from '@/lib/utils';
 
+import { HISTORY_NAME } from './entry-history-skeleton';
 import { ENTRY_TYPE_LABELS } from './entry-history-labels';
 
 function describeChange(event: TimeEntryAuditEvent) {
@@ -90,10 +91,14 @@ export function DirectEntryChanges({ events }: { events: readonly TimeEntryAudit
             <TableBody>
               {changes.map((event) => (
                 <TableRow key={event.id} data-time-entry-audit-event={event.id}>
-                  <TableCell className="max-w-50 font-semibold wrap-anywhere">{event.personName}</TableCell>
+                  <TableCell style={HISTORY_NAME} className="font-semibold wrap-anywhere">
+                    {event.personName}
+                  </TableCell>
                   <TableCell>{event.before}</TableCell>
                   <TableCell>{event.after}</TableCell>
-                  <TableCell className="max-w-50 wrap-anywhere">{event.actorName}</TableCell>
+                  <TableCell style={HISTORY_NAME} className="wrap-anywhere">
+                    {event.actorName}
+                  </TableCell>
                   <TableCell className="text-muted-foreground">
                     <span className="whitespace-nowrap tabular-nums">
                       {formatBerlinDateTime(event.createdAt)}
