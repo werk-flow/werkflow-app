@@ -86,7 +86,7 @@ begin
   -- The office's list carries that count for every query of the active section, so it equals the list „Planen“ opens.
   result := public.list_job_entries_page(org_id,owner_id,true,jsonb_build_object('active',query||'{"undated":true}'));
   if (result#>>'{active,total}')::int is distinct from 1052 then raise exception 'the undated fixture changed: %',result#>'{active,total}'; end if;
-  foreach variant in array array['{}','{"page":2}','{"search":"Undatiert"}','{"entryType":"projekte"}','{"status":"in_progress"}','{"undated":true}','{"dateFrom":"2037-01-01"}']::jsonb[] loop
+  foreach variant in array array['{}','{"page":2}','{"search":"Undatiert"}','{"entryType":"projekte"}','{"status":"in_progress"}','{"undated":true}','{"dateFrom":"2037-01-01"}','{"enabled":false}']::jsonb[] loop
     next_result := public.list_job_entries_page(org_id,owner_id,true,jsonb_build_object('active',query||variant));
     if next_result#>'{active,statusCounts,undated}' is distinct from result#>'{active,total}' then raise exception 'the undated count followed the query %: %',variant,next_result#>'{active,statusCounts}'; end if;
   end loop;

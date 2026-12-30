@@ -166,10 +166,10 @@ begin return (
     select jsonb_build_object(
       'sectionTotal', counts.total,
       'statusCounts', jsonb_build_object('alle',counts.total,'not_started',counts.not_started,'in_progress',counts.in_progress,'interrupted',counts.interrupted)
-        -- The office's „ohne Termin“, whatever the query filters. An unfiltered query already holds every entry, so only
-        -- a filtered one reads the dates again. The parked and archived counts keep to their index, which has no date.
-        || case when p_is_manager and q.section = 'active' and q.enabled then jsonb_build_object('undated',
-          case when q.filtered then (select count(*) from single_jobs j where j.planned_date is null) + (select count(*) from project_entries e where e.entry_date is null)
+        -- The office's „ohne Termin“, whatever the query filters. An open unfiltered query already holds every entry, so
+        -- only another one reads the dates again. The parked and archived counts keep to their index, which has no date.
+        || case when p_is_manager and q.section = 'active' then jsonb_build_object('undated',
+          case when q.filtered or not q.enabled then (select count(*) from single_jobs j where j.planned_date is null) + (select count(*) from project_entries e where e.entry_date is null)
             else (select count(*) from matching e where e.entry_date is null) end) else '{}'::jsonb end,
       'total', case when q.filtered then (select count(*) from matching) else counts.total end,
       -- completedJobCount holds the cancelled jobs too, and so does parkedJobCount where they and the parked jobs are
