@@ -32,7 +32,7 @@ async function openWeek(page: Page, width: number, pane: string) {
     route.fulfill({ body: script, contentType: 'text/javascript; charset=utf-8' }),
   );
   await page.addScriptTag({ url: 'http://localhost/week.js' });
-  if (!pane.includes('filtered'))
+  if (!pane.includes('filtered') && !pane.includes('populated'))
     await expect(page.getByRole('status', { name: 'Kalender wird geladen' })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 }
@@ -596,6 +596,31 @@ test('the first wide week reserves the search field before hydration', async ({ 
   await expect(search).toBeVisible();
   expect((await controlPosition(search)).x).toBe(first);
 });
+
+for (const [pane, width] of [
+  ['calendar', 320],
+  ['start', 375],
+  ['calendar', 1280],
+  ['calendar', 1920],
+  ['start', 1920],
+] as const) {
+  test(`a populated ${pane} week shows one queue in the same slot through hydration at ${width} px`, async ({
+    page,
+  }) => {
+    await openWeek(page, width, pane + '&populated');
+    const before = await positions(page);
+    const plan = page.getByRole('region', { name: 'Kalenderansicht', exact: true });
+    const jobs = page.getByRole('button', { name: /^Einplanen:/ });
+    await expect(jobs).toHaveCount(width < 768 ? 2 : width === 1920 && pane === 'calendar' ? 6 : 4);
+    const job = page.getByRole('button', { name: /^Einplanen: .*prüfen 1/ });
+    await expect(job).toBeDisabled();
+    await page.evaluate(() => window.hydrateWeek());
+    await expect(job).toBeEnabled();
+    await expect(plan.getByText('Rohrprüfung')).toBeVisible();
+    expect(await positions(page)).toEqual(before);
+    expect(await page.evaluate(() => window.calendarContract.reads.length)).toBe(0);
+  });
+}
 
 for (const width of [320, 375, 1280]) {
   test(`a saved conflict filter with no matching week rows keeps the toolbar queue through hydration at ${width} px`, async ({

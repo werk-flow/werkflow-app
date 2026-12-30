@@ -49,7 +49,7 @@ export function UndatedFrame({
             <div className="min-h-22 md:min-h-15" />
           </div>
           <div className={cn('flex min-w-0 flex-1 flex-col', link ? 'justify-between' : 'justify-center')}>
-            <div>{children}</div>
+            {children}
             {link && <div className="md:hidden">{link}</div>}
           </div>
         </div>
@@ -58,8 +58,11 @@ export function UndatedFrame({
   );
 }
 
+// Both the card grid and the failure message fit on one line in a wide queue.
+export const WIDE_QUEUE_ROW = '@3xl:[&>div]:flex';
+
 export function previewGrid(layout: UndatedLayout) {
-  return cn('mt-2 grid gap-1.5 md:gap-2', layout === 'row' && 'md:grid-cols-2 @3xl:flex');
+  return cn('mt-2 grid gap-1.5 md:gap-2', layout === 'row' && 'md:grid-cols-2');
 }
 
 export function previewCard(layout: UndatedLayout, index: number) {
@@ -101,24 +104,26 @@ export function CalendarUndatedSkeleton({ layout = 'row' }: { layout?: UndatedLa
         children: 'Alle 6 ansehen',
       })}
     >
-      <div className={previewGrid(layout)}>
-        {Array.from({ length: layout === 'rail' ? 6 : 4 }, (_, index) => (
-          <div className={previewCard(layout, index)} key={index}>
-            <div className={PREVIEW_CARD_CONTENT}>
-              <div className="min-w-0 flex-1">
-                <Skeleton className={PREVIEW_TITLE}>&nbsp;</Skeleton>
-                <Skeleton className="h-4 w-3/4" />
+      <div className={layout === 'row' ? WIDE_QUEUE_ROW : undefined}>
+        <div className={previewGrid(layout)}>
+          {Array.from({ length: layout === 'rail' ? 6 : 4 }, (_, index) => (
+            <div className={previewCard(layout, index)} key={index}>
+              <div className={PREVIEW_CARD_CONTENT}>
+                <div className="min-w-0 flex-1">
+                  <Skeleton className={PREVIEW_TITLE}>&nbsp;</Skeleton>
+                  <Skeleton className="h-4 w-3/4" />
+                </div>
+                <Skeleton className="size-4 md:hidden" />
+                {buttonSkeleton({
+                  size: 'sm',
+                  variant: 'ghost',
+                  className: 'max-md:hidden',
+                  children: 'Einplanen',
+                })}
               </div>
-              <Skeleton className="size-4 md:hidden" />
-              {buttonSkeleton({
-                size: 'sm',
-                variant: 'ghost',
-                className: 'max-md:hidden',
-                children: 'Einplanen',
-              })}
             </div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
     </UndatedFrame>
   );

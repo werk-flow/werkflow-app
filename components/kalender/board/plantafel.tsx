@@ -321,12 +321,7 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
   return (
     <>
       {firstFrame && !empty && loadingPhoneWeek(columns, 6, props.phoneSelection.date)}
-      <div
-        className={firstFrame ? 'hidden sm:block' : 'contents'}
-        data-empty-week={firstFrame && empty ? '' : undefined}
-      >
-        {grid}
-      </div>
+      <div className={firstFrame ? cn('hidden sm:block', empty && 'no-rows') : 'contents'}>{grid}</div>
       {empty && <NoBoardRows onReset={props.onResetFilters} />}
     </>
   );

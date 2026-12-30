@@ -23,7 +23,8 @@ const server = location.search.includes('server');
 // Hold the actual route HTML until the spec supplies the client result.
 if (server) document.body.innerHTML = renderToString(loading);
 const filtered = location.search.includes('filtered');
-const root = filtered ? null : createRoot(document.body);
+const hasWeek = filtered || location.search.includes('populated');
+const root = hasWeek ? null : createRoot(document.body);
 const initialDate = '2026-09-08';
 const prefetched = {
   initialDate,
@@ -66,7 +67,7 @@ function week(total: number | null) {
       initialPreferences={readCalendarPreferences({
         calendar: { hideWeekends: true, onlyConflicts: filtered },
       })}
-      {...(filtered ? prefetched : {})}
+      {...(hasWeek ? prefetched : {})}
       initialView="week"
     />
   );
@@ -106,5 +107,5 @@ declare global {
   }
 }
 window.renderQueue = renderQueue;
-if (filtered) renderQueue(6);
+if (hasWeek) renderQueue(6);
 else if (!server) renderQueue('loading');

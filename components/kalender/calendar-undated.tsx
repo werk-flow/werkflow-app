@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRef, useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
@@ -9,7 +10,6 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Marker } from '@/components/ui/marker';
 import { PlainButton } from '@/components/ui/plain-button';
 import { SectionError } from '@/components/ui/section-error';
-import { TextLink } from '@/components/ui/text-link';
 import { useGroupRead } from '@/hooks/use-group-read';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
@@ -22,6 +22,7 @@ import {
   previewCard,
   previewGrid,
   UndatedFrame,
+  WIDE_QUEUE_ROW,
   type UndatedLayout,
 } from './calendar-undated-skeleton';
 
@@ -39,9 +40,9 @@ function undatedLink(total: number) {
   if (!total) return null;
   return (
     <Button variant="link" size="sm" className="px-0" asChild>
-      <TextLink className="no-underline" href={allJobs} prefetch={false}>
+      <Link href={allJobs} prefetch={false}>
         {total === 1 ? 'Auftrag ansehen' : `Alle ${total} ansehen`}
-      </TextLink>
+      </Link>
     </Button>
   );
 }
@@ -135,7 +136,11 @@ export function UndatedPreview({
       link={data && undatedLink(data.total)}
     >
       {shown ? (
-        <StaleRegion stale={stale.stale} onRetry={retry}>
+        <StaleRegion
+          stale={stale.stale}
+          onRetry={retry}
+          className={cn(layout === 'row' && shown.total > 0 && WIDE_QUEUE_ROW)}
+        >
           {shown.total ? (
             <UndatedCards jobs={shown.jobs} layout={layout} onPlan={onPlan} />
           ) : (
@@ -150,7 +155,7 @@ export function UndatedPreview({
         </StaleRegion>
       ) : (
         <SectionError
-          className={layout === 'row' ? 'items-center py-0 *:gap-1.5 @3xl:[&>div]:flex' : undefined}
+          className={layout === 'row' ? cn('items-center py-0 *:gap-1.5', WIDE_QUEUE_ROW) : undefined}
           title="Aufträge ohne Termin konnten nicht geladen werden"
           onRetry={retry}
         />

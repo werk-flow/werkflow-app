@@ -155,8 +155,7 @@ function CalendarQueuePosition({ children }: { children: ReactNode }) {
       hidden={!!target}
       className={cn(
         'order-last md:order-first',
-        firstFrame &&
-          'hidden sm:block @min-[1536px]:hidden max-sm:group-has-[+_*_[data-empty-week]]/calendar:block',
+        firstFrame && 'hidden sm:block @[1536px]:hidden max-sm:in-has-[+_*_.no-rows]:block',
       )}
     >
       {host ? createPortal(children, host) : children}
@@ -246,11 +245,7 @@ export function CalendarPageHeader({
     // The pane width, not the viewport, decides whether Start has room for a rail.
     <div
       ref={slot?.header}
-      className={cn(
-        'group/calendar @container overflow-y-auto',
-        slot?.inert && 'order-first',
-        pinTitle && 'flex flex-col',
-      )}
+      className={cn('@container overflow-y-auto', slot?.inert && 'order-first', pinTitle && 'flex flex-col')}
     >
       <div className={slot?.inert && embedded ? undefined : 'contents'}>
         <PageHeader
@@ -305,7 +300,7 @@ export function CalendarColumn({ children }: { children: ReactNode }) {
     <div className="@container flex min-h-0 min-w-0 flex-1">
       <div className="flex min-h-0 min-w-0 flex-1 md:gap-7 overflow-hidden sm:px-6 md:px-8 2xl:px-10">
         {firstFrame && (
-          <div className="hidden w-72 shrink-0 overflow-y-auto @min-[1536px]:block">
+          <div className="hidden w-72 shrink-0 overflow-y-auto @[1536px]:block">
             {snapshot?.('rail') ?? <CalendarUndatedSkeleton layout="rail" />}
           </div>
         )}
