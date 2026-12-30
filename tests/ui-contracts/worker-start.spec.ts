@@ -338,6 +338,8 @@ for (const arrival of ['before hydration', 'after hydration', 'after Tab to Kale
 test('a running clock shows what runs since when and today’s working time up to the clock’s state', async ({
   page,
 }) => {
+  await loadWorkerStyles(page);
+  await page.setViewportSize({ width: 320, height: 844 });
   await openStart(page, { stored: EMPTY_DAY }, CLOCK_DAY);
   const clock = MAIN(page).getByTestId('worker-start-clock');
   await expect(clock).toHaveAttribute('href', '/zeiterfassung');
@@ -347,8 +349,12 @@ test('a running clock shows what runs since when and today’s working time up t
     RUNNING_CLOCK_STATE,
   );
   // 30 recorded minutes and 30 running ones up to the state's 10:30.
-  await expect(clock).toContainText('Du arbeitest gerade. Seit 10:00 Uhr.');
+  const status = clock.getByText('Du arbeitest gerade. Seit 10:00 Uhr.', { exact: true });
+  await expect(status).toBeVisible();
+  // An ellipsis hides the last digit of the start time without changing the DOM text.
+  expect(await status.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
   await expect(clock).toContainText('Heute bis 10:30 Uhr gearbeitet: 1 Std.');
+  expect(await clock.evaluate((node) => node.getBoundingClientRect().height)).toBe(86);
 });
 
 test('a stopped clock shows today’s working time, and an unreachable clock no false hours', async ({

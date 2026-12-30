@@ -259,7 +259,7 @@ export function clockLines(view: WorkerStartClockView): ReactElement {
   let status: ReactNode;
   let hours: ReactNode;
   if (view.kind === 'ready') {
-    status = <span className="truncate font-medium">{view.status}</span>;
+    status = <span className="font-semibold text-balance">{view.status}</span>;
     hours =
       view.workingMinutes === null ? (
         <span className="text-muted-foreground">Deine Stunden von heute siehst du in der Zeiterfassung.</span>
@@ -277,7 +277,7 @@ export function clockLines(view: WorkerStartClockView): ReactElement {
     hours = <span className="text-muted-foreground">Deine Stunden siehst du in der Zeiterfassung.</span>;
   }
   return (
-    <div className={cn(CLOCK_LINES_CLASS, 'min-w-0 text-sm')}>
+    <div className={cn(CLOCK_LINES_CLASS, 'min-w-0 text-action max-sm:leading-4')}>
       <div className="flex min-h-5 items-center">{status}</div>
       <div className="flex min-h-5 items-center">{hours}</div>
     </div>

@@ -19,7 +19,7 @@ export const CALENDAR_LABEL = 'Kalender';
 export const CLOCK_LINK = {
   variant: 'outline',
   size: 'choice',
-  className: 'w-full justify-between gap-3 rounded-lg bg-card px-3 py-2.5 font-normal',
+  className: 'w-full justify-between gap-3 rounded-lg bg-card px-3 py-2 font-normal sm:py-2.5',
 } as const;
 
 export const TASK_LINK = {
@@ -79,8 +79,8 @@ function SectionSkeleton({
   );
 }
 
-// The as-of duration can wrap on a phone. Keep its extra line through loading and short replies.
-export const CLOCK_LINES_CLASS = 'flex min-h-16 flex-col justify-center gap-1 sm:min-h-0';
+// On phones both the status and the hours can wrap. Keep four lines and their gap even while loading.
+export const CLOCK_LINES_CLASS = 'flex min-h-17 flex-col justify-center gap-1 sm:min-h-0';
 
 export function ClockPlaceholder() {
   return (
