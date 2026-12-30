@@ -176,3 +176,95 @@ for (const width of [375, 768, 1024, 1280]) {
     expect(await cost.evaluate(inputWidth)).toBe(before);
   });
 }
+
+function positionLayout(root: Element) {
+  const frame = root.getBoundingClientRect();
+  const bounds = (element: Element | null | undefined) => {
+    if (!element) throw new Error('Missing part of the offer editor');
+    const { top, width, height, left } = element.getBoundingClientRect();
+    return [left - frame.left, top - frame.top, width, height];
+  };
+  const list = root.querySelector('ol ol');
+  const ready = root.getAttribute('role') === 'form';
+  const fields = list?.firstElementChild;
+  const additions = list?.nextElementSibling;
+  return {
+    width: frame.width,
+    title: bounds(list?.previousElementSibling),
+    first: bounds(fields),
+    lineParts: Array.from(fields?.children ?? [], bounds),
+    amounts: Array.from(fields?.lastElementChild?.children ?? [], bounds),
+    second: bounds(list?.lastElementChild),
+    additions: bounds(additions),
+    controls: Array.from(additions?.children ?? [], bounds),
+    addButtons: Array.from(additions?.firstElementChild?.children ?? [], bounds),
+    totals: bounds(ready ? root.querySelector('[aria-label="Summen"]') : root.children[1]),
+    calculation: bounds(
+      ready ? root.querySelector('[aria-labelledby="offer-calculation-title"]') : root.children[2],
+    ),
+    save: bounds(
+      ready
+        ? root.querySelector('[data-pattern-region="actions"] button')
+        : root.lastElementChild?.firstElementChild,
+    ),
+    overflow: root.scrollWidth - root.clientWidth,
+  };
+}
+
+test('the draft placeholder keeps the two lines, totals, calculation and save in place', async ({ page }) => {
+  await openContractFixture(page, 'offer-list', {
+    stylesheet: true,
+    heading: 'Angebote',
+    extraCss: `${appFonts()} @media (min-width: 768px) { main { margin-left: 248px } }`,
+  });
+  await page.evaluate(() =>
+    window.listNavigationContract.commit('/angebote/offer-steigleitung?positionsLoading=1'),
+  );
+  const loading = page.getByRole('status', { name: 'Positionen werden geladen', exact: true });
+  await expect(loading.getByRole('listitem')).toHaveCount(3);
+  await expect(loading.getByRole('button')).toHaveCount(0);
+  await showAppFonts(page);
+  const placeholders = [];
+  for (const width of [320, 375, 768, 1024, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    placeholders.push({ width, layout: await loading.evaluate(positionLayout) });
+  }
+
+  const editor = await openEditor(page, 1280);
+  await page.evaluate(() => {
+    window.uiContractOfferContentRender?.(2, [
+      {
+        title: 'Demontage und Vorbereitung',
+        // The long draft's first group. At tablet width only the first description grows past the minimum.
+        positions: ['Ölkessel und Öltank demontieren und entsorgen', 'Fundament für die Außeneinheit'].map(
+          (name, index) => ({
+            kind: 'free',
+            name,
+            description:
+              index === 0 ? 'Tank 3.000 l, gereinigt übergeben. Entsorgungsnachweis inklusive.' : '',
+            positionType: { kind: 'normal' },
+            quantity: '1',
+            unit: 'flat_rate',
+            unitPriceCents: index === 0 ? 189000 : 74500,
+            priceQuantity: 1,
+            taxRateBasisPoints: 1900,
+            cost: { amountCents: index === 0 ? 131000 : 48000, priceQuantity: 1 },
+            source: null,
+            priceSource: { kind: 'manuell' },
+            packageSource: null,
+          }),
+        ),
+      },
+    ]);
+  });
+  await expect(editor.getByRole('listitem', { name: 'Position 1.2', exact: true })).toBeVisible();
+  for (const { width, layout } of placeholders) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.getByRole('main').evaluate((element, size) => {
+      element.style.maxWidth = size + 'px';
+    }, layout.width);
+    const loaded = await editor.evaluate(positionLayout);
+    expect(loaded.overflow).toBe(0);
+    expect(layout, 'draft geometry at ' + width + 'px').toEqual(loaded);
+  }
+});
