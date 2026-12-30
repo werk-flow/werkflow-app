@@ -289,8 +289,6 @@ function useNewKey(): () => string {
  */
 export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
   const { showBanner } = useBanner();
-  // The server shows the fields before React can include their edits in the save.
-  const hydrated = useHydrated();
   // The saved content is on screen once the page renders the content version the save answered.
   const settle = useSettleOnChange(offer.contentVersion);
   const { run, isPending: pending } = usePendingTask();
@@ -338,17 +336,17 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
   };
 
   return (
-    <form
-      onSubmit={submit}
-      noValidate
-      inert={!hydrated}
-      className="space-y-6"
-      aria-labelledby="offer-content-title"
-    >
-      <SectionTitle as="h3" id="offer-content-title" className="mb-3.5 text-foreground">
-        Titel und Positionen
-      </SectionTitle>
-      {newerElsewhere && <ReloadNotice onReload={reload} />}
+    <OfferContentForm onSubmit={submit}>
+      {newerElsewhere && (
+        <ReloadNotice
+          onReload={() => {
+            reload();
+            setError(null);
+          }}
+        >
+          Jemand hat die Positionen inzwischen geändert. Lade sie neu, deine Eingaben gehen dabei verloren.
+        </ReloadNotice>
+      )}
       <OfferSectionList
         offerId={offer.id}
         sections={draft.sections}
@@ -368,6 +366,31 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
       <InvoiceTotals amounts={figures?.amounts ?? null} />
       <OfferCalculationPanel sections={draft.sections} calculation={figures?.calculation ?? null} />
       <SaveRow error={error} pending={pending} />
+    </OfferContentForm>
+  );
+}
+
+function OfferContentForm({
+  onSubmit,
+  children,
+}: {
+  onSubmit: React.FormEventHandler<HTMLFormElement>;
+  children: React.ReactNode;
+}) {
+  // The server shows the fields before React can include their edits in the save.
+  const hydrated = useHydrated();
+  return (
+    <form
+      onSubmit={onSubmit}
+      noValidate
+      inert={!hydrated}
+      className="space-y-6"
+      aria-labelledby="offer-content-title"
+    >
+      <SectionTitle as="h3" id="offer-content-title" className="mb-3.5 text-foreground">
+        Titel und Positionen
+      </SectionTitle>
+      {children}
     </form>
   );
 }
@@ -386,12 +409,10 @@ function SaveRow({ error, pending }: { error: string | null; pending: boolean })
 }
 
 /** A newer version is on the page while own input waits: the sentence names what changed. */
-function ReloadNotice({ onReload }: { onReload: () => void }) {
+function ReloadNotice({ children, onReload }: { children: React.ReactNode; onReload: () => void }) {
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-lg border border-warning-line bg-warning-soft p-3 text-sm text-warning-soft-foreground">
-      <p className="min-w-0 flex-1">
-        Jemand hat die Positionen inzwischen geändert. Lade sie neu, deine Eingaben gehen dabei verloren.
-      </p>
+      <p className="min-w-0 flex-1">{children}</p>
       <Button type="button" variant="outline" size="sm" onClick={onReload}>
         Neu laden
       </Button>
