@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { returnedExpressions } from './query-chains';
 
 // Where an organization value comes from, traced inside its source file
 // (lib/conventions/tenant-scope.test.ts). A value is trusted when it derives
@@ -174,7 +175,7 @@ function calleeName(call: ts.CallExpression): string | undefined {
 const checkers = new WeakMap<ts.SourceFile, ts.TypeChecker>();
 
 /** A checker over this one file: enough to bind every local name to its declaration. */
-function checkerFor(source: ts.SourceFile): ts.TypeChecker {
+export function checkerFor(source: ts.SourceFile): ts.TypeChecker {
   const cached = checkers.get(source);
   if (cached) return cached;
   const host: ts.CompilerHost = {
@@ -356,15 +357,7 @@ function localReturnOrigin(
   const [member] = path;
   const body = member === undefined ? undefined : localFunctionBody(call);
   if (!body) return undefined;
-  const returned: ts.Expression[] = [];
-  if (ts.isBlock(body)) {
-    ts.forEachChild(body, function visit(node) {
-      if (ts.isFunctionLike(node)) return;
-      if (ts.isReturnStatement(node) && node.expression) returned.push(node.expression);
-      ts.forEachChild(node, visit);
-    });
-  } else returned.push(body);
-  const carrying = returned.filter((expression) => {
+  const carrying = returnedExpressions(body).filter((expression) => {
     const value = unwrapValue(expression);
     return (
       !ts.isObjectLiteralExpression(value) ||

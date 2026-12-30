@@ -36,6 +36,18 @@ export function enclosingFunction(node: ts.Node): ts.Node | undefined {
   return undefined;
 }
 
+/** Every expression a function body returns; those of a function nested in it are not its own. */
+export function returnedExpressions(body: ts.ConciseBody): ts.Expression[] {
+  if (!ts.isBlock(body)) return [body];
+  const returned: ts.Expression[] = [];
+  ts.forEachChild(body, function visit(node) {
+    if (ts.isFunctionLike(node)) return;
+    if (ts.isReturnStatement(node) && node.expression) returned.push(node.expression);
+    ts.forEachChild(node, visit);
+  });
+  return returned;
+}
+
 /** The variable initializer that `name` refers to inside `scope`, when it is a const or let binding. */
 export function bindingInitializer(scope: ts.Node, name: string): ts.Expression | undefined {
   let found: ts.Expression | undefined;

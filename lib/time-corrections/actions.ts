@@ -150,7 +150,7 @@ export async function withdrawTimeCorrection(rawInput: {
   const input = parsedInput.data;
   const user = await getAuthenticatedUser();
   if (!user) return { success: false, error: 'not_authenticated' };
-  // tenant-scope: own-user-row — the user's own request: the function refuses an actor who is not its author (time_correction_not_requester)
+  // tenant-scope: own-user-row — the function refuses any change by an actor who is not the request's author; a repeated operation id is answered before that check and changes nothing
   const { data, error } = await createSupabaseAdminClient().rpc('withdraw_time_correction', {
     p_request_id: input.requestId,
     p_actor_id: user.id,
@@ -179,7 +179,7 @@ export async function resubmitTimeCorrection(rawInput: {
   const { data: request, error: requestError } = await loggedRead(
     'resubmitTimeCorrection: time_correction_requests read failed',
     admin
-      // tenant-scope: by-id-then-verified — revise_time_correction_request refuses an actor who is not the request's author, and the rows read here only feed that call
+      // tenant-scope: by-id-then-verified — revise_time_correction_request refuses any change by an actor who is not the request's author, and the rows read here only feed that call
       .from('time_correction_requests')
       .select('organization_id, source_scope_key, current_revision, kind, subject_user_id')
       .eq('id', input.requestId)
@@ -227,7 +227,7 @@ export async function resubmitTimeCorrection(rawInput: {
     const sourceId = correctionSourceId(source);
     return sourceId ? [{ kind: source.source_kind, id: sourceId, version: source.source_version }] : [];
   });
-  // tenant-scope: by-id-then-verified — the caller is resolved in the request's organization above, and the function refuses an actor who is not its author
+  // tenant-scope: by-id-then-verified — the caller is resolved in the request's organization above, and the function refuses any change by an actor who is not the author; a repeated operation id is answered before that check and changes nothing
   const { data, error } = await admin.rpc('revise_time_correction_request', {
     p_request_id: input.requestId,
     p_actor_id: user.id,
