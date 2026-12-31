@@ -14,27 +14,25 @@ import type { KiPanelKept } from './ki-panel';
 // download on its intent or first press, so the page's own bundle carries only this button.
 const lazyKiPanel = lazyDialog(() => import('./ki-panel').then((mod) => mod.KiPanel));
 
-export function KiPanelButton({
-  organizationId,
-  userId,
-  role,
-  subject,
-}: {
-  organizationId: string;
-  userId: string;
-  role: OrgRole;
-  subject: AiSubject;
-}): React.JSX.Element {
+type KiPanelSubject = { organizationId: string; userId: string; role: OrgRole; subject: AiSubject };
+
+/** The panel beside its button, for a page whose button moves while the panel is open. */
+export function useKiPanel({ organizationId, userId, role, subject }: KiPanelSubject): {
+  button: (size?: 'form-submit') => React.JSX.Element;
+  panel: React.JSX.Element;
+} {
   const [open, setOpen] = useState(false);
   // The panel's thread outlives its closing while the page stays: reopened, it continues.
   const [kept, setKept] = useState<KiPanelKept | null>(null);
   const waiting = lazyKiPanel.useWaiting(open);
   // Server HTML has no handler yet: the button waits until React owns its events.
   const hydrated = useHydrated();
-  return (
-    <>
+  return {
+    button: (size) => (
       <Button
         variant="outline"
+        size={size}
+        data-focus-key="ki-panel"
         disabled={!hydrated}
         pending={waiting}
         onPointerEnter={lazyKiPanel.preload}
@@ -44,6 +42,8 @@ export function KiPanelButton({
         <Sparkles />
         {AI_SUBJECT_TASKS[subject.kind].button}
       </Button>
+    ),
+    panel: (
       <lazyKiPanel.Dialog
         open={open}
         onOpenChange={setOpen}
@@ -54,6 +54,16 @@ export function KiPanelButton({
         kept={kept}
         onKeep={setKept}
       />
+    ),
+  };
+}
+
+export function KiPanelButton(props: KiPanelSubject): React.JSX.Element {
+  const { button, panel } = useKiPanel(props);
+  return (
+    <>
+      {button()}
+      {panel}
     </>
   );
 }

@@ -123,7 +123,12 @@ export function EditOfferHeaderButton({
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)} disabled={!hydrated}>
+      <Button
+        variant="outline"
+        data-focus-key="offer-edit"
+        onClick={() => setOpen(true)}
+        disabled={!hydrated}
+      >
         <Pencil className="size-4" />
         Bearbeiten
       </Button>

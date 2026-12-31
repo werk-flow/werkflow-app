@@ -1587,7 +1587,8 @@ for (const [trigger, title, outcome] of [
       window.uiContractOfferAccepted = accepted;
     }, outcome === null);
     await openContractFixture(page, 'offers', { stylesheet: true });
-    await page.getByRole('button', { name: trigger, exact: true }).click();
+    await page.getByRole('button', { name: 'Weitere Aktionen', exact: true }).click();
+    await page.getByRole('menuitem', { name: trigger, exact: true }).click();
     const dialog = page.getByRole('dialog', { name: title });
     const reason = dialog.getByRole('textbox', { name: 'Grund' });
     const submit = dialog.getByRole('button', { name: title, exact: true });

@@ -2,6 +2,7 @@
 
 import { createContext, type ReactNode, use, useState } from 'react';
 
+import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { OfferDetail, OfferRevision } from '@/lib/offers/types';
 import { type AcceptanceRevision, AcceptOfferDialog } from './offer-acceptance-dialog';
 import { OfferConversionDialog } from './offer-conversion-dialog';
@@ -38,6 +39,10 @@ export function OfferSteps({
   newest: OfferRevision | undefined;
   children: ReactNode;
 }) {
+  // The page shows the current names and addresses of customer, Einsatzort, contact and responsible person.
+  useRealtimeRouterRefresh({
+    tables: ['offers', 'clients', 'client_sites', 'client_contacts', 'profile_signals'],
+  });
   const [opened, setOpened] = useState<OpenedStep | null>(null);
   const close = () => setOpened(null);
   return (

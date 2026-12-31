@@ -2,9 +2,11 @@ import { useState } from 'react';
 
 import { AngeboteNav } from '@/components/angebote/angebote-nav';
 import { OFFER_LIST } from '@/components/angebote/angebote-subpages';
-import { OfferDetailFrame } from '@/components/angebote/offer-detail-frame';
+import { OfferDraftFrame } from '@/components/angebote/offer-draft-frame';
 import { OfferHeaderFacts } from '@/components/angebote/offer-header-facts';
 import { OffersContentLoading } from '@/components/angebote/offer-list-skeleton';
+import { OfferRecord } from '@/components/angebote/offer-record';
+import { OfferSteps } from '@/components/angebote/offer-steps';
 import { OfferPositionsSkeleton } from '@/components/angebote/offers-skeleton';
 import { OffersContent } from '@/components/angebote/offers-content';
 import { OrganizationProvider } from '@/components/organization/organization-context';
@@ -14,7 +16,13 @@ import { BannerProvider } from '@/components/ui/banner';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
 import type { ActionResult } from '@/lib/action-result';
 import { parseOfferListQuery } from '@/lib/offers/list-page';
-import type { OfferCostedSection, OfferListEntry, OfferPreview } from '@/lib/offers/types';
+import type {
+  OfferCostedSection,
+  OfferDetail,
+  OfferListEntry,
+  OfferPreview,
+  OfferRevision,
+} from '@/lib/offers/types';
 import { z } from '@/lib/zod';
 import { useSearchParams } from './list-navigation-service-boundaries';
 import { answerReads } from './background-read-boundaries';
@@ -128,6 +136,77 @@ function OfferList(): React.JSX.Element {
   );
 }
 
+/** The offer as its page reads it; `missing` leaves out every fact an offer may lack. */
+function offerDetail(entry: OfferListEntry, missing: boolean): OfferDetail {
+  return {
+    ...entry,
+    version: 1,
+    contentVersion: 1,
+    client: { id: entry.clientId, name: entry.clientName },
+    site: missing
+      ? null
+      : {
+          id: 'site',
+          name: 'Hinterhaus',
+          address: 'Friedrich-Wilhelm-Straße 54, Innenhof, 10115 Berlin',
+        },
+    contact: missing ? null : { id: 'contact', name: 'Lea Schulz' },
+    recipient: {
+      id: 'recipient',
+      name: entry.recipientName ?? entry.clientName,
+      address: missing ? null : 'Wohnungseigentümergemeinschaftsverwaltung Lindenstraße 5',
+      isDefault: false,
+    },
+    owner: missing ? null : { userId: 'owner', name: 'Kai Meier' },
+    work: missing ? null : { kind: 'job', id: 'job', label: 'Sanierung Hinterhaus' },
+    skontoTiers: missing
+      ? []
+      : [
+          { prepaymentShareBasisPoints: 2000, skontoBasisPoints: 200 },
+          { prepaymentShareBasisPoints: 5000, skontoBasisPoints: 300 },
+        ],
+    openingText: missing ? '' : 'Guten Tag,\n\nvielen Dank für die Anfrage.',
+    closingText: missing ? '' : 'Viele Grüße\nKai Meier',
+    sections: [],
+  };
+}
+
+const REVISION: OfferRevision = {
+  revision: 1,
+  sentOn: '2026-11-30',
+  channel: 'email',
+  validUntil: '2099-12-31',
+  grossCents: 581910,
+  recipientName: 'Familie Berger',
+  documentId: '96000000-0000-4000-8000-000000000001',
+  sentBy: 'Kai Meier',
+};
+const NOT_AWAITED = Promise.resolve(null);
+
+/** The page of a draft after its first sent revision, or the record of a sent offer. */
+function OfferPage({ offer, positionsLoading }: { offer: OfferDetail; positionsLoading: boolean }) {
+  return (
+    <OfferSteps offer={offer} newest={REVISION}>
+      {offer.status === 'entwurf' ? (
+        <OfferDraftFrame offer={offer} sentRevision={1}>
+          <OfferHeaderFacts offer={offer} />
+          {positionsLoading && <OfferPositionsSkeleton sections={window.offerPreviewContract.sections} />}
+        </OfferDraftFrame>
+      ) : (
+        <OfferRecord
+          offer={offer}
+          revisions={[REVISION]}
+          decisions={{ acceptances: [], closing: null }}
+          work={null}
+          extra={null}
+          phone={{ phone: '030 1234567', href: 'tel:0301234567' }}
+          sent={NOT_AWAITED}
+        />
+      )}
+    </OfferSteps>
+  );
+}
+
 export function OfferListContractFixture(): React.JSX.Element {
   const params = useSearchParams();
   const missing = params.has('missing');
@@ -152,51 +231,10 @@ export function OfferListContractFixture(): React.JSX.Element {
           <RealtimeProvider>
             {detail ? (
               <main className="[--shell-actions:--spacing(20)] md:[--shell-actions:0px]">
-                <OfferDetailFrame
-                  offer={{ ...detail, client: { id: detail.clientId, name: detail.clientName }, site: null }}
-                  sentRevision={1}
-                >
-                  {detail.status === 'entwurf' && (
-                    <OfferHeaderFacts
-                      offer={{
-                        ...detail,
-                        version: 1,
-                        contentVersion: 1,
-                        client: { id: detail.clientId, name: detail.clientName },
-                        site: missing
-                          ? null
-                          : {
-                              id: 'site',
-                              name: 'Hinterhaus',
-                              address: 'Friedrich-Wilhelm-Straße 54, Innenhof, 10115 Berlin',
-                            },
-                        contact: missing ? null : { id: 'contact', name: 'Lea Schulz' },
-                        recipient: {
-                          id: 'recipient',
-                          name: detail.recipientName ?? detail.clientName,
-                          address: missing
-                            ? null
-                            : 'Wohnungseigentümergemeinschaftsverwaltung Lindenstraße 5',
-                          isDefault: false,
-                        },
-                        owner: missing ? null : { userId: 'owner', name: 'Kai Meier' },
-                        work: missing ? null : { kind: 'job', id: 'job', label: 'Sanierung Hinterhaus' },
-                        skontoTiers: missing
-                          ? []
-                          : [
-                              { prepaymentShareBasisPoints: 2000, skontoBasisPoints: 200 },
-                              { prepaymentShareBasisPoints: 5000, skontoBasisPoints: 300 },
-                            ],
-                        openingText: missing ? '' : 'Guten Tag,\n\nvielen Dank für die Anfrage.',
-                        closingText: missing ? '' : 'Viele Grüße\nKai Meier',
-                        sections: [],
-                      }}
-                    />
-                  )}
-                  {detail.status === 'entwurf' && params.get('positionsLoading') === '1' && (
-                    <OfferPositionsSkeleton sections={window.offerPreviewContract.sections} />
-                  )}
-                </OfferDetailFrame>
+                <OfferPage
+                  offer={offerDetail(detail, missing)}
+                  positionsLoading={params.get('positionsLoading') === '1'}
+                />
               </main>
             ) : catalog ? (
               <ListPage title="Angebote" nav={<AngeboteNav />} primary={null}>

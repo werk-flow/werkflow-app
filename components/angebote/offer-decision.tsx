@@ -1,5 +1,3 @@
-import { Suspense } from 'react';
-
 import { SectionTitle } from '@/components/shared/section-title';
 import { OfferWorkLink } from '@/components/angebote/offer-work-link';
 import { TextLink } from '@/components/ui/text-link';
@@ -11,8 +9,13 @@ import { ACCEPTANCE_CHANNEL_LABELS, type OfferAcceptance, type OfferDecisions } 
 import type { OfferWork } from '@/lib/orders/types';
 import { formatBerlin, formatGermanDate } from '@/lib/utils';
 
+/** The offer's state says that the customer has not decided; the section shows once something is recorded. */
+export function hasOfferDecision({ acceptances, closing }: OfferDecisions): boolean {
+  return acceptances.length > 0 || closing !== null;
+}
+
 /**
- * The customer's decision on a sent offer: the standing Annahme with its
+ * „Entscheidung des Kunden“: the customer's decision on a sent offer: the standing Annahme with its
  * frozen Auftragsumfang, each withdrawn Annahme with its reason, or the
  * rejection or withdrawal of the offer. The screen states what the office
  * recorded; it claims no signature and no legal effect.
@@ -22,18 +25,16 @@ export function OfferDecision({
   work,
 }: {
   decisions: OfferDecisions;
-  work: Promise<OfferWork | null> | null;
+  /** The work the Annahme became. */
+  work: OfferWork | null;
 }) {
   const standing = decisions.acceptances.find((acceptance) => !acceptance.withdrawal);
   const withdrawn = decisions.acceptances.filter((acceptance) => acceptance.withdrawal);
   const { closing } = decisions;
-  // Hidden while empty: the offer's state says that the customer has not decided.
-  if (!standing && !closing && withdrawn.length === 0) return null;
   return (
-    <section aria-labelledby="offer-decision-title" className="space-y-3">
-      <SectionTitle id="offer-decision-title">Entscheidung des Kunden</SectionTitle>
+    <div className="space-y-4 text-sm">
       {closing && (
-        <div className="space-y-1 rounded-lg border bg-card p-4 text-sm">
+        <div className="space-y-1">
           <p className="font-medium">
             {closing.outcome === 'abgelehnt'
               ? `Ablehnung von Revision ${closing.revision} erfasst`
@@ -46,9 +47,9 @@ export function OfferDecision({
       )}
       {standing && <StandingAcceptance acceptance={standing} work={work} />}
       {withdrawn.length > 0 && (
-        <ul className="space-y-2 text-sm">
+        <ul className="divide-y">
           {withdrawn.map((acceptance) => (
-            <li key={acceptance.id} className="space-y-1 rounded-lg border p-4 wrap-anywhere">
+            <li key={acceptance.id} className="space-y-1 py-3 wrap-anywhere first:pt-0 last:pb-0">
               <p className="flex flex-wrap items-center gap-2">
                 <StatusPill domain="offerAcceptance" state="withdrawn">
                   Zurückgenommen
@@ -66,19 +67,13 @@ export function OfferDecision({
           ))}
         </ul>
       )}
-    </section>
+    </div>
   );
 }
 
-function StandingAcceptance({
-  acceptance,
-  work,
-}: {
-  acceptance: OfferAcceptance;
-  work: Promise<OfferWork | null> | null;
-}) {
+function StandingAcceptance({ acceptance, work }: { acceptance: OfferAcceptance; work: OfferWork | null }) {
   return (
-    <div className="space-y-4 rounded-lg border bg-card p-4 text-sm">
+    <div className="space-y-4">
       <div className="space-y-1 wrap-anywhere">
         <p className="flex flex-wrap items-center gap-2 font-medium">
           {`Revision ${acceptance.revision} angenommen von ${acceptance.acceptedByName} am ${formatGermanDate(acceptance.acceptedOn)}`}
@@ -103,20 +98,15 @@ function StandingAcceptance({
             </TextLink>
           </p>
         )}
-        <Suspense fallback={null}>
-          {work?.then(
-            (linked) =>
-              linked && (
-                <p>
-                  {`In Arbeit als ${linked.kind === 'job' ? 'Auftrag' : 'Projekt'} `}
-                  <OfferWorkLink work={linked} />
-                </p>
-              ),
-          )}
-        </Suspense>
+        {work && (
+          <p>
+            {`In Arbeit als ${work.kind === 'job' ? 'Auftrag' : 'Projekt'} `}
+            <OfferWorkLink work={work} />
+          </p>
+        )}
       </div>
       <div className="space-y-3">
-        <p className="font-medium">Auftragsumfang</p>
+        <SectionTitle className="text-foreground">Auftragsumfang</SectionTitle>
         <AcceptedScopeList scope={acceptance.scope} totals={acceptance.totals} />
       </div>
     </div>

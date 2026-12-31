@@ -1,4 +1,5 @@
 import { OfferWorkLink } from '@/components/angebote/offer-work-link';
+import { RegionLoadError } from '@/components/shared/region-load-error';
 import type { OfferExtra } from '@/lib/orders/types';
 
 /**
@@ -7,7 +8,7 @@ import type { OfferExtra } from '@/lib/orders/types';
  */
 export function OfferExtraNote({ extra }: { extra: OfferExtra }) {
   return (
-    <div className="space-y-1 rounded-lg border bg-card p-4 text-sm wrap-anywhere">
+    <div className="space-y-1 text-sm wrap-anywhere">
       <p className="font-medium">{`Nachtragsangebot zum Nachtrag „${extra.title}“`}</p>
       <p className="text-muted-foreground">
         {'Auf '}
@@ -23,5 +24,13 @@ export function OfferExtraNote({ extra }: { extra: OfferExtra }) {
         </p>
       )}
     </div>
+  );
+}
+
+export function OfferExtraFailure() {
+  return (
+    <RegionLoadError title="Der Nachtrag ist gerade nicht erreichbar">
+      Ob das Angebot ein Nachtragsangebot ist, konnte nicht geladen werden.
+    </RegionLoadError>
   );
 }

@@ -368,8 +368,27 @@ assert.deepEqual(
   [
     ['list_offer_page', ORGANIZATION_A],
     ['get_offer_with_revisions', ORGANIZATION_A],
+    ['get_offer_extra', ORGANIZATION_A],
+    ['get_offer_order', ORGANIZATION_A],
   ],
 );
+
+// The call shortcut dials the contact the caller's own offer names, and nobody in that contact's place.
+const { readOfferPhone } = await import('@/lib/offers/contact-phone-read');
+const contact = { phone: ' 030 1234567 ', is_active: true };
+world.tables.offers = [
+  { id: ownOfferId, organization_id: ORGANIZATION_A, contact },
+  { id: foreignOfferId, organization_id: ORGANIZATION_B, contact: { phone: '030 7654321', is_active: true } },
+];
+const ownPhone = () => readOfferPhone(ORGANIZATION_A, ownOfferId);
+assert.deepEqual(await ownPhone(), { phone: '030 1234567', href: 'tel:0301234567' });
+assert.equal(await readOfferPhone(ORGANIZATION_A, foreignOfferId), null, 'another organization’s contact');
+contact.is_active = false;
+assert.equal(await ownPhone(), null, 'a contact that left is not called');
+world.failingTables.add('offers');
+assert.equal(await ownPhone(), 'failed');
+world.failingTables.clear();
+world.tables.offers = [];
 
 // A site may lack address parts (client_sites.street, postal_code and city allow null):
 // its offer still reads, and the header names what the site has.

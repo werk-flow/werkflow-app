@@ -1,77 +1,27 @@
 import { formatMarginPercent } from '@/components/angebote/editor/offer-calculation-panel';
-import { OfferDetailFrame } from '@/components/angebote/offer-detail-frame';
+import { OFFERS_CRUMB } from '@/components/angebote/offers-crumb';
 import { FormPair } from '@/components/shared/form-pair';
 import { AREA_COLUMN } from '@/components/shared/page-shell';
+import { RecordPageFrame } from '@/components/shared/record-page-frame';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
-import { AI_SUBJECT_TASKS } from '@/lib/ai/subject';
 import { formatAlternativeMark, formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
 import { lineSourceLabel } from '@/lib/invoices/line-sources';
 import { taxRateBasisPoints } from '@/lib/invoicing/calculate';
 import { contentFormOf, liveContentFigures } from '@/lib/offers/content-form';
 import type { CalculationFigures, OfferCalculation, PositionFigures } from '@/lib/offers/calculation';
 import { positionNumbers } from '@/lib/offers/numbering';
-import type { OfferCostedSection, OfferStatus } from '@/lib/offers/types';
+import type { OfferCostedSection } from '@/lib/offers/types';
 
 /** Until the snapshot arrives only the identity is common to every status. */
 export function OfferDetailSkeleton() {
-  return <OfferDetailFrame />;
-}
-
-export function OfferActionsSkeleton({
-  status,
-  revised,
-  ki,
-}: {
-  status: OfferStatus;
-  revised: boolean;
-  ki: boolean;
-}) {
-  const draft = status === 'entwurf';
-  const sent = status === 'gesendet' && revised;
-  const closed = status === 'abgelehnt' || status === 'zurueckgezogen';
-
   return (
-    <div
-      role="status"
-      aria-label="Angebot wird geladen"
-      className={closed ? 'sr-only' : 'flex flex-wrap items-center gap-2'}
-    >
-      {ki && (
-        <ButtonSkeleton variant="outline">
-          <svg />
-          {AI_SUBJECT_TASKS.angebot.button}
-        </ButtonSkeleton>
-      )}
-      {(draft || sent) && (
-        <ButtonSkeleton size="sm" variant="outline">
-          <svg />
-          Bearbeiten
-        </ButtonSkeleton>
-      )}
-      {draft && (
-        <ButtonSkeleton variant="outline">
-          <svg />
-          Vorschau
-        </ButtonSkeleton>
-      )}
-      {(sent || (draft && revised)) && (
-        <>
-          <ButtonSkeleton variant={draft ? 'outline' : 'default'}>
-            <svg />
-            Annahme erfassen
-          </ButtonSkeleton>
-          <ButtonSkeleton variant="outline">Ablehnung erfassen</ButtonSkeleton>
-          <ButtonSkeleton variant="outline">Zurückziehen</ButtonSkeleton>
-        </>
-      )}
-      {status === 'angenommen' && (
-        <>
-          <ButtonSkeleton>In Arbeit übernehmen</ButtonSkeleton>
-          <ButtonSkeleton variant="outline">Annahme zurücknehmen</ButtonSkeleton>
-        </>
-      )}
-    </div>
+    <RecordPageFrame
+      variant="standard"
+      back={OFFERS_CRUMB}
+      fallback="Angebot"
+      state={{ kind: 'loading', badges: true, customer: true }}
+    />
   );
 }
 
@@ -359,7 +309,14 @@ function calculationPlaceholder(
 }
 
 /** Only the saved layout is known while the draft's provenance is still being read. */
-export function OfferPositionsSkeleton({ sections }: { sections: readonly OfferCostedSection[] }) {
+export function OfferPositionsSkeleton({
+  sections,
+  kiStart = false,
+}: {
+  sections: readonly OfferCostedSection[];
+  /** An empty draft also offers „Mit KI erstellen“. */
+  kiStart?: boolean;
+}) {
   // Use the editor's calculation for VAT rows, notes and digit widths. Keep its values off the page.
   const figures = liveContentFigures(contentFormOf(sections));
   const calculation = figures?.calculation;
@@ -388,10 +345,18 @@ export function OfferPositionsSkeleton({ sections }: { sections: readonly OfferC
             ))}
           </ol>
         )}
-        <ButtonSkeleton variant="outline" className="mt-4">
-          <svg />
-          Titel hinzufügen
-        </ButtonSkeleton>
+        {sections.length === 0 ? (
+          <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+            {[0, ...(kiStart ? [1] : [])].map((choice) => (
+              <Skeleton key={choice} className="h-13 md:h-9" />
+            ))}
+          </div>
+        ) : (
+          <ButtonSkeleton variant="outline" className="mt-4">
+            <svg />
+            Titel hinzufügen
+          </ButtonSkeleton>
+        )}
       </div>
       <div className="ml-auto w-full max-w-sm space-y-1 not-first:mt-7.5">
         {figures ? (

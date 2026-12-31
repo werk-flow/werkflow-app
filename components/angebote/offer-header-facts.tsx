@@ -1,9 +1,7 @@
-'use client';
+import type { ReactNode } from 'react';
 
 import { FormPair } from '@/components/shared/form-pair';
-import { type MetadataField, MetadataSection } from '@/components/shared/metadata-section';
 import { SectionTitle } from '@/components/shared/section-title';
-import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { skontoTierText } from '@/lib/offers/skonto-tiers';
 import type { OfferDetail } from '@/lib/offers/types';
 import { formatGermanDate } from '@/lib/utils';
@@ -17,7 +15,7 @@ function withAddress(name: string, address: string | null) {
   );
 }
 
-function draftFact({ label, value }: MetadataField) {
+function draftFact({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div key={label} role="group" aria-label={label} className="flex min-w-0 flex-col gap-1.5 wrap-anywhere">
       <span className="text-action leading-normal font-medium">{label}</span>
@@ -26,12 +24,8 @@ function draftFact({ label, value }: MetadataField) {
   );
 }
 
-/** The header of one offer; another session's change to it or a record it names reads the page again. */
+/** The header of a draft to read; its dialog changes it with a save of its own. */
 export function OfferHeaderFacts({ offer }: { offer: OfferDetail }) {
-  // The header shows the current names and addresses of customer, Objekt, contact and responsible person.
-  useRealtimeRouterRefresh({
-    tables: ['offers', 'clients', 'client_sites', 'client_contacts', 'profile_signals'],
-  });
   const customer = { label: 'Kunde', value: offer.client.name };
   const site = {
     label: 'Einsatzort',
@@ -61,15 +55,6 @@ export function OfferHeaderFacts({ offer }: { offer: OfferDetail }) {
     { label: 'Schluss', value: offer.closingText || '—' },
   ];
 
-  if (offer.status !== 'entwurf') {
-    return (
-      <MetadataSection
-        title="Angebotskopf"
-        isEditable={false}
-        fields={[customer, site, contact, recipient, date, owner, ...details]}
-      />
-    );
-  }
   return (
     <section aria-labelledby="offer-header-title">
       <SectionTitle as="h2" id="offer-header-title" className="mb-3.5 text-foreground">

@@ -542,6 +542,18 @@ function seededRowActionsButton(context: SurfaceContext) {
  * A decision step's button on a sent offer of the stage, as on the offer an
  * acceptance set opened; else on the world's offer of that stage.
  */
+/** A rare step of a decided-on offer, in its menu „Weitere Aktionen“. */
+async function offerDecisionMenuItem(
+  context: SurfaceContext,
+  stage: Extract<OfferDecisionStage, 'offen' | 'angenommen'>,
+  name: string,
+): Promise<Locator> {
+  return openMenuItem(
+    await offerDecisionButton(context, stage, 'Weitere Aktionen'),
+    context.page.getByRole('menuitem', { name, exact: true }),
+  );
+}
+
 async function offerDecisionButton(
   { page, world }: SurfaceContext,
   stage: Extract<OfferDecisionStage, 'offen' | 'angenommen'>,
@@ -607,15 +619,15 @@ export const COMMERCIAL_OPENERS = {
     layer: (page) => page.getByRole('dialog', { name: /^Annahme von Revision \d+ erfassen$/ }),
   },
   'commercial.offer-rejection': {
-    trigger: (context) => offerDecisionButton(context, 'offen', 'Ablehnung erfassen'),
+    trigger: (context) => offerDecisionMenuItem(context, 'offen', 'Ablehnung erfassen'),
     layer: (page) => page.getByRole('dialog', { name: 'Ablehnung erfassen', exact: true }),
   },
   'commercial.offer-withdrawal': {
-    trigger: (context) => offerDecisionButton(context, 'offen', 'Zurückziehen'),
+    trigger: (context) => offerDecisionMenuItem(context, 'offen', 'Zurückziehen'),
     layer: (page) => page.getByRole('dialog', { name: 'Angebot zurückziehen', exact: true }),
   },
   'commercial.offer-acceptance-withdrawal': {
-    trigger: (context) => offerDecisionButton(context, 'angenommen', 'Annahme zurücknehmen'),
+    trigger: (context) => offerDecisionMenuItem(context, 'angenommen', 'Annahme zurücknehmen'),
     layer: (page) => page.getByRole('dialog', { name: 'Annahme zurücknehmen', exact: true }),
   },
   'commercial.offer-conversion': {
