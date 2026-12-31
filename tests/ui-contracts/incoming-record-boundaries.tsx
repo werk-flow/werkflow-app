@@ -14,7 +14,7 @@ import { ContractPathname } from './service-boundaries';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 
 type ComparisonState = 'loading' | 'failed' | 'missing' | 'fits' | 'supplier' | 'credit';
-type ComparisonCase = 'unknown' | 'shared' | 'incompatible' | 'reference' | 'many' | 'filled';
+type ComparisonCase = 'unknown' | 'shared' | 'incompatible' | 'reference' | 'many' | 'filled' | 'thousand';
 declare global {
   interface Window {
     comparisonMode?: ComparisonState | ComparisonCase;
@@ -193,6 +193,10 @@ function comparisonAnswer(invoice: InvoiceRecord): Promise<SupplierInvoiceCompar
     const fourth = comparedLine({ order_number, line_position: 4, line_id });
     answer.lines = [pipe, pump, freight, fourth];
     invoice.values = { ...invoice.values, order_number };
+  }
+  if (mode === 'thousand') {
+    const basis = { price_quantity: '1000', order_price_quantity: 1000 };
+    answer.lines = [comparedLine({ ...basis, received_quantity: '1', findings: ['more_than_received'] })];
   }
   if (mode === 'unknown') {
     const prices = { unit_price_cents: null, order_price_cents: null };
