@@ -68,18 +68,13 @@ export function MaintenanceContent({ initial, catalogs, query }: ContentProps): 
 function useMaintenanceView(query: MaintenanceWorkspaceQuery) {
   const { busy, navigate } = useListNavigation();
   const [tab, setTab] = useState<MaintenanceTab>('due');
-  const read = useMaintenanceBilling(query.search, tab === 'billing');
   const [edit, setEdit] = useState<Edit | null>(null);
+  const billing = useMaintenanceBilling(query.search, tab === 'billing', edit?.settled);
   if (!busy && edit) setEdit(null);
-  // The other state's visits, and what they allow, never stand under the state just chosen.
-  const billing =
-    edit && edit.settled !== read.settled
-      ? { ...read, live: { ...read.live, data: undefined, isLoading: true } }
-      : read;
   const shown: Edit = edit ?? {
     search: query.search,
     overdueOnly: query.overdueOnly,
-    settled: read.settled,
+    settled: billing.settled,
   };
   const page = {
     due: query.duePage,

@@ -205,10 +205,22 @@ test('rows of the filter before allow no action while the chosen filter is read'
   await expect(main.getByRole('button', { name: /^Offen/, pressed: true })).toBeVisible();
   await expect(invoice).toHaveCount(0);
   await expect(main.getByRole('button', { name: 'Zurücknehmen', exact: true })).toHaveCount(0);
+  // Every drawing from the new address to its rows, also one that stands for a single frame.
+  const drawn = await main.evaluateHandle((element) => {
+    const texts: string[] = [];
+    new MutationObserver(() => texts.push(element.textContent)).observe(element, {
+      childList: true,
+      subtree: true,
+    });
+    return texts;
+  });
   await commitNavigation(page);
   await expect(
     main.getByRole('button', { name: 'In Sykasoft abgerechnet', exact: true }).filter({ visible: true }),
   ).toBeVisible();
+  const texts = await drawn.jsonValue();
+  expect(texts.at(-1)).toContain('In Sykasoft abgerechnet');
+  expect(texts.filter((text) => text.includes('RE-2037-42'))).toEqual([]);
 });
 
 /** A return after a long absence reads every live view of the open page again, and not its route. */
