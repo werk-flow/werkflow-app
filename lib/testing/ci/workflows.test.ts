@@ -337,9 +337,12 @@ function uploads(paths: string, file: string): boolean {
   }, false);
 }
 
-const PRIVATE_FILES = ['comparison.md', 'contact-sheet.html', 'design-kunden-1280-light.png'].map(
-  (file) => `${COMPARISON_FOLDER}/admin-kunden-1/${file}`,
-);
+const PRIVATE_FILES = [
+  'comparison.md',
+  'contact-sheet.html',
+  'contact-sheet.png',
+  'design-kunden-1280-light.png',
+].map((file) => `${COMPARISON_FOLDER}/admin-kunden-1/${file}`);
 
 test.each([
   ['.agent-logs/**', true],

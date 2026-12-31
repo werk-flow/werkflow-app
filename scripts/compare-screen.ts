@@ -57,6 +57,7 @@ function designPages(): string {
 
 type Target = {
   capture: string;
+  pattern: string;
   mockup: string;
   state: DesignState | undefined;
   designNamesParts: boolean;
@@ -69,10 +70,12 @@ function targetsOf(screen: string): Target[] {
     throw new Error(`No screen ${JSON.stringify(screen)} in lib/testing/drift/screen-table.ts. ${USAGE}`);
   return capturesOf(screen).map(({ id, dialog, designState }) => {
     const view = dialog ? 'dialog' : 'page';
+    const target = captureTarget(screen, { id, view });
     return {
       capture: id,
+      pattern: target.pattern,
       state: designState,
-      ...designOf(captureTarget(screen, { id, view })),
+      ...designOf(target),
       views: comparedWidths(screen, view).flatMap((width) => SCHEMES.map((scheme) => ({ width, scheme }))),
     };
   });
@@ -180,7 +183,7 @@ async function main(): Promise<number> {
     const captures = targets.map(
       (target): ComparedCapture => ({
         ...target,
-        screen: recordedViews(directory, target.capture, target.views),
+        screen: recordedViews(directory, screen, target),
         design: designs.get(target.capture) ?? [],
         failures: [...failuresOf(run.failures, target.capture, ids), ...problems],
       }),

@@ -114,6 +114,7 @@ const finding = z.object({
 });
 /** A view's evidence as tests/audit/support/drift/check.ts writes it. */
 const evidence = z.object({
+  screen: z.string(),
   width: z.number(),
   scheme: z.enum(['light', 'dark']),
   pattern: z.string(),
@@ -128,10 +129,14 @@ const pictures = z.object({
 });
 
 /**
- * The views a run recorded of a capture. A view counts only with its measurements and the very picture that
- * the acceptance index holds as passed.
+ * The views a run recorded of a capture. A view counts only with measurements of this screen in its expected
+ * pattern, and with the very picture that the acceptance index holds as passed.
  */
-export function recordedViews(runDirectory: string, capture: string, views: readonly View[]): ScreenView[] {
+export function recordedViews(
+  runDirectory: string,
+  screen: string,
+  { capture, pattern, views }: { capture: string; pattern: string; views: readonly View[] },
+): ScreenView[] {
   const index = resolve(runDirectory, 'acceptance/index.json');
   const { entries } = existsSync(index)
     ? pictures.parse(JSON.parse(readFileSync(index, 'utf8')))
@@ -145,6 +150,7 @@ export function recordedViews(runDirectory: string, capture: string, views: read
     const sha256 = createHash('sha256').update(readFileSync(image)).digest('hex');
     if (!entries.some((entry) => entry.file === file && entry.status === 'passed' && entry.sha256 === sha256))
       return [];
-    return [{ image, ...evidence.parse(JSON.parse(readFileSync(recorded, 'utf8'))) }];
+    const { screen: measured, ...view } = evidence.parse(JSON.parse(readFileSync(recorded, 'utf8')));
+    return measured === screen && view.pattern === pattern ? [{ image, ...view }] : [];
   });
 }

@@ -306,6 +306,7 @@ test('a view counts as captured only with its measurements and the very picture 
       { width, scheme: 'light' as const },
       { width, scheme: 'dark' as const },
     ]);
+    const target = { capture: 'admin-kunden', pattern: 'list-page', views };
     const [whole, unmeasured, absent, failed, replaced, unlisted] = views;
     const entries = views.map((view) => ({
       file: `shk-betrieb/${name(view)}.png`,
@@ -315,17 +316,20 @@ test('a view counts as captured only with its measurements and the very picture 
     for (const view of views) {
       const { width, scheme } = view;
       if (view !== unmeasured)
-        writeFileSync(join(folder, `drift/${name(view)}.json`), JSON.stringify(shown({ width, scheme })));
+        writeFileSync(
+          join(folder, `drift/${name(view)}.json`),
+          JSON.stringify({ screen: 'admin-kunden', ...shown({ width, scheme }) }),
+        );
       if (view !== absent)
         writeFileSync(
           join(folder, `acceptance/shk-betrieb/${name(view)}.png`),
           view === replaced ? 'another picture' : name(view),
         );
     }
-    expect(recordedViews(folder, 'admin-kunden', views)).toEqual([]);
+    expect(recordedViews(folder, 'admin-kunden', target)).toEqual([]);
     const listed = entries.filter((_, index) => views[index] !== unlisted);
     writeFileSync(join(folder, 'acceptance/index.json'), JSON.stringify({ version: 1, entries: listed }));
-    const screen = recordedViews(folder, 'admin-kunden', views);
+    const screen = recordedViews(folder, 'admin-kunden', target);
     expect(screen.map(({ width, scheme }) => ({ width, scheme }))).toEqual(
       views.filter((view) => view === whole),
     );
@@ -334,7 +338,12 @@ test('a view counts as captured only with its measurements and the very picture 
     expect(
       compareScreen([capture({ views, screen, design })]).missing.map(({ what, views }) => [what, views]),
     ).toEqual([['the screen was not captured', views.slice(1)]]);
-    expect(recordedViews(folder, 'buero-kunden', views)).toEqual([]);
+    for (const [of, other] of [
+      ['admin-kunden', { ...target, capture: 'buero-kunden' }],
+      ['admin-auftraege', target],
+      ['admin-kunden', { ...target, pattern: 'dialog' }],
+    ] as const)
+      expect(recordedViews(folder, of, other)).toEqual([]);
   } finally {
     rmSync(folder, { recursive: true });
   }
