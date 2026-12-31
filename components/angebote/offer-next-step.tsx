@@ -27,7 +27,7 @@ export function SentRevisionFailure() {
   );
 }
 
-function nextStep({
+function awaitedOfferStep({
   offer,
   newest,
   work,
@@ -71,10 +71,10 @@ function nextStep({
 
 /** The step a sent offer waits for. The note says what it changes, so it stands above it. */
 export function offerNextStep(
-  props: Parameters<typeof nextStep>[0] & { extra: OfferExtra | null | 'failed' },
+  props: Parameters<typeof awaitedOfferStep>[0] & { extra: OfferExtra | null | 'failed' },
 ) {
   const { extra } = props;
-  const step = nextStep(props);
+  const step = awaitedOfferStep(props);
   if (!step && !extra) return {};
   return {
     next: {

@@ -59,7 +59,7 @@ function orFailed<T>(read: Promise<T>, label: `angebot.${string}_failed`): Promi
  * The first wave: the offer with its sent revisions from one snapshot, and beside it what the offer's id
  * alone already finds.
  */
-function readOfferPage(organizationId: string, offerId: string) {
+function readOfferById(organizationId: string, offerId: string) {
   return Promise.all([
     orFailed(readOfferWithRevisions(organizationId, offerId), 'angebot.read_failed'),
     // A Nachtragsangebot names its Nachtrag and changes its order instead of becoming work.
@@ -94,7 +94,7 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
   const { orgId, role } = membership;
   const offerId = uuidSchema.safeParse((await params).offerId);
   const [page, extra, work, phone] = offerId.success
-    ? await readOfferPage(orgId, offerId.data)
+    ? await readOfferById(orgId, offerId.data)
     : [null, null, null, null];
   if (page === 'failed') {
     return (
