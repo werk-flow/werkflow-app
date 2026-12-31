@@ -8,6 +8,9 @@ declare global {
   interface Window {
     longHistory?: boolean;
     holdHistory?: boolean;
+    /** Keeps the correction form loading until `releaseCorrectionOptions`. */
+    holdCorrectionOptions?: boolean;
+    releaseCorrectionOptions: () => void;
     failHistory?: boolean;
     historyWindowReads?: { kind: string; from: string; to: string; signal: AbortSignal }[];
     releaseHistory: () => void;
@@ -175,6 +178,10 @@ export async function readInBackground(
     case 'profiles-by-ids':
       return { success: true, profiles: { worker: { firstName: 'Alex', lastName: 'Test' } } };
     case 'time-correction-form-options':
+      if (window.holdCorrectionOptions)
+        await new Promise<void>((resolve) => {
+          window.releaseCorrectionOptions = resolve;
+        });
       return {
         success: true,
         options: { currentEmployeeRecordId: viewer.employeeRecordId, people: [worker, office] },
