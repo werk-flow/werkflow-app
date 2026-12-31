@@ -418,3 +418,11 @@ Decided for werk-flow/werkflow-planning#707. It replaces the engine in [Dictatio
 - **A model is loaded only on request.** Afterwards the app reads the state again, because neither phone's "scheduled" or "finished" proves that German is usable.
 - **Sound stays in memory.** The module writes no file and logs no words. The microphone goes off at the end, on cancel, on an error or interruption, when the app leaves the screen and when the module ends. Words spoken before that may still arrive.
 - **Permissions.** Before iOS 26 Apple asks for speech recognition besides the microphone, even when the sound stays on the phone. From iOS 26 the microphone is enough. The app asks before an attempt, never during one.
+
+## Amendment 2026-12-30: dictated words enter the field as one native edit
+
+Decided for werk-flow/werkflow-planning#707. It adds to [Dictation](#dictation).
+
+- **The phone inserts, not the app.** Only the phone knows what was typed a moment ago; the app's copy lags behind, and writing it back lost letters in a trial. `apps/mobile/modules/text-insertion` checks and edits in one step on the UI thread. If the text or the cursor changed since the start, the words stay out of the field and go back to the app, which offers them for that field only.
+- **An unfinished word on Android refuses nothing.** Its keyboards keep the last word open until a space follows, so "type, tap the microphone, speak" would always fail. Noting the place closes the word. The edit then also closes the keyboard's old connection, because a late call would write the old word over the new ones.
+- **Marked text on the iPhone refuses.** There it is an unfinished choice, as with a Japanese keyboard, and the edit would end it.
