@@ -82,14 +82,27 @@ export function InvoiceEditor({
   });
   // The server's HTML shows the fields before this script runs. React drops a text typed until then.
   const hydrated = useHydrated();
-  const sections = { invoice, facts, settlement, related };
   // Between „Ausstellen“ and „Zur Freigabe vorlegen“ the editor stays, with what is typed in it.
   return (
     <div inert={!hydrated}>
       {action === 'release' || action === 'waiting' ? (
-        <InvoiceWaitingForm key={invoice.id} {...sections} releases={action === 'release'} />
+        <InvoiceWaitingForm
+          key={invoice.id}
+          invoice={invoice}
+          facts={facts}
+          settlement={settlement}
+          related={related}
+          releases={action === 'release'}
+        />
       ) : (
-        <InvoiceEditorForm key={invoice.id} {...sections} submits={action === 'submit'} />
+        <InvoiceEditorForm
+          key={invoice.id}
+          invoice={invoice}
+          facts={facts}
+          settlement={settlement}
+          related={related}
+          submits={action === 'submit'}
+        />
       )}
     </div>
   );
@@ -117,11 +130,7 @@ function InvoiceEditorForm({
   const [findings, setFindings] = useState<IssueFinding[]>([]);
   const { save, errors, isPending } = useDraftSave(invoice, draft, setError);
   const positions = usePositionsSection(draft, errors, isPending);
-  const step = {
-    invoice: { ...invoice, version: draft.baseVersion },
-    unsaved: draft.dirty,
-    onFindings: setFindings,
-  };
+  const typedOn = { ...invoice, version: draft.baseVersion };
 
   return (
     <FormBody
@@ -131,9 +140,14 @@ function InvoiceEditorForm({
           <>
             <InvoicePreviewLink invoiceId={invoice.id} />
             {submits ? (
-              <SubmitInvoiceButton {...step} onError={setError} />
+              <SubmitInvoiceButton
+                invoice={typedOn}
+                unsaved={draft.dirty}
+                onFindings={setFindings}
+                onError={setError}
+              />
             ) : (
-              <IssueInvoiceButton {...step} />
+              <IssueInvoiceButton invoice={typedOn} unsaved={draft.dirty} onFindings={setFindings} />
             )}
           </>
         ),

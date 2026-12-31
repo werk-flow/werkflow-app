@@ -255,7 +255,7 @@ test('an empty draft says how it starts', async ({ page }) => {
 test('a waiting invoice changes nothing: the Admin releases or returns it, Büro reads', async ({ page }) => {
   await openDraft(page, 'waiting');
   const fields = main(page).getByRole('textbox');
-  await expect(fields.first()).toBeVisible();
+  await expect(fields).not.toHaveCount(0);
   expect(await fields.evaluateAll((all) => all.every((field) => field.matches(':disabled')))).toBe(true);
   await expect(main(page).getByRole('button', { disabled: false })).toHaveText(['Zurückgeben', 'Freigeben']);
   await expect(main(page).getByRole('link', { name: 'Vorschau' })).toBeVisible();
@@ -272,8 +272,7 @@ test('a waiting invoice changes nothing: the Admin releases or returns it, Büro
 /** Where the parts of a draft stand, as its loading view holds them. */
 async function places(page: Page) {
   // The form marks a required field, the loading view does not.
-  const field = (scope: Locator, label: string) =>
-    box(scope.getByText(new RegExp(`^${label}\\s*\\*?$`)).first());
+  const field = (scope: Locator, label: string) => box(scope.getByText(new RegExp(`^${label}\\s*\\*?$`)));
   const line = firstLine(page);
   return {
     title: await box(main(page).getByRole('heading', { level: 1 })),

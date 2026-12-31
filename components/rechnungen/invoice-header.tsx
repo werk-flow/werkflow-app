@@ -8,6 +8,7 @@ import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import { FormPair } from '@/components/shared/form-pair';
 import { RecordToolsMenu } from '@/components/shared/record-tools-menu';
 import { TextLink } from '@/components/ui/text-link';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { deleteInvoiceDraft } from '@/lib/invoices/actions';
@@ -47,9 +48,12 @@ export function InvoiceDraftMenu({ invoice }: { invoice: InvoiceDetail }) {
   const [open, setOpen] = useState(false);
   const [attemptKey] = useState(() => crypto.randomUUID());
   const { run: runDelete } = useServerAction(deleteInvoiceDraft);
+  // The server's HTML shows the menu before its handlers are there.
+  const hydrated = useHydrated();
   return (
     <>
       <RecordToolsMenu
+        disabled={!hydrated}
         menu={[
           {
             id: 'delete',
