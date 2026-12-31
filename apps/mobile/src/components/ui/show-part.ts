@@ -16,16 +16,16 @@ export function useParts<View extends Scrolls, Content>() {
   const content = useRef<Content>(null);
   const shown = useRef<Part<Content>>(null);
   const latest = useRef(0);
-  /** Returns whether a part holds the page. */
-  const contentChanged = useCallback((): boolean => {
+  /** Returns the part that holds the page. */
+  const contentChanged = useCallback((): Part<Content> | null => {
     const request = ++latest.current;
     const part = shown.current;
-    if (!content.current) return part !== null;
+    if (!content.current) return part;
     part?.measureLayout(content.current, (_x, y) => {
       if (request === latest.current && shown.current === part)
         view.current?.scrollTo({ y: Math.max(0, y - GAP), animated: false });
     });
-    return part !== null;
+    return part;
   }, []);
   const show = useCallback(
     (part: Part<Content> | null): void => {

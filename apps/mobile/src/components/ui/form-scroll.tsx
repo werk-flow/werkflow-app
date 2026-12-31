@@ -25,7 +25,7 @@ export const useShowPart = () => useContext(ShowPart);
 
 type Measured = Pick<ViewInstance, 'measureInWindow'>;
 /** A field of several lines that has the cursor: all of it with its label, and the text alone. */
-type TypedField = { whole: Measured; text: Measured };
+type TypedField = { whole: ViewInstance; text: Measured };
 const Typing = createContext<(field: TypedField | null) => void>(() => undefined);
 export const useTyping = () => useContext(Typing);
 
@@ -74,7 +74,9 @@ export function FormScroll({
   const { view, content, show, contentChanged, touched } = useParts<ScrollViewInstance, ViewInstance>();
   const typed = useRef<TypedField | null>(null);
   const changed = useCallback((): void => {
-    if (contentChanged() || !typed.current) return;
+    const held = contentChanged();
+    // The label of the typed field may hold the page, but not push its microphone behind the keyboard.
+    if (!typed.current || (held && held !== typed.current.whole)) return;
     // The app hears of a new layout before the phone draws it, and the phone would end a scroll where the old
     // one ends. The next frame has the new one.
     requestAnimationFrame(() => {

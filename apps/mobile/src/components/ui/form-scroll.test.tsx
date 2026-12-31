@@ -1,5 +1,6 @@
 import { beforeEach, expect, mock, test } from 'bun:test';
-import { act, createRef, useImperativeHandle, type ReactNode, type Ref } from 'react';
+import { act, createRef, useImperativeHandle, useRef, type ReactNode, type Ref } from 'react';
+import type { ViewInstance } from 'react-native';
 
 // The other screen tests replace the registry fields. Mount the real ones in a fresh module registry.
 const name = 'focusing a marked field scrolls its label into view and keeps it there when the keyboard opens';
@@ -272,11 +273,21 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
     const { TextField } = await import('./text-field');
     const host = textHost();
     const marked = createRef<{ focus: () => void }>();
+    const { useShowPart } = await import('./form-scroll');
+    const { View } = await import('react-native');
+    let showCard: () => void = () => undefined;
+    const Card = () => {
+      const card = useRef<ViewInstance>(null);
+      const showPart = useShowPart();
+      showCard = () => showPart(card.current);
+      return <View ref={card} />;
+    };
     try {
       await act(async () =>
         host.root.render(
           <Screen testID="report">
             <TextField ref={marked} label="Notiz" kind="lines" onChange={mock()} />
+            <Card />
           </Screen>,
         ),
       );
@@ -284,10 +295,29 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
       scrollTo.mockClear();
       await act(async () => grow());
       expect(scrollTo).toHaveBeenCalledTimes(1);
+      // Under its wrapped label the microphone would stand behind the keyboard: the label gives way to it.
+      Object.assign(frames, { field: [600, 500], text: [900, 90] });
+      act(() => onInput.onFocus?.());
+      keyboardTop = 500;
+      await act(async () => keyboard?.());
+      await draw();
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 538, animated: false });
+      // Another part that the page holds, such as a report's card, stays.
+      act(() => showCard());
+      await act(async () => grow());
+      await draw();
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 624, animated: false });
+      act(() => marked.current?.focus());
+      await draw();
+      scrollTo.mockClear();
+      keyboardTop = undefined;
+      await act(async () => grow());
+      expect(scrollTo).toHaveBeenCalledTimes(1);
       act(() => onInput.onChangeText?.('Dichtung'));
       await act(async () => grow());
       expect(scrollTo).toHaveBeenCalledTimes(1);
     } finally {
+      keyboardTop = undefined;
       host.close();
     }
   });
