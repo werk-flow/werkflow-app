@@ -1,0 +1,224 @@
+lib/testing/dependency-advisories-workflow.test.ts#1	keep	yes	A release that audits another commit than it ships, or skips the audit when it reuses a full run.	-
+lib/testing/dependency-advisories-workflow.test.ts#2	keep	yes	Dropping the audit result from the release condition ships a build with a refused audit.	-
+lib/testing/dependency-advisories-workflow.test.ts#3	keep	yes	Copying --release-lock into another workflow would hide a new advisory that production already carries.	-
+lib/testing/dependency-advisories-workflow.test.ts#4	keep	yes	A failed audit, or a script that ignores the flag, passes the step and the release ships.	-
+lib/testing/dependency-advisories-workflow.test.ts#5	keep	yes	A rerun carries a known advisory across a rollback or a changed production build.	-
+lib/testing/dependency-advisories-workflow.test.ts#6	keep	yes	A rerun of the release job alone ships on an audit days old.	-
+lib/testing/dependency-advisories-workflow.test.ts#7	keep	yes	An audit step added to rollback blocks the way out of an incident.	-
+lib/testing/dependency-advisories-workflow.test.ts#8	keep	yes	An added need or condition silently stops the twice-daily advisory audit of main.	-
+lib/testing/dependency-advisories-workflow.test.ts#9	keep	yes	A secret or writable token reaches the job that runs installed packages.	-
+lib/testing/dependency-advisories-workflow.test.ts#10	rows	no	Keep the opened part, which runs this workflow's own step; drop the updated and closed parts, which repeat the shared alert script's branches.	lib/testing/ci-alert.test.ts "a second red run updates the open issue instead of opening another" and "a green run closes the open issue of its own title only"
+lib/testing/dependency-advisories-workflow.test.ts#11	keep	yes	A red audit reports to nobody when the condition, result or issues permission is lost.	-
+lib/testing/fails-first.test.ts#1	keep	no	The check reports a test as proof although it passes without the fix, which fakes a proof.	-
+lib/testing/fails-first.test.ts#2	delete	no	Trivial guard; the printed result says "Not checked", and unchanged source would run as "passes" with exit 1.	the "Not checked" line that formatFailsFirst prints into the PR body
+lib/testing/fails-first.test.ts#3	rows	no	Drop the no-"Ran" sample, the "Ran 1 test across" sample and the '@/lib/x' load error: each repeats the branch of a kept sample.	the kept samples of the same case (truncated at "file. [", Module not found, and the 1-error file)
+lib/testing/fixture-publication.test.ts#1	keep	no	Setup ends before its own Realtime event arrives, so that event counts as the measured change and fakes a latency result.	-
+lib/testing/fixture-publication.test.ts#2	delete	no	The receipt already proves the commit; ending before the write response would harm no measurement.	nothing, accepted
+lib/testing/fixture-publication.test.ts#3	delete	no	A failed subscription that no longer rejects ends at the setup deadline, a loud failure.	the 60-second setup deadline in fixture-publication.ts
+lib/testing/fixture-publication.test.ts#4	delete	no	A swallowed write failure never completes, so setup fails loudly at its deadline.	the 60-second setup deadline in fixture-publication.ts
+lib/testing/fixture-publication.test.ts#5	delete	no	A one-tick race between readiness and failure; the only effect is one extra fixture write.	nothing, accepted
+lib/testing/fixture-publication.test.ts#6	delete	no	Without the deadline the Playwright test timeout still fails the setup.	Playwright's test timeout
+lib/testing/gateway-clients.test.ts#1	keep	no	Lab counts include another checkout's requests or lose their own, so the count gate judges wrong numbers.	-
+lib/testing/gateway-clients.test.ts#2	move	no	Same parser and list as case 1. Move the bufferedWarning line into the window of case 1; its expected own and foreign stay unchanged.	lib/testing/gateway-clients.test.ts#1 after the move
+lib/testing/gateway-clients.test.ts#3	delete	no	Checkout ports have five digits, so no valid port extends another one.	nothing, accepted
+lib/testing/gateway-clients.test.ts#4	keep	no	A lost client token would count that client's requests as foreign, and a step passes with too few.	-
+lib/testing/gateway-clients.test.ts#5	delete	no	The format is implied by case 1's literal log lines; the missing-port throw is a trivial guard.	lib/testing/gateway-clients.test.ts#1
+lib/testing/health-check.test.ts#1	keep	yes	The database password returns to psql's arguments; the argv scan does not follow a URL built by sed.	-
+lib/testing/health-check.test.ts#2	keep	yes	A loosened URL pattern lets a password in a query option or host form reach psql's arguments.	-
+lib/testing/health-check.test.ts#3	delete	yes	The static scan already refuses the token in any program argument; a wrong header fails the weekly check loudly.	lib/conventions/script-secrets-off-argv.test.ts "no .github/scripts shell script puts a credential in a program's arguments"
+lib/testing/health-check.test.ts#4	delete	yes	Same scan covers the token; a broken method or body fails on its first real run.	lib/conventions/script-secrets-off-argv.test.ts "no .github/scripts shell script puts a credential in a program's arguments"
+lib/testing/health-check.test.ts#5	keep	yes	A rotated GitHub token keeps its old recorded date, so the expiry warning never comes.	-
+lib/testing/health-check.test.ts#6	rows	yes	Drop PROD_WATCH_VERCEL_TOKEN from the loop: both names run the same api.vercel.com branch.	the VERCEL_TOKEN pass of the same case; lib/testing/credential-expiry-workflow.test.ts "every tracked expiry has its steps and matches exactly one row of the credential tables"
+lib/testing/in-memory-admin.test.ts#1	delete	no	Test-double wiring; ignoring the embedded or-filter fails a real time-tracking test (checked by mutation).	lib/time-tracking/clock-day.test.ts "today’s totals keep their minutes after a clock-out and count every session of the day"
+lib/testing/in-memory-admin.test.ts#2	delete	no	A mutated seed only makes a consumer's later read lose rows; no product fault hides behind it.	nothing, accepted
+lib/testing/in-memory-admin.test.ts#3	keep	no	A fake that keeps parents without a matching !inner row lets permission and tenant tests pass wrongly; no consumer noticed the mutation.	-
+lib/testing/in-memory-admin.test.ts#4	delete	no	Evaluating and-groups as "any" fails a consumer test (checked by mutation).	lib/ui/ai-thread-reads.test.ts "the chat page reads only its author's threads, and an injected answer renders inert"
+lib/testing/in-memory-admin.test.ts#5	delete	no	Test-double wiring; the embed half fails consumers, and an ignored row limit would mislead no protected proof.	lib/time-accounts/period-list.test.ts "unanswered and rejected approvals block the close" for the embed limit; the row limit: nothing, accepted
+lib/testing/in-memory-admin.test.ts#6	delete	no	Ignoring the embedded order fails consumer tests (checked by mutation).	lib/time-accounts/period-list.test.ts "the latest approval clears the blocker, with the smaller id first on a tie"
+lib/testing/in-memory-admin.test.ts#7	delete	no	Copies one PostgREST error code into the fake; no consumer depends on it.	nothing, accepted
+lib/testing/in-memory-admin.test.ts#8	keep	no	A missing or null JSON key that matches would let document ownership filters pass wrongly; no consumer noticed the mutation.	-
+lib/testing/in-memory-admin.test.ts#9	delete	no	Trivial guard: a throw for an unsupported value.	nothing, accepted
+lib/testing/in-memory-admin.test.ts#10	keep	no	Wrong nested !inner semantics would let nested access filters pass wrongly; no consumer noticed the mutation.	-
+lib/testing/in-memory-admin.test.ts#11	delete	no	Dropping the parent of an outer embed fails three consumer tests (checked by mutation).	lib/jobs/list-server.test.ts "the job list names its customers without a wait of its own, and never one of another organization"; lib/ui/ai-thread-reads.test.ts
+lib/testing/in-memory-admin.test.ts#12	delete	no	Only the ignore-case flag of the fake is new here; the !inner part repeats case 3.	lib/testing/in-memory-admin.test.ts#3
+lib/testing/in-memory-admin.test.ts#13	keep	no	A fake that lets null pass a comparison hides wrong reads of running clocks (working hours); no consumer noticed the mutation.	-
+lib/testing/journeys.test.ts#1	delete	no	A duplicate id already fails case 7; slug spelling and the presence of both roles are cosmetic.	lib/testing/journeys.test.ts#7
+lib/testing/journeys.test.ts#2	keep	no	Rule over the real registry: a journey without an existing instrument goes unmeasured.	-
+lib/testing/journeys.test.ts#3	keep	no	Rule over the real registry: a journey naming an unknown flow escapes the per-flow click limit.	-
+lib/testing/journeys.test.ts#4	keep	no	Rule over the real registry: a lab step outside its role's journey, or in two, goes unnoticed.	-
+lib/testing/journeys.test.ts#5	keep	no	Rule over the real specs: a registered lab step that no test records.	-
+lib/testing/journeys.test.ts#6	keep	no	Rule over the real registry: a save or idle step gets a budget for extra renders or requests.	-
+lib/testing/journeys.test.ts#7	keep	no	Rule over the real files: a journey without a click reference, or a stale one.	-
+lib/testing/journeys.test.ts#8	keep	no	Rule over the real specs: a lab test stops counting its journey's clicks.	-
+lib/testing/journeys.test.ts#9	delete	no	The generic shrink-only check has its own cases, and a raised click count of the real file fails case 10.	lib/testing/publication/shrink-only-lists.test.ts "a raised ceiling and a new entry are refused; a lowered ceiling and a removed entry pass"; lib/testing/journeys.test.ts#10
+lib/testing/journeys.test.ts#10	keep	no	Real-tree gate: a flow loses its measurement or needs more clicks than on main.	-
+lib/testing/journeys.test.ts#11	rows	no	Drop seven rows (list in the last column): each repeats the lowest-count comparison of a kept row. The other seven each reach their own rule.	The kept rows. Drop: 'the old name keeps a small task', 'the journey stays and sheds the flow, and its successor follows later', 'the same in one step', 'merged into a costlier journey', 'another journey measured the flow all along', 'a costlier journey joins beside the old one, which sheds the flow later', 'one journey more'
+lib/testing/journeys.test.ts#12	delete	no	Case 10 requires the parsed real files to equal the imported registry, so a reader that finds nothing fails there.	lib/testing/journeys.test.ts#10
+lib/testing/lab-count-reference-carryover.test.ts#1	delete	no	Removing a file from the digest list moves every step's digest, which fails the reference check.	lib/testing/lab-count-references.test.ts#2
+lib/testing/lab-count-reference-carryover.test.ts#2	keep	no	Rule over the real file: a stale carry-over entry keeps an old reference alive for changed code.	-
+lib/testing/lab-count-reference-carryover.test.ts#3	keep	no	A digest moved by hand without a recorded entry would pass, so changed measurements keep old references unreviewed.	-
+lib/testing/lab-count-references.test.ts#1	keep	no	Real-file gate: a hand-edited reference that its history does not explain loosens the count limits.	-
+lib/testing/lab-count-references.test.ts#2	keep	no	Real-file gate: a changed lab test orphans its references, and the pull request would merge without a comparison.	-
+lib/testing/lab-count-references.test.ts#3	delete	no	The file schema requires non-empty evidence, and the structural rules refuse a bound on a metric that is not gated.	lib/testing/lab-count-references.test.ts#1 (labReferencesSchema min(1) and labReferenceProblems)
+lib/testing/lab-count-references.test.ts#4	delete	no	The history schema already requires a non-empty reason and run keys for these entries.	lib/testing/lab-count-references.test.ts#1 (reasonSchema and runKeysSchema in lab-history.ts)
+lib/testing/lab-counts.test.ts#1	delete	no	A duplicate metric only prints a row twice.	nothing, accepted
+lib/testing/lab-counts.test.ts#2	keep	no	The count gate stops failing on a higher count or an unlowered reference.	-
+lib/testing/lab-counts.test.ts#3	keep	no	A metric without a reference escapes its absolute budget.	-
+lib/testing/lab-counts.test.ts#4	delete	no	An ungated metric that failed would turn the lab groups red at once.	the lab groups' first run
+lib/testing/lab-counts.test.ts#5	keep	no	Grown payloads and added or missing request shapes pass unnoticed.	-
+lib/testing/lab-counts.test.ts#6	keep	no	A missing measurement counts as within its limit, so the gate passes without proof.	-
+lib/testing/lab-counts.test.ts#7	delete	no	Lowering is recorded in case 20, and a ratchet that raises is refused in the reference file.	lib/testing/lab-counts.test.ts#20 and lib/testing/lab-counts.test.ts#26
+lib/testing/lab-counts.test.ts#8	delete	no	Recording is proven in case 20, and an empty reason fails the file schema; the typo guard is trivial.	lib/testing/lab-counts.test.ts#20 and lib/testing/lab-count-references.test.ts#1
+lib/testing/lab-counts.test.ts#9	keep	no	Accepting a request count silently leaves the changed shapes unjudged for good.	-
+lib/testing/lab-counts.test.ts#10	delete	no	Guard of a development script; an unstable gated count turns red, and the spread rule has case 11.	lib/testing/lab-counts.test.ts#11
+lib/testing/lab-counts.test.ts#11	keep	no	A changed tolerance formula quietly widens every later reference.	-
+lib/testing/lab-counts.test.ts#12	rows	no	Drop raisingRatchet and the "raised" assertion; keep the over-budget and ungated-metric refusals.	lib/testing/lab-counts.test.ts#26
+lib/testing/lab-counts.test.ts#13	delete	no	Table wording for the log.	nothing, accepted
+lib/testing/lab-counts.test.ts#14	delete	no	Informational rows that failed would turn the lab groups red at once.	the lab groups' first run
+lib/testing/lab-counts.test.ts#15	delete	no	Case 16 covers bytes at another request count, and case 6 a missing measurement.	lib/testing/lab-counts.test.ts#16 and lib/testing/lab-counts.test.ts#6
+lib/testing/lab-counts.test.ts#16	keep	no	Happened on main: one request fewer let field scripts grow past their ceiling unjudged.	-
+lib/testing/lab-counts.test.ts#17	delete	no	Case 20 ungates and records, and case 21 keeps it.	lib/testing/lab-counts.test.ts#20 and lib/testing/lab-counts.test.ts#21
+lib/testing/lab-counts.test.ts#18	delete	no	Wording of a calibration report.	nothing, accepted
+lib/testing/lab-counts.test.ts#19	delete	no	Case 20 starts from the calibrated entry and replays the whole history.	lib/testing/lab-counts.test.ts#20
+lib/testing/lab-counts.test.ts#20	keep	no	A tool writes a bound its history does not explain, or loses the change's record.	-
+lib/testing/lab-counts.test.ts#21	keep	no	A recalibration gates a known unstable count again, so unrelated merges fail at random.	-
+lib/testing/lab-counts.test.ts#22	delete	no	A rare manual command; a wrong result shows in the reference diff it writes.	nothing, accepted
+lib/testing/lab-counts.test.ts#23	delete	no	Only a hand edit reaches it, and the effect is a visibly flaky count.	nothing, accepted
+lib/testing/lab-counts.test.ts#24	delete	no	One-time migration that is done; the committed file is version 2.	lib/testing/lab-count-references.test.ts#1
+lib/testing/lab-counts.test.ts#25	rows	no	Drop the routeRenders tolerance sample: the same bound comparison as the raised requests count. Keep the others.	the raised requests sample of the same case
+lib/testing/lab-counts.test.ts#26	keep	no	A forged history entry loosens a limit and still replays.	-
+lib/testing/lab-evidence.test.ts#1	delete	no	Cases 5 and 7 prove that a good record passes; the table is log output.	lib/testing/lab-evidence.test.ts#5
+lib/testing/lab-evidence.test.ts#2	keep	no	A lab test that stops recording, or records twice, passes without proof.	-
+lib/testing/lab-evidence.test.ts#3	delete	no	Case 6 proves the enforced failure and case 4 the note without enforcement.	lib/testing/lab-evidence.test.ts#6 and lib/testing/lab-evidence.test.ts#4
+lib/testing/lab-evidence.test.ts#4	rows	no	Drop the two assertions on the printed ratchet and accept commands; keep that the fall fails when enforced and is a note otherwise.	nothing, accepted for the command wording
+lib/testing/lab-evidence.test.ts#5	keep	no	A count one off within its tolerance fails unrelated merges.	-
+lib/testing/lab-evidence.test.ts#6	keep	no	A rise beyond the tolerance passes the enforced gate.	-
+lib/testing/lab-evidence.test.ts#7	keep	no	Happened: nine merge queue runs failed because the bundler split the same code differently.	-
+lib/testing/lab-evidence.test.ts#8	delete	no	More files with the same bytes hurt no user, and the byte limit still holds.	lib/testing/lab-evidence.test.ts#9
+lib/testing/lab-evidence.test.ts#9	keep	no	The allowance for file splits hides added script code.	-
+lib/testing/lab-evidence.test.ts#10	keep	no	Subtracting script files from the total hides added data requests.	-
+lib/testing/lab-evidence.test.ts#11	keep	no	Happened: one more shell file failed an unrelated page's size limit and blocked merges.	-
+lib/testing/lab-evidence.test.ts#12	delete	no	Growth of the judged bytes fails in the comparison's own case, and the exact name bytes are proven separately.	lib/testing/lab-counts.test.ts#5 and lib/testing/lab-shapes.test.ts#10
+lib/testing/lab-evidence.test.ts#13	delete	no	The shrank verdict has its case; this one checks message wording.	lib/testing/lab-counts.test.ts#5
+lib/testing/lab-evidence.test.ts#14	keep	no	Happened: moved digests let every lab step pass for days with no comparison.	-
+lib/testing/lab-evidence.test.ts#15	delete	no	Group steps come from the same registry, so an unknown step cannot be required.	lib/testing/lab-steps.ts, where the file's steps are filtered from LAB_STEPS
+lib/testing/lab-evidence.test.ts#16	delete	no	Diagnosis wording beside an unchanged failure.	nothing, accepted
+lib/testing/lab-evidence.test.ts#17	delete	no	Diagnosis wording beside an unchanged failure.	nothing, accepted
+lib/testing/lab-evidence.test.ts#18	keep	no	The live-channel diagnosis swallows a failure, or advises lowering a reference because of a lost read.	-
+lib/testing/lab-evidence.test.ts#19	delete	no	Diagnosis wording of one more branch.	lib/testing/lab-evidence.test.ts#18
+lib/testing/lab-evidence.test.ts#20	delete	no	Diagnosis wording; the shape failure itself has its case.	lib/testing/lab-counts.test.ts#5
+lib/testing/lab-evidence.test.ts#21	delete	no	Diagnosis wording when the channel file is missing.	nothing, accepted
+lib/testing/lab-evidence.test.ts#22	delete	no	A superfluous hint in a failure message.	nothing, accepted
+lib/testing/lab-reference-file.test.ts#1	keep	no	Real-file check: a hand-formatted file loses the layout that lets two pull requests merge.	-
+lib/testing/lab-reference-file.test.ts#2	rows	no	Drop the row 'whose bounds each have one': same writer and layout, and a lost layout shows as a loud git conflict.	the first row of the same case and lib/testing/lab-reference-file.test.ts#1
+lib/testing/lab-reference-file.test.ts#3	delete	no	The replay check has its own cases for a dropped, detached or forged entry.	lib/testing/lab-counts.test.ts#25 and lib/testing/lab-counts.test.ts#26
+lib/testing/lab-reference-file.test.ts#4	delete	no	An entry the writer loses makes the committed file fail to replay.	lib/testing/lab-count-references.test.ts#1
+lib/testing/lab-shapes.test.ts#1	delete	no	A wrong route name gives added and removed shapes against the committed references at once.	the lab groups' shape-added and shape-removed failures (lib/testing/lab-counts.test.ts#5)
+lib/testing/lab-shapes.test.ts#2	delete	no	A wrong kind gives added and removed shapes against the committed references at once.	the lab groups' shape-added and shape-removed failures (lib/testing/lab-counts.test.ts#5)
+lib/testing/lab-shapes.test.ts#3	delete	no	An id in a direct call's name gives a new shape on every run, a loud failure.	the lab groups' shape-added and shape-removed failures (lib/testing/lab-counts.test.ts#5)
+lib/testing/lab-shapes.test.ts#4	delete	no	A changed row count fails the committed row bounds on the first lab run.	the lab groups' row bounds
+lib/testing/lab-shapes.test.ts#5	keep	no	Happened: float digits of elapsed minutes changed the byte count at random and failed unrelated merges.	-
+lib/testing/lab-shapes.test.ts#6	keep	no	Happened: a trimmed second fraction changed the byte count at random and failed unrelated merges.	-
+lib/testing/lab-shapes.test.ts#7	delete	no	Dropping more than the two moving parts lowers the clock read below its floor.	the shrank verdict against the committed reference (lib/testing/lab-counts.test.ts#5)
+lib/testing/lab-shapes.test.ts#8	keep	no	Duplicate reads after a save stop being reported, so doubled server load passes.	-
+lib/testing/lab-shapes.test.ts#9	delete	no	Losing the exemption fails the field cold-start step at once.	the lab.field.cold-start step
+lib/testing/lab-shapes.test.ts#10	keep	no	Wrong name bytes hide added answer data or fail merges after a harmless file split.	-
+lib/testing/lab-shapes.test.ts#11	keep	no	A document's escaped payload is counted wrongly, so file splits fail page sizes at random.	-
+lib/testing/lab-shapes.test.ts#12	delete	no	A cut row changes a few bytes, inside the 512-byte tolerance.	nothing, accepted
+lib/testing/lab-shapes.test.ts#13	delete	no	A form the build does not produce; a wrong count changes a few bytes.	nothing, accepted
+lib/testing/latency-evidence.test.ts#1	delete	no	A valid record that failed would turn every performance group red; case 21 also passes one.	lib/testing/latency-evidence.test.ts#21
+lib/testing/latency-evidence.test.ts#2	keep	no	A fast retry hides an earlier slow measurement, which fakes the proof.	-
+lib/testing/latency-evidence.test.ts#3	delete	no	Joins two modules that each have their case.	lib/testing/latency-evidence.test.ts#2 and lib/testing/responsiveness-tolerance.test.ts "a recorded slow result permits remaining checks; correctness failures still stop the task"
+lib/testing/latency-evidence.test.ts#4	keep	no	A test raises its own deadline and certifies a slow result.	-
+lib/testing/latency-evidence.test.ts#5	delete	no	The unconfirmed-correctness branch is asserted in case 22.	lib/testing/latency-evidence.test.ts#22
+lib/testing/latency-evidence.test.ts#6	delete	no	The missing-evidence branch is asserted in case 22, and one loop serves both archives.	lib/testing/latency-evidence.test.ts#22
+lib/testing/latency-evidence.test.ts#7	keep	no	Malformed evidence is skipped instead of failing, so a group passes without proof.	-
+lib/testing/latency-evidence.test.ts#8	delete	no	Case 12 passes a readiness record with the same deadline.	lib/testing/latency-evidence.test.ts#12
+lib/testing/latency-evidence.test.ts#9	delete	no	The boundary sits in the same condition as the deadline of case 4.	lib/testing/latency-evidence.test.ts#4
+lib/testing/latency-evidence.test.ts#10	delete	no	Case 19 qualifies the same scenario within its baseline.	lib/testing/latency-evidence.test.ts#19
+lib/testing/latency-evidence.test.ts#11	delete	no	A second boundary name through the same limit; refusing it would fail loudly.	lib/testing/latency-evidence.test.ts#21
+lib/testing/latency-evidence.test.ts#12	keep	no	The five-second readiness deadline or its tolerance widens unnoticed.	-
+lib/testing/latency-evidence.test.ts#13	delete	no	Case 19 asserts the same regression to 480 ms.	lib/testing/latency-evidence.test.ts#19
+lib/testing/latency-evidence.test.ts#14	keep	no	Provider delay hides a slower product, or fails it at random.	-
+lib/testing/latency-evidence.test.ts#15	keep	no	A missing baseline counts as a pass, so a required comparison silently stops.	-
+lib/testing/latency-evidence.test.ts#16	keep	no	A record with a widened budget or an old version qualifies.	-
+lib/testing/latency-evidence.test.ts#17	keep	no	A required scenario stops recording and the group still passes.	-
+lib/testing/latency-evidence.test.ts#18	delete	no	Case 19 asserts the over-budget failure beside a good median.	lib/testing/latency-evidence.test.ts#19
+lib/testing/latency-evidence.test.ts#19	keep	no	One slow sample fails a release, or a repeatable slowdown passes.	-
+lib/testing/latency-evidence.test.ts#20	keep	no	An incomplete or mixed sample set still gives a comparison, which fakes the proof.	-
+lib/testing/latency-evidence.test.ts#21	keep	no	The agreed tolerance disappears or widens.	-
+lib/testing/latency-evidence.test.ts#22	keep	no	Outside release mode, missing or incorrect evidence stops failing together with the deadlines.	-
+lib/testing/live-observation.test.ts#1	keep	no	The clock starts late or stops at the producer's response, so every live latency is wrong.	-
+lib/testing/live-observation.test.ts#2	keep	no	A failed observation is swallowed, and the browser test passes without the live result.	-
+lib/testing/live-observation.test.ts#3	delete	no	Trivial guard; the types also force the undefined observation to be handled.	TypeScript (observation may be undefined)
+lib/testing/live-observation.test.ts#4	keep	no	A failed save is swallowed, and the measurement passes as a success.	-
+lib/testing/live-observation.test.ts#5	delete	no	Trivial guard against a misuse in a test.	nothing, accepted
+lib/testing/live-observation.test.ts#6	keep	no	A result after the deadline passes, or its evidence is lost.	-
+lib/testing/live-observation.test.ts#7	delete	no	The same elapsed-time comparison, with the time moved to the producer.	lib/testing/live-observation.test.ts#6 and lib/testing/live-observation.test.ts#1
+lib/testing/live-observation.test.ts#8	delete	no	One millisecond at the boundary matters to nobody.	lib/testing/live-observation.test.ts#6
+lib/testing/live-observation.test.ts#9	delete	no	Trivial guard for impossible targets.	nothing, accepted
+lib/testing/live-observation.test.ts#10	delete	no	A synchronous throw lands in the same catch as case 2.	lib/testing/live-observation.test.ts#2
+lib/testing/live-observation.test.ts#11	delete	no	Case 12 rejects a reload and counts the listener removal.	lib/testing/live-observation.test.ts#12
+lib/testing/live-observation.test.ts#12	keep	no	A reload of the receiving page passes as a live update, which fakes the realtime proof.	-
+lib/testing/live-observation.test.ts#13	delete	no	Case 12 counts the removal after a success.	lib/testing/live-observation.test.ts#12
+lib/testing/live-observation.test.ts#14	delete	no	The same finally block as case 12.	lib/testing/live-observation.test.ts#12
+lib/testing/live-observation.test.ts#15	delete	no	The same elapsed-time comparison with a five-second target.	lib/testing/live-observation.test.ts#6
+lib/testing/local-mailpit.test.ts#1	delete	no	A wrong mailbox address fails the first mail journey loudly.	the browser tests that read a mail from Mailpit
+lib/testing/local-mailpit.test.ts#2	delete	no	A wrongly accepted host has no mailbox port, so the request fails; reads and deletes are limited to exact recipients.	isOwnedMessage and the origin check in requestMailpit (local-mailpit.ts)
+lib/testing/main-full-run.test.ts#1	keep	yes	The decision misses main's newest full run, so runs start too often or not at all.	-
+lib/testing/main-full-run.test.ts#2	keep	yes	A red full run stops counting, so main starts another one in every slot.	-
+lib/testing/main-full-run.test.ts#3	keep	yes	A cancelled run counts as tested, and main goes without a full run.	-
+lib/testing/main-full-run.test.ts#4	keep	yes	An older run still going is overlooked, and two full runs compete for the runners.	-
+lib/testing/main-full-run.test.ts#5	delete	yes	Case 6 proves the same app filter and the same empty call.	lib/testing/main-full-run.test.ts#6
+lib/testing/main-full-run.test.ts#6	keep	yes	Another app's green check counts as a full run, so the decision trusts a foreign result.	-
+lib/testing/main-full-run.test.ts#7	keep	yes	A finished Check hides a job still running, and a second full run starts beside it.	-
+lib/testing/main-full-run.test.ts#8	keep	yes	A failed request reads as "no full run", and the decision guesses.	-
+lib/testing/main-full-run.test.ts#9	delete	no	Wording of the alert detail; the workflow has a fallback text when it cannot be built.	the fallback detail in .github/workflows/main-full-run.yml
+lib/testing/main-full-run.test.ts#10	delete	no	Only the commit range in the alert text gets longer.	nothing, accepted
+lib/testing/main-full-run.test.ts#11	delete	no	Wording of the alert detail.	nothing, accepted
+lib/testing/main-full-run.test.ts#12	keep	yes	A changed condition leaves a red full run or a failed decision without an alert.	-
+lib/testing/main-green-notice.test.ts#1	delete	no	The trigger is listed elsewhere; a lost job condition only sends comments too early.	lib/testing/ci/workflows.test.ts "each workflow has exactly its listed events and jobs"
+lib/testing/main-green-notice.test.ts#2	keep	yes	A workflow_run job with a writable token checks out code or puts event text into its script.	-
+lib/testing/main-green-notice.test.ts#3	keep	no	Waiting pull requests hear nothing, or every rerun comments on all of them again.	-
+lib/testing/main-green-notice.test.ts#4	keep	no	Every merge comments on each red pull request and wakes its paid agent thread.	-
+lib/testing/main-green-notice.test.ts#5	delete	no	One missed comment, and the run turns red.	nothing, accepted
+lib/testing/main-green-notice.test.ts#6	delete	no	Needs more than 100 open pull requests; one missed comment.	nothing, accepted
+lib/testing/main-green-notice.test.ts#7	delete	no	Trivial guards of a comment job.	nothing, accepted
+lib/testing/main-green-notice.test.ts#8	delete	no	One missed comment; the same missed counter as case 5.	nothing, accepted
+lib/testing/measured-test-source.test.ts#1	delete	no	A digest that moves too often fails the reference check loudly.	lib/testing/lab-count-references.test.ts#2
+lib/testing/measured-test-source.test.ts#2	delete	no	Case 3 changes a constant the measured test reaches, which needs the test itself in the source.	lib/testing/measured-test-source.test.ts#3
+lib/testing/measured-test-source.test.ts#3	keep	no	A changed helper leaves the digest unchanged, so an old reference judges new measurement code.	-
+lib/testing/measured-test-source.test.ts#4	delete	no	A digest that moves too often fails the reference check loudly.	lib/testing/lab-count-references.test.ts#2
+lib/testing/measured-test-source.test.ts#5	keep	no	A changed hook leaves the digest unchanged, so an old reference judges new measurement code.	-
+lib/testing/measured-test-source.test.ts#6	delete	no	A comment that moves the digest fails the reference check loudly.	lib/testing/lab-count-references.test.ts#2
+lib/testing/measured-test-source.test.ts#7	delete	no	Trivial guard: one throw when nothing matches.	nothing, accepted
+lib/testing/merge-queue-cleanup.test.ts#1	delete	yes	The trigger is asserted elsewhere; without the concurrency group two harmless passes run.	lib/testing/ci/workflows.test.ts "each workflow has exactly its listed events and jobs"
+lib/testing/merge-queue-cleanup.test.ts#2	keep	yes	A job that may cancel runs checks out code or puts event text into its script.	-
+lib/testing/merge-queue-cleanup.test.ts#3	keep	yes	Outdated queue runs go on and take the runners from every waiting merge.	-
+lib/testing/merge-queue-cleanup.test.ts#4	keep	yes	A live or landed queue run is cancelled, which blocks merges.	-
+lib/testing/merge-queue-cleanup.test.ts#5	keep	yes	A GitHub error reads as "branch gone", and a live queue run is cancelled.	-
+lib/testing/merge-queue-cleanup.test.ts#6	delete	no	One outdated run goes on until the next pass.	nothing, accepted
+lib/testing/merge-queue-cleanup.test.ts#7	keep	yes	A run of another base's queue is judged against main and cancelled.	-
+lib/testing/merge-queue-cleanup.test.ts#8	delete	no	An unreadable list cancels nothing in any case; the shell's -e fails the job.	bash -e in the workflow step
+lib/testing/merge-queue-notice.test.ts#1	keep	no	A lost conclusion in the condition silently ends the notice, and pull requests wait unnoticed.	-
+lib/testing/merge-queue-notice.test.ts#2	keep	yes	A workflow_run job with a writable token checks out code or puts event text into its script.	-
+lib/testing/merge-queue-notice.test.ts#3	rows	no	Drop the last two assertions on the advice text and the queue-pr command; keep the PR number, the call and the failed jobs.	nothing, accepted for the wording
+lib/testing/merge-queue-notice.test.ts#4	rows	no	Keep 'skipped' and 'cancelled, step success'; drop 'failure, failure' and 'success, success', which repeat the same step check.	the kept rows of the same case
+lib/testing/merge-queue-notice.test.ts#5	delete	no	No comment, and the run turns red.	nothing, accepted
+lib/testing/merge-queue-notice.test.ts#6	delete	no	The commit comparison is proven from the other side in case 8, and case 3 proves the comment.	lib/testing/merge-queue-notice.test.ts#8
+lib/testing/merge-queue-notice.test.ts#7	keep	no	An innocent pull request is told to push and loses its place in the queue.	-
+lib/testing/merge-queue-notice.test.ts#8	rows	no	Keep the OPEN row on another commit; drop MERGED and CLOSED, where a comment harms nobody.	the kept row of the same case; for the others nothing, accepted
+lib/testing/merge-queue-notice.test.ts#9	delete	no	Fallback when GitHub does not answer; at worst one comment is missing.	nothing, accepted
+lib/testing/merge-queue-notice.test.ts#10	delete	no	Trivial guard; the workflow's branch filter never lets such a run in.	lib/testing/merge-queue-notice.test.ts#1 (the branches filter)
+lib/testing/native-fingerprint-workflows.test.ts#1	keep	yes	The job that runs a pull request's code gains a writable permission.	-
+lib/testing/native-fingerprint-workflows.test.ts#2	keep	yes	A pull request's code reads a token left in its checkout.	-
+lib/testing/native-fingerprint-workflows.test.ts#3	keep	yes	The label workflow gains more write rights than the label needs.	-
+lib/testing/native-fingerprint-workflows.test.ts#4	keep	yes	The privileged label job checks out or installs a pull request's code.	-
+lib/testing/native-fingerprint-workflows.test.ts#5	delete	no	A late label job at worst leaves a wrong label until the next push; Check does not read it.	nothing, accepted
+lib/testing/native-fingerprint-workflows.test.ts#6	keep	no	A patched native package keeps the fingerprint, so an update reaches phones whose build cannot run it.	-
+lib/testing/native-fingerprint-workflows.test.ts#7	keep	no	A failed fingerprint job reads as "no native change", and an incompatible update merges.	-
+lib/testing/native-fingerprint-workflows.test.ts#8	delete	no	Without overwrite the rerun's upload fails loudly.	actions/upload-artifact, which refuses a second artifact of the same name
+lib/testing/native-fingerprint-workflows.test.ts#9	keep	yes	Removing the marker lets a rollback send customer photos that their author has not released.	-
+lib/testing/native-fingerprint-workflows.test.ts#10	keep	yes	Removing the marker lets a rollback lose the material bookings a take holds.	-
+lib/testing/native-fingerprint-workflows.test.ts#11	keep	yes	Removing the marker lets a rollback take over a queue whose visit outcomes it cannot settle.	-
+lib/testing/native-fingerprint-workflows.test.ts#12	keep	yes	Lowering the marker lets a rollback expire unrelated offline work after a decision refusal.	-
