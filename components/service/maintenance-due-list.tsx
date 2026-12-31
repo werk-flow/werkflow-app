@@ -2,6 +2,7 @@
 
 import type { ReactElement } from 'react';
 
+import { PreviewOpener } from '@/components/shared/list-preview';
 import { ListResultRow } from '@/components/shared/list-rows';
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -17,7 +18,7 @@ import {
   MaintenanceRows,
   MaintenanceRowsSkeleton,
   MaintenanceSite,
-  PreviewOpener,
+  PREVIEW_OPENER,
   previewOnClick,
   RecordText,
   TWO_LINES,
@@ -165,7 +166,12 @@ function DueRow({ preview, ...props }: DueRowProps & { preview: MaintenanceRowPr
     >
       <MaintenanceCell>
         <div className="text-sm font-semibold">
-          <PreviewOpener id={due.id} label={`${date}, ${due.planNumber}`} preview={preview}>
+          <PreviewOpener
+            className={PREVIEW_OPENER}
+            entry={due}
+            label={`${date}, ${due.planNumber}`}
+            preview={preview}
+          >
             {date}
           </PreviewOpener>
         </div>

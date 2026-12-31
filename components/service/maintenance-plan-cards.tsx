@@ -3,6 +3,7 @@
 import type { ReactElement, ReactNode } from 'react';
 import { FileCheck2, Pencil } from 'lucide-react';
 
+import { PreviewOpener } from '@/components/shared/list-preview';
 import { ListResultRow } from '@/components/shared/list-rows';
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -13,7 +14,7 @@ import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import type { MaintenancePlanPendingDraft } from './maintenance-plan-dialog';
 import {
   formatMaintenanceDate,
-  PreviewOpener,
+  PREVIEW_OPENER,
   RecordText,
   type MaintenanceRowPreview,
 } from './maintenance-rows';
@@ -200,7 +201,7 @@ function MaintenancePlanCard({
     <div data-testid="maintenance-plan-card">
       <PlanRow
         title={
-          <PreviewOpener id={plan.id} label={plan.planNumber} preview={preview}>
+          <PreviewOpener className={PREVIEW_OPENER} entry={plan} label={plan.planNumber} preview={preview}>
             {plan.planNumber}
           </PreviewOpener>
         }

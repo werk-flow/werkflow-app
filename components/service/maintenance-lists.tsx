@@ -3,6 +3,7 @@
 import type { ReactElement } from 'react';
 import Link from 'next/link';
 
+import { PreviewOpener } from '@/components/shared/list-preview';
 import { ListResultRow } from '@/components/shared/list-rows';
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -21,7 +22,7 @@ import {
   formatMaintenanceDate,
   MaintenanceCell,
   MaintenanceRows,
-  PreviewOpener,
+  PREVIEW_OPENER,
   previewOnClick,
   type MaintenanceColumn,
   type MaintenanceRowPreview,
@@ -173,7 +174,8 @@ function CoverageRow({
         </div>
         <div className="text-xs text-muted-foreground">
           <PreviewOpener
-            id={coverage.id}
+            className={PREVIEW_OPENER}
+            entry={coverage}
             label={`${coverage.coverageNumber}, ${coverage.reference ?? NO_REFERENCE}`}
             preview={preview}
           >

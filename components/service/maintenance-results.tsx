@@ -153,7 +153,7 @@ type RowsProps = Pick<
   onCreateCoverage: () => void;
 };
 
-function MaintenanceRows({ list, workspace, pending, targets, ...props }: RowsProps): ReactElement {
+function ResultRows({ list, workspace, pending, targets, ...props }: RowsProps): ReactElement {
   switch (list) {
     case 'due':
       return (
@@ -230,7 +230,7 @@ export function MaintenanceResults(props: ResultsProps): ReactElement {
           {pastEnd && pendingCount === 0 ? (
             <RegionContent state={pastEnd} />
           ) : (
-            <MaintenanceRows
+            <ResultRows
               list={tab}
               workspace={workspace}
               query={query}

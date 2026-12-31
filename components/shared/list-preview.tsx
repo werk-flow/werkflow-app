@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+
+import { PlainButton } from '@/components/ui/plain-button';
 import { useMediaQuery } from '@/hooks/use-media-query';
 
 /**
@@ -66,6 +68,39 @@ export function useRowPreview<T, Opener extends HTMLElement = HTMLButtonElement>
       setClosed(scope);
     },
   };
+}
+
+/** The control in a table row that opens the preview by keyboard; plain words where no preview fits. */
+export function PreviewOpener<Entry extends { id: string }>({
+  entry,
+  preview: { current, opener, preview: show },
+  label,
+  className,
+  children,
+}: {
+  entry: Entry;
+  preview: ReturnType<typeof useRowPreview<Entry>>;
+  /** Names the record, after „Vorschau:“. It holds the words the button shows. */
+  label: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  if (!show) return <span className={className}>{children}</span>;
+  const shown = current?.id === entry.id;
+  return (
+    <PlainButton
+      ref={shown ? opener : null}
+      aria-label={`Vorschau: ${label}`}
+      aria-pressed={shown}
+      className={className}
+      onClick={(event) => {
+        event.stopPropagation();
+        show(entry.id);
+      }}
+    >
+      {children}
+    </PlainButton>
+  );
 }
 
 /** The preview beside a list, chosen by focus, click or hover; `useKeptRow` says which row it keeps. */

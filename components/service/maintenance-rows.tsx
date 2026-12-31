@@ -2,7 +2,6 @@ import type { MouseEvent, ReactElement, ReactNode } from 'react';
 import { MapPin } from 'lucide-react';
 
 import { ListResultRow } from '@/components/shared/list-rows';
-import { PlainButton } from '@/components/ui/plain-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell } from '@/components/ui/table';
@@ -48,33 +47,8 @@ export function previewOnClick(id: string, { preview }: MaintenanceRowPreview) {
   };
 }
 
-/** The keyboard's way to the preview: the row's own words as a button, where the page is wide enough. */
-export function PreviewOpener({
-  id,
-  label,
-  preview: { current, opener, preview },
-  children,
-}: {
-  id: string;
-  /** What the preview shows; it holds the words the button shows. */
-  label: string;
-  preview: MaintenanceRowPreview;
-  children: ReactNode;
-}): ReactNode {
-  if (!preview) return children;
-  const shown = current?.id === id;
-  return (
-    <PlainButton
-      ref={shown ? opener : null}
-      aria-label={`Vorschau: ${label}`}
-      aria-pressed={shown}
-      className="block max-w-full text-left max-2xl:pointer-events-none"
-      onClick={() => preview(id)}
-    >
-      {children}
-    </PlainButton>
-  );
-}
+/** A preview opener takes only its words' width, and no press where the page is too narrow for a preview. */
+export const PREVIEW_OPENER = 'block max-w-full text-left max-2xl:pointer-events-none';
 
 /** Where the work is, and the job that carries it once there is one. */
 export function MaintenanceSite({
