@@ -1,4 +1,5 @@
 import { z } from '@werkflow/contracts/zod';
+import { stopTimeEvent, timeStopSchema, type WaitingStops } from '@/outbox/time-stop';
 import type { Database, DatabaseParts, inTransaction } from '@/store/device-store';
 import type { Owner } from '@/store/day-store';
 
@@ -6,6 +7,7 @@ export const NO_ACCESS = 'forbidden';
 
 const refusals = z.array(
   z.union([
+    timeStopSchema,
     z.object({
       userId: z.string(),
       organizationId: z.string(),
@@ -80,8 +82,13 @@ export async function refusePhoto(
 
 /** Serialized on the database queue. A full database must not undo the server's refusal on rejoining.
  * Keep just the denied scope and date in the secure store until the database can take them. */
-export function createRefusals(parts: DatabaseParts, transact: typeof inTransaction) {
+export function createRefusals(
+  parts: Pick<DatabaseParts, 'readRefusals' | 'writeRefusals'>,
+  transact: typeof inTransaction,
+) {
   let loaded = false;
+  /** Whether the secure store lacks a pending refusal, so a restart would lose it. */
+  let unsaved = false;
   const pending: z.infer<typeof refusals> = [];
   // A later read may be the first transaction that can apply the pending refusal.
   const afterCommit = new Set<() => void>();
@@ -89,18 +96,30 @@ export function createRefusals(parts: DatabaseParts, transact: typeof inTransact
     async remember(refusal: Refusal, onSettled?: () => void) {
       if (onSettled) afterCommit.add(onSettled);
       pending.push(refusal);
+      unsaved = true;
       await load();
-      await parts.writeRefusals(JSON.stringify(pending));
+      await save();
     },
+    /** The stops of time events the database has not taken. */
+    timeStops: (): WaitingStops => ({
+      stops: pending.filter((refusal) => 'timeEventId' in refusal),
+      known: loaded,
+    }),
     async apply(database: Database) {
       // Even if an older marker is locked, record fresh refusals in SQLite.
       // Let the read failure propagate so no send skips the unknown marker.
+      const left: Refusal[] = [];
       try {
         await load();
+        if (unsaved) await save().catch(() => undefined);
       } finally {
         if (pending.length)
           await transact(database, async () => {
             for (const refusal of pending) {
+              if ('timeEventId' in refusal) {
+                if (!(await stopTimeEvent(database, refusal))) left.push(refusal);
+                continue;
+              }
               const { userId, organizationId } = refusal;
               if ('bookingId' in refusal || 'outcomeId' in refusal) {
                 const id = 'bookingId' in refusal ? refusal.bookingId : refusal.outcomeId;
@@ -178,11 +197,16 @@ export function createRefusals(parts: DatabaseParts, transact: typeof inTransact
         for (const notify of afterCommit) notify();
         afterCommit.clear();
       }
-      if (!pending.length) return;
-      await parts.writeRefusals(null);
-      pending.length = 0;
+      if (pending.length === left.length) return;
+      await parts.writeRefusals(left.length ? JSON.stringify(left) : null);
+      pending.splice(0, pending.length, ...left);
+      unsaved = false;
     },
   };
+  async function save() {
+    await parts.writeRefusals(JSON.stringify(pending));
+    unsaved = false;
+  }
   async function load() {
     if (loaded) return;
     const saved = await parts.readRefusals();
