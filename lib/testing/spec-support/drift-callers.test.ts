@@ -1,6 +1,6 @@
 // Rule test: the specs that hold a screen to its design fail on drift in every run but one. Only the company
 // captures of the screen a comparison names record it, and nothing but that run's own command says so.
-// check:changed scans tests/audit/visual/{acceptance-company,references}.spec.ts tests/audit/support/drift/check.ts
+// check:changed scans tests/audit/visual/{acceptance-company,drift-admin,drift-team}.spec.ts tests/audit/support/drift/check.ts
 import { afterAll, expect, mock, test } from 'bun:test';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -61,7 +61,8 @@ await importLoadingSaxon(async () => {
     },
   }));
   await import('../../../tests/audit/visual/acceptance-company.spec');
-  await import('../../../tests/audit/visual/references.spec');
+  await import('../../../tests/audit/visual/drift-admin.spec');
+  await import('../../../tests/audit/visual/drift-team.spec');
 });
 
 const runKey = `drift-callers-${process.pid}`;
@@ -155,6 +156,8 @@ test('a comparison records its own captures with their parts, and fails on every
   expect((await drift('@ACCEPT shk-betrieb admin-aufgaben', compared)).failed).toBe(true);
 });
 
-test('the reference spec fails on drift in every run, a comparison of its own screen included', async () => {
-  for (const run of [compared, {}]) expect((await drift('admin-kunden has no drift', run)).failed).toBe(true);
+test('the converted screens fail on drift in every run, a comparison of their own screen included', async () => {
+  for (const run of [compared, {}])
+    for (const screen of ['admin-kunden', 'buero-aufgaben'])
+      expect((await drift(`${screen} has no drift`, run)).failed).toBe(true);
 });
