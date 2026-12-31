@@ -508,7 +508,8 @@ export async function withQueueTicket<T>(
 /**
  * Runs commands inside one heavy slot when `heavy` holds, `lanes` of them at a time in their order,
  * and resolves with the first failed exit code in that order, or 0. Every command runs, so
- * a failed one hides no later output. Each command leads its own process group:
+ * a failed one hides no later output, and each failed one of several is named: a process that
+ * runs out of memory does not say which it was. Each command leads its own process group:
  * Ctrl+C, a closed terminal or SIGTERM stop its whole tree before the slot
  * frees (lib/testing/local-stack/test-session.ts). `scripts/heavy.ts` and
  * `scripts/lint.ts` use it.
@@ -526,12 +527,16 @@ export function runInHeavySlot(
       const exitCodes = commands.map(() => 1);
       const waiting = commands.entries();
       const lane = async (): Promise<void> => {
-        for (const [index, command] of waiting)
-          exitCodes[index] = await runSessionCommand(command, {
+        for (const [index, command] of waiting) {
+          const code = await runSessionCommand(command, {
             signal,
             stdio: 'inherit',
             processGroup: 'inherit-if-contained',
           });
+          exitCodes[index] = code;
+          if (code !== 0 && commands.length > 1)
+            console.error(`[heavy-slot] exit ${code}: ${command.join(' ')}`);
+        }
       };
       // A command that cannot start ends its lane. The slot stays held until the other lanes are done too.
       const ended = await Promise.allSettled(Array.from({ length: lanes }, lane));
