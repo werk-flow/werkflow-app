@@ -243,6 +243,21 @@ function SectionMaterialDialog({
 
 type JobMaterialLines = ReturnType<typeof useJobMaterialLines>;
 
+function NoMaterialLines({ isProjectContext, readOnly }: { isProjectContext: boolean; readOnly: boolean }) {
+  return (
+    <EmptyState
+      size="compact"
+      title={isProjectContext ? 'Noch kein direktes Projektmaterial erfasst.' : 'Noch kein Material erfasst.'}
+      reason="Hier ist noch kein Material geplant oder entnommen."
+      nextStep={
+        readOnly
+          ? 'Geplantes und entnommenes Material erscheint hier.'
+          : 'Planen speichert nur den Bedarf. Entnehmen bucht die tatsächliche Bewegung im Lager.'
+      }
+    />
+  );
+}
+
 /** The section's own lines; take, return and edit open the dialog while the line shows busy. */
 function JobMaterialLineList({
   lines,
@@ -269,22 +284,8 @@ function JobMaterialLineList({
   const [reservingLineId, setReservingLineId] = useState<string | null>(null);
   const reservingLine = lines.items.find(({ item }) => item.id === reservingLineId)?.item;
   const loadingReservation = lazyMaterialReservationDialog.useWaiting(!!reservingLine);
-  if (lines.items.length === 0) {
-    return (
-      <EmptyState
-        size="compact"
-        title={
-          isProjectContext ? 'Noch kein direktes Projektmaterial erfasst.' : 'Noch kein Material erfasst.'
-        }
-        reason="Hier ist noch kein Material geplant oder entnommen."
-        nextStep={
-          readOnly
-            ? 'Geplantes und entnommenes Material erscheint hier.'
-            : 'Planen speichert nur den Bedarf. Entnehmen bucht die tatsächliche Bewegung im Lager.'
-        }
-      />
-    );
-  }
+  if (lines.items.length === 0)
+    return <NoMaterialLines isProjectContext={isProjectContext} readOnly={readOnly} />;
   return (
     <div>
       {lines.items.map(({ item: line, isOptimistic }) =>
