@@ -1,0 +1,35 @@
+{
+  "screens": ["buero-zeiterfassung-antraege"],
+  "files": [
+    "app/(app)/zeiterfassung/(page)/page.tsx",
+    "app/(app)/zeiterfassung/(page)/loading.tsx",
+    "components/loading-states/zeiterfassung-content-skeleton.tsx",
+    "components/zeiterfassung/zeiterfassung-content.tsx",
+    "components/zeiterfassung/pending-approvals-list.tsx"
+  ],
+  "layout": {
+    "375": {
+      "rows": ["header", "results"],
+      "components": {
+        "header": ["button"],
+        "results": ["tabs-list", "tabs-trigger", "list-row", "button"]
+      }
+    },
+    "1280": {
+      "rows": ["header", "results"],
+      "components": {
+        "header": ["button"],
+        "results": ["tabs-list", "tabs-trigger", "list-row", "button"]
+      }
+    },
+    "1920": {
+      "rows": ["header", "results"],
+      "components": {
+        "header": ["button"],
+        "results": ["tabs-list", "tabs-trigger", "list-row", "button"]
+      }
+    },
+    "pattern": "list-page"
+  },
+  "note": "The area links sit in the header. The views stand in page tabs, so the strip and its panel are one region."
+}
