@@ -490,6 +490,8 @@ test('even at zero tasks the on-call heading directly follows the full task link
   const tasks = main.getByRole('link', { name: 'Alle Aufgaben', exact: true });
   const heading = main.getByRole('heading', { name: 'Bereitschaft jetzt', level: 2, exact: true });
   await expect(main.getByText('Gerade hat niemand Bereitschaft.')).toBeVisible();
+  // The day above both rows arrives on its own and moves them when it replaces its placeholder.
+  await expect(main.getByText('Keine Einsätze heute')).toBeVisible();
   await expect(tasks.locator('svg')).toHaveCount(2);
   await expect(heading.locator('svg')).toHaveCount(1);
   await expect(main.getByRole('link', { name: /Bereitschaft/ })).toHaveCount(0);
