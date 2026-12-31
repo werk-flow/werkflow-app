@@ -52,9 +52,9 @@ export function DraftLineFrame({
             {remove && <div className="mt-6.5 shrink-0">{remove}</div>}
           </div>
           {children}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
             {amounts}
-            <div className="text-right text-sm font-semibold whitespace-nowrap tabular-nums sm:min-w-28 lg:mt-8.5">
+            <div className="pt-0.5 text-right text-sm font-semibold whitespace-nowrap tabular-nums lg:mt-8">
               {net}
             </div>
           </div>
