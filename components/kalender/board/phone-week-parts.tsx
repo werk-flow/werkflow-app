@@ -77,10 +77,9 @@ type DatesProps = { columns: readonly BoardColumn[] } & (
     }
 );
 
-export function revealSelectedPhoneDate(root: HTMLElement | null) {
-  const tab = root?.querySelector<HTMLElement>('[data-week-date][aria-pressed=true]');
-  const strip = tab?.parentElement;
-  if (!strip || !tab) return;
+function revealPhoneDate(tab: HTMLElement) {
+  const strip = tab.parentElement;
+  if (!strip) return;
   const view = strip.getBoundingClientRect();
   // The strip's own padding: a focused date keeps room for its outline.
   const inset = 4;
@@ -88,6 +87,11 @@ export function revealSelectedPhoneDate(root: HTMLElement | null) {
     { left: view.left + inset, right: view.right - inset },
     tab.getBoundingClientRect(),
   );
+}
+
+export function revealSelectedPhoneDate(root: HTMLElement | null) {
+  const tab = root?.querySelector<HTMLElement>('[data-week-date][aria-pressed=true]');
+  if (tab) revealPhoneDate(tab);
 }
 
 /** Only the strip scrolls sideways. With a loaded list, focus its day. Without one, the caller opens that day directly. */
@@ -98,12 +102,20 @@ export function PhoneDates(props: DatesProps) {
   const strip = useRef<HTMLDivElement>(null);
   // Retry replaces the strip without changing the selection. Measure when the queue
   // reattaches, since reading layout before then can clamp the calendar's scrollTop.
-  // A turned phone or a resized pane then moves the date again.
+  // A turned phone or a resized pane then moves the date again. Keyboard focus on another
+  // date goes first.
   useLayoutEffect(() => {
     const node = strip.current;
     if (!node) return;
     revealSelectedPhoneDate(node);
-    const observer = new ResizeObserver(() => revealSelectedPhoneDate(node));
+    let width = node.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (node.clientWidth === width) return;
+      width = node.clientWidth;
+      const focused = node.querySelector<HTMLElement>('[data-week-date]:focus');
+      if (focused) revealPhoneDate(focused);
+      else revealSelectedPhoneDate(node);
+    });
     observer.observe(node);
     return () => observer.disconnect();
   }, [selected, columns, queue?.target]);
