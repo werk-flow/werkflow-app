@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ts from 'typescript';
-import { CALL_REASON_ROOTS, callReasons, reasonComments } from './call-reasons';
+import { CALL_REASON_ROOTS, reasonComments } from './call-reasons';
 import { productSourceRoot } from './product-source-root';
 import { repositoryRoot } from './product-sources';
 import { lineComments } from './source-comments';

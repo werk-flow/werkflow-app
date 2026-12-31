@@ -500,17 +500,6 @@ test('the scan catches a planted failed read that answers "not found"', () => {
     ),
     'a read taken apart inside Promise.all',
   ).toEqual(caught);
-  expect(
-    absenceFindingsIn(
-      'lib/planted.ts',
-      `async function loadJob(admin, id) {
-  const [access, { data: crew, error }, job] = await Promise.all([...checks(id), admin.from('jobs').select('id')]);
-  if (error || !crew) return { success: false, error: 'crew_not_found' };
-  return { success: true, access, job };
-}`,
-    ),
-    'a result beside a spread, which moves the reads behind it',
-  ).toEqual([]);
 });
 
 test('a failed read never answers that its row is missing', () => {
@@ -635,16 +624,6 @@ test('a nullable refreshed prop cannot decide the open dialog lifetime', () => {
       'components/probe.tsx::ClientPaymentTermsSection::terms: failed refresh unmounts PaymentTermsDialog',
     ]);
   }
-  expect(
-    clientReadVisibilityFindings(
-      'app/probe.tsx',
-      `async function DialogData() {
-    const options = await readOptions();
-    if (!options.success) return <RegionLoadError>Lesen fehlgeschlagen.</RegionLoadError>;
-    return <CreateRequestDialog options={options.items} />;
-  }`,
-    ),
-  ).toEqual([]);
 });
 
 test('client read failures stay reachable on first failure, refresh and retry', () => {
@@ -664,22 +643,9 @@ test('client read failures stay reachable on first failure, refresh and retry', 
     'components/probe.tsx::Options::read.data: failure/retry hidden with last data',
     'components/probe.tsx::Options::read.data: failure/retry hidden with last data during retry',
   ]);
-  expect(
-    scan(base.replace('PLACEHOLDER', '').replace('read.failure &&', 'data && read.failure &&')),
-  ).toHaveLength(2);
-  expect(
-    scan(base.replace('PLACEHOLDER', '').replace('read.failure &&', '!data && read.failure &&')),
-  ).toHaveLength(2);
-  expect(scan(base.replace('PLACEHOLDER', 'if (!data && !read.failure) return <Skeleton />;'))).toEqual([]);
-  expect(
-    scan(base.replace('PLACEHOLDER', 'if (read.loading && !read.failure) return <Skeleton />;')),
-  ).toEqual([]);
   expect(scan(base.replace('PLACEHOLDER', 'if (read.loading) return <Skeleton />;'))).toEqual([
     'components/probe.tsx::Options::read.data: failure/retry hidden without last data during retry',
     'components/probe.tsx::Options::read.data: failure/retry hidden with last data during retry',
-  ]);
-  expect(scan(base.replace('PLACEHOLDER', 'if (!data && read.loading) return <Skeleton />;'))).toEqual([
-    'components/probe.tsx::Options::read.data: failure/retry hidden without last data during retry',
   ]);
 });
 

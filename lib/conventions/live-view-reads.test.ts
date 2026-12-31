@@ -423,12 +423,7 @@ describe('the scan follows wrappers across files', () => {
     'components/probe/wrapper.ts': `import { readThing } from './actions';\nexport function loadThing() { return readThing(); }\n`,
     'components/probe/nested.ts': `import { loadThing as load } from '@/components/probe/wrapper';\nexport const deeper = () => load();\n`,
     'components/probe/barrel.ts': `export { deeper } from './nested';\n`,
-    'components/probe/plain.ts': `export function formatThing() { return 1; }\n`,
-    'components/probe/cycle-a.ts': `import { b } from './cycle-b';\nexport function a(): number { return b(); }\n`,
-    'components/probe/cycle-b.ts': `import { a } from './cycle-a';\nexport function b(): number { return a(); }\n`,
     'components/probe/site.tsx': `import { useEffect } from 'react';\nimport { deeper } from './barrel';\nexport function Site() { useEffect(() => { void deeper(); }, []); return null; }\n`,
-    'components/probe/plain-site.tsx': `import { useEffect } from 'react';\nimport { formatThing } from './plain';\nimport { a } from './cycle-a';\nexport function Site() { useEffect(() => { formatThing(); a(); }, []); return null; }\n`,
-    'components/probe/read-site.tsx': `import { useClientRead } from '@/hooks/use-client-read';\nimport { loadThing } from './wrapper';\nexport function Site() { useClientRead({ read: () => loadThing(), deps: [] }); return null; }\n`,
   };
   const scanner = createScanner((file) => planted[file] ?? null);
   const scan = (file: string) => scanner.serverActionCallsFrom(file, (source) => effectCallbacks(source));

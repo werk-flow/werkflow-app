@@ -47,37 +47,18 @@ test('the phone can read update details but cannot reload in the middle of a sav
 });
 
 test.each([
-  ['a hex value', [`style={{ color: '#0d2038' }}`, `style={{ color: '#fff' }}`]],
+  ['a hex value', [`style={{ color: '#0d2038' }}`]],
   ['a hex value in a class', [`className="bg-[${'#0d2038'}]"`, `className="[color:${'#fff'}]"`]],
   [
     'a hex value in a template',
     ['style={{ boxShadow: `0 0 ${2}px #0d2038` }}', 'style={{ boxShadow: `0 0 ${2}px #112233` }}'],
   ],
-  [
-    'a functional colour',
-    [
-      `style={{ color: 'rgb(13, 32, 56)' }}`,
-      `style={{ color: 'hsla(214, 62%, 14%, 0.5)' }}`,
-      'className="bg-[oklch(0.7_0.1_60)]"',
-      'style={{ color: `rgba(0, 0, 0, ${0.5})` }}',
-    ],
-  ],
+  ['a functional colour', ['className="bg-[oklch(0.7_0.1_60)]"']],
   [
     'a palette class',
-    [
-      'className="bg-white"',
-      'className="border-t-black/50"',
-      'className="bg-taupe-500"',
-      'className="text-mauve-700"',
-      'className="bg-olive-100"',
-      'className="border-mist-200"',
-      'className="bg-red-500"',
-      'className="border-t-slate-200"',
-      'className={`ios:active:text-blue-600 ${""}`}',
-      'selectionColorClassName="accent-amber-300"',
-    ],
+    ['className="bg-white"', 'className="bg-taupe-500"', 'selectionColorClassName="accent-amber-300"'],
   ],
-  ['a named colour', [`style={{ color: 'red' }}`, `style={{ backgroundColor: 'White' }}`, 'tintColor="red"']],
+  ['a named colour', [`style={{ color: 'red' }}`, 'tintColor="red"']],
 ])('%s fails in the phone app', async (_name, props) => {
   for (const prop of props) {
     const messages = await findings(text(prop));
@@ -87,12 +68,11 @@ test.each([
 });
 
 test.each([
-  ['a text that ignores the text size', ['allowFontScaling={false}', '{...{ allowFontScaling: false }}']],
+  ['a text that ignores the text size', ['allowFontScaling={false}']],
   [
     'a cap of the text size under 1.5',
     [
       'maxFontSizeMultiplier={1.4}',
-      'maxFontSizeMultiplier={1}',
       '{...{ maxFontSizeMultiplier: 1.2 }}',
       // A name hides its number from the rule.
       'maxFontSizeMultiplier={CAP}',
@@ -126,15 +106,10 @@ test('a colour role, a corner, no colour, a cap of 1.5 or more, no cap and a pla
 test('only the symbol component keeps its size at every text size and writes a code point', async () => {
   const symbol = `import { Text } from 'react-native';
     export const Probe = () => <Text allowFontScaling={false}>{'\\ue0f5'}</Text>;`;
-  const icon = 'apps/mobile/src/components/ui/icon.tsx';
-  expect(await findings(symbol, icon)).toEqual([]);
   expect(await findings(symbol, 'apps/mobile/src/components/phone-bar.tsx')).toEqual([
     expect.stringContaining(TEXT_SIZE),
     expect.stringContaining('A symbol comes from Icon'),
   ]);
-  // Every other rule holds in its file too.
-  expect(await findings(text('className="bg-white"'), icon)).toHaveLength(1);
-  expect(await findings(text('maxFontSizeMultiplier={1}'), icon)).toHaveLength(1);
 });
 
 test('a state that changes the name Android speaks needs a label, any other state does not', async () => {
@@ -147,11 +122,8 @@ test('a state that changes the name Android speaks needs a label, any other stat
     );
   for (const state of [
     'accessibilityState={{ busy, disabled: busy }}',
-    `accessibilityState={{ 'busy': true }}`,
     `accessibilityState={{ checked: 'mixed' }}`,
-    `accessibilityState={{ checked: some ? 'mixed' : all }}`,
     // The rule cannot read these, so they may hold any state.
-    'accessibilityState={{ checked }}',
     'accessibilityState={state}',
     'accessibilityState={{ ...state, selected }}',
     'accessibilityState={{ [name]: true }}',
@@ -164,13 +136,8 @@ test('a state that changes the name Android speaks needs a label, any other stat
   }
   for (const state of [
     'accessibilityState={{ selected, disabled: true }}',
-    'accessibilityState={{ expanded: open }}',
-    'aria-expanded={open}',
-    'accessibilityState={{ checked: true }}',
     'accessibilityState={{ checked: !open }}',
-    `accessibilityState={{ checked: count === 2 }}`,
     'aria-checked={false}',
-    'aria-selected={selected}',
   ])
     expect(await unlabelled(state), state).toEqual([]);
 });

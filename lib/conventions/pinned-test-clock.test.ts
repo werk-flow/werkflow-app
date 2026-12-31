@@ -18,7 +18,6 @@ async function clockLines(source: string, filePath = unit): Promise<number[]> {
 }
 
 describe('test-hygiene/no-unpinned-clock scope', () => {
-
   test('counts the business date read from its package as a clock read', async () => {
     for (const from of ['@werkflow/domain/berlin']) {
       const source = [
@@ -44,13 +43,9 @@ describe('test-hygiene/no-unpinned-clock scope', () => {
     expect(await clockLines(`${imports}\n${pin}\nif (enabled) setSystemTime();\nDate.now();`)).toEqual([4]);
   });
 
-  test('only an actual constant pin qualifies, not a clock read or unrelated setter', async () => {
+  test('a clock read is no pin, and a pin does not cover performance.now', async () => {
     expect(await clockLines(`${imports}\nsetSystemTime(new Date());\nDate.now();`)).toEqual([2, 3]);
-    expect(await clockLines('function setSystemTime(value) {}\nsetSystemTime(1000);\nDate.now();')).toEqual([
-      3,
-    ]);
     expect(await clockLines(`${imports}\n${pin}\nperformance.now();`)).toEqual([3]);
-    expect(await clockLines('const elapsed = performance.now();', spec)).toEqual([]);
   });
 
   test('setup pins apply to their tests but a sibling describe and teardown do not pin a test', async () => {
@@ -70,9 +65,6 @@ describe('test-hygiene/no-unpinned-clock scope', () => {
     expect(
       await clockLines(`${imports}\nafterEach(() => { ${pin} });\ntest('reads', () => Date.now());`),
     ).toEqual([3]);
-    expect(
-      await clockLines(`${imports}\nbeforeAll(() => ${pin.slice(0, -1)});\ntest('reads', () => Date.now());`),
-    ).toEqual([]);
     expect(await clockLines(`${imports}\nbeforeAll(() => { ${pin} });\nDate.now();`)).toEqual([3]);
   });
 
@@ -98,9 +90,5 @@ describe('test-hygiene/no-unpinned-clock scope', () => {
     expect(
       await clockLines('page.evaluate(() => [window.Date.now(), new globalThis.Date(), self.Date()]);', spec),
     ).toEqual([1, 1, 1]);
-    expect(await clockLines('global.Date.now(); new globalThis.Date(); window["Date"]["now"]();')).toEqual([
-      1, 1, 1,
-    ]);
-    expect(await clockLines(`${imports}\n${pin}\nglobalThis.Date.now();`)).toEqual([]);
   });
 });

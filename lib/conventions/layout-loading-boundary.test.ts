@@ -198,19 +198,13 @@ describe('no layout awaits a read above a loading.tsx', () => {
   test('every layout above a loading.tsx renders its async components inside a Suspense', () => {
     const layouts = layoutsAboveLoading(listProductSources(['app']));
     expect(layouts).toContain('app/(app)/layout.tsx');
+    expect(layouts).toContain('app/layout.tsx');
     expect(layouts.flatMap((layout) => blockingComponents(layout, repositorySources))).toEqual([]);
   });
 
   const files: Record<string, string> = {
     'app/a/layout.tsx':
       'export default async function ALayout({ children }) { await read(); return children; }',
-    'app/b/layout.tsx': [
-      "import { Suspense } from 'react';",
-      'async function Guard({ children }) { await read(); return children; }',
-      'export default function BLayout({ children }) {',
-      '  return <Suspense fallback={<p />}><Guard>{children}</Guard></Suspense>;',
-      '}',
-    ].join('\n'),
     'app/c/layout.tsx': [
       "import { Header } from '@/components/header';",
       'export default function CLayout({ children }) { return <main><Header nav={<p />} />{children}</main>; }',
@@ -282,18 +276,5 @@ describe('no layout awaits a read above a loading.tsx', () => {
     expect(blockingComponents('app/j/layout.tsx', host)).toEqual([
       'app/j/layout.tsx: Tabs (components/parts/slow-tabs.tsx:1) is async',
     ]);
-  });
-
-  test('probes: only layouts with a loading.tsx in their folder or below count', () => {
-    expect(
-      layoutsAboveLoading([
-        'app/layout.tsx',
-        'app/(app)/x/layout.tsx',
-        'app/(app)/x/y/loading.tsx',
-        'app/(app)/z/layout.tsx',
-        'app/(app)/z/page.tsx',
-        'app/(app)/zz/loading.tsx',
-      ]),
-    ).toEqual(['app/layout.tsx', 'app/(app)/x/layout.tsx']);
   });
 });

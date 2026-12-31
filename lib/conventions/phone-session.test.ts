@@ -1,5 +1,4 @@
-// Rule test: the phone's sign-out, navigation and native sheet boundaries.
-// check:changed scans docs/technical/security.md
+// Rule test: the phone's navigation and native sheet boundaries.
 // check:changed scans apps/mobile/src/app/{+not-found,_layout}.tsx
 // check:changed scans apps/mobile/src/components/ui/sheet.tsx
 import { expect, test } from 'bun:test';

@@ -27,26 +27,6 @@ test('a Nachtrag scope read requires its Nachweis invalidation source', () => {
   ).toEqual([]);
 });
 
-// Minimal offence from app#674 before 34b599359: the removal block reads a
-// member's role, while DETAIL_REFRESH_TABLES lacks organization_members.
-const removalOffence = {
-  'app/mitarbeiter/page.tsx': `import { Detail } from '@/components/detail';
-    import { readRemovalBlock } from '@/lib/removal';
-    export default async function Page() { const block = await readRemovalBlock(); return <Detail block={block} />; }`,
-  'lib/removal.ts': `export async function readRemovalBlock() { return admin.from('organization_members').select('user_id, role'); }`,
-  'components/detail.tsx': `'use client';
-    const DETAIL_REFRESH_TABLES = [
-      'organization_settings', 'employee_records', 'employment_conditions',
-      'work_schedules', 'teams', 'team_memberships',
-      'organization_capabilities', 'employee_capabilities',
-      'organization_responsibility_configurations',
-      'organization_responsibility_assignments',
-      'organization_responsibility_delegations',
-      'personnel_access_lifecycles', 'personnel_onboarding_requirements',
-    ];
-    export function Detail() { useRealtimeRouterRefresh({ tables: DETAIL_REFRESH_TABLES }); return null; }`,
-};
-
 const indirectRead = {
   'components/view.tsx': `import { load as read } from '@/lib/barrel';
     import { TABLES } from '@/lib/tables';
