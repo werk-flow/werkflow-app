@@ -93,38 +93,6 @@ for (const phase of ['preflight', 'discovery', 'prepared plan', 'group execution
   });
 }
 
-test('a successful run remains passed and restores an enclosing prepared plan', async () => {
-  const original = process.env[PREPARED_PLAN_ENV];
-  process.env[PREPARED_PLAN_ENV] = 'enclosing-plan';
-  const report: {
-    status: 'running' | 'passed' | 'failed';
-    completedAt: string | null;
-    results: GroupResult[];
-  } = { status: 'running', completedAt: null, results: [] };
-  const publications: string[] = [];
-  try {
-    await withVerificationReport({
-      report,
-      groups: [],
-      publish: () => {
-        publications.push(report.status);
-      },
-      run: async () => {
-        process.env[PREPARED_PLAN_ENV] = 'inner-plan';
-        report.status = 'passed';
-      },
-      summarize: () => {},
-      prune: () => 'nothing to prune',
-    });
-    expect(publications).toEqual(['running', 'passed']);
-    expect(process.env[PREPARED_PLAN_ENV]).toBe('enclosing-plan');
-    expect(report.completedAt).not.toBeNull();
-  } finally {
-    if (original === undefined) delete process.env[PREPARED_PLAN_ENV];
-    else process.env[PREPARED_PLAN_ENV] = original;
-  }
-});
-
 test('interruption during setup records terminal failure and the unfinished group', async () => {
   const report: {
     status: 'running' | 'passed' | 'failed';

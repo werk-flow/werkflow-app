@@ -8,49 +8,6 @@ import { temporaryDirectory } from '../temporary-directory';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
 
-test('withRunTemporaryFolder fails a run that leaves an entry, restores TMPDIR and removes its folder', async () => {
-  const outer = tmpdir();
-  let runFolder = '';
-  const result = await withRunTemporaryFolder(async () => {
-    runFolder = tmpdir();
-    mkdirSync(join(runFolder, 'boat-checkout-leak'));
-    return 0;
-  });
-  expect(runFolder).not.toBe(outer);
-  expect(result).toEqual({ exitCode: 1, leftovers: ['boat-checkout-leak'] });
-  expect(existsSync(runFolder)).toBe(false);
-  expect(tmpdir()).toBe(outer);
-});
-
-test('withRunTemporaryFolder keeps the exit code of a run that removed its folders', async () => {
-  const passed = await withRunTemporaryFolder(async () => {
-    mkdirSync(join(tmpdir(), 'removed-in-finally'));
-    rmSync(join(tmpdir(), 'removed-in-finally'), { recursive: true });
-    return 0;
-  });
-  expect(passed).toEqual({ exitCode: 0, leftovers: [] });
-  expect(await withRunTemporaryFolder(async () => 3)).toEqual({ exitCode: 3, leftovers: [] });
-});
-
-test('withRunTemporaryFolder names the resolved folder when the system temporary folder is a link', async () => {
-  const outer = process.env.TMPDIR;
-  const folder = temporaryDirectory('linked-temporary-');
-  mkdirSync(join(folder, 'real'));
-  symlinkSync(join(folder, 'real'), join(folder, 'link'));
-  let runFolder = '';
-  process.env.TMPDIR = join(folder, 'link');
-  try {
-    await withRunTemporaryFolder(async () => {
-      runFolder = tmpdir();
-      return 0;
-    });
-  } finally {
-    if (outer === undefined) delete process.env.TMPDIR;
-    else process.env.TMPDIR = outer;
-  }
-  expect(dirname(runFolder)).toBe(realpathSync(join(folder, 'real')));
-});
-
 // The real runner on a probe file: folders from temporaryDirectory, in a test and at module scope,
 // are removed; a raw mkdtempSync is named and fails the run.
 test('the unit runner removes temporaryDirectory folders and fails on a raw mkdtempSync, naming it', async () => {

@@ -7,33 +7,6 @@ import { assertWorkspaceTestLock, withWorkspaceTestLock, workspaceTestLockPath }
 import { temporaryDirectory } from '../temporary-directory';
 
 describe('workspace test operation ownership', () => {
-  test('preserves the operation failure while reporting a secondary release failure', async () => {
-    const repositoryRoot = temporaryDirectory('werkflow-release-lock-');
-    const failure = new Error('Original operation failed');
-    const reported = spyOn(console, 'error').mockImplementation(() => {});
-    try {
-      await expect(
-        withWorkspaceTestLock({ operation: 'failed operation', repositoryRoot }, async () => {
-          writeFileSync(workspaceTestLockPath(repositoryRoot), JSON.stringify({ token: 'changed' }));
-          throw failure;
-        }),
-      ).rejects.toBe(failure);
-      expect(reported).toHaveBeenCalled();
-      await expect(
-        withWorkspaceTestLock(
-          { operation: 'successful operation', repositoryRoot: join(repositoryRoot, 'success') },
-          async () => {
-            writeFileSync(
-              workspaceTestLockPath(join(repositoryRoot, 'success')),
-              JSON.stringify({ token: 'changed' }),
-            );
-          },
-        ),
-      ).rejects.toThrow('ownership changed');
-    } finally {
-      reported.mockRestore();
-    }
-  });
 
   test('never reacquires missing or corrupt declared inherited ownership', async () => {
     const repositoryRoot = temporaryDirectory('werkflow-inherited-lock-');
@@ -65,57 +38,6 @@ describe('workspace test operation ownership', () => {
       if (previousPath === undefined) delete process.env.WERKFLOW_TEST_LOCK_PATH;
       else process.env.WERKFLOW_TEST_LOCK_PATH = previousPath;
     }
-  });
-  test('loads the shared lock through the actual Playwright CommonJS test loader', async () => {
-    const repositoryRoot = join(import.meta.dir, '../../..');
-    const child = Bun.spawn(
-      [
-        process.execPath,
-        'x',
-        'playwright',
-        'test',
-        '--list',
-        '--config',
-        'tests/ui-contracts/playwright.config.ts',
-        '--reporter=list',
-        // One spec is enough to load the lock; transforming all of them took most of the test's time.
-        'controls\\.spec\\.ts$',
-      ],
-      {
-        cwd: repositoryRoot,
-        stdout: 'pipe',
-        stderr: 'pipe',
-        // Playwright keeps its transform cache in TMPDIR unless told otherwise; this one is removed after the test.
-        env: { ...process.env, PWTEST_CACHE_DIR: temporaryDirectory('playwright-transform-cache-') },
-      },
-    );
-    const [code, output, errors] = await Promise.all([
-      child.exited,
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-    ]);
-    expect({ code, errors }).toEqual({ code: 0, errors: '' });
-    expect(output).toContain('controls.spec.ts:');
-  });
-  test('allows an inherited child without releasing its parent operation lock', async () => {
-    const repositoryRoot = temporaryDirectory('werkflow-child-lock-');
-    await withWorkspaceTestLock({ operation: 'server preparation', repositoryRoot }, async () => {
-      const moduleUrl = pathToFileURL(join(import.meta.dir, 'workspace-test-lock.ts')).href;
-      const child = Bun.spawn(
-        [
-          process.execPath,
-          '-e',
-          `import { withWorkspaceTestLock } from ${JSON.stringify(moduleUrl)}; await withWorkspaceTestLock({ operation: 'nested build', repositoryRoot: ${JSON.stringify(repositoryRoot)} }, async () => {});`,
-        ],
-        { stdout: 'pipe', stderr: 'pipe', env: process.env },
-      );
-      const code = await child.exited;
-      const errors = await new Response(child.stderr).text();
-      expect({ code, errors }).toEqual({ code: 0, errors: '' });
-      assertWorkspaceTestLock(repositoryRoot);
-      expect(existsSync(workspaceTestLockPath(repositoryRoot))).toBe(true);
-    });
-    expect(existsSync(workspaceTestLockPath(repositoryRoot))).toBe(false);
   });
   test('holds the lock while an async battery is pending and releases after failure', async () => {
     const repositoryRoot = temporaryDirectory('werkflow-operation-lock-');

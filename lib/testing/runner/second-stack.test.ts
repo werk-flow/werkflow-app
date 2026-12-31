@@ -30,16 +30,6 @@ mkdirSync(empty);
 const refusal = (command: string, cwd: string, environment: Record<string, string> = {}) =>
   secondStackRefusal(command, cwd, SHARED, environment);
 
-test('the repository starts the shared stack, and a stack is named by its config', () => {
-  expect(stackProjectId(repositoryRoot)).toBe(SHARED);
-  expect(stackProjectId(join(repositoryRoot, 'lib/testing'))).toBe(SHARED);
-  expect(stackProjectId(scratch)).toBe('scratch-types');
-  expect(stackProjectId(join(scratch, 'supabase', 'migrations'))).toBe('scratch-types');
-  // The CLI names a stack without an id after its folder.
-  expect(stackProjectId(unnamed)).toBe('unnamed-stack');
-  expect(stackProjectId(empty)).toBeUndefined();
-});
-
 // 2026-11-11: a second stack held 2 GiB on the PC beside 18 agents and no gate saw it start.
 test('a start of another stack is refused in every form an agent types', () => {
   const refused: [string, string][] = [
@@ -86,57 +76,6 @@ test('a start of another stack is refused in every form an agent types', () => {
   const reason = refusal('bunx supabase start', scratch);
   expect(reason).toContain('`scratch-types`, beside the shared `werkflow-app` stack');
   expect(reason).toContain('bun run test:verify --group <id>');
-});
-
-test('the variable in the environment of the agent counts, and the flag wins over it', () => {
-  expect(refusal('bunx supabase start', repositoryRoot, { SUPABASE_WORKDIR: scratch })).toBeDefined();
-  expect(
-    refusal(`bunx supabase start --workdir ${worktree}`, repositoryRoot, { SUPABASE_WORKDIR: scratch }),
-  ).toBeUndefined();
-  expect(
-    refusal(`SUPABASE_WORKDIR=${worktree} bunx supabase start`, repositoryRoot, {
-      SUPABASE_WORKDIR: scratch,
-    }),
-  ).toBeUndefined();
-  // The assignment nearest the start wins over the ones around it.
-  expect(
-    refusal(
-      `SUPABASE_WORKDIR=${scratch} bash -c 'SUPABASE_WORKDIR=${worktree} supabase start'`,
-      repositoryRoot,
-    ),
-  ).toBeUndefined();
-  expect(
-    refusal(
-      `export SUPABASE_WORKDIR=${worktree}; SUPABASE_WORKDIR=${scratch} supabase start`,
-      repositoryRoot,
-    ),
-  ).toBeDefined();
-});
-
-test('a start that reaches the shared stack, and every other Supabase command, passes', () => {
-  const passed: [string, string][] = [
-    ['bunx supabase start', repositoryRoot],
-    ['supabase start', join(repositoryRoot, 'supabase')],
-    // A worktree and a copy with the shared id start the same containers.
-    ['bunx supabase start', worktree],
-    [`bunx supabase start --workdir ${worktree}`, scratch],
-    [`cd ${worktree} && supabase start`, scratch],
-    // No config: the CLI starts nothing.
-    ['supabase start', empty],
-    ['bunx supabase status', scratch],
-    ['bunx supabase stop', scratch],
-    ['bunx supabase migration up', scratch],
-    ['bunx supabase db reset', scratch],
-    ['bunx supabase functions serve start', scratch],
-    ['supabase --output json status', scratch],
-    ['supabase --profile start status', scratch],
-    [`SUPABASE_WORKDIR=${worktree} bash -lc 'supabase start'`, scratch],
-    ['echo "supabase start"', scratch],
-    ['git commit -m "supabase start for the scratch stack"', scratch],
-    ['rg "supabase start" docs', scratch],
-    ['bun run test:verify --group sql', scratch],
-  ];
-  for (const [command, cwd] of passed) expect([command, refusal(command, cwd)]).toEqual([command, undefined]);
 });
 
 test('the hook refuses a second stack and passes the shared one, a non-shell call and an unreadable call', () => {

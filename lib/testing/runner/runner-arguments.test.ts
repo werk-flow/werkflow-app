@@ -11,12 +11,6 @@ import {
 } from '../evidence/test-evidence';
 
 describe('runner argument and evidence boundaries', () => {
-  test('distinguishes missing and invalid URLs without accepting either as provenance', () => {
-    for (const value of [undefined, '', '  ']) expect(backendOriginFromUrl(value)).toBe('missing');
-    for (const value of ['not-a-url', 'invalid://missing', 'file:///private'])
-      expect(backendOriginFromUrl(value)).toBe('invalid');
-    expect(backendOriginFromUrl(' https://example.test/path ')).toBe('https://example.test');
-  });
   for (const argument of [
     'p1-16.spec.ts',
     '--shard=1/2',

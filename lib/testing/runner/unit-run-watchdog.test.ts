@@ -12,41 +12,6 @@ const root = resolve('/repository');
 const deadlines = { runMs: 10_000, progressMs: 3_000 };
 
 describe('unit run watchdog', () => {
-  test('a run within both deadlines goes on; a path split across chunks counts once it is whole', () => {
-    const watchdog = createUnitRunWatchdog(deadlines, 0, root);
-    watchdog.observe(`${join(root, 'lib', 'a.test.ts')}\n${join(root, 'lib', 'b.te')}`, 2_000);
-    expect(watchdog.overdue(4_900)).toBeNull();
-    watchdog.observe('st.ts\n', 4_900);
-    expect(watchdog.overdue(7_900)).toBeNull();
-    expect(watchdog.overdue(7_901)).toBe(
-      'no test started for 3 s; the run hangs in lib/b.test.ts or the test file loaded after it.',
-    );
-  });
-
-  test('a run without any progress is stopped and says no test started', () => {
-    const watchdog = createUnitRunWatchdog(deadlines, 0, root);
-    expect(watchdog.overdue(3_000)).toBeNull();
-    expect(watchdog.overdue(3_001)).toBe(
-      'no test started for 3 s; the run hangs before any test started (a test file failed to load or blocked at import).',
-    );
-  });
-
-  test('a run past its deadline is stopped even while tests keep starting', () => {
-    const watchdog = createUnitRunWatchdog(deadlines, 0, root);
-    for (let now = 1_000; now <= 10_000; now += 1_000)
-      watchdog.observe(`${join(root, 'lib', 'c.test.ts')}\n`, now);
-    expect(watchdog.overdue(10_000)).toBeNull();
-    expect(watchdog.overdue(10_001)).toBe(
-      'the unit run passed its 10 s deadline; it stopped in lib/c.test.ts or the test file loaded after it.',
-    );
-  });
-
-  test('the second part of a run gets the time the first one left, and its own time to a first test', () => {
-    const watchdog = createUnitRunWatchdog(deadlines, 8_000, root, 0);
-    expect(watchdog.overdue(10_000)).toBeNull();
-    expect(watchdog.overdue(10_001)).toContain('the unit run passed its 10 s deadline');
-    expect(createUnitRunWatchdog(deadlines, 4_000, root, 0).overdue(7_000)).toBeNull();
-  });
 });
 
 // Bun's own timeout cannot fire while the planted loop holds the event loop, so

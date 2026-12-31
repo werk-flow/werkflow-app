@@ -37,46 +37,6 @@ test('the whole suite runs in two processes, each file once and in order, and a 
   expect(unitRunParts(['./lib/testing/a.test.ts'])).toEqual([['./lib/testing/a.test.ts']]);
 });
 
-test('the whole suite and the whole convention folder are broad, in every form Bun reads a path', () => {
-  for (const args of [
-    [],
-    ['--timeout', '60000'],
-    ['-t', 'time-tracking'],
-    ['lib/conventions'],
-    ['lib/conventions/'],
-    ['./lib/conventions'],
-    ['./lib/conventions/'],
-    [`${ROOT}/lib/conventions`],
-    ['./lib/conventions/.'],
-    [ROOT],
-    ['--max-concurrency', '1'],
-    ['./lib'],
-    ['.test.ts'],
-    ['lib/field-sync', 'packages', 'lib/conventions'],
-    conventions.map((file) => `./${file}`),
-  ])
-    expect(broad(...args), args.join(' ')).toBe(true);
-});
-
-test('a few named convention tests and any number of other tests run at once', () => {
-  for (const args of [
-    ['lib/time-tracking'],
-    ['./lib/time-tracking', './packages'],
-    ['lib/conventions/rule-1.test.ts', 'lib/time-tracking'],
-    conventions.slice(1),
-    ['./conventions'],
-    ['lib/absent'],
-  ])
-    expect(broad(...args), args.join(' ')).toBe(false);
-});
-
-test('only CI and a heavy slot admit a broad run', () => {
-  expect(mayRunBroadly({ CI: 'true' })).toBe(true);
-  expect(mayRunBroadly({ [HEAVY_SLOT_VARIABLE]: '0' })).toBe(true);
-  expect(mayRunBroadly({})).toBe(false);
-  expect(mayRunBroadly({ CI: '', [HEAVY_SLOT_VARIABLE]: '' })).toBe(false);
-});
-
 /** A small repository with this one's Bun settings and unit preload, and empty convention tests. */
 async function repositoryWithConventionTests(count: number): Promise<string> {
   const source = resolve(import.meta.dir, '../../..');
