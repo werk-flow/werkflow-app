@@ -538,6 +538,9 @@ function seededRowActionsButton(context: SurfaceContext) {
   return leistungRowActionsButton(leistungRow(context.page, seededLeistungName(context)));
 }
 
+/** The next step only this stage offers: it proves the stage where „Weitere Aktionen“ stands on several. */
+const STAGE_STEPS = { offen: 'Annahme erfassen', angenommen: 'In Arbeit übernehmen' } as const;
+
 /** A rare step of a decided-on offer, in its menu „Weitere Aktionen“. */
 async function offerDecisionMenuItem(
   context: SurfaceContext,
@@ -559,8 +562,11 @@ async function offerDecisionButton(
   stage: Extract<OfferDecisionStage, 'offen' | 'angenommen'>,
   name: string,
 ): Promise<Locator> {
-  const button = page.getByRole('main').getByRole('button', { name, exact: true });
-  if (/\/angebote\/[0-9a-f-]{36}$/.test(page.url()) && (await button.count()) === 1) return button;
+  const main = page.getByRole('main');
+  const button = main.getByRole('button', { name, exact: true });
+  const stageStep = main.getByRole('button', { name: STAGE_STEPS[stage], exact: true });
+  const onOffer = /\/angebote\/[0-9a-f-]{36}$/.test(page.url());
+  if (onOffer && (await stageStep.count()) === 1 && (await button.count()) === 1) return button;
   const offerId = await surfaceFixture(world, `commercial.offer-decision-${stage}`, () =>
     seedDecidedOffer(
       world,

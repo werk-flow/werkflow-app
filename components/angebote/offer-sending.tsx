@@ -33,6 +33,7 @@ import {
 } from '@/lib/offers/types';
 import type { OfferExtraBlock } from '@/lib/orders/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { useKeptOfferGuard } from './kept-offer';
 import { OfferExtraFailure } from './offer-extra-note';
 import { useOfferUnsaved } from './offer-unsaved';
 
@@ -114,8 +115,7 @@ function useOfferSend(offer: SendableOffer, preview: PdfPreview, onSent: () => v
   // The action's answer carries the page with the sent offer; the dialog stays pending until it is on screen.
   const settle = useSettleOnChange(offer.version);
   const channelError = channel ? undefined : 'Wähle, wie du das Angebot gesendet hast.';
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
+  const submit = () => {
     setAttempted(true);
     if (focusFirstInvalidField({ [CHANNEL_FIELD_ID]: channelError }) || !channel) return;
     // Sending freezes the draft: what the editor holds unsaved would be lost.
@@ -175,12 +175,45 @@ function useDraftVersions(offer: SendableOffer, sendable: boolean): [number, num
   return [shown.version, shown.contentVersion];
 }
 
-/** Why the draft cannot be sent as it is; a failed read of its Nachtrag brings its retry. */
-function sendBlockerNote(offer: SendableOffer, extraBlock: OfferExtraBlock) {
-  if (extraBlock === 'unknown') return <OfferExtraFailure />;
-  const reason =
-    extraBlock === 'outdated' ? 'order_extra_changed' : offerSendBlocker(offer, getBusinessTodayIso());
+/** Why the offer cannot be sent as it is; a failed read of its Nachtrag brings its retry. */
+function sendBlockerNote(offer: SendableOffer, draft: boolean, extraBlock: OfferExtraBlock) {
+  if (draft && extraBlock === 'unknown') return <OfferExtraFailure />;
+  const reason = !draft
+    ? 'offer_not_editable'
+    : extraBlock === 'outdated'
+      ? 'order_extra_changed'
+      : offerSendBlocker(offer, getBusinessTodayIso());
   return reason && <p className="text-sm text-muted-foreground">{SEND_FAILURE_MESSAGES[reason]}</p>;
+}
+
+/** The PDF in its own tab once it is there, and the send unless something blocks it. */
+function PreviewActions({
+  url,
+  sendable,
+  pending,
+}: {
+  url: string | undefined;
+  sendable: boolean;
+  pending: boolean;
+}) {
+  if (!sendable && !url) return null;
+  return (
+    <DialogFooter data-pattern-region="actions" className="shrink-0 border-t pt-4">
+      {url && (
+        <Button variant="outline" className={BUTTON_WIDTH['form-submit']} asChild>
+          <a href={url} target="_blank" rel="noreferrer">
+            <ExternalLink className="size-4" />
+            In neuem Tab öffnen
+          </a>
+        </Button>
+      )}
+      {sendable && (
+        <Button size="form-submit" pending={pending} type="submit" disabled={pending}>
+          Als gesendet festhalten
+        </Button>
+      )}
+    </DialogFooter>
+  );
 }
 
 /**
@@ -208,11 +241,20 @@ export function OfferPreviewDialog({
   });
   const send = useOfferSend(offer, preview, onClose);
   const unsaved = useOfferUnsaved();
-  const blocker = sendBlockerNote(offer, extraBlock);
+  const guard = useKeptOfferGuard(send.submit);
+  // The own send keeps its controls while it settles; any other offer that is no draft has none.
+  const blocker = sendBlockerNote(offer, sendable || send.pending, extraBlock);
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()} pending={send.pending}>
       <DialogContent data-pattern="dialog" size="form">
-        <form onSubmit={send.submit} className="contents" noValidate>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            guard.onWrite();
+          }}
+          className="contents"
+          noValidate
+        >
           <DialogHeader data-pattern-region="header" className="text-left">
             <DialogTitle className="pr-8">Vorschau {offer.offerNumber}</DialogTitle>
             <DialogDescription>
@@ -247,24 +289,9 @@ export function OfferPreviewDialog({
               </>
             )}
           </DialogBody>
+          {!blocker && guard.feedback}
           {!blocker && <ErrorText>{send.error}</ErrorText>}
-          {(!blocker || preview.data) && (
-            <DialogFooter data-pattern-region="actions" className="shrink-0 border-t pt-4">
-              {preview.data && (
-                <Button variant="outline" className={BUTTON_WIDTH['form-submit']} asChild>
-                  <a href={preview.data.url} target="_blank" rel="noreferrer">
-                    <ExternalLink className="size-4" />
-                    In neuem Tab öffnen
-                  </a>
-                </Button>
-              )}
-              {!blocker && (
-                <Button size="form-submit" pending={send.pending} type="submit" disabled={send.pending}>
-                  Als gesendet festhalten
-                </Button>
-              )}
-            </DialogFooter>
-          )}
+          <PreviewActions url={preview.data?.url} sendable={!blocker} pending={send.pending} />
         </form>
       </DialogContent>
     </Dialog>

@@ -281,6 +281,12 @@ begin
     '38590000-0000-4000-8000-000000000002', '38590000-0000-4000-8000-000000000010', %L, 4, gen_random_uuid(),
     '[]', '{"netCents": 0, "taxCents": 0, "grossCents": 0, "positionTypes": true}')$statement$,
     pg_temp.id('drafting')), 'offer_not_editable');
+  perform pg_temp.expect_refusal('a send of the closed draft', format($statement$select public.send_offer(
+    '38590000-0000-4000-8000-000000000002', '38590000-0000-4000-8000-000000000010', %L, 4, 4, gen_random_uuid(),
+    'post', (now() at time zone 'Europe/Berlin')::date, 'Hausverwaltung Lindenhof GmbH', 'Hofweg 1, 10117 Berlin',
+    '{"site": null, "positionTypes": true}', '38590000-0000-4000-8000-000000000399',
+    '38590000-0000-4000-8000-000000000010/38590000-0000-4000-8000-000000000399/Angebot.pdf', 'Angebot.pdf', 2048,
+    repeat('b', 64))$statement$, pg_temp.id('drafting')), 'offer_not_editable');
 end;
 $$;
 
