@@ -16,9 +16,6 @@ if (EMBEDDED_VARIANT !== 'test') throw new Error('Only the test app may script i
 
 const SCRIPT_URL = `${APP_VARIANTS.test.backendUrl}/stand-in/dictation`;
 const readScript = async () => dictationScript.nullable().parse(await (await fetch(SCRIPT_URL)).json());
-/** What the script last said about the model. */
-let model: ReturnType<typeof readScript> = Promise.resolve(null);
-const readModel = () => (model = readScript());
 const pause = () => new Promise((resolve) => setTimeout(resolve, 200));
 
 function scripted(native: NativeDictation): NativeDictation {
@@ -54,17 +51,8 @@ function scripted(native: NativeDictation): NativeDictation {
       tell = listener;
       return native.addListener(name, listener);
     },
-    async state() {
-      const script = await model;
-      if (!script) return native.state();
-      return script.model === 'unclear'
-        ? { model: script.model, reason: 'capabilityOnly' }
-        : { model: script.model };
-    },
-    async install() {
-      if (!(await readModel())) return native.install();
-      while ((await readModel())?.model === 'missing') await pause();
-    },
+    state: () => native.state(),
+    install: () => native.install(),
     async permission() {
       // The one answer before the microphone that the app waits for without a limit.
       while ((await readScript())?.until === 'starting') await pause();
@@ -98,11 +86,29 @@ const native = requireNativeModule<NativeDictation>('WerkFlowDictation');
 // before a flow reaches the microphone, and the app's own limit stays as it is.
 void native.state().catch(() => undefined);
 const engine = dictationEngine(scripted(native));
+/**
+ * The model's state comes from here and not from `scripted`: the app waits a few seconds for the phone's answer,
+ * and a stalled simulator needs longer to read the script.
+ */
 export const phoneDictation: DictationEngine = {
   ...engine,
   async state() {
-    // The app waits a few seconds for the phone's answer. A stalled simulator needs longer to read the script.
-    await readModel().catch(() => undefined);
-    return engine.state();
+    try {
+      const script = await readScript();
+      if (!script) return await engine.state();
+      const { model } = script;
+      return model === 'unclear' ? { model, reason: 'capabilityOnly' } : { model };
+    } catch {
+      return { model: 'error' };
+    }
+  },
+  async install() {
+    try {
+      if (!(await readScript())) return await engine.install();
+      while ((await readScript())?.model === 'missing') await pause();
+      return { failed: false, state: await phoneDictation.state() };
+    } catch {
+      return { failed: true, state: { model: 'error' } };
+    }
   },
 };

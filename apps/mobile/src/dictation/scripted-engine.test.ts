@@ -187,6 +187,17 @@ if (!VARIANT) {
     }
   });
 
+  test('two questions at once each get the answer to their own read', async () => {
+    script('model=installed');
+    const lost = Promise.withResolvers<void>();
+    slow = lost.promise;
+    const failing = phoneDictation.state();
+    slow = undefined;
+    const answered = phoneDictation.state();
+    lost.reject(new Error('disconnected'));
+    expect(await Promise.all([failing, answered])).toEqual([{ model: 'error' }, { model: 'installed' }]);
+  });
+
   test('a start waits before the microphone, and a download until German is there', async () => {
     script('until=starting&model=missing');
     const order: string[] = [];
