@@ -22,6 +22,7 @@ import {
   type DerivedProjectStatus,
 } from '@/lib/jobs/types';
 import type { LedProjectOverview } from '@/lib/projects/work-lead-types';
+import { isEventForRow } from '@/lib/realtime/events';
 import { workArtifactTimeOptions } from '@/lib/work-artifacts/time-options';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
@@ -61,11 +62,12 @@ type ProjectDetailContentProps = ProjectPageProps & {
 
 type ProjectDetailRealtimeOptions = {
   router: ReturnType<typeof useRouter>;
-  liveProjectId: string;
+  liveProject: Project;
   office: boolean;
 };
 
-function useProjectDetailRealtime({ router, liveProjectId, office }: ProjectDetailRealtimeOptions) {
+function useProjectDetailRealtime({ router, liveProject, office }: ProjectDetailRealtimeOptions) {
+  const { id: liveProjectId, clientId } = liveProject;
   // Server props are the authority for project and job facts: Realtime
   // changes trigger a debounced route refresh, and useProjectDetailState
   // adopts the fresh props during render.
@@ -86,6 +88,7 @@ function useProjectDetailRealtime({ router, liveProjectId, office }: ProjectDeta
 
   useRealtimeRouterRefresh({
     tables: [
+      'clients',
       'client_sites',
       'client_contacts',
       'profile_signals',
@@ -96,6 +99,8 @@ function useProjectDetailRealtime({ router, liveProjectId, office }: ProjectDeta
       'inventory_locations',
     ],
     enabled: office,
+    // Another project's customer cannot show here.
+    eventFilter: (event) => event.table !== 'clients' || (!!clientId && isEventForRow(event, clientId)),
   });
 
   // Deliberate narrow event consumer: leaving the page of a project another
@@ -150,7 +155,7 @@ export function useProjectDetailState(content: ProjectPageProps, office: boolean
   const { timeView, projectTimeEntries, projectTimeSummary, isLoadingTime, timeLoadError } =
     useProjectDetailTime(liveProject.id, liveJobs);
 
-  useProjectDetailRealtime({ router, liveProjectId: liveProject.id, office });
+  useProjectDetailRealtime({ router, liveProject, office });
 
   const artifactOptions = useProjectArtifactOptions(reads.instructions.shown, projectTimeEntries);
 
@@ -261,7 +266,14 @@ export function ProjectEvidence({
   );
 }
 
-export function ProjectFiles({ state, office }: ProjectRegionProps) {
+export function ProjectFiles({
+  state,
+  office,
+  pageStale = false,
+}: ProjectRegionProps & {
+  /** The whole page shows its last read, so its files are outdated too. */
+  pageStale?: boolean;
+}) {
   const { liveProject } = state;
   const { documents, documentGroups } = state.reads;
   if (!documents.shown) return <RegionLoadError title="Dokumente konnten nicht geladen werden" />;
@@ -280,6 +292,14 @@ export function ProjectFiles({ state, office }: ProjectRegionProps) {
         emphasizeUpload={false}
         canUpload={office}
         canManage={office}
+        // An open dialog stands outside the inert region, so it holds its own write back.
+        retryStale={
+          pageStale || documents.stale.stale
+            ? async () => {
+                await documents.stale.onRetry();
+              }
+            : undefined
+        }
       />
     </StaleRegion>
   );

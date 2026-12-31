@@ -196,7 +196,13 @@ export function ProjectRecord(props: ProjectRecordProps) {
               { id: 'projektmaterial', state: { kind: 'ready', content: <ProjectMaterials {...section} /> } },
             ],
             afterFacts: [
-              { id: 'files', state: { kind: 'ready', content: <ProjectFiles state={state} office /> } },
+              {
+                id: 'files',
+                state: {
+                  kind: 'ready',
+                  content: <ProjectFiles state={state} office pageStale={content.pageStale} />,
+                },
+              },
             ],
           },
           continuation: [

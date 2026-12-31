@@ -440,7 +440,7 @@ export function WorkLifecycleCard({
       overview,
       ...(parts.controls && { controls: <div {...lifecycleProps}>{parts.controls}</div> }),
       ...(parts.promotedAction && { promotedAction: parts.promotedAction }),
-      ...(!failure && { history: officeWork.work.history(snapshot, view) }),
+      ...(!failure && { history: officeWork.work.history(snapshot, { ...view, staleNotice: null }) }),
     });
   const jobSteps = officeWork?.jobSteps;
   if (!officeWork || !jobSteps?.record) return overview;

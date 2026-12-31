@@ -30,7 +30,7 @@ import {
   projectLead,
   projectMaterial,
   projectOrder,
-  releasedHandover,
+  projectHandoverWorkspace,
 } from './office-project-example';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { approvedCustomerReport } from './work-artifact-boundaries';
@@ -52,8 +52,10 @@ declare global {
       other?: boolean;
       employee?: boolean;
       cancelled?: boolean;
-      /** The work is done and its Übergabe released; the office person reviews it. */
-      handedOver?: boolean;
+      /** The work is done: the office person reviews its Übergabe, or has released it. */
+      handover?: 'draft' | 'released';
+      /** The customer has this number and the contact none, so „Anrufen“ dials the customer. */
+      customerPhone?: string;
       /** Names as long as customers and offices write them. */
       long?: boolean;
       /** A new project: no job, file, report, step or material yet. */
@@ -131,12 +133,17 @@ function serverAnswer() {
     failed = [],
     other = false,
     cancelled = false,
-    handedOver = false,
+    handover,
+    customerPhone,
     long = false,
     empty = false,
   } = window.uiContractOfficeProject ?? {};
   const name = other ? 'Zweiter' : 'Erster';
-  const client = { ...customerContractRow(long ? LONG : 'Familie Beispiel'), phone: '030 000000' };
+  const client = {
+    ...customerContractRow(long ? LONG : 'Familie Beispiel'),
+    phone: customerPhone ?? '030 000000',
+  };
+  const doneState = handover === 'released' ? 'handed_over' : handover && 'execution_complete';
   const project: Project = {
     id: other ? 'other-project' : 'project',
     organizationId: exampleJob.organizationId,
@@ -145,7 +152,7 @@ function serverAnswer() {
     name: long ? LONG : other ? 'Lüftung Süd' : 'Heizzentrale Nord',
     description: null,
     statusOverride: null,
-    executionStateOverride: cancelled ? 'cancelled' : handedOver ? 'execution_complete' : null,
+    executionStateOverride: cancelled ? 'cancelled' : (doneState ?? null),
     executionOverrideReason: null,
     executionVersion: 1,
     siteId: 'site',
@@ -214,7 +221,7 @@ function serverAnswer() {
     id: 'contact',
     name: long ? LONG : 'Robin Beispiel',
     role: 'Hausverwaltung',
-    phone: '030 000001',
+    phone: customerPhone ? null : '030 000001',
   };
   // The page and the card's own read answer from one Arbeitsstand, so a spec changes it for both.
   const lifecycle = window.uiContractLifecycle;
@@ -223,14 +230,8 @@ function serverAnswer() {
       ...lifecycle.snapshot,
       targetType: 'project',
       targetId: project.id,
-      isLegacy: !cancelled && !handedOver,
-      executionState: cancelled
-        ? 'cancelled'
-        : handedOver
-          ? 'execution_complete'
-          : empty
-            ? 'not_started'
-            : 'in_progress',
+      isLegacy: !cancelled && !handover,
+      executionState: cancelled ? 'cancelled' : (doneState ?? (empty ? 'not_started' : 'in_progress')),
       history: empty ? [] : projectHistory(project.id, cancelled),
       // Two jobs are still open, which the busiest example names before it may be completed.
       gates: { ...lifecycle.snapshot.gates, incompleteProjectChildren: long ? 2 : 0 },
@@ -238,15 +239,15 @@ function serverAnswer() {
   const page = {
     project,
     client,
-    jobs: empty ? [] : projectJobs(project, long, handedOver),
+    jobs: empty ? [] : projectJobs(project, long, !!handover),
     derivedStatus: { statusByJobs: 'in_bearbeitung', progress: 40, trafficLight: 'green' } as const,
     currentUserId: exampleJob.createdBy,
     ...reads,
     lifecycleSnapshot: failed.includes('lifecycleSnapshot') ? null : { ...lifecycle.snapshot },
     handoverWorkspace: failed.includes('handoverWorkspace')
       ? null
-      : handedOver
-        ? releasedHandover(project)
+      : handover
+        ? projectHandoverWorkspace(project, handover)
         : ('not_reviewer' as const),
   };
   const office = {

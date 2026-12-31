@@ -572,7 +572,6 @@
   ],
   "app/(app)/auftraege/projekt/[projectNumber]/page.tsx": [
     "client_requests",
-    "clients",
     "employee_capabilities",
     "employee_records",
     "employment_conditions",
