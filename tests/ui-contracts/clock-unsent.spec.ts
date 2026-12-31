@@ -244,6 +244,8 @@ test('a late event shows „Korrektur nötig“, opens the correction with its c
   await expect(correction.getByLabel('Vorbelegung')).toHaveText(
     /^\d{1,2}\.\d{1,2}\.\d{4} \| \d{2}:\d{2} \| kein Ende$/,
   );
+  // Without a captured end, the start alone may be all there is to file.
+  await expect(correction.getByRole('img', { name: 'Art des Eintrags wählbar' })).toBeAttached();
   await correction.getByRole('button', { name: 'Formular schließen', exact: true }).click();
   expect(await unsentOnDevice(page)).toHaveLength(1);
 
@@ -593,6 +595,8 @@ test('a correction covers the first day only: the next day’s events stay on th
   const correction = page.getByRole('dialog', { name: 'Zeit nachtragen', exact: true });
   // Monday's start and end, never Tuesday's end.
   await expect(correction.getByLabel('Vorbelegung')).toHaveText('9.11.2026 | 07:00 | 16:00');
+  // A filed start alone would let the captured end leave the phone unrecorded, so the form asks for both.
+  await expect(correction.getByRole('img', { name: 'Art des Eintrags wählbar' })).toHaveCount(0);
   await correction.getByRole('button', { name: 'Korrektur einreichen', exact: true }).click();
 
   await expect(section.getByRole('listitem')).toHaveCount(2);

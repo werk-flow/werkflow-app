@@ -25,6 +25,7 @@ export function ManualEntryDialog({
   preselectedDate,
   preselectedClockInTime,
   preselectedClockOutTime,
+  lockEntryMode,
 }: ManualEntryDialogProps) {
   if (!controlledOpen) return null;
   return (
@@ -36,6 +37,8 @@ export function ManualEntryDialog({
           preselectedClockOutTime ?? 'kein Ende',
         ].join(' | ')}
       </output>
+      {/* The real form offers a start or an end alone only while its mode is not locked. */}
+      {!lockEntryMode && <span role="img" aria-label="Art des Eintrags wählbar" />}
       <button
         type="button"
         onClick={() =>

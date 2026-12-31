@@ -111,6 +111,7 @@ function useOutboxAction() {
 /**
  * The addition the first day's kept events prefill: their day, its first start and its last end. A
  * chain of a session the server holds or held is replaced instead (clock-unsent-replacement.tsx).
+ * With a captured end the form asks for start and end: a filed start alone would let that end leave the phone.
  * Notes prefill no time, only the day `noteDay` was captured on.
  */
 function correctionPrefill(day: ClockDeviceView['events'], noteDay: string | undefined) {
@@ -121,7 +122,7 @@ function correctionPrefill(day: ClockDeviceView['events'], noteDay: string | und
   return {
     preselectedDate: parseIsoLocalDate(date),
     ...(first.action === 'start' ? { preselectedClockInTime: formatBerlinTime(first.capturedAt) } : {}),
-    ...(end ? { preselectedClockOutTime: formatBerlinTime(end.capturedAt) } : {}),
+    ...(end ? { preselectedClockOutTime: formatBerlinTime(end.capturedAt), lockEntryMode: true } : {}),
   };
 }
 
