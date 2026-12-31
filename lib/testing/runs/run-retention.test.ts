@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test';
-import { citedRunKeys, prunableRunKeys, type RetentionRun } from './run-retention';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { citedRunKeys, prunableArchiveBytes, prunableRunKeys, type RetentionRun } from './run-retention';
+import { temporaryDirectory } from '../temporary-directory';
 
 const now = Date.parse('2026-09-14T12:00:00.000Z');
 const old = '2026-09-12T10:00:00.000Z';
@@ -106,4 +109,18 @@ test('a failed run is prunable only once its failure is classified and its world
     'classified-interruption',
     'diagnostic-of-classified',
   ]);
+});
+
+test("pruning takes a run's traces and active copy, never its archived world", () => {
+  const root = temporaryDirectory('werkflow-run-retention-');
+  for (const [folder, bytes] of [
+    ['playwright/results', 1000],
+    ['active', 200],
+    ['state', 300],
+  ] as const) {
+    mkdirSync(join(root, 'run-a', folder), { recursive: true });
+    writeFileSync(join(root, 'run-a', folder, 'file'), Buffer.alloc(bytes));
+  }
+  // The folders it weighs are the folders it deletes.
+  expect(prunableArchiveBytes(root, ['run-a'])).toBe(1200);
 });

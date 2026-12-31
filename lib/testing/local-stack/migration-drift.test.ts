@@ -51,6 +51,9 @@ test('a change inside a literal, an identifier or a function body changes the sh
   ] as const)
     expect(sqlShape(FILE.replace(from, to)), to).not.toBe(sqlShape(FILE));
   expect(sqlShape("select 'a  -- b'")).not.toBe(sqlShape("select 'a -- b'"));
+  expect(sqlShape('select "A  b"')).not.toBe(sqlShape('select "A b"'));
+  expect(sqlShape("select E'it\\'s -- here'")).toBe("select E'it\\'s -- here'");
+  expect(sqlShape("select 'it''s -- here'")).toBe("select 'it''s -- here'");
 });
 
 test('drift compares by name and statements, never by version', () => {

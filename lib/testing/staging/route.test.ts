@@ -105,6 +105,23 @@ test("an asset's redirect is followed hop by hop, and the bypass stays on stagin
   expect(route.outcome.aborted).toBe(false);
 });
 
+test('a form post redirected to another host never carries its body there, nor on the hop after it', async () => {
+  const start = `${STAGING_ORIGIN}/api/form`;
+  const host = `https://${DEV}.supabase.co/storage`;
+  for (const status of [301, 302, 303]) {
+    const route = fakeRoute(asset(start, 'POST'), {
+      [start]: { status, location: `${host}/a` },
+      [`${host}/a`]: { status: 307, location: `${host}/b` },
+    });
+    await route.run();
+    // Without its own method and body, a hop repeats the browser's request.
+    expect(route.sent.slice(1).map(({ url, method, postData }) => ({ url, method, postData }))).toEqual([
+      { url: `${host}/a`, method: 'GET', postData: Buffer.alloc(0) },
+      { url: `${host}/b`, method: 'GET', postData: Buffer.alloc(0) },
+    ]);
+  }
+});
+
 test('an empty photo organization id still blocks direct database writes', async () => {
   const url = `https://${DEV}.supabase.co/rest/v1/files`;
   const route = fakeRoute(asset(url, 'POST'), {});

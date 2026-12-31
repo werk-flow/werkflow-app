@@ -13,8 +13,20 @@ const LOCAL_URL = 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
 test('the Supabase CLI never applies a tree migration to the local stack', () => {
   for (const command of [
     'supabase migration up',
+    'bunx supabase migration up',
+    'bunx supabase migration up --local',
+    'bun x supabase migration up --include-all',
+    'cd /work/app && npx supabase migration up 2>&1 | tail -5',
     'bash -lc "cd /work/app && supabase migration up"',
+    'SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io timeout 300 bunx supabase migration up',
+    'node_modules/.bin/supabase --workdir /work/app migration up',
+    'bunx supabase@2.116.0 migration up',
+    'npx -y supabase@latest migration up --local',
+    'supabase migration down --last 1',
     'supabase db push --local',
+    'supabase db push --include-all --local',
+    `supabase db push --db-url ${LOCAL_URL}`,
+    `supabase migration up --db-url "${LOCAL_URL}"`,
     'supabase migration repair --local --status reverted 20261130090003',
   ]) {
     const refusal = sharedStackMigrationRefusal(command);
@@ -40,10 +52,19 @@ test('a migration file never reaches psql on this machine', () => {
     `docker exec -i supabase_db_werkflow-app psql -U postgres -d postgres < ${file}`,
     `cat ${file} | docker exec -i supabase_db_werkflow-app psql -U postgres`,
     `psql ${LOCAL_URL} -f ${file}`,
+    `psql -h 127.0.0.1 -p 54322 -U postgres -f /work/app/${file}`,
+    `PGPASSWORD=postgres psql -h localhost -p 54322 -U postgres postgres -v ON_ERROR_STOP=1 --file=${file}`,
     // An include in a heredoc psql reads (CodeRabbit on #363).
     `psql -h localhost -p 54322 -U postgres <<'SQL'\n\\i ${file}\nSQL`,
+    `docker exec -i supabase_db_werkflow-app psql -U postgres <<SQL\n\\ir ${file}\nSQL`,
+    // A nested shell's psql inherits the outer heredoc (sol-loop on CodeRabbit's fix, S6).
+    `bash -lc 'psql -h localhost -p 54322 -U postgres' <<'SQL'\n\\i ${file}\nSQL`,
     // A psql that a shell in the stack's container starts (CodeRabbit on #363).
     `cat ${file} | docker exec -i supabase_db_werkflow-app sh -c 'psql -U postgres -d postgres'`,
+    `docker exec -i supabase_db_werkflow-app sh -c 'psql -U postgres -d postgres' < ${file}`,
+    `docker container exec -i -u postgres supabase_db_werkflow-app bash -lc "psql -d postgres -f /work/${file}"`,
+    // Its host names the container itself, which a direct psql would read as remote (CodeRabbit on #363).
+    `docker exec supabase_db_werkflow-app sh -c 'psql -h supabase_db_werkflow-app -U postgres -f /work/${file}'`,
   ]) {
     const refusal = sharedStackMigrationRefusal(command);
     expect(refusal, command).toContain(`\`psql\` with ${file}`);

@@ -1,10 +1,23 @@
 import { expect, test } from 'bun:test';
 
-import { checkChart } from './photo-link';
+import { caseUsage, checkChart } from './photo-link';
 import { photoAttemptsQuery, scopedReadQuery } from './readers';
 
 const first = 'df60dd17-eb18-4f90-b2e1-4e16c80f4d15';
 const second = '847bb7bc-2a3a-48d0-81d1-eccac99ce962';
+const attempt = {
+  slot: 'geraet',
+  run_id: first,
+  input_tokens: 110,
+  cache_read_tokens: 3,
+  cache_write_tokens: 4,
+  output_tokens: 20,
+  cost_micro_usd: 102,
+};
+
+test('a photo without a check of its own yields no case total', () => {
+  expect(() => caseUsage(['geraet', 'anzeige'], [attempt])).toThrow('one check per photo');
+});
 
 test('one customer moves through all five chart positions, without skipping, repeating or going back', () => {
   const charts = [

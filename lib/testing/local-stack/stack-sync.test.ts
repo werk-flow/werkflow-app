@@ -137,6 +137,14 @@ test('a stack without a guard trigger, or with an older or disabled one, gets th
   );
 });
 
+// Each decision reads the record: with an empty one in its place a changed schema passes as main.
+test('the sync decides on the ledger and the record each time, and writes in its own session', () => {
+  const script = read('scripts/local-stack.ts');
+  expect(script).toContain('sql(GUARD_SQL, SYNC_OPTIONS)');
+  expect(script).toContain('PGOPTIONS: SYNC_OPTIONS');
+  expect(script.match(/syncDecision\(readMigrationDrift\(folder\), readStackDdl\(\)\)/g)).toHaveLength(3);
+});
+
 // supabase/tests/shared_stack_ledger_guard.sql proves the trigger in rolled-back SQL; it must
 // prove this trigger, statement for statement.
 test('the rolled-back SQL test installs exactly the trigger the sync installs', () => {
