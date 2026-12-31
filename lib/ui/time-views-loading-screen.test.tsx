@@ -46,6 +46,7 @@ async function checkApprovalOrder() {
   const { BannerProvider } = await import('@/components/ui/banner');
   const { VacationApprovals } = await import('@/components/zeiterfassung/vacation-approvals');
   const { PendingApprovals } = await import('@/components/zeiterfassung/pending-approvals');
+  const { TimeCorrectionRequests } = await import('@/components/zeiterfassung/time-correction-requests');
   const { SectionPlaceholder } = await import('@/components/zeiterfassung/zeiterfassung-lazy-sections');
   const { ApprovalSections } = await import('@/components/zeiterfassung/approval-sections');
   const leaveOnly = renderToStaticMarkup(
@@ -64,6 +65,7 @@ async function checkApprovalOrder() {
     SectionPlaceholder,
     VacationApprovals,
     PendingApprovals,
+    TimeCorrectionRequests,
   }));
   const screen = renderToStaticMarkup(
     <BannerProvider>

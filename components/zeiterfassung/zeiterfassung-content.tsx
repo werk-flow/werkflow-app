@@ -3,9 +3,9 @@
 import { useState, type ReactElement } from 'react';
 import { ApprovalSections, type ApprovalSectionsProps } from './approval-sections';
 import { HistoryColumns, HistoryLoading } from './entry-history-skeleton';
-import { EntryHistory, SectionPlaceholder } from './zeiterfassung-lazy-sections';
+import { EntryHistory, SectionPlaceholder, TimeCorrectionRequests } from './zeiterfassung-lazy-sections';
 import { ZeiterfassungDashboard } from './zeiterfassung-dashboard';
-import { TimeCorrectionRequests } from './time-correction-requests';
+import { TimeCorrectionRequestsSkeleton } from './time-correction-requests-skeleton';
 import { TimeViewTabs } from './time-view-tabs';
 import { TimeViews } from './zeiterfassung-dashboard-layout';
 
@@ -59,7 +59,11 @@ export function ZeiterfassungContent({
     history: (
       <HistoryColumns
         office={office}
-        corrections={<TimeCorrectionRequests organizationId={organizationId} mode="history" />}
+        corrections={
+          <SectionPlaceholder value={<TimeCorrectionRequestsSkeleton mode="history" />}>
+            <TimeCorrectionRequests organizationId={organizationId} mode="history" />
+          </SectionPlaceholder>
+        }
       >
         <SectionPlaceholder value={<HistoryLoading office={office} />}>
           <EntryHistory organizationId={organizationId} members={members} showDirectEntryChanges={office} />

@@ -992,6 +992,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   : { path: join(import.meta.dir, 'lazy-section-service-boundaries.tsx') };
               },
             );
+            builder.onResolve({ filter: /^\.\/time-correction-requests$/ }, (args) => {
+              if (args.importer.endsWith('zeiterfassung-lazy-sections.tsx'))
+                return { path: join(import.meta.dir, 'lazy-correction-service-boundaries.tsx') };
+            });
             // The start page's refresh code, as a chunk that is gone after a deployment.
             builder.onResolve({ filter: /^@\/lib\/field-sync\/device\/today-refresh$/ }, (args) => {
               if (args.importer.endsWith('today-refresh-on-start.tsx'))

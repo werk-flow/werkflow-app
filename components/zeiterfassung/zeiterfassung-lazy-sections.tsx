@@ -28,6 +28,15 @@ export const PendingApprovals = lazySection((failed) =>
   }),
 );
 
+export const TimeCorrectionRequests = lazySection((failed) =>
+  dynamic(
+    () => import('./time-correction-requests').then((mod) => mod.TimeCorrectionRequests).catch(failed),
+    {
+      loading: LoadingSection,
+    },
+  ),
+);
+
 export const EntryHistory = lazySection((failed) =>
   dynamic(() => import('./entry-history').then((mod) => mod.EntryHistory).catch(failed), {
     loading: LoadingSection,
