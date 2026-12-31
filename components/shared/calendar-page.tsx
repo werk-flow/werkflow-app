@@ -248,7 +248,6 @@ function calendarSubtitle(summary: ReactNode, total: number | undefined, withQue
   );
 }
 
-/** The period belongs to the title. On narrow screens it shares the arrows' line. */
 /** Start owns the page's title. On the phone its switch already names the pane, and the period stands at the arrows. */
 function EmbeddedTitle({ subtitle, action }: { subtitle: ReactNode; action: ReactNode }) {
   return (
@@ -264,6 +263,7 @@ function EmbeddedTitle({ subtitle, action }: { subtitle: ReactNode; action: Reac
   );
 }
 
+/** The period belongs to the title. On narrow screens it shares the arrows' line. */
 export function CalendarPageHeader({
   officeWeek,
   summary,
