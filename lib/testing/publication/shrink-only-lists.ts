@@ -20,6 +20,8 @@ import { z } from 'zod';
 // `direction: 'grow'` ratchets the other way: entries may join, never leave,
 // as the converted screen files of the drift guard (docs/technical/drift-guard.md).
 // The owner's label waives a move against either direction: growth here, a loss there.
+// Code that moves takes its entries along without a label: `movesWithFile` for debt keyed by a file, and
+// `mayLeave` for a converted file that is renamed or deleted.
 
 /** A list's entries: a key, with its ceiling where the entry carries one. */
 export type ListEntries = ReadonlyMap<string, number | null>;
@@ -48,6 +50,11 @@ export type ShrinkOnlyList = {
   readonly approval?: GrowthApprovalLabel;
   /** `grow`: entries may join and never leave; the owner's label waives a loss. Shrink-only when unnamed. */
   readonly direction?: 'grow';
+  /**
+   * Debt keyed by the file that holds it: an entry may follow its code into a new file (`movedEntries`).
+   * Never set it on a list that guards the database, a permission or money.
+   */
+  readonly movesWithFile?: true;
 };
 
 /** The label a list's growth needs. */
@@ -57,11 +64,12 @@ export const approvalLabel = (list: ShrinkOnlyList): GrowthApprovalLabel =>
 /** Properties that explain an entry; editing them is not growth. */
 const EXPLANATION_KEYS = new Set(['reason', 'reasons', 'bound']);
 
-const variable = (id: string, file: string, name: string): ShrinkOnlyList => ({
-  id,
-  file,
-  extract: { kind: 'variable', name },
-});
+const variable = (
+  id: string,
+  file: string,
+  name: string,
+  rules: Pick<ShrinkOnlyList, 'movesWithFile'> = {},
+): ShrinkOnlyList => ({ id, file, extract: { kind: 'variable', name }, ...rules });
 
 export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
   {
@@ -84,6 +92,7 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
       id: `UI status styles ${kind}`,
       file: 'eslint-rules/ui-status-style-ratchet.json',
       extract: { kind: 'json', path: [kind] },
+      movesWithFile: true,
     }),
   ),
   ...['boxes', 'headings', 'nestedCards'].map(
@@ -91,6 +100,7 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
       id: `UI composition ${kind}`,
       file: 'eslint-rules/ui-composition-ratchet.json',
       extract: { kind: 'json', path: [kind] },
+      movesWithFile: true,
     }),
   ),
   // Rule 7 of the drift guard (lib/testing/drift/screen-table.ts): a page file takes its screens off it. The
@@ -113,6 +123,7 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     id: 'pattern parts exceptions',
     file: 'eslint-rules/pattern-parts-ratchet.json',
     extract: { kind: 'json', path: [] },
+    movesWithFile: true,
   },
   {
     id: 'filled primary actions',
@@ -126,11 +137,13 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     id: 'pending-only writes that should be optimistic',
     file: 'lib/conventions/pending-only-writes.json',
     extract: { kind: 'json', path: [], reason: 'baseline' },
+    movesWithFile: true,
   },
   {
     id: 'create placement breaches',
     file: 'lib/conventions/create-placement-baseline.json',
     extract: { kind: 'json', path: [] },
+    movesWithFile: true,
   },
   {
     id: 'lab shifts after usable',
@@ -156,21 +169,25 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     id: 'live view table gaps',
     file: 'lib/conventions/live-view-table-gaps.json',
     extract: { kind: 'json', path: [] },
+    movesWithFile: true,
   },
   {
     id: 'unpinned test clocks',
     file: 'eslint-rules/unpinned-clock-ratchet.json',
     extract: { kind: 'json', path: [] },
+    movesWithFile: true,
   },
   {
     id: 'type assertion ratchet',
     file: 'eslint-rules/type-assertion-ratchet.json',
     extract: { kind: 'json', path: [] },
+    movesWithFile: true,
   },
   {
     id: 'whole-page lookup ratchet',
     file: 'eslint-rules/visible-page-lookup-ratchet.json',
     extract: { kind: 'json', path: [] },
+    movesWithFile: true,
   },
   {
     id: 'missing boundary fixtures',
@@ -201,6 +218,7 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     'client refresh visibility breaches',
     'lib/conventions/read-error-visibility.test.ts',
     'EXISTING_CLIENT_VISIBILITY_BREACHES',
+    { movesWithFile: true },
   ),
   variable(
     'failed reads answered as absence',
@@ -234,8 +252,10 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
   },
   variable('critical journeys', 'lib/testing/selection/change-triggers.ts', 'CRITICAL_JOURNEYS'),
   variable('role denial groups', 'lib/testing/selection/change-triggers.ts', 'ROLE_DENIAL_GROUPS'),
-  variable('interval files', 'eslint.config.mjs', 'intervalAllowList'),
-  variable('derived-state effects', 'eslint.config.mjs', 'derivedStateEffectExceptions'),
+  variable('interval files', 'eslint.config.mjs', 'intervalAllowList', { movesWithFile: true }),
+  variable('derived-state effects', 'eslint.config.mjs', 'derivedStateEffectExceptions', {
+    movesWithFile: true,
+  }),
   {
     // What every WerkFlow KI turn sends before the thread (check 2 of werk-flow/werkflow-planning#20).
     id: 'agent context budget',
@@ -456,6 +476,46 @@ export function touchesList({ file, folder }: ShrinkOnlyList, changed: ReadonlyS
 /** The key of a spread, in a record or an array: entries the extractor cannot list. */
 const SPREAD_KEY = /(^|[.#])\.\.\./;
 
+/** An entry's file, and what the entry names in it: `a.tsx::save`, `a.tsx:<hash>:2`, `a.tsx#jobs` or `a.tsx`. */
+const FILE_ENTRY = /^(.+?\.(?:tsx?|mjs))((?:[:.#]| ->).*)?$/;
+
+/**
+ * The new entries that only followed their code into a file the base lacks: the same thing in the same
+ * amount left another file of the list. A file the base has takes none, because one name or class stands in
+ * many files, and a repaired entry would pay for an unrelated new one.
+ */
+function movedEntries(
+  base: ListEntries,
+  current: ListEntries,
+  isNewFile: (file: string) => boolean,
+): ReadonlySet<string> {
+  const amount = (value: number | null | undefined): number => (value === undefined ? 0 : (value ?? 1));
+  /** What an entry names, without its file and its number among equals; a count never pays for a name. */
+  const named = (key: string, value: number | null): string =>
+    `${value === null ? 'entry' : 'count'}${FILE_ENTRY.exec(key)?.[2]?.replace(/^(:[^:]+):\d+$/, '$1') ?? ''}`;
+  const left = new Map<string, number>();
+  for (const [key, value] of base) {
+    if (!FILE_ENTRY.test(key)) continue;
+    const gone = Math.max(0, amount(value) - amount(current.get(key)));
+    left.set(named(key, value), (left.get(named(key, value)) ?? 0) + gone);
+  }
+  const moved = new Set<string>();
+  const joined = [...current].filter(
+    ([key]) => !base.has(key) && !SPREAD_KEY.test(key) && isNewFile(FILE_ENTRY.exec(key)?.[1] ?? ''),
+  );
+  // An entry that only holds others (`a.tsx` with `a.tsx#jobs`) moves when all of them do, so they go first.
+  for (const [key, value] of joined.toSorted(([one], [other]) => other.length - one.length)) {
+    const held = [...current.keys()].filter(
+      (other) => other.startsWith(`${key}#`) || other.startsWith(`${key}.`),
+    );
+    const rest = (left.get(named(key, value)) ?? 0) - amount(value);
+    if (held.length ? held.some((other) => !moved.has(other)) : rest < 0) continue;
+    if (!held.length) left.set(named(key, value), rest);
+    moved.add(key);
+  }
+  return moved;
+}
+
 /**
  * Entries that joined the list or raised their ceiling since the base. A list
  * absent at the base is new and starts its own baseline. The owner's approval
@@ -483,19 +543,48 @@ export function growthProblems(
   });
 }
 
+type FileChanges = {
+  /** Whether the base held the file and the current tree does not. */
+  readonly isGone: (file: string) => boolean;
+  /** The file a file of the base was renamed to. */
+  readonly renamed: ReadonlyMap<string, string>;
+};
+
 /**
- * Entries a grow-only list lost since the base. A list absent at the base is new and starts its own
- * baseline. The owner's approval waives a loss, as a renamed file needs.
+ * Whether a converted screen's entry may leave: `<screen>#<file>` when the file is gone and the screen lists
+ * the one it became, `<screen>` when its page is gone, or each of its files where it lists no page. A file
+ * that outlives its screen stays held through another one.
+ */
+function mayLeave(key: string, base: ListEntries, current: ListEntries, changes: FileChanges): boolean {
+  const [screen = '', file] = key.split('#');
+  if (file === undefined) {
+    const files = [...base.keys()].flatMap((other) =>
+      other.startsWith(`${screen}#`) ? [other.slice(screen.length + 1)] : [],
+    );
+    const pages = files.filter((path) => path.endsWith('/page.tsx'));
+    return files.length > 0 && (pages.length ? pages : files).every(changes.isGone);
+  }
+  const successor = changes.isGone(file) ? changes.renamed.get(file) : file;
+  if (successor === undefined) return true;
+  return current.has(screen)
+    ? current.has(`${screen}#${successor}`)
+    : mayLeave(screen, base, current, changes) &&
+        [...current.keys()].some((other) => other.endsWith(`#${successor}`));
+}
+
+/**
+ * Entries a grow-only list lost since the base, without those that may leave with their file. A list absent
+ * at the base is new and starts its own baseline. The owner's approval waives a loss.
  */
 function lossProblems(
   list: ShrinkOnlyList,
   base: ListEntries | null,
   current: ListEntries,
-  growthApproved: boolean,
+  { growthApproved, ...changes }: FileChanges & { growthApproved: boolean },
 ): string[] {
   if (base === null || growthApproved) return [];
   return [...base.keys()]
-    .filter((key) => !current.has(key))
+    .filter((key) => !current.has(key) && !mayLeave(key, base, current, changes))
     .map((key) => `${list.id} (${list.file}) lost "${key}"`);
 }
 
@@ -506,6 +595,21 @@ export function publicationBase(repositoryRoot: string): string {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
   }).trim();
+}
+
+/** The files git sees as renamed between a commit and the working tree, the new path by the old one. */
+export function renamedFiles(repositoryRoot: string, base: string): ReadonlyMap<string, string> {
+  const fields = execFileSync(
+    'git',
+    ['diff', '--name-status', '--find-renames', '-l0', '--diff-filter=R', '-z', base],
+    { cwd: repositoryRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+  ).split('\0');
+  // Each rename is three fields: its similarity, the old path and the new one.
+  return new Map(
+    fields.flatMap((field, index): [string, string][] =>
+      index % 3 === 1 ? [[field, fields[index + 1] ?? '']] : [],
+    ),
+  );
 }
 
 /** A folder's JSON files as one JSON text: each one's content by its path. Null for a folder without any. */
@@ -549,7 +653,8 @@ export function committedFileText(repositoryRoot: string, commit: string, file: 
 
 /**
  * Every growth of a shrink-only list, and every loss of a grow-only one, between two versions of
- * the tree. The owner's approval waives growth as `growthProblems` allows and a loss, never a list
+ * the tree. An entry that moves with its code is neither (`movedEntries`, `mayLeave`); `renamed` names the
+ * files git sees as renamed. The owner's approval waives growth as `growthProblems` allows and a loss, never a list
  * that is gone.
  * With `againstParent`, the merge queue's approval (scripts/ci/prepare.ts) compares
  * one commit with its parent: a list the parent lacks counts each of its entries as
@@ -564,7 +669,8 @@ export function shrinkOnlyProblems(
   {
     growthApproved = false,
     againstParent = false,
-  }: { growthApproved?: boolean; againstParent?: boolean } = {},
+    renamed = new Map(),
+  }: { growthApproved?: boolean; againstParent?: boolean; renamed?: ReadonlyMap<string, string> } = {},
 ): string[] {
   return lists.flatMap((list) => {
     const base = entriesAt(list, readBase);
@@ -574,7 +680,21 @@ export function shrinkOnlyProblems(
     if (current === null && base === null && againstParent) return [];
     if (current === null)
       return [`${list.id}: ${list.file} no longer holds the list; update SHRINK_ONLY_LISTS`];
-    if (list.direction === 'grow') return lossProblems(list, base, current, growthApproved);
-    return growthProblems(list, base ?? (againstParent ? new Map() : null), current, { growthApproved });
+    if (list.direction === 'grow')
+      return lossProblems(list, base, current, {
+        growthApproved,
+        isGone: (file) => readBase(file) !== null && readCurrent(file) === null,
+        renamed,
+      });
+    const moved =
+      base && list.movesWithFile
+        ? movedEntries(base, current, (file) => readBase(file) === null && readCurrent(file) !== null)
+        : new Set<string>();
+    return growthProblems(
+      list,
+      base ?? (againstParent ? new Map() : null),
+      new Map([...current].filter(([key]) => !moved.has(key))),
+      { growthApproved },
+    );
   });
 }

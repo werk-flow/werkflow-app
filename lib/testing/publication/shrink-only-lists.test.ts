@@ -10,14 +10,17 @@
 // check:changed scans lib/{ai/live/transfer-budget,attention/count-volume,realtime/debounce-ownership}.test.ts
 // check:changed scans lib/security/rate-limit-inventory.test.ts
 import { expect, test } from 'bun:test';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { temporaryDirectory } from '../temporary-directory';
 import {
   committedFileText,
   folderText,
   growthProblems,
   listEntries,
   publicationBase,
+  renamedFiles,
   SHRINK_ONLY_LISTS,
   shrinkOnlyProblems,
   type ShrinkOnlyList,
@@ -49,9 +52,9 @@ test('no shrink-only list grew since the merge base with main', () => {
       (file) => committedFileText(repositoryRoot, base, file),
       workingTreeText,
       SHRINK_ONLY_LISTS,
-      { growthApproved: GROWTH_APPROVED },
+      { growthApproved: GROWTH_APPROVED, renamed: renamedFiles(repositoryRoot, base) },
     ),
-    `A shrink-only list may lose entries and lower ceilings, never gain or raise them (base ${base}). Fix the code instead of widening its exception, or ask the owner (docs/technical/testing.md, "Grow a shrink-only list").`,
+    `A shrink-only list may lose entries and lower ceilings, never gain or raise them (base ${base}). Fix the code instead of widening its exception, move it with its entry into a new file, or ask the owner (docs/technical/testing.md, "Grow a shrink-only list").`,
   ).toEqual([]);
 });
 
@@ -318,4 +321,164 @@ test('a SQL object list keys by its literal keys, so a new or computed key is gr
   expect(growth(list, base, base.replace("'a-read'", "lower('A-READ')"))).toEqual([
     `sql reads (planted.sql) gained "lower('A-READ')"`,
   ]);
+});
+
+const registered = (id: string): ShrinkOnlyList => {
+  const list = SHRINK_ONLY_LISTS.find((entry) => entry.id === id);
+  if (!list) throw new Error(`${id} is not registered in SHRINK_ONLY_LISTS`);
+  return list;
+};
+type Tree = Readonly<Record<string, unknown>>;
+/** The keys a change gains or loses in a registered list; `held` and `now` are the files of each tree. */
+function refused(
+  id: string,
+  [base, current]: readonly [Tree | string[], Tree | string[]],
+  { held, now, renamed = {} }: { held: string[]; now: string[]; renamed?: Record<string, string> },
+): string[] {
+  const list = registered(id);
+  const tree =
+    (files: string[], entries: Tree | string[]) =>
+    (path: string): string | null =>
+      path === list.file ? JSON.stringify(entries) : files.includes(path) ? '' : null;
+  return shrinkOnlyProblems(tree(held, base), tree(now, current), [list], {
+    renamed: new Map(Object.entries(renamed)),
+  }).map((problem) => problem.replace(/^.*?\) /, ''));
+}
+
+test('a debt follows its code into a new file, for the same thing in the same amount', () => {
+  const split = { held: ['a.tsx', 'c.tsx'], now: ['a.tsx', 'b.tsx', 'c.tsx'] };
+  const hash = '07fff82136845d20';
+  const boxes = 'UI composition boxes';
+  const planted = (keys: string[]) => ({ boxes: keys });
+  // The second of two equal boxes moves and is the first in its new file.
+  expect(
+    refused(
+      boxes,
+      [planted([`a.tsx:${hash}:1`, `a.tsx:${hash}:2`]), planted([`a.tsx:${hash}:1`, `b.tsx:${hash}:1`])],
+      split,
+    ),
+  ).toEqual([]);
+  for (const [base, current] of [
+    // Copied: the old entry stays.
+    [[`a.tsx:${hash}:1`], [`a.tsx:${hash}:1`, `b.tsx:${hash}:1`]],
+    // One leaves, two join.
+    [[`a.tsx:${hash}:1`], [`b.tsx:${hash}:1`, `b.tsx:${hash}:2`]],
+    // Another box.
+    [[`a.tsx:${hash}:1`], ['b.tsx:6c733d370e0bdfb0:1']],
+    // A file the base has: one class stands in many files.
+    [[`a.tsx:${hash}:1`], [`c.tsx:${hash}:1`]],
+  ] as const)
+    expect(refused(boxes, [planted([...base]), planted([...current])], split)).not.toEqual([]);
+
+  const counts = 'whole-page lookup ratchet';
+  expect(refused(counts, [{ 'a.tsx': 5 }, { 'a.tsx': 2, 'b.tsx': 3 }], split)).toEqual([]);
+  expect(refused(counts, [{ 'a.tsx': 5 }, { 'a.tsx': 3, 'b.tsx': 3 }], split)).toEqual(['gained "b.tsx"']);
+  expect(
+    refused(
+      counts,
+      [
+        { 'a.tsx': 5, 'c.tsx': 1 },
+        { 'a.tsx': 3, 'c.tsx': 3 },
+      ],
+      split,
+    ),
+  ).toEqual(['raised "c.tsx" from 1 to 3']);
+
+  // A value that is no number hides its count, so no count pays for it.
+  expect(refused(counts, [{ 'a.tsx': 5 }, { 'a.tsx': 2, 'b.tsx': '30' }], split)).toEqual(['gained "b.tsx"']);
+
+  // A page's reads by table: the new file's own entry holds what moved, and brings nothing else along.
+  const gaps = 'live view table gaps';
+  expect(
+    refused(gaps, [{ 'a.tsx': ['jobs', 'clients'] }, { 'a.tsx': ['jobs'], 'b.tsx': ['clients'] }], split),
+  ).toEqual([]);
+  expect(
+    refused(
+      gaps,
+      [{ 'a.tsx': ['jobs', 'clients'] }, { 'a.tsx': ['jobs'], 'b.tsx': ['clients', 'offers'] }],
+      split,
+    ),
+  ).toEqual(['gained "b.tsx"', 'gained "b.tsx#offers"']);
+
+  const writes = 'pending-only writes that should be optimistic';
+  const write = (file: string, name: string) => ({
+    [`${file}::${name}`]: { pending: 'inline', reason: 'baseline' },
+  });
+  expect(refused(writes, [write('a.tsx', 'updateJob'), write('b.tsx', 'updateJob')], split)).toEqual([]);
+  expect(refused(writes, [write('a.tsx', 'updateJob'), write('b.tsx', 'deleteJob')], split)).toEqual([
+    'gained "b.tsx::deleteJob"',
+    'gained "b.tsx::deleteJob.pending"',
+  ]);
+});
+
+test('no list that guards the database, a permission or money lets an entry move', () => {
+  const guarded = (list: ShrinkOnlyList): boolean =>
+    /^(?:supabase|lib\/security|lib\/ai)\/|reviewed-set|forbidden-action|unclaimed-retry-keys|unchecked-member-reads|database-|effective-member|tenant-scope|read-error-visibility/.test(
+      list.file,
+    );
+  expect(SHRINK_ONLY_LISTS.filter((list) => guarded(list) && list.movesWithFile).map(({ id }) => id)).toEqual(
+    [
+      // It shares its file with the failed reads, which stay; a refresh that hides a view guards nothing.
+      'client refresh visibility breaches',
+    ],
+  );
+  const gaps = (file: string): string =>
+    `const EXISTING_REVIEWED_SET_GAPS = { '${file}::removeMember': 'why' };`;
+  const list = registered('reviewed-set action gaps');
+  expect(
+    shrinkOnlyProblems(
+      (path) => (path === list.file ? gaps('lib/a.ts') : null),
+      () => gaps('lib/b.ts'),
+      [list],
+    ),
+  ).toEqual([`${list.id} (${list.file}) gained "lib/b.ts::removeMember"`]);
+});
+
+test('a converted file leaves its screen only when it is gone, and its new name takes its place', () => {
+  const id = 'converted screen files';
+  const page = 'app/ki/page.tsx';
+  const [chat, panel] = ['components/chat.tsx', 'components/panel.tsx'];
+  const base = { 'admin-ki': [page, chat], 'admin-start': [page.replace('ki', 'start')] };
+  const held = [page, chat, 'app/start/page.tsx'];
+  const start = { 'admin-start': base['admin-start'] };
+  const change = (current: Tree, now: string[], renamed?: Record<string, string>) =>
+    refused(id, [base, current], { held, now, ...(renamed && { renamed }) });
+  const rest = [page, 'app/start/page.tsx'];
+  // Deleted, or renamed with its entry.
+  expect(change({ ...start, 'admin-ki': [page] }, rest)).toEqual([]);
+  expect(change({ ...start, 'admin-ki': [page, panel] }, [...rest, panel], { [chat]: panel })).toEqual([]);
+  // Still there, or renamed out of the rule.
+  expect(change({ ...start, 'admin-ki': [page] }, held)).toEqual([`lost "admin-ki#${chat}"`]);
+  expect(change({ ...start, 'admin-ki': [page] }, [...rest, panel], { [chat]: panel })).toEqual([
+    `lost "admin-ki#${chat}"`,
+  ]);
+  // A screen leaves with its page. A file that outlives it stays held by another screen.
+  const pageGone = ['app/start/page.tsx', chat];
+  expect(change({ 'admin-start': [...base['admin-start'], chat] }, pageGone)).toEqual([]);
+  expect(change(start, pageGone)).toEqual([`lost "admin-ki#${chat}"`]);
+  expect(change(start, rest)).toEqual(['lost "admin-ki"', `lost "admin-ki#${page}"`]);
+  // A route that moves is a rename: its screen stays.
+  expect(change(start, ['app/start/page.tsx', 'app/chat/page.tsx'], { [page]: 'app/chat/page.tsx' })).toEqual(
+    [`lost "admin-ki#${page}"`],
+  );
+});
+
+test('a renamed file is known by its old name, a new and a deleted one are not', () => {
+  const root = temporaryDirectory('renamed-files-');
+  const git = (...args: string[]): void => {
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], { cwd: root });
+  };
+  const text = (name: string): string =>
+    Array.from({ length: 20 }, (_, line) => `${name} ${line}`).join('\n');
+  git('init', '--quiet');
+  writeFileSync(join(root, 'ä b.tsx'), text('chat'));
+  writeFileSync(join(root, 'gone.tsx'), text('gone'));
+  git('add', '.');
+  git('commit', '--quiet', '--no-verify', '--message', 'base');
+  renameSync(join(root, 'ä b.tsx'), join(root, 'panel.tsx'));
+  writeFileSync(join(root, 'panel.tsx'), `${text('chat')}\nmore`);
+  writeFileSync(join(root, 'new.tsx'), text('other'));
+  git('rm', '--quiet', 'gone.tsx');
+  git('add', '.');
+  expect([...renamedFiles(root, 'HEAD')]).toEqual([['ä b.tsx', 'panel.tsx']]);
 });
