@@ -408,7 +408,7 @@ test('the interaction audit sees the queue’s jobs, not the container React ren
   const root = interactionRoot(page);
   const controls = await interactionTargets(root);
   expect(controls.filter(({ name }) => name.startsWith('Einplanen:'))).toHaveLength(2);
-  const host = page.locator('[data-portal-host]');
+  const host = root.locator('[data-portal-host]');
   await expect(host).toHaveCount(1);
   const pressed = await Promise.all(controls.map(({ path }) => root.locator(path).and(host).count()));
   expect(pressed.filter(Boolean)).toEqual([]);
