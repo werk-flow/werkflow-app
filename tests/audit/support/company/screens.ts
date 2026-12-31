@@ -712,6 +712,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     id: 'admin-wartung',
     role: 'admin',
     route: '/service/wartung',
+    captureWidths: [1920, 1280, 375],
     shows: ['Lüftungsgerät Werkstatthalle'],
   },
   {
