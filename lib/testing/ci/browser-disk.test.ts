@@ -20,13 +20,14 @@ function cleansUp(df: string): boolean {
     chmodSync(join(folder, name), 0o755);
   };
   command('df', df);
-  command('sudo', `echo "$*" > '${join(folder, 'removed')}'`);
-  // Nothing else is on the PATH, so a missing stand-in can never reach the machine's own sudo.
+  command('sudo', 'echo "$*" > removed');
+  // Only this folder is on the PATH, so a missing stand-in can never reach the machine's own sudo.
   for (const tool of ['bash', 'tail', 'tr']) {
     symlinkSync(Bun.which(tool) ?? tool, join(folder, tool));
   }
   const run = readWorkflow('ci.yml').runStep('browser', "Free the runner's disk", {
-    env: { PATH: folder },
+    cwd: folder,
+    env: { PATH: '.' },
   });
   expect(run).toMatchObject({ passed: true });
   return existsSync(join(folder, 'removed'));
