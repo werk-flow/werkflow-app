@@ -8,8 +8,8 @@ import {
 import { serviceHeaderMenu } from '../golden/support/steps/service-area';
 import { typeIntoDatePickerById, visibleText } from '../golden/support/steps/shared';
 import { appFonts } from './app-fonts';
-import { answerBillingReads } from './maintenance-billing-support';
-import { openContractFixture } from './open-fixture';
+import { answerBillingReads, type BillingAnswers } from './maintenance-billing-support';
+import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 const region = (page: Page, name: 'figures' | 'results' | 'primary') =>
@@ -21,9 +21,9 @@ const menu = (page: Page) => serviceHeaderMenu(page);
 const dueRow = (page: Page, date: string) =>
   page.getByTestId('maintenance-due-row').filter({ hasText: date, visible: true });
 
-async function openPage(page: Page, width = 1280): Promise<void> {
+async function openPage(page: Page, width = 1280, ...answers: BillingAnswers): Promise<void> {
   await page.setViewportSize({ width, height: 1000 });
-  await answerBillingReads(page);
+  await answerBillingReads(page, ...answers);
   await openContractFixture(page, 'maintenance-page', {
     stylesheet: true,
     extraCss: appFonts(),
@@ -221,6 +221,30 @@ test('rows of the filter before allow no action while the chosen filter is read'
   const texts = await drawn.jsonValue();
   expect(texts.at(-1)).toContain('In Sykasoft abgerechnet');
   expect(texts.filter((text) => text.includes('RE-2037-42'))).toEqual([]);
+});
+
+test('a visit just settled stays away when the office looks at „Erledigt“ and back before its refresh', async ({
+  page,
+}) => {
+  const refresh = Promise.withResolvers<void>();
+  let answered = Promise.resolve();
+  await openPage(page, 1280, () => answered);
+  await tab(page, 'Abrechnung').click();
+  const main = page.getByRole('main');
+  const decide = main.getByRole('button', { name: 'Nicht abrechnen', exact: true }).filter({ visible: true });
+  await decide.click();
+  answered = refresh.promise;
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Begründung').fill('Im Vertrag enthalten');
+  await dialog.getByRole('button', { name: 'Nicht abrechnen', exact: true }).click();
+  await expectHeldWrite(page, 'billing-decision');
+  await answerHeldWrite(page, null);
+  await expect(dialog).toBeHidden();
+  await main.getByRole('button', { name: 'Erledigt', exact: true }).click();
+  await main.getByRole('button', { name: /^Offen/ }).click();
+  await expect(visibleText(main, 'Jeder abgeschlossene Wartungsbesuch ist abgerechnet.')).toBeVisible();
+  await expect(decide).toHaveCount(0);
+  refresh.resolve();
 });
 
 /** A return after a long absence reads every live view of the open page again, and not its route. */

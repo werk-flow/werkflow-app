@@ -77,8 +77,9 @@ export function useMaintenanceBilling(search: string, active: boolean, chosen?: 
     isStale: !held && live.isStale,
     error: held ? null : live.error,
   };
+  // It keeps the rows it holds back: another list would end the removal of a visit just settled.
   const rows = useOptimisticList({
-    items: shown.data?.rows ?? emptyRows,
+    items: live.data?.rows ?? emptyRows,
     getId: (row) => row.job_id,
     placement: { strategy: 'no-inserts' },
   });
