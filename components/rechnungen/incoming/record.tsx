@@ -93,18 +93,13 @@ function ReadyInvoice({
     shown.record.values && skonto.saving
       ? { ...shown.record, values: { ...shown.record.values, skonto_until: skonto.day } }
       : shown.record;
-  const { tools, dialog } = useInvoiceDecision(record, organizationId, stale, skonto.saving);
+  const decision = useInvoiceDecision({ ...shown, record }, organizationId, stale, skonto.saving);
+  const { tools, dialog, form, canEditDay } = decision;
   const { values, history, state } = record;
   const group = incomingGroup(stale);
-  const facts = values ? (
-    skonto.facts ? (
-      <IncomingValues values={values} skontoField={skonto.facts} />
-    ) : (
-      <IncomingValues values={values} />
-    )
-  ) : (
-    'Werte fehlen'
-  );
+  const day = canEditDay ? skonto.facts : null;
+  const facts = values ? <IncomingValues values={values} skontoField={day} /> : 'Werte fehlen';
+  const checks = <InvoiceChecks record={record} skonto={canEditDay ? skonto.field : null} />;
   return (
     <>
       <IncomingFrame
@@ -121,10 +116,10 @@ function ReadyInvoice({
               {incomingLabels[state]}
             </StatusPill>
           ),
-          main: [group('pruefung', 'Prüfung', <InvoiceChecks record={record} skonto={skonto.field} />)],
-          facts: [group('daten', '', facts)],
+          main: !values && form && !record.duplicates.length ? [] : [group('pruefung', 'Prüfung', checks)],
+          facts: [group('daten', '', form || facts)],
           compareFacts: {
-            mode: 'read',
+            ...(form ? { mode: 'form' as const } : { mode: 'read' as const }),
             pane: IncomingRecordFacts,
             original: [
               {

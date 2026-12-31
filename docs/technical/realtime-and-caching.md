@@ -52,7 +52,7 @@ Wrong turn: your own channel, interval or focus listener, which races the shared
 - One save is one route render: no client refresh follows a revalidating Server Action (`tests/golden/route-renders.json`).
 - An optimistic list edit (`useOptimisticList`) leaves the list only after an authoritative read confirms it; until then its row carries `data-unconfirmed` and `aria-busy`, and `<html data-unconfirmed-layer>` covers a removal.
 - A saved result reaches every view that shows it, and another session within the live target.
-- Any read of an organization-sized table or set-returning function has a page boundary, a limit or its own `unpaged-read:` comment naming the bound. An id list in a PostgREST filter string (`.not`, `.filter`, `.or`) is a literal or a reviewed bounded site.
+- Any read of an organization-sized table or set-returning function has a page boundary, a limit or an `unpaged-read:` comment naming its bound. An id list in a PostgREST filter string (`.not`, `.filter`, `.or`) is a literal or a reviewed bounded site.
 - A picker of an organization-sized kind searches on the server one page at a time, keeps the selected records, offers „Erneut versuchen“ after a failed read, and orders numbers naturally in the database.
 - Every background-read kind answers 401 without identity and 403 for a foreign organization.
 - Client state adopts new server props during render, never in an effect, which can starve under hydration. Seed clock state in render and tick in an effect. A settled page's main thread goes idle.
@@ -81,7 +81,7 @@ Wrong turn: your own channel, interval or focus listener, which races the shared
 ## Feedback and stability
 
 - **Optimistic by default.** A toggle, reorder, drag, status move or list edit changes the screen at once. Each names its edge cases; the database decides. A revert restores the state and says in German, from the server's error kind, what went wrong and why it flipped back.
-- **Pending-only writes.** Invoices, recorded time, Perioden and payroll wait for the server, pending where the action happened. `lib/conventions/pending-only-writes.json`, which only shrinks, says why.
+- **Pending-only writes.** Invoices, recorded time, Perioden and payroll wait for the server, pending where the action happened. `lib/conventions/pending-only-writes.json` says why. Its `baseline` entries should be optimistic and only shrink.
 - **A create lands in place.** On submit the dialog closes and a row appears at its final position with what the user typed; only server-computed fields, such as the Auftragsnummer, show a skeleton. On confirm it becomes the real row without moving. `useOptimisticList` requires a `placement`: a key the draft carries, a server timestamp the client clock stands in for, the reader's creation order, or the surface's sort; `lib/conventions/create-placement.test.ts` requires its position case.
 - **No jumps.** One skeleton per region, never one after another. An optimistic result stays where it landed: parking a job does not re-sort the Parkplatz on confirm. Two jumps are allowed: a revert with its message, and another person's change, which never moves what the user drags, types (`lib/ui/interaction-hold.ts`; search fields hold nothing) or reads; scroll anchoring holds and the change is highlighted. The user's own drag or sort change animates.
 - **Granular loading.** A whole-page skeleton shows only for a navigation, a reload or an organization switch. A tab has its own `loading.tsx` or `Suspense` boundary and shows its body skeleton under the unchanged header.

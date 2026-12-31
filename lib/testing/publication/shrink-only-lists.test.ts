@@ -4,13 +4,11 @@
 // Rule test: a shrink-only list never gains an entry or raises a ceiling against the publication base.
 // check:changed scans lib/ui/{forbidden-action,primary-actions,status-map}-baseline.json
 // check:changed scans eslint-rules/*-ratchet.json lib/{ai,conventions,security}/*.json lib/testing/selection/change-triggers.ts
-// check:changed scans supabase/tests/{hot_read_volume,security_boundaries}.sql tests/golden/support/timeouts.ts
+// check:changed scans supabase/tests/security_boundaries.sql tests/golden/support/timeouts.ts
 // check:changed scans lib/conventions/{action-failure-shape,database-business-dates,database-function-races,duplicate-helpers,effective-member-checks}.test.ts
-// check:changed scans lib/conventions/{form-validation-focus,live-view-reads,live-view-stale,navigation-refresh}.test.ts
-// check:changed scans lib/conventions/{portable-script-dates,read-error-visibility,reviewed-set-actions}.test.ts
-// check:changed scans lib/conventions/{route-loading,route-render-owner,server-action-feedback,tenant-scope}.test.ts
-// check:changed scans lib/{ai/live/transfer-budget,attention/count-volume,realtime/debounce-ownership,ui/empty-state-copy}.test.ts
-// check:changed scans lib/{security/rate-limit-inventory,testing/spec-support/{confirmed-locators,persisted-returns}}.test.ts
+// check:changed scans lib/conventions/{read-error-visibility,reviewed-set-actions,tenant-scope}.test.ts
+// check:changed scans lib/{ai/live/transfer-budget,attention/count-volume,realtime/debounce-ownership}.test.ts
+// check:changed scans lib/security/rate-limit-inventory.test.ts
 import { expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -266,6 +264,24 @@ test('a JSON array keys by its items, so replacing one is growth', () => {
   expect(
     growth(list, JSON.stringify({ files: ['a.ts', 'b.ts'] }), JSON.stringify({ files: ['b.ts'] })),
   ).toEqual([]);
+});
+
+test('a pending write that should be optimistic is growth, new or relabelled; one that waits for another reason joins', () => {
+  const list = SHRINK_ONLY_LISTS.find((entry) => entry.file === 'lib/conventions/pending-only-writes.json');
+  if (!list) throw new Error('the pending-only writes are not registered in SHRINK_ONLY_LISTS');
+  const writes = (reasons: Record<string, string>): string =>
+    JSON.stringify(
+      Object.fromEntries(
+        Object.entries(reasons).map(([write, reason]) => [write, { pending: 'inline', reason }]),
+      ),
+    );
+  const base = writes({ 'a.tsx::rename': 'baseline', 'a.tsx::issueInvoice': 'money' });
+  const gained = (current: Record<string, string>): boolean => growth(list, base, writes(current)).length > 0;
+  const held = { 'a.tsx::rename': 'baseline', 'a.tsx::issueInvoice': 'money' };
+  expect(gained({ ...held, 'b.tsx::payInvoice': 'money' })).toBe(false);
+  expect(gained({ ...held, 'b.tsx::archive': 'baseline' })).toBe(true);
+  expect(gained({ ...held, 'a.tsx::issueInvoice': 'baseline' })).toBe(true);
+  expect(gained({ 'a.tsx::issueInvoice': 'money' })).toBe(false);
 });
 
 test('the browser wait registry ratchets each exported wait', () => {

@@ -250,7 +250,7 @@ begin
   perform pg_temp.decide(invoice, 2, 'reopen');
   perform pg_temp.refused('expected again for an open invoice', format('select pg_temp.take_back(%L)', entry),
     'supplier_invoice_not_approved');
-  perform app_private.review_supplier_invoice('10661000-0000-4000-8000-000000000002', org, invoice, 3, gen_random_uuid(),
+  perform public.review_supplier_invoice('10661000-0000-4000-8000-000000000002', org, invoice, 3, gen_random_uuid(),
     'typed', pg_temp.stated('invoice', 700, 'R korrigiert'));
   perform pg_temp.decide(invoice, 4, 'approve');
   perform pg_temp.refused('expected again beyond the corrected invoice', format('select pg_temp.take_back(%L)', entry),
