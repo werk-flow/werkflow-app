@@ -40,6 +40,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'service-lists',
       'service-report-delivery',
       'maintenance-billing',
+      'maintenance-lists',
       'maintenance-settings',
       'site-access',
       'work-',
