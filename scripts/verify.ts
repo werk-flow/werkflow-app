@@ -82,6 +82,7 @@ import {
   unresolvedBrowserGroupIds,
 } from '../lib/testing/evidence/browser-group-evidence';
 import { RELEASE_DIAGNOSIS_FILE, releaseAttemptProblem } from '../lib/testing/publication/release-breaker';
+import { browserFailureSummary } from '../lib/testing/runs/replay-checkpoint';
 import { browserStorageProblem, pruneRunArchive } from '../lib/testing/runs/run-retention';
 import {
   discoverPlaywrightSelection,
@@ -967,8 +968,12 @@ async function main(): Promise<void> {
               ...(backendHealth ? { backendHealth } : {}),
             });
             publish();
+            const summary =
+              reason && browser && runKey
+                ? browserFailureSummary({ repositoryRoot: repository, runKey, message: reason })
+                : reason;
             console.log(
-              `[verify] ${entry.group.id}: ${passed ? 'passed' : 'failed'}${reason ? `; ${reason}` : ''}`,
+              `[verify] ${entry.group.id}: ${passed ? 'passed' : 'failed'}${summary ? `; ${summary}` : ''}`,
             );
             if (!passed && browser && entry.tier === 0) failedFirstTier.push(entry.group.id);
             if (!passed && (entry.group.kind === 'static' || drift.length || signal.aborted)) {
