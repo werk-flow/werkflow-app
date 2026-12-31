@@ -4719,8 +4719,28 @@
           "rows": null
         },
         "script": {
+          "changes": [
+            {
+              "kind": "ceiling-accept",
+              "target": "script",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 13739, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": null,
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 18777, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": null,
+                "rows": null
+              },
+              "runKeys": ["2026-12-31T112014662Z-f6c749"],
+              "reason": "The Übergabe review uses the shared Section, record row and list row instead of its own markup (werk-flow/werkflow-planning#1010). Its script, which the job page's link already prefetches, grows from 12,952 to 17,652 bytes gzip; script requests stay at 1. About 330 of the 5,038 bytes were there before this PR: a branch with the same main measured 14,070."
+            }
+          ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 13739, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 18777, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "decodedBytes": null,
           "rows": null
         }
