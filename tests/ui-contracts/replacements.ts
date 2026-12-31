@@ -994,7 +994,9 @@ export const contractReplacements: BunPlugin = {
         ? join(repository, 'lib/data/background-read-client.ts')
         : join(
             import.meta.dir,
-            args.importer.endsWith('use-edit-project-form.ts') ||
+            args.importer.endsWith('work-list-preview.tsx') ||
+              args.importer.endsWith('use-edit-project-form.ts') ||
+              args.importer.endsWith('use-create-job-project-link.ts') ||
               args.importer.endsWith('use-suggested-record-number.ts')
               ? 'worker-job-list-boundaries.ts'
               : 'background-read-boundaries.ts',
