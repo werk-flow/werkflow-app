@@ -36,6 +36,7 @@ import {
   originsFact,
   isRunId,
   keepsRetired,
+  mayMark,
   namedStep,
   retentionRefusals,
   retireReason,
@@ -721,7 +722,9 @@ async function cancelSandboxSubscription(kit: Kit, subscriptionId: string): Prom
  * must still carry the run's address and run marker; the write adds the reason and keeps every other key.
  */
 async function markRetired(kit: Kit, actorId: string, runId: string, reason: RetireReason): Promise<void> {
-  await checkedActor(kit, actorId, runId);
+  const user = await checkedActor(kit, actorId, runId);
+  if (!mayMark(user.app_metadata[RETIRED_MARKER], reason))
+    throw new StagingFailure(`Actor ${actorId} carries a mark that stays.`);
   const marked = userAnswer.parse(
     await json(
       await authAdmin(kit, `users/${actorId}`, {
@@ -933,6 +936,20 @@ export async function cleanUp(kit: Kit, runId: string | null): Promise<boolean> 
     kit.log('cleanup failed', { run: runId, reason: failureLine(kit, error) });
     return false;
   }
+}
+
+/**
+ * Removes one journey's runs, each Admin's before its members', and answers those left. A member's
+ * account goes only after its Admin's organization, so a run that failed gets one more pass.
+ */
+export async function cleanUpRuns(kit: Kit, runIds: readonly string[]): Promise<readonly string[]> {
+  let left = runIds;
+  for (let pass = 0; pass < 2; pass += 1) {
+    const failed: string[] = [];
+    for (const runId of left) if (!(await cleanUp(kit, runId))) failed.push(runId);
+    left = failed;
+  }
+  return left;
 }
 
 /** The photo journey owns one Admin and no invitees. Its cleanup never sweeps another run. */

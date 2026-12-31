@@ -155,6 +155,11 @@ export function keepsRetired(retired: RunRows['retired'], named: boolean): boole
   return retired !== null && !(named && retired === OWNER_TEST);
 }
 
+/** Whether `next` may replace an actor's mark: the owner's test mark never lifts one a named cleanup keeps. */
+export function mayMark(current: unknown, next: RetireReason): boolean {
+  return next !== OWNER_TEST || !keepsRetired(retiredAs(current), true);
+}
+
 /**
  * What a cleanup does with its selected runs: it skips each one it keeps and cleans the rest, an Admin's
  * run first, since its organization's deletion ends its members' memberships, which their account

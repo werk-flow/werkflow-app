@@ -9,6 +9,7 @@ import { DEFAULT_SETTINGS_SECTION_SLUG, getSettingsHref } from '../../lib/settin
 import { hydrated } from '../../tests/golden/support/steps/interaction';
 import {
   cleanUp,
+  cleanUpRuns,
   createActor,
   failureLine,
   loadKit,
@@ -303,10 +304,7 @@ try {
 } finally {
   passed = failures === 0;
   begin('cleanup', 'deleteAccount');
-  const failed: string[] = [];
-  for (const runId of runIds) if (!(await cleanUp(kit, runId))) failed.push(runId);
-  // A member's account goes only after its Admin's organization: one more pass, in the same order.
-  for (const runId of failed) passed = (await cleanUp(kit, runId)) && passed;
+  passed = (await cleanUpRuns(kit, runIds)).length === 0 && passed;
   passed = (await cleanUp(kit, null)) && passed;
 }
 for (const subscriptionId of subscriptions) {

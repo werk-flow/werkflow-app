@@ -4,6 +4,7 @@ import { describe, expect, test } from 'bun:test';
 
 import {
   keepsRetired,
+  mayMark,
   StagingFailure,
   actorRunId,
   factLine,
@@ -249,6 +250,13 @@ describe('retirement', () => {
     for (const reason of ['has_time_records', 'unknown'] as const)
       expect(keepsRetired(reason, true)).toBe(true);
     expect(keepsRetired(null, false)).toBe(false);
+  });
+
+  test("the owner's test mark never lifts a mark that a named cleanup keeps", () => {
+    expect(mayMark('has_time_records', 'owner_test')).toBe(false);
+    expect(mayMark('something else', 'owner_test')).toBe(false);
+    expect(mayMark(undefined, 'owner_test')).toBe(true);
+    expect(mayMark('owner_test', 'has_time_records')).toBe(true);
   });
 
   test("an actor's metadata without a retired marker leaves its run unretired", () => {

@@ -40,7 +40,7 @@ import {
 } from '../../tests/golden/support/steps/customers';
 import { hydrated, hydratedAndSettled } from '../../tests/golden/support/steps/interaction';
 import {
-  cleanUp,
+  cleanUpRuns,
   createActor,
   createPhotoAdmin,
   failureLine,
@@ -72,10 +72,16 @@ const network = { timeout: 30_000 };
 /** Every run of this setup. The Admin's comes before its members', the order their cleanup needs. */
 const runIds: string[] = [];
 
-function newRun(): string {
-  const runId = newRunId(new Date(), randomBytes(3).toString('hex'));
-  runIds.push(runId);
-  return runId;
+/**
+ * Creates an actor in a run of its own. The run joins `runIds` only once its creation succeeded, so a
+ * failed setup never touches a run it did not make. An actor whose answer got lost carries no mark yet,
+ * and the sweep of old runs removes it.
+ */
+async function newActor(create: (runId: string) => Promise<Actor>): Promise<Actor> {
+  const actor = await create(newRunId(new Date(), randomBytes(3).toString('hex')));
+  runIds.push(actor.runId);
+  kit.log('actor created', { run: actor.runId, actor: actor.id });
+  return actor;
 }
 
 /** The office's list, loaded anew. */
@@ -222,14 +228,14 @@ async function handOver(
 }
 
 async function setUp(): Promise<void> {
-  const admin = await createPhotoAdmin(kit, newRun());
-  kit.log('actor created', { run: admin.runId, actor: admin.id });
+  const admin = await newActor((runId) => createPhotoAdmin(kit, runId));
   const org = await namedStep('onboarding', () => onboardReleasedAdmin(kit, admin));
   // The kit lets photos through only while the Admin is the one member, so the cases come first.
   const links = await withStagingBrowser(kit, (office) => prepareCases(office, org, admin), org);
 
   const members = new Map<MemberRole, Actor>();
-  for (const role of MEMBER_ROLES) members.set(role, await createActor(kit, newRun(), role));
+  for (const role of MEMBER_ROLES)
+    members.set(role, await newActor((runId) => createActor(kit, runId, role)));
   await namedStep('invitations', () =>
     withStagingBrowser(kit, async (page) => {
       await signIn(page, admin);
@@ -242,7 +248,7 @@ async function setUp(): Promise<void> {
     );
   kit.log('members joined', { members: members.size });
 
-  const unreleased = await createActor(kit, newRun());
+  const unreleased = await newActor((runId) => createActor(kit, runId));
   await namedStep('business without automations', () =>
     withStagingBrowser(kit, (page) => onboardAdmin(kit, page, unreleased, 'card')),
   );
@@ -257,7 +263,9 @@ try {
 } catch (error) {
   // -- An incomplete business helps nobody: the setup reports the failure, removes its runs and exits nonzero.
   kit.log('photo-business failed', { reason: failureLine(kit, error) });
-  for (const runId of runIds) await cleanUp(kit, runId);
+  const left = await cleanUpRuns(kit, runIds);
+  // The sweep of old runs skips one that already carries the owner's mark: only its name removes it.
+  if (left.length) kit.log('remove each with staging:cleanup -- --run', { runs: left.join(' ') });
 }
 kit.log('photo-business', { runs: runIds.join(' '), result: kept ? 'kept' : 'failed' });
 process.exitCode = kept ? 0 : 1;
