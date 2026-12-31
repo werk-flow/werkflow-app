@@ -33,15 +33,41 @@ export type Vault = {
   readFile: () => Promise<Uint8Array | null>;
   writeFile: (bytes: Uint8Array) => Promise<void>;
   deleteFile: () => Promise<void>;
+  /** Throws when the phone cannot say. */
+  hasMark: () => boolean;
+  writeMark: () => void;
+  deleteMark: () => void;
 };
 
 /**
  * The session at rest: encrypted in a file of the app, its key in the phone's own key store. Some
- * iPhones refuse a longer value in the key store, so only the key lies there (decision 0013).
+ * iPhones refuse a longer value in the key store, so only the key lies there (decision 0013). An empty
+ * file beside it, the mark, says that the stored session has ended.
  */
 export function createSessionStore(vault: Vault) {
-  /** Null without a session this phone can read. Throws when the key store does not answer. */
+  /**
+   * Says at once that the stored session has ended. Its deletion can wait behind a write that stalls in
+   * the key store, and the app can be killed before it runs.
+   */
+  function markEnded(): void {
+    try {
+      vault.writeMark();
+    } catch {
+      // Then only the deletion ends the session, and the signed-out state says when that fails.
+    }
+  }
+  /** Only once the ended session is gone or replaced. A mark left over asks for one more sign-in. */
+  function removeMark(): void {
+    try {
+      vault.deleteMark();
+    } catch {
+      // The next deletion or sign-in tries again.
+    }
+  }
+
+  /** Null without a session this phone may open. Throws when the phone does not answer. */
   async function load(): Promise<StoredSession | null> {
+    if (vault.hasMark()) return null;
     const key = await vault.readKey();
     const bytes = await vault.readFile();
     if (key === null || bytes === null) return null;
@@ -61,6 +87,8 @@ export function createSessionStore(vault: Vault) {
       await vault.writeKey(key);
     }
     await vault.writeFile(await vault.encrypt(JSON.stringify(session), key));
+    // A late save of the ended session is `current`, so it never takes the mark away.
+    if (chosen === 'new') removeMark();
   }
 
   /** Without its key the file is unreadable, so one of the two deletions is enough to end it. */
@@ -68,9 +96,10 @@ export function createSessionStore(vault: Vault) {
     const deletions = await Promise.allSettled([vault.deleteKey(), vault.deleteFile()]);
     if (deletions.every((deletion) => deletion.status === 'rejected'))
       throw new Error('The stored session could not be deleted.');
+    removeMark();
   }
 
-  return { load, save, clear };
+  return { load, save, clear, markEnded };
 }
 
 export type SessionStore = ReturnType<typeof createSessionStore>;

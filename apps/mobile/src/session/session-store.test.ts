@@ -88,4 +88,13 @@ describe('the session at rest', () => {
     const stuck = createSessionStore({ ...memoryVault().vault, deleteKey: fail, deleteFile: fail });
     expect(stuck.clear()).rejects.toThrow('could not be deleted');
   });
+
+  test('a marked session is none, and the key store is not even asked', async () => {
+    const { vault } = memoryVault();
+    const store = createSessionStore(vault);
+    await store.save(session, 'new');
+    store.markEnded();
+    const locked = createSessionStore({ ...vault, readKey: () => Promise.reject(new Error('locked')) });
+    expect(await locked.load()).toBeNull();
+  });
 });
