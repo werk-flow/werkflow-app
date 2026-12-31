@@ -170,6 +170,47 @@ export function statementAt(code: string, at: number): Statement {
   );
 }
 
+/**
+ * The parts of each block that has an exception handler: from `begin` to `exception when`, and each handler.
+ * When a statement fails, the locks of its part are gone, and a handler may never run.
+ */
+export function handledParts(code: string): { start: number; end: number }[] {
+  const parts: { start: number; end: number }[] = [];
+  const open: { start: number; isHandled: boolean }[] = [];
+  for (const { 0: token, index } of code.matchAll(
+    /\bend\s+(?:if|loop)\b|\bend(?:\s+case)?\b|\b(?:exception|exit|continue)\s+when\b|\b(?:begin|case|when)\b/g,
+  )) {
+    const block = open.at(-1);
+    if (/^(?:begin|case)$/.test(token)) open.push({ start: index, isHandled: false });
+    else if (block && (token.startsWith('exception') || (token === 'when' && block.isHandled))) {
+      parts.push({ start: block.start, end: index });
+      open.splice(-1, 1, { start: index, isHandled: true });
+    } else if (/^end(?:\s+case)?$/.test(token)) {
+      if (block?.isHandled) parts.push({ start: block.start, end: index });
+      open.pop();
+    }
+  }
+  return parts;
+}
+
+/** The arms of a `union`, `except` or `intersect` at the query's own depth; any other query is one arm. */
+export function armsOf(query: string): { index: number; text: string }[] {
+  const operators = [
+    ...outerLevel(query).matchAll(/\b(?:union|except|intersect)\b(?:\s+(?:all|distinct)\b)?/g),
+  ];
+  if (operators.length === 0) return [{ index: 0, text: query }];
+  const starts = [0, ...operators.map((operator) => operator.index + operator[0].length)];
+  return starts.flatMap((start, arm) => {
+    const text = query.slice(start, operators[arm]?.index);
+    const open = /^\s*\(/.exec(text)?.[0].length;
+    if (!open) return [{ index: start, text }];
+    return armsOf(insideParentheses(text, open)).map((inner) => ({
+      index: start + open + inner.index,
+      text: inner.text,
+    }));
+  });
+}
+
 /** The statement with every parenthesized part blanked: a subquery adds no outer source or term. */
 export function outerLevel(statement: string): string {
   let depth = 0;
