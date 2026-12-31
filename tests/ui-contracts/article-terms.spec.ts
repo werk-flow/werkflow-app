@@ -222,3 +222,73 @@ for (const width of [1280, 375]) {
     }
   }
 }
+
+// A search by supplier number drops the open article from the page once that number changes or goes.
+async function confirmRemoval(page: Page) {
+  await openContractFixture(page, 'inventory-refresh', { heading: 'Inventar', stylesheet: true });
+  const answer = (read: Parameters<Window['uiContractAnswerInventoryRead']>[0]) =>
+    page.evaluate((next) => window.uiContractAnswerInventoryRead(next), read);
+  await answer('supplier');
+  await page
+    .getByRole('row', { name: /Kupferrohr 15 mm/ })
+    .getByRole('button', { name: 'Aktionen' })
+    .click();
+  await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
+  const article = page.getByRole('dialog', { name: 'Artikel bearbeiten' });
+  await article.getByRole('tab', { name: 'Lieferanten' }).click();
+  await article.getByRole('button', { name: 'Entfernen' }).click();
+  const confirmation = page.getByRole('alertdialog');
+  await confirmation.getByRole('button', { name: 'Entfernen' }).click();
+  await expect.poll(() => page.evaluate(() => window.uiContractWrites.calls.length)).toBe(1);
+  const settle = (refusal: string | null) =>
+    page.evaluate((code) => window.uiContractWrites.answer?.(code), refusal);
+  return { answer, article, confirmation, settle };
+}
+
+test('a refused removal keeps its message and shows the current number after the article left the page', async ({
+  page,
+}) => {
+  const { answer, article, confirmation, settle } = await confirmRemoval(page);
+  await page.evaluate(() => (window.uiContractArticleNumber = 'NR-2'));
+  await answer('supplier-dropped');
+  await settle('supplier_reference_changed');
+  await expect(confirmation.getByText(/inzwischen geändert/)).toBeVisible();
+  await confirmation.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(article.getByText(/Art\.-Nr\. NR-2/)).toBeVisible();
+  // Another refresh reads the article again; the page's own values win as soon as it lists the article.
+  await page.evaluate(() => (window.uiContractArticleNumber = 'NR-3'));
+  await answer('supplier-dropped');
+  await expect(article.getByText(/Art\.-Nr\. NR-3/)).toBeVisible();
+  await answer('supplier');
+  await expect(article.getByText(/Art\.-Nr\. NR-1/)).toBeVisible();
+});
+
+test('an own removal that drops the article from the page leaves no removed supplier behind', async ({
+  page,
+}) => {
+  const { answer, article, confirmation, settle } = await confirmRemoval(page);
+  await page.evaluate(() => (window.uiContractArticleNumber = null));
+  await settle(null);
+  await answer('supplier-dropped');
+  await expect(confirmation).toHaveCount(0);
+  await expect(article.getByText('Noch kein Lieferant hinterlegt.')).toBeVisible();
+  await expect(article.getByRole('button', { name: 'Lieferant hinzufügen' })).toBeEnabled();
+});
+
+test('a failed read of an article that left the page offers a retry and keeps the other tabs usable', async ({
+  page,
+}) => {
+  const { answer, article, confirmation, settle } = await confirmRemoval(page);
+  await settle('save_failed');
+  await confirmation.getByRole('button', { name: 'Abbrechen' }).click();
+  await page.evaluate(() => (window.uiContractArticleNumber = 'failed'));
+  await answer('supplier-dropped');
+  await expect(article.getByText('Die Lieferanten des Artikels konnten nicht geladen werden')).toBeVisible();
+  await article.getByRole('tab', { name: 'Stammdaten' }).click();
+  await expect(article.getByRole('textbox', { name: /^Name/ })).toBeEditable();
+  await article.getByRole('tab', { name: 'Lieferanten' }).click();
+  await page.evaluate(() => (window.uiContractArticleNumber = 'NR-2'));
+  await article.getByRole('button', { name: /Erneut versuchen/ }).click();
+  await answer('supplier-dropped');
+  await expect(article.getByText(/Art\.-Nr\. NR-2/)).toBeVisible();
+});

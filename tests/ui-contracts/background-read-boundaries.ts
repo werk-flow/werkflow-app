@@ -15,6 +15,7 @@ import {
   readTimeApprovalContract,
 } from './time-approval-boundaries';
 import { readMaterialLinesContract, readMaterialPickerContract } from './material-boundaries';
+import { readArticleTermsContract } from './inventory-unit-boundaries';
 import { readSupplierCatalogContract } from './supplier-catalog-boundaries';
 import { getOwnPersonnelActions, getPersonnelLifecycle } from './personnel-boundaries';
 import {
@@ -143,6 +144,7 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'shop-choices') return readShopChoicesContract(signal);
   if (kind === 'inventory-picker-page' || kind === 'job-inventory-picker-options')
     return readMaterialPickerContract();
+  if (kind === 'article-terms') return readArticleTermsContract(input);
   if (kind === 'supplier-catalog-search') return readSupplierCatalogContract();
   if (kind === 'absence-affected-visits')
     return readAffectedVisitsContract(absenceAffectedVisitsInputSchema.parse(input));

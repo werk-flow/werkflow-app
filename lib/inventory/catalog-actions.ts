@@ -6,6 +6,7 @@ import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
+import { uuidSchema } from '@/lib/validation/uuid';
 import {
   addArticlePriceSchema,
   removeArticleSupplierSchema,
@@ -15,7 +16,12 @@ import {
   type RemoveArticleSupplierInput,
   type SaveArticleSupplierInput,
 } from './action-schemas';
-import { loadActiveInventoryLocations, loadInventoryMovementPage } from './catalog-reads';
+import type { ArticleTermsPage } from './article-price-terms';
+import {
+  loadActiveInventoryLocations,
+  loadArticleTermsPage,
+  loadInventoryMovementPage,
+} from './catalog-reads';
 import { inventoryPageQuerySchema } from './list-page';
 import { readInventoryOverview } from './overview-read';
 import type { UpsertInventoryItemInput } from './action-inputs';
@@ -62,6 +68,17 @@ export async function getInventoryOverview(
   const overview = await readInventoryOverview(admin, auth.context.orgId, parsedQuery.data);
   if (overview === 'inventory_failed') return { success: false, error: 'inventory_failed' };
   return { success: true, overview };
+}
+
+/** One article's supplier references and prices, for its open dialog once the listed page no longer holds it. */
+export async function getArticleTerms(itemId: string): Promise<ActionResult<{ terms: ArticleTermsPage }>> {
+  const auth = await authenticateAndAuthorize();
+  if (!auth.success) return { success: false, error: auth.error };
+  if (!auth.context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
+  const parsedId = uuidSchema.safeParse(itemId);
+  if (!parsedId.success) return { success: false, error: 'invalid_input' };
+  const terms = await loadArticleTermsPage(createSupabaseAdminClient(), auth.context.orgId, [parsedId.data]);
+  return terms.status === 'loaded' ? { success: true, terms } : { success: false, error: 'load_failed' };
 }
 
 /**

@@ -77,6 +77,7 @@ const migratedReaders: Record<string, readonly string[]> = {
     'getInventoryPickerPage',
     'getInventoryPickerOptionsForJob',
   ],
+  'components/inventar/use-open-article.ts': ['getArticleTerms'],
   'components/kalender/dispatch-issue-dialog.tsx': ['previewDispatchReadiness'],
   'components/kalender/parking-context-dialog.tsx': ['getParkingResponsibleOptions'],
   'components/service/maintenance-coverage-documents-dialog.tsx': ['getMaintenanceCoverageDocuments'],
