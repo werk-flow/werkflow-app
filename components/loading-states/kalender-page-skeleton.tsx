@@ -6,6 +6,7 @@ import {
   BoardMemberFilterSkeleton,
   BoardSearchSkeleton,
 } from '@/components/kalender/board/board-parts';
+import { phoneWeekPeriod } from '@/components/kalender/board/phone-week-parts';
 import { CalendarViewTabs } from '@/components/kalender/calendar-view-tabs';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
 import { useOrganization } from '@/components/organization/organization-context';
@@ -20,7 +21,7 @@ import {
   CalendarQueueContext,
   useCalendarQueue,
 } from '@/components/shared/calendar-page';
-import { CalendarPaneSkeleton, CalendarWeekPeriodSkeleton } from '@/components/shared/calendar-page-skeleton';
+import { CalendarPaneSkeleton } from '@/components/shared/calendar-page-skeleton';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { SkeletonWords } from '@/components/ui/skeleton';
 import { useHydrated } from '@/hooks/use-hydrated';
@@ -52,7 +53,8 @@ export function KalenderPageSkeleton({ embedded = false }: { embedded?: boolean 
 
 export function CalendarHeaderSkeleton({ office, layout }: { office: boolean; layout?: 'row' | 'rail' }) {
   const view = firstCalendarView(office);
-  const date = calendarAnchorDate(useHydrated() ? getBusinessTodayIso() : '2026-12-16');
+  const today = useHydrated() ? getBusinessTodayIso() : '2026-12-16';
+  const date = calendarAnchorDate(today);
   const period = (compact: boolean) => (
     <SkeletonWords>{formatDateDisplay(date, view, 1, compact)}</SkeletonWords>
   );
@@ -67,7 +69,14 @@ export function CalendarHeaderSkeleton({ office, layout }: { office: boolean; la
       }
       phoneAction={<IconButtonSkeleton />}
       summary={period(false)}
-      phonePeriod={view === 'week' ? <CalendarWeekPeriodSkeleton /> : period(true)}
+      // The week's own period, unseen, so it takes a third line exactly where the real one does.
+      phonePeriod={
+        view === 'week' ? (
+          <SkeletonWords>{phoneWeekPeriod(today, today, date, 1)}</SkeletonWords>
+        ) : (
+          period(true)
+        )
+      }
       queue={office && (layout ? <CalendarUndatedSkeleton layout={layout} /> : <CalendarPanelSkeleton />)}
       tabs={<CalendarViewTabs loading />}
       navigation={

@@ -50,7 +50,7 @@ for (const [view, role] of [
       await expect(live.locator('[data-calendar-state="ready"]')).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       const placeholder = loading.locator('[data-slot="skeleton"]').filter({ hasText: /^Filter$/ });
-      const strip = loading.locator('[data-pattern-region="strip"]');
+      const strip = loading.locator('[data-pattern-region="strip"]').filter({ hasText: 'Woche' });
       const expected = await positions(loading, placeholder, strip);
       await expect(filter).toHaveAccessibleName('Filter, 1 aktiv');
       // A narrow pane shows only the icon and the count: the tooltip names them.

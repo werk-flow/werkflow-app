@@ -85,6 +85,11 @@ const DETAIL_PAGES: readonly DetailPage[] = [
     skeleton: 'components/loading-states/equipment-detail-skeleton.tsx',
   },
   {
+    route: '/service/wartung/vertraege/[coverageNumber]',
+    pages: ['components/service/maintenance-contract-detail.tsx'],
+    skeleton: 'components/loading-states/maintenance-contract-skeleton.tsx',
+  },
+  {
     route: '/rechnungen/eingang/[supplierInvoiceId]',
     pages: ['components/rechnungen/incoming/record.tsx'],
     skeleton: 'components/rechnungen/incoming/record-skeleton.tsx',
@@ -157,8 +162,6 @@ const VARIANT_PAGES: Readonly<Record<string, string>> = {
 
 /** Detail routes without page columns, with the reason. */
 const SINGLE_COLUMN_DETAILS: Readonly<Partial<Record<(typeof DYNAMIC_PHONE_ROUTES)[number], string>>> = {
-  '/service/wartung/vertraege/[coverageNumber]':
-    'contract facts precede one full-width, paged list grouped by Einsatzort',
   '/angebote/[offerId]': 'the offer header is one card of facts until its positions come',
   '/auftraege/[jobNumber]/uebergabe': 'the handover workspace is one column',
   '/auftraege/projekt/[projectNumber]/uebergabe': 'the handover workspace is one column',

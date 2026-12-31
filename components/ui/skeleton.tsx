@@ -20,7 +20,7 @@ function Skeleton({ className, ...props }: React.HTMLAttributes<HTMLDivElement>)
 function SkeletonWords({ children }: { children: React.ReactNode }) {
   return (
     <Skeleton className="w-fit">
-      <span className="invisible">{children}</span>
+      <div className="invisible">{children}</div>
     </Skeleton>
   );
 }

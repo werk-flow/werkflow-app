@@ -485,6 +485,7 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('aufgaben-own-requests-section.tsx') ||
         args.importer.endsWith('office-start-sections.tsx') ||
         args.importer.endsWith('owner-start.tsx') ||
+        args.importer.endsWith('weekly-figures-frame.tsx') ||
         args.importer.endsWith('text-link.tsx') ||
         args.importer.endsWith('entry-details-summary.tsx') ||
         args.importer.endsWith('delete-org-dialog.tsx') ||
@@ -496,7 +497,7 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('ki-panel.tsx') ||
         args.importer.endsWith('ki-rows.tsx') ||
         args.importer.endsWith('ki-record-list.tsx') ||
-        /\/components\/service\/equipment-[^/]+\.tsx$/.test(args.importer)
+        /\/components\/service\/(?:equipment|maintenance-contract)-[^/]+\.tsx$/.test(args.importer)
       )
         return { path: join(import.meta.dir, 'day-view-link-boundary.tsx') };
     });
@@ -592,6 +593,11 @@ export const contractReplacements: BunPlugin = {
           return { path: join(import.meta.dir, 'equipment-actions-boundaries.tsx') };
       },
     );
+    // The Wartungsvertrag's loading view reads its number from the address.
+    builder.onResolve({ filter: /^next\/navigation$/ }, (args) => {
+      if (args.importer.endsWith('maintenance-contract-skeleton.tsx'))
+        return { path: join(import.meta.dir, 'maintenance-contract-boundaries.tsx') };
+    });
     builder.onResolve({ filter: /^@\/lib\/jobs\/instruction-items-actions$/ }, () => ({
       path: join(import.meta.dir, 'instruction-service-boundaries.ts'),
     }));

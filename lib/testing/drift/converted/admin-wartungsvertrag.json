@@ -1,0 +1,15 @@
+{
+  "screens": ["admin-wartungsvertrag"],
+  "files": [
+    "app/(app)/service/wartung/vertraege/[coverageNumber]/page.tsx",
+    "app/(app)/service/wartung/vertraege/[coverageNumber]/loading.tsx",
+    "components/service/maintenance-contract-detail.tsx"
+  ],
+  "layout": {
+    "pattern": "record-page",
+    "375": { "rows": ["header", "quick", "main", "facts"] },
+    "1280": { "rows": ["header", ["facts", "main"]] },
+    "1920": { "rows": ["header", ["facts", "main", "side"]] }
+  },
+  "note": "Description and note stand below the plans up to the laptop and beside them on wide screens. The quick actions need a single site with an address or a phone number."
+}

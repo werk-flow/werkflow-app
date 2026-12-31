@@ -3,7 +3,9 @@
 // find no entry in the navigation, and the reader refuses them on its own;
 // Admin reads the numbers of the organization of its own membership, also
 // when the cookie names another organization; a failed read throws to the
-// (app) error boundary, never an empty week.
+// (app) error boundary, never an empty week. The background read of Admin's
+// start page answers through the same reader: it refuses the same callers and
+// an input that names a foreign organization.
 import assert from 'node:assert/strict';
 import { isValidElement } from 'react';
 import { ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
@@ -38,7 +40,31 @@ const { default: KennzahlenPage } = await import('@/app/(app)/kennzahlen/page');
 const { readWeeklyOutcomeNumbers } = await import('@/lib/weekly-numbers/reads');
 const { WeeklyNumbersView } = await import('@/components/kennzahlen/weekly-numbers-view');
 const { navItemsFor } = await import('@/components/sidebar/sidebar-nav-items');
+const { GET } = await import('@/app/api/background-read/route');
 const page = () => KennzahlenPage();
+
+/** The start page's read as the browser sends it, with the database calls it made. */
+async function backgroundRead(organizationId: string) {
+  world.rpcCalls.length = 0;
+  const query = new URLSearchParams({
+    kind: 'weekly-outcome-numbers',
+    input: JSON.stringify({ organizationId }),
+  });
+  const response = await GET(new Request(`http://localhost/api/background-read?${query}`));
+  const body: unknown = await response.json();
+  return {
+    status: response.status,
+    body,
+    organizations: world.rpcCalls
+      .filter((call) => call.name === 'read_weekly_outcome_numbers')
+      .map((call) => call.args.p_organization_id),
+  };
+}
+const refused = (status: number, error: string) => ({
+  status,
+  body: { success: false, error },
+  organizations: [],
+});
 
 for (const role of ['buero', 'employee'] as const) {
   signInAs(world, role);
@@ -46,6 +72,8 @@ for (const role of ['buero', 'employee'] as const) {
   assert.equal(await refusal(page), 'redirect:/dashboard', `the page opened for ${role}`);
   assert.deepEqual(await readWeeklyOutcomeNumbers(), { success: false, error: 'not_authorized' });
   assert.equal(world.adminClientRequests, 0, `a refused ${role} reached the database`);
+  assert.deepEqual(await backgroundRead(ORGANIZATION_A), refused(403, 'not_authorized'), role);
+  assert.deepEqual(await backgroundRead(ORGANIZATION_B), refused(403, 'organization_changed'), role);
   assert.ok(
     !navItemsFor(role).some((item) => item.href === '/kennzahlen'),
     `the ${role} navigation shows Wochenzahlen`,
@@ -55,6 +83,7 @@ for (const role of ['buero', 'employee'] as const) {
 signInAs(world, null);
 world.callerId = null;
 assert.deepEqual(await readWeeklyOutcomeNumbers(), { success: false, error: 'not_authenticated' });
+assert.deepEqual(await backgroundRead(ORGANIZATION_A), refused(401, 'not_authenticated'));
 
 signInAs(world, 'admin');
 world.activeOrganizationCookie = ORGANIZATION_B;
@@ -69,7 +98,19 @@ const view = elements.find((element) => isValidElement(element) && element.type 
 assert.deepEqual(field(view, 'props', 'weeks'), [WEEK]);
 assert.ok(navItemsFor('admin').some((item) => item.href === '/kennzahlen'));
 
+assert.deepEqual(await backgroundRead(ORGANIZATION_B), refused(403, 'organization_changed'));
+assert.deepEqual(await backgroundRead(ORGANIZATION_A), {
+  status: 200,
+  body: { success: true, weeks: [WEEK] },
+  organizations: [ORGANIZATION_A],
+});
+
 readFails = true;
+assert.deepEqual(await backgroundRead(ORGANIZATION_A), {
+  status: 500,
+  body: { success: false, error: 'load_failed' },
+  organizations: [ORGANIZATION_A],
+});
 await assert.rejects(
   renderTree(page),
   /^Error: Failed to load weekly numbers: load_failed$/,

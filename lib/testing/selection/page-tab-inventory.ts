@@ -55,10 +55,10 @@ export const PAGE_TAB_SETS = [
     tabs: ['work', 'details', 'order'],
   },
   {
-    component: 'components/dashboard/office-start-layout.tsx',
+    component: 'components/dashboard/office-start-tabs.tsx',
     route: '/dashboard',
     role: 'admin',
-    tabs: ['calendar', 'tasks'],
+    tabs: ['result', 'side'],
   },
   {
     component: 'components/inventar/inventory-parts.tsx',
