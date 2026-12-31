@@ -42,12 +42,13 @@ function ClockSummary({ sources, today }: StartProps) {
 type VisitSlotProps = { host: HTMLDivElement | null; assignment: FieldSyncTodayAssignment | null };
 type FocusPosition = { body: HTMLElement; target: Element; top: number };
 
-// Measure before React inserts the visit and its dock action, then keep the same
-// keyboard target in view before paint. Never scroll back to a control the user left.
+// Measure before React inserts or removes the visit and its dock action, then keep the
+// same keyboard target in place before paint. Never scroll back to a control the user left.
 class VisitSlot extends Component<VisitSlotProps, unknown, FocusPosition | null> {
   getSnapshotBeforeUpdate(previous: VisitSlotProps): FocusPosition | null {
     const { host, assignment } = this.props;
-    if (!host || !assignment || (previous.host && previous.assignment)) return null;
+    const shown = Boolean(host && assignment);
+    if (!host || shown === Boolean(previous.host && previous.assignment)) return null;
     const target = document.activeElement;
     if (!target?.matches(':focus-visible')) return null;
     const body = host.closest<HTMLElement>('[data-page-body]');
@@ -62,8 +63,7 @@ class VisitSlot extends Component<VisitSlotProps, unknown, FocusPosition | null>
     if (!position || document.activeElement !== position.target) return;
     const { body, target, top } = position;
     const bounds = target.getBoundingClientRect();
-    const shift = Math.max(bounds.top - top, bounds.bottom - body.getBoundingClientRect().bottom);
-    if (shift > 0) body.scrollTop += shift;
+    body.scrollTop += Math.max(bounds.top - top, bounds.bottom - body.getBoundingClientRect().bottom);
   }
 
   render() {

@@ -3,6 +3,7 @@ import type { StoredToday } from '@/lib/field-sync/device/today-store';
 import type { LiveClockState } from '@/lib/time-tracking/types';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { FIRST_REFRESH_WAIT_MS } from '@/components/dashboard/worker-start-timing';
+import { appFonts } from './app-fonts';
 import { RUNNING_CLOCK_STATE } from './clock-state-fixture';
 import { loadContractBundle } from './open-fixture';
 
@@ -783,17 +784,19 @@ test('the greeting and Berlin date keep their spacing when a long first name wra
 
 test('a first name that wraps holds its lines before the browser knows the hour', async ({ page }) => {
   await loadWorkerStyles(page);
+  await page.addStyleTag({ content: appFonts() });
   await page.evaluate(() => {
     window.workerStartServer = true;
-    window.workerStartFirstName = 'Maximiliane-Alexandra';
+    window.workerStartFirstName = 'Maximilian-Jonas';
   });
-  await openStart(page, { stored: null }, '2026-11-17T07:00:00Z');
+  await openStart(page, { stored: null }, '2026-11-17T06:00:00Z');
   const main = MAIN(page);
   const clock = main.getByTestId('worker-start-clock');
-  await expect(clock).toBeVisible();
+  // The link works before its figures are there, so it says where it leads.
+  await expect(clock).toHaveAccessibleName('Zeiterfassung öffnen');
   const tops = async () => {
     const found = [];
-    for (const width of [320, 375, 390, 768, 1280]) {
+    for (const width of [...PHONE_WIDTHS, 768, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       found.push(await clock.evaluate((node) => node.getBoundingClientRect().top));
     }
@@ -804,9 +807,9 @@ test('a first name that wraps holds its lines before the browser knows the hour'
     window.hydrateWorkerStart();
     window.workerStartPending?.resolve();
   });
-  await expect(main.getByRole('heading', { name: /^Guten Morgen, Maximiliane-Alexandra$/ })).toBeVisible();
+  await expect(main.getByRole('heading', { name: /^Guten Morgen, Maximilian-Jonas$/ })).toBeVisible();
   expect(await tops()).toEqual(server);
-  expect(server[1]).toBeGreaterThan(server[3] ?? 0);
+  expect(server[0]).toBeGreaterThan(server.at(-2) ?? 0);
 });
 
 test('one project link stays above the phone clock, moves into the desktop panel and leaves on expiry', async ({
@@ -890,6 +893,9 @@ async function loadWorkerStyles(page: Page) {
   await page.addStyleTag({ path: css });
 }
 
+/** The phones' widths, close enough together that every line that wraps in between is seen. */
+const PHONE_WIDTHS = [320, 340, 360, 375, 390, 400, 412, 430];
+
 test('the employee day gives the current visit more room until personal actions have their own column', async ({
   page,
 }) => {
@@ -953,13 +959,14 @@ test('a loading row is as high as a usual job, so a day of three keeps what stan
   page,
 }) => {
   await loadWorkerStyles(page);
+  await page.addStyleTag({ content: appFonts() });
   await openStart(page, { stored: null }, '2026-11-17T06:00:00Z');
   const main = MAIN(page);
   await expect(main.getByTestId('worker-start-einsaetze-loading')).toBeVisible();
   const tasks = main.getByTestId('worker-start-tasks');
   const tops = async () => {
     const found = [];
-    for (const width of [320, 375, 390, 412, 430, 768, 1280, 1920]) {
+    for (const width of [...PHONE_WIDTHS, 768, 1280, 1920]) {
       await page.setViewportSize({ width, height: 900 });
       found.push(await tasks.evaluate((element) => element.getBoundingClientRect().top));
     }
@@ -1023,5 +1030,13 @@ for (const width of [320, 375]) {
     await expect(einsaetze(page).getByRole('link', { name: /Heizung tauschen/ })).toBeFocused();
     await page.keyboard.press('Shift+Tab');
     await expect(calendar).toBeFocused();
+    // Without a signal the visit leaves again, and the link must not leave the screen with it.
+    const shown = await calendar.evaluate((node) => node.getBoundingClientRect().top);
+    await setSignal(page, false);
+    await expect(open).toHaveCount(0);
+    await expect(calendar).toBeFocused();
+    await expect(calendar).toBeInViewport({ ratio: 1 });
+    const left = await calendar.evaluate((node) => node.getBoundingClientRect().top);
+    expect(left).toBeGreaterThanOrEqual(Math.min(shown, before) - 8);
   });
 }

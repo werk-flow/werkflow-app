@@ -68,8 +68,11 @@ export function ListDayBody({
           </>
         ) : (
           <>
-            <Skeleton className={cn(GREETING_CLASS, 'w-fit wrap-anywhere')}>
-              <span className="invisible">{words}</span>
+            {/* The greeting itself, unseen: only a heading has the heading's typeface, so only it wraps alike. */}
+            <Skeleton className="w-fit">
+              <SectionTitle as="h2" className={cn(GREETING_CLASS, 'invisible wrap-anywhere')}>
+                {words}
+              </SectionTitle>
             </Skeleton>
             <Skeleton className={cn(DATE_CLASS, 'h-lh w-36')} />
           </>
@@ -173,11 +176,12 @@ export function ListDaySummary({
   );
 }
 
-/** Two lines for each on a phone, also while they load. */
+/** Two lines for each on a phone, also while they load. The link then takes its name from where it leads. */
 export function listDaySummaryLines(status?: ReactNode, detail?: ReactNode) {
   const row = 'flex min-h-8 items-center sm:min-h-0';
   return (
     <div className="flex min-w-0 flex-col gap-y-1 text-action leading-4 sm:gap-y-2">
+      {!status && <span className="sr-only">Zeiterfassung öffnen</span>}
       <div className={row}>{status ?? <Skeleton className="h-4 w-48" />}</div>
       <div className={row}>{detail ?? <Skeleton className="h-4 w-40" />}</div>
     </div>
@@ -269,6 +273,8 @@ export function ListDaySchedule({
 // shared chunks and add a script to every field cold start (lab.field.cold-start).
 const ROW = 'flex items-center gap-3 py-3';
 const TIME_TRACK = { width: space(18) };
+// The width of „Geplant“, the state of a job that is still to come.
+const STATUS_TRACK = { width: space(19.5) };
 
 /** One job of the day with all its times. Its title is cut with an ellipsis, everything under it wraps. */
 export function listDayRow({
@@ -351,8 +357,8 @@ const LINE_BARS = {
 // Unseen words of a usual length, so a loading row wraps where a real one does.
 const USUAL_JOB = [
   'Wartung',
-  'Hausverwaltung Stadtpark GmbH · Gartenstraße 112, 34117 Kassel',
-  'Als Nächstes: Heizkreis entlüften',
+  'Hausverwaltung Lindenhof GmbH · Gartenstraße 12, 28195 Bremen',
+  'Als Nächstes: Alte Pumpe abbauen',
 ];
 
 /** Three jobs as they usually are: with the customer's address and the next step under the title. */
@@ -370,7 +376,7 @@ export function listDayRowsSkeleton() {
           </Skeleton>
         ))}
       </div>
-      <Skeleton className="h-5 w-20" />
+      <Skeleton className="h-5" style={STATUS_TRACK} />
     </div>
   ));
 }
