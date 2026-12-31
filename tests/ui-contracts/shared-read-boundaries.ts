@@ -1,4 +1,5 @@
 import type { EffectiveResponsibilityHolder } from '@/lib/responsibilities/resolution';
+import type { ClosedTimePeriod } from '@/lib/time-tracking/closed-period-dates';
 import { answerReads, unexpectedRead } from './background-read-boundaries';
 
 declare global {
@@ -6,6 +7,8 @@ declare global {
     answerDispatchRead?: (result: unknown) => void;
     /** Whether the viewer approves time; without it they hold no approval. */
     uiContractApprovalHolder?: EffectiveResponsibilityHolder;
+    /** The closed periods; without them every period is open. */
+    uiContractClosedPeriods?: ClosedTimePeriod[];
   }
 }
 
@@ -52,8 +55,7 @@ answerReads({
     options: [{ employeeRecordId: 'office-1', label: 'Alex Test' }],
   }),
   'document-link-employees': () => ({ success: true, employees: [] }),
-  // No contract closes a period.
-  'closed-time-periods': () => ({ success: true, periods: [] }),
+  'closed-time-periods': () => ({ success: true, periods: window.uiContractClosedPeriods ?? [] }),
   'time-approval-holder': () => ({ success: true, holder: window.uiContractApprovalHolder ?? null }),
   'client-relations': readClientRelations,
   'job-details': readJobDetails,

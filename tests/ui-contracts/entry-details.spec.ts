@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import { appFonts } from './app-fonts';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 import { CONTRACT_SUPABASE_URL } from './supabase-contract-env';
@@ -257,3 +258,13 @@ for (const width of [320, 375, 1280])
     if (width === 1280) expect(edit?.y).toBe(reject?.y);
     else expect(edit?.width).toBeGreaterThan((reject?.width ?? 0) * 1.9);
   });
+
+test('a block of a closed month says why it stands and offers no change', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.uiContractClosedPeriods = [{ startDate: '2026-10-01', endDate: '2026-10-31' }];
+  });
+  const dialog = await openDetails(page, { ...SHIFT, pending: true });
+  await expect(dialog.getByText(SHARED_FAILURE_MESSAGES.period_closed, { exact: true })).toBeVisible();
+  // Only the closing cross is left.
+  await expect(dialog.getByRole('button')).toHaveAccessibleName('Schließen');
+});
