@@ -358,7 +358,7 @@ const LINE_BARS = {
 const USUAL_JOB = [
   'Wartung',
   'Hausverwaltung Lindenhof GmbH · Gartenstraße 12, 28195 Bremen',
-  'Als Nächstes: Alte Pumpe abbauen',
+  'Als Nächstes: Alte Therme reinigen',
 ];
 
 /** Three jobs as they usually are: with the customer's address and the next step under the title. */

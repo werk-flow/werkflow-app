@@ -894,7 +894,7 @@ async function loadWorkerStyles(page: Page) {
 }
 
 /** The phones' widths, close enough together that every line that wraps in between is seen. */
-const PHONE_WIDTHS = [320, 340, 360, 375, 390, 400, 412, 430];
+const PHONE_WIDTHS = [320, 340, 360, 375, 390, 400, 405, 412, 430];
 
 test('the employee day gives the current visit more room until personal actions have their own column', async ({
   page,
