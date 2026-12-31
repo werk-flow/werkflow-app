@@ -10,7 +10,7 @@ const officePane = '@media (min-width: 768px) { main { padding-inline: 280px 42p
 async function resizeTo(page: Page, width: number) {
   await page.setViewportSize({ width, height: 800 });
   await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width);
-  // `useMediaQuery` renders again after the width changes, and before the next animation frame.
+  // Across a breakpoint `useMediaQuery` renders again after the width changes, before the next animation frame.
   await page.evaluate(() => new Promise(requestAnimationFrame));
 }
 
