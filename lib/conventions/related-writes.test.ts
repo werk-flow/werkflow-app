@@ -30,7 +30,8 @@ import { stringValue, unwrap } from './query-chains';
 // of further imports and re-exports by name (`writeCounts`); import cycles end.
 // The count follows one execution path: the branches of an `if`, a `switch` or a
 // `?:` are alternatives, a branch that returns ends the path, and a write inside
-// a loop or an array callback counts twice. An action with two or more writes on
+// a loop or an array callback counts twice. A `catch` runs after writes of its
+// `try`, so both count. An action with two or more writes on
 // one path is a finding, unless a `// separate-writes: <reason> — <why>` comment
 // directly above it says why they stay apart (call-reasons.ts). Calls through an
 // object, such as a namespace import or a default import, are out of reach.
@@ -215,7 +216,7 @@ function pathWrites(statements: readonly ts.Statement[], scope: Scope): number {
       const attempt = pathWrites(statement.tryBlock.statements, scope);
       const recovery = statement.catchClause ? pathWrites(statement.catchClause.block.statements, scope) : 0;
       const cleanup = statement.finallyBlock ? pathWrites(statement.finallyBlock.statements, scope) : 0;
-      writes += Math.max(attempt, recovery) + cleanup;
+      writes += attempt + recovery + cleanup;
     } else if (ts.isIterationStatement(statement, false)) {
       let repeated = pathWrites(bodyOf(statement.statement), scope);
       ts.forEachChild(statement, (child) => {
@@ -504,6 +505,14 @@ describe('an action states why its writes stay separate', () => {
       "await db.storage.from('files').update(row);",
     ])
       expect(problems(['', `${insert} ${harmless}`])).toEqual([]);
+  });
+
+  test('a write that a catch takes back is a second write', () => {
+    const undone =
+      "try { await db.rpc('create_invite'); await sendMail(); } catch { await db.rpc('discard_invite'); }";
+    expect(problems(['', undone])).toHaveLength(1);
+    expect(problems(['', `await db.rpc('consume_rate_limit'); ${undone}`])).toHaveLength(1);
+    expect(problems(['', "try { await db.rpc('create_invite'); } catch { report(); }"])).toEqual([]);
   });
 
   test('an attempt counter is no related write, and a queued file is one', () => {
