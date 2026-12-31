@@ -348,7 +348,7 @@ for (const [when, dueAt] of [
   });
 }
 
-test("every task can be scrolled fully into view under Admin's figures on a low phone, also when they are stale", async ({
+test("every task can be scrolled fully into view under Admin's figures on a low phone and in a low window, also when they are stale", async ({
   page,
 }) => {
   const figures = await openFigures(page);
@@ -359,10 +359,13 @@ test("every task can be scrolled fully into view under Admin's figures on a low 
   await expect(figures.getByRole('status')).toContainText('konnten nicht aktualisiert werden');
   await page.getByRole('tab', { name: 'Aufgaben' }).click();
   const tasks = page.getByRole('main').getByRole('complementary', { name: 'Was ansteht' });
-  // The shell's bars take about 120 px of a 667 px and a 568 px high phone.
+  // The shell's bars take about 120 px of a 667 px and a 568 px high phone, and 80 px of a window 400 px high.
   for (const size of [
     { width: 375, height: 547 },
     { width: 320, height: 448 },
+    { width: 768, height: 320 },
+    { width: 1280, height: 320 },
+    { width: 1920, height: 320 },
   ]) {
     await page.setViewportSize(size);
     for (const row of await tasks.getByRole('link', { name: /^(Auftrag|Wartung) / }).all()) {

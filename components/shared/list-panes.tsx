@@ -12,12 +12,8 @@ import { cn } from '@/lib/utils';
 // view share these parts, so a placeholder has the box of its content.
 
 const SIDE_WIDTH = 'calc(var(--spacing) * 95)';
-/** The result keeps a usable height under the figures of a phone; the page then scrolls. */
-const RESULT_HEIGHT = 'calc(var(--spacing) * 120)';
-const COLUMNS = {
-  gridTemplateColumns: `minmax(0, 1fr) ${SIDE_WIDTH}`,
-  gridTemplateRows: 'auto minmax(0, 1fr)',
-};
+/** The panes keep a usable height under the figures of a phone or a low window; the page then scrolls. */
+const PANE_HEIGHT = 'calc(var(--spacing) * 120)';
 const PANE_ROW = { gridRow: 2 };
 const INSET = 'px-4 sm:px-6 md:px-8 2xl:px-10';
 
@@ -59,10 +55,15 @@ export function ListPanes({
   side: ReactNode;
   sideLabel: string;
 }) {
+  const minHeight = figures ? PANE_HEIGHT : 0;
+  const grid = {
+    gridTemplateColumns: `minmax(0, 1fr) ${SIDE_WIDTH}`,
+    gridTemplateRows: `auto minmax(${minHeight}, 1fr)`,
+  };
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PageBody className="p-0 pb-0 sm:p-0 sm:pb-0">
-        <div className="flex h-full flex-col xl:grid" style={COLUMNS}>
+        <div className="flex h-full flex-col xl:grid" style={grid}>
           <div className="contents min-w-0 flex-col 2xl:flex" style={PANE_ROW}>
             {figures && (
               <div
@@ -80,7 +81,7 @@ export function ListPanes({
             <div
               data-pattern-region="results"
               className={cn('min-w-0 flex-1 shrink-0 flex-col', shown === 'side' ? 'hidden xl:flex' : 'flex')}
-              style={{ ...PANE_ROW, minHeight: figures ? RESULT_HEIGHT : 0 }}
+              style={{ ...PANE_ROW, minHeight }}
             >
               {result}
             </div>
