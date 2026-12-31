@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 
 import { useBanner } from '@/components/ui/banner';
 import { useServerAction } from '@/hooks/use-server-action';
@@ -45,7 +45,6 @@ type TimeCorrectionFieldErrors = {
   date?: string | undefined;
   startAt?: string | undefined;
   splitAt?: string | undefined;
-  endAt?: string | undefined;
   reason?: string | undefined;
 };
 
@@ -55,7 +54,7 @@ function closedPeriodTimeErrors(
   kind: TimeCorrectionKind,
   { startAt, splitAt, endAt }: TimeCorrectionTimes,
   closedPeriods: readonly ClosedTimePeriod[],
-): Pick<TimeCorrectionFieldErrors, 'startAt' | 'splitAt' | 'endAt'> {
+): Partial<Record<keyof TimeCorrectionTimes, string | undefined>> {
   if (kind === 'delete') return {};
   const closed = (value: string): string | undefined =>
     isDateInClosedPeriod(value.slice(0, 10), closedPeriods)
@@ -91,8 +90,8 @@ function initialSubjectEmployeeRecordId(
 type TimeCorrectionDialogSessionInput = {
   organizationId: string;
   entry: TimeEntry | undefined;
-  controlledOpen: boolean | undefined;
-  onOpenChange: ((open: boolean) => void) | undefined;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   showBanner: ShowBanner;
 };
 
@@ -101,12 +100,10 @@ type TimeCorrectionDialogSessionInput = {
 function useTimeCorrectionDialogSession({
   organizationId,
   entry,
-  controlledOpen,
+  open,
   onOpenChange,
   showBanner,
 }: TimeCorrectionDialogSessionInput) {
-  const [internalOpen, setInternalOpen] = useState(false);
-  const open = controlledOpen ?? internalOpen;
   // Callers pass an inline onOpenChange; a stable setOpen keeps a parent
   // re-render (a live update) from rerunning the opening effect, which would
   // reload the options and clear the selection.
@@ -114,10 +111,7 @@ function useTimeCorrectionDialogSession({
   useEffect(() => {
     onOpenChangeRef.current = onOpenChange;
   });
-  const setOpen = useCallback((nextOpen: boolean) => {
-    setInternalOpen(nextOpen);
-    onOpenChangeRef.current?.(nextOpen);
-  }, []);
+  const setOpen = useCallback((nextOpen: boolean) => onOpenChangeRef.current(nextOpen), []);
   // One operation per opening, with the content that may have been saved
   // under it: a retry after a lost response replays the saved request instead
   // of reporting a conflict, and an edit since then must not pass as saved.
@@ -172,7 +166,6 @@ function useTimeCorrectionDialogSession({
   }, [entry, open, organizationId, setOpen, showBanner]);
 
   return {
-    open,
     setOpen,
     options,
     loadingOptions,
@@ -197,13 +190,12 @@ type TimeCorrectionDialogFormInput = {
   organizationId: string;
   entry: TimeEntry | undefined;
   onSubmitted: ((filed: FiledTimeCorrection) => void) | undefined;
-  controlledOpen: boolean | undefined;
-  onOpenChange: ((open: boolean) => void) | undefined;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   closedPeriods: readonly ClosedTimePeriod[];
 };
 
 export type TimeCorrectionDialogForm = {
-  open: boolean;
   setOpen: (nextOpen: boolean) => void;
   options: TimeCorrectionFormOptions | null;
   loadingOptions: boolean;
@@ -220,7 +212,6 @@ export type TimeCorrectionDialogForm = {
   splitAt: string;
   setSplitAt: (value: string) => void;
   endAt: string;
-  setEndAt: (value: string) => void;
   reason: string;
   setReason: (value: string) => void;
   subjectEmployeeRecordId: string;
@@ -253,11 +244,14 @@ function timeCorrectionFieldErrors(
 ): TimeCorrectionFieldErrors {
   const timeErrors = validateTimeCorrectionTimes(kind, recordedAt, times, recordedEnd);
   const closedErrors = closedPeriodTimeErrors(kind, times, closedPeriods);
+  const startAt = timeErrors.startAt ?? closedErrors.startAt;
+  const splitAt = timeErrors.splitAt ?? closedErrors.splitAt;
   return {
     person: subjectEmployeeRecordId ? undefined : 'Bitte wähle eine Person aus.',
-    startAt: timeErrors.startAt ?? closedErrors.startAt,
-    splitAt: timeErrors.splitAt ?? closedErrors.splitAt,
-    endAt: timeErrors.endAt ?? closedErrors.endAt,
+    // A split shows its start and end as facts, so what is wrong with them stands at the one time it asks for.
+    ...(kind === 'split'
+      ? { splitAt: splitAt ?? startAt ?? timeErrors.endAt ?? closedErrors.endAt }
+      : { startAt }),
     reason: reason.trim() ? undefined : 'Bitte gib einen Grund an.',
   };
 }
@@ -269,7 +263,6 @@ function timeCorrectionFieldIds(errors: TimeCorrectionFieldErrors): Record<strin
     'time-correction-date': errors.date,
     'time-correction-start-date': errors.startAt,
     'time-correction-split-date': errors.splitAt,
-    'time-correction-end-date': errors.endAt,
     'time-correction-reason': errors.reason,
   };
 }
@@ -291,6 +284,8 @@ function useTimeCorrectionFieldState(
     return { canDelete: canChoose('delete'), canReassign: canChoose('reassign') };
   }, [entry, interval, isOffice, history, closedPeriods]);
   const canChooseKind = (kind: TimeCorrectionKind) => {
+    // A split keeps the recorded start and end, so it needs both. Outside the history the end is unknown.
+    if (kind === 'split' && !interval) return false;
     if (kind === 'delete') return canDelete;
     if (kind === 'reassign') return canReassign;
     return !!entry && canChooseEntryCorrectionKind(entry, interval, isOffice, kind);
@@ -303,14 +298,10 @@ function useTimeCorrectionFieldState(
       interval?.end.timestamp,
     ),
   );
-  // A row at midnight edits that boundary, but splits the entire segment.
   const [startAt, setStartAt] = useState(() =>
     entry ? formatBerlinLocalDateTime(entry.timestamp) : initialTimes.startAt,
   );
-  const [splitStart, setSplitStart] = useState(initialTimes.startAt);
-  const useSplitStart = kind === 'split';
   const [splitAt, setSplitAt] = useState(initialTimes.splitAt);
-  const [endAt, setEndAt] = useState(initialTimes.endAt);
   const [reason, setReason] = useState('');
   const [activityKind, setActivityKind] = useState<TimeSegmentKind>(entry?.activityKind ?? 'work');
   const [fieldErrors, setFieldErrors] = useState<TimeCorrectionFieldErrors>({});
@@ -320,12 +311,12 @@ function useTimeCorrectionFieldState(
     canChooseKind,
     allowBreak: !interval?.besideBreak,
     setKind,
-    startAt: useSplitStart ? splitStart : startAt,
-    setStartAt: useSplitStart ? setSplitStart : setStartAt,
+    // A row at midnight edits that boundary, but splits the entire segment.
+    startAt: kind === 'split' ? initialTimes.startAt : startAt,
+    setStartAt,
     splitAt,
     setSplitAt,
-    endAt,
-    setEndAt,
+    endAt: initialTimes.endAt,
     reason,
     setReason,
     activityKind,
@@ -442,19 +433,35 @@ function useAddedTimeState(input: {
   return { dateIso, setDateIso, timeline, attempted, setAttempted };
 }
 
+/** An error is about what was sent: the next change of its field takes it and the refusal back. */
+function changingIn(
+  setFieldErrors: Dispatch<SetStateAction<TimeCorrectionFieldErrors>>,
+  setSubmitError: (error: null) => void,
+) {
+  return <Value>(errors: ReadonlyArray<keyof TimeCorrectionFieldErrors>, change: (value: Value) => void) =>
+    (value: Value) => {
+      setFieldErrors((current) => ({
+        ...current,
+        ...Object.fromEntries(errors.map((field) => [field, undefined])),
+      }));
+      setSubmitError(null);
+      change(value);
+    };
+}
+
 export function useTimeCorrectionDialogForm(input: TimeCorrectionDialogFormInput): TimeCorrectionDialogForm {
   const { organizationId, entry, interval, onSubmitted, closedPeriods } = input;
   const { showBanner } = useBanner();
   const session = useTimeCorrectionDialogSession({ ...input, showBanner });
-  const { operationRef, ...sessionState } = session;
-  const { setOpen, subjectEmployeeRecordId, targetEmployeeRecordId, jobId, setSubmitError } = sessionState;
+  const { operationRef, setSubmitError, ...sessionState } = session;
+  const { setOpen, subjectEmployeeRecordId, targetEmployeeRecordId, jobId } = sessionState;
   const { run: runSubmit, isPending: submitting } = useServerAction(submitTimeCorrection);
   const { setFieldErrors, ...fields } = useTimeCorrectionFieldState(input, session.options);
   const { kind, reason, setReason } = fields;
   const { dateIso, setDateIso, timeline, attempted, setAttempted } = useAddedTimeState({
     organizationId,
     subjectEmployeeRecordId,
-    enabled: sessionState.open && !entry,
+    enabled: input.open && !entry,
   });
 
   const source = useMemo(() => entryCorrectionTarget(entry), [entry]);
@@ -503,13 +510,22 @@ export function useTimeCorrectionDialogForm(input: TimeCorrectionDialogFormInput
     }
   };
 
+  const changing = changingIn(setFieldErrors, setSubmitError);
   return {
     ...sessionState,
+    setSubjectEmployeeRecordId: changing(['person'], sessionState.setSubjectEmployeeRecordId),
+    setTargetEmployeeRecordId: changing([], sessionState.setTargetEmployeeRecordId),
+    setJobId: changing([], sessionState.setJobId),
     submitting,
     submit,
     ...fields,
+    setKind: changing(['startAt', 'splitAt'], fields.setKind),
+    setStartAt: changing(['startAt'], fields.setStartAt),
+    setSplitAt: changing(['splitAt'], fields.setSplitAt),
+    setReason: changing(['reason'], setReason),
+    setActivityKind: changing([], fields.setActivityKind),
     dateIso,
-    setDateIso,
+    setDateIso: changing(['date'], setDateIso),
     timeline,
     showTimelineErrors: attempted,
   };

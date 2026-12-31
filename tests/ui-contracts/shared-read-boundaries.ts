@@ -1,8 +1,11 @@
+import type { EffectiveResponsibilityHolder } from '@/lib/responsibilities/resolution';
 import { answerReads, unexpectedRead } from './background-read-boundaries';
 
 declare global {
   interface Window {
     answerDispatchRead?: (result: unknown) => void;
+    /** Whether the viewer approves time; without it they hold no approval. */
+    uiContractApprovalHolder?: EffectiveResponsibilityHolder;
   }
 }
 
@@ -51,7 +54,7 @@ answerReads({
   'document-link-employees': () => ({ success: true, employees: [] }),
   // No contract closes a period.
   'closed-time-periods': () => ({ success: true, periods: [] }),
-  'time-approval-holder': () => ({ success: true, holder: null }),
+  'time-approval-holder': () => ({ success: true, holder: window.uiContractApprovalHolder ?? null }),
   'client-relations': readClientRelations,
   'job-details': readJobDetails,
   'assignment-team-options': () => new Promise(() => undefined),

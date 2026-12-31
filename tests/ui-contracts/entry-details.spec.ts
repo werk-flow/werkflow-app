@@ -1,6 +1,8 @@
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { appFonts } from './app-fonts';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+import { CONTRACT_SUPABASE_URL } from './supabase-contract-env';
+import type { RecordedWorkBlock } from './time-approval-boundaries';
 
 // The office deletes an employee's block: the confirmation stays open with its
 // action busy until the answer, then both layers close, the banner confirms the
@@ -130,4 +132,128 @@ for (const { state, end, clockOut, shown } of [
     await expect(dialog.getByText('Neu', { exact: true })).toHaveCount(0);
     await dialog.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
     await expectShown();
+  });
+
+// 08:00 to 16:00 in Berlin.
+const SHIFT: RecordedWorkBlock = {
+  clock_in: '2026-10-01T06:00:00.000Z',
+  clock_out: '2026-10-01T14:00:00.000Z',
+};
+
+async function openDetails(page: Page, block: RecordedWorkBlock): Promise<Locator> {
+  await openContractFixture(page, 'entry-details', { stylesheet: true, extraCss: appFonts() });
+  await page.evaluate((recorded) => {
+    window.uiContractApprovalHolder = {
+      employeeRecordId: 'contract-office-record',
+      userId: 'contract-office',
+      isLastingHolder: true,
+      source: { kind: 'role_default', configurationId: null, role: 'buero' },
+    };
+    window.uiContractWorkBlock = recorded;
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  }, block);
+  await page.getByRole('button', { name: 'Eintrag öffnen', exact: true }).click();
+  return page.getByRole('dialog', { name: 'Eintrag Details', exact: true });
+}
+
+test('the person and the job are links that show their whole name and close the dialog', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const title =
+    'Heizungstausch mit hydraulischem Abgleich und Demontage der alten Ölanlage im Mehrfamilienhaus';
+  await page.route(`${CONTRACT_SUPABASE_URL}/rest/v1/jobs*`, (route) =>
+    route.fulfill({
+      headers: {
+        'access-control-allow-origin': '*',
+        // The browser asks for the client's own headers first.
+        'access-control-allow-headers': route.request().headers()['access-control-request-headers'] ?? '*',
+      },
+      json: { title, description: null, job_number: 'A-1042', projects: { project_number: 'P-7' } },
+    }),
+  );
+  const dialog = await openDetails(page, { ...SHIFT, employeeName: 'Alex Test', jobId: 'contract-job' });
+  const job = dialog.getByRole('link', { name: title });
+  await expect(job).toHaveAttribute('href', '/auftraege/projekt/P-7/A-1042');
+  expect(await job.evaluate((link) => link.scrollWidth - link.clientWidth)).toBeLessThanOrEqual(0);
+  const person = dialog.getByRole('link', { name: 'Alex Test' });
+  await expect(person).toHaveAttribute('href', '/mitarbeiter/contract-worker');
+  await person.click();
+  await expect(dialog).toHaveCount(0);
+});
+
+test('the focus goes on to the next control when the pressed button leaves the dialog', async ({ page }) => {
+  const dialog = await openDetails(page, SHIFT);
+  const day = dialog.getByRole('group', { name: 'Datum des Arbeitsblocks', exact: true });
+  const edit = dialog.getByRole('button', { name: 'Bearbeiten', exact: true });
+  const addBreak = dialog.getByRole('button', { name: 'Pause hinzufügen', exact: true });
+  await edit.press('Enter');
+  await expect(day).toBeFocused();
+  await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).press('Enter');
+  await expect(edit).toBeFocused();
+  await addBreak.press('Enter');
+  await expect(day).toBeFocused();
+  await dialog.getByRole('button', { name: 'Entfernen', exact: true }).press('Enter');
+  await expect(addBreak).toBeFocused();
+  await addBreak.press('Enter');
+  await expect(day).toBeFocused();
+});
+
+test('a refused save keeps the typed times, and the next change takes the reason back', async ({ page }) => {
+  const dialog = await openDetails(page, SHIFT);
+  await dialog.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  const end = dialog.getByRole('group', { name: 'Arbeitsende', exact: true });
+  await end.focus();
+  await page.keyboard.press('ArrowUp');
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'save-entry-block');
+  await answerHeldWrite(page, 'validation_failed');
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(end).toHaveText('17:00');
+  await end.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+});
+
+test('two breaks add up under „Pausenzeit gesamt“, one break needs no total', async ({ page }) => {
+  const oneBreak = {
+    ...SHIFT,
+    break_start: '2026-10-01T08:00:00.000Z',
+    break_end: '2026-10-01T08:15:00.000Z',
+  };
+  const dialog = await openDetails(page, {
+    ...oneBreak,
+    laterBreak: { start: '2026-10-01T10:00:00.000Z', end: '2026-10-01T10:30:00.000Z' },
+  });
+  const total = dialog.getByRole('term').filter({ hasText: /^Pausenzeit gesamt$/ });
+  await expect(total).toBeVisible();
+  await expect(dialog.getByText('45 Min.', { exact: true })).toBeVisible();
+  await page.evaluate((recorded) => {
+    window.uiContractWorkBlock = recorded;
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  }, oneBreak);
+  await expect(dialog.getByText('15 Min.', { exact: true })).toBeVisible();
+  await expect(total).toHaveCount(0);
+});
+
+for (const width of [320, 375, 1280])
+  test(`a submitted block at ${width} px offers its decisions beside „Bearbeiten“ without clipping`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    const dialog = await openDetails(page, { ...SHIFT, pending: true });
+    await expect(dialog.getByRole('button', { name: 'Genehmigen', exact: true })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Löschen', exact: true })).toHaveCount(0);
+    const boxes = await Promise.all(
+      ['Ablehnen', 'Genehmigen', 'Bearbeiten'].map(async (name) => {
+        const button = dialog.getByRole('button', { name, exact: true });
+        expect(await button.evaluate((el) => el.scrollWidth - el.clientWidth), name).toBeLessThanOrEqual(0);
+        const box = await button.boundingBox();
+        if (!box) throw new Error(`No button „${name}“.`);
+        return box;
+      }),
+    );
+    const [reject, approve, edit] = boxes;
+    expect(approve?.y).toBe(reject?.y);
+    // A phone gives the odd button its own full row.
+    if (width === 1280) expect(edit?.y).toBe(reject?.y);
+    else expect(edit?.width).toBeGreaterThan((reject?.width ?? 0) * 1.9);
   });

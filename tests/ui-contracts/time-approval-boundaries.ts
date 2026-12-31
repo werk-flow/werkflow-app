@@ -133,10 +133,18 @@ export type RecordedWorkBlock = {
   clock_out?: string;
   break_start?: string;
   break_end?: string;
+  /** A second break after the first. */
+  laterBreak?: { start: string; end: string };
+  /** Its entries wait for their approval. */
+  pending?: true;
   /** The break ends on another job, so the block ends with it. */
   jobAfterBreak?: string;
   /** The organization deducts the automatic break instead of recorded ones. */
   automaticBreak?: boolean;
+  /** Whose block it is, when the dialog names the person. */
+  employeeName?: string;
+  /** The block's job; the dialog reads its title. */
+  jobId?: string;
   /** The version of its entries once somebody changed the block. */
   version?: string;
 };
@@ -293,7 +301,7 @@ async function pendingDetailsContract(input: unknown): ReturnType<typeof getPend
     return { success: false, error: 'fetch_failed' };
   }
   const breaks = state.savedBreaks?.flatMap(({ start, end }) =>
-    approvedEntries({ break_start: start, break_end: end }),
+    recordedEntries({ break_start: start, break_end: end }),
   );
   const day = [...submittedEntries(session), ...(breaks ?? [])];
   const blocks = approvalBlocks(session, day, getDefaultTimeTrackingSettings(organizationId));
@@ -347,14 +355,23 @@ export async function reviewTimeCorrectionContract(input: {
   };
 }
 
-function approvedEntries(recorded: Partial<RecordedWorkBlock>): TimeEntry[] {
-  return WORK_ENTRY_TYPES.flatMap((entryType) => {
+function recordedEntries(recorded: Partial<RecordedWorkBlock>): TimeEntry[] {
+  const status = recorded.pending ? 'pending' : 'approved';
+  const { laterBreak } = recorded;
+  const later = laterBreak
+    ? [
+        contractEntry('contract-later-break-start', 'break_start', laterBreak.start, status),
+        contractEntry('contract-later-break-end', 'break_end', laterBreak.end, status),
+      ]
+    : [];
+  const entries = WORK_ENTRY_TYPES.flatMap((entryType) => {
     const timestamp = recorded[entryType];
     if (!timestamp) return [];
-    const entry = contractEntry(WORK_BLOCK_IDS[entryType], entryType, timestamp, 'approved');
+    const entry = contractEntry(WORK_BLOCK_IDS[entryType], entryType, timestamp, status);
     const jobId = entryType === 'break_end' ? (recorded.jobAfterBreak ?? null) : null;
     return [{ ...entry, jobId, updatedAt: recorded.version ?? createdAt }];
   });
+  return [...entries, ...later].sort((a, b) => a.timestamp.localeCompare(b.timestamp));
 }
 
 /** The scripted work block as the calendar builds it, with the organization's break rule. */
@@ -362,7 +379,7 @@ export function calendarWorkBlock(recorded: RecordedWorkBlock): {
   block: CalendarWorkBlock;
   settings: OrganizationTimeTrackingSettings;
 } {
-  const [block] = calculateCalendarWorkBlocks(approvedEntries(recorded));
+  const [block] = calculateCalendarWorkBlocks(recordedEntries(recorded));
   if (!block) throw new Error('The recorded instants make no block.');
   const settings = getDefaultTimeTrackingSettings(organizationId);
   return { block, settings: recorded.automaticBreak ? { ...settings, breakMode: 'automatic' } : settings };

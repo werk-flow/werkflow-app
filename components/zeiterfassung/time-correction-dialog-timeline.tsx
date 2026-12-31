@@ -1,11 +1,14 @@
 'use client';
 
+import { useRef, type ReactNode } from 'react';
 import { Coffee, Plus, Trash2 } from 'lucide-react';
 
 import { ACTIVITY_OPTIONS, TimeActivityQualifierFields } from '@/components/time-activity-fields';
+import { SectionTitle } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field } from '@/components/ui/field';
+import { Marker } from '@/components/ui/marker';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { TimeInput } from '@/components/ui/time-input';
@@ -39,7 +42,7 @@ function TimelineJobField({
     row.jobId ? [row.jobId] : [],
   );
   return (
-    <Field label="Auftrag" className="gap-1.5">
+    <Field density="form" label="Auftrag">
       <SearchableSelect
         ariaLabel={`Auftrag der Tätigkeit ${number}`}
         options={[{ value: 'none', label: 'Ohne Auftrag' }, ...jobSearch.options]}
@@ -56,6 +59,9 @@ function TimelineJobField({
   );
 }
 
+/** Start and end of an activity stay side by side on every width, also while they wait. */
+export const TIMELINE_TIMES_CLASS = 'grid grid-cols-2 gap-3 sm:gap-x-6';
+
 function TimelineTimeFields({
   row,
   errors,
@@ -70,11 +76,23 @@ function TimelineTimeFields({
   const nextDayId = `${timelineFieldId(row.key, 'end')}-next-day`;
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Von" htmlFor={timelineFieldId(row.key, 'start')} required error={errors.start}>
+      <div className={TIMELINE_TIMES_CLASS}>
+        <Field
+          density="form"
+          label="Von"
+          htmlFor={timelineFieldId(row.key, 'start')}
+          required
+          error={errors.start}
+        >
           <TimeInput value={row.start} onChange={(start) => onChange({ start })} />
         </Field>
-        <Field label="Bis" htmlFor={timelineFieldId(row.key, 'end')} required error={errors.end}>
+        <Field
+          density="form"
+          label="Bis"
+          htmlFor={timelineFieldId(row.key, 'end')}
+          required
+          error={errors.end}
+        >
           <TimeInput value={row.end} onChange={(end) => onChange({ end })} />
         </Field>
       </div>
@@ -92,37 +110,65 @@ function TimelineTimeFields({
   );
 }
 
+export function TimelineRowHeader({ number, onRemove }: { number: number; onRemove: (() => void) | null }) {
+  return (
+    <div className="flex min-h-11 items-center justify-between gap-2 md:min-h-9">
+      <p className="text-action font-semibold">Tätigkeit {number}</p>
+      {onRemove && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          label={`Tätigkeit ${number} entfernen`}
+          onClick={onRemove}
+        >
+          <Trash2 className="size-4" />
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function InsertBreakButton({ onInsert }: { onInsert: () => void }) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="justify-self-start"
+      onClick={(event) => {
+        // A short first part offers no further break, so the pressed button can leave: stay at its activity.
+        event.currentTarget.closest('li')?.focus();
+        onInsert();
+      }}
+    >
+      <Coffee aria-hidden />
+      Pause einfügen
+    </Button>
+  );
+}
+
 function TimelineRowFields({
   row,
   number,
   errors,
   timeline,
   subjectUserId,
+  onRemove,
 }: {
   row: CorrectionTimelineRow;
   number: number;
   errors: TimelineRowErrors;
   timeline: CorrectionTimelineState;
   subjectUserId: string | undefined;
+  /** Null while it is the only activity. */
+  onRemove: (() => void) | null;
 }) {
   const update = (patch: Partial<Omit<CorrectionTimelineRow, 'key'>>) => timeline.updateRow(row.key, patch);
   return (
-    <li className="space-y-3 rounded-lg border p-3">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-medium">Tätigkeit {number}</p>
-        {timeline.rows.length > 1 ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            label={`Tätigkeit ${number} entfernen`}
-            onClick={() => timeline.removeRow(row.key)}
-          >
-            <Trash2 className="size-4" />
-          </Button>
-        ) : null}
-      </div>
-      <Field label="Art" htmlFor={timelineFieldId(row.key, 'kind')} error={errors.kind}>
+    <li tabIndex={-1} className="grid gap-4 py-4 outline-none first:pt-0">
+      <TimelineRowHeader number={number} onRemove={onRemove} />
+      <Field density="form" label="Art" htmlFor={timelineFieldId(row.key, 'kind')} error={errors.kind}>
         <Select
           value={row.kind}
           onValueChange={(value) => {
@@ -152,6 +198,7 @@ function TimelineRowFields({
         />
       ) : null}
       <TimeActivityQualifierFields
+        density="form"
         idPrefix={`correction-timeline-${row.key}-`}
         kind={row.kind}
         internalType={row.internalType}
@@ -163,13 +210,31 @@ function TimelineRowFields({
         standbyContext={row.standbyContext}
         onStandbyContextChange={(standbyContext) => update({ standbyContext })}
       />
-      {timeline.canInsertBreak(row.key) ? (
-        <Button type="button" variant="outline" size="sm" onClick={() => timeline.insertBreak(row.key)}>
-          <Coffee className="mr-1.5 size-4" />
-          Pause einfügen
-        </Button>
-      ) : null}
+      {timeline.canInsertBreak(row.key) && (
+        <InsertBreakButton onInsert={() => timeline.insertBreak(row.key)} />
+      )}
     </li>
+  );
+}
+
+/** The day's activities under their heading, also while they wait. */
+export function CorrectionTimelineFrame({ busy, children }: { busy?: boolean; children: ReactNode }) {
+  return (
+    <section className="grid gap-3" aria-labelledby="correction-timeline-heading" aria-busy={busy}>
+      <SectionTitle id="correction-timeline-heading" className="text-foreground">
+        Ablauf des Tages
+      </SectionTitle>
+      {children}
+    </section>
+  );
+}
+
+/** The first line of a timeline whose planned visits are on their way. */
+export function LoadingVisits() {
+  return (
+    <p role="status" className="text-sm text-muted-foreground">
+      Geplante Einsätze werden geladen …
+    </p>
   );
 }
 
@@ -184,20 +249,10 @@ export function CorrectionTimelineFields({
   /** The person whose time is added; the job pickers mark their jobs. The caller when absent. */
   subjectUserId?: string;
 }) {
+  const list = useRef<HTMLOListElement>(null);
   return (
-    <section
-      className="space-y-3"
-      aria-labelledby="correction-timeline-heading"
-      aria-busy={timeline.loadingVisits}
-    >
-      <h3 id="correction-timeline-heading" className="text-sm font-medium">
-        Ablauf des Tages
-      </h3>
-      {timeline.loadingVisits ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          Geplante Einsätze werden geladen …
-        </p>
-      ) : null}
+    <CorrectionTimelineFrame busy={timeline.loadingVisits}>
+      {timeline.loadingVisits && <LoadingVisits />}
       {timeline.visitsNotice === 'failed' ? (
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <p>Die geplanten Einsätze konnten nicht geladen werden.</p>
@@ -211,7 +266,7 @@ export function CorrectionTimelineFields({
           An dem Tag sind mehr Einsätze geplant, als ein Nachtrag fasst. Trag die Tätigkeiten selbst ein.
         </p>
       ) : null}
-      <ol className="space-y-3">
+      <ol ref={list} tabIndex={-1} className="divide-y outline-none">
         {timeline.rows.map((row, index) => (
           <TimelineRowFields
             key={row.key}
@@ -220,23 +275,37 @@ export function CorrectionTimelineFields({
             errors={(showErrors ? timeline.errors[index] : undefined) ?? {}}
             timeline={timeline}
             subjectUserId={subjectUserId}
+            onRemove={
+              timeline.rows.length > 1
+                ? () => {
+                    // The pressed button leaves with its activity.
+                    list.current?.focus();
+                    timeline.removeRow(row.key);
+                  }
+                : null
+            }
           />
         ))}
       </ol>
       {timeline.canAddRow ? (
-        <Button type="button" variant="outline" size="sm" onClick={timeline.addRow}>
-          <Plus className="mr-1.5 size-4" />
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="justify-self-start"
+          onClick={timeline.addRow}
+        >
+          <Plus aria-hidden />
           Tätigkeit hinzufügen
         </Button>
       ) : null}
       {timeline.shortfall ? (
-        <p
-          role="status"
-          className="rounded-md border border-warning-line bg-warning-soft p-3 text-sm text-warning-soft-foreground"
-        >
-          {describeBreakShortfall(timeline.shortfall)}
+        <p role="status">
+          <Marker name="review" wrap>
+            {describeBreakShortfall(timeline.shortfall)}
+          </Marker>
         </p>
       ) : null}
-    </section>
+    </CorrectionTimelineFrame>
   );
 }

@@ -1,23 +1,13 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
 import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import { isEntryInClosedPeriod } from '@/lib/time-tracking/closed-period-dates';
 import { useClosedTimePeriods } from '@/components/zeiterfassung/use-closed-time-periods';
 import type { CalendarBoardRow } from '@/lib/calendar/board';
-import { ErrorText } from '@/components/ui/error-text';
 import { useBanner } from '@/components/ui/banner';
 import { useServerAction } from '@/hooks/use-server-action';
 import { submitTimeCorrection } from '@/lib/time-corrections/actions';
@@ -28,7 +18,9 @@ import {
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { formatBerlin } from '@/lib/utils';
 import type { CorrectionOperation } from '@/components/correction-operation';
+import { EntryFact, EntryFacts } from '@/components/zeiterfassung/entry-facts';
 import { sendCalendarTimeCorrection } from './calendar-time-correction-send';
+import { getEntryLabel } from './entry-details-labels';
 
 /** Whether a boundary's old or new time falls into a closed period. */
 function correctionTouchesClosedPeriod(
@@ -129,87 +121,96 @@ function useTimeCorrectionSubmit({
       setError('Die Antwort ist ausgeblieben. Du kannst denselben Antrag erneut senden.');
     }
   };
-  return { reason, setReason, error, reasonError, submitting, uncertain, subject, target, submit };
+  const changeReason = (next: string) => {
+    setReason(next);
+    setReasonError(null);
+  };
+  return { reason, changeReason, error, reasonError, submitting, uncertain, subject, target, submit };
 }
 
-/** What the correction moves: each source boundary with its new time. */
-function CorrectionBoundaryList({ draft }: { draft: CalendarTimeCorrectionDraft }): React.JSX.Element {
+/** What stands now in grey, then what the correction makes of it. */
+function BeforeAfter({ before, after }: { before: string; after: string }) {
   return (
-    <dl className="space-y-2 text-sm">
-      {draft.updates.map((update) => {
-        const original = draft.sourceEntries.find((entry) => entry.id === update.entryId);
-        return original ? (
-          <div key={update.entryId}>
-            <dt className="text-muted-foreground">{formatBerlin(original.timestamp, 'shortDateTime')}</dt>
-            <dd>{formatBerlin(update.newTimestamp, 'shortDateTime')}</dd>
-          </div>
-        ) : null;
-      })}
-    </dl>
+    <>
+      <span className="text-muted-foreground">{before} →</span> {after}
+    </>
   );
 }
 
 export function CalendarTimeCorrectionDialog(props: CalendarTimeCorrectionDialogProps) {
   const { draft, onClose } = props;
-  const { reason, setReason, error, reasonError, submitting, uncertain, subject, target, submit } =
+  const { reason, changeReason, error, reasonError, submitting, uncertain, subject, target, submit } =
     useTimeCorrectionSubmit(props);
   return (
-    <Dialog
+    <DialogLayout
       open
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-      pending={submitting}
-    >
-      <DialogContent size="xl">
-        <DialogHeader>
-          <DialogTitle>Arbeitszeit korrigieren</DialogTitle>
-          <DialogDescription>
-            Die Verschiebung wird als Korrektur gespeichert. Eigene Zeiten benötigen die Freigabe einer
-            zweiten Person.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody>
-          <form
-            id="calendar-time-correction"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void submit();
-            }}
-            className="space-y-4"
-          >
-            <p>
-              {subject?.name ?? 'Person ist im geladenen Kalender nicht mehr verfügbar.'}
-              {target && target.userId !== subject?.userId ? ` → ${target.name}` : ''}
-            </p>
-            <CorrectionBoundaryList draft={draft} />
-            <Field label="Grund" htmlFor="calendar-correction-reason" required error={reasonError}>
-              <Textarea
-                id="calendar-correction-reason"
-                value={reason}
-                onChange={(event) => setReason(event.target.value)}
-                maxLength={2000}
-                disabled={submitting || uncertain}
-              />
-            </Field>
-            <ErrorText>{error}</ErrorText>
-          </form>
-        </DialogBody>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={submitting}>
-            Abbrechen
-          </Button>
-          <Button
-            pending={submitting}
-            type="submit"
-            form="calendar-time-correction"
-            // eslint-disable-next-line ui/submit-disabled-only-while-pending -- no field to fill: the person left the loaded calendar, which the dialog states
-            disabled={!subject || submitting}
-          >
-            Korrektur einreichen
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      size="xl"
+      title="Arbeitszeit korrigieren"
+      description="Die Verschiebung wird als Korrektur gespeichert. Eigene Zeiten benötigen die Freigabe einer zweiten Person."
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          sections: [
+            {
+              fields: (
+                <>
+                  <EntryFacts>
+                    {subject && (
+                      <EntryFact label="Mitarbeiter">
+                        {target && target.userId !== subject.userId ? (
+                          <BeforeAfter before={subject.name} after={target.name} />
+                        ) : (
+                          subject.name
+                        )}
+                      </EntryFact>
+                    )}
+                    {draft.updates.map((update) => {
+                      const original = draft.sourceEntries.find((entry) => entry.id === update.entryId);
+                      return (
+                        original && (
+                          <EntryFact key={update.entryId} label={getEntryLabel(original)}>
+                            <BeforeAfter
+                              before={formatBerlin(original.timestamp, 'shortDateTime')}
+                              after={formatBerlin(update.newTimestamp, 'shortDateTime')}
+                            />
+                          </EntryFact>
+                        )
+                      );
+                    })}
+                  </EntryFacts>
+                  <Field
+                    density="form"
+                    label="Grund"
+                    htmlFor="calendar-correction-reason"
+                    required
+                    error={reasonError}
+                  >
+                    <Textarea
+                      value={reason}
+                      onChange={(event) => changeReason(event.target.value)}
+                      maxLength={2000}
+                      disabled={submitting || uncertain}
+                    />
+                  </Field>
+                </>
+              ),
+            },
+          ],
+          onSubmit: () => void submit(),
+          submit: {
+            label: 'Korrektur einreichen',
+            pending: submitting,
+            ...(!subject && {
+              blockedReason: 'Person ist im geladenen Kalender nicht mehr verfügbar.',
+            }),
+          },
+          error,
+        },
+      }}
+    />
   );
 }

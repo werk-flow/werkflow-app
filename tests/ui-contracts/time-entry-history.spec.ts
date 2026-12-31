@@ -85,7 +85,8 @@ for (const role of ['admin', 'buero', 'employee'] as const) {
       await drive.getByRole('button', { name: 'Korrigieren', exact: true }).click();
       await expect(reason).toBeVisible();
       await expect(kind).toHaveCount(0);
-      await page.getByRole('button', { name: 'Abbrechen' }).click();
+      // A phone closes the form with its X alone.
+      await page.getByRole('button', { name: role === 'admin' ? 'Abbrechen' : 'Schließen' }).click();
       await expect(page.getByRole('button', { name: 'Tätigkeit danach korrigieren' })).toHaveCount(2);
     }
     const name = role === 'employee' ? 'Korrigieren' : 'Tätigkeit danach korrigieren';
@@ -142,9 +143,11 @@ for (const role of ['admin', 'buero'] as const) {
     await expect(time('Neue Zeit')).toHaveText('12:00');
     await kind.click();
     await page.getByRole('option', { name: 'Zeit aufteilen' }).click();
-    await expect(time('Beginn')).toHaveText('10:00');
+    // The recorded start and end stand as facts: only „Zeit ändern“ moves them.
+    await expect(page.getByRole('definition')).toHaveText(['07.09.26, 10:00', '07.09.26, 12:00']);
+    await expect(time('Beginn')).toHaveCount(0);
+    await expect(time('Ende')).toHaveCount(0);
     await expect(time('Trennzeit')).toHaveText('11:00');
-    await expect(time('Ende')).toHaveText('12:00');
     await kind.click();
     await page.getByRole('option', { name: 'Zeit ändern' }).click();
     await expect(time('Neue Zeit')).toHaveText('12:00');
@@ -389,4 +392,74 @@ test('desktop history filters keep inline dates editable in the narrow office pa
   await expect(start).toContainText('10.08.2026');
   await expect(end).toContainText('23.09.2026');
   await expect(status).toHaveAccessibleName('Status: Alle');
+});
+
+/** The top of every field label of the open form, by its words. */
+async function labelTops(page: Page, labels: readonly string[]): Promise<number[]> {
+  const dialog = page.getByRole('dialog', { name: 'Zeitkorrektur', exact: true });
+  const top = await dialog.evaluate((element) => element.getBoundingClientRect().top);
+  return Promise.all(
+    labels.map(async (label) => {
+      const box = await dialog.getByText(new RegExp(`^${label}( \\*)?$`)).boundingBox();
+      if (!box) throw new Error(`No label „${label}“.`);
+      return box.y - top;
+    }),
+  );
+}
+
+for (const width of [320, 375, 768, 1280, 1920]) {
+  test(`the correction form at ${width} px shows its labels while it loads and keeps them in place`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 1100 });
+    await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
+    await openContractFixture(page, 'entry-history-buero', { stylesheet: true, extraCss: appFonts() });
+    await page.evaluate(() => {
+      window.holdCorrectionOptions = true;
+    });
+    const dialog = page.getByRole('dialog', { name: 'Zeitkorrektur', exact: true });
+    for (const { open, labels } of [
+      {
+        open: row(page, 'correction:day:start').getByRole('button', { name: 'Korrigieren', exact: true }),
+        labels: ['Korrektur', 'Neue Zeit', 'Grund'],
+      },
+      {
+        open: page.getByRole('button', { name: 'Zeit nachtragen', exact: true }),
+        labels: [
+          'Person',
+          'Datum',
+          'Ablauf des Tages',
+          'Tätigkeit 1',
+          'Art',
+          'Von',
+          'Bis',
+          'Auftrag',
+          'Grund',
+        ],
+      },
+    ]) {
+      await open.click();
+      await expect(dialog.getByRole('textbox')).toHaveCount(0);
+      const waiting = await labelTops(page, labels);
+      await page.evaluate(() => window.releaseCorrectionOptions());
+      await expect(dialog.getByRole('textbox', { name: /Grund/ })).toBeAttached();
+      const ready = await labelTops(page, labels);
+      for (const [index, label] of labels.entries())
+        expect(Math.abs((ready[index] ?? 0) - (waiting[index] ?? 0)), label).toBeLessThanOrEqual(8);
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+    }
+  });
+}
+
+test('a correction takes back an error with the next change of its field', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
+  await openContractFixture(page, 'entry-history-employee', { stylesheet: true });
+  await row(page, 'correction:day:drive').getByRole('button', { name: 'Korrigieren', exact: true }).click();
+  const reason = page.getByRole('textbox', { name: /Grund/ });
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Bitte gib einen Grund an.');
+  await expect(reason).toBeFocused();
+  await reason.fill('E');
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });

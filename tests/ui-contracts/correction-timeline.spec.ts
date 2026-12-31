@@ -158,3 +158,14 @@ test('returning to a day waits for its new visits and keeps the settled time fie
   await expect(from).toBeFocused();
   expect(await from.evaluate((field, original) => field === original, settled)).toBe(true);
 });
+
+test('an activity that leaves hands the focus to the list instead of the page', async ({ page }) => {
+  await openContractFixture(page, 'correction-timeline');
+  const timeline = page.getByRole('region', { name: 'Ablauf des Tages' });
+  await answerPlannedVisits(page, visitOfPersonA);
+  await timeline.getByRole('button', { name: 'Pause einfügen' }).press('Enter');
+  await expect(timeline.getByRole('listitem').filter({ hasText: 'Tätigkeit 1' })).toBeFocused();
+  await timeline.getByRole('button', { name: 'Tätigkeit 2 entfernen' }).press('Enter');
+  await expect(timeline.getByRole('list')).toBeFocused();
+  await expect(timeline.getByText('Tätigkeit 3')).toHaveCount(0);
+});

@@ -1,199 +1,25 @@
 'use client';
 
-import { Coffee, Info, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
-import { Label } from '@/components/ui/label';
+import { EntryFact, EntryFacts } from '@/components/zeiterfassung/entry-facts';
+import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import { formatDuration } from '@/lib/time-tracking/helpers';
-import type { WorkSession } from '@/lib/time-tracking/types';
+import type { TimeEntry, WorkSession } from '@/lib/time-tracking/types';
 import { CHANGES_BY_CORRECTION_ONLY } from '@/lib/time-tracking/validation-messages';
-import { EntryDetailsBreakCard } from './entry-details-break-card';
-import { EntryDetailsClockEntryCard } from './entry-details-clock-entry-card';
+import { EntryDetailsBreakFields, EntryDetailsBreakRows } from './entry-details-break';
+import { formatDateTime, getEntryLabel, getEntryStatus, MANUAL_ENTRY_NOTE } from './entry-details-labels';
 import { EntryDetailsSummary } from './entry-details-summary';
+import { EntryDetailsTimeField } from './entry-details-time-field';
+import type { EditableBreak } from './entry-details-timeline';
 import type { EntryDetailsDisplayedBreaks } from './use-entry-details-displayed-breaks';
 import type { EntryDetailsDraft } from './use-entry-details-draft';
+import { ENTRY_DETAILS_FOCUS } from './use-entry-details-focus';
 import type { EntryDetailsResolvedJob } from './use-entry-details-resolved-job';
 import type { EntryDetailsSnapshot } from './use-entry-details-session';
-
-type EntryDetailsBreakControlsProps = {
-  snapshot: EntryDetailsSnapshot;
-  draft: EntryDetailsDraft;
-  breaks: EntryDetailsDisplayedBreaks;
-  canEdit: boolean;
-};
-
-/** The break total and the ways to add a break, below the break cards. */
-function EntryDetailsBreakControls({ snapshot, draft, breaks, canEdit }: EntryDetailsBreakControlsProps) {
-  const { isAutomaticBreakMode, sessionBreaks, clockInDate, clockOutDate, isOrphan } = snapshot;
-  const { isEditing, editedBreaks, editedClockIn, editedClockOut, handleAddBreak, handleStartEditWithBreak } =
-    draft;
-  const { displayedBreaks, totalBreakMinutes } = breaks;
-  const canAddBreak =
-    canEdit &&
-    !isAutomaticBreakMode &&
-    isEditing &&
-    editedBreaks.length === 0 &&
-    !!editedClockIn &&
-    !!editedClockOut &&
-    !isOrphan;
-  const canOfferAddBreak =
-    canEdit &&
-    !isAutomaticBreakMode &&
-    !isEditing &&
-    sessionBreaks.length === 0 &&
-    !!clockInDate &&
-    !!clockOutDate &&
-    !isOrphan;
-
-  return (
-    <>
-      {displayedBreaks.length > 1 && (
-        <div className="rounded-md border border-warning-line bg-warning-soft px-3 py-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Coffee className="h-4 w-4 text-warning-soft-foreground" />
-              <span className="text-sm font-medium">Pausenzeit gesamt</span>
-            </div>
-            <span className="text-base font-semibold text-warning-soft-foreground">
-              {formatDuration(totalBreakMinutes)}
-            </span>
-          </div>
-        </div>
-      )}
-
-      {isAutomaticBreakMode && canEdit && !isOrphan && (
-        <div className="space-y-2 rounded-md border border-warning-line bg-warning-soft px-3 py-3">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled
-            className="w-full gap-2 text-muted-foreground opacity-70"
-          >
-            <Plus className="h-4 w-4" />
-            Pause hinzufügen
-          </Button>
-          <p className="text-xs text-muted-foreground">
-            Pausen werden in dieser Organisation automatisch abgezogen. Deshalb kann in diesem Dialog keine
-            manuelle Pause hinzugefügt werden.
-          </p>
-        </div>
-      )}
-
-      {canAddBreak && (
-        <Button type="button" variant="outline" size="sm" onClick={handleAddBreak} className="w-full gap-2">
-          <Plus className="h-4 w-4" />
-          Pause hinzufügen
-        </Button>
-      )}
-
-      {canOfferAddBreak && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={handleStartEditWithBreak}
-          className="w-full gap-2"
-        >
-          <Plus className="h-4 w-4" />
-          Pause hinzufügen
-        </Button>
-      )}
-    </>
-  );
-}
-
-type EntryDetailsNoticesProps = {
-  session: WorkSession;
-  snapshot: EntryDetailsSnapshot;
-  isEditing: boolean;
-  hasActualBreaks: boolean;
-  editsByCorrectionOnly: boolean;
-};
-
-function EntryDetailsNotices({
-  session,
-  snapshot,
-  isEditing,
-  hasActualBreaks,
-  editsByCorrectionOnly,
-}: EntryDetailsNoticesProps) {
-  const { interactiveSession, actualClockOutEntry, hasCanonicalSegment, isOrphan } = snapshot;
-  const showBoundaryExplanation =
-    !isOrphan &&
-    !actualClockOutEntry &&
-    !interactiveSession.isOnBreakBlock &&
-    (session.endEntryType === 'break_start' || !snapshot.isActiveBlock);
-
-  return (
-    <>
-      {snapshot.isActiveBlock && !interactiveSession.isOnBreakBlock && !hasActualBreaks && !isEditing && (
-        <div className="space-y-2 rounded-md border px-3 py-3">
-          <div className="flex items-center justify-between">
-            <Label>Arbeitsende</Label>
-          </div>
-          <p className="text-sm text-muted-foreground">Noch aktiv</p>
-        </div>
-      )}
-
-      {showBoundaryExplanation && (
-        <div className="rounded-md border border-info-line bg-info-soft px-3 py-3">
-          <div className="flex items-start gap-2">
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-info-soft-foreground" />
-            <p className="text-xs text-muted-foreground">
-              Dieser Arbeitsblock endet hier, weil danach die Arbeit in einem neuen Arbeitsblock oder Auftrag
-              weitergeführt wurde. Das ist kein Arbeitsende des gesamten Arbeitstages.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {(hasCanonicalSegment || editsByCorrectionOnly) && (
-        <div className="rounded-md border bg-panel px-3 py-3">
-          <p className="text-xs text-muted-foreground">
-            {hasCanonicalSegment
-              ? 'Aktivitätsabschnitte werden in der Zeiterfassung korrigiert und sind im Kalender schreibgeschützt.'
-              : CHANGES_BY_CORRECTION_ONLY}
-          </p>
-        </div>
-      )}
-    </>
-  );
-}
-
-type EntryDetailsBreakCardsProps = {
-  snapshot: EntryDetailsSnapshot;
-  draft: EntryDetailsDraft;
-  breaks: EntryDetailsDisplayedBreaks;
-  canEdit: boolean;
-};
-
-/** One card per shown break, editable while the dialog edits. */
-function EntryDetailsBreakCards({ snapshot, draft, breaks, canEdit }: EntryDetailsBreakCardsProps) {
-  return breaks.displayedBreaks.map((workBreak, index) => (
-    <EntryDetailsBreakCard
-      key={workBreak.key}
-      workBreak={workBreak}
-      minutes={breaks.breakMinutes(workBreak)}
-      index={index}
-      isClockedOut={snapshot.isClockedOut}
-      isEditing={draft.isEditing}
-      canRemove={
-        canEdit &&
-        (!workBreak.breakEndEntry ||
-          workBreak.breakEndEntry.id !== snapshot.interactiveSession.sharedBreakEndId)
-      }
-      isAutomaticBreakMode={snapshot.isAutomaticBreakMode}
-      entryUserId={snapshot.entryUserId}
-      entryOrganizationId={snapshot.entryOrganizationId}
-      onRemoveBreak={draft.handleRemoveBreak}
-      onBreakChange={draft.handleBreakChange}
-    />
-  ));
-}
 
 type EntryDetailsContentProps = {
   session: WorkSession;
@@ -204,87 +30,239 @@ type EntryDetailsContentProps = {
   jobDetailUrl: string | null;
   canEdit: boolean;
   editsByCorrectionOnly: boolean;
-  /** Closes the dialog and opens the linked detail page. */
-  onNavigate: (url: string) => void;
+  inClosedPeriod: boolean;
+  /** A link opens its page: the dialog closes. */
+  onNavigate: () => void;
 };
 
-/**
- * The body of the entry details dialog. The same content renders read-only
- * and, while editing, inside the dialog's form.
- */
-export function EntryDetailsContent({
-  session,
+/** The work start or work end of the block as a fact. */
+function ClockEntryRow({ entry, at }: { entry: TimeEntry; at: Date | null }) {
+  return (
+    <EntryFact
+      label={getEntryLabel(entry)}
+      status={getEntryStatus(entry)}
+      notes={[entry.isManual && MANUAL_ENTRY_NOTE]}
+    >
+      {at ? formatDateTime(at) : '-'}
+    </EntryFact>
+  );
+}
+
+/** The total of several breaks; one break already shows its own length. */
+function TotalBreakRow({ breaks }: { breaks: EntryDetailsDisplayedBreaks }) {
+  if (breaks.displayedBreaks.length < 2) return null;
+  return (
+    <EntryFact label="Pausenzeit gesamt" strong>
+      {formatDuration(breaks.totalBreakMinutes)}
+    </EntryFact>
+  );
+}
+
+function AddBreakButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Button
+      id={ENTRY_DETAILS_FOCUS.addBreak}
+      type="button"
+      variant="outline"
+      size="sm"
+      onClick={onClick}
+      className="justify-self-start"
+    >
+      <Plus aria-hidden />
+      Pause hinzufügen
+    </Button>
+  );
+}
+
+function DetailsSummary({
   snapshot,
-  draft,
   breaks,
   resolvedJob,
   jobDetailUrl,
+  onNavigate,
+}: Pick<EntryDetailsContentProps, 'snapshot' | 'breaks' | 'resolvedJob' | 'jobDetailUrl' | 'onNavigate'>) {
+  return (
+    <EntryDetailsSummary
+      employeeName={snapshot.employeeName}
+      employeeDetailUrl={snapshot.entryUserId ? `/mitarbeiter/${snapshot.entryUserId}` : null}
+      resolvedJob={resolvedJob}
+      jobDetailUrl={jobDetailUrl}
+      isOrphan={snapshot.isOrphan}
+      isActiveBlock={snapshot.isActiveBlock}
+      totalWorkMinutes={breaks.totalWorkMinutes}
+      onNavigate={onNavigate}
+    />
+  );
+}
+
+/** Why the block ends or cannot be changed as it stands, in the order a reader meets the questions. */
+function EntryDetailsNotices({
+  session,
+  snapshot,
   canEdit,
   editsByCorrectionOnly,
-  onNavigate,
-}: EntryDetailsContentProps) {
-  const { actualClockOutEntry, startEntry, entryUserId } = snapshot;
-  const { isEditing, editedBlockDate, error } = draft;
-  const { displayedBreaks, totalWorkMinutes } = breaks;
-  const employeeDetailUrl = entryUserId ? `/mitarbeiter/${entryUserId}` : null;
-  const hasActualBreaks = displayedBreaks.length > 0;
+  inClosedPeriod,
+}: Pick<
+  EntryDetailsContentProps,
+  'session' | 'snapshot' | 'canEdit' | 'editsByCorrectionOnly' | 'inClosedPeriod'
+>) {
+  const { interactiveSession, actualClockOutEntry, hasCanonicalSegment, isOrphan } = snapshot;
+  const endsBeforeTheDay =
+    !isOrphan &&
+    !actualClockOutEntry &&
+    !interactiveSession.isOnBreakBlock &&
+    (session.endEntryType === 'break_start' || !snapshot.isActiveBlock);
+  const notices = [
+    inClosedPeriod && SHARED_FAILURE_MESSAGES.period_closed,
+    snapshot.isAutomaticBreakMode &&
+      canEdit &&
+      !isOrphan &&
+      'Pausen werden in dieser Organisation automatisch abgezogen. Deshalb kann in diesem Dialog keine manuelle Pause hinzugefügt werden.',
+    endsBeforeTheDay &&
+      'Dieser Arbeitsblock endet hier, weil danach die Arbeit in einem neuen Arbeitsblock oder Auftrag weitergeführt wurde. Das ist kein Arbeitsende des gesamten Arbeitstages.',
+    hasCanonicalSegment
+      ? 'Aktivitätsabschnitte werden in der Zeiterfassung korrigiert und sind im Kalender schreibgeschützt.'
+      : editsByCorrectionOnly && CHANGES_BY_CORRECTION_ONLY,
+  ].filter((notice) => typeof notice === 'string');
+  return notices.map((notice) => (
+    <p key={notice} className="text-xs text-muted-foreground">
+      {notice}
+    </p>
+  ));
+}
 
+/** What a break's rows and fields both show. */
+function breakProps(
+  { snapshot, breaks }: Pick<EntryDetailsContentProps, 'snapshot' | 'breaks'>,
+  workBreak: EditableBreak,
+  index: number,
+) {
+  return {
+    workBreak,
+    index,
+    minutes: breaks.breakMinutes(workBreak),
+    isClockedOut: snapshot.isClockedOut,
+    isAutomaticBreakMode: snapshot.isAutomaticBreakMode,
+    entryUserId: snapshot.entryUserId,
+    entryOrganizationId: snapshot.entryOrganizationId,
+  };
+}
+
+/** The block as it is recorded: facts under each other. */
+export function EntryDetailsFacts(props: EntryDetailsContentProps) {
+  const { snapshot, draft, breaks, canEdit } = props;
+  const { startEntry, actualClockOutEntry, clockInDate, clockOutDate, isOrphan } = snapshot;
+  const stillWorks =
+    snapshot.isActiveBlock &&
+    !snapshot.interactiveSession.isOnBreakBlock &&
+    breaks.displayedBreaks.length === 0;
+  const offersBreak =
+    canEdit &&
+    !snapshot.isAutomaticBreakMode &&
+    snapshot.sessionBreaks.length === 0 &&
+    !!clockInDate &&
+    !!clockOutDate &&
+    !isOrphan;
+  return (
+    <div className="grid gap-3">
+      <EntryFacts>
+        <DetailsSummary {...props} />
+        {startEntry && <ClockEntryRow entry={startEntry} at={clockInDate} />}
+        {breaks.displayedBreaks.map((workBreak, index) => (
+          <EntryDetailsBreakRows key={workBreak.key} {...breakProps(props, workBreak, index)} />
+        ))}
+        <TotalBreakRow breaks={breaks} />
+        {actualClockOutEntry && <ClockEntryRow entry={actualClockOutEntry} at={clockOutDate} />}
+        {stillWorks && (
+          <EntryFact label="Arbeitsende">
+            <span className="text-muted-foreground">Noch aktiv</span>
+          </EntryFact>
+        )}
+      </EntryFacts>
+      {offersBreak && <AddBreakButton onClick={draft.handleStartEditWithBreak} />}
+      <EntryDetailsNotices {...props} />
+    </div>
+  );
+}
+
+/** The same block while its times are edited. */
+export function EntryDetailsFields(props: EntryDetailsContentProps) {
+  const { snapshot, draft, breaks, canEdit } = props;
+  const { startEntry, actualClockOutEntry, isAutomaticBreakMode, isOrphan } = snapshot;
+  const { editedBlockDate, editedClockIn, editedClockOut } = draft;
+  const { displayedBreaks } = breaks;
+  const offersBreak =
+    canEdit &&
+    !isAutomaticBreakMode &&
+    draft.editedBreaks.length === 0 &&
+    !!editedClockIn &&
+    !!editedClockOut &&
+    !isOrphan;
+  const total = <TotalBreakRow breaks={breaks} />;
   return (
     <>
-      <EntryDetailsSummary
-        employeeName={snapshot.employeeName}
-        employeeDetailUrl={employeeDetailUrl}
-        resolvedJob={resolvedJob}
-        jobDetailUrl={jobDetailUrl}
-        isOrphan={snapshot.isOrphan}
-        isActiveBlock={snapshot.isActiveBlock}
-        totalWorkMinutes={totalWorkMinutes}
-        onNavigate={onNavigate}
-      />
-
-      {isEditing && editedBlockDate && (
+      <EntryFacts>
+        <DetailsSummary {...props} />
+      </EntryFacts>
+      {editedBlockDate && (
         <Field
+          density="form"
           label="Datum des Arbeitsblocks"
+          htmlFor={ENTRY_DETAILS_FOCUS.date}
           description="Dieses Datum gilt für alle Zeiten dieses Arbeitsblocks."
-          className="rounded-md border px-3 py-3"
         >
           <DatePicker value={editedBlockDate} onChange={draft.handleBlockDateChange} />
         </Field>
       )}
-
-      {startEntry && (
-        <EntryDetailsClockEntryCard
-          entry={startEntry}
-          originalDate={snapshot.clockInDate}
-          editedValue={draft.editedClockIn}
-          onEditedValueChange={draft.setEditedClockIn}
-          isEditing={isEditing}
+      {startEntry && editedClockIn && (
+        <EntryDetailsTimeField
+          entryType={startEntry.entryType}
+          value={editedClockIn}
+          recordedAt={startEntry.timestamp}
+          onChange={draft.setEditedClockIn}
+          label={getEntryLabel(startEntry)}
+          status={getEntryStatus(startEntry)}
         />
       )}
-
-      <EntryDetailsBreakCards snapshot={snapshot} draft={draft} breaks={breaks} canEdit={canEdit} />
-
-      <EntryDetailsBreakControls snapshot={snapshot} draft={draft} breaks={breaks} canEdit={canEdit} />
-
-      {actualClockOutEntry && (
-        <EntryDetailsClockEntryCard
-          entry={actualClockOutEntry}
-          originalDate={snapshot.clockOutDate}
-          editedValue={draft.editedClockOut}
-          onEditedValueChange={draft.setEditedClockOut}
-          isEditing={isEditing}
+      {isAutomaticBreakMode ? (
+        displayedBreaks.length > 0 && (
+          <EntryFacts>
+            {displayedBreaks.map((workBreak, index) => (
+              <EntryDetailsBreakRows key={workBreak.key} {...breakProps(props, workBreak, index)} />
+            ))}
+            {total}
+          </EntryFacts>
+        )
+      ) : (
+        <>
+          {displayedBreaks.map((workBreak, index) => (
+            <EntryDetailsBreakFields
+              key={workBreak.key}
+              {...breakProps(props, workBreak, index)}
+              canRemove={
+                canEdit &&
+                (!workBreak.breakEndEntry ||
+                  workBreak.breakEndEntry.id !== snapshot.interactiveSession.sharedBreakEndId)
+              }
+              onRemoveBreak={draft.handleRemoveBreak}
+              onBreakChange={draft.handleBreakChange}
+            />
+          ))}
+          {displayedBreaks.length > 1 && <EntryFacts>{total}</EntryFacts>}
+        </>
+      )}
+      {offersBreak && <AddBreakButton onClick={draft.handleAddBreak} />}
+      {actualClockOutEntry && editedClockOut && (
+        <EntryDetailsTimeField
+          entryType={actualClockOutEntry.entryType}
+          value={editedClockOut}
+          recordedAt={actualClockOutEntry.timestamp}
+          onChange={draft.setEditedClockOut}
+          label={getEntryLabel(actualClockOutEntry)}
+          status={getEntryStatus(actualClockOutEntry)}
         />
       )}
-
-      <EntryDetailsNotices
-        session={session}
-        snapshot={snapshot}
-        isEditing={isEditing}
-        hasActualBreaks={hasActualBreaks}
-        editsByCorrectionOnly={editsByCorrectionOnly}
-      />
-
-      <ErrorText>{error}</ErrorText>
+      <EntryDetailsNotices {...props} />
     </>
   );
 }
