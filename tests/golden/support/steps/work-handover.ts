@@ -33,11 +33,13 @@ const HANDOVER_COPY = {
   },
   text: {
     openReviewPoints: 'Offene Prüfpunkte',
+    requiredStepsOpen: 'Erforderliche Arbeitsschritte offen',
     notAssessed: 'Nicht automatisch bewertet',
     executionMustBeComplete: 'Die Ausführung muss abgeschlossen sein',
     staleDraft: 'Die Übergabe wurde inzwischen geändert',
   },
   reviewLink: 'Übergabe prüfen',
+  openJobLink: 'Auftrag öffnen',
 } as const;
 
 type HandoverAction = keyof typeof HANDOVER_COPY.action;
@@ -75,6 +77,11 @@ export function handoverReleaseHistory(section: Locator): Locator {
 /** The link on the work page's handover summary that opens the review. */
 export function handoverReviewLink(page: Page): Locator {
   return page.getByRole('main').getByRole('link', { name: HANDOVER_COPY.reviewLink, exact: true });
+}
+
+/** The empty review's link to the job, where its next step happens. */
+export function handoverOpenJobLink(section: Locator): Locator {
+  return section.getByRole('link', { name: HANDOVER_COPY.openJobLink, exact: true });
 }
 
 export async function selectAllHandoverSources(section: Locator): Promise<void> {

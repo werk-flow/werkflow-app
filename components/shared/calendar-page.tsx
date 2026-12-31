@@ -231,19 +231,16 @@ type CalendarPageHeaderProps = {
   tools: ReactNode;
 };
 
-function calendarSubtitle(summary: ReactNode, total: number | undefined, withQueue: boolean) {
-  const period = (
-    <>
-      {summary}
-      {/* One text: a digit of another width then moves nothing behind it. */}
-      {total != null && ` · ${total} ohne Termin`}
-    </>
-  );
-  if (!withQueue) return period;
+/** A narrow pane keeps a second line for the counts, which arrive after the period. */
+function calendarSubtitle(summary: ReactNode, total: number | undefined) {
   return (
     <div className="flex">
       <span aria-hidden className="h-10 @3xl:hidden" />
-      <div className="min-w-0">{period}</div>
+      <div className="min-w-0">
+        {summary}
+        {/* One text: a digit of another width then moves nothing behind it. */}
+        {total != null && ` · ${total} ohne Termin`}
+      </div>
     </div>
   );
 }
@@ -296,14 +293,14 @@ export function CalendarPageHeader({
     >
       <div className={slot?.inert && embedded ? undefined : 'contents'}>
         {embedded ? (
-          <EmbeddedTitle subtitle={calendarSubtitle(summary, slot?.total, Boolean(queue))} action={action} />
+          <EmbeddedTitle subtitle={calendarSubtitle(summary, slot?.total)} action={action} />
         ) : (
           <PageHeader
             pattern="list-page"
             title="Kalender"
             actions={<div data-pattern-region="primary">{action}</div>}
             phoneAction={phoneAction}
-            subtitle={calendarSubtitle(summary, slot?.total, Boolean(queue))}
+            subtitle={calendarSubtitle(summary, slot?.total)}
           />
         )}
       </div>
@@ -324,7 +321,8 @@ export function CalendarPageHeader({
             data-pattern-region={embedded ? undefined : 'tools'}
             className="order-first flex items-center gap-0.5 max-md:w-full"
           >
-            <div className="mr-auto text-action text-muted-foreground md:hidden">{phonePeriod}</div>
+            {/* A long week takes a third line at 320 px. It uses the padding, so the toolbar keeps its height. */}
+            <div className="-my-1.5 mr-auto text-action text-muted-foreground md:hidden">{phonePeriod}</div>
             {navigation}
             {embedded && <div className="ml-1.5 md:hidden">{phoneAction}</div>}
           </div>

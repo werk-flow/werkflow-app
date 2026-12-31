@@ -9,8 +9,11 @@ import {
   getWorkLifecycleState,
   seedJob,
   seedJobAssignment,
+  seedJobInstructionItem,
   seedProject,
 } from '../../golden/support/db/work';
+import { seedProjectLead } from '../../golden/support/db/offer-conversions';
+import { observeRouteRenders, routeRefreshes } from '../../golden/support/route-renders';
 import {
   attentionTaskGroup,
   expectAttentionTaskGroupWithout,
@@ -22,15 +25,26 @@ import {
   handoverAction,
   handoverField,
   handoverMessage,
+  handoverOpenJobLink,
   handoverStateLabel,
   HANDOVER_TEXT,
   selectAllHandoverSources,
   workHandoverSection,
 } from '../../golden/support/steps/work-handover';
+import { settled } from '../../golden/support/steps/interaction';
+import {
+  jobInstructionEditorRow,
+  jobInstructionItem,
+  jobInstructionToggle,
+  ledJobStepMark,
+  setInstructionCompletionOnJobPage,
+} from '../../golden/support/steps/work-instructions';
+import { projectJobRow } from '../../golden/support/steps/work-projects';
 import {
   completeExecutionAsManager,
   lifecycleAction,
   lifecycleIntoExecutionAction,
+  lifecycleOneStepOpen,
   moveWorkIntoExecution,
 } from '../../golden/support/steps/work-lifecycle';
 import { ownedBerlinDateAtOffset } from '../../golden/support/date-ownership';
@@ -39,7 +53,9 @@ import { expectDefined } from '../../../lib/testing/spec-support/expect-defined'
 import { freezeLiveUpdates } from '../../golden/support/live';
 
 type SeededProjectScope = {
+  projectId: string;
   projectNumber: string;
+  jobIds: readonly string[];
   jobNumbers: readonly string[];
 };
 
@@ -80,6 +96,7 @@ async function seedProjectWithChildren(world: TestWorld, tag: string, childCount
     siteId,
     contactId,
   });
+  const jobIds: string[] = [];
   const jobNumbers: string[] = [];
   for (let index = 1; index <= childCount; index += 1) {
     const jobNumber = `${projectNumber}-${index}`;
@@ -99,9 +116,10 @@ async function seedProjectWithChildren(world: TestWorld, tag: string, childCount
       jobId,
       userId: world.users.employee.id,
     });
+    jobIds.push(jobId);
     jobNumbers.push(jobNumber);
   }
-  return { projectNumber, jobNumbers } satisfies SeededProjectScope;
+  return { projectId, projectNumber, jobIds, jobNumbers } satisfies SeededProjectScope;
 }
 
 async function completeManagerWork(page: Page, path: string, startNeedsReason = false): Promise<void> {
@@ -165,6 +183,96 @@ test.describe('P1-17 exhaustive office handover flows @AUDIT-W2-P1-17 @AUDIT-W2'
     await expect(workHandoverSection(adminPage)).toContainText(HANDOVER_TEXT.executionMustBeComplete);
     await expect(workHandoverSection(bueroPage)).toBeVisible();
     expect(await getWorkHandoverState(world.orgId, { jobNumber: childJobNumber })).toEqual(before);
+  });
+
+  test('a tick renders no page, and Back refreshes the page behind it once', async ({
+    adminPage,
+    employeePage,
+    world,
+  }) => {
+    // A saved step reaches „Deine Projektleitung“, the Arbeitsstand card and
+    // the Übergabe review. The rules of the refresh on Back are in
+    // tests/ui-contracts/tick-without-page.spec.ts.
+    const scope = await seedProjectWithChildren(world, 'SCHRITT', 1);
+    const jobNumber = expectDefined(scope.jobNumbers[0], 'the job number');
+    const jobId = expectDefined(scope.jobIds[0], 'the job id');
+    const projectPath = `/auftraege/projekt/${scope.projectNumber}`;
+    const jobPath = `${projectPath}/${jobNumber}`;
+    const fieldStep = `Leitung spülen ${world.runId}`;
+    const officeStep = `Protokoll prüfen ${world.runId}`;
+    for (const content of [fieldStep, officeStep])
+      await seedJobInstructionItem({ orgId: world.orgId, actorId: world.users.admin.id, jobId, content });
+    await seedProjectLead(world, scope.projectId);
+    await adminPage.goto(jobPath);
+    await moveWorkIntoExecution(adminPage);
+
+    await test.step('The project lead ticks a step on the job page', async () => {
+      const renders = observeRouteRenders(employeePage, 'p1-17');
+      await employeePage.goto(projectPath);
+      await expect(ledJobStepMark(employeePage, fieldStep, 'open')).toBeVisible();
+      await settled(employeePage);
+      const before = await routeRefreshes(employeePage);
+
+      await projectJobRow(employeePage, jobNumber).click();
+      await expect(jobInstructionToggle(jobInstructionItem(employeePage, fieldStep), 'done')).toBeEnabled();
+      await employeePage.goBack();
+      await expect(ledJobStepMark(employeePage, fieldStep, 'open')).toBeVisible();
+      await settled(employeePage);
+      expect(await routeRefreshes(employeePage), 'Back without a tick refreshes nothing').toBe(before);
+
+      await projectJobRow(employeePage, jobNumber).click();
+      await renders.forSave('step.tick.field', () =>
+        setInstructionCompletionOnJobPage(employeePage, fieldStep, true),
+      );
+      await expect(lifecycleOneStepOpen(employeePage)).toBeVisible();
+      expect(await routeRefreshes(employeePage), 'The tick refreshes no page').toBe(before);
+      await employeePage.goBack();
+      await expect(ledJobStepMark(employeePage, fieldStep, 'done')).toBeVisible();
+      await expect(ledJobStepMark(employeePage, officeStep, 'open')).toBeVisible();
+      await settled(employeePage);
+      expect(await routeRefreshes(employeePage), 'Back after the tick refreshes once').toBe(before + 1);
+    });
+
+    await test.step('The office ticks a step it found open in the Übergabe review', async () => {
+      const renders = observeRouteRenders(adminPage, 'p1-17');
+      const section = workHandoverSection(adminPage);
+      const openStep = `${HANDOVER_TEXT.requiredStepsOpen}: 1`;
+      await completeExecutionAsManager(adminPage, {
+        reason: 'Der letzte Schritt wird im Büro geprüft.',
+        managerException: 'use',
+      });
+      await adminPage.goto(`${jobPath}/uebergabe`);
+      await expect(section).toContainText(openStep);
+      await settled(adminPage);
+      const before = await routeRefreshes(adminPage);
+
+      await handoverOpenJobLink(section).click();
+      await jobInstructionEditorRow(adminPage, officeStep);
+      await adminPage.goBack();
+      await expect(section).toContainText(openStep);
+      await settled(adminPage);
+      expect(await routeRefreshes(adminPage), 'Back without a tick refreshes nothing').toBe(before);
+
+      await handoverOpenJobLink(section).click();
+      const { row } = await jobInstructionEditorRow(adminPage, officeStep);
+      await renders.forSave('step.tick.office', async () => {
+        await jobInstructionToggle(row, 'done').click();
+        await expect(jobInstructionToggle(row, 'open')).toBeEnabled();
+      });
+      expect(await routeRefreshes(adminPage), 'The tick refreshes no page').toBe(before);
+      await adminPage.goBack();
+      await expect(section).toBeVisible();
+      await expect(section).not.toContainText(HANDOVER_TEXT.requiredStepsOpen);
+      await settled(adminPage);
+      expect(await routeRefreshes(adminPage), 'Back after the tick refreshes once').toBe(before + 1);
+    });
+
+    await test.step('Nothing waits for a handover afterwards', async () => {
+      // „Aufgaben“ shows only its three oldest handovers, and another test looks for its own there. The
+      // project takes its state from this job, so its handover goes too.
+      await adminPage.goto(jobPath);
+      await moveWorkIntoExecution(adminPage, 'Der Auftrag wird nach der Prüfung fortgesetzt.');
+    });
   });
 
   test('composes a project package from immutable child releases and keeps it through a successor', async ({

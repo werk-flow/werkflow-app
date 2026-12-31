@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useRouter } from 'next/navigation';
 
 import { useLiveView } from '@/hooks/use-live-view';
 import { useBusyIds } from '@/hooks/use-busy-id';
@@ -108,6 +109,7 @@ function useWorkLifecycleLiveView({
   /** Runs as a read's answer commits, with its snapshot unless it failed. */
   onAnswer: (snapshot: WorkLifecycleSnapshot | null, onlyEvents: boolean) => void;
 }) {
+  const { bfcacheId } = useRouter();
   return useLiveView<WorkLifecycleSnapshot>({
     tables: [
       initialSnapshot.targetType === 'job' ? 'jobs' : 'projects',
@@ -147,6 +149,7 @@ function useWorkLifecycleLiveView({
       return result.success ? { ok: true, data: result.snapshot, onCommit } : { ok: false, onCommit };
     },
     initialData: initialSnapshot,
+    visitId: bfcacheId,
     resetKey: `${initialSnapshot.targetType}:${initialSnapshot.targetId}`,
     // The card's ReasonDialog flows suspend reads; the in-card hint offers
     // an immediate refresh while typing continues.

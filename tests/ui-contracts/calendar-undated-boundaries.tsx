@@ -31,16 +31,35 @@ if (server) document.body.innerHTML = renderToString(loading);
 const filtered = location.search.includes('filtered');
 const hasWeek = filtered || location.search.includes('populated');
 const root = hasWeek ? null : createRoot(document.body);
-const initialDate = '2026-09-08';
+const query = new URLSearchParams(location.search);
+const initialDate = query.get('date') ?? '2026-09-08';
 const busy = location.search.includes('busy');
-const overflow = new URLSearchParams(location.search).get('overflow');
-const people = overflow === 'large' ? 16 : overflow === 'mixed' ? 13 : busy || overflow ? 1 : 0;
+const overflow = query.get('overflow');
+const personal = role === 'employee';
+// A week outside the person's employment has no row for them.
+const people = location.search.includes('outside')
+  ? 0
+  : overflow === 'large'
+    ? 16
+    : overflow === 'mixed'
+      ? 13
+      : busy || overflow || personal
+        ? 1
+        : 0;
 const monday = busy
   ? ['Wartung', 'Prüfung', 'Einbau']
-  : Array.from({ length: overflow === 'stack' || overflow === 'mixed' ? 14 : 0 }, (_, i) => 'Wartung ' + i);
+  : Array.from(
+      { length: overflow === 'stack' || overflow === 'mixed' ? Number(query.get('visits') ?? 14) : 0 },
+      (_, i) => 'Wartung ' + i,
+    );
 const prefetched = {
   initialDate,
-  holidayCalendar: EMPTY_HOLIDAY_CALENDAR,
+  holidayCalendar: {
+    ...EMPTY_HOLIDAY_CALENDAR,
+    closureDays: location.search.includes('closure')
+      ? [{ closureDate: initialDate, label: 'Betriebsversammlung und gemeinsame Inventur' }]
+      : [],
+  },
   initialData: {
     range: getBerlinWeekFetchRange(initialDate, 1),
     entries: [],
@@ -48,9 +67,14 @@ const prefetched = {
       ...monday.map((title, index) => ({
         ...contractJob(title),
         plannedDate: '2026-09-07',
+        assignedUserIds: personal ? ['contract-caller'] : [],
         assignedEmployeeRecordIds: [overflow === 'mixed' && index >= 12 ? 'r9' : 'r1'],
       })),
-      contractJob('Rohrprüfung'),
+      {
+        ...contractJob('Rohrprüfung'),
+        plannedDate: initialDate,
+        ...(personal && { assignedUserIds: ['contract-caller'], assignedEmployeeRecordIds: ['r1'] }),
+      },
     ],
     vacation: [],
     sickness: [],
@@ -59,9 +83,9 @@ const prefetched = {
       rows: Array.from({ length: people }, (_, i) => ({
         employeeRecordId: 'r' + (i + 1),
         displayName: overflow ? 'Alex Test ' + String(i + 1).padStart(2, '0') : 'Alex Test',
-        userId: null,
+        userId: personal ? 'contract-caller' : null,
         role: null,
-        hasLogin: false,
+        hasLogin: personal,
         teamId: null,
         teamName: null,
         entryDate: null,
@@ -90,7 +114,7 @@ function week() {
         },
       })}
       {...(hasWeek ? prefetched : {})}
-      initialView="week"
+      initialView={location.search.includes('today') ? 'day' : 'week'}
     />
   );
 }
