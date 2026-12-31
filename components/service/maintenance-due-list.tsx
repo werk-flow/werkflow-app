@@ -17,9 +17,12 @@ import {
   MaintenanceRows,
   MaintenanceRowsSkeleton,
   MaintenanceSite,
+  PreviewOpener,
+  previewOnClick,
   RecordText,
   TWO_LINES,
   type MaintenanceColumn,
+  type MaintenanceRowPreview,
 } from './maintenance-rows';
 
 const CREATE_VISIT = (
@@ -102,19 +105,20 @@ function MaintenanceDueRowActions({ due, isBusy, onDueActionClick }: DueRowProps
   );
 }
 
-const duePill = (due: MaintenanceDueItem): ReactElement => (
+export const duePill = (due: MaintenanceDueItem): ReactElement => (
   <StatusPill domain="maintenanceDue" state={due.status}>
     {MAINTENANCE_DUE_STATUS_LABELS[due.status]}
   </StatusPill>
 );
 
-const OVERDUE = (
+export const OVERDUE = (
   <Marker name="overdue" secondary>
     Überfällig
   </Marker>
 );
 
-const equipmentNames = (due: MaintenanceDueItem): string => due.equipment.map((item) => item.name).join(', ');
+export const equipmentNames = (due: MaintenanceDueItem): string =>
+  due.equipment.map((item) => item.name).join(', ');
 
 /** What tells a due row apart for a test, in either rendering. */
 const dueRowMarks = (due: MaintenanceDueItem) => ({
@@ -148,12 +152,23 @@ function StackedDue(props: DueRowProps): ReactElement {
   );
 }
 
-function DueRow(props: DueRowProps): ReactElement {
+function DueRow({ preview, ...props }: DueRowProps & { preview: MaintenanceRowPreview }): ReactElement {
   const { due } = props;
+  const date = formatMaintenanceDate(due.dueDate);
   return (
-    <TableRow {...dueRowMarks(due)} className="text-action">
+    <TableRow
+      {...dueRowMarks(due)}
+      className="text-action"
+      interactive={Boolean(preview.preview)}
+      open={preview.current?.id === due.id}
+      onClick={previewOnClick(due.id, preview)}
+    >
       <MaintenanceCell>
-        <div className="text-sm font-semibold">{formatMaintenanceDate(due.dueDate)}</div>
+        <div className="text-sm font-semibold">
+          <PreviewOpener id={due.id} label={`${date}, ${due.planNumber}`} preview={preview}>
+            {date}
+          </PreviewOpener>
+        </div>
         <div className="mt-1 flex flex-wrap gap-1">
           {duePill(due)}
           {due.overdue && OVERDUE}
@@ -184,13 +199,11 @@ function DueRow(props: DueRowProps): ReactElement {
 export function MaintenanceDueFilter({
   overdueOnly,
   overdueCount,
-  busy,
   onChange,
 }: {
   overdueOnly: boolean;
   /** Overdue due work the search matches. */
   overdueCount: number;
-  busy: boolean;
   onChange: (overdueOnly: boolean) => void;
 }): ReactElement {
   return (
@@ -200,7 +213,6 @@ export function MaintenanceDueFilter({
         size="sm"
         variant={overdueOnly ? 'ghost' : 'selected'}
         aria-pressed={!overdueOnly}
-        disabled={busy}
         onClick={() => onChange(false)}
       >
         Alle
@@ -210,7 +222,6 @@ export function MaintenanceDueFilter({
         size="sm"
         variant={overdueOnly ? 'selected' : 'ghost'}
         aria-pressed={overdueOnly}
-        disabled={busy}
         onClick={() => onChange(true)}
       >
         Überfällig
@@ -218,6 +229,27 @@ export function MaintenanceDueFilter({
           {overdueCount}
         </span>
       </Button>
+    </div>
+  );
+}
+
+export function MaintenanceDueFilterSkeleton(): ReactElement {
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      <ButtonSkeleton size="sm">Alle</ButtonSkeleton>
+      <ButtonSkeleton size="sm">Überfällig</ButtonSkeleton>
+    </div>
+  );
+}
+
+/** The phone's chip while a visit opens with the overdue work alone. */
+export function MaintenanceDueChipSkeleton(): ReactElement {
+  return (
+    <div className="mt-3 mb-3 flex">
+      <ButtonSkeleton size="sm">
+        Fälligkeit: Überfällig
+        <svg />
+      </ButtonSkeleton>
     </div>
   );
 }
@@ -273,6 +305,7 @@ export function MaintenanceDueList({
   onOpenPlans,
   isBusy,
   onDueActionClick,
+  preview,
 }: {
   openDue: MaintenanceDueItem[];
   /** False while the organization has no open due work at all, whatever the search. */
@@ -284,6 +317,7 @@ export function MaintenanceDueList({
   onOpenPlans: () => void;
   isBusy: (id: string) => boolean;
   onDueActionClick: (action: DueAction) => void;
+  preview: MaintenanceRowPreview;
 }): ReactElement {
   return openDue.length === 0 ? (
     <DueListEmpty
@@ -300,7 +334,13 @@ export function MaintenanceDueList({
       ))}
     >
       {openDue.map((due) => (
-        <DueRow key={due.id} due={due} isBusy={isBusy} onDueActionClick={onDueActionClick} />
+        <DueRow
+          key={due.id}
+          due={due}
+          isBusy={isBusy}
+          onDueActionClick={onDueActionClick}
+          preview={preview}
+        />
       ))}
     </MaintenanceRows>
   );

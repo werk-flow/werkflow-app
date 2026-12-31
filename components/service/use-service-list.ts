@@ -14,6 +14,25 @@ import type { SubmissionChannel } from './submission-channel';
  * The page a list shows, held above the results that its key remounts, so the count, the pager and
  * the preview beside them follow each live read. `null` is a first read that failed.
  */
+export function useCommittedPage<Page>(key: string, initialPage: Page | null) {
+  // Server data seeds a query only until its reader mounts. A failed route refresh can mark
+  // the view stale, but only that reader may replace its rows or make them actionable again.
+  const failed = initialPage === null;
+  const [live, setLive] = useState({ key, failed, result: initialPage });
+  const changed = live.key !== key;
+  const { shown: page, stale } = useGroupRead(changed ? initialPage : live.result, key);
+  if (changed || (page === null && !failed)) setLive({ key, failed, result: initialPage });
+  else if (failed !== live.failed) setLive({ key, failed, result: failed ? null : live.result });
+  return {
+    page,
+    stale,
+    commitPage(result: Page | null) {
+      setLive((current) => (current.key === key ? { ...current, result } : current));
+    },
+  };
+}
+
+/** A list with one page of rows: its committed page, its pager and the filters ahead of the URL. */
 export function useServiceList<Page extends { total: number }, Query extends { page: number }>(
   key: string,
   initialPage: Page | null,
@@ -25,14 +44,7 @@ export function useServiceList<Page extends { total: number }, Query extends { p
   const [pending, setFilters] = useState<Query | null>(null);
   if (!busy && pending !== null) setFilters(null);
 
-  // Server data seeds a query only until its reader mounts. A failed route refresh can mark
-  // the view stale, but only that reader may replace its rows or make them actionable again.
-  const failed = initialPage === null;
-  const [live, setLive] = useState({ key, failed, result: initialPage });
-  const changed = live.key !== key;
-  const { shown: page, stale } = useGroupRead(changed ? initialPage : live.result, key);
-  if (changed || (page === null && !failed)) setLive({ key, failed, result: initialPage });
-  else if (failed !== live.failed) setLive({ key, failed, result: failed ? null : live.result });
+  const { page, stale, commitPage } = useCommittedPage(key, initialPage);
   const onPageChange = (next: number) => navigate({ page: next });
   const pastEnd =
     page && query.page > lastListPage(page.total) ? pagePastTheEnd(() => onPageChange(1)) : null;
@@ -46,9 +58,7 @@ export function useServiceList<Page extends { total: number }, Query extends { p
     stale,
     pastEnd,
     pagination,
-    commitPage(result: Page | null) {
-      setLive((current) => (current.key === key ? { ...current, result } : current));
-    },
+    commitPage,
   };
 }
 

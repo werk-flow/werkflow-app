@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { billingQuerySchema, type MaintenanceBillingRow } from '@/lib/maintenance/billing-types';
+import type { MaintenanceBillingRow } from '@/lib/maintenance/billing-types';
 import { typeIntoDatePickerById, visibleText } from '../golden/support/steps/shared';
+import { answerBillingReads, type BillingAnswers } from './maintenance-billing-support';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // A visit renders as a stacked row and as a table row; the stylesheet shows the one its width fits.
@@ -10,24 +11,9 @@ const shownRow = (page: Page) =>
 async function openBillingFixture(
   page: Page,
   fixture: Window['uiContractFixture'],
-  answered: Promise<void> | ((settled: boolean) => Promise<void>) = Promise.resolve(),
-  changed: Partial<MaintenanceBillingRow> = {},
+  ...answers: BillingAnswers
 ) {
-  await page.route('http://localhost/api/background-read?**', async (route) => {
-    const encoded = new URL(route.request().url()).searchParams.get('input');
-    const input: unknown = JSON.parse(encoded ?? 'null');
-    const query = billingQuerySchema.parse(input);
-    await (typeof answered === 'function' ? answered(query.settled) : answered);
-    const result = await page.evaluate((asked) => window.maintenanceBillingAccess.read(asked), {
-      includeRows: query.includeRows,
-      settled: query.settled,
-    });
-    if (result.success) result.page.rows = result.page.rows.map((row) => ({ ...row, ...changed }));
-    await route.fulfill({
-      status: result.success ? 200 : result.error === 'load_failed' ? 500 : 403,
-      json: result,
-    });
-  });
+  await answerBillingReads(page, ...answers);
   await openContractFixture(page, fixture, { stylesheet: true });
 }
 
@@ -512,31 +498,6 @@ test('Enter plans a due item exactly once, and a lost answer keeps the choice fo
   await expect(dialog).toBeHidden();
 });
 
-test.describe('on a device ahead of Berlin', () => {
-  test.use({ timezoneId: 'Pacific/Kiritimati' });
-
-  test('a new maintenance contract and a new plan keep the day and the year as typed', async ({ page }) => {
-    await openContractFixture(page, 'maintenance-create', { stylesheet: true });
-    for (const { open, date } of [
-      { open: 'Wartungsvertrag erfassen', date: 'coverage-valid-from' },
-      { open: 'Wartungsplan anlegen', date: 'maintenance-first-due' },
-    ]) {
-      await page.getByRole('button', { name: open, exact: true }).click();
-      const dialog = page.getByRole('dialog');
-      for (const { typed, shown } of [
-        { typed: '2037-11-20', shown: '20.11.2037' },
-        { typed: '0202-11-20', shown: '20.11.0202' },
-      ]) {
-        await typeIntoDatePickerById(dialog, date, typed);
-        await page.keyboard.press('Tab');
-        await expect(dialog.locator(`#${date}`)).toHaveText(shown);
-      }
-      await page.keyboard.press('Escape');
-      await expect(dialog).toHaveCount(0);
-    }
-  });
-});
-
 test('a contract follow-up names a failed owner read once, takes its retry and saves with the default owner', async ({
   page,
 }) => {
@@ -588,19 +549,4 @@ test('an untyped action rejection keeps the failed save visible until the next d
   await page.getByRole('button', { name: 'Abrechnung aktualisieren', exact: true }).click();
   await expect(invoice).toHaveCount(0);
   await expect(main.getByText('Du hast keinen Zugriff auf die Abrechnung', { exact: true })).toBeVisible();
-});
-
-test('a failed initial workspace keeps tab navigation and the healthy billing reader available', async ({
-  page,
-}) => {
-  await openBillingFixture(page, 'maintenance-billing-workspace-error');
-  const main = page.getByRole('main');
-  await expect(
-    main.getByText('Die Wartungsübersicht konnte nicht geladen werden', { exact: true }),
-  ).toBeVisible();
-  await main.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
-  await expect.poll(() => page.evaluate(() => window.uiContractServices.navigation)).toEqual(['refresh']);
-  await page.getByRole('tab', { name: 'Abrechnung', exact: false }).click();
-  await expect(visibleText(main, 'Rechnung RE-2037-42', true)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Zurücknehmen', exact: true })).toBeVisible();
 });

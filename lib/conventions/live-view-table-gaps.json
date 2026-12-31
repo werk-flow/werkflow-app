@@ -300,7 +300,7 @@
     "personnel_access_lifecycles",
     "personnel_onboarding_requirements"
   ],
-  "components/service/maintenance-content.tsx::MaintenanceWorkspaceView::live": [
+  "components/service/maintenance-results.tsx::useLiveWorkspace::live": [
     "client_sites",
     "clients",
     "employee_records",

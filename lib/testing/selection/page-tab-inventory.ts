@@ -97,7 +97,7 @@ export const PAGE_TAB_SETS = [
     tabs: ['members', 'invitations', 'teams', 'qualifications'],
   },
   {
-    component: 'components/service/maintenance-tabs-shell.tsx',
+    component: 'components/service/maintenance-list-frame.tsx',
     route: '/service/wartung',
     role: 'admin',
     tabs: ['due', 'plans', 'coverages', 'billing'],

@@ -123,10 +123,10 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
   ],
   [
     '/service/wartung',
-    service(),
+    ServiceListSwitchPlaceholder,
     () =>
       import('@/components/loading-states/maintenance-page-skeleton').then((m) =>
-        service(m.MaintenancePageSkeleton),
+        page(m.MaintenanceSwitchSkeleton),
       ),
   ],
   [

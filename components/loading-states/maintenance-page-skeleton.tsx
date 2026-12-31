@@ -1,42 +1,68 @@
 'use client';
 
-import {
-  MaintenanceHeader,
-  MaintenanceHeaderButtons,
-  MaintenanceVisitsSection,
-} from '@/components/service/maintenance-page-parts';
-import { MaintenanceDueListSkeleton } from '@/components/service/maintenance-due-list';
-import { ServiceReportListSkeleton } from '@/components/service/service-report-list-skeleton';
-import { Skeleton } from '@/components/ui/skeleton';
-import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
+import { useSearchParams } from 'next/navigation';
 
-/**
- * Search, the in-page tabs, and the due list. Due rows carry their own
- * action buttons and do nothing on click, so nothing here hovers.
- */
+import {
+  MaintenanceDueChipSkeleton,
+  MaintenanceDueFilterSkeleton,
+  MaintenanceDueListSkeleton,
+} from '@/components/service/maintenance-due-list';
+import { MaintenanceContentFrame, maintenanceFigures } from '@/components/service/maintenance-list-frame';
+import { MaintenanceVisitsSection } from '@/components/service/maintenance-page-parts';
+import {
+  ServiceListCountSkeleton,
+  ServicePreviewSkeleton,
+  serviceSwitchSkeleton,
+} from '@/components/service/service-list-frame';
+import { MAINTENANCE_PLAN_ACTION } from '@/components/service/service-navigation';
+import { ServiceReportListSkeleton } from '@/components/service/service-report-list-skeleton';
+import { ListFilterSheetSkeleton } from '@/components/shared/list-filter-buttons';
+import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
+import { MAINTENANCE_DUE_FILTER_PARAM } from '@/lib/maintenance/workspace-page';
+
+/** The figures, the search with the tabs, and the due list, which a visit always opens with. */
 export function MaintenanceContentSkeleton() {
+  const narrowed = useSearchParams().has(MAINTENANCE_DUE_FILTER_PARAM);
   return (
     <>
-      <Skeleton className="h-9 w-full" />
-      <div className="space-y-4">
-        <span role="status" className="sr-only">
-          Wartung wird geladen.
-        </span>
-        <TabStripSkeleton labels={['Fälligkeiten', 'Pläne', 'Verträge', 'Abrechnung']} />
-        <MaintenanceDueListSkeleton />
-      </div>
+      <ServiceListCountSkeleton />
+      <MaintenanceContentFrame
+        figures={maintenanceFigures({ totals: undefined, openCount: undefined })}
+        filter={{
+          phoneFilter: <ListFilterSheetSkeleton count={narrowed ? 1 : 0} />,
+          filters: <MaintenanceDueFilterSkeleton />,
+          chips: narrowed && <MaintenanceDueChipSkeleton />,
+        }}
+        results={{
+          kind: 'loading',
+          skeleton: (
+            <>
+              <span role="status" className="sr-only">
+                Wartung wird geladen.
+              </span>
+              <MaintenanceDueListSkeleton />
+            </>
+          ),
+        }}
+        detail={<ServicePreviewSkeleton meta facts={3} />}
+      />
     </>
   );
 }
 
 export function MaintenancePageSkeleton() {
   return (
-    <div className="space-y-6">
-      <MaintenanceHeader actions={<MaintenanceHeaderButtons />} />
+    <>
       <MaintenanceContentSkeleton />
       <MaintenanceVisitsSection>
         <ServiceReportListSkeleton />
       </MaintenanceVisitsSection>
-    </div>
+    </>
   );
 }
+
+export const MaintenanceSwitchSkeleton = serviceSwitchSkeleton(
+  MAINTENANCE_PLAN_ACTION,
+  MaintenancePageSkeleton,
+  <IconButtonSkeleton />,
+);

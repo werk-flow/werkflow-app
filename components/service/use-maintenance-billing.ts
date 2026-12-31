@@ -1,10 +1,10 @@
 'use client';
 
 import { useSearchParams } from 'next/navigation';
+import { useLastGoodData } from '@/components/automationen/use-last-good-data';
 import { useOrganization } from '@/components/organization/organization-context';
 import { useLiveView } from '@/hooks/use-live-view';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
-import type { useListNavigation } from '@/hooks/use-list-navigation';
 import { readInBackground } from '@/lib/data/background-read-client';
 import {
   isMaintenanceBillingAccessRefusal,
@@ -15,11 +15,7 @@ import { parseListPage } from '@/lib/ui/list-pagination';
 
 const emptyRows: MaintenanceBillingRow[] = [];
 
-export function useMaintenanceBilling(
-  search: string,
-  active: boolean,
-  navigation: ReturnType<typeof useListNavigation>,
-) {
+export function useMaintenanceBilling(search: string, active: boolean) {
   const { activeOrgId } = useOrganization();
   const params = useSearchParams();
   const page = parseListPage(params.get('billingPage') ?? undefined);
@@ -65,16 +61,16 @@ export function useMaintenanceBilling(
     getId: (row) => row.job_id,
     placement: { strategy: 'no-inserts' },
   });
+  // Opening the tab reads again, with the rows. The open visits stay the same number meanwhile.
+  const counted = useLastGoodData(`${activeOrgId}|${search}`, live.data ?? null);
   return {
     live,
+    /** The visits to settle: undefined until the first read answers, null after a refusal or a failure. */
+    openCount: live.data === null || (!live.data && !live.isLoading) ? null : counted?.openCount,
     rows,
     page,
     settled,
     /** A search narrows the list, so an empty one means "no match". */
     searched: search !== '',
-    busy: navigation.busy,
-    changeState: (value: string) =>
-      navigation.navigate({ billingState: value === 'settled' ? 'settled' : null, billingPage: null }),
-    changePage: (value: number) => navigation.navigate({ billingPage: value }),
   };
 }

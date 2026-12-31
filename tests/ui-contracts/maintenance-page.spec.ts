@@ -1,0 +1,292 @@
+import { expect, test, type Page } from '@playwright/test';
+import { frameBreaches } from '@/lib/testing/skeleton-geometry/geometry';
+import {
+  readSkeletonGeometry,
+  startSkeletonGeometry,
+  stopSkeletonGeometry,
+} from '@/lib/testing/skeleton-geometry/recorder';
+import { serviceHeaderMenu } from '../golden/support/steps/service-area';
+import { typeIntoDatePickerById, visibleText } from '../golden/support/steps/shared';
+import { appFonts } from './app-fonts';
+import { answerBillingReads } from './maintenance-billing-support';
+import { openContractFixture } from './open-fixture';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
+
+const region = (page: Page, name: 'figures' | 'results' | 'primary') =>
+  page.getByRole('main').locator(`[data-pattern-region="${name}"]`);
+const tab = (page: Page, name: 'Fälligkeiten' | 'Pläne' | 'Verträge' | 'Abrechnung') =>
+  page.getByRole('tab', { name });
+const create = (page: Page) => page.getByRole('button', { name: 'Wartungsplan anlegen', exact: true });
+const menu = (page: Page) => serviceHeaderMenu(page);
+const dueRow = (page: Page, date: string) =>
+  page.getByTestId('maintenance-due-row').filter({ hasText: date, visible: true });
+
+async function openPage(page: Page, width = 1280): Promise<void> {
+  await page.setViewportSize({ width, height: 1000 });
+  await answerBillingReads(page);
+  await openContractFixture(page, 'maintenance-page', {
+    stylesheet: true,
+    extraCss: appFonts(),
+    heading: 'Service',
+  });
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+}
+
+/** The server answers the newest navigation: its URL commits and the page reads it. */
+async function commitNavigation(page: Page): Promise<URLSearchParams> {
+  await expect
+    .poll(() => page.evaluate(() => window.listNavigationContract.requests.length))
+    .toBeGreaterThan(0);
+  const href = await page.evaluate(() => {
+    const request = window.listNavigationContract.requests.at(-1);
+    if (!request) throw new Error('expected a recorded list navigation request');
+    window.listNavigationContract.requests = [];
+    window.listNavigationContract.commit(request);
+    return request;
+  });
+  return new URL(href, 'http://localhost').searchParams;
+}
+
+async function refreshRoute(page: Page, state: Partial<Window['maintenancePageContract']>): Promise<void> {
+  await page.evaluate(
+    ({ event, state }) => {
+      Object.assign(window.maintenancePageContract, state);
+      window.dispatchEvent(new Event(event));
+    },
+    { event: ROUTE_REFRESH_EVENT, state },
+  );
+}
+
+async function showLoading(page: Page, loading: 'route' | 'switch'): Promise<void> {
+  await refreshRoute(page, { loading });
+  await expect(
+    region(page, 'results').getByRole('status').filter({ hasText: 'Wartung wird geladen.' }),
+  ).toHaveCount(1);
+  await expect(region(page, 'primary')).toHaveCount(2);
+}
+
+async function showLoaded(page: Page): Promise<void> {
+  await refreshRoute(page, { loading: false });
+  await expect(dueRow(page, '12.11.2037')).toBeVisible();
+  await expect(region(page, 'figures').getByRole('button')).toHaveCount(4);
+}
+
+test('each figure opens the rows it counts and keeps the search', async ({ page }) => {
+  await openPage(page);
+  const figures = region(page, 'figures').getByRole('button');
+  await expect(figures).toHaveText([
+    /^1\s*Überfällig/,
+    /^4\s*Pläne/,
+    /^2\s*Verträge/,
+    /^1\s*Abrechnung, offen/,
+  ]);
+
+  await page.getByRole('textbox', { name: 'Wartung durchsuchen' }).fill('Lindenhof');
+  expect((await commitNavigation(page)).get('q')).toBe('Lindenhof');
+
+  await figures.filter({ hasText: 'Verträge' }).click();
+  await expect(tab(page, 'Verträge')).toHaveAttribute('aria-selected', 'true');
+  await expect(region(page, 'results')).toContainText('WV-2037-1010');
+
+  await figures.filter({ hasText: 'Überfällig' }).click();
+  await expect(tab(page, 'Fälligkeiten')).toHaveAttribute('aria-selected', 'true');
+  expect(Object.fromEntries(await commitNavigation(page))).toEqual({
+    q: 'Lindenhof',
+    faellig: 'ueberfaellig',
+  });
+  await expect(dueRow(page, '12.11.2037')).toBeVisible();
+  await expect(dueRow(page, '03.12.2037')).toHaveCount(0);
+
+  await figures.filter({ hasText: 'Abrechnung' }).click();
+  await expect(tab(page, 'Abrechnung')).toHaveAttribute('aria-selected', 'true');
+  await expect(visibleText(page.getByRole('main'), 'Hausverwaltung Lindenhof GmbH')).toBeVisible();
+});
+
+test('every tab offers one filled create and the contract behind the rarer actions', async ({ page }) => {
+  await openPage(page);
+  for (const name of ['Fälligkeiten', 'Pläne', 'Verträge', 'Abrechnung'] as const) {
+    await tab(page, name).click();
+    await expect(create(page)).toHaveCount(1);
+    await menu(page).click();
+    await expect(page.getByRole('menuitem')).toHaveText(['Wartungsvertrag erfassen']);
+    await page.keyboard.press('Escape');
+  }
+});
+
+test('a failed workspace offers no create, keeps the billing and reads again on retry', async ({ page }) => {
+  await openPage(page);
+  await refreshRoute(page, { failing: true });
+  await page.evaluate(() => window.listNavigationContract.commit('?q=Lindenhof'));
+  const failure = visibleText(page.getByRole('main'), 'Die Wartungsübersicht konnte nicht geladen werden');
+  await expect(failure).toBeVisible();
+  await expect(create(page)).toHaveCount(0);
+  await expect(menu(page)).toHaveCount(0);
+  await expect(region(page, 'figures').getByRole('button')).toHaveText([/Abrechnung, offen/]);
+
+  await tab(page, 'Abrechnung').click();
+  await expect(failure).toHaveCount(0);
+  await expect(visibleText(page.getByRole('main'), 'Hausverwaltung Lindenhof GmbH')).toBeVisible();
+
+  await tab(page, 'Fälligkeiten').click();
+  await page.evaluate(() => {
+    window.maintenancePageContract.failing = false;
+  });
+  await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+  await expect(dueRow(page, '12.11.2037')).toBeVisible();
+  await expect(create(page)).toBeVisible();
+});
+
+test('a failed refresh keeps the rows and their preview, closed to actions until the retry', async ({
+  page,
+}) => {
+  await openPage(page, 1920);
+  const preview = page.getByRole('complementary');
+  await expect(preview).toContainText('WPL-2037-1042');
+  await refreshRoute(page, { failing: true });
+  const inert = page.getByRole('main').locator('[inert]');
+  await expect(inert.filter({ has: dueRow(page, '12.11.2037') })).toHaveCount(1);
+  await expect(preview.locator('[inert]')).toContainText('WPL-2037-1042');
+  await page.evaluate(() => {
+    window.maintenancePageContract.failing = false;
+  });
+  await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+  await expect(inert).toHaveCount(0);
+  await expect(dueRow(page, '12.11.2037').getByRole('button', { name: 'Auftrag anlegen' })).toBeEnabled();
+});
+
+for (const width of [1536, 1920])
+  test(`the chosen row stands beside its list and gives the focus back at ${width} px`, async ({ page }) => {
+    await openPage(page, width);
+    const preview = page.getByRole('complementary');
+    await expect(preview).toContainText('12.11.2037');
+    await expect(preview.getByText('Auftrag', { exact: true })).toHaveCount(0);
+
+    await dueRow(page, '03.12.2037').getByText('Heizzentrale Lindenhof', { exact: false }).click();
+    await expect(preview).toContainText('AUF-2037-10042');
+    // Neither a due date nor a plan has a page of its own.
+    await expect(preview.getByRole('link')).toHaveCount(0);
+    const opener = page.getByRole('button', { name: 'Vorschau: 03.12.2037, WPL-2037-1042', exact: true });
+    await expect(opener).toHaveAttribute('aria-pressed', 'true');
+    await preview.getByRole('button', { name: 'Vorschau schließen', exact: true }).click();
+    await expect(preview).toHaveCount(0);
+    await expect(opener).toBeFocused();
+
+    await tab(page, 'Pläne').click();
+    await expect(preview).toContainText('Jahreswartung Gas-Brennwertkessel');
+    await expect(preview.getByRole('link')).toHaveCount(0);
+
+    await tab(page, 'Verträge').click();
+    await expect(preview.getByRole('link', { name: 'Öffnen', exact: true })).toHaveAttribute(
+      'href',
+      '/service/wartung/vertraege/WV-2037-1009',
+    );
+
+    // A visit to settle already shows everything in its row.
+    await tab(page, 'Abrechnung').click();
+    await expect(visibleText(page.getByRole('main'), 'Hausverwaltung Lindenhof GmbH')).toBeVisible();
+    await expect(preview).toHaveCount(0);
+  });
+
+test('a page past the end leads back to the first and keeps the search', async ({ page }) => {
+  await openPage(page);
+  await page.evaluate(() => window.listNavigationContract.commit('?q=Lindenhof&duePage=9'));
+  await expect(tab(page, 'Pläne')).toContainText('4');
+  await page.getByRole('button', { name: 'Zur ersten Seite', exact: true }).click();
+  const params = await commitNavigation(page);
+  expect(params.get('q')).toBe('Lindenhof');
+  await expect(dueRow(page, '12.11.2037')).toBeVisible();
+});
+
+test('the phone filters due work and billing in a sheet and removes each filter from its chip', async ({
+  page,
+}) => {
+  await openPage(page, 375);
+  const apply = page.getByRole('button', { name: 'Ergebnisse anzeigen', exact: true });
+  const filter = page.getByRole('button', { name: /^Filter/ });
+
+  await filter.click();
+  await page.getByRole('radio', { name: 'Überfällig', exact: true }).click();
+  await apply.click();
+  expect((await commitNavigation(page)).get('faellig')).toBe('ueberfaellig');
+  await expect(dueRow(page, '03.12.2037')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Fälligkeit: Überfällig entfernen', exact: true }).click();
+  expect((await commitNavigation(page)).has('faellig')).toBe(false);
+  await expect(dueRow(page, '03.12.2037')).toBeVisible();
+
+  await tab(page, 'Pläne').click();
+  await expect(filter).toHaveCount(0);
+
+  await tab(page, 'Abrechnung').click();
+  await filter.click();
+  await page.getByRole('radio', { name: 'Erledigt', exact: true }).click();
+  await apply.click();
+  expect((await commitNavigation(page)).get('billingState')).toBe('settled');
+  await expect(visibleText(page.getByRole('main'), 'Rechnung RE-2037-42')).toBeVisible();
+  await page.getByRole('button', { name: 'Abrechnungsstand: Erledigt entfernen', exact: true }).click();
+  expect((await commitNavigation(page)).has('billingState')).toBe(false);
+});
+
+test('the page keeps its regions in place while its route loads', async ({ page }) => {
+  await openPage(page);
+  await startSkeletonGeometry(page);
+  for (const width of [1280, 375, 1920]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await showLoading(page, 'route');
+    const before = await readSkeletonGeometry(page);
+    await showLoaded(page);
+    const after = await readSkeletonGeometry(page);
+    expect(
+      frameBreaches(before, after),
+      JSON.stringify({ width, before: before.parts, after: after.parts }),
+    ).toEqual([]);
+  }
+  await stopSkeletonGeometry(page);
+});
+
+test('the figures and the list stand still when an organization switch ends', async ({ page }) => {
+  // The placeholder also draws the reports below the list, which this fixture's page leaves out.
+  const places = () =>
+    Promise.all(
+      (['figures', 'results'] as const).map(async (name) => {
+        const box = await region(page, name).boundingBox();
+        return box && { name, x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width) };
+      }),
+    );
+  await openPage(page);
+  for (const width of [1280, 375, 1920]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await showLoading(page, 'switch');
+    const before = await places();
+    await showLoaded(page);
+    expect(await places(), `at ${width} px`).toEqual(before);
+  }
+});
+
+test.describe('on a device ahead of Berlin', () => {
+  test.use({ timezoneId: 'Pacific/Kiritimati' });
+
+  const keepsTheTypedDay = async (page: Page, date: string) => {
+    const dialog = page.getByRole('dialog');
+    for (const { typed, shown } of [
+      { typed: '2037-11-20', shown: '20.11.2037' },
+      { typed: '0202-11-20', shown: '20.11.0202' },
+    ]) {
+      await typeIntoDatePickerById(dialog, date, typed);
+      await page.keyboard.press('Tab');
+      await expect(dialog.locator(`#${date}`)).toHaveText(shown);
+    }
+  };
+
+  test('a new maintenance contract keeps the day and the year as typed', async ({ page }) => {
+    await openPage(page);
+    await menu(page).click();
+    await page.getByRole('menuitem', { name: 'Wartungsvertrag erfassen', exact: true }).click();
+    await keepsTheTypedDay(page, 'coverage-valid-from');
+  });
+
+  test('a new maintenance plan keeps the day and the year as typed', async ({ page }) => {
+    await openPage(page);
+    await create(page).click();
+    await keepsTheTypedDay(page, 'maintenance-first-due');
+  });
+});

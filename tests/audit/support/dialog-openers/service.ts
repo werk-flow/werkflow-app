@@ -27,7 +27,6 @@ import {
   equipmentStateButton,
   equipmentWorkLinkButton,
   maintenanceCoverageAction,
-  maintenanceCoverageCreateButton,
   maintenanceCoverageDocumentsLayer,
   maintenanceCoverageRow,
   maintenanceDueActionDialog,
@@ -43,7 +42,11 @@ import {
   serviceCaseRelationButton,
   serviceDialog,
 } from '../../../golden/support/steps/service';
-import { serviceCaseCaptureButton } from '../../../golden/support/steps/service-area';
+import {
+  maintenanceCoverageCreateEntry,
+  serviceCaseCaptureButton,
+  serviceHeaderMenu,
+} from '../../../golden/support/steps/service-area';
 import {
   onCallDialog,
   onCallEndConfirmation,
@@ -507,8 +510,9 @@ export const SERVICE_OPENERS = {
     layer: (page) => serviceDialog(page, 'caseEvidence'),
   },
   'service.coverage': {
-    trigger: async ({ page }) => maintenanceCoverageCreateButton(page),
+    trigger: async ({ page }) => maintenanceCoverageCreateEntry(page),
     layer: (page) => serviceDialog(page, 'coverageCreate'),
+    returnFocus: ({ page }) => serviceHeaderMenu(page),
   },
   'service.plan': {
     trigger: async ({ page }) => maintenancePlanCreateButton(page),

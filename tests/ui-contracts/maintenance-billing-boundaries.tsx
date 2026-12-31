@@ -1,16 +1,14 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 import { MaintenanceBilling, MaintenanceOfficeBoundary } from '@/components/service/maintenance-billing';
-import {
-  MaintenanceTabsShell,
-  MaintenanceWorkspaceFailure,
-  type MaintenanceTab,
-} from '@/components/service/maintenance-tabs-shell';
+import { billingFilter } from '@/components/service/maintenance-filters';
+import { PageActionProvider } from '@/components/shared/page-action';
 import { useMaintenanceBilling } from '@/components/service/use-maintenance-billing';
 import { Button } from '@/components/ui/button';
 import type { OrgRole } from '@/lib/roles';
 import { BannerProvider } from '@/components/ui/banner';
 import type { MaintenanceBillingPage, MaintenanceBillingRow } from '@/lib/maintenance/billing-types';
 import { holdWrite } from './held-write-boundary';
+import { useSearchParams as useCommittedParams } from './list-navigation-service-boundaries';
 
 const row: MaintenanceBillingRow = {
   job_id: '47400000-0000-4000-8000-000000000040',
@@ -89,21 +87,15 @@ export function useOrganization() {
     refreshMemberships: async () => undefined,
   };
 }
-let billingState: string | null = null;
-const stateListeners = new Set<() => void>();
-function subscribeState(listener: () => void) {
-  stateListeners.add(listener);
-  return () => {
-    stateListeners.delete(listener);
-  };
-}
-/** The address' state; until the office switches it, the one the fixture starts with. */
+/** Two fixtures start with a visit its invoice settled; the others with one that is still open. */
+const startsInvoiced = () =>
+  window.uiContractFixture === 'maintenance-billing-invoiced' ||
+  window.uiContractFixture === 'maintenance-billing-access';
+/** The committed address; until it names a state, the one the fixture starts with. */
 export function useSearchParams() {
-  const state = useSyncExternalStore(
-    subscribeState,
-    () => billingState ?? (window.uiContractFixture === 'maintenance-billing' ? 'open' : 'settled'),
-  );
-  return new URLSearchParams({ billingState: state });
+  const params = new URLSearchParams(useCommittedParams());
+  if (!params.has('billingState') && startsInvoiced()) params.set('billingState', 'settled');
+  return params;
 }
 function readMaintenanceBillingContract({
   includeRows,
@@ -113,7 +105,7 @@ function readMaintenanceBillingContract({
   settled: boolean;
 }) {
   if (readError) return { success: false as const, error: readError };
-  const invoiced = window.uiContractFixture !== 'maintenance-billing';
+  const invoiced = startsInvoiced();
   if (settled && !invoiced)
     return { success: true as const, page: { total: 1, openCount: accepted ? 0 : 1, rows: [invoicedRow] } };
   const page: MaintenanceBillingPage = {
@@ -143,43 +135,29 @@ export function useRouter() {
 }
 
 function BillingReaderFixture() {
-  const [tab, setTab] = useState<MaintenanceTab>('due');
-  const failedWorkspace = window.uiContractFixture === 'maintenance-billing-workspace-error';
-  const view = useMaintenanceBilling('', !failedWorkspace || tab === 'billing', {
-    busy: false,
-    navigate: ({ billingState: next }) => {
-      billingState = next === 'settled' ? 'settled' : 'open';
-      for (const listener of stateListeners) listener();
-    },
-  });
-  if (failedWorkspace)
-    return (
-      <MaintenanceTabsShell
-        tab={tab}
-        onTabChange={setTab}
-        totals={null}
-        billing={view}
-        onClearSearch={() => undefined}
-      >
-        <MaintenanceWorkspaceFailure />
-      </MaintenanceTabsShell>
-    );
+  const view = useMaintenanceBilling('', true);
+  const { filters } = billingFilter(view.settled, view.openCount ?? undefined, (settled) =>
+    window.listNavigationContract.commit(`?billingState=${settled ? 'settled' : 'open'}`),
+  );
   return (
     <>
       <Button onClick={() => void view.live.refresh()}>Abrechnung aktualisieren</Button>
-      <MaintenanceBilling view={view} onClearSearch={() => undefined} />
+      {filters}
+      <MaintenanceBilling view={view} pastEnd={null} onClearSearch={() => undefined} />
     </>
   );
 }
 export function MaintenanceBillingContractFixture() {
   return (
     <BannerProvider>
-      <main>
-        <h1>Komponentenverträge</h1>
-        <MaintenanceOfficeBoundary>
-          <BillingReaderFixture />
-        </MaintenanceOfficeBoundary>
-      </main>
+      <PageActionProvider>
+        <main>
+          <h1>Komponentenverträge</h1>
+          <MaintenanceOfficeBoundary>
+            <BillingReaderFixture />
+          </MaintenanceOfficeBoundary>
+        </main>
+      </PageActionProvider>
     </BannerProvider>
   );
 }

@@ -157,6 +157,8 @@ function interaction(node: Opening): string {
   const source = expression.getText();
   // A committed row is interactive; a temporary optimistic ID cannot open.
   if (source === '!isPending') return 'true';
+  // Beside a preview a click shows the row there. It opens nothing, and a narrower page has no preview.
+  if (source === 'Boolean(preview.preview)') return 'false';
   // A library row at rest selects; only a running drag that dims or targets it takes that away.
   if (source === "drag ? undefined : 'select'") return 'select';
   if (source === 'true' || source === 'false') return source;

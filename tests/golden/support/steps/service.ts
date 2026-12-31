@@ -32,6 +32,7 @@ import { dismissDialog } from './interaction';
 import {
   EQUIPMENT_FORM_COPY,
   MAINTENANCE_FORM_COPY,
+  maintenanceCoverageCreateEntry,
   SERVICE_CASE_CREATE,
   serviceCaseCaptureButton,
 } from './service-area';
@@ -789,11 +790,11 @@ export function maintenanceRenewalSignal(page: Page, signal: MaintenanceRenewalS
   return visibleText(page, MAINTENANCE_RENEWAL_SIGNAL_LABELS[signal]);
 }
 
-/** The tab panel that lists this plan's due row on this due date. */
+/** The results that list this plan's due row on this due date. */
 export function maintenanceDuePanel(page: Page, planNumber: string, dueDateLabel: string): Locator {
   return page
     .getByRole('main')
-    .getByRole('tabpanel')
+    .locator('[data-pattern-region="results"]')
     .filter({
       has: confirmed(
         page
@@ -825,11 +826,11 @@ export function maintenanceDueRowOnDate(panel: Locator, planNumber: string, dueD
   );
 }
 
-/** The tab panel that lists the coverage row naming this reference. */
+/** The results that list the coverage row naming this reference. */
 export function maintenanceCoveragePanel(page: Page, reference: string): Locator {
   return page
     .getByRole('main')
-    .getByRole('tabpanel')
+    .locator('[data-pattern-region="results"]')
     .filter({ has: confirmed(page.getByTestId('maintenance-coverage-row').filter({ hasText: reference })) });
 }
 
@@ -954,7 +955,7 @@ export async function createMaintenanceCoverageViaDialog(
   },
 ): Promise<void> {
   await page.goto('/service/wartung');
-  await page.getByRole('button', { name: MAINTENANCE_FORM_COPY.createCoverage, exact: true }).click();
+  await (await maintenanceCoverageCreateEntry(page)).click();
   const dialog = page.getByRole('dialog');
   await selectFromSearchable(page, dialog.locator('#coverage-client'), options.clientName);
   await selectFromSearchable(page, dialog.locator('#coverage-site'), options.siteName);
@@ -1159,10 +1160,6 @@ export function serviceCaseEvidenceButton(page: Page): Locator {
 
 export function serviceCaseFollowUpButton(page: Page): Locator {
   return page.getByRole('main').getByRole('button', { name: SERVICE_CASE_COPY.createFollowUp, exact: true });
-}
-
-export function maintenanceCoverageCreateButton(page: Page): Locator {
-  return page.getByRole('button', { name: MAINTENANCE_FORM_COPY.createCoverage, exact: true });
 }
 
 export function maintenancePlanCreateButton(page: Page): Locator {

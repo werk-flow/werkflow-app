@@ -11,7 +11,12 @@ import { InlinePending } from '@/components/ui/inline-pending';
 import { MAINTENANCE_PLAN_STATUS_LABELS, type MaintenancePlanItem } from '@/lib/maintenance/types';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import type { MaintenancePlanPendingDraft } from './maintenance-plan-dialog';
-import { formatMaintenanceDate, RecordText } from './maintenance-rows';
+import {
+  formatMaintenanceDate,
+  PreviewOpener,
+  RecordText,
+  type MaintenanceRowPreview,
+} from './maintenance-rows';
 
 export type PlanAction = {
   plan: MaintenancePlanItem;
@@ -37,7 +42,7 @@ function PlanRow({
   pending = false,
   children,
 }: {
-  title: string;
+  title: ReactNode;
   state: ReactNode;
   scope: string;
   facts: readonly PlanFact[];
@@ -88,7 +93,13 @@ function PendingPlanRow({ draft }: { draft: MaintenancePlanPendingDraft }): Reac
   );
 }
 
-const planFacts = (plan: MaintenancePlanItem): readonly PlanFact[] => [
+export const planPill = (plan: MaintenancePlanItem): ReactElement => (
+  <StatusPill domain="maintenancePlan" state={plan.archivedAt ? 'archived' : plan.status}>
+    {plan.archivedAt ? 'Archiviert' : MAINTENANCE_PLAN_STATUS_LABELS[plan.status]}
+  </StatusPill>
+);
+
+export const planFacts = (plan: MaintenancePlanItem): readonly PlanFact[] => [
   ['Arbeitsvorlage', `${plan.templateName} · Rev. ${plan.revisionNumber}`],
   ['Rhythmus', `Alle ${plan.intervalMonths} Monate`],
   ['Nächste Fälligkeit', formatMaintenanceDate(plan.nextDueDate)],
@@ -182,17 +193,18 @@ function MaintenancePlanCardActions({
 
 function MaintenancePlanCard({
   plan,
+  preview,
   ...handlers
-}: PlanCardHandlers & { plan: MaintenancePlanItem }): ReactElement {
+}: PlanCardHandlers & { plan: MaintenancePlanItem; preview: MaintenanceRowPreview }): ReactElement {
   return (
     <div data-testid="maintenance-plan-card">
       <PlanRow
-        title={plan.planNumber}
-        state={
-          <StatusPill domain="maintenancePlan" state={plan.archivedAt ? 'archived' : plan.status}>
-            {plan.archivedAt ? 'Archiviert' : MAINTENANCE_PLAN_STATUS_LABELS[plan.status]}
-          </StatusPill>
+        title={
+          <PreviewOpener id={plan.id} label={plan.planNumber} preview={preview}>
+            {plan.planNumber}
+          </PreviewOpener>
         }
+        state={planPill(plan)}
         scope={`${plan.clientName} · ${plan.siteName}`}
         facts={planFacts(plan)}
       >
@@ -212,6 +224,7 @@ export function MaintenancePlanCards({
   onContractClick,
   onActionClick,
   onCreate,
+  preview,
 }: {
   plans: MaintenancePlanItem[];
   /** False while the organization has no plan at all, whatever the search. */
@@ -219,6 +232,7 @@ export function MaintenancePlanCards({
   onResetSearch: () => void;
   pendingPlans: MaintenancePlanPendingDraft[];
   onCreate: () => void;
+  preview: MaintenanceRowPreview;
 } & PlanCardHandlers): ReactElement {
   if (plans.length === 0 && pendingPlans.length === 0 && hasAnyPlan) {
     return (
@@ -250,6 +264,7 @@ export function MaintenancePlanCards({
           <MaintenancePlanCard
             key={plan.id}
             plan={plan}
+            preview={preview}
             isBusy={isBusy}
             onEditClick={onEditClick}
             onContractClick={onContractClick}

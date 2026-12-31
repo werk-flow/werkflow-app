@@ -111,7 +111,15 @@ type PreviewProps = {
   meta?: ReactNode;
   facts?: ReactNode;
   children: ReactNode;
-} & ({ number?: string; href: string; onClose: () => void } | { heading: ReactNode; loading?: boolean });
+} & (
+  | {
+      number?: string;
+      /** Missing for a record without a page of its own. */
+      href?: string;
+      onClose: () => void;
+    }
+  | { heading: ReactNode; loading?: boolean }
+);
 
 export function ListPreview(props: PreviewProps) {
   const { meta, facts, children } = props;
@@ -144,12 +152,14 @@ export function ListPreview(props: PreviewProps) {
             <span className="min-w-0 flex-1 text-action tabular-nums text-muted-foreground wrap-anywhere">
               {props.number}
             </span>
-            <Button variant="outline" size="sm" asChild>
-              <Link href={props.href}>
-                <ArrowUpRight />
-                Öffnen
-              </Link>
-            </Button>
+            {props.href && (
+              <Button variant="outline" size="sm" asChild>
+                <Link href={props.href}>
+                  <ArrowUpRight />
+                  Öffnen
+                </Link>
+              </Button>
+            )}
             <Button variant="ghost" size="icon" label="Vorschau schließen" onClick={props.onClose}>
               <X />
             </Button>

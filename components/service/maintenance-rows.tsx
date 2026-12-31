@@ -1,11 +1,13 @@
-import type { ReactElement, ReactNode } from 'react';
+import type { MouseEvent, ReactElement, ReactNode } from 'react';
 import { MapPin } from 'lucide-react';
 
 import { ListResultRow } from '@/components/shared/list-rows';
+import { PlainButton } from '@/components/ui/plain-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell } from '@/components/ui/table';
 import { formatGermanDate } from '@/lib/utils';
+import type { ServiceRowPreview } from './service-list-rows';
 
 /**
  * A column with its own width; the one without takes the rest. `max-w-0` keeps every cell's content from
@@ -32,6 +34,45 @@ export function RecordText({ children }: { children: string | null }): ReactNode
     ) : (
       part
     ),
+  );
+}
+
+/** The row shown beside the list, and how another one takes its place. */
+export type MaintenanceRowPreview = ServiceRowPreview<{ id: string }>;
+
+/** A click on a table row shows it beside the list. Its own links and buttons keep their click. */
+export function previewOnClick(id: string, { preview }: MaintenanceRowPreview) {
+  return (event: MouseEvent) => {
+    if (event.target instanceof Element && event.target.closest('a, button')) return;
+    preview?.(id);
+  };
+}
+
+/** The keyboard's way to the preview: the row's own words as a button, where the page is wide enough. */
+export function PreviewOpener({
+  id,
+  label,
+  preview: { current, opener, preview },
+  children,
+}: {
+  id: string;
+  /** What the preview shows; it holds the words the button shows. */
+  label: string;
+  preview: MaintenanceRowPreview;
+  children: ReactNode;
+}): ReactNode {
+  if (!preview) return children;
+  const shown = current?.id === id;
+  return (
+    <PlainButton
+      ref={shown ? opener : null}
+      aria-label={`Vorschau: ${label}`}
+      aria-pressed={shown}
+      className="block max-w-full text-left max-2xl:pointer-events-none"
+      onClick={() => preview(id)}
+    >
+      {children}
+    </PlainButton>
   );
 }
 
