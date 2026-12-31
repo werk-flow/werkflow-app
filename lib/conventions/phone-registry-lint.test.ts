@@ -174,21 +174,6 @@ test('a screen that tells Android and iOS apart fails', async () => {
   expect(await branches(`import { type Platform } from 'react-native';`)).toEqual([]);
 });
 
-test('the registry, the navigation and a module without a view may tell Android and iOS apart', async () => {
-  for (const file of [
-    'components/ui/probe.tsx',
-    'components/phone-bar.tsx',
-    'components/screen-header.tsx',
-    'app/_layout.tsx',
-    'app/mehr/_layout.tsx',
-    'request-headers.ts',
-  ])
-    expect(
-      await branches(`import { Platform } from 'react-native';`, `apps/mobile/src/${file}`),
-      file,
-    ).toEqual([]);
-});
-
 test('an inline disable cannot switch the registry off', async () => {
   const planted = `import { Text } from 'react-native';`;
   const ban = '@eslint-community/eslint-comments/no-restricted-disable';

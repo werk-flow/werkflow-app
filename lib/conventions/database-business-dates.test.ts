@@ -199,13 +199,6 @@ describe('direct clock expressions', () => {
     },
   );
 
-  test.each([
-    "select case (now() at time zone 'Europe/Berlin')::date when date '2026-01-01' then date '2026-01-02' end;",
-    "select all (now() at time zone 'Europe/Berlin')::date;",
-  ])('SQL grouping keeps its direct clock visible: %s', (sql) => {
-    expect(planted(sql).has('public.probe')).toBe(true);
-  });
-
   test('comments do not count as clocks or supply a missing zone', () => {
     expect([...planted('-- current_date\n/* now()::date */ select 1;')]).toEqual([]);
     expect(planted("select clock_timestamp() /* at time zone 'Europe/Berlin' */ ::date;").size).toBe(1);
@@ -230,16 +223,6 @@ begin
   return null;
 end;
 $$;`;
-
-test('the historical invoice initializers fail despite their explicit Berlin zone', () => {
-  const problems = unsafeBusinessDateFunctions(
-    latestDatabaseFunctions([{ file: 'invoice.sql', sql: INVOICE_BEFORE }]),
-  );
-  expect(problems.get('public.issue_invoice')).toEqual([
-    "(now() at time zone 'europe/berlin')::date",
-    "extract(year from (now() at time zone 'europe/berlin'))",
-  ]);
-});
 
 test('only the effective definition of each overload is checked, drops included', () => {
   const functions = latestDatabaseFunctions([

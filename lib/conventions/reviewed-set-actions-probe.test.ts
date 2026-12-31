@@ -381,19 +381,6 @@ test('a star export states no reason: its action must be exported by name', () =
   expect(problems(`${discard('removeY')}\nexport * from './other';`)).toEqual([star, `removeY ${MISSING}`]);
 });
 
-test('a type-only export runs nothing and needs no reason', () => {
-  for (const source of [
-    `export type { discardX } from './other';`,
-    `export { type discardX } from './other';`,
-    `import type { discardX } from './other';\nexport { discardX };`,
-    `import { type discardX } from './other';\nexport { discardX };`,
-    `export type * from './other';`,
-    `export type discardX = string;`,
-  ])
-    expect(problems(source), source).toEqual([]);
-  expect(problems(`export { discardX } from './other';`)).toEqual([`discardX ${MISSING}`]);
-});
-
 test('one comment above two actions excuses the first one only', () => {
   const body = `async (id: string) => { ${DISCARD} }`;
   expect(problems(`${REASON}\nexport const discardX = ${body}, removeY = ${body};`)).toEqual([

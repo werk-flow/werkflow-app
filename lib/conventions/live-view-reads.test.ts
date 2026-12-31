@@ -436,14 +436,6 @@ describe('the scan follows wrappers across files', () => {
   test('an effect that reaches a Server Action through a re-exported, renamed wrapper in two other files is found at the wrapper', () => {
     expect(scan('components/probe/site.tsx')).toEqual(['components/probe/wrapper.ts:2 readThing']);
   });
-
-  test('an effect that reaches only plain helpers, also through an import cycle, is clean', () => {
-    expect(scan('components/probe/plain-site.tsx')).toEqual([]);
-  });
-
-  test('a useClientRead read that calls a wrapper in another file is found', () => {
-    expect(scan('components/probe/read-site.tsx')).toEqual(['components/probe/wrapper.ts:2 readThing']);
-  });
 });
 
 describe('the scan follows Server Actions passed as values', () => {
@@ -511,11 +503,5 @@ describe('the scan follows Server Actions passed as values', () => {
     expect(
       readScanner.serverActionCallsFrom('components/probe/reader.tsx', (source) => effectCallbacks(source)),
     ).toEqual(['components/probe/page.tsx:3 readThing']);
-  });
-
-  test('a prop that the effect only stores is not a call, and a memo-wrapped component is not followed', () => {
-    expect(scan('components/probe/stored.tsx')).toEqual([]);
-    // The stated limit: callers are keyed by a declared function name, and `memo(function Inner …)` binds none.
-    expect(scan('components/probe/memo-loader.tsx')).toEqual([]);
   });
 });

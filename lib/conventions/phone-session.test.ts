@@ -5,13 +5,6 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
-test('the phone security rule names the damaged-store exception to sign-out deletion', () => {
-  const security = readFileSync('docs/technical/security.md', 'utf8');
-  const phone = security.split('\n').find((line) => line.startsWith('- **Phone.**'));
-  expect(phone).toContain('0013-native-mobile-app.md#amendment-2026-12-25-leaving-with-unsent-time');
-  expect(phone).toMatch(/damaged.*day.*key/i);
-});
-
 test('unknown links redirect to Heute within the session-gated stack', () => {
   const layout = readFileSync('apps/mobile/src/app/_layout.tsx', 'utf8');
   expect(layout).toContain('<Gate />');

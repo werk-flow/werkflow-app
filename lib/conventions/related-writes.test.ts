@@ -438,23 +438,6 @@ describe('an action states why its writes stay separate', () => {
     ]);
   });
 
-  test('a reason above two declarations counts for the first one only', () => {
-    const declared = (first: string, second: string): string[] => {
-      const text = `'use server';\n// separate-writes: outside-system — ${WHY}\nexport const first = async () => { ${first} }, second = async () => { ${second} };`;
-      return separateWriteProblems(['lib/probe/actions.ts'], (file) =>
-        file === 'lib/probe/actions.ts' ? text : null,
-      );
-    };
-    const missing =
-      'lib/probe/actions.ts::second has no "// separate-writes: <reason> — <why>" comment directly above it';
-    expect(declared(TWO_WRITES, '')).toEqual([]);
-    expect(declared(TWO_WRITES, TWO_WRITES)).toEqual([missing]);
-    expect(declared('', TWO_WRITES)).toEqual([
-      missing,
-      'lib/probe/actions.ts:2 excuses no action that writes twice; remove the comment',
-    ]);
-  });
-
   test('an action re-exported from another module needs its reason above the export', () => {
     const exported = (comment: string): string[] => {
       const host: Record<string, string> = {

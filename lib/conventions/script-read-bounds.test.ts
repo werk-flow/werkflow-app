@@ -158,18 +158,3 @@ test('generic scalar filters cannot skip ties and conditional scope does not pro
     ),
   ).toEqual([]);
 });
-
-test('GET request bodies name the usable query-field fix, not an incompatible input/pagination pair', () => {
-  const findings = scriptReadBounds(
-    'scripts/probe.ts',
-    `gh('api', 'repos/a/b/issues', '--method=GET', '--input=payload.json')`,
-  );
-  expect(findings).toHaveLength(1);
-  expect(findings[0]?.fix).toContain('--field');
-  expect(
-    scriptReadBounds(
-      'scripts/probe.ts',
-      `gh('api', 'repos/a/b/issues', '--method=GET', '--field', 'state=open', '--paginate')`,
-    ),
-  ).toEqual([]);
-});

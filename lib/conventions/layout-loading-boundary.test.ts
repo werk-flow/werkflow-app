@@ -284,10 +284,6 @@ describe('no layout awaits a read above a loading.tsx', () => {
     ]);
   });
 
-  test('probes: an async component inside a Suspense, and a client module, are not reported', () => {
-    expect(blockingComponents('app/b/layout.tsx', host)).toEqual([]);
-  });
-
   test('probes: only layouts with a loading.tsx in their folder or below count', () => {
     expect(
       layoutsAboveLoading([

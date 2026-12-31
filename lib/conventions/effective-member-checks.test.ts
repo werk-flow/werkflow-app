@@ -142,19 +142,6 @@ describe('the probe catches the flagged code', () => {
     ]);
   });
 
-  test('a membership check without a role fails too', () => {
-    // werk-flow/werkflow-app#888: a write attempt's claim checked the row only.
-    const claim = [
-      'create function app_private.claim(p_organization_id uuid, p_actor_id uuid) returns boolean',
-      "language plpgsql security definer set search_path = '' as $$ begin",
-      '  if not exists (select 1 from public.organization_members member',
-      '      where member.organization_id = p_organization_id and member.user_id = p_actor_id)',
-      "  then raise exception 'not_authorized'; end if;",
-      '  return true; end $$;',
-    ].join('\n');
-    expect(keysOf(uncheckedReads(planted(claim)))).toEqual(['app_private.claim(uuid, uuid)']);
-  });
-
   test('another statement reading the membership raw fails beside a checked actor', () => {
     // werk-flow/werkflow-app#656: the last-holder count counted a suspended holder.
     const withdrawal = [

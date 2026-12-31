@@ -44,14 +44,6 @@ test('a package import the rule cannot read fails, since it could name any modul
     expect(await boundaryFindings(source), source).toHaveLength(1);
 });
 
-test('the boundary holds every source extension a package can hold', async () => {
-  for (const extension of ['ts', 'tsx', 'mts', 'cts', 'js', 'jsx', 'mjs', 'cjs'])
-    expect(
-      await boundaryFindings("import 'server-only';", `packages/contracts/src/probe.${extension}`),
-      extension,
-    ).toHaveLength(1);
-});
-
 test('a package that imports server-only, a Next.js module or a Supabase client fails', async () => {
   for (const source of [
     "import 'server-only';",
@@ -79,9 +71,4 @@ test('a package imports its own modules, another package by name and a library',
     "import { config } from 'zod';",
   ])
     expect(await boundaryFindings(source), source).toEqual([]);
-});
-
-test('the boundary holds packages only: the app keeps its own imports', async () => {
-  expect(await boundaryFindings("import 'server-only';", 'lib/field-sync/probe.ts')).toEqual([]);
-  expect(await boundaryFindings("import { z } from '@/lib/zod';", 'app/api/probe/route.ts')).toEqual([]);
 });

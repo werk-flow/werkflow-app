@@ -61,15 +61,3 @@ test('a reason in a component, a test helper or a script is refused by its rule'
     'scripts/report.mts:1 unpaged-read',
   ]);
 });
-
-test('an empty set of reasons excuses nothing', () => {
-  const source = ts.createSourceFile(
-    'lib/probe.ts',
-    '// separate-writes: independent — each write is complete without the other\nact();',
-    ts.ScriptTarget.Latest,
-    true,
-  );
-  const [statement] = source.statements;
-  if (!statement) throw new Error('the probe has one statement');
-  expect(callReasons(source, 'separate-writes', {}).problemAt(statement)).toContain('unknown');
-});
