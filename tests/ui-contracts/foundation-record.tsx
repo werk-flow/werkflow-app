@@ -22,7 +22,8 @@ import {
 import { FactLine } from '@/components/shared/fact-line';
 import { MetadataFieldEditor } from '@/components/shared/metadata-field-editor';
 import { MetadataSection } from '@/components/shared/metadata-section';
-import { MaterialMarker, ReadinessStrip, RecordRow } from '@/components/shared/record-rows';
+import { MaterialMarker } from '@/components/shared/material-marker';
+import { ReadinessStrip, RecordRow } from '@/components/shared/record-rows';
 import { Marker } from '@/components/ui/marker';
 import { StatusPill } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
