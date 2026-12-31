@@ -1,5 +1,4 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
 import { showAppFonts } from '../audit/support/app-fonts';
 import { appFonts } from './app-fonts';
 import { textInDom } from '../golden/support/steps/shared';
@@ -223,6 +222,9 @@ for (const [entity, write] of [
     await expect(dialog.getByRole('alert')).toBeVisible();
   });
 }
+
+const CHANGED_MEANWHILE =
+  'Jemand hat die Angaben inzwischen geändert. Lade die Seite neu und trag deine Änderung noch einmal ein.';
 
 test('an Einsatzort edit sends its own change with the opened values and keeps a new door code', async ({
   page,
