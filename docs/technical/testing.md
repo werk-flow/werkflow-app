@@ -62,7 +62,7 @@ Use a reachable thread. One wake reports unheard exits after your turn.
 
 ### Grow a shrink-only list
 
-CI refuses a new entry or raised ceiling in a `SHRINK_ONLY_LISTS` list (`lib/testing/publication/shrink-only-lists.ts`). Nothing waives it: fix the code.
+CI refuses new debt or a raised ceiling in a `SHRINK_ONLY_LISTS` list (`lib/testing/publication/shrink-only-lists.ts`). Nothing waives it: fix the code. Lists marked `grow` and a new journey's first click counts take entries freely.
 
 In lists marked `movesWithFile`, a counted case follows its code into a new file: move the entry in the same PR.
 

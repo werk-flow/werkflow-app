@@ -13,6 +13,7 @@ import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { CRITICAL_JOURNEYS } from '../selection/change-triggers';
 import { temporaryDirectory } from '../temporary-directory';
 import {
   committedFileText,
@@ -52,6 +53,16 @@ test('the files that say which screens may leave are where the registry looks fo
     expect(file).toBeDefined();
     expect(existsSync(resolve(repositoryRoot, file ?? ''))).toBe(true);
   }
+});
+
+test('each critical journey is read, and its spec is the file that it may leave with', () => {
+  const list = registered('critical journeys');
+  const keys = [...(listEntries(list, workingTreeText(list.file))?.keys() ?? [])];
+  // A key written as a getter or a method would not be read, and could leave unseen.
+  expect(keys).toEqual(Object.keys(CRITICAL_JOURNEYS));
+  // A spec in a folder below tests/golden would hold its journey for ever.
+  const absent = keys.filter((key) => !existsSync(resolve(repositoryRoot, list.heldBy?.(key) ?? '')));
+  expect(absent, 'Put the spec of a critical journey directly in tests/golden').toEqual([]);
 });
 
 test('no shrink-only list grew since the merge base with main', () => {
