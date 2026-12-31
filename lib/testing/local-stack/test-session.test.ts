@@ -1,6 +1,5 @@
 import { expect, spyOn, test } from 'bun:test';
-import { getEventListeners } from 'node:events';
-import { groupGone, runSessionCommand, withTestSession } from './test-session';
+import { runSessionCommand, withTestSession } from './test-session';
 
 function command(source: string): string[] {
   return [process.execPath, '-e', source];

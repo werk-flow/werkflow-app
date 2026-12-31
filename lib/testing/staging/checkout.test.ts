@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
 import { checkoutStateText } from './checkout';
-import { StagingFailure, failureText, namedStep } from './runs';
 
 describe('Checkout failure diagnostics', () => {
   test('prints only known invalid field names and state booleans, never typed values or page text', () => {

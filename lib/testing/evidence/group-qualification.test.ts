@@ -11,7 +11,6 @@ import {
   UNKNOWN_IMPORT_DEPENDENCY,
   type InputSnapshot,
 } from './group-evidence';
-import { BROWSER_INPUT_DRIFT_MESSAGE } from './test-evidence';
 import type { TestGroup } from '../selection/test-groups';
 import { temporaryDirectory } from '../temporary-directory';
 

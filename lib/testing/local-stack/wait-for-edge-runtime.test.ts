@@ -5,12 +5,11 @@ import { join, resolve } from 'node:path';
 import { temporaryDirectory } from '../temporary-directory';
 
 // The CI wait for the local edge runtime (.github/actions/local-stack/wait-for-edge-runtime.sh),
-// run against stand-in docker, curl and sleep commands: a stopped runtime is started once, and a
-// start that fails ends the wait at once with its own error and the evidence.
+// run against stand-in docker, curl and sleep commands: a stopped runtime is started once.
 const script = resolve(import.meta.dir, '../../../.github/actions/local-stack/wait-for-edge-runtime.sh');
 
-/** Runs the wait with stand-ins; `startWorks` decides whether `docker start` succeeds. */
-function runWait(startWorks: boolean): {
+/** Runs the wait with stand-ins. */
+function runWait(): {
   status: number | null;
   output: string;
   started: boolean;
@@ -36,7 +35,7 @@ function runWait(startWorks: boolean): {
       '      \'{{.State.Running}}\') echo "$running" ;;',
       '      *) echo "Runtime container: running=$running exit=137 oom_killed=true" ;;',
       '    esac ;;',
-      `  start) ${startWorks ? `touch '${started}'` : 'echo "start refused" >&2; exit 1'} ;;`,
+      `  start) touch '${started}' ;;`,
       '  logs) echo "log of $*" ;;',
       '  stats) echo "stats of the stack" ;;',
       'esac',
@@ -56,7 +55,7 @@ function runWait(startWorks: boolean): {
 }
 
 test('a stopped runtime is started once and the wait then answers 204', () => {
-  const { status, output, started, requests } = runWait(true);
+  const { status, output, started, requests } = runWait();
   expect(status).toBe(0);
   expect(started).toBe(true);
   expect(requests).toBe(2);

@@ -1,15 +1,5 @@
 import { expect, test } from 'bun:test';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import {
-  availableStorageProblem,
-  citedRunKeys,
-  fileSizeOrZero,
-  prunableArchiveBytes,
-  prunableRunKeys,
-  type RetentionRun,
-} from './run-retention';
-import { temporaryDirectory } from '../temporary-directory';
+import { citedRunKeys, prunableRunKeys, type RetentionRun } from './run-retention';
 
 const now = Date.parse('2026-09-14T12:00:00.000Z');
 const old = '2026-09-12T10:00:00.000Z';

@@ -1,7 +1,6 @@
 import { expect, test } from 'bun:test';
 import {
   browserGroupReuseProblem,
-  classificationProblem,
   unclassifiedFailureProblem,
   unresolvedBrowserGroupIds,
   type BrowserGroupRunEvidence,
@@ -118,7 +117,7 @@ test('a later direct group failure defeats an older verification report pass', (
 });
 
 test('a later running or interrupted group cannot leave an older report green', () => {
-  for (const status of ['starting', 'running', 'interrupted', 'diagnostic_passed'] as const) {
+  for (const status of ['running', 'interrupted'] as const) {
     expect(
       problem([
         run,

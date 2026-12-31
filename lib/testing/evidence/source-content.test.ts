@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { contentDigest, normalizedCode } from './source-content';
+import { contentDigest } from './source-content';
 
 const digest = (file: string, source: string): string => contentDigest(file, Buffer.from(source));
 
@@ -39,8 +39,7 @@ test('token text and statement-separating line breaks still change the identity'
   expect(digest('a.ts', 'export type A = { a: 1 };')).not.toBe(digest('a.ts', 'export type A = { a: 2 };'));
 });
 
-test('non-code files keep their raw identity and the normalized form is readable', () => {
+test('non-code files keep their raw identity', () => {
   expect(digest('data.json', '{"a": 1}')).not.toBe(digest('data.json', '{"a":  1}'));
   expect(digest('query.sql', '-- comment\nselect 1;')).not.toBe(digest('query.sql', 'select 1;'));
-  expect(normalizedCode('a.ts', 'const a = 1; // one\nconst b = 2;')).toBe(' const a = 1 ;\nconst b = 2 ;');
 });

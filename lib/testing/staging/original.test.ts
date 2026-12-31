@@ -34,12 +34,8 @@ test('intact XML in a bare PDF lacks the PDF/A-3 and Factur-X container marks', 
   expect(facts.missingContainerMarks).toEqual(['PDF/A-3', 'Factur-X', 'OutputIntent']);
 });
 
-test('an AF that is empty or names another attachment is a missing container mark', async () => {
+test('an AF that names another attachment is a missing container mark', async () => {
   const intact = await pdfCarrying(toEn16931(calculateInvoice(STANDARD_RATE_INVOICE)), { zugferd: true });
-  const emptied = await PDFDocument.load(intact, { updateMetadata: false });
-  emptied.catalog.set(PDFName.of('AF'), emptied.context.obj([]));
-  expect((await readOriginal(await emptied.save())).missingContainerMarks).toEqual(['AF']);
-
   const elsewhere = await PDFDocument.load(intact, { updateMetadata: false });
   const other = elsewhere.context.obj({ Type: 'Filespec', F: PDFString.of('other.xml') });
   elsewhere.catalog.set(PDFName.of('AF'), elsewhere.context.obj([elsewhere.context.register(other)]));

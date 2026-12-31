@@ -139,7 +139,7 @@ export function pruneRunArchive(mode: 'plan' | 'prune'): string {
  * list-pagination runner crashed on the layout run's manifest temp file). A
  * vanished entry weighs nothing; every other error still propagates.
  */
-export function fileSizeOrZero(path: string): number {
+function fileSizeOrZero(path: string): number {
   try {
     return statSync(path).size;
   } catch (error) {
@@ -160,7 +160,7 @@ function directorySize(path: string): number {
 }
 
 /** Weighs only the named runs: a scan of the whole archive is too slow for the end of every run. */
-export function prunableArchiveBytes(archiveRoot: string, runKeys: readonly string[]): number {
+function prunableArchiveBytes(archiveRoot: string, runKeys: readonly string[]): number {
   return runKeys.reduce(
     (total, runKey) =>
       total +
@@ -169,10 +169,7 @@ export function prunableArchiveBytes(archiveRoot: string, runKeys: readonly stri
   );
 }
 
-export function availableStorageProblem(
-  availableBytes: number,
-  reserve = MINIMUM_FREE_BYTES,
-): string | undefined {
+function availableStorageProblem(availableBytes: number, reserve = MINIMUM_FREE_BYTES): string | undefined {
   if (availableBytes >= reserve) return undefined;
   return `Only ${(availableBytes / 1024 ** 3).toFixed(1)} GB is available for browser evidence; keep at least ${(reserve / 1024 ** 3).toFixed(0)} GB free. Free disk space or inspect bun run test:runs prune. Retained or cited evidence must stay protected.`;
 }

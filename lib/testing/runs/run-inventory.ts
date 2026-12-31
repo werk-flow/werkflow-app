@@ -11,9 +11,9 @@ export type RunInventoryEntry = {
   cleanedAt?: string | null;
 };
 
-export type RetainedWorldState = 'none' | 'open' | 'cleaned';
+type RetainedWorldState = 'none' | 'open' | 'cleaned';
 
-export function retainedWorldState(
+function retainedWorldState(
   entry: Pick<RunInventoryEntry, 'world' | 'retainedAt' | 'cleanedAt'>,
 ): RetainedWorldState {
   if (!entry.world) return 'none';

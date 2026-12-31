@@ -172,10 +172,6 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   {
-    path: 'scripts/ci-cost.ts',
-    coveredBy: [{ module: 'lib/testing/ci-cost/summary.ts', test: 'lib/testing/ci-cost/summary.test.ts' }],
-  },
-  {
     path: 'scripts/compare-screen.ts',
     coveredBy: [
       {
@@ -270,7 +266,6 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
         module: 'lib/testing/skeleton-geometry/comparison.ts',
         test: 'lib/testing/skeleton-geometry/comparison.test.ts',
       },
-      { module: 'lib/testing/runs/run-inventory.ts', test: 'lib/testing/runs/run-inventory.test.ts' },
       { module: 'lib/testing/runs/run-retention.ts', test: 'lib/testing/runs/run-retention.test.ts' },
       { module: 'lib/testing/runs/archive-state.ts', test: 'lib/testing/runs/archive-state.test.ts' },
     ],

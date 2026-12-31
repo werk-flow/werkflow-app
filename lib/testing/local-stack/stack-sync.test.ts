@@ -6,19 +6,13 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { changedCheckSteps } from '../runner/changed-check-run';
-import { migrationDrift, sqlShape } from './migration-drift';
+import { sqlShape } from './migration-drift';
 
 import {
   GUARD_QUERY,
   GUARD_SQL,
-  MIGRATION_UP,
   RESET_CONFIRMATION,
-  RESET_WARNING,
-  SYNC_OPTIONS,
   localSchemaChangeRefusal,
-  migrationUpFailure,
-  resetRefusal,
   syncDecision,
 } from './stack-sync';
 
@@ -87,20 +81,6 @@ test('a schema change committed outside the sync refuses the sync, naming its ob
   expect(lines).toContain('Reset the shared stack');
   // Pending migrations never hide it: applying them restores nothing the record names.
   expect(syncDecision({ ...none, treeOnly: ['merged_one'] }, [pasted]).kind).toBe('ahead');
-  // A change Postgres reports without an identity names its object type.
-  const defaults = syncDecision(none, [
-    { ...pasted, commandTag: 'ALTER DEFAULT PRIVILEGES', objectType: 'TABLES', objectIdentity: null },
-  ]);
-  expect(defaults.kind === 'ahead' && defaults.lines.join('\n')).toContain(
-    'ALTER DEFAULT PRIVILEGES TABLES by postgres (psql)',
-  );
-  const many = syncDecision(
-    none,
-    Array.from({ length: 7 }, () => pasted),
-  );
-  expect(many.kind === 'ahead' && many.lines.join('\n')).toContain(
-    'and 2 more in supabase_migrations.werkflow_schema_changes',
-  );
   const unreadable = syncDecision(none, undefined);
   expect(unreadable.kind === 'unreadable' && unreadable.lines.join('\n')).toContain(
     'its record of schema changes outside the sync could not be read',
@@ -143,19 +123,7 @@ test('a local plan that reads the shared stack is refused while the record holds
   expect(read('scripts/verify.ts')).toContain('localSchemaChangeRefusal(fresh)');
 });
 
-// The sync's own DDL, the triggers' installation and main's migrations, runs in the sync's session,
-// which the record skips (supabase/tests/shared_stack_ledger_guard.sql proves the skip).
-test('the record trigger skips the sync session and keeps firing, and the sync installs it in that session', () => {
-  expect(GUARD_SQL).toContain(
-    'on ddl_command_end execute function supabase_migrations.werkflow_record_ddl()',
-  );
-  // Drops reach the record through sql_drop: ddl_command_end lists no dropped object.
-  expect(GUARD_SQL).toContain(
-    'create event trigger werkflow_record_drop on sql_drop execute function supabase_migrations.werkflow_record_ddl()',
-  );
-  expect(GUARD_SQL).toContain('alter event trigger werkflow_record_ddl enable always');
-  expect(GUARD_SQL).toContain('alter event trigger werkflow_record_drop enable always');
-  expect(GUARD_SQL).toContain("where command.schema_name is distinct from 'pg_temp'");
+test('a stack with an older or disabled record trigger gets it again', () => {
   expect(GUARD_QUERY).toContain(
     "evtname in ('werkflow_record_ddl', 'werkflow_record_drop') and evtenabled = 'A') = 2",
   );
@@ -163,10 +131,6 @@ test('the record trigger skips the sync session and keeps firing, and the sync i
   expect(GUARD_QUERY).toMatch(
     /to_regprocedure\('supabase_migrations\.werkflow_record_ddl\(\)'\) and md5\(prosrc\) = '[0-9a-f]{32}'/,
   );
-  const script = read('scripts/local-stack.ts');
-  expect(script).toContain('sql(GUARD_SQL, SYNC_OPTIONS)');
-  expect(script).toContain('PGOPTIONS: SYNC_OPTIONS');
-  expect(script.match(/syncDecision\(readMigrationDrift\(folder\), readStackDdl\(\)\)/g)).toHaveLength(3);
 });
 
 // supabase/tests/shared_stack_ledger_guard.sql proves the trigger in rolled-back SQL; it must

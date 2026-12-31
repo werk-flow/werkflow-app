@@ -1,13 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import {
-  mirrorOwnedStateFiles,
-  readRetainedWorldState,
-  restoreRetainedWorkloads,
-  validateRetainedWorldIdentity,
-} from './archive-state';
-import { testWorldSchema } from '../../../tests/golden/support/world';
+import { readRetainedWorldState, validateRetainedWorldIdentity } from './archive-state';
 import { temporaryDirectory } from '../temporary-directory';
 
 describe('retained state archive ownership', () => {

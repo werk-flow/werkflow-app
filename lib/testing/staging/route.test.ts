@@ -3,14 +3,7 @@
 import { expect, test } from 'bun:test';
 
 import { STAGING_ORIGIN, type BrowserRequest } from './boundary';
-import {
-  navigationTo,
-  redirectMethod,
-  redirectTarget,
-  sendThroughBoundary,
-  type FetchedResponse,
-  type RouteHop,
-} from './route';
+import { navigationTo, sendThroughBoundary, type FetchedResponse, type RouteHop } from './route';
 
 const DEV = 'devref0000000000000';
 const SECRET = 'MadeUpBypassSecret0123456789abcd';

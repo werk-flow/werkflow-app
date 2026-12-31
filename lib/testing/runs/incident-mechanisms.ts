@@ -28,7 +28,7 @@ const SELECTOR_TOKEN = /\b[a-z]\w*Selectors\b/g;
 const GROUP_TOKEN = /\b(?:static|unit|sql|ui|audit|golden|canary):[\w:-]+\b/g;
 
 /** The mechanisms a prevention names: every path it cites, and the paths, rules, selector sets and groups that resolve. */
-export function namedMechanisms(
+function namedMechanisms(
   prevention: string,
   index: MechanismIndex,
 ): { resolved: string[]; missingPaths: string[] } {

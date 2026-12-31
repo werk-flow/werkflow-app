@@ -73,6 +73,12 @@ const SELECTION_EXCEPTIONS: readonly SelectionException[] = [
   },
   {
     kind: 'script',
+    id: 'scripts/ci-cost.ts',
+    owner: 'CI maintainer',
+    reason: 'Prints what CI cost per merged pull request, on demand. No gate reads the figures.',
+  },
+  {
+    kind: 'script',
     id: 'scripts/recovery/invoice-original-queue-entries.sql',
     owner: 'Document storage maintainer',
     reason:
@@ -82,6 +88,26 @@ const SELECTION_EXCEPTIONS: readonly SelectionException[] = [
     kind: 'source',
     id: 'lib/testing/workload-archive/planning-benchmark-workload.json',
     reason: 'Archived generated workload evidence for the opt-in planning benchmark.',
+  },
+  {
+    kind: 'source',
+    id: 'lib/testing/ci-cost/summary.ts',
+    reason: 'Sums the figures scripts/ci-cost.ts prints. No gate reads them.',
+  },
+  {
+    kind: 'source',
+    id: 'lib/testing/runs/incident-mechanisms.ts',
+    reason: 'Checks the prevention text an operator types when classifying a failed browser run.',
+  },
+  {
+    kind: 'source',
+    id: 'lib/testing/runs/incident-record.ts',
+    reason: 'Checks the incident text an operator types when classifying a failed browser run.',
+  },
+  {
+    kind: 'source',
+    id: 'lib/testing/runs/run-inventory.ts',
+    reason: 'Formats the list of browser runs an operator prints. No gate reads it.',
   },
 ];
 
