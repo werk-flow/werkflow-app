@@ -134,22 +134,40 @@ export function openBlocks(code: string): number {
   );
 }
 
+export type Statement = { start: number; end: number; text: string };
+
 /**
- * Where the statement that holds `at` starts. `then` and `else` open a statement, except those of a
- * `case` expression, which stands inside one and closes with a bare `end`.
+ * The statements of a body whose quotes are blanked (`outsideQuotes`). Each ends at its `;`, or at the
+ * `then`, `else`, `loop`, `begin` or `declare` that opens the next one: a condition and a loop's header are
+ * statements of their own. The `then` and `else` of a `case` expression, which stands inside a statement
+ * and closes with a bare `end`, open none.
  */
-export function statementStart(code: string, at: number): number {
+export function statementsOf(code: string): Statement[] {
+  const statements: Statement[] = [];
   let start = 0;
   let expressions = 0;
-  for (const token of code
-    .slice(0, at)
-    .matchAll(/;|\bend\s+(?:if|case)\b|\b(?:end|case|then|else|loop|begin|declare)\b/g)) {
-    const isInside = code.slice(start, token.index).trim() !== '';
-    if (token[0] === 'case') expressions += isInside ? 1 : 0;
-    else if (token[0] === 'end') expressions = Math.max(0, expressions - 1);
-    else if (expressions === 0 && !token[0].startsWith('end')) start = token.index + token[0].length;
+  const close = (end: number, next: number): void => {
+    statements.push({ start, end, text: code.slice(start, end) });
+    start = next;
+    expressions = 0;
+  };
+  for (const { 0: token, index } of code.matchAll(
+    /;|\bend\s+(?:if|case)\b|\b(?:end|case|then|else|loop|begin|declare)\b/g,
+  )) {
+    if (token === 'case') expressions += code.slice(start, index).trim() === '' ? 0 : 1;
+    else if (token === 'end') expressions = Math.max(0, expressions - 1);
+    else if (token === ';' || (expressions === 0 && !token.startsWith('end')))
+      close(index, index + token.length);
   }
-  return start;
+  close(code.length, code.length);
+  return statements;
+}
+
+/** The statement that holds the offset. */
+export function statementAt(code: string, at: number): Statement {
+  return (
+    statementsOf(code).find(({ end }) => at < end) ?? { start: at, end: code.length, text: code.slice(at) }
+  );
 }
 
 /** The statement with every parenthesized part blanked: a subquery adds no outer source or term. */

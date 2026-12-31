@@ -1,4 +1,11 @@
-import { type DatabaseFunction, insideParentheses, openBlocks, outsideQuotes } from './database-functions';
+import {
+  type DatabaseFunction,
+  insideParentheses,
+  openBlocks,
+  outsideQuotes,
+  statementAt,
+  statementsOf,
+} from './database-functions';
 import type { SqlCase } from './sql-reasons';
 
 // The scans behind database-function-races.test.ts, which states the rules.
@@ -40,15 +47,7 @@ export function locksTable(statement: string, table: string, clause: RegExp = RO
 
 /** Whether an earlier statement of the body locks rows of `public.<table>`; SQL text inside quotes locks nothing. */
 function lockedBefore(body: string, index: number, table: string): boolean {
-  return outsideQuotes(body)
-    .slice(0, index)
-    .split(';')
-    .some((statement) => locksTable(statement, table));
-}
-
-export function statementAt(body: string, index: number): string {
-  const end = body.indexOf(';', index);
-  return body.slice(index, end < 0 ? undefined : end);
+  return statementsOf(outsideQuotes(body).slice(0, index)).some(({ text }) => locksTable(text, table));
 }
 
 /** Every version bump without a lock or without a key, by `signature::table`. */
@@ -59,7 +58,7 @@ export function unguardedVersionBumps(functions: readonly DatabaseFunction[]): S
       fn.isTrigger || fn.parameters.some((name) => KEY_PARAMETER.test(name)) || JSON_VERSION.test(fn.body);
     for (const match of fn.body.matchAll(UPDATE)) {
       const table = match[1] ?? '';
-      const statement = statementAt(fn.body, match.index);
+      const statement = fn.body.slice(match.index, statementAt(outsideQuotes(fn.body), match.index).end);
       const assignments = statement.split(/\bwhere\b/)[0] ?? '';
       if (!VERSION_BUMP.test(assignments)) continue;
       const locked = EXPECTED_VERSION_FILTER.test(statement) || lockedBefore(fn.body, match.index, table);
