@@ -5,7 +5,7 @@ import { IncomingRecordSkeleton } from '@/components/rechnungen/incoming/record-
 import { BannerProvider } from '@/components/ui/banner';
 import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
 import { ContractPathname } from './service-boundaries';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 declare global {
   interface Window {
@@ -27,6 +27,8 @@ declare global {
       | 'unsupported'
       | 'clean'
       | 'proposal'
+      | 'mismatch'
+      | 'unnumbered'
       | 'standard'
       | 'assigned'
       | 'pdf-scan'
@@ -177,7 +179,7 @@ export function IncomingRecordFixture() {
       { ...event, version: 2, event_type: 'reviewed', supplier_proposed: true, changed: { supplier_id: id } },
     ];
   }
-  if (mode === 'filled' || mode === 'xml')
+  if (mode === 'filled' || mode === 'xml' || mode === 'scan')
     invoice.duplicates = [
       {
         id: other,
@@ -186,7 +188,7 @@ export function IncomingRecordFixture() {
         supplier_name: 'Handel Nord',
         invoice_number: 'GA-5498',
         gross_cents: 148750,
-        same_file: mode === 'xml',
+        same_file: mode !== 'filled',
         same_number: false,
         same_amount: true,
       },
@@ -194,6 +196,12 @@ export function IncomingRecordFixture() {
   const original = mode === 'xml-failed' ? 'failed' : mode === 'xml' ? record.values : null;
   if (mode === 'xml' && invoice.values) invoice.values = { ...invoice.values, supplier_id: null };
   if (mode === 'unsupported') invoice.document = { id, name: 'Beleg.xml', mime_type: 'application/xml' };
+  if (mode === 'unnumbered' && invoice.values) invoice.values = { ...invoice.values, invoice_number: null };
+  if (mode === 'mismatch' && invoice.values) {
+    invoice.approval_refusal = 'amounts_do_not_add_up';
+    invoice.values = { ...invoice.values, gross_cents: 149000 };
+    invoice.reading = { rule_check: 'passed', findings: [{ kind: 'amounts', code: 'gross_total' }] };
+  }
   if ((mode === 'standard' || mode === 'assigned') && invoice.values) {
     const seller = 'Haustechnik Sonnenberg und Partner GmbH';
     const assigned = mode === 'assigned';
@@ -264,4 +272,34 @@ export function IncomingRecordFixture() {
       </ContractPathname>
     </BannerProvider>
   );
+}
+
+export async function reviewIncomingInvoice(input: unknown) {
+  const error = await holdWrite('review', input);
+  if (error === 'replayed') return { success: true, version: 3 };
+  if (error === 'supplier_invoice_duplicate')
+    return {
+      success: false,
+      error,
+      knownInvoices: [id, other].map((id, index) => ({
+        id,
+        invoiceNumber: 'E-' + index,
+        supplierName: 'Nord',
+        grossCents: 11900,
+        registeredAt: registered_at,
+        state: 'to_check',
+      })),
+    };
+  if (error === 'stale_version')
+    return {
+      success: false,
+      error,
+      current: { ...record, version: 3, values: { ...record.values, invoice_number: 'Neu-3' } },
+    };
+  if (error) return { success: false, error };
+  if (window.recordMode === 'pdf-scan') return { success: true, version: 3 };
+  window.recordMode = 'clean';
+  window.invoiceRevision = 3;
+  window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
+  return { success: true, version: 3 };
 }

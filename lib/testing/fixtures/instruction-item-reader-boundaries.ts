@@ -1,7 +1,8 @@
 // The actual instruction list readers over the in-memory database: a person who
 // has left the organization is still named on the items they created or ticked,
 // but the reader gets neither their current email nor their avatar path. A
-// current member keeps the full reference. A list of another organization stays
+// current member keeps the full reference for the office; an assigned employee
+// gets every person by name only. A list of another organization stays
 // unreachable, and a failed membership read fails the list instead of exposing
 // the person.
 import assert from 'node:assert/strict';
@@ -15,6 +16,7 @@ import {
 } from './action-boundary-world';
 
 const formerMemberId = '30000000-0000-4000-8000-000000000002';
+const namelessId = '30000000-0000-4000-8000-000000000003';
 const jobId = '91000000-0000-4000-8000-000000000101';
 const foreignJobId = '91000000-0000-4000-8000-000000000109';
 const projectId = '91000000-0000-4000-8000-000000000201';
@@ -58,6 +60,7 @@ const world = installActionWorld({
   // The former member left organization A and now works for organization B.
   organization_members: [
     { id: 'member-caller', organization_id: ORGANIZATION_A, user_id: CALLER_ID, role: 'buero' },
+    { id: 'member-nameless', organization_id: ORGANIZATION_A, user_id: namelessId, role: 'employee' },
     { id: 'member-elsewhere', organization_id: ORGANIZATION_B, user_id: formerMemberId, role: 'employee' },
   ],
   profiles: [
@@ -75,13 +78,27 @@ const world = installActionWorld({
       email: 'erik.neu@example.test',
       avatar_path: 'avatars/erik.png',
     },
+    {
+      id: namelessId,
+      first_name: null,
+      last_name: null,
+      email: 'ohne.namen@example.test',
+      avatar_path: 'avatars/ohne-namen.png',
+    },
   ],
+  job_assignments: [{ id: 'assignment', organization_id: ORGANIZATION_A, job_id: jobId, user_id: CALLER_ID }],
   job_instruction_items: [
     itemRow(
       '91000000-0000-4000-8000-000000000301',
       ORGANIZATION_A,
       { job_id: jobId, project_id: null },
       { created_by: formerMemberId, last_status_changed_by: CALLER_ID },
+    ),
+    itemRow(
+      '91000000-0000-4000-8000-000000000303',
+      ORGANIZATION_A,
+      { job_id: jobId, project_id: null },
+      { created_by: namelessId, last_status_changed_by: null },
     ),
     itemRow(
       '91000000-0000-4000-8000-000000000302',
@@ -117,6 +134,14 @@ const currentMember = {
   email: 'bea@example.test',
   avatarPath: 'avatars/bea.png',
 };
+const nameless = {
+  userId: namelessId,
+  firstName: null,
+  lastName: null,
+  email: 'ohne.namen@example.test',
+  avatarPath: 'avatars/ohne-namen.png',
+};
+const nameOnly = { email: null, avatarPath: null };
 
 signInAs(world, 'buero');
 
@@ -126,7 +151,10 @@ assert.equal(jobList.success, true, JSON.stringify(jobList));
 assert.ok(jobList.success);
 assert.deepEqual(
   jobList.items.map((item) => [item.creator, item.lastStatusChangedByProfile]),
-  [[formerMember, currentMember]],
+  [
+    [formerMember, currentMember],
+    [nameless, null],
+  ],
   'a former member keeps only the name; a current member keeps the full reference',
 );
 
@@ -137,6 +165,24 @@ assert.deepEqual(
   projectList.items.map((item) => [item.creator, item.lastStatusChangedByProfile]),
   [[currentMember, formerMember]],
 );
+
+// The assigned employee reads the job's list with every person by name only.
+signInAs(world, 'employee');
+const employeeList = await actions.getJobInstructionItems(jobId);
+assert.ok(employeeList.success, JSON.stringify(employeeList));
+assert.deepEqual(
+  employeeList.items.map((item) => [item.creator, item.lastStatusChangedByProfile]),
+  [
+    [formerMember, { ...currentMember, ...nameOnly }],
+    [{ ...nameless, ...nameOnly }, null],
+  ],
+  'an employee gets no email and no avatar path',
+);
+// Apart from the people the two lists are the same.
+const withoutPeople = (items: typeof jobList.items) =>
+  items.map((item) => ({ ...item, creator: null, lastStatusChangedByProfile: null }));
+assert.deepEqual(withoutPeople(employeeList.items), withoutPeople(jobList.items));
+signInAs(world, 'buero');
 
 // A list of another organization is unknown, as before.
 assert.deepEqual(await actions.getJobInstructionItems(foreignJobId), {

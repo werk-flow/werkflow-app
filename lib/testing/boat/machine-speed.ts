@@ -26,6 +26,28 @@ export function probe(): number {
   return Math.round(performance.now() - started);
 }
 
+/**
+ * The readings a machine took before its checkout, one a line of `output`, in `seconds` together. A
+ * check that failed keeps the readings it printed and says how it ended. `timeout` answers 124 for a
+ * command it stopped, 137 when it had to kill it.
+ */
+export function earlyReadings(output: string, exitCode: number, seconds: number) {
+  const readings = output
+    .split('\n')
+    .filter((line) => /^\d+$/.test(line))
+    .map(Number);
+  const ended = [124, 137].includes(exitCode) ? 'stopped, ' : '';
+  const error = exitCode !== 0 ? `${ended}exit ${exitCode}` : readings.length ? null : 'no reading';
+  return { probesMs: readings, seconds, error };
+}
+
+/** The seconds of each setup step, from the lines `<step><tab><seconds>` of remote-verify.sh. */
+export function setupSeconds(steps: string): Record<string, number> {
+  return Object.fromEntries(
+    [...steps.matchAll(/^(.+)\t(\d+)$/gm)].map(([, step = '', seconds]) => [step, Number(seconds)]),
+  );
+}
+
 /** The reading of a machine from its `/proc/cpuinfo` and `/proc/stat`. */
 export function machineReading(cpuinfo: string, stat: string, probeMs: number): MachineReading {
   return {

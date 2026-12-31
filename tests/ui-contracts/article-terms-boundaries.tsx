@@ -21,7 +21,7 @@ declare global {
   }
 }
 
-export function initializeArticleTermsBoundary(): void {
+function initializeArticleTermsBoundary(): void {
   window.uiContractArticleTermsWrites = [];
   window.uiContractArticleTermsReleasePrice = null;
   window.uiContractArticleTermsHoldPrice = false;
@@ -205,3 +205,5 @@ export function ArticleTermsContractFixture(): React.JSX.Element {
     </main>
   );
 }
+
+initializeArticleTermsBoundary();

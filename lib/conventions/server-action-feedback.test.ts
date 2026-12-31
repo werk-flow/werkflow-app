@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import ts from 'typescript';
 import { parseProductSource } from './product-sources';
+import { casesWithoutReason } from './register-reasons';
 import {
   actionImports,
   componentModule,
@@ -23,7 +24,7 @@ import { isReadAction, READ_CALLS } from './server-action-reads';
 // setter that names a read (HAND_READ_SETTER) and an awaited call that only
 // reads (isReadAction, `readInBackground`) stay out, and so do the modules
 // that implement a FEEDBACK_OWNER_HOOKS hook. HAND_PENDING_STATE holds the
-// reasoned exceptions; it may only shrink: an entry that matches no site fails.
+// exceptions, each with its reason: an entry that matches no site fails.
 
 /** "file::setterName" -> why this pending state stays hand-written. */
 const HAND_PENDING_STATE: Readonly<Record<string, string>> = {
@@ -161,6 +162,7 @@ test('pending state of a write has one owner: the FEEDBACK_OWNER_HOOKS hooks', (
     Object.keys(HAND_PENDING_STATE).filter((key) => !siteKeys.has(key)),
     'These HAND_PENDING_STATE entries match no site; remove them.',
   ).toEqual([]);
+  expect(casesWithoutReason(HAND_PENDING_STATE)).toEqual([]);
 });
 
 /** The hand-written pending sites of a fixture client module. */

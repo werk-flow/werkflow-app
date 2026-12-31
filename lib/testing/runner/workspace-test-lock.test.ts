@@ -78,6 +78,8 @@ describe('workspace test operation ownership', () => {
         '--config',
         'tests/ui-contracts/playwright.config.ts',
         '--reporter=list',
+        // One spec is enough to load the lock; transforming all of them took most of the test's time.
+        'controls\\.spec\\.ts$',
       ],
       {
         cwd: repositoryRoot,

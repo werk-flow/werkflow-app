@@ -1,4 +1,4 @@
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { holdWrite } from './held-write-boundary';
 
 declare global {

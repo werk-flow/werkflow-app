@@ -3,7 +3,7 @@ import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-loc
 import type { LiveClockState } from '@/lib/time-tracking/types';
 import { expectGone } from '../golden/support/steps/shared';
 import { clockDock, clockStatus } from '../golden/support/steps/time-clock';
-import { CLOCK_ORGANIZATION_ID, RUNNING_CLOCK_STATE } from './clock-state-fixture';
+import { CLOCK_ORGANIZATION_ID, OPENED_JOB_ID, RUNNING_CLOCK_STATE } from './clock-state-fixture';
 import { CLOCKED_OUT_STATE } from './clock-unsent-support';
 import { loadContractBundle } from './open-fixture';
 
@@ -66,6 +66,121 @@ const RESUMED_CLOCK_STATE: LiveClockState = {
   resumeActivity: { kind: 'work', allocationKind: 'job', jobId: RESUME_JOB.id },
   resumeJobInfo: RESUME_JOB,
 };
+
+const LOST_ASSIGNMENT: LiveClockState = {
+  ...RESUMED_CLOCK_STATE,
+  resumeActivity: RUNNING_CLOCK_STATE.resumeActivity,
+  resumeJobInfo: null,
+};
+
+async function openMoreActivities(page: Page, state: LiveClockState) {
+  await page.route('**/api/time-tracking-state?**', (route) =>
+    route.fulfill({ json: { success: true, state } }),
+  );
+  await mountClock(page);
+  await page.getByRole('button', { name: 'Laufende Zeiterfassung öffnen' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Weitere Aktivitäten …' }).click();
+  return page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Aktivität wechseln' }) });
+}
+
+test('the activity dialog keeps the job unallocated after the user clears it and switches activity', async ({
+  page,
+}) => {
+  const dialog = await openMoreActivities(page, RESUMED_CLOCK_STATE);
+  await dialog.getByRole('button', { name: 'Lösen' }).click();
+  await dialog.getByRole('button', { name: 'Notdienst' }).click();
+  await dialog.getByRole('button', { name: 'Aktivität wechseln' }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.clockContract.transitions))
+    .toMatchObject([
+      { action: 'switch', selection: { kind: 'callout', allocationKind: 'unallocated', jobId: null } },
+    ]);
+});
+
+for (const { name, state, initial, jobId } of [
+  { name: 'drops an ineligible job', state: LOST_ASSIGNMENT, initial: 'Arbeit', jobId: null },
+  { name: 'keeps an eligible job', state: RESUMED_CLOCK_STATE, initial: 'Arbeit', jobId: RESUME_JOB.id },
+  {
+    name: 'resumes an eligible job after a break',
+    state: BREAK_CLOCK_STATE,
+    initial: 'Pause',
+    jobId: RESUME_JOB.id,
+  },
+]) {
+  test(`switching to travel in the activity dialog ${name}`, async ({ page }) => {
+    const dialog = await openMoreActivities(page, state);
+    const confirm = dialog.getByRole('button', { name: 'Aktivität wechseln' });
+    const running = dialog.getByRole('button', { name: initial, exact: true });
+    const travel = dialog.getByRole('button', { name: 'Fahrt', exact: true });
+    const job = dialog.getByRole('button', { name: /^Auftrag auswählen:/ });
+    await expect(running).toHaveAttribute('aria-pressed', 'true');
+    if (initial === 'Arbeit') await expect(job).toContainText(RESUME_JOB.title);
+    await expect(confirm).toBeDisabled();
+    await travel.click();
+    await expect.soft(job).toContainText(jobId ? RESUME_JOB.title : 'Ohne Auftrag');
+    await running.click();
+    await expect(confirm).toBeDisabled();
+    await travel.click();
+    await confirm.click();
+    await expect
+      .poll(() => page.evaluate(() => window.clockContract.transitions))
+      .toMatchObject([
+        {
+          action: 'switch',
+          selection: { kind: 'travel', allocationKind: jobId ? 'job' : 'unallocated', jobId },
+        },
+      ]);
+  });
+}
+
+async function openFromJobPage(page: Page, state: LiveClockState) {
+  await page.route('**/api/time-tracking-state?**', (route) =>
+    route.fulfill({ json: { success: true, state } }),
+  );
+  await mountClock(page);
+  await page.getByRole('button', { name: 'Aktivität am Auftrag wählen' }).click();
+  return page.getByRole('dialog');
+}
+
+for (const { name, state, jobId } of [
+  { name: 'takes its job on a break', state: BREAK_CLOCK_STATE, jobId: OPENED_JOB_ID },
+  { name: 'takes its job when the running job is ineligible', state: LOST_ASSIGNMENT, jobId: OPENED_JOB_ID },
+  { name: 'keeps an eligible running job', state: RESUMED_CLOCK_STATE, jobId: RESUME_JOB.id },
+]) {
+  test(`switching to travel from a job page ${name}`, async ({ page }) => {
+    const dialog = await openFromJobPage(page, state);
+    const confirm = dialog.getByRole('button', { name: 'Aktivität wechseln' });
+    await expect(confirm).toBeDisabled();
+    await dialog.getByRole('button', { name: 'Fahrt', exact: true }).click();
+    await confirm.click();
+    await expect
+      .poll(() => page.evaluate(() => window.clockContract.transitions))
+      .toMatchObject([{ action: 'switch', selection: { kind: 'travel', allocationKind: 'job', jobId } }]);
+  });
+}
+
+for (const { name, state, confirm, action } of [
+  {
+    name: 'puts work without a job on it',
+    state: RUNNING_CLOCK_STATE,
+    confirm: 'Aktivität wechseln',
+    action: 'switch',
+  },
+  {
+    name: 'recovers work on an ineligible job',
+    state: { ...LOST_ASSIGNMENT, recoveryReason: 'open_too_long' },
+    confirm: 'Prüfen und fortsetzen',
+    action: 'recover_continue',
+  },
+]) {
+  test(`confirming the untouched dialog from a job page ${name}`, async ({ page }) => {
+    const dialog = await openFromJobPage(page, state);
+    await dialog.getByRole('button', { name: confirm }).click();
+    await expect
+      .poll(() => page.evaluate(() => window.clockContract.transitions))
+      .toMatchObject([{ action, selection: { kind: 'work', allocationKind: 'job', jobId: OPENED_JOB_ID } }]);
+  });
+}
 
 test('a break resumes its job from the hot key and the sheet, and hot keys wait for readiness', async ({
   page,

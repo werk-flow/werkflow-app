@@ -1,4 +1,5 @@
-import { expect, test, webkit, type Browser, type Locator, type Page } from '@playwright/test';
+import { expect, test as base, type Locator, type Page } from '@playwright/test';
+import { startWebkit } from '@/lib/testing/runner/visual-browser';
 import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
 import { switchScheme } from '../../lib/testing/scheme';
@@ -15,10 +16,6 @@ const SIGN = `${DISC}, [data-slot="kind-icon"], [data-slot="marker"].glyph`;
 const WITHOUT_CUTS = `
   main section, main section *, main section *::before { clip-path: none !important; contain: none !important; overflow: visible !important; }
   ${DISC} *, ${DISC}::before { border-radius: 0 !important; }`;
-
-/** The other blocks of the page only cost time here. */
-const ONLY_SIGNS =
-  'main section:not([aria-label="Marker, Art-Symbole und Live-Punkt"], [aria-label="Zustände als Pill"]) { display: none; }';
 
 /** One sign as the browser paints it, with 1 CSS px of ground around it. */
 type Picture = { name: string; width: number; height: number; rgba: Buffer };
@@ -138,36 +135,39 @@ async function cutSigns(page: Page, block: Locator, selector: string): Promise<s
 const markers = (page: Page): Locator =>
   page.getByRole('region', { name: 'Marker, Art-Symbole und Live-Punkt' });
 
+/**
+ * Each engine's tests, with that engine as their `browser`. WebKit's start and first page took 11 s on a
+ * loaded machine, of the 15 s a test or hook has. Playwright starts `browser` outside that time, and
+ * startWebkit bounds the start.
+ */
 const ENGINES = {
-  chromium: null,
-  webkit: () => {
-    const endpoint = process.env.WERKFLOW_UI_CONTRACT_WEBKIT;
-    if (!endpoint)
-      throw new Error('WebKit runs in the pinned image: name markers.spec.ts to run.ts in full.');
-    return webkit.connect(endpoint, { exposeNetwork: '<loopback>' });
-  },
-} as const satisfies Record<string, (() => Promise<Browser>) | null>;
+  chromium: base,
+  webkit: base.extend({
+    browser: async ({}, provide) => {
+      const endpoint = process.env.WERKFLOW_UI_CONTRACT_WEBKIT;
+      if (!endpoint)
+        throw new Error('WebKit runs in the pinned image: name markers.spec.ts to run.ts in full.');
+      const browser = await startWebkit(endpoint);
+      await provide(browser);
+      await browser.close();
+    },
+  }),
+};
 
-for (const [engine, connect] of Object.entries(ENGINES)) {
+for (const [engine, test] of Object.entries(ENGINES)) {
   test.describe(`signs in ${engine}`, () => {
-    let connected: Browser | undefined;
     let page: Page;
     test.beforeAll(async ({ browser }) => {
-      connected = await connect?.();
-      page = await (connected ?? browser).newPage({
+      page = await browser.newPage({
         deviceScaleFactor: SCALE,
         viewport: { width: 1100, height: 1000 },
       });
-      await openContractFixture(page, 'foundation', {
+      await openContractFixture(page, 'markers', {
         stylesheet: true,
-        extraCss: ONLY_SIGNS,
         heading: 'Grundlagen',
       });
     });
-    test.afterAll(async () => {
-      await page.close();
-      await connected?.close();
-    });
+    test.afterAll(() => page.close());
 
     // Each engine reads the served bundle in its own way (loadContractBundle); a wrong charset turns
     // every umlaut into two stray characters.
@@ -286,18 +286,24 @@ for (const [engine, connect] of Object.entries(ENGINES)) {
   });
 }
 
+const test = ENGINES.webkit;
+
 // It stands here because only this file starts WebKit: in the app's font, a grid row without a column
 // of its own grows with a long word there. Chromium and the fallback font hide it.
-test('in WebKit, a reply of one long word stays inside its row of „Meine Meldungen“ on a phone', async () => {
-  const browser = await ENGINES.webkit();
+test('in WebKit, a reply of one long word stays inside its row of „Meine Meldungen“ on a phone', async ({
+  browser,
+}) => {
+  const page = await browser.newPage({ viewport: { width: 375, height: 812 } });
   try {
-    const page = await browser.newPage({ viewport: { width: 375, height: 812 } });
-    await openContractFixture(page, 'own-problem-reports', { stylesheet: true, extraCss: appFonts() });
+    await openContractFixture(page, 'own-problem-reports', {
+      stylesheet: true,
+      extraCss: appFonts(),
+    });
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const row = page.getByRole('main').locator('[data-slot="list-row"]').filter({ hasText: 'Nr. 1' });
     await expect(row).toBeVisible();
     expect(await row.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
   } finally {
-    await browser.close();
+    await page.close();
   }
 });

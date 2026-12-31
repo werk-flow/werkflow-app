@@ -5,6 +5,7 @@ import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import type { AttachRequestResult, RequestWorkTarget, WorkTargetKind } from '@/lib/requests/types';
 import { holdWrite } from './held-write-boundary';
+import { answerReads } from './background-read-boundaries';
 
 // The customer's open work the attach dialog offers; the search narrows it
 // by number or title as list_request_work_targets does.
@@ -28,7 +29,7 @@ const targets: RequestWorkTarget[] = [
 ];
 
 /** The search „Störung“ fails, as a lost connection does. */
-export function readRequestWorkTargetsContract(
+function readRequestWorkTargetsContract(
   input: unknown,
 ): { success: true; targets: RequestWorkTarget[]; hasMore: boolean } | { success: false; error: string } {
   const query =
@@ -79,3 +80,7 @@ export function RequestAttachContractFixture(): React.JSX.Element {
     </BannerProvider>
   );
 }
+
+answerReads({
+  'request-work-targets': (input) => readRequestWorkTargetsContract(input),
+});

@@ -39,7 +39,7 @@ function entityOptionsInput(
   organizationId: string,
   request: Request,
   { query, offset, selectedKey }: PageRead,
-): BackgroundReadInput<'entity-options'> {
+): BackgroundReadInput<'entity-options' | 'supplier-options'> {
   return {
     organizationId,
     kind: request.kind,
@@ -182,7 +182,7 @@ export function useJobEntityOptions(
         setFailedScope(null);
         const read = { scope, query, offset, selectedKey };
         void readInBackground(
-          'entity-options',
+          request.kind === 'inventory-suppliers' ? 'supplier-options' : 'entity-options',
           entityOptionsInput(activeOrgId, request, read),
           controller.signal,
         )
