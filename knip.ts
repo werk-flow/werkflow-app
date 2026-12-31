@@ -33,7 +33,7 @@ const TOOLING = [
   'lib/security/demo-member-password.ts',
   // Read by scripts/ci/native-{change,fingerprint}.ts only, which the GitHub Actions plugin treats the same way.
   'lib/mobile/{fingerprint-diff,native-change,native-change-label}.ts',
-  // Read by next.config.ts and the component contracts' bundle (tests/ui-contracts/run.ts) only.
+  // Read by next.config.ts and the component contracts' bundle (tests/ui-contracts/bundle.ts) only.
   'lib/react-compiler.ts',
   'eslint-rules/**',
   'scripts/**',
@@ -87,6 +87,8 @@ const config: KnipConfig = {
         'scripts/mcp/*.ts!',
         // Run by .github/scripts/main-full-run.sh.
         'scripts/ci/full-run.ts!',
+        // Run by .github/scripts/staging-budget.sh.
+        'scripts/ci/vercel-budget.ts!',
         // Run by scripts/ci/job.ts for a text-only diff.
         'scripts/ci/text-tests.ts!',
         // Run by hand to queue a PR (docs/technical/coderabbit.md, the merge gate).
@@ -103,8 +105,8 @@ const config: KnipConfig = {
         'tests/**/*.spec.ts!',
         // Loaded by directory from tests/audit/support/acceptance-sets.ts, never imported.
         'tests/audit/support/acceptance-sets/*.ts!',
-        'tests/ui-contracts/fixture.tsx!',
-        'tests/ui-contracts/next-queue.tsx!',
+        // One bundle entry per fixture (tests/ui-contracts/bundle.ts).
+        'tests/ui-contracts/fixtures/*.tsx!',
         'tests/ui-contracts/playwright.config.ts!',
         // Substituted for product modules by the component-contract bundler.
         'tests/ui-contracts/*boundar*.{ts,tsx}!',

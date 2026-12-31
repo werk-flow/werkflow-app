@@ -8,6 +8,7 @@ import type {
 } from '@/lib/responsibilities/types';
 import type { SubstituteAbsenceSpan } from '@/lib/responsibilities/substitute-absence';
 import { holdWrite } from './held-write-boundary';
+import { answerReads } from './background-read-boundaries';
 
 type Configuration = {
   responsibility: OrganizationResponsibility;
@@ -36,7 +37,7 @@ export function useRealtimeRouterRefresh({ tables }: { tables: readonly string[]
   return () => undefined;
 }
 
-export function readSubstituteAbsencesContract() {
+function readSubstituteAbsencesContract() {
   const state = window.uiContractSubstituteAbsences;
   state.reads += 1;
   return state.spans ? { success: true, absences: state.spans } : { success: false, error: 'load_failed' };
@@ -75,3 +76,7 @@ export const endResponsibilityDelegation = (delegationId: string) =>
   held('endResponsibilityDelegation', { delegationId });
 export const publishPersonnelOnboardingTemplate = (input: unknown) =>
   held('publishPersonnelOnboardingTemplate', input);
+
+answerReads({
+  'responsibility-substitute-absences': () => readSubstituteAbsencesContract(),
+});

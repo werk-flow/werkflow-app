@@ -97,7 +97,8 @@ import {
   createOwnVacationRequestViaDialog,
   rejectVacationRequestFor,
 } from '../../golden/support/steps/vacation';
-import { createJob, jobEditDialogTitle, openJobEditDialog } from '../../golden/support/steps/work';
+import { createJob } from '../../golden/support/steps/work-creation';
+import { jobEditDialogTitle, openJobEditDialog } from '../../golden/support/steps/work-detail';
 import { monthDayShowing } from '../../golden/support/plantafel';
 import {
   aufgabenDecisionButtons,

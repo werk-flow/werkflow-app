@@ -14,9 +14,9 @@ import type {
   RequestCloseReason,
 } from '@/lib/requests/types';
 import type { ServiceCaseCreateInput, ServiceCaseMutationResult } from '@/lib/service-cases/types';
-import { contractRequest } from './feedback-boundaries';
+import { contractRequest } from './contract-request';
 import { holdWrite, unexpectedWrite } from './held-write-boundary';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { readEntityOptionContract } from './option-service-boundaries';
 
 type RequestReadAnswer =

@@ -1175,6 +1175,18 @@
     "pending": "dialog",
     "reason": "money"
   },
+  "components/rechnungen/month-close.tsx::closeAccountingMonth": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/rechnungen/month-numbers.tsx::saveMonthNumbers": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/rechnungen/month-partner.tsx::saveCustomerNumber": {
+    "pending": "dialog",
+    "reason": "money"
+  },
   "components/rechnungen/open-item-payment.tsx::recordOpenItemPayment": {
     "pending": "dialog",
     "reason": "money"

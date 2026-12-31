@@ -71,7 +71,7 @@ The production watcher, `.github/workflows/prod-watch.yml`, runs `bun scripts/pr
 - `Production alert: handled failures`: the same two rules: a burst of all handled failures, or a new label and code.
 - `Production alert: watcher`: three failed passes in a row, such as an expired token. `gh workflow run prod-watch.yml` checks the token: a failed run names the failed call and its HTTP status.
 
-`rulesets.yml` reports [ruleset drift](../decisions/0012-pull-requests-ci-and-releases.md#configuration-this-decision-needs) daily under `CI alert: rulesets`. `staging.yml` separates staging backend failures (`CI alert: staging`) from builds (`CI alert: staging deploy`).
+`rulesets.yml` reports [ruleset drift](../decisions/0012-pull-requests-ci-and-releases.md#configuration-this-decision-needs) daily under `CI alert: rulesets`. `staging.yml` separates backend (`CI alert: staging`), build (`CI alert: staging deploy`) and [build charge](environments.md#vercel) (`CI alert: staging build budget`) failures.
 
 Before a machine's Boat key expires, its worktree-cleanup pass opens `Owner action: Boat key` (`ops/boat_key.py`; [renew the key](boat-verification.md#renew-the-key) owns the schedule).
 

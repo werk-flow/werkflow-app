@@ -14,7 +14,7 @@ import {
   getWeekBounds,
 } from '@/lib/time-tracking/weekly';
 import { CLOCK_ORGANIZATION_ID, CLOCK_USER_ID, RUNNING_CLOCK_STATE } from './clock-state-fixture';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 // The absence sections read and write through their own contracts; the overview only places them.
 export const VacationSection = (): null => null;
