@@ -19,6 +19,7 @@ export type InviteRole = z.infer<typeof inviteRoleSchema>;
 /** A success names the invite, so the invitations list can confirm its draft row. */
 export type SendInviteResult = ActionResult<{ inviteId: string }>;
 
+// separate-writes: outside-system — create_organization_invite writes the invite before the mail, and discard_unsent_organization_invite withdraws an invite whose mail failed.
 export async function sendOrgInvite(email: string, role: InviteRole = 'employee'): Promise<SendInviteResult> {
   try {
     const emailValidation = emailSchema.safeParse(email);

@@ -218,18 +218,11 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     'FAILED_READS_ANSWERED_AS_ABSENCE',
   ),
   variable('reads without a body', 'lib/conventions/read-error-visibility.test.ts', 'BODYLESS_READS'),
-  variable('reviewed unpaged reads', 'lib/conventions/unpaged-reads.test.ts', 'REVIEWED_UNPAGED_READS'),
-  variable(
-    'reviewed unpaged function reads',
-    'lib/conventions/unpaged-reads.test.ts',
-    'REVIEWED_UNPAGED_RPC_READS',
-  ),
   variable(
     'legacy SQL business dates',
     'lib/conventions/database-business-dates.test.ts',
     'LEGACY_BUSINESS_DATES',
   ),
-  variable('reviewed separate writes', 'lib/conventions/related-writes.test.ts', 'ALLOWED_SEPARATE_WRITES'),
   variable('known duplicate helpers', 'lib/conventions/duplicate-helpers.test.ts', 'KNOWN_DUPLICATE_HELPERS'),
   variable('known renamed copies', 'lib/conventions/duplicate-helpers.test.ts', 'KNOWN_RENAMED_COPIES'),
   variable('known erased copies', 'lib/conventions/duplicate-helpers.test.ts', 'KNOWN_ERASED_COPIES'),

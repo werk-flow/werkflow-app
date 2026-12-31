@@ -42,6 +42,7 @@ async function reportDocument(
 }
 
 /** Sends the report's filed PDF to one recipient, once per filled form. */
+// separate-writes: outside-system — request_document_delivery records the delivery as sending before the mail goes out, and settle_document_delivery records the answer after it; an unsettled delivery can be sent again under the same key.
 export async function sendServiceReportEmail(
   rawInput: z.input<typeof sendServiceReportEmailSchema>,
 ): Promise<DeliveryOutcome> {
@@ -66,6 +67,7 @@ export async function sendServiceReportEmail(
 }
 
 /** „Erneut senden“: a failed delivery of a report once more, with what it carried. */
+// separate-writes: outside-system — retry_document_delivery claims the next attempt before the mail goes out, and settle_document_delivery records the answer after it; an unsettled attempt can be sent again under the same key.
 export async function retryServiceReportDelivery(
   rawInput: z.input<typeof retryServiceReportDeliverySchema>,
 ): Promise<RetryOutcome> {

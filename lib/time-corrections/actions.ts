@@ -10,7 +10,7 @@ import { authorizeResponsibilityForTarget } from '@/lib/responsibilities/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { checkCorrectionReviewTimeline, correctionOperationExists } from './timeline-server';
-import { readInBatches } from '@/lib/supabase/query-batches';
+import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import type { Json, Tables } from '@werkflow/database-types';
 import { fileTimeCorrectionRequest, timeCorrectionFailureCode, toCorrectionResult } from './submission-write';
 
@@ -173,6 +173,25 @@ export async function withdrawTimeCorrection(rawInput: {
   return toCorrectionResult(data);
 }
 
+/** Every source link of one revision, in its order; one shift can have more than one page of them. */
+function readRevisionSources(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  request: { organizationId: string; id: string; revision: number },
+) {
+  return readCompleteRows(
+    (from, to) =>
+      admin
+        .from('time_correction_request_sources')
+        .select('*')
+        .eq('organization_id', request.organizationId)
+        .eq('request_id', request.id)
+        .eq('revision', request.revision)
+        .order('ordinal')
+        .range(from, to),
+    LIST_ROW_CAP,
+  );
+}
+
 export async function resubmitTimeCorrection(rawInput: {
   requestId: string;
   expectedRevision: number;
@@ -223,13 +242,11 @@ export async function resubmitTimeCorrection(rawInput: {
       ),
       loggedRead(
         'resubmitTimeCorrection: time_correction_request_sources read failed',
-        admin
-          .from('time_correction_request_sources')
-          .select('*')
-          .eq('organization_id', request.organization_id)
-          .eq('request_id', input.requestId)
-          .eq('revision', input.expectedRevision)
-          .order('ordinal'),
+        readRevisionSources(admin, {
+          organizationId: request.organization_id,
+          id: input.requestId,
+          revision: input.expectedRevision,
+        }),
       ),
     ]);
   // A failed source read must never submit a revision without its source links.

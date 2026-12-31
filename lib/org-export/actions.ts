@@ -73,6 +73,7 @@ export async function startOrganizationExport(): Promise<
 }
 
 /** Builds one part of an export within this request; a failed part builds again alone. */
+// separate-writes: outside-system — claim_organization_export_part_build queues the part's archive for the purge before the archive is stored, and one call records the result after; an archive whose result is lost is deleted with the claim's entry.
 export async function buildOrganizationExportPart(rawPartId: unknown): Promise<ExportResult> {
   const partId = uuidSchema.safeParse(rawPartId);
   if (!partId.success) return { success: false, error: 'invalid_input' };

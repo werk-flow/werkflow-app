@@ -33,6 +33,7 @@ const UNCERTAIN_ISSUES = new Set(['issue_failed', 'unexpected_error']);
  * answer names why; the others still issue. An issue whose answer was lost
  * is looked up by its key before the answer calls it not issued.
  */
+// separate-writes: independent — each invoice issues through issueInvoice with its own number and original. A changed draft stops the batch before the first new issue; after that check, one that the rules or the database refuse stays submitted and must not keep the others from issuing (werk-flow/werkflow-planning#681).
 export async function releaseUnremarkableInvoices(
   rawInput: BatchReleaseInput,
 ): Promise<ActionResult<BatchReleaseOutcome>> {
