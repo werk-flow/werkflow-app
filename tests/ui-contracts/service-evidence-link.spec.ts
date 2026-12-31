@@ -825,13 +825,30 @@ test('another week closes the form, and a failed first read forgets the waiting 
   await expect(dialog).toHaveCount(0);
 });
 
+// A tablet shows the side navigation beside the page, which leaves the week row the least room.
+const WEEK_WIDTHS = [
+  { width: 320, navigation: 0 },
+  { width: 375, navigation: 0 },
+  { width: 768, navigation: 0 },
+  { width: 768, navigation: 248 },
+  { width: 1280, navigation: 248 },
+  { width: 1920, navigation: 248 },
+];
+
+async function showWeekAt(page: Page, width: number, navigation: number) {
+  await page.setViewportSize({ width, height: 900 });
+  await page.getByRole('main').evaluate((main, inset) => {
+    main.style.paddingLeft = `${inset}px`;
+  }, navigation);
+}
+
 test('the on-call week keeps its frame while it loads, with and without a running shift', async ({
   page,
 }) => {
   await openWeek(page);
   await startSkeletonGeometry(page);
-  for (const width of [320, 375, 768, 1280, 1920]) {
-    await page.setViewportSize({ width, height: 900 });
+  for (const { width, navigation } of WEEK_WIDTHS) {
+    await showWeekAt(page, width, navigation);
     await refreshWeek(page, { onCallWeekLoads: true });
     const results = page.getByRole('main').locator('[data-pattern-region="results"]');
     await expect(results.getByRole('status')).toHaveText('Bereitschaft wird geladen.');
@@ -845,7 +862,7 @@ test('the on-call week keeps its frame while it loads, with and without a runnin
       expect
         .soft(
           frameBreaches(loading, ready),
-          JSON.stringify({ width, quiet, loading: loading.parts, ready: ready.parts }),
+          JSON.stringify({ width, navigation, quiet, loading: loading.parts, ready: ready.parts }),
         )
         .toEqual([]);
     }
@@ -855,8 +872,8 @@ test('the on-call week keeps its frame while it loads, with and without a runnin
 
 test('week switch, handover and search stand clear of each other at every width', async ({ page }) => {
   await openWeek(page);
-  for (const width of [320, 375, 768, 1280, 1920]) {
-    await page.setViewportSize({ width, height: 900 });
+  for (const { width, navigation } of WEEK_WIDTHS) {
+    await showWeekAt(page, width, navigation);
     const parts = [
       page.getByRole('link', { name: 'Vorige Woche' }),
       page.getByRole('link', { name: 'Nächste Woche' }),
@@ -872,6 +889,10 @@ test('week switch, handover and search stand clear of each other at every width'
         }),
       ),
     );
+    const [previous, next] = boxes;
+    // At 320 px the date and its arrows need two lines.
+    if (width > 320)
+      expect.soft(next?.top, `${width} px, navigation ${navigation}: arrows on one line`).toBe(previous?.top);
     for (const [index, box] of boxes.entries()) {
       expect(box.left, `${width} px`).toBeGreaterThanOrEqual(0);
       expect(box.right, `${width} px`).toBeLessThanOrEqual(width);

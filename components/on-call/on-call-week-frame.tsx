@@ -33,7 +33,12 @@ export function HandoverPlace({ empty, children }: { empty: boolean; children: R
 }
 
 export const SHIFT_COUNT_SKELETON = <Skeleton className="h-5 w-24" />;
-export const WEEK_RANGE_SKELETON = <Skeleton className="h-5 w-44" />;
+/** As wide as every week's dates, so a narrow row wraps alike while it loads. */
+export const WEEK_RANGE_SKELETON = (
+  <Skeleton className="text-sm font-medium tabular-nums">
+    <span className="invisible">00.00.0000 – 00.00.0000</span>
+  </Skeleton>
+);
 
 export function ShiftRowFrame({
   id,
@@ -100,7 +105,7 @@ export function ShiftMembers({ members }: { members: readonly OnCallMember[] }) 
           {phone && (
             <a
               className={cn(
-                'ml-2 rounded-sm text-primary-text tabular-nums hover:underline focus-control',
+                'ml-2 rounded-sm whitespace-nowrap text-primary-text tabular-nums hover:underline focus-control',
                 PRESS_FEEDBACK_CLASS,
               )}
               href={phoneHref(phone)}

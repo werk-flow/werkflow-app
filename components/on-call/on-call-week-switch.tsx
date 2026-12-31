@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { ArrowLeftRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowRightLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { addLocalDays } from '@werkflow/domain/berlin';
@@ -53,7 +53,7 @@ export function OnCallWeekSwitch({
       )}
       <HandoverPlace empty={monday !== null && !onHandOver}>
         <Button variant="outline" disabled={!onHandOver} onClick={onHandOver}>
-          <ArrowLeftRight aria-hidden="true" />
+          <ArrowRightLeft aria-hidden="true" />
           Übergeben
         </Button>
       </HandoverPlace>
