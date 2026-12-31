@@ -1,0 +1,313 @@
+lib/testing/main-full-run.test.ts#1	keep	yes	The decision misses main's newest full run, so runs start too often or not at all.	- || -
+lib/testing/main-full-run.test.ts#2	keep	yes	A red full run stops counting, so main starts another one in every slot.	- || -
+lib/testing/main-full-run.test.ts#3	keep	yes	A cancelled run counts as tested, and main goes without a full run.	- || -
+lib/testing/main-full-run.test.ts#4	keep	yes	An older run still going is overlooked, and two full runs compete for the runners.	- || -
+lib/testing/main-full-run.test.ts#5	delete	yes	A run of an untrusted app fails there too (checked by mutation).	lib/testing/main-full-run.test.ts#6 "the former publisher's green check counts for neither the decision nor the last green commit"
+lib/testing/main-full-run.test.ts#6	keep	yes	A foreign app's green check would otherwise count as a full run; it proves both the decision and the context.	-
+lib/testing/main-full-run.test.ts#7	keep	yes	A finished Check hides a job still running, and a second full run starts beside it.	- || -
+lib/testing/main-full-run.test.ts#8	keep	yes	A failed request reads as "no full run", and the decision guesses.	- || -
+lib/testing/main-full-run.test.ts#9	delete	no	Wording of the alert detail; the workflow has a fallback text when it cannot be built.	the fallback detail in .github/workflows/main-full-run.yml || nothing, accepted
+lib/testing/main-full-run.test.ts#10	delete	no	Only the commit range in the alert text gets longer.	nothing, accepted || nothing, accepted
+lib/testing/main-full-run.test.ts#11	delete	no	Wording of the alert detail.	nothing, accepted || nothing, accepted
+lib/testing/main-full-run.test.ts#12	keep	yes	A changed condition leaves a red full run or a failed decision without an alert.	- || -
+lib/testing/main-green-notice.test.ts#1	delete	no	The trigger is listed there; without the job condition a comment only comes too early.	lib/testing/ci/workflows.test.ts#1 "each workflow has exactly its listed events and jobs"
+lib/testing/main-green-notice.test.ts#2	keep	yes	A workflow_run job with a writable token checks out code or puts event text into its script.	- || -
+lib/testing/main-green-notice.test.ts#3	keep	no	Waiting pull requests hear nothing, or every rerun comments on all of them again.	- || -
+lib/testing/main-green-notice.test.ts#4	keep	no	Every merge comments on each red pull request and wakes its paid agent thread.	- || -
+lib/testing/main-green-notice.test.ts#5	delete	no	One missed comment, and the run turns red.	nothing, accepted || loud failure: red notice run
+lib/testing/main-green-notice.test.ts#6	delete	no	Needs more than 100 open pull requests; one missed comment.	nothing, accepted || nothing, accepted
+lib/testing/main-green-notice.test.ts#7	delete	no	Trivial guards of a comment job.	nothing, accepted || loud failure: red notice run
+lib/testing/main-green-notice.test.ts#8	delete	no	One missed comment; the same missed counter as case 5.	nothing, accepted || loud failure: red notice run
+lib/testing/measured-test-source.test.ts#1	delete	no	A digest that moves too often fails the reference check loudly.	lib/testing/lab-count-references.test.ts#2 || loud failure: lab-count-references.test.ts#2
+lib/testing/measured-test-source.test.ts#2	keep	no	The only case that fails when the measured test's own code is left out (checked by mutation).	-
+lib/testing/measured-test-source.test.ts#3	keep	yes	A changed helper leaves the digest unchanged, so an old reference judges new measurement code.	- || -
+lib/testing/measured-test-source.test.ts#4	delete	no	A digest that moves too often fails the reference check loudly.	lib/testing/lab-count-references.test.ts#2 || loud failure: lab-count-references.test.ts#2
+lib/testing/measured-test-source.test.ts#5	keep	yes	A changed hook leaves the digest unchanged, so an old reference judges new measurement code.	- || -
+lib/testing/measured-test-source.test.ts#6	delete	no	A comment that moves the digest fails the reference check loudly.	lib/testing/lab-count-references.test.ts#2 || loud failure: lab-count-references.test.ts#2
+lib/testing/measured-test-source.test.ts#7	keep	no	The rule that a test records each lab step rests on this error; no other test failed without it (checked by mutation).	-
+lib/testing/merge-queue-cleanup.test.ts#1	delete	yes	A changed trigger fails there too (checked by mutation); without the concurrency group two harmless passes run.	lib/testing/ci/workflows.test.ts#1 "each workflow has exactly its listed events and jobs"
+lib/testing/merge-queue-cleanup.test.ts#2	keep	yes	A job that may cancel runs checks out code or puts event text into its script.	- || -
+lib/testing/merge-queue-cleanup.test.ts#3	keep	yes	Outdated queue runs go on and take the runners from every waiting merge.	- || -
+lib/testing/merge-queue-cleanup.test.ts#4	keep	yes	A live or landed queue run is cancelled, which blocks merges.	- || -
+lib/testing/merge-queue-cleanup.test.ts#5	keep	yes	A GitHub error reads as "branch gone", and a live queue run is cancelled.	- || -
+lib/testing/merge-queue-cleanup.test.ts#6	delete	no	One outdated run goes on until the next pass.	nothing, accepted || nothing, accepted
+lib/testing/merge-queue-cleanup.test.ts#7	keep	yes	A run of another base's queue is judged against main and cancelled.	- || -
+lib/testing/merge-queue-cleanup.test.ts#8	delete	no	An unreadable list cancels nothing in any case; the shell's -e fails the job.	bash -e in the workflow step || loud failure: red cleanup run
+lib/testing/merge-queue-notice.test.ts#1	keep	no	A lost conclusion in the condition silently ends the notice, and pull requests wait unnoticed.	- || -
+lib/testing/merge-queue-notice.test.ts#2	keep	yes	A workflow_run job with a writable token checks out code or puts event text into its script.	- || -
+lib/testing/merge-queue-notice.test.ts#3	rows	no	The advice text is wording; the right pull request, the call and the failed jobs are the rule.	Drop the last two assertions: the one on 'If this PR is still in the queue and a PR ahead of it fails by itself for the same reason, leave this PR alone' and the one on '`bun scripts/ci/queue-pr.ts 442`'. Keep the rest. Dropped: nothing, accepted
+lib/testing/merge-queue-notice.test.ts#4	rows	no	A failed cancel request is rare, and its extra comment harms little; the other rows each reach their own rule.	Drop the row ['failure', 'failure']. Keep ['skipped', undefined], ['success', 'success'] and ['cancelled', 'success']. Dropped row: nothing, accepted
+lib/testing/merge-queue-notice.test.ts#5	delete	no	No comment, and the run turns red.	nothing, accepted || loud failure: red notice run
+lib/testing/merge-queue-notice.test.ts#6	delete	no	An early exit for every queued pull request fails the case behind a failed entry too (checked by mutation).	lib/testing/merge-queue-notice.test.ts#7 "a PR behind a failed entry gets no comment, since the queue tests it again without that entry" and lib/testing/merge-queue-notice.test.ts#3 "a failed run comments on the PR named by the queue's branch, with the run and its failed jobs"
+lib/testing/merge-queue-notice.test.ts#7	keep	no	An innocent pull request is told to push and loses its place in the queue.	- || -
+lib/testing/merge-queue-notice.test.ts#8	rows	no	Merged and closed are one branch, "not open"; one of them proves it.	Drop the row ['CLOSED', undefined, 'PR #442 is CLOSED']. Keep the 'OPEN' row on another commit and the 'MERGED' row. In the test name replace 'merged or closed' by 'merged'. Cover: the kept MERGED row
+lib/testing/merge-queue-notice.test.ts#9	delete	no	Fallback when GitHub does not answer; at worst one comment is missing.	nothing, accepted || nothing, accepted
+lib/testing/merge-queue-notice.test.ts#10	delete	no	Trivial guard; the workflow's branch filter never lets such a run in.	lib/testing/merge-queue-notice.test.ts#1 (the branches filter) || loud failure: red notice run
+lib/testing/nightly-skip.test.ts#1	rows	yes	Two refused rows repeat the same path filter; the other rows also cover release-gate#3 and #4.	In the second loop drop the rows `{ path: '.github/workflows/ci.yml', event: 'pull_request' }` and `{ path: '.github/workflows/date-lookahead.yml' }`. Everything else stays, above all the `workflow_dispatch`, `head_sha: OTHER` and `job_sha: OTHER` rows.
+lib/testing/nightly-skip.test.ts#2	delete	yes	The nightly runs the same reader as the release gate, which has the same case.	lib/testing/release-gate.test.ts#2
+lib/testing/nightly-skip.test.ts#3	rows	yes	The order and tie rules are proven at the release gate; one pair must prove that the nightly uses them.	Keep `const run`, `actionsRun(run, EARLY, LATE)` and its `head_has_full_run=false` assertion. Drop the other three pairs (`LATE, EARLY`; `EARLY, EARLY`; `LATE`). New title: 'a newer failed full run lets the nightly run'. Cover of the dropped pairs: lib/testing/release-gate.test.ts#5, #7 and #20
+lib/testing/nightly-skip.test.ts#4	keep	yes	No other test proves that the nightly step stops when its read fails.	-
+lib/testing/nightly-skip.test.ts#5	keep	yes	A skipped night closing the red alert, or dropping the quarantine failure, would silently hide a red main.	- || -
+lib/testing/nightly-skip.test.ts#6	delete	yes	Same reader and same refusal as at the release gate.	lib/testing/release-gate.test.ts#17 and lib/testing/nightly-skip.test.ts#4
+lib/testing/notified-run-launch.test.ts#1	delete	no	Dollar escaping for systemd: the only caller passes fixed paths and hands the environment over on stdin.	nothing, accepted || notified-run-launch.test.ts#2
+lib/testing/notified-run-launch.test.ts#2	rows	yes	A missing and a failing systemd-run take the same fallback; the failing one proves more.	Drop `'missing'` from the `test.each` list, unwrap the `if (systemd !== 'missing')` block and drop `&& systemd !== 'missing'` from the last condition. Keep `'available'` and `'failing'` with every assertion.
+lib/testing/notified-run-launch.test.ts#3	keep	yes	A resent wake would answer an open owner question in the owner's place.	- || -
+lib/testing/notified-run.test.ts#1	delete	no	Plain flag parsing; the real script runs with these flags and the environment thread.	notified-run.test.ts#31 || notified-run.test.ts#31 (real script with --began and the thread from the environment)
+lib/testing/notified-run.test.ts#2	rows	no	Three rows show the three ways a shell line hides; the others repeat them or fail loudly.	Keep the rows 'a shell line that can hide a pipe', 'a clustered login flag' and 'a shell line behind timeout'. Drop the other seven rows.
+lib/testing/notified-run.test.ts#3	delete	no	A wrongly refused script says so at once and never starts.	loud refusal on first use || loud refusal on first use
+lib/testing/notified-run.test.ts#4	keep	no	A killed run reported as exit 0 would fake a passed check.	- || -
+lib/testing/notified-run.test.ts#5	delete	no	Message wording; the exit code and log path in a wake are proven elsewhere.	notified-run.test.ts#31 (exit code) and #22 (log) || notified-run.test.ts#19 (exit code) and #22 (log path)
+lib/testing/notified-run.test.ts#6	delete	no	The unknown exit code text is asserted in the orphan case.	notified-run.test.ts#30 || notified-run.test.ts#30
+lib/testing/notified-run.test.ts#7	delete	no	The retry schedule and the single send after success are both proven elsewhere.	notified-run.test.ts#8 and #30 || notified-run.test.ts#8 (attempt count) and #19 (one send)
+lib/testing/notified-run.test.ts#8	keep	no	A lost failure result would mark an undelivered wake as sent, so nobody ever hears the run.	- || -
+lib/testing/notified-run.test.ts#9	delete	no	The resend cases save and settle the same entries and check that they stay or go.	notified-run.test.ts#17 and notified-run-launch.test.ts#3 || notified-run.test.ts#11 (entry stays) and #19 (entry goes)
+lib/testing/notified-run.test.ts#10	delete	no	The larger resend case proves the same send and the emptied list.	notified-run.test.ts#17 || notified-run.test.ts#17
+lib/testing/notified-run.test.ts#11	delete	no	The launch test runs the same path for real.	lib/testing/notified-run-launch.test.ts#3
+lib/testing/notified-run.test.ts#12	delete	no	A record without outcome and living supervisor counting as orphaned is proven twice.	notified-run.test.ts#16 and #30 || notified-run.test.ts#16 (resend without outcome) and #30 (dead pid)
+lib/testing/notified-run.test.ts#13	keep	no	Every new run would tell the threads of all live runs that their supervisor died.	- || -
+lib/testing/notified-run.test.ts#14	delete	no	Loud: the next notified run throws at once.	loud failure: the next notified run throws
+lib/testing/notified-run.test.ts#15	delete	no	A failed wake with a live pid is carried in the orphan case too.	notified-run.test.ts#30 (run-a) || notified-run.test.ts#30 (assertion `a failed wake`)
+lib/testing/notified-run.test.ts#16	keep	no	This race really told a thread that its fresh run had died; nothing else covers the start grace.	- || -
+lib/testing/notified-run.test.ts#17	keep	no	Without the resend an undelivered wake is lost for good, or each run costs its thread an extra turn.	- || -
+lib/testing/notified-run.test.ts#18	delete	no	The launch case starts the real script without an unheard directory.	notified-run-launch.test.ts#2 || notified-run-launch.test.ts#2
+lib/testing/notified-run.test.ts#19	delete	no	Repeats two cases that stay.	lib/testing/notified-run.test.ts#31 and #22
+lib/testing/notified-run.test.ts#20	delete	no	The real script proves that a heard run settles as heard without a send.	notified-run.test.ts#33 || notified-run.test.ts#33
+lib/testing/notified-run.test.ts#21	keep	no	A read by another thread would silently swallow the wake of the thread that waits for the run.	- || -
+lib/testing/notified-run.test.ts#22	keep	no	Several runs ending in one turn would each start a paid turn, or runs would be missing from the one wake.	- || -
+lib/testing/notified-run.test.ts#23	delete	no	The filter for heard runs is one line, proven where a wake is retried and in the resend.	notified-run.test.ts#26 and #17 || notified-run.test.ts#17 for the resend; otherwise nothing, accepted
+lib/testing/notified-run.test.ts#24	delete	no	Hearing a run before the send is filtered by the same line as in the retry case.	notified-run.test.ts#26 and #33 || notified-run.test.ts#33
+lib/testing/notified-run.test.ts#25	delete	no	A turn stuck for three hours is visible by itself; a simple deadline comparison.	nothing, accepted || nothing, accepted
+lib/testing/notified-run.test.ts#26	delete	no	The fault is one needless wake-up; that heard runs stay quiet is proven.	nothing, accepted; heard runs: lib/testing/notified-run.test.ts#17 and #33
+lib/testing/notified-run.test.ts#27	keep	no	A dead supervisor's lock would silently hold back every later wake of that thread.	- || -
+lib/testing/notified-run.test.ts#28	delete	no	The lock is linked into place whole, so an empty one cannot arise from a crash.	notified-run.test.ts#27 for lock takeover || nothing, accepted
+lib/testing/notified-run.test.ts#29	delete	no	A lock that exists but cannot be read is contrived; the harm is one duplicate wake.	nothing, accepted || nothing, accepted
+lib/testing/notified-run.test.ts#30	keep	no	Resend and supervisor racing for one thread would lose or duplicate orphaned runs.	- || -
+lib/testing/notified-run.test.ts#31	keep	no	The supervisor dying with the harness's process tree would lose every long run and its exit code.	- || -
+lib/testing/notified-run.test.ts#32	delete	no	Same reporting function as the --wait case; the harm would be one needless wake.	notified-run.test.ts#33 || notified-run.test.ts#33
+lib/testing/notified-run.test.ts#33	keep	no	End-to-end proof that --wait returns the real exit code and marks the run as heard.	- || -
+lib/testing/notified-run.test.ts#34	keep	no	Without it a child could poll a dead run without end.	-
+lib/testing/performance-baselines.test.ts#1	keep	no	Rule over the real files: the committed registry and references must be valid before a performance run relies on them.	- || -
+lib/testing/performance-baselines.test.ts#2	delete	no	The latency evidence proves the comparison with real records. Its cases #10 and #13, which reader a names, go.	lib/testing/latency-evidence.test.ts#19 and #14
+lib/testing/performance-baselines.test.ts#3	delete	no	A missing baseline as unverified is proven through the evidence check; references of another measurement version fail the file check.	latency-evidence.test.ts "a missing baseline is unverified, never a pass, and blocks a required comparison"; performance-baselines.test.ts#1 (measurement version) || latency-evidence.test.ts "a missing baseline is unverified, never a pass, and blocks a required comparison"
+lib/testing/performance-baselines.test.ts#4	rows	no	A reference above the budget would pass silently; the other three only stop the author of the file.	Keep `slow` and its 'exceeds the 5000ms budget' assertion. Drop `unknown`, `duplicate` and `stale` with their assertions. New title: 'a baseline slower than the budget is rejected'.
+lib/testing/performance-baselines.test.ts#5	rows	no	One differing key proves the comparison; a lost match only reports unverified.	Keep `expect(findBaseline(input)).toEqual(baseline)` and, as the only context, `{ ...performanceContextFixture, cpuModel: 'different-cpu' }`. Drop the other seven contexts and the `olderBuild` block with its comment. New title: 'a baseline of another machine does not compare'.
+lib/testing/performance-baselines.test.ts#6	delete	no	The real file is validated; its content is reviewed as a JSON diff.	lib/testing/performance-baselines.test.ts#1
+lib/testing/performance-baselines.test.ts#7	delete	no	Tests that a zod schema refuses malformed input.	performanceBaselinesSchema and its types || the schema; readPerformanceBaselines parses the file and fails loudly
+lib/testing/performance-calibration.test.ts#1	delete	no	A draft with a wrong median is refused by the validator as soon as it is committed and read.	performance-baselines.test.ts#1 (reference must equal the sample median) || validatePerformanceBaselines in scripts/calibrate-performance.ts
+lib/testing/performance-calibration.test.ts#2	rows	no	Two rows keep a bad reference out; the schema or the same condition refuses the others.	Keep the rows `{ ...run, passed: false }` and the one with `protocol: 'other'`. Drop `cleaned: false`, `diagnostic: true`, `currentInputs: false`, `slice(0, 2)`, `measuredMs: 501` and the last assertion ('same sample twice'). New title: 'a failed run or mixed contexts cannot create a baseline'.
+lib/testing/performance-calibration.test.ts#3	delete	no	A second reference for one context is refused as a duplicate once the draft is committed.	performance-baselines.test.ts#1 (Duplicate baseline) || validatePerformanceBaselines ("Duplicate baseline") in scripts/calibrate-performance.ts
+lib/testing/performance-context.test.ts#1	delete	no	A changed local address would only make a manual comparison say that no reference exists.	loud: "no reviewed baseline" in the next performance run || loud failure "no reviewed baseline" in the next measured run
+lib/testing/performance-context.test.ts#2	delete	no	The kept row of the baseline case proves that differing contexts do not compare.	lib/testing/performance-baselines.test.ts#5 (its kept `cpuModel` row)
+lib/testing/performance-context.test.ts#3	delete	no	Nine contrived origins against a regex in a manual measuring tool.	nothing, accepted || nothing, accepted
+lib/testing/performance-context.test.ts#4	rows	no	One changed field proves that the archived workload enters the digest.	Keep the set-up, `first`, the unchanged `archive({ ...workload })` with its equality, and the `timeEntries: 144` archive with its assertion. Drop the `businessDate: '2026-06-16'` pair, the `window` pair, the `toThrow` line, and everything after it (`archive(workload)` to the end). Cover of the source edit: lib/testing/reference-digests.test.ts#9
+lib/testing/performance-reference-carryover.test.ts#1	keep	no	Rule over the real file: a stale carry-over entry must be deleted.	- || -
+lib/testing/performance-reference-carryover.test.ts#2	delete	no	Re-keying the matching reference only, with the others still valid, is proven on the real file.	reference-digests.test.ts#6 || reference-digests.test.ts#6
+lib/testing/performance-references.test.ts#1	keep	no	Rule over the real tree: an edit to measured code silently orphans every reference; it happened.	- || -
+lib/testing/phone-device-run.test.ts#1	keep	yes	A dependency could add a permission such as the microphone to the shipped phone app unnoticed.	- || -
+lib/testing/phone-device-run.test.ts#2	rows	yes	The key list proves the privacy texts; an unreadable plist fails loudly anyway.	Drop `expect(() => iosUsageDescriptions(null)).toThrow('no dictionary')` and the title part ', and an unreadable plist fails'. Keep the `plist` assertion.
+lib/testing/playwright-system-packages.test.ts#1	delete	no	The normal path runs in every browser job; a fault turns the PR that edits the script red.	loud failure of the browser jobs || nothing, accepted
+lib/testing/playwright-system-packages.test.ts#2	delete	no	The normal path runs in every browser job; a wrong cache key only costs a download.	loud failure of the browser jobs || loud failure of the browser jobs
+lib/testing/playwright-system-packages.test.ts#3	delete	no	The cached install runs in every browser job; falling back to the mirror only costs time.	nothing, accepted || nothing, accepted
+lib/testing/playwright-system-packages.test.ts#4	delete	no	Message and attempt count for a mirror that is down; the step fails either way and the job has a timeout.	job timeout, loud || the job timeout
+lib/testing/playwright-system-packages.test.ts#5	keep	no	Without the fresh attempt a stalled package mirror turns every PR's browser jobs red and blocks all merges.	- || -
+lib/testing/playwright-system-packages.test.ts#6	keep	no	Asking Playwright instead of dpkg fails every browser job once Ubuntu ships a newer library; normal runs do not show it.	- || -
+lib/testing/playwright-system-packages.test.ts#7	delete	no	An apt failure that is retried once still fails the step.	loud failure of the step || loud failure of the step
+lib/testing/pr-assets.test.ts#1	keep	yes	Rule over the real tree: no PR-only image in the public repository's history.	- || -
+lib/testing/pr-assets.test.ts#2	delete	no	Weekly housekeeping; a fault leaves old pictures or shows in the job.	lib/testing/pr-assets.test.ts#1; the rest: nothing, accepted
+lib/testing/pr-assets.test.ts#3	delete	no	Weekly housekeeping; the alert is proven by hand with the break check.	lib/testing/pr-assets.test.ts#1; the rest: nothing, accepted
+lib/testing/pr-assets.test.ts#4	delete	no	Under set -e a failed gh call ends the script by itself; the harm would be one missed weekly check.	set -euo pipefail in pr-asset-branches.sh || nothing, accepted
+lib/testing/pr-assets.test.ts#5	delete	no	A manual proof switch, used by hand and loud when it does not fail.	loud on the manual proof run || the manual BREAK_CHECK run of health.yml
+lib/testing/prod-inspect-workflow.test.ts#1	rows	yes	The schedule is a copy; the inputs and conditions guard who may change PROD sign-in.	Drop only `expect(inspection.at('on', 'schedule')).toEqual(...)`. Keep the `auth` input assertion and both `if` assertions. New title: 'it runs on main only, and the auth sync only when chosen'. Cover of the event: lib/testing/ci/workflows.test.ts 'each workflow has exactly its listed events and jobs'
+lib/testing/prod-inspect-workflow.test.ts#2	keep	yes	A PROD token could reach the install step or another job, or the write token a compare run.	- || -
+lib/testing/prod-inspect-workflow.test.ts#3	keep	yes	A compare could write to staging's sign-in configuration, or an apply silently only compare.	- || -
+lib/testing/prod-inspect-workflow.test.ts#4	keep	yes	A failed PROD inspection could open no alert, or a run without auth sync could close the auth alert.	- || -
+lib/testing/prod-inspect-workflow.test.ts#5	delete	yes	Both scripts take their tokens from the same function, which has its own case.	lib/security/production-inspection.test.ts 'a run needs the PROD token and the staging token, and says which one is missing'
+lib/testing/prod-watch-workflow.test.ts#1	delete	no	The list of events and jobs is pinned for every workflow.	lib/testing/ci/workflows.test.ts 'each workflow has exactly its listed events and jobs' and lib/testing/prod-watch-workflow.test.ts#2
+lib/testing/prod-watch-workflow.test.ts#2	keep	yes	The Vercel token could reach another step, or the watcher could get the token that can deploy.	- || -
+lib/testing/prod-watch-workflow.test.ts#3	rows	yes	Without the saved state, failed passes never add up to an alert; the rest copies the step list.	Drop the `bun?.uses`, `pass?.name` and `toHaveLength(5)` assertions; destructure `[checkout, , restore, , save]`. Keep `persist-credentials`, and `uses` and `with` of restore and save, and the `if` of save.
+lib/testing/prod-watch-workflow.test.ts#4	keep	no	A new dependency import would break every pass in the bare checkout before it can raise the watcher alert.	- || -
+lib/testing/prod-watch-workflow.test.ts#5	delete	no	The alert after a lost state is proven on the watcher itself, the start from the sparse checkout in #4.	lib/production-watch/watch.test.ts "after a lost state the first failed pass opens the watcher alert, …"; prod-watch-workflow.test.ts#4 || watch.test.ts "after a lost state the first failed pass opens the watcher alert, and a good pass clears the mark"; prod-watch-workflow.test.ts#4
+lib/testing/prod-watch-workflow.test.ts#6	delete	no	A blocked state path is contrived; at worst a runner path appears in the log.	nothing, accepted || the catch around main() in scripts/prod-watch.ts
+lib/testing/property-runs.test.ts#1	delete	no	Its pattern would accept the pinned seed too; #5 proves the drawn seed.	lib/testing/property-runs.test.ts#5
+lib/testing/property-runs.test.ts#2	keep	no	An unpinned seed would make property tests flake on unrelated PRs and in the merge queue.	- || -
+lib/testing/property-runs.test.ts#3	delete	no	Plain parsing of two numbers for a manual replay.	nothing, accepted || property-runs.test.ts#1
+lib/testing/property-runs.test.ts#4	delete	no	A refused negative seed is loud on the manual replay.	loud: "must be a 32-bit integer" || loud error on first use
+lib/testing/property-runs.test.ts#5	keep	no	A seed that is always the same would silently end the random search.	-
+lib/testing/property-runs.test.ts#6	delete	no	The fault shows in the output of the run.	nothing, accepted
+lib/testing/reference-digests.test.ts#1	keep	no	Rule over the real files: a changed test workload must not pass as the reviewed one.	- || -
+lib/testing/reference-digests.test.ts#2	rows	no	The refusal matters; the wording of the advice does not.	Keep `toHaveLength(1)` and the `workload digest ... but this tree gives ...` assertion. Drop the three assertions on `rekey-workload --from`, 'needs no local stack' and 'recalibrate from five runs'.
+lib/testing/reference-digests.test.ts#3	rows	no	The refusal matters; one advice text is enough.	Keep `toHaveLength(1)` and the `rekey-workload --from` assertion. Drop the `'calibrating'` assertion.
+lib/testing/reference-digests.test.ts#4	delete	no	The rule test runs on CI machines other than the reference's own, so a machine check would fail there.	performance-references.test.ts#1 || performance-references.test.ts#1
+lib/testing/reference-digests.test.ts#5	delete	no	The later case uses the printed entries of both kinds and shows that they clear the failure.	reference-digests.test.ts#6 || reference-digests.test.ts#6
+lib/testing/reference-digests.test.ts#6	keep	no	A printed entry that does not clear the failure leaves a PR with moved measured code no documented way to green.	- || -
+lib/testing/reference-digests.test.ts#7	delete	no	A required step without a reference fails when its evidence is judged.	lab-evidence.test.ts "a record without a reference fails a required step wherever ceilings count" || lab-count-references.test.ts "every required lab step has a reference at its current measurement and workload digest"
+lib/testing/reference-digests.test.ts#8	delete	no	The next case re-keys the same way and replays the history against the counts.	reference-digests.test.ts#9 || reference-digests.test.ts#9
+lib/testing/reference-digests.test.ts#9	keep	no	A workload edit that does not move the digest makes the lab gate compare against another workload and pass.	- || -
+lib/testing/reference-digests.test.ts#10	delete	no	Re-keying references of the manual wall-clock tool by spread; the file is reviewed and validated when read.	performance-baselines.test.ts#1 || performance-references.test.ts#1 and performance-baselines.test.ts#1
+lib/testing/release-gate.test.ts#1	keep	yes	The basic proof that a green full run on the commit verifies, from exactly these two GitHub endpoints.	- || -
+lib/testing/release-gate.test.ts#2	keep	yes	Trusting check-runs or commit statuses again would let another app verify a release.	- || -
+lib/testing/release-gate.test.ts#3	delete	yes	The nightly runs the same reader over the same row, checked in the script.	lib/testing/nightly-skip.test.ts#1 (row `ci.yml` with `workflow_dispatch`)
+lib/testing/release-gate.test.ts#4	delete	yes	The nightly runs the same reader over the same two rows, checked in the script.	lib/testing/nightly-skip.test.ts#1 (rows `head_sha: OTHER` and `job_sha: OTHER`)
+lib/testing/release-gate.test.ts#5	keep	yes	A failure on a later page being missed would release a red commit; also a manual run after red.	- || -
+lib/testing/release-gate.test.ts#6	delete	yes	The later attempt is proven in #16, and #1 asserts the address with every attempt.	lib/testing/release-gate.test.ts#16 and #1
+lib/testing/release-gate.test.ts#7	rows	yes	Every conclusion but success takes one branch.	Keep `'failure'` and `'timed_out'`; drop `'cancelled'` and `'stale'` from the list.
+lib/testing/release-gate.test.ts#8	delete	yes	The second decision of #20 proves the same.	lib/testing/release-gate.test.ts#20
+lib/testing/release-gate.test.ts#9	rows	yes	One refused and one failed answer cover both branches.	Keep the answers with status `'403'` and `'502'` in all three modes; drop those with `'429'` and `'404'`.
+lib/testing/release-gate.test.ts#10	keep	yes	An error object or an empty answer read as no runs would hide a red run.	- || -
+lib/testing/release-gate.test.ts#11	delete	yes	Same stop as in #10.	lib/testing/release-gate.test.ts#10
+lib/testing/release-gate.test.ts#12	rows	yes	Four malformed samples repeat others of the same field.	Drop `{ conclusion: 'success\n' }`, `{ html_url: 'https://github.test/attempt/1\n' }`, `{ status: null }` and the last two statements (the `2026-02-30` check and its `expectStopped`). All other rows stay.
+lib/testing/release-gate.test.ts#13	move	yes	One foreign environment can be proven in #14, which already checks every address.	In #14 call `decide('scheduled', { GH_TOKEN: TOKEN, GITHUB_API_URL: 'https://api.elsewhere.test', GITHUB_REPOSITORY: 'someone/else' })` and make its URL loop expect `toStartWith('https://api.github.com/repos/werk-flow/werkflow-app/')`. Then delete #13.
+lib/testing/release-gate.test.ts#14	keep	yes	The token could leak into process arguments or logs of a public repository.	- || -
+lib/testing/release-gate.test.ts#15	keep	yes	A scheduled release would undo a rollback by shipping the broken code again.	- || -
+lib/testing/release-gate.test.ts#16	keep	yes	A rerun still in progress would be hidden by the older green attempt.	- || -
+lib/testing/release-gate.test.ts#17	keep	yes	A truncated job list could hide the newest failure and release a red commit.	- || -
+lib/testing/release-gate.test.ts#18	keep	yes	A malformed run row skipped silently could hide a red run.	- || -
+lib/testing/release-gate.test.ts#19	rows	yes	One check refuses every invalid attempt.	Keep `undefined`; drop `0`, `1.5` and `'1'` from the list.
+lib/testing/release-gate.test.ts#20	keep	yes	A cancelled rerun without Check would let the older pass verify, or a later green would be ignored.	- || -
+lib/testing/release-gate.test.ts#21	keep	yes	Pagination shifting during the read repeats a row and hides another while the count still matches.	- || -
+lib/testing/release-promote.test.ts#1	keep	yes	The PROD Vercel token could leak into process arguments, a CLI or the public log.	- || -
+lib/testing/release-promote.test.ts#2	keep	yes	The normal release path: the promoted build and the id that the smoke check then reads.	- || -
+lib/testing/release-promote.test.ts#3	delete	yes	#7 proves the same.	lib/testing/release-promote.test.ts#7
+lib/testing/release-promote.test.ts#4	keep	yes	A failed production build would stop the release half done, or the wrong build would be promoted.	- || -
+lib/testing/release-promote.test.ts#5	keep	yes	Endless paid rebuilds or a promoted broken build after a second failure.	- || -
+lib/testing/release-promote.test.ts#6	keep	yes	A release would report success while production still serves the old build.	- || -
+lib/testing/release-promote.test.ts#7	keep	yes	A release that is live would be reported as failed after one unanswered lookup.	- || -
+lib/testing/release-selection.test.ts#1	keep	yes	A release would ship a commit other than the one that was tested.	- || -
+lib/testing/release-selection.test.ts#2	keep	yes	A fallback could ship an untested side-branch commit or one newer than the dispatch.	- || -
+lib/testing/release-selection.test.ts#3	rows	yes	The gate cases prove the other states; one row proves that the selection uses them.	Keep `'failure'`; drop `'cancelled'` and `'pending'`. Cover: lib/testing/release-gate.test.ts#16 and #20
+lib/testing/release-selection.test.ts#4	keep	yes	Code older than the migrations already applied to PROD could ship.	- || -
+lib/testing/release-selection.test.ts#5	keep	yes	A manual release would silently ship another commit, or an unverified one would ship.	- || -
+lib/testing/release-selection.test.ts#6	keep	yes	Unreadable evidence about a newer commit would let an older pass ship without a decision.	- || -
+lib/testing/release-selection.test.ts#7	keep	yes	A later job reading github.sha instead of the selected commit would ship or audit the wrong tree.	- || -
+lib/testing/release-selection.test.ts#8	keep	yes	A fallback with a renamed function would fail after PROD's migrations already ran.	- || -
+lib/testing/release-selection.test.ts#9	keep	yes	A missing edge function would be skipped silently in a normal release.	- || -
+lib/testing/release-selection.test.ts#10	keep	yes	Rollback's schema guard would read the wrong commit and allow a target older than PROD's schema.	- || -
+lib/testing/release-smoke.test.ts#1	delete	yes	#5 passes only when counts without a server error pass.	lib/testing/release-smoke.test.ts#5
+lib/testing/release-smoke.test.ts#2	keep	yes	A release answering with server errors would pass its smoke check.	- || -
+lib/testing/release-smoke.test.ts#3	rows	yes	Three rows cover the no-request and the unreadable branch; the fourth repeats the last.	Drop the row `{ summary: [{ dimensions: {}, values: { value: 1 } }] }`. Keep the other three.
+lib/testing/release-smoke.test.ts#4	delete	yes	A failed request leaves an unreadable answer, which #3 refuses.	lib/testing/release-smoke.test.ts#3 (its row `{ queryId: 'q' }`)
+lib/testing/release-smoke.test.ts#5	keep	yes	Without the build filter or status grouping the check counts another build and passes silently.	- || -
+lib/testing/release-smoke.test.ts#6	keep	yes	No other case proves the time window that is read.	-
+lib/testing/release-smoke.test.ts#7	delete	no	Wording of a log line.	nothing, accepted || nothing, accepted
+lib/testing/release-smoke.test.ts#8	delete	yes	The scan over every CI script proves the same.	lib/conventions/script-secrets-off-argv.test.ts 'no .github/scripts shell script puts a credential in a program’s arguments'
+lib/testing/responsiveness-tolerance.test.ts#1	delete	no	Copies the formula; the evidence check proves values inside and outside the limit for both targets.	latency-evidence.test.ts "an observed removal keeps the same hard deadline …" and "unbaselined Golden calendar readiness …" || latency-evidence.test.ts "a freshness sample over the target but inside the tolerance is recorded and does not fail"
+lib/testing/responsiveness-tolerance.test.ts#2	rows	no	The other reader's cover, latency-evidence#3, goes too, so the slow and the failed branch stay here.	Keep the `over(8000)` assertion and the `mutation failed` rejection. Drop the `1500` and the `over(2500)` assertions.
+lib/testing/retarget-notice.test.ts#1	keep	yes	A job named Check, or another event, could displace the real Check of a PR head again.	- || -
+lib/testing/retarget-notice.test.ts#2	keep	yes	A branch name could be run as shell code, or the job could gain rights or check out PR code.	- || -
+lib/testing/retarget-notice.test.ts#3	delete	no	Wording of a comment; a failed call turns the job red.	nothing, accepted || nothing, accepted
+lib/testing/rollback-switch.test.ts#1	keep	yes	A promote or rebuild in a rollback would not go back to the known build, or newer builds would take over.	- || -
+lib/testing/rollback-switch.test.ts#2	keep	yes	A retried rollback would fail on Vercel's refusal although the build already serves.	- || -
+lib/testing/rollback-switch.test.ts#3	keep	yes	Skipping the switch would let the next production build replace the rolled back one.	- || -
+lib/testing/rollback-switch.test.ts#4	keep	yes	Production would be switched to a broken build during an incident.	- || -
+lib/testing/rollback-target.test.ts#1	keep	yes	A rollback could choose a build that never served production.	- || -
+lib/testing/rollback-target.test.ts#2	delete	yes	#8 proves the same.	lib/testing/rollback-target.test.ts#8
+lib/testing/rollback-target.test.ts#3	keep	yes	A named target would be ignored and another release would serve.	- || -
+lib/testing/rollback-target.test.ts#4	delete	yes	#9 proves the same.	lib/testing/rollback-target.test.ts#9
+lib/testing/rollback-target.test.ts#5	keep	yes	Code that was never released could reach production through a rollback.	- || -
+lib/testing/rollback-target.test.ts#6	rows	yes	A short sha finds no build and stops anyway; the second half is the only proof.	Drop `builds('dpl_three', RELEASES)` and the 'full 40-character commit sha' assertion. Keep the rest. New title: 'no older build that served is refused'.
+lib/testing/rollback-target.test.ts#7	keep	yes	Old code would run against a schema whose columns are gone.	- || -
+lib/testing/rollback-target.test.ts#8	keep	yes	After a rebuild, creation time would send a rollback forward to the broken release.	- || -
+lib/testing/rollback-target.test.ts#9	keep	yes	A retried rollback would switch to another build of the same commit.	- || -
+lib/testing/rollback-target.test.ts#10	keep	yes	Without the schema position the guard against destructive migrations would silently be skipped.	- || -
+lib/testing/rollback-target.test.ts#11	keep	yes	A marker the lint accepts but the guard misses would allow a rollback that breaks production.	- || -
+lib/testing/route-render-count.test.ts#1	delete	no	Loud in the journeys: the measured count must equal the entry.	lib/testing/route-render-count.test.ts#3
+lib/testing/route-render-count.test.ts#2	rows	no	An unknown key changes no limit.	Drop the last assertion (`note: 'x'`). Keep the real file and the `renders: 2` sample.
+lib/testing/route-render-count.test.ts#3	keep	no	A save that renders its page twice would pass the golden journeys.	- || -
+lib/testing/ruleset-check.test.ts#1	keep	yes	The accepting case: a check that never closes hides real drift in a standing alert.	- || -
+lib/testing/ruleset-check.test.ts#2	keep	yes	The queue switched off or Check no longer required in GitHub's settings would go unnoticed.	- || -
+lib/testing/ruleset-check.test.ts#3	rows	yes	One loop checks both branches, and #4 proves it for production.	Keep the `main` half. Drop `production` and its assertion. New title: 'an exclusion that takes main out of its ruleset is drift'.
+lib/testing/ruleset-check.test.ts#4	rows	yes	The bypass check is the same loop for both branches.	Drop the assertion with `'pull_requests_only'`. Keep the production bypass, `enforcement: 'evaluate'` and the missing `update` rule.
+lib/testing/ruleset-check.test.ts#5	keep	yes	An unreadable ruleset could pass as clean and close an open drift alert.	- || -
+lib/testing/ruleset-check.test.ts#6	keep	yes	GitHub leaving out the bypass field would be read as an answer although it proves nothing.	- || -
+lib/testing/ruleset-check.test.ts#7	delete	yes	#6 proves that an unreadable ruleset is never clean.	lib/testing/ruleset-check.test.ts#6
+lib/testing/seed-world-plan.test.ts#1	delete	no	Random ids and a fixed address format; a collision or an overlong address fails the seed at once.	loud failure of the seed || loud failure of the first seed
+lib/testing/seed-world-plan.test.ts#2	keep	no	The fault is a rare random failure whose cause nobody would find.	-
+lib/testing/seed-world-plan.test.ts#3	delete	no	Fixture names; a shorter one only weakens the check on wrapping text.	nothing, accepted || nothing, accepted
+lib/testing/seed-world-plan.test.ts#4	delete	no	The next case shows the record is written before any resource; lint refuses a missing await.	seed-world-plan.test.ts#5; lint rule on floating promises || seed-world-plan.test.ts#5
+lib/testing/seed-world-plan.test.ts#5	keep	no	Without the ownership record a failed seed leaves accounts on the shared stack that nothing can clean up.	- || -
+lib/testing/seed-world-plan.test.ts#6	delete	no	One status assignment; a wrong one refuses the next diagnostic run loudly.	loud: "incomplete seed" || loud failure on first use; the refusal in seed-world-plan.test.ts#5
+lib/testing/shift-clock.test.ts#1	keep	yes	The accepting case for the date runs and for browser shards near midnight.	- || -
+lib/testing/shift-clock.test.ts#2	delete	yes	The same clock check stops both; #3 and #5 stay.	lib/testing/shift-clock.test.ts#3 and #5
+lib/testing/shift-clock.test.ts#3	keep	yes	A leg on the real date would pass and prove nothing.	- || -
+lib/testing/shift-clock.test.ts#4	delete	yes	The same clock check stops both; #3 and #5 stay.	lib/testing/shift-clock.test.ts#3 and #5
+lib/testing/shift-clock.test.ts#5	keep	yes	An empty clock value slipping through the comparison would fake the proof.	- || -
+lib/testing/shift-clock.test.ts#6	delete	no	The next case also waits through a refusal and checks the calls.	shift-clock.test.ts#7 || shift-clock.test.ts#7
+lib/testing/shift-clock.test.ts#7	keep	no	Auth keeping a connection to the stopped Postgres makes shifted shards fail at random, also on PRs.	- || -
+lib/testing/shift-clock.test.ts#8	delete	no	Without the bound the job timeout ends the leg red.	job timeout, loud || the job timeout
+lib/testing/shift-clock.test.ts#9	delete	yes	#10 proves the same.	lib/testing/shift-clock.test.ts#10
+lib/testing/shift-clock.test.ts#10	keep	yes	A clock that jumped back during the leg would count as proof for the future date.	- || -
+lib/testing/shift-clock.test.ts#11	delete	no	Only runs after the job already failed.	nothing, accepted || nothing, accepted
+lib/testing/staging-budget.test.ts#1	keep	yes	A missing file in the sparse checkout or a wrong range makes the charges unreadable and stops or uncaps builds.	- || -
+lib/testing/staging-budget.test.ts#2	keep	yes	Staging would keep building beyond the paid credit.	- || -
+lib/testing/staging-budget.test.ts#3	rows	yes	Every unreadable answer meets one refusal; both modes and an empty answer are enough.	Keep `unreadable(true)`, the first `unreadable(false)`, and the empty `charges` file with its check. Drop the `{"message":...}` charges with its check, the second `answerCharges(0.4)` and the loop over `deployments`. Cover: lib/testing/ci/vercel-budget.test.ts#10 and #12
+lib/testing/staging-budget.test.ts#4	delete	yes	#3 proves the same.	lib/testing/staging-budget.test.ts#3
+lib/testing/staging-budget.test.ts#6	keep	yes	A production fix could not reach staging once the budget is used up.	- || -
+lib/testing/staging-budget.test.ts#7	keep	yes	A dispatch by hand counted as the nightly would build without readable charges.	- || -
+lib/testing/staging-budget.test.ts#8	keep	yes	A deploy job that ignores the verdict would spend without limit.	- || -
+lib/testing/staging-budget.test.ts#9	keep	yes	The nightly builds on unreadable charges, so without this alert nobody knows that the limit is off.	- || -
+lib/testing/staging-budget.test.ts#10	keep	no	A paused run taken for a deploy makes staging proofs run against an older build.	- || -
+lib/testing/staging-deploy.test.ts#1	keep	yes	The staging job could create a production deployment or a build of another commit.	- || -
+lib/testing/staging-deploy.test.ts#2	delete	no	#1 proves the same.	lib/testing/staging-deploy.test.ts#1
+lib/testing/staging-deploy.test.ts#3	delete	no	#4 proves the same.	lib/testing/staging-deploy.test.ts#4
+lib/testing/staging-deploy.test.ts#4	keep	yes	Vercel's text could forge the line that lets agents read a production build log.	- || -
+lib/testing/staging-deploy.test.ts#5	keep	no	The shared Vercel caller also promotes releases; without the wait one rate limit stops a release half way.	- || -
+lib/testing/staging-deploy.test.ts#6	keep	no	The main limit of the waits; without it a deploy could retry without end.	-
+lib/testing/staging-deploy.test.ts#7	delete	no	A zero budget is the same comparison; the harm is a delay before the promote.	staging-deploy.test.ts#6 || staging-deploy.test.ts#8 for the budget; the delay: nothing, accepted
+lib/testing/staging-deploy.test.ts#8	delete	no	#6 proves the same limit.	lib/testing/staging-deploy.test.ts#6
+lib/testing/staging-deploy.test.ts#9	delete	no	A cut-off answer is not valid JSON, and jq then fails the script.	loud jq failure under set -e || staging-deploy.test.ts#11 (curl exit 7)
+lib/testing/staging-deploy.test.ts#10	delete	no	The check of the id format is proven with an odd id in the log case.	staging-deploy.test.ts#4 || staging-deploy.test.ts#4 (its last part)
+lib/testing/staging-deploy.test.ts#11	delete	no	Loud: the deploy fails at its deadline.	loud failure: the deploy job ends red
+lib/testing/staging-deploy.test.ts#12	keep	no	A failed build ending green would count as the deployed commit for staging proofs.	- || -
+lib/testing/staging-deploy.test.ts#13	keep	yes	Another ref could dispatch staging, or a red full run would silently leave staging stale.	- || -
+lib/testing/staging-deploy.test.ts#14	delete	yes	The second expectation of #15 proves the same.	lib/testing/staging-deploy.test.ts#15
+lib/testing/staging-deploy.test.ts#15	keep	yes	A paused run taken for a deploy would leave staging stale, or a built main would be paid for twice.	- || -
+lib/testing/staging-deploy.test.ts#16	delete	no	An older deployed commit starting a dispatch is asserted in the pause case, "none" on the reader.	staging-deploy.test.ts#15 and staging-budget.test.ts#10 || staging-deploy.test.ts#15 and #18
+lib/testing/staging-deploy.test.ts#17	keep	no	A failed read would silently skip the nightly staging build or start a paid one without evidence.	- || -
+lib/testing/staging-deploy.test.ts#18	delete	no	The script stops on any failed command, and this one is its last.	`set -euo pipefail` in .github/scripts/dispatch-staging.sh
+lib/testing/staging-door.test.ts#1	keep	yes	A changed header pattern that no longer recognises the closed door would leave no working proof that staging is closed.	- || -
+lib/testing/staging-door.test.ts#2	rows	yes	Two refused answers repeat others.	Drop the rows with `status: '302'` and `x-vercel-mitigated: deny-other`. Keep the other four.
+lib/testing/staging-door.test.ts#3	delete	no	The fault is one loud, wrong alert.	nothing, accepted
+lib/testing/staging-door.test.ts#4	delete	yes	#2 proves the same.	lib/testing/staging-door.test.ts#2
+lib/testing/staging-door.test.ts#5	delete	no	Manual proof switch: a broken one shows itself as a green proof run to the person who started it.	loud failure: the proof run would not turn red || A green manual proof run; lib/testing/ci/workflows.test.ts "each health check can be proven, runs in its job, and reads a secret when it checks one"
+lib/testing/staging-holds-migrations.test.ts#1	keep	yes	The release gate accepts a complete ledger and hands the token to curl's config only, never to arguments or children.	- || -
+lib/testing/staging-holds-migrations.test.ts#2	delete	yes	#1 proves the same.	lib/testing/staging-holds-migrations.test.ts#1
+lib/testing/staging-holds-migrations.test.ts#3	keep	yes	A rewritten curl call that expands the token on a traced line would print it in public logs.	- || -
+lib/testing/staging-holds-migrations.test.ts#4	keep	yes	The gate's core: a release with a migration staging never applied must stop.	- || -
+lib/testing/staging-holds-migrations.test.ts#5	rows	yes	Every refused status stops the release; only the wording differs.	Keep only the `'401'` row with the status, the `could not be read` and the cause assertions. Drop the rows `'403'`, `'404'`, `'429'`, `'500'` and `'302'` and the 'applies nothing to PROD' assertion. Cover: lib/testing/staging-holds-migrations.test.ts#3 (a 403) and #7
+lib/testing/staging-holds-migrations.test.ts#6	keep	yes	A cut-off answer with status 201 could otherwise count as a complete ledger and open the release gate.	- || -
+lib/testing/staging-holds-migrations.test.ts#7	rows	yes	Three answers cover empty, wrong content and no JSON.	Keep `'[]'`, the `BODY_MARKER` version and `'not json'`. Drop `{ result: [] }`, the numeric version, the two documents and the version with a newline.
+lib/testing/staging-security-workflow.test.ts#1	rows	yes	The events and the deploy order are proven elsewhere; the run after the migration is not.	Keep the `migrate` `if`, and the `security` `needs` and `if` assertions with their comment. Drop both `on` assertions and the `deploy` `needs` assertion. New title: 'it runs after the migration, on main only'. Cover: lib/testing/ci/workflows.test.ts 'each workflow has exactly its listed events and jobs' and lib/testing/staging-budget.test.ts#8
+lib/testing/staging-security-workflow.test.ts#2	rows	yes	The conditions are proven with the budget; another script looks for this job name.	Drop the `budget` `if` and `deploy` `if` assertions with the comment. Keep the name 'Deploy staging' and the deploy command. New title: 'the deploy job keeps its name and command'. Cover: lib/testing/staging-budget.test.ts#8
+lib/testing/staging-security-workflow.test.ts#3	keep	yes	A changed concurrency group would let two staging migrations overlap or drop a waiting run.	- || -
+lib/testing/staging-security-workflow.test.ts#4	keep	yes	`continue-on-error` or an install beside the token would silently disarm the live security check.	- || -
+lib/testing/staging-security-workflow.test.ts#5	keep	yes	A second secret, or the write URL in the job environment, would reach code that needs only the read token.	- || -
+lib/testing/staging-security-workflow.test.ts#6	keep	yes	A lost `!cancelled()` or result would leave failed staging migrations and security findings without an alert.	- || -
+lib/testing/staging-security-workflow.test.ts#7	keep	yes	A skipped result that counted as good would close the deploy alert on every push.	-
+lib/testing/staging-security-workflow.test.ts#8	rows	yes	The job list is pinned for every workflow; the permissions are not.	Drop only the `Object.keys(Object(staging.at('jobs')))` assertion. Everything else stays. Cover: lib/testing/ci/workflows.test.ts 'each workflow has exactly its listed events and jobs'
+lib/testing/staging-security-workflow.test.ts#9	keep	yes	An import outside the sparse checkout breaks the live security check on main, after the merge, where no PR check sees it.	- || -
+lib/testing/staging-security-workflow.test.ts#10	keep	yes	A finding that no longer sets exit code 1 would let an unsafe staging schema pass silently.	- || -
+lib/testing/staging-security-workflow.test.ts#11	rows	yes	Two samples prove that the job fails and prints no token; the module proves the others.	Keep the missing token and `'expired-token'`. Drop `runCheck(503, ...)`, `runCheck(201, 'provider body')` and the `{"message":...}` one. Cover: lib/testing/spec-support/cloud-security.test.ts#2 and #3
+lib/testing/test-email-ownership.test.ts#1	delete	no	#4 proves the same.	lib/testing/test-email-ownership.test.ts#4
+lib/testing/test-email-ownership.test.ts#2	keep	yes	A loosened suffix or label check would let test cleanup delete a user of another run or a real person.	- || -
+lib/testing/test-email-ownership.test.ts#3	move	yes	Only the refusal of a foreign world is not proven in #4.	Add to #2: `expect(() => preserveOwnedTestEmails({ runId: 'owner123' }, { runId: 'other123' })).toThrow('different owned world');`. Then delete #3. Cover of the stale save: lib/testing/test-email-ownership.test.ts#4
+lib/testing/test-email-ownership.test.ts#4	keep	yes	Losing the journalled email leaves signup users behind that cleanup never finds.	- || -
+lib/testing/vercel-build-step.test.ts#1	delete	no	A second command line makes the weekly comparison with the project setting fail.	loud failure: weekly `vercel-build-step` check || The weekly health check vercel-build-step fails
+lib/testing/vercel-build-step.test.ts#2	keep	yes	A changed condition would skip production builds, so a release would ship nothing.	- || -
+lib/testing/vercel-build-step.test.ts#3	delete	no	Loud: a skipped build turns the deploy job red.	loud failure: Deploy staging ends red
+lib/testing/vercel-build-step.test.ts#4	keep	yes	A changed condition would build every pushed branch and spend the paid Vercel credit.	- || -
+lib/testing/vercel-build-step.test.ts#5	keep	no	The accepting half of the drift check; without it the check could reject every setting.	- || -
+lib/testing/vercel-build-step.test.ts#6	keep	no	A comparison that no longer fails would hide a setting that builds every branch at our cost.	- || -
+lib/testing/vercel-build-step.test.ts#7	delete	no	An empty setting also differs from the committed command, so only the wording is at stake.	lib/testing/vercel-build-step.test.ts#6 || lib/testing/vercel-build-step.test.ts#6
+lib/testing/vercel-build-step.test.ts#8	delete	no	An unreadable project yields no command, which fails the comparison anyway; this pins the message.	lib/testing/vercel-build-step.test.ts#6 || lib/testing/vercel-build-step.test.ts#6 (anything but the committed command fails)
+lib/testing/vercel-build-step.test.ts#9	delete	no	Trivial guard: without a token the request is refused and the check fails.	loud failure: weekly check || The weekly step fails with HTTP 401 or 403
+lib/testing/vercel-build-step.test.ts#10	delete	no	Manual proof switch: a broken one shows itself as a green proof run.	loud failure: the proof run would not turn red || A green manual proof run
+lib/testing/vercel-build-step.test.ts#11	delete	no	The switch's comparison is trivial; a wrong match fails the step of another manual proof run.	loud failure in the manual run || nothing, accepted
+lib/testing/visual-local-change.test.ts#1	delete	no	Identical screens reporting differences would fail every visual reference at once.	loud failure: visual reference specs || Every audit:visual reference run fails loudly
+lib/testing/visual-local-change.test.ts#2	delete	no	Two identical truncated captures are not realistic; Playwright writes and decodes both files itself.	nothing, accepted || nothing, accepted
+lib/testing/visual-local-change.test.ts#3	delete	no	Guards against a shortcut on file size nobody plans; the count of differing pixels is proved elsewhere.	lib/testing/visual-local-change.test.ts#4 || lib/testing/visual-local-change.test.ts#4
+lib/testing/visual-local-change.test.ts#4	keep	no	A window without overlap or a wrong red test would pass redrawn elements in every visual reference silently.	- || -
+lib/testing/visual-local-change.test.ts#5	delete	no	A window that counts too much fails visual references visibly instead of hiding a change.	loud failure: visual reference specs || Every audit:visual reference run fails loudly
+lib/testing/workflow-call-permissions.test.ts#1	keep	yes	Keeps the rule from passing vacuously when its call pattern stops matching.	- || -
+lib/testing/workflow-call-permissions.test.ts#2	keep	yes	Rule over the real workflows: a missing grant stops the release, the nightly and the full run from starting.	- || -
+lib/testing/workflow-call-permissions.test.ts#3	rows	yes	One wildcard sample is enough; #2 checks every real call.	Keep `const plan` and the first assertion (`toContain('issues: read')`). Drop every later assertion and the comment. New title: 'a wildcard asks for every scope'. Cover: lib/testing/workflow-call-permissions.test.ts#2
+lib/testing/workflow-call-permissions.test.ts#4	keep	yes	If job permissions stopped overriding the workflow's, the rule would miss exactly the fault that stopped releases before.	- || -
