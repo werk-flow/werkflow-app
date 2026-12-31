@@ -1,0 +1,49 @@
+import { expect, test } from '@playwright/test';
+import { openContractFixture } from './open-fixture';
+
+for (const role of ['admin', 'employee'] as const) {
+  for (const width of [320, 375]) {
+    test(`the ${role}'s ${width} px week stands where the person left it after every return from a job`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 640 });
+      await page.clock.setFixedTime(new Date('2026-09-08T10:00:00Z'));
+      await page.addInitScript((hash) => {
+        location.hash = hash;
+      }, role);
+      await openContractFixture(page, 'calendar-return', { stylesheet: true, heading: 'Kalender' });
+      const pane = page.getByRole('region', { name: 'Kalenderansicht', exact: true });
+      const visit = (title: string) => pane.getByRole('button', { name: title });
+      const openAndReturn = async (job: string, title: string) => {
+        const top = async () => (await visit(title).boundingBox())?.y ?? Infinity;
+        const before = await top();
+        await page.evaluate((number) => window.openCalendarJob(number), job);
+        await expect(page.getByRole('heading', { name: 'Auftrag', exact: true })).toBeVisible();
+        await page.goBack();
+        await expect(pane).toBeVisible();
+        await expect
+          .poll(async () => Math.abs((await top()) - before), { message: `${title} after ${job}` })
+          .toBeLessThanOrEqual(1);
+      };
+
+      await visit('Wartung 10. früh').scrollIntoViewIfNeeded();
+      await openAndReturn('A-1', 'Wartung 10. früh');
+      // The router sorts the hidden pages anew from the second departure on.
+      await openAndReturn('A-2', 'Wartung 10. früh');
+
+      // A newer place counts, whether the person scrolled there or chose a date.
+      await visit('Wartung 11. spät').scrollIntoViewIfNeeded();
+      await openAndReturn('A-1', 'Wartung 11. spät');
+      await page.getByRole('button', { name: 'Heute', exact: true }).click();
+      await expect(visit('Wartung 8. früh')).toBeInViewport();
+      await expect(visit('Wartung 11. spät')).not.toBeInViewport();
+      await openAndReturn('A-2', 'Wartung 8. früh');
+      const sunday = pane.getByRole('button', { name: 'So 13.9.', exact: true });
+      await sunday.click();
+      await expect(sunday).toBeInViewport({ ratio: 1 });
+      await openAndReturn('A-1', 'Wartung 11. spät');
+      await expect(sunday).toHaveAttribute('aria-pressed', 'true');
+      await expect(sunday, 'the date strip still shows the chosen day').toBeInViewport({ ratio: 1 });
+    });
+  }
+}
