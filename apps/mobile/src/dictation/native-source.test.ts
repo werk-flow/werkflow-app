@@ -6,7 +6,7 @@ import { expect, test } from 'bun:test';
 const folder = new URL('../../modules/dictation/', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, folder), 'utf8');
 
-const android = ['Dictation.java', 'GermanModelCallback.java', 'DictationModule.kt']
+const android = ['Dictation.java', 'GermanModelCallback.java', 'GermanDownload.java', 'DictationModule.kt']
   .map((file) => read(`android/src/main/java/werkflow/dictation/${file}`))
   .join('\n');
 const ios = [
@@ -22,9 +22,8 @@ const ios = [
 
 test('Android makes only the on-device recognizer, and only from Android 13', () => {
   expect(android.match(/create\w*SpeechRecognizer\(/g)).not.toContain('createSpeechRecognizer(');
-  expect(android).toContain(
-    'if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) throw UnsupportedOperationException()\n' +
-      '      SpeechRecognizer.createOnDeviceSpeechRecognizer(context)',
+  expect(android).toMatch(
+    /if \(Build\.VERSION\.SDK_INT < Build\.VERSION_CODES\.TIRAMISU\) throw UnsupportedOperationException\(\)\s+SpeechRecognizer\.createOnDeviceSpeechRecognizer\(context\)/,
   );
 });
 
@@ -43,8 +42,14 @@ test('sound and words stay in memory', () => {
 });
 
 test('only the install function loads a model', () => {
-  expect(android.match(/triggerModelDownload\(/g)).toHaveLength(2);
-  expect(android.split('private suspend fun installGerman(')[0]).not.toContain('triggerModelDownload(');
+  const [before, install] = read('android/src/main/java/werkflow/dictation/DictationModule.kt').split(
+    'private suspend fun installGerman(',
+  );
+  const loads = /triggerModelDownload\(|GermanDownload\.start\(/g;
+  expect(before).not.toMatch(loads);
+  expect(install?.match(loads)).toHaveLength(2);
+  // Only `GermanDownload.start` reaches the two in its own file.
+  expect(android.match(/triggerModelDownload\(/g)).toHaveLength(3);
   expect(ios.match(/downloadAndInstall\(/g)).toHaveLength(1);
   expect(ios.split('func installGerman()')[0]?.split('AnalyzerRecognizer: Recognizer').at(-1)).not.toContain(
     'downloadAndInstall',

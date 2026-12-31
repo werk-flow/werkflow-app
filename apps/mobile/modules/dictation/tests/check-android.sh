@@ -11,7 +11,7 @@ mkdir "$out/sdk" "$out/host"
 javac --release 17 -Xlint:all,-options -Werror -cp "$ANDROID_JAR" -d "$out/sdk" "$source"/*.java
 echo "Compiled against $ANDROID_JAR"
 javac --release 17 -cp "$ANDROID_JAR" -d "$out/host" "$source"/*.java tests/android/*/*.java tests/*.java
-for test in GermanModelCallbackTest DictationTest; do
+for test in GermanModelCallbackTest GermanDownloadTest DictationTest; do
   java -cp "$out/host:$ANDROID_JAR" "werkflow.dictation.$test"
   echo "$test passed"
 done
