@@ -1,11 +1,13 @@
 // Rule test: a period finding names its real cause (werk-flow/werkflow-planning#47, #48).
 import { describe, expect, test } from 'bun:test';
 
+import { EMPTY_HOLIDAY_CALENDAR } from '@/lib/personnel/targets';
+import { type PeriodDailyTarget, resolveEmployeeDailyTargets } from './period-daily-targets';
 import { employeeSetupGaps } from './period-results';
-import type { DailyTargetInput, EmployeePeriodCalculation, TimeActivityInterval } from './types';
+import type { EmployeePeriodCalculation, TimeActivityInterval } from './types';
 
 const { pushEmployeeFindings } = await import('./period-findings');
-const { getDateRange } = await import('./period-sources');
+const { getDateRange, hashPayload } = await import('./period-sources');
 
 const EMPLOYEE = {
   id: 'b1f0c3a2-0000-4000-8000-000000000001',
@@ -16,7 +18,7 @@ const EMPLOYEE = {
 };
 const DATES = getDateRange('2026-09-01', '2026-09-30');
 
-function targets(source: DailyTargetInput['source']): Map<string, DailyTargetInput> {
+function targets(source: PeriodDailyTarget['source']): Map<string, PeriodDailyTarget> {
   return new Map(
     DATES.map((date) => [
       date,
@@ -27,6 +29,7 @@ function targets(source: DailyTargetInput['source']): Map<string, DailyTargetInp
         vacationMinutes: 0,
         sicknessMinutes: 0,
         schoolMinutes: 0,
+        absence: null,
       },
     ]),
   );
@@ -56,15 +59,16 @@ const UNCALCULATED: EmployeePeriodCalculation = {
 
 function findingsFor(input: {
   setup: { hasCompletePolicy: boolean; hasAccount: boolean };
-  targetsByDate: Map<string, DailyTargetInput>;
+  targetsByDate: Map<string, PeriodDailyTarget>;
   intervals?: TimeActivityInterval[];
+  calculation?: EmployeePeriodCalculation;
 }): Array<Record<string, unknown>> {
   const findingPayload: Array<Record<string, unknown>> = [];
   pushEmployeeFindings({
     employee: EMPLOYEE,
     setupGaps: employeeSetupGaps(input.setup),
     policiesByDate: new Map(DATES.map((date) => [date, null])),
-    calculation: UNCALCULATED,
+    calculation: input.calculation ?? UNCALCULATED,
     intervals: input.intervals ?? [],
     targetsByDate: input.targetsByDate,
     shared: {
@@ -164,5 +168,67 @@ describe('Zeit ohne Zuordnung', () => {
         },
       ],
     });
+  });
+});
+
+describe('recorded work on a day of absence', () => {
+  // Monday, 7 September to Sunday, 13 September 2026; Wednesday is a closure day.
+  const week = getDateRange('2026-09-07', '2026-09-13');
+  const conflictIn = (type: 'vacation' | 'sickness' | null, creditedMinutes = 60) => {
+    const spans = [{ startDate: '2026-09-07', endDate: '2026-09-13', dayPortion: 'full' as const }];
+    const absent = (kind: 'vacation' | 'sickness') =>
+      new Map(kind === type ? [[EMPLOYEE.id, spans.map((span) => ({ ...span, type: kind }))]] : []);
+    const { dailyTargets } = resolveEmployeeDailyTargets(EMPLOYEE, new Map(), {
+      sources: {
+        schedules: [],
+        conditions: [],
+        vacations: absent('vacation'),
+        sickness: absent('sickness'),
+        school: new Map(),
+        calendar: { ...EMPTY_HOLIDAY_CALENDAR, closureDays: [{ closureDate: '2026-09-09', label: null }] },
+      },
+      index: { dates: week },
+    });
+    return findingsFor({
+      setup: { hasCompletePolicy: true, hasAccount: true },
+      targetsByDate: new Map(dailyTargets.map((day) => [day.localDate, { ...day, source: 'schedule' }])),
+      calculation: {
+        ...UNCALCULATED,
+        activityBuckets: ['2026-09-09', '2026-09-08', '2026-09-12'].map((localDate) => ({
+          localDate,
+          activityKind: 'work',
+          sourceSeconds: 3_600,
+          sourceMinutes: 60,
+          creditedSeconds: creditedMinutes * 60,
+          creditedMinutes,
+          roundingDeltaSeconds: 0,
+          percentage: 100,
+          sourceIds: [],
+        })),
+      },
+    });
+  };
+
+  test.each(['vacation', 'sickness'] as const)(
+    'during a %s is named on a closure day too, and not on a free Saturday',
+    (type) => {
+      const dates = ['2026-09-08', '2026-09-09'];
+      expect(conflictIn(type)).toEqual([
+        {
+          employee_record_id: EMPLOYEE.id,
+          local_date: null,
+          finding_kind: 'absence_conflict',
+          severity: 'approval_required',
+          // The fingerprint an approval of this finding already carries.
+          source_fingerprint: hashPayload({ employee: EMPLOYEE.id, dates }),
+          explanation: { dates },
+        },
+      ]);
+    },
+  );
+
+  test('is no conflict without an absence or without credited time', () => {
+    expect(conflictIn(null)).toEqual([]);
+    expect(conflictIn('vacation', 0)).toEqual([]);
   });
 });

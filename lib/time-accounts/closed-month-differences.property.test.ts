@@ -21,13 +21,14 @@ const CAUSES = ['absence', 'schedule', 'employment'] as const;
 
 type Minutes = { target: number; vacation: number; sickness: number };
 type Side = { employed: boolean; sick: boolean };
-/** A day at the close and today; on a day off nobody owes time, and a sickness still stores its minutes. */
+/** A day at the close and today; on a day off nobody owes time. */
 type Day = { off: boolean; then: Side; now: Side };
 
 const NONE: Minutes = { target: 0, vacation: 0, sickness: 0 };
-const minutesOf = (planned: number, off: boolean, { employed, sick }: Side): Minutes => {
+/** A month closed before werk-flow/werkflow-planning#1535 counted a sickness on a day off with its planned minutes. */
+const minutesOf = (planned: number, off: boolean, { employed, sick }: Side, before1535 = false): Minutes => {
   if (!employed) return NONE;
-  if (sick) return { ...NONE, sickness: planned };
+  if (sick) return { ...NONE, sickness: off && !before1535 ? 0 : planned };
   return { ...NONE, target: off ? 0 : planned };
 };
 
@@ -41,6 +42,7 @@ const week = fc.array(fc.constantFrom(0, 360, 480), { minLength: 7, maxLength: 7
 const month = fc.record({
   days: fc.array(day, { minLength: DATES.length, maxLength: DATES.length }),
   hasResult: fc.boolean(),
+  closedBefore1535: fc.boolean(),
   /** The Wochenplan at the close and today. */
   weeks: fc.oneof(
     week.map((both) => [both, both] as const),
@@ -68,17 +70,21 @@ if (ownProcess) {
         [
           WORKER,
           {
-            resolvedTargets: days.map(({ now }, index) => ({
+            resolvedTargets: days.map(({ off: isOff, now }, index) => ({
+              isHoliday: false,
+              isClosureDay: isOff,
               outsideEmployment: now.employed ? null : 'after_exit',
               baseTargetMinutes: now.employed ? plannedOn(weekNow, index) : 0,
             })),
             dailyTargets: days.map(({ off: isOff, now }, index) => {
-              const { target, vacation, sickness } = minutesOf(plannedOn(weekNow, index), isOff, now);
+              const planned = plannedOn(weekNow, index);
+              const { target, vacation, sickness } = minutesOf(planned, isOff, now);
               return {
                 localDate: DATES[index],
                 targetMinutes: target,
                 vacationMinutes: vacation,
                 sicknessMinutes: sickness,
+                absence: now.employed && now.sick && planned > 0 ? 'sickness' : null,
               };
             }),
             schedules: [{ id: 'plan', validFrom: JUNE.start, dayMinutes: weekNow }],
@@ -104,10 +110,13 @@ if (ownProcess)
         days = drawn.days;
         const [weekThen] = drawn.weeks;
         weekNow = drawn.weeks[1];
+        const before1535 = drawn.hasResult && drawn.closedBefore1535;
         const minutes = days.map(({ off: isOff, then, now }, index) => ({
           // A person the month left out has no stored minutes on any day.
-          stored: drawn.hasResult ? minutesOf(plannedOn(weekThen, index), isOff, then) : NONE,
+          stored: drawn.hasResult ? minutesOf(plannedOn(weekThen, index), isOff, then, before1535) : NONE,
           now: minutesOf(plannedOn(weekNow, index), isOff, now),
+          // What the month would hold today by the rule it was closed with.
+          nowByItsRule: minutesOf(plannedOn(weekNow, index), isOff, now, before1535),
         }));
         const version = (day_minutes: readonly number[]) => ({ valid_from: JUNE.start, day_minutes });
         const changes = drawn.changes.map(({ cause, from, length }) => ({
@@ -164,7 +173,10 @@ if (ownProcess)
               // Who owed nothing on a day at the close loses none by not having been employed on it.
               employment: wasChanged && (!counted || (!then.employed && before > 0 && !isOff)),
             };
-            return explains[cause] && !Bun.deepEquals(minutes[index]?.stored, minutes[index]?.now);
+            // The rule for days off is no change by itself, and closing again would apply it.
+            const { stored, now: today, nowByItsRule } = minutes[index] ?? {};
+            const differs = !Bun.deepEquals(stored, today) && !Bun.deepEquals(stored, nowByItsRule);
+            return explains[cause] && differs;
           });
           const spans = (named.find((entry) => entry.cause === cause)?.ranges ?? []).map(
             ({ start, end }) => [DATES.indexOf(start), DATES.indexOf(end)] as const,
