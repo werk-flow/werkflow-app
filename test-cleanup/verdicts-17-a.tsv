@@ -1,0 +1,191 @@
+tests/ui-contracts/customer-photos.spec.ts#1	keep	no	A failed sending clears the customer’s address or text, or the repeat sends other values.	-
+tests/ui-contracts/customer-photos.spec.ts#2	keep	no	After a lost answer the page says all arrived although the changed phone number never did.	-
+tests/ui-contracts/customer-photos.spec.ts#3	rows	no	Keep: „Absenden“ names wrong postal code and phone and sends nothing. Drop the line heights and the wording regex: exact pixels and copy.	nothing, accepted
+tests/ui-contracts/customer-photos.spec.ts#4	keep	no	A step without an answer blocks the customer, or „Trotzdem senden“ no longer sends the gaps.	-
+tests/ui-contracts/customer-photos.spec.ts#5	delete	no	Text stays by plain draft state; leftover answers of another topic are dropped by the server.	lib/photo-cases/customer-form.test.ts "an answer the topic does not offer is dropped"
+tests/ui-contracts/customer-photos.spec.ts#6	keep	yes	A lost code answer redeems a new attempt, or a customer with a wrong code or dead link gets stuck.	-
+tests/ui-contracts/customer-photos.spec.ts#7	keep	no	A link that failed to load offers no other try, so the customer cannot send anything.	-
+tests/ui-contracts/customer-photos.spec.ts#8	keep	yes	The full-size photo is uploaded, the upload blocks the way on, or a photo cannot be taken back.	-
+tests/ui-contracts/customer-photos.spec.ts#9	keep	no	A retry by hand or on reconnect sends a new photo id, or the online event no longer retries.	-
+tests/ui-contracts/customer-photos.spec.ts#10	delete	no	A useless retry button is harmless; the no-retry state and reconnect rule are proven elsewhere.	lib/photo-cases/photo-wishes.test.ts#3; tests/ui-contracts/customer-photos.spec.ts#39
+tests/ui-contracts/customer-photos.spec.ts#11	delete	no	Pins button order and fill after a failure; the retry press itself is tested.	tests/ui-contracts/customer-photos.spec.ts#9 and #14
+tests/ui-contracts/customer-photos.spec.ts#12	delete	no	Same state as an unreadable photo: another photo is offered, no retry.	tests/ui-contracts/customer-photos.spec.ts#39
+tests/ui-contracts/customer-photos.spec.ts#13	delete	no	Rare limit of 60 photos a day; pins button order and one phone link, and going on works in every failure.	nothing, accepted
+tests/ui-contracts/customer-photos.spec.ts#14	rows	no	Keep 375 px. Drop 320 and 1280 px, which repeat the grid, and the two pixel checks of the alert.	tests/ui-contracts/customer-photos.spec.ts#14 at 375 px
+tests/ui-contracts/customer-photos.spec.ts#15	delete	no	The place of „Weiter“ from upload to arrival and the safe place of „Foto entfernen“ are checked elsewhere.	tests/ui-contracts/customer-photos.spec.ts#8 and #16
+tests/ui-contracts/customer-photos.spec.ts#16	rows	no	Keep the four cases at 375 px (a late tap must not remove the photo). Drop 320 and 1280 px, which repeat them.	tests/ui-contracts/customer-photos.spec.ts#16 at 375 px
+tests/ui-contracts/customer-photos.spec.ts#17	keep	no	„Trotzdem senden“ sends without a photo still uploading, or without having named the lost one.	-
+tests/ui-contracts/customer-photos.spec.ts#18	keep	yes	The case is sent although the server still holds a photo the customer took back.	-
+tests/ui-contracts/customer-photos.spec.ts#19	delete	yes	The repeat of a removal on reconnect is a pure rule with its own unit test; the online listener is in #9.	lib/photo-cases/photo-wishes.test.ts#10 (reconnect turns a failed removal back to removing); lib/photo-cases/photo-wishes.test.ts#4
+tests/ui-contracts/customer-photos.spec.ts#20	keep	yes	A photo taken back is forgotten once its replacement fails, and stays on the server.	-
+tests/ui-contracts/customer-photos.spec.ts#21	keep	no	The older upload lands after the newer one, so the server keeps the wrong photo.	-
+tests/ui-contracts/customer-photos.spec.ts#22	keep	no	After a reload an interrupted photo is silently missing and the customer sends without knowing.	-
+tests/ui-contracts/customer-photos.spec.ts#23	keep	yes	A reload forgets the removal, and the photo the customer took back is sent.	-
+tests/ui-contracts/customer-photos.spec.ts#24	delete	no	Settling through an upload that restarts is proven on the pure class.	lib/photo-cases/photo-wishes.test.ts#7
+tests/ui-contracts/customer-photos.spec.ts#25	rows	no	Keep 375 px with „arrive“ and „arrive or are lost“. Drop all of 320 px and „are lost“: repeats; drop the button places.	tests/ui-contracts/customer-photos.spec.ts#17 and the two kept rows
+tests/ui-contracts/customer-photos.spec.ts#26	delete	no	Near copy of #17 and #25 that measures button places; a named and an unnamed lost photo are proven there.	tests/ui-contracts/customer-photos.spec.ts#17 and #25
+tests/ui-contracts/customer-photos.spec.ts#27	delete	yes	Sending held back by a failed removal is proven twice; the rest is wording and button places.	tests/ui-contracts/customer-photos.spec.ts#18 and #23
+tests/ui-contracts/customer-photos.spec.ts#28	keep	no	Impatient taps on „Trotzdem senden“ drop a photo that was lost a moment ago and nobody read about.	-
+tests/ui-contracts/customer-photos.spec.ts#29	delete	no	Second branch of the same one-second rule; an impatient press after a visible red line is not worth a loop of two visits.	tests/ui-contracts/customer-photos.spec.ts#28
+tests/ui-contracts/customer-photos.spec.ts#30	keep	no	A double tap on „Absenden“ hits „Trotzdem senden“ or „Zurück“ that moved under the finger.	-
+tests/ui-contracts/customer-photos.spec.ts#31	delete	no	Third variant of the same mis-tap rule, for a finger held down during the change.	tests/ui-contracts/customer-photos.spec.ts#28
+tests/ui-contracts/customer-photos.spec.ts#32	delete	yes	Two calls failing in one order only change a sentence early; nothing is sent either way.	lib/photo-cases/photo-wishes.test.ts#10; tests/ui-contracts/customer-photos.spec.ts#18
+tests/ui-contracts/customer-photos.spec.ts#33	rows	no	Keep Enter on „Absenden“ and the focus back on it after the failure. Drop widths, first-frame top and places.	nothing, accepted
+tests/ui-contracts/customer-photos.spec.ts#34	delete	no	Only a harmless sentence and button places; the failure itself is in #1.	tests/ui-contracts/customer-photos.spec.ts#1
+tests/ui-contracts/customer-photos.spec.ts#35	delete	no	Near copy of #25: line words and button places with two photos.	tests/ui-contracts/customer-photos.spec.ts#25
+tests/ui-contracts/customer-photos.spec.ts#36	keep	no	A screen reader hears every spinner change or never hears that a photo is lost; no audit checks announcements.	-
+tests/ui-contracts/customer-photos.spec.ts#37	keep	no	Keyboard focus falls to the page start each time the pressed button disappears.	-
+tests/ui-contracts/customer-photos.spec.ts#38	keep	yes	Two pictures share an id; the server keeps the first bytes, so the wrong photo is stored.	-
+tests/ui-contracts/customer-photos.spec.ts#39	keep	no	An unreadable or blank picture is uploaded as if it were a photo (HEIC, low memory).	-
+tests/ui-contracts/customer-photos.spec.ts#40	delete	no	The wait for an upload and the named loss are proven by #17 and #25; the way back to the photo by #51.	tests/ui-contracts/customer-photos.spec.ts#17, #25 and #51
+tests/ui-contracts/customer-photos.spec.ts#41	delete	no	A real reload with a stored photo is in the journey.	tests/golden/e20.spec.ts#1, step „Sein Foto kommt an, übersteht ein Neuladen“
+tests/ui-contracts/customer-photos.spec.ts#42	rows	no	Keep „start“, which only the topic reveals. Drop „questions“: same condition, one branch.	tests/ui-contracts/customer-photos.spec.ts#42 „start“
+tests/ui-contracts/customer-photos.spec.ts#43	delete	no	A pixel comparison of a loading placeholder on one page; a small jump stops nobody.	nothing, accepted
+tests/ui-contracts/customer-photos.spec.ts#44	delete	no	Rows and widths of a radio group; its stacking is a registry variant.	tests/ui-contracts/foundation.spec.ts#24
+tests/ui-contracts/customer-photos.spec.ts#45	delete	no	Pins 8 px gaps and equal text heights.	nothing, accepted
+tests/ui-contracts/customer-photos.spec.ts#46	delete	no	Twelve near-identical tests of copy and button places; the running check and one request show in #48.	tests/ui-contracts/customer-photos.spec.ts#48; lib/photo-cases/photo-wishes.test.ts#11 and #12
+tests/ui-contracts/customer-photos.spec.ts#47	delete	no	Whether the spinner is the same element is decoration.	nothing, accepted
+tests/ui-contracts/customer-photos.spec.ts#48	keep	no	A check answer swaps the main button under a press, so „Weiter“ opens the camera instead.	-
+tests/ui-contracts/customer-photos.spec.ts#49	delete	no	The pure rule „asked once“ has its unit test; the request on the page shows in #48.	lib/photo-cases/photo-wishes.test.ts#12; tests/ui-contracts/customer-photos.spec.ts#48
+tests/ui-contracts/customer-photos.spec.ts#50	delete	no	A late answer to a replaced or removed photo is dropped by the pure class.	lib/photo-cases/photo-wishes.test.ts#13
+tests/ui-contracts/customer-photos.spec.ts#51	rows	no	Keep 375 px. Drop 1280 px and the pixel place of the button under its sentence.	tests/ui-contracts/customer-photos.spec.ts#51 at 375 px; lib/photo-cases/photo-wishes.test.ts#14
+tests/ui-contracts/customer-photos.spec.ts#52	delete	no	Sending waits for no check is proven on the pure class.	lib/photo-cases/photo-wishes.test.ts#11
+tests/ui-contracts/customer-record.spec.ts#1	delete	no	Five widths of section order on a fixture, with a cloned row; order of sections is a layout matter.	nothing, accepted
+tests/ui-contracts/customer-record.spec.ts#2	keep	no	A failed customer read unmounts the record and the typed follow-up note is lost.	-
+tests/ui-contracts/customer-record.spec.ts#3	delete	no	Rare: an empty, hidden list failing its refresh. Without the hint the office misses nothing it had before.	nothing, accepted
+tests/ui-contracts/customer-record.spec.ts#4	delete	no	Rare mix of a failed read and a later visit event; which events refresh is a pure rule.	lib/clients/detail-refresh.test.ts "a visit of its work and an Anfrage given to another customer refresh it"
+tests/ui-contracts/customer-record.spec.ts#5	delete	no	Order of two sections in a column.	nothing, accepted
+tests/ui-contracts/customer-site-contact.spec.ts#1	keep	no	A deactivated site or contact cannot be cleared from a job or offer, or the save sends the old id.	-
+tests/ui-contracts/customer-site-contact.spec.ts#2	rows	yes	Keep 1280 px. Drop 375 px: only the visibility of „Abbrechen“ differs, which the dialog layout owns.	tests/ui-contracts/customer-site-contact.spec.ts#2 at 1280 px
+tests/ui-contracts/customer-site-contact.spec.ts#3	keep	yes	A new exception reuses the old key, so the database never records the reasoned contact.	-
+tests/ui-contracts/customer-site-contact.spec.ts#4	keep	yes	The customer’s own number is dialled without the do-not-contact check.	-
+tests/ui-contracts/customer-site-contact.spec.ts#5	keep	yes	A middle press opens the number without the do-not-contact check.	-
+tests/ui-contracts/customer-site-contact.spec.ts#6	keep	yes	A failed check is treated as „no warning“ and the contact opens.	-
+tests/ui-contracts/customer-site-contact.spec.ts#7	keep	no	A lost answer closes the dialog or sends the repeat as a new save, so the history shows it twice.	-
+tests/ui-contracts/customer-site-contact.spec.ts#8	delete	no	Two dialogs keeping separate repeat marks; the fault is one doubled history entry.	tests/ui-contracts/customer-site-contact.spec.ts#7 (repeat mark per dialog)
+tests/ui-contracts/customer-site-contact.spec.ts#9	delete	no	A third kind of failure for the same repeat mark; the fault is one doubled history entry.	tests/ui-contracts/customer-site-contact.spec.ts#7
+tests/ui-contracts/customer-site-contact.spec.ts#10	rows	no	Keep: after a refusal the archived contact and „Polnisch“ stay. Drop both row layouts, the 375 px part and the Präferenz half.	tests/ui-contracts/customer-site-contact.spec.ts#7
+tests/ui-contracts/customer-site-contact.spec.ts#11	keep	no	While relations load or fail, the form shows ids or lets the user clear a saved site unseen.	-
+tests/ui-contracts/customer.spec.ts#1	delete	no	The shared live view replaces a stalled read on a person’s retry; same hook.	tests/ui-contracts/controls.spec.ts#8
+tests/ui-contracts/customer.spec.ts#2	delete	no	Search kept across a tab change is the shared list navigation; losing it costs one retyped word.	tests/ui-contracts/list-navigation.spec.ts#3 and #15
+tests/ui-contracts/customer.spec.ts#3	keep	no	Each committed view remounts the list and throws a keyboard user off the tab.	-
+tests/ui-contracts/customer.spec.ts#4	keep	no	A failed first read shows „Keine Kunden gefunden“ or no retry, so the office believes customers are gone.	-
+tests/ui-contracts/customer.spec.ts#5	keep	no	A failed refresh unmounts the list and the open customer edit loses its text.	-
+tests/ui-contracts/customer.spec.ts#6	delete	no	Stale rows until the next read are the shared live view and are part of #9.	tests/ui-contracts/controls.spec.ts#12; tests/ui-contracts/customer.spec.ts#9
+tests/ui-contracts/customer.spec.ts#7	delete	no	One long phone number in one column at one width.	tests/audit/layout/viewport-details.spec.ts#1
+tests/ui-contracts/customer.spec.ts#8	delete	no	Tab order of link and menu follows the markup; the menu’s focus return is tested, sizes are pixels.	tests/ui-contracts/customer-menu-edit.spec.ts#2
+tests/ui-contracts/customer.spec.ts#9	rows	yes	Keep up to the foreign-organization answer. Drop the last two rounds of events (reads 8 and 9): shared hook.	tests/ui-contracts/controls.spec.ts#5
+tests/ui-contracts/document-archive.spec.ts#1	keep	yes	A half-typed document date is saved at once and starts a wrong retention period.	-
+tests/ui-contracts/document-archive.spec.ts#2	keep	yes	A refused document date jumps back or looks saved, so the wrong date is filed later.	-
+tests/ui-contracts/document-archive.spec.ts#3	delete	yes	Out-of-range dates are refused by the pure rule and by the database; the mark on the field is comfort.	lib/documents/retention.test.ts "a year of two or three digits and a date before 1900 lie outside, 1900-01-01 inside"; supabase/tests/document_retention.sql "a document date before 1900"
+tests/ui-contracts/document-archive.spec.ts#4	keep	yes	„Festschreiben“ files the stored date while the screen shows another one; filing cannot be undone.	-
+tests/ui-contracts/document-archive.spec.ts#5	keep	no	The old number can no longer be saved or cleared from the details; no other test drives this form.	-
+tests/ui-contracts/document-archive.spec.ts#6	delete	no	Same draft pattern as the date; the user retypes one number.	tests/ui-contracts/document-archive.spec.ts#2 (same pattern)
+tests/ui-contracts/document-archive.spec.ts#7	keep	yes	„Festschreiben“ drops a typed origin for good: a filed document takes no origin any more.	-
+tests/ui-contracts/document-links.spec.ts#1	rows	yes	Keep 1280 px light. Drop 375 px and both dark rows and the screenshot: same rule, nothing compared.	the kept row; lib/documents/link-options.test.ts#1
+tests/ui-contracts/document-links.spec.ts#2	keep	no	A failed read of link targets leaves no retry, or an ordinary file loses a target.	-
+tests/ui-contracts/document-record-actions.spec.ts#1	keep	no	Enter in the search field links the selected file to the record at once.	-
+tests/ui-contracts/document-record-actions.spec.ts#2	delete	no	One rename form by keyboard; a broken rename fails loudly on first use.	nothing, accepted
+tests/ui-contracts/document-row-actions.spec.ts#1	keep	no	After Back the row’s rename or copy stays disabled for ever; the two rows use two different hooks.	-
+tests/ui-contracts/document-search.spec.ts#1	keep	no	A filter answer overwrites the text the user typed meanwhile.	-
+tests/ui-contracts/document-search.spec.ts#2	keep	no	A search sent during a filter change silently restores the old filter.	-
+tests/ui-contracts/document-search.spec.ts#3	delete	no	View switch, link target and a hint text; a broken view switch is seen at once.	tests/audit/wave-1/a1-dokumente.spec.ts#3 opens the library views
+tests/ui-contracts/document-search.spec.ts#4	delete	no	Width of three view names on one tablet size.	nothing, accepted
+tests/ui-contracts/document-search.spec.ts#5	delete	no	Compares the place of the view links with and without a button.	nothing, accepted
+tests/ui-contracts/document-search.spec.ts#6	delete	no	The library’s filter sheet and chip are the shared list parts.	tests/ui-contracts/drift-layouts.spec.ts#53
+tests/ui-contracts/document-search.spec.ts#7	keep	no	After Back the field shows a search that the list below does not use.	-
+tests/ui-contracts/document-search.spec.ts#8	delete	no	A keystroke between commit and passive effect, a race of milliseconds; the user types again.	nothing, accepted
+tests/ui-contracts/document-search.spec.ts#9	delete	no	Rare: a direct link whose first read failed; the user can press the file after the retry.	lib/documents/library-page-reads.test.ts#1 (the failure is shown)
+tests/ui-contracts/document-search.spec.ts#10	keep	no	A failed refresh closes the document someone reads, or a closed one opens again by itself.	-
+tests/ui-contracts/document-viewer.spec.ts#1	rows	no	Keep the long name. Drop „Rechnung.pdf“: same place of the same button.	tests/ui-contracts/document-viewer.spec.ts#1 with the long name
+tests/ui-contracts/document-viewer.spec.ts#2	keep	no	Keyboard focus disappears into the embedded PDF or leaves the dialog.	-
+tests/ui-contracts/document-viewer.spec.ts#3	delete	no	A 496-character name on a small phone is not realistic.	nothing, accepted
+tests/ui-contracts/document-viewer.spec.ts#4	delete	no	The viewer is audited with axe in both themes and widths; the picture is compared with nothing.	tests/audit/layout/surfaces-documents.spec.ts (dialog opener documents.viewer)
+tests/ui-contracts/draft-expiry.spec.ts#1	keep	yes	The sign-in page no longer runs the sweep, so a lost-access report stays on the phone for the next person.	-
+tests/ui-contracts/draft-expiry.spec.ts#2	keep	yes	Office staff on the phone never trigger the sweep, so a lost-access report stays.	-
+tests/ui-contracts/draft-unsent.spec.ts#1	delete	yes	The whole path runs against the real app: title but no text, „Abbrechen“ keeps session and draft.	tests/audit/security/offline-drafts.spec.ts#2; lib/field-sync/device/draft-unsent-source.test.ts#1
+tests/ui-contracts/draft-unsent.spec.ts#2	keep	yes	„Jetzt senden“ in the question sends nothing or asks again, so the worker discards the report.	-
+tests/ui-contracts/draft-unsent.spec.ts#3	keep	yes	A lost-access or unreadable draft is sent or hidden, or cannot be discarded, so the sign-out never ends.	-
+tests/ui-contracts/draft-unsent.spec.ts#4	delete	yes	Discarding only what was shown is proven on the source, the repeated question on the time events.	lib/field-sync/device/draft-unsent-source.test.ts#4; tests/ui-contracts/clock-unsent.spec.ts#26
+tests/ui-contracts/draft-unsent.spec.ts#5	keep	yes	An unreadable store of today’s jobs breaks the question before a sign-out that would lose drafts.	-
+tests/ui-contracts/draft-unsent.spec.ts#6	delete	yes	Drafts of a colleague are filtered in the store; the empty question is the same path as no drafts.	lib/field-sync/device/draft-store.test.ts#8; lib/field-sync/device/draft-unsent-source.test.ts#2
+tests/ui-contracts/draft-unsent.spec.ts#7	delete	yes	A send that never answers and „Abbrechen“ are proven for the same question; a hanging save also in #8.	tests/ui-contracts/clock-unsent-tabs.spec.ts#7; tests/ui-contracts/draft-unsent.spec.ts#8
+tests/ui-contracts/draft-unsent.spec.ts#8	keep	yes	A discard waits for ever for another tab, or says a draft is gone that the server then gets.	-
+tests/ui-contracts/draft-unsent.spec.ts#9	keep	yes	A half-done discard claims that all is gone, or hides that the times were deleted.	-
+tests/ui-contracts/draft-unsent.spec.ts#10	rows	yes	Keep „unvollständig“ and „nicht angenommen“. Drop no access and unreadable: #3 shows both, only the sentence differs.	tests/ui-contracts/draft-unsent.spec.ts#3
+tests/ui-contracts/draft-unsent.spec.ts#11	delete	no	Only the wording of one combined sentence; nothing is sent or deleted, and each entry stays listed.	nothing, accepted
+tests/ui-contracts/drift-fonts.spec.ts#1	keep	no	The font check calls the app’s own fonts wrong, or reads nothing and passes.	-
+tests/ui-contracts/drift-fonts.spec.ts#2	rows	no	Keep foreign-family and missing-file: declared and drawn font. Drop the other six, which repeat these two branches on other elements.	tests/ui-contracts/drift-fonts.spec.ts#2 with the two kept rows
+tests/ui-contracts/drift-layouts.spec.ts#1	rows	no	Keep the list with selected rows at 375 px as the accepted sample. Drop the other nine: a false alarm fails on every real screen.	tests/audit/visual/drift-admin.spec.ts#1 and drift-team.spec.ts#1
+tests/ui-contracts/drift-layouts.spec.ts#2	delete	no	More accepted samples; the real Einsatz screens are held to the same layout, the layout to its unit rules.	tests/audit/visual/drift-admin.spec.ts#1 and drift-team.spec.ts#1; lib/testing/spec-support/drift-layouts.test.ts#20
+tests/ui-contracts/drift-layouts.spec.ts#3	delete	no	Made-up fault for a row order that #30 already plants.	tests/ui-contracts/drift-layouts.spec.ts#30 „swapped“
+tests/ui-contracts/drift-layouts.spec.ts#4	delete	no	Made-up faults for missing and undocked regions, planted in #30 too.	tests/ui-contracts/drift-layouts.spec.ts#30 „missing“ and „undocked-composer“
+tests/ui-contracts/drift-layouts.spec.ts#5	delete	no	Made-up fault for a part outside its region, planted in #30 too.	tests/ui-contracts/drift-layouts.spec.ts#30 „text-for-part“
+tests/ui-contracts/drift-layouts.spec.ts#6	delete	no	Contrived mix of a clipped dock and a fixed button; a gap here lets only a strange layout pass.	nothing, accepted
+tests/ui-contracts/drift-layouts.spec.ts#7	delete	no	Made-up fault for a missing part in a region.	tests/ui-contracts/drift-layouts.spec.ts#30 „text-for-part“
+tests/ui-contracts/drift-layouts.spec.ts#8	delete	no	Made-up faults for a wrong parent; the layout rule itself has a unit test.	lib/testing/spec-support/drift-layouts.test.ts#22
+tests/ui-contracts/drift-layouts.spec.ts#9	delete	no	Made-up fault for swapped columns.	tests/ui-contracts/drift-layouts.spec.ts#32, the kept row
+tests/ui-contracts/drift-layouts.spec.ts#10	delete	no	Pins section order and gaps of 22, 26 and 30 px on a fixture.	nothing, accepted
+tests/ui-contracts/drift-layouts.spec.ts#11	delete	no	First section’s place while loading.	tests/audit/layout/skeletons-job.spec.ts#1
+tests/ui-contracts/drift-layouts.spec.ts#12	delete	no	A divider line without a gap is decoration.	nothing, accepted
+tests/ui-contracts/drift-layouts.spec.ts#13	delete	no	Only proves this spec’s own helper, which goes with #10.	nothing, accepted
+tests/ui-contracts/drift-layouts.spec.ts#14	keep	no	Turning the phone or resizing remounts the record and the typed note is lost.	-
+tests/ui-contracts/drift-layouts.spec.ts#15	delete	no	100 lines of exact widths, heights and font sizes; loading places are audited on real pages.	tests/audit/layout/skeletons-job.spec.ts#1
+tests/ui-contracts/drift-layouts.spec.ts#16	keep	no	A refused fact edit loses the typed value, or another pencil discards it without asking.	-
+tests/ui-contracts/drift-layouts.spec.ts#17	keep	no	Keyboard users lose the focus when a date, time or select field opens or closes.	-
+tests/ui-contracts/drift-layouts.spec.ts#18	keep	no	A failed download of the field control leaves the row stuck without retry, or the first press does nothing.	-
+tests/ui-contracts/drift-layouts.spec.ts#19	delete	no	The same focus rule is tested for the card with and without moved focus.	tests/ui-contracts/drift-layouts.spec.ts#23
+tests/ui-contracts/drift-layouts.spec.ts#20	delete	no	A mouse double-click then has to click once more into the field.	nothing, accepted
+tests/ui-contracts/drift-layouts.spec.ts#21	delete	no	Equal heights of a control and its placeholder.	nothing, accepted
+tests/ui-contracts/drift-layouts.spec.ts#22	delete	no	Equal heights of a control and its placeholder, in a card.	nothing, accepted
+tests/ui-contracts/drift-layouts.spec.ts#23	rows	no	Keep „Kolonne“ (both turns). Drop „Eintritt“ and „Dauer“: same hook, same branch.	tests/ui-contracts/drift-layouts.spec.ts#23 „Kolonne“
+tests/ui-contracts/drift-layouts.spec.ts#24	delete	no	Two editors opened before either arrived is rare, and the focus lands in one of them.	nothing, accepted
+tests/ui-contracts/drift-layouts.spec.ts#25	delete	no	The failed download with focus on its retry is part of #18.	tests/ui-contracts/drift-layouts.spec.ts#18
+tests/ui-contracts/drift-layouts.spec.ts#26	delete	no	Whether a chunk is loaded twice is a small speed matter; choosing an option is the registry select.	nothing, accepted
+tests/ui-contracts/drift-layouts.spec.ts#27	delete	no	Horizontal place of a supplier beside a quantity.	nothing, accepted
+tests/ui-contracts/drift-layouts.spec.ts#28	delete	no	Wrapping of one very long word.	tests/audit/layout/surfaces-customers.spec.ts#1 checks wrapping on real records
+tests/ui-contracts/drift-layouts.spec.ts#29	delete	no	Eighteen picture tests that compare nothing, with font sizes; the menu’s focus return is tested elsewhere.	tests/ui-contracts/edit-job.spec.ts#1; tests/audit/visual/drift-admin.spec.ts#1 and drift-team.spec.ts#1
+tests/ui-contracts/drift-layouts.spec.ts#30	rows	no	Keep missing 1280, swapped 375, covered-last-row 375, undocked-composer 375, text-for-part 1280: one per rule. Drop the other rows.	tests/ui-contracts/drift-layouts.spec.ts#30 with the five kept rows
+tests/ui-contracts/drift-layouts.spec.ts#31	delete	no	One more accepted sample; a false alarm fails on the real lists with a preview.	tests/audit/visual/drift-admin.spec.ts#1 and drift-team.spec.ts#1
+tests/ui-contracts/drift-layouts.spec.ts#32	rows	no	Keep „a preview over the results“. Drop the other four, variants of the same place rule.	tests/ui-contracts/drift-layouts.spec.ts#32 with the kept row
+tests/ui-contracts/drift-layouts.spec.ts#33	delete	no	Ninety lines of pixels, gaps and button sizes in three widths on a fixture.	tests/audit/visual/drift-admin.spec.ts#1 and drift-team.spec.ts#1; tests/ui-contracts/drift-layouts.spec.ts#34 and #35 for the behaviour
+tests/ui-contracts/drift-layouts.spec.ts#34	keep	no	Enter saves the neighbour’s form or twice, or the answer overwrites what was typed meanwhile.	-
+tests/ui-contracts/drift-layouts.spec.ts#35	keep	no	One failed group blocks the whole settings page, saves old values or loses its draft.	-
+tests/ui-contracts/drift-layouts.spec.ts#36	delete	no	Same rule as #35 with another trigger.	tests/ui-contracts/drift-layouts.spec.ts#35
+tests/ui-contracts/drift-layouts.spec.ts#37	delete	no	Same rule as #35 with one read behind two groups.	tests/ui-contracts/drift-layouts.spec.ts#35
+tests/ui-contracts/drift-layouts.spec.ts#38	keep	no	After „Speichern“ the refused field stays hidden under the docked button and nothing seems to happen.	-
+tests/ui-contracts/drift-layouts.spec.ts#39	delete	no	Font size and line height of help text.	tests/ui-contracts/drift-measures.spec.ts#3 „off-scale-text“
+tests/ui-contracts/drift-layouts.spec.ts#40	delete	no	Made-up mismatch of the selection flag in the check’s call.	tests/ui-contracts/drift-layouts.spec.ts#1, the kept sample, and #30 „covered-last-row“
+tests/ui-contracts/drift-layouts.spec.ts#41	delete	no	Made-up mismatch of the selection flag, the other way round.	tests/ui-contracts/drift-layouts.spec.ts#1, the kept sample
+tests/ui-contracts/drift-layouts.spec.ts#42	delete	no	Measuring only the open dialog is proven with two filled actions.	tests/ui-contracts/drift-measures.spec.ts#2
+tests/ui-contracts/drift-layouts.spec.ts#43	keep	no	A layer opened by another role is measured without its layout, so its drift passes silently.	-
+tests/ui-contracts/drift-layouts.spec.ts#44	delete	no	One-pixel faults of padding and border in a made-up dialog.	tests/ui-contracts/drift-layouts.spec.ts#30 „undocked-composer“
+tests/ui-contracts/drift-layouts.spec.ts#45	delete	no	Pixel places of a loading list; pictures compared with nothing.	tests/audit/layout/skeletons-work.spec.ts#1
+tests/ui-contracts/drift-layouts.spec.ts#46	delete	no	Nine picture tests; empty, failed and retry of lists are tested on real lists.	tests/ui-contracts/customer.spec.ts#4; tests/ui-contracts/inventory-list.spec.ts#14
+tests/ui-contracts/drift-layouts.spec.ts#47	delete	no	Hover, focus and a removed row are tested on the real Aufgaben list; the 100 ms delay is taste.	tests/ui-contracts/aufgaben.spec.ts#11
+tests/ui-contracts/drift-layouts.spec.ts#48	rows	no	Keep 1280 px: a live change must not switch the row someone reads. Drop 1920 px: same code.	tests/ui-contracts/drift-layouts.spec.ts#48 at 1280 px
+tests/ui-contracts/drift-layouts.spec.ts#49	delete	no	A window narrowed while the third tab is open is rare; arrow keys are the registry tabs.	nothing, accepted
+tests/ui-contracts/drift-layouts.spec.ts#50	delete	no	Sizes of controls on a sample; real lists are measured.	tests/audit/visual/drift-admin.spec.ts#1 and drift-team.spec.ts#1
+tests/ui-contracts/drift-layouts.spec.ts#51	rows	no	Keep 1280 px with the Tab order and focus return. Drop 375, 768, 1920 px, the box checks and the pictures.	tests/ui-contracts/drift-layouts.spec.ts#51 at 1280 px
+tests/ui-contracts/drift-layouts.spec.ts#52	delete	no	Place of the search row while loading.	tests/audit/layout/skeletons-commercial.spec.ts#1
+tests/ui-contracts/drift-layouts.spec.ts#53	keep	no	On the phone the list’s default filter is not shown, so rows seem to be missing without a reason.	-
+tests/ui-contracts/drift-layouts.spec.ts#54	delete	no	Pins 4, 12 and 14 px gaps.	nothing, accepted
+tests/ui-contracts/drift-layouts.spec.ts#55	delete	no	Pins a 12 px gap and the row of the filters.	nothing, accepted
+tests/ui-contracts/drift-layouts.spec.ts#56	delete	no	Five widths of pixels, a font size and pictures; sideways overflow is audited on real pages.	tests/audit/layout/viewport-details.spec.ts#1 and mobile-viewport.spec.ts#1
+tests/ui-contracts/drift-layouts.spec.ts#57	delete	no	Six more accepted samples and moved regions; the comparison has its own spec, the order its unit rule.	tests/ui-contracts/record-compare-facts.spec.ts#2; lib/testing/spec-support/drift-layouts.test.ts#24; tests/ui-contracts/drift-layouts.spec.ts#30
+tests/ui-contracts/drift-measures.spec.ts#1	rows	no	Keep 1280 px dark as the accepted sample. Drop the other three: a false alarm fails on every real screen.	tests/audit/visual/drift-admin.spec.ts#1 and drift-team.spec.ts#1
+tests/ui-contracts/drift-measures.spec.ts#2	rows	no	Keep count 2, which also fails if the page behind is counted. Drop count 1.	tests/ui-contracts/drift-measures.spec.ts#2 with count 2
+tests/ui-contracts/drift-measures.spec.ts#3	rows	no	Keep one per rule: resized-button, off-scale-text, stray-text-colour, unlisted-icon, second-primary. Drop the other 24 rows.	tests/ui-contracts/drift-measures.spec.ts#3 with the five kept rows
+tests/ui-contracts/drift-measures.spec.ts#4	keep	no	A hand-built page counts as converted, so the guard holds it to nothing.	-
+tests/ui-contracts/drift-measures.spec.ts#5	delete	no	A hidden old route counted as a part fails loudly on real screens.	tests/audit/visual/drift-admin.spec.ts#1 and drift-team.spec.ts#1
+tests/ui-contracts/drift-measures.spec.ts#6	delete	no	Colours read in mid-transition fail loudly in the real audits; the lint rule bans a bare switch.	eslint no-restricted-syntax on emulateMedia; tests/audit/visual/drift-admin.spec.ts#1 and drift-team.spec.ts#1
+tests/ui-contracts/drift-measures.spec.ts#7	delete	no	Four variants of counting filled buttons; below the fold makes no other branch.	tests/ui-contracts/drift-measures.spec.ts#3 „second-primary“
+tests/ui-contracts/drift-measures.spec.ts#8	delete	no	Counting filled buttons once more, on a record.	tests/ui-contracts/drift-measures.spec.ts#3 „second-primary“
+tests/ui-contracts/edit-job.spec.ts#1	keep	no	Opening the job edit selects the Auftragsnummer, so the first key replaces it unseen.	-
+tests/ui-contracts/edit-job.spec.ts#2	delete	no	Focus return of the same registry menu, tested on the customer row.	tests/ui-contracts/customer-menu-edit.spec.ts#2
+tests/ui-contracts/field-record.spec.ts#1	delete	no	Width of one long number beside the sidebar.	tests/audit/layout/viewport-details.spec.ts#7
+tests/ui-contracts/field-record.spec.ts#2	delete	no	Press feedback of the same dock is measured on the real page.	tests/audit/visual/acceptance-company.spec.ts#1 (measures press feedback on every company screen)
+tests/ui-contracts/field-record.spec.ts#3	rows	no	Keep 375 px, which also resizes to 1920. Drop 768, 1280, 1920 px and the layout findings.	tests/ui-contracts/field-record.spec.ts#3 at 375 px; tests/audit/visual/drift-admin.spec.ts#1 and drift-team.spec.ts#1
+tests/ui-contracts/field-record.spec.ts#4	keep	no	A search hit for equipment of the open job seems to do nothing, because the hidden tab stays closed.	-
+tests/ui-contracts/field-record.spec.ts#5	delete	no	Order and place of „Erstellt von“ in a side list.	nothing, accepted
+tests/ui-contracts/field-record.spec.ts#6	delete	no	Rare: a direct link to equipment whose read failed; the error stands in its tab with a retry.	nothing, accepted
