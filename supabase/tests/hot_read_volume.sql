@@ -797,6 +797,9 @@ insert into public.inventory_reservations(organization_id,job_material_line_id,i
 select pg_temp.org(o),pg_temp.id('line',o,j*5+3),pg_temp.id('item',o,1+(j*5+3)%200),pg_temp.id('location',o,1),1
 from generate_series(1,2) o, generate_series(1901,2000) j;
 set local session_replication_role = origin;
+-- The page reads the project of each line without a job. The young company's statistics make an organization as
+-- selective as a project id, so what earlier runs left would pick the index (werk-flow/werkflow-planning#1580).
+analyze public.projects;
 analyze public.job_material_lines;
 analyze public.inventory_items;
 analyze public.inventory_reservations;
