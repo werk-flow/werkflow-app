@@ -42,10 +42,11 @@ export function useOpenArticle(
     enabled: dialogOpen && unlisted,
     failureMessage: 'Die Lieferanten und Preise des Artikels konnten nicht geladen werden.',
   });
-  const readTerms = unlisted ? read.data?.terms : undefined;
-  if (readTerms && readTerms !== shown.terms) setShown({ ...shown, terms: readTerms });
+  // A failure stays until a read answers: the terms from before it may show a removed supplier.
+  const readTerms = read.failure ? FAILED_TERMS : read.data?.terms;
+  if (unlisted && readTerms && readTerms !== shown.terms) setShown({ ...shown, terms: readTerms });
   return {
     article: shown.article?.id === itemId ? shown.article : null,
-    terms: unlisted && read.failure ? FAILED_TERMS : shown.terms,
+    terms: shown.terms,
   };
 }

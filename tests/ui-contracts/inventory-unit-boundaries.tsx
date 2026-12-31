@@ -25,8 +25,9 @@ import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 declare global {
   interface Window {
-    /** The supplier number the read by id finds: null when the article has no terms or is gone, 'failed' for a failed read. */
+    /** The supplier number the read by id finds: null when the article has no terms or is gone, 'failed' for a failed read, 'held' for one that never answers. */
     uiContractArticleNumber: string | null;
+    uiContractHeldArticleReads?: number;
     uiContractInventorySaves: string[];
     uiContractInventoryLoading: (loading: boolean) => void;
     uiContractAdjustment: StockDialogState;
@@ -115,6 +116,10 @@ function supplierTerms(supplierArticleNumber: string | null): ArticleTermsPage {
 /** The open article's terms by id, once its page no longer lists it. */
 async function readArticleTermsContract(input: unknown) {
   if (JSON.stringify(input) !== '{"itemId":"listed"}') throw new Error('Read the terms of another article.');
+  if (window.uiContractArticleNumber === 'held') {
+    window.uiContractHeldArticleReads = (window.uiContractHeldArticleReads ?? 0) + 1;
+    return new Promise<never>(noop);
+  }
   return window.uiContractArticleNumber === 'failed'
     ? { success: false, error: 'load_failed' }
     : { success: true, terms: supplierTerms(window.uiContractArticleNumber) };
@@ -469,4 +474,6 @@ function inventoryRead(answer: Parameters<Window['uiContractAnswerInventoryRead'
 
 initializeInventoryUnitBoundary();
 
-answerReads({ 'article-terms': readArticleTermsContract });
+answerReads({
+  'article-terms': (input) => readArticleTermsContract(input),
+});

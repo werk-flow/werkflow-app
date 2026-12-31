@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
 import { switchScheme } from '../../lib/testing/scheme';
+import { textInDom } from '../golden/support/steps/shared';
 
 // An article's suppliers and dated prices in the article dialog
 // (docs/features/inventory.md, "Suppliers", "Prices", "Article dialog"): the
@@ -275,14 +276,16 @@ test('an own removal that drops the article from the page leaves no removed supp
   await expect(article.getByRole('button', { name: 'Lieferant hinzufügen' })).toBeEnabled();
 });
 
-test('a failed read of an article that left the page offers a retry and keeps the other tabs usable', async ({
+test('a failed read of an article that left the page keeps the refusal, offers a retry and keeps the other tabs usable', async ({
   page,
 }) => {
   const { answer, article, confirmation, settle } = await confirmRemoval(page);
-  await settle('save_failed');
-  await confirmation.getByRole('button', { name: 'Abbrechen' }).click();
   await page.evaluate(() => (window.uiContractArticleNumber = 'failed'));
   await answer('supplier-dropped');
+  await settle('supplier_reference_changed');
+  await expect(textInDom(page, 'Die Lieferanten des Artikels konnten nicht geladen werden')).toBeAttached();
+  await expect(confirmation.getByText(/inzwischen geändert/)).toBeVisible();
+  await confirmation.getByRole('button', { name: 'Abbrechen' }).click();
   await expect(article.getByText('Die Lieferanten des Artikels konnten nicht geladen werden')).toBeVisible();
   await article.getByRole('tab', { name: 'Stammdaten' }).click();
   await expect(article.getByRole('textbox', { name: /^Name/ })).toBeEditable();
@@ -291,4 +294,37 @@ test('a failed read of an article that left the page offers a retry and keeps th
   await article.getByRole('button', { name: /Erneut versuchen/ }).click();
   await answer('supplier-dropped');
   await expect(article.getByText(/Art\.-Nr\. NR-2/)).toBeVisible();
+});
+
+test('the supplier from before a failed read stays hidden while the next read runs', async ({ page }) => {
+  const { answer, article, confirmation, settle } = await confirmRemoval(page);
+  await page.evaluate(() => (window.uiContractArticleNumber = 'failed'));
+  await settle(null);
+  await answer('supplier-dropped');
+  await expect(confirmation).toHaveCount(0);
+  const failure = article.getByText('Die Lieferanten des Artikels konnten nicht geladen werden');
+  await expect(failure).toBeVisible();
+  await page.evaluate(() => (window.uiContractArticleNumber = 'held'));
+  await answer('supplier-dropped');
+  await expect.poll(() => page.evaluate(() => window.uiContractHeldArticleReads)).toBe(1);
+  await expect(failure).toBeVisible();
+  await expect(article.getByRole('button', { name: 'Entfernen' })).toHaveCount(0);
+});
+
+test('an open supplier form follows the last list that was read when a refresh fails', async ({ page }) => {
+  const { answer, article, settle } = await confirmRemoval(page);
+  await page.evaluate(() => (window.uiContractArticleNumber = null));
+  await settle(null);
+  await answer('supplier-dropped');
+  await article.getByRole('button', { name: 'Lieferant hinzufügen' }).click();
+  const preferred = page.getByRole('checkbox', { name: 'Bevorzugter Lieferant' });
+  await expect(preferred).toBeDisabled();
+  // Another person adds the first supplier, then a refresh fails: the choice stays open.
+  await page.evaluate(() => (window.uiContractArticleNumber = 'NR-2'));
+  await answer('supplier-dropped');
+  await expect(preferred).toBeEnabled();
+  await page.evaluate(() => (window.uiContractArticleNumber = 'failed'));
+  await answer('supplier-dropped');
+  await expect(textInDom(page, 'Die Lieferanten des Artikels konnten nicht geladen werden')).toBeAttached();
+  await expect(preferred).toBeEnabled();
 });
