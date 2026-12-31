@@ -10,12 +10,11 @@ import {
   comparisonGrep,
   designOf,
   failuresOf,
-  isComparisonRun,
   recordedViews,
   runProblems,
 } from '../drift/compare-run';
 import { contactSheet } from '../drift/contact-sheet';
-import { measureDesign } from '../drift/design-pages';
+import { designAddress, measureDesign, pageProblem } from '../drift/design-pages';
 import type { PartSize } from '../drift/grundlagen';
 import {
   compareScreen,
@@ -157,19 +156,61 @@ test('an absent design and a failed test are missing, never a pass', () => {
   expect(matches(compareScreen([]))).toBe(false);
 });
 
-test('each screen’s run takes exactly its own captures, and only that run records instead of failing', () => {
+test('each screen’s run takes exactly its own captures', () => {
   const examples = companyExamples(COMPANY_SCREENS);
   const titles = examples.map(({ screen }) => `@ACCEPT shk-betrieb ${screen.id}`);
   for (const screenId of new Set(examples.map((example) => example.screenId))) {
     const own = examples.filter((example) => example.screenId === screenId).map(({ screen }) => screen.id);
     const grep = comparisonGrep(own);
-    expect(isComparisonRun(grep)).toBe(true);
     expect(titles.filter((title) => new RegExp(grep).test(title))).toEqual(
       own.map((id) => `@ACCEPT shk-betrieb ${id}`),
     );
   }
-  for (const grep of [null, '', '@ACCEPT', '@ACCEPT shk-betrieb', '@ACCEPT shk-betrieb admin-kunden'])
-    expect(isComparisonRun(grep)).toBe(false);
+});
+
+test('a view without one part on both sides is missing, while single unmatched parts stay for the eye', () => {
+  const what = 'screen and design share no part to compare';
+  for (const parts of [[], [badge]]) {
+    const screen = VIEWS.map((view, index) => shown(view, index === 0 ? { parts } : {}));
+    const design = VIEWS.map((view, index) => drawn(view, index === 0 ? [button('36 px high')] : PARTS));
+    const comparison = compareScreen([capture({ screen, design, designNamesParts: false })]);
+    expect(comparison.compared).toBe(3);
+    expect(comparison.missing).toEqual([{ captures: ['admin-kunden'], what, views: VIEWS.slice(0, 1) }]);
+    expect(matches(comparison)).toBe(false);
+  }
+  const screen = VIEWS.map((view) => shown(view, { parts: [badge] }));
+  const partly = compareScreen([capture({ screen, designNamesParts: false })]);
+  expect(partly.unjudged.map(({ part }) => part)).toEqual(['button']);
+  expect(matches(partly)).toBe(true);
+});
+
+test('a capture in another state asks the design for that state, apart from how the state is held', () => {
+  const states = COMPANY_SCREENS.flatMap(({ id, designState }) => (designState ? [[id, designState]] : []));
+  expect(Object.fromEntries(states)).toEqual({
+    'admin-buchhaltung-monat': 'laedt',
+    'buero-buchhaltung-monat': 'laedt',
+    'admin-ki-start-laedt': 'laedt',
+    'buero-ki-start-laedt': 'laedt',
+    'employee-ki-start-laedt': 'laedt',
+    'employee-ki-start-leer': 'leer',
+    'employee-ki-chat-laedt': 'laedt',
+    'admin-ki-fehler': 'fehler',
+  });
+  // A held loading view and a running answer are never compared with the finished page.
+  const loading = COMPANY_SCREENS.filter(({ state, running }) => state ?? running);
+  expect(loading.map(({ designState }) => designState)).toEqual(loading.map(() => 'laedt'));
+
+  const view = { width: 375, scheme: 'dark' } as const;
+  expect(designAddress('/designs/ki-start-375.html', view, 'leer')).toBe(
+    'file:///designs/ki-start-375.html?theme=dark&zustand=leer',
+  );
+  expect(designAddress('/designs/ki-start-375.html', view, undefined)).not.toContain('zustand');
+  const opened = { root: true, theme: 'dark', state: 'leer' };
+  expect(pageProblem(opened, view, 'leer')).toBeNull();
+  expect(pageProblem({ ...opened, state: undefined }, view, 'leer')).toBe('the design has no state leer');
+  expect(pageProblem(opened, view, undefined)).toBe('the design opened in the state leer');
+  expect(pageProblem({ ...opened, theme: 'light' }, view, 'leer')).toBe('the design page has no dark theme');
+  expect(pageProblem({ ...opened, root: false }, view, 'leer')).toBe('the design page did not render');
 });
 
 test('a screen is compared at every width of its layout, or of the design where it has none', () => {
@@ -190,15 +231,19 @@ test('a failure of another capture stays out, one that names no capture counts f
   ]);
 });
 
-test('a run of other code, or one that ended early without a failed test, counts for no view', () => {
-  const run = { runKey: 'r1', status: 'passed', failures: [], sourceDigest: 'a' };
-  const stale = 'run r1 captured the app at another state of the code';
-  expect(runProblems(run, 'a')).toEqual([]);
-  expect(runProblems(run, 'b')).toEqual([stale]);
-  expect(runProblems({ ...run, sourceDigest: undefined }, 'a')).toEqual([stale]);
-  expect(runProblems({ ...run, status: 'interrupted' }, 'a')).toEqual(['run r1 ended as interrupted']);
+test('a run of another tree, a failed command or a run that ended early counts for no view', () => {
+  const run = { runKey: 'r1', status: 'passed', failures: [], sourceFingerprint: 'a' };
+  const now = { sourceFingerprint: 'a', exit: 0 };
+  expect(runProblems(run, now)).toEqual([]);
+  expect(runProblems(run, { ...now, sourceFingerprint: 'b' })).toEqual([
+    'run r1 captured another state of the code',
+  ]);
+  // Boat imports a passed run before it refuses it for inputs that changed meanwhile, and then exits 1.
+  expect(runProblems(run, { ...now, exit: 1 })).toEqual(['the capture command exited with 1']);
+  expect(runProblems(run, { ...now, exit: null })).toEqual(['the capture command was stopped']);
+  expect(runProblems({ ...run, status: 'interrupted' }, now)).toEqual(['run r1 ended as interrupted']);
   // A failed test is named by failuresOf, for its own capture only.
-  expect(runProblems({ ...run, status: 'failed', failures: [{}] }, 'a')).toEqual([]);
+  expect(runProblems({ ...run, status: 'failed', failures: [{}] }, now)).toEqual([]);
 });
 
 test('a view counts as captured only with both its measurements and its picture', () => {

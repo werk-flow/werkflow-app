@@ -5,24 +5,15 @@ import { LAYOUTS, layoutWidths } from './layouts';
 import type { ScreenView, View } from './screen-comparison';
 import { mockupOf } from './screen-table';
 
-// The company run that `bun run compare:screen` starts (scripts/compare-screen.ts). Its grep marks it, so
-// the mark reaches a Boat machine with the command, and the run's manifest records it.
-
-const COMPARISON_GREP = '@ACCEPT shk-betrieb (?:';
+// What `bun run compare:screen` (scripts/compare-screen.ts) asks of the company run it starts, and reads
+// from it. `--compare` marks that run (lib/testing/runner/screen-comparison-run.ts).
 
 /** The widths each page of the design archive is drawn at. */
 const DESIGN_WIDTHS = [1920, 1280, 375] as const;
 
-/** Selects exactly these captures of the made-up company, and marks the run as a comparison. */
+/** Selects exactly these captures of the made-up company. */
 export const comparisonGrep = (captures: readonly string[]): string =>
-  `${COMPARISON_GREP}${captures.join('|')})(?:\\s|$)`;
-
-/**
- * True in a comparison: the run captures every width of the design and records drift instead of failing on
- * it, because the command prints it with every other difference and fails.
- */
-export const isComparisonRun = (grep: string | null | undefined): boolean =>
-  grep?.startsWith(COMPARISON_GREP) ?? false;
+  `@ACCEPT shk-betrieb (?:${captures.join('|')})(?:\\s|$)`;
 
 /** The widths a comparison takes a capture at: its layout's, or the design's for a capture without one. */
 export function comparedWidths(screen: string, view: 'page' | 'dialog'): readonly number[] {
@@ -42,16 +33,24 @@ export function failuresOf(
     .map(({ message }) => `its test failed: ${message.split('\n')[0] ?? ''}`);
 }
 
-/** Why no view of a run counts: it did not pass and names no failed test, or it shows other code. */
+/**
+ * Why no view of a run counts: its command failed, it did not pass and names no failed test, or it measured
+ * another tree. Layouts, measures and the company's data decide a capture as much as the app does, so the
+ * whole tree counts. `exit` is null for a command that a signal stopped, and 0 for a run read with `--run`.
+ */
 export function runProblems(
-  run: { runKey: string; status: string; failures: readonly unknown[]; sourceDigest: string | undefined },
-  currentDigest: string,
+  run: { runKey: string; status: string; failures: readonly unknown[]; sourceFingerprint: string },
+  current: { sourceFingerprint: string; exit: number | null },
 ): string[] {
-  const { runKey, status, failures, sourceDigest } = run;
+  const { runKey, status, failures, sourceFingerprint } = run;
   const problems: string[] = [];
+  if (current.exit !== 0)
+    problems.push(
+      `the capture command ${current.exit === null ? 'was stopped' : `exited with ${current.exit}`}`,
+    );
   if (status !== 'passed' && failures.length === 0) problems.push(`run ${runKey} ended as ${status}`);
-  if (sourceDigest !== currentDigest)
-    problems.push(`run ${runKey} captured the app at another state of the code`);
+  if (sourceFingerprint !== current.sourceFingerprint)
+    problems.push(`run ${runKey} captured another state of the code`);
   return problems;
 }
 

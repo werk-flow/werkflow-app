@@ -306,7 +306,8 @@ export function manifestPath(runKey: string): string {
   return resolve(runDirectory(runKey), 'manifest.json');
 }
 
-function calculateSourceFingerprint(): string {
+/** The whole tree: HEAD, its uncommitted changes and untracked files. A Boat machine gets the same value. */
+export function calculateSourceFingerprint(): string {
   const hash = createHash('sha256');
   hash.update(commandOutput('git', ['rev-parse', 'HEAD']));
   hash.update(commandOutput('git', ['diff', '--no-ext-diff', '--binary', 'HEAD']));

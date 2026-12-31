@@ -1,11 +1,12 @@
 // What starts each GitHub workflow and which jobs it has. A trigger or a job removed by accident
 // fails here, before a check silently stops running.
-// check:changed scans .github/workflows/*.{yml,yaml} .github/scripts/*.sh
+// check:changed scans .github/workflows/*.{yml,yaml} .github/scripts/*.sh .github/actions/*/action.yml
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { z } from 'zod';
 import { readWorkflow, WORKFLOWS_FOLDER } from '../ci-workflow';
+import { COMPARISON_FOLDER } from '../runner/screen-comparison-run';
 import { temporaryDirectory } from '../temporary-directory';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
@@ -308,4 +309,41 @@ test("the queue's health check reads the runs of the CI workflow", () => {
   expect(readFileSync(join(repositoryRoot, '.github/scripts/ci-queue.sh'), 'utf8')).toContain(
     'actions/workflows/ci.yml/runs',
   );
+});
+
+/** Every value of `path` that a step of this workflow or action gives to upload-artifact, line by line. */
+function uploadedPaths(value: unknown): string[][] {
+  if (typeof value !== 'object' || value === null) return [];
+  const step = uploadStep.safeParse(value);
+  if (step.success) return [step.data.with.path.split('\n').map((path) => path.trim().replace(/\/$/, ''))];
+  return Object.values(value).flatMap(uploadedPaths);
+}
+const uploadStep = z.object({
+  uses: z.string().startsWith('actions/upload-artifact@'),
+  with: z.object({ path: z.string() }),
+});
+
+test('no artifact takes the private designs of a screen comparison', () => {
+  const files = [
+    ...readdirSync(join(repositoryRoot, WORKFLOWS_FOLDER)).map((name) => `${WORKFLOWS_FOLDER}/${name}`),
+    ...readdirSync(join(repositoryRoot, '.github/actions')).map(
+      (name) => `.github/actions/${name}/action.yml`,
+    ),
+  ];
+  const uploads = files.flatMap((file) =>
+    uploadedPaths(Bun.YAML.parse(readFileSync(join(repositoryRoot, file), 'utf8'))).map((paths) => ({
+      file,
+      paths,
+    })),
+  );
+  // The folder itself, anything in it and every folder above it.
+  const takes = (path: string): boolean =>
+    path === '.' ||
+    `${COMPARISON_FOLDER}/`.startsWith(`${path}/`) ||
+    path.startsWith(`${COMPARISON_FOLDER}/`);
+  const taking = uploads.filter(({ paths }) => paths.some(takes));
+  expect(taking.map(({ file }) => file)).toEqual(['.github/actions/upload-evidence/action.yml']);
+  // The last pattern that matches a file decides.
+  for (const { file, paths } of taking)
+    expect([file, paths.filter(Boolean).at(-1)]).toEqual([file, `!${COMPARISON_FOLDER}`]);
 });

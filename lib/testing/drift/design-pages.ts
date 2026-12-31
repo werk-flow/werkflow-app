@@ -5,7 +5,7 @@ import type { Browser, Page } from '@playwright/test';
 import { DESKTOP, VIEWPORT_HEIGHT } from '../../../tests/audit/support/open-layer-plan';
 import { COMPARED_PARTS } from './compared-parts';
 import { partSizes } from './grundlagen';
-import type { DesignView, View } from './screen-comparison';
+import type { DesignState, DesignView, View } from './screen-comparison';
 
 // The pages of the signed-off design, one self-contained HTML file per mockup and width in the private
 // planning repository. They are read where they lie: nothing of them enters this repository, and their
@@ -15,18 +15,25 @@ import type { DesignView, View } from './screen-comparison';
 const DESIGN_ROOT = '.mainwrap';
 const DESIGN_SHELL = '.mtabs';
 
-/** The design's name for the one state a company capture holds (`?zustand=`). */
-const DESIGN_LOADING = 'laedt';
-
 const PARTS = Object.entries(COMPARED_PARTS).map(([part, { measures, design }]) => ({
   part,
   measures,
   selector: `:is(${design}):not(${DESIGN_SHELL} *)`,
 }));
 
-/** Why the opened page does not show what was asked for, or null. */
-async function pageProblem(page: Page, view: View, state: 'loading' | undefined): Promise<string | null> {
-  const shown = await page.evaluate(
+/** The address of a design page in one theme and, where the capture shows one, in a state of the design. */
+export function designAddress(file: string, { scheme }: View, state: DesignState | undefined): string {
+  const url = pathToFileURL(file);
+  url.searchParams.set('theme', scheme);
+  if (state) url.searchParams.set('zustand', state);
+  return url.href;
+}
+
+/** What an opened design page says it shows; it names a theme and a state only when it draws them. */
+type OpenedPage = { root: boolean; theme: string | undefined; state: string | undefined };
+
+const openedPage = (page: Page): Promise<OpenedPage> =>
+  page.evaluate(
     (root) => ({
       root: document.querySelector(root)?.checkVisibility() ?? false,
       theme: document.documentElement.dataset.theme,
@@ -34,16 +41,20 @@ async function pageProblem(page: Page, view: View, state: 'loading' | undefined)
     }),
     DESIGN_ROOT,
   );
+
+/** Why the opened page does not show what was asked for, or null. */
+export function pageProblem(shown: OpenedPage, view: View, state: DesignState | undefined): string | null {
   if (!shown.root) return 'the design page did not render';
   if (shown.theme !== view.scheme) return `the design page has no ${view.scheme} theme`;
-  if (state && shown.state !== DESIGN_LOADING) return `the design has no ${state} state`;
+  if (shown.state !== state)
+    return state ? `the design has no state ${state}` : `the design opened in the state ${shown.state}`;
   return null;
 }
 
 /** Measures and photographs one design page in one view; a page that is absent or did not render says so. */
 export async function measureDesign(
   browser: Pick<Browser, 'newContext'>,
-  input: { pages: string; mockup: string; view: View; state: 'loading' | undefined; image: string },
+  input: { pages: string; mockup: string; view: View; state: DesignState | undefined; image: string },
 ): Promise<DesignView> {
   const { pages, mockup, view, state, image } = input;
   const name = `${mockup}-${view.width}.html`;
@@ -55,12 +66,9 @@ export async function measureDesign(
   });
   const page = await context.newPage();
   try {
-    const url = pathToFileURL(file);
-    url.searchParams.set('theme', view.scheme);
-    if (state) url.searchParams.set('zustand', DESIGN_LOADING);
-    await page.goto(url.href);
+    await page.goto(designAddress(file, view, state));
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    const problem = await pageProblem(page, view, state);
+    const problem = pageProblem(await openedPage(page), view, state);
     if (problem) return { ...view, problem };
     const parts = await partSizes(page, DESIGN_ROOT, PARTS);
     if (parts.length === 0) return { ...view, problem: 'the design page draws no part this command knows' };

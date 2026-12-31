@@ -4,7 +4,7 @@ import { writeJsonAtomically } from '../../../../lib/testing/runner/file-lock';
 import { browserRunPaths } from '../../../../lib/testing/runs/run-paths';
 import { currentRunKey } from '../../../golden/support/run-state';
 import { grundlagenFindings, partSizes, type DriftFinding } from '../../../../lib/testing/drift/grundlagen';
-import { isComparisonRun } from '../../../../lib/testing/drift/compare-run';
+import { comparedScreen } from '../../../../lib/testing/runner/screen-comparison-run';
 import { COMPARED_PARTS } from '../../../../lib/testing/drift/compared-parts';
 import { fontFindings } from '../../../../lib/testing/drift/fonts';
 import { layoutFindings } from '../../../../lib/testing/drift/layout-measure';
@@ -78,7 +78,7 @@ export async function expectNoDrift(
   const run = browserRunPaths(resolve(__dirname, '../../../..'), currentRunKey());
   writeJsonAtomically(resolve(run.directory, DRIFT_EVIDENCE_DIRECTORY, name), evidence);
   await testInfo.attach(`drift-${name}`, { body: JSON.stringify(evidence), contentType: 'application/json' });
-  if (!held || isComparisonRun(process.env.WERKFLOW_TEST_GREP)) return;
+  if (!held || comparedScreen(process.env) === screen) return;
   const where = `${capture?.id ?? screen} at ${view.width} px, ${view.scheme}`;
   expect
     .soft(roots, `${where}: renders the ${pattern} part as its root, or stands on the unconverted list`)

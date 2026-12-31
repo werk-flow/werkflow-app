@@ -2,10 +2,12 @@ import type { DriftFinding, DriftRule, PartSize } from './grundlagen';
 
 // One screen against its design, without a model (`bun run compare:screen`, docs/technical/drift-guard.md).
 // Everything here is plain data: scripts/compare-screen.ts takes the captures, measures the design pages and
-// hands both over. A view that was not captured, a design page that is absent and a test that failed are
-// missing, and a comparison with anything missing never passes.
+// hands both over. A view that was not captured, a design page that is absent, a view without one part on both
+// sides and a test that failed are missing, and a comparison with anything missing never passes.
 
 type Scheme = 'light' | 'dark';
+/** A state the design draws besides the page with its data, by the design's own name (`?zustand=`). */
+export type DesignState = 'laedt' | 'leer' | 'fehler';
 export type View = { width: number; scheme: Scheme };
 
 /** What the company run recorded of one capture in one view (tests/audit/support/drift/check.ts). */
@@ -145,7 +147,8 @@ export function compareScreen(captures: readonly ComparedCapture[]): Comparison 
       for (const { rule, found, where } of findings)
         differences.push(at({ part: rule, design: RULES[rule], screen: found, where }));
       if (!drawn || 'problem' in drawn) continue;
-      compared += 1;
+      if (shown.parts.some(({ part }) => drawn.parts.some((entry) => entry.part === part))) compared += 1;
+      else missing.push(at({ what: 'screen and design share no part to compare' }));
       const parts = comparedParts(shown.parts, drawn.parts, designNamesParts);
       differences.push(...parts.differences.map(at));
       unjudged.push(...parts.unjudged.map(at));

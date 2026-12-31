@@ -71,6 +71,7 @@ import {
   replayStageNotice,
   retainedTestStages,
 } from '../lib/testing/runs/replay-checkpoint';
+import { COMPARED_SCREEN_ENV, screenComparisonCommand } from '../lib/testing/runner/screen-comparison-run';
 import {
   visualReferenceUpdateCommand,
   visualReferenceUpdateMode,
@@ -83,7 +84,7 @@ async function main(signal: AbortSignal): Promise<number> {
   const suite = PLAYWRIGHT_SUITES.find((candidate) => candidate === process.argv[3]);
   if (!lane) {
     throw new Error(
-      'Usage: bun scripts/run-playwright.ts <group|iteration|diagnostic> <golden|audit|canary> [--target local|cloud] [--group <id> | --grep <pattern> [--reuse-run <run-key>] | --fresh-for <run-key>]',
+      'Usage: bun scripts/run-playwright.ts <group|iteration|diagnostic> <golden|audit|canary> [--target local|cloud] [--group <id> | --grep <pattern> [--compare <screen> | --reuse-run <run-key>] | --fresh-for <run-key>]',
     );
   }
   if (!suite) {
@@ -132,6 +133,7 @@ async function main(signal: AbortSignal): Promise<number> {
   const preparedRun =
     preparedPlan && group ? preparedGroupRun(preparedPlan, { groupId: group.id, suite, target }) : null;
   const grep = argumentsByName['--grep'] ?? null;
+  const comparedScreen = argumentsByName['--compare'] ?? null;
   const playwrightArgs = selectedGroup
     ? groupFiles.map((file) => file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$')
     : grep
@@ -144,12 +146,15 @@ async function main(signal: AbortSignal): Promise<number> {
     grep,
     reuseRunKey,
     freshForRunKey,
+    comparedScreen,
   });
   if (requestErrors.length > 0) throw new Error(requestErrors.join('\n'));
 
   process.env.WERKFLOW_TEST_SUITE = suite;
   process.env.WERKFLOW_TEST_TARGET = target;
   process.env.WERKFLOW_TEST_LANE = lane;
+  if (comparedScreen) process.env[COMPARED_SCREEN_ENV] = comparedScreen;
+  else delete process.env[COMPARED_SCREEN_ENV];
   const retainedSource = reuseRunKey ? readRunManifest(reuseRunKey) : null;
   if (lane === 'diagnostic' && retainedSource) {
     // A replay on another build still explains a failure, but only a replay on
@@ -256,9 +261,9 @@ async function main(signal: AbortSignal): Promise<number> {
     });
     if (problem) throw new Error(problem);
   }
-  // A reference update run certifies nothing and is no attempt of the repeat rule (run-policy.ts).
+  // A reference update and a screen comparison certify nothing and are no attempt of the repeat rule (run-policy.ts).
   const referenceUpdate = visualReferenceUpdateMode(process.env) === 'changed';
-  if (lane === 'iteration' && grep && !referenceUpdate) {
+  if (lane === 'iteration' && grep && !referenceUpdate && !comparedScreen) {
     const policy = evaluateFocusedIterationRerun({
       attemptsSinceLastPass: focusedIterationAttemptsSinceLastPass(listRunManifests(), {
         suite,
@@ -281,9 +286,12 @@ async function main(signal: AbortSignal): Promise<number> {
   else delete process.env.WERKFLOW_REUSE_RUN_KEY;
   process.env.WERKFLOW_QUIET_REPORTER = '1';
   const commandArgs = ['x', 'playwright', 'test', ...SUITE_CONFIG[suite], ...playwrightArgs];
-  process.env.WERKFLOW_TEST_COMMAND = referenceUpdate
-    ? visualReferenceUpdateCommand(`bun ${commandArgs.join(' ')}`)
-    : `bun ${commandArgs.join(' ')}`;
+  const command = `bun ${commandArgs.join(' ')}`;
+  process.env.WERKFLOW_TEST_COMMAND = comparedScreen
+    ? screenComparisonCommand(comparedScreen, command)
+    : referenceUpdate
+      ? visualReferenceUpdateCommand(command)
+      : command;
   configureRunEnvironment(suite);
   createRunManifest({
     command: process.env.WERKFLOW_TEST_COMMAND,

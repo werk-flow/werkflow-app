@@ -19,16 +19,21 @@ import {
   comparisonReport,
   matches,
   type ComparedCapture,
+  type DesignState,
   type DesignView,
   type View,
 } from '../lib/testing/drift/screen-comparison';
 import { SCREEN_TABLE } from '../lib/testing/drift/screen-table';
-import { calculateBuildInputs } from '../lib/testing/evidence/build-identity';
+import { COMPARISON_FOLDER, isScreenComparisonRun } from '../lib/testing/runner/screen-comparison-run';
 import { browserRunPaths } from '../lib/testing/runs/run-paths';
 import { companyExamples } from '../tests/audit/support/company/examples';
 import { COMPANY_SCREENS } from '../tests/audit/support/company/screens';
 import { captureTarget } from '../tests/audit/support/drift/check';
-import { listRunManifests, type RunManifest } from '../tests/golden/support/run-state';
+import {
+  calculateSourceFingerprint,
+  listRunManifests,
+  type RunManifest,
+} from '../tests/golden/support/run-state';
 
 /**
  * `bun run compare:screen <screen> [--run <run key>] [--designs <folder>]`: every measured difference of one
@@ -53,7 +58,7 @@ function designPages(): string {
 type Target = {
   capture: string;
   mockup: string;
-  state: 'loading' | undefined;
+  state: DesignState | undefined;
   designNamesParts: boolean;
   views: View[];
 };
@@ -64,11 +69,11 @@ function targetsOf(screen: string): Target[] {
     throw new Error(`No screen ${JSON.stringify(screen)} in lib/testing/drift/screen-table.ts. ${USAGE}`);
   const targets = companyExamples(COMPANY_SCREENS).filter(({ screenId }) => screenId === screen);
   if (targets.length === 0) throw new Error(`The made-up company has no capture of ${screen}.`);
-  return targets.map(({ screen: { id, dialog, state } }) => {
+  return targets.map(({ screen: { id, dialog, designState } }) => {
     const view = dialog ? 'dialog' : 'page';
     return {
       capture: id,
-      state,
+      state: designState,
       ...designOf(captureTarget(screen, { id, view })),
       views: comparedWidths(screen, view).flatMap((width) => SCHEMES.map((scheme) => ({ width, scheme }))),
     };
@@ -101,16 +106,19 @@ async function measureDesigns(
 }
 
 /** Runs the company captures of the screen; Boat takes them when it can (lib/testing/boat/focused-on-boat.ts). */
-function capture(captures: readonly string[]): RunManifest {
+function capture(screen: string, captures: readonly string[]): { run: RunManifest; exit: number | null } {
   const grep = comparisonGrep(captures);
   const known = new Set(listRunManifests().map(({ runKey }) => runKey));
-  spawnSync(process.execPath, ['run', 'test:audit:focused', '--grep', grep], {
-    cwd: repositoryRoot,
-    stdio: 'inherit',
-  });
-  const run = listRunManifests().findLast((entry) => !known.has(entry.runKey) && entry.grep === grep);
+  const { status } = spawnSync(
+    process.execPath,
+    ['run', 'test:audit:focused', '--grep', grep, '--compare', screen],
+    { cwd: repositoryRoot, stdio: 'inherit' },
+  );
+  const run = listRunManifests().findLast(
+    (entry) => !known.has(entry.runKey) && entry.grep === grep && isScreenComparisonRun(entry),
+  );
   if (!run) throw new Error('The capture left no run, so nothing was compared. Its output above says why.');
-  return run;
+  return { run, exit: status };
 }
 
 function recordedRun(runKey: string): RunManifest {
@@ -162,7 +170,7 @@ async function main(): Promise<number> {
   if (!screen || positionals.length > 1) throw new Error(USAGE);
   const targets = targetsOf(screen);
   const ids = targets.map((target) => target.capture);
-  const folder = resolve(repositoryRoot, '.agent-logs/screen-comparison', `${screen}-${started}`);
+  const folder = resolve(repositoryRoot, COMPARISON_FOLDER, `${screen}-${started}`);
   mkdirSync(folder, { recursive: true });
   const browser = await chromium.launch();
   try {
@@ -174,10 +182,9 @@ async function main(): Promise<number> {
     }
     const designed = seconds(started);
     const captureStart = Date.now();
-    const run = values.run ? recordedRun(values.run) : capture(ids);
+    const { run, exit } = values.run ? { run: recordedRun(values.run), exit: 0 } : capture(screen, ids);
     const captured = seconds(captureStart);
-    const { sourceDigest } = calculateBuildInputs(repositoryRoot);
-    const problems = runProblems({ ...run, sourceDigest: run.buildInputs?.sourceDigest }, sourceDigest);
+    const problems = runProblems(run, { sourceFingerprint: calculateSourceFingerprint(), exit });
     const { directory } = browserRunPaths(repositoryRoot, run.runKey);
     const captures = targets.map(
       (target): ComparedCapture => ({

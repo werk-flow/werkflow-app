@@ -1,6 +1,6 @@
 import type { PlaywrightLane } from './run-policy';
 
-const RUNNER_OPTIONS = ['--target', '--grep', '--reuse-run', '--fresh-for', '--group'] as const;
+const RUNNER_OPTIONS = ['--target', '--grep', '--compare', '--reuse-run', '--fresh-for', '--group'] as const;
 export type RunnerArguments = Partial<Record<(typeof RUNNER_OPTIONS)[number], string>>;
 
 /** All Playwright configuration stays owned by the repository. */
@@ -23,7 +23,11 @@ export function parseRunnerArguments(lane: PlaywrightLane, args: readonly string
   }
   if (
     lane === 'group' &&
-    (!result['--group'] || result['--grep'] || result['--reuse-run'] || result['--fresh-for'])
+    (!result['--group'] ||
+      result['--grep'] ||
+      result['--compare'] ||
+      result['--reuse-run'] ||
+      result['--fresh-for'])
   )
     throw new Error(
       'Group acceptance requires --group with optional --target only. Selection and prerequisites come from the registry.',
