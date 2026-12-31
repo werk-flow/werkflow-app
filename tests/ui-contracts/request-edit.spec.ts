@@ -64,7 +64,7 @@ test('a responsible person who lost access meanwhile is named as the reason', as
   await expectHeldWrite(page, 'updateClientRequest');
   await answerHeldWrite(page, 'assignee_not_found');
   await expect(dialog.getByRole('alert')).toHaveText(
-    'Die verantwortliche Person gehört nicht mehr zum Büro. Wähle eine andere.',
+    'Diese Person kann aktuell nicht als zuständig ausgewählt werden. Wähle eine andere.',
   );
   await expect(dialog.getByLabel('Anliegen')).toHaveValue('Kessel bleibt kalt');
 });

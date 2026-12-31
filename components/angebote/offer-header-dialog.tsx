@@ -51,7 +51,7 @@ const HEADER_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   offer_not_found: 'Das Angebot gibt es nicht mehr.',
   recipient_not_found: 'Den Rechnungsempfänger gibt es nicht mehr. Wähle einen anderen.',
   recipient_archived: 'Der Rechnungsempfänger ist archiviert. Wähle einen anderen.',
-  owner_not_found: 'Die verantwortliche Person gehört nicht mehr zum Büro. Wähle eine andere.',
+  owner_not_found: 'Diese Person kann aktuell nicht als zuständig ausgewählt werden. Wähle eine andere.',
 };
 const SAVE_FAILED = OFFER_FAILURE_MESSAGES.save_failed ?? '';
 

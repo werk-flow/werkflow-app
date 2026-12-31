@@ -25,7 +25,7 @@ export const REQUEST_EQUIPMENT_ERROR_MESSAGES = {
   equipment_client_mismatch: 'Die Anlage gehört zu einem anderen Kunden.',
   equipment_site_mismatch: 'Die Anlage gehört zu einem anderen Einsatzort.',
   equipment_not_active: 'Die Anlage ist archiviert. Wähle eine aktive Anlage.',
-  assignee_not_found: 'Die verantwortliche Person gehört nicht mehr zum Büro. Wähle eine andere.',
+  assignee_not_found: 'Diese Person kann aktuell nicht als zuständig ausgewählt werden. Wähle eine andere.',
 } satisfies Record<string, string>;
 
 const ERROR_MESSAGES = {
