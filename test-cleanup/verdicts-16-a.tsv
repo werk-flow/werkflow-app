@@ -1,0 +1,166 @@
+tests/ui-contracts/clock-connection.spec.ts#1	keep	yes	A reconnect that drops or changes the confirmed running clock, or a marker that never leaves.	-
+tests/ui-contracts/clock-connection.spec.ts#2	keep	yes	A read before the send is recorded shows „Nicht eingestempelt“, so the worker clocks in twice.	-
+tests/ui-contracts/clock-connection.spec.ts#3	delete	yes	Same setup and screen sequence as #2. The focus and visibility events reach no listener in this fixture; only a second identical read is new.	tests/ui-contracts/clock-connection.spec.ts#2
+tests/ui-contracts/clock-connection.spec.ts#4	delete	yes	The three-script case is the harder form, and the audit proves the same with the real app and database.	tests/ui-contracts/clock-connection.spec.ts#5; tests/audit/security/offline-clock.spec.ts "a clock-in kept on the phone is recorded once at its captured time when the signal returns while the outbox code is still failing to load"
+tests/ui-contracts/clock-connection.spec.ts#5	keep	yes	A kept clock-in stays unsent for good when several outbox scripts fail across the reconnect.	-
+tests/ui-contracts/clock-connection.spec.ts#6	keep	yes	Late outbox code attaches for a person who left and sends or moves their kept time.	-
+tests/ui-contracts/clock-connection.spec.ts#7	keep	yes	A code load that fails retries without end, or gives up and loses the waiting start's marker.	-
+tests/ui-contracts/clock-connection.spec.ts#8	keep	yes	A failed send in a dead spot shows the older server clock instead of the kept clock-in.	-
+tests/ui-contracts/clock-connection.spec.ts#9	keep	yes	A refused start keeps showing as running, or passes through a wrong clock before the conflict.	-
+tests/ui-contracts/clock-connection.spec.ts#10	delete	no	Only guards a short error flash after the start was already recorded; the next read clears it and no time is lost.	nothing, accepted
+tests/ui-contracts/clock-connection.spec.ts#11	keep	yes	A failed read after the send shows the older server clock, or leaves the worker without usable actions offline.	-
+tests/ui-contracts/clock-connection.spec.ts#12	keep	yes	A dropped read moves the read time, so the next offline tap expects the wrong session and is refused.	-
+tests/ui-contracts/clock-connection.spec.ts#13	keep	yes	A tap is offered from the server clock while an unsent start waits that the page cannot read.	-
+tests/ui-contracts/clock-connection.spec.ts#14	keep	yes	Offline taps after an accepted send expect the clock from before it, so pause and end are refused.	-
+tests/ui-contracts/clock-readiness.spec.ts#1	keep	yes	Clearing the job is ignored, so time is recorded on a job the worker removed.	-
+tests/ui-contracts/clock-readiness.spec.ts#2	keep	yes	A switch books travel on a job the worker may not use, or drops the eligible job; each row is its own branch.	-
+tests/ui-contracts/clock-readiness.spec.ts#3	keep	yes	From a job page the wrong job is booked; the rows separate break, ineligible and eligible running job.	-
+tests/ui-contracts/clock-readiness.spec.ts#4	keep	yes	The untouched dialog is disabled or books no job; the rows send different actions, switch and recover.	-
+tests/ui-contracts/clock-readiness.spec.ts#5	keep	yes	Resuming from a break books the wrong job, or a hot key acts before the clock state is known.	-
+tests/ui-contracts/clock-readiness.spec.ts#6	rows	no	Keep the unmoved button on a late read and the hot keys in one row. Remove published height, dock bottom, width and exact button position.	tests/ui-contracts/clock-tablet.spec.ts#2 (reserve, edges and width of the dock)
+tests/ui-contracts/clock-readiness.spec.ts#7	rows	no	Keep the 44 px checks of hot key and sheet actions. Remove the selected tile part: its clipping, background, border colour and shadow.	nothing, accepted (tile colours and clipping are appearance)
+tests/ui-contracts/clock-readiness.spec.ts#8	keep	yes	A clock action starts while the session is unknown and writes against the wrong or no session.	-
+tests/ui-contracts/clock-readiness.spec.ts#9	keep	yes	A failed time summary takes the clock actions away, so the worker cannot clock in or out.	-
+tests/ui-contracts/clock-readiness.spec.ts#10	delete	no	Checks one more place of the same failure sentence and retry; a raw code there is wrong copy, not a blocked worker.	tests/ui-contracts/clock-readiness.spec.ts#13 (failure sentence, disabled controls and retry)
+tests/ui-contracts/clock-readiness.spec.ts#11	delete	yes	The clock's retry calls the shared live read's replace; its abort and late-answer rules have direct unit tests.	lib/realtime/live-reads.test.ts "a replace aborts the read in flight for the same inputs and reads at once"
+tests/ui-contracts/clock-readiness.spec.ts#12	delete	no	Repeats the shared live read's coalescing rule; a fault costs an extra read, not a wrong clock.	lib/realtime/live-reads.test.ts "a request for the same inputs during a read waits for it and runs one follow-up; the first is not aborted"
+tests/ui-contracts/clock-readiness.spec.ts#13	keep	yes	A failed answer or another organization's clock enables the controls; both rows guard different checks.	-
+tests/ui-contracts/clock-tablet.spec.ts#1	delete	no	Guards 48 px against a 44 px minimum on one button; both sizes are usable.	tests/ui-contracts/clock-readiness.spec.ts#7 (44 px clock actions)
+tests/ui-contracts/clock-tablet.spec.ts#2	rows	no	A long job title pushes Pause or Fahrt off or under other parts. Keep widths 320, 375, 767, 768; remove 769, 1280 and 1920.	the kept widths on both sides of the sidebar breakpoint
+tests/ui-contracts/clock-tablet.spec.ts#3	rows	no	A low screen hides „Erfassung beenden“ or close. Keep 844 x 390 and 667 x 375; remove 1024 x 768, which has ample height.	the two kept low screens
+tests/ui-contracts/clock-unsent-tabs.spec.ts#1	keep	yes	A tab without the outbox loaded ignores another tab's kept start and offers a second start.	-
+tests/ui-contracts/clock-unsent-tabs.spec.ts#2	keep	yes	After another tab's sign-out a new tap overtakes the waiting start on the server.	-
+tests/ui-contracts/clock-unsent-tabs.spec.ts#3	keep	yes	The same overtaking when the outbox never showed the start; the page then holds the clock in another place.	-
+tests/ui-contracts/clock-unsent-tabs.spec.ts#4	keep	yes	A failed sign-out leaves its barrier, so offline clock taps are refused afterwards.	-
+tests/ui-contracts/clock-unsent-tabs.spec.ts#5	keep	yes	A filed correction removes a later session's unsent times because the form follows the live list.	-
+tests/ui-contracts/clock-unsent-tabs.spec.ts#6	keep	yes	A confirmed deletion also deletes a time another tab kept while the question was open.	-
+tests/ui-contracts/clock-unsent-tabs.spec.ts#7	keep	yes	A hanging send blocks the sign-out question, or „Abbrechen“ still ends the session.	-
+tests/ui-contracts/clock-unsent-tabs.spec.ts#8	keep	yes	An unreadable record leaves the worker stuck, or its deletion also loses the tap behind it.	-
+tests/ui-contracts/clock-unsent-tabs.spec.ts#9	keep	yes	Setting a record aside sends it, loses it, or keeps blocking the taps behind it.	-
+tests/ui-contracts/clock-unsent-tabs.spec.ts#10	keep	yes	A long sign-out question lets its barrier lapse, so another tab keeps a time that is then lost.	-
+tests/ui-contracts/clock-unsent-tabs.spec.ts#11	delete	yes	Beyond the status, which a unit test proves, it only checks one sentence. The correction for such old times is driven elsewhere.	lib/field-sync/device/time-outbox.test.ts "an event that waited longer than the device keeps trying shows as not transferred, and is still the server’s to judge"; tests/ui-contracts/clock-unsent-wrong-clock.spec.ts#2
+tests/ui-contracts/clock-unsent-tabs.spec.ts#12	delete	no	Takes four sets of pictures that nothing compares.	tests/ui-contracts/clock-unsent-tabs.spec.ts#9 (both states and their actions)
+tests/ui-contracts/clock-unsent-wrong-clock.spec.ts#1	keep	yes	A filed request removes a note, so the times behind it are sent with a wrong clock.	-
+tests/ui-contracts/clock-unsent-wrong-clock.spec.ts#2	keep	yes	An open form keeps times of a wrong clock and files them as working time.	-
+tests/ui-contracts/clock-unsent-wrong-clock.spec.ts#3	keep	yes	The open replacement form still overwrites a recorded end with a wrong clock's time.	-
+tests/ui-contracts/clock-unsent-wrong-clock.spec.ts#4	keep	yes	Deleting the unreadable record also deletes the notes, or sends the hidden tap.	-
+tests/ui-contracts/clock-unsent-wrong-clock.spec.ts#5	keep	yes	Notes are deleted while a clock call still runs, or the question closes as if they were.	-
+tests/ui-contracts/clock-unsent-wrong-clock.spec.ts#6	keep	yes	A running session offers a correction with untrusted times instead of the safe order of steps.	-
+tests/ui-contracts/clock-unsent-wrong-clock.spec.ts#7	delete	yes	The decision not to offer a correction has a unit test for running and ended sessions; #6 shows that the panel follows it.	lib/field-sync/device/time-outbox-wrong-clock.test.ts "offers no addition for a session the server holds, running or ended" and "replaces no recorded end: its time says nothing about which end that is"
+tests/ui-contracts/clock-unsent-wrong-clock.spec.ts#8	delete	no	Takes pictures that nothing compares.	tests/ui-contracts/clock-unsent-wrong-clock.spec.ts#1 (notes and their deletion question)
+tests/ui-contracts/clock-unsent-wrong-clock.spec.ts#9	delete	no	Takes pictures that nothing compares.	tests/ui-contracts/clock-unsent-wrong-clock.spec.ts#4 (notes behind an unreadable record)
+tests/ui-contracts/company-letterhead.spec.ts#1	delete	no	A misplaced error banner after an organization switch in mid-request; nothing is written wrongly.	nothing, accepted; the named file of a removal stays in #4
+tests/ui-contracts/company-letterhead.spec.ts#2	delete	no	A misplaced success banner after an organization switch in mid-request; nothing is written wrongly.	nothing, accepted; the named file of a removal stays in #4
+tests/ui-contracts/company-letterhead.spec.ts#3	keep	yes	After a switch one company's sample document stands under another company's name.	-
+tests/ui-contracts/company-letterhead.spec.ts#4	keep	yes	A reused key replays an old removal, so the new logo stays or the wrong file is removed.	-
+tests/ui-contracts/company-letterhead.spec.ts#5	keep	yes	A dropped stationery file is taken but never stored or finalized for this organization.	-
+tests/ui-contracts/company-letterhead.spec.ts#6	keep	yes	The only case where the server refuses an uploaded file; the reason would be lost and the slot look untouched.	-
+tests/ui-contracts/company-letterhead.spec.ts#7	keep	no	A wrong or oversized file uploads fully before a refusal, or shows no reason in its slot.	-
+tests/ui-contracts/company-letterhead.spec.ts#8	keep	no	A drop on a filled slot makes the browser open the file, which leaves the page and loses the form.	-
+tests/ui-contracts/company-letterhead.spec.ts#9	keep	no	The upload becomes unreachable by keyboard, or missing on the phone, where dropping is impossible.	-
+tests/ui-contracts/company-letterhead.spec.ts#10	keep	no	A failed sample has no retry, or takes the form and the sample invoice with it.	-
+tests/ui-contracts/company-profile.spec.ts#1	keep	yes	One company's draft details are saved into another company's invoices after a switch.	-
+tests/ui-contracts/company-profile.spec.ts#2	keep	no	Margins that leave no room are refused without a marked field, so the user cannot find the fault.	-
+tests/ui-contracts/company-profile.spec.ts#3	keep	yes	A hidden invalid margin blocks every later save of the company details.	-
+tests/ui-contracts/company-profile.spec.ts#4	delete	no	A misplaced success banner after an organization switch in mid-request; #1 guards what is saved.	nothing, accepted
+tests/ui-contracts/company-profile.spec.ts#5	delete	no	Only checks that a success sentence shows; it mainly serves as the counterpart of #4.	nothing, accepted
+tests/ui-contracts/company-profile.spec.ts#6	keep	yes	A changed draft reuses the old key, so the server answers with the earlier save and the change is lost.	-
+tests/ui-contracts/company-profile.spec.ts#7	keep	yes	An old draft survives a newer version and overwrites it, or fields take edits the save does not carry.	-
+tests/ui-contracts/company-profile.spec.ts#8	keep	yes	A refused save loses the draft, or a second submit sends twice.	-
+tests/ui-contracts/company-profile.spec.ts#9	delete	no	Adds only a page change to #8; that the draft survives a page change is proven with the real settings shell.	tests/ui-contracts/company-profile.spec.ts#8; tests/ui-contracts/sidebar.spec.ts "the office keeps its company details draft on return from another settings page"
+tests/ui-contracts/company-profile.spec.ts#10	keep	yes	A failed refresh drops the draft or lets the user save against stale company details.	-
+tests/ui-contracts/company-profile.spec.ts#11	keep	yes	A failed first read offers an empty form, whose save would blank the company details on invoices.	-
+tests/ui-contracts/controls.spec.ts#1	delete	yes	The golden journey confirms a real receipt with the same button and the same success message.	tests/golden/p1-24.spec.ts "onboards an employee with a protected document, receipts and controlled access"
+tests/ui-contracts/controls.spec.ts#2	delete	yes	A later case refuses the same receipt, checks the same sentence in its row and then confirms it.	tests/ui-contracts/aufgaben.spec.ts "a failed row action shows its error in its own row until that row acts again"
+tests/ui-contracts/controls.spec.ts#3	keep	yes	A refused health evidence upload closes the dialog or loses the file, so the employee believes it arrived.	-
+tests/ui-contracts/controls.spec.ts#4	keep	no	A disabled view keeps reading or stays on „Lädt“ for good; the hook's switch has no unit test.	-
+tests/ui-contracts/controls.spec.ts#5	delete	no	Repeats rules of the shared live read that three unit tests prove directly.	lib/realtime/live-reads.test.ts "several requests during a read coalesce into one follow-up" and "a refresh during a read drops its result: a read that may predate the save never shows"
+tests/ui-contracts/controls.spec.ts#6	delete	no	The abort and late-answer rules have unit tests; #7 changes the search through the real hook.	lib/realtime/live-reads.test.ts "a request for other inputs aborts the read in flight and reads at once" and "an older result never replaces a newer one, even when its reader ignores the abort"; tests/ui-contracts/controls.spec.ts#7
+tests/ui-contracts/controls.spec.ts#7	keep	no	Results of the old search stand under the new one, because the hook publishes its inputs too late.	-
+tests/ui-contracts/controls.spec.ts#8	keep	no	After a failed first load a stalled background read disables the retry, so the user is stuck.	-
+tests/ui-contracts/controls.spec.ts#9	delete	no	Needs a retry inside the very commit that changes the search, which no person can do; a follow-up read corrects it.	tests/ui-contracts/controls.spec.ts#7; otherwise nothing, accepted
+tests/ui-contracts/controls.spec.ts#10	delete	no	Counts reads after a save so that lab numbers stay steady; a fault costs or saves one read.	lib/realtime/live-reads.test.ts "a request for the same inputs during a read waits for it and runs one follow-up; the first is not aborted"
+tests/ui-contracts/controls.spec.ts#11	keep	no	A change that arrives under an open dialog is never read after it closes, so the view stays old.	-
+tests/ui-contracts/controls.spec.ts#12	delete	no	A real list shows the same: a failed refresh keeps its rows with a warning, and the next success clears it.	tests/ui-contracts/customer.spec.ts "customer live refresh preserves page scope, retained rows and failure recovery without route refresh"
+tests/ui-contracts/controls.spec.ts#13	delete	no	A newer case drives the same start and checks one route render and the new status.	tests/ui-contracts/route-refresh.spec.ts "starting a job reads the page once even when the answer settles before the route commits"
+tests/ui-contracts/controls.spec.ts#14	keep	no	Enter in the nested dialog also submits the parent form and saves an unfinished article.	-
+tests/ui-contracts/controls.spec.ts#15	keep	no	The shared menu closes on a parent update, opens out of view or loses keyboard focus; this is its only full proof.	-
+tests/ui-contracts/controls.spec.ts#16	delete	yes	The checkout screens prove a returned and a thrown failure of the same button, its message and the retry.	tests/ui-contracts/organization-checkout.spec.ts "${screen.fixture}: one filled button starts its own Checkout once, and a failure below it leaves the screen usable"
+tests/ui-contracts/controls.spec.ts#17	keep	yes	A failed sign-out navigates away as if it had worked while the session is still open.	-
+tests/ui-contracts/controls.spec.ts#18	keep	yes	A failed session callback is swallowed and the user is sent on as signed out.	-
+tests/ui-contracts/controls.spec.ts#19	keep	no	The shared single picker stops working by keyboard or cannot be set back to none.	-
+tests/ui-contracts/controls.spec.ts#20	keep	no	Clearing the search or creating inline becomes unreachable by keyboard in the shared picker.	-
+tests/ui-contracts/controls.spec.ts#21	keep	no	The shared multi picker loses selection by keyboard or no longer announces what is chosen.	-
+tests/ui-contracts/controls.spec.ts#22	rows	no	Keep the label click that focuses date and time. Remove the describedby, invalid and required attributes of all three controls.	lib/ui/field-contracts.test.tsx "${name} receives the owning Field name, description and invalid state"
+tests/ui-contracts/controls.spec.ts#23	keep	no	The row menu takes focus back from the dialog it opened, so typing goes nowhere.	-
+tests/ui-contracts/controls.spec.ts#24	keep	no	A dialog closes during its save, so the user never sees the failure and loses the input.	-
+tests/ui-contracts/controls.spec.ts#25	keep	no	Tab leaves an open layer, or focus falls to the page top after Escape.	-
+tests/ui-contracts/controls.spec.ts#26	keep	no	After a warning is dismissed the focus is lost, because the save button was disabled when it opened.	-
+tests/ui-contracts/controls.spec.ts#27	keep	no	The delayed focus return takes the focus from a field the user already chose.	-
+tests/ui-contracts/controls.spec.ts#28	delete	no	Needs a choice within the same task as the opening click; a person needs far longer, and destructive items ask again.	nothing, accepted
+tests/ui-contracts/controls.spec.ts#29	keep	no	A trailing scroll closes the row menu at once, so it cannot be opened after scrolling a table.	-
+tests/ui-contracts/controls.spec.ts#30	keep	no	Tab from a row menu loses the place in the page for keyboard users.	-
+tests/ui-contracts/controls.spec.ts#31	keep	no	A refresh that never arrives leaves the page pending for good or hides that its data is old.	-
+tests/ui-contracts/controls.spec.ts#32	delete	no	The settlement by new data is proven in a unit test; the browser adds only that no banner shows.	lib/ui/change-settlement.test.ts "new data settles every pending reader and cancels their timers"
+tests/ui-contracts/controls.spec.ts#33	delete	no	The unit test separates an unmount from a timeout; a stray banner would be harmless.	lib/ui/change-settlement.test.ts "unmount cancellation is distinct from timeout and supports a fresh mounted wait"
+tests/ui-contracts/controls.spec.ts#34	delete	no	The shared upload helper finds the button by exactly this accessible name in every upload case.	tests/ui-contracts/controls.spec.ts#43 (through chooseFileInGerman in personnel-support.ts)
+tests/ui-contracts/controls.spec.ts#35	delete	yes	The held-read case runs the same upload to its end and checks the document, one upload and one read.	tests/ui-contracts/controls.spec.ts#43
+tests/ui-contracts/controls.spec.ts#36	keep	yes	A failed read after a stored personnel file looks like a failed upload, so it is uploaded twice.	-
+tests/ui-contracts/controls.spec.ts#37	keep	yes	The dialog offers or preselects a wrong access or employment step, or does not say what it does.	-
+tests/ui-contracts/controls.spec.ts#38	keep	yes	A person without a login gets an access dialog without steps instead of the reason.	-
+tests/ui-contracts/controls.spec.ts#39	keep	yes	A mistyped year is saved as the date of an employment step.	-
+tests/ui-contracts/controls.spec.ts#40	keep	yes	After a refresh the dialog silently saves another employment step than the one chosen.	-
+tests/ui-contracts/controls.spec.ts#41	delete	no	Error text that clears on edit is the shared form pattern, already shown on the evidence upload.	tests/ui-contracts/aufgaben.spec.ts "the evidence upload drops a field error once the person corrects that field"
+tests/ui-contracts/controls.spec.ts#42	keep	yes	A refused personnel file closes the dialog as if it was stored.	-
+tests/ui-contracts/controls.spec.ts#43	keep	yes	A slow read after an upload blocks or closes another personnel dialog.	-
+tests/ui-contracts/correction-timeline.spec.ts#1	keep	yes	One person's planned visits are filed as another person's working time.	-
+tests/ui-contracts/correction-timeline.spec.ts#2	keep	no	At the last row the pressed button leaves and the keyboard focus falls to the page.	-
+tests/ui-contracts/correction-timeline.spec.ts#3	keep	yes	A change of person drops the user's edits or keeps the first person's untouched visits.	-
+tests/ui-contracts/correction-timeline.spec.ts#4	keep	yes	A late answer for another day overwrites the times or takes the field away while typing.	-
+tests/ui-contracts/correction-timeline.spec.ts#5	keep	no	Removing or splitting an activity drops the keyboard focus to the page.	-
+tests/ui-contracts/customer-conditions.spec.ts#1	keep	yes	A discount above 100 % or a price without its Leistung is sent, or refused without a marked field.	-
+tests/ui-contracts/customer-conditions.spec.ts#2	delete	no	Checks only which fields share a row at two widths; the dialog is measured for overflow in the layout audit.	nothing, accepted; tests/audit/layout/surfaces-customers.spec.ts opens this dialog
+tests/ui-contracts/customer-conditions.spec.ts#3	keep	yes	Wrong prices are sent, typed values are lost on refusal, or a retry records the version twice.	-
+tests/ui-contracts/customer-conditions.spec.ts#4	keep	yes	Changed prices reuse the old key, so the server answers with the earlier version and the change is lost.	-
+tests/ui-contracts/customer-conditions.spec.ts#5	keep	yes	A newer version from someone else is overwritten unseen, or the user can never save again.	-
+tests/ui-contracts/customer-conditions.spec.ts#6	delete	no	Refusal and success are shown in #5; the spinner until the page shows the new version is proven on the sister dialog.	tests/ui-contracts/customer-conditions.spec.ts#5; tests/ui-contracts/customer-payment-terms.spec.ts#3
+tests/ui-contracts/customer-create.spec.ts#1	delete	no	The customer audit creates a real customer through this dialog on the first press; many journeys depend on it.	tests/audit/wave-1/a1-kunden.spec.ts "A1-09/A1-11: Kundendaten inline und Kunde direkt im Arbeitsdialog"
+tests/ui-contracts/customer-create.spec.ts#2	keep	no	A taken customer number loses the draft, or a changed number skips the check for duplicates.	-
+tests/ui-contracts/customer-create.spec.ts#3	delete	no	Checks columns and field order at two widths; overflow of this dialog belongs to the layout audit.	nothing, accepted; tests/audit/layout/surfaces-customers.spec.ts
+tests/ui-contracts/customer-create.spec.ts#4	keep	no	Duplicates are created without a warning, or a warning for one draft lets a changed one pass.	-
+tests/ui-contracts/customer-create.spec.ts#5	delete	no	#2 submits the same invalid mailbox and checks that the field is marked; the server refuses such an address too.	tests/ui-contracts/customer-create.spec.ts#2
+tests/ui-contracts/customer-create.spec.ts#6	keep	yes	The invoice mailbox or the delivery by post is dropped, so invoices go out the wrong way.	-
+tests/ui-contracts/customer-further-request.spec.ts#1	keep	yes	Office text becomes a live link or markup on a public page, or an empty answer is sent.	-
+tests/ui-contracts/customer-further-request.spec.ts#2	keep	no	The answer leaves without its photo, or a failed sending loses photo and words.	-
+tests/ui-contracts/customer-further-request.spec.ts#3	keep	no	An answer is sent though a photo never arrived, and the customer believes it did.	-
+tests/ui-contracts/customer-further-request.spec.ts#4	keep	yes	A photo the customer removed stays on the server without a word, or a new one overwrites its place.	-
+tests/ui-contracts/customer-further-request.spec.ts#5	keep	no	The answer counts as sent although the server no longer has the photo.	-
+tests/ui-contracts/customer-further-request.spec.ts#6	keep	no	The page takes a sixth photo the server refuses, or stays locked after one is removed.	-
+tests/ui-contracts/customer-further-request.spec.ts#7	keep	no	Words for an old question are sent as the answer to the new one.	-
+tests/ui-contracts/customer-further-request.spec.ts#8	keep	no	After a phone reload the words are gone, or a lost photo is not named.	-
+tests/ui-contracts/customer-further-request.spec.ts#9	keep	no	A withdrawn request leaves the customer stuck on sending; the rows are two different ways to learn of it.	-
+tests/ui-contracts/customer-further-request.spec.ts#10	delete	no	The privacy case opens the same withdrawn link and checks the same heading.	tests/ui-contracts/customer-photo-privacy.spec.ts#8 (row withdrawn)
+tests/ui-contracts/customer-further-request.spec.ts#11	keep	no	Words that never reached the office vanish behind „Alles ist angekommen“.	-
+tests/ui-contracts/customer-further-request.spec.ts#12	keep	no	A photo that never counted vanishes silently, or a removed one asks for a needless call.	-
+tests/ui-contracts/customer-invoice-edit.spec.ts#1	keep	yes	An unrelated edit writes back the old invoice delivery and undoes a colleague's change.	-
+tests/ui-contracts/customer-invoice-edit.spec.ts#2	keep	no	A taken customer number cannot be corrected or cleared, or costs the rest of the edit.	-
+tests/ui-contracts/customer-invoice-edit.spec.ts#3	keep	yes	A cleared invoice mailbox is not sent, so invoices keep going to the old address.	-
+tests/ui-contracts/customer-invoice-edit.spec.ts#4	keep	yes	Emptied contact data is silently kept, although the user deleted it.	-
+tests/ui-contracts/customer-menu-edit.spec.ts#1	rows	no	Keep one run, 375 px light: it catches lost focus and stale customer data. Remove the other three width and theme runs and the picture.	the kept run; width and colour scheme change no focus rule
+tests/ui-contracts/customer-menu-edit.spec.ts#2	delete	no	The same shared row menu and the same Escape are proven in the control contracts.	tests/ui-contracts/controls.spec.ts#23
+tests/ui-contracts/customer-menu-edit.spec.ts#3	keep	no	Inside a dialog the menu wrongly leaves the focus to the dialog, so the row is lost.	-
+tests/ui-contracts/customer-payment-terms.spec.ts#1	keep	yes	A Skonto longer than the Zahlungsziel is sent, or the company defaults become the customer's terms unseen.	-
+tests/ui-contracts/customer-payment-terms.spec.ts#2	delete	no	Checks only which fields share a row at two widths.	nothing, accepted; tests/audit/layout/surfaces-customers.spec.ts opens this dialog
+tests/ui-contracts/customer-payment-terms.spec.ts#3	keep	yes	Wrong payment terms are sent, or a refused save loses them.	-
+tests/ui-contracts/customer-payment-terms.spec.ts#4	keep	yes	A failed background refresh closes the dialog and loses the typed terms.	-
+tests/ui-contracts/customer-photo-privacy.spec.ts#1	keep	yes	The link's secret leaks into a request address, or reading „Datenschutz“ loses photo and answers.	-
+tests/ui-contracts/customer-photo-privacy.spec.ts#2	keep	no	After a code „Zurück“ leads to the code page or nowhere, so the customer is stuck.	-
+tests/ui-contracts/customer-photo-privacy.spec.ts#3	keep	no	A code refused while away leaves the form locked for good.	-
+tests/ui-contracts/customer-photo-privacy.spec.ts#4	keep	no	A code accepted while away never opens its link, although the code is used up.	-
+tests/ui-contracts/customer-photo-privacy.spec.ts#5	rows	yes	Keep name, address, phone link, draft notice and the omitted missing details. Remove the place measurements, 44 px height and page width.	nothing, accepted (a small shift of the text)
+tests/ui-contracts/customer-photo-privacy.spec.ts#6	delete	no	Wrapping of one very long phone note on one page.	nothing, accepted
+tests/ui-contracts/customer-photo-privacy.spec.ts#7	keep	no	A request withdrawn while away loses the customer's words or still offers „Absenden“.	-
+tests/ui-contracts/customer-photo-privacy.spec.ts#8	keep	yes	The privacy page no longer names the responsible business once a link is sent or withdrawn.	-
+tests/ui-contracts/customer-photo-privacy.spec.ts#9	keep	yes	The page tells a guessed link apart from no link.	-
+tests/ui-contracts/customer-photo-privacy.spec.ts#10	keep	yes	A failed load looks like an unknown business, or offers no other try.	-
+tests/ui-contracts/customer-photo-privacy.spec.ts#11	delete	no	Guards that the name shows a moment earlier on a second visit; failure and retry are in #10.	tests/ui-contracts/customer-photo-privacy.spec.ts#10; the early display: nothing, accepted
