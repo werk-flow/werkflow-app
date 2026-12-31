@@ -24,7 +24,7 @@ async function openProject(page: Page, answer: Answer = { failed: [] }, drawn = 
     drawn ? { stylesheet: true, extraCss: appFonts() } : {},
   );
   // The page's code arrives after the first frame. A refresh before that has no earlier rows to keep.
-  if (!answer.loading) await expect(jobRow(page, 'AUF-2026-202')).toBeVisible();
+  if (!answer.loading && !answer.empty) await expect(jobRow(page, 'AUF-2026-202')).toBeVisible();
   await page.evaluate(async () => {
     await document.fonts.ready;
   });
@@ -191,6 +191,20 @@ test('a failed project read keeps the last page of this project below one notice
   await refreshWith(page, { failed: ['project'], other: true });
   await expect(page.getByRole('alert')).toContainText('Das Projekt konnte nicht geladen werden');
   for (const name of ROWS) await expect(row(page, 'Erster', name)).toHaveCount(0);
+});
+
+test('a project without jobs recommends its first job, and only assigning one while the team is unread', async ({
+  page,
+}) => {
+  await openProject(page, { failed: [], empty: true });
+  const create = { name: 'Auftrag hinzufügen', exact: true } as const;
+  await expect(nextStepPanel(page).getByRole('button', create)).toBeVisible();
+  await expect(main(page).getByRole('button', create)).toHaveCount(1);
+
+  await refreshWith(page, { failed: ['members'], empty: true });
+  await expect(main(page).getByRole('alert').filter({ hasText: PEOPLE_FAILED })).toBeVisible();
+  await expect(main(page).getByRole('button', create)).toHaveCount(0);
+  await expect(main(page).getByRole('button', { name: 'Zuweisen', exact: true })).toBeVisible();
 });
 
 test('without the team’s names the jobs stay, and creating a job waits for the retry', async ({ page }) => {

@@ -2,13 +2,14 @@
 // refresh, from a region's own retry too, renders the page again with what the server then answers.
 import { useEffect, useState } from 'react';
 
+import { JOB_BACK } from '@/components/auftraege/job-detail/job-record-labels';
 import { OfficeProjectPage } from '@/components/auftraege/project-detail/office-project-loader';
 import { ProjectDetailContent } from '@/components/auftraege/project-detail/project-detail-content';
 import { ProjectRecordLoading } from '@/components/auftraege/project-detail/project-record-loading';
 import type { ProjectServerReads } from '@/components/auftraege/project-detail/use-project-reads';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
-import { RegionLoadError } from '@/components/shared/region-load-error';
+import { RecordPageFrame } from '@/components/shared/record-page-frame';
 import { BannerProvider } from '@/components/ui/banner';
 import type { Job, Project } from '@/lib/jobs/types';
 import { contractDocument } from './document-upload-boundaries';
@@ -31,6 +32,8 @@ declare global {
       cancelled?: boolean;
       /** Names as long as customers and offices write them. */
       long?: boolean;
+      /** A new project: no job, file, report, step or material yet. */
+      empty?: boolean;
       loading?: boolean;
     };
   }
@@ -38,6 +41,17 @@ declare global {
 
 const LONG =
   'Erneuerung der Heizzentrale mit Warmwasserbereitung und Donaudampfschifffahrtsverwaltungsgebäude';
+
+/** The frame the office's route shows when the project's own read failed. */
+const projectFailure = (
+  <RecordPageFrame
+    variant="standard"
+    back={JOB_BACK}
+    number="Projekt"
+    fallback=""
+    state={{ kind: 'failed', message: 'Das Projekt konnte nicht geladen werden' }}
+  />
+);
 
 function projectJobs(project: Project, long: boolean): Job[] {
   const job = { ...exampleJob, projectId: project.id, title: long ? LONG : exampleJob.title };
@@ -69,6 +83,7 @@ function serverAnswer() {
     other = false,
     cancelled = false,
     long = false,
+    empty = false,
   } = window.uiContractOfficeProject ?? {};
   const name = other ? 'Zweiter' : 'Erster';
   const client = { ...customerContractRow(long ? LONG : 'Familie Beispiel'), phone: '030 000000' };
@@ -92,8 +107,7 @@ function serverAnswer() {
     updatedAt: exampleJob.updatedAt,
   };
   const readKey = `org-a/user/${project.projectNumber}`;
-  if (failed.includes('project'))
-    return { readKey, failure: <RegionLoadError title="Das Projekt konnte nicht geladen werden" /> };
+  if (failed.includes('project')) return { readKey, failure: projectFailure };
   const report = approvedCustomerReport();
   const revision = report.revisions[0];
   const reads: Omit<ProjectServerReads, 'workLeadPanel'> = {
@@ -116,6 +130,13 @@ function serverAnswer() {
     inventoryLocations: [materialContractLocation],
     members: [{ userId: exampleJob.createdBy, firstName: 'Alex', lastName: 'Muster', role: 'employee' }],
   };
+  if (empty)
+    Object.assign(reads, {
+      instructionItems: [],
+      initialArtifacts: [],
+      documents: [],
+      materialSummary: { directLines: [], jobGroups: [], totals: [] },
+    });
   for (const read of failed) if (read in reads) Object.assign(reads, { [read]: null });
   const site = {
     id: 'site',
@@ -129,7 +150,7 @@ function serverAnswer() {
   const page = {
     project,
     client,
-    jobs: projectJobs(project, long),
+    jobs: empty ? [] : projectJobs(project, long),
     derivedStatus: { statusByJobs: 'in_bearbeitung', progress: 40, trafficLight: 'green' } as const,
     currentUserId: exampleJob.createdBy,
     ...reads,
@@ -140,7 +161,11 @@ function serverAnswer() {
           targetType: 'project' as const,
           targetId: project.id,
           isLegacy: !cancelled,
-          executionState: cancelled ? ('cancelled' as const) : ('in_progress' as const),
+          executionState: cancelled
+            ? ('cancelled' as const)
+            : empty
+              ? ('not_started' as const)
+              : ('in_progress' as const),
           readiness: null,
         },
     handoverWorkspace: 'not_reviewer' as const,
