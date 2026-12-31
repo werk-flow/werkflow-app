@@ -9,8 +9,8 @@
 // after the purge's delay; one that could not be queued is never written. An
 // original no cancel registered is discarded at once. A cancel that went
 // through revalidates the cancelled invoice's route, so Back after
-// „Korrigieren“ shows it Storniert without Realtime; a refusal revalidates
-// nothing.
+// „Korrigieren“ shows it Storniert without Realtime. A changed retry links
+// the first Stornorechnung and refreshes the same route.
 // supabase/tests/invoice_cancel.sql proves the function.
 import assert from 'node:assert/strict';
 import { mock, setSystemTime, spyOn } from 'bun:test';
@@ -403,6 +403,31 @@ assert.deepEqual(
 );
 assert.equal(world.rpcCalls[1]?.args.p_original_document_id, undefined);
 assert.equal(stored.length, 0);
+
+// Only the cancellation recorded for this press can supply a link after a changed retry.
+const cancelEvent = {
+  organization_id: ORGANIZATION_A,
+  actor_id: CALLER_ID,
+  invoice_id: invoiceId,
+  attempt_key: attemptKey,
+  event_type: 'cancelled',
+  payload: { stornoId },
+};
+const beforeRetry = world.rpc;
+world.rpc = (call) =>
+  call.name === 'cancel_invoice'
+    ? { data: null, error: { code: 'P0001', message: 'attempt_changed' } }
+    : beforeRetry(call);
+const changed = { ...input, reason: 'Menge falsch' };
+revalidatedPaths.length = 0;
+world.tables.invoice_events = [{ ...cancelEvent, actor_id: foreignInvoiceId }];
+assert.deepEqual(await cancelInvoice(changed), { success: false, error: 'attempt_changed' });
+assert.deepEqual(revalidatedPaths, []);
+world.tables.invoice_events = [cancelEvent];
+assert.deepEqual(await cancelInvoice(changed), { success: false, error: 'attempt_changed', stornoId });
+assert.deepEqual(revalidatedPaths, [`/rechnungen/${invoiceId}`]);
+assert.equal(stored.length, 0);
+world.rpc = beforeRetry;
 
 // Another issue took the checked number twice: the Stornorechnung is checked again each time, then cancelled.
 cancelled = false;

@@ -51,7 +51,7 @@ type CancelDialogProps = {
 function useCancelInvoice({ invoice, mode, onClose }: CancelDialogProps) {
   const router = useRouter();
   const { showBanner } = useBanner();
-  // The dialog mounts per opening, so one key per opening: a retried press answers with the first Storno.
+  // Keep the key across edits so the server can recognize a changed retry after a lost answer.
   const [attemptKey] = useState(() => crypto.randomUUID());
   const [reason, setReason] = useState('');
   const [attempted, setAttempted] = useState(false);
@@ -77,6 +77,17 @@ function useCancelInvoice({ invoice, mode, onClose }: CancelDialogProps) {
         return;
       }
       if (!result.success) {
+        if ('stornoId' in result) {
+          onClose();
+          showBanner({
+            variant: 'error',
+            message:
+              'Die Stornorechnung wurde mit deinen ersten Angaben ausgestellt. Deine Änderungen wurden nicht übernommen.',
+            actionLabel: 'Stornorechnung öffnen',
+            onAction: () => router.push(`/rechnungen/${result.stornoId}`),
+          });
+          return;
+        }
         if ('findings' in result) setFindings(result.findings);
         else setError(describeFailure(result.error, INVOICE_FAILURE_MESSAGES, CANCEL_FAILED));
         return;
