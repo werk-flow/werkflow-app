@@ -2,6 +2,8 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type SetStateAction } from 'react';
 
+import { useOrganization } from '@/components/organization/organization-context';
+import { useUserProfile } from '@/components/user/user-profile-context';
 import { useLiveView } from '@/hooks/use-live-view';
 import { readInBackground } from '@/lib/data/background-read-client';
 import type { BackgroundReadInput } from '@/lib/data/background-reads';
@@ -40,29 +42,49 @@ const LIST_TABLES = [
  * The rows this tab's saved ticks answered with. A tick renders no page, so a page kept from before
  * it, or a list read during it, still carries the step as it was. `completion_version` rises with
  * every change of a step's state, so a server row below the saved version is that older one. Only a
- * row the server sent for the same step is ever replaced.
+ * row the server sent for the same step is ever replaced. The rows outlive the page and a sign-out,
+ * so they belong to one organization and person: only their lists read or add to them.
  */
-const savedTicks = new Map<string, JobInstructionItemWithDetails>();
+let savedTicks = { scope: '', rows: new Map<string, JobInstructionItemWithDetails>() };
 
-function rememberTick(item: JobInstructionItemWithDetails): void {
-  const known = savedTicks.get(item.id);
-  if (!known || known.completionVersion < item.completionVersion) savedTicks.set(item.id, item);
+const ticksOf = (scope: string | null) => (savedTicks.scope === scope ? savedTicks.rows : null);
+
+/** Whose ticks this list may show; null while the person is unknown. Drops the rows of anybody else. */
+function useTickScope(): string | null {
+  const { activeOrgId } = useOrganization();
+  const userId = useUserProfile().profile?.id;
+  const scope = activeOrgId && userId ? `${activeOrgId}:${userId}` : null;
+  useLayoutEffect(() => {
+    if (scope !== null && !ticksOf(scope)) savedTicks = { scope, rows: new Map() };
+  }, [scope]);
+  return scope;
 }
 
-function withSavedTicks(serverItems: JobInstructionItemWithDetails[]): JobInstructionItemWithDetails[] {
+function rememberTick(scope: string | null, item: JobInstructionItemWithDetails): void {
+  const rows = ticksOf(scope);
+  const known = rows?.get(item.id);
+  if (!known || known.completionVersion < item.completionVersion) rows?.set(item.id, item);
+}
+
+function withSavedTicks(
+  scope: string | null,
+  serverItems: JobInstructionItemWithDetails[],
+): JobInstructionItemWithDetails[] {
+  const rows = ticksOf(scope);
   return serverItems.map((item) => {
-    const saved = savedTicks.get(item.id);
+    const saved = rows?.get(item.id);
     return saved && saved.completionVersion > item.completionVersion ? saved : item;
   });
 }
 
 /** The server's list with what it cannot know yet: a tick, saved or still running, and a create in flight. */
 function withUnsavedRows(
+  scope: string | null,
   serverItems: JobInstructionItemWithDetails[],
   currentItems: RenderedInstructionItem[],
 ): RenderedInstructionItem[] {
   return [
-    ...withSavedTicks(serverItems).map(
+    ...withSavedTicks(scope, serverItems).map(
       (item) => currentItems.find((row) => row.isTicking && row.id === item.id) ?? item,
     ),
     ...currentItems.filter((row) => row.isOptimistic),
@@ -102,7 +124,8 @@ export function useJobInstructionItemList({
   initialItems,
   refreshSignal,
 }: JobInstructionItemListOptions) {
-  const [items, setRows] = useState<RenderedInstructionItem[]>(() => withSavedTicks(initialItems));
+  const scope = useTickScope();
+  const [items, setRows] = useState<RenderedInstructionItem[]>(() => withSavedTicks(scope, initialItems));
   const rowChangesRef = useRef(0);
   const tickingIdsRef = useRef(new Set<string>());
 
@@ -113,7 +136,7 @@ export function useJobInstructionItemList({
   const [renderedInitialItems, setRenderedInitialItems] = useState(initialItems);
   if (initialItems !== renderedInitialItems) {
     setRenderedInitialItems(initialItems);
-    setRows((currentItems) => withUnsavedRows(initialItems, currentItems));
+    setRows((currentItems) => withUnsavedRows(scope, initialItems, currentItems));
   }
 
   // The page's list is newer than a list read that is still open.
@@ -145,7 +168,7 @@ export function useJobInstructionItemList({
       // A change made during the read makes its list older than the rows, so the list is read again.
       if (rowChanges !== rowChangesRef.current) continue;
       // A tick whose answer was lost is known from this read alone.
-      for (const item of result.items) if (savedTicks.has(item.id)) rememberTick(item);
+      for (const item of result.items) if (ticksOf(scope)?.has(item.id)) rememberTick(scope, item);
       return result.items;
     }
   }
@@ -153,7 +176,7 @@ export function useJobInstructionItemList({
   /** Never throws: a failed refresh keeps the rows, and the caller's own feedback still runs. */
   async function syncItemsFromServer(): Promise<void> {
     const serverItems = await readServerItems();
-    if (serverItems) setRows((currentItems) => withUnsavedRows(serverItems, currentItems));
+    if (serverItems) setRows((currentItems) => withUnsavedRows(scope, serverItems, currentItems));
   }
 
   // While a tick is being saved, the route refresh for a colleague's step waits behind it in Next's
@@ -172,7 +195,9 @@ export function useJobInstructionItemList({
         ok: true,
         data: true,
         onCommit: () =>
-          setRows((currentItems) => inShownOrder(withUnsavedRows(serverItems, currentItems), currentItems)),
+          setRows((currentItems) =>
+            inShownOrder(withUnsavedRows(scope, serverItems, currentItems), currentItems),
+          ),
       };
     },
   });
@@ -187,7 +212,7 @@ export function useJobInstructionItemList({
     const replace = (currentItems: RenderedInstructionItem[]) =>
       currentItems.map((item) => (item.id === nextItem.id ? nextItem : item));
     if (nextItem.isTicking) tickingIdsRef.current.add(nextItem.id);
-    else if (tickingIdsRef.current.delete(nextItem.id)) rememberTick(nextItem);
+    else if (tickingIdsRef.current.delete(nextItem.id)) rememberTick(scope, nextItem);
     else return setItems(replace);
     // A list read during a tick needs no second read: its row keeps the tick by its version.
     setRows(replace);

@@ -11,8 +11,14 @@ declare global {
       changes?: Record<string, Partial<JobInstructionItemWithDetails>>,
     ) => void;
     uiContractFailInstructionRead: () => void;
+    /** Who is signed in on this tab, and where; a page mounted from now on belongs to them. */
+    uiContractStepViewer?: { orgId: string; userId: string };
   }
 }
+
+const viewer = () => window.uiContractStepViewer ?? { orgId: 'org-1', userId: 'user-1' };
+export const useOrganization = () => ({ activeOrgId: viewer().orgId });
+export const useUserProfile = () => ({ profile: { id: viewer().userId } });
 
 const firstStep: JobInstructionItemWithDetails = {
   id: 'item-1',

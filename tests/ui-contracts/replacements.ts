@@ -590,6 +590,16 @@ export const contractReplacements: BunPlugin = {
     builder.onResolve({ filter: /^@\/lib\/jobs\/instruction-items-actions$/ }, () => ({
       path: join(import.meta.dir, 'instruction-service-boundaries.ts'),
     }));
+    // The steps' list reads whose saved ticks it may show.
+    builder.onResolve(
+      {
+        filter: /^@\/components\/(?:organization\/organization-context|user\/user-profile-context)$/,
+      },
+      (args) => {
+        if (args.importer.endsWith('use-job-instruction-item-list.ts'))
+          return { path: join(import.meta.dir, 'instruction-service-boundaries.ts') };
+      },
+    );
     builder.onResolve({ filter: /^@\/lib\/work-artifacts\/(?:customer-decision-)?actions$/ }, () => ({
       path: join(import.meta.dir, 'work-artifact-boundaries.ts'),
     }));

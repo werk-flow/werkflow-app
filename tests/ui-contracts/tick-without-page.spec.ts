@@ -312,6 +312,36 @@ test.describe('Back', () => {
     });
   }
 
+  for (const [whom, other] of [
+    ['another person', { orgId: 'org-1', userId: 'user-2' }],
+    ['another organization', { orgId: 'org-2', userId: 'user-1' }],
+  ] as const) {
+    test(`a saved tick never shows to ${whom} on the same tab, and is gone afterwards`, async ({ page }) => {
+      await page.addInitScript(() => {
+        window.uiContractKeptPages = 1;
+      });
+      await pauseClock(page);
+      await openContractFixture(page, 'tick-back', { heading: 'Übergabe' });
+      const reopenAs = async (viewer: { orgId: string; userId: string }) => {
+        await go(page, 'Leitung öffnen', 'Leitung');
+        await page.evaluate((next) => {
+          window.uiContractStepViewer = next;
+        }, viewer);
+        await go(page, 'Zurück', 'Auftrag');
+      };
+      const own = { orgId: 'org-1', userId: 'user-1' };
+      await go(page, 'Auftrag öffnen', 'Auftrag');
+      await saveTick(page);
+      // Positive control: the page's own data is older than the tick, and the tick shows.
+      await reopenAs(own);
+      await expect(valve(page)).toBeChecked();
+      await reopenAs(other);
+      await expect(valve(page)).not.toBeChecked();
+      await reopenAs(own);
+      await expect(valve(page), 'the row was dropped, not only hidden').not.toBeChecked();
+    });
+  }
+
   test('a tick still being saved refreshes the page it left for once it is saved', async ({ page }) => {
     await pauseClock(page);
     await openContractFixture(page, 'tick-back', { heading: 'Übergabe' });
