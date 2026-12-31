@@ -288,6 +288,25 @@ async function showStoppedClock(page: Page) {
   );
 }
 
+test('the server’s calendar link keeps the keyboard focus while the day loads', async ({ page }) => {
+  await page.evaluate(() => {
+    window.workerStartServer = true;
+  });
+  await openStart(page, { stored: TWO_EINSAETZE }, '2026-11-17T06:00:00Z');
+  const calendar = MAIN(page).getByRole('link', { name: 'Kalender', exact: true });
+  await expect(calendar).toBeVisible();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(calendar).toBeFocused();
+  const original = await calendar.elementHandle();
+  await page.evaluate(() => window.hydrateWorkerStart());
+  await expect(MAIN(page).getByTestId('worker-start-einsaetze-loading')).toBeVisible();
+  await page.evaluate(() => window.workerStartPending?.resolve());
+  await expect(MAIN(page).getByText('2 Einsätze', { exact: true })).toBeVisible();
+  await expect(calendar).toBeFocused();
+  expect(await calendar.evaluate((node, server) => node === server, original)).toBe(true);
+});
+
 for (const arrival of ['before hydration', 'after hydration', 'after Tab to Kalender']) {
   test(`the server clock link preserves keyboard focus when the clock arrives ${arrival}`, async ({
     page,
@@ -760,6 +779,34 @@ test('the greeting and Berlin date keep their spacing when a long first name wra
   expect(await heading.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
 });
 
+test('a first name that wraps holds its lines before the browser knows the hour', async ({ page }) => {
+  await loadWorkerStyles(page);
+  await page.evaluate(() => {
+    window.workerStartServer = true;
+    window.workerStartFirstName = 'Maximiliane-Alexandra';
+  });
+  await openStart(page, { stored: null }, '2026-11-17T07:00:00Z');
+  const main = MAIN(page);
+  const clock = main.getByTestId('worker-start-clock');
+  await expect(clock).toBeVisible();
+  const tops = async () => {
+    const found = [];
+    for (const width of [320, 375, 390, 768, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      found.push(await clock.evaluate((node) => node.getBoundingClientRect().top));
+    }
+    return found;
+  };
+  const server = await tops();
+  await page.evaluate(() => {
+    window.hydrateWorkerStart();
+    window.workerStartPending?.resolve();
+  });
+  await expect(main.getByRole('heading', { name: /^Guten Morgen, Maximiliane-Alexandra$/ })).toBeVisible();
+  expect(await tops()).toEqual(server);
+  expect(server[1]).toBeGreaterThan(server[3] ?? 0);
+});
+
 test('one project link stays above the phone clock, moves into the desktop panel and leaves on expiry', async ({
   page,
 }) => {
@@ -816,6 +863,13 @@ test('one project link stays above the phone clock, moves into the desktop panel
       expect(box.height).toBe(44);
       expect(box.y + box.height).toBeLessThan(550 - 12);
     }
+  }
+  // The action changes its place with the width, and the keyboard stays on it.
+  await open.focus();
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 550 });
+    await expect(caption).toHaveCount(width < 768 ? 1 : 0);
+    await expect(open).toBeFocused();
   }
   await page.setViewportSize({ width: 375, height: 550 });
   await expect(caption).toBeVisible();
@@ -903,7 +957,7 @@ test('a loading row is as high as a usual job, so a day of three keeps what stan
   const tasks = main.getByTestId('worker-start-tasks');
   const tops = async () => {
     const found = [];
-    for (const width of [320, 375, 768, 1280, 1920]) {
+    for (const width of [320, 375, 390, 412, 430, 768, 1280, 1920]) {
       await page.setViewportSize({ width, height: 900 });
       found.push(await tasks.evaluate((element) => element.getBoundingClientRect().top));
     }

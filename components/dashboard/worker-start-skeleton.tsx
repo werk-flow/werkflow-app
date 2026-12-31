@@ -26,34 +26,27 @@ export function EinsaetzeSkeleton(): ReactElement {
   return <div data-testid="worker-start-einsaetze-loading">{listDayRowsSkeleton()}</div>;
 }
 
+/** A morning, whose greeting is the longest of the day. */
+const MORNING = new Date('2026-01-01T08:00:00Z');
+
 /** The shell already knows the employee while the day is still loading. */
 export function WorkerStartBody({ children, firstName }: { children: ReactNode; firstName: string | null }) {
   // Only the greeting follows the hour. The recorded time and saved day have their own refresh rules.
   const instant = useMountedWallClockTick(60 * 60 * 1000);
   const now = instant === null ? null : new Date(instant);
+  // Heute is a title. Drop just the sentence ending added by the shared greeting.
+  const words = greeting(now ?? MORNING, firstName).replace(/\.$/, '');
   return (
     <ListDayBody
-      greeting={
-        now && {
-          // Heute is a title. Drop just the sentence ending added by the shared greeting.
-          words: greeting(now, firstName).replace(/\.$/, ''),
-          date: `${formatBerlin(now, 'longWeekdayDate').split(',')[0]}, ${formatBerlin(now, 'longDate').replace(/\s+\d{4}$/, '')}`,
-        }
-      }
+      greeting={{
+        words,
+        date:
+          now &&
+          `${formatBerlin(now, 'longWeekdayDate').split(',')[0]}, ${formatBerlin(now, 'longDate').replace(/\s+\d{4}$/, '')}`,
+      }}
     >
       {children}
     </ListDayBody>
-  );
-}
-
-export function SchedulePlaceholder() {
-  return (
-    <Section
-      title="Dein Tag"
-      action={CALENDAR_ACTION}
-      count={null}
-      state={{ kind: 'loading', skeleton: <EinsaetzeSkeleton /> }}
-    />
   );
 }
 
@@ -63,7 +56,14 @@ export function WorkerStartSkeleton(): ReactElement {
     <ListDayParts
       loading
       now={<Section title="Zeiterfassung" state={{ kind: 'loading', skeleton: listDaySummarySkeleton() }} />}
-      schedule={<SchedulePlaceholder />}
+      schedule={
+        <Section
+          title="Dein Tag"
+          action={CALENDAR_ACTION}
+          count={null}
+          state={{ kind: 'loading', skeleton: <EinsaetzeSkeleton /> }}
+        />
+      }
       personal={
         <Section title="Für dich" count={null} state={{ kind: 'loading', skeleton: listDayLinkSkeleton() }} />
       }

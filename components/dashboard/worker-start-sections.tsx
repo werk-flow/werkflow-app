@@ -22,7 +22,7 @@ import { formatDuration } from '@/lib/time-tracking/helpers';
 import { formatBerlinTime } from '@/lib/utils';
 import type { WorkerStartClockView } from './worker-start-clock';
 import { workerStartRow, visitTime } from './worker-start-rows';
-import { CALENDAR_ACTION, EinsaetzeSkeleton } from './worker-start-skeleton';
+import { EinsaetzeSkeleton } from './worker-start-skeleton';
 
 // The three parts of a field worker's start page, from what the page hands
 // them; worker-start-content.tsx reads the device, the clock and the counts.
@@ -160,33 +160,19 @@ function noDayContent({ settled, ended, waited, failure, online }: EinsaetzeProp
  */
 export const WorkerStartEinsaetze = memo(function WorkerStartEinsaetze(props: EinsaetzeProps): ReactElement {
   const { stored, failure, online } = props;
-  const count = stored?.snapshot.assignments.reduce((total, job) => total + job.visits.length, 0);
   return (
-    <Section
-      title="Dein Tag"
-      action={CALENDAR_ACTION}
-      count={count === undefined ? undefined : count === 1 ? '1 Einsatz' : `${count} Einsätze`}
-      state={{
-        kind: 'ready',
-        content: (
-          <ListDaySchedule
-            offlineSince={stored && !online ? formatBerlinTime(stored.confirmedAt) : null}
-            // A failed re-read keeps the day it read before, with the failure and its retry above it.
-            failure={
-              failure &&
-              stored && (
-                <SectionError
-                  title="Deine Einsätze von heute konnten nicht gelesen werden"
-                  failure={failure}
-                />
-              )
-            }
-          >
-            {stored ? <Schedule stored={stored} current={props.current} /> : noDayContent(props)}
-          </ListDaySchedule>
-        ),
-      }}
-    />
+    <ListDaySchedule
+      offlineSince={stored && !online ? formatBerlinTime(stored.confirmedAt) : null}
+      // A failed re-read keeps the day it read before, with the failure and its retry above it.
+      failure={
+        failure &&
+        stored && (
+          <SectionError title="Deine Einsätze von heute konnten nicht gelesen werden" failure={failure} />
+        )
+      }
+    >
+      {stored ? <Schedule stored={stored} current={props.current} /> : noDayContent(props)}
+    </ListDaySchedule>
   );
 });
 

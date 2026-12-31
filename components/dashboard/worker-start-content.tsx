@@ -1,7 +1,7 @@
 'use client';
 
 import type { FieldSyncTodayAssignment } from '@werkflow/contracts/today';
-import { Component, memo, type ReactElement } from 'react';
+import { Component, memo, useLayoutEffect, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 
 import { useHydrated } from '@/hooks/use-hydrated';
@@ -26,8 +26,12 @@ export type WorkerStartSources = {
 };
 
 type StartProps = { sources: WorkerStartSources; today: string };
-export type WorkerStartPart = StartProps &
-  ({ part: 'clock' } | { part: 'schedule'; currentHost: HTMLDivElement | null });
+type ScheduleProps = StartProps & {
+  currentHost: HTMLDivElement | null;
+  /** The heading stands outside this part. It hears how many visits the day has, none without a day. */
+  onCount: (count: string | undefined) => void;
+};
+export type WorkerStartPart = (StartProps & { part: 'clock' }) | (ScheduleProps & { part: 'schedule' });
 
 function ClockSummary({ sources, today }: StartProps) {
   const clock = sources.useClock();
@@ -69,16 +73,17 @@ class VisitSlot extends Component<VisitSlotProps, unknown, FocusPosition | null>
 }
 
 // One device read supplies both the rows and the matching visit beside the clock.
-function WorkerStartSchedule({
-  sources,
-  today,
-  currentHost,
-}: StartProps & { currentHost: HTMLDivElement | null }) {
+function WorkerStartSchedule({ sources, today, currentHost, onCount }: ScheduleProps) {
   const day = useWorkerStartDay(sources.useUserId(), sources.useEmployeeOrgId());
   const online = useOnline();
   const clock = sources.useClock();
   const current =
     online && day.stored && !day.failure ? currentAssignment(clock, day.stored.snapshot, today) : null;
+  const visits = day.stored?.snapshot.assignments.reduce((total, job) => total + job.visits.length, 0);
+  // Before paint, so the count arrives with its rows.
+  useLayoutEffect(() => {
+    onCount(visits === undefined ? undefined : visits === 1 ? '1 Einsatz' : `${visits} Einsätze`);
+  }, [onCount, visits]);
   return (
     <>
       <VisitSlot host={currentHost} assignment={current} />
@@ -96,7 +101,5 @@ function WorkerStartSchedule({
 }
 
 export const WorkerStartContent = memo(function WorkerStartContent(props: WorkerStartPart): ReactElement {
-  const { sources, today } = props;
-  if (props.part === 'clock') return <ClockSummary sources={sources} today={today} />;
-  return <WorkerStartSchedule sources={sources} today={today} currentHost={props.currentHost} />;
+  return props.part === 'clock' ? <ClockSummary {...props} /> : <WorkerStartSchedule {...props} />;
 });

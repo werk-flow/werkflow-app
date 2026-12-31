@@ -1,6 +1,6 @@
 import { ArrowUpRight, MapPin, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { useCallback, useRef, type ReactNode } from 'react';
 
 import { statusMarkColor } from '@/components/auftraege/status-classes';
 import { FieldNext } from '@/components/shared/field-record-slots';
@@ -9,6 +9,19 @@ import { Button } from '@/components/ui/button';
 import { LiveDot } from '@/components/ui/live-dot';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { cn } from '@/lib/utils';
+
+/** Keeps the keyboard on a control that changes its place with the width: CSS can hide the old one before it goes. */
+function useKeptFocus() {
+  const kept = useRef(false);
+  return useCallback((node: HTMLElement) => {
+    let hidden = false;
+    if (kept.current && document.activeElement === document.body) node.focus();
+    node.addEventListener('blur', () => (hidden = !node.checkVisibility()));
+    return () => {
+      kept.current = hidden || document.activeElement === node;
+    };
+  }, []);
+}
 
 /**
  * The visit that runs now. Its one action stands in the panel, on a phone in the day's dock under the
@@ -33,6 +46,7 @@ export function ListDayVisit({
   open: { href: string; label: string; caption: string };
 }) {
   const desktop = useMediaQuery('(min-width: 48rem)');
+  const action = useKeptFocus();
   const known = shortcuts.flatMap(({ href, ...shortcut }) => (href ? [{ ...shortcut, href }] : []));
   return (
     <section
@@ -79,7 +93,7 @@ export function ListDayVisit({
           </div>
         )}
         <Button asChild size={desktop ? 'touch' : 'form-submit'} className={desktop ? 'mt-3.5' : undefined}>
-          <Link href={open.href} prefetch={false}>
+          <Link ref={action} href={open.href} prefetch={false}>
             <ArrowUpRight aria-hidden />
             {open.label}
           </Link>

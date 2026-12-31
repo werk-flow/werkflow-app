@@ -43,27 +43,29 @@ export function ListDayFrame({ header, children }: { header: ReactNode; children
 const GREETING_CLASS = cn(PAGE_TITLE_CLASS, 'text-greeting leading-tight');
 const DATE_CLASS = 'mt-1 text-action leading-normal';
 
-/** `greeting` is null until the browser knows the hour. */
+/** Until the browser knows the hour there is no date, and the words only hold the greeting's room. */
 export function ListDayBody({
-  greeting,
+  greeting: { words, date },
   children,
 }: {
-  greeting: { words: string; date: string } | null;
+  greeting: { words: string; date: string | null };
   children: ReactNode;
 }) {
   return (
     <PageBody className="md:px-8 md:pt-7 2xl:px-10 2xl:pt-8">
       <div className="mx-auto" style={{ ...DAY_WIDTH, marginBottom: space(5.5) }}>
-        {greeting ? (
+        {date ? (
           <>
             <SectionTitle as="h2" className={cn(GREETING_CLASS, 'text-foreground wrap-anywhere')}>
-              {greeting.words}
+              {words}
             </SectionTitle>
-            <p className={cn(DATE_CLASS, 'text-muted-foreground')}>{greeting.date}</p>
+            <p className={cn(DATE_CLASS, 'text-muted-foreground')}>{date}</p>
           </>
         ) : (
           <>
-            <Skeleton className={cn(GREETING_CLASS, 'h-lh w-52')} />
+            <Skeleton className={cn(GREETING_CLASS, 'w-fit wrap-anywhere')}>
+              <span className="invisible">{words}</span>
+            </Skeleton>
             <Skeleton className={cn(DATE_CLASS, 'h-lh w-36')} />
           </>
         )}
@@ -340,7 +342,7 @@ export function listDayRow({
 const USUAL_JOB = [
   'Wartung',
   'Hausverwaltung Stadtpark GmbH · Gartenstraße 112, 34117 Kassel',
-  'Als Nächstes: Heizkreis spülen',
+  'Als Nächstes: Heizkreis entlüften',
 ];
 
 /** Three jobs as they usually are: with the customer's address and the next step under the title. */
