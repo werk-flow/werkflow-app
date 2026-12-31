@@ -1,7 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { showAppFonts } from '../audit/support/app-fonts';
 import { appFonts } from './app-fonts';
-import { openContractFixture } from './open-fixture';
+import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 for (const [id, title, number, revision] of [
   ['offer-therme', 'Austausch Gastherme', 'ANG-2026-0042, Revision 1', 1],
@@ -124,3 +124,92 @@ test('draft facts pair on desktop, stack on phones and keep the terms and paragr
   }
   await expect(fact('Rechnungsempfänger')).toContainText('WEG Lindenstraße 5');
 });
+
+type Status = 'entwurf' | 'gesendet' | 'angenommen';
+/** Each step that swaps the page, driven up to its held write, and the control that carries on from it. */
+const STATUS_CHANGES: {
+  name: string;
+  from: Status;
+  to: Status;
+  hold: (page: Page) => Promise<void>;
+  next: string;
+}[] = [
+  {
+    name: 'a send',
+    from: 'entwurf',
+    to: 'gesendet',
+    hold: async (page) => {
+      await page.getByRole('button', { name: 'Vorschau', exact: true }).press('Enter');
+      const dialog = page.getByRole('dialog', { name: 'Vorschau ANG-2026-0042' });
+      await expect(dialog.locator('iframe')).toHaveAttribute('src', /^blob:/);
+      await dialog.getByRole('combobox', { name: 'Gesendet per' }).click();
+      await page.getByRole('option', { name: 'Heruntergeladen', exact: true }).click();
+      await dialog.getByRole('button', { name: 'Als gesendet festhalten', exact: true }).press('Enter');
+      await expectHeldWrite(page, 'send-offer');
+    },
+    next: 'Annahme erfassen',
+  },
+  {
+    name: 'an Annahme',
+    from: 'gesendet',
+    to: 'angenommen',
+    hold: async (page) => {
+      await page.getByRole('button', { name: 'Annahme erfassen', exact: true }).press('Enter');
+      const dialog = page.getByRole('dialog', { name: 'Annahme von Revision 1 erfassen' });
+      await dialog.getByRole('textbox', { name: 'Angenommen von' }).fill('Erika Musterfrau');
+      await dialog.getByRole('combobox', { name: 'Angenommen per' }).click();
+      await page.getByRole('option', { name: 'Telefon', exact: true }).click();
+      await dialog.getByRole('button', { name: 'Annahme erfassen', exact: true }).press('Enter');
+      await expectHeldWrite(page, 'accept-offer');
+    },
+    next: 'In Arbeit übernehmen',
+  },
+  {
+    name: 'the start of a revision',
+    from: 'gesendet',
+    to: 'entwurf',
+    hold: async (page) => {
+      await page.getByRole('button', { name: 'Bearbeiten', exact: true }).press('Enter');
+      await page
+        .getByRole('alertdialog', { name: 'Revision 2 bearbeiten?' })
+        .getByRole('button', { name: 'Revision 2 bearbeiten', exact: true })
+        .press('Enter');
+      await expectHeldWrite(page, 'start-offer-revision');
+    },
+    next: 'Bearbeiten',
+  },
+];
+
+for (const { name, from, to, hold, next } of STATUS_CHANGES) {
+  test(`${name} keeps its dialog while the page changes, then the focus and the way back`, async ({
+    page,
+  }) => {
+    await page.route('http://localhost/api/angebote/vorschau**', (route) =>
+      route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4\n' }),
+    );
+    await openContractFixture(page, 'offer-list', { stylesheet: true, heading: 'Angebote' });
+    const show = (status: Status, version: number) =>
+      page.evaluate((search) => {
+        window.offerPreviewContract.sections = [
+          { title: 'Wartung', positions: [{ kind: 'text', name: 'Jährliche Wartung', description: '' }] },
+        ];
+        window.listNavigationContract.commit(`/angebote/offer-therme?${search}`);
+      }, `status=${status}&version=${version}`);
+    await show(from, 1);
+    await hold(page);
+    // The page of the new status arrives before the answer, with other controls in another frame.
+    await show(to, 2);
+    await expect(
+      page
+        .getByRole('main', { includeHidden: true })
+        .getByRole('button', { name: next, exact: true, includeHidden: true }),
+    ).toHaveCount(1);
+    await expect(page.locator('[role="dialog"], [role="alertdialog"]')).toBeVisible();
+    await answerHeldWrite(page, null);
+    await expect(page.locator('[role="dialog"], [role="alertdialog"]')).toHaveCount(0);
+    await expect(page.getByRole('main').getByRole('button', { name: next, exact: true })).toBeFocused();
+    await expect(
+      page.getByRole('navigation', { name: 'Pfad' }).getByRole('link', { name: 'Angebote', exact: true }),
+    ).toHaveAttribute('href', '/angebote');
+  });
+}

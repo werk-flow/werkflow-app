@@ -3,9 +3,11 @@ import { useState } from 'react';
 import { AngeboteNav } from '@/components/angebote/angebote-nav';
 import { OFFER_LIST } from '@/components/angebote/angebote-subpages';
 import { OfferDraftFrame } from '@/components/angebote/offer-draft-frame';
+import { EditOfferHeaderButton } from '@/components/angebote/offer-header-dialog';
 import { OfferHeaderFacts } from '@/components/angebote/offer-header-facts';
 import { OffersContentLoading } from '@/components/angebote/offer-list-skeleton';
 import { OfferRecord } from '@/components/angebote/offer-record';
+import { OfferPreviewButton } from '@/components/angebote/offer-step-controls';
 import { OfferSteps } from '@/components/angebote/offer-steps';
 import { OfferPositionsSkeleton } from '@/components/angebote/offers-skeleton';
 import { OffersContent } from '@/components/angebote/offers-content';
@@ -16,12 +18,13 @@ import { BannerProvider } from '@/components/ui/banner';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
 import type { ActionResult } from '@/lib/action-result';
 import { parseOfferListQuery } from '@/lib/offers/list-page';
-import type {
-  OfferCostedSection,
-  OfferDetail,
-  OfferListEntry,
-  OfferPreview,
-  OfferRevision,
+import {
+  type OfferCostedSection,
+  type OfferDetail,
+  type OfferListEntry,
+  type OfferPreview,
+  type OfferRevision,
+  offerStatusSchema,
 } from '@/lib/offers/types';
 import { z } from '@/lib/zod';
 import { useSearchParams } from './list-navigation-service-boundaries';
@@ -30,6 +33,7 @@ import { answerReads } from './background-read-boundaries';
 // The offer list as its page mounts it: the URL selects the rows, and each preview read waits until
 // the spec answers it. `?neu=1` puts a newer offer first, `?umbenannt=1` renames the first customer,
 // `?laden=1` holds the page's read, `?fehler=1` fails it, and a path below `/angebote/` shows the frame the catalogs share.
+// On an offer's own path `?status=` and `?version=` show its page after a change of status.
 // Row changes come from `window.calendarContract.emit` (calendar-service-boundaries.tsx).
 type PreviewResult = ActionResult<{ preview: OfferPreview }>;
 declare global {
@@ -137,10 +141,12 @@ function OfferList(): React.JSX.Element {
 }
 
 /** The offer as its page reads it; `missing` leaves out every fact an offer may lack. */
-function offerDetail(entry: OfferListEntry, missing: boolean): OfferDetail {
+function offerDetail(entry: OfferListEntry, params: URLSearchParams): OfferDetail {
+  const missing = params.has('missing');
   return {
     ...entry,
-    version: 1,
+    status: offerStatusSchema.catch(entry.status).parse(params.get('status')),
+    version: Number(params.get('version') ?? 1),
     contentVersion: 1,
     client: { id: entry.clientId, name: entry.clientName },
     site: missing
@@ -167,7 +173,7 @@ function offerDetail(entry: OfferListEntry, missing: boolean): OfferDetail {
         ],
     openingText: missing ? '' : 'Guten Tag,\n\nvielen Dank für die Anfrage.',
     closingText: missing ? '' : 'Viele Grüße\nKai Meier',
-    sections: [],
+    sections: window.offerPreviewContract.sections,
   };
 }
 
@@ -181,14 +187,23 @@ const REVISION: OfferRevision = {
   documentId: '96000000-0000-4000-8000-000000000001',
   sentBy: 'Kai Meier',
 };
-const NOT_AWAITED = Promise.resolve(null);
+const SENT = Promise.resolve({ content: [], skontoTiers: [], organizationId: ORGANIZATION_ID });
 
 /** The page of a draft after its first sent revision, or the record of a sent offer. */
 function OfferPage({ offer, positionsLoading }: { offer: OfferDetail; positionsLoading: boolean }) {
   return (
     <OfferSteps offer={offer} newest={REVISION}>
       {offer.status === 'entwurf' ? (
-        <OfferDraftFrame offer={offer} sentRevision={1}>
+        <OfferDraftFrame
+          offer={offer}
+          sentRevision={1}
+          tools={
+            <>
+              <EditOfferHeaderButton offer={offer} owners={[]} />
+              <OfferPreviewButton />
+            </>
+          }
+        >
           <OfferHeaderFacts offer={offer} />
           {positionsLoading && <OfferPositionsSkeleton sections={window.offerPreviewContract.sections} />}
         </OfferDraftFrame>
@@ -200,7 +215,7 @@ function OfferPage({ offer, positionsLoading }: { offer: OfferDetail; positionsL
           work={null}
           extra={null}
           phone={{ phone: '030 1234567', href: 'tel:0301234567' }}
-          sent={NOT_AWAITED}
+          sent={SENT}
         />
       )}
     </OfferSteps>
@@ -209,7 +224,6 @@ function OfferPage({ offer, positionsLoading }: { offer: OfferDetail; positionsL
 
 export function OfferListContractFixture(): React.JSX.Element {
   const params = useSearchParams();
-  const missing = params.has('missing');
   const detail = OFFERS.find((offer) => window.location.pathname === `/angebote/${offer.id}`);
   const catalog = window.location.pathname.startsWith('/angebote/');
   return (
@@ -232,7 +246,7 @@ export function OfferListContractFixture(): React.JSX.Element {
             {detail ? (
               <main className="[--shell-actions:--spacing(20)] md:[--shell-actions:0px]">
                 <OfferPage
-                  offer={offerDetail(detail, missing)}
+                  offer={offerDetail(detail, params)}
                   positionsLoading={params.get('positionsLoading') === '1'}
                 />
               </main>

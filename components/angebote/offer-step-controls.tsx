@@ -12,6 +12,12 @@ import { useOpenOfferStep } from './offer-steps';
 
 // The controls that open the offer's steps. The dialogs live in `OfferSteps`, which outlasts them.
 
+/**
+ * A step that changes the status takes its control off the page. The focus then goes to the control of
+ * the step that follows: from sending to the Annahme, from there to the work.
+ */
+const NEXT_STEP = 'offer-next-step';
+
 const REASON_ACTIONS = {
   abgelehnt: { label: 'Ablehnung erfassen', icon: CircleX },
   zurueckgezogen: { label: 'Zurückziehen', icon: Undo2 },
@@ -62,7 +68,7 @@ export function OfferAcceptanceStep({ sent, detail }: { sent: AcceptanceRevision
           id: 'annehmen',
           label: 'Annahme erfassen',
           icon: CheckCircle2,
-          focusKey: 'offer-accept',
+          focusKey: NEXT_STEP,
           disabled,
           onClick: () => open({ step: 'annehmen', sent }),
         },
@@ -85,6 +91,7 @@ export function OfferConversionStep() {
           id: 'umwandeln',
           label: 'In Arbeit übernehmen',
           icon: CheckCircle2,
+          focusKey: NEXT_STEP,
           disabled,
           onClick: () => open({ step: 'umwandeln' }),
         },
@@ -101,7 +108,7 @@ export function OfferDraftAcceptance({ sent }: { sent: AcceptanceRevision }) {
     <Button
       type="button"
       variant="outline"
-      data-focus-key="offer-accept"
+      data-focus-key={NEXT_STEP}
       disabled={!hydrated}
       onClick={() => open({ step: 'annehmen', sent })}
     >
@@ -116,7 +123,13 @@ export function OfferPreviewButton() {
   const open = useOpenOfferStep();
   const hydrated = useHydrated();
   return (
-    <Button type="button" variant="outline" disabled={!hydrated} onClick={() => open({ step: 'vorschau' })}>
+    <Button
+      type="button"
+      variant="outline"
+      data-focus-key={NEXT_STEP}
+      disabled={!hydrated}
+      onClick={() => open({ step: 'vorschau' })}
+    >
       <FileText />
       Vorschau
     </Button>

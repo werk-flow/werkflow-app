@@ -7,8 +7,8 @@ import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fi
 
 async function openEditor(page: Page, width: number) {
   await page.setViewportSize({ width, height: 900 });
-  // Reproduce the space left by the rail and page insets at each change of columns.
-  const available = width === 768 ? 456 : width === 1024 ? 728 : width - 32;
+  // Reproduce the space the rail, the page insets and the form's column leave at each change of columns.
+  const available = width === 768 ? 456 : width === 1024 ? 728 : Math.min(width - 32, 880);
   await openContractFixture(page, 'offers', {
     stylesheet: true,
     extraCss: `${appFonts()} main { max-width: ${available}px }`,
