@@ -28,14 +28,16 @@ export function probe(): number {
 
 /**
  * The readings a machine took before its checkout, one a line of `output`, in `seconds` together. A
- * check that failed keeps the readings it printed and says how it ended.
+ * check that failed keeps the readings it printed and says how it ended. `timeout` answers 124 for a
+ * command it stopped, 137 when it had to kill it.
  */
 export function earlyReadings(output: string, exitCode: number, seconds: number) {
   const readings = output
     .split('\n')
     .filter((line) => /^\d+$/.test(line))
     .map(Number);
-  const error = exitCode !== 0 ? `exit ${exitCode}` : readings.length ? null : 'no reading';
+  const ended = [124, 137].includes(exitCode) ? 'stopped, ' : '';
+  const error = exitCode !== 0 ? `${ended}exit ${exitCode}` : readings.length ? null : 'no reading';
   return { probesMs: readings, seconds, error };
 }
 

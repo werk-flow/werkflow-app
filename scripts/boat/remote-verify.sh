@@ -48,7 +48,9 @@ setup_failed() {
 }
 
 # Seconds per call. The edge probe also has its own readiness deadline.
-early_limit=20
+# The early check holds the checkout for at most these two together, 20 s.
+early_limit=18
+early_grace=2
 git_limit=120
 install_limit=300
 service_limit=180
@@ -84,7 +86,7 @@ phase "checking out $head"
 # (werk-flow/werkflow-planning#1507). It does the work of probe() in lib/testing/boat/machine-speed.ts,
 # which this machine does not hold yet, and prints each reading. A failed reading never fails the run.
 early_started=$SECONDS
-timeout --kill-after="$kill_after" "$early_limit" bun -e '
+timeout --kill-after="$early_grace" "$early_limit" bun -e '
   const { createHash } = require("node:crypto");
   for (let reading = 0; reading < 7; reading++) {
     const block = Buffer.alloc(1024 * 1024);

@@ -127,14 +127,21 @@ const speedSchema = z.object({
   setupSeconds: z.record(z.string(), z.number()),
 });
 
+// The check asks timeout to end it, as its limit does through the same signal, so nothing here races a
+// clock. It then waits on a pipe nobody writes to.
+const hangs = 'mkfifo never; echo 31; echo 1048; kill -ALRM $PPID; read -r _ < never';
+// It ignores TERM and asks once more, which kills it. Where no kill would follow, it ends as exit 9.
+const ignoresTerm = `trap 'grep -q kill-after /proc/$PPID/cmdline || exit 9; kill -ALRM $PPID' TERM; ${hangs}; read -r _ < never`;
+
 // Linux only, as every Boat machine: machine-speed.ts reads /proc.
-test.skipIf(process.platform !== 'linux').each<[string, string | undefined, string, number, string | null]>([
-  ['takes seven readings', undefined, '10', 7, null],
-  ['has no Bun', 'exit 127', '10', 0, 'exit 127'],
-  ['hangs after two readings', 'echo 31; echo 1048; exec sleep 5', '0.2', 2, 'exit 124'],
+test.skipIf(process.platform !== 'linux').each<[string, string | undefined, number, string | null]>([
+  ['takes seven readings', undefined, 7, null],
+  ['has no Bun', 'exit 127', 0, 'exit 127'],
+  ['hangs after two readings', hangs, 2, 'stopped, exit 124'],
+  ['hangs and ignores TERM', ignoresTerm, 2, 'stopped, exit 137'],
 ])(
   "the check before the checkout %s: the run goes on, and its report's file says so",
-  (_case, bun, limit, readings, error) => {
+  (_case, bun, readings, error) => {
     const home = temporaryDirectory('boat-early-');
     const report = '.agent-logs/verification/report';
     mkdirSync(join(home, report), { recursive: true });
@@ -148,7 +155,7 @@ test.skipIf(process.platform !== 'linux').each<[string, string | undefined, stri
     // The real check, a setup step and the two calls of machine-speed.ts, without the run between them.
     const script = [
       part('set -uo', 'phase "checking out'),
-      `early_limit=${limit}`,
+      'echo "the check may take $((early_limit + early_grace)) s"',
       part('phase "checking out', "# The checkout takes the workstation's form"),
       'echo "the checkout begins"; setup_step "fetch main" 5 "$HOME/fetch.log" true',
       `bun() { "${process.execPath}" "${repository}/$1" "\${@:2}"; }`,
@@ -161,12 +168,14 @@ test.skipIf(process.platform !== 'linux').each<[string, string | undefined, stri
       env: { ...process.env, HOME: home, PATH: `${home}:${process.env.PATH}` },
     });
     expect(status).toBe(0);
+    expect(stdout).toContain('the check may take 20 s\n');
     expect(stdout).toContain('the checkout begins');
     const speed = speedSchema.parse(
       JSON.parse(readFileSync(join(home, report, 'machine-speed.json'), 'utf8')),
     );
     expect(speed.early.probesMs).toHaveLength(readings);
     expect(speed.early.error).toBe(error);
-    expect(speed.setupSeconds).toEqual({ 'fetch main': 0 });
+    const printed = /^\[boat\] fetch main took (\d+)s$/m.exec(stdout)?.[1];
+    expect(speed.setupSeconds).toEqual({ 'fetch main': Number(printed) });
   },
 );
