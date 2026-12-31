@@ -1,5 +1,10 @@
 import { requireNativeModule } from 'expo';
-import { dictationEngine, type DictationEvent, type NativeDictation } from '@/dictation/engine';
+import {
+  dictationEngine,
+  type DictationEngine,
+  type DictationEvent,
+  type NativeDictation,
+} from '@/dictation/engine';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
 import { APP_VARIANTS } from '@/variant';
 import { dictationScript } from './stand-in-dictation';
@@ -11,6 +16,9 @@ if (EMBEDDED_VARIANT !== 'test') throw new Error('Only the test app may script i
 
 const SCRIPT_URL = `${APP_VARIANTS.test.backendUrl}/stand-in/dictation`;
 const readScript = async () => dictationScript.nullable().parse(await (await fetch(SCRIPT_URL)).json());
+/** What the script last said about the model. */
+let model: ReturnType<typeof readScript> = Promise.resolve(null);
+const readModel = () => (model = readScript());
 const pause = () => new Promise((resolve) => setTimeout(resolve, 200));
 
 function scripted(native: NativeDictation): NativeDictation {
@@ -47,14 +55,15 @@ function scripted(native: NativeDictation): NativeDictation {
       return native.addListener(name, listener);
     },
     async state() {
-      const script = await readScript();
+      const script = await model;
       if (!script) return native.state();
-      const { model } = script;
-      return model === 'unclear' ? { model, reason: 'capabilityOnly' } : { model };
+      return script.model === 'unclear'
+        ? { model: script.model, reason: 'capabilityOnly' }
+        : { model: script.model };
     },
     async install() {
-      if (!(await readScript())) return native.install();
-      while ((await readScript())?.model === 'missing') await pause();
+      if (!(await readModel())) return native.install();
+      while ((await readModel())?.model === 'missing') await pause();
     },
     async permission() {
       // The one answer before the microphone that the app waits for without a limit.
@@ -88,4 +97,12 @@ const native = requireNativeModule<NativeDictation>('WerkFlowDictation');
 // A new simulator's speech service takes longer to start than the app waits for an answer. Asked here, it is up
 // before a flow reaches the microphone, and the app's own limit stays as it is.
 void native.state().catch(() => undefined);
-export const phoneDictation = dictationEngine(scripted(native));
+const engine = dictationEngine(scripted(native));
+export const phoneDictation: DictationEngine = {
+  ...engine,
+  async state() {
+    // The app waits a few seconds for the phone's answer. A stalled simulator needs longer to read the script.
+    await readModel().catch(() => undefined);
+    return engine.state();
+  },
+};

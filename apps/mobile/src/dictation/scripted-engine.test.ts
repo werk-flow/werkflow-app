@@ -1,5 +1,5 @@
 // check:changed scans apps/mobile/metro.config.js apps/mobile/e2e/scripted-engine.ts apps/mobile/e2e/stand-in-dictation.ts
-import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
+import { afterAll, beforeEach, expect, jest, mock, test } from 'bun:test';
 import { join } from 'node:path';
 import { settled } from '../session/fixtures';
 import type { DictationEvent } from './engine';
@@ -71,7 +71,9 @@ if (!VARIANT) {
   const script = (query: string) => answer(new URLSearchParams(query));
   const { fetch } = globalThis;
   let connected = true;
+  let slow: Promise<void> | undefined;
   const read = async () => {
+    await slow;
     if (!connected) throw new Error('disconnected');
     return Response.json(script(''));
   };
@@ -162,8 +164,26 @@ if (!VARIANT) {
     connected = false;
     try {
       expect(await until('error')).toMatchObject({ reason: 'failed' });
+      expect(await phoneDictation.state()).toEqual({ model: 'error' });
     } finally {
       connected = true;
+    }
+  });
+
+  test('a simulator that is slow to read the script does not use up the app’s wait for the phone', async () => {
+    script('model=missing');
+    const { promise, resolve } = Promise.withResolvers<void>();
+    slow = promise;
+    jest.useFakeTimers();
+    try {
+      const state = phoneDictation.state();
+      await settled();
+      jest.advanceTimersByTime(60_000);
+      resolve();
+      expect(await state).toEqual({ model: 'missing' });
+    } finally {
+      jest.useRealTimers();
+      slow = undefined;
     }
   });
 
