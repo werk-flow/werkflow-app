@@ -9,13 +9,11 @@ import {
   type OriginScope,
 } from './organization-origin';
 import { listProductSources, repositoryRoot } from './product-sources';
-import { heldValue, shownOrganization } from './rpc-arguments';
+import { heldValue, leavesOut, shownOrganization } from './rpc-arguments';
 import { commentsAbove, lineComments, type LineComment } from './source-comments';
 import {
-  bindingInitializer,
   chainCalls,
   continuationCalls,
-  enclosingFunction,
   functionOrganizationArguments,
   organizationTables,
   stringValue,
@@ -161,14 +159,8 @@ function isRlsClient(receiver: ts.Expression): boolean {
   if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
     return RLS_CLIENT_FACTORIES.has(node.expression.text);
   }
-  if (!ts.isIdentifier(node)) return false;
-  const scope = enclosingFunction(node) ?? node.getSourceFile();
-  for (let current: ts.Node | undefined = scope; current; current = enclosingFunction(current)) {
-    const initializer = bindingInitializer(current, node.text);
-    if (initializer) return isRlsClient(initializer);
-  }
-  const fileInitializer = bindingInitializer(node.getSourceFile(), node.text);
-  return fileInitializer !== undefined && isRlsClient(fileInitializer);
+  const held = ts.isIdentifier(node) ? heldValue(node, []) : undefined;
+  return held !== undefined && isRlsClient(held);
 }
 
 type Annotation = LineComment & { reason: string; explanation: string; used: boolean };
@@ -307,14 +299,14 @@ function scanTenantScope(
     // A runtime name is checked against every organization argument name.
     const argumentNames =
       name === undefined ? ORGANIZATION_ARGUMENT_NAMES : [functions.get(name) ?? 'p_organization_id'];
-    const { values, passed } = shownOrganization(node.arguments[1], argumentNames);
-    const untrusted = values.flatMap((value) => untrustedOrigin(value, originScope) ?? []);
+    const shown = shownOrganization(node.arguments[1], argumentNames);
+    const untrusted = shown.values.flatMap((value) => untrustedOrigin(value, originScope) ?? []);
     findings.push(...untrusted.map((problem) => ({ file, line, table, problem })));
-    if (untrusted.length > 0 || passed === 'always') return;
+    if (untrusted.length > 0 || shown.passed === 'always') return;
     const problem =
-      name !== undefined && passed === 'never'
+      name !== undefined && leavesOut(shown)
         ? `no ${argumentNames.join()} among its arguments`
-        : reviewedReason(chainCalls(node).top, node, passed === 'unknown');
+        : reviewedReason(chainCalls(node).top, node, shown.passed === 'unknown');
     if (problem)
       findings.push({
         file,
@@ -435,6 +427,14 @@ test('the scan rejects an unfiltered admin query and accepts the reviewed forms'
       `async function f(client) { await client.from('jobs').select('id').eq('jobs.organization_id', orgId); }`,
     ),
   ).toHaveLength(1);
+});
+
+test("another function's client of the same name does not make a parameter the caller's own", () => {
+  expect(
+    fixtureFindings(
+      `async function read(supabase) { await supabase.from('jobs').select('id'); }\nasync function page() { const supabase = await createSupabaseServerClient(); await supabase.from('jobs').select('id'); await read(supabase); }`,
+    ),
+  ).toEqual(['no organization filter and no tenant-scope annotation']);
 });
 
 test('annotations need a reason from the closed set and an explanation, and go stale when filtered', () => {
@@ -610,7 +610,6 @@ test('planted overrides: no helper, branch or changed object hides a raw organiz
       raw,
       `const inner = () => { const a = { p_organization_id: auth.context.orgId }; }; const a = { p_organization_id: rawInput };\n${built}${call("rpcArgs('close_job', a)")}`,
     ],
-    [unread, `const inner = (a) => a; const a = { p_organization_id: auth.context.orgId };\n${call('a')}`],
     [
       HAS_NO_ORGANIZATION,
       `const cursor = after !== undefined && { p_after: after };\n${built}${call('{ p_limit: 100, ...cursor }')}`,
@@ -649,6 +648,9 @@ test('planted replacements: the organization is the last word of its arguments',
     `const args = { ${own} }; ({ id: args.p_organization_id } = rawInput); await admin.rpc('close_job', args);`,
     `let args = { ${own} }; [args] = [rawInput]; await admin.rpc('close_job', rpcArgs('close_job', args));`,
     `let args = { ${own} }; for (args of rawInput) await admin.rpc('close_job', args);`,
+    `const extra = { p_job_id: 1 }; extra.p_organization_id = rawInput; await admin.rpc('close_job', { ${own}, ...extra });`,
+    `const args = { ${own} }; const draft = args; draft.p_organization_id = rawInput; await admin.rpc('close_job', args);`,
+    `const args = rawInput; const send = () => { if (preview) { const args = { ${own} }; return show(args); } return run(() => admin.rpc('close_job', args)); }; await send();`,
     `let args = { ${own} }; const change = () => { ({ args, ...args } = rawInput); }; await admin.rpc('close_job', args);`,
   ])
     expect(problems(body)).toEqual([unread]);
@@ -658,15 +660,17 @@ test('planted replacements: the organization is the last word of its arguments',
     `await admin.rpc('close_job', { ${own}, ...(after ? { p_after: after } : {}) });`,
     `await admin.rpc('close_job', { 'p_organization_id': auth.context.orgId, p_job_id: rawInput });`,
     `const args = { ${own}, p_job_id: 1 }; args.p_job_id = rawInput; await admin.rpc('close_job', args);`,
+    `const show = (args) => { args = rawInput; }; const args = { ${own} }; await admin.rpc('close_job', args);`,
     `await admin.rpc('close_job', rawInput ? { ${own}, p_job_id: rawInput } : { ${own} });`,
   ])
     expect(problems(body)).toEqual([]);
   // A write that cannot supply the organization leaves its absence visible: no comment excuses it.
-  expect(
-    problems(
-      `const args = { p_job_id: 1 }; args.p_job_id = 2;\n// tenant-scope: built-from-context — the helper sets the organization of the resolved context\nawait admin.rpc('close_job', args);`,
-    ),
-  ).toEqual([HAS_NO_ORGANIZATION]);
+  for (const write of ['args.p_job_id = 2', 'args = { p_job_id: 2 }'])
+    expect(
+      problems(
+        `let args = { p_job_id: 1 }; ${write};\n// tenant-scope: built-from-context — the helper sets the organization of the resolved context\nawait admin.rpc('close_job', args);`,
+      ),
+    ).toEqual([HAS_NO_ORGANIZATION]);
   // The organization itself is no longer the trusted value once its binding is written again.
   const replaced = (name: string): string =>
     `rpc close_job: organization value \`${name}\` does not derive from a resolved context or a loaded row (${name}, which is written again)`;
@@ -680,6 +684,25 @@ test('planted replacements: the organization is the last word of its arguments',
       `let id = rawInput; const own = await resolveActionContextFor(id); if (!own.success) return own; id = rawInput.other; await admin.rpc('close_job', { p_organization_id: id });`,
     ),
   ).toEqual([replaced('id')]);
+  expect(
+    problems(
+      `const context = auth.context; context.orgId = rawInput; await admin.rpc('close_job', { p_organization_id: context['orgId'] });`,
+    ),
+  ).toEqual([replaced('context').replace('`context`', "`context['orgId']`")]);
+  for (const later of ['[key]: rawInput', 'p_organization_id() {}'])
+    expect(
+      problems(
+        `const args = { ${own}, ${later} }; await admin.rpc('close_job', { p_organization_id: args.p_organization_id });`,
+      ),
+    ).toEqual([
+      'rpc close_job: organization value `args.p_organization_id` does not derive from a resolved context or a loaded row (p_organization_id of an object literal)',
+    ]);
+  // The variable of the inner block is the one the call reads.
+  expect(
+    problems(
+      `const id = auth.context.orgId; if (rawInput) { const id = rawInput; await admin.rpc('close_job', rawInput ? { p_organization_id: id } : { ${own} }); }`,
+    ),
+  ).toEqual(["rpc close_job: organization value `id` is the Server Action's raw parameter rawInput"]);
   // An insert's row is read the same way.
   const row = 'organization_id: auth.context.orgId';
   for (const body of [
@@ -688,12 +711,14 @@ test('planted replacements: the organization is the last word of its arguments',
     `await admin.from('jobs').insert({ organization_id() {} });`,
     `await admin.from('jobs').upsert({ set organization_id(value) {} });`,
     `let row = { ${row} }; row = { title: 'x' }; await admin.from('jobs').insert(row);`,
+    `const rows = [{ ${row} }]; for (const row of rows) row.organization_id = rawInput; await admin.from('jobs').insert(rows);`,
     `const rows = [{ ${row} }]; const change = () => { rows[0].organization_id = rawInput; }; await admin.from('jobs').insert(rows);`,
   ])
     expect(problems(body)).toEqual(['jobs: no organization filter and no tenant-scope annotation']);
   for (const body of [
     `await admin.from('jobs').insert({ ...rawInput, ${row} });`,
     `await admin.from('jobs').insert({ ...rawInput, 'organization_id': auth.context.orgId });`,
+    `const rows = [{ ${row} }]; rows[0].title = 'x'; await admin.from('jobs').insert(rows);`,
     `const base = { ${row} }; await admin.from('jobs').insert(rawInput.map((title) => ({ title, ...base })));`,
   ])
     expect(problems(body)).toEqual([]);

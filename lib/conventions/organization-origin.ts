@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { mayBeReplaced } from './binding-writes';
+import { mayBeReplaced, memberName, symbolOf } from './bindings';
 
 // Where an organization value comes from, traced inside its source file
 // (lib/conventions/tenant-scope.test.ts). A value is trusted when it derives
@@ -92,9 +92,6 @@ type Declaration =
   | { kind: 'parameter'; owner: FunctionNode; index: number; path: string[] }
   | { kind: 'variable'; source: ts.Expression | undefined; path: string[] };
 
-/** A declaration and the function body or file it belongs to. */
-type ScopedDeclaration = Declaration & { within: ts.Node };
-
 function enclosingFunctions(node: ts.Node): FunctionNode[] {
   const functions: FunctionNode[] = [];
   for (let current = node.parent; current; current = current.parent) {
@@ -115,20 +112,6 @@ function bindingPath(name: ts.BindingName, text: string): string[] | undefined {
     return ts.isIdentifier(property) || ts.isStringLiteralLike(property) ? [property.text, ...inner] : inner;
   }
   return undefined;
-}
-
-/** The variable declaration of `text` in `scope`, nested functions excluded. */
-function variableDeclaration(scope: ts.Node, text: string): ts.VariableDeclaration | undefined {
-  let found: ts.VariableDeclaration | undefined;
-  ts.forEachChild(scope, function visit(node) {
-    if (found || ts.isFunctionLike(node)) return;
-    if (ts.isVariableDeclaration(node) && bindingPath(node.name, text)) {
-      found = node;
-      return;
-    }
-    ts.forEachChild(node, visit);
-  });
-  return found;
 }
 
 /**
@@ -154,20 +137,17 @@ function variableSource(declaration: ts.VariableDeclaration, text: string): Decl
   return { kind: 'variable', source: element ?? initializer, path };
 }
 
-function findDeclaration(identifier: ts.Identifier): ScopedDeclaration | undefined {
-  for (const owner of enclosingFunctions(identifier)) {
-    const index = owner.parameters.findIndex((parameter) => bindingPath(parameter.name, identifier.text));
-    const parameter = owner.parameters[index];
-    if (parameter) {
-      const path = bindingPath(parameter.name, identifier.text) ?? [];
-      return { kind: 'parameter', owner, index, path, within: owner };
-    }
-    const declaration = owner.body && variableDeclaration(owner.body, identifier.text);
-    if (declaration) return { ...variableSource(declaration, identifier.text), within: owner };
-  }
-  const file = identifier.getSourceFile();
-  const moduleDeclaration = variableDeclaration(file, identifier.text);
-  return moduleDeclaration && { ...variableSource(moduleDeclaration, identifier.text), within: file };
+/** The parameter or variable that a name is bound to; none for an import, a function, or a name declared twice. */
+function findDeclaration(identifier: ts.Identifier): Declaration | undefined {
+  const [declared, ...others] = symbolOf(identifier)?.declarations ?? [];
+  if (!declared || others.length > 0) return undefined;
+  let node: ts.Node = declared;
+  while (ts.isBindingElement(node)) node = node.parent.parent;
+  if (ts.isVariableDeclaration(node)) return variableSource(node, identifier.text);
+  if (!ts.isParameter(node) || !ts.isFunctionLike(node.parent)) return undefined;
+  const owner = node.parent;
+  const path = bindingPath(node.name, identifier.text) ?? [];
+  return { kind: 'parameter', owner, index: owner.parameters.indexOf(node), path };
 }
 
 function calleeName(call: ts.CallExpression): string | undefined {
@@ -177,48 +157,20 @@ function calleeName(call: ts.CallExpression): string | undefined {
   return undefined;
 }
 
-const checkers = new WeakMap<ts.SourceFile, ts.TypeChecker>();
-
-/** A checker over this one file: enough to bind every local name to its declaration. */
-function checkerFor(source: ts.SourceFile): ts.TypeChecker {
-  const cached = checkers.get(source);
-  if (cached) return cached;
-  const host: ts.CompilerHost = {
-    getSourceFile: (fileName) => (fileName === source.fileName ? source : undefined),
-    getDefaultLibFileName: () => 'lib.d.ts',
-    writeFile: () => undefined,
-    getCurrentDirectory: () => '',
-    getCanonicalFileName: (fileName) => fileName,
-    useCaseSensitiveFileNames: () => true,
-    getNewLine: () => '\n',
-    fileExists: (fileName) => fileName === source.fileName,
-    readFile: () => undefined,
-  };
-  const options: ts.CompilerOptions = { noLib: true, noResolve: true, types: [] };
-  const checker = ts.createProgram({ rootNames: [source.fileName], options, host }).getTypeChecker();
-  checkers.set(source, checker);
-  return checker;
-}
-
 /** A binding and the property path read from it: `parsed.data.organizationId`. */
-type Reference = { symbol: ts.Symbol; path: string[] };
+type Reference = { name: ts.Identifier; symbol: ts.Symbol; path: string[] };
 
-function referenceOf(node: ts.Expression, checker: ts.TypeChecker): Reference | undefined {
+function referenceOf(node: ts.Expression): Reference | undefined {
   const value = unwrapValue(node);
   if (ts.isPropertyAccessExpression(value)) {
-    const base = referenceOf(value.expression, checker);
-    return base && { symbol: base.symbol, path: [...base.path, value.name.text] };
+    const base = referenceOf(value.expression);
+    return base && { ...base, path: [...base.path, value.name.text] };
   }
-  if (!ts.isIdentifier(value)) return undefined;
-  const parent = value.parent;
-  const symbol =
-    parent && ts.isShorthandPropertyAssignment(parent) && parent.name === value
-      ? checker.getShorthandAssignmentValueSymbol(parent)
-      : checker.getSymbolAtLocation(value);
-  return symbol && { symbol, path: [] };
+  const symbol = ts.isIdentifier(value) ? symbolOf(value) : undefined;
+  return symbol && ts.isIdentifier(value) ? { name: value, symbol, path: [] } : undefined;
 }
 
-function sameReference(first: Reference | undefined, second: Reference): boolean {
+function sameReference(first: Reference | undefined, second: Omit<Reference, 'name'>): boolean {
   return (
     first !== undefined &&
     first.symbol === second.symbol &&
@@ -247,14 +199,10 @@ function callsBefore(owner: ts.Node, position: number): ts.CallExpression[] {
  * different symbol and does not count, nor does a binding that is written again.
  */
 function wasResolved(value: ts.Expression, verifiers: ReadonlySet<string>): boolean {
-  const checker = checkerFor(value.getSourceFile());
-  const reference = referenceOf(value, checker);
-  if (!reference) return false;
+  const reference = referenceOf(value);
+  if (!reference || mayBeReplaced(reference.name, reference.path)) return false;
   const position = value.getStart();
-  const owners = enclosingFunctions(value);
-  const outermost = owners.at(-1);
-  if (outermost && mayBeReplaced(outermost, reference.symbol.name, reference.path.slice(0, 1))) return false;
-  return owners.some((owner) =>
+  return enclosingFunctions(value).some((owner) =>
     callsBefore(owner, position).some((call) => {
       const [argument] = call.arguments;
       return (
@@ -262,7 +210,7 @@ function wasResolved(value: ts.Expression, verifiers: ReadonlySet<string>): bool
         ts.isIdentifier(call.expression) &&
         verifiers.has(call.expression.text) &&
         argument !== undefined &&
-        sameReference(referenceOf(argument, checker), reference)
+        sameReference(referenceOf(argument), reference)
       );
     }),
   );
@@ -310,7 +258,10 @@ function pathOrigin(
     if (wasResolved(node, scope.verifiers)) return { kind: 'trusted' };
     return next(node.expression, [node.name.text, ...path]);
   }
-  if (ts.isElementAccessExpression(node)) return next(node.expression);
+  if (ts.isElementAccessExpression(node)) {
+    const member = memberName(node);
+    return next(node.expression, member === undefined ? path : [member, ...path]);
+  }
   if (ts.isObjectLiteralExpression(node)) return objectOrigin(node, path, scope, depth);
   if (ts.isConditionalExpression(node)) return both(next(node.whenTrue), next(node.whenFalse));
   if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken) {
@@ -401,8 +352,7 @@ function identifierOrigin(
 ): Origin {
   const declaration = findDeclaration(node);
   if (!declaration) return { kind: 'unknown', text: node.text };
-  if (mayBeReplaced(declaration.within, node.text, path.slice(0, 1)))
-    return { kind: 'unknown', text: `${node.text}, which is written again` };
+  if (mayBeReplaced(node, path)) return { kind: 'unknown', text: `${node.text}, which is written again` };
   if (declaration.kind === 'variable') {
     if (!declaration.source) return { kind: 'unknown', text: node.text };
     return pathOrigin(declaration.source, [...declaration.path, ...path], scope, depth + 1);
@@ -423,17 +373,13 @@ function objectOrigin(
   const [member, ...rest] = path;
   if (member === undefined) return { kind: 'unknown', text: 'an object literal' };
   for (const property of [...node.properties].reverse()) {
-    if (ts.isShorthandPropertyAssignment(property) && property.name.text === member) {
-      return pathOrigin(property.name, rest, scope, depth + 1);
-    }
-    if (
-      ts.isPropertyAssignment(property) &&
-      (ts.isIdentifier(property.name) || ts.isStringLiteralLike(property.name)) &&
-      property.name.text === member
-    ) {
-      return pathOrigin(property.initializer, rest, scope, depth + 1);
-    }
     if (ts.isSpreadAssignment(property)) return pathOrigin(property.expression, path, scope, depth + 1);
+    // A computed key may name the member.
+    if (ts.isComputedPropertyName(property.name)) break;
+    if (property.name.text !== member) continue;
+    if (ts.isShorthandPropertyAssignment(property)) return pathOrigin(property.name, rest, scope, depth + 1);
+    if (ts.isPropertyAssignment(property)) return pathOrigin(property.initializer, rest, scope, depth + 1);
+    break;
   }
   return { kind: 'unknown', text: `${member} of an object literal` };
 }
@@ -621,8 +567,7 @@ function closeOver(
 function verifiesFirstParameter(local: LocalFunction, verifiers: ReadonlySet<string>): boolean {
   const parameter = local.node.parameters[0];
   if (!parameter || !ts.isIdentifier(parameter.name)) return false;
-  const checker = checkerFor(local.node.getSourceFile());
-  const symbol = checker.getSymbolAtLocation(parameter.name);
+  const symbol = symbolOf(parameter.name);
   if (!symbol) return false;
   let found = false;
   ts.forEachChild(local.body, function visit(node) {
@@ -633,7 +578,7 @@ function verifiesFirstParameter(local: LocalFunction, verifiers: ReadonlySet<str
       verifiers.has(node.expression.text)
     ) {
       const [argument] = node.arguments;
-      if (argument && sameReference(referenceOf(argument, checker), { symbol, path: [] })) {
+      if (argument && sameReference(referenceOf(argument), { symbol, path: [] })) {
         found = true;
         return;
       }

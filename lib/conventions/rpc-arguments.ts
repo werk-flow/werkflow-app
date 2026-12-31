@@ -1,44 +1,33 @@
 import ts from 'typescript';
-import { mayBeReplaced } from './binding-writes';
-import { enclosingFunction, unwrap } from './query-chains';
+import { mayBeReplaced, symbolOf } from './bindings';
+import { unwrap } from './query-chains';
 
-/** What arguments show of the organization: its values on any path, and whether one of them is always passed. */
-type ShownOrganization = { values: ts.Expression[]; passed: 'always' | 'never' | 'unknown' };
+/**
+ * What arguments show of the organization: its values on any path, and whether
+ * one of them is always passed. `not-shown` is a declaration without it that
+ * is written again: no reason to excuse the call, but a spread of it may
+ * replace an organization that stands before it.
+ */
+type ShownOrganization = { values: ts.Expression[]; passed: 'always' | 'never' | 'not-shown' | 'unknown' };
+
+/** Whether nothing that the arguments show names the organization. */
+export function leavesOut({ passed }: ShownOrganization): boolean {
+  return passed === 'never' || passed === 'not-shown';
+}
 
 const UNREADABLE: ShownOrganization = { values: [], passed: 'unknown' };
 
-/** The initializers of every declaration of the name in the function, nested ones, parameters and patterns included. */
-function declaredValues(scope: ts.Node, name: string): (ts.Expression | undefined)[] {
-  const values: (ts.Expression | undefined)[] = [];
-  ts.forEachChild(scope, function visit(node) {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === name)
-      values.push(node.initializer);
-    else if (
-      (ts.isParameter(node) || ts.isBindingElement(node) || ts.isFunctionDeclaration(node)) &&
-      node.name &&
-      ts.isIdentifier(node.name) &&
-      node.name.text === name
-    )
-      values.push(undefined);
-    ts.forEachChild(node, visit);
-  });
-  return values;
-}
-
-/** The innermost function around a name that declares it, or the file, with every value declared there. */
-function declarationsOf(node: ts.Identifier): { scope: ts.Node; values: (ts.Expression | undefined)[] } {
-  for (let scope = enclosingFunction(node); scope; scope = enclosingFunction(scope)) {
-    const values = declaredValues(scope, node.text);
-    if (values.length > 0) return { scope, values };
-  }
-  const file = node.getSourceFile();
-  return { scope: file, values: declaredValues(file, node.text) };
+/** The value of each declaration of a name: its initializer, or undefined for a parameter, a pattern or an import. */
+function declaredValues(name: ts.Identifier): (ts.Expression | undefined)[] {
+  return (symbolOf(name)?.declarations ?? []).map((declaration) =>
+    ts.isVariableDeclaration(declaration) ? declaration.initializer : undefined,
+  );
 }
 
 /** The value a name holds: that of its only declaration, when nothing can replace it or one of these members. */
-export function heldValue(node: ts.Identifier, members: readonly string[]): ts.Expression | undefined {
-  const { scope, values } = declarationsOf(node);
-  return values.length === 1 && !mayBeReplaced(scope, node.text, members) ? values[0] : undefined;
+export function heldValue(name: ts.Identifier, members: readonly string[]): ts.Expression | undefined {
+  const [value, ...others] = declaredValues(name);
+  return others.length > 0 || mayBeReplaced(name, members) ? undefined : value;
 }
 
 const NOTHING: ShownOrganization = { values: [], passed: 'never' };
@@ -47,7 +36,9 @@ const NOTHING: ShownOrganization = { values: [], passed: 'never' };
 function anyOf(shown: readonly ShownOrganization[]): ShownOrganization {
   const [first] = shown;
   const agreed = first && shown.every(({ passed }) => passed === first.passed);
-  return { values: shown.flatMap(({ values }) => values), passed: agreed ? first.passed : 'unknown' };
+  const values = shown.flatMap((one) => one.values);
+  if (agreed) return { values, passed: first.passed };
+  return { values, passed: shown.every(leavesOut) ? 'not-shown' : 'unknown' };
 }
 
 /**
@@ -74,7 +65,8 @@ export function shownOrganization(
     );
     const values = parts.flatMap((part) => part.values);
     // The last part that can name the organization decides: an unread one after it may replace it.
-    return { values, passed: parts.findLast(({ passed }) => passed !== 'never')?.passed ?? 'never' };
+    const passed = parts.findLast((part) => part.passed !== 'never')?.passed ?? 'never';
+    return { values, passed: passed === 'not-shown' && !parts.every(leavesOut) ? 'unknown' : passed };
   }
   if (ts.isConditionalExpression(node)) return anyOf([read(node.whenTrue), read(node.whenFalse)]);
   // `condition && { … }` spreads nothing when the condition fails.
@@ -83,9 +75,9 @@ export function shownOrganization(
   if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'rpcArgs')
     return shownOrganization(node.arguments[1], names, path);
   if (!ts.isIdentifier(node)) return UNREADABLE;
-  const held = heldValue(node, names);
-  if (held) return read(held);
-  return { ...anyOf(declarationsOf(node).values.map(read)), passed: 'unknown' };
+  const declared = anyOf(declaredValues(node).map(read));
+  if (heldValue(node, names)) return declared;
+  return { ...declared, passed: leavesOut(declared) ? 'not-shown' : 'unknown' };
 }
 
 function shownByProperty(
