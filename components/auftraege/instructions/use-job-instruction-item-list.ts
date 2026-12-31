@@ -105,11 +105,13 @@ function inShownOrder(
 /**
  * The page's list without going back behind the rows shown now. A page refresh that ran beside a list
  * read can carry steps from before it: a step the read showed newer, brought or dropped stays so.
- * `lastPageItems` tells a step the page does not know yet from one it no longer has.
+ * `lastPageItems` and `readIds`, the steps of every list read since, tell a step the page does not
+ * know yet from one that is gone. Both timestamps are the database's text, which sorts by time.
  */
 function withNewerSteps(
   pageItems: JobInstructionItemWithDetails[],
   lastPageItems: JobInstructionItemWithDetails[],
+  readIds: ReadonlySet<string>,
   currentItems: RenderedInstructionItem[],
 ): JobInstructionItemWithDetails[] {
   const wasOnPage = new Set(lastPageItems.map((item) => item.id));
@@ -117,10 +119,10 @@ function withNewerSteps(
   const shown = new Map(currentItems.map((item) => [item.id, item]));
   return [
     ...pageItems
-      .filter((item) => shown.has(item.id) || !wasOnPage.has(item.id))
+      .filter((item) => shown.has(item.id) || !(wasOnPage.has(item.id) || readIds.has(item.id)))
       .map((item) => {
         const row = shown.get(item.id);
-        return row && Date.parse(row.updatedAt) > Date.parse(item.updatedAt) ? row : item;
+        return row && row.updatedAt > item.updatedAt ? row : item;
       }),
     ...currentItems.filter((row) => !row.isOptimistic && !wasOnPage.has(row.id) && !isOnPage.has(row.id)),
   ];
@@ -132,11 +134,14 @@ function isOthersStep(
   owner: InstructionListOwner,
   items: RenderedInstructionItem[],
   tickingIds: ReadonlySet<string>,
+  isReadOpen: boolean,
 ): boolean {
   const { table, eventType, new: row, old } = event;
-  // A deletion names no job, so only the shown steps tell whether it is one of this list.
+  // A deletion names no job, so only the shown steps tell whether it is one of this list. While a read
+  // is open it may be a step which that read is about to bring.
   if (eventType === 'DELETE') {
-    return table === 'job_instruction_items' && (!old?.id || items.some((item) => item.id === old.id));
+    const isShown = !old?.id || items.some((item) => item.id === old.id);
+    return table === 'job_instruction_items' && (isShown || isReadOpen);
   }
   const listOwner = owner.projectId !== undefined ? row?.project_id : row?.job_id;
   const isRunningTick = eventType === 'UPDATE' && typeof row?.id === 'string' && tickingIds.has(row.id);
@@ -149,19 +154,18 @@ function isOthersStep(
 }
 
 /**
- * The rows with what a list read learned of a colleague's change, in the order shown now. While an own
- * create runs, a step new to the list may be that create's row, so the page of its answer brings it.
+ * The rows with what a list read learned of a colleague's change, in the order shown now. A new step
+ * with the text of a running create is most likely that create's row, so its answer brings it.
  */
 function withOthersSteps(
   scope: string | null,
   serverItems: JobInstructionItemWithDetails[],
   currentItems: RenderedInstructionItem[],
 ): RenderedInstructionItem[] {
-  const isCreating = currentItems.some((row) => row.isOptimistic);
-  const knownItems = isCreating
-    ? serverItems.filter((item) => currentItems.some((row) => row.id === item.id))
-    : serverItems;
-  return inShownOrder(withUnsavedRows(scope, knownItems, currentItems), currentItems);
+  const shownIds = new Set(currentItems.map((row) => row.id));
+  const creating = new Set(currentItems.filter((row) => row.isOptimistic).map((row) => row.content.trim()));
+  const items = serverItems.filter((item) => shownIds.has(item.id) || !creating.has(item.content));
+  return inShownOrder(withUnsavedRows(scope, items, currentItems), currentItems);
 }
 
 /**
@@ -171,36 +175,34 @@ function withOthersSteps(
  * what the reader's other tables change.
  */
 function useOthersSteps(list: {
-  isOthers: (event: RealtimeChangeEvent) => boolean;
+  isOthers: (event: RealtimeChangeEvent, isReadOpen: boolean) => boolean;
   readServerItems: (signal: AbortSignal) => Promise<JobInstructionItemWithDetails[] | null>;
   show: (serverItems: JobInstructionItemWithDetails[]) => void;
 }): void {
   const { bfcacheId } = useRouter();
-  /** How many changes arrived, and how many of them a list read has shown. */
-  const changesRef = useRef({ arrived: 0, shown: 0 });
+  /** How many changes arrived, and how many of them a list read has answered. */
+  const changesRef = useRef({ arrived: 0, answered: 0 });
   useLiveView<true>({
     tables: LIST_TABLES,
     initialData: true,
     visitId: bfcacheId,
     eventFilter: (event) => {
-      const isOthers = list.isOthers(event);
-      if (isOthers) changesRef.current.arrived += 1;
+      const changes = changesRef.current;
+      const isOthers = list.isOthers(event, changes.arrived !== changes.answered);
+      if (isOthers) changes.arrived += 1;
       return isOthers;
     },
     read: async ({ signal }) => {
-      const { arrived, shown } = changesRef.current;
-      if (arrived === shown) return { ok: true, data: true };
+      const { arrived, answered } = changesRef.current;
+      if (arrived === answered) return { ok: true, data: true };
       const serverItems = await list.readServerItems(signal);
-      if (!serverItems) return { ok: false };
-      return {
-        ok: true,
-        data: true,
-        // A result dropped while the user types leaves its changes to the read after it.
-        onCommit: () => {
-          changesRef.current.shown = arrived;
-          list.show(serverItems);
-        },
+      // A result dropped while the user types leaves its changes to the read after it. A failed read
+      // leaves them to the route refresh.
+      const onCommit = () => {
+        changesRef.current.answered = arrived;
+        if (serverItems) list.show(serverItems);
       };
+      return serverItems ? { ok: true, data: true, onCommit } : { ok: false, onCommit };
     },
   });
 }
@@ -222,13 +224,13 @@ export function useJobInstructionItemList({
   // copy on every render into a new array, and the page committed forever.
   const [renderedInitialItems, setRenderedInitialItems] = useState(initialItems);
   // Page refreshes run one after another, so only the first page after a live read can be older.
-  const [isReadSincePage, setIsReadSincePage] = useState(false);
+  const [readIds, setReadIds] = useState<ReadonlySet<string> | null>(null);
   if (initialItems !== renderedInitialItems) {
     setRenderedInitialItems(initialItems);
-    setIsReadSincePage(false);
+    setReadIds(null);
     setRows((currentItems) => {
-      const pageItems = isReadSincePage
-        ? withNewerSteps(initialItems, renderedInitialItems, currentItems)
+      const pageItems = readIds
+        ? withNewerSteps(initialItems, renderedInitialItems, readIds, currentItems)
         : initialItems;
       return withUnsavedRows(scope, pageItems, currentItems);
     });
@@ -275,10 +277,10 @@ export function useJobInstructionItemList({
   }
 
   useOthersSteps({
-    isOthers: (event) => isOthersStep(event, owner, items, tickingIdsRef.current),
+    isOthers: (event, isReadOpen) => isOthersStep(event, owner, items, tickingIdsRef.current, isReadOpen),
     readServerItems,
     show: (serverItems) => {
-      setIsReadSincePage(true);
+      setReadIds((ids) => new Set([...(ids ?? []), ...serverItems.map((item) => item.id)]));
       setRows((currentItems) => withOthersSteps(scope, serverItems, currentItems));
     },
   });

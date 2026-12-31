@@ -84,6 +84,14 @@ const row = (page: Page, name: string) =>
   page.getByTestId('job-instruction-item').filter({ has: step(page, name) });
 const editor = (page: Page, name: string) =>
   row(page, name).getByRole('textbox', { name: 'Schritt bearbeiten' });
+/** The channel joins, which sends every view its catch-up. */
+async function catchUp(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    window.calendarContract.status('SUBSCRIBED');
+    window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' });
+  });
+  await page.clock.runFor(LIVE_TARGET_MS);
+}
 /** A colleague's change of the second step arrives, and its list read starts. */
 async function readOthersChange(page: Page, reads: number): Promise<void> {
   await emitStep(page, 'item-2', OTHER_STAMP);
@@ -149,8 +157,10 @@ test('a step still being created shows once when a list read already has it', as
   await answerStepRead(page, {
     ...reworded('Leitung spülen'),
     'item-new': { content: 'Dichtung tauschen', sortOrder: 2 },
+    'item-3': { content: 'Druck prüfen', sortOrder: 3 },
   });
   await expect(step(page, 'Leitung spülen')).toBeVisible();
+  await expect(step(page, 'Druck prüfen'), 'a colleague’s new step').toBeVisible();
   await expect(step(page, 'Dichtung tauschen')).toHaveCount(1);
   await answerHeldWrite(page, null);
   await expect(step(page, 'Dichtung tauschen')).toHaveCount(1);
@@ -184,20 +194,44 @@ test('a page rendered before the list read takes no newer step back, and the pag
   await expect(pipe(page)).toBeVisible();
 });
 
+test('a page rendered between two list reads brings no step back that the second one dropped', async ({
+  page,
+}) => {
+  await openJob(page);
+  const added = { 'item-3': { content: 'Dichtung tauschen', sortOrder: 2 } };
+  await readOthersChange(page, 1);
+  await answerStepRead(page, added);
+  await expect(step(page, 'Dichtung tauschen')).toBeVisible();
+  await readOthersChange(page, 2);
+  await answerStepRead(page);
+  await expect(step(page, 'Dichtung tauschen')).toHaveCount(0);
+  // One microsecond older than the wording shown, as the database writes it.
+  const [older, newer] = ['2026-10-04T08:00:01.123123+00:00', '2026-10-04T08:00:01.123124+00:00'];
+  await readOthersChange(page, 3);
+  await answerStepRead(page, reworded('Leitung spülen', newer));
+  await expect(step(page, 'Leitung spülen')).toBeVisible();
+  await renderPage(page, {
+    ...added,
+    ...reworded('Leitung prüfen', older),
+    'item-4': { content: 'Druck prüfen', sortOrder: 3 },
+  });
+  await expect(step(page, 'Druck prüfen')).toBeVisible();
+  await expect(step(page, 'Leitung spülen')).toBeVisible();
+  await expect(step(page, 'Dichtung tauschen')).toHaveCount(0);
+});
+
 test('a catch-up reads no list, because the page refresh covers it', async ({ page }) => {
   await openJob(page);
-  await page.evaluate(() => {
-    window.calendarContract.status('SUBSCRIBED');
-    window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' });
-  });
-  await page.clock.runFor(LIVE_TARGET_MS);
+  await catchUp(page);
   expect(await pageReads(page), 'the catch-up arrived').toBe(1);
   expect(await stepReads(page)).toBe(0);
   // Positive control: the same view does read a colleague's change.
   await readOthersChange(page, 1);
 });
 
-test('a deleted step of another list reads nothing, one of this list does', async ({ page }) => {
+test('a deleted step of another list reads nothing, one shown here or still being read does', async ({
+  page,
+}) => {
   await openJob(page);
   const own = '11111111-1111-4111-8111-111111111111';
   await renderPage(page, { [own]: { content: 'Dichtung tauschen' } });
@@ -215,6 +249,14 @@ test('a deleted step of another list reads nothing, one of this list does', asyn
   expect(await stepReads(page)).toBe(1);
   await answerStepRead(page);
   await expect(step(page, 'Dichtung tauschen')).toHaveCount(0);
+  // The read that brings a new step is open when the step is deleted again.
+  await readOthersChange(page, 2);
+  await emitDeletion('33333333-3333-4333-8333-333333333333');
+  await answerStepRead(page, { '33333333-3333-4333-8333-333333333333': { content: 'Druck prüfen' } });
+  await expect(step(page, 'Druck prüfen')).toBeVisible();
+  await expect.poll(() => stepReads(page)).toBe(3);
+  await answerStepRead(page);
+  await expect(step(page, 'Druck prüfen')).toHaveCount(0);
 });
 
 test('a failed list read without a tick keeps the steps, and the page brings the change', async ({
@@ -228,6 +270,9 @@ test('a failed list read without a tick keeps the steps, and the page brings the
   expect(await pageReads(page)).toBe(1);
   await renderPage(page, reworded('Leitung spülen'));
   await expect(step(page, 'Leitung spülen')).toBeVisible();
+  await catchUp(page);
+  expect(await pageReads(page), 'the catch-up arrived').toBe(2);
+  expect(await stepReads(page), 'the page answered the failed read').toBe(1);
 });
 
 test('typing holds the list read, and one read follows once it ends', async ({ page }) => {
