@@ -46,9 +46,10 @@ describe('runner argument and evidence boundaries', () => {
       'Group acceptance requires --group',
     );
   });
-  test('takes the compared screen as an argument of its own, which no group has', () => {
-    const args = ['--grep', '@ACCEPT shk-betrieb (?:admin-kunden)', '--compare', 'admin-kunden'];
-    expect(parseRunnerArguments('iteration', args)['--compare']).toBe('admin-kunden');
+  test('takes a compared screen alone, and no group has one', () => {
+    expect(() => parseRunnerArguments('iteration', ['--grep=x', '--compare=admin-kunden'])).toThrow(
+      'no other option',
+    );
     expect(() => parseRunnerArguments('group', ['--group=audit:x', '--compare=admin-kunden'])).toThrow(
       'Group acceptance requires --group',
     );

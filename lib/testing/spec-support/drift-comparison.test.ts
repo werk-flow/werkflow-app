@@ -2,12 +2,13 @@
 // was captured and measured in every view, and names each planted difference and each missing view.
 import { expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { importLoadingSaxon } from '../../invoicing/fixtures/saxon-import';
 import {
+  captureRun,
   comparedWidths,
-  comparisonGrep,
   designOf,
   failuresOf,
   recordedViews,
@@ -16,6 +17,8 @@ import {
 import { contactSheet } from '../drift/contact-sheet';
 import { designAddress, measureDesign, pageProblem } from '../drift/design-pages';
 import type { PartSize } from '../drift/grundlagen';
+import { screenComparisonCommand } from '../runner/screen-comparison-run';
+import { temporaryDirectory } from '../temporary-directory';
 import {
   compareScreen,
   comparisonReport,
@@ -29,7 +32,7 @@ import {
 const { COMPANY_SCREENS } = await importLoadingSaxon(
   () => import('../../../tests/audit/support/company/screens'),
 );
-const { companyExamples } = await importLoadingSaxon(
+const { capturesOf, companyExamples, screenGrep } = await importLoadingSaxon(
   () => import('../../../tests/audit/support/company/examples'),
 );
 
@@ -161,8 +164,8 @@ test('each screen’s run takes exactly its own captures', () => {
   const titles = examples.map(({ screen }) => `@ACCEPT shk-betrieb ${screen.id}`);
   for (const screenId of new Set(examples.map((example) => example.screenId))) {
     const own = examples.filter((example) => example.screenId === screenId).map(({ screen }) => screen.id);
-    const grep = comparisonGrep(own);
-    expect(titles.filter((title) => new RegExp(grep).test(title))).toEqual(
+    expect(capturesOf(screenId).map(({ id }) => id)).toEqual(own);
+    expect(titles.filter((title) => new RegExp(screenGrep(screenId)).test(title))).toEqual(
       own.map((id) => `@ACCEPT shk-betrieb ${id}`),
     );
   }
@@ -231,43 +234,107 @@ test('a failure of another capture stays out, one that names no capture counts f
   ]);
 });
 
+const ended = (exit: number | null) => ({ endedAt: '2026-12-31T08:00:00.000Z', exit });
+
 test('a run of another tree, a failed command or a run that ended early counts for no view', () => {
-  const run = { runKey: 'r1', status: 'passed', failures: [], sourceFingerprint: 'a' };
-  const now = { sourceFingerprint: 'a', exit: 0 };
+  const captureEnd = ended(0);
+  const run = { runKey: 'r1', status: 'passed', failures: [], sourceFingerprint: 'a', captureEnd };
+  const now = { sourceFingerprint: 'a' };
   expect(runProblems(run, now)).toEqual([]);
-  expect(runProblems(run, { ...now, sourceFingerprint: 'b' })).toEqual([
-    'run r1 captured another state of the code',
+  expect(runProblems(run, { sourceFingerprint: 'b' })).toEqual(['run r1 captured another state of the code']);
+  expect(runProblems({ ...run, captureEnd: ended(1) }, now)).toEqual(['the capture command exited with 1']);
+  expect(runProblems({ ...run, captureEnd: ended(null) }, now)).toEqual(['the capture command was stopped']);
+  expect(runProblems({ ...run, captureEnd: undefined }, now)).toEqual([
+    'the capture command of run r1 recorded no end',
   ]);
-  // Boat imports a passed run before it refuses it for inputs that changed meanwhile, and then exits 1.
-  expect(runProblems(run, { ...now, exit: 1 })).toEqual(['the capture command exited with 1']);
-  expect(runProblems(run, { ...now, exit: null })).toEqual(['the capture command was stopped']);
   expect(runProblems({ ...run, status: 'interrupted' }, now)).toEqual(['run r1 ended as interrupted']);
   // A failed test is named by failuresOf, for its own capture only.
   expect(runProblems({ ...run, status: 'failed', failures: [{}] }, now)).toEqual([]);
 });
 
-test('a view counts as captured only with both its measurements and its picture', () => {
+test('a passed run whose command failed is refused at once and when it is read again', () => {
+  type Run = Parameters<typeof runProblems>[0] & { lane: string; suite: string; command: string };
+  const passed = (runKey: string, screen: string): Run => ({
+    ...{ runKey, lane: 'iteration', suite: 'audit', command: screenComparisonCommand(screen) },
+    ...{ status: 'passed', failures: [], sourceFingerprint: 'a' },
+  });
+  // Stands in for the repository: its capture command leaves these runs and ends as the script says.
+  const repositoryRoot = temporaryDirectory('capture-command-');
+  for (const [script, refusal] of [
+    ['test "$1 $2" = "--compare admin-kunden"', []],
+    ['exit 3', ['the capture command exited with 3']],
+  ] as const) {
+    writeFileSync(
+      join(repositoryRoot, 'package.json'),
+      JSON.stringify({ scripts: { 'test:audit:focused': `sh -c '${script}' capture` } }),
+    );
+    const archive = [passed('older', 'admin-kunden')];
+    const captured = captureRun('admin-kunden', {
+      repositoryRoot,
+      runs: () => {
+        const known = [...archive];
+        if (known.length === 1) archive.push(passed('new', 'admin-kunden'), passed('other', 'admin-kunde'));
+        return known;
+      },
+      record: (runKey, captureEnd) => {
+        const run = { ...passed(runKey, 'admin-kunden'), captureEnd };
+        archive.splice(
+          archive.findIndex((entry) => entry.runKey === runKey),
+          1,
+          run,
+        );
+        return run;
+      },
+    });
+    const again = archive.find(({ runKey }) => runKey === 'new');
+    expect(again).toEqual(captured);
+    expect(runProblems(captured, { sourceFingerprint: 'a' })).toEqual([...refusal]);
+  }
+  const record = (): Run => passed('new', 'admin-kunden');
+  expect(() => captureRun('admin-kunden', { repositoryRoot, runs: () => [], record })).toThrow(
+    'The capture left no run',
+  );
+});
+
+test('a view counts as captured only with its measurements and the very picture its passed test took', () => {
   const folder = mkdtempSync(join(tmpdir(), 'recorded-views-'));
   try {
     mkdirSync(join(folder, 'drift'), { recursive: true });
     mkdirSync(join(folder, 'acceptance/shk-betrieb'), { recursive: true });
-    const record = ({ width, scheme }: View, picture: boolean, measured: boolean): void => {
-      const name = `admin-kunden-${width}-${scheme}`;
-      if (measured)
-        writeFileSync(join(folder, 'drift', `${name}.json`), JSON.stringify(shown({ width, scheme })));
-      if (picture) writeFileSync(join(folder, 'acceptance/shk-betrieb', `${name}.png`), '');
-    };
-    VIEWS.forEach((view, index) => record(view, index !== 1, index !== 2));
-    const screen = recordedViews(folder, 'admin-kunden', VIEWS);
+    const name = ({ width, scheme }: View): string => `admin-kunden-${width}-${scheme}`;
+    const views: View[] = [1920, 1280, 375].flatMap((width) => [
+      { width, scheme: 'light' as const },
+      { width, scheme: 'dark' as const },
+    ]);
+    const [whole, unmeasured, absent, failed, replaced, unlisted] = views;
+    const entries = views.map((view) => ({
+      file: `shk-betrieb/${name(view)}.png`,
+      status: view === failed ? 'failed' : 'passed',
+      sha256: createHash('sha256').update(name(view)).digest('hex'),
+    }));
+    for (const view of views) {
+      const { width, scheme } = view;
+      if (view !== unmeasured)
+        writeFileSync(join(folder, `drift/${name(view)}.json`), JSON.stringify(shown({ width, scheme })));
+      if (view !== absent)
+        writeFileSync(
+          join(folder, `acceptance/shk-betrieb/${name(view)}.png`),
+          view === replaced ? 'another picture' : name(view),
+        );
+    }
+    expect(recordedViews(folder, 'admin-kunden', views)).toEqual([]);
+    const listed = entries.filter((_, index) => views[index] !== unlisted);
+    writeFileSync(join(folder, 'acceptance/index.json'), JSON.stringify({ version: 1, entries: listed }));
+    const screen = recordedViews(folder, 'admin-kunden', views);
     expect(screen.map(({ width, scheme }) => ({ width, scheme }))).toEqual(
-      VIEWS.filter((_, index) => index === 0 || index === 3),
+      views.filter((view) => view === whole),
     );
     expect(screen[0]?.parts).toEqual(PARTS);
-    const comparison = compareScreen([capture({ screen })]);
-    expect(comparison.missing.map(({ what, views }) => [what, views])).toEqual([
-      ['the screen was not captured', VIEWS.slice(1, 3)],
-    ]);
-    expect(recordedViews(folder, 'buero-kunden', VIEWS)).toEqual([]);
+    const design = views.map((view) => drawn(view));
+    expect(
+      compareScreen([capture({ views, screen, design })]).missing.map(({ what, views }) => [what, views]),
+    ).toEqual([['the screen was not captured', views.slice(1)]]);
+    expect(recordedViews(folder, 'buero-kunden', views)).toEqual([]);
   } finally {
     rmSync(folder, { recursive: true });
   }

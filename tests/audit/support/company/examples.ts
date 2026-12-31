@@ -3,8 +3,9 @@ import { customerRowActionsButton, customerRowEditItem } from '../../../golden/s
 import { openMenuItem } from '../../../golden/support/steps/shared';
 import { payrollExportText } from '../../../golden/support/steps/time-periods';
 import { CUSTOMERS_OPENERS } from '../dialog-openers/customers';
+import { comparisonGrep } from '../../../../lib/testing/drift/compare-run';
 import { prepareClosedMonth } from './month';
-import type { CompanyScreen } from './screens';
+import { COMPANY_SCREENS, type CompanyScreen } from './screens';
 
 // A second account or record of the same screen uses its existing layout and drift rules.
 const examples: readonly (CompanyScreen & { screenId: string })[] = [
@@ -92,3 +93,15 @@ export function companyExamples(
     ...examples.map((screen) => ({ screen, screenId: screen.screenId })),
   ];
 }
+
+/** Every company capture of a screen: its own and each second account or record. */
+export function capturesOf(screenId: string): CompanyScreen[] {
+  const captures = companyExamples(COMPANY_SCREENS).filter((example) => example.screenId === screenId);
+  if (captures.length === 0)
+    throw new Error(`The made-up company has no capture of the screen ${JSON.stringify(screenId)}.`);
+  return captures.map(({ screen }) => screen);
+}
+
+/** Selects the captures a comparison of the screen takes, and nothing else. */
+export const screenGrep = (screenId: string): string =>
+  comparisonGrep(capturesOf(screenId).map(({ id }) => id));

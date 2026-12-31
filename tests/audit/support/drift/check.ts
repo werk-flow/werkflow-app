@@ -4,7 +4,6 @@ import { writeJsonAtomically } from '../../../../lib/testing/runner/file-lock';
 import { browserRunPaths } from '../../../../lib/testing/runs/run-paths';
 import { currentRunKey } from '../../../golden/support/run-state';
 import { grundlagenFindings, partSizes, type DriftFinding } from '../../../../lib/testing/drift/grundlagen';
-import { comparedScreen } from '../../../../lib/testing/runner/screen-comparison-run';
 import { COMPARED_PARTS } from '../../../../lib/testing/drift/compared-parts';
 import { fontFindings } from '../../../../lib/testing/drift/fonts';
 import { layoutFindings } from '../../../../lib/testing/drift/layout-measure';
@@ -38,20 +37,16 @@ export function captureTarget(screen: string, capture?: Capture) {
   return { row, layout, pattern, scope } as const;
 }
 
-/**
- * Holds a converted screen to Grundlagen (rule 4), to its pattern root (rule 7), to its picked layout and
- * the registry parts each region draws (rule 5), and every text to the app's own font files, at the width
- * and theme the page shows, in main or, for a layer, in the topmost open dialog. A screen still on the
- * unconverted list is measured and its findings kept, unheld. So is every screen in a comparison with its
- * design (`bun run compare:screen`), which lists the findings and fails on them itself.
- */
-export async function expectNoDrift(
+type DriftView = { width: number; scheme: 'light' | 'dark' };
+
+/** Measures the drift of the open screen and keeps it as the run's evidence, with every part's size if asked. */
+async function measureDrift(
   page: Page,
   testInfo: TestInfo,
   screen: string,
-  view: { width: number; scheme: 'light' | 'dark' },
-  capture?: Capture,
-): Promise<void> {
+  view: DriftView,
+  { capture, withParts }: { capture: Capture | undefined; withParts: boolean },
+): Promise<{ held: boolean; pattern: string; roots: string[]; findings: DriftFinding[] }> {
   const { row, layout, pattern, scope } = captureTarget(screen, capture);
   const width = layout && layoutWidths(layout).find((held) => held === view.width);
   if (layout && !width)
@@ -69,7 +64,7 @@ export async function expectNoDrift(
       roots: outermost,
       findings: [...basics, ...placed, ...drawn.findings],
       fonts: drawn.evidence,
-      parts: await partSizes(page, SCOPE_ROOT, APP_PARTS),
+      parts: withParts ? await partSizes(page, SCOPE_ROOT, APP_PARTS) : undefined,
     };
   });
   const held = !UNCONVERTED_SCREENS.has(screen);
@@ -78,10 +73,42 @@ export async function expectNoDrift(
   const run = browserRunPaths(resolve(__dirname, '../../../..'), currentRunKey());
   writeJsonAtomically(resolve(run.directory, DRIFT_EVIDENCE_DIRECTORY, name), evidence);
   await testInfo.attach(`drift-${name}`, { body: JSON.stringify(evidence), contentType: 'application/json' });
-  if (!held || comparedScreen(process.env) === screen) return;
+  return { held, pattern, roots, findings };
+}
+
+/**
+ * Holds a converted screen to Grundlagen (rule 4), to its pattern root (rule 7), to its picked layout and
+ * the registry parts each region draws (rule 5), and every text to the app's own font files, at the width
+ * and theme the page shows, in main or, for a layer, in the topmost open dialog. A screen still on the
+ * unconverted list is measured and its findings kept, unheld.
+ */
+export async function expectNoDrift(
+  page: Page,
+  testInfo: TestInfo,
+  screen: string,
+  view: DriftView,
+  capture?: Capture,
+): Promise<void> {
+  const measured = await measureDrift(page, testInfo, screen, view, { capture, withParts: false });
+  const { held, pattern, roots, findings } = measured;
+  if (!held) return;
   const where = `${capture?.id ?? screen} at ${view.width} px, ${view.scheme}`;
   expect
     .soft(roots, `${where}: renders the ${pattern} part as its root, or stands on the unconverted list`)
     .toEqual([pattern]);
   expect.soft(findings.map(describe), `${where} follows Grundlagen and its layout`).toEqual([]);
+}
+
+/**
+ * Records a capture for the comparison with its design (`bun run compare:screen`), which lists its findings
+ * and parts and fails on them itself. Only a comparison's own captures call it; every other run asserts.
+ */
+export async function recordDrift(
+  page: Page,
+  testInfo: TestInfo,
+  screen: string,
+  view: DriftView,
+  capture: Capture,
+): Promise<void> {
+  await measureDrift(page, testInfo, screen, view, { capture, withParts: true });
 }

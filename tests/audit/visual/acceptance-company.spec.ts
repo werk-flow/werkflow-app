@@ -3,7 +3,8 @@ import { settleAcceptanceEntries, writeCapture } from '../support/acceptance-cap
 import { companyExamples } from '../support/company/examples';
 import { COMPANY_SCREENS } from '../support/company/screens';
 import { inEachCompanyView } from '../support/company/views';
-import { expectNoDrift } from '../support/drift/check';
+import { expectNoDrift, recordDrift } from '../support/drift/check';
+import { currentRunKey, readRunManifest } from '../../golden/support/run-state';
 import { comparedWidths } from '../../../lib/testing/drift/compare-run';
 import { comparedScreen } from '../../../lib/testing/runner/screen-comparison-run';
 
@@ -34,11 +35,13 @@ test.describe(`@AUDIT-VISUAL-ACCEPT @ACCEPT ${SET}`, () => {
         view: screen.dialog ? 'dialog' : 'page',
         primaryView: null,
       } as const;
+      const compared = comparedScreen(readRunManifest(currentRunKey())) === screenId;
+      const checkDrift = compared ? recordDrift : expectNoDrift;
       await inEachCompanyView(
         { rolePage, browser, baseURL, world },
         screen,
         async ({ page, scope, width, scheme, held }) => {
-          await expectNoDrift(page, testInfo, screenId, { width, scheme }, capture);
+          await checkDrift(page, testInfo, screenId, { width, scheme }, capture);
           await screen.check?.(page, { width, scheme });
           if (screen.reveal)
             await scope
@@ -59,9 +62,7 @@ test.describe(`@AUDIT-VISUAL-ACCEPT @ACCEPT ${SET}`, () => {
             { tall: width === 375, ...(held ? { held } : {}) },
           );
         },
-        comparedScreen(process.env) === screenId
-          ? comparedWidths(screenId, capture.view)
-          : screen.captureWidths,
+        compared ? comparedWidths(screenId, capture.view) : screen.captureWidths,
       );
     });
 });

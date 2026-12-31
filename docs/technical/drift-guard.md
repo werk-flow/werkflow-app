@@ -10,14 +10,14 @@ While you build or fix a screen, run one command with its id from the screen tab
 bun run compare:screen admin-kunden
 ```
 
-It captures only that screen's own company views, on Boat when it can: every role and dialog, each at the widths of the layout, or 1920, 1280 and 375 px without one, light and dark. It measures the design pages in `werkflow-planning` the same way and prints one table of differences. `--designs <folder>` reads other design pages. `--run <run key>` compares an existing run again without a capture, as long as the tree is the one it captured.
+It captures only that screen's own company views, on Boat when it can: every role and dialog, each at the widths of the layout, or 1920, 1280 and 375 px without one, light and dark. It measures the design pages in `werkflow-planning` the same way and prints one table of differences. `--designs <folder>` reads other design pages. `--run <run key>` compares the run of an earlier `compare:screen` for this screen again, without a capture. It passes nothing when the tree changed since, or when that run's capture command failed, was stopped or recorded no end.
 
 - **Difference**: a drift finding, another page part, a part size the design never uses, or a missing part when the design page draws this very screen and no layout names its parts. Equal differences share one row. Fix it.
-- **Missing**: a view that was not captured, an absent design page or state, a view without one part on both sides, a failed test or capture command, a capture of another tree. A missing view never passes.
+- **Missing**: a view without a passed picture in the run's acceptance index, an absent design page or state, a view without one part on both sides, a failed test or capture command, a capture of another tree. A missing view never passes.
 - **Judge by eye**: a part or size only one side draws. The data or the approved layout can explain it.
 - **Not measured**: the report names it. Use the contact sheet, which shows design and screen side by side.
 
-The command exits 0 only when it compared every view and found no difference and nothing missing. It uses no model and replaces no gate: its run (`--compare <screen>`, focused audit runs only) records that screen's drift for the table and is no attempt of the repeat rule, and every other run still fails on drift. The table, the contact sheet and the pictures of the design stay in the git-ignored `.agent-logs/screen-comparison/`, which no CI artifact takes. The design is private, so never put them in a PR.
+The command exits 0 only when it compared every view and found no difference and nothing missing. It uses no model and replaces no gate: its run (`bun run test:audit:focused --compare <screen>`) takes exactly that screen's company captures and no other option, records their drift for the table and is no attempt of the repeat rule. Every other run fails on drift, whatever it selects, and so does the reference spec in every run. The table, the contact sheet and the pictures of the design stay in the git-ignored `.agent-logs/screen-comparison/`, which no CI artifact takes. The design is private, so never put them in a PR.
 
 A capture of another state than the page with its data (loading, empty, failed) names the design's state as `designState` in `tests/audit/support/company/screens.ts`. Without it, the command compares it with the finished page.
 

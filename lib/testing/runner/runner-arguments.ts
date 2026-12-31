@@ -32,6 +32,8 @@ export function parseRunnerArguments(lane: PlaywrightLane, args: readonly string
     throw new Error(
       'Group acceptance requires --group with optional --target only. Selection and prerequisites come from the registry.',
     );
+  if (result['--compare'] && Object.keys(result).length > 1)
+    throw new Error("--compare <screen> takes exactly that screen's company captures and no other option.");
   if (lane !== 'group' && result['--group'])
     throw new Error('--group is available only in group acceptance.');
   return result;

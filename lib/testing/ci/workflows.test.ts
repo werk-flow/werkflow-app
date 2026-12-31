@@ -311,16 +311,49 @@ test("the queue's health check reads the runs of the CI workflow", () => {
   );
 });
 
-/** Every value of `path` that a step of this workflow or action gives to upload-artifact, line by line. */
-function uploadedPaths(value: unknown): string[][] {
+/** Every value of `path` that a step of this workflow or action gives to upload-artifact. */
+function uploadedPaths(value: unknown): string[] {
   if (typeof value !== 'object' || value === null) return [];
   const step = uploadStep.safeParse(value);
-  if (step.success) return [step.data.with.path.split('\n').map((path) => path.trim().replace(/\/$/, ''))];
-  return Object.values(value).flatMap(uploadedPaths);
+  return step.success ? [step.data.with.path] : Object.values(value).flatMap(uploadedPaths);
 }
 const uploadStep = z.object({
   uses: z.string().startsWith('actions/upload-artifact@'),
   with: z.object({ path: z.string() }),
+});
+
+/** Whether upload-artifact takes the file: a pattern takes a folder with all in it, and the last match decides. */
+function uploads(paths: string, file: string): boolean {
+  const parts = file.split('/');
+  const candidates = ['.', ...parts.map((_part, index) => parts.slice(0, index + 1).join('/'))];
+  return paths.split('\n').reduce((taken, line) => {
+    const [, excludes, written = ''] = /^(!?)(.*)$/.exec(line.trim()) ?? [];
+    const pattern = written
+      .replace(/^\$\{\{\s*github\.workspace\s*\}\}/, '.')
+      .replace(/^\.\/+(?=.)/, '')
+      .replace(/\/+$/, '');
+    const glob = new Bun.Glob(pattern);
+    return pattern && candidates.some((candidate) => glob.match(candidate)) ? !excludes : taken;
+  }, false);
+}
+
+const PRIVATE_FILES = ['comparison.md', 'contact-sheet.html', 'design-kunden-1280-light.png'].map(
+  (file) => `${COMPARISON_FOLDER}/admin-kunden-1/${file}`,
+);
+
+test.each([
+  ['.agent-logs/**', true],
+  ['.agent-logs/*', true],
+  ['./.agent-logs/screen-*/', true],
+  ['${{ github.workspace }}/', true],
+  ['**/*.{md,html,png}', true],
+  ['.agent-logs/\n!.agent-logs/screen-comparison/', false],
+  ['.agent-logs/**\n!.agent-logs/screen-comparison/**', false],
+  ['!.agent-logs/screen-comparison/\n.agent-logs/', true],
+  ['.agent-logs/playwright-runs/**', false],
+  ['${{ runner.temp }}/build.tar', false],
+])('an upload of %j takes the private designs: %p', (paths, taken) => {
+  expect(PRIVATE_FILES.map((file) => uploads(paths, file))).toEqual(PRIVATE_FILES.map(() => taken));
 });
 
 test('no artifact takes the private designs of a screen comparison', () => {
@@ -330,20 +363,11 @@ test('no artifact takes the private designs of a screen comparison', () => {
       (name) => `.github/actions/${name}/action.yml`,
     ),
   ];
-  const uploads = files.flatMap((file) =>
-    uploadedPaths(Bun.YAML.parse(readFileSync(join(repositoryRoot, file), 'utf8'))).map((paths) => ({
-      file,
-      paths,
-    })),
+  const paths = files.flatMap((file) =>
+    uploadedPaths(Bun.YAML.parse(readFileSync(join(repositoryRoot, file), 'utf8'))),
   );
-  // The folder itself, anything in it and every folder above it.
-  const takes = (path: string): boolean =>
-    path === '.' ||
-    `${COMPARISON_FOLDER}/`.startsWith(`${path}/`) ||
-    path.startsWith(`${COMPARISON_FOLDER}/`);
-  const taking = uploads.filter(({ paths }) => paths.some(takes));
-  expect(taking.map(({ file }) => file)).toEqual(['.github/actions/upload-evidence/action.yml']);
-  // The last pattern that matches a file decides.
-  for (const { file, paths } of taking)
-    expect([file, paths.filter(Boolean).at(-1)]).toEqual([file, `!${COMPARISON_FOLDER}`]);
+  expect(
+    paths.filter((path) => uploads(path, '.agent-logs/playwright-runs/a-run/manifest.json')),
+  ).toHaveLength(1);
+  expect(paths.filter((path) => PRIVATE_FILES.some((file) => uploads(path, file)))).toEqual([]);
 });
