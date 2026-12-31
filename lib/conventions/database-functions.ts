@@ -221,6 +221,32 @@ export function outerLevel(statement: string): string {
   });
 }
 
+/** The query at the offset and those around it: every parenthesized part that does not hold it is blanked. */
+export function queriesAround(statement: string, at: number): string {
+  const open: number[] = [];
+  let result = statement;
+  for (const { 0: token, index } of statement.matchAll(/[()]/g)) {
+    if (token === '(') open.push(index);
+    else {
+      const start = open.pop() ?? index;
+      if (at <= start || index < at)
+        result = result.slice(0, start) + ' '.repeat(index + 1 - start) + result.slice(index + 1);
+    }
+  }
+  return result;
+}
+
+/** The end of the outermost loop around the offset, whose body may run again; outside every loop the offset. */
+export function loopEnd(code: string, at: number): number {
+  let depth = 0;
+  for (const { 0: token, index } of code.matchAll(/\bend\s+loop\b|\bloop\b/g)) {
+    if (index >= at && depth === 0) return at;
+    depth += token === 'loop' ? 1 : -1;
+    if (index >= at && depth === 0) return index;
+  }
+  return at;
+}
+
 /** The comma-separated parts outside parentheses and quotes: `numeric(10,2)` and `default ','` stay whole. */
 export function splitTopLevel(text: string): string[] {
   const code = outsideQuotes(text);
