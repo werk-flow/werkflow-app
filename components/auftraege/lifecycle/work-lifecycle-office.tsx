@@ -32,6 +32,8 @@ import { checkDetails, READINESS_CHECK_LABELS, workStatusBadges } from './work-l
 export type OfficeRecord = {
   overview: ReactElement;
   status?: ReactElement;
+  /** The missing quantities, for a place that never moves the visit. */
+  shortage?: ReactElement | undefined;
   history?: ReactElement;
 };
 
@@ -221,21 +223,11 @@ function retainStockFocus(node: HTMLElement | null) {
   };
 }
 
+// Material warnings can list many quantities, so they stand in their own section (`stockSection`).
 function warningDetails(check: ReadinessDimension) {
-  if (check.state !== 'warning' || check.loadFailed) return null;
-  const stock = check.key === 'material';
+  if (check.state !== 'warning' || check.loadFailed || check.key === 'material') return null;
   return (
-    <div
-      key={check.key}
-      {...(stock && {
-        ref: retainStockFocus,
-        'data-stock-check': '',
-        role: 'group',
-        'aria-label': check.label,
-        tabIndex: -1,
-      })}
-      className={cn('mt-3 space-y-1 text-action wrap-anywhere', stock && 'focus-control')}
-    >
+    <div key={check.key} className="mt-3 space-y-1 text-action wrap-anywhere">
       <p className="font-medium">{check.label}</p>
       {checkDetails(check).map((detail) => (
         <p key={detail}>{detail}</p>
@@ -244,14 +236,30 @@ function warningDetails(check: ReadinessDimension) {
   );
 }
 
-// Keep short facts inline. A successful stock check can also carry a whole list of quantities.
-// Only its placement depends on the text length. The marker always uses the returned state.
+// Keep short facts inline. A shortage and a successful stock check with a whole list of quantities get
+// their own section. The marker always uses the returned state.
 function hasStockBreakdown(check: ReadinessDimension) {
+  if (check.key !== 'material' || check.loadFailed) return false;
+  if (check.state === 'warning') return true;
+  return check.state === 'ok' && (check.details.length > 1 || (check.details[0]?.length ?? 0) > 32);
+}
+
+function stockSection(stock: ReadinessDimension, className?: string) {
   return (
-    check.key === 'material' &&
-    check.state === 'ok' &&
-    !check.loadFailed &&
-    (check.details.length > 1 || (check.details[0]?.length ?? 0) > 32)
+    <section
+      ref={retainStockFocus}
+      id="materialpruefung"
+      tabIndex={-1}
+      aria-labelledby="materialpruefung-titel"
+      className={cn('scroll-mt-28 space-y-2 text-action wrap-anywhere', className)}
+    >
+      <SectionTitle as="h2" id="materialpruefung-titel" className="text-foreground">
+        {stock.label}
+      </SectionTitle>
+      {(stock.state === 'warning' ? checkDetails(stock) : stock.details).map((detail, index) => (
+        <p key={index}>{detail}</p>
+      ))}
+    </section>
   );
 }
 
@@ -389,7 +397,9 @@ function recordParts(
 ): OfficeRecord {
   const { snapshot, pendingState } = header;
   const executionState = snapshot.isLegacy && !pendingState ? null : snapshot.executionState;
-  const stock = !snapshot.readinessLoadFailed && snapshot.readiness?.dimensions.find(hasStockBreakdown);
+  const stock = snapshot.readinessLoadFailed
+    ? undefined
+    : snapshot.readiness?.dimensions.find(hasStockBreakdown);
   const badges = workStatusBadges({
     ...header,
     record: <StatusPill {...jobStatusPill({ status, executionState })} />,
@@ -403,24 +413,16 @@ function recordParts(
         </div>
       </StaleRegion>
     ),
+    // Below the visit and above the material it is about: a live shortage must not push the visit down.
+    shortage:
+      stock?.state === 'warning' ? (
+        <StaleRegion stale={view.isStale} onRetry={view.replace} notice={null}>
+          {stockSection(stock)}
+        </StaleRegion>
+      ) : undefined,
     history: (
       <StaleRegion stale={view.isStale} onRetry={view.replace} notice={view.staleNotice}>
-        {stock && (
-          <section
-            ref={retainStockFocus}
-            id="materialpruefung"
-            tabIndex={-1}
-            aria-labelledby="materialpruefung-titel"
-            className="mb-6 scroll-mt-28 space-y-2 text-action wrap-anywhere"
-          >
-            <SectionTitle as="h2" id="materialpruefung-titel" className="text-foreground">
-              {stock.label}
-            </SectionTitle>
-            {stock.details.map((detail, index) => (
-              <p key={index}>{detail}</p>
-            ))}
-          </section>
-        )}
+        {stock?.state === 'ok' && stockSection(stock, 'mb-6')}
         {officeHistory(snapshot)}
       </StaleRegion>
     ),

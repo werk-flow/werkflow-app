@@ -59,29 +59,39 @@ test('job readiness keeps short values beside their labels and follows the recor
   }
 });
 
-test('each stock warning stays visible across the full width below the short checks', async ({ page }) => {
-  const lines = ['Ausdehnungsgefäß für Heizungsanlage', 'Anschlussverschraubung mit Dichtung'].map(
-    (itemName) => ({ itemName, plannedQuantity: 3, takenQuantity: 1, availableQuantity: 0 }),
-  );
-  const material = { state: 'demand', lines } as const;
-  const region = await openReadiness(page, material);
-  const stock = assessment(material).dimensions.find((dimension) => dimension.key === 'material');
+const shortageFacts = {
+  state: 'demand',
+  lines: ['Ausdehnungsgefäß für Heizungsanlage', 'Anschlussverschraubung mit Dichtung'].map((itemName) => ({
+    itemName,
+    plannedQuantity: 3,
+    takenQuantity: 1,
+    availableQuantity: 0,
+  })),
+} satisfies MaterialReadinessFacts;
+
+test('each stock warning stays visible in full between the visit and the material it is about', async ({
+  page,
+}) => {
+  const checks = await openReadiness(page, shortageFacts);
+  const stock = assessment(shortageFacts).dimensions.find((dimension) => dimension.key === 'material');
   if (!stock) throw Error('Missing material check');
-  await expect(region.getByText('3 von 6 erfüllt', { exact: true })).toBeVisible();
+  await expect(checks.getByText('3 von 6 erfüllt', { exact: true })).toBeVisible();
+  const shortage = page.getByRole('region', { name: stock.label, exact: true });
+  const visit = page.getByRole('region', { name: 'Einsätze', exact: true });
   for (const width of [375, 1280]) {
     await page.setViewportSize({ width, height: 900 });
-    const bounds = await box(region);
-    const checksBottom = await region
-      .locator('[data-slot="marker"]')
-      .evaluateAll((markers) => Math.max(...markers.map((marker) => marker.getBoundingClientRect().bottom)));
+    const bounds = await box(shortage);
+    if (width === 375) expect(bounds.top).toBeGreaterThanOrEqual((await box(visit)).bottom);
     for (const text of stock.details) {
-      const warning = region.getByText(text, { exact: true });
+      await expect(checks.getByText(text, { exact: true })).toHaveCount(0);
+      const warning = shortage.getByText(text, { exact: true });
       await expect(warning).toBeVisible();
-      const detail = await box(warning);
-      expect(detail.top).toBeGreaterThanOrEqual(checksBottom);
-      expect(detail.width).toBeCloseTo(bounds.width, 0);
+      expect((await box(warning)).width).toBeCloseTo(bounds.width, 0);
     }
   }
+  await checks.getByRole('link', { name: stock.label, exact: true }).press('Enter');
+  await expect(shortage).toBeFocused();
+  await expect(shortage).toBeInViewport();
 });
 
 test('retrying a failed material check restores the assessment and its start action', async ({ page }) => {
@@ -162,6 +172,21 @@ test.describe('office stock checks', () => {
       }
     });
   }
+
+  test('a shortage leaves the panel and the visit in place', async ({ page, context }) => {
+    const short = await context.newPage();
+    const views = [page, short];
+    await Promise.all(views.map((view) => view.clock.setFixedTime(new Date('2026-12-29T10:00:00Z'))));
+    await Promise.all([openReadiness(page, 'loading'), openReadiness(short, shortageFacts)]);
+    await expect(
+      short.getByRole('region', { name: 'Material (nicht reserviert)', exact: true }),
+    ).toBeVisible();
+    for (const width of [320, 375, 768, 1280, 1920]) {
+      const [loading, shortage] = await Promise.all(views.map((view) => recordFrame(view, width)));
+      if (!loading || !shortage) throw Error('Missing record frame at ' + width);
+      expect.soft(frameBreaches(loading, shortage), 'shortage at ' + width).toEqual([]);
+    }
+  });
 });
 
 test('stock quantities stay in the open and the readiness link lands on them', async ({ page }) => {
@@ -218,7 +243,7 @@ async function openStockRecord(page: Page) {
 }
 
 for (const from of ['link', 'breakdown'] as const) {
-  test(`a live shortage moves focus from the ${from} to the inline quantities and back on restock`, async ({
+  test(`a live shortage and its restock keep the keyboard on the material check from the ${from}`, async ({
     page,
   }) => {
     const { checks, start } = await openStockRecord(page);
@@ -226,32 +251,27 @@ for (const from of ['link', 'breakdown'] as const) {
     if (!shortage) throw Error('Missing material check');
     const name = { name: shortage.label, exact: true };
     const link = checks.getByRole('link', name);
-    const breakdown = page.getByRole('region', name);
-    const warning = checks.getByRole('group', name);
+    const quantities = page.getByRole('region', name);
     await start.press('Tab');
     await expect(link).toBeFocused();
-    if (from === 'breakdown') {
-      await page.keyboard.press('Enter');
-      await expect(breakdown).toBeFocused();
-      await expect(link).not.toBeInViewport();
+    for (const [available, summary] of [
+      [1, '3 von 6 erfüllt'],
+      [3, '4 von 6 erfüllt'],
+    ] as const) {
+      if (from === 'breakdown') {
+        await page.keyboard.press('Enter');
+        await expect(quantities).toBeFocused();
+      }
+      await changeStock(page, available);
+      await expect(checks.getByText(summary, { exact: true })).toBeVisible();
+      // The quantities change their place, so their focus moves to the link that leads there.
+      await expect(link).toBeFocused();
+      await expect(link).toBeInViewport();
+      await expect(quantities).toHaveCount(1);
     }
-
-    await changeStock(page, 1);
-    await expect(checks.getByText('3 von 6 erfüllt', { exact: true })).toBeVisible();
-    await expect(link).toHaveCount(0);
-    await expect(breakdown).toHaveCount(0);
-    await expect(warning).toBeFocused();
-    expect(await warning.evaluate((node) => node.matches(':focus-visible'))).toBe(true);
-    await expect(warning).toBeInViewport({ ratio: 1 });
-    for (const text of shortage.details) await expect(warning.getByText(text, { exact: true })).toBeVisible();
-
-    await changeStock(page, 3);
-    await expect(checks.getByText('4 von 6 erfüllt', { exact: true })).toBeVisible();
-    await expect(warning).toHaveCount(0);
-    await expect(link).toBeFocused();
-    await expect(link).toBeInViewport();
     await page.keyboard.press('Enter');
-    await expect(breakdown).toBeFocused();
+    await expect(quantities).toBeFocused();
+    await expect(quantities).toBeInViewport();
   });
 }
 

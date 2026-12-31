@@ -167,7 +167,10 @@ export function JobRecord(props: JobRecordProps) {
             { id: 'parties', state: { kind: 'ready', content: parts.billing } },
           ],
           side: {
-            afterMain: [{ id: 'material', region: parts.stock }],
+            afterMain: [
+              ...(props.shortage ? [{ id: 'shortage', region: props.shortage }] : []),
+              { id: 'material', region: parts.stock },
+            ],
             afterFacts: [{ id: 'files', state: { kind: 'ready', content: parts.files } }],
           },
           continuation: [
