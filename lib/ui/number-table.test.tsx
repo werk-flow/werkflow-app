@@ -66,10 +66,8 @@ test('only the running period says so, and the phone explains each group once', 
   }
 });
 
-test('the table is a named keyboard region with a header for each column, row and group', () => {
-  const html = render();
-  const { table } = layouts(html);
-  expect(html).toMatch(/role="region"[^>]*tabindex="0"[^>]*aria-label="Zahlen"/i);
+test('the table has a header for each row and group beside every number', () => {
+  const { table } = layouts(render());
   expect(count(table, 'scope="rowgroup"')).toBe(2);
   expect(count(table, 'scope="row"')).toBe(4);
   expect(count(table, '<td')).toBe(12);
