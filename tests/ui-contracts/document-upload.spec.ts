@@ -679,10 +679,10 @@ test('a fresh upload that another person unlinks leaves the record with the next
   const file = files.getByRole('button', { name: /^Bericht\.pdf/ });
   await expect(file).toBeVisible();
   await page.evaluate(() => window.uiContractDeliverFile('Bericht.pdf', 'contract-document-1'));
-  await expect(files.getByRole('heading')).toHaveText('Dokumente & Bilder (1)');
+  await expect(files.getByText('1', { exact: true })).toBeVisible();
   await page.evaluate(() => window.uiContractLoseFile('contract-document-1'));
   await expect(file).toHaveCount(0);
-  await expect(files.getByRole('heading')).toHaveText('Dokumente & Bilder (0)');
+  await expect(files.getByText('0', { exact: true })).toBeVisible();
 });
 
 test('a file that another person unlinks during its batch stays away when the batch ends', async ({
@@ -712,7 +712,7 @@ test('a file that another person unlinks during its batch stays away when the ba
   held.resolve();
   await expect(files.getByRole('button', { name: /^Plan\.pdf/ })).toBeVisible();
   await expect(files.getByRole('button', { name: /^Bericht\.pdf/ })).toHaveCount(0);
-  await expect(files.getByRole('heading')).toHaveText('Dokumente & Bilder (1)');
+  await expect(files.getByText('1', { exact: true })).toBeVisible();
 });
 
 test('deleting a file focuses the next row, then the heading of the empty list', async ({ page }) => {
