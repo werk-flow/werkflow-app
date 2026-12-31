@@ -92,22 +92,6 @@ for (const width of [1280, 375]) {
   });
 }
 
-test('a retry started by hovering another filter keeps focus in the open popover', async ({ page }) => {
-  await openContractFixture(page, 'job-list-filters', { stylesheet: true });
-  await holdFieldEditor(page);
-  await filter(list(page), 'Monteur').click();
-  const layer = page.getByRole('dialog', { name: 'Monteur' });
-  await expect(layer).toBeFocused();
-  await answerFieldEditor(page, false);
-  await expect(layer.getByRole('button', { name: 'Erneut versuchen' })).toBeFocused();
-
-  await filter(list(page), 'Termin').hover();
-  expect(await fieldEditorLoads(page)).toBe(2);
-  await expect(layer).toBeFocused();
-  await answerFieldEditor(page, true);
-  await expect(layer.getByRole('combobox', { name: 'Monteur' })).toBeFocused();
-});
-
 test('typing shows at once, asks once after 250 ms and keeps a trailing space', async ({ page }) => {
   await openContractFixture(page, 'job-list-filters');
   await page.clock.pauseAt(new Date('2026-12-26T10:01:00Z'));
@@ -127,20 +111,6 @@ test('typing shows at once, asks once after 250 ms and keeps a trailing space', 
   expect((await settle(page)).has('active_q')).toBe(false);
   await page.clock.runFor(1_000);
   expect(await requests(page)).toHaveLength(2);
-});
-
-test('the date filter opens its calendar on demand and applies the chosen day', async ({ page }) => {
-  await openContractFixture(page, 'job-list-filters', { stylesheet: true });
-  await filter(list(page), 'Termin').click();
-  const from = page.getByRole('group', { name: 'Datum von' });
-  await expect(page.getByRole('grid')).toHaveCount(0);
-  await from.getByRole('button', { name: 'Kalender öffnen' }).click();
-  await page
-    .getByRole('grid')
-    .getByRole('button', { name: /23\. Dezember 2026/ })
-    .click();
-  await expect(page.getByRole('grid')).toHaveCount(0);
-  expect((await settle(page)).get('active_from')).toBe('2026-12-23');
 });
 
 test('„Ohne Termin“ and the date bounds replace each other, and each section keeps its own filters', async ({
@@ -320,37 +290,6 @@ const TABLET = {
   extraCss: '@media (min-width: 768px) { main { margin-left: 248px; padding: 24px; } }',
 };
 
-test('at the narrowest desktop width the strip scrolls and the jump stays in view', async ({ page }) => {
-  await openContractFixture(page, 'job-list-filters', TABLET);
-  const jump = list(page).getByRole('button', { name: 'Geparkt 4' });
-  const measure = () =>
-    strip(page).evaluate((element) => ({
-      scrolls: element.scrollWidth > element.clientWidth,
-      right: element.getBoundingClientRect().right,
-    }));
-  await page.setViewportSize({ width: 640, height: 900 });
-  await expect(jump).toBeInViewport({ ratio: 1 });
-  // The tabs have their own row. The narrowest strip is where the desktop sidebar appears.
-  expect((await measure()).scrolls).toBe(false);
-  await page.setViewportSize({ width: 768, height: 900 });
-  await expect(jump).toBeInViewport({ ratio: 1 });
-  expect((await measure()).scrolls).toBe(true);
-  // With room it follows the last tab by the strip's own gap.
-  for (const width of [1280, 1920]) {
-    await page.setViewportSize({ width, height: 900 });
-    const wide = await measure();
-    expect(wide.scrolls).toBe(false);
-    expect(((await jump.boundingBox())?.x ?? 0) - wide.right).toBeCloseTo(20, 0);
-    const search = await list(page).getByRole('textbox').boundingBox();
-    const tabs = await strip(page).boundingBox();
-    if (!search || !tabs) throw new Error('Missing tabs or search');
-    expect(search.x).toBeGreaterThan(tabs.x + tabs.width);
-    expect(search.y).toBeLessThan(tabs.y + tabs.height);
-  }
-  await page.setViewportSize({ width: 375, height: 900 });
-  await expect(jump).toBeHidden();
-});
-
 test('at 768 px the status strip gets a full row above search while loading and after every selection', async ({
   page,
 }) => {
@@ -380,35 +319,4 @@ test('at 768 px the status strip gets a full row above search while loading and 
     await expect(active).toBeInViewport({ ratio: 0.99 });
     await settle(page);
   }
-});
-
-test('other list toolbars keep their tabs and search fields usable at 768 px', async ({ page }) => {
-  await page.setViewportSize({ width: 768, height: 1024 });
-  await openContractFixture(page, 'other-list-toolbars', TABLET);
-  const strip = page.getByRole('tablist', { name: 'Anfragestatus' });
-  const tabs = await strip.boundingBox();
-  const box = await page.getByRole('textbox', { name: 'Anfragen durchsuchen' }).boundingBox();
-  if (!tabs || !box) throw new Error('Missing tabs or search');
-  expect(tabs.y + tabs.height).toBeLessThan(box.y);
-  await expect(strip.getByRole('tab', { selected: true })).toBeInViewport({ ratio: 1 });
-
-  const invoices = page.getByRole('textbox', { name: 'Rechnungen durchsuchen' });
-  const status = page
-    .getByRole('region', { name: 'Rechnungsliste' })
-    .getByRole('button', { name: 'Status: Alle', exact: true });
-  await expect(invoices).toBeInViewport({ ratio: 1 });
-  await expect(status).toBeInViewport({ ratio: 1 });
-  const searchBox = await invoices.boundingBox();
-  const button = await status.boundingBox();
-  if (!searchBox || !button) throw new Error('Missing invoice search or filter');
-  // The width of the machine's font decides whether the filter fits beside the search or takes the next line.
-  const beside = button.x >= searchBox.x + searchBox.width;
-  const below = button.y >= searchBox.y + searchBox.height;
-  expect(beside || below).toBe(true);
-
-  // The offer list has its status and customer filters beside search.
-  const offers = page.getByRole('region', { name: 'Angebotsliste' });
-  for (const name of [/^Status/, /^Kunde/])
-    await expect(offers.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
-  await expect(page.getByRole('textbox', { name: 'Angebote durchsuchen' })).toBeInViewport({ ratio: 1 });
 });

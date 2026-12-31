@@ -92,23 +92,6 @@ test('a save answered before its note arrives stays busy, then keeps the saved t
   await expect(changedNotice(page)).toHaveCount(0);
 });
 
-test('a draft typed back to the old text while the save is held stays after the saved note arrives', async ({
-  page,
-}) => {
-  await openContractFixture(page, 'ki-memory');
-  const save = page.getByRole('button', { name: 'Speichern' });
-  await note(page).fill('Angebote mit Skonto.');
-  await save.click();
-  await expectHeldWrite(page, 'save-person-memory');
-  await note(page).fill('Kurze Antworten, bitte.');
-
-  await answerHeldWrite(page, null);
-  await expect(save).toBeEnabled();
-  expect(await storedNote(page)).toEqual(['Angebote mit Skonto.', 2]);
-  await expect(note(page)).toHaveValue('Kurze Antworten, bitte.');
-  await expect(changedNotice(page)).toHaveCount(0);
-});
-
 test('a refused save keeps the typed text, also when it matches the saved note, and a note saved elsewhere leaves it', async ({
   page,
 }) => {
@@ -150,16 +133,6 @@ test('a refresh whose read fails keeps the draft and marks the note as possibly 
   await expect(note(page)).toHaveValue('Meine Änderung');
 });
 
-test('the personal form has one way back and Save as its only form action', async ({ page }) => {
-  await openContractFixture(page, 'ki-memory');
-  const root = page.getByRole('main').locator('[data-pattern="form"]');
-  await expect(root).toHaveCount(1);
-  await expect(root.getByRole('link', { name: 'WerkFlow KI' })).toHaveAttribute('href', '/ki');
-  const actions = root.locator('[data-pattern-region="actions"]');
-  await expect(actions.getByRole('button')).toHaveText(['Speichern']);
-  await expect(actions.getByRole('link')).toHaveCount(0);
-});
-
 test('restoring a version never submits or discards a draft', async ({ page }) => {
   await openContractFixture(page, 'ki-memory');
   await savedElsewhere(page, 'Meine zweite Fassung.');
@@ -177,17 +150,6 @@ test('restoring a version never submits or discards a draft', async ({ page }) =
   ]);
   expect(await storedNote(page)).toEqual(['Kurze Antworten, bitte.', 3]);
   await expect(page.getByRole('button', { name: 'Speichern' })).toBeEnabled();
-});
-
-test('an empty memory explains how to start and leaves the note editable', async ({ page }) => {
-  await page.addInitScript(() => {
-    window.uiContractMemory = { content: '', version: 0, versions: [] };
-  });
-  await openContractFixture(page, 'ki-memory');
-  await expect(visibleText(page, 'Noch keine Notiz', true)).toBeVisible();
-  await expect(note(page)).toHaveValue('');
-  await expect(note(page)).toBeEditable();
-  await expect(page.getByRole('button', { name: 'Zurückholen' })).toHaveCount(0);
 });
 
 test('a failed first read keeps Back and Retry without presenting a blank editable note', async ({

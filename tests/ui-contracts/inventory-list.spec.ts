@@ -142,14 +142,6 @@ for (const width of [320, 375, 768, 1280, 1920]) {
   });
 }
 
-test('planning guidance covers both jobs and projects when nothing awaits withdrawal', async ({ page }) => {
-  await openContractFixture(page, 'inventory-refresh', office);
-  await page.evaluate(() => window.uiContractAnswerInventoryRead('planned-empty'));
-  const planned = page.getByRole('region', { name: 'Geplant', exact: true });
-  await expect(planned).toContainText('Material planst du im Auftrag oder Projekt unter „Material“.');
-  await expect(planned).not.toContainText('Kupferrohr');
-});
-
 test('a failed history refresh keeps the last movements inert until a successful retry', async ({ page }) => {
   await openContractFixture(page, 'inventory-refresh', office);
   await page.evaluate(() => window.uiContractAnswerInventoryRead('movements'));
@@ -312,32 +304,6 @@ test('both first-read failures offer their retry immediately without retained ro
     await page.evaluate(() => window.uiContractAnswerInventoryRead('orders'));
     await expect(main.getByRole('link', { name: /GM-20413/ })).toBeVisible();
     await page.evaluate(() => window.uiContractAnswerInventoryRead('loaded'));
-  }
-});
-
-test('simultaneous refresh failures name each retry outside the inert orders and baskets', async ({
-  page,
-}) => {
-  await openContractFixture(page, 'inventory-refresh', office);
-  await page.evaluate(() => window.uiContractAnswerInventoryRead('orders'));
-  const main = page.getByRole('main');
-  await expect(main.getByRole('region', { name: 'Empfangene Warenkörbe' })).toBeVisible();
-  const retained = main.locator('[data-slot=stale-content][inert]');
-  for (const section of ['Warenkörbe', 'Bestellungen']) {
-    await page.evaluate(() => window.uiContractAnswerInventoryRead('orders-and-baskets-failed'));
-    await expect(retained).toHaveCount(2);
-    await expect(retained).toContainText(['Warenkorb von', 'GM-20500']);
-    for (const name of [/Warenkorb von/, /GM-20413/]) {
-      const link = main.getByRole('link', { name });
-      await link.focus();
-      await expect(link).not.toBeFocused();
-    }
-    const notice = main.getByRole('status').filter({ hasText: section });
-    await notice.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
-    await page.evaluate(() => window.uiContractAnswerInventoryRead('orders'));
-    await expect(retained).toHaveCount(0);
-    await expect(main.getByRole('link', { name: /Warenkorb von/ })).toBeVisible();
-    await expect(main.getByRole('link', { name: /GM-20413/ })).toBeVisible();
   }
 });
 

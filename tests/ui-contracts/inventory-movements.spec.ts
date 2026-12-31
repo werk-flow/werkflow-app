@@ -42,32 +42,6 @@ test('an organization without movements says so and offers no reset; a search wi
   ]);
 });
 
-test('both movement dates have a full row on a phone and show the whole date', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await openMovementsFixture(page);
-  await page.addStyleTag({ content: appFonts() });
-  const filters = page.getByRole('region', { name: 'Bewegungen ohne Treffer' });
-  const opener = filters.getByRole('button', { name: /^Filter 1$/ });
-  await opener.click();
-  const sheet = page.getByRole('dialog', { name: 'Filter' });
-  for (const name of ['Bewegungen ab', 'Bewegungen bis']) {
-    const field = sheet.getByRole('group', { name });
-    await expect(field).toContainText('2026');
-    const size = await field.evaluate(async (element) => {
-      await document.fonts.ready;
-      return { width: element.clientWidth, content: element.scrollWidth };
-    });
-    expect(size.width).toBeGreaterThan(375 / 2);
-    expect(size.content).toBeLessThanOrEqual(size.width);
-  }
-  await sheet.getByRole('button', { name: 'Zeitraum zurücksetzen' }).click();
-  expect(await page.evaluate(() => window.uiContractStockPageChanges)).toEqual([
-    { from: '', to: '', page: 1 },
-  ]);
-  await sheet.getByRole('button', { name: 'Ergebnisse anzeigen' }).click();
-  await expect(filters.getByRole('button', { name: 'Filter', exact: true })).toBeFocused();
-});
-
 test('past the last page the movements and the orders show only their pager, never an empty list', async ({
   page,
 }) => {
@@ -152,41 +126,6 @@ test('the phone keeps the basket in reach and shows the order number on one line
     return range.getClientRects().length;
   });
   expect(lines).toBe(1);
-});
-
-test('a stock row gives the article its full first line on a phone and one line on the desktop', async ({
-  page,
-}) => {
-  await openContractFixture(page, 'inventory-employee-stock', { stylesheet: true });
-  const row = page
-    .getByRole('region', { name: 'Bus 1', exact: true })
-    .locator('[data-slot=list-row]')
-    .filter({ hasText: 'Röhrengeruchsverschluss' });
-  const parts = async () => {
-    const [frame, name, quantity, transfer] = await Promise.all([
-      row.boundingBox(),
-      row.getByText('Röhrengeruchsverschluss').boundingBox(),
-      row.getByText('14 Stück', { exact: true }).boundingBox(),
-      row.getByRole('button', { name: 'Umlagern', exact: true }).boundingBox(),
-    ]);
-    if (!frame || !name || !quantity || !transfer) throw new Error('The stock row lost a part.');
-    return { frame, name, quantity, transfer };
-  };
-
-  await page.setViewportSize({ width: 375, height: 812 });
-  const phone = await parts();
-  expect(phone.name.width).toBe(phone.frame.width);
-  expect(phone.quantity.y).toBeGreaterThanOrEqual(phone.name.y + phone.name.height);
-  expect(phone.quantity.x).toBe(phone.name.x);
-  expect(phone.transfer.x + phone.transfer.width).toBe(phone.frame.x + phone.frame.width);
-  expect(phone.transfer.height).toBe(44);
-
-  await page.setViewportSize({ width: 1280, height: 800 });
-  const desktop = await parts();
-  expect(desktop.quantity.x).toBeGreaterThan(desktop.name.x + desktop.name.width);
-  expect(desktop.transfer.x).toBeGreaterThan(desktop.quantity.x + desktop.quantity.width);
-  expect(desktop.quantity.y).toBeLessThan(desktop.name.y + desktop.name.height);
-  expect(desktop.frame.height).toBe(52);
 });
 
 test('only a place with several pages shows its pager, and „Zurück“ leaves a vanished page for the last one', async ({

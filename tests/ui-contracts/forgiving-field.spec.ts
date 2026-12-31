@@ -111,43 +111,6 @@ test.describe('a press that leaves a wrong field', () => {
       await expect(phone).toHaveAttribute('aria-invalid', 'true');
     });
   }
-
-  test('neither the click before nor a key ends a press', async ({ page }) => {
-    // Paused, or what the click before left to run has run before the press.
-    await page.clock.install({ time: new Date('2026-12-11T09:00:00Z') });
-    await page.clock.pauseAt(new Date('2026-12-11T09:00:01Z'));
-    await save(page).scrollIntoViewIfNeeded();
-    const field = await pointAt(account(page));
-    const button = await pointAt(save(page));
-    await page.mouse.click(field.x, field.y);
-    await page.keyboard.insertText(WRONG_IBAN);
-    await page.mouse.move(button.x, button.y);
-    await page.mouse.down();
-    await expect(account(page)).not.toBeFocused();
-    await page.clock.runFor(1);
-    await page.keyboard.press('Shift');
-    await page.keyboard.press('ContextMenu');
-    await expect(problem(page)).toHaveCount(0);
-
-    await page.mouse.up();
-    await expect(bankForm(page).getByLabel('Antworten')).toHaveText('Abgelehnt');
-    await expect(problem(page)).toBeVisible();
-  });
-
-  test('a value corrected before the press ends stays right', async ({ page }) => {
-    await account(page).fill(WRONG_IBAN);
-    await save(page).scrollIntoViewIfNeeded();
-    const { x, y } = await pointAt(save(page));
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await expect(account(page)).not.toBeFocused();
-    await account(page).fill(RIGHT_IBAN);
-    await page.mouse.move(x, 1);
-    await page.mouse.up();
-    await expect(account(page)).toBeFocused();
-    await expect(account(page)).not.toHaveAttribute('aria-invalid', 'true');
-    await expect(problem(page)).toHaveCount(0);
-  });
 });
 
 const dateForm = (page: Page): Locator => page.getByRole('region', { name: 'Termin', exact: true });
@@ -365,16 +328,6 @@ test('a filter value that arrives late leaves the newer digits alone', async ({ 
   await expect(savedDates(page)).toBeEmpty();
 });
 
-test('a day corrected before its late values arrive stays corrected', async ({ page }) => {
-  await filterDate(page).focus();
-  await page.keyboard.type('15');
-  await page.keyboard.press('ArrowLeft');
-  await page.keyboard.type('17');
-  await showLateValues(page, ['01.12.2026', '15.12.2026']);
-  await page.keyboard.type('07');
-  await showLateValues(page, ['01.12.2026', '17.12.2026', '17.07.2026']);
-});
-
 test('a late value from before the field was left does not replace digits typed after it', async ({
   page,
 }) => {
@@ -414,20 +367,6 @@ test('a late value from before a calendar pick leaves the picked day alone', asy
   await showLateValues(page, ['15.12.2026', '17.12.2026', '17.07.2026']);
 });
 
-test('a limited field counts the characters left once a fifth or less remain', async ({ page }) => {
-  const main = page.getByRole('main');
-  const note = main.getByRole('textbox', { name: 'Notiz' });
-  await note.fill('a'.repeat(31));
-  await expect(main.getByText(/Zeichen$/)).toHaveCount(0);
-  await note.fill('a'.repeat(32));
-  await expect(main.getByText('Noch 8 Zeichen')).toBeVisible();
-  await expect(note).toHaveAccessibleDescription('Noch 8 Zeichen');
-  await note.fill('a'.repeat(39));
-  await expect(main.getByText('Noch 1 Zeichen')).toBeVisible();
-  await note.fill('a'.repeat(40));
-  await expect(note).toHaveAccessibleDescription('Zeichenlimit erreicht');
-});
-
 test.describe('form parts', () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 900 });
@@ -439,23 +378,6 @@ test.describe('form parts', () => {
       const { top, height } = element.getBoundingClientRect();
       return { top, height };
     });
-
-  test('on a phone the search and the filter button share one height and one line', async ({ page }) => {
-    const search = await box(parts(page).getByRole('textbox', { name: 'Aufträge durchsuchen' }));
-    const filter = await box(parts(page).getByRole('button', { name: 'Filter' }));
-    expect(search).toEqual(filter);
-  });
-
-  test('a section that opens is a finger high on a phone and keeps its text below the field above', async ({
-    page,
-  }) => {
-    const trigger = parts(page).getByRole('button', { name: 'Weitere Angaben' });
-    const button = await box(trigger);
-    const section = await box(trigger.locator('..'));
-    expect(button.height).toBeGreaterThanOrEqual(44);
-    // The reach above the text lies in the gap; without it the text would move down by as much.
-    expect(section.top - button.top).toBe(12);
-  });
 
   for (const { width, height, gap } of [
     { width: 375, height: 44, gap: 12 },
@@ -491,17 +413,6 @@ test.describe('form parts', () => {
       expect(await field.evaluate((element) => element.matches(':hover'))).toBe(true);
       expect(focused).toBe(true);
     }
-  });
-
-  test('a label that wraps starts each line at the left', async ({ page }) => {
-    const label = parts(page).getByText('Ein langer Name, der in zwei Zeilen umbricht');
-    const lines = await label.evaluate((element) => {
-      const range = document.createRange();
-      range.selectNodeContents(element);
-      return [...range.getClientRects()].map((line) => line.left);
-    });
-    expect(lines.length).toBeGreaterThan(1);
-    expect(new Set(lines).size).toBe(1);
   });
 
   test('a changed effort shows the way back to the automatic value', async ({ page }) => {

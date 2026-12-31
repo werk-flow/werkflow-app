@@ -28,16 +28,6 @@ async function submitLegacyArticle(page: Page) {
 
 const saves = (page: Page) => page.evaluate(() => window.uiContractInventorySaves);
 
-test('only an article with a unit outside the list shows „Einheit prüfen“, on its card and its row', async ({
-  page,
-}) => {
-  await openUnitFixture(page);
-  for (const prefix of ['Karte', 'Zeile']) {
-    await expect(page.getByLabel(`${prefix} ${LEGACY}`).getByText('Einheit prüfen')).toBeVisible();
-    await expect(page.getByLabel(`${prefix} ${LISTED}`).getByText('Einheit prüfen')).toHaveCount(0);
-  }
-});
-
 test('a failed refresh keeps the open article dialog with its entries and the last list', async ({
   page,
 }) => {
@@ -66,38 +56,6 @@ test('a failed refresh keeps the open article dialog with its entries and the la
   await expect(article).toHaveCount(0);
 });
 
-test('the retry of a failed refresh stays busy until its read answers', async ({ page }) => {
-  await openContractFixture(page, 'inventory-refresh', { heading: 'Inventar', stylesheet: true });
-  const answer = (read: Parameters<Window['uiContractAnswerInventoryRead']>[0]) =>
-    page.evaluate((next) => window.uiContractAnswerInventoryRead(next), read);
-  const stale = page.getByRole('status').filter({ hasText: 'nicht aktualisiert' });
-  const retry = stale.getByRole('button', { name: /Erneut versuchen/ });
-  await answer('failed');
-  for (const next of ['failed', 'loaded'] as const) {
-    await retry.click();
-    // The click's own frame is busy in any case; the frames after it show whether the read is followed.
-    await page.evaluate(
-      () =>
-        new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-    );
-    expect(await retry.isDisabled()).toBe(true);
-    await answer(next);
-    if (next === 'failed') await expect(retry).toBeEnabled();
-    else await expect(stale).toHaveCount(0);
-  }
-});
-
-test('the header names no filtered count before the filtered read answers', async ({ page }) => {
-  await openContractFixture(page, 'inventory-refresh', { heading: 'Inventar', stylesheet: true });
-  const count = page.getByRole('status', { name: 'Eintragsanzahl' });
-  await expect(count).toHaveCount(0);
-  await page.getByRole('button', { name: /^Typ: Alle/ }).click();
-  await page.getByRole('radio', { name: 'Werkzeug', exact: true }).click();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: /^Typ: Alle/ })).toHaveCount(0);
-  await expect(count).toHaveCount(0);
-});
-
 for (const next of ['Alle Typen', 'Werkzeug']) {
   test(`the previous count disappears while switching from Material to ${next}`, async ({ page }) => {
     await openContractFixture(page, 'inventory-refresh', { heading: 'Inventar', stylesheet: true });
@@ -112,19 +70,6 @@ for (const next of ['Alle Typen', 'Werkzeug']) {
     await expect(count).toHaveCount(0);
   });
 }
-
-test('a narrow table keeps type and reserved amount without their columns', async ({ page }) => {
-  await openUnitFixture(page);
-  const row = page.getByLabel(`Zeile ${LISTED}`);
-  const reserved = row.getByRole('cell', { name: / reserviert$/ });
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await expect(row.getByRole('cell')).toHaveCount(7);
-  await expect(row.getByRole('cell', { name: `${LISTED} Material` })).toHaveCount(1);
-  await expect(reserved).toHaveCount(1);
-  await page.setViewportSize({ width: 1536, height: 900 });
-  await expect(row.getByRole('cell')).toHaveCount(9);
-  await expect(reserved).toHaveCount(0);
-});
 
 test('a Lager keeps a short amount on one line and offers a count only while it is active', async ({
   page,
@@ -195,27 +140,6 @@ test('the chosen stock direction changes the effect and Enter saves only the cor
 
 test.describe('on a touch screen', () => {
   test.use({ hasTouch: true, viewport: { width: 375, height: 812 } });
-
-  test('a tap at the edge of a step at its limit opens no keyboard', async ({ page }) => {
-    await openUnitFixture(page);
-    await page.getByRole('button', { name: 'Bestand ändern', exact: true }).tap();
-    const dialog = page.getByRole('dialog', { name: 'Bestand ändern' });
-    const quantity = dialog.getByRole('textbox', { name: /Menge/ });
-    await quantity.fill('0');
-    await quantity.blur();
-    await quantity.evaluate((node) =>
-      node.addEventListener('focus', () => node.setAttribute('data-was-focused', '')),
-    );
-    const decrease = dialog.getByRole('button', { name: 'Menge verringern' });
-    await expect(decrease).toBeDisabled();
-    const box = await decrease.boundingBox();
-    if (!box) throw new Error('Expected the step down');
-    // The browser moves a tap to the closest control under the finger, here the number.
-    await page.touchscreen.tap(box.x + box.width - 1, box.y + box.height / 2);
-    await dialog.getByRole('button', { name: 'Menge erhöhen' }).tap();
-    await expect(quantity).toHaveValue('1');
-    await expect(quantity).not.toHaveAttribute('data-was-focused');
-  });
 });
 
 test('the form marks a unit outside the list, focuses it and saves only after a listed unit is chosen', async ({

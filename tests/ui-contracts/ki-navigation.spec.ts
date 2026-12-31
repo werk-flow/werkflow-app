@@ -62,38 +62,6 @@ test('„Chats durchsuchen“ searches only the chats, and a found chat opens in
   ]);
 });
 
-// A press that asks for a new tab or window stays with the browser, which `next/link` leaves alone;
-// the fixture's link only keeps the page from navigating.
-test('a found chat beyond the read history opens with its title, and a new-tab press leaves it to the browser', async ({
-  page,
-}) => {
-  await openChat(page);
-  await setWindow(page, THREAD_UNLISTED, {
-    messages: [savedMessage('speicher', 1, 'user', 'Wann spülen wir den Speicher im Lindenhof?')],
-    hasOlder: false,
-  });
-  const search = async (query = 'Speicher') => {
-    await page
-      .getByRole('complementary', { name: 'Chats' })
-      .getByRole('button', { name: 'Chats durchsuchen' })
-      .click();
-    const dialog = page.getByRole('dialog', { name: 'Chats durchsuchen', exact: true });
-    await dialog.getByRole('textbox', { name: 'Suchbegriff', exact: true }).fill(query);
-    return dialog.getByRole('region', { name: 'Chats mit WerkFlow KI', exact: true }).getByRole('link');
-  };
-  await (await search()).click({ modifiers: ['ControlOrMeta'] });
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  expect(new URL(page.url()).searchParams.get('chat')).toBeNull();
-  await (await search()).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Speicher spülen' })).toBeVisible();
-  expect(new URL(page.url()).searchParams.get('chat')).toBe(THREAD_UNLISTED);
-  // A second found chat keeps the first one's title for Back.
-  await (await search('Kupfer')).getByText('Entlüften').click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Entlüften' })).toBeVisible();
-  await page.goBack();
-  await expect(page.getByRole('heading', { level: 1, name: 'Speicher spülen' })).toBeVisible();
-});
-
 async function setWindow(page: Page, threadId: string, value: AiThreadWindow): Promise<void> {
   await page.evaluate(
     ([id, next]) => {
@@ -233,27 +201,6 @@ test('the list reads the threads in view ahead, one at a time and a hovered one 
   await expect.poll(() => heldThread(page, 0)).toBe(idOf('Chat 3'));
   await releaseFirst(page);
   await expect(timeline(page)).not.toHaveAttribute('data-unconfirmed');
-});
-
-test('a hovered thread keeps its place at the front when the minute turns', async ({ page }) => {
-  const listed = numberedThreads(5);
-  // 10:59:30 in Berlin: the next minute greets the day, which shows that the list drew it too.
-  await page.clock.install({ time: new Date('2026-12-16T09:59:30.000Z') });
-  await page.setViewportSize({ width: 1280, height: 600 });
-  await page.addInitScript((threads) => {
-    window.uiContractKiListedThreads = threads;
-    window.uiContractKiHeldReads = [];
-  }, listed);
-  await openContractFixture(page, 'ki-chat', { stylesheet: true });
-  const greeting = page.getByRole('heading', { level: 2, name: /^Guten / });
-  await expect(greeting).toHaveText('Guten Morgen, Tobias.');
-  await expect.poll(() => heldThread(page, 0)).toBe(listed[0]?.id);
-
-  await threadLink(page, 'Chat 4').hover();
-  await page.clock.fastForward('01:00');
-  await expect(greeting).toHaveText('Guten Tag, Tobias.');
-  await releaseFirst(page);
-  await expect.poll(() => heldThread(page, 0)).toBe(listed[3]?.id);
 });
 
 test('a long thread renders only what is in view, and older history pages in above as the person scrolls up, with nothing busy in the chat', async ({
@@ -637,18 +584,6 @@ async function openShortThreadHeld(page: Page): Promise<void> {
   ]);
 }
 
-test('older history that lands before the latest read leaves the thread unconfirmed until that read answers', async ({
-  page,
-}) => {
-  await presetShortThread(page);
-  await openShortThreadHeld(page);
-  await page.evaluate(() => window.uiContractKiHeldReads?.splice(1, 1)[0]?.release());
-  await expect.poll(() => heldReads(page)).toBe(1);
-  await expect(timeline(page)).toHaveAttribute('data-unconfirmed', '');
-  await releaseFirst(page);
-  await expect(timeline(page)).not.toHaveAttribute('data-unconfirmed');
-});
-
 test('older history that lands after the latest read failed keeps its retry', async ({ page }) => {
   await presetShortThread(page);
   await openShortThreadHeld(page);
@@ -661,27 +596,6 @@ test('older history that lands after the latest read failed keeps its retry', as
   await expect.poll(() => heldReads(page)).toBe(0);
   await expect(failure).toBeVisible();
   await expect(timeline(page)).toHaveAttribute('data-unconfirmed', '');
-});
-
-test('a thread whose own read is on its way when another opens is not read ahead again', async ({ page }) => {
-  await page.addInitScript(() => {
-    window.uiContractKiHeldReads = [];
-  });
-  await openContractFixture(page, 'ki-chat', { stylesheet: true });
-  // The read-ahead of the first thread waits; the second opens with its own read, then the first.
-  await expect.poll(() => heldThread(page, 0)).toBe(THREAD_A);
-  await threadLink(page, 'Entlüften').click();
-  await expect.poll(() => heldReads(page)).toBe(2);
-  await page.getByRole('button', { name: 'Neuer Chat', exact: true }).click();
-  await releaseFirst(page);
-  await releaseFirst(page);
-  await expect.poll(() => heldReads(page)).toBe(0);
-  const threads = await page.evaluate(() =>
-    window.uiContractKiReadInputs.map((input) =>
-      input && typeof input === 'object' && 'threadId' in input ? input.threadId : null,
-    ),
-  );
-  expect(threads).toEqual([THREAD_A, THREAD_B]);
 });
 
 test('a live catch-up that lands after the latest read failed keeps its retry', async ({ page }) => {

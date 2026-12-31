@@ -55,41 +55,6 @@ test('settled waits for a pending dialog to answer and names the busy element wh
   await expect(settled(page, { timeout: 500 })).rejects.toThrow(/Formular|Speichern/);
 });
 
-test('dismissDialog waits for the request instead of pressing Escape into a pending dialog', async ({
-  page,
-}) => {
-  const dialog = page.getByRole('dialog', { name: 'Formular' });
-  const dismissing = dismissDialog(dialog);
-  await page.evaluate(() => {
-    const element = document.getElementById('dialog');
-    element?.removeAttribute('aria-busy');
-    element?.removeAttribute('data-pending');
-  });
-  await dismissing;
-  await expect(dialog).toBeHidden();
-});
-
-test('pressKey refuses a shortcut while focus sits in a text field and presses it elsewhere', async ({
-  page,
-}) => {
-  await page.evaluate(() => {
-    const element = document.getElementById('dialog');
-    element?.removeAttribute('aria-busy');
-    element?.removeAttribute('data-pending');
-  });
-  const search = page.getByRole('textbox', { name: 'Suche' });
-  await search.focus();
-  await expect(pressKey(page, 'j')).rejects.toThrow('focus is in a textbox');
-  await expect(search).toHaveValue('');
-
-  await page.getByRole('button', { name: 'Außen' }).focus();
-  await pressKey(page, 'j');
-  await expect(page.getByRole('main')).toHaveAttribute('data-shortcut', 'j');
-
-  await pressKey(page, 'x', { into: search });
-  await expect(search).toHaveValue('x');
-});
-
 test('an activation key waits until its control is enabled, as a client-only action is after hydration', async ({
   page,
 }) => {

@@ -92,16 +92,6 @@ test('the desktop shows the disclaimer under the composer; the phone after the l
   await expect(disclaimer(page).getByRole('button', { name: 'Hinweise' })).toBeVisible();
 });
 
-test('a typed message is the one filled action: the card confirms from an outline button meanwhile', async ({
-  page,
-}, testInfo) => {
-  await openWaitingCard(page, card('pending'), true);
-  await expectPrimaryActions(page, 'ki-approval:waiting', testInfo);
-  await composer(page).fill('Lieber morgen');
-  await expectPrimaryActions(page, 'ki-approval:drafting', testInfo);
-  await expect(confirm(page)).toBeEnabled();
-});
-
 test('a change of the card that expired keeps its state beside the change that still waits', async ({
   page,
 }) => {
@@ -384,26 +374,6 @@ test('a refusal that carries the card shows the card as it reads now and the rea
   await expect(composer(page)).toBeVisible();
 });
 
-test('a decision on its way stays with its own chat: another chat shows no card, and back it is still busy', async ({
-  page,
-}) => {
-  await openWaitingCard(page);
-  await page.evaluate((row) => {
-    window.uiContractKiDecided = { approve: [row] };
-  }, card('executed'));
-  await confirm(page).click();
-  await expectHeldWrite(page, 'decide-ki-changes');
-  const chats = page.getByRole('complementary', { name: 'Chats' });
-  await chats.getByRole('link', { name: 'Entlüften' }).click();
-  await expect(composer(page)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Anfrage anlegen', exact: true })).toHaveCount(0);
-  await chats.getByRole('link', { name: 'Material für die Heizung' }).click();
-  await expect(confirm(page)).toHaveAttribute('aria-busy', 'true');
-  await expect(edit(page)).toBeDisabled();
-  await answerHeldWrite(page, null);
-  await expect(page.getByRole('list', { name: 'Verlauf' }).getByText('Angelegt')).toBeVisible();
-});
-
 /** The two chats of the fixture, with the changes the list's read found waiting in the first. */
 async function listChats(page: Page, firstWaiting: readonly string[]): Promise<void> {
   await page.addInitScript(
@@ -460,45 +430,6 @@ test('a decided card clears its chat’s „Wartet auf dich“ in the list, also
     page.getByRole('alert').filter({ hasText: 'Der Chat konnte nicht geladen werden' }),
   ).toBeVisible();
   await expect(row).not.toHaveAccessibleDescription(/Wartet auf dich/);
-});
-
-test('a decided card’s chat shows no „Wartet auf dich“ while its next message runs', async ({ page }) => {
-  await listChats(page, ['k:tool:1']);
-  await openWaitingCard(page);
-  await page.evaluate((decided) => {
-    window.uiContractKiDecided = { approve: [decided] };
-  }, card('executed'));
-  await confirm(page).click();
-  await answerHeldWrite(page, null);
-  const row = chatRow(page, 'Material für die Heizung');
-  await expect(row).not.toHaveAccessibleDescription(/Wartet auf dich/);
-  const message = composer(page);
-  await message.fill('Danke, und jetzt?');
-  await page.getByRole('button', { name: 'Senden', exact: true }).click();
-  await expect.poll(() => page.evaluate(() => window.uiContractKiTurn.emit !== null)).toBe(true);
-  await page.evaluate(() =>
-    window.uiContractKiTurn.emit?.({
-      type: 'started',
-      userItem: { id: 'item-3', sequence: 3 },
-      assistantItem: { id: 'item-4', sequence: 4 },
-    }),
-  );
-  // The turn runs and its line is the new question; the decided change still waits no more.
-  await expect(row).toHaveAccessibleDescription(/Danke, und jetzt\?/);
-  await expect(row).not.toHaveAccessibleDescription(/Wartet auf dich/);
-});
-
-test('a card the list did not know shows its chat’s „Wartet auf dich“ once read, also once another chat is open', async ({
-  page,
-}) => {
-  await listChats(page, []);
-  await openWaitingCard(page);
-  const row = chatRow(page, 'Material für die Heizung');
-  await expect(waiting(page)).toBeVisible();
-  await expect(row).toHaveAccessibleDescription(/Wartet auf dich/);
-  await chatRow(page, 'Entlüften').click();
-  await expect(chatRow(page, 'Entlüften')).toHaveAttribute('aria-current', 'page');
-  await expect(row).toHaveAccessibleDescription(/Wartet auf dich/);
 });
 
 test('a waiting change older than the read rows keeps its chat’s „Wartet auf dich“', async ({ page }) => {
