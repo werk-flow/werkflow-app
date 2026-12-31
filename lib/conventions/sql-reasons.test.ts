@@ -1,6 +1,7 @@
 // Rule test: a database function's exception states its reason beside the statement (sql-reasons.ts).
 // The rules are in database-function-races.test.ts and effective-member-checks.test.ts.
 import { describe, expect, test } from 'bun:test';
+import { publicationBase } from '../testing/publication/shrink-only-lists';
 import { unclaimedAttempts, unguardedVersionBumps } from './database-function-races';
 import {
   committedMigrations,
@@ -12,7 +13,8 @@ import {
 } from './database-functions';
 import { unlockedStateDecisions } from './database-state-reads';
 import { uncheckedReads } from './effective-member-checks';
-import { publishedMigrations, type SqlCase, sqlReasonFindings } from './sql-reasons';
+import { repositoryRoot } from './product-sources';
+import { migrationsAt, type SqlCase, sqlReasonFindings } from './sql-reasons';
 
 const SCANS: Readonly<Record<SqlReasonRule, (functions: readonly DatabaseFunction[]) => SqlCase[]>> = {
   'member-read': uncheckedReads,
@@ -47,7 +49,7 @@ const CHECKED = 'perform app_private.effective_member_role(p_organization_id, p_
 
 test('every reason of a migration belongs to the function it stands in', () => {
   expect(strayReasons(committedMigrations())).toEqual([]);
-  expect(publishedMigrations().size).toBeGreaterThan(500);
+  expect(migrationsAt(publicationBase(repositoryRoot)).size).toBeGreaterThan(500);
 });
 
 describe('a member read', () => {

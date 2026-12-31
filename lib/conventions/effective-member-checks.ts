@@ -64,7 +64,7 @@ function parenLevels(statement: string): Level[] {
 const isSubquery = (level: Level | undefined): boolean => /^\s*(?:select|with)\b/.test(level?.text ?? '');
 
 /** Whether `level` is `scope` or nested in it. */
-function within(levels: readonly Level[], level: number, scope: number): boolean {
+function isNestedIn(levels: readonly Level[], level: number, scope: number): boolean {
   for (let current = level; current >= 0; current = levels[current]?.parent ?? -1)
     if (current === scope) return true;
   return false;
@@ -81,7 +81,7 @@ function queryOf(levels: readonly Level[], level: number): number {
 function levelAt(levels: readonly Level[], position: number): number {
   let level = 0;
   levels.forEach((candidate, index) => {
-    if (candidate.start <= position && position < candidate.end && within(levels, index, level))
+    if (candidate.start <= position && position < candidate.end && isNestedIn(levels, index, level))
       level = index;
   });
   return level;
@@ -242,11 +242,11 @@ function rowsNotAskedAbout(statement: string, predicate: RegExp): number[] {
     const reaches = (level: number, inner: number, filtering: boolean, aliases: readonly string[]): boolean =>
       (filtering && level === query) ||
       (filtering &&
-        within(levels, level, query) &&
+        isNestedIn(levels, level, query) &&
         filtersUpTo(levels, inner, query) &&
         !aliases.some((name) => shadowed(levels, level, query, name))) ||
       (level !== query &&
-        within(levels, query, level) &&
+        isNestedIn(levels, query, level) &&
         !aliases.some((name) => shadowed(levels, query, level, name)));
     return !calls.some(
       ({ level, inner, filtering, organization, person }) =>

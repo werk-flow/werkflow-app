@@ -1,5 +1,6 @@
 // Rule test: state-dependent database writes lock before deciding or compare the state on write.
 import { describe, expect, test } from 'bun:test';
+import { publicationBase } from '../testing/publication/shrink-only-lists';
 import {
   committedMigrations,
   type DatabaseFunction,
@@ -13,7 +14,8 @@ import {
   unlockedJobProjectCopies,
 } from './database-function-races';
 import { unlockedStateDecisions } from './database-state-reads';
-import { keysOf, publishedMigrations, type SqlCase, sqlReasonFindings } from './sql-reasons';
+import { repositoryRoot } from './product-sources';
+import { keysOf, migrationsAt, type SqlCase, sqlReasonFindings } from './sql-reasons';
 import unclaimedRetryKeys from './unclaimed-retry-keys.json';
 import unlockedStateReads from './unlocked-state-reads.json';
 
@@ -56,7 +58,7 @@ const RETRY_KEY_EXEMPTIONS: Readonly<Record<string, string>> = {
 
 const planted = (sql: string): DatabaseFunction[] => latestDatabaseFunctions([{ file: 'planted.sql', sql }]);
 const committed = latestDatabaseFunctions(committedMigrations());
-const published = publishedMigrations();
+const published = migrationsAt(publicationBase(repositoryRoot));
 
 describe('database functions lock what they decide on', () => {
   test('a version bump locks its row and names the expected version or a retry key', () => {

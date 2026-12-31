@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { publicationBase } from '../testing/publication/shrink-only-lists';
 import {
   bodyTag,
   committedMigrations,
@@ -10,7 +11,8 @@ import {
   withoutComments,
 } from './database-functions';
 import { uncheckedReads } from './effective-member-checks';
-import { keysOf, publishedMigrations, sqlReasonFindings } from './sql-reasons';
+import { repositoryRoot } from './product-sources';
+import { keysOf, migrationsAt, sqlReasonFindings } from './sql-reasons';
 import uncheckedMemberReads from './unchecked-member-reads.json';
 
 // Tier 1 and 2 for "a permission check sees suspension" (docs/technical/security.md,
@@ -76,7 +78,7 @@ describe('every membership read asks the effective-access predicate', () => {
     expect(
       sqlReasonFindings('member-read', committed, uncheckedReads(committed), {
         reviewed: MEMBER_READ_EXEMPTIONS,
-        published: publishedMigrations(),
+        published: migrationsAt(publicationBase(repositoryRoot)),
         debt: uncheckedMemberReads,
       }),
       'A suspended member keeps the row and its role: check the member through app_private.effective_member_role (docs/technical/security.md, "Add a privileged function")',

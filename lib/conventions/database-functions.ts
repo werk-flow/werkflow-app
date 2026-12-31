@@ -236,7 +236,7 @@ function reasonOf(raw: string, { start, end }: CommentLine): Omit<MarkedReason, 
 }
 
 /** The migration in lower case, without comments and simple identifier quotes, and where its reasons stood. */
-function normalized(raw: string): { sql: string; reasons: MarkedReason[] } {
+function withReasonMarks(raw: string): { sql: string; reasons: MarkedReason[] } {
   const found: Omit<MarkedReason, 'position'>[] = [];
   const marked = withoutComments(raw, (comment) => {
     const reason = reasonOf(raw, comment);
@@ -282,7 +282,7 @@ export function strayReasons(migrations: readonly Migration[]): string[] {
 export function latestDatabaseFunctions(migrations: readonly Migration[]): DatabaseFunction[] {
   const functions = new Map<string, DatabaseFunction>();
   for (const { file, sql: raw } of migrations) {
-    const { sql, reasons: marked } = normalized(raw);
+    const { sql, reasons: marked } = withReasonMarks(raw);
     // A statement inside a literal or a body (a comment's text, an EXECUTE) is no definition.
     for (const match of outsideQuotes(sql).matchAll(EVENT)) {
       const [whole, verb = '', unqualified = '', open] = match;

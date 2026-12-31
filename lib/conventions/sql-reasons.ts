@@ -1,5 +1,4 @@
 import { execFileSync } from 'node:child_process';
-import { publicationBase } from '../testing/publication/shrink-only-lists';
 import { reasonProblem } from './call-reasons';
 import {
   type DatabaseFunction,
@@ -72,10 +71,9 @@ type Accepted = {
 
 const versionOf = (file: string): string => /(\d{14})_[^/]*$/.exec(file)?.[1] ?? file;
 
-/** The versions of the migrations that `main` holds at the merge base. */
-export function publishedMigrations(): Set<string> {
-  const base = publicationBase(repositoryRoot);
-  const files = execFileSync('git', ['ls-tree', '--name-only', base, 'supabase/migrations/'], {
+/** The versions of the migrations that the commit holds; a test passes the merge base with `main` (`publicationBase`). */
+export function migrationsAt(commit: string): Set<string> {
+  const files = execFileSync('git', ['ls-tree', '--name-only', commit, 'supabase/migrations/'], {
     cwd: repositoryRoot,
     encoding: 'utf8',
   });
