@@ -243,3 +243,17 @@ test('page tabs expose every item to the same inventory, including an unknown so
     `${file}: tab "alle" is missing from the tab inventory`,
   ]);
 });
+
+test('a mapped tab list whose callback sets the values itself is reported', () => {
+  const file = 'components/example.tsx';
+  const { values, unresolved } = scanTabTriggers(
+    new Map([
+      [
+        file,
+        'const T = [{value:"aktiv"}]; const view = <PageTabs items={T.map((tab) => ({...tab, value:"neu"}))}/>;',
+      ],
+    ]),
+  );
+  expect(values.get(file)).toBeUndefined();
+  expect(unresolved).toEqual([`${file}: give PageTabs a named array of literal tab values`]);
+});

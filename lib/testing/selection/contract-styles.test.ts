@@ -16,8 +16,8 @@ const BASE = `
 const SCANNED = new Set(['bg-brand', 'gap-2', 'md:p-1.5', 'group', 'shown']);
 
 /** Whether a page that spells `classes` looks different after the stylesheet became `head`. */
-function differs(head: string, classes: string[], variables: string[] = []): boolean {
-  const [before, after] = changedRules(readStylesheet(BASE), readStylesheet(head));
+function differs(head: string, classes: string[], variables: string[] = [], base = BASE): boolean {
+  const [before, after] = changedRules(readStylesheet(base), readStylesheet(head));
   const applied = (rules: typeof before): string =>
     applicableRules(rules, { classes, variables }, SCANNED).join('\n');
   return applied(before) !== applied(after);
@@ -86,7 +86,9 @@ test('a layer that a rule names inside itself counts in the order of the layers'
 });
 
 test('a property that one rule defines twice counts with both definitions', () => {
-  expect(differs(BASE.replace('--brand: red;', '--brand: red; --brand: green;'), ['bg-brand'])).toBe(true);
+  const twice = (first: string) => BASE.replace('--brand: red;', `--brand: ${first}; --brand: green;`);
+  expect(differs(twice('red'), ['bg-brand'])).toBe(true);
+  expect(differs(twice('blue !important'), ['bg-brand'], [], twice('red !important'))).toBe(true);
 });
 
 test('a cascade layer named earlier counts for every page, for unchanged rules then win in another order', () => {

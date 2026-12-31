@@ -65,11 +65,9 @@ function validate(coverage: CoverageMap): string[] {
 function firstReference(coverage: CoverageMap): CoverageMap['mappings'][number]['evidence'][number] {
   return expectDefined(expectDefined(coverage.mappings[0]).evidence[0]);
 }
-function withTitles(titles: string[], file = 'tests/corrections.spec.ts'): CoverageMap {
+function withTitles(titles: string[]): CoverageMap {
   const coverage = mapping();
-  const reference = firstReference(coverage);
-  reference.file = file;
-  reference.titles = titles;
+  firstReference(coverage).titles = titles;
   return coverage;
 }
 
@@ -108,6 +106,17 @@ describe('catalog coverage traceability', () => {
       }).some((problem) => problem.includes('Missing or unsafe evidence file')),
     ).toBe(true);
   });
+  test('an inspection cannot silently replace executable coverage', () => {
+    const onlyInspection = mapping();
+    expectDefined(onlyInspection.mappings[0]).evidence = [
+      { kind: 'inspection', file: 'docs/review.md', description: 'A reviewer looked at it.' },
+    ];
+    expect(
+      validate(onlyInspection).some((problem) =>
+        problem.startsWith('No executable evidence in correction-review'),
+      ),
+    ).toBe(true);
+  });
   test('unregistered tests fail even when the file exists', () => {
     const unregistered = mapping();
     firstReference(unregistered).file = 'tests/unregistered.spec.ts';
@@ -125,9 +134,14 @@ describe('catalog coverage traceability', () => {
 });
 
 describe('coverage evidence names its proving tests', () => {
-  test('a missing title fails', () => {
-    expect(validate(withTitles(['C-04']))).toEqual([
-      'Unknown test title in correction-review: "C-04" is not declared in tests/corrections.spec.ts',
+  test('a missing title fails, also when another file declares it', () => {
+    expect(validate(withTitles(['C-09']))).toEqual([
+      'Unknown test title in correction-review: "C-09" is not declared in tests/corrections.spec.ts',
+    ]);
+  });
+  test('a renamed test fails under its old full title', () => {
+    expect(validate(withTitles(['C-01: employee submits once and the manager sees two requests']))).toEqual([
+      'Unknown test title in correction-review: "C-01: employee submits once and the manager sees two requests" is not declared in tests/corrections.spec.ts',
     ]);
   });
   test('a tag carried by two tests is ambiguous; the full title resolves it', () => {
@@ -136,12 +150,15 @@ describe('coverage evidence names its proving tests', () => {
     ]);
     expect(validate(withTitles(['C-03: the history keeps both revisions']))).toEqual([]);
   });
-  test('an executable reference without titles gives the reason none exists', () => {
+  test('an executable reference names titles or a reason, never neither or both', () => {
     const neither = mapping();
     delete firstReference(neither).titles;
-    expect(validate(neither)).toContain(
-      'Evidence tests/corrections.spec.ts in correction-review must name its proving test titles or give the reason none exists, not both.',
-    );
+    const both = withTitles(['C-01']);
+    firstReference(both).unmatched = 'The file proves no clause of this ledger row.';
+    const message =
+      'Evidence tests/corrections.spec.ts in correction-review must name its proving test titles or give the reason none exists, not both.';
+    expect(validate(neither)).toContain(message);
+    expect(validate(both)).toContain(message);
   });
   test('a reasoned reference cannot be the only evidence of a mapping', () => {
     const reasoned = mapping();
