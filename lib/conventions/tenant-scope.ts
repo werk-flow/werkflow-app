@@ -231,6 +231,104 @@ function untrustedOrigin(value: ts.Expression, scope: OriginScope): string | und
   return `organization value \`${value.getText()}\` does not derive from a resolved context or a loaded row (${origin.text.slice(0, 60)})`;
 }
 
+/** What the scan of one file reads and collects. */
+interface Scan {
+  file: string;
+  source: ts.SourceFile;
+  tables: ReadonlySet<string>;
+  functions: ReadonlyMap<string, string | null>;
+  comments: LineComment[];
+  annotations: Annotation[];
+  findings: TenantFinding[];
+  originScope: OriginScope;
+}
+
+/** What is wrong with the annotation that excuses a call, or undefined when it excuses it. */
+function reviewedReason(
+  { annotations, comments }: Scan,
+  top: ts.Expression,
+  call: ts.CallExpression,
+  unreadableArguments = false,
+): string | undefined {
+  const annotation = annotationOf(annotations, comments, top, call);
+  if (!annotation) return 'no tenant-scope annotation';
+  if (annotation.used) return 'a tenant-scope annotation that already excuses another call';
+  annotation.used = true;
+  const { reason, explanation } = annotation;
+  if (!Object.hasOwn(TENANT_SCOPE_REASONS, reason)) return `unknown tenant-scope reason "${reason}"`;
+  if (unreadableArguments && !UNREADABLE_ARGUMENT_REASONS.includes(reason))
+    return `tenant-scope ${reason}, but arguments the scan cannot read need ${UNREADABLE_ARGUMENT_REASONS.join(' or ')}`;
+  if (reason === 'built-from-context' && !unreadableArguments)
+    return 'tenant-scope built-from-context, which is only for arguments the scan cannot read';
+  if (explanation.length < MINIMUM_EXPLANATION_LENGTH)
+    return `tenant-scope ${reason} needs a "— why" explanation of ${MINIMUM_EXPLANATION_LENGTH} or more characters`;
+  return undefined;
+}
+
+/** The findings of one `.rpc(…)` call. */
+function scanRpc(scan: Scan, node: ts.CallExpression, receiver: ts.Expression): void {
+  const { file, source, functions, findings, originScope } = scan;
+  if (isRlsClient(receiver)) return;
+  const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+  const name = stringValue(node.arguments[0] && unwrap(node.arguments[0]));
+  const table = `rpc ${name ?? '<runtime name>'}`;
+  if (name !== undefined && functions.get(name) === null) {
+    const problem = reviewedReason(scan, chainCalls(node).top, node);
+    if (problem)
+      findings.push({ file, line, table, problem: `takes no organization argument and has ${problem}` });
+    return;
+  }
+  // A runtime name is checked against every organization argument name.
+  const argumentNames =
+    name === undefined ? ORGANIZATION_ARGUMENT_NAMES : [functions.get(name) ?? 'p_organization_id'];
+  const shown = shownOrganization(node.arguments[1], argumentNames);
+  const untrusted = shown.values.flatMap((value) => untrustedOrigin(value, originScope) ?? []);
+  findings.push(...untrusted.map((problem) => ({ file, line, table, problem })));
+  if (untrusted.length > 0 || shown.passed === 'always') return;
+  const problem =
+    name !== undefined && leavesOut(shown)
+      ? `no ${argumentNames.join()} among its arguments`
+      : reviewedReason(scan, chainCalls(node).top, node, shown.passed === 'unknown');
+  if (problem)
+    findings.push({
+      file,
+      line,
+      table,
+      problem: `does not visibly pass its organization and has ${problem}`,
+    });
+}
+
+/** The findings of one `.from(…)` chain. */
+function scanTable(scan: Scan, node: ts.CallExpression, name: ts.Node, receiver: ts.Expression): void {
+  const { file, source, tables, findings, originScope } = scan;
+  if (ts.isPropertyAccessExpression(receiver) && receiver.name.text === 'storage') return;
+  if (ts.isIdentifier(receiver) && /^(Array|Buffer|Object|Uint8Array)$/.test(receiver.text)) return;
+  const tableArgument = node.arguments[0];
+  if (!tableArgument) return;
+  // A table chosen at runtime is treated as an organization table.
+  const literalTable = stringValue(tableArgument);
+  const table = literalTable ?? `<${tableArgument.getText(source)}>`;
+  if ((literalTable !== undefined && !tables.has(literalTable)) || isRlsClient(receiver)) return;
+  const { calls, top } = chainCalls(node);
+  const allCalls = [...calls, ...continuationCalls(top)];
+  const line = source.getLineAndCharacterOfPosition(name.getStart(source)).line + 1;
+  const scoped =
+    allCalls.some(filtersOrganization) ||
+    allCalls.some(
+      ({ method, call }) =>
+        (method === 'insert' || method === 'upsert') &&
+        call.arguments[0] !== undefined &&
+        payloadNamesOrganization(call.arguments[0]),
+    );
+  for (const value of allCalls.flatMap(organizationFilterValues)) {
+    const problem = untrustedOrigin(value, originScope);
+    if (problem) findings.push({ file, line, table, problem });
+  }
+  if (scoped) return;
+  const problem = reviewedReason(scan, top, node);
+  if (problem) findings.push({ file, line, table, problem: `no organization filter and ${problem}` });
+}
+
 export function scanTenantScope(
   file: string,
   text: string,
@@ -245,96 +343,15 @@ export function scanTenantScope(
     if (!match) return [];
     return [{ ...comment, reason: match[1] ?? '', explanation: (match[2] ?? '').trim(), used: false }];
   });
-  const originScope: OriginScope = moduleOriginScope(source);
-
-  /** What is wrong with the annotation that excuses a call, or undefined when it excuses it. */
-  const reviewedReason = (
-    top: ts.Expression,
-    call: ts.CallExpression,
-    unreadableArguments = false,
-  ): string | undefined => {
-    const annotation = annotationOf(annotations, comments, top, call);
-    if (!annotation) return 'no tenant-scope annotation';
-    if (annotation.used) return 'a tenant-scope annotation that already excuses another call';
-    annotation.used = true;
-    const { reason, explanation } = annotation;
-    if (!Object.hasOwn(TENANT_SCOPE_REASONS, reason)) return `unknown tenant-scope reason "${reason}"`;
-    if (unreadableArguments && !UNREADABLE_ARGUMENT_REASONS.includes(reason))
-      return `tenant-scope ${reason}, but arguments the scan cannot read need ${UNREADABLE_ARGUMENT_REASONS.join(' or ')}`;
-    if (reason === 'built-from-context' && !unreadableArguments)
-      return 'tenant-scope built-from-context, which is only for arguments the scan cannot read';
-    if (explanation.length < MINIMUM_EXPLANATION_LENGTH)
-      return `tenant-scope ${reason} needs a "— why" explanation of ${MINIMUM_EXPLANATION_LENGTH} or more characters`;
-    return undefined;
-  };
-
-  const scanRpc = (node: ts.CallExpression, receiver: ts.Expression): void => {
-    if (isRlsClient(receiver)) return;
-    const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
-    const name = stringValue(node.arguments[0] && unwrap(node.arguments[0]));
-    const table = `rpc ${name ?? '<runtime name>'}`;
-    if (name !== undefined && functions.get(name) === null) {
-      const problem = reviewedReason(chainCalls(node).top, node);
-      if (problem)
-        findings.push({ file, line, table, problem: `takes no organization argument and has ${problem}` });
-      return;
-    }
-    // A runtime name is checked against every organization argument name.
-    const argumentNames =
-      name === undefined ? ORGANIZATION_ARGUMENT_NAMES : [functions.get(name) ?? 'p_organization_id'];
-    const shown = shownOrganization(node.arguments[1], argumentNames);
-    const untrusted = shown.values.flatMap((value) => untrustedOrigin(value, originScope) ?? []);
-    findings.push(...untrusted.map((problem) => ({ file, line, table, problem })));
-    if (untrusted.length > 0 || shown.passed === 'always') return;
-    const problem =
-      name !== undefined && leavesOut(shown)
-        ? `no ${argumentNames.join()} among its arguments`
-        : reviewedReason(chainCalls(node).top, node, shown.passed === 'unknown');
-    if (problem)
-      findings.push({
-        file,
-        line,
-        table,
-        problem: `does not visibly pass its organization and has ${problem}`,
-      });
-  };
+  const originScope = moduleOriginScope(source);
+  const scan: Scan = { file, source, tables, functions, comments, annotations, findings, originScope };
 
   ts.forEachChild(source, function visit(node) {
     ts.forEachChild(node, visit);
     const called = ts.isCallExpression(node) ? calledMember(node) : undefined;
     if (!ts.isCallExpression(node) || !called) return;
-    const { method: calledMethod, name, receiver } = called;
-    if (calledMethod === 'rpc') {
-      scanRpc(node, receiver);
-      return;
-    }
-    if (calledMethod !== 'from') return;
-    if (ts.isPropertyAccessExpression(receiver) && receiver.name.text === 'storage') return;
-    if (ts.isIdentifier(receiver) && /^(Array|Buffer|Object|Uint8Array)$/.test(receiver.text)) return;
-    const tableArgument = node.arguments[0];
-    if (!tableArgument) return;
-    // A table chosen at runtime is treated as an organization table.
-    const literalTable = stringValue(tableArgument);
-    const table = literalTable ?? `<${tableArgument.getText(source)}>`;
-    if ((literalTable !== undefined && !tables.has(literalTable)) || isRlsClient(receiver)) return;
-    const { calls, top } = chainCalls(node);
-    const allCalls = [...calls, ...continuationCalls(top)];
-    const line = source.getLineAndCharacterOfPosition(name.getStart(source)).line + 1;
-    const scoped =
-      allCalls.some(filtersOrganization) ||
-      allCalls.some(
-        ({ method, call }) =>
-          (method === 'insert' || method === 'upsert') &&
-          call.arguments[0] !== undefined &&
-          payloadNamesOrganization(call.arguments[0]),
-      );
-    for (const value of allCalls.flatMap(organizationFilterValues)) {
-      const problem = untrustedOrigin(value, originScope);
-      if (problem) findings.push({ file, line, table, problem });
-    }
-    if (scoped) return;
-    const problem = reviewedReason(top, node);
-    if (problem) findings.push({ file, line, table, problem: `no organization filter and ${problem}` });
+    if (called.method === 'rpc') scanRpc(scan, node, called.receiver);
+    if (called.method === 'from') scanTable(scan, node, called.name, called.receiver);
   });
   return { findings, annotations };
 }
