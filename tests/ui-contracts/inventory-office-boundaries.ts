@@ -11,7 +11,10 @@ export async function adjustInventoryStock(input: unknown) {
 export const createInventoryLocation = unexpectedWrite;
 export const cancelPurchaseOrder = unexpectedWrite;
 export const createPurchaseOrder = unexpectedWrite;
-export const removeArticleSupplier = unexpectedWrite;
+export async function removeArticleSupplier(input: unknown) {
+  const refusal = await holdWrite('remove-supplier', input);
+  return refusal ? { success: false, error: refusal } : { success: true };
+}
 export const saveArticleSupplier = unexpectedWrite;
 export async function upsertInventoryItem(input: unknown) {
   const refusal = await holdWrite('create-article', input);

@@ -6,7 +6,13 @@
 // article's save leaves its suppliers and prices to their own tabs.
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
-import { CALLER_ID, ORGANIZATION_A, installActionWorld, signInAs } from './action-boundary-world';
+import {
+  CALLER_ID,
+  ORGANIZATION_A,
+  ORGANIZATION_B,
+  installActionWorld,
+  signInAs,
+} from './action-boundary-world';
 import { assertRefused, refuseForeignIds } from './operations-boundary-refusals';
 
 const ownItemId = '94000000-0000-4000-8000-000000000001';
@@ -16,7 +22,28 @@ const foreignReferenceId = '94000000-0000-4000-8000-000000000004';
 const ownSupplierId = '94000000-0000-4000-8000-000000000005';
 const ownReferenceId = '94000000-0000-4000-8000-000000000006';
 
-const world = installActionWorld({ inventory_items: [{ id: ownItemId, organization_id: ORGANIZATION_A }] });
+const missingItemId = '94000000-0000-4000-8000-000000000007';
+
+const supplierRow = (id: string, organizationId: string, itemId: string) => ({
+  id,
+  organization_id: organizationId,
+  item_id: itemId,
+  supplier_id: ownSupplierId,
+  supplier_article_number: 'NR-4711',
+  purchase_unit: null,
+  pack_quantity: 1,
+  base_quantity: 1,
+  is_preferred: true,
+  created_at: '2026-12-01T08:00:00.000Z',
+});
+const world = installActionWorld({
+  inventory_items: [{ id: ownItemId, organization_id: ORGANIZATION_A }],
+  inventory_item_suppliers: [
+    supplierRow(ownReferenceId, ORGANIZATION_A, ownItemId),
+    supplierRow(foreignReferenceId, ORGANIZATION_B, foreignItemId),
+  ],
+  inventory_item_prices: [],
+});
 const revalidatedPaths: string[] = [];
 mock.module('next/cache', () => ({
   updateTag: () => {},
@@ -24,9 +51,8 @@ mock.module('next/cache', () => ({
   revalidateTag: () => {},
 }));
 
-const { addArticlePrice, removeArticleSupplier, saveArticleSupplier, upsertInventoryItem } = await import(
-  '@/lib/inventory/catalog-actions'
-);
+const { addArticlePrice, getArticleTerms, removeArticleSupplier, saveArticleSupplier, upsertInventoryItem } =
+  await import('@/lib/inventory/catalog-actions');
 
 const supplierInput = (fields: Partial<Parameters<typeof saveArticleSupplier>[0]> = {}) => ({
   itemId: ownItemId,
@@ -64,6 +90,7 @@ await assertRefused(
     ['saveArticleSupplier', () => saveArticleSupplier(supplierInput())],
     ['removeArticleSupplier', () => removeArticleSupplier(removalInput(foreignReferenceId))],
     ['addArticlePrice', () => addArticlePrice(priceInput())],
+    ['getArticleTerms', () => getArticleTerms(ownItemId)],
   ],
   { success: false, error: 'not_authorized' },
   'none',
@@ -94,6 +121,23 @@ await assertRefused(
   { success: false, error: 'supplier_required' },
   'none',
 );
+
+// The open article's terms by id: another organization's article answers as one that does not exist.
+world.rpc = () => ({ data: [], error: null });
+const termsOf = async (itemId: string) => {
+  const result = await getArticleTerms(itemId);
+  assert.ok(result.success && result.terms.status === 'loaded');
+  return result.terms.byItem;
+};
+assert.deepEqual(
+  (await termsOf(ownItemId))[ownItemId]?.suppliers.map(({ id }) => id),
+  [ownReferenceId],
+);
+assert.deepEqual(await termsOf(foreignItemId), {});
+assert.deepEqual(await getArticleTerms(foreignItemId), await getArticleTerms(missingItemId));
+assert.ok(world.rpcCalls.length > 0);
+for (const call of world.rpcCalls) assert.equal(call.args.p_organization_id, ORGANIZATION_A);
+world.rpcCalls.length = 0;
 
 // Another organization's article, supplier or reference is refused by the
 // function, because the action passes the caller's organization and actor.
