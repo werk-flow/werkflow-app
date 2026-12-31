@@ -2,6 +2,7 @@
 
 import { useState, type ComponentProps, type ReactElement } from 'react';
 
+import { useOrganization } from '@/components/organization/organization-context';
 import { ListPagePager } from '@/components/shared/list-page';
 import { pagePastTheEnd } from '@/components/shared/list-pagination';
 import { useRowPreview } from '@/components/shared/list-preview';
@@ -9,6 +10,8 @@ import { PageActionUnavailable, usePageAction, usePageActionLoader } from '@/com
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useListNavigation } from '@/hooks/use-list-navigation';
+import { useLiveView } from '@/hooks/use-live-view';
+import { readInBackground } from '@/lib/data/background-read-client';
 import type { MaintenanceCatalogs, MaintenanceWorkspace } from '@/lib/maintenance/types';
 import {
   MAINTENANCE_DUE_FILTER_PARAM,
@@ -147,6 +150,56 @@ function tabCounts({ billing }: MaintenanceView, workspace: MaintenanceWorkspace
   };
 }
 
+type WorkspaceProps = Pick<
+  ComponentProps<typeof MaintenanceResults>,
+  'workspace' | 'catalogs' | 'query' | 'preview' | 'stale' | 'pastEnd' | 'onCreatePlan'
+> & {
+  view: MaintenanceView;
+  onCommit: (workspace: MaintenanceWorkspace | null) => void;
+};
+
+/** The three lists of one committed query, and their live read outside the dialogs' Server Action queue. */
+function MaintenanceWorkspaceView({
+  view,
+  workspace,
+  query,
+  onCommit,
+  ...props
+}: WorkspaceProps): ReactElement {
+  const { activeOrgId } = useOrganization();
+  const live = useLiveView({
+    tables: ['maintenance_coverages', 'maintenance_plans', 'maintenance_due_work'],
+    initialData: workspace,
+    read: async ({ signal }) => {
+      if (!activeOrgId) return { ok: false as const, onCommit: () => onCommit(null) };
+      const result = await readInBackground(
+        'maintenance-workspace',
+        { ...query, organizationId: activeOrgId },
+        signal,
+      );
+      return result.success
+        ? { ok: true as const, data: result.workspace, onCommit: () => onCommit(result.workspace) }
+        : { ok: false as const, error: result.error, onCommit: () => onCommit(null) };
+    },
+  });
+  return (
+    <MaintenanceResults
+      workspace={workspace}
+      live={live}
+      catalogs={props.catalogs}
+      query={query}
+      tab={view.tab}
+      preview={props.preview}
+      stale={props.stale}
+      pastEnd={props.pastEnd}
+      onOpenPlans={() => view.setTab('plans')}
+      onClearSearch={view.clearSearch}
+      onClearDueFilters={view.clearDueFilters}
+      onCreatePlan={props.onCreatePlan}
+    />
+  );
+}
+
 /**
  * The rows of the chosen tab. The three lists stay mounted beside the billing rows, so a creation
  * that still saves is not lost; only their own read decides whether they can show.
@@ -156,14 +209,10 @@ function MaintenanceTabResults({
   view,
   workspace,
   ...props
-}: {
+}: Omit<WorkspaceProps, 'workspace'> & {
   listKey: string;
-  view: MaintenanceView;
   workspace: MaintenanceWorkspace | null;
-} & Pick<
-  ComponentProps<typeof MaintenanceResults>,
-  'catalogs' | 'query' | 'preview' | 'stale' | 'pastEnd' | 'onCommit' | 'onCreatePlan'
->): ReactElement {
+}): ReactElement {
   const { tab, billing } = view;
   return (
     <>
@@ -171,19 +220,16 @@ function MaintenanceTabResults({
         <MaintenanceBilling view={billing} pastEnd={props.pastEnd} onClearSearch={view.clearSearch} />
       )}
       {workspace ? (
-        <MaintenanceResults
+        <MaintenanceWorkspaceView
           key={listKey}
+          view={view}
           workspace={workspace}
           catalogs={props.catalogs}
           query={props.query}
-          tab={tab}
           preview={props.preview}
           stale={props.stale}
           pastEnd={props.pastEnd}
           onCommit={props.onCommit}
-          onOpenPlans={() => view.setTab('plans')}
-          onClearSearch={view.clearSearch}
-          onClearDueFilters={view.clearDueFilters}
           onCreatePlan={props.onCreatePlan}
         />
       ) : (

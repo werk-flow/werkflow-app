@@ -55,7 +55,7 @@ const migratedReaders: Record<string, readonly string[]> = {
   'components/mitarbeiter/use-personnel-lifecycle-view.ts': ['getPersonnelLifecycle'],
   'components/mitarbeiter/sickness-reports-section.tsx': ['getSicknessReportsForRecord'],
   'components/arbeitsvorlagen/work-templates-content.tsx': ['getWorkTemplates', 'getWorkTemplate'],
-  'components/service/maintenance-results.tsx': ['getMaintenanceWorkspace'],
+  'components/service/maintenance-content.tsx': ['getMaintenanceWorkspace'],
   'components/job-picker-modal.tsx': ['getJobsForPicker'],
   'components/kalender/use-dispatch-panel-overview.ts': ['getDispatchOverview'],
   'components/auftraege/project-detail/use-project-detail-time.ts': ['getTimeEntriesForProjectJobs'],

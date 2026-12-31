@@ -2,13 +2,11 @@
 
 import { useState, type ReactElement } from 'react';
 
-import { useOrganization } from '@/components/organization/organization-context';
 import { RegionContent, type RegionState } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useBanner } from '@/components/ui/banner';
 import { useBusyIds } from '@/hooks/use-busy-id';
-import { useLiveView } from '@/hooks/use-live-view';
-import { readInBackground } from '@/lib/data/background-read-client';
+import type { LiveViewState } from '@/hooks/use-live-view';
 import type { MaintenanceCatalogs, MaintenancePlanItem, MaintenanceWorkspace } from '@/lib/maintenance/types';
 import type { MaintenanceWorkspaceQuery } from '@/lib/maintenance/workspace-page';
 import { MaintenanceCoverageDialog } from './maintenance-coverage-dialog';
@@ -102,31 +100,6 @@ function MaintenanceWorkspaceDialogs({
   );
 }
 
-/** The rows' live read, outside the dialogs' Server Action queue: it reuses the first render's reader. */
-function useLiveWorkspace(
-  workspace: MaintenanceWorkspace,
-  query: MaintenanceWorkspaceQuery,
-  onCommit: (workspace: MaintenanceWorkspace | null) => void,
-) {
-  const { activeOrgId } = useOrganization();
-  const live = useLiveView({
-    tables: ['maintenance_coverages', 'maintenance_plans', 'maintenance_due_work'],
-    initialData: workspace,
-    read: async ({ signal }) => {
-      if (!activeOrgId) return { ok: false as const, onCommit: () => onCommit(null) };
-      const result = await readInBackground(
-        'maintenance-workspace',
-        { ...query, organizationId: activeOrgId },
-        signal,
-      );
-      return result.success
-        ? { ok: true as const, data: result.workspace, onCommit: () => onCommit(result.workspace) }
-        : { ok: false as const, error: result.error, onCommit: () => onCommit(null) };
-    },
-  });
-  return live;
-}
-
 type ResultsProps = {
   workspace: MaintenanceWorkspace;
   catalogs: MaintenanceCatalogs | null;
@@ -135,7 +108,7 @@ type ResultsProps = {
   preview: MaintenanceRowPreview;
   stale: boolean;
   pastEnd: RegionState | null;
-  onCommit: (workspace: MaintenanceWorkspace | null) => void;
+  live: Pick<LiveViewState<MaintenanceWorkspace>, 'isStale' | 'replace' | 'refresh' | 'invalidate'>;
   onOpenPlans: () => void;
   onClearSearch: () => void;
   onClearDueFilters: () => void;
@@ -199,12 +172,11 @@ function ResultRows({ list, workspace, pending, targets, ...props }: RowsProps):
   }
 }
 
-/** The rows of one committed query: their live read, the pending creations and the dialogs of a row. */
+/** The rows of one committed query, the pending creations and the dialogs of a row. */
 export function MaintenanceResults(props: ResultsProps): ReactElement {
-  const { workspace, catalogs, query, tab, pastEnd } = props;
+  const { workspace, catalogs, query, tab, pastEnd, live } = props;
   const targets = useMaintenanceDialogTargets();
   const [createCoverage, setCreateCoverage] = useState(false);
-  const live = useLiveWorkspace(workspace, query, props.onCommit);
   const { showBanner } = useBanner();
   // Row- and card-scoped settle window after a dialog action: the touched
   // plan or due row shows the indicator until the live read lands.
