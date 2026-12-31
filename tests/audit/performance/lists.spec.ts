@@ -28,16 +28,9 @@ import {
   testData,
   visibleText,
 } from '../../golden/support/steps/shared';
-import {
-  projectJobPicker,
-  projectJobPickerWithSelection,
-  visibleJobSearch,
-  workCreateButton,
-  workCreateDialog,
-  workCreateTab,
-  workListPager,
-  workListSection,
-} from '../../golden/support/steps/work';
+import { workCreateButton, workCreateDialog, workCreateTab } from '../../golden/support/steps/work-creation';
+import { visibleJobSearch, workListPager, workListSection } from '../../golden/support/steps/work-list';
+import { projectJobPicker, projectJobPickerWithSelection } from '../../golden/support/steps/work-projects';
 import { ensureTypicalProfile, TYPICAL_PROFILE } from '../support/performance-profile';
 import {
   createPerformancePage,

@@ -7,7 +7,7 @@ import { confirmed, inputByValue, SHARED_COPY, visibleText } from '../../golden/
  * Copy of the work template surfaces that only the P1-13 audit checks: list
  * filters, quick-create dialogs, the after-creation apply dialog and the other
  * creation contexts. The editor controls that the Golden journey shares live
- * in tests/golden/support/steps/work.ts.
+ * in tests/golden/support/steps/work-templates.ts.
  */
 export const TEMPLATE_AUDIT_COPY = {
   list: {

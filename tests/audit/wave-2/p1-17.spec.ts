@@ -19,18 +19,20 @@ import {
 import { createPlannedCalendarEntry } from '../../golden/support/steps/calendar';
 import { uploadIntoDocumentsSection } from '../../golden/support/steps/documents';
 import {
-  completeExecutionAsManager,
   handoverAction,
   handoverField,
   handoverMessage,
   handoverStateLabel,
   HANDOVER_TEXT,
+  selectAllHandoverSources,
+  workHandoverSection,
+} from '../../golden/support/steps/work-handover';
+import {
+  completeExecutionAsManager,
   lifecycleAction,
   lifecycleIntoExecutionAction,
   moveWorkIntoExecution,
-  selectAllHandoverSources,
-  workHandoverSection,
-} from '../../golden/support/steps/work';
+} from '../../golden/support/steps/work-lifecycle';
 import { ownedBerlinDateAtOffset } from '../../golden/support/date-ownership';
 import { artifactsDirectory, type TestWorld } from '../../golden/support/world';
 import { expectDefined } from '../../../lib/testing/spec-support/expect-defined';

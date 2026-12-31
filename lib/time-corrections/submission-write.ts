@@ -45,14 +45,13 @@ const RPC_FAILURES = [
   'time_correction_comment_required',
   'time_correction_not_submitted',
   'time_correction_not_withdrawable',
-  'time_correction_not_requester',
   'time_correction_multiple_application_sources',
   'time_correction_idempotency_conflict',
   'time_correction_already_open',
   'period_closed',
 ] as const;
 
-type TimeCorrectionRpcFailure = (typeof RPC_FAILURES)[number] | 'request_failed';
+type TimeCorrectionRpcFailure = (typeof RPC_FAILURES)[number] | 'request_not_found' | 'request_failed';
 
 /** The refusals the submission's own checks answer before the database call. */
 const SUBMISSION_REFUSALS = [
@@ -143,6 +142,8 @@ export function timeCorrectionFailureCode(message: string): TimeCorrectionRpcFai
   // A source that changed or was applied between the checks here and the function's lock.
   if (/time_correction_source_stale_or_wrong_subject|time_correction_source_already_applied/.test(message))
     return 'time_correction_stale_source';
+  // One answer for both: another person's request must look like one that does not exist.
+  if (/time_correction_not_(?:found|requester)/.test(message)) return 'request_not_found';
   // Another open request already covers this source.
   if (/time_correction_requests_open_scope_unique/.test(message)) return 'time_correction_already_open';
   // Another correction call, here or in another organization, recorded this operation id while
