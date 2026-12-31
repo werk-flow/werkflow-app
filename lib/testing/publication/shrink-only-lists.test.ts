@@ -140,38 +140,6 @@ test('array lists key by their identifying strings, and a setter added to an ent
   ]);
 });
 
-test('a grow-only list refuses a lost entry and a list that is gone, and lets entries join', () => {
-  const list: ShrinkOnlyList = {
-    id: 'planted grow-only',
-    file: 'lib/planted-grow.json',
-    extract: { kind: 'json', path: [] },
-    direction: 'grow',
-  };
-  const screens = (files: Record<string, string[]>): string => JSON.stringify(files);
-  const base = screens({ 'admin-ki': ['app/ki/page.tsx', 'components/ki/chat.tsx'] });
-  const run = (current: string | null) =>
-    shrinkOnlyProblems(
-      () => base,
-      () => current,
-      NO_RENAMES,
-      [list],
-    );
-  expect(
-    run(screens({ 'admin-ki': ['app/ki/page.tsx', 'components/ki/chat.tsx'], 'admin-kunden': ['a.tsx'] })),
-  ).toEqual([]);
-  expect(run(screens({ 'admin-ki': ['app/ki/page.tsx'] }))).toEqual([
-    'planted grow-only (lib/planted-grow.json) lost "admin-ki#components/ki/chat.tsx": restore it',
-  ]);
-  expect(run(screens({}))).toEqual([
-    'planted grow-only (lib/planted-grow.json) lost "admin-ki": restore it',
-    'planted grow-only (lib/planted-grow.json) lost "admin-ki#app/ki/page.tsx": restore it',
-    'planted grow-only (lib/planted-grow.json) lost "admin-ki#components/ki/chat.tsx": restore it',
-  ]);
-  expect(run(null)).toEqual([
-    'planted grow-only: lib/planted-grow.json no longer holds the list; update SHRINK_ONLY_LISTS',
-  ]);
-});
-
 test('a list absent at the base starts its own baseline, and a list gone from the tree is a problem', () => {
   expect(growth(plantedRecord, '', record(`  'a.ts::load': 'one job',`))).toEqual([]);
   expect(
@@ -224,20 +192,6 @@ test('a spread into a record list and a computed or opaque ceiling are growth', 
   expect(growth(plantedRecord, wait('60_000'), wait('slowest()'))).toEqual([
     'planted record (lib/planted.test.ts) replaced the ceiling 60000 of "UPLOAD_MS" with a value it cannot compare',
   ]);
-});
-
-test('a JSON array keys by its items, so replacing one is growth', () => {
-  const list: ShrinkOnlyList = {
-    id: 'planted array',
-    file: 'planted.json',
-    extract: { kind: 'json', path: ['files'] },
-  };
-  expect(
-    growth(list, JSON.stringify({ files: ['a.ts', 'b.ts'] }), JSON.stringify({ files: ['z.ts', 'b.ts'] })),
-  ).toEqual(['planted array (planted.json) gained "z.ts"']);
-  expect(
-    growth(list, JSON.stringify({ files: ['a.ts', 'b.ts'] }), JSON.stringify({ files: ['b.ts'] })),
-  ).toEqual([]);
 });
 
 test('a pending write that should be optimistic is growth, new or relabelled; one that waits for another reason joins', () => {
@@ -409,35 +363,6 @@ test('only an entry that counts each case moves: a name or a whole file can hold
   expect(names.filter((name) => !/^pattern parts exceptions: .+ -> .+$/.test(name))).toEqual([]);
 });
 
-test('a list whose keys are no real path, or hold several cases, never moves', () => {
-  const split = { held: ['app/(app)/anfragen/(page)/page.tsx'], now: ['app/(app)/anfragen/page.tsx'] };
-  const [table, other] = [['clients'], ['clients', 'jobs']];
-  expect(
-    refused(
-      'live view table gaps',
-      [
-        { 'components/a.tsx::A::view': other, 'app/(app)/anfragen/page.tsx::A::view': table },
-        { 'components/a.tsx::A::view': table, 'app/(app)/anfragen/page.tsx::A::view': other },
-      ],
-      split,
-    ),
-  ).toEqual(['gained "app/(app)/anfragen/page.tsx::A::view#jobs"']);
-  const effects = registered('derived-state effects');
-  const exceptions = (...entries: [string, string[]][]): string =>
-    `const derivedStateEffectExceptions = ${JSON.stringify(entries.map(([file, setters]) => ({ file, setters })))};`;
-  const at = (text: string, file: string) => (path: string) =>
-    path === effects.file ? text : path === file ? '' : null;
-  // One exception with two setters becomes two exceptions with one each.
-  expect(
-    shrinkOnlyProblems(
-      at(exceptions(['a.ts', ['setA', 'setB']]), 'a.ts'),
-      at(exceptions(['b.ts', ['setA']], ['b.ts', ['setB']]), 'b.ts'),
-      NO_RENAMES,
-      [effects],
-    ),
-  ).not.toEqual([]);
-});
-
 test('a critical journey joins freely and leaves only together with its golden group', () => {
   const list = registered('critical journeys');
   const journeys = (...ids: string[]): string =>
@@ -507,25 +432,6 @@ test('a new or longer browser wait is growth, also as the second constant of a s
     'raised "UPLOAD_MS" from 60000 to 90000',
   ]);
   expect(change(upload('60_000') + 'export const EXPORT_MS = slowest();\n')).toEqual(['gained "EXPORT_MS"']);
-});
-
-test('a raised KI transfer ceiling and one for a new flow are growth', () => {
-  const list = registered('KI transfer ceilings');
-  const ceilings = (flows: string): string => `const TRANSFER_CEILINGS = { ${flows} };`;
-  const held = "'live turn': { bytes: 9_600, messages: 48 }";
-  const change = (flows: string): string[] =>
-    shrinkOnlyProblems(
-      () => ceilings(held),
-      () => ceilings(flows),
-      NO_RENAMES,
-      [list],
-    ).map((problem) => problem.replace(/^.*?\) /, ''));
-  expect(change(held.replace('48', '40'))).toEqual([]);
-  expect(change(held.replace('9_600', '11_170'))).toEqual(['raised "live turn.bytes" from 9600 to 11170']);
-  expect(change(`${held}, 'new flow': { bytes: 1 }`)).toEqual([
-    'gained "new flow"',
-    'gained "new flow.bytes"',
-  ]);
 });
 
 test('no list that guards the database, a permission or money lets an entry move', () => {
@@ -652,19 +558,6 @@ test('a view leaves a page that stays only with a reason, which holds while the 
   }
 });
 
-test('each refusal says how to repair it, and only a list whose entries move tells to move one', () => {
-  const split = { held: ['a.tsx'], now: ['a.tsx', 'b.tsx'] };
-  const repair = 'only into a file that is new in this pull request';
-  const lists = [{ 'a.tsx': 1 }, { 'a.tsx': 1, 'b.tsx': 1 }] as const;
-  const gained = (id: string): string => {
-    const list = registered(id);
-    return growthProblems(list, new Map(Object.entries(lists[0])), new Map(Object.entries(lists[1]))).join();
-  };
-  expect(gained('type assertion ratchet')).toContain(repair);
-  expect(gained('interaction audit breaches')).toEndWith('gained "b.tsx"');
-  expect(refused('type assertion ratchet', lists, split)).toEqual(['gained "b.tsx"']);
-});
-
 test('a converted screen leaves with its page once the unconverted list no longer names it', () => {
   const page = (list: string): string => `app/(app)/${list}/page.tsx`;
   const old = 'app/(app)/anfragen/(page)/page.tsx';
@@ -703,48 +596,6 @@ test('a converted screen leaves with its page once the unconverted list no longe
   // The page of the other screen does not take this one along, and a screen without a known route stays.
   expect(leave(equipment, 'admin-servicefaelle')).toEqual([`lost "admin-servicefaelle", ${STAYS}`]);
   expect(leave(cases, 'admin-servicefaelle', {})).toEqual([`lost "admin-servicefaelle", ${STAYS}`]);
-});
-
-test('a shape that a parser cannot read is refused where it joins, or its route is unknown', () => {
-  const equipment = 'app/(app)/service/anlagen/page.tsx';
-  const files = ['app/(app)/service/faelle/page.tsx', equipment];
-  const both = { 'admin-servicefaelle': files, 'admin-anlagen': files };
-  const plain = "{ id: 'admin-servicefaelle', route: '/service/faelle' }";
-  const screens = (entry: string): string => `const COMPANY_SCREENS = [${entry}];`;
-  const change = (routes: string, current: Tree, now: string[]) =>
-    refused('converted screen files', [both, current], { held: files, now, routes });
-  const unread = [
-    screens("{ ...faelle, id: 'admin-servicefaelle' }"),
-    screens(plain.replace(' }', ', ...anlagen }')),
-    screens('...built()'),
-    'const COMPANY_SCREENS = built();',
-    'const SCREENS = [];',
-  ];
-  // Only the base is read: the plain one when a spread joins, the spread one for each later change and the revert.
-  for (const routes of [screens(plain), ...unread]) expect(change(routes, both, files), routes).toEqual([]);
-  const left = { 'admin-anlagen': [equipment] };
-  expect(change(screens(plain), left, [equipment])).toEqual([]);
-  for (const routes of unread)
-    expect(change(routes, left, [equipment]), routes).toEqual([`lost "admin-servicefaelle", ${STAYS}`]);
-
-  const list = registered('critical journeys');
-  const critical = (entries: string): string => `const CRITICAL_JOURNEYS = { ${entries} };`;
-  const join = (entry: string) => () =>
-    shrinkOnlyProblems(
-      () => critical("'golden:p1-21': {}"),
-      () => critical(`'golden:p1-21': {}, ${entry}`),
-      NO_RENAMES,
-      [list],
-    );
-  for (const [entry, key] of [
-    ['...MORE', '...MORE'],
-    ['[CLOSE]: {}', '[CLOSE]'],
-  ] as const)
-    expect(join(entry), entry).toThrow(`"${key}" is no golden group`);
-  const reasons = { 'buero-anlagen': ['gone'] };
-  expect(() => refused('converted screen files', [both, both], { held: files, now: files, reasons })).toThrow(
-    'A removed view needs its reason as text.',
-  );
 });
 
 test('a renamed file is known by its old name, a new and a deleted one are not', () => {

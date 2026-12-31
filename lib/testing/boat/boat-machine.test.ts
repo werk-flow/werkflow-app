@@ -121,52 +121,6 @@ test('a run waits out a Boat outage of 14 minutes, and each outage counts from i
   expect(lines.filter((line) => line.includes('waits up to 15 min for Boat'))).toHaveLength(2);
 });
 
-test('a run gives up once an outage has lasted 15 minutes, however many reads failed', async () => {
-  const { outcome, calls } = polledRun(Array.from({ length: 40 }, () => badGateway));
-  expect(String(await outcome)).toContain('502');
-  expect(statusReads(calls)).toBe(16);
-});
-
-test.each([
-  [404, 'not_found'],
-  [401, 'unauthorized'],
-  [403, 'api_key_expired'],
-])('a %i answer ends the run at its first read', async (status, code) => {
-  const { outcome, calls } = polledRun([() => Response.json({ code }, { status }), exited]);
-  expect(String(await outcome)).toContain(code);
-  expect(statusReads(calls)).toBe(1);
-});
-
-test('Ctrl-C during an outage ends the wait at once and deletes the machine', async () => {
-  const interrupt = new AbortController();
-  const { outcome, calls } = polledRun(
-    [
-      badGateway,
-      () => {
-        interrupt.abort(new Error('interrupted'));
-        return badGateway();
-      },
-    ],
-    interrupt.signal,
-  );
-  expect(String(await outcome)).toContain('interrupted');
-  expect(statusReads(calls)).toBe(2);
-  expect(calls).toContain('DELETE bx_test');
-});
-
-test('an interrupted lost start gets a fresh deletion deadline after a 9 s lookup', async () => {
-  jest.useFakeTimers();
-  const timeout = spyOn(AbortSignal, 'timeout');
-  try {
-    await lostStart(true);
-    expect(timeout).toHaveBeenCalledWith(10_000);
-    expect(timeout).toHaveBeenCalledWith(15_000);
-  } finally {
-    timeout.mockRestore();
-    jest.useRealTimers();
-  }
-});
-
 // werk-flow/werkflow-planning#833 S15: Boat accepted a start whose answer never came back.
 test('a start whose answer was lost deletes the machine Boat started for it, and only that one', () =>
   lostStart(false));

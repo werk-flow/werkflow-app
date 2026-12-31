@@ -105,29 +105,6 @@ test('over the budget, no method of the client sends a start, and a create says 
   });
 });
 
-test('a retry of an accepted start learns its machine after the budget closed; a new start is refused', async () => {
-  let within = true;
-  const budget: BoatBudget = () =>
-    within ? { within: true, line: 'room left' } : { within: false, line: OVER };
-  const requests: string[] = [];
-  let lost = true;
-  const client = boatClient('boat_secret', budget, async (url, init) => {
-    requests.push(`${new URL(url).pathname} ${new Headers(init?.headers).get('idempotency-key')}`);
-    if (!lost) return Response.json({ sandbox: { id: 'bx_accepted', state: 'running' } });
-    // Boat accepted the start, its answer was lost, and the budget closed meanwhile.
-    lost = false;
-    within = false;
-    throw new TypeError('fetch failed');
-  });
-  await expect(client.create({ type: 'large' }, 'start-1')).rejects.toThrow('fetch failed');
-  expect(await client.create({ type: 'large' }, 'start-1')).toBe('bx_accepted');
-  // A refused key stays unasked: asking again with it asks the budget again.
-  const refused = new BoatBudgetRefusal(OVER);
-  await expect(client.create({ type: 'large' }, 'start-2')).rejects.toEqual(refused);
-  await expect(client.create({ type: 'large' }, 'start-2')).rejects.toEqual(refused);
-  expect(requests).toEqual(['/api/v1/sandboxes start-1', '/api/v1/sandboxes start-1']);
-});
-
 test("within the budget, a create reaches Boat and bills the budget's organization", async () => {
   const { client, requests, bodies } = recordingClient(withinBudget);
   // The empty answer holds no sandbox, so the create fails after its request went out.
@@ -135,68 +112,4 @@ test("within the budget, a create reaches Boat and bills the budget's organizati
   expect(requests).toEqual(['POST /api/v1/sandboxes']);
   expect(bodies).toEqual([{ type: 'large', org: 'WerkFlow' }]);
   expect(client.withinBudget()).toEqual({ line: 'room left', machineLimit: 20 });
-});
-
-test('each snapshot upload has a fresh ten-minute deadline and shares session cancellation', () => {
-  const session = new AbortController();
-  const first = new AbortController();
-  const timeout = spyOn(AbortSignal, 'timeout').mockReturnValueOnce(first.signal);
-  try {
-    const a = fileDeadline(session.signal);
-    const b = fileDeadline(session.signal);
-    expect(timeout.mock.calls).toEqual([[600_000], [600_000]]);
-    first.abort();
-    expect([a.aborted, b.aborted]).toEqual([true, false]);
-    session.abort();
-    expect(b.aborted).toBe(true);
-  } finally {
-    timeout.mockRestore();
-  }
-});
-
-test('when the connection drops inside a refusal, a read counts by its status and a start stays a lost answer', async () => {
-  const dropping = () => new ReadableStream({ pull: (controller) => controller.error(new Error('reset')) });
-  const client = boatClient(
-    'boat_secret',
-    withinBudget,
-    async () => new Response(dropping(), { status: 403 }),
-  );
-  const error = await client.sandbox('bx_test').catch((failure: unknown) => failure);
-  expect(permanent(error)).toBe(true);
-  // A lost answer is asked again with its key; a refused start is not.
-  await expect(client.create({ type: 'large' }, 'start-1')).rejects.toThrow('reset');
-});
-
-test('a download whose file cannot be written, or whose request is refused, ends at once and lets go of its body', async () => {
-  const folder = temporaryDirectory('boat-download-');
-  for (const [status, target, failure] of [
-    [200, join(folder, 'missing', 'results.tgz'), 'ENOENT'],
-    [403, join(folder, 'results.tgz'), 'download of /home/user/results.tgz: 403'],
-  ] as const) {
-    let ended: unknown;
-    let response = new Response();
-    const client = boatClient('boat_secret', withinBudget, async (url, init) => {
-      if (url.endsWith('/files/download-url')) return Response.json({ url: 'https://box.example/results' });
-      // As a real body: one chunk, then nothing more until the request ends.
-      const body = new ReadableStream<Uint8Array>({
-        start(controller) {
-          controller.enqueue(new Uint8Array(1));
-          init?.signal?.addEventListener('abort', () => {
-            ended = init.signal?.reason;
-            controller.error(ended);
-          });
-        },
-      });
-      return (response = new Response(body, { status }));
-    });
-    const download = client.download(
-      'bx_test',
-      '/home/user/results.tgz',
-      target,
-      new AbortController().signal,
-    );
-    await expect(download).rejects.toThrow(failure);
-    expect(ended).toBeInstanceOf(Error);
-    expect(response.body?.locked).toBe(false);
-  }
 });

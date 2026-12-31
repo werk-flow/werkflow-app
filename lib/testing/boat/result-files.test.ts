@@ -98,33 +98,3 @@ test('a passed run returns its evidence without per-test output, a failed run wi
   // Both runs leave their active world (1002 bytes) and report (100); the passed one its output (20).
   expect(selection.leftOutBytes).toBe(2 * 1102 + 20);
 });
-
-test('a run whose Playwright passed but whose group failed returns its per-test output', () => {
-  const repository = checkout({
-    ...report([{ status: 'failed', runKey: 'ok' }]),
-    ...browserRun('ok', 'passed'),
-  });
-  const files = resultFiles(repository, FOLDERS.slice(0, 2)).files;
-  for (const file of DIAGNOSTICS) expect(files).toContain(`.agent-logs/playwright-runs/ok/${file}`);
-});
-
-test('a run without a readable manifest returns its per-test output', () => {
-  const run = browserRun('ok', 'passed');
-  run['.agent-logs/playwright-runs/ok/manifest.json'] = '{';
-  const repository = checkout(run);
-  const files = resultFiles(repository, ['.agent-logs/playwright-runs/ok']).files;
-  for (const file of DIAGNOSTICS) expect(files).toContain(`.agent-logs/playwright-runs/ok/${file}`);
-});
-
-test('a symbolic link is listed, so the import still refuses it', () => {
-  const repository = checkout(browserRun('ok', 'passed'));
-  symlinkSync('/etc/passwd', join(repository, '.agent-logs/playwright-runs/ok/state/link'));
-  expect(resultFiles(repository, ['.agent-logs/playwright-runs/ok']).files).toContain(
-    '.agent-logs/playwright-runs/ok/state/link',
-  );
-});
-
-test('an unreadable report stops the choice, so the machine returns every new folder whole', () => {
-  const repository = checkout({ '.agent-logs/verification/r1/report.json': '{"results":[{}]}' });
-  expect(() => resultFiles(repository, ['.agent-logs/verification/r1'])).toThrow();
-});

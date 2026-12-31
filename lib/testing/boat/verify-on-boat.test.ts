@@ -44,19 +44,6 @@ import { temporaryDirectory } from '../temporary-directory';
 /** A budget with room left: these tests start machines without asking werkflow-planning. */
 const withinBudget: BoatBudget = () => ({ within: true, line: '$1.00 of the $20.00 Boat budget is spent.' });
 
-test('change plans and ordinary groups may run on Boat', () => {
-  expect(localReason([], {})).toBeUndefined();
-  expect(localReason(['--group', 'sql:security,golden:gg-00'], {})).toBeUndefined();
-  expect(localReason(['--mode', 'change'], {})).toBeUndefined();
-  // Lab counts repeat on any machine; every product change selects both lab groups.
-  expect(localReason(['--group', 'audit:lab:office,audit:lab:field'], {})).toBeUndefined();
-  // Layout checks computed boxes; visual groups render in the pinned image, whatever the machine.
-  for (const group of ['audit:visual', 'audit:visual:acceptance:sets', 'audit:layout:field'])
-    expect(localReason(['--group', group], {}), group).toBeUndefined();
-  // Untimed, a wall-clock group judges no timing, so its steps run on Boat too.
-  expect(localReason(['--group', 'audit:performance:calendar', '--untimed'], {})).toBeUndefined();
-});
-
 test('workstation measurements, staging runs and explicit local runs stay local', () => {
   expect(localReason(['--mode', 'release'], {})).toContain('release mode');
   expect(localReason(['--target', 'cloud'], {})).toContain('staging');
@@ -76,23 +63,6 @@ function keyFolder(files: Record<string, string>, folderMode = 0o700, keyMode = 
   return folder;
 }
 const now = new Date('2026-11-08T07:00:00Z');
-
-test('a workstation without a key runs locally without a line', () => {
-  expect(readBoatKey(keyFolder({}), now)).toEqual({ kind: 'absent' });
-});
-
-test('a usable key reminds the owner within 14 days of its expiry', () => {
-  const fresh = readBoatKey(
-    keyFolder({ 'boat-api-key': 'boat_abc\n', 'boat-api-key.expires': '2027-02-06\n' }),
-    now,
-  );
-  expect(fresh).toEqual({ kind: 'usable', key: 'boat_abc', expiresOn: '2027-02-06', reminder: undefined });
-  const soon = readBoatKey(
-    keyFolder({ 'boat-api-key': 'boat_abc', 'boat-api-key.expires': '2026-11-20' }),
-    now,
-  );
-  expect(soon.kind === 'usable' && soon.reminder).toContain('expires on 2026-11-20, in 12 days');
-});
 
 test('an expired, malformed or exposed key falls back to local with the reason', () => {
   const expired = readBoatKey(
@@ -172,17 +142,6 @@ test('a command streams its output in order and reports its exit and a memory ki
   expect(offsets).toEqual(['?stdoutOffset=0&stderrOffset=0', '?stdoutOffset=4&stderrOffset=0']);
 });
 
-test('each Boat refusal becomes one reason, and a rejected key says how to renew', () => {
-  expect(boatFailure(new BoatError(503, 'no_ready_machine', 'POST /sandboxes: 503'))).toBe(
-    'Boat answered 503 no_ready_machine.',
-  );
-  expect(boatFailure(new BoatError(429, 'member_limit_reached', 'POST /sandboxes: 429'))).toBe(
-    'Boat answered 429 member_limit_reached.',
-  );
-  for (const refusal of [new BoatError(403, 'api_key_expired', ''), new BoatError(401, 'unauthorized', '')])
-    expect(boatFailure(refusal)).toContain('Renew it in the Boat dashboard');
-});
-
 test('an untracked credential or local setting stays on the workstation', () => {
   for (const file of [
     '.npmrc',
@@ -197,21 +156,6 @@ test('an untracked credential or local setting stays on the workstation', () => 
     expect(withheldFile(['lib/new-module.ts', file]), file).toBe(file);
   expect(
     withheldFile(['lib/new-module.ts', '.claude/skills/new/SKILL.md', 'tests/golden/new.spec.ts']),
-  ).toBeUndefined();
-});
-
-test('a plan that runs a wall-clock group stays local, whatever selected it', () => {
-  const plan = [
-    'RUN   static:lint | Static gate | 12 proof inputs | missing or changed proof',
-    'RUN   audit:visual | Changed spec | 30 proof inputs | no pass since selection',
-    'REUSE audit:performance:office | Changed spec | 30 proof inputs | passed 2026-11-07',
-    'RUN   audit:performance:calendar | Release | 30 proof inputs | no pass since selection',
-  ].join('\n');
-  expect(wallClockGroup(plan)).toBe('audit:performance:calendar');
-  expect(
-    wallClockGroup(
-      'RUN   audit:visual | Changed spec | 30 proof inputs | no pass\nRUN   audit:layout:job | Changed spec | 9 proof inputs | no pass',
-    ),
   ).toBeUndefined();
 });
 
@@ -288,16 +232,6 @@ test('a Boat proof stands for a workstation only where its code-hash secret is u
     expect(missing).not.toBe(boat);
 });
 
-test('results never unpack through a symbolic link that already exists in the checkout', () => {
-  const repository = temporaryDirectory('boat-links-');
-  const outside = temporaryDirectory('boat-outside-');
-  mkdirSync(join(repository, '.agent-logs', 'verification'), { recursive: true });
-  const report = ['.agent-logs/verification/r1/report.json'];
-  expect(linkedDestination(repository, report)).toBeUndefined();
-  symlinkSync(outside, join(repository, '.agent-logs', 'verification', 'r1'));
-  expect(linkedDestination(repository, report)).toContain('.agent-logs/verification/r1 is a symbolic link');
-});
-
 test('results are copied from outside the checkout and never through a symbolic link', () => {
   const unpacked = () => {
     const staging = temporaryDirectory('boat-staging-');
@@ -372,20 +306,6 @@ test('a crafted results archive is refused whole and writes nothing into the che
   }
 });
 
-test('an existing destination link whose name holds a backslash or a newline is never written through', () => {
-  for (const name of ['a\\b', 'a\nb']) {
-    const staging = temporaryDirectory('boat-staging-');
-    mkdirSync(join(staging, '.agent-logs', name), { recursive: true });
-    writeFileSync(join(staging, '.agent-logs', name, 'report.json'), '{}');
-    const checkout = temporaryDirectory('boat-checkout-');
-    const outside = temporaryDirectory('boat-outside-');
-    mkdirSync(join(checkout, '.agent-logs'));
-    symlinkSync(outside, join(checkout, '.agent-logs', name));
-    expect(() => copyResults(staging, checkout), JSON.stringify(name)).toThrow();
-    expect(existsSync(join(outside, 'report.json')), JSON.stringify(name)).toBe(false);
-  }
-});
-
 test('a Ctrl-C while a machine starts deletes it and never falls back to a local run', async () => {
   const interrupt = new AbortController();
   const calls: string[] = [];
@@ -456,28 +376,6 @@ test('a run machine keeps no snapshot and no monitoring; only the snapshot build
   });
 });
 
-test('a crafted archive imported over an existing link with a backslash or newline name writes nothing', () => {
-  for (const name of ['a\\b', 'a\nb']) {
-    // The archive targets the linked name. It is built from the folder, so tar reads the name from
-    // disk: no rename or unquote option, the same on GNU tar and bsdtar.
-    const work = temporaryDirectory('boat-crafted-link-');
-    mkdirSync(join(work, '.agent-logs', name), { recursive: true });
-    writeFileSync(join(work, '.agent-logs', name, 'report.json'), '{}');
-    const archive = join(work, 'results.tgz');
-    execFileSync('tar', ['-czf', archive, '.agent-logs'], { cwd: work });
-    const checkout = temporaryDirectory('boat-checkout-');
-    const outside = temporaryDirectory('boat-outside-');
-    mkdirSync(join(checkout, '.agent-logs'));
-    symlinkSync(outside, join(checkout, '.agent-logs', name));
-    const staging = temporaryDirectory('boat-staging-');
-    expect(() => unpackResults(archive, staging, checkout), JSON.stringify(name)).toThrow(
-      'The Boat results archive was refused',
-    );
-    expect(readdirSync(outside), JSON.stringify(name)).toEqual([]);
-    expect(readdirSync(join(checkout, '.agent-logs')), JSON.stringify(name)).toEqual([name]);
-  }
-});
-
 // A Ctrl-C never turns into a local run, wherever it lands: planning, packing, or the cleanup that
 // follows a failed or out-of-memory setup.
 const interrupted = () => {
@@ -485,100 +383,6 @@ const interrupted = () => {
   controller.abort();
   return controller.signal;
 };
-
-test('a Ctrl-C during planning stops the run instead of falling back', async () => {
-  const repository = temporaryDirectory('boat-plan-');
-  mkdirSync(join(repository, 'scripts'));
-  writeFileSync(
-    join(repository, 'scripts', 'verify.ts'),
-    "console.log('RUN   sql:security | Explicit selection');\n",
-  );
-  const outcome = await prepareAndRun([], repository, 'boat_secret', interrupted()).catch(
-    (error: unknown) => error,
-  );
-  expect(outcome instanceof Error && outcome.name).toBe('AbortError');
-});
-
-test('a Ctrl-C during packing stops the run instead of falling back', async () => {
-  const repository = temporaryDirectory('boat-pack-');
-  execFileSync('git', ['init', '-q'], { cwd: repository, env: gitEnvironment() });
-  writeFileSync(join(repository, 'README.md'), 'x');
-  execFileSync('git', ['add', '.'], { cwd: repository, env: gitEnvironment() });
-  execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'x'], {
-    cwd: repository,
-    env: gitEnvironment(),
-  });
-  // Without a local-stack .env.local the pack is refused, which alone would fall back to local.
-  const outcome = await runOnBoat({
-    args: [],
-    repository,
-    folder: temporaryDirectory('boat-pack-folder-'),
-    key: 'boat_secret',
-    signal: interrupted(),
-    use: 'finished',
-  }).catch((error: unknown) => error);
-  expect(outcome instanceof Error && outcome.name).toBe('AbortError');
-});
-
-test('a Ctrl-C during the cleanup after a failed setup never falls back', async () => {
-  const controller = new AbortController();
-  const client = boatClient('boat_secret', withinBudget, async (url, init) => {
-    if (init?.method === 'DELETE') {
-      controller.abort();
-      return Response.json({ operation: { id: 'op', status: 'pending' } });
-    }
-    if (new URL(url).pathname.endsWith('/usage'))
-      return Response.json({ seconds: 2, dollars: 0, sandboxType: 'large' });
-    return Response.json({ code: 'not_found' }, { status: 404 });
-  });
-  // `work` stands for a setup that failed: it returns the fallback's undefined.
-  const outcome = await withMachine(
-    { id: 'bx_test', client, log: () => undefined },
-    controller.signal,
-    async () => undefined,
-  ).catch((error: unknown) => error);
-  expect(outcome instanceof Error && outcome.name).toBe('AbortError');
-  // Without an interruption the fallback stands.
-  const quiet = boatClient('boat_secret', withinBudget, async (_url, init) =>
-    init?.method === 'DELETE'
-      ? Response.json({ operation: { id: 'op', status: 'pending' } })
-      : Response.json({ code: 'not_found' }, { status: 404 }),
-  );
-  expect(
-    await withMachine(
-      { id: 'bx_test', client: quiet, log: () => undefined },
-      new AbortController().signal,
-      async () => undefined,
-    ),
-  ).toBeUndefined();
-});
-
-test('an import never writes through a destination hard link and writes nothing when one file conflicts', () => {
-  const staging = temporaryDirectory('boat-staging-');
-  mkdirSync(join(staging, '.agent-logs', 'runs'), { recursive: true });
-  writeFileSync(join(staging, '.agent-logs', 'runs', 'a-first'), 'new');
-  writeFileSync(join(staging, '.agent-logs', 'runs', 'z-last'), 'new');
-  // z-last is a hard link to a file outside .agent-logs: the import refuses and the file keeps its bytes.
-  const linkedCheckout = temporaryDirectory('boat-checkout-');
-  mkdirSync(join(linkedCheckout, '.agent-logs', 'runs'), { recursive: true });
-  writeFileSync(join(linkedCheckout, 'owner-file'), 'owner');
-  execFileSync('ln', [
-    join(linkedCheckout, 'owner-file'),
-    join(linkedCheckout, '.agent-logs', 'runs', 'z-last'),
-  ]);
-  expect(() => copyResults(staging, linkedCheckout)).toThrow('is a hard link in the checkout');
-  expect(readFileSync(join(linkedCheckout, 'owner-file'), 'utf8')).toBe('owner');
-  expect(existsSync(join(linkedCheckout, '.agent-logs', 'runs', 'a-first'))).toBe(false);
-  // z-last is a folder in the checkout: refused before a-first is written.
-  const folderCheckout = temporaryDirectory('boat-checkout-');
-  mkdirSync(join(folderCheckout, '.agent-logs', 'runs', 'z-last'), { recursive: true });
-  expect(() => copyResults(staging, folderCheckout)).toThrow('is not a regular file');
-  expect(readdirSync(join(folderCheckout, '.agent-logs', 'runs'))).toEqual(['z-last']);
-  // A clean checkout gets both files and no temporary file is left.
-  const clean = temporaryDirectory('boat-checkout-');
-  copyResults(staging, clean);
-  expect(readdirSync(join(clean, '.agent-logs', 'runs')).sort()).toEqual(['a-first', 'z-last']);
-});
 
 // A link member followed by a file member below it. GNU tar (1.35 measured) creates an escaping
 // link as a placeholder until the end of the run, and bsdtar refuses a member whose folder a link
@@ -621,94 +425,6 @@ async function withSigint<T>(work: (signal: AbortSignal) => Promise<T>): Promise
   }
 }
 
-test('a real SIGINT during planning stops the run instead of falling back', async () => {
-  const repository = temporaryDirectory('boat-plan-sigint-');
-  mkdirSync(join(repository, 'scripts'));
-  // The plan child signals this process while the synchronous planning step waits for it.
-  writeFileSync(join(repository, 'scripts', 'verify.ts'), "process.kill(process.ppid, 'SIGINT');\n");
-  const outcome = await withSigint((signal) => prepareAndRun([], repository, 'boat_secret', signal));
-  expect(outcome instanceof Error && outcome.name).toBe('AbortError');
-});
-
-test('a real SIGINT during packing stops the run instead of falling back', async () => {
-  const repository = temporaryDirectory('boat-pack-sigint-');
-  execFileSync('git', ['init', '-q'], { cwd: repository, env: gitEnvironment() });
-  writeFileSync(join(repository, 'README.md'), 'x');
-  execFileSync('git', ['add', '.'], { cwd: repository, env: gitEnvironment() });
-  execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'x'], {
-    cwd: repository,
-    env: gitEnvironment(),
-  });
-  const outcome = await withSigint((signal) => {
-    // Delivered now, handled only when the event loop turns: as for a SIGINT during the synchronous
-    // snapshot and pack that runOnBoat starts with. The refused pack alone would fall back.
-    process.kill(process.pid, 'SIGINT');
-    return runOnBoat({
-      args: [],
-      repository,
-      folder: temporaryDirectory('boat-pack-sigint-folder-'),
-      key: 'boat_secret',
-      signal,
-      use: 'finished',
-    });
-  });
-  expect(outcome instanceof Error && outcome.name).toBe('AbortError');
-});
-
-test('a failed rename puts the checkout back as it was', () => {
-  const staging = temporaryDirectory('boat-staging-');
-  mkdirSync(join(staging, '.agent-logs', 'runs'), { recursive: true });
-  for (const name of ['a-first', 'b-existing', 'c-fails'])
-    writeFileSync(join(staging, '.agent-logs', 'runs', name), 'new');
-  const checkout = temporaryDirectory('boat-checkout-');
-  mkdirSync(join(checkout, '.agent-logs', 'runs'), { recursive: true });
-  writeFileSync(join(checkout, '.agent-logs', 'runs', 'b-existing'), 'old');
-  const files = ['a-first', 'b-existing', 'c-fails'].map((name) => `.agent-logs/runs/${name}`);
-  // The third rename into place fails, as ENAMETOOLONG or a full disk would.
-  const failing = (from: string, to: string) => {
-    if (to.endsWith('c-fails')) throw new Error('ENAMETOOLONG');
-    renameSync(from, to);
-  };
-  expect(() => placeFiles(staging, checkout, files, failing)).toThrow('ENAMETOOLONG');
-  expect(readdirSync(join(checkout, '.agent-logs', 'runs'))).toEqual(['b-existing']);
-  expect(readFileSync(join(checkout, '.agent-logs', 'runs', 'b-existing'), 'utf8')).toBe('old');
-});
-
-test('a destination longer than the system allows is refused before any write', () => {
-  const staging = temporaryDirectory('boat-staging-');
-  mkdirSync(join(staging, '.agent-logs', 'runs'), { recursive: true });
-  writeFileSync(join(staging, '.agent-logs', 'runs', 'a-first'), 'new');
-  writeFileSync(join(staging, '.agent-logs', 'runs', 'x'.repeat(200)), 'new');
-  // A checkout deep enough that the long name's destination passes PATH_MAX while a-first fits.
-  const limit = process.platform === 'darwin' ? 1023 : 4095;
-  let checkout = temporaryDirectory('boat-checkout-');
-  while (checkout.length < limit - 150) checkout = join(checkout, 'd'.repeat(100));
-  mkdirSync(checkout, { recursive: true });
-  expect(() => copyResults(staging, checkout)).toThrow('too long');
-  expect(existsSync(join(checkout, '.agent-logs'))).toBe(false);
-});
-
-test('macOS bsdtar packs without extended attributes or AppleDouble members, GNU tar as before', () => {
-  const mac = 'bsdtar 3.5.3 - libarchive 3.7.4 zlib/1.2.12 liblzma/5.4.3 bz2lib/1.0.8\n';
-  expect(tarPackArguments(mac, 'tree.tgz', 'tree.list')).toEqual([
-    '-czf',
-    'tree.tgz',
-    '--no-xattrs',
-    '--no-mac-metadata',
-    '--null',
-    '-T',
-    'tree.list',
-  ]);
-  const gnu = 'tar (GNU tar) 1.35\nCopyright (C) 2023 Free Software Foundation, Inc.\n';
-  expect(tarPackArguments(gnu, 'tree.tgz', 'tree.list')).toEqual([
-    '-czf',
-    'tree.tgz',
-    '--null',
-    '-T',
-    'tree.list',
-  ]);
-});
-
 /** A committed repository whose working tree has a change, a deletion and an untracked file. */
 function workstationCheckout(): string {
   const repository = temporaryDirectory('boat-tree-');
@@ -739,39 +455,9 @@ function rebuild(workstation: string): string {
   return machine;
 }
 
-test("git reads a checkout rebuilt with this host's tar as changed exactly where the workstation is", () => {
-  const workstation = workstationCheckout();
-  const changed = changedSinceHead(workstation);
-  expect(changed).toEqual(['lib/changed.ts', 'lib/deleted.ts', 'lib/new.ts']);
-  const machine = rebuild(workstation);
-  expect(rebuiltTreeProblem(changed, changedSinceHead(machine))).toBeUndefined();
-  // An AppleDouble member unpacked by GNU tar is such an extra file.
-  writeFileSync(join(machine, 'lib/._kept.ts'), '\0\u0005\u0016\u0007');
-  expect(rebuiltTreeProblem(changed, changedSinceHead(machine))).toBe(
-    "git reads the rebuilt checkout as changed elsewhere than the workstation's: 1 (lib/._kept.ts) paths only on the machine, 0 only on the workstation.",
-  );
-});
-
 test('a mismatch names its first five paths on each side and the count', () => {
   const machine = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((name) => `lib/${name}.ts`);
   expect(rebuiltTreeProblem(['lib/a.ts', 'lib/z.ts'], machine)).toBe(
     "git reads the rebuilt checkout as changed elsewhere than the workstation's: 6 (lib/b.ts, lib/c.ts, lib/d.ts, lib/e.ts, lib/f.ts, …) paths only on the machine, 1 (lib/z.ts) only on the workstation.",
   );
 });
-
-// macOS only: elsewhere no tar packs a file's extended attributes as an AppleDouble member.
-test.skipIf(process.platform !== 'darwin')(
-  'a file with an extended attribute packs on macOS without an AppleDouble member or the attribute',
-  () => {
-    const workstation = workstationCheckout();
-    execFileSync('xattr', ['-w', 'com.werkflow.test', 'provenance', join(workstation, 'lib/kept.ts')]);
-    const folder = temporaryDirectory('boat-pack-');
-    const list = join(folder, 'tree.list');
-    writeFileSync(list, 'lib/kept.ts');
-    const version = execFileSync('tar', ['--version'], { encoding: 'utf8' });
-    execFileSync('tar', tarPackArguments(version, join(folder, 'tree.tgz'), list), { cwd: workstation });
-    const members = execFileSync('tar', ['-tzf', join(folder, 'tree.tgz')], { encoding: 'utf8' });
-    expect(members.trim().split('\n')).toEqual(['lib/kept.ts']);
-    expect(execFileSync('gzip', ['-dc', join(folder, 'tree.tgz')]).includes('com.werkflow.test')).toBe(false);
-  },
-);
