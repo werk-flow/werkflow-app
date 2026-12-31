@@ -15,7 +15,10 @@ import {
   DialogClose,
 } from '@/components/ui/dialog';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
-import { useJobDetailRefreshGate } from '@/components/auftraege/job-detail/use-job-detail-refresh-gate';
+import {
+  JobDetailRefreshGate,
+  useJobDetailRefreshHolds,
+} from '@/components/auftraege/job-detail/use-job-detail-refresh-gate';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { ownWrites } from '@/lib/realtime/own-writes';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
@@ -98,9 +101,9 @@ export function RouteRefreshFixture(): React.JSX.Element {
 
 const OFFICE_JOB = { clientId: 'client-1', siteId: 'site-1', contactId: 'contact-1' };
 function OfficeJob({ children }: { children?: ReactNode }): React.JSX.Element {
-  useJobDetailRefreshGate(OFFICE_JOB, true);
   return (
     <BannerProvider>
+      <JobDetailRefreshGate job={OFFICE_JOB} isAdminOrManager {...useJobDetailRefreshHolds()} />
       <h1>Auftrag im Büro</h1>
       {children}
       <JobInstructionItemsCard
