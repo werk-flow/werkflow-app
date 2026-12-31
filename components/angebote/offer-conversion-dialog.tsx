@@ -4,11 +4,9 @@ import { useState } from 'react';
 
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { useHydrated } from '@/hooks/use-hydrated';
 import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
@@ -51,26 +49,6 @@ function ownWorkLabel(offer: ConvertibleOffer): string | null {
   const own = offer.work;
   if (!own || own.kind === 'request') return null;
   return `${own.kind === 'job' ? 'Auftrag' : 'Projekt'} ${own.label}`;
-}
-
-/**
- * „In Arbeit übernehmen“ of an accepted offer. Once the page shows the work
- * (`converted`) the trigger goes, but an open dialog stays until its
- * conversion has settled and its banner shows.
- */
-export function ConvertOfferButton({ offer, converted }: { offer: ConvertibleOffer; converted: boolean }) {
-  const hydrated = useHydrated();
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      {!converted && (
-        <Button type="button" disabled={!hydrated} onClick={() => setOpen(true)}>
-          In Arbeit übernehmen
-        </Button>
-      )}
-      {open && <OfferConversionDialog offer={offer} onClose={() => setOpen(false)} />}
-    </>
-  );
 }
 
 function useConversion(offer: ConvertibleOffer, onClose: () => void) {
@@ -131,7 +109,8 @@ function useConversion(offer: ConvertibleOffer, onClose: () => void) {
   };
 }
 
-function OfferConversionDialog({ offer, onClose }: { offer: ConvertibleOffer; onClose: () => void }) {
+/** „In Arbeit übernehmen“ of an accepted offer. */
+export function OfferConversionDialog({ offer, onClose }: { offer: ConvertibleOffer; onClose: () => void }) {
   const { ownWork, target, setTarget, title, setTitle, titleError, error, isPending, submit } = useConversion(
     offer,
     onClose,

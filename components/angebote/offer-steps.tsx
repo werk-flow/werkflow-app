@@ -1,0 +1,66 @@
+'use client';
+
+import { createContext, type ReactNode, use, useState } from 'react';
+
+import type { OfferDetail, OfferRevision } from '@/lib/offers/types';
+import { type AcceptanceRevision, AcceptOfferDialog } from './offer-acceptance-dialog';
+import { OfferConversionDialog } from './offer-conversion-dialog';
+import { OfferReasonDialog, type OfferReasonStep } from './offer-decision-reason';
+import { StartOfferRevisionDialog } from './offer-revision-start';
+import { OfferPreviewDialog } from './offer-sending';
+
+type OpenedStep =
+  | { step: 'vorschau' | 'revision' | 'umwandeln' }
+  | { step: 'begruenden'; reason: OfferReasonStep }
+  | { step: 'annehmen'; sent: AcceptanceRevision };
+
+const OfferStepContext = createContext<((step: OpenedStep) => void) | null>(null);
+
+/** Opens a step of the offer from wherever its page shows the control. */
+export function useOpenOfferStep(): (step: OpenedStep) => void {
+  const open = use(OfferStepContext);
+  if (!open) throw new Error('useOpenOfferStep needs OfferSteps');
+  return open;
+}
+
+/**
+ * The offer's dialogs, outside the draft form and the record that replace each other. A step that
+ * changes the status takes its control off the page; its dialog stays until the change has settled
+ * and its banner shows.
+ */
+export function OfferSteps({
+  offer,
+  newest,
+  children,
+}: {
+  offer: OfferDetail;
+  /** The newest sent revision, if one was sent. */
+  newest: OfferRevision | undefined;
+  children: ReactNode;
+}) {
+  const [opened, setOpened] = useState<OpenedStep | null>(null);
+  const close = () => setOpened(null);
+  return (
+    <OfferStepContext value={setOpened}>
+      {children}
+      {opened?.step === 'vorschau' && (
+        <OfferPreviewDialog offer={offer} sendable={offer.status === 'entwurf'} onClose={close} />
+      )}
+      {opened?.step === 'annehmen' && newest && (
+        <AcceptOfferDialog offer={offer} revision={newest} sent={opened.sent} onClose={close} />
+      )}
+      {opened?.step === 'begruenden' && (
+        <OfferReasonDialog offer={offer} step={opened.reason} onClose={close} />
+      )}
+      {opened?.step === 'umwandeln' && <OfferConversionDialog offer={offer} onClose={close} />}
+      {newest && (
+        <StartOfferRevisionDialog
+          offer={offer}
+          sentRevision={newest.revision}
+          open={opened?.step === 'revision'}
+          onOpenChange={(open) => setOpened(open ? { step: 'revision' } : null)}
+        />
+      )}
+    </OfferStepContext>
+  );
+}

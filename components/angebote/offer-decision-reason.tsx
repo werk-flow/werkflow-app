@@ -4,10 +4,8 @@ import { useState } from 'react';
 
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
-import { useHydrated } from '@/hooks/use-hydrated';
 import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
@@ -56,21 +54,18 @@ type DecidableOffer = Pick<OfferDetail, 'id' | 'offerNumber' | 'version' | 'stat
 /** What each reason step records, says and confirms. */
 const STEPS = {
   abgelehnt: {
-    trigger: 'Ablehnung erfassen',
     title: 'Ablehnung erfassen',
     description:
       'Halte fest, dass der Kunde das Angebot abgelehnt hat. Danach lässt es sich nicht mehr annehmen oder bearbeiten.',
     banner: 'ist als abgelehnt erfasst.',
   },
   zurueckgezogen: {
-    trigger: 'Zurückziehen',
     title: 'Angebot zurückziehen',
     description:
       'Halte fest, dass du das Angebot zurückziehst. Danach lässt es sich nicht mehr annehmen oder bearbeiten.',
     banner: 'ist zurückgezogen.',
   },
   annahme: {
-    trigger: 'Annahme zurücknehmen',
     title: 'Annahme zurücknehmen',
     description:
       'Nimm eine irrtümlich erfasste Annahme zurück. Sie bleibt im Verlauf, als zurückgenommen markiert, und das Angebot gilt wieder als gesendet.',
@@ -78,25 +73,10 @@ const STEPS = {
   },
 } as const;
 
-/**
- * A step that needs a reason: „Ablehnung erfassen“, „Zurückziehen“ of a sent
- * offer, or „Annahme zurücknehmen“ of a mistaken Annahme.
- */
-export function OfferReasonButton({ offer, step }: { offer: DecidableOffer; step: keyof typeof STEPS }) {
-  const hydrated = useHydrated();
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button type="button" variant="outline" disabled={!hydrated} onClick={() => setOpen(true)}>
-        {STEPS[step].trigger}
-      </Button>
-      {open && <OfferReasonDialog offer={offer} step={step} onClose={() => setOpen(false)} />}
-    </>
-  );
-}
+export type OfferReasonStep = keyof typeof STEPS;
 
 /** The reason, its field error once submitted, and the submit that records the step. */
-function useReasonStep(offer: DecidableOffer, step: keyof typeof STEPS, onClose: () => void) {
+function useReasonStep(offer: DecidableOffer, step: OfferReasonStep, onClose: () => void) {
   const { showBanner } = useBanner();
   // One key per pressed reason: an unchanged press after a lost answer gets the first record, and a
   // corrected reason is a new attempt, which a recorded decision refuses instead of answering.
@@ -140,13 +120,17 @@ function useReasonStep(offer: DecidableOffer, step: keyof typeof STEPS, onClose:
   return { reason, setReason, reasonError: attempted ? reasonError : undefined, error, isPending, submit };
 }
 
-function OfferReasonDialog({
+/**
+ * A step that needs a reason: „Ablehnung erfassen“, „Zurückziehen“ of a sent
+ * offer, or „Annahme zurücknehmen“ of a mistaken Annahme.
+ */
+export function OfferReasonDialog({
   offer,
   step,
   onClose,
 }: {
   offer: DecidableOffer;
-  step: keyof typeof STEPS;
+  step: OfferReasonStep;
   onClose: () => void;
 }) {
   const { reason, setReason, reasonError, error, isPending, submit } = useReasonStep(offer, step, onClose);

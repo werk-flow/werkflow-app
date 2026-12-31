@@ -1,6 +1,6 @@
 'use client';
 
-import { ExternalLink, FileText } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 
 import { PdfFrame, usePdfRead } from '@/components/shared/pdf-frame';
@@ -61,26 +61,6 @@ const SEND_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
 };
 
 const CHANNEL_FIELD_ID = 'offer-send-channel';
-
-/**
- * „Vorschau“ of a draft, for the page header; the preview is where the office records it as sent.
- * Once the page shows the offer sent (`sendable` false) the trigger goes, but an open preview stays
- * until its send has settled and its banner shows.
- */
-export function OfferSendActions({ offer, sendable }: { offer: SendableOffer; sendable: boolean }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      {sendable && (
-        <Button type="button" variant="outline" onClick={() => setOpen(true)}>
-          <FileText className="size-4" />
-          Vorschau
-        </Button>
-      )}
-      {open && <OfferPreviewDialog offer={offer} sendable={sendable} onClose={() => setOpen(false)} />}
-    </>
-  );
-}
 
 /** „Gesendet per“: how the office says it sent the offer; nothing is preselected. */
 function ChannelField({
@@ -199,7 +179,7 @@ function useDraftVersions(offer: SendableOffer, sendable: boolean): [number, num
  * and the server files exactly the PDF shown here, or refuses when its
  * rendering changed since. WerkFlow sends nothing itself.
  */
-function OfferPreviewDialog({
+export function OfferPreviewDialog({
   offer,
   sendable,
   onClose,

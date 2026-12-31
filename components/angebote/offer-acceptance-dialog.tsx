@@ -1,6 +1,5 @@
 'use client';
 
-import { CheckCircle2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import { UPLOAD_ORGANIZATION_CHANGED } from '@/components/dokumente/document-upload-rows';
@@ -14,7 +13,6 @@ import { FileInput } from '@/components/ui/file-input';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { useHydrated } from '@/hooks/use-hydrated';
 import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
@@ -75,47 +73,6 @@ const ACCEPT_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
 export type AcceptanceRevision = SentRevision & { organizationId: string };
 
 type AcceptableOffer = Pick<OfferDetail, 'id' | 'offerNumber' | 'version' | 'status'>;
-
-/**
- * „Annahme erfassen“ of the newest sent revision: who accepted it, on which
- * day and how, with the chosen Bedarfs- and Alternativpositionen and, when the
- * revision offers „Skonto für Anzahlung“, the tier the customer ticked. The
- * office states what it observed; WerkFlow checks no signature. Once the page
- * shows the decision (`sent` null) the trigger goes, but an open dialog stays
- * on the revision it opened with until its Annahme has settled and its banner
- * shows.
- */
-export function AcceptOfferButton({
-  offer,
-  revision,
-  sent,
-}: {
-  offer: AcceptableOffer;
-  revision: Pick<OfferRevision, 'revision' | 'sentOn' | 'validUntil'>;
-  /** The revision's content and tiers while the customer's decision is open; null once it is decided. */
-  sent: AcceptanceRevision | null;
-}) {
-  const hydrated = useHydrated();
-  const [opened, setOpened] = useState<AcceptanceRevision | null>(null);
-  return (
-    <>
-      {sent && (
-        <Button
-          type="button"
-          variant={offer.status === 'entwurf' ? 'outline' : 'default'}
-          disabled={!hydrated}
-          onClick={() => setOpened(sent)}
-        >
-          <CheckCircle2 className="size-4" />
-          Annahme erfassen
-        </Button>
-      )}
-      {opened && (
-        <AcceptOfferDialog offer={offer} revision={revision} sent={opened} onClose={() => setOpened(null)} />
-      )}
-    </>
-  );
-}
 
 type Revision = Pick<OfferRevision, 'revision' | 'sentOn' | 'validUntil'>;
 /** With the tier the customer ticked, or none; one is required when the revision offers tiers. */
@@ -246,7 +203,14 @@ function useAcceptOffer(
   return { form, update, errors: attempted ? errors : {}, error, isPending, submit };
 }
 
-function AcceptOfferDialog({
+/**
+ * „Annahme erfassen“ of the newest sent revision: who accepted it, on which
+ * day and how, with the chosen Bedarfs- and Alternativpositionen and, when the
+ * revision offers „Skonto für Anzahlung“, the tier the customer ticked. The
+ * office states what it observed; WerkFlow checks no signature. `sent` is the
+ * revision the dialog opened with, also once the page shows the decision.
+ */
+export function AcceptOfferDialog({
   offer,
   revision,
   sent,
