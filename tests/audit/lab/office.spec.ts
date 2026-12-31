@@ -10,12 +10,12 @@ import { openTimeApprovals } from '../../golden/support/steps/time-entries';
 import {
   fillJobNumber,
   jobFormField,
-  visibleJobSearch,
   workCreateButton,
   workCreateDialog,
   workCreateSubmit,
   workCreateTab,
-} from '../../golden/support/steps/work';
+} from '../../golden/support/steps/work-creation';
+import { visibleJobSearch } from '../../golden/support/steps/work-list';
 import {
   appSidebarLink,
   approveSubmission,

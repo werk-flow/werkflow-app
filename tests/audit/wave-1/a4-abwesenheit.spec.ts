@@ -51,7 +51,7 @@ import {
   vacationTakenText,
 } from '../../golden/support/steps/vacation';
 import { showCalendarMonth } from '../../golden/support/steps/calendar';
-import { createJob } from '../../golden/support/steps/work';
+import { createJob } from '../../golden/support/steps/work-creation';
 import {
   OTHER_ABSENCE_HINT,
   SICKNESS_TYPE_WORDS,

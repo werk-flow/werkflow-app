@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ts from 'typescript';
 import { listProductSources, parseProductSource, repositoryRoot } from './product-sources';
+import { entriesWithoutReason } from './register-reasons';
 
 // A navigation renders its target route fresh. A `router.refresh()` right
 // after `router.push()` or `router.replace()` is a second navigation to the
@@ -16,7 +17,7 @@ import { listProductSources, parseProductSource, repositoryRoot } from './produc
 // (`throw`, `break`, `continue`, a later `return`) counts as reaching the
 // refresh, since a `catch` or a jump can carry the path past that `return`.
 
-/** Reviewed navigations followed by a refresh. Shrink-only. */
+/** Reviewed navigations followed by a refresh, each with its reason. */
 const REVIEWED_NAVIGATION_REFRESHES: readonly { file: string; reason: string }[] = [
   {
     file: 'hooks/use-sign-out.ts',
@@ -138,6 +139,7 @@ test('every reviewed navigation refresh still exists', () => {
   expect(
     REVIEWED_NAVIGATION_REFRESHES.filter((entry) => !findings.some((finding) => finding.file === entry.file)),
   ).toEqual([]);
+  expect(entriesWithoutReason(REVIEWED_NAVIGATION_REFRESHES)).toEqual([]);
 });
 
 test('the check reports a refresh after a navigation and passes a refresh in place of one', () => {

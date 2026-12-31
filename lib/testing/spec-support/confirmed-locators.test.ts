@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import ts from 'typescript';
 
 import { MEASUREMENT_DIGEST_SUPPORT_FILES } from '../../../eslint-rules/playwright-spec-rules.mjs';
+import { entriesWithoutReason } from '../../conventions/register-reasons';
 
 // A browser assertion about a saved result reads the saved result
 // (testing.md, "Spec checklist"). Optimistic layers show a record before any
@@ -34,8 +35,10 @@ const SPEC_FOLDERS = ['tests/golden', 'tests/audit'];
 /** Support files that own no record locator: the database layer and the settle step. */
 const NOT_LOCATOR_OWNERS = ['tests/golden/support/db/', 'tests/golden/support/steps/interaction.ts'];
 
-/** Locators that find unconfirmed content by purpose. Shrink-only: an entry leaves when its function goes. */
-export const PENDING_STATE_LOCATORS: readonly { file: string; name: string; reason: string }[] = [
+type PendingStateLocator = { file: string; name: string; reason: string };
+
+/** Locators that find unconfirmed content by purpose, each with its reason. An entry leaves when its function reads confirmed content. */
+export const PENDING_STATE_LOCATORS: readonly PendingStateLocator[] = [
   {
     file: 'tests/golden/support/steps/shared.ts',
     name: 'pendingRow',
@@ -222,8 +225,12 @@ function locatorFunctions(source: ts.SourceFile): LocatorFunction[] {
   return found;
 }
 
-function isPendingState(file: string, name: string | null): boolean {
-  return PENDING_STATE_LOCATORS.some((entry) => entry.file === file && entry.name === name);
+function isPendingState(
+  file: string,
+  name: string | null,
+  exempt: readonly PendingStateLocator[] = PENDING_STATE_LOCATORS,
+): boolean {
+  return exempt.some((entry) => entry.file === file && entry.name === name);
 }
 
 /**
@@ -258,7 +265,12 @@ function isWholeDomPrivacyAbsence(call: ts.CallExpression): boolean {
 }
 
 /** Rules 1 and 2 for one support module; `recordFunctions` holds every compliant record function name. */
-export function supportFindings(file: string, text: string, recordFunctions: ReadonlySet<string>): Finding[] {
+export function supportFindings(
+  file: string,
+  text: string,
+  recordFunctions: ReadonlySet<string>,
+  exempt: readonly PendingStateLocator[] = PENDING_STATE_LOCATORS,
+): Finding[] {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const findings: Finding[] = [];
   const lineOf = (node: ts.Node) => source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
@@ -270,7 +282,7 @@ export function supportFindings(file: string, text: string, recordFunctions: Rea
       !isWholeDomPrivacyAbsence(node)
     ) {
       const name = owningFunctionName(node);
-      if (!isPendingState(file, name))
+      if (!isPendingState(file, name, exempt))
         findings.push({
           file,
           line: lineOf(node),
@@ -282,7 +294,7 @@ export function supportFindings(file: string, text: string, recordFunctions: Rea
   };
   visit(source);
   for (const fn of locatorFunctions(source)) {
-    if (!RECORD_NAME.test(fn.name) || isPendingState(file, fn.name)) continue;
+    if (!RECORD_NAME.test(fn.name) || isPendingState(file, fn.name, exempt)) continue;
     const confirmedName = (name: string | null | undefined): boolean =>
       name === 'confirmed' || (name !== null && name !== undefined && recordFunctions.has(name));
     const readsConfirmed = (returned: ts.Expression): boolean => {
@@ -401,11 +413,32 @@ describe('confirmed outcome locators', () => {
     expect(findings).toEqual([]);
   });
 
-  test('every pending-state exception still names a function', () => {
-    const stale = PENDING_STATE_LOCATORS.filter(
-      (entry) => !readFileSync(join(ROOT, entry.file), 'utf8').includes(`function ${entry.name}(`),
-    );
-    expect(stale).toEqual([]);
+  /** The entries that excuse no finding of the support scan without exemptions, and those without a reason. */
+  const registerProblems = (register: readonly PendingStateLocator[]) => ({
+    excuseNothing: register.filter(
+      ({ file, name }) =>
+        !support.includes(file) ||
+        !supportFindings(file, readFileSync(join(ROOT, file), 'utf8'), records, []).some(
+          (finding) => finding.name === name,
+        ),
+    ),
+    withoutReason: entriesWithoutReason(register),
+  });
+
+  test('every pending-state exception excuses a real finding and names its reason', () => {
+    expect(registerProblems(PENDING_STATE_LOCATORS)).toEqual({ excuseNothing: [], withoutReason: [] });
+  });
+
+  test('planted entries: a confirmed locator, one outside the scan and a same-named one without a reason are refused', () => {
+    const reason = 'the row of a record that is still being saved';
+    const confirmedRow = { file: 'tests/golden/support/steps/work.ts', name: 'workDependencyRow', reason };
+    const outsideScan = { file: 'tests/audit/support/performance-steps.ts', name: 'seededDayCard', reason };
+    expect(registerProblems([confirmedRow, outsideScan, ...PENDING_STATE_LOCATORS]).excuseNothing).toEqual([
+      confirmedRow,
+      outsideScan,
+    ]);
+    const sameName = { file: 'tests/golden/support/steps/calendar.ts', name: 'pendingRow', reason: '' };
+    expect(registerProblems([sameName, ...PENDING_STATE_LOCATORS]).withoutReason).toEqual([sameName]);
   });
 
   test('planted probes: an unwrapped record locator, a record function and an absence are found', () => {

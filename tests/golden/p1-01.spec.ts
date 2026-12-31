@@ -12,13 +12,13 @@ import {
   searchCustomers,
 } from './support/steps/customers';
 import { testData, visibleText, textInDom } from './support/steps/shared';
+import { createJob } from './support/steps/work-creation';
 import {
-  createJob,
   fieldPackCallLink,
   fieldPackTab,
   fieldWorkPackContact,
   siteAccessText,
-} from './support/steps/work';
+} from './support/steps/work-field-pack';
 
 // P1-01 — Customer contacts and work sites (@P1-01)
 // Bounded outcome: Admin/Büro maintain multiple contacts and durable work

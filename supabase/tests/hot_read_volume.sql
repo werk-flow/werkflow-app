@@ -453,6 +453,25 @@ begin
   into cost from pg_temp.table_reads();
   return cost;
 end $$;
+-- An entry of history_reads lets a read grow with the history, so it names a read below and says why.
+create function pg_temp.history_read_problems(p_history jsonb, p_reads jsonb) returns setof text language sql as $$
+  select key || case when p_reads ? key then ' has no reason of 30 or more characters' else ' is no read here: remove it' end
+  from jsonb_each(p_history)
+  where not p_reads ? key or jsonb_typeof(value) is distinct from 'string'
+    or coalesce(length(regexp_replace(value #>> '{}', '^\s+|\s+$', '', 'g')), 0) < 30
+  order by key
+$$;
+do $$ declare
+  problems text[] := array(select pg_temp.history_read_problems(
+    jsonb_build_object('explained', 'The exact total needs one index entry per document.', 'null', null, 'number', 7,
+      'short', 'by design', 'tabs', repeat(E'\t', 30), 'removed', 'The exact total needs one index entry per document.'),
+    '{"explained":[],"null":[],"number":[],"short":[],"tabs":[]}'));
+begin
+  if problems is distinct from array['null has no reason of 30 or more characters', 'number has no reason of 30 or more characters',
+      'removed is no read here: remove it', 'short has no reason of 30 or more characters', 'tabs has no reason of 30 or more characters'] then
+    raise exception 'the history_reads check misses a planted entry: %', problems;
+  end if;
+end $$;
 grant execute on all functions in schema pg_temp to service_role;
 
 set local role service_role;
@@ -460,8 +479,8 @@ set local enable_seqscan = off;
 set local enable_mergejoin = off;
 do $$ declare
   -- Reads whose touched rows grow with the closed history, and why (werk-flow/werkflow-planning#340).
-  -- Shrink-only: a read that stops growing fails until its entry goes.
-  history_reads constant jsonb := jsonb_build_object(
+  -- A read that stops growing fails until its entry goes; pg_temp.history_read_problems judges each entry.
+  history_reads constant jsonb not null := jsonb_build_object(
     'dokumente', 'The exact total: one index entry per document of the library, and its protected documents. The page itself reads what it shows.');
   -- The planner's index-end probes (get_actual_variable_range) read a few entries that change with
   -- the statistics; every history in the seed is at least ten times larger.
@@ -564,6 +583,10 @@ begin
       raise exception 'expected one open row in % in the large company', label;
     end if;
   end loop;
+  select string_agg(problem, '; ') into label from pg_temp.history_read_problems(history_reads, reads) problem;
+  if label is not null then
+    raise exception 'history_reads: %', label;
+  end if;
   select jsonb_object_agg(rel, seq_scans + index_scans) into seeded_scans from pg_temp.table_reads();
   for label, read in select key, value from jsonb_each(reads) loop
     template := read->>1;

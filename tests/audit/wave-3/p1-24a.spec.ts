@@ -107,7 +107,7 @@ import {
   SHARED_COPY,
   testData,
 } from '../../golden/support/steps/shared';
-import { createJob } from '../../golden/support/steps/work';
+import { createJob } from '../../golden/support/steps/work-creation';
 
 // P1-24a audit: the Plantafel, the day and the month view flow by flow.
 // Golden P1-24a owns
