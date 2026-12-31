@@ -37,6 +37,11 @@ function describeRequest({ request, kind }: Observed): string {
   return `${kind} ${request.method()} ${url.pathname}`;
 }
 
+/** The route refreshes this document ran by itself: after another session's change, or when Back missed a tick. */
+export async function routeRefreshes(page: Page): Promise<number> {
+  return Number((await page.locator('html').getAttribute(REALTIME_REFRESH_COUNT_ATTRIBUTE)) ?? '0');
+}
+
 /** Starts counting the route renders of `page`; `forSave` judges one save of the journey. */
 export function observeRouteRenders(
   page: Page,
@@ -88,16 +93,11 @@ export function observeRouteRenders(
       .toBe(0);
   }
 
-  async function echoRefreshes(): Promise<number> {
-    const count = await page.locator('html').getAttribute(REALTIME_REFRESH_COUNT_ATTRIBUTE);
-    return Number(count ?? '0');
-  }
-
   return {
     forSave: async (save, act) => {
       await quiet();
       const start = observed.length;
-      const echoesBefore = await echoRefreshes();
+      const echoesBefore = await routeRefreshes(page);
       newDocument = false;
       open = true;
       await act();
@@ -106,7 +106,7 @@ export function observeRouteRenders(
       const renders = observed
         .slice(start)
         .filter((entry) => entry.kind !== 'in-flight' && rendersRoute(entry.kind));
-      const echoes = (await echoRefreshes()) - (newDocument ? 0 : echoesBefore);
+      const echoes = (await routeRefreshes(page)) - (newDocument ? 0 : echoesBefore);
       const ownRenders = renders.length - echoes;
       test.info().annotations.push({
         type: 'route-renders',

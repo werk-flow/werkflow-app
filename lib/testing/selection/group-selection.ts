@@ -28,16 +28,20 @@ type GroupSelection = { reason: string; changedFiles: readonly string[] };
 const MEASURED_GROUP_PREFIX = 'audit:performance:';
 /**
  * The visual references (tests/audit/visual/references.spec.ts) compare every page family's pixels
- * and exact text, and almost any file can move them: a page, a shared control, a reader or label
- * under lib/, a public asset, a migration behind a read, a dependency, the CSS toolchain. So every
- * changed file selects the group except test code and the files below, which render nothing in a
- * test run (vercel.json configures only the hosting); a new kind of input selects it until it is
- * listed here. An import closure from the pages missed
- * deleted routes and assets loaded by URL, and widened to every file at its first unresolved import
- * anyway. #694 changed the offer header through its page and reader, its queue run selected no
- * reference, and main turned red.
+ * and exact text, and the drift checks beside them measure every converted screen. Almost any file
+ * can move them: a page, a shared control, a reader or label under lib/, a public asset, a
+ * migration behind a read, a dependency, the CSS toolchain. So every changed file selects these
+ * groups except test code and the files below, which render nothing in a test run (vercel.json
+ * configures only the hosting); a new kind of input selects them until it is listed here. An import
+ * closure from the pages missed deleted routes and assets loaded by URL, and widened to every file
+ * at its first unresolved import anyway. #694 changed the offer header through its page and reader,
+ * its queue run selected no reference, and main turned red.
  */
-const VISUAL_REFERENCE_GROUP = 'audit:visual';
+const RENDERED_SCREEN_GROUPS: ReadonlySet<string> = new Set([
+  'audit:visual',
+  'audit:visual:drift:admin',
+  'audit:visual:drift:team',
+]);
 const RENDERS_NOTHING =
   /^(?:(?:docs|scripts|ci|eslint-rules|\.github|\.claude|\.agents|\.codex|\.t3|supabase\/tests|lib\/docs)\/|(?:bunfig\.toml|eslint\.config\.mjs|knip\.ts|\.prettierrc\.json|\.prettierignore|\.editorconfig|\.coderabbit\.yaml|\.gitattributes|\.gitignore|t3\.json|vercel\.json|package-lock\.json)$)|\.md$/;
 /**
@@ -272,9 +276,9 @@ function selectGroups(
       // The author of a sweep or a capture gets feedback on the change; a wall-clock group never runs in it.
       const testChanges = ownTestChanges(group, contentChanges);
       // A layout sweep also runs when a page, tab or dialog it audits, or a file only a few sweeps render,
-      // changed; the visual references when any file but test code, docs and tooling changed.
+      // changed; the visual references and drift checks when any file but test code, docs and tooling changed.
       const surfaceChanges = contentChanges.filter((file) =>
-        group.id === VISUAL_REFERENCE_GROUP
+        RENDERED_SCREEN_GROUPS.has(group.id)
           ? !isTestInput(file) && !RENDERS_NOTHING.test(file)
           : group.rendered.has(file),
       );

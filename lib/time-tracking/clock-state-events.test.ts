@@ -3,8 +3,8 @@ import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { createActivitySelection } from '@werkflow/domain/activity-selection';
 import { isClockStateEventRelevant, isCorrectionEventFor } from './clock-state-events';
 
-const viewer = 'user-viewer';
-const colleague = 'user-colleague';
+const viewer = 'aaaaaaaa-0000-0000-0000-000000000001';
+const colleague = 'bbbbbbbb-0000-0000-0000-000000000002';
 const workingOn = (jobId: string | null) => ({
   activeJobId: jobId,
   isOnBreak: false,
@@ -17,17 +17,46 @@ const onBreakFrom = (resumeActivity: TimeActivitySelection) => ({
 });
 
 describe('clock-state event relevance (Step 2, PF-29)', () => {
-  test('time rows always trigger a read', () => {
-    expect(
-      isClockStateEventRelevant({ table: 'time_sessions', new: { id: 's1' }, old: null }, null, viewer),
-    ).toBe(true);
-    expect(
-      isClockStateEventRelevant(
-        { table: 'time_segments', new: null, old: { id: 'g1' } },
-        workingOn('job-1'),
-        viewer,
-      ),
-    ).toBe(true);
+  test.each([
+    ['start', 'time_sessions', 'INSERT', false],
+    ['start', 'time_segments', 'INSERT', false],
+    ['switch', 'time_segments', 'UPDATE', true],
+    ['switch', 'time_sessions', 'UPDATE', false],
+    ['switch', 'time_segments', 'INSERT', false],
+    ['end', 'time_segments', 'UPDATE', true],
+    ['end', 'time_sessions', 'UPDATE', false],
+    ['legacy start', 'time_entries', 'INSERT', true],
+  ] as const)('%s: %s %s reads the viewer’s clock only when relevant', (_, table, eventType, other) => {
+    const change = (person: string) => ({
+      table,
+      eventType,
+      old: null,
+      new: table === 'time_segments' ? { start_source: 'employee', started_by: person } : { user_id: person },
+    });
+    expect(isClockStateEventRelevant(change(viewer), null, viewer)).toBe(true);
+    expect(isClockStateEventRelevant(change(colleague), null, viewer)).toBe(other);
+    expect(isClockStateEventRelevant(change(colleague), null, null)).toBe(true);
+    expect(isClockStateEventRelevant(change(colleague), null, 'unknown')).toBe(true);
+    expect(isClockStateEventRelevant(change(viewer), null, viewer.toUpperCase())).toBe(true);
+  });
+
+  test.each([
+    ['time_sessions', {}],
+    ['time_sessions', { user_id: null }],
+    ['time_sessions', { user_id: 'unknown' }],
+    ['time_segments', { started_by: colleague }],
+    ['time_segments', { start_source: 'legacy_compatibility', started_by: colleague }],
+    ['time_segments', { start_source: 'employee' }],
+    ['time_segments', { start_source: 'employee', started_by: null }],
+    ['time_segments', { start_source: 'employee', started_by: 'unknown' }],
+  ] as const)('%s reads when the row cannot identify whose time changed: %j', (table, row) => {
+    const event = { table, eventType: 'INSERT' as const, new: row, old: null };
+    expect(isClockStateEventRelevant(event, null, viewer)).toBe(true);
+  });
+
+  test('a deletion notice naming only a row still reads the clock', () => {
+    const event = { table: 'time_segments', new: null, old: { id: 'g1' } };
+    expect(isClockStateEventRelevant(event, workingOn('job-1'), viewer)).toBe(true);
   });
 
   test('a job change matters only for the running session job', () => {

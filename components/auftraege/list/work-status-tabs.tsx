@@ -2,7 +2,7 @@
 
 import type { ActiveStatusFilter } from '@/components/shared/use-embedded-auftraege-state';
 import { PageTabs } from '@/components/ui/page-tabs';
-import { UNIFIED_STATUS_LABELS } from '@/lib/jobs/unified-list';
+import { UNIFIED_STATUS_LABELS } from '@/lib/work-lifecycle/status-labels';
 
 const WORK_STATUS_TABS: readonly { value: ActiveStatusFilter; label: string }[] = [
   { value: 'alle', label: 'Alle' },

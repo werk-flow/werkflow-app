@@ -67,7 +67,6 @@ world.tables.work_blockers = [
 const empty = {
   entries: [],
   total: 0,
-  sectionTotal: 0,
   statusCounts: { alle: 0, not_started: 0, in_progress: 0, interrupted: 0 },
 };
 const entries = [jobId, projectId, foreignJobId].map((id) => ({
@@ -81,7 +80,7 @@ const entries = [jobId, projectId, foreignJobId].map((id) => ({
   assignedUserIds: [],
 }));
 world.rpc = () => ({
-  data: { active: empty, parked: { ...empty, entries, total: 3, sectionTotal: 3 }, archived: empty },
+  data: { active: empty, parked: { ...empty, entries, total: 3 }, archived: empty },
   error: null,
 });
 const queries = { active: jobListQuery(), parked: jobListQuery(), archived: jobListQuery() };
@@ -120,3 +119,123 @@ assert.deepEqual(await getProjectJobPage({ projectId, page: 1 }), {
 });
 signInAs(world, 'employee');
 assert.deepEqual(await childReason(), [[jobId, undefined]]);
+
+const { readWorkList, readWorkListPreview } = await import('@/lib/jobs/work-list-read');
+world.failingTables.clear();
+const filtered = { ...queries, active: jobListQuery({ search: 'Wartung', entryType: 'jobs', page: 3 }) };
+const undatedCount = async (organizationId: string, userId: string) => {
+  const page = await readWorkList(filtered, organizationId, userId);
+  return page?.pagination.pages.active.statusCounts.undated;
+};
+// The function counts for the office only, by the role the server hands it.
+world.rpc = ({ args }) => ({
+  data: {
+    active: {
+      ...empty,
+      statusCounts: { ...empty.statusCounts, ...(args.p_is_manager === true && { undated: 9 }) },
+    },
+    parked: empty,
+    archived: empty,
+  },
+  error: null,
+});
+const callsBefore = world.rpcCalls.length;
+assert.equal(await undatedCount(ORGANIZATION_A, CALLER_ID), undefined);
+signInAs(world, 'admin');
+assert.equal(await undatedCount(ORGANIZATION_A, CALLER_ID), 9);
+assert.equal(world.rpcCalls.length - callsBefore, 2, 'one read per list, with its figure');
+assert.equal(await readWorkList(filtered, ORGANIZATION_B, CALLER_ID), null);
+assert.equal(await readWorkList(filtered, ORGANIZATION_A, 'other'), null);
+
+const target = { organizationId: ORGANIZATION_A, targetType: 'job', targetId: jobId } as const;
+const projectTarget = { ...target, targetType: 'project', targetId: projectId } as const;
+const siteId = '8b000000-0000-4000-8000-000000000005';
+const recordId = '8b000000-0000-4000-8000-000000000006';
+const job = world.tables.jobs?.find((row) => row.id === jobId);
+assert.ok(job);
+Object.assign(job, { site_id: siteId, location: 'Frühere Adresse' });
+world.tables.client_sites = [
+  {
+    organization_id: ORGANIZATION_A,
+    id: siteId,
+    street: 'Musterweg 1',
+    postal_code: '12345',
+    city: 'Musterstadt',
+  },
+];
+world.tables.work_leads = [
+  {
+    organization_id: ORGANIZATION_A,
+    project_id: projectId,
+    ended_at: '2026-03-01',
+    employee_record_id: 'old',
+  },
+  { organization_id: ORGANIZATION_A, project_id: projectId, ended_at: null, employee_record_id: recordId },
+];
+world.tables.employee_records = [
+  { organization_id: ORGANIZATION_A, id: recordId, user_id: null, first_name: 'Kim', last_name: 'Muster' },
+];
+signInAs(world, 'employee');
+const beforePreview = world.adminClientRequests;
+assert.deepEqual(await readWorkListPreview(target), { success: false, error: 'not_authorized' });
+assert.deepEqual(await readWorkListPreview(projectTarget), { success: false, error: 'not_authorized' });
+assert.equal(world.adminClientRequests, beforePreview, 'no preview table is read for an employee');
+signInAs(world, 'buero');
+assert.deepEqual(await readWorkListPreview({ ...target, organizationId: ORGANIZATION_B }), {
+  success: false,
+  error: 'not_authorized',
+});
+assert.deepEqual(await readWorkListPreview({ ...target, targetId: foreignJobId }), {
+  success: false,
+  error: 'not_found',
+});
+world.tables.projects?.push({ id: foreignProjectId, organization_id: ORGANIZATION_B });
+assert.deepEqual(await readWorkListPreview({ ...projectTarget, targetId: foreignProjectId }), {
+  success: false,
+  error: 'not_found',
+});
+assert.deepEqual(await readWorkListPreview(target), {
+  success: true,
+  address: 'Musterweg 1, 12345 Musterstadt',
+  lead: 'Kim Muster',
+});
+const ownLead = {
+  organization_id: ORGANIZATION_A,
+  job_id: jobId,
+  ended_at: null,
+  employee_record_id: '8b000000-0000-4000-8000-000000000007',
+};
+world.tables.employee_records.push({
+  organization_id: ORGANIZATION_A,
+  id: ownLead.employee_record_id,
+  user_id: null,
+  first_name: 'Alex',
+  last_name: 'Beispiel',
+});
+world.tables.work_leads.push(ownLead);
+assert.deepEqual(await readWorkListPreview(target), {
+  success: true,
+  address: 'Musterweg 1, 12345 Musterstadt',
+  lead: 'Alex Beispiel',
+});
+assert.deepEqual(await readWorkListPreview(projectTarget), {
+  success: true,
+  address: null,
+  lead: 'Kim Muster',
+});
+Object.assign(ownLead, { ended_at: '2026-03-02' });
+assert.deepEqual(await readWorkListPreview(target), {
+  success: true,
+  address: 'Musterweg 1, 12345 Musterstadt',
+  lead: 'Kim Muster',
+});
+world.failingTables.add('client_sites');
+assert.deepEqual(await readWorkListPreview(target), { success: false, error: 'load_failed' });
+world.failingTables.clear();
+world.tables.client_sites = [{ id: siteId, organization_id: ORGANIZATION_B, street: 'Fremder Ort' }];
+job.project_id = null;
+assert.deepEqual(await readWorkListPreview(target), {
+  success: true,
+  address: 'Frühere Adresse',
+  lead: null,
+});

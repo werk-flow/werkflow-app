@@ -149,6 +149,9 @@ const auditDefinitions: readonly (readonly [string, string, readonly string[]])[
   // The screens outside the app shell with their own sessions (standalone-route-inventory.ts).
   ['layout:standalone', 'layout/standalone-screens.spec.ts', ['standalone']],
   ['visual', 'visual/references.spec.ts', ['*']],
+  // The converted screens held to Grundlagen (tests/audit/support/drift/converted-screens.ts), like the references on every product change.
+  ['visual:drift:admin', 'visual/drift-admin.spec.ts', ['*']],
+  ['visual:drift:team', 'visual/drift-team.spec.ts', ['*']],
   // Acceptance captures by what they drive (tests/audit/support/acceptance-rounds.ts), then the open sets.
   ['visual:acceptance:pages', 'visual/acceptance-pages.spec.ts', ['*']],
   ['visual:acceptance:calendar', 'visual/acceptance-calendar.spec.ts', ['planning']],

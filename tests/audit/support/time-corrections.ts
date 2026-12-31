@@ -1,5 +1,4 @@
 import { expect, type Page } from '@playwright/test';
-import { expectDefined } from '../../../lib/testing/spec-support/expect-defined';
 import { pressKey } from '../../golden/support/steps/interaction';
 import { retryDialogTransaction } from '../../golden/support/steps/shared';
 import { expectReadyWithin, TIME_CORRECTION_READY_MS } from '../../golden/support/live';
@@ -41,15 +40,11 @@ export async function submitMissedTime(
         reason: input.reason,
         ...(input.personName ? { personName: input.personName } : {}),
       });
-      const formId = expectDefined(
-        await dialog.locator('form').getAttribute('id'),
-        'the id of the time correction form',
-      );
-      await expect(save).toHaveAttribute('form', formId);
+      await expect(timeCorrectionSaveButton(dialog.locator('form'))).toBeVisible();
     },
     submit: async () => {
       await input.beforeSubmit?.();
-      // Enter on the save button submits the form it names by its form attribute.
+      // Enter on the save button submits the form it stands in.
       await pressKey(dialog, 'Enter', { into: save });
     },
   });

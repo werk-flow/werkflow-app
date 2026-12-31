@@ -16,5 +16,9 @@
   },
   "p1-14": {
     "lifecycle.interrupt": { "renders": 1 }
+  },
+  "p1-17": {
+    "step.tick.field": { "renders": 0 },
+    "step.tick.office": { "renders": 0 }
   }
 }

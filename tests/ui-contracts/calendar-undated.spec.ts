@@ -21,7 +21,8 @@ async function openWeek(page: Page, width: number, pane: string) {
   const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
   if (!css) throw new Error('Missing contract stylesheet');
   await page.setViewportSize({ width, height: 844 });
-  await page.clock.setFixedTime(new Date('2026-09-08T10:00:00Z'));
+  const today = new URLSearchParams(pane).get('date') ?? '2026-09-08';
+  await page.clock.setFixedTime(new Date(today + 'T10:00:00Z'));
   await page.route('http://localhost/**', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="de"><body></body></html>' }),
   );
@@ -956,6 +957,138 @@ for (const [width, week] of [
         window.calendarContract.boardSignals.length,
       ]),
     ).toEqual([0, 0]);
+  });
+}
+
+for (const width of [320, 375]) {
+  test(`the first ${width} px frame of an own week holds the days without a name or the desktop grid`, async ({
+    page,
+  }) => {
+    await openWeek(page, width, 'calendar&populated&busy&employee');
+    const plan = page.getByRole('region', { name: 'Kalenderansicht', exact: true });
+    await expect(plan.getByRole('grid')).toBeHidden();
+    await expect(plan.getByText('Alex Test').filter({ visible: true })).toHaveCount(0);
+    const before = await visibleDays(plan);
+    await page.evaluate(() => window.hydrateWeek());
+    await expect(plan.getByRole('button', { name: 'Heute, Di 8.9.', exact: true })).toBeEnabled();
+    const ready = await visibleDays(plan);
+    expect(ready.length).toBeGreaterThanOrEqual(3);
+    expect(before.length).toBeGreaterThanOrEqual(ready.length);
+    const values = before.flat();
+    for (const [index, value] of ready.flat().entries())
+      expect(Math.abs(value - (values[index] ?? Infinity))).toBeLessThanOrEqual(8);
+  });
+
+  for (const day of ['ordinary', 'closure'])
+    test(`the first ${width} px frame of an own day holds the visit's place instead of the hours (${day})`, async ({
+      page,
+    }) => {
+      await openWeek(page, width, 'calendar&populated&today&employee&' + day);
+      const plan = page.getByRole('region', { name: 'Kalenderansicht', exact: true });
+      await expect(plan.getByRole('grid')).toBeHidden();
+      const waiting = plan.getByRole('status', { name: 'Kalender wird geladen' });
+      const place = await waiting.locator('[data-loading-visit="day"]:visible').boundingBox();
+      await page.evaluate(() => window.hydrateWeek());
+      const visit = plan.getByRole('button', { name: /Rohrprüfung/ });
+      await expect(visit).toBeVisible();
+      await expect(waiting).toHaveCount(0);
+      const card = await visit.boundingBox();
+      expect(Math.abs((card?.y ?? 0) - (place?.y ?? Infinity))).toBeLessThanOrEqual(8);
+    });
+}
+
+for (const width of [320, 375]) {
+  for (const visits of [7, 14]) {
+    test(`an own Monday with ${visits} visits keeps its place and the next day at ${width} px`, async ({
+      page,
+    }) => {
+      await openWeek(page, width, `calendar&populated&employee&overflow=stack&visits=${visits}`);
+      const plan = page.getByRole('region', { name: 'Kalenderansicht', exact: true });
+      const before = await visibleDays(plan);
+      await page.evaluate(() => window.hydrateWeek());
+      await expect(plan.getByRole('button', { name: 'Heute, Di 8.9.', exact: true })).toBeEnabled();
+      const ready = await visibleDays(plan);
+      expect(before.length).toBeGreaterThanOrEqual(ready.length);
+      const values = before.flat();
+      for (const [index, value] of ready.flat().entries())
+        expect(Math.abs(value - (values[index] ?? Infinity))).toBeLessThanOrEqual(8);
+    });
+  }
+}
+
+// The visit count wraps the first period beside the button. Today's date wraps the second beside the arrows.
+for (const [width, date] of [
+  [768, '2026-09-29'],
+  [320, '2026-10-28'],
+] as const) {
+  for (const who of ['office', 'employee']) {
+    test(`a long period keeps the ${who} week in place through hydration at ${width} px`, async ({
+      page,
+    }) => {
+      await openWeek(page, width, `calendar&populated&${who}&date=${date}`);
+      const plan = page.getByRole('region', { name: 'Kalenderansicht', exact: true });
+      const top = () => plan.evaluate((node) => node.getBoundingClientRect().top);
+      const before = await top();
+      await page.evaluate(() => window.hydrateWeek());
+      await expect(page.getByRole('button', { name: 'Nächste Woche', exact: true })).toBeEnabled();
+      await nextFrames(page);
+      expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(1);
+    });
+  }
+}
+
+for (const width of [320, 1280]) {
+  test(`an own week without a row says why and leaves the kept office filters alone at ${width} px`, async ({
+    page,
+  }) => {
+    await openWeek(page, width, 'calendar&filtered&employee&outside');
+    await page.evaluate(() => window.hydrateWeek());
+    await expect(page.getByRole('button', { name: 'Nächste Woche', exact: true })).toBeEnabled();
+    const plan = page.getByRole('region', { name: 'Kalenderansicht', exact: true });
+    const empty = plan.locator('[data-slot="empty-state"]').filter({ visible: true });
+    await expect(empty).toContainText('Keine Wochenansicht für dich');
+    await expect(empty.getByRole('button')).toHaveCount(0);
+  });
+}
+
+for (const width of [1535, 1536, 1920]) {
+  for (const who of ['office', 'employee']) {
+    test(`the first ${width} px frame of a busy ${who} week holds every visit in its final lane`, async ({
+      page,
+    }) => {
+      await openWeek(page, width, 'calendar&populated&busy&' + who);
+      const plan = page.getByRole('region', { name: 'Kalenderansicht', exact: true });
+      const lanes = () =>
+        Promise.all(
+          ['Wartung', 'Prüfung', 'Einbau'].map((title) =>
+            plan.getByRole('button', { name: new RegExp(title) }).boundingBox(),
+          ),
+        );
+      const before = await lanes();
+      expect(before).not.toContain(null);
+      await page.evaluate(() => window.hydrateWeek());
+      await expect(plan.getByRole('button', { name: /Wartung/ })).toBeEnabled();
+      await nextFrames(page);
+      expect(await lanes()).toEqual(before);
+    });
+  }
+}
+
+for (const width of [320, 1280]) {
+  test(`office filters kept from an earlier role hide nothing of an own week at ${width} px`, async ({
+    page,
+  }) => {
+    await openWeek(page, width, 'calendar&filtered&nomatch&employee');
+    await page.evaluate(() => window.hydrateWeek());
+    const plan = page.getByRole('region', { name: 'Kalenderansicht', exact: true });
+    await expect(plan.getByRole('button', { name: /Rohrprüfung/ })).toBeVisible();
+    await expect(plan.getByText('Keine Zeilen für diese Auswahl')).toHaveCount(0);
+    // The fixture also keeps hidden weekends, which an employee cannot switch back on.
+    await expect(
+      width < 768
+        ? plan.getByRole('button', { name: 'So 13.9.', exact: true })
+        : plan.getByRole('columnheader', { name: /^So\b.*13/ }),
+    ).toBeAttached();
   });
 }
 
