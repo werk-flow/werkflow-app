@@ -2,7 +2,7 @@
 // traces and screenshots only when the run or its group did not pass, so diagnosis and
 // classification work at home while a passed plan's download stays small.
 import { expect, test } from 'bun:test';
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { resultFiles } from './result-files';

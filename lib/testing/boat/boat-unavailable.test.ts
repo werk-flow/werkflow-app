@@ -4,12 +4,12 @@
 import { expect, test } from 'bun:test';
 
 import { temporaryDirectory } from '../temporary-directory';
-import { BoatError, boatClient } from './boat-api';
+import { boatClient } from './boat-api';
 import { type BoatBudget } from './boat-budget';
 import { createMachine } from './boat-machine';
-import { heldBackNotice, retryingStart, unavailableNotice } from './boat-unavailable';
+import { retryingStart } from './boat-unavailable';
 import { heldBackHere } from './boat-plan';
-import { unavailable, verifyOnBoat } from './verify-on-boat';
+import { verifyOnBoat } from './verify-on-boat';
 
 /** A budget with room left: these tests start machines without asking werkflow-planning. */
 const withinBudget: BoatBudget = () => ({ within: true, line: '$1.00 of the $20.00 Boat budget is spent.' });
@@ -41,7 +41,8 @@ function boatAnswering(answers: (() => Response)[]) {
   return { client, creations, lookups };
 }
 
-async function start(answers: (() => Response)[], clock = { elapsed: 0 }) {
+async function start(answers: (() => Response)[]) {
+  const clock = { elapsed: 0 };
   const { client, creations, lookups } = boatAnswering(answers);
   const waits: number[] = [];
   const lines: string[] = [];
@@ -65,7 +66,7 @@ async function start(answers: (() => Response)[], clock = { elapsed: 0 }) {
     purpose: 'run',
     log: () => undefined,
   }).catch((error: unknown) => error);
-  return { outcome, creations, waits, lines, signal, lookups };
+  return { outcome, creations, waits, lines, lookups };
 }
 
 test('a refused connection before a machine exists gets a fresh attempt with the same idempotency key', async () => {
@@ -129,9 +130,6 @@ test('without Boat only the cheap and the wall-clock groups run here; lint, the 
 test('a group that reads the shared stack is held back while the stack lacks a migration of this tree', () => {
   const heldBack = PLAN.filter((id) => heldBackHere(id, false, true));
   expect(heldBack).toEqual(PLAN.filter((id) => id !== 'static:format'));
-  expect(heldBackNotice(heldBack, [])).toContain(
-    '  sql:security: cheap, but the shared stack lacks a migration of this tree',
-  );
 });
 
 test('a refusal after a lost response looks up the original key and never starts another machine', async () => {

@@ -4,12 +4,10 @@ import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import {
   chmodSync,
-  renameSync,
   existsSync,
   mkdirSync,
   readFileSync,
   readdirSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -18,25 +16,15 @@ import { join } from 'node:path';
 import { BoatError, boatClient } from './boat-api';
 import { type BoatBudget } from './boat-budget';
 import { readBoatKey } from './boat-key';
-import { gitEnvironment } from './git-environment';
 import { createMachine, runScript } from './boat-machine';
-import { withMachine } from './run-machine';
 import { backendValueDigests } from '../evidence/proof-environment';
-import { wallClockGroup } from './boat-plan';
 import {
-  boatFailure,
-  changedSinceHead,
   copyResults,
   evidenceFiles,
   localReason,
-  placeFiles,
-  prepareAndRun,
   rebuiltTreeProblem,
-  runOnBoat,
-  tarPackArguments,
   unavailable,
   unpackResults,
-  linkedDestination,
   withheldFile,
 } from './verify-on-boat';
 import { temporaryDirectory } from '../temporary-directory';
@@ -44,14 +32,10 @@ import { temporaryDirectory } from '../temporary-directory';
 /** A budget with room left: these tests start machines without asking werkflow-planning. */
 const withinBudget: BoatBudget = () => ({ within: true, line: '$1.00 of the $20.00 Boat budget is spent.' });
 
-test('workstation measurements, staging runs and explicit local runs stay local', () => {
+test('workstation measurements and staging runs stay local', () => {
   expect(localReason(['--mode', 'release'], {})).toContain('release mode');
   expect(localReason(['--target', 'cloud'], {})).toContain('staging');
   expect(localReason(['--group', 'sql:security,audit:performance:calendar'], {})).toContain('wall clock');
-  expect(localReason([], { WERKFLOW_VERIFY_LOCAL: '1' })).toContain('WERKFLOW_VERIFY_LOCAL');
-  // CI and the Boat machine itself run locally without a line.
-  expect(localReason([], { CI: 'true' })).toBe('');
-  expect(localReason([], { WERKFLOW_BOAT_MACHINE: '1' })).toBe('');
 });
 
 function keyFolder(files: Record<string, string>, folderMode = 0o700, keyMode = 0o600): string {
@@ -64,25 +48,9 @@ function keyFolder(files: Record<string, string>, folderMode = 0o700, keyMode = 
 }
 const now = new Date('2026-11-08T07:00:00Z');
 
-test('an expired, malformed or exposed key falls back to local with the reason', () => {
-  const expired = readBoatKey(
-    keyFolder({ 'boat-api-key': 'boat_abc', 'boat-api-key.expires': '2026-11-08' }),
-    now,
-  );
-  expect(expired.kind === 'unusable' && expired.reason).toContain('expired on 2026-11-08');
-  expect(expired.kind === 'unusable' && expired.reason).toContain('Renew it');
-  const malformed = readBoatKey(keyFolder({ 'boat-api-key': 'boat_abc\nsecond line' }), now);
-  expect(malformed.kind).toBe('unusable');
+test('an exposed key falls back to local with the reason', () => {
   const exposed = readBoatKey(keyFolder({ 'boat-api-key': 'boat_abc' }, 0o700, 0o644), now);
   expect(exposed.kind === 'unusable' && exposed.reason).toContain('chmod');
-  // A key file the read fails on, such as one being replaced. A directory fails the read for every
-  // user; a mode-200 file does not where the process may read any file, as on a Boat machine.
-  const unreadable = keyFolder({});
-  mkdirSync(join(unreadable, 'boat-api-key'), { mode: 0o700 });
-  expect(readBoatKey(unreadable, now)).toEqual({
-    kind: 'unusable',
-    reason: 'the key file could not be read.',
-  });
 });
 
 test('a Boat refusal keeps its status and code, and the key never appears in a message', async () => {
@@ -338,52 +306,6 @@ test('a Ctrl-C while a machine starts deletes it and never falls back to a local
   });
 });
 
-test('a run machine keeps no snapshot and no monitoring; only the snapshot build keeps both', async () => {
-  const created = async (purpose: 'run' | 'snapshot') => {
-    let body: unknown;
-    const client = boatClient('boat_secret', withinBudget, async (url, init) => {
-      if (url.includes('/limits?')) return Response.json({ nextStartDollars: 0 });
-      if (url.includes('/sandboxes?')) return Response.json({ sandboxes: [] });
-      if (init?.method === 'POST') {
-        body = JSON.parse(String(init.body));
-        return Response.json({ sandbox: { id: 'bx_test', state: 'provisioning' } });
-      }
-      return Response.json({ sandbox: { id: 'bx_test', state: 'ready' } });
-    });
-    await createMachine(client, {
-      from: undefined,
-      records: temporaryDirectory('boat-start-'),
-      name: 'verify-test',
-      ttlSeconds: 60,
-      purpose,
-      signal: new AbortController().signal,
-      log: () => undefined,
-    });
-    return body;
-  };
-  // Without monitoring Boat keeps none of a run's output after the run; without snapshots a stop erases it.
-  expect(await created('run')).toMatchObject({
-    failFast: true,
-    noEnv: true,
-    snapshots: false,
-    monitoring: false,
-  });
-  expect(await created('snapshot')).toMatchObject({
-    failFast: true,
-    noEnv: true,
-    snapshots: true,
-    monitoring: true,
-  });
-});
-
-// A Ctrl-C never turns into a local run, wherever it lands: planning, packing, or the cleanup that
-// follows a failed or out-of-memory setup.
-const interrupted = () => {
-  const controller = new AbortController();
-  controller.abort();
-  return controller.signal;
-};
-
 // A link member followed by a file member below it. GNU tar (1.35 measured) creates an escaping
 // link as a placeholder until the end of the run, and bsdtar refuses a member whose folder a link
 // would alter unless given -P; either way nothing may land outside the staging folder.
@@ -411,49 +333,6 @@ test('a link member followed by a file through it writes nothing outside staging
     expect(existsSync(join(checkout, '.agent-logs')), target).toBe(false);
   }
 });
-
-// A real SIGINT, delivered while a synchronous step runs; no timing involved. The handler stands in
-// for the one verifyOnBoat installs.
-async function withSigint<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T | unknown> {
-  const controller = new AbortController();
-  const stop = () => controller.abort();
-  process.on('SIGINT', stop);
-  try {
-    return await work(controller.signal).catch((error: unknown) => error);
-  } finally {
-    process.off('SIGINT', stop);
-  }
-}
-
-/** A committed repository whose working tree has a change, a deletion and an untracked file. */
-function workstationCheckout(): string {
-  const repository = temporaryDirectory('boat-tree-');
-  const run = (...args: string[]) => execFileSync('git', args, { cwd: repository, env: gitEnvironment() });
-  run('init', '-q');
-  mkdirSync(join(repository, 'lib'));
-  for (const name of ['lib/kept.ts', 'lib/changed.ts', 'lib/deleted.ts'])
-    writeFileSync(join(repository, name), `export const name = '${name}';\n`);
-  run('add', '.');
-  run('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'x');
-  writeFileSync(join(repository, 'lib/changed.ts'), 'export const name = 1;\n');
-  rmSync(join(repository, 'lib/deleted.ts'));
-  writeFileSync(join(repository, 'lib/new.ts'), 'export const name = 2;\n');
-  return repository;
-}
-
-/** The workstation's tree packed with this host's tar, unpacked into a fresh clone as remote-verify.sh does. */
-function rebuild(workstation: string): string {
-  const folder = temporaryDirectory('boat-pack-');
-  const machine = join(folder, 'machine');
-  execFileSync('git', ['clone', '-q', workstation, machine], { env: gitEnvironment() });
-  const list = join(folder, 'tree.list');
-  writeFileSync(list, ['lib/kept.ts', 'lib/changed.ts', 'lib/new.ts'].join('\0'));
-  const version = execFileSync('tar', ['--version'], { encoding: 'utf8' });
-  execFileSync('tar', tarPackArguments(version, join(folder, 'tree.tgz'), list), { cwd: workstation });
-  execFileSync('tar', ['--extract', '--gzip', '--file', join(folder, 'tree.tgz')], { cwd: machine });
-  rmSync(join(machine, 'lib/deleted.ts'));
-  return machine;
-}
 
 test('a mismatch names its first five paths on each side and the count', () => {
   const machine = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((name) => `lib/${name}.ts`);

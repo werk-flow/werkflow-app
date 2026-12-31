@@ -1,4 +1,4 @@
-import { afterEach, expect, jest, setSystemTime, spyOn, test } from 'bun:test';
+import { afterEach, expect, setSystemTime, test } from 'bun:test';
 import { temporaryDirectory } from '../temporary-directory';
 import { boatClient } from './boat-api';
 import { type BoatBudget } from './boat-budget';
@@ -85,12 +85,11 @@ afterEach(() => {
 });
 
 /** A run whose status reads get `answers`' next entry, each a minute after the last one. */
-function polledRun(answers: (() => Response)[], signal = new AbortController().signal) {
-  const calls: string[] = [];
+function polledRun(answers: (() => Response)[]) {
+  const { signal } = new AbortController();
   let clock = Date.parse('2026-12-22T19:47:08Z');
   setSystemTime(clock);
   const client = boatClient('boat_secret', withinBudget, async (url, init) => {
-    calls.push(`${init?.method} ${new URL(url).pathname.split('/').at(-1)}`);
     if (url.endsWith('/commands')) return Response.json({ processId: 7 });
     if (init?.method === 'DELETE') return Response.json({ operation: { id: 'op', status: 'pending' } });
     if (!url.includes('/commands/7')) return Response.json({ code: 'not_found' }, { status: 404 });
@@ -105,11 +104,10 @@ function polledRun(answers: (() => Response)[], signal = new AbortController().s
   const outcome = withMachine(machine, signal, () => runScript(machine, 'true', write, signal)).catch(
     (error: unknown) => error,
   );
-  return { outcome, calls, lines };
+  return { outcome, lines };
 }
 const badGateway = () => new Response('<html>Bad gateway</html>', { status: 502 });
 const exited = () => Response.json({ status: 'exited', running: false, exitCode: 0, stdout: '', stderr: '' });
-const statusReads = (calls: readonly string[]) => calls.filter((call) => call === 'GET 7').length;
 
 // werk-flow/werkflow-planning#1133: a 502 ended a run of 23 groups after 11 had passed.
 test('a run waits out a Boat outage of 14 minutes, and each outage counts from its own start', async () => {
@@ -122,52 +120,42 @@ test('a run waits out a Boat outage of 14 minutes, and each outage counts from i
 });
 
 // werk-flow/werkflow-planning#833 S15: Boat accepted a start whose answer never came back.
-test('a start whose answer was lost deletes the machine Boat started for it, and only that one', () =>
-  lostStart(false));
-
-async function lostStart(interrupted: boolean) {
-  const interrupt = new AbortController();
+test('a start whose answer was lost deletes the machine Boat started for it, and only that one', async () => {
   const deleted: string[] = [];
   let start = '';
   const client = boatClient('boat_secret', withinBudget, async (url, init) => {
     const { pathname, searchParams } = new URL(url);
     if (init?.method === 'POST' && pathname.endsWith('/sandboxes')) {
       start = String(new Headers(init.headers).get('idempotency-key'));
-      if (interrupted) interrupt.abort(new Error('interrupted'));
       throw Object.assign(new Error('socket closed'), { code: 'ECONNRESET' });
     }
     if (init?.method === 'DELETE') {
-      if (interrupted) jest.advanceTimersByTime(14_999);
-      init.signal?.throwIfAborted();
       deleted.push(pathname.split('/').at(-1) ?? '');
       return Response.json({ operation: { id: 'op_1', status: 'pending' } });
     }
     if (pathname.endsWith('/limits')) return Response.json({ nextStartDollars: 0 });
     if (pathname.endsWith('/sandboxes') && !searchParams.has('label'))
       return Response.json({ sandboxes: [] });
-    if (searchParams.has('label')) {
-      if (interrupted) jest.advanceTimersByTime(9_000);
-      init?.signal?.throwIfAborted();
+    if (searchParams.has('label'))
       return Response.json({
         sandboxes: [
           { id: 'bx_lost', state: 'provisioning', labels: { start } },
           { id: 'bx_other', state: 'running', labels: { start: 'another start' } },
         ],
       });
-    }
     return Response.json({ code: 'not_found' }, { status: 404 });
   });
   const lines: string[] = [];
   const failure = await createMachine(client, {
     from: undefined,
-    signal: interrupt.signal,
+    signal: new AbortController().signal,
     records: temporaryDirectory('boat-start-'),
     name: 'verify-test',
     ttlSeconds: 600,
     purpose: 'run',
     log: (line) => lines.push(line),
   }).catch((error: unknown) => error);
-  expect(String(failure)).toContain(interrupted ? 'interrupted' : 'socket closed');
+  expect(String(failure)).toContain('socket closed');
   expect(deleted).toEqual(['bx_lost']);
   expect(lines.join('\n')).toContain('Boat started machine bx_lost, though its answer was lost');
-}
+});

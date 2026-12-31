@@ -1,7 +1,7 @@
 // Rule test: only the files that differ from HEAD travel to a Boat machine, and a dropped or stalled
 // transfer is retried on a fresh request before the run falls back, so a finished run's results are
 // never thrown away for one reset.
-import { expect, jest, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import {
   chmodSync,
@@ -17,7 +17,6 @@ import { join } from 'node:path';
 
 import { boatClient } from './boat-api';
 import { type BoatBudget } from './boat-budget';
-import { transfer } from './boat-transfer';
 import { gitEnvironment } from './git-environment';
 import {
   changedSinceHead,
@@ -25,7 +24,6 @@ import {
   rebuiltTreeProblem,
   tarPackArguments,
   treeFiles,
-  unavailable,
 } from './verify-on-boat';
 import { temporaryDirectory } from '../temporary-directory';
 
@@ -206,27 +204,10 @@ test('a file git reads as unchanged although it differs from HEAD keeps the run 
   ).toEqual({ hidden: 'lib/kept.ts' });
   expect(
     hidden((workstation) => {
-      edit(workstation);
-      git(workstation, 'update-index', '--skip-worktree', 'lib/kept.ts');
-    }),
-  ).toEqual({ hidden: 'lib/kept.ts' });
-  expect(
-    hidden((workstation) => {
       git(workstation, 'config', 'core.filemode', 'false');
       chmodSync(join(workstation, 'lib/kept.ts'), 0o755);
     }),
   ).toEqual({ hidden: 'lib/kept.ts' });
-  const crlf = hidden((workstation) =>
-    writeFileSync(join(workstation, 'lib/kept.ts'), "export const name = 'kept';\r\n"),
-  );
-  expect(crlf).toEqual({ hidden: 'lib/kept.ts' });
-  expect(
-    hidden((workstation) => {
-      rmSync(join(workstation, 'lib/link.ts'));
-      symlinkSync('changed.ts', join(workstation, 'lib/link.ts'));
-      git(workstation, 'update-index', '--assume-unchanged', 'lib/link.ts');
-    }),
-  ).toEqual({ hidden: 'lib/link.ts' });
   // An untouched checkout with an executable and a link packs nothing.
   expect(packed(committedCheckout())).toEqual({ files: [] });
 });

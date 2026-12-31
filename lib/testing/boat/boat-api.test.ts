@@ -2,13 +2,10 @@
 // budget and names each request it sent, so a new method, or a new request of an old one, fails
 // this test until its author shows it starts no machine past the budget (docs/technical/boat-budget.md). lib/conventions/boat-api-client.test.ts keeps every
 // request in this client.
-import { expect, spyOn, test } from 'bun:test';
-import { join } from 'node:path';
+import { expect, test } from 'bun:test';
 
-import { boatClient, fileDeadline } from './boat-api';
+import { boatClient } from './boat-api';
 import { type BoatBudget, BoatBudgetRefusal } from './boat-budget';
-import { permanent } from './boat-transfer';
-import { temporaryDirectory } from '../temporary-directory';
 
 const OVER = "$20.00 of the plan's $20.00 of Boat time is used this billing period, and $0.60 is left.";
 const overBudget: BoatBudget = () => ({ within: false, line: OVER });

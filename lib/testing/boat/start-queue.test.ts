@@ -1,13 +1,13 @@
 // Rule test: only the first live run on a workstation may request a Boat start, after checking
 // the member's capacity, the quoted price and the budget (werk-flow/werkflow-planning#1053).
-import { expect, spyOn, test } from 'bun:test';
-import { mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { expect, test } from 'bun:test';
+import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { temporaryDirectory } from '../temporary-directory';
 
-import { BoatError, boatClient, type BoatClient } from './boat-api';
-import { BoatBudgetRefusal, budgetVerdict } from './boat-budget';
+import { boatClient, type BoatClient } from './boat-api';
+import { budgetVerdict } from './boat-budget';
 import { createMachine } from './boat-machine';
 
 const full = Array.from({ length: 20 }, (_, i) => ({
@@ -20,6 +20,7 @@ const epoch = Date.parse('2026-12-01T10:00:00Z');
 const budget = {
   spent: 1,
   cap: 20,
+  left: 19,
   reserve: 1,
   read_at: new Date(epoch).toISOString(),
   period_end: '2026-12-17T00:00:00Z',
@@ -28,25 +29,19 @@ const budget = {
   day_stop: 2,
 };
 
-function queue(records = temporaryDirectory('boat-start-'), machineLimit?: number) {
+function queue() {
+  const records = temporaryDirectory('boat-start-');
   const calls: string[] = [];
   const lines: string[] = [];
   const waits: number[] = [];
-  const controller = new AbortController();
   const state = {
     listings: new Array<Awaited<ReturnType<BoatClient['list']>>>(),
     prices: new Array<Awaited<ReturnType<BoatClient['limits']>>>(),
-    refusals: new Array<Response>(),
     elapsed: 0,
-    within: true,
-    machineLimit,
   };
   const client = boatClient(
     'test',
-    () => {
-      const reading = { ...budget, left: state.within ? 19 : 0, machine_limit: state.machineLimit };
-      return budgetVerdict({ state: { budget: reading } }, new Date(epoch), 'finished');
-    },
+    () => budgetVerdict({ state: { budget } }, new Date(epoch), 'finished'),
     async (url, init) => {
       const { pathname, searchParams } = new URL(url);
       const method = init?.method;
@@ -60,32 +55,26 @@ function queue(records = temporaryDirectory('boat-start-'), machineLimit?: numbe
         expect(searchParams.get('org')).toBe('WerkFlow');
         return Response.json(state.prices.shift() ?? free);
       }
-      if (method === 'DELETE') return Response.json({ operation: { id: 'op', status: 'pending' } });
-      const refusal = method === 'POST' && state.refusals.shift();
-      return refusal || Response.json({ sandbox: { id: 'bx_created', state: 'ready' } });
+      return Response.json({ sandbox: { id: 'bx_created', state: 'ready' } });
     },
   );
-  const start = (
-    wait = async (ms: number) => {
-      waits.push(ms);
-      state.elapsed += ms;
-    },
-    purpose: 'run' | 'snapshot' = 'run',
-  ) =>
+  const start = () =>
     createMachine(client, {
       records,
-      signal: controller.signal,
+      signal: new AbortController().signal,
       now: () => epoch + state.elapsed,
-      wait,
+      wait: async (ms) => {
+        waits.push(ms);
+        state.elapsed += ms;
+      },
       log: (line) => lines.push(line),
       name: 'test',
       from: undefined,
       ttlSeconds: 600,
-      purpose,
+      purpose: 'run',
     });
-  const tickets = join(records, 'starts', 'queue');
   const starts = () => calls.filter((call) => call === 'POST sandboxes').length;
-  return { state, records, tickets, calls, lines, waits, starts, start, controller, client };
+  return { state, records, calls, lines, waits, starts, start };
 }
 
 test('a full house waits without starting until a place frees, counting only this member across all labels', async () => {

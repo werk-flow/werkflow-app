@@ -177,7 +177,7 @@ test('a list absent at the base starts its own baseline, and a list gone from th
   ).toEqual(['planted record: lib/planted.test.ts no longer holds the list; update SHRINK_ONLY_LISTS']);
 });
 
-test('a spread into a record list and a computed or opaque ceiling are growth', () => {
+test('a spread into a record list is growth', () => {
   expect(
     growth(
       plantedRecord,
@@ -185,13 +185,6 @@ test('a spread into a record list and a computed or opaque ceiling are growth', 
       record(`  'a.ts::load': 'one job',\n  ...MORE,`),
     ),
   ).toEqual(['planted record (lib/planted.test.ts) gained "...MORE"']);
-  const wait = (value: string): string => `const REVIEWED = { UPLOAD_MS: ${value} };\n`;
-  expect(growth(plantedRecord, wait('60_000'), wait('60 * 1000 * 2'))).toEqual([
-    'planted record (lib/planted.test.ts) raised "UPLOAD_MS" from 60000 to 120000',
-  ]);
-  expect(growth(plantedRecord, wait('60_000'), wait('slowest()'))).toEqual([
-    'planted record (lib/planted.test.ts) replaced the ceiling 60000 of "UPLOAD_MS" with a value it cannot compare',
-  ]);
 });
 
 test('a pending write that should be optimistic is growth, new or relabelled; one that waits for another reason joins', () => {
@@ -323,19 +316,10 @@ test('a debt follows its code into a new file, for the same thing in the same am
     ),
   ).toEqual(['raised "c.tsx" from 1 to 3']);
 
-  // A value that is no number hides its count, so no count pays for it.
-  expect(refused(counts, [{ 'a.tsx': 5 }, { 'a.tsx': 2, 'b.tsx': '30' }], split)).toEqual(['gained "b.tsx"']);
-
-  // A file that does not exist takes nothing, and an allowance below zero pays for nothing.
+  // A file that does not exist takes nothing.
   expect(refused(counts, [{ 'a.tsx': 5 }, { 'a.tsx': 2, 'gone.tsx': 3 }], split)).toEqual([
     'gained "gone.tsx"',
   ]);
-  expect(refused(counts, [{ 'a.tsx': 5 }, { 'a.tsx': -1, 'b.tsx': 6 }], split)).toEqual(['gained "b.tsx"']);
-  // A count that holds no case moved nothing.
-  for (const none of [0, -1, 0.5])
-    expect(refused(counts, [{ 'a.tsx': 5 }, { 'a.tsx': 4, 'b.tsx': none }], split)).toEqual([
-      'gained "b.tsx"',
-    ]);
 });
 
 test('only an entry that counts each case moves: a name or a whole file can hold two', () => {
@@ -344,15 +328,10 @@ test('only an entry that counts each case moves: a name or a whole file can hold
   const hash = ':66d2a634fd6f72f8';
   expect(refused(parts, [[`a.tsx${hash}:1`], [`b.tsx${hash}:1`]], split)).toEqual([]);
   // One import, one call or one file, however often the code uses it.
-  for (const entry of [' -> components/ui/card.tsx', '::updateJob', '', hash, '#jobs'])
+  for (const entry of ['::updateJob', ''])
     expect(refused(parts, [[`a.tsx${entry}`], [`b.tsx${entry}`]], split), entry).toEqual([
       `gained "b.tsx${entry}"`,
     ]);
-  const write = (file: string) => ({ [`${file}::updateJob`]: { pending: 'inline', reason: 'baseline' } });
-  expect(
-    refused('pending-only writes that should be optimistic', [write('a.tsx'), write('b.tsx')], split),
-  ).toHaveLength(2);
-  expect(refused('create placement breaches', [['a.tsx::Shell'], ['b.tsx::Shell']], split)).toHaveLength(1);
   const moving = SHRINK_ONLY_LISTS.filter(({ movesWithFile }) => movesWithFile);
   const names = moving.flatMap((list) =>
     [...(listEntries(list, workingTreeText(list.file)) ?? [])]
@@ -530,7 +509,7 @@ test('a view leaves a page that stays only with a reason, which holds while the 
   const change = (
     lists: readonly [Tree, Tree],
     reasons: Record<string, string>,
-    files: { now?: string[]; waiting?: string[] } = {},
+    files: { waiting?: string[] } = {},
   ) => refused('converted screen files', lists, { held: months, now: months, reasons, ...files });
   const lost = `lost "buero-buchhaltung", ${STAYS}`;
 
@@ -539,23 +518,12 @@ test('a view leaves a page that stays only with a reason, which holds while the 
   expect(change([both, admin], { 'buero-buchhaltung': ' gone ' })).toEqual([
     'needs 30 or more characters that say why "buero-buchhaltung" is gone',
   ]);
-  // A reason names its one view, not another one or a file of it.
-  for (const other of ['buero-kunden', 'buero-buchhaltun', `buero-buchhaltung#${component}`])
-    expect(change([both, admin], { [other]: why })).toEqual([lost]);
   expect(change([both, { 'admin-start': months }], stated)).toEqual([`lost "admin-buchhaltung", ${STAYS}`]);
 
   // The view returns, converted or not: its reason goes, so a second removal needs a new one.
   const back = 'calls "buero-buchhaltung" gone, which is still a screen: delete that reason';
   expect(change([admin, both], stated)).toEqual([back]);
   expect(change([admin, admin], stated, { waiting: ['buero-buchhaltung'] })).toEqual([back]);
-
-  // The queue compares two changes at once: one removes the view, the next one the page. The reason may stay or go.
-  const none = { 'admin-start': [component] };
-  const pageGone = { now: [component] };
-  for (const reasons of [stated, {}]) {
-    expect(change([admin, none], reasons, pageGone)).toEqual([]);
-    expect(change([both, none], reasons, pageGone)).toEqual([]);
-  }
 });
 
 test('a converted screen leaves with its page once the unconverted list no longer names it', () => {

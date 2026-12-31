@@ -34,7 +34,7 @@ const SNAPSHOTS = /^tests\/audit\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.spec\.ts-snapshot
 const REFERENCE = /^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*\.(?:png|txt)$/;
 
 /** Why `path`, relative to the checkout, is no reference an update may write, or undefined. */
-export function referencePathProblem(path: string): string | undefined {
+function referencePathProblem(path: string): string | undefined {
   if (isAbsolute(path)) return `${JSON.stringify(path)} is an absolute path.`;
   const parts = path.split('/');
   if (parts.some((part) => part === '..' || part === '.' || part === ''))

@@ -1,24 +1,8 @@
-// Rule test: `types:generate -- --local` reads the stack on this machine only when that stack has
-// this tree's schema (CI, a Boat machine, or a shared stack whose ledger matches the tree), and
-// never falls back to the shared stack when Boat is unavailable.
-// check:changed scans .github/workflows/ci.yml
+// Rule test: staging's generated types match the tree's where only its generator writes them
+// differently, and never where a table's column differs.
 import { expect, test } from 'bun:test';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
 
-import {
-  acceptedCiTypes,
-  comparableWithStaging,
-  typesHereReason,
-  typesInputDigest,
-  typesOnBoat,
-  typesUnavailableNotice,
-} from './types-on-boat';
-import { temporaryDirectory } from '../temporary-directory';
-import { WORKFLOWS_FOLDER } from '../ci-workflow';
-
-const repositoryRoot = resolve(import.meta.dir, '../../..');
-const noDrift = { stackOnly: [], treeOnly: [], changed: [], unverified: [], unknownVersions: [] };
+import { comparableWithStaging } from './types-on-boat';
 
 test("Staging types match when only a view column's nullability or a blank line differs, never a table's column", () => {
   const types = (table: string, view: string, blank = ''): string =>

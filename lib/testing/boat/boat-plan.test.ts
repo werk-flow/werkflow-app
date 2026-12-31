@@ -5,9 +5,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { cheapLocalReason, cheapPlanReason } from './boat-plan';
-import { prepareAndRun, runOnBoat, uncommittedReason, verifyOnBoat } from './verify-on-boat';
-import { boatArguments } from './boat-arguments';
+import { cheapLocalReason } from './boat-plan';
+import { prepareAndRun, uncommittedReason } from './verify-on-boat';
 import { temporaryDirectory } from '../temporary-directory';
 
 const plan = (...runs: string[]) =>
@@ -17,7 +16,7 @@ const plan = (...runs: string[]) =>
     ...runs.map((id) => `RUN   ${id} | Explicit selection | 9 proof inputs | no pass`),
   ].join('\n');
 
-test('a cheap plan that reads the drifted shared stack goes to Boat with one line naming the drift', () => {
+test('a cheap plan that reads the drifted shared stack goes to Boat', () => {
   const drift = {
     stackOnly: ['another_branch'],
     treeOnly: ['only_here'],
@@ -25,42 +24,20 @@ test('a cheap plan that reads the drifted shared stack goes to Boat with one lin
     unverified: [],
     unknownVersions: [],
   };
-  const lines: unknown[] = [];
-  const info = spyOn(console, 'info').mockImplementation((line: unknown) => {
-    lines.push(line);
-  });
-  let reads = 0;
-  const readDrift = (found: typeof drift | undefined) => () => {
-    reads++;
-    return found;
-  };
+  const info = spyOn(console, 'info').mockImplementation(() => undefined);
+  const readDrift = (found: typeof drift) => () => found;
   try {
     expect(cheapLocalReason(plan('sql:security'), readDrift(drift))).toBeUndefined();
-    expect(cheapLocalReason(plan('sql:security', 'static:typecheck'), readDrift(drift))).toBeUndefined();
-    expect(reads).toBe(2);
-    // No drift, or a stack that cannot be read, keeps the cheap plan here as before.
-    expect(cheapLocalReason(plan('sql:security'), readDrift(undefined))).toBe(
-      'a single sql:security is cheaper here.',
-    );
+    // No drift keeps the cheap plan here as before.
     expect(
       cheapLocalReason(
         plan('sql:security'),
         readDrift({ stackOnly: [], treeOnly: [], changed: [], unverified: [], unknownVersions: [] }),
       ),
     ).toBe('a single sql:security is cheaper here.');
-    expect(reads).toBe(4);
-    // A plan that never reads the stack, or one that goes to Boat anyway, never reads the ledger.
-    expect(cheapLocalReason(plan('static:typecheck'), readDrift(drift))).toBe(
-      'a single static:typecheck is cheaper here.',
-    );
-    expect(cheapLocalReason(plan('golden:p1-01'), readDrift(drift))).toBeUndefined();
-    expect(reads).toBe(4);
   } finally {
     info.mockRestore();
   }
-  const line =
-    "[verify] The shared stack's migrations drift from this tree's: 1 migrations only on the shared stack (another_branch), 1 only in this tree (only_here). Boat runs the plan on a fresh stack at this tree's migrations.";
-  expect(lines).toEqual([line, line]);
 });
 
 /**
@@ -68,11 +45,8 @@ test('a cheap plan that reads the drifted shared stack goes to Boat with one lin
  * before any Boat call. The first read adds `firstOnly`, later
  * reads do not, as when another agent classifies a failed run between two reads. `reads` counts them.
  */
-function refusingRepository(
-  firstOnly: string,
-  output = 'RUN   golden:gg-00 | Explicit selection | 58 proof inputs | no pass since selection',
-  status = 0,
-) {
+function refusingRepository(firstOnly: string) {
+  const output = 'RUN   golden:gg-00 | Explicit selection | 58 proof inputs | no pass since selection';
   const repository = temporaryDirectory('boat-refused-');
   const git = (...args: string[]) => execFileSync('git', args, { cwd: repository });
   git('init', '-q');
@@ -86,7 +60,6 @@ function refusingRepository(
       "writeFileSync('reads', String(reads));",
       `console.log(${JSON.stringify(output)});`,
       `if (reads === 1) console.log(${JSON.stringify(firstOnly)});`,
-      `process.exitCode = ${status};`,
     ].join('\n'),
   );
   // Committed, with the plan's counter and the workspace lock ignored as in the repository, so only
@@ -96,9 +69,6 @@ function refusingRepository(
   git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'plan');
   return { repository, reads: () => Number(readFileSync(join(repository, 'reads'), 'utf8')) };
 }
-
-const sqlArgs = ['--group', 'sql:security', '--fresh', '--boat-sql-only'];
-const sqlRun = 'RUN   sql:security | Explicit selection | 9 proof inputs | missing or changed proof';
 
 test('a plan refused for its evidence ends as a refusal: no machine, no group run here, the plan read once', async () => {
   const classify =

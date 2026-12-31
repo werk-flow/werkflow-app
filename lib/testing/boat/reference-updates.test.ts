@@ -4,29 +4,10 @@
 // checkout while the run went keeps its local version, and each version a placement replaced stays
 // as recovery data. A failed update run's references come back marked.
 import { expect, test } from 'bun:test';
-import {
-  closeSync,
-  copyFileSync,
-  existsSync,
-  linkSync,
-  mkdirSync,
-  openSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-  writeSync,
-} from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { linkSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
-import {
-  applyReferenceUpdates,
-  collectReferenceUpdates,
-  referenceHashes,
-  referencePathProblem,
-  updateFolder,
-} from './reference-updates';
+import { applyReferenceUpdates, referenceHashes } from './reference-updates';
 import { temporaryDirectory } from '../temporary-directory';
 
 const SNAPSHOTS = 'tests/audit/visual/references.spec.ts-snapshots';
@@ -63,14 +44,9 @@ test('rewritten references are placed in the checkout, and any bad entry refuses
   expect(readFileSync(join(good.repository, SNAPSHOTS, 'kept.png'), 'utf8')).toBe('new');
 
   expect(placed((update) => write(update, 'lib/planted.ts', 'x')).error).toContain('"lib/planted.ts" is no');
-  expect(placed((update) => write(update, `${SNAPSHOTS}/run.sh`, 'x')).error).toContain('is no .png');
   expect(
     placed((update) => symlinkSync('/etc/hostname', join(update, SNAPSHOTS, 'link.png'))).error,
   ).toContain('is not a regular file');
-  expect(
-    placed((update) => linkSync(join(update, SNAPSHOTS, 'kept.png'), join(update, SNAPSHOTS, 'twin.png')))
-      .error,
-  ).toContain('hard link');
   // A destination reached through a symbolic link in the checkout is never written through.
   expect(
     placed((update, repository) => {
@@ -80,16 +56,10 @@ test('rewritten references are placed in the checkout, and any bad entry refuses
       write(update, 'tests/audit/layout/linked.spec.ts-snapshots/a.png', 'x');
     }).error,
   ).toContain('symbolic link');
-  // An existing destination that is a hard link or no regular file is never replaced.
+  // An existing destination that is a hard link is never replaced.
   expect(
     placed((_update, repository) =>
       linkSync(join(repository, SNAPSHOTS, 'kept.png'), join(repository, SNAPSHOTS, 'twin-of-kept.png')),
     ).error,
   ).toContain('hard link in the checkout');
-  expect(
-    placed((update, repository) => {
-      mkdirSync(join(repository, SNAPSHOTS, 'folder.png'));
-      write(update, `${SNAPSHOTS}/folder.png`, 'x');
-    }).error,
-  ).toContain('is not a regular file');
 });

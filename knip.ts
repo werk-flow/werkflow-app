@@ -162,20 +162,8 @@ const config: KnipConfig = {
   // The Android SDK supplies apkanalyzer for the compiled APK manifest (scripts/ci/phone-apk.ts).
   // T3 Code's CLI wakes the thread of a notified run (lib/testing/notified-run.ts);
   // POSIX mkfifo lets its test wait on the wake itself (lib/testing/notified-run.test.ts);
-  // the runner's openssl reads its agent's certificate expiry (scripts/date-lookahead-plan.ts);
-  // macOS xattr marks a file the Boat pack must strip (lib/testing/boat/verify-on-boat.test.ts).
-  ignoreBinaries: [
-    'apkanalyzer',
-    'eas',
-    'flock',
-    'java',
-    'jq',
-    'mkfifo',
-    'openssl',
-    'systemd-run',
-    't3',
-    'xattr',
-  ],
+  // the runner's openssl reads its agent's certificate expiry (scripts/date-lookahead-plan.ts).
+  ignoreBinaries: ['apkanalyzer', 'eas', 'flock', 'java', 'jq', 'mkfifo', 'openssl', 'systemd-run', 't3'],
 };
 
 export default config;

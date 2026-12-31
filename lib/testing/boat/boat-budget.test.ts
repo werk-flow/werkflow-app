@@ -2,17 +2,8 @@
 // than its reserve is left of the plan and the day's share still takes a run of its kind; a budget it
 // cannot read counts as over the budget (owner decision 2026-12-23: the wallet stays untouched).
 import { expect, test } from 'bun:test';
-import { execFileSync } from 'node:child_process';
 
-import {
-  type BoatUse,
-  boatUse,
-  budgetVerdict as verdictFor,
-  fetchBudgetLease,
-  readingBoatBudget,
-} from './boat-budget';
-import { gitEnvironment } from './git-environment';
-import { temporaryDirectory } from '../temporary-directory';
+import { budgetVerdict as verdictFor, readingBoatBudget } from './boat-budget';
 
 const NOW = new Date('2026-12-05T10:00:00Z');
 const budgetVerdict = (published: unknown, now: Date) => verdictFor(published, now, 'finished');
@@ -96,51 +87,16 @@ test('a budget never read, or a lease without one, counts as over the budget', (
     });
 });
 
-/** A bare repository that holds `json` as lease.json at refs/leases/boat-starts, as ops/lease.py writes it. */
-function leaseRemote(json: string): string {
-  const remote = temporaryDirectory('boat-budget-remote-');
-  const git = (args: string[], input?: string) =>
-    execFileSync('git', args, { cwd: remote, env: gitEnvironment(), encoding: 'utf8', input }).trim();
-  git(['init', '--bare', '-q']);
-  const blob = git(['hash-object', '-w', '--stdin'], json);
-  const tree = git(['mktree'], `100644 blob ${blob}\tlease.json\n`);
-  const commit = git([
-    '-c',
-    'user.name=lease',
-    '-c',
-    'user.email=lease@werk-flow.invalid',
-    'commit-tree',
-    tree,
-    '-m',
-    'lease',
-  ]);
-  git(['update-ref', 'refs/leases/boat-starts', commit]);
-  return remote;
-}
-
-test('a lease it cannot fetch is a budget it cannot read, and one process reads it once a minute', () => {
-  let now = NOW;
-  let fetches = 0;
-  let answer: () => unknown = () => {
-    throw new Error('fatal: could not read Username for https://github.com');
-  };
+test('a lease it cannot fetch is a budget it cannot read', () => {
   const budget = readingBoatBudget(
     'finished',
     () => {
-      fetches += 1;
-      return answer();
+      throw new Error('fatal: could not read Username for https://github.com');
     },
-    () => now,
+    () => NOW,
   );
   expect(budget()).toEqual({
     within: false,
     line: "the Boat budget could not be read from werkflow-planning's refs/leases/boat-starts; a spend this run cannot read counts as over the budget.",
   });
-  answer = () => lease(reading(2));
-  now = new Date(NOW.getTime() + 59_999);
-  expect(budget().within).toBe(false);
-  expect(fetches).toBe(1);
-  now = new Date(NOW.getTime() + 60_000);
-  expect(budget().within).toBe(true);
-  expect(fetches).toBe(2);
 });

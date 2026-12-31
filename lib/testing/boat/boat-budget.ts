@@ -55,10 +55,10 @@ const failedReadSchema = z.object({ error: z.string() });
 /** What a command says its run is for: a finished PR's `test:verify`, or anything else. */
 export type OwnBoatUse = 'finished' | 'other';
 /** What a run is for. As the day's share runs out, `other` runs stop first, `production` runs last. */
-export type BoatUse = 'production' | OwnBoatUse;
+type BoatUse = 'production' | OwnBoatUse;
 
 /** `production` when WERKFLOW_BOAT_ALERT names the `ci-alert` issue the run is for, else `own`. */
-export function boatUse(own: OwnBoatUse, env: Readonly<Record<string, string | undefined>>): BoatUse {
+function boatUse(own: OwnBoatUse, env: Readonly<Record<string, string | undefined>>): BoatUse {
   return /^[1-9]\d*$/.test(env.WERKFLOW_BOAT_ALERT ?? '') ? 'production' : own;
 }
 
@@ -134,7 +134,7 @@ export function budgetVerdict(lease: unknown, now: Date, use: BoatUse): BudgetVe
 }
 
 /** The `boat-starts` lease's JSON, fetched into a fresh bare repository that is removed after. */
-export function fetchBudgetLease(remote = LEASE_REMOTE): unknown {
+function fetchBudgetLease(remote = LEASE_REMOTE): unknown {
   mkdirSync(join(homedir(), '.cache'), { recursive: true });
   const folder = mkdtempSync(join(homedir(), '.cache', 'werkflow-boat-budget-'));
   const git = (args: readonly string[]) =>
