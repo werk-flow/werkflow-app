@@ -18,7 +18,7 @@ import type { SqlCase } from './sql-reasons';
 
 // The scan behind the state rule of database-function-races.test.ts: a decision
 // on a row's state holds a lock on the row, or its write compares that state.
-// It does not see a state in dynamic SQL or behind a view (enforcement-ladder-backlog.md).
+// It does not see a state in dynamic SQL, behind a view or of a joined table (enforcement-ladder-backlog.md).
 
 // A scalar state column, or a state field of a selected record, used in a later decision.
 const STATE_NAME = String.raw`(?:[a-z_][a-z_0-9]*_)?(?:status|state)`;
