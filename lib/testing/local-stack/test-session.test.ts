@@ -93,6 +93,23 @@ test('a launcher killed alone ends what it started, also while that holds its ou
   expect(alive(Number(/^(\d+)\n/m.exec(output)?.[1]))).toBe(false);
 });
 
+test('a command ended by a signal names it, a failed one does not', async () => {
+  const run = async (source: string) => {
+    let log = '';
+    const code = await runSessionCommand(command(source), {
+      signal: new AbortController().signal,
+      onStderr: (chunk) => {
+        log += chunk.toString();
+      },
+    });
+    return { code, log };
+  };
+  const killed = await run("process.kill(process.pid, 'SIGKILL'); setInterval(() => {}, 1000);");
+  expect(killed.code).toBe(1);
+  expect(killed.log).toContain('was ended by SIGKILL and reported no result.');
+  expect(await run('process.exit(1)')).toEqual({ code: 1, log: '' });
+});
+
 test('a session restores signal listeners, also when its operation fails', async () => {
   const listeners = process.listenerCount('SIGHUP');
   expect(await withTestSession(async () => 42)).toBe(42);

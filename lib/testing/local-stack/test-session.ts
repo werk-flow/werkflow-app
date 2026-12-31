@@ -165,7 +165,15 @@ export async function runSessionCommand(
       child.once('exit', (_exitCode, killedBy) => {
         if (killedBy && ownsGroup) endGroup();
       });
-      child.once('close', (exitCode) => resolveExit(exitCode ?? 1));
+      child.once('close', (exitCode, killedBy) => {
+        // Without this line, a command that the kernel killed looks like one that found a problem.
+        if (killedBy && !options.signal.aborted) {
+          const line = `[werkflow-test] ${command.slice(0, 3).join(' ')} was ended by ${killedBy} and reported no result.\n`;
+          if (options.onStderr) options.onStderr(Buffer.from(line));
+          else process.stderr.write(line);
+        }
+        resolveExit(exitCode ?? 1);
+      });
     });
     if (termination) await termination;
     if (options.signal.aborted) throw abortReason(options.signal);
