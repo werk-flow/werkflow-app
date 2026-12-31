@@ -184,6 +184,41 @@ for (const role of ['employee', 'buero'] as const) {
           ),
         ).toEqual([]);
       });
+
+  for (const width of [375, 768])
+    test(`${role} history at ${width} px shows its entries when the corrections above them fail to load`, async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        window.holdHistory = true;
+        window.correctionHistory = { total: 1, fail: true };
+      });
+      await page.setViewportSize({ width, height: 812 });
+      await openContractFixture(page, `entry-history-${role}`, { stylesheet: true, extraCss: officePane });
+      const requests = page.getByRole('region', { name: 'Zeitkorrekturen', exact: true });
+      const entries = page.getByRole('region', { name: 'Zeiteinträge', exact: true, includeHidden: true });
+      await expect(requests.locator('[aria-busy=true]')).toBeVisible();
+      await expect(entries).toBeHidden();
+      await expect.poll(() => page.evaluate(() => typeof window.releaseHistory)).toBe('function');
+      await page.evaluate(() => window.releaseHistory());
+      await page.evaluate(() => window.releaseCorrections());
+      await expect(requests).toContainText('Die Zeitkorrekturen konnten nicht geladen werden');
+      const shown = entries.locator('[data-time-entry]').filter({ visible: true });
+      await expect(shown).not.toHaveCount(0);
+
+      // The entries stay while the retry reads and when it answers.
+      await page.evaluate(() => {
+        window.correctionHistory = { total: 1 };
+        window.releaseCorrections = () => undefined;
+      });
+      const idle = await page.evaluateHandle(() => window.releaseCorrections);
+      await requests.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+      await expect.poll(() => page.evaluate((held) => window.releaseCorrections !== held, idle)).toBe(true);
+      await expect(shown).not.toHaveCount(0);
+      await page.evaluate(() => window.releaseCorrections());
+      await expect(requests.locator('[data-testid^="time-correction-"]')).toHaveCount(1);
+      await expect(shown).not.toHaveCount(0);
+    });
 }
 
 function correctionBounds(buttons: Locator) {
