@@ -14,13 +14,16 @@
 /* Words and identifiers in our code that Tailwind also reads as utilities. No element uses them. */
 @source not inline('{!filter,blur,collapse,container,filter,invert,ordinal,ring,static,transform}');
 
-/* `theme(inline)` writes Tailwind's constants (container widths, transition timing) into the rules that use
-   them: as a variable each costs every rule its long name. The ones below stay variables. The Grundlagen
-   page lists the weights, and a mix of an inlined black or white rounds to another alpha. */
+/* Keep spacing adjustable. Mixing an inlined black or white rounds to another alpha. */
 @theme {
   --spacing: 0.25rem;
   --color-black: #000;
   --color-white: #fff;
+}
+
+/* Inline constants in utilities to save their names in every rule. Keep the variables on :root
+   for Grundlagen and the record headings. */
+@theme static inline {
   --font-weight-normal: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
@@ -78,6 +81,10 @@
 @utility tab-count {
   min-width: 18px;
   padding-inline: 5px;
+}
+
+@utility tab-underline {
+  @apply absolute inset-x-0 bottom-0 h-0.75 bg-primary-text;
 }
 
 @utility press-primary {
@@ -377,10 +384,6 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
       .field-worker-calendar {
         --cell-size: --spacing(11);
       }
-      .field-worker-day-heading {
-        gap: 0;
-        @apply px-0.5;
-      }
       .field-worker-action-space {
         @apply pr-14;
       }
@@ -573,7 +576,9 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
   --font-figure: var(--font-number);
   --font-figure--font-feature-settings: 'ss20';
   --default-mono-font-family: var(--font-text);
+}
 
+@theme static inline {
   /* Corners. xs: a ticked box or a key cap; sm: a pill, a calendar entry, a menu line; md: a control;
      lg: a card, a menu, a dialog. */
   --radius-*: initial;
@@ -581,7 +586,9 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;
+}
 
+@theme {
   /* Only what floats over the page casts a shadow. float: a bar, a button or a message over the page;
      pop: a menu, a panel or a dialog. */
   --shadow-*: initial;

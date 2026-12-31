@@ -20,19 +20,20 @@ test('Tailwind scans only class-bearing application sources', () => {
   expect(globalsCss).toContain("@source not '../**/*.test.{ts,tsx,mjs}';");
 });
 
-test('a line height is a constant the rules hold, not a variable every rule names', () => {
-  // As a variable each costs the start-up stylesheet its long name in every rule. Inlined, a second
-  // declaration, such as one for the phone, would change nothing: give the step another size instead.
-  const lineHeights = (css: string): string[] =>
-    [...css.matchAll(/--text-[\w-]+--line-height:/g)].map(([declaration]) => declaration);
-  const inlined = [...globalsCss.matchAll(/^@theme inline \{\n([^]*?)^\}/gm)]
-    .map(([block]) => block)
-    .join('');
-  const declared = lineHeights(globalsCss);
-  expect(declared.length).toBeGreaterThan(0);
-  expect(lineHeights(inlined)).toEqual(declared);
-  expect(new Set(declared).size).toBe(declared.length);
-});
+// Inlining saves the name in each rule. A second declaration, e.g. for phones, would have no effect.
+// The static block also publishes the tokens on :root for Grundlagen and hand-written rules.
+for (const [theme, token] of [
+  ['inline', /--text-[\w-]+--line-height:/g],
+  ['static inline', /--(?:font-weight|leading|tracking|radius)-[\w-]+:/g],
+] as const) {
+  test(`constant tokens in @theme ${theme} are declared once and inlined in utilities`, () => {
+    const blocks = new RegExp(`^@theme ${theme} \\{\\n[^]*?^\\}`, 'gm');
+    const declared = globalsCss.match(token) ?? [];
+    expect(declared.length).toBeGreaterThan(0);
+    expect(globalsCss.match(blocks)?.join('').match(token)).toEqual(declared);
+    expect(new Set(declared).size).toBe(declared.length);
+  });
+}
 
 const EVENT_LISTENER_METHODS = new Set(['addEventListener', 'removeEventListener']);
 const COMPARISONS = new Set([
