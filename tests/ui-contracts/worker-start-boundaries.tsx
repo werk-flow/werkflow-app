@@ -1,7 +1,7 @@
 import { hydrateRoot } from 'react-dom/client';
 import { renderToReadableStream, renderToString } from 'react-dom/server';
 import { WorkerStart } from '@/components/dashboard/worker-start';
-import { PageShell } from '@/components/shared/page-shell';
+import { ListDayPage } from '@/components/shared/list-day-page';
 import './worker-start-service-boundaries';
 
 declare global {
@@ -31,7 +31,7 @@ async function prepareStart(host: HTMLDivElement) {
 export function WorkerStartContractFixture(): React.JSX.Element {
   return (
     <main data-field-worker="" className="h-dvh">
-      <PageShell pattern="list-page">
+      <ListDayPage title="Heute">
         {window.workerStartServer ? (
           <div
             className="contents"
@@ -42,7 +42,7 @@ export function WorkerStartContractFixture(): React.JSX.Element {
         ) : (
           <WorkerStart />
         )}
-      </PageShell>
+      </ListDayPage>
     </main>
   );
 }

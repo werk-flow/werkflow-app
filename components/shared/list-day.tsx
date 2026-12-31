@@ -30,11 +30,16 @@ const DAY_WIDTH = { maxWidth: space(410) };
 
 export const PERSONAL_ICON = 'size-5 shrink-0 sm:size-4.5';
 
-/** On the desktop the greeting stands in the title's place, and the title stays for assistive technology. */
+/**
+ * On the desktop the greeting stands in the title's place, and the title stays for assistive technology. It keeps
+ * its own width there: the header's padding would leave it none, and a screen reader may then spell it out.
+ */
 export function ListDayFrame({ header, children }: { header: ReactNode; children: ReactNode }) {
   return (
     <PageShell pattern="list-page">
-      <div className="shrink-0 md:sr-only">{header}</div>
+      <div className="shrink-0 md:sr-only" style={{ minWidth: 'max-content' }}>
+        {header}
+      </div>
       {children}
     </PageShell>
   );

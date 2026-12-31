@@ -763,6 +763,8 @@ test('the greeting and Berlin date keep their spacing when a long first name wra
   };
   for (const width of [320, 375, 768, 1280, 1920]) {
     await page.setViewportSize({ width, height: 900 });
+    // The greeting takes the title's place on the desktop. A title without a width counts as hidden.
+    await expect(main.getByRole('heading', { name: 'Heute', level: 1, exact: true })).toBeVisible();
     await check('Guten Tag', width < 640);
   }
   await page.setViewportSize({ width: 320, height: 900 });
