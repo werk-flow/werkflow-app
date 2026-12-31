@@ -1,0 +1,187 @@
+tests/ui-contracts/task-section-anchor.spec.ts#1	keep	no	A handover link lands above the backlog when its target mounts after the browser has processed the hash.	-
+tests/ui-contracts/task-sections.spec.ts#1	keep	no	Collapsing the backlog can strand the remaining tasks behind a broken toggle or announce the wrong expansion state.	-
+tests/ui-contracts/task-sections.spec.ts#2	keep	no	An ID-based handover link can lose the job number in the row or preview, leaving untitled jobs indistinguishable.	-
+tests/ui-contracts/task-sections.spec.ts#3	keep	yes	A deletion request can open another personnel file if the link uses the request ID instead of the requesting user ID.	-
+tests/ui-contracts/team-qualifications.spec.ts#1	keep	yes	A refused creation can leave a phantom team or discard the entered name before retry.	-
+tests/ui-contracts/team-qualifications.spec.ts#2	keep	no	Renaming can strand keyboard users after cancellation or keep announcing the blank-name error after correction.	-
+tests/ui-contracts/team-qualifications.spec.ts#3	keep	no	Opening another team after invalid input can leave focus on the removed editor.	-
+tests/ui-contracts/team-qualifications.spec.ts#4	keep	yes	The first arrow key can change a previous draft date and submit it as the existing qualification’s validity start.	-
+tests/ui-contracts/team-qualifications.spec.ts#5	keep	yes	Screen reader activation without blur can retain the draft date when editing a different record.	-
+tests/ui-contracts/team-qualifications.spec.ts#6	keep	yes	A focused field can carry the saved qualification’s date into the next assignment despite a form reset.	-
+tests/ui-contracts/team-qualifications.spec.ts#7	keep	yes	The next membership can inherit the previous member’s start date when the focused field survives save.	-
+tests/ui-contracts/team-qualifications.spec.ts#8	keep	no	A second invalid warning period can silence the field’s accessible error before the value is valid.	-
+tests/ui-contracts/team-qualifications.spec.ts#9	keep	yes	Editing can unlock employee or qualification selection and let an existing record change identity.	-
+tests/ui-contracts/team-qualifications.spec.ts#10	keep	yes	Renewal can leave both records current or drop keyboard focus when the replacement arrives.	-
+tests/ui-contracts/team-qualifications.spec.ts#11	keep	yes	Enter in the vocabulary form can submit a second write during renewal or discard the waiting draft.	-
+tests/ui-contracts/team-qualifications.spec.ts#12	keep	no	Filtering retired definitions can leave an existing entry’s locked qualification selector blank.	-
+tests/ui-contracts/team-qualifications.spec.ts#13	rows	no	Drop badge and name coordinate comparisons. Keep visible validity states, page overflow and distinct named scroll regions at tablet width.	nothing, accepted
+tests/ui-contracts/team-qualifications.spec.ts#14	delete	no	The null profile renders fixed guidance at both widths. The screenshots have no comparison and no linking action is exercised.	nothing, accepted
+tests/ui-contracts/team-qualifications.spec.ts#15	rows	no	Remove the viewport loop comparing column widths and the 44% ratio. Keep the table count and the distinct future qualification state.	nothing, accepted
+tests/ui-contracts/team-qualifications.spec.ts#16	keep	yes	A confirmed qualification can revert on refresh or allow another confirmation while its first write remains unsettled.	-
+tests/ui-contracts/textbausteine.spec.ts#1	keep	yes	An authoritative read arriving before the save result can leave duplicate blocks or a permanently disabled row.	-
+tests/ui-contracts/textbausteine.spec.ts#2	keep	yes	A successful create can disappear between acknowledgement and refresh or leave a stale pending marker after confirmation.	-
+tests/ui-contracts/textbausteine.spec.ts#3	keep	yes	Refusal can leave a nonexistent block in the list or erase the draft name needed for retry.	-
+tests/ui-contracts/textbausteine.spec.ts#4	rows	no	Drop menuBox, inset and the right-edge comparison. Keep menu isolation, Escape and the padding click that opens the editor.	nothing, accepted
+tests/ui-contracts/textbausteine.spec.ts#5	keep	no	A selected use can fail to reach the URL or initialize a new block with the wrong use.	-
+tests/ui-contracts/textbausteine.spec.ts#6	keep	no	Closing the wide preview can strand keyboard focus after editing or collapse paragraph breaks in the displayed text.	-
+tests/ui-contracts/textbausteine.spec.ts#7	keep	no	A failed search can leave creation available against an unread list or prevent recovery by changing the search.	-
+tests/ui-contracts/textbausteine.spec.ts#8	delete	no	Exact radio centring, spacing and fitting every option without scrolling are incidental. The case never applies a filter.	nothing, accepted
+tests/ui-contracts/textbausteine.spec.ts#9	keep	yes	Editing before the saved version arrives can reopen a temporary block and submit stale changes.	-
+tests/ui-contracts/textbausteine.spec.ts#10	keep	yes	A saved block sorted onto another page can remain as a phantom extra entry after the first read.	-
+tests/ui-contracts/textbausteine.spec.ts#11	keep	yes	Switching to the archive during creation can misrepresent an active block as archived even after acknowledgement.	-
+tests/ui-contracts/time-account-adjustment.spec.ts#1	keep	yes	Approval and rejection can send the wrong decision, request version or reason, or discard the reason after refusal.	-
+tests/ui-contracts/time-account-adjustment.spec.ts#2	keep	yes	A proposer can be offered self-approval or withdraw the wrong version while another payout is pending.	-
+tests/ui-contracts/time-account-adjustment.spec.ts#3	keep	yes	Blank hours or a missing reason can reach the adjustment action instead of focusing the first invalid field.	-
+tests/ui-contracts/time-account-adjustment.spec.ts#4	keep	yes	Plain minutes can be mistaken for hours and submitted despite the required signed hours-and-minutes format.	-
+tests/ui-contracts/time-account-adjustment.spec.ts#5	keep	yes	A zero payout can slip through validation and create a meaningless balance adjustment.	-
+tests/ui-contracts/time-account-adjustment.spec.ts#6	keep	yes	Expiry can send the wrong sign, kind, version or account and allow a competing payout during submission.	-
+tests/ui-contracts/time-account-adjustment.spec.ts#7	keep	yes	Enter in hours or reason can accidentally submit the default adjustment kind.	-
+tests/ui-contracts/time-account-adjustment.spec.ts#8	keep	yes	Reopening after cancellation can submit a previous draft’s version against a refreshed account.	-
+tests/ui-contracts/time-account-adjustment.spec.ts#9	keep	yes	A refresh or stale-version retry can silently rebase a payout onto a balance the user never reviewed.	-
+tests/ui-contracts/time-account-adjustment.spec.ts#10	keep	yes	Clearing the effective date can silently submit a correction against an unintended default day.	-
+tests/ui-contracts/time-account-adjustment.spec.ts#11	keep	yes	Invalid hours and a missing reason can lose their individual accessible descriptions or still trigger a write.	-
+tests/ui-contracts/time-account-adjustment.spec.ts#12	keep	yes	A date-only edit can fail to pin the original balance version before a live refresh.	-
+tests/ui-contracts/time-account-adjustment.spec.ts#13	keep	yes	A second correction for the same employee can reuse the previous payout date.	-
+tests/ui-contracts/time-account-adjustment.spec.ts#14	keep	yes	Clearing hours during a refused payout can lose its effective date or rebase the retry onto a new balance.	-
+tests/ui-contracts/time-account-adjustment.spec.ts#15	keep	yes	Enter on the segmented date can submit an unintended adjustment before the explicit payout click.	-
+tests/ui-contracts/time-account-adjustment.spec.ts#16	keep	yes	Enter can silently assign the only exception rule, or clicking it can send the wrong employee or start date.	-
+tests/ui-contracts/time-account-adjustment.spec.ts#17	keep	yes	Double activation can assign a rule twice, or refusal can discard the reason and prevent retry.	-
+tests/ui-contracts/time-account-adjustment.spec.ts#18	keep	yes	An incomplete year can produce an invalid individual policy start date and still trigger assignment.	-
+tests/ui-contracts/time-account-bulk-opening.spec.ts#1	keep	yes	One malformed balance can pass bulk validation or prevent a valid employee’s separate opening.	-
+tests/ui-contracts/time-account-bulk-opening.spec.ts#2	keep	yes	Opening all can split the write, omit an employee or swap signed balances while individual buttons remain active.	-
+tests/ui-contracts/time-account-bulk-opening.spec.ts#3	keep	yes	A live refresh removing an employee or the entire form can hide a closed-period refusal.	-
+tests/ui-contracts/time-account-bulk-opening.spec.ts#4	keep	yes	A refused bulk opening can discard signed balances or leave retry disabled.	-
+tests/ui-contracts/time-account-bulk-opening.spec.ts#5	keep	yes	Enter can open all accounts from the reason field or send another employee’s balance from a row.	-
+tests/ui-contracts/time-account-bulk-opening.spec.ts#6	keep	no	A corrected reason can remain marked invalid, or the blank reason can fail to receive keyboard focus.	-
+tests/ui-contracts/time-account-bulk-opening.spec.ts#7	keep	yes	Bulk opening can accept a start date outside the ten-year window.	-
+tests/ui-contracts/time-account-bulk-opening.spec.ts#8	keep	yes	A refreshed suggestion can overwrite a chosen opening date or leave an untouched default stale.	-
+tests/ui-contracts/time-account-opening.spec.ts#1	keep	yes	A refused date can overwrite the displayed opening or leak into the next correction after cancellation.	-
+tests/ui-contracts/time-account-opening.spec.ts#2	keep	yes	Missing reason or cleared date can reach the correction action without directing the user to the missing field.	-
+tests/ui-contracts/time-account-opening.spec.ts#3	keep	yes	An accepted correction can display a stale opening date or omit the previous date and reason from history.	-
+tests/ui-contracts/time-account-opening.spec.ts#4	keep	yes	A closing month can leave correction available or destroy the open draft during refresh.	-
+tests/ui-contracts/time-account-opening.spec.ts#5	keep	yes	Büro can see an admin-only opening date or its correction control.	-
+tests/ui-contracts/time-account-opening.spec.ts#6	keep	yes	Enter in the date picker can send a stale opening date instead of the completed keyboard input.	-
+tests/ui-contracts/time-account-opening.spec.ts#7	keep	yes	An incomplete year can reach the opening correction action or erase the reason before the user fixes it.	-
+tests/ui-contracts/time-approval-echo.spec.ts#1	keep	no	Losing the connection between a successful review and the realtime filter can trigger a redundant queue read for its own commit.	-
+tests/ui-contracts/time-approval-echo.spec.ts#2	delete	no	Reversing the same two events repeats the integration check. The echo matcher already processes both delivery orders with the same commit timestamp.	lib/time-tracking/review-save-echo.test.ts#4
+tests/ui-contracts/time-approval-echo.spec.ts#3	keep	yes	Suppressing changes before the server identifies the review can leave pending time entries stale while the decision is unresolved.	-
+tests/ui-contracts/time-approval-echo.spec.ts#4	keep	yes	Matching only the commit timestamp can suppress a colleague’s decision on a different time entry.	-
+tests/ui-contracts/time-approval-echo.spec.ts#5	keep	yes	Remembering just reviewed IDs can swallow a later return to pending and hide a time entry awaiting review.	-
+tests/ui-contracts/time-approval-heading.spec.ts#1	keep	yes	Bulk approval can appear for a lone session or lose keyboard confirmation, dismissal and focus return before the refresh action.	-
+tests/ui-contracts/time-calendar-entry.spec.ts#1	keep	yes	Device timezone can shift Berlin hours or cause an untouched timestamp to be rewritten with a changed clock-out.	-
+tests/ui-contracts/time-calendar-entry.spec.ts#2	keep	yes	Changing midnight back to an evening clock-out can move it to the following day.	-
+tests/ui-contracts/time-calendar-entry.spec.ts#3	keep	yes	Moving a block can place midnight break end and clock-out at the start of the selected day.	-
+tests/ui-contracts/time-calendar-entry.spec.ts#4	keep	yes	An afternoon block can display on the following date for employees using a device far east of Berlin.	-
+tests/ui-contracts/time-calendar-entry.spec.ts#5	keep	yes	Moving across either clock change can shift start, break and end instants by an hour.	-
+tests/ui-contracts/time-calendar-entry.spec.ts#6	keep	yes	Editing minutes during the repeated autumn hour can save the wrong occurrence of that hour.	-
+tests/ui-contracts/time-calendar-entry.spec.ts#7	keep	yes	Returning to the original repeated time can cause an unnecessary write that loses the recorded offset or subseconds.	-
+tests/ui-contracts/time-calendar-entry.spec.ts#8	keep	yes	Stepping past the spring clock change can permanently replace the original break time with the normalized hour.	-
+tests/ui-contracts/time-calendar-entry.spec.ts#9	keep	yes	Changing dates twice can discard an intervening break edit or save it at the wrong autumn offset.	-
+tests/ui-contracts/time-calendar-entry.spec.ts#10	keep	yes	Normalizing a nonexistent hour mid-keystroke can corrupt the final clock-out or leave a misleading time after blur.	-
+tests/ui-contracts/time-calendar-entry.spec.ts#11	keep	yes	A partial year can shift the block before completion and leave subsequent date changes anchored to the wrong year.	-
+tests/ui-contracts/time-calendar-entry.spec.ts#12	keep	yes	An incomplete year can silently clamp a leap-day block to February 28.	-
+tests/ui-contracts/time-calendar-entry.spec.ts#13	keep	yes	A concurrent move can overwrite an open edit or leave the original date in place after cancellation and reopening.	-
+tests/ui-contracts/time-calendar-entry.spec.ts#14	keep	yes	A split during editing can redirect a clock-out change to another entry or submit refreshed versions that bypass conflict detection.	-
+tests/ui-contracts/time-calendar-entry.spec.ts#15	keep	yes	Retrying a stale edit can overwrite a colleague’s change or leave the reopened block unable to save with current versions.	-
+tests/ui-contracts/time-calendar-entry.spec.ts#16	keep	yes	A failed save can dismiss the editor or discard corrected times before retry.	-
+tests/ui-contracts/time-calendar-entry.spec.ts#17	keep	yes	Month view and details can disagree on net work across recorded, automatic, partial and job-ending breaks.	-
+tests/ui-contracts/time-calendar-entry.spec.ts#18	keep	yes	A read-only dialog can show stale timestamps or totals after a remote change to the end or break.	-
+tests/ui-contracts/time-calendar-entry.spec.ts#19	keep	yes	A live update can mix refreshed breaks with a draft end or leave draft totals visible after cancellation.	-
+tests/ui-contracts/time-calendar-entry.spec.ts#20	keep	yes	Editing breaks or shortening the shift can leave the displayed working time stale, including after cancellation.	-
+tests/ui-contracts/time-calendar-entry.spec.ts#21	keep	yes	Shortening a shift below the automatic deduction threshold can leave an unearned break deduction in the total.	-
+tests/ui-contracts/time-calendar-entry.spec.ts#22	keep	yes	Extending a job-ending break or moving the block can add nonworking minutes or expose removal of the boundary break.	-
+tests/ui-contracts/time-calendar-entry.spec.ts#23	keep	yes	Automatic break mode can misclassify a completed job as still running after a job switch.	-
+tests/ui-contracts/time-calendar-entry.spec.ts#24	keep	yes	A running block can stop accumulating work too soon or keep counting through an active break in either view.	-
+tests/ui-contracts/time-correction-history.spec.ts#1	keep	yes	A short phone page can hide a correction despite having no way to reveal more rows.	-
+tests/ui-contracts/time-correction-history.spec.ts#2	keep	yes	Collapsing the phone list can discard drafted answers or put the newly revealed fourth correction outside the keyboard sequence.	-
+tests/ui-contracts/time-correction-history.spec.ts#3	keep	yes	Paging past fifty corrections can skip a revision, copy a draft to the wrong request or lose it on return.	-
+tests/ui-contracts/time-correction-history.spec.ts#4	keep	yes	A failed refresh can leave stale answers actionable or discard a different correction’s draft on retry.	-
+tests/ui-contracts/time-correction-history.spec.ts#5	keep	yes	Switching from phone to tablet can duplicate corrections or lose the answer already typed.	-
+tests/ui-contracts/time-correction-history.spec.ts#6	delete	no	This checks fixed empty-state sentences, inherited colour and a height ceiling without exercising a correction or a recovery action.	nothing, accepted
+tests/ui-contracts/time-corrections.spec.ts#1	keep	yes	A comment can accompany the wrong decision or revision, or be lost after a stale refusal.	-
+tests/ui-contracts/time-corrections.spec.ts#2	keep	yes	Phone batch rejection can omit a selected revision or lose both selections and the comment on refusal.	-
+tests/ui-contracts/time-corrections.spec.ts#3	keep	yes	A failed refresh after another decision can allow a stale clarification or erase its draft during retry.	-
+tests/ui-contracts/time-corrections.spec.ts#4	keep	yes	A refused batch can leave an unseen replacement revision selected for approval.	-
+tests/ui-contracts/time-corrections.spec.ts#5	keep	yes	A failed reread can leave a returned correction actionable before retry or keep it locked after recovery.	-
+tests/ui-contracts/time-corrections.spec.ts#6	keep	yes	A requester can be offered approval, send an answer against the wrong revision or lose it after refusal.	-
+tests/ui-contracts/time-entry-history.spec.ts#1	delete	no	Replacing labels in the DOM measures font sizes, badge alignment and line heights without exercising a real pending deletion.	nothing, accepted
+tests/ui-contracts/time-entry-history.spec.ts#2	delete	no	Pencil dimensions and matching button tops constrain decoration. No correction is activated.	nothing, accepted
+tests/ui-contracts/time-entry-history.spec.ts#3	keep	yes	Splitting travel can shift a break, expose a forbidden activity or submit the wrong employee or source fact.	-
+tests/ui-contracts/time-entry-history.spec.ts#4	keep	yes	Reassignment can appear inside a shift or splitting from clock-out can use the wrong interval and midpoint.	-
+tests/ui-contracts/time-entry-history.spec.ts#5	keep	yes	The audit can misattribute a change, hide a former employee’s deletion or conflate the two autumn hours.	-
+tests/ui-contracts/time-entry-history.spec.ts#6	keep	yes	Approved filtering can lose pending correction markers, count unapproved time or expose another correction.	-
+tests/ui-contracts/time-entry-history.spec.ts#7	keep	yes	A shift ending on a break can offer an invalid split or lose permitted clock-out reassignment.	-
+tests/ui-contracts/time-entry-history.spec.ts#8	keep	yes	A newly pending or removed source can remain editable after refresh and allow a conflicting correction.	-
+tests/ui-contracts/time-entry-history.spec.ts#9	keep	yes	Inserting an earlier clock-in can detach a draft or attach its saving marker to the wrong employee.	-
+tests/ui-contracts/time-entry-history.spec.ts#10	keep	yes	A refresh matching an in-flight correction can prematurely replace the form with a conflict error.	-
+tests/ui-contracts/time-entry-history.spec.ts#11	delete	no	Sweeping widths in 16-pixel steps measures field overhang without demonstrating inaccessible dates or failed input.	nothing, accepted
+tests/ui-contracts/time-entry-history.spec.ts#12	rows	no	Remove the styling loop over start, end and status. Retain segment editing, keyboard traversal, calendar selection and filter reset.	nothing, accepted
+tests/ui-contracts/time-entry-history.spec.ts#13	keep	no	Loading a correction or its planned visits can move the labelled fields under the user’s pointer as controls appear.	-
+tests/ui-contracts/time-entry-history.spec.ts#14	keep	no	A missing reason can fail to receive focus or keep announcing an error after the user edits it.	-
+tests/ui-contracts/time-entry-history.spec.ts#15	keep	yes	Adding time to a closed day can lose the period warning or leave stale validation after the activity changes.	-
+tests/ui-contracts/time-history-arrival.spec.ts#1	keep	no	Entries can appear before stacked corrections settle or shift under the pointer when the first row replaces its skeleton.	-
+tests/ui-contracts/time-history-arrival.spec.ts#2	keep	yes	The phone or tablet layout can clip requester withdrawal or office review actions when entries load before corrections.	-
+tests/ui-contracts/time-history-arrival.spec.ts#3	keep	no	A failed corrections read or its retry can permanently hide already loaded history.	-
+tests/ui-contracts/time-history-arrival.spec.ts#4	rows	no	Drop everything from “Hold the first action constant” onward. Keep the skeleton comparison including removal of the optional review date.	nothing, accepted
+tests/ui-contracts/time-history-date-picker.spec.ts#1	keep	no	A six-week popup inside history filters can clip its last week and prevent touch selection.	-
+tests/ui-contracts/time-history-date-picker.spec.ts#2	keep	yes	Choosing a date by keyboard can submit the enclosing form prematurely or save a different day than the edited one.	-
+tests/ui-contracts/time-history-date-picker.spec.ts#3	keep	no	Escape after a pointer or keyboard opening can leave the next arrow key in the dismissed grid.	-
+tests/ui-contracts/time-history-date-picker.spec.ts#4	keep	no	Retrying a failed calendar download can strand keyboard focus or change the selection while navigating.	-
+tests/ui-contracts/time-history-pages.spec.ts#1	keep	yes	Paging can split activities, lose their date or leave the office on a vanished page after refresh.	-
+tests/ui-contracts/time-history-pages.spec.ts#2	rows	no	Remove placeholder counts, day and action height checks, activity distribution and heading CSS. Keep day identity, row movement and scrolling.	nothing, accepted
+tests/ui-contracts/time-history-pages.spec.ts#3	rows	no	Remove icon measurements and the exact 44px height. Keep the loading-to-ready filter bounds and overflow check.	nothing, accepted
+tests/ui-contracts/time-history-pages.spec.ts#4	rows	no	Drop the 44px height and 15px icon assertions. Keep filtering, clearing the chip, restored results and focus return.	nothing, accepted
+tests/ui-contracts/time-history-pages.spec.ts#5	keep	no	The admin history can move the refresh control and first entry when its loading rows become real results.	-
+tests/ui-contracts/time-history-pages.spec.ts#6	keep	no	A scrolling employee history can let activity text paint over the day, obscuring which date the visible work belongs to.	-
+tests/ui-contracts/time-history-pages.spec.ts#7	keep	no	A long office table can lose its headings or leave the last page controls outside the scrolling area.	-
+tests/ui-contracts/time-history-pages.spec.ts#8	delete	no	Manually replacing a text node tests the chosen 200-pixel wrapping limit without exercising employee lookup or record identity.	nothing, accepted
+tests/ui-contracts/time-history-range.spec.ts#1	keep	yes	Reversed dates can allow stale time entries and audit events to repopulate history or prevent both reads restarting after reset.	-
+tests/ui-contracts/time-history-range.spec.ts#2	keep	yes	A same-day query or its retry can omit Berlin working hours by using midnight as the upper bound.	-
+tests/ui-contracts/time-manual-entry.spec.ts#1	keep	yes	A failed or refused day read can allow unchecked time submission or discard both typed times.	-
+tests/ui-contracts/time-manual-entry.spec.ts#2	keep	yes	A rejected start-only request can hide the missing-end explanation or discard the typed start.	-
+tests/ui-contracts/time-manual-entry.spec.ts#3	keep	yes	Retry can skip checking the Berlin day or submit device-local instants for both punches.	-
+tests/ui-contracts/time-manual-entry.spec.ts#4	delete	no	The minimum gap between the last field and save button checks spacing without submitting or testing whether either control is usable.	nothing, accepted
+tests/ui-contracts/time-manual-entry.spec.ts#5	keep	yes	Holding Enter on clock-out can submit duplicate time entries.	-
+tests/ui-contracts/time-manual-entry.spec.ts#6	keep	yes	Device-local midnight can select the wrong working day or skip the required reason for yesterday.	-
+tests/ui-contracts/time-overview.spec.ts#1	keep	yes	The monthly delta and negative current balance can display incorrect signs or the target can be misrepresented as a gain.	-
+tests/ui-contracts/time-period-record.spec.ts#1	keep	yes	Repreparing a month can show speculative values before acknowledgement or leave the previous calculation alongside the new totals.	-
+tests/ui-contracts/time-period-record.spec.ts#2	keep	yes	A blocking finding can allow month closure or a decision can lose the finding ID and reason after refusal.	-
+tests/ui-contracts/time-period-record.spec.ts#3	keep	yes	Closed months can expose reopening or payroll exports to the wrong role, or lose the admin’s reason during a failed refresh.	-
+tests/ui-contracts/time-period-record.spec.ts#4	rows	no	Remove the desktop button and person alignment block and the facts-before-export assertion. Keep the six loading-to-ready region comparisons.	nothing, accepted
+tests/ui-contracts/time-period-record.spec.ts#5	keep	yes	Closing can allow duplicate requests or fail to identify whose running clock prevents month closure.	-
+tests/ui-contracts/time-period-record.spec.ts#6	keep	yes	Download can target the wrong payroll export or report a historical file’s failure against the current version.	-
+tests/ui-contracts/time-period-record.spec.ts#7	keep	yes	Reclosing can offer a superseded payroll ZIP as current or remove the older file from history.	-
+tests/ui-contracts/time-period-record.spec.ts#8	keep	yes	Office staff can gain closing authority or a delegate can prepare a month or bypass a blocking finding.	-
+tests/ui-contracts/time-periods.spec.ts#1	keep	yes	A month link or the larger table hit area can route to the wrong period, including when keyboard focus reaches the correct link.	-
+tests/ui-contracts/time-periods.spec.ts#2	keep	yes	Preparation can send the wrong month, discard it on refusal or navigate before the server identifies the saved period.	-
+tests/ui-contracts/time-periods.spec.ts#3	keep	yes	A delegated approver can lose month access or gain the office-only preparation action.	-
+tests/ui-contracts/time-queues.spec.ts#1	keep	yes	An empty time queue can falsely announce all requests handled while leave or correction decisions remain outstanding or unread.	-
+tests/ui-contracts/time-queues.spec.ts#2	keep	yes	A paired deletion can omit the year or leave the approver unaware that confirmation deletes recorded time.	-
+tests/ui-contracts/time-queues.spec.ts#3	rows	no	Remove rowWidths and its assertions, then everything after the offset comparison. Keep the loading transition and bulk action check.	nothing, accepted
+tests/ui-contracts/time-rules.spec.ts#1	keep	no	An office without employees can be told all accounts are open and directed to a nonexistent opening form.	-
+tests/ui-contracts/time-rules.spec.ts#2	keep	yes	Refreshing rights can retain a forbidden periods link or strand keyboard focus when neighbouring tabs disappear.	-
+tests/ui-contracts/time-rules.spec.ts#3	keep	yes	Büro can lose the adjustment request or gain controls for opening accounts and changing admin-only rules.	-
+tests/ui-contracts/time-rules.spec.ts#4	keep	no	Separately rendered loading and admin forms can shift entire settings groups when the account read completes.	-
+tests/ui-contracts/time-rules.spec.ts#5	keep	yes	A payroll code can lose validation, submit twice or revert after a stale mapping refusal.	-
+tests/ui-contracts/time-rules.spec.ts#6	keep	yes	Enter can create the wrong policy kind or double activation can duplicate an exception with the wrong start date.	-
+tests/ui-contracts/time-settings.spec.ts#1	keep	yes	Invalid automatic deductions can pass validation or a retry can omit break thresholds and durations after refusal.	-
+tests/ui-contracts/time-settings.spec.ts#2	keep	yes	A disabled second threshold can block saving or an enabled threshold can wrongly precede the first.	-
+tests/ui-contracts/time-settings.spec.ts#3	keep	yes	An unchanged reread can discard a break draft or a late refusal can hide another admin’s saved duration.	-
+tests/ui-contracts/time-settings.spec.ts#4	keep	yes	An acknowledged break duration can revert before refresh or be sent again as an unsaved change.	-
+tests/ui-contracts/time-settings.spec.ts#5	keep	yes	A newly restored original break rule can be overwritten by the local confirmation of an earlier save.	-
+tests/ui-contracts/time-settings.spec.ts#6	keep	yes	Restoring the original rule after refusal can issue another unnecessary policy write or leave the failure visible.	-
+tests/ui-contracts/time-settings.spec.ts#7	keep	yes	The allowance can exceed its limit, use wrong cents, unit or history version, or lose the draft after closed-period refusal.	-
+tests/ui-contracts/time-settings.spec.ts#8	keep	yes	A late closed-period refusal can mark a newer effective date invalid and steal focus from another field.	-
+tests/ui-contracts/time-settings.spec.ts#9	keep	yes	A newer allowance read can unlock a pending write or let its late refusal overwrite the refreshed amount.	-
+tests/ui-contracts/time-settings.spec.ts#10	keep	yes	Disabling the allowance can retain a payable amount or unit, or suppress the next history’s amount and date.	-
+tests/ui-contracts/time-settings.spec.ts#11	keep	yes	A refreshed standby rule can reverse the selected treatment of working hours or submit an outdated history count.	-
+tests/ui-contracts/time-settings.spec.ts#12	keep	yes	Disabling holidays can send the wrong region, lose the rejected choice or rewrite an unchanged calendar.	-
+tests/ui-contracts/time-settings.spec.ts#13	keep	yes	A confirmed calendar removal can flicker back, submit twice or mask a server restoration.	-
+tests/ui-contracts/time-settings.spec.ts#14	keep	yes	A remote holiday change can overwrite a selected region or leave an untouched form ready to resubmit obsolete settings.	-
+tests/ui-contracts/time-settings.spec.ts#15	keep	yes	Closure-day actions can add the wrong date, discard a duplicate’s draft or offer removal of past closures.	-
+tests/ui-contracts/time-settings.spec.ts#16	keep	yes	Büro can gain admin-only settings writes or lose permitted closure controls and visibility of the current paid allowance.	-
+tests/ui-contracts/time-settings.spec.ts#17	keep	yes	A failed allowance read can expose a stale draft across organizations or block unrelated break-rule saves.	-
+tests/ui-contracts/time-standby-rule.spec.ts#1	keep	yes	A standby switch can submit the wrong effective date, working-time choice, organization or history count and allow another press.	-
+tests/ui-contracts/time-standby-rule.spec.ts#2	keep	yes	A closed-month refusal can discard the selected standby treatment and effective date or prevent retry.	-
+tests/ui-contracts/time-standby-rule.spec.ts#3	keep	no	A full rule history can surface as a transient save failure, leaving the administrator retrying a change that cannot succeed.	-
+tests/ui-contracts/time-standby-rule.spec.ts#4	keep	yes	Büro can gain editing controls or lose the current standby treatment and its attributed change history.	-
