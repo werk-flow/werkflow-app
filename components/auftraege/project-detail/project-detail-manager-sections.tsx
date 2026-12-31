@@ -5,41 +5,34 @@ import { useState } from 'react';
 import { ApplyWorkTemplateCard } from '@/components/arbeitsvorlagen/apply-work-template-card';
 import { OfficeMaterialsSection } from '@/components/inventar/office-materials-section';
 import { RegionLoadError } from '@/components/shared/region-load-error';
-import type { InventoryLocation, InventoryPickerOption, ProjectMaterialSummary } from '@/lib/inventory/types';
-import type { JobInstructionItemWithDetails } from '@/lib/jobs/types';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { isTerminalWorkExecutionState, type WorkExecutionState } from '@/lib/work-lifecycle/types';
 import { JobInstructionItemsCard } from '../instructions/job-instruction-items-card';
 import { ProjectQualificationSection } from './project-qualification-section';
+import type { useProjectReads } from './use-project-reads';
 
-type ProjectDetailManagerSectionsProps = {
+type ProjectSectionProps = {
   projectId: string;
   executionState: WorkExecutionState;
-  // Null: the server read failed, and the region shows the failure.
-  instructionItems: JobInstructionItemWithDetails[] | null;
-};
-type ProjectMaterialsProps = Omit<ProjectDetailManagerSectionsProps, 'instructionItems'> & {
-  materialSummary: ProjectMaterialSummary | null;
-  inventoryItems: InventoryPickerOption[] | null;
-  inventoryLocations: InventoryLocation[] | null;
+  reads: ReturnType<typeof useProjectReads>;
 };
 
 /** The manager-only planning sections: instructions, template, qualifications. */
-export function ProjectDetailManagerSections({
-  projectId,
-  executionState,
-  instructionItems,
-}: ProjectDetailManagerSectionsProps) {
+export function ProjectDetailManagerSections({ projectId, executionState, reads }: ProjectSectionProps) {
   const [instructionRefreshSignal, setInstructionRefreshSignal] = useState(0);
+  const { shown, stale } = reads.instructions;
   return (
     <>
-      {instructionItems ? (
-        <JobInstructionItemsCard
-          projectId={projectId}
-          initialItems={instructionItems}
-          isAdminOrManager
-          currentUserActor={null}
-          refreshSignal={instructionRefreshSignal}
-        />
+      {shown ? (
+        <StaleRegion {...stale}>
+          <JobInstructionItemsCard
+            projectId={projectId}
+            initialItems={shown}
+            isAdminOrManager
+            currentUserActor={null}
+            refreshSignal={instructionRefreshSignal}
+          />
+        </StaleRegion>
       ) : (
         <RegionLoadError title="Arbeitsschritte konnten nicht geladen werden" />
       )}
@@ -57,28 +50,21 @@ export function ProjectDetailManagerSections({
   );
 }
 
-export function ProjectMaterials({
-  projectId,
-  executionState,
-  materialSummary,
-  inventoryItems,
-  inventoryLocations,
-}: ProjectMaterialsProps) {
+export function ProjectMaterials({ projectId, executionState, reads }: ProjectSectionProps) {
+  const { material, catalog } = reads;
+  if (!material.shown) return <RegionLoadError title="Material und Inventar konnten nicht geladen werden" />;
   return (
-    <>
-      {materialSummary && inventoryItems && inventoryLocations ? (
-        <OfficeMaterialsSection
-          projectId={projectId}
-          initialLines={materialSummary.directLines}
-          inheritedJobGroups={materialSummary.jobGroups}
-          totals={materialSummary.totals}
-          inventoryItems={inventoryItems}
-          locations={inventoryLocations}
-          workCancelled={executionState === 'cancelled'}
-        />
-      ) : (
-        <RegionLoadError title="Material und Inventar konnten nicht geladen werden" />
-      )}
-    </>
+    <StaleRegion {...material.stale}>
+      <OfficeMaterialsSection
+        projectId={projectId}
+        initialLines={material.shown.directLines}
+        inheritedJobGroups={material.shown.jobGroups}
+        totals={material.shown.totals}
+        inventoryItems={catalog.items}
+        locations={catalog.locations}
+        catalogFailure={catalog.failure}
+        workCancelled={executionState === 'cancelled'}
+      />
+    </StaleRegion>
   );
 }

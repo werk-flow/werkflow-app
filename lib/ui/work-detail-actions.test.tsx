@@ -10,6 +10,7 @@ import * as projectTime from '@/components/auftraege/project-detail/use-project-
 import { fieldVisit } from '@/components/auftraege/work-pack/field-work-pack-overview';
 import { projectFieldWorkPackJob } from '@/lib/jobs/field-work-pack';
 import { JobDetailContent } from '@/components/auftraege/job-detail/job-detail-content';
+import { OfficeProjectContent } from '@/components/auftraege/project-detail/office-project-content';
 import { ProjectDetailContent } from '@/components/auftraege/project-detail/project-detail-content';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { BannerProvider } from '@/components/ui/banner';
@@ -75,7 +76,7 @@ function projectPage(
   executionStateOverride: Project['executionStateOverride'],
   jobs: Job[],
   manager = true,
-  overrides: Partial<React.ComponentProps<typeof ProjectDetailContent>> = {},
+  overrides: Partial<React.ComponentProps<typeof OfficeProjectContent>> = {},
   siteId: string | null = null,
 ) {
   const project: Project = {
@@ -90,21 +91,25 @@ function projectPage(
     plannedStartDate: null,
     plannedEndDate: '2000-01-01',
   };
+  const page = {
+    ...details,
+    project,
+    jobs,
+    client: null,
+    derivedStatus: { statusByJobs: 'nicht_begonnen', progress: 0, trafficLight: 'green' } as const,
+    documents: [],
+    jobDocumentGroups: [],
+    materialSummary: { directLines: [], jobGroups: [], totals: [] },
+    scopeSection: null,
+    ...overrides,
+  };
+  if (!manager) return <ProjectDetailContent {...page} ledOverview={null} />;
   return (
-    <ProjectDetailContent
-      {...details}
-      isAdminOrManager={manager}
-      project={project}
-      jobs={jobs}
-      client={null}
-      derivedStatus={{ statusByJobs: 'nicht_begonnen', progress: 0, trafficLight: 'green' }}
-      projectDocuments={[]}
-      jobDocumentGroups={[]}
-      materialSummary={{ directLines: [], jobGroups: [], totals: [] }}
-      workLeadPanel={null}
-      ledOverview={null}
-      scopeSection={null}
-      {...overrides}
+    <OfficeProjectContent
+      officeFacts={{ location: { site: null, contact: null }, names: {} }}
+      originRequest={null}
+      workLeadPanel={{ current: null, history: [] }}
+      {...page}
     />
   );
 }
@@ -217,12 +222,18 @@ test('the office project shows the site access note and each job’s own team', 
   }
 });
 
-test('a failed document read offers a retry inside project evidence for both views', () => {
+test('a failed document read shows in the files and in the document choice of a report, for both views', () => {
   for (const manager of [true, false]) {
-    const page = renderDetails(projectPage(null, [job], manager, { projectDocuments: null }));
-    const evidence = page.split('aria-label="Arbeitsnachweise"')[1]?.split('</section>')[0];
-    expect(evidence?.includes('Dokumente für Arbeitsnachweise konnten nicht geladen werden')).toBe(true);
-    expect(evidence?.includes('Erneut versuchen')).toBe(true);
+    const section = spyOn(artifacts, 'WorkArtifactsSection').mockImplementation(() => <></>);
+    try {
+      const page = renderDetails(projectPage(null, [job], manager, { documents: null }));
+      expect(page).toContain('Dokumente konnten nicht geladen werden');
+      expect(section.mock.calls[0]?.[0].documentsFailure?.message).toBe(
+        'Dokumente und Bilder konnten nicht geladen werden',
+      );
+    } finally {
+      section.mockRestore();
+    }
   }
 });
 

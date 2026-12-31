@@ -4,6 +4,7 @@ import { useState, type ReactElement, type ReactNode } from 'react';
 import { Trash2 } from 'lucide-react';
 import { lazyCreateInvoiceDialog } from '@/components/rechnungen/create-invoice-button';
 import { RecordPage } from '@/components/shared/record-page';
+import { RecordTitle } from '@/components/shared/record-title';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useGroupRead } from '@/hooks/use-group-read';
@@ -14,22 +15,23 @@ import { resolveProjectHandoverExecutionState } from '@/lib/work-handover/projec
 import { JobRelations } from '../job-detail/job-record-facts';
 import { JOB_BACK, JOB_CALL, JOB_EDIT, JOB_INVOICE, JOB_ROUTE } from '../job-detail/job-record-labels';
 import type { ProjectSteps } from '../lifecycle/work-lifecycle-office';
-import type { ProjectDetailSectionProps } from './project-detail-content';
+import { BareWorkBillingPartiesSection } from '../shared/work-billing-parties-bare-loader';
+import { lazyProjectDialogs } from './lazy-project-dialogs';
+import type { OfficeProjectProps } from './office-project-content';
+import { ProjectFiles } from './project-detail-content';
 import { projectBadges } from './project-detail-header';
 import { ProjectDetailManagerSections, ProjectMaterials } from './project-detail-manager-sections';
 import { ProjectDetailProgressCard } from './project-detail-progress-card';
+import { WorkLeadSection } from './work-lead-section';
 
-type ProjectRecordProps = ProjectDetailSectionProps & {
+type ProjectRecordProps = OfficeProjectProps & {
   work: Parameters<ProjectSteps['record']>[0];
   jobs: ReactElement;
   details: ReactElement;
-  lead: ReactNode;
-  parties: ReactElement;
-  files: ReactElement;
   children: ReactNode;
 };
 
-function useProjectTools({ liveClient, liveProject, dialogState }: ProjectRecordProps['state']) {
+function useProjectTools({ state: { liveClient, liveProject }, dialogState }: OfficeProjectProps) {
   const [open, setOpen] = useState(false);
   const desktop = useMediaQuery('(min-width: 48rem)');
   const invoice = {
@@ -51,7 +53,13 @@ function useProjectTools({ liveClient, liveProject, dialogState }: ProjectRecord
   );
   const tools = {
     ...(liveClient && { companion: invoice }),
-    action: { id: 'edit', ...JOB_EDIT, onClick: () => dialogState.setShowEditDialog(true) },
+    action: {
+      id: 'edit',
+      ...JOB_EDIT,
+      onClick: () => dialogState.setShowEditDialog(true),
+      preload: lazyProjectDialogs.preload,
+      pending: lazyProjectDialogs.useWaiting(dialogState.showEditDialog),
+    },
     menu: [
       ...(liveClient && !desktop ? [invoice] : []),
       {
@@ -60,14 +68,16 @@ function useProjectTools({ liveClient, liveProject, dialogState }: ProjectRecord
         icon: Trash2,
         danger: true,
         onClick: () => dialogState.setShowDeleteDialog(true),
+        preload: lazyProjectDialogs.preload,
+        pending: lazyProjectDialogs.useWaiting(dialogState.showDeleteDialog),
       },
     ],
   };
   return { tools, dialog };
 }
 
-function useProjectLocation({ content, state }: ProjectDetailSectionProps) {
-  const { liveProject, liveClient, dialogState } = state;
+function useProjectLocation({ content, state, dialogState }: OfficeProjectProps) {
+  const { liveProject, liveClient } = state;
   const { shown, stale } = useGroupRead(
     content.officeFacts?.location ?? null,
     [liveProject.id, liveProject.siteId, liveProject.contactId].join('/'),
@@ -96,35 +106,45 @@ function useProjectLocation({ content, state }: ProjectDetailSectionProps) {
   return { relations, quick, address, place: (!stale.stale && site?.name) || address };
 }
 
+/** The project's „Projektleitung“, and who is billed for it. */
+function projectParties({ state: { reads, liveProject, liveClient } }: OfficeProjectProps) {
+  const { id } = liveProject;
+  return {
+    lead: (
+      <StaleRegion {...reads.lead.stale}>
+        <WorkLeadSection
+          targetType="project"
+          targetId={id}
+          panel={reads.lead.shown}
+          members={reads.members}
+          membersFailure={reads.membersFailure}
+        />
+      </StaleRegion>
+    ),
+    billing: (
+      <BareWorkBillingPartiesSection bare kind="project" id={id} workClientId={liveClient?.id ?? null} />
+    ),
+  };
+}
+
 export function ProjectRecord(props: ProjectRecordProps) {
-  const { content, state, work, jobs, files, children } = props;
-  const { liveClient, liveProject, liveDerivedStatus, liveJobs } = state;
-  const { workLeadPanel, materialSummary, inventoryItems, inventoryLocations } = content;
-  const { tools, dialog } = useProjectTools(state);
+  const { content, state, work } = props;
+  const { liveClient, liveProject, liveDerivedStatus, counts, reads } = state;
+  const { workLeadPanel, materialSummary } = content;
+  const { tools, dialog } = useProjectTools(props);
   const { relations, quick, address, place } = useProjectLocation(props);
-  const projectId = liveProject.id;
+  const { lead, billing } = projectParties(props);
   const executionState = resolveProjectHandoverExecutionState(
     liveProject.executionStateOverride,
     liveProject.statusOverride,
-    liveJobs,
+    state.liveJobs,
   );
+  const section = { projectId: liveProject.id, executionState, reads };
   const progress = (
     <ProjectDetailProgressCard
       liveDerivedStatus={liveDerivedStatus}
-      jobCounts={state.progressJobCounts}
+      jobCounts={counts.jobCount > 0 ? counts : null}
       office={{ project: liveProject, workLeadPanel, place, materialSummary }}
-    />
-  );
-  const planning = (
-    <ProjectDetailManagerSections
-      projectId={projectId}
-      executionState={executionState}
-      instructionItems={content.instructionItems}
-    />
-  );
-  const materials = (
-    <ProjectMaterials
-      {...{ projectId, executionState, materialSummary, inventoryItems, inventoryLocations }}
     />
   );
   return (
@@ -136,30 +156,34 @@ export function ProjectRecord(props: ProjectRecordProps) {
         state={{
           kind: 'ready',
           title: liveProject.name,
-          customer: liveClient?.name,
+          customer: liveClient && <RecordTitle title={liveClient.name} />,
           badges: projectBadges(state),
-          address,
+          address: address && <RecordTitle title={address} />,
           quick,
           ...tools,
           next: { region: work.overview },
           main: [
             { id: 'progress', region: progress },
-            { id: 'jobs', region: jobs },
+            { id: 'jobs', region: props.jobs },
           ],
           facts: [
             { id: 'client', region: relations },
             { id: 'details', title: 'Projekt', state: { kind: 'ready', content: props.details } },
-            { id: 'lead', title: 'Projektleitung', state: { kind: 'ready', content: props.lead } },
-            { id: 'parties', state: { kind: 'ready', content: props.parties } },
+            { id: 'lead', title: 'Projektleitung', state: { kind: 'ready', content: lead } },
+            { id: 'parties', state: { kind: 'ready', content: billing } },
           ],
           side: {
-            afterMain: [{ id: 'projektmaterial', state: { kind: 'ready', content: materials } }],
-            afterFacts: [{ id: 'files', state: { kind: 'ready', content: files } }],
+            afterMain: [
+              { id: 'projektmaterial', state: { kind: 'ready', content: <ProjectMaterials {...section} /> } },
+            ],
+            afterFacts: [
+              { id: 'files', state: { kind: 'ready', content: <ProjectFiles state={state} office /> } },
+            ],
           },
           continuation: [
             { id: 'controls', region: <>{work.controls}</> },
-            { id: 'planning', region: planning },
-            { id: 'rest', region: <>{children}</> },
+            { id: 'planning', region: <ProjectDetailManagerSections {...section} /> },
+            { id: 'rest', region: <>{props.children}</> },
           ],
           ...(work.history && { history: [{ id: 'history', region: work.history }] }),
         }}

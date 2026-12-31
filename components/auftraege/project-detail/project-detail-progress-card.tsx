@@ -5,16 +5,15 @@ import type { ReactNode } from 'react';
 import { materialLineCount } from '@/components/inventar/job-materials-section';
 import { TextLink } from '@/components/ui/text-link';
 import { formatGermanDate } from '@/lib/utils';
-import type { ProjectDetailSectionProps } from './project-detail-content';
+import type { ProjectPageProps } from './project-detail-content';
 import { PROJECT_READINESS } from '../lifecycle/work-lifecycle-empty';
 import { PROJECT_FACTS_GRID, SCHEDULE_LABELS, TrafficLight } from './project-detail-status';
 import { SectionTitle } from '@/components/shared/section-title';
 import { figureClass } from '@/components/ui/figure';
 
-type OfficeProgress = Pick<
-  ProjectDetailSectionProps['content'],
-  'project' | 'workLeadPanel' | 'materialSummary'
-> & { place: string | null };
+type OfficeProgress = Pick<ProjectPageProps, 'project' | 'workLeadPanel' | 'materialSummary'> & {
+  place: string | null;
+};
 type ProjectDetailProgressCardProps = {
   office?: OfficeProgress;
   liveDerivedStatus: DerivedProjectStatus;

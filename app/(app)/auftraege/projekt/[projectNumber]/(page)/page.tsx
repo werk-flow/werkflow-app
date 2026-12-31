@@ -1,4 +1,4 @@
-import { Suspense, type ComponentProps, type ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import { getOrgMembersForUser } from '@/lib/members/queries';
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
 import type { OriginRequestLink } from '@/components/auftraege/shared/origin-request-line';
@@ -14,7 +14,17 @@ import { isWorkAbsent } from '@/lib/jobs/work-absence';
 import { readProjectOfficeFacts } from '@/lib/projects/project-office-facts';
 import { getProjectByNumber } from '@/lib/projects/actions';
 import { UrlFlashBanner } from '@/components/ui/banner';
-import { ProjectDetailContent } from '@/components/auftraege/project-detail/project-detail-content';
+import {
+  ProjectDetailContent,
+  type ProjectPageProps,
+} from '@/components/auftraege/project-detail/project-detail-content';
+import {
+  OfficeProjectDownload,
+  OfficeProjectPage,
+  ProjectChargingBasisSection,
+  ProjectOrdersSection,
+} from '@/components/auftraege/project-detail/office-project-loader';
+import { JOB_BACK } from '@/components/auftraege/job-detail/job-record-labels';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { RouteRedirect } from '@/components/shared/route-redirect';
 import ProjectDetailLoading from './loading';
@@ -29,9 +39,7 @@ import { readWorkOrders, readWorkScope } from '@/lib/orders/reads';
 import { extraOfferWork } from '@/lib/orders/extra-types';
 import { readWorkChargingBases } from '@/lib/orders/charging-basis-reads';
 import { readWorkSkontoTerms } from '@/lib/offers/reads';
-import { WorkChargingBasisSection } from '@/components/auftraege/job-detail/work-charging-basis-section';
 import { workSkontoTermsState } from '@/components/auftraege/job-detail/work-skonto-terms';
-import { WorkOrdersSection } from '@/components/auftraege/job-detail/work-orders-section';
 import { FieldScopeSection } from '@/components/auftraege/work-pack/field-scope-section';
 
 interface ProjectDetailPageProps {
@@ -242,13 +250,15 @@ function projectScopeSection({
   if (ordersResult && officeTarget)
     return (
       <>
-        <WorkOrdersSection
+        <ProjectOrdersSection
+          key={`orders:${officeTarget.targetId}`}
           orders={ordersResult.success ? ordersResult.orders : 'failed'}
           extras={!ordersResult.success || extrasFailed ? 'failed' : ordersResult.extras}
           offerWork={offerWork}
           skontoTerms={skontoResult && workSkontoTermsState(skontoResult)}
         />
-        <WorkChargingBasisSection
+        <ProjectChargingBasisSection
+          key={`basis:${officeTarget.targetId}`}
           target={officeTarget}
           bases={chargingResult?.success ? { versions: chargingResult.versions } : 'failed'}
           // Recording waits for an order read that found none.
@@ -261,7 +271,6 @@ function projectScopeSection({
 }
 
 type ProjectDetailReads = Awaited<ReturnType<typeof loadProjectDetailReads>>;
-type ProjectDetailContentProps = ComponentProps<typeof ProjectDetailContent>;
 
 /** The page regions fed by the project's secondary reads. */
 function projectDetailRegions(
@@ -275,7 +284,6 @@ function projectDetailRegions(
     instructionItemsResult,
     handoverWorkspaceResult,
     workLeadResult,
-    ledOverviewResult,
     ordersResult,
     skontoResult,
     extrasFailed,
@@ -286,7 +294,7 @@ function projectDetailRegions(
   }: ProjectDetailReads,
   isAdminOrManager: boolean,
 ) {
-  // Null: the manager's member read failed, and the jobs card shows the failure
+  // Null: the office's member read failed, and the jobs show the failure
   // instead of the create-job action. An employee never reads the members.
   const members: OrgMemberOption[] | null = !membersResult
     ? []
@@ -302,13 +310,13 @@ function projectDetailRegions(
   // A failed read stays null so that its region shows the failure instead of an empty list.
   // The instruction read is manager-only: an employee's refused read stays empty. The documents
   // read admits every caller who may open the project, so its failure shows for every role.
-  const projectDocuments = documentsResult?.success ? documentsResult.projectDocuments : null;
+  const documents = documentsResult?.success ? documentsResult.projectDocuments : null;
   const instructionItems = instructionItemsResult?.success
     ? instructionItemsResult.items
     : isAdminOrManager
       ? null
       : [];
-  const jobDocumentGroups = documentsResult?.success ? documentsResult.jobDocumentGroups : [];
+  const jobDocumentGroups = documentsResult?.success ? documentsResult.jobDocumentGroups : null;
   const materialSummary = materialResult?.success ? materialResult.summary : null;
   const inventoryItems = inventoryOptionsResult?.success ? inventoryOptionsResult.items : null;
   const inventoryLocations = inventoryOptionsResult?.success ? inventoryOptionsResult.locations : null;
@@ -323,15 +331,14 @@ function projectDetailRegions(
     members,
     instructionItems,
     initialArtifacts: artifactsResult?.success ? artifactsResult.artifacts : null,
-    projectDocuments,
+    documents,
     jobDocumentGroups,
     materialSummary,
     inventoryItems,
     inventoryLocations,
     lifecycleSnapshot: lifecycleResult?.success ? lifecycleResult.snapshot : null,
     handoverWorkspace,
-    workLeadPanel: workLeadResult ? (workLeadResult.success ? workLeadResult.panel : 'failed') : null,
-    ledOverview: ledOverviewFrom(ledOverviewResult),
+    ...(workLeadResult && { workLeadPanel: workLeadResult.success ? workLeadResult.panel : 'failed' }),
     scopeSection: projectScopeSection({
       ordersResult,
       skontoResult,
@@ -341,31 +348,27 @@ function projectDetailRegions(
       officeTarget,
       offerWork,
     }),
-  } satisfies Partial<ProjectDetailContentProps>;
+  } satisfies Partial<ProjectPageProps>;
 }
 
 type OriginRequestScope = {
   admin: ReturnType<typeof createSupabaseAdminClient>;
   activeOrgId: string;
   projectId: string;
-  isAdminOrManager: boolean;
 };
 
-// Origin request (P1-02); the banner itself is manager-only in the component.
+// Origin request (P1-02), for the office alone.
 async function readProjectOriginRequest({
   admin,
   activeOrgId,
   projectId,
-  isAdminOrManager,
 }: OriginRequestScope): Promise<OriginRequestLink> {
-  const { data: originRequestRow, error: originRequestError } = isAdminOrManager
-    ? await admin
-        .from('client_requests')
-        .select('id, request_number, summary')
-        .eq('organization_id', activeOrgId)
-        .eq('converted_project_id', projectId)
-        .maybeSingle()
-    : { data: null, error: null };
+  const { data: originRequestRow, error: originRequestError } = await admin
+    .from('client_requests')
+    .select('id, request_number, summary')
+    .eq('organization_id', activeOrgId)
+    .eq('converted_project_id', projectId)
+    .maybeSingle();
   if (originRequestError) logError('Project detail: origin request read failed', originRequestError);
 
   return originRequestError
@@ -380,13 +383,31 @@ async function readProjectOriginRequest({
       : null;
 }
 
+/** The office keeps the last project after a failed refresh; without one, the failure stands in the record's frame. */
+async function projectReadFailure(readKey: string | null) {
+  const message = 'Das Projekt konnte nicht geladen werden';
+  if (!readKey) return <RegionLoadError title={message} />;
+  const { RecordPageFrame } = await import('@/components/shared/record-page-frame');
+  // An empty fallback reserves the title without using the URL or a navigation preview.
+  const failure = (
+    <RecordPageFrame
+      variant="standard"
+      back={JOB_BACK}
+      number="Projekt"
+      fallback=""
+      state={{ kind: 'failed', message }}
+    />
+  );
+  return <OfficeProjectPage readKey={readKey} failure={failure} />;
+}
+
 async function ProjectDetailData({ projectNumber }: { projectNumber: string }) {
   const { user, membership } = await resolvePageMembership();
   if (!membership) redirect('/auftraege');
 
   const activeOrgId = membership.orgId;
   const isAdminOrManager = canDoOfficeWork(membership.role);
-  const admin = createSupabaseAdminClient();
+  const readKey = isAdminOrManager ? `${activeOrgId}/${user.id}/${projectNumber}` : null;
 
   const reads = await loadProjectDetailReads({
     projectNumber,
@@ -398,7 +419,7 @@ async function ProjectDetailData({ projectNumber }: { projectNumber: string }) {
 
   // A missing or forbidden project leaves the page or shows the lead's view; a failed read decides neither.
   if (!result.success && !isWorkAbsent(result.error)) {
-    return <RegionLoadError title="Das Projekt konnte nicht geladen werden" />;
+    return projectReadFailure(readKey);
   }
 
   // A „Projektleitung“ who works on none of the jobs reads the project through the lead's view.
@@ -423,43 +444,55 @@ async function ProjectDetailData({ projectNumber }: { projectNumber: string }) {
     );
   }
 
-  const regions = projectDetailRegions(reads, isAdminOrManager);
   const { project, client, jobs, derivedStatus } = result.details;
+  const page = {
+    project,
+    client,
+    jobs,
+    derivedStatus,
+    currentUserId: user.id,
+    ...projectDetailRegions(reads, isAdminOrManager),
+  };
+  if (!readKey) {
+    return (
+      <>
+        <DeletedJobBanner />
+        <ProjectDetailContent {...page} ledOverview={ledOverview} />
+      </>
+    );
+  }
   const [officeFacts, originRequest] = await Promise.all([
     readProjectOfficeFacts(membership, result.details),
-    readProjectOriginRequest({
-      admin,
-      activeOrgId,
-      projectId: project.id,
-      isAdminOrManager,
-    }),
+    readProjectOriginRequest({ admin: createSupabaseAdminClient(), activeOrgId, projectId: project.id }),
   ]);
-
   return (
     <>
-      <Suspense fallback={null}>
-        <UrlFlashBanner
-          paramKey="deleted_job"
-          messageTemplate="Auftrag „{name}“ wurde erfolgreich gelöscht."
-        />
-      </Suspense>
-      <ProjectDetailContent
-        project={project}
-        client={client}
-        jobs={jobs}
-        derivedStatus={derivedStatus}
-        isAdminOrManager={isAdminOrManager}
-        currentUserId={user.id}
-        originRequest={originRequest}
+      <DeletedJobBanner />
+      <OfficeProjectPage
+        {...page}
+        readKey={readKey}
         officeFacts={officeFacts}
-        {...regions}
+        originRequest={originRequest}
       />
     </>
+  );
+}
+
+function DeletedJobBanner() {
+  return (
+    <Suspense fallback={null}>
+      <UrlFlashBanner paramKey="deleted_job" messageTemplate="Auftrag „{name}“ wurde erfolgreich gelöscht." />
+    </Suspense>
   );
 }
 
 export default async function ProjectDetailPage({ params }: ProjectDetailPageProps) {
   const { projectNumber } = await params;
 
-  return <ProjectDetailData projectNumber={projectNumber} />;
+  return (
+    <>
+      <OfficeProjectDownload />
+      <ProjectDetailData projectNumber={projectNumber} />
+    </>
+  );
 }

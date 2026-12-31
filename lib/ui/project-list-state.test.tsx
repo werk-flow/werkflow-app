@@ -11,7 +11,7 @@ import {
   workState as rowState,
 } from '@/components/auftraege/list/unified-auftraege-display';
 import { job } from '../../tests/ui-contracts/example-job';
-import { projectStatusPill } from '@/components/auftraege/job-status';
+import { projectStatusPill, projectStatusPills } from '@/components/auftraege/job-status';
 import { ProjectDetailHeader } from '@/components/auftraege/project-detail/project-detail-header';
 import { buildProjectDetailMetadataFields } from '@/components/auftraege/project-detail/project-detail-metadata-fields';
 import { StatusPill } from '@/components/ui/badge';
@@ -132,7 +132,7 @@ function shownProject(example: Case, listed = jobsOf(example)): ProjectWithDetai
 }
 
 /** The project's status as its page shows it, in the header and in the field „Status“. */
-function pageOf(project: Project, jobs: Job[]): { header: string; field: string } {
+function pageOf(project: Project, jobs: Job[], isAdminOrManager = false): { header: string; field: string } {
   const liveDerivedStatus: DerivedProjectStatus = {
     statusByJobs: projectStatusByJobs(countProjectJobs(jobs)),
     progress: 0,
@@ -142,7 +142,7 @@ function pageOf(project: Project, jobs: Job[]): { header: string; field: string 
     project,
     liveProject: project,
     liveDerivedStatus,
-    isAdminOrManager: false,
+    isAdminOrManager,
     setLiveProject: () => {},
   });
   return {
@@ -205,9 +205,21 @@ describe('a project in the list of Aufträge', () => {
     const listPill = projectStatusPill(project);
     const { header, field } = pageOf(project, jobsOf(example));
     expect(field).toBe(renderToStaticMarkup(<StatusPill {...listPill} />));
-    // The header holds the word without the addition that says where it comes from.
-    expect(header).toContain(
-      renderToStaticMarkup(<StatusPill {...listPill}>{listPill.children.split(' · ')[0]}</StatusPill>),
-    );
+    const { word, origin, withOrigin } = projectStatusPills(project, projectStatusByJobs(project));
+    const badge = renderToStaticMarkup(<StatusPill {...word} />);
+    expect(header).toContain(badge);
+    expect(withOrigin).toEqual(listPill);
+    const office = pageOf(project, jobsOf(example), true).field;
+    if (listPill.domain === 'work') {
+      expect(origin).toBeNull();
+      expect(word).toEqual(listPill);
+      expect(office).toBe(field);
+    } else {
+      const source = example.setStatus ? 'Altbestand' : 'automatisch';
+      expect(origin).toBe(source);
+      expect(listPill.children).toBe(`${word.children} · ${source}`);
+      expect(office).toContain(badge);
+      expect(office.replace(/<[^>]+>/g, '')).toBe(`${word.children} ${source}`);
+    }
   });
 });

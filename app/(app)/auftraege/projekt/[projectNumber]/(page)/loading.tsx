@@ -1,107 +1,112 @@
-'use client';
-
-import { PROJECT_FACTS_GRID } from '@/components/auftraege/project-detail/project-detail-status';
-import { PROJECT_READINESS } from '@/components/auftraege/lifecycle/work-lifecycle-empty';
-import { Check } from 'lucide-react';
-import { jobLoadingFacts, workRecordLoading } from '@/components/auftraege/job-detail/job-record-loading';
-import { JOB_BACK } from '@/components/auftraege/job-detail/job-record-labels';
-import { workPlaceholder } from '@/components/auftraege/lifecycle/work-lifecycle-loading';
-import { RecordNextStep } from '@/components/shared/record-groups';
-import { RecordPageFrame } from '@/components/shared/record-page-frame';
-import { RecordRow } from '@/components/shared/record-rows';
-import { ButtonSkeleton } from '@/components/ui/button-skeleton';
+import { OfficeProjectLoading } from '@/components/auftraege/project-detail/office-project-loader';
+import FieldJobLoading from '@/components/auftraege/work-pack/field-job-loading';
+import { DetailColumns } from '@/components/shared/detail-columns';
+import { PageHeader } from '@/components/shared/page-header';
+import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { SkeletonList } from '@/components/ui/skeleton-table';
 
-const next = (
-  <div className="space-y-3">
-    <RecordNextStep
-      step={{
-        kind: 'loading',
-        title: 'Nächster Schritt: Arbeiten am Projekt prüfen und abschließen',
-        action: { icon: Check, label: 'Ausführung abschließen' },
-      }}
-    />
-    <div className="flex flex-wrap gap-2">
-      {['In Ausführung', 'Geplant', 'Startbereit', 'Automatisch abgeleitet'].map((state) => (
-        <Skeleton key={state} className="h-5.5 px-3 text-xs font-medium">
-          <span className="invisible">{state}</span>
-        </Skeleton>
-      ))}
-    </div>
-  </div>
-);
-const progress = (
-  <div>
-    <div className="flex items-center justify-between">
-      {workPlaceholder('Fortschritt', 'w-fit text-base font-semibold')}
-      <Skeleton className="h-8 w-12" />
-    </div>
-    <Skeleton className="mt-3 h-2" />
-    {workPlaceholder('1 von 5 Aufträgen abgeschlossen   2 in Bearbeitung', 'mt-3 w-fit text-sm')}
-    {workPlaceholder(PROJECT_READINESS, 'mt-2 w-fit text-action')}
-    <div className={PROJECT_FACTS_GRID}>
-      {[
-        '15.01.2027 – 22.02.2027',
-        'Keine Projektleitung',
-        'Geplante Qualifikationen',
-        'Werkhalle Nord',
-        '4 Materialpositionen',
-        'Im Zeitplan',
-      ].map((label) => (
-        <div key={label} className="flex gap-1.5">
-          <Skeleton className="size-4 shrink-0" />
-          {workPlaceholder(label, 'w-fit text-action')}
-        </div>
-      ))}
-    </div>
-  </div>
-);
-const status = <span className="h-5.5 w-20" />;
-const jobs = (
-  <div>
-    <div className="mb-2.5 flex flex-wrap items-center gap-x-2.5">
-      {workPlaceholder('Aufträge in diesem Projekt 3', 'mr-auto w-fit text-base font-semibold')}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <ButtonSkeleton variant="ghost" size="sm">
-          <span className="size-4" />
-          Auftrag hinzufügen
-        </ButtonSkeleton>
-        <ButtonSkeleton variant="ghost" size="sm">
-          Zuweisen
-        </ButtonSkeleton>
-      </div>
-    </div>
-    <div className="divide-y">
-      {Array.from({ length: 3 }, (_, i) => (
-        <RecordRow key={i} kind="dated" loading date="" time=" " title="" meta=" " status={status} />
-      ))}
-    </div>
-  </div>
-);
 export default function ProjectDetailLoading() {
-  const facts = jobLoadingFacts(true, true);
+  return <FieldJobLoading office={<OfficeProjectLoading />} field={<EmployeeProjectLoading />} />;
+}
+
+/** The page of an assigned employee, and the office's first frame while its own view is a download. */
+function EmployeeProjectLoading() {
   return (
-    <RecordPageFrame
-      variant="standard"
-      back={JOB_BACK}
-      number="Projekt"
-      state={{
-        ...workRecordLoading,
-        badges: true,
-        side: {
-          ...workRecordLoading.side,
-          afterFacts: workRecordLoading.side.afterFacts.map((item) => ({ ...item, title: 'Dokumente' })),
-        },
-        main: [
-          { id: 'overview', region: next },
-          { id: 'progress', region: progress },
-          { id: 'jobs', region: jobs },
-        ],
-        facts: facts.filter((fact) => fact.id !== 'project'),
-        continuation: workRecordLoading.continuation.filter(
-          (item) => item.id !== 'dispatch' && item.id !== 'team',
-        ),
-      }}
-    />
+    <PageShell>
+      <PageHeader
+        breadcrumbs={[{ label: 'Aufträge', href: '/auftraege' }]}
+        title={<Skeleton className="h-7 w-48 sm:h-8" />}
+        badges={
+          <>
+            <Skeleton className="h-5 w-24 rounded-full" />
+            <Skeleton className="h-5 w-14 rounded-full" />
+          </>
+        }
+      />
+
+      {/* The page's own columns, so the skeleton switches where the page switches */}
+      <PageBody>
+        <DetailColumns layout="facts-and-work">
+          {/* Left column */}
+          <ProjectDetailLoadingFacts />
+
+          {/* Right column */}
+          <ProjectDetailLoadingWork />
+        </DetailColumns>
+      </PageBody>
+    </PageShell>
+  );
+}
+
+function ProjectDetailLoadingFacts() {
+  return (
+    <div className="space-y-6">
+      {/* Metadata card */}
+      <Card className="block p-4 sm:p-5">
+        <Skeleton className="mb-3 h-4 w-20" />
+        <div className="grid gap-3">
+          {Array.from({ length: 7 }).map((_, i) => (
+            <div key={i} className="grid gap-0.5">
+              <Skeleton className="h-3 w-20" />
+              <Skeleton className="h-5 w-full max-w-[200px]" />
+            </div>
+          ))}
+        </div>
+      </Card>
+      {/* Client card */}
+      <Card className="block p-4">
+        <div className="flex items-start gap-3">
+          <Skeleton className="size-5" />
+          <div className="space-y-1">
+            <Skeleton className="h-5 w-32" />
+            <Skeleton className="h-3 w-48" />
+          </div>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+function ProjectDetailLoadingWork() {
+  return (
+    <div className="space-y-6">
+      {/* Progress hero */}
+      <Card className="block bg-panel p-6">
+        <div className="flex items-center justify-between">
+          <Skeleton className="h-6 w-32" />
+          <Skeleton className="h-8 w-14 rounded-full" />
+        </div>
+        <Skeleton className="mt-4 h-3 w-full rounded-full" />
+        <div className="mt-3 flex gap-4">
+          <Skeleton className="h-4 w-40" />
+          <Skeleton className="h-4 w-28" />
+        </div>
+      </Card>
+      {/* Child jobs: a list of link rows, so the placeholders hover too */}
+      <Card className="block p-0">
+        <div className="flex items-center justify-between border-b px-4 py-3">
+          <Skeleton className="h-5 w-48" />
+          <Skeleton className="h-7 w-20" />
+        </div>
+        <SkeletonList count={4} interactive className="p-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <Skeleton className="h-3 w-16" />
+              <Skeleton className="h-4 w-40" />
+            </div>
+            <div className="mt-1.5 flex items-center gap-2">
+              <Skeleton className="h-4 w-24 rounded-full" />
+              <Skeleton className="h-4 w-14 rounded-full" />
+              <Skeleton className="h-3 w-20" />
+            </div>
+          </div>
+        </SkeletonList>
+      </Card>
+      {/* Placeholder sections */}
+      <Skeleton className="h-24 w-full rounded-lg" />
+      <Skeleton className="h-24 w-full rounded-lg" />
+    </div>
   );
 }

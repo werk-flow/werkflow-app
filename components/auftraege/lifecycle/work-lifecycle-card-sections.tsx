@@ -125,22 +125,54 @@ function UnmetDependencies({ count }: { count: number }): ReactElement {
   );
 }
 
+/** What still holds the work up. The office's next step links to it, so it takes the focus there. */
+function openPointsSection(
+  {
+    snapshot,
+    isManager,
+    readOnly,
+    ownerNames,
+    ownOwnerId,
+    rowBusy,
+    openDialog,
+  }: WorkLifecycleCardSectionsProps,
+  tab: ReturnType<typeof useFieldTab>,
+  office: {
+    record: boolean;
+    focusable: boolean;
+    promotedParking: Parameters<typeof workLifecycleBlockersSection>[0]['promotedParking'];
+  },
+): ReactElement {
+  return (
+    <div
+      data-field-tab="work"
+      hidden={Boolean(tab && tab !== 'work')}
+      id="offene-punkte"
+      tabIndex={office.focusable ? -1 : undefined}
+      className="grid scroll-mt-28 gap-6 lg:grid-cols-2"
+    >
+      {workLifecycleBlockersSection({
+        record: office.record,
+        snapshot,
+        isManager,
+        readOnly,
+        promotedParking: office.promotedParking,
+        ownerNames,
+        ownOwnerId,
+        rowBusy,
+        openDialog,
+      })}
+      {workLifecycleDependenciesSection({ record: office.record, snapshot, isManager, rowBusy, openDialog })}
+    </div>
+  );
+}
+
 /** The live regions stay mounted as the field worker changes tabs. */
 export function workLifecycleCardSections(
   props: WorkLifecycleCardSectionsProps,
   tab: ReturnType<typeof useFieldTab>,
 ) {
-  const {
-    snapshot,
-    view,
-    isManager,
-    openDialog,
-    unmetDependencies,
-    readOnly,
-    ownerNames,
-    ownOwnerId,
-    rowBusy,
-  } = props;
+  const { snapshot, view, isManager, openDialog, unmetDependencies } = props;
   if (props.failure) return { overview: props.failure };
   const readiness = (
     <WorkLifecycleReadinessSection
@@ -174,26 +206,7 @@ export function workLifecycleCardSections(
       ) : (
         (!record || (project && (snapshot.readiness || snapshot.readinessLoadFailed))) && readiness
       )}
-      <div
-        data-field-tab="work"
-        hidden={Boolean(tab && tab !== 'work')}
-        id="offene-punkte"
-        tabIndex={next ? -1 : undefined}
-        className="grid scroll-mt-28 gap-6 lg:grid-cols-2"
-      >
-        {workLifecycleBlockersSection({
-          record,
-          snapshot,
-          isManager,
-          readOnly,
-          promotedParking: next?.unpark,
-          ownerNames,
-          ownOwnerId,
-          rowBusy,
-          openDialog,
-        })}
-        {workLifecycleDependenciesSection({ record, snapshot, isManager, rowBusy, openDialog })}
-      </div>
+      {openPointsSection(props, tab, { record, focusable: !!next, promotedParking: next?.unpark })}
 
       {isManager && snapshot.resolvedBlockers.length > 0 && (
         <WorkLifecycleResolvedBlockers snapshot={snapshot} openDialog={openDialog} />
