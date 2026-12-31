@@ -135,6 +135,16 @@ test('a picture this branch and main both changed in one place waits for a perso
   expect(world.text(`${result.folder}/rendered/kunde-linux.txt`)).toBe(drawn.text);
 });
 
+test('a text git already merged beside its picture in conflict stays staged as it was', async () => {
+  const theirs = { blocks: { 1: 'red' }, text: 'Kunde\nAlt\nOrt\nTelefon\nE-Mail\n' } as const;
+  const world = merged({ ours: { kunde: PAGE }, theirs: { kunde: theirs } });
+  const [before, staged] = [world.files(), world.git('ls-files', '-s')];
+  const drawn = { blocks: { 1: 'red' }, text: 'Kunde\nNeu\nOrt\nTelefon\nE-Mail\n' } as const;
+  expect(await world.redraw({ ...START, kunde: drawn })).toMatchObject({ inspect: ['kunde'] });
+  expect(world.files()).toEqual(before);
+  expect(world.git('ls-files', '-s')).toBe(staged);
+});
+
 test('this branch’s own picture that the merge moved again waits for a person', async () => {
   const world = merged({ ours: { kunde: PAGE }, theirs: { shell: SHELL } });
   const before = world.files();

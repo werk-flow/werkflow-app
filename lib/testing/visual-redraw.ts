@@ -151,10 +151,18 @@ class ReferenceFiles {
     else rmSync(path, { force: true });
   }
 
+  /** Stages an open merge's references: a run lists files from the index, where a conflict names each three times. */
+  stage(): void {
+    if (this.conflicts.length)
+      execFileSync('git', ['add', '-A', '--', REFERENCE_FOLDER], { cwd: this.repository });
+  }
+
   /** Puts the files `chosen` names back as they were, with their conflicts open again. */
   restore(chosen: (file: string) => boolean): void {
     for (const file of new Set([...this.before.keys(), ...this.read().keys()]))
       if (chosen(file)) this.put(file, this.before.get(file));
+    // Staging the merged versions for the run also restaged texts git had merged beside their picture.
+    this.stage();
     const entries = this.conflicts.filter((entry) => chosen(basename(pathOf(entry))));
     if (!entries.length) return;
     const closed = [...new Set(entries.map(pathOf))].map((path) => `0 ${'0'.repeat(40)}\t${path}`);
@@ -256,8 +264,7 @@ export async function redrawReferences({
   let rendered: Map<string, Buffer>;
   try {
     for (const [file, content] of plan.files) files.put(file, content);
-    // The run lists the checkout's files from the index, where a conflict names each file three times.
-    if (merge.conflicts.length) git('add', '-A', '--', REFERENCE_FOLDER);
+    files.stage();
     expected = files.read();
     const code = await render();
     if (code !== 0) throw new Error(`The update run failed with exit code ${code}; no reference changed.`);
