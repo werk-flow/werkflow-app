@@ -38,6 +38,7 @@ function CalendarReader({
   const parking = useParkedJobs({
     isScopeActive: scopeAlwaysActive,
     isAdminOrManager: true,
+    organizationId: organization,
   });
   const { parkingContexts, readParkingContexts } = useParkingContexts({
     isScopeActive: scopeAlwaysActive,
