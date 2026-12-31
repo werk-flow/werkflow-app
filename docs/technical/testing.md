@@ -4,7 +4,19 @@
 
 ## How to work
 
-Write each test at its boundary while building the behavior.
+### Decide whether a test stays
+
+A test, or a table row, stays only when both hold (Tier 3):
+
+1. It catches a realistic regression that types, schemas, lint and the other tests miss.
+2. Users would notice the fault enough for us to stop other work, or it guards a **protected area**: money, invoices and legal documents; working hours; access, sign-in, security, privacy and secrets; migrations and data integrity; the CI parts that decide what runs and what may merge.
+
+Usually not worth a test: a trivial guard, copied text or tables, CSS class names, mock wiring, rows that repeat one branch, development scripts.
+
+- A fix proves itself with `bun run test:fails-first`; delete that test before the merge if it fails this rule. A small fix needs no new test. The PR says why none stays.
+- A reviewer who asks for a test names the future regression and why existing checks miss it.
+- A catalog clause keeps one proving test. A Tier 2 rule keeps its check; judge the cases that test the check.
+- A protected case goes only when another named test proves the same.
 
 ### Choose the boundary for a rule
 
@@ -17,9 +29,7 @@ Write each test at its boundary while building the behavior.
 7. Probe a lint rule with `createProbeLinter()` from `eslint-rules/probe-linter.mjs`, never `new ESLint()`.
 8. Script secrets: `curl_headers` or `PGPASSWORD`, never arguments (`lib/conventions/script-secrets-off-argv.test.ts`).
 
-Keep assertions valid across equivalent implementations. Prove regression tests fail without the fix: `bun run test:fails-first`. Preserve catalog coverage. An author-rule test opens with `// Rule test:`.
-
-The [unit preload](../../scripts/unit-test-preload.ts) fails a file that leaves a global double installed.
+Keep assertions valid across equivalent implementations. An author-rule test opens with `// Rule test:`.
 
 ### Property tests
 
@@ -33,7 +43,7 @@ Money, time and date rules get property tests of their spec's invariants.
 
 1. Seed each test's preconditions through the helpers in `tests/golden/support/db/`. Drive the claimed operation through the real UI.
 2. Take dates from the `businessDate` fixture or `berlinDateAtOffset`. Give every record a test-specific name.
-3. Keep a connected workflow inside one test, with named `test.step` stages.
+3. Keep a connected workflow in one test with named `test.step` stages.
 4. Locate controls through the area module under `tests/golden/support/steps/`. It owns copy, structure hooks and key presses; the spec passes data. Act through `steps/interaction.ts` and wait for the exact changed fact.
 5. Run `bun run test:unit lib/testing/spec-support` and `bun run lint <spec>`. Alone: `bun run test:audit:focused --grep "<title>"` (or `test:golden:focused`) beside `bun run test:server local`, or on Boat under [migration drift](boat-verification.md#focused-runs-on-boat).
 
@@ -86,7 +96,6 @@ Each browser group has a `changeTrigger` (`lib/testing/selection/change-triggers
 - Captures and layout sweeps run when their tests or rendered inputs change. Wall-clock groups require full runs or `--group`.
 - CI selects SQL and component groups by input (`fast-tier.ts`) and carries the unit suite, except for [text alone](#ci).
 - **Selection coverage (Tier 2).** `test:coverage` requires a concrete source trigger and selecting path per group; fallbacks earn no credit. Scripts need a checked unit mapping or a job input. Exceptions live in `selection-coverage.ts`.
-- Groups with changed specs or support run first.
 - `test:verify` refuses while a planned group's latest failure is unclassified.
 
 ### Repair mode
@@ -109,7 +118,7 @@ After a failed release run, pass every failed group with `--group` before the ne
 - **Tiers.** A PR runs the fast tier: Lint, Fast, SQL and E-invoices, skipped on empty selections. Text alone (`isTextOnly`) runs two gates and its readers' unit tests. Integration adds Component contracts, browser shards and the [phone app](architecture.md#run-the-app-on-a-device).
 - **Selection.** `lib/testing/selection/ci-plan.ts` picks browser groups by change-mode rules against its base. A full run takes every group; an unreadable diff or `toolingClass` input all but the wall-clock ones; a tooling change a sample. Component areas run the specs a change can affect (`contract-comparison.ts`), else whole.
 - **Reuse and Check.** A push of a commit the merge queue passed runs no job again (`lib/testing/ci/actions-reuse.ts`). `Check` fails closed (`lib/testing/ci/check.ts`). A failed component, SQL, Android, or E-invoice job cancels its merge-queue run so `Check` fails sooner.
-- **Full run and release gate.** A full run (`ci.yml` with `full`) runs [nightly](recovery-and-incidents.md#monitoring), at release, and by day when `bun scripts/ci/full-run.ts due` finds work. The [release](environments.md#release-and-rollback) requires the selected commit's newest `Full run / Check` to pass. An unfinished run or a tie with a failure defeats an earlier pass.
+- **Full run and release gate.** A full run (`ci.yml` with `full`) runs [nightly](recovery-and-incidents.md#monitoring), at release, and by day when `bun scripts/ci/full-run.ts due` finds work. The [release](environments.md#release-and-rollback) requires the selected commit's newest `Full run / Check` to pass.
 - **Date look-ahead:** [cadence](recovery-and-incidents.md#monitoring).
 - **Caps.** `lib/testing/ci-caps.test.ts` checks PR cancelling, `max-parallel`, nightly skips, timeouts.
 - **CI queue.** Weekly, `health.yml` checks runner waits, first queue entry to merge, `Fast`'s median and the longest browser and component jobs (`.github/scripts/ci-queue.sh`).
@@ -208,25 +217,15 @@ A failed preflight or a group held back [without Boat](boat-verification.md#fall
 - **Press before hydration.** Server HTML keeps a button disabled; `pressKey` with `into` waits for it.
 - **Menus.** A Radix menu opened by mouse can select the item under the pointer on release; open menus through the area module. The row actions menu closes on scroll, and a sideways-overflowing table scrolls on click.
 - **Moved reads.** A hold on a Server Action POST never matches once the read moves to `GET /api/background-read`. Move the hold with the read.
-- **Mid-animation captures.** Axe and screenshots read mid fade or slide. Wait for the settled state.
-- **Unstable order.** A list ordered by random UUID reorders between runs.
-- **Long tokens at 375 px.** An email address or generated token is one unbreakable word.
-- **Fixture race.** Read-then-insert fixtures race under two workers.
 - **Slow machine.** When every measured scenario slows, first replay `HEAD` there.
 
 ## Never
 
 - Commit `.only`, or a skip without `// quarantine: werk-flow/werkflow-planning#<n> <why>` above it. Never quarantine a security, SQL or action-boundary test.
-- Wait on the clock (a sleep, `waitForTimeout`, a deadline loop). Wait on the fact.
-- Set a per-test timeout or a non-zero retry.
-- Read an unpinned clock in a test or fixture; pin it (`eslint-rules/test-hygiene-rules.mjs` names how).
 - Mint a golden cleanup marker outside the seed module.
-- Locate a control in a spec by its copy, a parent hop, a CSS class, an id or an attribute.
 - Compare `count()` reads taken once. Poll them together with `expect.poll`.
-- Weaken an assertion, or retry until green, a failed CI job included.
 - Derive a reference from a failed run.
 - Raise a timeout or budget, or rewrite a visual reference, to pass a run.
-- Treat a review score or old report as acceptance.
 - Edit a proof input, reset or stop the local stack, or run a raw `next build` while a test operation holds the workspace lock.
 - Add a package script that builds or tests outside the workspace lock, or changes the shared stack's schema outside its exclusive lock.
 - Set a duration assertion outside a [measured scenario](#deadlines-and-measured-scenarios). Make a slow test cheaper.
