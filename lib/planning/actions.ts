@@ -148,13 +148,13 @@ export async function createPlanningEntry(rawInput: unknown): Promise<PlanningAc
   const { data, error } = await admin.rpc(
     'create_planning_entry_materialized',
     rpcArgs('create_planning_entry_materialized', {
-      p_organization_id: auth.context.orgId,
       p_actor_id: auth.context.userId,
       p_series: prepared.series,
       p_occurrences: prepared.occurrences,
       p_assignments: prepared.assignments,
       p_idempotency_key: input.idempotencyKey,
       ...assessmentArgs(prepared, input.overrideReason),
+      p_organization_id: auth.context.orgId,
     }),
   );
   if (error) {
@@ -210,7 +210,6 @@ export async function extendPlanningSeriesHorizon(
   const { data, error } = await admin.rpc(
     'extend_planning_series_materialization',
     rpcArgs('extend_planning_series_materialization', {
-      p_organization_id: auth.context.orgId,
       p_actor_id: auth.context.userId,
       p_series_id: series.id,
       p_expected_generated_through_local: generatedThroughLocal,
@@ -222,6 +221,7 @@ export async function extendPlanningSeriesHorizon(
         })),
       ),
       ...assessmentArgs(assessment, approval?.overrideReason),
+      p_organization_id: auth.context.orgId,
     }),
   );
   if (error) {
@@ -360,13 +360,13 @@ export async function updatePlanningCalendarEntry(
   const { data: version, error: updateError } = await admin.rpc(
     'update_planning_occurrence',
     rpcArgs('update_planning_occurrence', {
-      p_organization_id: auth.context.orgId,
       p_actor_id: auth.context.userId,
       p_occurrence_id: occurrenceId,
       p_expected_version: occurrence.version,
       p_occurrence: { ...edit.materialized, ...expected },
       p_assignments: assignments,
       ...assessmentArgs(assessment, input.overrideReason),
+      p_organization_id: auth.context.orgId,
     }),
   );
   if (updateError) {
@@ -480,7 +480,6 @@ export async function reschedulePlanningSeries(
   const { data, error } = await admin.rpc(
     'reschedule_planning_series',
     rpcArgs('reschedule_planning_series', {
-      p_organization_id: auth.context.orgId,
       p_actor_id: auth.context.userId,
       p_occurrence_id: occurrenceId,
       p_expected_version: selected.version,
@@ -494,6 +493,7 @@ export async function reschedulePlanningSeries(
       p_occurrences: occurrences,
       p_assignments: assignments,
       ...assessmentArgs(assessment, input.overrideReason),
+      p_organization_id: auth.context.orgId,
     }),
   );
   if (error) {

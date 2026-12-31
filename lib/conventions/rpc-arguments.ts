@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { enclosingFunction, unwrap } from './query-chains';
+import { enclosingFunction, isAssignmentOperator, unwrap } from './query-chains';
 
 /** What arguments show of the organization: its values on any path, and whether one of them is always passed. */
 type ShownOrganization = { values: ts.Expression[]; passed: 'always' | 'never' | 'unknown' };
@@ -22,6 +22,21 @@ function declaredValues(scope: ts.Node, name: string): (ts.Expression | undefine
     ts.forEachChild(node, visit);
   });
   return values;
+}
+
+/** Whether the function assigns to the name or to a property of it, so its declaration does not show what it holds. */
+function isWrittenLater(scope: ts.Node, name: string): boolean {
+  return (
+    ts.forEachChild(scope, function visit(node): true | undefined {
+      if (ts.isBinaryExpression(node) && isAssignmentOperator(node.operatorToken.kind)) {
+        let target = unwrap(node.left);
+        while (ts.isPropertyAccessExpression(target) || ts.isElementAccessExpression(target))
+          target = unwrap(target.expression);
+        if (ts.isIdentifier(target) && target.text === name) return true;
+      }
+      return ts.forEachChild(node, visit);
+    }) ?? false
+  );
 }
 
 /** Values that may be passed: never the organization when none can name it, and otherwise not known. */
@@ -53,8 +68,8 @@ export function shownOrganization(
       ts.isSpreadAssignment(property) ? read(property.expression) : shownByProperty(property, names),
     );
     const values = parts.flatMap((part) => part.values);
-    if (parts.some(({ passed }) => passed === 'always')) return { values, passed: 'always' };
-    return { values, passed: parts.every(({ passed }) => passed === 'never') ? 'never' : 'unknown' };
+    // The last part that can name the organization decides: an unread one after it may replace it.
+    return { values, passed: parts.findLast(({ passed }) => passed !== 'never')?.passed ?? 'never' };
   }
   if (ts.isConditionalExpression(node)) return anyOf([read(node.whenTrue), read(node.whenFalse)]);
   // `condition && { … }` spreads nothing when the condition fails.
@@ -63,9 +78,12 @@ export function shownOrganization(
   if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'rpcArgs')
     return shownOrganization(node.arguments[1], names, path);
   if (!ts.isIdentifier(node)) return UNREADABLE;
-  const declared = declaredValues(enclosingFunction(node) ?? node.getSourceFile(), node.text).map(read);
+  const scope = enclosingFunction(node) ?? node.getSourceFile();
+  const declared = declaredValues(scope, node.text).map(read);
   const [only] = declared;
-  return only && declared.length === 1 ? only : { ...anyOf(declared), passed: 'unknown' };
+  return only && declared.length === 1 && !isWrittenLater(scope, node.text)
+    ? only
+    : { ...anyOf(declared), passed: 'unknown' };
 }
 
 function shownByProperty(

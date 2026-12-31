@@ -14,6 +14,11 @@ export function stringValue(node: ts.Node | undefined): string | undefined {
   return node && ts.isStringLiteralLike(node) ? node.text : undefined;
 }
 
+/** `=` and every compound form of it. */
+export function isAssignmentOperator(kind: ts.SyntaxKind): boolean {
+  return kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
+}
+
 /** Unwraps `(x)`, `x as T`, `x satisfies T`, `await x` and `x!`. */
 export function unwrap(node: ts.Expression): ts.Expression {
   let current = node;

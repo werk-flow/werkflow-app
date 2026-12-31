@@ -96,18 +96,17 @@ function propertyNames(node: ts.Expression): string[] {
   });
 }
 
-/** True when every row of an insert payload names `organization_id`. */
+/** True when every row of an insert payload names `organization_id`, after anything that could replace it. */
 function payloadNamesOrganization(payload: ts.Expression, scope: ts.Node, depth = 0): boolean {
   const node = unwrap(payload);
   if (depth > 4) return false;
   if (ts.isObjectLiteralExpression(node)) {
-    return (
-      propertyNames(node).includes('organization_id') ||
-      node.properties.some(
-        (property) =>
-          ts.isSpreadAssignment(property) && payloadNamesOrganization(property.expression, scope, depth + 1),
-      )
+    // The last part that can name the organization decides: a spread after it may replace it.
+    const last = node.properties.findLast(
+      (property) => ts.isSpreadAssignment(property) || property.name?.getText() === 'organization_id',
     );
+    if (!last) return false;
+    return !ts.isSpreadAssignment(last) || payloadNamesOrganization(last.expression, scope, depth + 1);
   }
   if (ts.isArrayLiteralExpression(node)) {
     return (
@@ -397,7 +396,7 @@ test('every admin query on an organization table is filtered or carries a review
   }
   expect(
     unscoped,
-    "Add .eq('organization_id', <authorized org id>) to the chain (it only narrows), or, when the row is scoped another way, a `// tenant-scope: <reason> — <why>` comment above it with a reason from TENANT_SCOPE_REASONS.",
+    "Add .eq('organization_id', <authorized org id>) to the chain (it only narrows), or, when the row is scoped another way, a `// tenant-scope: <reason> — <why>` comment above it with a reason from TENANT_SCOPE_REASONS. In arguments and inserted rows, name the organization after every spread, which could replace it.",
   ).toEqual([]);
   expect(stale, 'These tenant-scope annotations excuse no unfiltered admin query; remove them.').toEqual([]);
 });
@@ -641,6 +640,38 @@ test('planted overrides: no helper, branch or changed object hides a raw organiz
         helper,
       ),
     ).toEqual([problem]);
+});
+
+test('planted replacements: the organization is the last word of its arguments', () => {
+  const problems = (body: string): string[] =>
+    actionFindings(
+      `const auth = await resolveActionContext(); if (!auth.success) return auth;\nconst admin = createSupabaseAdminClient();\n${body}`,
+    );
+  const own = 'p_organization_id: auth.context.orgId';
+  const unread = 'rpc close_job: does not visibly pass its organization and has no tenant-scope annotation';
+  for (const body of [
+    `await admin.rpc('close_job', { ${own}, ...rawInput });`,
+    `await admin.rpc('close_job', { ${own}, ...targetColumns(rawInput) });`,
+    `await admin.rpc('close_job', rpcArgs('close_job', { ${own}, ...(rawInput && { ...rawInput }) }));`,
+    `await admin.rpc('close_job', { ${own}, [key]: rawInput });`,
+    `const args = { ${own} }; await admin.rpc('close_job', { ...args, ...rawInput });`,
+    `const args = { ${own} }; args.p_organization_id = rawInput; await admin.rpc('close_job', args);`,
+    `const args = { ${own} }; args[key] = rawInput; await admin.rpc('close_job', args);`,
+    `let args = { ${own} }; if (rawInput) args = rawInput; await admin.rpc('close_job', args);`,
+  ])
+    expect(problems(body)).toEqual([unread]);
+  for (const body of [
+    `await admin.rpc('close_job', { ...rawInput, [key]: rawInput, ${own} });`,
+    `const args = { ...rawInput, ${own} }; await admin.rpc('close_job', { ...args, p_job_id: rawInput });`,
+    `await admin.rpc('close_job', { ${own}, ...(after ? { p_after: after } : {}) });`,
+  ])
+    expect(problems(body)).toEqual([]);
+  // An insert's row is read the same way.
+  const row = 'organization_id: auth.context.orgId';
+  expect(problems(`await admin.from('jobs').insert({ ${row}, ...rawInput });`)).toEqual([
+    'jobs: no organization filter and no tenant-scope annotation',
+  ]);
+  expect(problems(`await admin.from('jobs').insert({ ...rawInput, ${row} });`)).toEqual([]);
 });
 
 test('planted callees: a wrapped or quoted call is still a call', () => {
