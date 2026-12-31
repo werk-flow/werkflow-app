@@ -34,6 +34,8 @@ declare global {
       long?: boolean;
       /** A new project: no job, file, report, step or material yet. */
       empty?: boolean;
+      /** Two photos beside the project's plan, and two beside a job's. */
+      photos?: boolean;
       loading?: boolean;
     };
   }
@@ -84,6 +86,7 @@ function serverAnswer() {
     cancelled = false,
     long = false,
     empty = false,
+    photos = false,
   } = window.uiContractOfficeProject ?? {};
   const name = other ? 'Zweiter' : 'Erster';
   const client = { ...customerContractRow(long ? LONG : 'Familie Beispiel'), phone: '030 000000' };
@@ -108,6 +111,12 @@ function serverAnswer() {
   };
   const readKey = `org-a/user/${project.projectNumber}`;
   if (failed.includes('project')) return { readKey, failure: projectFailure };
+  const files = (owner: string) => [
+    contractDocument(`plan-${owner}`, `${owner} Plan.pdf`),
+    ...(photos
+      ? ['Kessel', 'Pumpe'].map((part) => contractDocument(`${part}-${owner}`, `${owner} ${part}.png`))
+      : []),
+  ];
   const report = approvedCustomerReport();
   const revision = report.revisions[0];
   const reads: Omit<ProjectServerReads, 'workLeadPanel'> = {
@@ -117,8 +126,17 @@ function serverAnswer() {
     initialArtifacts: revision
       ? [{ ...report, currentRevision: { ...revision, title: `${name} Bericht` } }]
       : [],
-    documents: [contractDocument(`plan-${name}`, `${name} Plan.pdf`)],
-    jobDocumentGroups: [],
+    documents: files(name),
+    jobDocumentGroups: photos
+      ? [
+          {
+            jobId: 'job-2',
+            jobNumber: 'AUF-2026-202',
+            jobTitle: exampleJob.title,
+            documents: files('Auftrag'),
+          },
+        ]
+      : [],
     materialSummary: {
       directLines: [
         { ...takenContractLine, itemName: `${name} Heizkörper`, status: 'planned', takenQuantity: 0 },

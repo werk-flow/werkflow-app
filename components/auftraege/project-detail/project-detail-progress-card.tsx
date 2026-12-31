@@ -1,6 +1,6 @@
 import { Progress } from '@/components/ui/progress';
 import { progressJobCount, type countProjectJobs, type DerivedProjectStatus } from '@/lib/jobs/types';
-import { CalendarDays, UserRound, Award, MapPin, Package, type LucideIcon } from 'lucide-react';
+import { CalendarDays, Clock, UserRound, Award, MapPin, Package, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { materialLineCount } from '@/components/inventar/job-materials-section';
 import { TextLink } from '@/components/ui/text-link';
@@ -95,10 +95,7 @@ function progressFacts(
               : lines + ' Materialpositionen'}
         </TextLink>,
       )}
-      <div className="flex items-center gap-1.5">
-        <TrafficLight status={light} />
-        {SCHEDULE_LABELS[light]}
-      </div>
+      {progressFact(Clock, SCHEDULE_LABELS[light])}
     </div>
   );
 }

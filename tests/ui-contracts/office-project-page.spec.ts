@@ -254,6 +254,27 @@ test('a failed document read keeps the link action of a report and its retry ins
   await expect(page.getByRole('option', { name: 'Erster Plan.pdf' })).toBeVisible();
 });
 
+test('the project and each job keep their photos in one group, and an employee their plain list', async ({
+  page,
+}) => {
+  await openProject(page, { failed: [], photos: true });
+  const group = main(page).getByRole('button', { name: '2 Fotos · 02.11.2026', exact: true });
+  await expect(group).toHaveCount(1);
+  await expect(row(page, 'Erster', 'Kessel.png')).toBeVisible();
+  await group.click();
+  await expect(row(page, 'Erster', 'Kessel.png')).toHaveCount(0);
+  await expect(row(page, 'Erster', 'Plan.pdf')).toBeVisible();
+  await main(page)
+    .getByRole('button', { name: /AUF-2026-202 .* 3 Dateien/ })
+    .click();
+  await expect(group).toHaveCount(2);
+  await expect(main(page).getByText('Auftrag Pumpe.png', { exact: true })).toBeVisible();
+
+  await refreshWith(page, { failed: [], photos: true, employee: true });
+  await expect(main(page).getByText('Projektdateien', { exact: true })).toBeVisible();
+  await expect(group).toHaveCount(0);
+});
+
 test('a cancelled project offers no next execution step and no material plan', async ({ page }) => {
   await openProject(page, { failed: [], cancelled: true });
   for (const action of ['Ausführung starten', 'Ausführung abschließen', 'Material planen'])

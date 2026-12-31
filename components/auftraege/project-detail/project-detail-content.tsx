@@ -269,6 +269,7 @@ export function ProjectFiles({ state, office }: ProjectRegionProps) {
     <StaleRegion {...documents.stale}>
       <ContextualDocumentsSection
         showCount={office}
+        groupPhotos={office}
         bare={office}
         title="Dokumente"
         {...(!office && { description: 'Projektdateien und verknüpfte Auftragsdokumente an einem Ort.' })}

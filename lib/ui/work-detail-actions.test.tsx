@@ -23,6 +23,7 @@ import { correctionFact, recordedEntry } from '@/lib/testing/time-correction-arb
 import { correctionFactToEntry } from '@/lib/time-corrections/types';
 import { jobTimePairs } from '@/lib/time-tracking/activity-intervals';
 import type { TimeEntry } from '@/lib/time-tracking/types';
+import { contractDocument } from '../../tests/ui-contracts/contract-document';
 import { job } from '../../tests/ui-contracts/example-job';
 
 const details = {
@@ -235,6 +236,15 @@ test('a failed document read shows in the files and in the document choice of a 
       section.mockRestore();
     }
   }
+});
+
+test('the office project keeps its photos together and says its schedule beside one lamp group', () => {
+  const documents = ['Plan.pdf', 'Kessel.png', 'Pumpe.png'].map((name) => contractDocument(name, name));
+  const office = renderDetails(projectPage(null, [job], true, { documents }));
+  expect(office).toContain('2 Fotos · 02.11.2026');
+  expect(office.split('aria-label="Stark verzögert"').length - 1).toBe(1);
+  expect(office).toContain('<span>Stark verzögert</span>');
+  expect(renderDetails(projectPage(null, [job], false, { documents }))).not.toContain('2 Fotos');
 });
 
 test('a cancelled project offers no start or new points and keeps parking only in the list', () => {
