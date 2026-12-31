@@ -7,7 +7,7 @@ import { statusMarkColor } from '@/components/auftraege/status-classes';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { PAGE_TITLE_CLASS } from '@/components/shared/page-title';
 import { SectionTitle } from '@/components/shared/section-title';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
@@ -148,11 +148,7 @@ export function ListDayDock({ ref }: { ref: (node: HTMLDivElement | null) => voi
   );
 }
 
-const SUMMARY_LINK = {
-  variant: 'outline',
-  size: 'choice',
-  className: 'w-full justify-between gap-3 rounded-lg bg-card px-3 py-2 font-normal sm:py-3',
-} as const;
+const SUMMARY_ROW = 'min-h-11 py-2 text-action sm:py-3';
 
 /** The day's figures as one link. Its lines may load on their own, so the link keeps its focus. */
 export function ListDaySummary({
@@ -166,12 +162,12 @@ export function ListDaySummary({
 }) {
   return (
     <div className="pt-0.5">
-      <Button asChild {...SUMMARY_LINK}>
+      <ListRow asChild interactive className={SUMMARY_ROW}>
         <Link href={href} prefetch={false} data-testid={testId}>
           {children}
           <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         </Link>
-      </Button>
+      </ListRow>
     </div>
   );
 }
@@ -191,17 +187,16 @@ export function listDaySummaryLines(status?: ReactNode, detail?: ReactNode) {
 export function listDaySummarySkeleton() {
   return (
     <div className="pt-0.5">
-      <div className={cn(buttonVariants(SUMMARY_LINK))}>{listDaySummaryLines()}</div>
+      <ListRow skeleton className={SUMMARY_ROW}>
+        {listDaySummaryLines()}
+      </ListRow>
     </div>
   );
 }
 
-// The field shell sets a 44 px minimum on phone controls. The link stretches across its whole 48 px row.
-const PERSONAL_LINK = {
-  variant: 'link',
-  size: 'list-action',
-  className: 'w-full rounded-none border-t px-0 py-2.5 text-sm leading-normal',
-} as const;
+// The link stretches across its whole 48 px row.
+const PERSONAL_ROW =
+  'flex w-full items-center border-t px-0 py-2.5 text-sm leading-normal font-semibold text-primary-text';
 const PERSONAL_CONTENT = 'flex w-full items-center gap-3';
 
 export function ListDayLink({
@@ -217,7 +212,7 @@ export function ListDayLink({
 }) {
   return (
     <div className="flex min-h-12">
-      <Button asChild {...PERSONAL_LINK}>
+      <ListRow asChild interactive variant="plain" className={PERSONAL_ROW}>
         <Link href={href} prefetch={false} data-testid={testId}>
           <span className={PERSONAL_CONTENT}>
             <Icon className={PERSONAL_ICON} aria-hidden />
@@ -225,7 +220,7 @@ export function ListDayLink({
             <ChevronRight className={cn(PERSONAL_ICON, 'ml-auto')} aria-hidden />
           </span>
         </Link>
-      </Button>
+      </ListRow>
     </div>
   );
 }
@@ -233,13 +228,13 @@ export function ListDayLink({
 export function listDayLinkSkeleton() {
   return (
     <div className="flex min-h-12">
-      <div className={cn(buttonVariants(PERSONAL_LINK))}>
+      <ListRow skeleton variant="plain" className={PERSONAL_ROW}>
         <div className={PERSONAL_CONTENT}>
           <Skeleton className={PERSONAL_ICON} />
           <Skeleton className="h-5 w-24" />
           <Skeleton className={cn(PERSONAL_ICON, 'ml-auto')} />
         </div>
-      </div>
+      </ListRow>
     </div>
   );
 }
@@ -269,8 +264,6 @@ export function ListDaySchedule({
   );
 }
 
-// These props go straight on a registry Button link. ListRow here would split the shell's
-// shared chunks and add a script to every field cold start (lab.field.cold-start).
 const ROW = 'flex items-center gap-3 py-3';
 const TIME_TRACK = { width: space(18) };
 // The width of „Geplant“, the state of a job that is still to come.
@@ -302,13 +295,13 @@ export function listDayRow({
   return (
     <li key={id} className={cn(!current && 'border-b last:border-b-0')}>
       <div style={{ marginInline: space(-3) }}>
-        <Button
+        <ListRow
           asChild
-          size="choice"
-          variant="ghost"
+          interactive
+          variant="result"
           className={cn(
             ROW,
-            'w-full px-3 text-left',
+            'rounded-md px-3 text-action font-semibold',
             current && statusMarkColor('currentVisit', 'running'),
             'text-foreground',
           )}
@@ -343,7 +336,7 @@ export function listDayRow({
             </span>
             {status}
           </Link>
-        </Button>
+        </ListRow>
       </div>
     </li>
   );

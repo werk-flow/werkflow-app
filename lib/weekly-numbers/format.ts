@@ -173,3 +173,14 @@ export function weekLabel(week: Pick<WeeklyNumbers, 'weekStart' | 'lastDay'>): {
     range: `${dayMonth(week.weekStart)}–${dayMonth(week.lastDay)}`,
   };
 }
+
+/** Whether no number of any week has anything to show yet. */
+export function hasNoNumbers(weeks: readonly WeeklyNumbers[]): boolean {
+  return weeks.every(
+    (week) =>
+      Object.values(week.overdue).every((value) => value === 0) &&
+      week.handover.released === 0 &&
+      week.workReports.finished === 0 &&
+      week.timeCapture.entries === 0,
+  );
+}

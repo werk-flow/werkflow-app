@@ -151,7 +151,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'admin',
     covers: ['/dashboard'],
     route: fixed('/dashboard'),
-    heading: 'Kalender',
+    heading: 'Start',
     embeddedCalendar: true,
   },
   { id: 'aufgaben', role: 'admin', covers: ['/aufgaben'], route: fixed('/aufgaben'), heading: 'Aufgaben' },

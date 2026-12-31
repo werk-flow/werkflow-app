@@ -1,7 +1,7 @@
 'use client';
 
 import { type CSSProperties, useId } from 'react';
-import { cardProps } from '@/components/ui/card';
+import { listRowClassName } from '@/components/ui/list-row';
 import { InitialsStack } from '@/components/ui/avatar';
 import { getNameInitials } from '@/lib/members/profile-name';
 import {
@@ -203,8 +203,9 @@ function phonePersonDay(props: PhoneProps, group: PhoneRow, column: BoardColumn)
       ))}
       {empty && (
         <div
-          {...cardProps(
-            'min-h-11 flex-row items-center gap-2 rounded-sm bg-transparent px-3 py-0 text-action text-muted-foreground',
+          className={listRowClassName(
+            false,
+            'min-h-11 justify-start gap-2 rounded-sm bg-transparent py-0 text-action text-muted-foreground',
           )}
         >
           {dayNotice(props, person, date) ?? (

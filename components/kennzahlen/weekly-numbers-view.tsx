@@ -8,6 +8,7 @@ import { hiddenHeader, type SkeletonColumn } from '@/components/ui/skeleton-tabl
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import {
+  hasNoNumbers,
   WEEKLY_NUMBER_SECTIONS,
   weekLabel,
   type WeeklyCell,
@@ -40,17 +41,6 @@ export const WEEKLY_NUMBER_ROW_COUNT = WEEKLY_NUMBER_SECTIONS.reduce(
   (total, section) => total + 1 + section.rows.length,
   0,
 );
-
-/** Whether no number of any week has anything to show yet. */
-function hasNoNumbers(weeks: readonly WeeklyNumbers[]): boolean {
-  return weeks.every(
-    (week) =>
-      Object.values(week.overdue).every((value) => value === 0) &&
-      week.handover.released === 0 &&
-      week.workReports.finished === 0 &&
-      week.timeCapture.entries === 0,
-  );
-}
 
 function CellValue({ cell, strong }: { cell: WeeklyCell; strong?: boolean | undefined }): ReactElement {
   return (

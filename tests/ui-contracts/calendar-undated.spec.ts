@@ -648,6 +648,8 @@ for (const pane of ['calendar', 'start']) {
     await filters.focus();
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Shift+Tab');
+    // On Start the planning action stands beside the arrows; the page's title row belongs to the page.
+    if (pane === 'start') await page.keyboard.press('Shift+Tab');
     const next = page.getByRole('button', { name: 'Nächste Woche', exact: true });
     await expect(next).toBeFocused();
     await expectUncovered(next);

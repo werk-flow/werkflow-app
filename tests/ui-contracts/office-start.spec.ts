@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { CalendarNavigationView } from '@/lib/calendar/navigation';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { expectNoSidewaysOverflow, expectTouchTargets } from '../audit/support/layout-measure';
+import { appFonts } from './app-fonts';
 import { firstLoadingRow } from './calendar-panel-support';
 import { loadContractBundle } from './open-fixture';
 
@@ -10,6 +11,7 @@ async function openStart(
   calendarTime?: string,
   standaloneWidth?: number,
   view: CalendarNavigationView = 'week',
+  figures?: 'ready' | 'failed',
 ) {
   assertWorkspaceTestLock();
   if (calendarTime) {
@@ -23,7 +25,13 @@ async function openStart(
       body: '<html lang="de"><body><div id="root"></div></body></html>',
     }),
   );
-  await page.goto(standaloneWidth ? url + '#' + view : calendarTime ? url + '#calendar' : url);
+  await page.goto(
+    standaloneWidth
+      ? url + '#' + view
+      : calendarTime
+        ? url + '#calendar' + (figures ? `:::${figures}` : '')
+        : url,
+  );
   await page.evaluate(() => {
     window.uiContractFixture = 'office-start';
   });
@@ -133,8 +141,8 @@ async function resolveCalendarRead(page: Page, index: number, title: string, suc
   );
 }
 
-async function failCalendarRefresh(page: Page, standaloneWidth?: number) {
-  await openStart(page, '2026-09-08T10:00:00Z', standaloneWidth);
+async function failCalendarRefresh(page: Page, standaloneWidth?: number, figures?: 'failed') {
+  await openStart(page, '2026-09-08T10:00:00Z', standaloneWidth, 'week', figures);
   await resolveCalendarRead(page, 0, 'Rohrprüfung');
   const visit = page.getByRole('main').getByText('Rohrprüfung');
   await expect(visit).toBeVisible();
@@ -249,6 +257,149 @@ test('embedded calendar keeps Aufgaben clickable through a failed refresh and re
   await page.getByRole('tab', { name: 'Kalender' }).click();
   await expect(failed.visit).toBeVisible();
   await retryCalendar(page, failed);
+});
+
+test("failed figures show their own retry and leave Admin's calendar and Aufgaben usable", async ({
+  page,
+}) => {
+  const failed = await failCalendarRefresh(page, undefined, 'failed');
+  const figures = page.getByRole('main').getByRole('region', { name: 'Wochenzahlen' });
+  await expect(figures.getByRole('alert')).toContainText('Die Wochenzahlen konnten nicht geladen werden');
+  await page.getByRole('tab', { name: 'Aufgaben' }).click();
+  await expect(page.getByRole('main').getByText('Offene Aufgaben')).toBeVisible();
+  await page.getByRole('tab', { name: 'Kalender' }).click();
+  await retryCalendar(page, failed);
+  await page.evaluate(() => {
+    window.weeklyFiguresContract.failure = null;
+  });
+  await figures.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(figures.getByRole('alert')).toHaveCount(0);
+  await expect(figures.getByText('Überfällig am Ende der Woche')).toBeVisible();
+});
+
+test("a changed request reads Admin's figures again and never the calendar; a failed refresh keeps them, marked stale", async ({
+  page,
+}) => {
+  await openStart(page, '2026-09-08T10:00:00Z', undefined, 'week', 'ready');
+  await resolveCalendarRead(page, 0, 'Rohrprüfung');
+  const main = page.getByRole('main');
+  const figures = main.getByRole('region', { name: 'Wochenzahlen' });
+  await expect(figures.getByText('6', { exact: true })).toBeVisible();
+  const link = figures.getByRole('link', { name: 'Wochenzahlen' });
+  await link.focus();
+  await page.evaluate(() => window.calendarContract.emit('client_requests'));
+  await expect(figures.getByText('7', { exact: true })).toBeVisible();
+  await expect(link).toBeFocused();
+
+  await page.evaluate(() => {
+    window.weeklyFiguresContract.failure = 'load_failed';
+    window.calendarContract.emit('client_requests');
+  });
+  await expect(figures.getByRole('status')).toContainText('konnten nicht aktualisiert werden');
+  await expect(figures.getByText('7', { exact: true })).toBeVisible();
+  await expect(main.getByText('Rohrprüfung')).toBeVisible();
+  await page.evaluate(() => {
+    window.weeklyFiguresContract.failure = null;
+  });
+  await figures.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(figures.getByText('9', { exact: true })).toBeVisible();
+  await expect(figures.getByRole('status')).toHaveCount(0);
+  expect(await page.evaluate(() => window.calendarContract.reads.length), 'calendar reads').toBe(1);
+});
+
+/** Opens Admin's figures on their first answer: six overdue. */
+async function openFigures(page: Page) {
+  await openStart(page, '2026-09-08T10:00:00Z', undefined, 'week', 'ready');
+  await resolveCalendarRead(page, 0, 'Rohrprüfung');
+  const figures = page.getByRole('main').getByRole('region', { name: 'Wochenzahlen' });
+  await expect(figures.getByText('6', { exact: true })).toBeVisible();
+  return figures;
+}
+
+test("a finished job reads Admin's figures again, though its event is not published", async ({ page }) => {
+  const figures = await openFigures(page);
+  await page.evaluate(() => window.calendarContract.emit('jobs', { id: 'job-1', status: 'fertig' }));
+  await expect(figures.getByText('7', { exact: true })).toBeVisible();
+});
+
+test("a follow-up that falls due while Start is open reads Admin's figures again", async ({ page }) => {
+  const figures = await openFigures(page);
+  // One due before the page opened is in the first answer and asks for nothing.
+  await page.clock.runFor('25:00');
+  await expect(figures.getByText('6', { exact: true })).toBeVisible();
+  // The minute tick asks once past the due time and once more a tick later.
+  await page.clock.runFor('06:00');
+  await expect.poll(() => page.evaluate(() => window.weeklyFiguresContract.reads)).toBe(3);
+  await expect(figures.getByText('6', { exact: true })).toHaveCount(0);
+});
+
+test("a refused read takes Admin's figures away, even while the page still knows the old role", async ({
+  page,
+}) => {
+  const figures = await openFigures(page);
+  await page.evaluate(() => {
+    window.weeklyFiguresContract.failure = 'not_authorized';
+    window.calendarContract.emit('organization_members');
+  });
+  await expect(figures).toHaveCount(0);
+  await expect(page.getByRole('main').getByText('Rohrprüfung')).toBeVisible();
+});
+
+test("Admin's figures leave with the role and never show another organization's numbers", async ({
+  page,
+}) => {
+  const figures = await openFigures(page);
+  await page.evaluate(() => window.weeklyFiguresContract.setMembership?.({ orgId: 'org-a', role: 'buero' }));
+  await expect(figures).toHaveCount(0);
+  await page.evaluate(() => window.calendarContract.emit('client_requests'));
+  await page.clock.runFor(2_000);
+  expect(await page.evaluate(() => window.weeklyFiguresContract.reads), 'no read without the role').toBe(1);
+
+  await page.evaluate(() => {
+    window.weeklyFiguresContract.failure = 'load_failed';
+    window.weeklyFiguresContract.setMembership?.({ orgId: 'org-b', role: 'admin' });
+  });
+  await expect(figures.getByRole('alert')).toBeVisible();
+  await expect(figures.getByText('6', { exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => window.weeklyFiguresContract.organizations)).toEqual([
+    { organizationId: 'org-a' },
+    { organizationId: 'org-b' },
+  ]);
+});
+
+test("the week stands on its own line above Admin's figures until the page is wide, with no dot at a line's end", async ({
+  page,
+}) => {
+  await openStart(page, '2026-12-31T10:00:00Z', undefined, 'week', 'ready');
+  await page.addStyleTag({ content: appFonts() });
+  const figures = page.getByRole('main').getByRole('region', { name: 'Wochenzahlen' });
+  const promise = figures.getByText('Die ganze Firma · nie für einzelne Personen', { exact: true });
+  const week = figures.getByText('KW 53, 28.12.–31.12. bis jetzt', { exact: true });
+  const dot = figures.getByText('·', { exact: true });
+  for (const width of [340, 360, 375, 390, 400, 412, 430, 768, 1024, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [first, second, link] = await Promise.all(
+      [promise, week, figures.getByRole('link', { name: 'Wochenzahlen' })].map((part) => part.boundingBox()),
+    );
+    if (!first || !second || !link) throw new Error(`The line above the figures is missing at ${width} px.`);
+    if (width < 1024) {
+      await expect(dot, `no dot at ${width} px`).toBeHidden();
+      expect(second.y - first.y, `one line further down at ${width} px`).toBeCloseTo(20, 0);
+      const number = await figures.locator('.list-figures').boundingBox();
+      expect(
+        (number?.y ?? 0) - second.y - second.height,
+        `room above the figures at ${width} px`,
+      ).toBeGreaterThanOrEqual(8);
+    } else {
+      await expect(dot).toBeVisible();
+      expect(second.y, `one line at ${width} px`).toBeCloseTo(first.y, 0);
+    }
+    expect(link.y + link.height / 2, `the link beside the week at ${width} px`).toBeCloseTo(
+      second.y + second.height / 2,
+      0,
+    );
+    if (width < 768) expect(link.height, `a finger's target at ${width} px`).toBeGreaterThanOrEqual(44);
+  }
 });
 
 test('a rejected parking refresh has one inline retry and leaves the calendar usable', async ({ page }) => {

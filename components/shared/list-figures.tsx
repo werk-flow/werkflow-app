@@ -88,6 +88,30 @@ function FigureCell({ item, loading, wide }: { item: Figure; loading: boolean; w
   );
 }
 
+/**
+ * The line above figures: what they count, then their period and a link. On a narrow page the period starts a
+ * line of its own, and the link's press area stands over that line without making it higher.
+ */
+export function FiguresCaption({
+  about,
+  period,
+  children,
+}: {
+  about: string;
+  period: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="text-action text-muted-foreground">
+      <span className="block lg:inline">{about}</span>
+      <span className="hidden lg:inline"> · </span>
+      <span className="mb-2 flex h-5 items-center lg:inline">
+        <span className="whitespace-nowrap">{period}</span> {children}
+      </span>
+    </div>
+  );
+}
+
 export function ListFigures({ items, loading = false }: { items: readonly Figure[]; loading?: boolean }) {
   // Hidden while empty: no supported figures. The results own the empty state.
   if (!items.length) return null;
