@@ -1,0 +1,191 @@
+tests/ui-contracts/record-compare-facts.spec.ts#1	rows	no	Drop the capture call for every example and width. Keep the retry, unique IDs, overflow, action count and reading order checks.	nothing, accepted
+tests/ui-contracts/record-compare-facts.spec.ts#2	keep	no	A short desktop viewport can trap keyboard scrolling in the page or hide the form footer behind the dock.	-
+tests/ui-contracts/record-compare-facts.spec.ts#3	keep	yes	Cancel could retain an edited supplier when the user reopens the comparison form.	-
+tests/ui-contracts/record-compare-facts.spec.ts#4	delete	no	Only enforces a fourteen pixel minimum between heading and form. A smaller gap leaves the form usable.	nothing, accepted
+tests/ui-contracts/record-compare-facts.spec.ts#5	keep	no	Tabbing can hide fields beneath sticky actions or leave the first invalid field outside the viewport.	-
+tests/ui-contracts/record-compare-facts.spec.ts#6	keep	yes	A breakpoint change could remount the original or lose the edited supplier and keyboard focus.	-
+tests/ui-contracts/record-compare-facts.spec.ts#7	keep	no	Measuring the short track against its previous cap can leave the form permanently squeezed after resizing.	-
+tests/ui-contracts/record-compare-facts.spec.ts#8	keep	no	Retrying a failed section can replace the original alongside it and lose the reader’s place.	-
+tests/ui-contracts/record-compare-facts.spec.ts#9	keep	no	On phones a stray focus stop or reordered links can skip the supplier before the original.	-
+tests/ui-contracts/record-compare-facts.spec.ts#10	keep	no	In phone edit mode Tab can land outside the form after opening the original link.	-
+tests/ui-contracts/record-compare-facts.spec.ts#11	keep	no	The comparison loading layout can reserve different tracks and move both columns when content arrives.	-
+tests/ui-contracts/record-compare-facts.spec.ts#12	delete	no	The ordinary fixture explicitly omits the comparison pane. Its before pictures have no comparison and its lone absence check adds little.	nothing, accepted
+tests/ui-contracts/refused-phone-work.spec.ts#1	keep	yes	Office staff could open a rejected clock entry with the wrong reason, correction destination or job, or settle it by dismissing.	-
+tests/ui-contracts/refused-phone-work.spec.ts#2	keep	yes	Settlement could send the wrong refusal ID, leave the time entry visible while pending or strand keyboard focus.	-
+tests/ui-contracts/refused-phone-work.spec.ts#3	keep	yes	A rejected settlement could permanently hide a missing clock entry or leave its prior error on retry.	-
+tests/ui-contracts/refused-phone-work.spec.ts#4	keep	yes	Settling the third time refusal could skip the next hidden entry or leave the accessible backlog count stale.	-
+tests/ui-contracts/refused-phone-work.spec.ts#5	keep	yes	Removing the final expanded clock refusal can send keyboard focus to a nonexistent next row.	-
+tests/ui-contracts/refused-phone-work.spec.ts#6	keep	yes	Collapsing during settlement could hide a returned clock entry and its failure below the preview cutoff.	-
+tests/ui-contracts/refused-phone-work.spec.ts#7	keep	yes	Retrying a returned time refusal outside the collapsed preview could focus a hidden neighbor.	-
+tests/ui-contracts/refused-phone-work.spec.ts#8	keep	yes	An earlier clock refusal returning could replace or close the different time entry currently under review.	-
+tests/ui-contracts/refused-phone-work.spec.ts#9	delete	no	Checks only whether a job number wraps at its hyphens. Wrapping changes neither its value nor the available actions.	nothing, accepted
+tests/ui-contracts/refused-phone-work.spec.ts#10	keep	yes	Removing the last refused material entry could leave an empty task group and lose the keyboard fallback.	-
+tests/ui-contracts/refused-phone-work.spec.ts#11	keep	yes	A failed initial read could conceal unrecorded hours behind an empty list or leave retry unable to recover them.	-
+tests/ui-contracts/refused-phone-work.spec.ts#12	keep	yes	A failed clock settlement could push the returned entry or dialog beyond the phone viewport in the styled page.	-
+tests/ui-contracts/refused-phone-work.spec.ts#13	delete	no	Uncompared loading and empty pictures add only a page width check for a short empty state.	nothing, accepted
+tests/ui-contracts/refused-phone-work.spec.ts#14	delete	no	The failed read already exercises retry. The extra pictures lack comparisons, and a width check on this short message adds little.	tests/ui-contracts/refused-phone-work.spec.ts#11 (failed read and retry)
+tests/ui-contracts/request-attach.spec.ts#1	keep	yes	Search results or a failed search could hide the selected job while permanently attaching the request to it.	-
+tests/ui-contracts/request-attach.spec.ts#2	keep	yes	Reopening could reuse the previous attachment key or a lost response could make retry issue a fresh attachment.	-
+tests/ui-contracts/request-attach.spec.ts#3	keep	yes	The dialog could allow a target change during submission or trap the original selection after a lost response.	-
+tests/ui-contracts/request-attach.spec.ts#4	keep	yes	Refreshing after an uncertain conversion could change its key, title, priority or customer and create different work.	-
+tests/ui-contracts/request-attach.spec.ts#5	keep	yes	Switching targets could lose the customer name on a failed lookup or carry a different customer into an offer.	-
+tests/ui-contracts/request-attach.spec.ts#6	keep	yes	Invalid conversion could submit incomplete work or focus the job number before the missing customer.	-
+tests/ui-contracts/request-attach.spec.ts#7	keep	yes	Switching from a failed job conversion to an offer could discard the edited title or display the wrong failure.	-
+tests/ui-contracts/request-attach.spec.ts#8	keep	yes	Retrying after a failed refresh could generate a second service case ID or attempt key.	-
+tests/ui-contracts/request-attach.spec.ts#9	keep	yes	Losing the close response could discard the selected reason and typed note.	-
+tests/ui-contracts/request-attach.spec.ts#10	rows	no	Drop expectDockedActions for each dialog. Exact footer alignment adds little to checking reachable submit controls, overflow and Escape.	nothing, accepted
+tests/ui-contracts/request-list.spec.ts#1	keep	no	The status tab can stop announcing a pending navigation or swap rows before the requested URL commits.	-
+tests/ui-contracts/request-list.spec.ts#2	keep	no	A wide row can preview the wrong request, lose focus on close or retain outdated details across tabs.	-
+tests/ui-contracts/request-list.spec.ts#3	keep	no	An incoming request can redirect a focused preview link to the new first row.	-
+tests/ui-contracts/request-list.spec.ts#4	keep	no	Removing a selected row can show the wrong neighbor, lose the last selection or reopen an explicitly closed pane.	-
+tests/ui-contracts/request-list.spec.ts#5	keep	no	Narrowing and widening can silently change the selected request or undo an explicit close.	-
+tests/ui-contracts/request-list.spec.ts#6	keep	no	Treating a failed read as an empty result can forget the chosen request on recovery.	-
+tests/ui-contracts/request-list.spec.ts#7	keep	no	An empty or failed refresh can reopen a dismissed pane when rows return.	-
+tests/ui-contracts/request-list.spec.ts#8	keep	yes	A click during hydration could open the wrong offer or request, navigate twice or target a hidden preview.	-
+tests/ui-contracts/request-list.spec.ts#9	keep	no	Hiding the server preview button from keyboard navigation can break Tab order before hydration.	-
+tests/ui-contracts/request-list.spec.ts#10	keep	no	Replacing the preview button between pointer down and release can swallow clicks on nested number or caller text.	-
+tests/ui-contracts/request-list.spec.ts#11	delete	no	Exact first column width across hydration is cosmetic. A small change with working navigation and previews would be acceptable.	nothing, accepted
+tests/ui-contracts/request-list.spec.ts#12	keep	no	Phone users could lose the accessible request link or miss the overdue callback and responsible person.	-
+tests/ui-contracts/request-list.spec.ts#13	keep	no	The callback warning could fail to appear on the minute tick in either view or persist on closed requests.	-
+tests/ui-contracts/return-focus-month.spec.ts#1	keep	yes	Removing a day’s only recorded block could send keyboard focus to a pointer-only date instead of the next planning control.	-
+tests/ui-contracts/return-focus-month.spec.ts#2	keep	yes	Deleting the overflow time block removes both the popover and its trigger, potentially stranding focus on the page body.	-
+tests/ui-contracts/return-focus-month.spec.ts#3	keep	yes	Cancelling a visit through its card could lose focus before or after refresh removes the visit.	-
+tests/ui-contracts/return-focus.spec.ts#1	keep	yes	A late deletion of a recorded block could lose its next neighbor or open the keyboard instead of falling back.	-
+tests/ui-contracts/return-focus.spec.ts#2	keep	yes	Removing the recorded block before its dialog closes could prevent focus reaching the next block.	-
+tests/ui-contracts/return-focus.spec.ts#3	keep	yes	Moving recorded work to another day could leave keyboard focus behind instead of following the replacement block.	-
+tests/ui-contracts/return-focus.spec.ts#4	keep	yes	A delayed block removal could steal focus from the control the user chose after closing.	-
+tests/ui-contracts/return-focus.spec.ts#5	keep	yes	Tapping blank space could allow focus to jump back during either the removal watch or missing block wait.	-
+tests/ui-contracts/return-focus.spec.ts#6	keep	yes	Comparing timestamps could miss a tap in the same millisecond the refresh watch starts and reclaim focus.	-
+tests/ui-contracts/return-focus.spec.ts#7	keep	yes	A later dialog opened without a focused trigger could inherit a cancelled return to deleted work.	-
+tests/ui-contracts/return-focus.spec.ts#8	keep	no	A breakpoint change could return focus to a hidden table button instead of the visible stacked row.	-
+tests/ui-contracts/return-focus.spec.ts#9	keep	no	Treating every controlled panel as a popup could send focus to the tab or disclosure instead of the next entry.	-
+tests/ui-contracts/return-focus.spec.ts#10	keep	no	A field unlocked on close could capture fallback focus and unnecessarily summon the phone keyboard.	-
+tests/ui-contracts/return-focus.spec.ts#11	keep	no	Closing a dialog opened inside a vanished option popup could strand focus instead of returning to the picker.	-
+tests/ui-contracts/return-focus.spec.ts#12	keep	yes	Restoring focus after a recorded block disappears could undo a deliberate wheel scroll.	-
+tests/ui-contracts/return-focus.spec.ts#13	keep	yes	A wheel event could permanently suppress scrolling even after keyboard use resumes, leaving the next focused time block offscreen.	-
+tests/ui-contracts/return-focus.spec.ts#14	keep	yes	Touch scrolling while a recorded block disappears could snap the page back during momentum scrolling.	-
+tests/ui-contracts/route-refresh.spec.ts#1	keep	no	Route changes arriving during a suspended render could be dropped on reenable or start competing refreshes.	-
+tests/ui-contracts/route-refresh.spec.ts#2	keep	no	A live refresh could interrupt typing or fail to catch up once the note loses focus.	-
+tests/ui-contracts/route-refresh.spec.ts#3	keep	no	An early save echo could trigger redundant refreshes or suppress another writer’s event indefinitely.	-
+tests/ui-contracts/route-refresh.spec.ts#4	keep	no	Starting the hold deadline at event arrival could delay a colleague’s late change beyond the original save window.	-
+tests/ui-contracts/route-refresh.spec.ts#5	keep	no	A deadline without a database event could interrupt a dialog or disappear when it closes.	-
+tests/ui-contracts/route-refresh.spec.ts#6	keep	yes	The office job could retain outdated customer, site or contact details if its subscription filters the wrong IDs.	-
+tests/ui-contracts/route-refresh.spec.ts#7	keep	yes	A slow checklist or material save could suppress another writer’s change along with its own matching echo.	-
+tests/ui-contracts/route-refresh.spec.ts#8	keep	no	A stuck tick could block unrelated jobs or indefinitely hide concurrent changes to the same step.	-
+tests/ui-contracts/route-refresh.spec.ts#9	keep	yes	An early status response could show the wrong job state before commit or suppress an earlier timestamp committed later.	-
+tests/ui-contracts/route-refresh.spec.ts#10	keep	no	A hanging status write could hold changes to other jobs or never release its own row.	-
+tests/ui-contracts/route-refresh.spec.ts#11	keep	yes	A stale version rejection could leave the job showing the previous state despite another session’s successful change.	-
+tests/ui-contracts/route-refresh.spec.ts#12	keep	yes	A permission refusal could hide the denial or suppress a concurrent job edit already queued for refresh.	-
+tests/ui-contracts/route-refresh.spec.ts#13	keep	yes	Late success could cancel an unrelated job update, another version of the same job or reconnect recovery.	-
+tests/ui-contracts/service-evidence-link.spec.ts#1	keep	yes	A refused revision could remain listed as linked, leave submission locked or erase the choice needed for retry.	-
+tests/ui-contracts/service-evidence-link.spec.ts#2	keep	yes	The phone shortcuts or desktop facts could dial the wrong contact or route a technician to the wrong address.	-
+tests/ui-contracts/service-evidence-link.spec.ts#3	keep	yes	A live equipment update could advance the draft’s submitted version and silently overwrite another edit.	-
+tests/ui-contracts/service-evidence-link.spec.ts#4	keep	yes	A pending automatic retry could conceal missing defect data and remove the manual recovery action.	-
+tests/ui-contracts/service-evidence-link.spec.ts#5	keep	yes	Old organization links could remain usable after a failed refresh or stay locked after successful recovery.	-
+tests/ui-contracts/service-evidence-link.spec.ts#6	keep	yes	Archived equipment could still offer edits or destructive commands instead of restoration alone.	-
+tests/ui-contracts/service-evidence-link.spec.ts#7	keep	yes	Archiving could omit its reason or version, dismiss while pending or carry a rejected reason into another action.	-
+tests/ui-contracts/service-evidence-link.spec.ts#8	keep	yes	A collapsed dates section could submit an invalid commissioning year or leave its error unreachable by keyboard.	-
+tests/ui-contracts/service-evidence-link.spec.ts#9	keep	yes	Changing jobs could clear a record conflict or leave the previous customer mismatch attached to a valid choice.	-
+tests/ui-contracts/service-evidence-link.spec.ts#10	keep	yes	A revision link could submit the job instead or announce a refusal against the wrong selector.	-
+tests/ui-contracts/service-evidence-link.spec.ts#11	keep	yes	A document link could silently omit the exact version, equipment version or explanation from permanent history.	-
+tests/ui-contracts/service-evidence-link.spec.ts#12	keep	yes	Changing evidence midwrite could suppress a case conflict or carry an old refusal into a fresh dialog.	-
+tests/ui-contracts/service-evidence-link.spec.ts#13	keep	yes	A mismatched revision could lose picker focus, dismiss during submission or retain an error after the choice changes.	-
+tests/ui-contracts/service-evidence-link.spec.ts#14	keep	yes	Filtering a week could remove valid running shifts from handover, duplicate them or misstate the full shift count.	-
+tests/ui-contracts/service-evidence-link.spec.ts#15	keep	yes	An ended shift could still offer edits or an active shift could lose access to ending and history.	-
+tests/ui-contracts/service-evidence-link.spec.ts#16	keep	yes	A week without visible shifts could block handover of a running shift or strand focus after opening the first plan.	-
+tests/ui-contracts/service-evidence-link.spec.ts#17	keep	yes	Wide history could identify the wrong shift or lose keyboard focus when closed from either entry point.	-
+tests/ui-contracts/service-evidence-link.spec.ts#18	keep	no	Closing a planning form after narrowing could unexpectedly reopen a previously dismissed history as a blocking dialog.	-
+tests/ui-contracts/service-evidence-link.spec.ts#19	keep	yes	A shift ending while history is open replaces the menu and can leave focus on a removed trigger.	-
+tests/ui-contracts/service-evidence-link.spec.ts#20	keep	yes	Ending a shift could remain possible on stale data or target the wrong version after retry.	-
+tests/ui-contracts/service-evidence-link.spec.ts#21	keep	yes	A failed refresh could leave change or handover enabled or discard the area draft during recovery.	-
+tests/ui-contracts/service-evidence-link.spec.ts#22	keep	yes	A shift ending midhandover could silently select a replacement or allow submission against the expired shift.	-
+tests/ui-contracts/service-evidence-link.spec.ts#23	keep	yes	Refreshing an extended shift could adopt unseen changes before explicit reselection or erase the handover note and people.	-
+tests/ui-contracts/service-evidence-link.spec.ts#24	keep	yes	A failed first read could allow shift changes without a schedule or lose the filter during retry.	-
+tests/ui-contracts/service-evidence-link.spec.ts#25	keep	yes	Stale rows could remain actionable or Enter could submit a new plan before a successful retry.	-
+tests/ui-contracts/service-evidence-link.spec.ts#26	keep	no	A planning press during loading could disappear or leave the primary action permanently busy.	-
+tests/ui-contracts/service-evidence-link.spec.ts#27	keep	yes	Changing weeks could retain the previous week’s plan or replay a queued creation after a failed initial read.	-
+tests/ui-contracts/service-evidence-link.spec.ts#28	keep	yes	Loading could shift week controls or offer handover when no shift is running.	-
+tests/ui-contracts/service-evidence-link.spec.ts#29	rows	no	Drop the same-line arrow assertion above 320 pixels. Keep overlap and viewport checks for week navigation, handover and search.	nothing, accepted
+tests/ui-contracts/service-evidence-link.spec.ts#30	rows	no	Drop the exact pieces and lines expectations for both numbers. Keep both overflow checks so long contact details remain readable.	nothing, accepted
+tests/ui-contracts/service-evidence-link.spec.ts#31	keep	yes	Overlap approval could apply to a different area, allow inactive people or discard the draft after a lost response.	-
+tests/ui-contracts/service-evidence-link.spec.ts#32	keep	yes	A shift contact could dial an incorrect number or lack visible keyboard focus and immediate press feedback.	-
+tests/ui-contracts/service-evidence-link.spec.ts#33	keep	yes	An active shift’s start could become editable or handover could use another shift’s ID, team or area.	-
+tests/ui-contracts/service-evidence-link.spec.ts#34	keep	yes	Repeated Enter from different controls could authorize an overlapping change or handover without explicit confirmation.	-
+tests/ui-contracts/service-evidence-link.spec.ts#35	keep	yes	A held Enter could resubmit in the frame that reenables the button and silently confirm an overlap.	-
+tests/ui-contracts/service-evidence-link.spec.ts#36	keep	yes	A delayed overlap or ordinary shift refusal could steal focus from the field being edited.	-
+tests/ui-contracts/service-evidence-link.spec.ts#37	keep	yes	A confirmed link could disappear, duplicate or stay pending when the authoritative evidence list arrives.	-
+tests/ui-contracts/service-lists.spec.ts#1	rows	no	Drop the original node identity assertion. Keep focus and aria-current after navigation, which a correctly focused replacement also satisfies.	nothing, accepted
+tests/ui-contracts/service-lists.spec.ts#2	keep	no	Browser history could transfer an open equipment creation request to service cases or reopen it on Forward.	-
+tests/ui-contracts/service-lists.spec.ts#3	keep	yes	A case preview could retain another job or cost context after selection, navigate unexpectedly or lose keyboard focus.	-
+tests/ui-contracts/service-lists.spec.ts#4	keep	yes	Stale equipment identifiers could remain actionable after refresh failure or stay locked after a successful retry.	-
+tests/ui-contracts/service-lists.spec.ts#5	keep	yes	A late route response could erase a confirmed service case or unlock stale rows before retry.	-
+tests/ui-contracts/service-lists.spec.ts#6	keep	no	The phone sheet could apply the wrong status or leave users unable to restore open cases through the chip.	-
+tests/ui-contracts/service-lists.spec.ts#7	keep	yes	Failed equipment creation could leave a phantom row or lose the dialog’s navigation fallback when the initial read fails.	-
+tests/ui-contracts/service-lists.spec.ts#8	keep	yes	Without a loaded service list, creation could publish to an absent listener and leave users without the saved record.	-
+tests/ui-contracts/service-lists.spec.ts#9	keep	no	Removing the only archive chip could leave keyboard focus on the document instead of the archive toggle.	-
+tests/ui-contracts/service-lists.spec.ts#10	keep	no	An expired page could trap users or reset the active query when returning to page one.	-
+tests/ui-contracts/service-lists.spec.ts#11	keep	no	Either list could lose its loading announcement or change content regions as the real rows arrive.	-
+tests/ui-contracts/service-lists.spec.ts#12	keep	no	A create press before either list loads could disappear or leave the action busy after success or failure.	-
+tests/ui-contracts/service-lists.spec.ts#13	rows	no	Drop the exact 22 pixel badge height. Keep the fit check, navigation semantics and route versus organization switch comparisons.	nothing, accepted
+tests/ui-contracts/service-lists.spec.ts#14	keep	no	The server header could omit space for the count portal and move the list during hydration.	-
+tests/ui-contracts/service-lists.spec.ts#15	keep	yes	An organization switch or failed read could retain the previous list count, or keyboard retry could fail to restore the current count.	-
+tests/ui-contracts/service-lists.spec.ts#16	rows	no	Drop the sticky header CSS assertion. Keep tablet link destinations, hit testing, sizing, Tab order and Enter navigation.	nothing, accepted
+tests/ui-contracts/service-report-delivery.spec.ts#1	keep	yes	Retrying a report email after going back could duplicate delivery or reuse an earlier key for changed or confirmed mail.	-
+tests/ui-contracts/service-report-delivery.spec.ts#2	keep	yes	Invalid recipients, double presses or editable fields during sending could misdirect the report or send it twice.	-
+tests/ui-contracts/service-report-delivery.spec.ts#3	keep	no	Responsive footer changes could remove the only accessible close button on a phone.	-
+tests/ui-contracts/service-report-delivery.spec.ts#4	keep	yes	Retrying failed delivery history could move focus to a hidden close button and strand the user before recording delivery.	-
+tests/ui-contracts/service-report-delivery.spec.ts#5	keep	yes	Manual delivery could duplicate a record, lose its note or reuse the wrong key after changing or confirming it.	-
+tests/ui-contracts/service-report-delivery.spec.ts#6	keep	yes	On short phones focus could obscure a previous uncertain send or leave the recipient and recovery controls unreachable.	-
+tests/ui-contracts/service-report-delivery.spec.ts#7	keep	yes	Recipient validation could silence the warning about a previous email or manual entry could focus an invisible field.	-
+tests/ui-contracts/site-access.spec.ts#1	keep	yes	A replacement proposal could inherit a rejection reason or overwrite an access contact using a choice from another revision.	-
+tests/ui-contracts/site-access.spec.ts#2	keep	yes	A lost acceptance response could discard the chosen replacement contact or prevent retry.	-
+tests/ui-contracts/site-access.spec.ts#3	keep	yes	An access rejection could submit without a reason or allow conflicting actions during the pending decision.	-
+tests/ui-contracts/site-access.spec.ts#4	keep	yes	A failed review could permit blind acceptance or preselect a contact among several after retry.	-
+tests/ui-contracts/site-access.spec.ts#5	keep	yes	A lost proposal response could erase the worker’s contact and entry instructions or leave sending locked.	-
+tests/ui-contracts/site-access.spec.ts#6	keep	yes	A proposal render arriving with the response could be missed, causing a false timeout after successful submission.	-
+tests/ui-contracts/skeleton-geometry.spec.ts#1	keep	no	The recorder could miss a nested grid shifting columns or a tab replacing its header with an identical clone.	-
+tests/ui-contracts/skeleton-geometry.spec.ts#2	keep	no	Sampling only the settled rail would hide a late link or a region that moved during loading.	-
+tests/ui-contracts/skeleton-geometry.spec.ts#3	keep	no	Counting loaded rows inside a transparent wrapper as layout changes would fail audits of lists with different lengths.	-
+tests/ui-contracts/skeleton-geometry.spec.ts#4	keep	no	Treating a stretched facts column like a fixed box would flag ordinary row growth or ignore real width changes.	-
+tests/ui-contracts/skeleton-geometry.spec.ts#5	keep	no	Removing interception before held requests finish could lose the navigation response or let a request through before release.	-
+tests/ui-contracts/skeleton-geometry.spec.ts#6	keep	no	Repeated interception changes can silently swallow concurrent reads that the browser should pass through to the server.	-
+tests/ui-contracts/skeleton-geometry.spec.ts#7	keep	no	Unwrapping a single leaf too far would leave changes to its width and height unmeasured.	-
+tests/ui-contracts/skeleton-geometry.spec.ts#8	keep	no	Indexing only unfinished columns could reassign the right skeleton to the left when the left finishes first.	-
+tests/ui-contracts/skeleton-geometry.spec.ts#9	keep	no	Checking only node identity would certify a tab header that disappears or becomes transparent during navigation.	-
+tests/ui-contracts/skeleton-geometry.spec.ts#10	delete	no	The two current widths confirm the fixture changes with the theme. They cannot detect recorded frames leaking between themes.	nothing, accepted
+tests/ui-contracts/skeleton-geometry.spec.ts#11	keep	no	Recording a default tab while already on it would pass an audit without exercising the loading transition.	-
+tests/ui-contracts/skeleton-geometry.spec.ts#12	keep	no	Measuring only the settled region would miss a wrong-width skeleton painted immediately after resume.	-
+tests/ui-contracts/skeleton-geometry.spec.ts#13	keep	no	Releasing all intercepted reads together could hide shifts between an earlier sibling painting and a later navigation read completing.	-
+tests/ui-contracts/streamed-content.spec.ts#1	delete	no	This demonstrates Playwright strict mode on fixture HTML without invoking any project lookup or navigation helper.	nothing, accepted
+tests/ui-contracts/streamed-content.spec.ts#2	keep	no	A customer lookup matching both copies can intermittently fail audits after clicks. The lint count cannot identify which lookup regressed.	-
+tests/ui-contracts/streamed-content.spec.ts#3	keep	no	Skipping the reveal wait when an input is already visible would let navigation finish with a duplicate still present.	-
+tests/ui-contracts/streamed-content.spec.ts#4	keep	no	Waiting only for initial duplicates would return before the client creates a second copy alongside the hidden one.	-
+tests/ui-contracts/streamed-content.spec.ts#5	keep	no	Binding the reveal check to the original document could fail every redirected journey when navigation replaces that document.	-
+tests/ui-contracts/streamed-content.spec.ts#6	keep	no	Swallowing a reveal timeout on goto would let a journey certify a page whose streamed content never appeared.	-
+tests/ui-contracts/streamed-content.spec.ts#7	keep	no	Dropping the reload wrapper would silently skip the reveal check on refreshed pages even if goto remained guarded.	-
+tests/ui-contracts/streamed-content.spec.ts#8	delete	no	The test changes history itself before checking the URL. It passes even if goto returned before that change.	nothing, accepted
+tests/ui-contracts/supplier-catalog.spec.ts#1	keep	yes	Shortening the query during article creation could hide the pending write and its eventual refusal, or submit the wrong catalog ID.	-
+tests/ui-contracts/support-filing.spec.ts#1	keep	yes	Returning to the cached form could reuse the previous caller or report ID and misfile the next call.	-
+tests/ui-contracts/support-filing.spec.ts#2	keep	yes	Completing a filing after the form is hidden could leave the previous caller and description visible or locked on return.	-
+tests/ui-contracts/support-filing.spec.ts#3	keep	yes	Batching success and navigation in one render could skip cleanup and leave the next caller with a frozen, completed form.	-
+tests/ui-contracts/support-filing.spec.ts#4	keep	yes	Browser history could carry a shared member into a different organization and submit a report there without a new selection.	-
+tests/ui-contracts/support-triage.spec.ts#1	keep	yes	Saving an answer could submit unchanged fields, omit the expected previous answer, or show confirmation before the server accepts it.	-
+tests/ui-contracts/support-triage.spec.ts#2	keep	yes	Releasing the save button before the refreshed report arrives could allow a second write based on stale values.	-
+tests/ui-contracts/support-triage.spec.ts#3	keep	yes	A missing report refusal could discard the typed response, leave saving disabled or falsely confirm delivery.	-
+tests/ui-contracts/support-triage.spec.ts#4	keep	yes	A connection failure could clear the answer or strand support without an enabled retry.	-
+tests/ui-contracts/support-triage.spec.ts#5	keep	yes	Refreshing history after opening the original could overwrite the unsaved response.	-
+tests/ui-contracts/support-triage.spec.ts#6	keep	yes	A late original could steal focus from the answer field and lose subsequent keystrokes.	-
+tests/ui-contracts/support-triage.spec.ts#7	keep	yes	Original text, reporter, metadata or filenames could leak into the DOM before explicit opening, or an expired attachment refusal could disappear.	-
+tests/ui-contracts/support-triage.spec.ts#8	keep	yes	The loading page could retain another report's text, organization or active controls during navigation.	-
+tests/ui-contracts/support-triage.spec.ts#9	keep	yes	An unsuccessful opening could reveal original content or leave support unable to retry.	-
+tests/ui-contracts/support-triage.spec.ts#10	keep	yes	Treating a reverted status as edited would hide a colleague's update and overwrite it when saving a reply.	-
+tests/ui-contracts/support-triage.spec.ts#11	keep	yes	An expired report without a scrubbed copy could still offer its original or display stale device details.	-
+tests/ui-contracts/support-triage.spec.ts#12	keep	yes	A conflicting save could overwrite a colleague's answer silently or retry against the old value without showing the current one.	-
+tests/ui-contracts/support-triage.spec.ts#13	keep	no	Choosing a bucket while a status change is pending could lose the status or leave the queue on the previous page.	-
+tests/ui-contracts/support-triage.spec.ts#14	keep	no	A read failure could remove the filters, retry or filing action and misrepresent an unknown report count as an empty queue.	-
+tests/ui-contracts/support-triage.spec.ts#15	keep	no	A vanished page could strand support on an apparent error or reset their filters when returning to page one.	-
+tests/ui-contracts/support-triage.spec.ts#16	rows	no	Drop the exact primary height and matching right edges. Keep tool separation, control counts and loading alignment at all three widths.	nothing, accepted
+tests/ui-contracts/support-triage.spec.ts#17	keep	no	A long organization name could hide the report number on phones or leave the link without identifying details for screen readers.	-
+tests/ui-contracts/support-triage.spec.ts#18	keep	yes	A failed conflict refresh could unmount the form and erase the draft or its comparison with the saved answer.	-
+tests/ui-contracts/table-columns.spec.ts#1	keep	yes	A truthiness check could render zero hours as missing, or leave screen readers unable to distinguish absent hours from zero.	-
+tests/ui-contracts/table-columns.spec.ts#2	keep	no	An inactive column could announce or display a sort that only applies to the neighboring column.	-
