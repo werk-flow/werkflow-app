@@ -86,7 +86,7 @@ window.workerStartContract = {
 };
 
 /** The background read `on-call-overview` (background-read-boundaries.ts). */
-export async function readOnCallOverviewContract(): Promise<
+async function readOnCallOverviewContract(): Promise<
   { success: true; overview: OnCallOverview } | { success: false; error: 'background_read_failed' }
 > {
   if (window.workerStartOnCallFails) return { success: false, error: 'background_read_failed' };

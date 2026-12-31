@@ -29,7 +29,7 @@ const targets: RequestWorkTarget[] = [
 ];
 
 /** The search „Störung“ fails, as a lost connection does. */
-export function readRequestWorkTargetsContract(
+function readRequestWorkTargetsContract(
   input: unknown,
 ): { success: true; targets: RequestWorkTarget[]; hasMore: boolean } | { success: false; error: string } {
   const query =

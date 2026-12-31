@@ -97,7 +97,7 @@ declare global {
 
 window.uiContractEquipment = contractEquipment;
 
-export async function readEquipmentContract(
+async function readEquipmentContract(
   kind: 'equipment-detail' | 'equipment-sources' | 'equipment-open-findings',
   input: unknown,
 ) {

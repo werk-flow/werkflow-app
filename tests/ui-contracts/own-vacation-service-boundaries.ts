@@ -50,7 +50,7 @@ export function useOrganization(): { activeOrgId: string } {
   return { activeOrgId: 'contract-organization' };
 }
 
-export function readOwnVacationContract(): Awaited<ReturnType<VacationActions['getOwnVacationOverview']>> {
+function readOwnVacationContract(): Awaited<ReturnType<VacationActions['getOwnVacationOverview']>> {
   const { employeeRecordId, requests } = window.uiContractOwnVacation;
   return {
     success: true,
@@ -66,7 +66,7 @@ export function readOwnVacationContract(): Awaited<ReturnType<VacationActions['g
   };
 }
 
-export async function readVacationDaysContract(): Promise<{ success: true; totalDays: number }> {
+async function readVacationDaysContract(): Promise<{ success: true; totalDays: number }> {
   await new Promise<void>((resolve) => {
     window.uiContractOwnVacation.count = resolve;
   });

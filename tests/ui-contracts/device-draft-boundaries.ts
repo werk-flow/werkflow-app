@@ -57,7 +57,7 @@ export const uploadDocumentDirect: UploadClient['uploadDocumentDirect'] = async 
 };
 
 /** The job's Arbeitsnachweise as the access question after a refused upload reads them. */
-export function readDraftJobAccessContract():
+function readDraftJobAccessContract():
   | { success: true; artifacts: [] }
   | { success: false; error: 'not_authorized' } {
   return window.uiContractDrafts.jobAccessLost

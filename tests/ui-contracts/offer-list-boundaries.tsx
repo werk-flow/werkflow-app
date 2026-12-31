@@ -41,7 +41,7 @@ window.offerPreviewContract = {
 };
 const previewInput = z.object({ offerId: z.string() });
 /** The `offer-preview` background read, held until the spec answers it. */
-export function readOfferPreviewContract(input: unknown): Promise<PreviewResult> {
+function readOfferPreviewContract(input: unknown): Promise<PreviewResult> {
   window.offerPreviewContract.requests.push(previewInput.parse(input).offerId);
   return new Promise((resolve) => pending.push(resolve));
 }

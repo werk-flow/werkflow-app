@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openedFixtures } from './opened-fixtures';
@@ -7,7 +7,7 @@ import { openedFixtures } from './opened-fixtures';
 const directory = mkdtempSync(join(tmpdir(), 'werkflow-opened-fixtures-'));
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
-const FIXTURES = ['calendar', 'calendar-day', 'offer-edit', 'offer-view', 'options'];
+const FIXTURES = ['calendar', 'calendar-day', 'calendar-day-view', 'offer-edit', 'offer-view', 'options'];
 writeFileSync(
   join(directory, 'open-fixture.ts'),
   'export const openContractFixture = (name: string) => name;',
@@ -38,6 +38,25 @@ test('a name put together at run time counts as every fixture it can become', ()
     both,
   );
   expect(opened(`${OPENER} for (const view of views) openContractFixture('offer-' + view);`)).toEqual(both);
+});
+
+test('a text with no letter of its own, such as the name of a screenshot, names no fixture', () => {
+  expect(
+    opened(
+      `${OPENER} openContractFixture('options'); testInfo.attach(\`\${phase}-\${width}-\${theme}\`, {});`,
+    ),
+  ).toEqual(['options']);
+});
+
+test('a support module counts when the directory is reached through a symlink', () => {
+  opened("import { openDay } from './calendar-support'; openDay();");
+  const elsewhere = mkdtempSync(join(tmpdir(), 'werkflow-opened-fixtures-link-'));
+  try {
+    symlinkSync(directory, join(elsewhere, 'link'));
+    expect([...openedFixtures(join(elsewhere, 'link'), FIXTURES, ['one.spec.ts'])]).toEqual(['calendar-day']);
+  } finally {
+    rmSync(elsewhere, { recursive: true, force: true });
+  }
 });
 
 test('a name in a support module the spec runs counts for the spec', () => {

@@ -40,7 +40,7 @@ const UNANSWERED_EMAIL = {
   retryUntil: null,
 };
 
-export function readServiceReportDeliveryContract(): unknown {
+function readServiceReportDeliveryContract(): unknown {
   if (window.uiContractDeliveryReadFails) return { success: false, error: 'load_failed' };
   return {
     success: true,

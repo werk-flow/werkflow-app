@@ -39,7 +39,7 @@ function initializeSupplierCatalogBoundary(): void {
   window.uiContractSupplierCatalog = { adopted: [], refuseAdopt: null };
 }
 
-export async function readSupplierCatalogContract(): Promise<{
+async function readSupplierCatalogContract(): Promise<{
   success: true;
   options: SupplierCatalogOption[];
   hasMore: boolean;

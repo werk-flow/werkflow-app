@@ -4,9 +4,7 @@ import type { BunPlugin } from 'bun';
 const repository = resolve(import.meta.dir, '../..');
 
 /**
- * The modules the contract bundle takes from a stand-in instead of the app. A changed rule selects
- * the specs whose fixtures it reaches (lib/testing/selection/contract-comparison.ts), so the rules
- * live apart from the runner, whose changes run every spec.
+ * The modules the contract bundle takes from a stand-in instead of the app.
  */
 export const contractReplacements: BunPlugin = {
   name: 'isolated-service-boundaries',

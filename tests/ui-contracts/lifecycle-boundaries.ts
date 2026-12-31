@@ -109,7 +109,7 @@ const PREDECESSORS: Record<string, WorkEntityOption[]> = {
   'project:': [{ value: 'project-1', label: 'PRJ-2026-1 · Neubau Süd' }],
 };
 
-export async function readPredecessorsContract(
+async function readPredecessorsContract(
   input: unknown,
 ): Promise<ActionResult<{ options: WorkEntityOption[] }>> {
   if (!input || typeof input !== 'object' || !('type' in input) || !('query' in input))

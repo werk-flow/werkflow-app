@@ -14,7 +14,7 @@ const HOUR = 3_600_000;
 /** The revision that replaced each revision the fixture shows, as the server reads it. */
 const REPLACED_BY: Readonly<Record<number, number | null>> = { 1: 2, 2: null, 4: 5 };
 
-export function readOfferRevisionDeliveryContract(input: unknown): unknown {
+function readOfferRevisionDeliveryContract(input: unknown): unknown {
   const revision = input && typeof input === 'object' && 'revision' in input ? Number(input.revision) : 0;
   return {
     success: true,

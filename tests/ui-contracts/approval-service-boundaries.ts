@@ -67,7 +67,7 @@ window.uiContractApprovals = {
   answer: null,
 };
 
-export function readApprovalContract(
+function readApprovalContract(
   kind: 'pending-vacation-for-approver' | 'decidable-approved-vacation',
 ): { success: true; requests: ApproverVacationRequest[] } | { success: false; error: 'fetch_failed' } {
   if (window.failVacationRead) return { success: false, error: 'fetch_failed' };

@@ -30,7 +30,7 @@ const EMPTY_OVERVIEW: AttentionOverview = {
 };
 
 /** The spec's own answer, or an empty one once the spec releases it, so the page shows its loading state first. */
-export async function readAttentionOverviewContract(): Promise<
+async function readAttentionOverviewContract(): Promise<
   { success: true; overview: AttentionOverview } | { success: false; error: string }
 > {
   if (!window.uiContractAttentionRead) {

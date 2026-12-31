@@ -68,12 +68,15 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
     selectsSpec(process.argv.slice(2), join(import.meta.dir, 'markers.spec.ts'));
   let webkit: Awaited<ReturnType<typeof startVisualBrowser>> | undefined;
   const directory = await mkdtemp(join(tmpdir(), 'werkflow-ui-contracts-'));
-  // A stopped run reaches no `finally`, and every fixture together is about 500 MB, in memory where /tmp is a tmpfs.
+  let playwright: Bun.Subprocess | undefined;
+  // A signal ends the process before any `finally`, and every fixture together is about 500 MB, in memory where /tmp
+  // is a tmpfs. Once Playwright runs, it is stopped first, and the run ends as a failed one.
   for (const [signal, code] of [
     ['SIGINT', 130],
     ['SIGTERM', 143],
   ] as const)
     process.once(signal, () => {
+      if (playwright) return playwright.kill('SIGINT');
       webkit?.stop();
       rmSync(directory, { recursive: true, force: true });
       process.exit(code);
@@ -83,7 +86,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
     // The app's compiled stylesheet, for contracts that assert rendered
     // geometry (clipping, touch targets). Specs opt in with addStyleTag.
     const cssPath = join(directory, 'app.css');
-    await writeFile(cssPath, (await buildContractStylesheet()).css);
+    await writeFile(cssPath, await buildContractStylesheet());
     if (needsWebkit) {
       // Contracts measure, so their text keeps the image's own smoothing, as the visual references do.
       webkit = await startVisualBrowser(repository, 'subpixel');
@@ -114,6 +117,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
         stderr: 'pipe',
       },
     );
+    playwright = child;
     const log = createWriteStream(logPath, { flags: 'a' });
     let logError: Error | null = null;
     log.on('error', (error) => {

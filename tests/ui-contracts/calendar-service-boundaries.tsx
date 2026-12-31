@@ -168,7 +168,7 @@ window.calendarContract = {
   },
 };
 /** The parked-jobs read of the calendar fixture; empty at once unless the spec holds it. */
-export function readParkedJobsContract(): Promise<{ success: true; jobs: CalendarJob[] }> {
+function readParkedJobsContract(): Promise<{ success: true; jobs: CalendarJob[] }> {
   window.calendarContract.parkedReads += 1;
   if (window.calendarContract.rejectParked) return Promise.reject(new Error('Parkplatz'));
   if (!window.calendarContract.holdParked) return Promise.resolve({ success: true, jobs: [] });
@@ -177,7 +177,7 @@ export function readParkedJobsContract(): Promise<{ success: true; jobs: Calenda
   );
 }
 /** The Parkplatz context read of the calendar fixture; empty at once unless the spec holds it. */
-export function readParkingContextsContract(): Promise<{ success: true; contexts: JobParkingContext[] }> {
+function readParkingContextsContract(): Promise<{ success: true; contexts: JobParkingContext[] }> {
   window.calendarContract.contextReads += 1;
   if (!window.calendarContract.holdContexts) return Promise.resolve({ success: true, contexts: [] });
   return new Promise((resolve) =>

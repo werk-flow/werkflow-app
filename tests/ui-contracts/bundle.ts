@@ -80,7 +80,6 @@ export async function buildContractBundle(outdir: string, fixtures: readonly str
     naming: '[name].[ext]',
     target: 'browser',
     format: 'iife',
-    metafile: true,
     minify: CONTRACT_BUNDLE_MINIFY,
     define: {
       'process.env.NODE_ENV': JSON.stringify('production'),
@@ -92,12 +91,11 @@ export async function buildContractBundle(outdir: string, fixtures: readonly str
   });
 }
 
-/** The app's compiled stylesheet, and the class names Tailwind found in the app's source for it. */
-export async function buildContractStylesheet(): Promise<{ css: string; scanned: string[] }> {
+/** The app's compiled stylesheet. */
+export async function buildContractStylesheet(): Promise<string> {
   const stylesheet = await compile(await readFile(join(repository, 'app/globals.css'), 'utf8'), {
     base: join(repository, 'app'),
     onDependency() {},
   });
-  const scanned = new Scanner({ sources: stylesheet.sources }).scan();
-  return { css: stylesheet.build(scanned), scanned };
+  return stylesheet.build(new Scanner({ sources: stylesheet.sources }).scan());
 }

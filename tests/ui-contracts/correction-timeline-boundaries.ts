@@ -22,7 +22,7 @@ declare global {
 
 window.uiContractPlannedVisits = { calls: [], answers: [] };
 
-export function readPlannedVisitsContract(input: unknown): Promise<PlannedVisitsAnswer> {
+function readPlannedVisitsContract(input: unknown): Promise<PlannedVisitsAnswer> {
   window.uiContractPlannedVisits.calls.push(input);
   return new Promise((resolve) => window.uiContractPlannedVisits.answers.push(resolve));
 }

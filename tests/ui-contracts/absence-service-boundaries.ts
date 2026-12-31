@@ -83,7 +83,7 @@ window.uiContractAbsence = {
 };
 
 /** The person's one saved report, as their own section and the office's list read it. */
-export function readOwnSicknessContract(): OwnSicknessOverviewResult {
+function readOwnSicknessContract(): OwnSicknessOverviewResult {
   const { ownReports } = window.uiContractAbsence;
   if (!ownReports) return { success: false, error: 'load_failed' };
   return {
@@ -96,11 +96,11 @@ export function readOwnSicknessContract(): OwnSicknessOverviewResult {
   };
 }
 
-export function readRecordSicknessContract(): { success: true; reports: SicknessReport[] } {
+function readRecordSicknessContract(): { success: true; reports: SicknessReport[] } {
   return { success: true, reports: [structuredClone(savedReport)] };
 }
 
-export async function readAffectedVisitsContract(
+async function readAffectedVisitsContract(
   input: AbsenceAffectedVisitsInput,
 ): Promise<({ success: true } & AbsenceAffectedVisits) | { success: false; error: string }> {
   const state = window.uiContractAbsence;

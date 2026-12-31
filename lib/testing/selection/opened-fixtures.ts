@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import ts from 'typescript';
 
@@ -8,12 +8,12 @@ const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\
 
 /**
  * Every text the file writes, as a pattern: `.*` stands for each part only known at run time. A text
- * with nothing but such parts is left out: whatever fills them is written out where it comes from.
+ * whose fixed part has no letter is left out: `${phase}-${width}` names no fixture, yet fits hundreds.
  */
 function writtenTexts(path: string, source: string): RegExp[] {
   const texts = new Set<string>();
   const add = (...parts: string[]): void => {
-    if (parts.some(Boolean)) texts.add(parts.map(escaped).join('.*'));
+    if (parts.some((part) => /[a-z]/i.test(part))) texts.add(parts.map(escaped).join('.*'));
   };
   const visit = (node: ts.Node): void => {
     if (ts.isStringLiteralLike(node)) add(node.text);
@@ -49,6 +49,8 @@ export function openedFixtures(
   fixtures: readonly string[],
   specs: readonly string[],
 ): Set<string> {
+  // An import resolves to its real path, and macOS keeps its temporary folder behind a symlink.
+  const root = realpathSync(directory);
   const read = new Map<string, { names: string[]; imports: string[] }>();
   const readFile = (path: string) => {
     const known = read.get(path);
@@ -57,7 +59,7 @@ export function openedFixtures(
     const texts = writtenTexts(path, source);
     const entry = {
       names: fixtures.filter((name) => texts.some((text) => text.test(name))),
-      imports: importedWithin(directory, path, source),
+      imports: importedWithin(root, path, source),
     };
     read.set(path, entry);
     return entry;
@@ -65,10 +67,10 @@ export function openedFixtures(
   const opened = new Set<string>();
   for (const spec of specs) {
     // A set's iterator also visits the files added during the walk.
-    const run = new Set([join(directory, spec)]);
+    const run = new Set([join(root, spec)]);
     for (const path of run) for (const file of readFile(path).imports) run.add(file);
     const names = [...run].flatMap((path) => readFile(path).names);
-    if (!names.length && run.has(join(directory, 'open-fixture.ts'))) return new Set(fixtures);
+    if (!names.length && run.has(join(root, 'open-fixture.ts'))) return new Set(fixtures);
     for (const name of names) opened.add(name);
   }
   return opened;

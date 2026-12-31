@@ -187,9 +187,7 @@ function equipmentPage(input: Record<string, string>) {
 }
 
 /** `@/lib/data/background-read-client` for both lists: the committed URL is the query they read. */
-export async function readServiceListContract(
-  kind: 'service-case-page' | 'equipment-page',
-): Promise<unknown> {
+async function readServiceListContract(kind: 'service-case-page' | 'equipment-page'): Promise<unknown> {
   const contract = window.serviceListContract;
   contract.reads.push(kind);
   if (contract.failing) return { success: false, error: 'fetch_failed' };

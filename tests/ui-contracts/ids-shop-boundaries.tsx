@@ -27,7 +27,7 @@ export function useOrganization(): { activeOrgId: string; activeOrg: { role: 'ad
 }
 
 /** The `shop-choices` background read. */
-export function readShopChoicesContract(signal?: AbortSignal): Promise<unknown> {
+function readShopChoicesContract(signal?: AbortSignal): Promise<unknown> {
   const { choices } = window.uiContractIdsShop;
   if (choices === 'held') {
     return new Promise((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason)));

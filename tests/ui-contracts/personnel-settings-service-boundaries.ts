@@ -37,7 +37,7 @@ export function useRealtimeRouterRefresh({ tables }: { tables: readonly string[]
   return () => undefined;
 }
 
-export function readSubstituteAbsencesContract() {
+function readSubstituteAbsencesContract() {
   const state = window.uiContractSubstituteAbsences;
   state.reads += 1;
   return state.spans ? { success: true, absences: state.spans } : { success: false, error: 'load_failed' };

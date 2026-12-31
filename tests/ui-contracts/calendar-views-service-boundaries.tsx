@@ -83,7 +83,7 @@ export function createPlanningEntry(input: unknown): Promise<Result> {
   );
 }
 /** The `time-correction-form-options` background read of the correction dialog. */
-export function readTimeCorrectionFormOptionsContract(): unknown {
+function readTimeCorrectionFormOptionsContract(): unknown {
   return {
     success: true,
     options: {

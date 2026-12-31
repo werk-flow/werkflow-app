@@ -98,7 +98,7 @@ function subscribeOwners(listener: () => void) {
 }
 
 /** The `maintenance-evidence-options` background read, held until the spec answers it. */
-export async function readMaintenanceEvidenceContract() {
+async function readMaintenanceEvidenceContract() {
   const answer = await new Promise<EvidenceAnswer>((resolve) => {
     window.maintenanceDialogs.answerEvidence = resolve;
   });

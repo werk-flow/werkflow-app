@@ -17,7 +17,7 @@ export const initialParties: ResolvedBillingVersion = {
 };
 
 let caseBillingReads = 0;
-export function readCaseBillingContract() {
+function readCaseBillingContract() {
   if (++caseBillingReads === 1) return { success: false, error: 'background_read_failed' };
   const site = { id: 'contract-site', name: 'Werk', street: null, city: null, postalCode: null };
   return {
@@ -54,7 +54,7 @@ export async function setWorkBillingParties(input: {
     : { success: true };
 }
 
-export async function readSiteBillingRecipientContract(): Promise<{
+async function readSiteBillingRecipientContract(): Promise<{
   success: true;
   recipient: { id: string; name: string };
 }> {

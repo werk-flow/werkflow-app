@@ -41,10 +41,7 @@ window.planningOptionContract = {
   },
 };
 // Deliberately permit late resolution after abort, to test the hook's rejection of obsolete responses.
-export function readPlanningOptionContract(
-  input: unknown,
-  signal?: AbortSignal,
-): Promise<PlanningOptionResult> {
+function readPlanningOptionContract(input: unknown, signal?: AbortSignal): Promise<PlanningOptionResult> {
   const request = planningOptionRequestSchema.parse(input);
   const index =
     window.planningOptionContract.requests.push({

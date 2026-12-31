@@ -183,7 +183,7 @@ window.uiContractTimeApprovals = {
   detailReads: 0,
 };
 
-export function readTimeApprovalContract(
+function readTimeApprovalContract(
   kind: 'pending-sessions' | 'pending-change-requests' | 'time-correction-requests',
 ):
   | { success: false; error: 'fetch_failed' }
@@ -204,7 +204,7 @@ export function readTimeApprovalContract(
   return { success: true, requests };
 }
 
-export function readOwnCorrectionContract() {
+function readOwnCorrectionContract() {
   const request: TimeCorrectionRequest = {
     ...correctionRequest,
     canReview: false,
@@ -216,7 +216,7 @@ export function readOwnCorrectionContract() {
   return { success: true, page: { requests: [request], total: 1 } };
 }
 
-export async function pendingDetailsContract(input: unknown): ReturnType<typeof getPendingSessionDetails> {
+async function pendingDetailsContract(input: unknown): ReturnType<typeof getPendingSessionDetails> {
   const state = window.uiContractTimeApprovals;
   state.detailReads += 1;
   const entries = z.array(z.object({ id: z.string() })).parse(input);

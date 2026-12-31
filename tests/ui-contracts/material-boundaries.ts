@@ -72,7 +72,7 @@ window.uiContractMaterial = {
       : [],
 };
 
-export function readMaterialLinesContract(): { success: true; lines: JobMaterialLine[] } {
+function readMaterialLinesContract(): { success: true; lines: JobMaterialLine[] } {
   return { success: true, lines: structuredClone(window.uiContractMaterial.lines) };
 }
 
@@ -137,7 +137,7 @@ export async function recordJobMaterialUseContract(input: {
   return { success: true, usedQuantity };
 }
 
-export async function readMaterialPickerContract(): Promise<{
+async function readMaterialPickerContract(): Promise<{
   success: true;
   items: InventoryPickerOption[];
   locations: InventoryLocation[];

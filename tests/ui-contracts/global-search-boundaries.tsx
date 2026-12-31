@@ -54,7 +54,7 @@ function loaded(kind: SearchGroup['kind'], source: SearchSource, title: string, 
  * answers its own source. „Therme“ answers a field worker's Anlagen: five of
  * seven, without a list to open. Anything else finds nothing.
  */
-export function readGlobalSearchContract(input: unknown): GlobalSearchResult {
+function readGlobalSearchContract(input: unknown): GlobalSearchResult {
   const query = input && typeof input === 'object' && 'query' in input ? String(input.query) : '';
   // Every source the read names, recorded whole: a retry that re-read a
   // recovered source shows in the record and fails the spec's assertion.
