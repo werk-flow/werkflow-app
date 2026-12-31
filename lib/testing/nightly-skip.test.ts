@@ -91,10 +91,12 @@ test('only a green full run of an approved workflow on main at exactly the head 
     expect(decide(), run.path).toEqual({ passed: true, output: 'head_has_full_run=true' });
   }
   for (const run of [
+    { path: '.github/workflows/ci.yml', event: 'pull_request' },
     { path: '.github/workflows/nightly.yml', head_branch: 'feature' },
     { path: '.github/workflows/nightly.yml', head_sha: OTHER },
     { path: '.github/workflows/nightly.yml', event: 'push' },
     { path: '.github/workflows/ci.yml', event: 'workflow_dispatch' },
+    { path: '.github/workflows/date-lookahead.yml' },
     { path: '.github/workflows/nightly.yml', job_sha: OTHER },
   ]) {
     actionsRun(run, EARLY);
@@ -102,10 +104,36 @@ test('only a green full run of an approved workflow on main at exactly the head 
   }
 });
 
-test('a newer failed full run lets the nightly run', () => {
+test('a green check from the former publisher cannot skip the nightly', () => {
+  writeFileSync(
+    join(stub, 'check-runs.json'),
+    JSON.stringify({
+      check_runs: [
+        {
+          name: 'Full run / Check',
+          status: 'completed',
+          head_sha: '@commit',
+          app: { id: 5871705 },
+          conclusion: 'success',
+          completed_at: LATE,
+          details_url: 'https://ci.test/1',
+        },
+      ],
+    }),
+  );
+  expect(decide()).toEqual({ passed: true, output: 'head_has_full_run=false' });
+});
+
+test('the newest full run decides, and a failure wins a tie', () => {
   const run = { path: '.github/workflows/nightly.yml' };
+  actionsRun(run, LATE, EARLY);
+  expect(decide().output).toBe('head_has_full_run=true');
   actionsRun(run, EARLY, LATE);
   expect(decide().output).toBe('head_has_full_run=false');
+  actionsRun(run, EARLY, EARLY);
+  expect(decide().output).toBe('head_has_full_run=false');
+  actionsRun(run, LATE);
+  expect(decide().output).toBe('head_has_full_run=true');
 });
 
 test('a failed read fails the decision, so the full run starts', () => {
@@ -145,4 +173,11 @@ test('a night that skipped the full run closes no alert, but its failed quaranti
   expect(nightly.text('jobs', 'alert', 'steps', 1, 'env', 'SKIPPED_FULL_RUN')).toBe(
     "${{ needs.decide.result == 'success' && needs.decide.outputs.head_has_full_run == 'true' }}",
   );
+});
+
+test('the nightly cannot reuse a pass when the job list has no declared count', () => {
+  actionsRun({ path: '.github/workflows/nightly.yml' }, EARLY);
+  const path = join(stub, 'jobs.json');
+  writeFileSync(path, readFileSync(path, 'utf8').replace('"total_count":1,', ''));
+  expect(decide()).toEqual({ passed: false, output: '' });
 });

@@ -79,6 +79,13 @@ function cancelledOf(runs: QueueRun[]): { cancelled: number[]; output: string; p
   return { cancelled: cancelled.map((match) => Number(match[1])), output: run.output, passed: run.passed };
 }
 
+test('only the start of a merge queue run starts it, one pass at a time', () => {
+  expect(cleanup.at('on')).toEqual({
+    workflow_run: { workflows: ['CI'], types: ['requested'], branches: ['gh-readonly-queue/**'] },
+  });
+  expect(cleanup.at('concurrency')).toEqual({ group: 'merge-queue-cleanup' });
+});
+
 test('it holds the least permissions, checks nothing out and reads every event field as data', () => {
   expect(cleanup.at('permissions')).toEqual({});
   expect(cleanup.at('jobs', 'cleanup', 'permissions')).toEqual({ actions: 'write', contents: 'read' });

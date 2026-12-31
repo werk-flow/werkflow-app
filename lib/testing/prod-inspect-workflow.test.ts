@@ -1,6 +1,7 @@
 // Only the PROD inspection job reads PROD, with its own read-only token, and a workstation run of
 // either PROD script fails naming that job (.github/workflows/prod-inspect.yml).
 import { expect, test } from 'bun:test';
+import { spawnSync } from 'node:child_process';
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
@@ -23,7 +24,8 @@ const steps = (job: string): Record<string, unknown>[] => {
   return Array.isArray(list) ? list : [];
 };
 
-test('it runs on main only, and the auth sync only when chosen', () => {
+test('it runs daily and by hand, with the auth sync only by hand', () => {
+  expect(inspection.at('on', 'schedule')).toEqual([{ cron: '0 6 * * *' }]);
   expect(inspection.at('on', 'workflow_dispatch', 'inputs', 'auth')).toMatchObject({
     type: 'choice',
     default: 'skip',
@@ -112,4 +114,24 @@ test('each check opens its own alert for the owner, and only a run of that check
       'bash .github/scripts/alert-issue.sh run "$TITLE" "$RESULT"',
     ],
   ]);
+});
+
+test('on a workstation both PROD scripts fail and name the job, before any call', () => {
+  for (const script of ['scripts/inspect-production.ts', 'scripts/sync-staging-auth-from-prod.ts']) {
+    const run = spawnSync('bun', [script], {
+      cwd: repositoryRoot,
+      encoding: 'utf8',
+      // An empty value also keeps loadEnvLocal from taking one out of .env.local.
+      env: {
+        NODE_ENV: 'test',
+        PATH: process.env.PATH,
+        PROD_INSPECT_SUPABASE_TOKEN: '',
+        SUPABASE_ACCESS_TOKEN: 'staging-token',
+      },
+    });
+    expect(run.status, script).toBe(1);
+    expect(run.stderr, script).toContain(
+      'PROD_INSPECT_SUPABASE_TOKEN is not set. PROD is read only by the PROD inspection job: gh workflow run prod-inspect.yml',
+    );
+  }
 });

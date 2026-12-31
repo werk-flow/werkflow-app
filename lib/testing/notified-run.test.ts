@@ -68,6 +68,7 @@ test.each([
     'shell line',
   ],
   ['a clustered login flag', ['--began', 'b', '--', 'bash', '-lc', 'x | tail -1'], 'thread', 'shell line'],
+  ['a clustered errexit flag', ['--began', 'b', '--', 'sh', '-ec', 'x | tail -1'], 'thread', 'shell line'],
   [
     'a shell by full path with an option before the flag',
     ['--began', 'b', '--', '/bin/bash', '-o', 'pipefail', '-c', 'x'],
@@ -91,6 +92,22 @@ test('a signal death reports the shell exit code', () => {
   expect(exitCodeOf(7, null)).toBe(7);
   expect(exitCodeOf(null, 'SIGTERM')).toBe(143);
   expect(exitCodeOf(null, 'SIGKILL')).toBe(137);
+});
+
+test('a wake stops at the first attempt that goes through', async () => {
+  const directory = temporaryDirectory('notified-run-');
+  const answers = ['server restarting', null];
+  const sent: string[] = [];
+  const failure = await deliverWake(
+    (thread) => {
+      sent.push(thread);
+      return answers.shift() ?? null;
+    },
+    [runRecord(directory, directory)],
+    noWait,
+  );
+  expect(failure).toBeNull();
+  expect(sent).toEqual(['thread-1', 'thread-1']);
 });
 
 test('a wake that never goes through returns its failure and writes each attempt to the log', async () => {

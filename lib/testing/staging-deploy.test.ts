@@ -64,7 +64,7 @@ function freshStub() {
 beforeEach(freshStub);
 
 /** Runs the deploy against the given answers, in request order, and fails the test if the token prints. */
-function deploy(answers: Answer[], sha = SHA) {
+function deploy(answers: Answer[], extraEnv: Record<string, string> = {}, sha = SHA) {
   for (const [index, answer] of answers.entries())
     writeFileSync(join(stub, `answer-${index + 1}.json`), JSON.stringify({ headers: [], ...answer }));
   const result = spawnSync('bash', [script, sha], {
@@ -75,6 +75,7 @@ function deploy(answers: Answer[], sha = SHA) {
       STUB: stub,
       VERCEL_TOKEN: TOKEN,
       GITHUB_REPOSITORY_ID: '42',
+      ...extraEnv,
     },
   });
   const output = `${result.stdout}${result.stderr}`;
@@ -101,10 +102,9 @@ const rateLimited = (headers: string[] = []) => ({
 // The MCP guard lets an agent read a deployment's build log only when this job annotated its id
 // (stagingDeploymentJobs, lib/security/production-access.ts). That holds only while the job creates
 // preview deployments of main alone: a request without a target is a preview.
-test('the deploy creates a preview of main, never a production deployment, annotates its id and waits until it is ready', () => {
-  const result = deploy([created, { status: 200, body: { readyState: 'BUILDING' } }, ready]);
+test('the deploy creates a preview of main and annotates its id, never a production deployment', () => {
+  const result = deploy([created, ready]);
   expect(result.status, result.output).toBe(0);
-  expect(result.requests).toHaveLength(3);
   expect(result.output).toContain(`::notice::Staging deployment dpl_new of ${SHA}.`);
   expect(result.data.map((body): unknown => JSON.parse(body))).toEqual([
     {
@@ -112,6 +112,17 @@ test('the deploy creates a preview of main, never a production deployment, annot
       project: 'prj_h5ZIXgvJqyy4A7Qqy8Z0j9Ovo86R',
       gitSource: { type: 'github', repoId: 42, ref: 'main', sha: SHA },
     },
+  ]);
+});
+
+test('a created deployment is polled by its id until it is ready', () => {
+  const result = deploy([created, { status: 200, body: { readyState: 'BUILDING' } }, ready]);
+  expect(result.status, result.output).toBe(0);
+  expect(result.output).toContain(`Staging serves ${SHA}.`);
+  expect(result.requests[0]).toStartWith('https://api.vercel.com/v13/deployments?teamId=');
+  expect(result.requests.slice(1)).toEqual([
+    expect.stringContaining('/v13/deployments/dpl_new?'),
+    expect.stringContaining('/v13/deployments/dpl_new?'),
   ]);
 });
 
@@ -146,7 +157,7 @@ test("Vercel's words never start a log line or a runner command, so they cannot 
     { status: 400, body: refusal(`##[notice]ignored%0A2026-12-21T08:49:38.1909227Z ${forged}%0Aend`) },
   ]) {
     freshStub();
-    const result = deploy([answer], sha);
+    const result = deploy([answer], {}, sha);
     expect(result.status, result.output).toBe(1);
     const said = result.output.split('\n').filter((line) => line.includes('dpl_forged'));
     expect(said, result.output).toHaveLength(1);
@@ -156,7 +167,7 @@ test("Vercel's words never start a log line or a runner command, so they cannot 
   }
   // A created deployment's id that is no plain deployment id prints nothing.
   freshStub();
-  const odd = deploy([{ status: 200, body: { id: `dpl_x\n${forged}`, readyState: 'QUEUED' } }], sha);
+  const odd = deploy([{ status: 200, body: { id: `dpl_x\n${forged}`, readyState: 'QUEUED' } }], {}, sha);
   expect(odd.status, odd.output).toBe(1);
   expect(odd.output).toContain("Vercel's answer names no staging deployment");
   expect(odd.output).not.toContain('Staging deployment');
@@ -239,6 +250,10 @@ esac
   });
   return { passed: result.passed, dispatched: result.output.includes('dispatch\n') };
 }
+
+test('the newest deployed dispatch already built main', () => {
+  expect(nightlyDispatch([{ head_sha: 'a'.repeat(40) }])).toEqual({ passed: true, dispatched: false });
+});
 
 test('a green dispatch of main that the build budget paused is no deploy, so the nightly dispatches', () => {
   const main = { head_sha: 'a'.repeat(40) };

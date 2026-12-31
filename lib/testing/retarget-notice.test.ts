@@ -2,9 +2,16 @@
 // on the new base (.github/workflows/retarget-notice.yml). The workflow holds no Check: its runs on
 // title and body edits must never displace ci.yml's.
 import { expect, test } from 'bun:test';
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { readWorkflow } from './ci-workflow';
+import { temporaryDirectory } from './temporary-directory';
 
 const notice = readWorkflow('retarget-notice.yml');
+
+const GH_STUB = `#!/usr/bin/env bash
+echo "$*" >> "$STUB/gh.calls"
+`;
 
 test('only a base change comments, and the workflow reports no Check', () => {
   // Not pull_request_target, which GitHub blocks by default in public repositories from 2026-12-02.
@@ -32,4 +39,24 @@ test('it holds the least permissions, checks nothing out and reads every event f
     PR: '${{ github.event.pull_request.number }}',
     BASE: '${{ github.event.pull_request.base.ref }}',
   });
+});
+
+test('a PR whose base changed gets a comment', () => {
+  const stub = temporaryDirectory('retarget-notice-');
+  writeFileSync(join(stub, 'gh'), GH_STUB);
+  chmodSync(join(stub, 'gh'), 0o755);
+  const run = notice.runStep('notice', 'Comment on the PR', {
+    env: {
+      PATH: `${stub}:${process.env.PATH}`,
+      STUB: stub,
+      GITHUB_REPOSITORY: 'owner/repo',
+      GH_TOKEN: 'token',
+      PR: '442',
+      BASE: 'main',
+    },
+  });
+  expect(run.passed).toBe(true);
+  expect(readFileSync(join(stub, 'gh.calls'), 'utf8')).toContain(
+    '--method POST repos/owner/repo/issues/442/comments',
+  );
 });

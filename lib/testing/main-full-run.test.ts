@@ -167,6 +167,12 @@ test('an older full run still running reaches the rule beside the newest ended o
   );
 });
 
+test("main without a full run on its last 100 commits, or with only another app's, passes none", () => {
+  const [head] = writeCommits(100);
+  writeFullRun(head ?? '', hoursBefore(NOON, 1), 'success', { slug: 'some-app', id: 999 });
+  expect(decide()).toBe('scripts/ci/full-run.ts due');
+});
+
 test("the former publisher's green check counts for neither the decision nor the last green commit", () => {
   const [head = ''] = writeCommits(1);
   writeFullRun(head, NOON, 'success', { id: 5871705, slug: 'werkflow-ci' });

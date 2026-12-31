@@ -39,15 +39,21 @@ afterEach(() => rmSync(stub, { recursive: true, force: true }));
 type Job = {
   conclusion: string | null;
   completed_at: string | null;
+  head_sha?: string;
 } & Record<string, unknown>;
 
-/** A nightly run of the commit on GitHub Actions; its `Full run / Check` jobs, one per attempt, ended as given. */
-function actionsChecks(jobs: readonly Job[], total_count = jobs.length) {
+/** A nightly run on GitHub Actions on `head_sha` whose `Full run / Check` jobs, one per attempt, ended as given. */
+function actionsChecks(
+  jobs: readonly Job[],
+  head_sha = jobs[0]?.head_sha ?? '@commit',
+  path = '.github/workflows/nightly.yml',
+  total_count = jobs.length,
+) {
   const nightly = {
     id: 1,
-    head_sha: '@commit',
+    head_sha,
     head_branch: 'main',
-    path: '.github/workflows/nightly.yml',
+    path,
     event: 'schedule',
   };
   writeFileSync(join(stub, 'runs.json'), JSON.stringify({ total_count: 1, workflow_runs: [nightly] }));
@@ -60,7 +66,7 @@ function actionsChecks(jobs: readonly Job[], total_count = jobs.length) {
         id: attempt + 1,
         run_attempt: attempt + 1,
         status: 'completed',
-        head_sha: '@commit',
+        head_sha,
         html_url: `https://github.test/attempt/${attempt + 1}`,
         ...job,
       })),
@@ -145,9 +151,23 @@ test('the former publisher, another app and a matching commit status cannot veri
   expect(result.gh).toBe('');
 });
 
+test('a matching Actions job outside the three full-run workflows cannot verify a release', () => {
+  actionsChecks([{ conclusion: 'success', completed_at: T }], '@commit', '.github/workflows/ci.yml');
+  expect(decide().outputs).toContain('verified=false');
+});
+
+test("another commit's run or job cannot verify a release", () => {
+  const other = 'f'.repeat(40);
+  actionsChecks([{ conclusion: 'success', completed_at: T, head_sha: other }]);
+  expect(decide().outputs).toContain('verified=false');
+  // A job of another commit inside a run listed for this one counts for nothing either.
+  actionsChecks([{ conclusion: 'success', completed_at: T, head_sha: other }], '@commit');
+  expect(decide().outputs).toContain('verified=false');
+});
+
 test('a later failure replaces a pass, on a page the Link header names', () => {
   // A short first page that names a next one: the failure is on page 2.
-  actionsChecks([{ conclusion: 'success', completed_at: T }], 2);
+  actionsChecks([{ conclusion: 'success', completed_at: T }], undefined, undefined, 2);
   writeFileSync(
     join(stub, 'jobs.2.json'),
     JSON.stringify({
@@ -178,15 +198,19 @@ test('a later failure replaces a pass, on a page the Link header names', () => {
   expect(manual.outputs).toContain('release=true');
 });
 
-test('the end time decides, whatever order GitHub lists the attempts in', () => {
-  const passed = { conclusion: 'success', completed_at: T };
-  const failed = { conclusion: 'failure', completed_at: '2026-11-21T09:00:01Z' };
-  actionsChecks([failed, passed]);
-  expect(decide().outputs).toContain('skip=red-run');
+test('an unfinished rerun displaces a failure and requires the release to test its starting commit', () => {
+  actionsChecks([
+    { conclusion: 'success', completed_at: '2026-11-21T08:00:00Z' },
+    { conclusion: 'failure', completed_at: T },
+    { conclusion: '', completed_at: null, status: 'in_progress' },
+  ]);
+  const result = decide();
+  expect(result.urls.some((url) => url.includes('/jobs?filter=all&'))).toBe(true);
+  expect(result.outputs).toEqual([`sha=${commit}`, 'verified=false', 'release=true']);
 });
 
 test('a non-success that ends in the same second as a pass wins the tie, whatever its name sorts as', () => {
-  for (const conclusion of ['failure', 'timed_out']) {
+  for (const conclusion of ['failure', 'timed_out', 'cancelled', 'stale']) {
     actionsChecks([
       { conclusion, completed_at: T },
       { conclusion: 'success', completed_at: T },
@@ -198,11 +222,21 @@ test('a non-success that ends in the same second as a pass wins the tie, whateve
   }
 });
 
+test('a pass one second after a failure verifies the release', () => {
+  actionsChecks([
+    { conclusion: 'success', completed_at: '2026-11-21T09:00:01Z' },
+    { conclusion: 'failure', completed_at: T },
+  ]);
+  expect(decide().outputs).toContain('verified=true');
+});
+
 test('a rate-limited, refused or failed read fails the gate closed in every mode', () => {
   actionsChecks([{ conclusion: 'success', completed_at: T }]);
   const answers = [
     { status: '403', headers: 'x-ratelimit-remaining: 0\r\n', reason: "GitHub's rate limit refused" },
+    { status: '429', headers: '', reason: "GitHub's rate limit refused" },
     { status: '502', headers: '', reason: 'GitHub did not answer' },
+    { status: '404', headers: '', reason: 'GitHub did not answer' },
   ];
   for (const { status, headers, reason } of answers) {
     writeFileSync(join(stub, 'github-status'), status);
@@ -219,6 +253,18 @@ test('an answer that is not one list fails the gate closed', () => {
   }
 });
 
+test('a decoder that fails after part of a page fails the gate closed', () => {
+  actionsChecks([{ conclusion: 'success', completed_at: T }]);
+  const jq = Bun.which('jq') ?? 'jq';
+  // Emits the page, then fails, as a decoder cut off mid-answer would.
+  writeFileSync(
+    join(stub, 'jq'),
+    `#!/usr/bin/env bash\nif [[ " $* " == *" --slurp "* ]]; then ${jq} "$@"; exit 1; fi\nexec ${jq} "$@"\n`,
+  );
+  chmodSync(join(stub, 'jq'), 0o755);
+  expectStopped(decide(), 'is not one');
+});
+
 test('a check without a status, a real end time, a conclusion or a URL stops the gate instead of sorting', () => {
   const failure = { conclusion: 'failure', completed_at: T };
   const malformed: Partial<Job>[] = [
@@ -227,14 +273,32 @@ test('a check without a status, a real end time, a conclusion or a URL stops the
     { completed_at: '2026-11-21T09:00:00+01:00' },
     { conclusion: null },
     { conclusion: 'success now' },
+    { conclusion: 'success\n' },
+    { html_url: 'https://github.test/attempt/1\n' },
     { status: 'complete' },
     { html_url: null },
+    { status: null },
     { status: undefined },
   ];
   for (const fields of malformed) {
     actionsChecks([failure, { conclusion: 'success', completed_at: '2026-11-21T10:00:00Z', ...fields }]);
     expectStopped(decide(), 'without a valid status, end time, conclusion or URL', JSON.stringify(fields));
   }
+  actionsChecks([failure, { conclusion: 'success', completed_at: '2026-02-30T10:00:00Z' }]);
+  expectStopped(decide(), 'GitHub lists a full-run job');
+});
+
+test('the gate reads only api.github.com and this repository, whatever the environment names', () => {
+  actionsChecks([{ conclusion: 'success', completed_at: T }]);
+  const result = decide('scheduled', {
+    GH_TOKEN: TOKEN,
+    GITHUB_API_URL: 'https://api.elsewhere.test',
+    GITHUB_REPOSITORY: 'someone/else',
+  });
+  expect(result.outputs).toContain('verified=true');
+  expect(result.urls.length).toBeGreaterThan(0);
+  for (const url of result.urls)
+    expect(url).toStartWith('https://api.github.com/repos/werk-flow/werkflow-app/');
 });
 
 test('a GH_TOKEN, where set, reaches only api.github.com, and only as a curl config, never as an argument', () => {
@@ -243,16 +307,11 @@ test('a GH_TOKEN, where set, reaches only api.github.com, and only as a curl con
     GITHUB_CURL_STUB.replace('url="', 'echo "$*" >> "$STUB/arguments"\nurl="'),
   );
   actionsChecks([{ conclusion: 'success', completed_at: T }]);
-  const result = decide('scheduled', {
-    GH_TOKEN: TOKEN,
-    GITHUB_API_URL: 'https://api.elsewhere.test',
-    GITHUB_REPOSITORY: 'someone/else',
-  });
+  const result = decide('scheduled', { GH_TOKEN: TOKEN });
   expect(result.outputs).toContain('verified=true');
   expect(result.config).toContain(`header = "Authorization: Bearer ${TOKEN}"`);
   expect(result.urls.length).toBeGreaterThan(0);
-  for (const url of result.urls)
-    expect(url).toStartWith('https://api.github.com/repos/werk-flow/werkflow-app/');
+  for (const url of result.urls) expect(url).toStartWith('https://api.github.com/');
   expect(readFileSync(join(stub, 'arguments'), 'utf8')).not.toContain(TOKEN);
   expect(result.output).not.toContain(TOKEN);
 });
@@ -281,7 +340,7 @@ test('an unfinished check or a rerun still on Plan displaces an earlier green at
 });
 
 test('an incomplete list stops the gate even after a short intermediate page', () => {
-  actionsChecks([{ conclusion: 'success', completed_at: T }], 101);
+  actionsChecks([{ conclusion: 'success', completed_at: T }], undefined, undefined, 101);
   expectStopped(decide(), 'incomplete jobs list');
   writeFileSync(
     join(stub, 'jobs.2.json'),
@@ -307,17 +366,13 @@ test('a valid final workflow row cannot mask an earlier decoding error', () => {
 });
 
 test('missing or invalid attempt numbers stop the gate before grouping jobs', () => {
-  actionsChecks([
-    { conclusion: 'success', completed_at: T, run_attempt: undefined },
-    {
-      name: 'Full run / Plan',
-      status: 'in_progress',
-      conclusion: null,
-      completed_at: null,
-      run_attempt: undefined,
-    },
-  ]);
-  expectStopped(decide(), 'invalid attempt');
+  for (const run_attempt of [undefined, 0, 1.5, '1']) {
+    actionsChecks([
+      { conclusion: 'success', completed_at: T, run_attempt },
+      { name: 'Full run / Plan', status: 'in_progress', conclusion: null, completed_at: null, run_attempt },
+    ]);
+    expectStopped(decide(), 'invalid attempt');
+  }
 });
 
 test('a cancelled attempt without Check blocks an older pass but yields to a later green', () => {
@@ -329,7 +384,7 @@ test('a cancelled attempt without Check blocks an older pass but yields to a lat
 });
 
 test('a repeated page cannot supply a missing job or workflow even with the declared count', () => {
-  actionsChecks([{ conclusion: 'success', completed_at: T }], 2);
+  actionsChecks([{ conclusion: 'success', completed_at: T }], undefined, undefined, 2);
   for (const [file, key] of [
     ['jobs', 'jobs'],
     ['runs', 'workflow_runs'],

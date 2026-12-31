@@ -80,13 +80,13 @@ function answerCharges(perDay: number) {
   writeFileSync(join(stub, 'deployments'), JSON.stringify({ deployments }, null, 2));
 }
 
-function decide(options: { now?: number; nightly?: boolean; broken?: boolean } = {}) {
-  const { now = START + 10 * DAY + 3600, nightly = false, broken = false } = options;
+function decide(options: { now?: number; nightly?: boolean; broken?: boolean; path?: string } = {}) {
+  const { now = START + 10 * DAY + 3600, nightly = false, broken = false, path = process.env.PATH } = options;
   const output = join(stub, 'output');
   const run = staging.runStep('budget', DECIDE, {
     cwd: checkout,
     env: {
-      PATH: `${join(stub, 'bin')}:${process.env.PATH}`,
+      PATH: `${join(stub, 'bin')}:${path}`,
       STUB: stub,
       NOW: String(now),
       GITHUB_OUTPUT: output,
@@ -139,10 +139,29 @@ test('unreadable charges stop a dispatch by hand and let the nightly build', () 
   };
   unreadable(true);
   unreadable(false);
-  // No charges.
+  // No charges, no list of builds, and an answer of another shape.
   answerCharges(0.4);
   writeFileSync(join(stub, 'charges'), '');
   unreadable(false);
+  writeFileSync(join(stub, 'charges'), `{"message":"${PRIVATE}"}\n`);
+  unreadable(false);
+  answerCharges(0.4);
+  for (const answer of ['', '[']) {
+    writeFileSync(join(stub, 'deployments'), answer);
+    unreadable(false);
+  }
+});
+
+test('a runner without Bun counts as unreadable, so the nightly still builds', () => {
+  answerCharges(0.4);
+  const tools = join(stub, 'tools');
+  mkdirSync(tools);
+  for (const tool of ['bash', 'dirname', 'jq', 'mktemp', 'cat', 'cp', 'rm']) {
+    const found = Bun.which(tool);
+    if (!found) throw new Error(`This machine has no ${tool}.`);
+    writeFileSync(join(tools, tool), `#!${Bun.which('bash')}\nexec '${found}' "$@"\n`, { mode: 0o755 });
+  }
+  expect(decide({ nightly: true, path: tools }).outputs).toBe('build=true\ncharges=unreadable\n');
 });
 
 test('before 5 January 2027, 08:00 UTC, every build passes unread, and the check starts then', () => {
