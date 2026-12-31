@@ -53,12 +53,29 @@ export const upsertInventoryItemSchema = z.object({
 /** A quantity as `numeric(12,3)` holds it. */
 const conversionQuantity = z.number().finite().max(999_999_999);
 
+// Compare a stored number as read. Its outer spaces do not count towards the database limit.
+const shownArticleNumber = z
+  .string()
+  .refine((number) => [...number.trim()].length <= 200)
+  .nullable();
+
 /** One supplier reference of an article: a supplier of the organization, or a new one by name. */
 export const saveArticleSupplierSchema = z.object({
   itemId: uuidSchema,
   // The base unit the dialog showed; a changed article unit refuses the save.
   unit: boundedText(40),
-  referenceId: uuidSchema.nullable(),
+  shown: z
+    .object({
+      id: uuidSchema,
+      supplierId: uuidSchema,
+      supplierArticleNumber: shownArticleNumber,
+      purchaseUnit: boundedText(40).nullable(),
+      packQuantity: conversionQuantity,
+      baseQuantity: conversionQuantity,
+      isPreferred: z.boolean(),
+    })
+    .nullable(),
+  shownReferenceIds: z.array(uuidSchema),
   supplierId: uuidSchema.nullable(),
   supplierName: nullableBoundedText(300),
   supplierArticleNumber: nullableBoundedText(200),
@@ -76,11 +93,7 @@ export const saveArticleSupplierSchema = z.object({
 export const removeArticleSupplierSchema = z.object({
   referenceId: uuidSchema,
   expectedSupplierId: uuidSchema,
-  // The database counts the characters of the trimmed number, so a stored one can be longer; it is compared as stored.
-  expectedSupplierArticleNumber: z
-    .string()
-    .refine((number) => [...number.trim()].length <= 200)
-    .nullable(),
+  expectedSupplierArticleNumber: shownArticleNumber,
 });
 
 /** A price the office enters: cents per price quantity of base units, from a Berlin day on. */

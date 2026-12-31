@@ -31,7 +31,7 @@ export const ARTICLE_TERMS_FAILURE_MESSAGES: Record<string, string> = {
   supplier_required: 'Bitte wähle einen Lieferanten aus.',
   supplier_reference_not_found: 'Dieser Lieferant ist nicht mehr am Artikel hinterlegt.',
   supplier_reference_changed:
-    'Jemand hat diesen Lieferanten oder seine Artikelnummer inzwischen geändert. Schließe den Dialog und prüfe den aktuellen Eintrag.',
+    'Schließe den Dialog, damit du die inzwischen geänderten Lieferantendaten prüfen kannst.',
   unit_changed:
     'Die Einheit des Artikels hat sich inzwischen geändert. Schließe den Artikel, öffne ihn neu und prüfe die Angaben.',
   supplier_reference_taken:
@@ -98,12 +98,16 @@ function supplierFormErrors(form: SupplierForm) {
 /** The save input of the form; a pack only with a purchase unit other than the base unit. */
 function toSaveInput(
   form: SupplierForm,
-  target: { itemId: string; unit: string; referenceId: string | null },
+  target: Pick<SaveArticleSupplierInput, 'itemId' | 'unit' | 'shown'>,
+  references: ArticleSupplierReference[],
 ): SaveArticleSupplierInput {
   const isNew = form.supplierId === NEW_SUPPLIER_VALUE;
   const hasPack = form.purchaseUnit !== BASE_UNIT_VALUE;
   return {
     ...target,
+    shownReferenceIds: target.shown
+      ? []
+      : references.filter((ref) => ref.supplierId === form.supplierId).map((ref) => ref.id),
     supplierId: isNew ? null : form.supplierId,
     supplierName: isNew ? form.supplierName : null,
     supplierArticleNumber: form.supplierArticleNumber,
@@ -301,6 +305,7 @@ export function ArticleSupplierDialog({
   itemId,
   baseUnit,
   reference,
+  references,
   isFirst,
   orphanArticleNumber,
   suppliers,
@@ -311,7 +316,9 @@ export function ArticleSupplierDialog({
   baseUnit: string;
   /** The reference to change, or `null` to add one. */
   reference: ArticleSupplierReference | null;
-  /** The article has no reference yet: the new one becomes preferred. */
+  /** References on the article when the dialog opened. */
+  references: ArticleSupplierReference[];
+  /** The latest successful read decides whether the preferred mark is locked. */
   isFirst: boolean;
   /** An article number the article carries without a supplier, offered for its first reference. */
   orphanArticleNumber: string | null;
@@ -332,7 +339,7 @@ export function ArticleSupplierDialog({
     void run(async () => {
       setError(null);
       const result = await onSave(
-        toSaveInput(form, { itemId, unit: baseUnit, referenceId: reference?.id ?? null }),
+        toSaveInput(form, { itemId, unit: baseUnit, shown: reference }, references),
       ).catch(() => null);
       if (!result?.success) {
         const fallback = 'Der Lieferant konnte nicht gespeichert werden.';

@@ -57,7 +57,8 @@ const { addArticlePrice, getArticleTerms, removeArticleSupplier, saveArticleSupp
 const supplierInput = (fields: Partial<Parameters<typeof saveArticleSupplier>[0]> = {}) => ({
   itemId: ownItemId,
   unit: 'meter',
-  referenceId: null,
+  shown: null,
+  shownReferenceIds: [],
   supplierId: ownSupplierId,
   supplierName: null,
   supplierArticleNumber: ' NR-4711 ',
@@ -67,6 +68,15 @@ const supplierInput = (fields: Partial<Parameters<typeof saveArticleSupplier>[0]
   isPreferred: true,
   ...fields,
 });
+const shown = {
+  id: ownReferenceId,
+  supplierId: ownSupplierId,
+  supplierArticleNumber: ' NR-4711 ',
+  purchaseUnit: 'bundle',
+  packQuantity: 2,
+  baseQuantity: 25,
+  isPreferred: false,
+};
 const removalInput = (referenceId: string) => ({
   referenceId,
   expectedSupplierId: ownSupplierId,
@@ -104,6 +114,10 @@ await assertRefused(
   world,
   [
     ['fraction of a cent', () => addArticlePrice(priceInput({ amountCents: 12.5 }))],
+    [
+      'invalid shown reference',
+      () => saveArticleSupplier(supplierInput({ shown: { ...shown, id: 'invalid' } })),
+    ],
     ['unknown unit', () => saveArticleSupplier(supplierInput({ purchaseUnit: 'Stange' }))],
   ],
   { success: false, error: 'invalid_input' },
@@ -169,7 +183,10 @@ await assertRefused(
   world,
   [
     ['removeArticleSupplier', () => removeArticleSupplier(removalInput(foreignReferenceId))],
-    ['saveArticleSupplier', () => saveArticleSupplier(supplierInput({ referenceId: foreignReferenceId }))],
+    [
+      'saveArticleSupplier',
+      () => saveArticleSupplier(supplierInput({ shown: { ...shown, id: foreignReferenceId } })),
+    ],
   ],
   { success: false, error: 'supplier_reference_not_found' },
   'one-call',
@@ -186,6 +203,22 @@ await assertRefused(
   'one-call',
 );
 assert.deepEqual(revalidatedPaths, ['/inventar']);
+revalidatedPaths.length = 0;
+await assertRefused(
+  world,
+  [['saveArticleSupplier', () => saveArticleSupplier(supplierInput({ shown }))]],
+  { success: false, error: 'supplier_reference_changed' },
+  'one-call',
+);
+assert.deepEqual(revalidatedPaths, ['/inventar']);
+const edit = world.rpcCalls[0]?.args;
+assert.equal(edit?.p_reference_id, ownReferenceId);
+assert.equal(edit?.p_expected_supplier_id, ownSupplierId);
+assert.equal(edit?.p_expected_supplier_article_number, ' NR-4711 ');
+assert.equal(edit?.p_expected_purchase_unit, 'bundle');
+assert.equal(edit?.p_expected_pack_quantity, 2);
+assert.equal(edit?.p_expected_base_quantity, 25);
+assert.equal(edit?.p_expected_is_preferred, false);
 world.rpc = () => ({ data: null, error: null });
 world.rpcCalls.length = 0;
 assert.deepEqual(await removeArticleSupplier(removalInput(ownReferenceId)), { success: true });
@@ -218,13 +251,20 @@ assert.deepEqual(await saveArticleSupplier(supplierInput({ packQuantity: 1.23456
   referenceId: 'saved-id',
 });
 assert.deepEqual(world.rpcCalls[0], {
-  name: 'save_inventory_item_supplier',
+  name: 'save_shown_inventory_item_supplier',
   args: {
     p_organization_id: ORGANIZATION_A,
     p_actor_id: CALLER_ID,
     p_item_id: ownItemId,
     p_unit: 'meter',
     p_reference_id: null,
+    p_expected_supplier_id: null,
+    p_expected_supplier_article_number: null,
+    p_expected_purchase_unit: null,
+    p_expected_pack_quantity: null,
+    p_expected_base_quantity: null,
+    p_expected_is_preferred: null,
+    p_shown_reference_ids: [],
     p_supplier_id: ownSupplierId,
     p_supplier_name: null,
     p_supplier_article_number: 'NR-4711',

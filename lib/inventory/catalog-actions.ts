@@ -40,8 +40,7 @@ import {
 // history, the storage locations of the work-template editor, an item's save,
 // and its supplier references and dated prices. Each one is for managers only.
 
-// The refusals of save_inventory_item_supplier, remove_shown_inventory_item_supplier
-// (migration 20271222120139) and add_inventory_item_price (migration 20261203150000).
+// The article dialog shares these refusals across supplier and price writes.
 const articleTermsRefusal = writeRefusalFor(
   new Set([
     'not_authorized',
@@ -55,6 +54,14 @@ const articleTermsRefusal = writeRefusalFor(
     'unit_changed',
   ]),
 );
+
+function supplierRefusal(error: { message: string } | null, label: string) {
+  // A stale dialog stays open while the answer refreshes the list behind it.
+  if (error?.message === 'supplier_reference_changed' || error?.message === 'supplier_reference_not_found') {
+    invalidateInventory();
+  }
+  return articleTermsRefusal(error, 'save_failed', label);
+}
 
 export async function getInventoryOverview(
   input: unknown = {},
@@ -230,13 +237,20 @@ export async function saveArticleSupplier(
 
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin.rpc(
-    'save_inventory_item_supplier',
-    rpcArgs('save_inventory_item_supplier', {
+    'save_shown_inventory_item_supplier',
+    rpcArgs('save_shown_inventory_item_supplier', {
       p_organization_id: auth.context.orgId,
       p_actor_id: auth.context.userId,
       p_item_id: input.itemId,
       p_unit: input.unit,
-      p_reference_id: input.referenceId,
+      p_reference_id: input.shown?.id ?? null,
+      p_expected_supplier_id: input.shown?.supplierId ?? null,
+      p_expected_supplier_article_number: input.shown?.supplierArticleNumber ?? null,
+      p_expected_purchase_unit: input.shown?.purchaseUnit ?? null,
+      p_expected_pack_quantity: input.shown?.packQuantity ?? null,
+      p_expected_base_quantity: input.shown?.baseQuantity ?? null,
+      p_expected_is_preferred: input.shown?.isPreferred ?? null,
+      p_shown_reference_ids: input.shownReferenceIds,
       p_supplier_id: input.supplierId,
       p_supplier_name: input.supplierId ? null : supplierName,
       p_supplier_article_number: cleanText(input.supplierArticleNumber),
@@ -247,11 +261,7 @@ export async function saveArticleSupplier(
     }),
   );
   if (error || !data) {
-    return articleTermsRefusal(
-      error,
-      'save_failed',
-      'saveArticleSupplier: save_inventory_item_supplier failed',
-    );
+    return supplierRefusal(error, 'saveArticleSupplier: save_shown_inventory_item_supplier failed');
   }
   invalidateInventory();
   return { success: true, referenceId: data };
@@ -280,13 +290,7 @@ export async function removeArticleSupplier(rawInput: RemoveArticleSupplierInput
     }),
   );
   if (error) {
-    // The shown reference was changed or is gone, so the answer brings the current ones with it.
-    if (/^supplier_reference_(?:changed|not_found)$/.test(error.message)) invalidateInventory();
-    return articleTermsRefusal(
-      error,
-      'save_failed',
-      'removeArticleSupplier: remove_shown_inventory_item_supplier failed',
-    );
+    return supplierRefusal(error, 'removeArticleSupplier: remove_shown_inventory_item_supplier failed');
   }
   invalidateInventory();
   return { success: true };
