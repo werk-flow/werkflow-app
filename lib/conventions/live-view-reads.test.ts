@@ -10,6 +10,7 @@ import {
   type SourceHost,
 } from './module-imports';
 import { listProductSources, parseProductSource, repositoryRoot } from './product-sources';
+import { casesWithoutReason } from './register-reasons';
 
 // Tier 2 for the background-read registry: a live view reads on mount, on a
 // Realtime event and beside a save, so its `read` must not call a Server
@@ -389,7 +390,7 @@ test('no live view reads through a Server Action', () => {
 // The same queue rule for work an effect starts on mount or on a dependency
 // change: a read goes through the background-read registry or comes with the
 // server props. Only writes the effect must start remain, each with its
-// reason; the list only shrinks, and a new site fails. A site is keyed by the
+// reason, and a site without one fails. A site is keyed by the
 // file that writes the Server Action call, which may be a wrapper the effect
 // reaches in another file.
 const UPLOAD_WRITE =
@@ -413,6 +414,7 @@ test('no effect starts a Server Action outside the reviewed list', () => {
     'An effect that calls a Server Action queues behind the user’s saves. Take the data from the server props, or register the reader in lib/data/background-reads.ts and call readInBackground.',
   ).toEqual([]);
   expect(Object.keys(EFFECT_STARTED_ACTIONS).filter((site) => !sites.includes(site))).toEqual([]);
+  expect(casesWithoutReason(EFFECT_STARTED_ACTIONS)).toEqual([]);
 });
 
 describe('the scan follows wrappers across files', () => {
