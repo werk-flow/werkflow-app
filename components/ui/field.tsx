@@ -76,7 +76,7 @@ export function formControlClass(
 
 export interface FieldProps {
   /** `table` is a cell of `FieldTable`: the control keeps its look, and its error never widens the column. */
-  density?: 'form' | 'table';
+  density?: 'form' | 'table' | undefined;
   label: ReactNode;
   /** Control id. Generated when omitted; the control reads it from context. */
   htmlFor?: string;

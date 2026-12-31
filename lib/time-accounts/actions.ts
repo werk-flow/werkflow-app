@@ -342,6 +342,7 @@ export async function correctTimeAccountOpeningDate(
   return { success: true };
 }
 
+// reviewed-set: compared-out-of-sight — submit_time_account_adjustment compares p_expected_account_version; parseFormData reads it from the form, and the scan follows only parse and safeParse.
 export async function submitTimeAccountAdjustment(
   formInput: FormData,
 ): Promise<TimeAccountActionResult<'submitAdjustment'>> {
