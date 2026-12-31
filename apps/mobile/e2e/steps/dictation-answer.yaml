@@ -1,0 +1,33 @@
+# Opens the report „Teilweise erledigt“ from „Heute“, types into its field and taps the field's microphone.
+# Takes a picture before the tap as BEFORE and waits until the phone has asked or the row has said something.
+appId: ${APP_ID}
+---
+- runFlow:
+    file: open-visit.yaml
+    env:
+      JOB: c0000000-0000-4000-8000-000000000001
+- assertVisible: Stand ..:..
+- tapOn: Einsatz abschließen
+- assertVisible:
+    id: screen-abschluss
+- tapOn: Teilweise erledigt
+- scrollUntilVisible:
+    element: Was ist noch offen\?, Pflichtfeld
+    centerElement: true
+- tapOn: Was ist noch offen\?, Pflichtfeld
+- waitForAnimationToEnd
+- inputText: Dichtung fehlt noch
+- assertVisible: .*Dichtung fehlt noch.*
+# Drag inside the form to dismiss the multiline keyboard, which can lie over the microphone.
+- swipe:
+    start: 50%,45%
+    end: 50%,20%
+- scrollUntilVisible:
+    element: Für „Was ist noch offen\?“ diktieren
+    centerElement: true
+- waitForAnimationToEnd
+- takeScreenshot: "pic-${LOOK || 'light'}-${BEFORE}"
+- tapOn: Für „Was ist noch offen\?“ diktieren
+- extendedWaitUntil:
+    visible: Don.t [aA]llow|Deutsch fehlt.*|Diktieren ist auf diesem Gerät nicht verfügbar\..*|Sprich jetzt\.
+    timeout: 60000

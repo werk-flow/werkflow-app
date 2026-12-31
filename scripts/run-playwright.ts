@@ -66,6 +66,12 @@ import {
   runDirectory,
   updateRunManifest,
 } from '../tests/golden/support/run-state';
+import {
+  createUnclosedRunWatch,
+  startedCommand,
+  unclosedRunReport,
+  type StartedCommand,
+} from '../lib/testing/runner/unclosed-run-report';
 import { browserRunPaths } from '../lib/testing/runs/run-paths';
 import {
   browserFailureSummary,
@@ -314,12 +320,15 @@ async function main(signal: AbortSignal): Promise<number> {
   console.log(
     `[werkflow-test] started ${lane} ${suite} run ${runKey} (target ${target}); output: ${logPath}`,
   );
+  let started: StartedCommand | undefined;
+  const reportIsDue = createUnclosedRunWatch();
   const progress = setInterval(() => {
     try {
       const current = readRunManifest(runKey);
       console.log(
         `[werkflow-test] ${current.passed}/${current.total} passed; ${(Math.max(0, Date.now() - Date.parse(current.startedAt)) / 60_000).toFixed(1)} min; ${current.currentTestId ?? 'setup or teardown'}`,
       );
+      if (started && reportIsDue(current)) console.log(unclosedRunReport(started));
     } catch {
       // -- A missing progress tick cannot change the runner exit or final result publication.
     }
@@ -330,6 +339,9 @@ async function main(signal: AbortSignal): Promise<number> {
         signal,
         cwd: repositoryRoot,
         env: { ...process.env, ...visualBrowser?.environment },
+        onStarted: (pid) => {
+          started = startedCommand(pid);
+        },
         onStdout: (chunk) => {
           log.write(chunk);
         },

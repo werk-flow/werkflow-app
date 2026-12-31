@@ -208,11 +208,7 @@ function permissionPlugins(variant: AppVariant): ExportedConfig {
   let config = configWith('APP_VARIANT', variant);
   config._internal = { projectRoot: import.meta.dir };
   for (const plugin of config.plugins ?? []) {
-    if (
-      Array.isArray(plugin) &&
-      plugin.length === 2 &&
-      ['expo-image-picker', 'expo-speech-recognition'].includes(plugin[0])
-    )
+    if (Array.isArray(plugin) && plugin.length === 2 && plugin[0] === 'expo-image-picker')
       config = withStaticPlugin(config, { plugin });
   }
   return config;

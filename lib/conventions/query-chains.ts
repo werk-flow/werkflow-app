@@ -14,6 +14,11 @@ export function stringValue(node: ts.Node | undefined): string | undefined {
   return node && ts.isStringLiteralLike(node) ? node.text : undefined;
 }
 
+/** `=` and every compound form of it. */
+export function isAssignmentOperator(kind: ts.SyntaxKind): boolean {
+  return kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
+}
+
 /** Unwraps `(x)`, `x as T`, `x satisfies T`, `await x` and `x!`. */
 export function unwrap(node: ts.Expression): ts.Expression {
   let current = node;
@@ -34,25 +39,6 @@ export function enclosingFunction(node: ts.Node): ts.Node | undefined {
     if (ts.isFunctionLike(current)) return current;
   }
   return undefined;
-}
-
-/** The variable initializer that `name` refers to inside `scope`, when it is a const or let binding. */
-export function bindingInitializer(scope: ts.Node, name: string): ts.Expression | undefined {
-  let found: ts.Expression | undefined;
-  ts.forEachChild(scope, function visit(node) {
-    if (found) return;
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      node.name.text === name &&
-      node.initializer
-    ) {
-      found = node.initializer;
-      return;
-    }
-    ts.forEachChild(node, visit);
-  });
-  return found;
 }
 
 /** Calls applied to the builder that `start` begins, outermost last, and the expression the chain ends in. */

@@ -51,9 +51,10 @@ export function useCalendarData({
   isAdminOrManager,
   isScopeActive,
 }: CalendarDataOptions) {
-  const parkingOptions = { isScopeActive, isAdminOrManager };
+  const parkingOptions = { isScopeActive, isAdminOrManager, organizationId };
   const calendarJobsRef = useRef<CalendarJob[]>([]);
   const {
+    undated,
     parkedJobsFailed,
     parkedJobs,
     parkedJobsUnconfirmed,
@@ -82,7 +83,7 @@ export function useCalendarData({
   }, [isAdminOrManager, fetchParkedJobs, parkedJobsLoaded]);
 
   const { contextsFailed, parkingContexts, parkingContextsRef, fetchParkingContexts, readParkingContexts } =
-    useParkingContexts({ ...parkingOptions, organizationId });
+    useParkingContexts(parkingOptions);
 
   useRealtimeRouterRefresh({ tables: ['organization_members', 'profile_signals', 'organization_settings'] });
   useLiveView<null>({
@@ -110,6 +111,7 @@ export function useCalendarData({
 
   return {
     range,
+    undated,
     parkingFailed: parkedJobsFailed || contextsFailed,
     parkingLoading: !parkedJobsLoaded || !parkingContexts,
     calendarJobsRef,

@@ -149,6 +149,18 @@ async function failCalendarRefresh(page: Page, standaloneWidth?: number) {
   return { alert, visit, calendarStale: true };
 }
 
+/** The phone's week locks its plan and leaves the queue beside it usable. Every other view locks as a whole. */
+async function expectPlanLocked(page: Page, locked: boolean) {
+  const grid = page.getByRole('main').locator('[data-calendar-scroll-container]');
+  await expect
+    .poll(() =>
+      grid.evaluate((node) =>
+        Boolean(node.closest('[inert]') ?? node.querySelector('[inert] [data-plantafel]')),
+      ),
+    )
+    .toBe(locked);
+}
+
 async function retryCalendar(
   page: Page,
   { alert, visit, calendarStale }: Awaited<ReturnType<typeof failCalendarRefresh>>,
@@ -164,11 +176,10 @@ async function retryCalendar(
     await page.getByRole('button', { name: 'Parkplatz', exact: true }).click();
     await expect(retry).toHaveAttribute('aria-busy', 'true');
   }
-  const grid = page.getByRole('main').locator('[data-calendar-scroll-container]');
-  await expect(grid).toHaveJSProperty('inert', calendarStale);
+  await expectPlanLocked(page, calendarStale);
   await expect(visit).toBeVisible();
   await page.evaluate(() => window.calendarContract.resolveRead(2, 'Rohrprüfung bestätigt'));
-  await expect(grid).toHaveJSProperty('inert', false);
+  await expectPlanLocked(page, false);
   await expect(page.getByRole('main').getByText('Rohrprüfung bestätigt')).toBeVisible();
   await expect(alert).toHaveCount(0);
 }
@@ -219,12 +230,12 @@ for (const [view, next, previous] of [
         .poll(() => page.evaluate((i) => window.calendarContract.windowSignals[i]?.aborted, index))
         .toBe(true);
       await resolveCalendarRead(page, index++, 'Veraltete Antwort');
-      await expect(grid).toHaveJSProperty('inert', true);
+      await expectPlanLocked(page, true);
       await expect(retry).toBeEnabled();
     }
     await retry.click();
     await resolveCalendarRead(page, index, 'Bestätigt');
-    await expect(grid).toHaveJSProperty('inert', false);
+    await expectPlanLocked(page, false);
     await expect(retry).toHaveCount(0);
   });
 }

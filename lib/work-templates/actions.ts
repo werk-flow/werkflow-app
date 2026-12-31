@@ -254,12 +254,12 @@ export async function saveWorkTemplateDraft(input: {
   const draft = parsed.data;
   try {
     const { error } = await result.admin.rpc('save_work_template_draft', {
-      p_organization_id: result.context.orgId,
       p_template_id: templateId,
       p_actor_id: result.context.userId,
       p_name: draft.name,
       ...(draft.description ? { p_description: draft.description } : {}),
       ...draftRows(draft),
+      p_organization_id: result.context.orgId,
     });
     if (error) {
       logError('Failed to save work template draft', error);

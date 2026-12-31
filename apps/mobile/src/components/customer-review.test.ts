@@ -5,7 +5,7 @@ import { refusedNotice } from '../material-messages';
 import { ANSWER, PNG, previewing, waitingDecision } from '../customer-decisions/fixtures';
 import type { CustomerPreview, Review } from '../customer-decisions/decisions';
 import { quiet } from '../photos/fixtures';
-import { textHost, buttons, confirm, tap, systemBack, nativeDrawing } from './fixtures';
+import { textHost, buttons, confirm, tap, systemBack, nativeDrawing, words } from './fixtures';
 import type { PadHandle } from './ui/signature-pad';
 
 const finish = mock<PadHandle['finish']>(async () => PNG);
@@ -32,6 +32,7 @@ const input = ({
   fields.set(label, onChange);
   return error ?? label;
 };
+mock.module('@/components/ui/dictation-row', () => ({ DictationForm: words }));
 mock.module('@/components/ui/text-field', () => ({ TextField: input }));
 mock.module('@/components/ui/choice-field', () => ({ ChoiceField: input }));
 let refused = false;
