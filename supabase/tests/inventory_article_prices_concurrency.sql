@@ -161,6 +161,56 @@ begin
   end if;
 end $$;
 
+-- A pack edit waits for another session's article number correction.
+select dblink_exec('article_terms_supplier', 'begin');
+select dblink_exec('article_terms_supplier', format($change$
+do $body$
+begin
+  perform public.save_shown_inventory_item_supplier('49000000-0000-4000-8000-000000000010',
+    '49000000-0000-4000-8000-000000000001', '49000000-0000-4000-8000-000000000020', 'meter', %L,
+    '49000000-0000-4000-8000-000000000031', null, 'SR-MV16', 'roll', 1, 50, true,
+    '49000000-0000-4000-8000-000000000031', 'NR-MV16', 'roll', 1, 50, true, '{}');
+end $body$
+$change$, (select id from article_terms_reference)));
+select dblink_send_query('article_terms_unit', format($save$
+select public.save_shown_inventory_item_supplier('49000000-0000-4000-8000-000000000010',
+  '49000000-0000-4000-8000-000000000001', '49000000-0000-4000-8000-000000000020', 'meter', %L,
+  '49000000-0000-4000-8000-000000000031', null, 'NR-MV16', 'roll', 1, 25, true,
+  '49000000-0000-4000-8000-000000000031', 'NR-MV16', 'roll', 1, 50, true, '{}')
+$save$, (select id from article_terms_reference)));
+
+do $$
+declare
+  v_pid integer := (select pid from article_terms_unit_pid);
+begin
+  while cardinality(pg_blocking_pids(v_pid)) = 0 loop
+    if dblink_is_busy('article_terms_unit') = 0 then
+      raise exception 'the pack edit never waited for the article number correction';
+    end if;
+  end loop;
+end $$;
+select dblink_exec('article_terms_supplier', 'commit');
+
+do $$
+declare
+  v_message text;
+begin
+  perform * from dblink_get_result('article_terms_unit', false) as result(id uuid);
+  v_message := dblink_error_message('article_terms_unit');
+  if position('supplier_reference_changed' in v_message) = 0 then
+    raise exception 'a pack edit that waited for a changed number must be refused, got %', v_message;
+  end if;
+  if not exists (
+    select 1 from dblink('article_terms_setup', $read$
+      select supplier_article_number, base_quantity from public.inventory_item_suppliers
+      where item_id = '49000000-0000-4000-8000-000000000020'
+    $read$) as ref(number text, quantity numeric)
+    where ref.number = 'SR-MV16' and ref.quantity = 50
+  ) then
+    raise exception 'a refused pack edit must preserve the corrected number and original pack';
+  end if;
+end $$;
+
 -- The organization deletion still removes everything it wrote.
 select dblink_exec('article_terms_setup', statement) from article_terms_cleanup;
 do $$
