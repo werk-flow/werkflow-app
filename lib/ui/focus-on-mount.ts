@@ -15,3 +15,18 @@ export function focusOnMount(element: HTMLElement | null): void {
 export function focusLateArrival(element: HTMLElement | null): void {
   if (document.activeElement?.contains(element)) focusOnMount(element);
 }
+
+export const OPEN_LAYER = '[role="dialog"][data-state="open"]';
+
+/**
+ * Callback ref for the retry of a download inside a popover or sheet: it takes the focus the layer still holds and
+ * gives it back when it goes. Another control can also restart the shared download and remove this button.
+ */
+export function focusLayerRetry(button: HTMLButtonElement | null): (() => void) | undefined {
+  const layer = button?.closest<HTMLElement>(OPEN_LAYER);
+  if (!button || !layer) return;
+  if (document.activeElement === layer) button.focus();
+  return () => {
+    if (document.activeElement === button && layer.matches(OPEN_LAYER)) layer.focus();
+  };
+}

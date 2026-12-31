@@ -1,6 +1,7 @@
 'use client';
 
 import { RotateCcw } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -15,7 +16,13 @@ import {
   type TimeCorrectionRequest,
 } from '@/lib/time-corrections/types';
 import { cn, formatBerlinDateTime } from '@/lib/utils';
-import { CorrectionRow, ReviewButtons, type ReviewAction } from './time-correction-requests-skeleton';
+import {
+  CorrectionRow,
+  RESUBMIT_CORRECTION,
+  ReviewButtons,
+  WITHDRAW_CORRECTION,
+  type ReviewAction,
+} from './time-correction-requests-skeleton';
 
 function snapshotFacts(request: TimeCorrectionRequest, state: 'before' | 'proposed') {
   return state === 'before' ? request.revision.beforeSnapshot.facts : request.revision.proposedSnapshot.facts;
@@ -75,10 +82,21 @@ export function TimeCorrectionRequestCard({
   selection,
   answer,
   onAnswer,
-  withdraw,
-  resubmit,
   review,
+  ...requester
 }: RowProps) {
+  const reason = (
+    <div>
+      <p>
+        <span className="font-medium">Begründung:</span> {request.revision.reason}
+      </p>
+      {request.decisionComment && (
+        <p id={`correction-feedback-${request.id}`}>
+          <span className="font-medium">Rückmeldung:</span> {request.decisionComment}
+        </p>
+      )}
+    </div>
+  );
   return (
     <CorrectionRow
       id={request.id}
@@ -106,6 +124,23 @@ export function TimeCorrectionRequestCard({
           {request.currentRevision}
         </p>
       }
+      question={
+        request.canResubmit && (
+          <>
+            {reason}
+            <Field label="Antwort" htmlFor={`correction-comment-${request.id}`}>
+              <Textarea
+                aria-describedby={request.decisionComment ? `correction-feedback-${request.id}` : undefined}
+                // Tab can leave half of a partly visible field hidden once the caret is in view.
+                onFocus={(event) => event.currentTarget.scrollIntoView({ block: 'nearest' })}
+                value={answer}
+                onChange={(event) => onAnswer(event.target.value)}
+                placeholder="Ergänze die angeforderten Angaben"
+              />
+            </Field>
+          </>
+        )
+      }
       times={
         <>
           <SnapshotSummary request={request} state="before" />
@@ -113,52 +148,48 @@ export function TimeCorrectionRequestCard({
         </>
       }
     >
-      <div>
-        <p>
-          <span className="font-medium">Begründung:</span> {request.revision.reason}
-        </p>
-        {request.decisionComment && (
-          <p>
-            <span className="font-medium">Rückmeldung:</span> {request.decisionComment}
-          </p>
+      <CorrectionFooter inline={request.canReview && !selection} reason={!request.canResubmit && reason}>
+        {(request.canWithdraw || request.canResubmit) && (
+          <RequesterActions request={request} busy={busy} {...requester} />
         )}
-      </div>
-      {(request.canWithdraw || request.canResubmit) && (
-        <RequesterActions
-          request={request}
-          busy={busy}
-          answer={answer}
-          onAnswer={onAnswer}
-          withdraw={withdraw}
-          resubmit={resubmit}
-        />
-      )}
-      {request.canReview && <ReviewButtons review={review} busy={busy} />}
+        {request.canReview && <ReviewButtons review={review} busy={busy} />}
+      </CorrectionFooter>
     </CorrectionRow>
+  );
+}
+
+function CorrectionFooter({
+  inline,
+  reason,
+  children,
+}: {
+  inline: boolean;
+  reason: ReactNode;
+  children: ReactNode;
+}) {
+  return inline ? (
+    <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
+      {reason}
+      <div className="grow">{children}</div>
+    </div>
+  ) : (
+    <>
+      {reason}
+      {children}
+    </>
   );
 }
 
 function RequesterActions({
   request,
   busy,
-  answer,
-  onAnswer,
   withdraw,
   resubmit,
-}: Pick<RowProps, 'busy' | 'answer' | 'onAnswer' | 'withdraw' | 'resubmit'> & {
+}: Pick<RowProps, 'busy' | 'withdraw' | 'resubmit'> & {
   request: TimeCorrectionRequest;
 }) {
   return (
     <>
-      {request.canResubmit && (
-        <Field label="Antwort" htmlFor={`correction-comment-${request.id}`}>
-          <Textarea
-            value={answer}
-            onChange={(event) => onAnswer(event.target.value)}
-            placeholder="Ergänze die angeforderten Angaben"
-          />
-        </Field>
-      )}
       {request.status === 'clarification_required' && request.canWithdraw && !request.canResubmit && (
         <p className="text-action text-muted-foreground">
           Diese Korrektur kannst du nicht erneut einreichen. Zieh sie zurück. Zeit für eine andere Person
@@ -169,12 +200,12 @@ function RequesterActions({
       <div className="flex flex-wrap justify-end gap-2">
         {request.canWithdraw && (
           <Button size="sm" variant="outline" onClick={withdraw} disabled={busy}>
-            Zurückziehen
+            {WITHDRAW_CORRECTION}
           </Button>
         )}
         {request.canResubmit && (
           <Button size="sm" variant="outline" onClick={resubmit} disabled={busy}>
-            <RotateCcw aria-hidden /> Erneut einreichen
+            <RotateCcw aria-hidden /> {RESUBMIT_CORRECTION}
           </Button>
         )}
       </div>
