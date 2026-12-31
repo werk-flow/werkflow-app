@@ -100,6 +100,15 @@ struct DictationTest {
     done.report(.final("fertig"))
     precondition(spoken.got(1, .processing, .final("fertig")), "Words already spoken still arrive")
 
+    let tapped = World()
+    tapped.dictation.interrupt()
+    tapped.dictation.start(1)
+    precondition(
+      tapped.got(1, .error(.interrupted, code: "background")) && tapped.phones.isEmpty,
+      "A start that arrives in the background is refused")
+    tapped.dictation.resume()
+    precondition(tapped.start(2).calls == ["start"], "Back on the screen it works again")
+
     let torn = World()
     let last = torn.start(1)
     torn.dictation.close()

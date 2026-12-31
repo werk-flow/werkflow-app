@@ -40,6 +40,7 @@ struct DictationProblem: Error, Equatable {
   private let recognizer: @MainActor () -> any Recognizer
   private let send: @MainActor (Int, DictationEvent) -> Void
   private var current: (id: Int, recognizer: any Recognizer, processing: Bool)?
+  private var away = false
 
   init(
     recognizer: @escaping @MainActor () -> any Recognizer,
@@ -51,6 +52,11 @@ struct DictationProblem: Error, Equatable {
 
   func start(_ id: Int) {
     close()
+    guard !away else {
+      // The tap was still on its way when the app left the screen.
+      send(id, .error(.interrupted, code: "background"))
+      return
+    }
     let next = recognizer()
     current = (id, next, false)
     next.start { [weak self] event in self?.receive(id, event) }
@@ -68,8 +74,13 @@ struct DictationProblem: Error, Equatable {
 
   /// The app leaves the screen. Words already spoken may still arrive: their microphone is off.
   func interrupt() {
+    away = true
     guard let current, !current.processing else { return }
     receive(current.id, .error(.interrupted, code: "background"))
+  }
+
+  func resume() {
+    away = false
   }
 
   /// Drops the attempt without a word.

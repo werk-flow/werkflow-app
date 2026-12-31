@@ -65,7 +65,9 @@ public final class DictationModule: Module, @unchecked Sendable {
       MainActor.assumeIsolated { self.dictation.cancel(attempt) }
     }.runOnQueue(.main)
 
-    OnAppEntersBackground { Task { @MainActor in self.dictation.interrupt() } }
+    // iOS calls these two on the main thread. In a task of its own, the end would run behind a start that waits there.
+    OnAppEntersForeground { MainActor.assumeIsolated { self.dictation.resume() } }
+    OnAppEntersBackground { MainActor.assumeIsolated { self.dictation.interrupt() } }
     // Holds the module until the microphone is off.
     OnAppContextDestroys { Task { @MainActor in self.dictation.close() } }
   }
