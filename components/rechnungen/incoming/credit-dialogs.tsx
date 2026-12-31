@@ -4,6 +4,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { SearchableSelect } from '@/components/ui/searchable-select';
+import { Skeleton } from '@/components/ui/skeleton';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { useFormDraft } from '@/hooks/use-form-draft';
@@ -120,6 +121,11 @@ function useCreditForm({ opened, previous, submit }: Props) {
     confirm,
   };
 }
+function noteLabel(n: ApprovedNote) {
+  return [n.invoice_number, n.issue_date && formatGermanDate(n.issue_date), euro(n.unassigned_cents)]
+    .filter(Boolean)
+    .join(' · ');
+}
 function creditFields(form: ReturnType<typeof useCreditForm>, pending: boolean) {
   const { proposal, choosing, notes, note, checked, check, draft, edit } = form;
   const { missing, invalidAmount, invalidReason } = form;
@@ -139,21 +145,23 @@ function creditFields(form: ReturnType<typeof useCreditForm>, pending: boolean) 
           : undefined
       }
     >
-      <SearchableSelect
-        id={noteId}
-        disabled={pending || !notes}
-        value={note?.id ?? ''}
-        onChange={(selected) => edit({ selected })}
-        placeholder={notes ? 'Gutschrift wählen…' : 'Gutschriften werden geladen…'}
-        searchPlaceholder="Nummer suchen…"
-        emptyMessage="Keine passende Gutschrift gefunden"
-        options={(notes ?? []).map((n) => ({
-          value: n.id,
-          label: [n.invoice_number, n.issue_date && formatGermanDate(n.issue_date), euro(n.unassigned_cents)]
-            .filter(Boolean)
-            .join(' · '),
-        }))}
-      />
+      {notes ? (
+        <SearchableSelect
+          id={noteId}
+          disabled={pending}
+          value={note?.id ?? ''}
+          onChange={(selected) => edit({ selected })}
+          placeholder="Gutschrift wählen…"
+          searchPlaceholder="Nummer suchen…"
+          emptyMessage="Keine passende Gutschrift gefunden"
+          options={notes.map((n) => ({ value: n.id, label: noteLabel(n) }))}
+        />
+      ) : (
+        // A skeleton, not a disabled select: the dialog then starts on itself instead of on „Abbrechen“.
+        <div role="status" aria-label="Gutschriften werden geladen">
+          <Skeleton className="h-11 w-full md:h-9" />
+        </div>
+      )}
     </Field>
   ) : (
     <>

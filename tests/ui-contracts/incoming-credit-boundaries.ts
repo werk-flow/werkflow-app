@@ -9,6 +9,8 @@ declare global {
     unknownCredit?: boolean;
     changedCredit?: boolean;
     deferCredit?: boolean;
+    /** Answers the held read of the approved notes. Set before the picker opens to hold it. */
+    answerNotes?: () => void;
     /** What the assigned credits set off against the invoice, for the payment fixture's balance. */
     creditSetOff?: number;
     creditMode?:
@@ -113,6 +115,7 @@ export function creditSnapshot(invoice: InvoiceRecord): {
   return { credits: Promise.resolve({ credit_cents: amount, unassigned_cents: amount, expected_credits }) };
 }
 export async function readApprovedNotes() {
+  if (window.answerNotes) await new Promise<void>((resolve) => (window.answerNotes = resolve));
   return {
     success: true,
     notes: [

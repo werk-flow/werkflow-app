@@ -157,6 +157,24 @@ test('each expectation stays until individually closed with a reason', async ({ 
   await expect(menu).toHaveCount(0);
   await expect(button(page, 'Weitere Aktionen')).toHaveCount(0);
 });
+test('the picker starts on itself while its notes load, then leads to the choice', async ({ page }) => {
+  await open(page, 'one');
+  await page.evaluate(() => {
+    window.answerNotes = () => {};
+  });
+  await button(page, 'Gutschrift zuordnen').click();
+  const dialog = page.getByRole('dialog', { name: 'Gutschrift zuordnen' });
+  await expect(dialog.getByRole('status', { name: 'Gutschriften werden geladen' })).toBeVisible();
+  await expect(dialog).toBeFocused();
+  await expect(button(page, 'Abbrechen')).toBeEnabled();
+  await expect(button(page, 'Zuordnen')).toBeDisabled();
+  await page.evaluate(() => window.answerNotes?.());
+  const choice = dialog.getByRole('combobox', { name: 'Gutschrift' });
+  await expect(choice).toBeEnabled();
+  await expect(dialog).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(choice).toBeFocused();
+});
 test('a closed expectation shows its save on its row until the new balance arrives', async ({ page }) => {
   await open(page, 'two');
   await page.evaluate(() => {
