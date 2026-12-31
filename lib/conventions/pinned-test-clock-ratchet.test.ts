@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createProbeLinter } from '../../eslint-rules/probe-linter.mjs';
 import allowances from '../../eslint-rules/unpinned-clock-ratchet.json';
+import { effectiveLintRules } from './effective-lint-rules';
 import { repositoryRoot } from './product-sources';
 
 const eslint = createProbeLinter();
@@ -19,6 +20,8 @@ test('every listed file still carries exactly its unpinned-clock allowance', asy
       problems.push(`${file}: file is gone; remove its unpinned-clock allowance.`);
       continue;
     }
+    const enabled = effectiveLintRules(await eslint.calculateConfigForFile(file))[rule];
+    if (enabled?.[0] !== 2) problems.push(`${file}: the rule does not read this file; remove its allowance.`);
     const [result] = await eslint.lintText(readFileSync(path, 'utf8'), { filePath: file });
     problems.push(
       ...(result?.messages ?? [])
