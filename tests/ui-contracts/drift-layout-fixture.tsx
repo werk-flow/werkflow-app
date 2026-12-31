@@ -2,7 +2,7 @@ import { PageTabs } from '@/components/ui/page-tabs';
 import { PressFeedback } from '@/components/ui/banner';
 import { fieldVisit } from '@/components/auftraege/work-pack/field-work-pack-overview';
 import { projectFieldWorkPackJob } from '@/lib/jobs/field-work-pack';
-import { job } from './edit-job-boundaries';
+import { job } from './example-job';
 import { FieldRecordFixture } from './foundation-field-record';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';

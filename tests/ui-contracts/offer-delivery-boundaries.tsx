@@ -6,6 +6,7 @@
 import { OfferRevisionDelivery } from '@/components/angebote/offer-revision-delivery';
 import { BannerProvider } from '@/components/ui/banner';
 import { holdWrite } from './held-write-boundary';
+import { answerReads } from './background-read-boundaries';
 
 const OFFER_ID = '98400000-0000-4000-8000-000000000001';
 const HOUR = 3_600_000;
@@ -13,7 +14,7 @@ const HOUR = 3_600_000;
 /** The revision that replaced each revision the fixture shows, as the server reads it. */
 const REPLACED_BY: Readonly<Record<number, number | null>> = { 1: 2, 2: null, 4: 5 };
 
-export function readOfferRevisionDeliveryContract(input: unknown): unknown {
+function readOfferRevisionDeliveryContract(input: unknown): unknown {
   const revision = input && typeof input === 'object' && 'revision' in input ? Number(input.revision) : 0;
   return {
     success: true,
@@ -94,3 +95,7 @@ export function OfferDeliveryContractFixture(): React.JSX.Element {
     </BannerProvider>
   );
 }
+
+answerReads({
+  'offer-revision-delivery': (input) => readOfferRevisionDeliveryContract(input),
+});

@@ -55,7 +55,7 @@ declare global {
   }
 }
 
-export function initializeProblemReportBoundary(): void {
+function initializeProblemReportBoundary(): void {
   window.uiContractProblemReport = {
     submissions: [],
     tickets: [],
@@ -262,3 +262,5 @@ export function OwnProblemReportsContractFixture(): ReactElement {
     </main>
   );
 }
+
+initializeProblemReportBoundary();

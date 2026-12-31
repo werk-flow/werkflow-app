@@ -145,11 +145,12 @@ export function closure(
 }
 
 /**
- * The contract runner and the bundle it builds for every area. The bundle mounts and initializes
- * every boundary at load, and a spec opens its fixture by name, not by import, so whatever the
- * bundle reaches can break any area.
+ * The contract runner, the fixtures it bundles and their stand-ins. The build finds fixtures by file
+ * name and puts stand-ins in place of app modules, and a spec opens its fixture by name, so no import
+ * leads to them: whatever any of them reaches can break any area.
  */
-const CONTRACT_HARNESS = ['tests/ui-contracts/run.ts', 'tests/ui-contracts/fixture.tsx'];
+const isContractHarness = (file: string): boolean =>
+  file.startsWith('tests/ui-contracts/') && !file.endsWith('.spec.ts');
 /** What the SQL job runs besides the assertions: the SQL runner, the generated types' check, the advisors and the demo seeder. */
 const SQL_HARNESS = [
   'scripts/run-sql-assertions.ts',
@@ -158,7 +159,10 @@ const SQL_HARNESS = [
   'scripts/seed-demo-data.ts',
 ];
 /** Fast-tier entry points beyond the groups' own test files. */
-export const FAST_TIER_GRAPH_ROOTS: readonly string[] = [...CONTRACT_HARNESS, ...SQL_HARNESS];
+export const fastTierGraphRoots = (files: Iterable<string>): string[] => [
+  ...[...files].filter(isContractHarness),
+  ...SQL_HARNESS,
+];
 
 const GENERATED_TYPES = 'packages/database-types/database.types.ts';
 /** The registries whose rows define the SQL groups and the component areas (ci-plan.ts, `REGISTRY_ROWS`). */
@@ -201,7 +205,7 @@ type FastTierInputs = {
 
 /** Reuse the import closures when planning more than one diff against a tree. */
 export function prepareFastTier(input: FastTierInputs): (diff: FastTierDiff) => FastTierPlan {
-  const componentHarness = closure(input.graph, CONTRACT_HARNESS);
+  const componentHarness = closure(input.graph, [...input.graph.keys()].filter(isContractHarness));
   const sqlHarness = closure(input.graph, SQL_HARNESS);
   const componentAreas = input.groups
     .filter((group) => group.kind === 'ui')
@@ -313,10 +317,7 @@ function selectComponents(
   const groups = areas.map(({ group }) => group);
   const shared = changed.find(
     (file) =>
-      harness.files.has(file) ||
-      (file.startsWith('tests/ui-contracts/') && !file.endsWith('.spec.ts')) ||
-      file.endsWith('.css') ||
-      file === registry,
+      harness.files.has(file) || isContractHarness(file) || file.endsWith('.css') || file === registry,
   );
   // An import loads a module, never documentation, so an unresolved one matters only beside a code change.
   if (harness.unresolved && changed.length)

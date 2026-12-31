@@ -79,6 +79,6 @@ Check that #790 links the report and every recurring class has a tier and a mech
 
 ## 6. Build
 
-One small PR per class, each at its own review level ([choose the review level](../../../docs/technical/coderabbit.md#choose-the-review-level)), through the `file-pr` and `astra-loop` skills. With several classes, lead the run's issue as an epic with the `run-epic` skill, one child per class. The owner approved this monthly program on werk-flow/werkflow-planning#790, so skip run-epic's "Approve once" step: record that approval on the run's issue and start the children. Only decisions of the kinds in [Decide or ask](../../../AGENTS.md#decide-or-ask) go to the Owner queue, among them a prevention whose home is `AGENTS.md`, which waits for the owner's merge; build the rest meanwhile.
+One small PR per class, each at its own review level ([choose the review level](../../../docs/technical/coderabbit.md#choose-the-review-level)), through the `file-pr` and `astra-loop` skills. With several classes, lead the run's issue as an epic with the `run-epic` skill, one child per class. The owner approved this monthly program on werk-flow/werkflow-planning#790, so skip run-epic's "Approve once" step: record that approval on the run's issue and start the children. Only decisions of the kinds in [Decide or ask](../../../AGENTS.md#decide-or-ask) go to the Owner queue; build the rest meanwhile.
 
 Fill the PR column as each PR opens. The run is done when every class seen at least twice has a merged PR, or a written reason on the issue why it has none.

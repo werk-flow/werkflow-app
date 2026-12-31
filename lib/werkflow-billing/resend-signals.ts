@@ -75,6 +75,7 @@ export async function receiveResendSignal(svixId: string, body: string): Promise
     }
   }
 
+  // tenant-scope: cross-organization-by-design — records a Svix id that Resend signed; the record holds no organization data
   const { error: recordError } = await admin.rpc(
     'record_resend_webhook_event',
     rpcArgs('record_resend_webhook_event', {

@@ -346,6 +346,7 @@ export async function endResponsibilityDelegation(rawDelegationId: string): Prom
   );
   if (revokedFrom === null) return { success: true };
 
+  // tenant-scope: by-id-then-verified — the delegation is read inside the caller's organization above, and the function checks the actor in it
   const { error } = await owner.context.admin.rpc('end_responsibility_delegation', {
     p_delegation_id: delegationId,
     p_revoked_from: revokedFrom,

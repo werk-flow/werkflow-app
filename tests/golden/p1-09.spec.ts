@@ -17,7 +17,7 @@ import {
   renewCapabilityViaManagement,
 } from './support/steps/qualifications';
 import { expectGone, textInDom, visibleText } from './support/steps/shared';
-import { createJob } from './support/steps/work';
+import { createJob } from './support/steps/work-creation';
 
 // P1-09 — Teams and qualifications (@P1-09). One journey: a team and a
 // certification are created, a job requirement explains the strongest coverage

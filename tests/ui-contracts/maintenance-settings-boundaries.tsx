@@ -4,7 +4,7 @@ import { JobPreferences } from '@/components/settings/job-preferences';
 import type { AuftraegeColumnId, AuftraegeColumnPreferencesValues } from '@/lib/jobs/auftraege-table-columns';
 import { BannerProvider } from '@/components/ui/banner';
 import { holdWrite } from './held-write-boundary';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 declare global {
   interface Window {

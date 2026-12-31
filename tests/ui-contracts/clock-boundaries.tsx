@@ -6,11 +6,12 @@ import { TimeActivityDialog } from '@/components/time-activity-dialog';
 import { endSessionAfterCheck } from '@/components/shared/unsent-work-gate';
 import { BannerProvider } from '@/components/ui/banner';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
-import { CLOCK_ORGANIZATION_ID } from './clock-state-fixture';
+import { CLOCK_ORGANIZATION_ID, OPENED_JOB_ID } from './clock-state-fixture';
 
 function ClockCallerProbe() {
   const { clockIn, isReady, state, refresh, retry } = useClockState();
   const [open, setOpen] = useState(false);
+  const [jobPageOpen, setJobPageOpen] = useState(false);
   const [sessionEnd, setSessionEnd] = useState('');
   return (
     <>
@@ -63,6 +64,16 @@ function ClockCallerProbe() {
         Aktivitätsdialog prüfen
       </button>
       <TimeActivityDialog open={open} onOpenChange={setOpen} organizationId={CLOCK_ORGANIZATION_ID} />
+      {/* The job page passes its own job, as field-work-pack-time-section.tsx does. */}
+      <button type="button" onClick={() => setJobPageOpen(true)}>
+        Aktivität am Auftrag wählen
+      </button>
+      <TimeActivityDialog
+        open={jobPageOpen}
+        onOpenChange={setJobPageOpen}
+        organizationId={CLOCK_ORGANIZATION_ID}
+        preferredJobId={OPENED_JOB_ID}
+      />
       <ClockFAB />
     </>
   );

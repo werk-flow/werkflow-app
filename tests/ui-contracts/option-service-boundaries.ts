@@ -1,6 +1,7 @@
 import { pickerOptionSchema } from '@/lib/jobs/option-types';
 import type { JobEntityOption, JobOptionRequest, JobOptionResult } from '@/lib/jobs/option-types';
 import { z } from '@/lib/zod';
+import { answerReads } from './background-read-boundaries';
 
 // The fixtures send readable ids ('org-a', 'second'), so only the id format stays unchecked.
 const contractRequestSchema = pickerOptionSchema.extend({
@@ -43,10 +44,15 @@ window.optionContract = {
     settle({ success: false, error: 'held_failure' });
   },
 };
-/** The `entity-options` background read: held until the spec resolves or fails it. */
+/** The `entity-options` and `supplier-options` background reads: held until the spec resolves or fails it. */
 export function readEntityOptionContract(input: unknown): Promise<JobOptionResult> {
   // The raw request is kept: a parsed one would show the schema's defaults, not what the picker sent.
   if (!isContractRequest(input)) throw new Error(`Malformed option request: ${JSON.stringify(input)}`);
   window.optionContract.requests.push(input);
   return new Promise((resolve) => pending.push(resolve));
 }
+
+answerReads({
+  'entity-options': (input) => readEntityOptionContract(input),
+  'supplier-options': (input) => readEntityOptionContract(input),
+});
