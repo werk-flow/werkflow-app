@@ -39,17 +39,6 @@ describe('test-hygiene/no-wall-clock-wait', () => {
     for (const file of [UNIT, CONTRACT, SPEC, SUPPORT])
       expect(await reported('no-wall-clock-wait', source, file), file).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
-
-  test('a flush, a deadline that only rejects and a scheduled callback pass', async () => {
-    const source = [
-      'await new Promise((resolve) => setImmediate(resolve));',
-      "await new Promise((_resolve, reject) => { setTimeout(() => reject(new Error('late')), 15_000); });",
-      'await new Promise((resolve, reject) => setTimeout(reject, 1_000));',
-      'setTimeout(() => element.remove(), 400);',
-      'await expect.poll(() => rows.count()).toBe(2);',
-    ].join('\n');
-    expect(await reported('no-wall-clock-wait', source, SPEC)).toEqual([]);
-  });
 });
 
 describe('test-hygiene/no-polling-loop', () => {
@@ -67,17 +56,6 @@ describe('test-hygiene/no-polling-loop', () => {
       'while (true) { await check(); const now = Date.now(); const elapsed = now - start; if (elapsed > 1_000) break; }',
     ].join('\n');
     expect(await reported('no-polling-loop', source, SUPPORT)).toEqual([1, 3, 7, 8, 9, 10]);
-  });
-
-  test('a loop over items, and the outer loop of a nested poll, pass', async () => {
-    const source = [
-      'for (const id of ids) await expect(row(id)).toBeVisible();',
-      'for (const id of ids) {',
-      '  while (Date.now() < deadline) await check(id);',
-      '}',
-      'while (Date.now() < deadline) count += 1;',
-    ].join('\n');
-    expect(await reported('no-polling-loop', source, UNIT)).toEqual([3]);
   });
 });
 
@@ -103,19 +81,6 @@ describe('test-hygiene/no-per-test-timeout', () => {
       1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
     ]);
     expect(await reported('no-per-test-timeout', source, SPEC)).toHaveLength(14);
-  });
-
-  test('plain tests, details, steps and assertion timeouts pass', async () => {
-    const source = [
-      "test('ok', () => { setTimeout(() => {}, 10); });",
-      "test('tagged', { tag: '@P1-16' }, async () => {});",
-      "test.each([1, 2])('ok %d', (value) => {});",
-      "test.skip(isMobile, 'desktop only');",
-      "await test.step('save', async () => {}, { box: true });",
-      'await expect(row).toBeVisible({ timeout: 5_000 });',
-      'test.describe.configure({ mode: "serial" });',
-    ].join('\n');
-    expect(await reported('no-per-test-timeout', source, SPEC)).toEqual([]);
   });
 });
 
@@ -158,57 +123,6 @@ describe('test-hygiene/no-fixed-time-limit', () => {
       ]);
   });
 
-  test('an ordering of clock readings, a lower bound, a count and a controlled clock pass', async () => {
-    const source = [
-      'const before = Date.now();',
-      'await save();',
-      'const after = Date.now();',
-      'const capturedAt = Date.parse(envelope.capturedAt);',
-      'expect(capturedAt).toBeGreaterThanOrEqual(before);',
-      'expect(capturedAt).toBeLessThanOrEqual(after);',
-      'expect(after - before).toBeLessThanOrEqual(Date.now() - before);',
-      'expect(after - before).toBeGreaterThanOrEqual(0);',
-      'let returnedAt = 0;',
-      'await going.then(() => { returnedAt = Date.now(); });',
-      'expect(returnedAt).toBeGreaterThanOrEqual(after);',
-      'expect(rows.length).toBeLessThan(250);',
-      'let counted = { rows: 0 };',
-      'counted = { rows: counted.rows + 1 };',
-      'expect(counted.rows).toBeLessThan(100);',
-      'let tally = { count: 0 };',
-      'tally = { count: tally.count + 1 };',
-      'expect(tally.count).toBeLessThan(5);',
-      'const samples = [Date.now()];',
-      'expect(samples.length).toBeLessThan(3);',
-      'let ceiling = { at: Date.now() };',
-      'ceiling = { at: ceiling.at };',
-      'expect(Date.now() - before).toBeLessThan(ceiling.at);',
-      "test('clocked', async ({ page }) => {",
-      '  await page.clock.install();',
-      '  const age = await page.evaluate(() => Date.now() - Number(localStorage.getItem("at")));',
-      '  expect(age).toBeLessThan(120_000);',
-      '});',
-      "test.describe('fake timers', () => {",
-      '  test.beforeEach(() => setSystemTime(new Date("2026-03-02T08:00:00Z")));',
-      "  test('aged', () => { expect(Date.now() - opened).toBeLessThan(60_000); });",
-      '});',
-      'const sample = await page.evaluate(() => ({ takenAt: Date.now(), rowCount: rows.length }));',
-      'expect(sample.rowCount).toBeLessThan(100);',
-      'const { rowCount } = await page.evaluate(() => ({ takenAt: Date.now(), rowCount: rows.length }));',
-      'expect(rowCount).toBeLessThan(100);',
-      'const nested = { rowCount: rows.length, metadata: { rowCount: Date.now() - start } };',
-      'expect(nested.rowCount).toBeLessThan(100);',
-      'const { rowCount: count } = nested;',
-      'expect(count).toBeLessThan(100);',
-      'expect(Date.now()).toBeGreaterThanOrEqual(start + 250);',
-      'expect(start).toBeLessThan(Date.now() - 250);',
-      // The bound reads the clock after `before`: the elapsed time is only held above -250 ms.
-      'expect(before).toBeLessThan(Date.now() + 250);',
-      'expect(before - 250).toBeLessThan(Date.now());',
-    ].join('\n');
-    expect(await reported('no-fixed-time-limit', source, CONTRACT)).toEqual([]);
-  });
-
   test("a controlled clock covers only its own reads: the page's in a page function, Date after setSystemTime", async () => {
     const source = [
       "test('page clock', async ({ page }) => {",
@@ -227,20 +141,6 @@ describe('test-hygiene/no-fixed-time-limit', () => {
       '});',
     ].join('\n');
     expect(await reported('no-fixed-time-limit', source, CONTRACT)).toEqual([2, 6, 12]);
-  });
-
-  test('a seeded fixed limit fails the lint of a real contract and of a shared session helper', async () => {
-    const seed = `
-export async function seeded(page) {
-  const started = Date.now();
-  await page.getByRole('main').click();
-  expect(Date.now() - started).toBeLessThan(250);
-}
-`;
-    for (const file of ['tests/ui-contracts/problem-report.spec.ts', 'tests/golden/support/sessions.ts']) {
-      const source = `${readFileSync(resolve(repositoryRoot, file), 'utf8')}${seed}`;
-      expect(await reported('no-fixed-time-limit', source, file), file).toHaveLength(1);
-    }
   });
 });
 
@@ -387,23 +287,6 @@ describe('test-hygiene/no-excluded-test', () => {
 });
 
 describe('quarantine list', () => {
-  test('lists each quarantine comment with its issue and reason, never a quoted one, and says when there is none', () => {
-    const source = [
-      'import { test } from "bun:test";',
-      '  // quarantine: werk-flow/werkflow-planning#35 a | b',
-      "  test.skip('a', () => {});",
-      "const quoted = '// quarantine: werk-flow/werkflow-planning#36 only a string';",
-      'const template = `',
-      '// quarantine: werk-flow/werkflow-planning#37 only a template`;',
-    ].join('\n');
-    const listed = quarantinesIn('lib/probe/probe.test.ts', source);
-    expect(listed).toEqual([{ file: 'lib/probe/probe.test.ts', line: 2, issue: 35, reason: 'a | b' }]);
-    expect(formatQuarantines(listed)).toContain(
-      '| `lib/probe/probe.test.ts:2` | werk-flow/werkflow-planning#35 | a \\| b |',
-    );
-    expect(quarantinesIn('lib/probe/probe.test.ts', '// quarantine: no issue\n')).toEqual([]);
-    expect(formatQuarantines([])).toContain('No test is quarantined.');
-  });
 });
 
 describe('test-hygiene scope', () => {

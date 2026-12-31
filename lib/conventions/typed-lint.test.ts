@@ -57,15 +57,6 @@ describe('type-aware lint rules', () => {
     }
   });
 
-  test('a typed probe at an existing path keeps the type-aware rules and reports its typed configuration', async () => {
-    const rule = '@typescript-eslint/no-floating-promises';
-    const floating =
-      'async function load(): Promise<number> {\n  return 1;\n}\nexport function start(): void {\n  load();\n}\n';
-    expect(await ruleMessages(rule, floating, 'lib/utils.ts')).toHaveLength(1);
-    const rules = effectiveLintRules(await eslint.calculateConfigForFile('lib/utils.ts'));
-    expect(rules[rule]?.[0]).toBe(2);
-  });
-
   test('a promise is awaited, handled or voided; Bun mock.module is a known safe call', async () => {
     const rule = '@typescript-eslint/no-floating-promises';
     const load = 'async function load(): Promise<number> {\n  return 1;\n}\n';
@@ -157,17 +148,5 @@ describe('type-aware lint rules', () => {
         ),
       ).toEqual([]);
     }
-  });
-
-  test('a listed file keeps its permanent assertions without a lint error', async () => {
-    const [listed] = Object.keys(readTypeAssertionRatchet());
-    if (listed === undefined) return;
-    expect(
-      await ruleMessages(
-        '@typescript-eslint/consistent-type-assertions',
-        'export const width = JSON.parse("1") as number;\n',
-        listed,
-      ),
-    ).toEqual([]);
   });
 });

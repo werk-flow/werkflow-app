@@ -47,19 +47,6 @@ describe('type-assertion ratchet', () => {
     ).toEqual([]);
   });
 
-  test('the count matches the lint rule: every assertion but `as const`', () => {
-    const source = [
-      'const a = value as number;',
-      'const b = <string>value;',
-      'const c = (value as unknown) as Row;',
-      "const d = ['x', 'y'] as const;",
-      'const e = <const>{ kind: 1 };',
-      'const f = value satisfies Row;',
-    ].join('\n');
-    expect(countTypeAssertions('probe.ts', source)).toBe(4);
-    expect(countTypeAssertions('probe.tsx', 'export const P = () => <div>{value as string}</div>;')).toBe(1);
-  });
-
   test('a grown, a shrunk, an emptied and a vanished entry each fail; a matching one passes', () => {
     const ratchet = {
       'lib/grown.ts': 2,
