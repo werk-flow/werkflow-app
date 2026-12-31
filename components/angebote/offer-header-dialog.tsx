@@ -377,40 +377,44 @@ function OfferTextFields({
 }: Pick<HeaderFieldsProps, 'form' | 'setForm' | 'pending'>) {
   return (
     <>
-      <Field density="form" label="Einleitung" htmlFor="offer-opening-text">
-        <Textarea
-          value={form.openingText}
-          onChange={(event) => setForm({ ...form, openingText: event.target.value })}
-          maxLength={4000}
-          rows={3}
+      <div className="min-w-0 space-y-2">
+        <Field density="form" label="Einleitung" htmlFor="offer-opening-text">
+          <Textarea
+            value={form.openingText}
+            onChange={(event) => setForm({ ...form, openingText: event.target.value })}
+            maxLength={4000}
+            rows={3}
+            disabled={pending}
+          />
+        </Field>
+        <TextBlockPicker
+          kind="einleitung"
+          id="offer-opening-text-block"
+          label="Textbaustein in die Einleitung einfügen"
+          current={form.openingText}
+          onInsert={(openingText) => setForm({ ...form, openingText })}
           disabled={pending}
         />
-      </Field>
-      <TextBlockPicker
-        kind="einleitung"
-        id="offer-opening-text-block"
-        label="Textbaustein in die Einleitung einfügen"
-        current={form.openingText}
-        onInsert={(openingText) => setForm({ ...form, openingText })}
-        disabled={pending}
-      />
-      <Field density="form" label="Schluss" htmlFor="offer-closing-text">
-        <Textarea
-          value={form.closingText}
-          onChange={(event) => setForm({ ...form, closingText: event.target.value })}
-          maxLength={4000}
-          rows={3}
+      </div>
+      <div className="min-w-0 space-y-2">
+        <Field density="form" label="Schluss" htmlFor="offer-closing-text">
+          <Textarea
+            value={form.closingText}
+            onChange={(event) => setForm({ ...form, closingText: event.target.value })}
+            maxLength={4000}
+            rows={3}
+            disabled={pending}
+          />
+        </Field>
+        <TextBlockPicker
+          kind="schluss"
+          id="offer-closing-text-block"
+          label="Textbaustein in den Schluss einfügen"
+          current={form.closingText}
+          onInsert={(closingText) => setForm({ ...form, closingText })}
           disabled={pending}
         />
-      </Field>
-      <TextBlockPicker
-        kind="schluss"
-        id="offer-closing-text-block"
-        label="Textbaustein in den Schluss einfügen"
-        current={form.closingText}
-        onInsert={(closingText) => setForm({ ...form, closingText })}
-        disabled={pending}
-      />
+      </div>
     </>
   );
 }
