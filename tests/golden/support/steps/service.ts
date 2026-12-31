@@ -128,6 +128,7 @@ const MAINTENANCE_COPY = {
 const MAINTENANCE_TABS = {
   plans: /Pläne/,
   coverages: /Verträge/,
+  billing: /Abrechnung/,
 } as const;
 
 /** The buttons of a due row (maintenance-due-list.tsx). */

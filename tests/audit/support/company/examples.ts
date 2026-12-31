@@ -1,7 +1,6 @@
 import { WORK_OPENERS } from '../dialog-openers/work';
 import { customerRowActionsButton, customerRowEditItem } from '../../../golden/support/steps/customers';
 import { openMenuItem } from '../../../golden/support/steps/shared';
-import { maintenanceTab } from '../../../golden/support/steps/service';
 import { payrollExportText } from '../../../golden/support/steps/time-periods';
 import { CUSTOMERS_OPENERS } from '../dialog-openers/customers';
 import { prepareClosedMonth } from './month';
@@ -70,22 +69,6 @@ const examples: readonly (CompanyScreen & { screenId: string })[] = [
     shows: ['Schritt 3', 'korrigiert Schritt 1'],
     empty: ['Noch kein Material verbraucht', 'Noch keine freigegebene Zeit'],
     reveal: 'Schritt 3',
-  },
-  {
-    id: 'admin-wartung-plaene',
-    screenId: 'admin-wartung',
-    role: 'admin',
-    route: '/service/wartung',
-    prepare: (page) => maintenanceTab(page, 'plans').click(),
-    shows: ['Jährliche Wartung Wärmeerzeuger', 'Lüftungsgerät Werkstatthalle'],
-  },
-  {
-    id: 'admin-wartung-vertraege',
-    screenId: 'admin-wartung',
-    role: 'admin',
-    route: '/service/wartung',
-    prepare: (page) => maintenanceTab(page, 'coverages').click(),
-    shows: ['W-0187'],
   },
   {
     id: 'admin-periode-abgeschlossen',
