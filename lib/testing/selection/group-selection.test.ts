@@ -598,10 +598,10 @@ test('every product, migration or dependency change runs both lab groups; a docs
 test('changed-spec-first: a group whose own spec or test support changed is tier 0; harness and product changes decide no order', () => {
   const inputs = [
     'tests/golden/p1-13.spec.ts',
-    'tests/golden/support/steps/work.ts',
+    'tests/golden/support/steps/work-lifecycle.ts',
     'lib/testing/runner/run-policy.ts',
   ];
-  expect(changedTestTier(inputs, ['tests/golden/support/steps/work.ts'])).toBe(0);
+  expect(changedTestTier(inputs, ['tests/golden/support/steps/work-lifecycle.ts'])).toBe(0);
   expect(changedTestTier(inputs, ['tests/golden/p1-13.spec.ts', 'components/ui/dialog.tsx'])).toBe(0);
   expect(changedTestTier(inputs, ['lib/testing/runner/run-policy.ts'])).toBe(1);
   expect(changedTestTier(inputs, ['components/ui/dialog.tsx'])).toBe(1);
