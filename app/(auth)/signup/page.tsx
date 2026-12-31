@@ -50,6 +50,7 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
   let invitedEmail: string | null = null;
   if (inviteCode) {
     // Use the RPC function to look up invite by code (bypasses RLS)
+    // tenant-scope: cross-organization-by-design — looks up one invitation by its unguessable code before the caller has an account
     const { data: inviteData, error: inviteError } = await createSupabaseAdminClient().rpc(
       'get_invite_by_code',
       { p_invite_code: inviteCode },

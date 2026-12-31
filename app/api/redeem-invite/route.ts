@@ -59,6 +59,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: 'unexpected_error' }, { status: 503 });
     }
 
+    // tenant-scope: cross-organization-by-design — the invite code names the organization, and only the verified user joins it
     const { data: redeemResult, error: redeemError } = await createSupabaseAdminClient().rpc(
       'redeem_organization_invite_for_user',
       {

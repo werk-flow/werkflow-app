@@ -7,7 +7,7 @@ import { SectionError } from '@/components/ui/section-error';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
 import type { FilterState } from '@/lib/jobs/unified-list';
-import { focusLateArrival } from '@/lib/ui/focus-on-mount';
+import { focusLateArrival, focusLayerRetry, OPEN_LAYER } from '@/lib/ui/focus-on-mount';
 import { moduleDownload } from '@/lib/ui/module-download';
 import { formatGermanDate } from '@/lib/utils';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
@@ -63,18 +63,6 @@ function FieldPlaceholder({ type }: { type?: boolean }) {
   );
 }
 
-const OPEN_LAYER = '[role="dialog"][data-state="open"]';
-
-/** Hovering another filter can also restart the shared download and remove this button. */
-function focusFilterRetry(button: HTMLButtonElement | null) {
-  if (!button) return;
-  const layer = button.closest<HTMLElement>(OPEN_LAYER);
-  if (layer && document.activeElement === layer) button.focus();
-  return () => {
-    if (document.activeElement === button && layer?.matches(OPEN_LAYER)) layer.focus();
-  };
-}
-
 function LazyFields({ first, ...props }: JobFilterFieldsProps & { first: boolean }) {
   const { id, kind, undatedLabel } = props;
   const download = fields.useDownload();
@@ -87,7 +75,7 @@ function LazyFields({ first, ...props }: JobFilterFieldsProps & { first: boolean
     return first ? (
       <SectionError
         title="Filter konnten nicht geladen werden"
-        retryRef={focusFilterRetry}
+        retryRef={focusLayerRetry}
         onRetry={fields.preload}
       />
     ) : null;
