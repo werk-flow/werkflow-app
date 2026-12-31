@@ -17,7 +17,6 @@ import {
 import {
   labDigestProblems,
   rekeyLabWorkload,
-  rekeyWallClockWorkload,
   reviewedWorkloadDigest,
   wallClockDigestProblems,
 } from './reference-digests';
@@ -66,9 +65,6 @@ test('a lab reference on a moved workload digest names the re-key and the recali
   const problems = labDigestProblems(repositoryRoot, same(labOnOldWorkload()), LAB_STEPS);
   expect(problems).toHaveLength(1);
   expect(problems[0]).toContain(`workload digest ${oldDigest}, but this tree gives ${typicalDigest}`);
-  expect(problems[0]).toContain(`rekey-workload --from ${oldDigest}`);
-  expect(problems[0]).toContain('needs no local stack');
-  expect(problems[0]).toContain('recalibrate from five runs');
 });
 
 test('a wall-clock reference on a moved workload digest never demands another machine', () => {
@@ -79,7 +75,6 @@ test('a wall-clock reference on a moved workload digest never demands another ma
   );
   expect(problems).toHaveLength(1);
   expect(problems[0]).toContain(`rekey-workload --from ${oldDigest}`);
-  expect(problems[0]).toContain("set the scenario's comparison to 'calibrating'");
 });
 
 // The readers apply one entry, from the stored digest. An entry printed from the

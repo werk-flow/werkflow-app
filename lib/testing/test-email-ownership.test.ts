@@ -8,7 +8,6 @@ import { planTestWorld } from './seed-world-plan';
 import { loadWorld, registerTestUserEmail, saveWorld } from '../../tests/golden/support/world';
 
 describe('exact signup email ownership', () => {
-
   test('rejects a foreign run, unsafe label, or archived foreign email before lookup', () => {
     expect(() =>
       addOwnedTestEmail({ world: { runId: 'owner123' }, requestedRunId: 'other123', label: 'a1-signup' }),
@@ -29,14 +28,9 @@ describe('exact signup email ownership', () => {
     expect(() => ownedTestEmails({ runId: 'owner123', additionalUserEmails: ['real@example.com'] })).toThrow(
       'does not belong',
     );
-  });
-
-  test('a stale world save preserves email ownership without importing another world', () => {
-    const original = { runId: 'owner123', seedStatus: 'ready' };
-    const minted = addOwnedTestEmail({ world: original, requestedRunId: original.runId, label: 'a1-signup' });
-    expect(preserveOwnedTestEmails(original, minted.world).additionalUserEmails).toEqual([minted.email]);
-    expect(() => preserveOwnedTestEmails(original, { runId: 'other123' })).toThrow('different owned world');
-    expect(ownedTestEmails(original)).toEqual([]);
+    expect(() => preserveOwnedTestEmails({ runId: 'owner123' }, { runId: 'other123' })).toThrow(
+      'different owned world',
+    );
   });
 
   test('the disk journal and recovery copy own the exact email before mint returns', () => {

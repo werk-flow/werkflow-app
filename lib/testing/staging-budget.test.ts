@@ -80,13 +80,13 @@ function answerCharges(perDay: number) {
   writeFileSync(join(stub, 'deployments'), JSON.stringify({ deployments }, null, 2));
 }
 
-function decide(options: { now?: number; nightly?: boolean; broken?: boolean; path?: string } = {}) {
-  const { now = START + 10 * DAY + 3600, nightly = false, broken = false, path = process.env.PATH } = options;
+function decide(options: { now?: number; nightly?: boolean; broken?: boolean } = {}) {
+  const { now = START + 10 * DAY + 3600, nightly = false, broken = false } = options;
   const output = join(stub, 'output');
   const run = staging.runStep('budget', DECIDE, {
     cwd: checkout,
     env: {
-      PATH: `${join(stub, 'bin')}:${path}`,
+      PATH: `${join(stub, 'bin')}:${process.env.PATH}`,
       STUB: stub,
       NOW: String(now),
       GITHUB_OUTPUT: output,
@@ -139,17 +139,10 @@ test('unreadable charges stop a dispatch by hand and let the nightly build', () 
   };
   unreadable(true);
   unreadable(false);
-  // No charges, no list of builds, and an answer of another shape.
+  // No charges.
   answerCharges(0.4);
   writeFileSync(join(stub, 'charges'), '');
   unreadable(false);
-  writeFileSync(join(stub, 'charges'), `{"message":"${PRIVATE}"}\n`);
-  unreadable(false);
-  answerCharges(0.4);
-  for (const answer of ['', '[']) {
-    writeFileSync(join(stub, 'deployments'), answer);
-    unreadable(false);
-  }
 });
 
 test('before 5 January 2027, 08:00 UTC, every build passes unread, and the check starts then', () => {

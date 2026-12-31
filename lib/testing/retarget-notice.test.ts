@@ -2,22 +2,9 @@
 // on the new base (.github/workflows/retarget-notice.yml). The workflow holds no Check: its runs on
 // title and body edits must never displace ci.yml's.
 import { expect, test } from 'bun:test';
-import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { readWorkflow } from './ci-workflow';
-import { temporaryDirectory } from './temporary-directory';
 
 const notice = readWorkflow('retarget-notice.yml');
-
-// Records each call; a comment's body lands in `comment`.
-const GH_STUB = `#!/usr/bin/env bash
-echo "$*" >> "$STUB/gh.calls"
-previous=
-for argument in "$@"; do
-  if test "$previous" = -f && [[ "$argument" == body=* ]]; then printf '%s' "\${argument#body=}" > "$STUB/comment"; fi
-  previous="$argument"
-done
-`;
 
 test('only a base change comments, and the workflow reports no Check', () => {
   // Not pull_request_target, which GitHub blocks by default in public repositories from 2026-12-02.

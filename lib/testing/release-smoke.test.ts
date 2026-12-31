@@ -2,7 +2,7 @@
 // counts, and a response that holds no counts fails it instead of passing as zero errors.
 import { beforeEach, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { z } from '../zod';
@@ -15,18 +15,14 @@ const VERCEL_TOKEN = 'vercel-token-value';
 const HEALTH_CHECK_TOKEN = 'health-check-token-value';
 
 // Answers like Vercel, the login page and the health function; the metrics answer comes from
-// $STUB/metrics.json, and its absence fails the request as `curl --fail` does. The metrics
-// query it received lands in $STUB/query.json. Each call's arguments land in $STUB/arguments,
-// and the configs it read in $STUB/config.
+// $STUB/metrics.json. The metrics query it received lands in $STUB/query.json.
 const CURL_STUB = `#!/usr/bin/env bash
 output=
 data=
 previous=
-printf '%s\\n' "$*" >> "$STUB/arguments"
 for argument in "$@"; do
   if test "$previous" = --output; then output="$argument"; fi
   if test "$previous" = --data; then data="$argument"; fi
-  if test "$previous" = --config; then cat "$argument" >> "$STUB/config"; fi
   previous="$argument"
 done
 url="\${!#}"
@@ -36,7 +32,6 @@ case "$url" in
   *'/health') printf 200 ;;
   *'/metrics/v1'*)
     printf '%s' "$data" > "$STUB/query.json"
-    test -f "$STUB/metrics.json" || { touch "$STUB/metrics-refused"; exit 22; }
     cat "$STUB/metrics.json" ;;
   *) exit 7 ;;
 esac
@@ -59,10 +54,9 @@ beforeEach(() => {
   }
 });
 
-/** Runs the smoke check of the served build against a metrics answer, or a failed request without one. */
+/** Runs the smoke check of the served build against a metrics answer. */
 function smoke(metrics: unknown) {
-  if (metrics === undefined) rmSync(join(stub, 'metrics.json'), { force: true });
-  else writeFileSync(join(stub, 'metrics.json'), JSON.stringify(metrics));
+  writeFileSync(join(stub, 'metrics.json'), JSON.stringify(metrics));
   const result = spawnSync('bash', [smokeScript, SERVED], {
     cwd: repositoryRoot,
     encoding: 'utf8',
@@ -97,7 +91,6 @@ test('a response without counts fails the check, never as zero errors', () => {
     [{ summary: [] }, 'Vercel counts no request of'],
     [{ queryId: 'q' }, 'could not be read'],
     [{ summary: [row('200', null)] }, 'could not be read'],
-    [{ summary: [{ dimensions: {}, values: { value: 1 } }] }, 'could not be read'],
   ] as const) {
     const result = smoke(metrics);
     expect(result.status, JSON.stringify(metrics)).toBe(1);

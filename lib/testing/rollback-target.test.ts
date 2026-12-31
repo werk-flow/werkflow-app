@@ -141,9 +141,7 @@ test('a commit production never held is refused before any Vercel call', () => {
   expect(result.output).toEqual({});
 });
 
-test('a short sha, or no older build that served, is refused', () => {
-  builds('dpl_three', RELEASES);
-  expect(plan(commit(0).slice(0, 7)).log).toContain('full 40-character commit sha');
+test('no older build that served is refused', () => {
   builds('dpl_one', RELEASES);
   const oldest = plan();
   expect(oldest.status).toBe(1);

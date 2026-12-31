@@ -1,7 +1,6 @@
 // Only the PROD inspection job reads PROD, with its own read-only token, and a workstation run of
 // either PROD script fails naming that job (.github/workflows/prod-inspect.yml).
 import { expect, test } from 'bun:test';
-import { spawnSync } from 'node:child_process';
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
@@ -24,8 +23,7 @@ const steps = (job: string): Record<string, unknown>[] => {
   return Array.isArray(list) ? list : [];
 };
 
-test('it runs daily and by hand, with the auth sync only by hand', () => {
-  expect(inspection.at('on', 'schedule')).toEqual([{ cron: '0 6 * * *' }]);
+test('it runs on main only, and the auth sync only when chosen', () => {
   expect(inspection.at('on', 'workflow_dispatch', 'inputs', 'auth')).toMatchObject({
     type: 'choice',
     default: 'skip',

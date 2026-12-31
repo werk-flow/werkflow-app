@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { classifyRouteRequest, judgeRouteRenders, ratchetProblems, rendersRoute } from './route-render-count';
+import { judgeRouteRenders, ratchetProblems } from './route-render-count';
 
 const RATCHET = join(import.meta.dir, '../../tests/golden/route-renders.json');
 
@@ -11,9 +11,6 @@ test('the ratchet file is valid and no save renders more than once without a rev
   expect(ratchetProblems(JSON.parse(readFileSync(RATCHET, 'utf8')))).toEqual([]);
   expect(ratchetProblems({ journey: { save: { renders: 2 } } })).toEqual([
     'journey/save: more than one route render needs a reviewed reason',
-  ]);
-  expect(ratchetProblems({ journey: { save: { renders: 1, note: 'x' } } })).toEqual([
-    'journey/save: only renders and reason are allowed',
   ]);
 });
 

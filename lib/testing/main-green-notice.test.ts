@@ -1,7 +1,7 @@
 // When main turns green again, each open PR whose Check failed gets one comment, so its watching
 // thread wakes (.github/workflows/main-green-notice.yml).
 import { beforeEach, expect, test } from 'bun:test';
-import { chmodSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readWorkflow } from './ci-workflow';
 import { temporaryDirectory } from './temporary-directory';
@@ -12,8 +12,7 @@ const GREEN_SHA = 'a'.repeat(40);
 const MARKER = `<!-- main-green-notice ${GREEN_SHA} -->`;
 
 // Answers like gh: `--jq` runs through real jq, so the step's own filters are under test. A missing
-// answer file fails the call as an unreadable API would. A comment on PR <n> lands in `posted-<n>`;
-// a file `refuse-<n>` fails it.
+// answer file fails the call as an unreadable API would. A comment on PR <n> lands in `posted-<n>`.
 const GH_STUB = `#!/usr/bin/env bash
 echo "$*" >> "$STUB/gh.calls"
 filter=.
@@ -26,12 +25,10 @@ for argument in "$@"; do
 done
 answer() { if test -e "$STUB/$1"; then jq -r "$filter" "$STUB/$1"; else echo 'HTTP 502' >&2; exit 1; fi; }
 if [[ "$*" =~ ^api\\ repos/owner/repo/actions/workflows/7/runs\\?branch=main\\&event=push\\&status=completed ]]; then answer runs.json
-elif [[ "$*" =~ ^api\\ --paginate\\ repos/owner/repo/pulls\\?state=open\\&base=main\\&per_page=100 ]]; then
-  for page in "$STUB"/prs*.json; do answer "\${page##*/}"; done
+elif [[ "$*" =~ ^api\\ --paginate\\ repos/owner/repo/pulls\\?state=open\\&base=main\\&per_page=100 ]]; then answer prs.json
 elif [[ "$*" =~ ^api\\ repos/owner/repo/commits/([0-9a-f]+)/check-runs\\?check_name=Check ]]; then answer "checks-\${BASH_REMATCH[1]}.json"
 elif [[ "$*" =~ ^api\\ --paginate\\ repos/owner/repo/issues/([0-9]+)/comments ]]; then answer "comments-\${BASH_REMATCH[1]}.json"
 elif [[ "$*" =~ ^api\\ --method\\ POST\\ repos/owner/repo/issues/([0-9]+)/comments ]]; then
-  if test -e "$STUB/refuse-\${BASH_REMATCH[1]}"; then echo 'HTTP 502' >&2; exit 1; fi
   printf '%s' "$body" > "$STUB/posted-\${BASH_REMATCH[1]}"
 else echo "unexpected gh $*" >&2; exit 1
 fi

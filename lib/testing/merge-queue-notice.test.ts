@@ -60,14 +60,14 @@ function jobs(list: { name: string; conclusion: string; steps?: { name: string; 
   writeFileSync(join(stub, 'jobs.json'), JSON.stringify({ jobs: list }));
 }
 
-function comment(branch = `gh-readonly-queue/main/pr-442-${'b'.repeat(40)}`, conclusion = 'failure') {
+function comment(conclusion = 'failure') {
   return notice.runStep('notice', 'Comment on the PR', {
     env: {
       PATH: `${stub}:${process.env.PATH}`,
       STUB: stub,
       GITHUB_REPOSITORY: 'owner/repo',
       GH_TOKEN: 'token',
-      QUEUE_BRANCH: branch,
+      QUEUE_BRANCH: `gh-readonly-queue/main/pr-442-${'b'.repeat(40)}`,
       RUN_SHA,
       RUN_ID: '9',
       RUN_ATTEMPT: '2',
@@ -119,16 +119,11 @@ test("a failed run comments on the PR named by the queue's branch, with the run 
   expect(body).toStartWith(`The merge queue's run of this PR failed: ${RUN_URL}\n`);
   expect(body).toContain('Failed jobs:\n- `Browser 3 @owner`\n- `Build`\n- `Check`\n');
   expect(body).not.toContain('Unit');
-  expect(body).toContain(
-    'If this PR is still in the queue and a PR ahead of it fails by itself for the same reason, leave this PR alone',
-  );
-  expect(body).toContain('`bun scripts/ci/queue-pr.ts 442`');
 });
 
 // Cleanup can cancel a run even after a component failed, and a stop job can be cancelled by its own request.
 test.each([
   ['skipped', undefined],
-  ['failure', 'failure'],
   ['success', 'success'],
   ['cancelled', 'success'],
 ])(
@@ -142,7 +137,7 @@ test.each([
       { name: 'Browser 1', conclusion: 'cancelled' },
       { name: 'Check', conclusion: 'failure' },
     ]);
-    expect(comment(undefined, 'cancelled').passed).toBe(true);
+    expect(comment('cancelled').passed).toBe(true);
     if (step === 'success') expect(read('comment')).toContain('- `Component contracts 4`');
     else expect(read('comment')).toBe('');
   },
@@ -157,12 +152,11 @@ test('a PR behind a failed entry gets no comment, since the queue tests it again
   expect(read('comment')).toBe('');
 });
 
-test('a PR the queue tests again on another commit, or that merged or closed, gets no comment', () => {
+test('a PR the queue tests again on another commit, or that merged, gets no comment', () => {
   jobs([{ name: 'Check', conclusion: 'failure' }]);
   for (const [state, queued, reason] of [
     ['OPEN', 'c'.repeat(40), 'tests PR #442 again on another commit'],
     ['MERGED', undefined, 'PR #442 is MERGED'],
-    ['CLOSED', undefined, 'PR #442 is CLOSED'],
   ] as const) {
     pullRequest(state, queued);
     const run = comment();

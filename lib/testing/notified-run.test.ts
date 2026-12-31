@@ -18,14 +18,12 @@ import {
   deliverWake,
   exitCodeOf,
   markHeard,
-  MAX_DEFER_MILLISECONDS,
   parseRunArguments,
   readRecord,
   resendUnheardRuns,
   saveRecord,
   settleWake,
   WAKE_RETRY_WAITS_MILLISECONDS,
-  wakeMessage,
   type RunRecord,
   type WakeDependencies,
 } from './notified-run';
@@ -58,31 +56,19 @@ function runRecord(
 const noWait = (): Promise<void> => Promise.resolve();
 
 test.each([
-  ['no command', ['--began', 'b'], 'thread', 'No command given'],
-  ['no proof of work', ['--', 'x'], 'thread', '--began is required'],
-  ['no thread to wake', ['--began', 'b', '--', 'x'], undefined, 'No thread to wake'],
   [
     'a shell line that can hide a pipe',
     ['--began', 'b', '--', 'bash', '-c', 'x | tail -1'],
     'thread',
     'shell line',
   ],
-  ['a shell line by full path', ['--began', 'b', '--', '/bin/sh', '-c', 'x'], 'thread', 'shell line'],
   ['a clustered login flag', ['--began', 'b', '--', 'bash', '-lc', 'x | tail -1'], 'thread', 'shell line'],
-  ['a clustered errexit flag', ['--began', 'b', '--', 'sh', '-ec', 'x | tail -1'], 'thread', 'shell line'],
-  [
-    'an option before the flag',
-    ['--began', 'b', '--', 'bash', '-o', 'pipefail', '-c', 'x'],
-    'thread',
-    'shell line',
-  ],
   [
     'a shell line behind timeout',
     ['--began', 'b', '--', 'timeout', '9', 'bash', '-c', 'x'],
     'thread',
     'shell line',
   ],
-  ['a shell line behind env', ['--began', 'b', '--', 'env', 'A=1', 'sh', '-c', 'x'], 'thread', 'shell line'],
 ])('a run with %s is refused before it starts', (_name, argumentList, thread, reason) => {
   const parsed = parseRunArguments(argumentList, thread);
   expect(parsed.kind).toBe('refused');

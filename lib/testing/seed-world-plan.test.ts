@@ -1,9 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { assertWorldSeedComplete, planTestWorld, seedOwnedWorld, worldName } from './seed-world-plan';
+import { assertWorldSeedComplete, planTestWorld, seedOwnedWorld } from './seed-world-plan';
 import { expectDefined } from './spec-support/expect-defined';
 
 describe('owned seed initialization', () => {
-
   test('no run id starts like a phone number or an IBAN, which the report scrubber would replace', () => {
     const runIds = Array.from({ length: 200 }, () => planTestWorld().runId);
     expect(runIds.filter((runId) => !/^[a-f]\d/.test(runId))).toEqual([]);

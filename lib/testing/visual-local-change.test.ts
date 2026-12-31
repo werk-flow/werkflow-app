@@ -25,8 +25,7 @@ function image(width: number, height: number, black: readonly (readonly [number,
   return Buffer.concat([
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
     chunk('IHDR', header),
-    // Store rows without compression so moving a block keeps the file length.
-    chunk('IDAT', deflateSync(raw, { level: 0 })),
+    chunk('IDAT', deflateSync(raw)),
     chunk('IEND', Buffer.alloc(0)),
   ]);
 }
@@ -36,7 +35,6 @@ function block(left: number, top: number, width: number, height: number): [numbe
 }
 
 describe('densestWindow', () => {
-
   test('counts a small changed element whole, even across a cell edge', () => {
     // 10 × 2 pixels from x 12 to 21 straddle the edge of two half-window cells.
     const found = densestWindow(image(96, 64, block(12, 30, 10, 2)), image(96, 64));

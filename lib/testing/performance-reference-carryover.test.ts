@@ -3,13 +3,7 @@
 import { expect, test } from 'bun:test';
 
 import baselineFile from './performance-baselines.json';
-import { MEASUREMENT_VERSION } from './measured-scenarios';
-import {
-  carryOverReferences,
-  readReferenceCarryover,
-  type PerformanceBaselines,
-} from './performance-baselines';
-import { performanceContextFixture } from './fixtures/performance';
+import { readReferenceCarryover } from './performance-baselines';
 
 test('every carry-over entry re-keys a reviewed reference; a stale entry is deleted', () => {
   const recorded = baselineFile.baselines.map(

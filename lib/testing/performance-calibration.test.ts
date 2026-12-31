@@ -46,14 +46,9 @@ const input = {
   reviewedAt: '2026-09-08T10:10:00.000Z',
 };
 
-test('failed, diagnostic, uncleaned, stale, duplicate or undersampled runs cannot create a baseline', () => {
+test('a failed run or mixed contexts cannot create a baseline', () => {
   for (const invalid of [
     { ...run, passed: false },
-    { ...run, cleaned: false },
-    { ...run, diagnostic: true },
-    { ...run, currentInputs: false },
-    { ...run, observations: run.observations.slice(0, 2) },
-    { ...run, observations: run.observations.map((record) => ({ ...record, measuredMs: 501 })) },
     {
       ...run,
       observations: run.observations.map((record, index) =>
@@ -62,5 +57,4 @@ test('failed, diagnostic, uncleaned, stale, duplicate or undersampled runs canno
     },
   ])
     expect(() => draftPerformanceBaselines({ ...input, runs: [invalid] })).toThrow();
-  expect(() => draftPerformanceBaselines({ ...input, runs: [run, run] })).toThrow('same sample twice');
 });

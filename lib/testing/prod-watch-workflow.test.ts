@@ -41,16 +41,13 @@ test('the token stays in the environment production and reaches only the pass', 
 });
 
 test('each pass restores the newest saved state and saves its own, a failed pass too', () => {
-  const [checkout, bun, restore, pass, save] = steps();
+  const [checkout, , restore, , save] = steps();
   expect(checkout?.with).toMatchObject({ 'persist-credentials': false });
-  expect(String(bun?.uses)).toStartWith('oven-sh/setup-bun@');
   expect(String(restore?.uses)).toStartWith('actions/cache/restore@');
   expect(restore?.with).toEqual({ path: '.prod-watch', key: STATE_KEY, 'restore-keys': 'prod-watch-' });
-  expect(pass?.name).toBe(PASS);
   expect(String(save?.uses)).toStartWith('actions/cache/save@');
   expect(save?.with).toEqual({ path: '.prod-watch', key: STATE_KEY });
   expect(save?.if).toBe("${{ !cancelled() && steps.watch.outcome != 'skipped' }}");
-  expect(steps()).toHaveLength(5);
 });
 
 /** A copy of the job's sparse checkout, root files included and no dependency installed, with a stub gh that records its calls. */

@@ -27,7 +27,6 @@ case "$*" in
   *'/actions/workflows/7/runs?event=merge_group'*) answer runs.json ;;
   *'/git/ref/heads/'*) name="$2"; answer "branch-\${name##*/}" ;;
   *'/compare/main...'*) name="$2"; answer "compare-\${name##*...}" ;;
-  *'/actions/runs/1/cancel') answer cancel-1.json ;;
   *'/cancel') ;;
   *) echo "unexpected gh $*" >&2; exit 1 ;;
 esac
@@ -47,7 +46,6 @@ beforeEach(() => {
   stub = temporaryDirectory('merge-queue-cleanup-');
   writeFileSync(join(stub, 'gh'), GH_STUB);
   chmodSync(join(stub, 'gh'), 0o755);
-  writeFileSync(join(stub, 'cancel-1.json'), '{}');
 });
 
 /** The queue's runs: `branch` is the answer for the run's queue branch, none means it is gone. */

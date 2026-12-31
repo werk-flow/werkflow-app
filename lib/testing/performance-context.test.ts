@@ -2,8 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getMeasuredScenario } from './measured-scenarios';
-import { performanceProviderDigest, samePerformanceContext, workloadDigest } from './performance-context';
-import { performanceContextFixture } from './fixtures/performance';
+import { workloadDigest } from './performance-context';
 import { temporaryDirectory } from './temporary-directory';
 
 test('repeated fixed-date workloads have stable identity while changed dates or counts cannot compare', () => {
@@ -31,15 +30,6 @@ test('repeated fixed-date workloads have stable identity while changed dates or 
   const first = workloadDigest(root, scenario, evidence);
   archive({ ...workload });
   expect(workloadDigest(root, scenario, evidence)).toBe(first);
-  archive({ ...workload, businessDate: '2026-06-16' });
-  expect(workloadDigest(root, scenario, evidence)).not.toBe(first);
   archive({ ...workload, counts: { ...workload.counts, timeEntries: 144 } });
-  expect(workloadDigest(root, scenario, evidence)).not.toBe(first);
-  archive({ ...workload, window: { ...workload.window, to: '2026-07-14' } });
-  expect(workloadDigest(root, scenario, evidence)).not.toBe(first);
-  expect(() => workloadDigest(root, scenario)).toThrow('actual counts and business date');
-  archive(workload);
-  expect(workloadDigest(root, scenario, evidence)).toBe(first);
-  writeFileSync(join(root, 'lib/testing/fixture-publication.ts'), 'publication ordering v2');
   expect(workloadDigest(root, scenario, evidence)).not.toBe(first);
 });

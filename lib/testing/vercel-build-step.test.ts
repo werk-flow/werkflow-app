@@ -41,7 +41,7 @@ function answer(status: number, project: Record<string, unknown>) {
 }
 
 /** Runs the weekly check against the stubbed API and fails the test if the token ever prints. */
-function check(extraEnv: Record<string, string> = {}) {
+function check() {
   const result = spawnSync('bash', [script, 'https://api.vercel.com/v9/projects/prj_test'], {
     encoding: 'utf8',
     env: {
@@ -50,7 +50,6 @@ function check(extraEnv: Record<string, string> = {}) {
       STUB: stub,
       VERCEL_TOKEN: TOKEN,
       GITHUB_OUTPUT: join(stub, 'output'),
-      ...extraEnv,
     },
   });
   const printed = `${result.stdout}${result.stderr}`;
@@ -59,7 +58,6 @@ function check(extraEnv: Record<string, string> = {}) {
 }
 
 describe('the committed command', () => {
-
   /** Runs the committed command with Vercel's variables; Vercel's convention: exit 1 builds, exit 0 skips. */
   function decides(env: Record<string, string>) {
     return spawnSync('sh', ['-c', committed[0] ?? 'exit 2'], {

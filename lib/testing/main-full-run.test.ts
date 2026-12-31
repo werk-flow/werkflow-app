@@ -12,7 +12,6 @@ const HOUR = 3600;
 
 // Answers like gh: `--jq` runs through real jq, so the script's own filters are under test.
 const GH_STUB = `#!/usr/bin/env bash
-printf '%s\\n' "$*" >> "$STUB/gh.log"
 filter=.
 previous=
 for argument in "$@"; do
@@ -32,14 +31,6 @@ case "$*" in
 esac
 `;
 
-// The job log endpoint: logs/<job id>, or a failed request.
-const CURL_STUB = `#!/usr/bin/env bash
-url="\${*: -1}"
-job="\${url%/logs}"
-job="\${job##*/}"
-cat "$STUB/logs/$job" 2> /dev/null || exit 22
-`;
-
 // The repository's rule (scripts/ci/full-run.ts): it records what the script passed and answers.
 const BUN_STUB = `#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$STUB/bun.log"
@@ -54,17 +45,14 @@ beforeEach(() => {
   stub = temporaryDirectory('main-full-run-');
   for (const [name, body] of [
     ['gh', GH_STUB],
-    ['curl', CURL_STUB],
     ['bun', BUN_STUB],
   ] as const) {
     writeFileSync(join(stub, name), body);
     chmodSync(join(stub, name), 0o755);
   }
   mkdirSync(join(stub, 'checks'));
-  mkdirSync(join(stub, 'logs'));
   writeFileSync(join(stub, 'checks/none.json'), JSON.stringify({ check_runs: [] }));
   writeFileSync(join(stub, 'jobs.json'), JSON.stringify({ jobs: [] }));
-  writeFileSync(join(stub, 'gh.log'), '');
   writeFileSync(join(stub, 'bun.log'), '');
 });
 

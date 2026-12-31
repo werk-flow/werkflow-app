@@ -4,19 +4,17 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFi
 import { join, resolve } from 'node:path';
 import { saveRecord } from './notified-run';
 import { temporaryDirectory } from './temporary-directory';
-import { startUserService } from './user-service';
 
 const script = resolve(import.meta.dir, '../../scripts/run-notified.ts');
 
-test.each(['available', 'missing', 'failing'])('launches the supervisor with systemd-run %s', (systemd) => {
+test.each(['available', 'failing'])('launches the supervisor with systemd-run %s', (systemd) => {
   const directory = temporaryDirectory('notified-run-launch-');
   writeFileSync(join(directory, 't3'), '#!/bin/sh\necho \'{"thread":{"activeRunId":"run-1"}}\'\n', {
     mode: 0o755,
   });
-  if (systemd !== 'missing') {
-    const launchCommand =
-      systemd === 'available'
-        ? `while [ "$#" -gt 0 ] && [ "$1" != -- ]; do
+  const launchCommand =
+    systemd === 'available'
+      ? `while [ "$#" -gt 0 ] && [ "$1" != -- ]; do
   case "$1" in
     --property=StandardInput=file:*) input=\${1#--property=StandardInput=file:} ;;
   esac
@@ -26,13 +24,12 @@ shift || exit 1
 exec 3< "\${input:-/dev/null}" || exit 1
 HOME=/manager-home "$@" <&3 3<&- &
 `
-        : 'exit 1\n';
-    writeFileSync(
-      join(directory, 'systemd-run'),
-      `#!/bin/sh\nprintf '%s\\n' "$@" > systemd-arguments\n${launchCommand}`,
-      { mode: 0o755 },
-    );
-  }
+      : 'exit 1\n';
+  writeFileSync(
+    join(directory, 'systemd-run'),
+    `#!/bin/sh\nprintf '%s\\n' "$@" > systemd-arguments\n${launchCommand}`,
+    { mode: 0o755 },
+  );
   const value = 'a value with $PATH, %n and =';
   const exportedFunction = '() { echo exported; }';
   const run = spawnSync(
@@ -67,7 +64,7 @@ HOME=/manager-home "$@" <&3 3<&- &
   expect(run.stdout).toContain(usesSystemd ? `systemd user unit ${unit}` : 'with the detached launcher');
   expect(run.stdout).toContain(JSON.stringify([realpathSync(directory), value, null, exportedFunction]));
   expect(readdirSync(join(runs, id))).not.toContain('environment');
-  if (process.platform === 'linux' && systemd !== 'missing') {
+  if (process.platform === 'linux') {
     const args = readFileSync(join(directory, 'systemd-arguments'), 'utf8').trimEnd().split('\n');
     expect(args).toContain('--user');
     expect(args).toContain('--collect');

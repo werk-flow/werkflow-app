@@ -13,21 +13,18 @@ const script = resolve(import.meta.dir, '../../.github/actions/playwright/system
 type Mirror = {
   /** How many apt-get calls stall (time out) before the mirror answers. */
   stalls?: number;
-  /** An apt-get exit code that is not a stall, returned by every call. */
-  fails?: number;
   /** A library with a newer version on the mirror, which Playwright then also reports missing. */
   upgrade?: string;
 };
 
 function run(
-  mode: 'find' | 'install',
-  options: { missing?: string[]; cached?: boolean; mirror?: Mirror } = {},
+  mode: 'install',
+  { mirror }: { mirror: Mirror },
 ): {
   status: number | null;
   output: string;
   apt: string[];
   installed: boolean;
-  outputs: string;
   debs: string[];
 } {
   const root = temporaryDirectory('werkflow-playwright-packages-');
@@ -35,13 +32,11 @@ function run(
   const debs = join(root, 'debs');
   mkdirSync(bin);
   mkdirSync(debs);
-  const missing = options.missing ?? ['fonts-freefont-ttf', 'xfonts-utils'];
-  if (options.cached) for (const name of missing) writeFileSync(join(debs, `${name}.deb`), '');
+  const missing = ['fonts-freefont-ttf', 'xfonts-utils'];
   const installed = join(root, 'installed');
   const aptLog = join(root, 'apt');
   const stallsLeft = join(root, 'stalls');
-  writeFileSync(stallsLeft, String(options.mirror?.stalls ?? 0));
-  writeFileSync(join(root, 'github-output'), '');
+  writeFileSync(stallsLeft, String(mirror.stalls ?? 0));
   const stub = (name: string, body: string): void => {
     writeFileSync(join(bin, name), `#!/usr/bin/env bash\n${body}\n`);
     chmodSync(join(bin, name), 0o755);
@@ -61,9 +56,6 @@ function run(
     'apt-get',
     [
       `echo "$*" >> '${aptLog}'`,
-      options.mirror?.fails === undefined
-        ? ''
-        : `echo "E: the mirror refused" >&2; exit ${options.mirror.fails}`,
       'if test "$1" = install; then',
       '  dir=""; for arg in "$@"; do case "$arg" in Dir::Cache::Archives=*) dir="${arg#*=}" ;; esac; done',
       `  for name in ${missing.join(' ')}; do touch "$dir/$name.deb"; done`,
@@ -81,10 +73,10 @@ function run(
   stub(
     'bunx',
     [
-      options.mirror?.upgrade === undefined
+      mirror.upgrade === undefined
         ? ''
-        : `if test -e '${installed}'; then printf 'Missing system dependencies (1):\\n  ${options.mirror.upgrade}\\n'; exit 1; fi`,
-      `if test -e '${installed}' || test -z '${missing.join(' ')}'; then echo "All system dependencies are installed."; exit 0; fi`,
+        : `if test -e '${installed}'; then printf 'Missing system dependencies (1):\\n  ${mirror.upgrade}\\n'; exit 1; fi`,
+      `if test -e '${installed}'; then echo "All system dependencies are installed."; exit 0; fi`,
       `echo "Missing system dependencies (${missing.length}):"`,
       ...missing.map((name) => `echo "  ${name}"`),
       'exit 1',
@@ -95,10 +87,8 @@ function run(
     env: {
       ...process.env,
       PATH: `${bin}:${process.env.PATH ?? ''}`,
-      GITHUB_OUTPUT: join(root, 'github-output'),
       DEBS: debs,
       MISSING: missing.join(' '),
-      ImageOS: 'ubuntu24',
     },
   });
   return {
@@ -106,7 +96,6 @@ function run(
     output: `${result.stdout}${result.stderr}`,
     apt: existsSync(aptLog) ? readFileSync(aptLog, 'utf8').trim().split('\n') : [],
     installed: existsSync(installed),
-    outputs: readFileSync(join(root, 'github-output'), 'utf8'),
     debs: readdirSync(debs).filter((name) => name.endsWith('.deb')),
   };
 }

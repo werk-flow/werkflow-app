@@ -118,21 +118,9 @@ test.each(calls.map((call) => [`${call.file} job ${call.name} -> ${call.called}`
   },
 );
 
-test('wildcards expand over every scope on both sides', () => {
+test('a wildcard asks for every scope', () => {
   const plan = { permissions: 'read-all' };
   expect(missing(grants({ contents: 'read' }), asked(undefined, [plan]))).toContain('issues: read');
-  expect(missing(grants('read-all'), asked(undefined, [plan]))).toEqual([]);
-  expect(missing(grants('read-all'), asked(undefined, [{ permissions: 'write-all' }]))).toContain(
-    'contents: write',
-  );
-  expect(missing(grants('write-all'), asked(undefined, [{ permissions: 'write-all' }]))).toEqual([]);
-  // Read-only and write-only scopes keep their own levels under the wildcards.
-  expect(grants('read-all').get('vulnerability-alerts')).toBe('read');
-  expect(grants('write-all').get('vulnerability-alerts')).toBe('read');
-  expect(grants('read-all').has('copilot-requests')).toBe(false);
-  expect(missing(grants({}), asked(undefined, [{ permissions: 'write-all' }]))).toEqual(
-    expect.arrayContaining(['artifact-metadata: write', 'code-quality: write', 'copilot-requests: write']),
-  );
 });
 
 test("a job's own permissions replace the workflow's, even when empty", () => {

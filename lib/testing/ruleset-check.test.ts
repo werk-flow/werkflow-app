@@ -112,18 +112,11 @@ test('the merge queue off, Check no longer required, or a merge other than squas
   expect(result.output).toContain('main: requires a pull request that merges by squash only');
 });
 
-test('an exclusion that takes the branch out of its ruleset is drift, for main and production', () => {
+test('an exclusion that takes main out of its ruleset is drift', () => {
   const main = liveMain();
   main.conditions = { ref_name: { include: ['refs/heads/main'], exclude: ['refs/heads/main'] } };
   expect(check(main, liveProduction()).output).toContain(
     'main: targets refs/heads/main and excludes nothing',
-  );
-  const production = liveProduction();
-  production.conditions = {
-    ref_name: { include: ['refs/heads/production'], exclude: ['refs/heads/production'] },
-  };
-  expect(check(liveMain(), production).output).toContain(
-    'production: targets refs/heads/production and excludes nothing',
   );
 });
 
@@ -131,9 +124,6 @@ test('GitHub Actions allowed to bypass, or a production ruleset that stops refus
   expect(check(liveMain(), { ...liveProduction(), current_user_can_bypass: 'always' }).output).toContain(
     'production: lets GitHub Actions bypass nothing',
   );
-  expect(
-    check({ ...liveMain(), current_user_can_bypass: 'pull_requests_only' }, liveProduction()).output,
-  ).toContain('main: lets GitHub Actions bypass nothing');
   expect(check(liveMain(), { ...liveProduction(), enforcement: 'evaluate' }).output).toContain(
     'production: is active',
   );

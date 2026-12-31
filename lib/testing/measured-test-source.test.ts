@@ -4,13 +4,12 @@ import { measuredTestSource } from './measured-test-source';
 
 const FILE = 'tests/audit/performance/example.spec.ts';
 
-function spec(parts: { measured?: string; other?: string; entry?: string; unused?: string; hook?: string }) {
+function spec(parts: { measured?: string; entry?: string; hook?: string }) {
   return `
 import { expect, test } from '../support/fixtures';
 import { expectUsableWithin } from '../../golden/support/scenario-measurement';
 
 const ENTRY = '${parts.entry ?? '/kunden'}';
-const UNUSED = '${parts.unused ?? 'a'}';
 function target(page) { return page.getByTestId(ENTRY); }
 ${parts.hook ?? ''}
 test.describe('Performance @AUDIT-PERFORMANCE', () => {
@@ -25,7 +24,6 @@ test.describe('Performance @AUDIT-PERFORMANCE', () => {
 
   test('PERF-2 unmeasured', async ({ page }) => {
     await page.goto('/kunden');
-    ${parts.other ?? ''}
   });
 });
 `;
@@ -35,7 +33,6 @@ const source = (parts: Parameters<typeof spec>[0] = {}) =>
   measuredTestSource(FILE, spec(parts), 'customers.list.open');
 
 describe('measuredTestSource', () => {
-
   test('an edit inside the measured test changes the measured source', () => {
     expect(source({ measured: "await page.getByRole('button').click();" })).not.toBe(source());
   });

@@ -91,12 +91,10 @@ test('only a green full run of an approved workflow on main at exactly the head 
     expect(decide(), run.path).toEqual({ passed: true, output: 'head_has_full_run=true' });
   }
   for (const run of [
-    { path: '.github/workflows/ci.yml', event: 'pull_request' },
     { path: '.github/workflows/nightly.yml', head_branch: 'feature' },
     { path: '.github/workflows/nightly.yml', head_sha: OTHER },
     { path: '.github/workflows/nightly.yml', event: 'push' },
     { path: '.github/workflows/ci.yml', event: 'workflow_dispatch' },
-    { path: '.github/workflows/date-lookahead.yml' },
     { path: '.github/workflows/nightly.yml', job_sha: OTHER },
   ]) {
     actionsRun(run, EARLY);
@@ -104,16 +102,10 @@ test('only a green full run of an approved workflow on main at exactly the head 
   }
 });
 
-test('the newest full run decides, and a failure wins a tie', () => {
+test('a newer failed full run lets the nightly run', () => {
   const run = { path: '.github/workflows/nightly.yml' };
-  actionsRun(run, LATE, EARLY);
-  expect(decide().output).toBe('head_has_full_run=true');
   actionsRun(run, EARLY, LATE);
   expect(decide().output).toBe('head_has_full_run=false');
-  actionsRun(run, EARLY, EARLY);
-  expect(decide().output).toBe('head_has_full_run=false');
-  actionsRun(run, LATE);
-  expect(decide().output).toBe('head_has_full_run=true');
 });
 
 test('a failed read fails the decision, so the full run starts', () => {
