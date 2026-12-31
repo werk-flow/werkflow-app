@@ -1,0 +1,166 @@
+tests/ui-contracts/clock-connection.spec.ts#1	keep	yes	Disconnecting a running clock could clear the confirmed activity or leave an offline badge after reconnect.	-
+tests/ui-contracts/clock-connection.spec.ts#2	keep	yes	A catch-up read while the send is held could briefly show a stopped clock or leave the provider on the old version.	-
+tests/ui-contracts/clock-connection.spec.ts#3	keep	yes	Focus and visibility events during upload could let a second refresh replace the pending start before confirmation.	-
+tests/ui-contracts/clock-connection.spec.ts#4	delete	yes	The multi-script case also proves a failure across reconnect triggers recovery, sends once at tap time and clears device storage.	tests/ui-contracts/clock-connection.spec.ts#5 and tests/audit/security/offline-clock.spec.ts#4
+tests/ui-contracts/clock-connection.spec.ts#5	keep	yes	Staggered failures of distinct scripts could exhaust the retry allowance and strand a clock-in until another reconnect.	-
+tests/ui-contracts/clock-connection.spec.ts#6	keep	yes	A late import could attach after the person left and send their retained start under another session.	-
+tests/ui-contracts/clock-connection.spec.ts#7	keep	yes	Repeated reconnects could spawn unbounded script retries or discard the waiting tap when the loader keeps failing.	-
+tests/ui-contracts/clock-connection.spec.ts#8	keep	yes	A failed upload followed by another disconnect could expose the stale stopped clock before restoring the waiting marker.	-
+tests/ui-contracts/clock-connection.spec.ts#9	keep	yes	A conflict could briefly display the server’s stopped clock without the warning explaining the rejected start.	-
+tests/ui-contracts/clock-connection.spec.ts#10	keep	yes	An earlier failed refresh could flash an error after the server records the retained start.	-
+tests/ui-contracts/clock-connection.spec.ts#11	keep	yes	After a failed confirmation read, going offline could disable pausing the retained session or hide the retry and status announcement.	-
+tests/ui-contracts/clock-connection.spec.ts#12	keep	yes	An obsolete confirmation read could change the session or version submitted by the next offline pause.	-
+tests/ui-contracts/clock-connection.spec.ts#13	keep	yes	Unavailable outbox code at startup could enable a second start against unknown device work or leave no retry.	-
+tests/ui-contracts/clock-connection.spec.ts#14	keep	yes	Losing signal after acceptance could drop subsequent pause and end taps or send them against the wrong session versions.	-
+tests/ui-contracts/clock-readiness.spec.ts#1	keep	yes	Switching to on-call work could silently reattach the job the worker explicitly cleared.	-
+tests/ui-contracts/clock-readiness.spec.ts#2	keep	yes	The activity sheet could carry an ineligible job into travel or lose the eligible assignment when returning from a break.	-
+tests/ui-contracts/clock-readiness.spec.ts#3	keep	yes	Opening travel from a job page could override an eligible running job or send the previous job during a break.	-
+tests/ui-contracts/clock-readiness.spec.ts#4	keep	yes	Confirming without editing could omit the page job or use a normal switch when the session requires recovery.	-
+tests/ui-contracts/clock-readiness.spec.ts#5	keep	yes	Resume could appear before readiness or submit the wrong job and session from the hot key despite correct sheet labels.	-
+tests/ui-contracts/clock-readiness.spec.ts#6	rows	no	Drop box.bottom, box.width and the fixed x/y expectation. Relative stability, published height and one-row checks prove the catalog requirement.	nothing, accepted
+tests/ui-contracts/clock-readiness.spec.ts#7	rows	no	Drop geometry.background, borderColor and boxShadow assertions. The catalog requires usable targets and an unclipped pressed tile, independent of decorative styling.	nothing, accepted
+tests/ui-contracts/clock-readiness.spec.ts#8	keep	yes	A direct call or dialog could write before the session loads or allow a competing end during a pending switch.	-
+tests/ui-contracts/clock-readiness.spec.ts#9	keep	yes	A failed overview could prevent clocking in or out, or its retry could remount working actions.	-
+tests/ui-contracts/clock-readiness.spec.ts#10	keep	yes	A clock read failure could leave shortcut users without an announced explanation and an enabled retry.	-
+tests/ui-contracts/clock-readiness.spec.ts#11	keep	yes	Retrying a stalled read could leave it active and let its late response roll back the displayed session version.	-
+tests/ui-contracts/clock-readiness.spec.ts#12	keep	yes	Refreshing after save could interrupt the current read or omit the follow-up that retrieves the new session version.	-
+tests/ui-contracts/clock-readiness.spec.ts#13	keep	yes	A failed or foreign organization read could permit writes, or the real dialog could stay blocked after retry.	-
+tests/ui-contracts/clock-tablet.spec.ts#1	delete	no	A single Pause height at 844 checks the registry list-action minimum. The phone contract separately checks every sheet action’s usable size.	components/ui/button.tsx list-action and tests/ui-contracts/clock-readiness.spec.ts#7
+tests/ui-contracts/clock-tablet.spec.ts#2	rows	no	Drop widths 769 and 1920 in both passes. Adjacent breakpoint widths and 1280 already exercise those layouts with and without the marker.	tests/ui-contracts/clock-tablet.spec.ts#2 at 767, 768 and 1280
+tests/ui-contracts/clock-tablet.spec.ts#3	keep	no	A short landscape screen could put the close button or an action beyond scrolling reach, trapping workers in the sheet.	-
+tests/ui-contracts/clock-unsent-tabs.spec.ts#1	keep	yes	A tab mounted with an empty outbox could ignore a storage event and hide another tab’s waiting clock action.	-
+tests/ui-contracts/clock-unsent-tabs.spec.ts#2	keep	yes	After another tab signs out, the old tab could submit a new online start ahead of a waiting event.	-
+tests/ui-contracts/clock-unsent-tabs.spec.ts#3	keep	yes	Sign-out during locked intake could leave a phantom running clock or let a tap bypass the unseen start.	-
+tests/ui-contracts/clock-unsent-tabs.spec.ts#4	keep	yes	A thrown sign-out could leave a session-ending marker that blocks subsequent offline captures.	-
+tests/ui-contracts/clock-unsent-tabs.spec.ts#5	keep	yes	Submitting a correction after another tab settled its session could erase a different session from the same day.	-
+tests/ui-contracts/clock-unsent-tabs.spec.ts#6	keep	yes	Confirmation could delete events added by another tab after the worker saw the deletion question.	-
+tests/ui-contracts/clock-unsent-tabs.spec.ts#7	keep	yes	A stalled upload could block the sign-out prompt or prevent cancellation from preserving the session.	-
+tests/ui-contracts/clock-unsent-tabs.spec.ts#8	keep	yes	An unreadable record could let later taps overtake it or leave them permanently blocked after confirmed deletion.	-
+tests/ui-contracts/clock-unsent-tabs.spec.ts#9	keep	yes	Setting aside unreadable data could lose its support copy, block later taps or resend it during deletion.	-
+tests/ui-contracts/clock-unsent-tabs.spec.ts#10	keep	yes	A prolonged sign-out prompt could let the cross-tab barrier expire while the session is still ending.	-
+tests/ui-contracts/clock-unsent-tabs.spec.ts#11	keep	yes	An old pending start could appear irretrievably lost without the notice that transmission will continue.	-
+tests/ui-contracts/clock-unsent-tabs.spec.ts#12	rows	yes	Keep 375 light for startup with an unreadable record. Drop other variants and both screenshot calls. No image comparison runs.	tests/ui-contracts/clock-unsent-tabs.spec.ts#12 at 375 light and #9
+tests/ui-contracts/clock-unsent-wrong-clock.spec.ts#1	keep	yes	Filing a correction could prefill unreliable times, remove notes or send the remaining session before explicit deletion.	-
+tests/ui-contracts/clock-unsent-wrong-clock.spec.ts#2	keep	yes	A late wrong-clock verdict could leave stale timestamps in an open correction or restore them when reopened.	-
+tests/ui-contracts/clock-unsent-wrong-clock.spec.ts#3	keep	yes	A cross-tab verdict could leave guided replacement open against an end time the device can no longer establish.	-
+tests/ui-contracts/clock-unsent-wrong-clock.spec.ts#4	keep	yes	Removing an unreadable stop could transmit the hidden tap instead of showing it among the notes awaiting deletion.	-
+tests/ui-contracts/clock-unsent-wrong-clock.spec.ts#5	keep	yes	Confirming deletion during another tap’s online call could erase notes before settlement or conceal why they remain.	-
+tests/ui-contracts/clock-unsent-wrong-clock.spec.ts#6	keep	yes	A running session could offer to replace its end using an unreliable timestamp instead of requiring a manual correction.	-
+tests/ui-contracts/clock-unsent-wrong-clock.spec.ts#7	keep	yes	An already-ended session could offer an overlapping addition instead of directing the worker to compare recorded times.	-
+tests/ui-contracts/clock-unsent-wrong-clock.spec.ts#8	delete	yes	Screenshots without comparison repeat the notes guidance and opening of the deletion question already exercised through confirmation.	tests/ui-contracts/clock-unsent-wrong-clock.spec.ts#1 and tests/ui-contracts/clock-unsent-wrong-clock.spec.ts#2
+tests/ui-contracts/clock-unsent-wrong-clock.spec.ts#9	delete	yes	Screenshots add no comparison. The mixed-chain case already checks unreadable precedence and uses the delete control through settlement.	tests/ui-contracts/clock-unsent-wrong-clock.spec.ts#4 and tests/ui-contracts/clock-unsent-tabs.spec.ts#8
+tests/ui-contracts/company-letterhead.spec.ts#1	keep	yes	A late removal refusal could leak another organization’s file conflict into the current slot.	-
+tests/ui-contracts/company-letterhead.spec.ts#2	keep	yes	A late successful removal could tell staff the current organization’s logo was deleted after switching.	-
+tests/ui-contracts/company-letterhead.spec.ts#3	keep	yes	A switch between equally unversioned profiles could expose the previous company’s sample PDF while rendering the next.	-
+tests/ui-contracts/company-letterhead.spec.ts#4	keep	yes	Retrying removal could generate a new operation or reuse the old key for a replacement logo.	-
+tests/ui-contracts/company-letterhead.spec.ts#5	keep	yes	Dropping stationery could skip direct storage, finalize against another slot or fail to announce successful persistence.	-
+tests/ui-contracts/company-letterhead.spec.ts#6	keep	yes	A finalization error arriving while hidden could disappear on return or leave the upload inaccessible for retry.	-
+tests/ui-contracts/company-letterhead.spec.ts#7	keep	yes	A drop could start uploading multiple, unsupported or oversized documents before showing the slot’s validation error.	-
+tests/ui-contracts/company-letterhead.spec.ts#8	keep	yes	Dropping on an occupied or dependent slot could overwrite stationery, upload out of order or navigate away from the draft.	-
+tests/ui-contracts/company-letterhead.spec.ts#9	keep	no	Responsive file inputs could duplicate tab stops, lose their accessible name or permit another upload while awaiting a ticket.	-
+tests/ui-contracts/company-letterhead.spec.ts#10	keep	yes	A failed offer preview could disable settings, hide the sample invoice or strand the user without a working download retry.	-
+tests/ui-contracts/company-profile.spec.ts#1	keep	yes	Equal profile versions could leave another organization’s draft in the form and submit it under the new organization.	-
+tests/ui-contracts/company-profile.spec.ts#2	keep	yes	Individually valid margins could jointly invalidate an offer without focusing and describing both offending fields or preventing submission.	-
+tests/ui-contracts/company-profile.spec.ts#3	keep	yes	Removing stationery could leave invalid hidden margins blocking submission or replacing previously saved values.	-
+tests/ui-contracts/company-profile.spec.ts#4	keep	yes	A late success from another organization could falsely confirm the current company’s refused save.	-
+tests/ui-contracts/company-profile.spec.ts#5	move	yes	Move the success alert visibility assertion to #6 after its accepted third save. The separate case repeats that successful path.	tests/ui-contracts/company-profile.spec.ts#6 after moving the assertion
+tests/ui-contracts/company-profile.spec.ts#6	keep	yes	A retry could duplicate a save or a changed draft could reuse an earlier operation key and lose edits.	-
+tests/ui-contracts/company-profile.spec.ts#7	keep	yes	A refreshed version could retain obsolete fields or show a late refusal for the superseded draft.	-
+tests/ui-contracts/company-profile.spec.ts#8	keep	yes	Repeated submit while saving could send twice, and a refusal could erase the draft or hide the form alert.	-
+tests/ui-contracts/company-profile.spec.ts#9	keep	yes	A refusal while the page is hidden could lose the draft or its explanation on return.	-
+tests/ui-contracts/company-profile.spec.ts#10	keep	yes	A refresh failure could drop the draft, allow edits against stale files or unnecessarily disable the independent sample.	-
+tests/ui-contracts/company-profile.spec.ts#11	keep	yes	An initial failure after switching organizations could expose prior details or upload controls without a valid profile.	-
+tests/ui-contracts/controls.spec.ts#1	keep	yes	Acknowledging a personnel document could send the wrong version, omit confirmation or disable access afterward.	-
+tests/ui-contracts/controls.spec.ts#2	keep	yes	A denied receipt could show success or leave the acknowledgment button disabled.	-
+tests/ui-contracts/controls.spec.ts#3	keep	yes	A rejected health evidence upload could clear the file or document type and prevent an explicit successful retry.	-
+tests/ui-contracts/controls.spec.ts#4	keep	no	Disabling a live view could leave a global loading marker or allow the abandoned result to replace data after reactivation.	-
+tests/ui-contracts/controls.spec.ts#5	keep	no	Repeated refreshes could expose superseded results, clear the loading marker early or start concurrent follow-up reads.	-
+tests/ui-contracts/controls.spec.ts#6	keep	no	Changing the search could fail to abort the prior request or let its late result replace the new matches.	-
+tests/ui-contracts/controls.spec.ts#7	keep	no	An old search resolving between commit and passive effects could briefly populate the new search with obsolete matches.	-
+tests/ui-contracts/controls.spec.ts#8	keep	no	A stalled background read could disable the visible retry or keep it pending after the replacement read succeeds.	-
+tests/ui-contracts/controls.spec.ts#9	keep	no	A retry triggered during a search change could invoke the old reader before effects update its inputs.	-
+tests/ui-contracts/controls.spec.ts#10	keep	no	Refreshing after save could cancel a queued event read and leave the view showing an older result.	-
+tests/ui-contracts/controls.spec.ts#11	keep	no	An event during a read could refresh under an open dialog or remain held after dismissal.	-
+tests/ui-contracts/controls.spec.ts#12	keep	no	A failed follow-up could replace last known data, hide its stale state or leave the warning after recovery.	-
+tests/ui-contracts/controls.spec.ts#13	keep	yes	Without Realtime, saving a work transition could leave route status and next actions inconsistent or force an extra refresh.	-
+tests/ui-contracts/controls.spec.ts#14	keep	yes	Enter in the nested location form could submit the unfinished article, lose its draft or select the wrong location.	-
+tests/ui-contracts/controls.spec.ts#15	keep	no	Updating the parent during a menu action could dismiss the dropdown or break keyboard navigation and focus return.	-
+tests/ui-contracts/controls.spec.ts#16	keep	yes	Returned and thrown checkout failures could leave payment disabled, hide the error or navigate prematurely.	-
+tests/ui-contracts/controls.spec.ts#17	keep	yes	Either sign-out flow could navigate despite a rejected or thrown logout, call cleanup prematurely or block retry.	-
+tests/ui-contracts/controls.spec.ts#18	keep	yes	A failed server session cleanup after provider logout could redirect as if sign-out had completed or trap the retry.	-
+tests/ui-contracts/controls.spec.ts#19	keep	no	Filtering by keyboard could break listbox association, commit the wrong person or fail to restore focus and clear selection.	-
+tests/ui-contracts/controls.spec.ts#20	keep	no	An empty search could leave keyboard users unable to clear the query or reach inline creation.	-
+tests/ui-contracts/controls.spec.ts#21	keep	no	Multiple selection could lose announced states, arrow navigation or keyboard exit after clearing the team.	-
+tests/ui-contracts/controls.spec.ts#22	keep	no	Custom date, time or duration inputs could lose their field name, error association or focus when clicking the label.	-
+tests/ui-contracts/controls.spec.ts#23	keep	no	Row actions could strand focus after Escape or selection, or steal it from a newly opened editor.	-
+tests/ui-contracts/controls.spec.ts#24	keep	no	A pending form or confirmation could be dismissed mid-request, lose busy announcements or remain locked after failure.	-
+tests/ui-contracts/controls.spec.ts#25	keep	no	Dialogs, sheets and confirmations opened without dedicated triggers could let Tab escape or fail to return focus to the opener.	-
+tests/ui-contracts/controls.spec.ts#26	keep	no	A warning opening after the save button was disabled could lose the original focus target on Escape.	-
+tests/ui-contracts/controls.spec.ts#27	keep	no	Delayed focus restoration after closing a nested warning could override a newly focused parent field.	-
+tests/ui-contracts/controls.spec.ts#28	keep	no	Delayed menu autofocus could redirect Enter from the chosen edit item to the first action.	-
+tests/ui-contracts/controls.spec.ts#29	keep	no	An unrelated scroll could dismiss a stationary menu, or a moved trigger could leave detached actions over another row.	-
+tests/ui-contracts/controls.spec.ts#30	keep	no	Tab and Shift+Tab could follow portal order instead of returning to adjacent page controls.	-
+tests/ui-contracts/controls.spec.ts#31	keep	no	A missing server refresh could leave the interface permanently pending without notifying the user.	-
+tests/ui-contracts/controls.spec.ts#32	keep	no	New server props could fail to settle the waiting view and produce a false timeout alert.	-
+tests/ui-contracts/controls.spec.ts#33	keep	no	Navigating away mid-refresh could leave the promise unresolved or display a spurious failure in the next view.	-
+tests/ui-contracts/controls.spec.ts#34	delete	no	The shared personnel upload helper locates this same button by exact combined accessible name and verifies the visible text before choosing the file.	tests/ui-contracts/controls.spec.ts#43 via chooseFileInGerman
+tests/ui-contracts/controls.spec.ts#35	delete	yes	The held-read case also verifies dialog closure, one accepted upload, a reconciliation read and the saved filename without new route props or Realtime.	tests/ui-contracts/controls.spec.ts#43
+tests/ui-contracts/controls.spec.ts#36	keep	yes	A failed read after upload could allow duplicate uploads or repeat the write when retrying reconciliation.	-
+tests/ui-contracts/controls.spec.ts#37	keep	yes	Access and employment dialogs could offer unsuitable transitions, default to the wrong step or omit consequences.	-
+tests/ui-contracts/controls.spec.ts#38	keep	yes	A deleted login could retain access controls or lose unrelated employment actions.	-
+tests/ui-contracts/controls.spec.ts#39	keep	yes	A mistyped short year could submit an invalid employment transition instead of focusing the offending date.	-
+tests/ui-contracts/controls.spec.ts#40	keep	yes	A refreshed personnel record could silently replace a refused transition with a different one and submit it without explicit selection.	-
+tests/ui-contracts/controls.spec.ts#41	keep	yes	Editing the document type could hide the outstanding file error or leave obsolete feedback after an invalid submit.	-
+tests/ui-contracts/controls.spec.ts#42	keep	yes	A denied personnel upload could close the dialog, trigger a reconciliation read or retain its error after changing access class.	-
+tests/ui-contracts/controls.spec.ts#43	keep	yes	An upload refresh could block or close the access dialog, omit progress or fail to display the saved file.	-
+tests/ui-contracts/correction-timeline.spec.ts#1	keep	yes	Switching workers could display or validate the former worker’s planned job and hours while the new read waits or fails.	-
+tests/ui-contracts/correction-timeline.spec.ts#2	keep	yes	Adding the last permitted activity could leave an unusable add control or drop keyboard focus outside the timeline.	-
+tests/ui-contracts/correction-timeline.spec.ts#3	keep	yes	Switching people after inserting a break could discard manual edits or carry untouched visits into another person’s correction.	-
+tests/ui-contracts/correction-timeline.spec.ts#4	keep	yes	Revisiting a date could bypass loading or let an abandoned response replace the focused time field and its value.	-
+tests/ui-contracts/correction-timeline.spec.ts#5	keep	yes	Inserting a break or deleting an activity could leave keyboard users without visible focus in the timeline.	-
+tests/ui-contracts/customer-conditions.spec.ts#1	keep	yes	Invalid discounts or unassigned price rows could reach the write, or the form could fail to identify and focus invalid fields.	-
+tests/ui-contracts/customer-conditions.spec.ts#2	delete	no	Only compares column widths, gaps and stacking. It exercises no calculation, saved value or payment decision.	nothing, accepted
+tests/ui-contracts/customer-conditions.spec.ts#3	keep	yes	Saving could submit mis-scaled prices or discounts, allow concurrent edits, lose rejected values or change the retry key without edits.	-
+tests/ui-contracts/customer-conditions.spec.ts#4	keep	yes	Editing a discount after failure could reuse the previous attempt key and silently replay old prices.	-
+tests/ui-contracts/customer-conditions.spec.ts#5	keep	yes	Concurrent changes could erase entered prices or retry against the old version instead of recording the intended next version.	-
+tests/ui-contracts/customer-conditions.spec.ts#6	keep	yes	A refusal could falsely announce success, or accepted conditions could stop showing progress before the updated version arrives.	-
+tests/ui-contracts/customer-create.spec.ts#1	keep	yes	A clean draft could require an unnecessary confirmation, submit twice or fail to confirm creation after the first response.	-
+tests/ui-contracts/customer-create.spec.ts#2	keep	yes	Changing a customer number could bypass duplicate checking, or a taken number could lose its accessible error during unrelated validation.	-
+tests/ui-contracts/customer-create.spec.ts#3	rows	no	Drop the column count and cancel visibility assertions at both widths. Keep Tab order, field fit and reading order.	nothing, accepted
+tests/ui-contracts/customer-create.spec.ts#4	keep	yes	A changed phone number could inherit duplicate approval, hide matching records or create a duplicate without a deliberate second press.	-
+tests/ui-contracts/customer-create.spec.ts#5	keep	yes	An invalid invoice address could reach creation without a focused and marked field.	-
+tests/ui-contracts/customer-create.spec.ts#6	keep	yes	Postal delivery could discard a separately entered invoice mailbox from the payload or lose both preferences on refusal.	-
+tests/ui-contracts/customer-further-request.spec.ts#1	keep	yes	Office text could become active markup or links, or empty and whitespace-only replies could be sent without photos.	-
+tests/ui-contracts/customer-further-request.spec.ts#2	keep	yes	Submitting during upload could send early, lose the failed answer or change the request and photos on retry.	-
+tests/ui-contracts/customer-further-request.spec.ts#3	keep	yes	A failed photo could be silently omitted from the answer, or removal could strand keyboard focus before resubmission.	-
+tests/ui-contracts/customer-further-request.spec.ts#4	keep	yes	A failed removal could free its slot prematurely or make retry delete a newly added photo instead.	-
+tests/ui-contracts/customer-further-request.spec.ts#5	keep	yes	A server-reported missing attachment could appear successfully delivered without offering a replacement.	-
+tests/ui-contracts/customer-further-request.spec.ts#6	keep	yes	A pending deletion could free a sixth slot too early or fail to restore focus and availability after removal.	-
+tests/ui-contracts/customer-further-request.spec.ts#7	keep	yes	A draft could silently attach to a replacement question before the customer reviews and edits it.	-
+tests/ui-contracts/customer-further-request.spec.ts#8	keep	yes	Restoring an interrupted page could drop the response text or hide a missing upload without a replacement option.	-
+tests/ui-contracts/customer-further-request.spec.ts#9	keep	yes	Withdrawal during upload or submission could trap the customer in retry or discard their unsent words.	-
+tests/ui-contracts/customer-further-request.spec.ts#10	keep	yes	Opening a withdrawn link without a draft could show a submission form or falsely claim there was an unsent answer.	-
+tests/ui-contracts/customer-further-request.spec.ts#11	keep	yes	A text-only draft could disappear without warning when another tab has already submitted the response.	-
+tests/ui-contracts/customer-further-request.spec.ts#12	keep	yes	An uploaded photo without text could lose its cross-tab warning, or a successfully removed photo could still trigger one.	-
+tests/ui-contracts/customer-invoice-edit.spec.ts#1	keep	yes	Editing a phone number could overwrite invoice delivery settings changed concurrently by another person.	-
+tests/ui-contracts/customer-invoice-edit.spec.ts#2	keep	yes	A rejected customer number could lose its error during unrelated validation or fail to submit an explicit clear.	-
+tests/ui-contracts/customer-invoice-edit.spec.ts#3	keep	yes	The changed-fields filter could suppress an intentional mailbox deletion or the switch back to email delivery.	-
+tests/ui-contracts/customer-invoice-edit.spec.ts#4	keep	yes	Empty contact details and notes could be omitted from the update, silently retaining information the user cleared.	-
+tests/ui-contracts/customer-menu-edit.spec.ts#1	rows	yes	Drop both dark variants and the screenshot without comparison. Both widths in light still exercise delayed focus return, typing and reopening refreshed data.	tests/ui-contracts/customer-menu-edit.spec.ts#1 at 375 and 900 light
+tests/ui-contracts/customer-menu-edit.spec.ts#2	delete	no	The customer list already verifies Escape restores focus to this menu trigger. The shared dropdown contract also exercises dismissal and focus return.	tests/ui-contracts/customer.spec.ts#8 and tests/ui-contracts/controls.spec.ts#15
+tests/ui-contracts/customer-menu-edit.spec.ts#3	keep	no	Escape inside an existing dialog could close both layers or lose focus because the menu mistakes its parent for a newly opened dialog.	-
+tests/ui-contracts/customer-payment-terms.spec.ts#1	keep	yes	An excessive discount period could be submitted or the invalid deadline could lack a focused explanation.	-
+tests/ui-contracts/customer-payment-terms.spec.ts#2	delete	no	Only checks equal widths, spacing and stacking across two viewports. No payment value or write is evaluated.	nothing, accepted
+tests/ui-contracts/customer-payment-terms.spec.ts#3	keep	yes	A save could send incorrect discount units or version, lose refused terms, or finish refreshing before the accepted terms appear.	-
+tests/ui-contracts/customer-payment-terms.spec.ts#4	keep	yes	A failed page refresh could unmount the open terms dialog and discard the entered due date.	-
+tests/ui-contracts/customer-photo-privacy.spec.ts#1	keep	yes	Privacy navigation could leak the link secret in requests or referrers, interrupt uploads or lose the customer’s answers and step.	-
+tests/ui-contracts/customer-photo-privacy.spec.ts#2	keep	yes	After code redemption the history entry could lose router state, leaving Back on privacy instead of the newly opened link.	-
+tests/ui-contracts/customer-photo-privacy.spec.ts#3	keep	yes	An invalid code answered while hidden could leave the form locked or prevent a corrected code opening the link.	-
+tests/ui-contracts/customer-photo-privacy.spec.ts#4	keep	yes	A late successful redemption could replace the privacy history entry with the secret or fail to open the link upon return.	-
+tests/ui-contracts/customer-photo-privacy.spec.ts#5	keep	yes	The privacy page could omit retention information, misidentify the business or keep a stale phone link after contact details disappear.	-
+tests/ui-contracts/customer-photo-privacy.spec.ts#6	keep	yes	A long extension or office-hours note could push the responsible business’s telephone link outside the phone viewport.	-
+tests/ui-contracts/customer-photo-privacy.spec.ts#7	keep	yes	Returning from privacy could discard draft words or leave submission available after the business withdrew the request.	-
+tests/ui-contracts/customer-photo-privacy.spec.ts#8	keep	yes	Received or withdrawn links could stop identifying the responsible business even though their privacy page remains available.	-
+tests/ui-contracts/customer-photo-privacy.spec.ts#9	keep	yes	An invalid link could disclose a business or distinguish a previously issued token from an absent link.	-
+tests/ui-contracts/customer-photo-privacy.spec.ts#10	keep	yes	A temporary failure could masquerade as an invalid link, omit the rate-limit explanation or prevent recovery by retry.	-
+tests/ui-contracts/customer-photo-privacy.spec.ts#11	keep	yes	A failed repeat lookup could erase the previously displayed business or leave the error visible after successful retry.	-
