@@ -8,6 +8,7 @@ import {
   typeIntoDatePicker,
   typeIntoTimeInput,
 } from './shared';
+import { dismissDialog } from './interaction';
 import { TIME_AREA_HEADER } from './time-area';
 
 /** Recorded time under /zeiterfassung: the week, manual entries, the history, approvals and the company's rules. */
@@ -161,19 +162,35 @@ export function timeHistoryPanel(page: Page): Locator {
   return page.getByRole('tabpanel', { name: TIME_ENTRY_COPY.historyTab });
 }
 
-/** A history filter that currently shows this text (a member, a status or „Alle“). */
-export function timeHistoryFilter(history: Locator, showing: string | RegExp): Locator {
-  return history.getByRole('combobox').filter({ hasText: showing });
+/** Opens the desktop filter showing the expected value. */
+async function openHistoryFilter(history: Locator, label: string, showing: string | RegExp) {
+  await history
+    .getByRole('button', { name: new RegExp(`^${label}: `) })
+    .filter({ hasText: showing })
+    .click();
+  return history.page().getByRole('dialog', { name: label, exact: true });
+}
+
+export async function selectTimeHistoryMember(
+  history: Locator,
+  showing: string | RegExp,
+  name: string,
+): Promise<void> {
+  const panel = await openHistoryFilter(history, 'Mitarbeiter', showing);
+  await selectFromSearchable(history.page(), panel.getByRole('combobox'), name);
+  await dismissDialog(panel);
 }
 
 /** Sets the status filter of the history. */
 export async function selectTimeHistoryStatus(
-  page: Page,
-  filter: Locator,
+  history: Locator,
+  showing: string,
   status: keyof typeof TIME_ENTRY_STATUS_TEXT,
 ): Promise<void> {
-  await filter.click();
-  await page.getByRole('option', { name: TIME_ENTRY_STATUS_TEXT[status], exact: true }).click();
+  const panel = await openHistoryFilter(history, 'Status', showing);
+  await panel.getByRole('combobox').click();
+  await history.page().getByRole('option', { name: TIME_ENTRY_STATUS_TEXT[status], exact: true }).click();
+  await dismissDialog(panel);
 }
 
 /** Sets the history's date range to one day. */
