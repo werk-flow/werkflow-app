@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
-import { expectDialogFits } from '../audit/support/layout-measure';
+import { expectDialogFits, expectTouchTargets } from '../audit/support/layout-measure';
 import { interactionTargets } from '../../lib/testing/interaction-audit/browser';
 import { interactionRoot, measureInteractions } from '../../lib/testing/interaction-audit/measure';
 import { switchScheme } from '../../lib/testing/scheme';
@@ -162,6 +162,32 @@ test(
     ).toEqual({ width: '16px', height: '16px' });
   },
 );
+
+for (const hasTouch of [true, false]) {
+  test.describe(`844 px with a ${hasTouch ? 'touch pointer' : 'mouse'}`, () => {
+    test.use({ hasTouch, viewport: { width: 844, height: 390 } });
+
+    test(
+      'only field workers using touch get larger registry targets',
+      { annotation: { type: 'fixture', description: 'interaction-registry' } },
+      async ({ page }) => {
+        const calendar = page.getByRole('button', { name: 'Kalender', exact: true });
+        await expect(calendar).toBeEnabled();
+        if (hasTouch) {
+          await expectTouchTargets(interactionRoot(page), 'employee at 844 px');
+          await expect(page.getByRole('region', { name: 'Ansicht' }).getByRole('tablist')).toHaveCSS(
+            'height',
+            '44px',
+          );
+          await page.getByRole('region', { name: 'Hauptbereich' }).evaluate((region) => {
+            region.removeAttribute('data-field-worker');
+          });
+        }
+        await expect(calendar).toHaveCSS('height', '30px');
+      },
+    );
+  });
+}
 
 test(
   'a portalled selection keeps its search text at 16 px and its actions at 44 px',

@@ -106,6 +106,15 @@ export function InteractionRegistryFixture() {
   const [month, setMonth] = useState('2026-12');
   return (
     <>
+      <section aria-label="Ansicht" className="flex items-center justify-between p-4">
+        <Tabs defaultValue="may" panels={false}>
+          <TabsList viewSwitch>
+            <TabsTrigger value="may">Mai</TabsTrigger>
+            <TabsTrigger value="june">Juni</TabsTrigger>
+          </TabsList>
+        </Tabs>
+        <Button size="sm">Kalender</Button>
+      </section>
       <section aria-label="Aktionen" className="flex flex-wrap gap-3 p-4">
         {(['default', 'outline', 'ghost', 'destructive', 'link'] as const).map((variant) => (
           <Button key={variant} variant={variant}>

@@ -350,10 +350,6 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
   padding: 6px 6px 6px 14px;
 }
 
-/*
- * Employee phone targets reach portals too, so the field worker's shell marks the body. One
- * media block and one body selector hold them all: each utility of its own repeated both.
- */
 @layer utilities {
   @variant max-sm {
     /* Extend the tab's hit box halfway into each gap without widening its underline.
@@ -369,12 +365,17 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
         }
       }
     }
-    .list-tools .field-worker-target,
-    body:has([data-field-worker])
-      :is(.field-worker-target:not(.view-tabs > *), .field-worker-row-links a[href]) {
+    .list-tools .field-worker-target {
       @apply min-h-11 min-w-11;
     }
+  }
+
+  /* The employee shell marks the document so targets in portals grow too. */
+  @media (width < theme(--breakpoint-sm)), (pointer: coarse) {
     body:has([data-field-worker]) {
+      :is(.field-worker-target, .view-tabs, .field-worker-row-links a[href], a.field-worker-row-links) {
+        @apply min-h-11 min-w-11;
+      }
       :is(.field-worker-link, .field-worker-row-links a[href]) {
         @apply inline-flex items-center;
       }
