@@ -56,7 +56,7 @@ $setup$);
 do $$
 declare
   second_pid integer;
-  close_period constant text := $close$select app_private.close_accounting_export(%1$L, '10671000-0000-4000-8000-000000000010',
+  close_period constant text := $close$select public.close_accounting_export(%1$L, '10671000-0000-4000-8000-000000000010',
     gen_random_uuid(), i.issue_date, i.issue_date, public.preview_accounting_export(%1$L,
     '10671000-0000-4000-8000-000000000010', i.issue_date, i.issue_date) ->> 'fingerprint') from public.invoices i
     where i.id = '10671000-0000-4000-8000-000000000101'$close$;
@@ -100,7 +100,7 @@ begin
   perform dblink_exec('export_first', 'begin');
   perform * from dblink('export_first', $lock$select app_private.lock_accounting('10671000-0000-4000-8000-000000000010',
     '10671000-0000-4000-8000-000000000001')::text$lock$) as locked(done text);
-  perform dblink_send_query('export_second', $close$select app_private.close_accounting_export(
+  perform dblink_send_query('export_second', $close$select public.close_accounting_export(
     '10671000-0000-4000-8000-000000000002', '10671000-0000-4000-8000-000000000010', gen_random_uuid(), i.issue_date,
     i.issue_date, public.preview_accounting_export('10671000-0000-4000-8000-000000000002',
     '10671000-0000-4000-8000-000000000010', i.issue_date, i.issue_date) ->> 'fingerprint') from public.invoices i
