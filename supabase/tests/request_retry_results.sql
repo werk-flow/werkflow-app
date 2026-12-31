@@ -199,8 +199,8 @@ returns public.client_requests language sql as $$
     "contact": "41932400-0000-0000-0000-000000000035", "caller_name": "Erika Musterfrau",
     "caller_phone": "030 4440123", "caller_email": "erika@example.test", "caller_address": "Lindenhof 1",
     "category": "sonstiges", "urgency": "normal", "source": "telefon",
-    "assigned_to": "41932400-0000-0000-0000-000000000002", "received_at": "2026-12-01T08:00:00Z",
-    "callback_due_at": "2026-12-01T12:00:00Z", "equipment": null}'::jsonb || p_changes as sent) form;
+    "assigned_to": "41932400-0000-0000-0000-000000000002", "received_at": "2037-12-01T08:00:00Z",
+    "callback_due_at": "2037-12-01T12:00:00Z", "equipment": null}'::jsonb || p_changes as sent) form;
 $$;
 grant execute on function pg_temp.capture(uuid, uuid, uuid, jsonb) to service_role;
 
@@ -232,8 +232,8 @@ declare
     '{"client": "41932400-0000-0000-0000-000000000021"}', '{"site": null}', '{"contact": null}',
     '{"caller_name": "Max Mustermann"}', '{"caller_phone": null}', '{"caller_email": "max@example.test"}',
     '{"caller_address": null}', '{"category": "wartung"}', '{"urgency": "notfall"}', '{"source": "email"}',
-    '{"assigned_to": null}', '{"received_at": "2026-12-01T08:01:00Z"}', '{"callback_due_at": null}',
-    '{"callback_due_at": "2026-12-01T13:00:00Z"}', '{"equipment": "41932400-0000-0000-0000-0000000000e1"}'];
+    '{"assigned_to": null}', '{"received_at": "2037-12-01T08:01:00Z"}', '{"callback_due_at": null}',
+    '{"callback_due_at": "2037-12-01T13:00:00Z"}', '{"equipment": "41932400-0000-0000-0000-0000000000e1"}'];
   v_change jsonb;
   v_first public.client_requests;
   v_retry public.client_requests;
@@ -290,8 +290,8 @@ begin
   perform pg_temp.expect_refusal('a capture under another operation''s key',
     format('select pg_temp.capture(%L, %L, %L, %L)', v_actor, v_org, v_key, '{"number": null}'), 'attempt_changed');
   if (pg_temp.capture(v_actor, v_org, null, '{"number": null}')).id
-    = (pg_temp.capture(v_actor, v_org, null, '{"number": null}')).id
-    or (select count(*) from public.client_requests where organization_id = v_org) <> v_before + 2
+    is not distinct from (pg_temp.capture(v_actor, v_org, null, '{"number": null}')).id
+    or (select count(*) from public.client_requests where organization_id = v_org) is distinct from v_before + 2
   then
     raise exception 'two captures without a key did not make two requests';
   end if;
