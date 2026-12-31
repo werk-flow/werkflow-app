@@ -8,7 +8,7 @@ import { EMPTY_HOLIDAY_CALENDAR, resolveDailyTargets } from '../../personnel/tar
 import { formatDuration } from '../../time-tracking/helpers';
 import { formatBerlin } from '../../utils';
 import { computeWeekLabel } from '../../time-tracking/weekly';
-import { weekLabel } from '../../weekly-numbers/format';
+import { weekLabel, weeksScope } from '../../weekly-numbers/format';
 import { standInPatterns } from '../../../tests/audit/support/visual-references';
 
 function standIn(text: string, calendarWeek: boolean): string {
@@ -74,16 +74,17 @@ test('the week labels of the Wochenzahlen read alike for every week and every da
   for (let offset = 0; offset < 106; offset += 1) {
     const weekStart = addLocalDays('2026-01-05', offset * 7);
     for (let day = 0; day < 7; day += 1) {
-      const { title, range } = weekLabel({ weekStart, lastDay: addLocalDays(weekStart, day) });
-      // The text nodes the desktop table and the phone cards render.
-      for (const text of [title, range, `${range} bis jetzt`, `· ${range}`]) shown.add(standIn(text, false));
+      const running = { weekStart, lastDay: addLocalDays(weekStart, day) };
+      const { title, range } = weekLabel(running);
+      const scope = weeksScope([{ weekStart: addLocalDays(weekStart, -77), lastDay: weekStart }, running]);
+      // The text nodes the desktop table, the phone's panels and the line below the page title render.
+      for (const text of [title, range, scope ?? '']) shown.add(standIn(text, false));
     }
   }
   expect([...shown].toSorted()).toEqual([
     week.range,
-    `${week.range} bis jetzt`,
+    `Die ganze Firma, ${week.title} bis ${week.title} · nie für einzelne Personen`,
     week.title,
-    `· ${week.range}`,
   ]);
 });
 

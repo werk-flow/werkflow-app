@@ -296,7 +296,7 @@ test('the CI jobs of ci.yml that use each action, directly or through another ac
   const users = actionJobsOf(read(`${WORKFLOWS_FOLDER}/ci.yml`), actions);
   expect(users.playwright?.toSorted()).toEqual(['browser', 'components']);
   expect(users['supabase-cli']).toEqual(users['local-stack']);
-  expect(users['local-stack']?.toSorted()).toEqual(['browser', 'fast', 'sql']);
+  expect(users['local-stack']?.toSorted()).toEqual(['browser', 'build', 'sql']);
   expect(users['upload-evidence']).toEqual(users['ci-job']);
   expect(users.setup?.toSorted()).toEqual([...CI_JOBS].sort());
   expect(() => actionJobsOf('jobs: [', actions)).toThrow();

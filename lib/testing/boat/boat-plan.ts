@@ -44,7 +44,7 @@ export function wallClockGroup(plan: string): string | undefined {
  * Why a printed plan costs less here than on Boat: it runs no group, or only cheap groups of which
  * at most one is not a SQL group. Undefined when Boat may run it.
  */
-export function cheapPlanReason(plan: string, refusesTypeCheck = false): string | undefined {
+function cheapPlanReason(plan: string, refusesTypeCheck = false): string | undefined {
   const runs = plannedRuns(plan);
   if (refusesTypeCheck && runs.includes(TYPE_CHECK_GROUP)) return undefined;
   if (!runs.every((id) => CHEAP_HERE.test(id))) return undefined;
