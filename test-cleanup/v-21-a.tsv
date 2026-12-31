@@ -1,0 +1,190 @@
+tests/ui-contracts/offline-retry.spec.ts#1	keep	no	A field worker without signal would see a dead or silent retry button; proves the message in place and that the next tap checks again.	-
+tests/ui-contracts/offline-retry.spec.ts#2	keep	no	A tap with signal must reload the opened address; otherwise the person stays stuck on the offline page.	-
+tests/ui-contracts/offline-retry.spec.ts#3	delete	no	Same shared attempt as #2 and same return as #4; it adds only the spinner during the automatic check.	offline-retry.spec.ts#4 (signal reloads the app) and #2 (busy until replaced)
+tests/ui-contracts/offline-retry.spec.ts#4	keep	no	Wi-Fi that joins before it routes fails the first check; without later checks the phone stays offline although the page promises to return.	-
+tests/ui-contracts/offline-retry.spec.ts#5	keep	no	Signal that returned before the page listened sends no online event; without the start check the page waits for a tap.	-
+tests/ui-contracts/offline-retry.spec.ts#6	keep	no	Loop guard: without it a reachable server with a failing page reloads the offline page endlessly.	-
+tests/ui-contracts/offline-today.spec.ts#1	delete	no	Only the pure name comparison shows here; a doubled name on the offline page is harmless.	packages/domain/src/contact-customer-line.test.ts, first case; view wiring: nothing, accepted
+tests/ui-contracts/offline-today.spec.ts#2	delete	no	Same pure function, other branch; the offline fact is a secondary text line.	packages/domain/src/contact-customer-line.test.ts, second case; view wiring: nothing, accepted
+tests/ui-contracts/offline-today.spec.ts#3	keep	yes	The former person's day with customer data would stay on screen after a sign-out or switch in another tab.	-
+tests/ui-contracts/offline-today.spec.ts#4	keep	yes	Sign-out with full storage writes no signal; only the removed claim ends the former person's visible day.	-
+tests/ui-contracts/offline-today.spec.ts#5	keep	yes	A device read that began before the wipe would show the former person's day after it.	-
+tests/ui-contracts/options.spec.ts#1	keep	no	Customers beyond the first 50 would be unreachable, or a chosen one lost by the next search.	-
+tests/ui-contracts/options.spec.ts#2	delete	no	Row growth and clipping of a long name is layout; the row stays selectable.	nothing, accepted
+tests/ui-contracts/options.spec.ts#3	keep	yes	A late answer or an organization switch would offer the old organization's customers in the picker.	-
+tests/ui-contracts/options.spec.ts#4	keep	no	A failed picker read without retry blocks every form that needs a customer, project or job.	-
+tests/ui-contracts/organization-checkout.spec.ts#1	keep	yes	Account deletion must wait for the confirmation, and a refusal must stay in the dialog.	-
+tests/ui-contracts/organization-checkout.spec.ts#2	rows	no	Keep validation, kept name, refusal and exit. Drop the width loop with button heights 52 and 36 px and the 24 px gap: pure pixels.	pixels: nothing, accepted
+tests/ui-contracts/organization-checkout.spec.ts#3	keep	yes	Joining a company: code normalised, refusal keeps it, attempt limit explained, withdrawal and its refusal handled; only the happy path is in A1-02.	-
+tests/ui-contracts/organization-checkout.spec.ts#4	keep	yes	A declined person would be stuck without the code field; no other test shows the declined state.	-
+tests/ui-contracts/organization-checkout.spec.ts#5	delete	no	The journey runs the same approved branch with a real approval and waits for the same address.	tests/audit/wave-1/a1-organisation.spec.ts "A1-02: Ein Code erzeugt eine Beitrittsanfrage, …" (waits for /dashboard?joined=)
+tests/ui-contracts/organization-checkout.spec.ts#6	delete	no	The journey requests through the same dialog, reads the waiting text and closes it with Fertig; the form is the one of #3.	tests/audit/wave-1/a1-organisation.spec.ts "A1-02/A1-03/A1-05/…"; organization-checkout.spec.ts#3
+tests/ui-contracts/organization-checkout.spec.ts#7	delete	no	Half-pixel comparison of placeholders on one-time screens over six widths and two phases; a small shift stops no work.	nothing, accepted
+tests/ui-contracts/organization-checkout.spec.ts#8	delete	no	Same placeholder geometry for one more one-time screen.	nothing, accepted
+tests/ui-contracts/organization-checkout.spec.ts#9	keep	yes	Payment: each screen must start its own Checkout with the right organization, once, and recover from a refusal or lost connection.	-
+tests/ui-contracts/organization-checkout.spec.ts#10	delete	no	Placeholder geometry of the payment screen at four widths; a shift during loading changes no payment.	nothing, accepted
+tests/ui-contracts/organization-export.spec.ts#1	keep	no	One failed part must not stop the others, start twice or fail silently; the parts are the owner's whole data.	-
+tests/ui-contracts/organization-export.spec.ts#2	delete	no	The retry rule is a pure function with its own test; the refusal on the row and the rebuild click are in #1 and #5.	lib/org-export/view.test.ts "a part whose page or stored failure a new build cannot fix is not offered again"; organization-export.spec.ts#1
+tests/ui-contracts/organization-export.spec.ts#3	keep	no	A refused start would otherwise only re-enable the button without any reason.	-
+tests/ui-contracts/organization-export.spec.ts#4	keep	no	Shows the ready part's download with its refusal, the retry of a failed part, and no action on a deleted one.	-
+tests/ui-contracts/organization-export.spec.ts#5	delete	no	Repeats the download refusal of #4 after a rare sequence of builds in another session.	organization-export.spec.ts#4; stale refusal after a foreign build: nothing, accepted
+tests/ui-contracts/organization-export.spec.ts#6	delete	no	Static text of an empty state.	nothing, accepted
+tests/ui-contracts/organization-export.spec.ts#7	delete	no	Shared stale-group behaviour, tested again here; a download or start on an old view harms nothing.	organization-knowledge.spec.ts#5 (same useGroupRead: old view stays, locked, until the retry)
+tests/ui-contracts/organization-export.spec.ts#8	keep	no	A failed refresh during a long export must not drop the run or its rows.	-
+tests/ui-contracts/organization-export.spec.ts#9	keep	yes	After a switch with a failed read, another organization's exports must not stay visible.	-
+tests/ui-contracts/organization-export.spec.ts#10	delete	no	Needs a failed refresh plus failed parts at once; the parts show their failure on the next read.	organization-export.spec.ts#1 for failures on rows; without a row: nothing, accepted
+tests/ui-contracts/organization-knowledge.spec.ts#1	delete	no	Five widths of placeholder geometry; the skeleton audit compares the same route at 375 and 1280 px.	tests/audit/layout/skeletons-settings*.spec.ts (route /einstellungen/organisation/ki-wissen)
+tests/ui-contracts/organization-knowledge.spec.ts#2	delete	no	Heading, scope text and link on the shared failed state; no action is lost.	nothing, accepted
+tests/ui-contracts/organization-knowledge.spec.ts#3	keep	no	A refused approval must stay at its proposal and must not touch the other decision or the unsaved text.	-
+tests/ui-contracts/organization-knowledge.spec.ts#4	delete	no	Rare race: the proposal disappears while its refusal is under way; nothing is lost.	nothing, accepted
+tests/ui-contracts/organization-knowledge.spec.ts#5	keep	no	Text typed during a save or a failed refresh would be lost, or a too long text sent.	-
+tests/ui-contracts/organization-knowledge.spec.ts#6	keep	no	Restoring an old version must send the right versions and not overwrite unsaved text in either field.	-
+tests/ui-contracts/organization.spec.ts#1	keep	yes	Reads under the new organization before its cookie is set are refused or mix two organizations.	-
+tests/ui-contracts/organization.spec.ts#2	delete	no	One menu word in a loading picture that shows for moments.	nothing, accepted
+tests/ui-contracts/organization.spec.ts#3	keep	yes	A refused switch must keep the current organization and allow another try, not lock the switcher.	-
+tests/ui-contracts/organization.spec.ts#4	keep	yes	A late clock answer of the old organization would overwrite the clock of the new one.	-
+tests/ui-contracts/organization.spec.ts#5	keep	no	Every refresh of the same organization would otherwise empty the forms people are typing in.	-
+tests/ui-contracts/organization.spec.ts#6	keep	yes	Drafts and late confirmations of one organization must not survive into the next; docs name this file as the enforcement.	-
+tests/ui-contracts/organization.spec.ts#7	keep	yes	A late failure must still show, without a retry that would write in the wrong organization.	-
+tests/ui-contracts/organization.spec.ts#8	keep	yes	A retry shown before the switch would write the old organization's data in the new one.	-
+tests/ui-contracts/organization.spec.ts#9	keep	yes	Answers in the replacing commit take another path; the wrong retry would write in the new organization.	-
+tests/ui-contracts/organization.spec.ts#10	delete	no	A progress banner that lingers after a switch is untidy but writes nothing; the page change itself is in #6.	nothing, accepted
+tests/ui-contracts/own-vacation.spec.ts#1	keep	yes	A refused withdrawal must keep the vacation request and say why; an accepted one must show it.	-
+tests/ui-contracts/own-vacation.spec.ts#2	keep	yes	A person without a personnel record must not be offered a vacation request.	-
+tests/ui-contracts/own-vacation.spec.ts#3	keep	yes	Only browser test that submits an own vacation request and sees it land in the list; its pixel checks alone would not be worth it.	-
+tests/ui-contracts/owner-start.spec.ts#1	delete	no	Selection rules are unit-tested; the section component with count, three items and link is shown on the office start.	lib/attention/owner-exceptions.test.ts; office-start.spec.ts "the office start shows each Aufgaben section with its count, …"
+tests/ui-contracts/owner-start.spec.ts#2	keep	yes	Names, dates or absences of employees would appear on the start page instead of only a count.	-
+tests/ui-contracts/owner-start.spec.ts#3	keep	no	An old read would tell the owner that nothing waits for a decision.	-
+tests/ui-contracts/owner-start.spec.ts#4	delete	no	Generic loading and failed state of a read; a missing retry is solved by reloading.	nothing, accepted
+tests/ui-contracts/personnel-lifecycle.spec.ts#1	keep	yes	A refused exit or suspension must keep the reason and become savable after the retry, with the steps now allowed.	-
+tests/ui-contracts/personnel-lifecycle.spec.ts#2	delete	no	Spinner and second failure of the same retry; the way back is in #1.	personnel-lifecycle.spec.ts#1
+tests/ui-contracts/personnel-lifecycle.spec.ts#3	keep	no	The chosen successors for all open jobs would be lost, or handed over wrongly, after a refusal.	-
+tests/ui-contracts/personnel-lifecycle.spec.ts#4	delete	no	Wrapping and button height for one long title at two widths.	tests/audit/layout/surfaces-personnel-records.spec.ts for overflow; long titles: nothing, accepted
+tests/ui-contracts/personnel-lifecycle.spec.ts#5	keep	yes	Büro or a reader would be offered access and employment steps that only Admin may take.	-
+tests/ui-contracts/personnel-lifecycle.spec.ts#6	keep	yes	Admin needs the restricted classes; a missing one files a warning or health note where Büro reads it.	-
+tests/ui-contracts/personnel-lifecycle.spec.ts#7	keep	yes	Büro must only file under the class it may use, and the upload must send that class.	-
+tests/ui-contracts/personnel-lifecycle.spec.ts#8	keep	yes	A person who lost the Admin role would still see Admin-only files or keep such a draft.	-
+tests/ui-contracts/personnel-lifecycle.spec.ts#9	keep	yes	An upload refused after a role change must not switch its class or vanish silently.	-
+tests/ui-contracts/personnel-lifecycle.spec.ts#10	keep	yes	Access and employment changes must be blocked once the viewer is no longer Admin.	-
+tests/ui-contracts/personnel-settings.spec.ts#1	delete	no	React render counts of a rarely opened settings page and its skeleton; nobody notices a few more renders.	nothing, accepted
+tests/ui-contracts/personnel-settings.spec.ts#2	keep	yes	Who approves times and vacation must change only after a seen effect, with the exact people and version sent.	-
+tests/ui-contracts/personnel-settings.spec.ts#3	keep	yes	A new Büro member changes the effect of the role rule; an old preview must not be confirmed.	-
+tests/ui-contracts/personnel-settings.spec.ts#4	delete	no	Lasting text of one refusal through a failed refresh; removing people who left is in #9.	personnel-settings.spec.ts#9 and #25
+tests/ui-contracts/personnel-settings.spec.ts#5	delete	no	Error text follows a person changed during the save; a wrong hint only, the server checks the pair.	personnel-settings.spec.ts#10 (refusal at the field and cleared on change); the race: nothing, accepted
+tests/ui-contracts/personnel-settings.spec.ts#6	keep	yes	A fresh read can change who inherits approval although names look equal; the old effect must not be confirmed.	-
+tests/ui-contracts/personnel-settings.spec.ts#7	keep	yes	A suspended holder changes who may approve; the open preview must fall.	-
+tests/ui-contracts/personnel-settings.spec.ts#8	delete	no	When an error text expires after two outside changes; saving stays possible and the server decides.	nothing, accepted
+tests/ui-contracts/personnel-settings.spec.ts#9	keep	yes	A rule saved by another Admin must reach the open dialog and never confirm the old effect.	-
+tests/ui-contracts/personnel-settings.spec.ts#10	keep	yes	Substitution entries must survive another Admin's change, and a person no longer allowed must not be sent.	-
+tests/ui-contracts/personnel-settings.spec.ts#11	keep	yes	A failed change of approval rights would be lost silently when its dialog is gone.	-
+tests/ui-contracts/personnel-settings.spec.ts#12	keep	yes	A late preview answer for the previous rule could be confirmed.	-
+tests/ui-contracts/personnel-settings.spec.ts#13	keep	yes	A preview of other people than now ticked could be confirmed.	-
+tests/ui-contracts/personnel-settings.spec.ts#14	delete	no	Focus and hint for an empty choice; the server refuses it and that message is shown in #2.	personnel-settings.spec.ts#2 (responsibility_requires_active_holder)
+tests/ui-contracts/personnel-settings.spec.ts#15	keep	yes	A double tap on a phone would grant approval rights without the effect being seen.	-
+tests/ui-contracts/personnel-settings.spec.ts#16	delete	no	A new opening starts from the saved rule in #9; focus return to the opener is in #17.	personnel-settings.spec.ts#9 (end) and #17
+tests/ui-contracts/personnel-settings.spec.ts#17	keep	yes	Writes who approves for whom and when; wrong dates, a double save or an absent substitute leave approvals undone.	-
+tests/ui-contracts/personnel-settings.spec.ts#18	keep	yes	The warning replaces the button under the finger; a double tap must not accept an absent substitute.	-
+tests/ui-contracts/personnel-settings.spec.ts#19	keep	no	A template must send its kind and access block as chosen, keep the text after a refusal and publish once.	-
+tests/ui-contracts/personnel-settings.spec.ts#20	keep	yes	Planned, running and past substitutions need the right end; a wrong one leaves or removes approval rights.	-
+tests/ui-contracts/personnel-settings.spec.ts#21	keep	yes	Büro may read but not change who approves.	-
+tests/ui-contracts/personnel-settings.spec.ts#22	keep	yes	An employee must not see other people's responsibilities, templates or change buttons.	-
+tests/ui-contracts/personnel-settings.spec.ts#23	delete	no	Partial failure on a settings page and a copied list of table names.	nothing, accepted
+tests/ui-contracts/personnel-settings.spec.ts#24	delete	no	Shared stale-group behaviour for a list of templates.	organization-knowledge.spec.ts#5 (same useGroupRead)
+tests/ui-contracts/personnel-settings.spec.ts#25	keep	yes	A confirmation on an outdated read would change approval rights by an effect that no longer holds.	-
+tests/ui-contracts/personnel-settings.spec.ts#26	keep	yes	A substitution must not be sent from an outdated read, and its entries must survive the retry.	-
+tests/ui-contracts/personnel-settings.spec.ts#27	delete	no	Two people with the same name, dates and rule at once; at most a line shows wrongly until the next load.	nothing, accepted
+tests/ui-contracts/personnel-settings.spec.ts#28	delete	no	Choice kept through a failed refresh is in #25; the rest is the shared failed state.	personnel-settings.spec.ts#25
+tests/ui-contracts/personnel-settings.spec.ts#29	delete	no	Button colour count and vertical order at two widths.	tests/audit/visual/acceptance-*.spec.ts (expectPrimaryActions on the real screens); order: nothing, accepted
+tests/ui-contracts/photo-viewer.spec.ts#1	keep	no	Field workers could not enlarge a photo, or not get back to the whole picture.	-
+tests/ui-contracts/photo-viewer.spec.ts#2	delete	no	The next case pinches the same way and asserts the same zoomed state.	photo-viewer.spec.ts#3
+tests/ui-contracts/photo-viewer.spec.ts#3	keep	no	Pinch zoom with real touches; a wrong centre makes the wanted detail jump away.	-
+tests/ui-contracts/photo-viewer.spec.ts#4	keep	no	Swipe closes the viewer and a short drag does not; otherwise a person is stuck or thrown out.	-
+tests/ui-contracts/photo-viewer.spec.ts#5	delete	no	Clamping of one extreme picture format; a second double tap restores the view.	nothing, accepted
+tests/ui-contracts/photo-viewer.spec.ts#6	delete	no	A rare change of gesture; at worst the viewer closes and is opened again.	nothing, accepted
+tests/ui-contracts/photo-viewer.spec.ts#7	delete	no	One CSS value, object-fit, with exact sizes.	nothing, accepted
+tests/ui-contracts/photo-viewer.spec.ts#8	keep	no	The mouse takes its own handler; the office would have no way to enlarge a photo.	-
+tests/ui-contracts/planning-options.spec.ts#1	keep	no	A failed further page must repeat the same page, and selected people must survive the next search.	-
+tests/ui-contracts/planning-options.spec.ts#2	keep	yes	Late answers and an organization switch must not offer people of the old organization.	-
+tests/ui-contracts/planning-options.spec.ts#3	keep	no	A removed recipient would come back with the next search and get the entry anyway.	-
+tests/ui-contracts/presentation.spec.ts#1	delete	no	Press colour of one menu item in two themes, a decoration detail of a registry control.	nothing, accepted
+tests/ui-contracts/presentation.spec.ts#2	keep	no	Shared controls must answer on touch-down in both themes; one change of the registry would silence every button of the app.	-
+tests/ui-contracts/presentation.spec.ts#3	delete	no	Press colour of the banner's two buttons, built from the registry button of #2.	presentation.spec.ts#2
+tests/ui-contracts/presentation.spec.ts#4	delete	no	Exact gap, font size and line count of a card title.	nothing, accepted
+tests/ui-contracts/presentation.spec.ts#5	rows	no	Keep that a draft has no link and the confirmed row has one. Drop the comparison of row heights: pixels.	heights: nothing, accepted
+tests/ui-contracts/presentation.spec.ts#6	delete	no	The audit measures 44 px targets of the field worker on the real screens.	tests/audit/layout/surfaces-*.spec.ts (expectDialogFits and expectTouchTargets on the real screens and dialogs)
+tests/ui-contracts/presentation.spec.ts#7	delete	no	Pixel heights at one landscape width with changed font sizes, twice.	nothing, accepted
+tests/ui-contracts/presentation.spec.ts#8	delete	no	The same measures again inside one selection popup.	tests/audit/visual/acceptance-*.spec.ts (measureInteractions on each captured screen and dialog)
+tests/ui-contracts/presentation.spec.ts#9	delete	no	Exact paddings of the page header at three widths.	nothing, accepted
+tests/ui-contracts/presentation.spec.ts#10	delete	no	Exact position of wrapped header buttons.	nothing, accepted
+tests/ui-contracts/presentation.spec.ts#11	delete	no	Exact position of header text and button at 375 px.	tests/audit/layout/surfaces-*.spec.ts for sideways overflow; order: nothing, accepted
+tests/ui-contracts/presentation.spec.ts#12	delete	no	Same header geometry with another title.	tests/audit/layout/surfaces-*.spec.ts for sideways overflow; order: nothing, accepted
+tests/ui-contracts/presentation.spec.ts#13	delete	no	Pure render of two props, so both orders end in one state; the journey creates a location and sees the placeholder go.	tests/audit/wave-1/a1-inventar.spec.ts (pendingLocationStatus has count 0 after creating a vehicle)
+tests/ui-contracts/presentation.spec.ts#14	keep	no	A leaving banner must not take the next one with it; failures and retries of the whole app are shown there.	-
+tests/ui-contracts/presentation.spec.ts#15	delete	no	Boxes and fill colour of one long banner at two widths.	nothing, accepted
+tests/ui-contracts/presentation.spec.ts#16	delete	no	Wrapping of a long name in a banner.	nothing, accepted
+tests/ui-contracts/presentation.spec.ts#17	delete	no	Gap between two dialog buttons at two widths.	tests/audit/layout/surfaces-*.spec.ts (expectDialogFits and expectTouchTargets on the real screens and dialogs)
+tests/ui-contracts/presentation.spec.ts#18	delete	no	Frame and footer position of a dialog with tabs.	tests/audit/layout/surfaces-*.spec.ts (expectDialogFits and expectTouchTargets on the real screens and dialogs)
+tests/ui-contracts/presentation.spec.ts#19	delete	no	Sticky footer of a long confirmation; the audit measures every real dialog with the same helper.	tests/audit/layout/surfaces-*.spec.ts (expectDialogFits and expectTouchTargets on the real screens and dialogs)
+tests/ui-contracts/presentation.spec.ts#20	delete	no	Focus after a refused confirmation by keyboard has its own case with the same component.	focus.spec.ts "Gerät löschen? refused by keyboard gives the focus and its ring back to „Löschen“"
+tests/ui-contracts/presentation.spec.ts#21	keep	no	The shared confirmation of deletes must wait, show a refusal or lost connection, and close only on success.	-
+tests/ui-contracts/presentation.spec.ts#22	keep	no	Without a tab stop a keyboard user cannot scroll a page whose only button is disabled; axe sees only default states.	-
+tests/ui-contracts/presentation.spec.ts#23	delete	no	Same hook as #22 after a rare change of frame.	presentation.spec.ts#22
+tests/ui-contracts/presentation.spec.ts#24	delete	no	Minimum size and label of a very short block; it opens in any size and the details show the time.	nothing, accepted
+tests/ui-contracts/presentation.spec.ts#25	delete	no	Exception inside a test helper for one invisible input; a wrong one fails loudly in the audits.	audit-measures.spec.ts "the dialog measure fails on a wide, a too tall and a clipped dialog, …" for the measure; the painted hidden input: nothing, accepted
+tests/ui-contracts/presentation.spec.ts#26	delete	no	Same controls as #2 with a mouse; same pressed state.	presentation.spec.ts#2
+tests/ui-contracts/presentation.spec.ts#27	delete	no	Same press and size measures inside the month picker.	tests/audit/visual/acceptance-*.spec.ts (measureInteractions on each captured screen and dialog)
+tests/ui-contracts/presentation.spec.ts#28	delete	no	Same press measure on composite fields, four times.	presentation.spec.ts#2
+tests/ui-contracts/presentation.spec.ts#29	delete	no	Visibility of one edit button by CSS; the interaction audit fails on an action reachable only by hover.	tests/audit/visual/acceptance-*.spec.ts (measureInteractions on each captured screen and dialog); interaction-audit.spec.ts "a hidden hover action has no direct touch path"
+tests/ui-contracts/presentation.spec.ts#30	delete	no	Relative position of list regions at two widths; the tab keys come from the registry tabs.	nothing, accepted
+tests/ui-contracts/presentation.spec.ts#31	delete	no	Relative position of record regions at three widths.	nothing, accepted
+tests/ui-contracts/problem-report-redraw.spec.ts#1	keep	yes	Names, addresses and phone numbers would leave the device readable in a screenshot.	-
+tests/ui-contracts/problem-report-redraw.spec.ts#2	keep	yes	A city or surname that also stands in the app's code would pass as interface text.	-
+tests/ui-contracts/problem-report-redraw.spec.ts#3	keep	yes	A record text that contains an interface word would stay readable.	-
+tests/ui-contracts/problem-report-redraw.spec.ts#4	keep	yes	Typed and stored form values would stay readable.	-
+tests/ui-contracts/problem-report-redraw.spec.ts#5	keep	yes	Titles, labels, data attributes and links would carry personal data into the image.	-
+tests/ui-contracts/problem-report-redraw.spec.ts#6	keep	yes	Customer photos, signatures and maps would appear in the report.	-
+tests/ui-contracts/problem-report-redraw.spec.ts#7	keep	yes	Text and images hidden in style sheets would reach the image.	-
+tests/ui-contracts/problem-report-redraw.spec.ts#8	delete	no	Fidelity only: print or disabled rules would make the picture look different, without personal data.	nothing, accepted
+tests/ui-contracts/problem-report-redraw.spec.ts#9	keep	no	Every report from a scrolled page would show another part than the person saw; nothing else tests scrolling.	-
+tests/ui-contracts/problem-report-redraw.spec.ts#10	keep	yes	Embedded pages such as maps with a customer address would be copied.	-
+tests/ui-contracts/problem-report-redraw.spec.ts#11	keep	yes	End check over all seeded personal strings, and the live page must stay unchanged.	-
+tests/ui-contracts/problem-report-redraw.spec.ts#12	keep	yes	The redraw must load nothing from outside and really give a picture.	-
+tests/ui-contracts/problem-report-redraw.spec.ts#13	delete	no	Theme colours only; the dark and light surface is read again in #15, no request in #12, no personal text in #11.	problem-report-redraw.spec.ts#15, #12 and #11
+tests/ui-contracts/problem-report-redraw.spec.ts#14	delete	no	Theme colours in browsers that answer the image differently; a light picture still shows the problem.	nothing, accepted
+tests/ui-contracts/problem-report-redraw.spec.ts#15	keep	yes	A box drawn over personal data must be opaque in the final image.	-
+tests/ui-contracts/problem-report.spec.ts#1	delete	no	One button size at one landscape width.	tests/audit/layout/surfaces-*.spec.ts for 375 px; 844 px: nothing, accepted
+tests/ui-contracts/problem-report.spec.ts#2	keep	no	An empty report must be stopped with focus on the field; proving title in coverage-map.json.	-
+tests/ui-contracts/problem-report.spec.ts#3	keep	yes	Someone who removed the screenshot must not send one.	-
+tests/ui-contracts/problem-report.spec.ts#4	keep	yes	A box drawn in the small preview must cover the uploaded image, not only the preview.	-
+tests/ui-contracts/problem-report.spec.ts#5	keep	yes	A scaled pointer would cover the wrong place and send the hidden data.	-
+tests/ui-contracts/problem-report.spec.ts#6	keep	yes	Any page colour inside the box would leak what the person covered.	-
+tests/ui-contracts/problem-report.spec.ts#7	keep	yes	A theme colour with transparency would make every cover see-through.	-
+tests/ui-contracts/problem-report.spec.ts#8	keep	no	Escape must close only the large view; otherwise the written report is gone.	-
+tests/ui-contracts/problem-report.spec.ts#9	keep	yes	Boxes drawn by touch must arrive, and undo must take back only the last.	-
+tests/ui-contracts/problem-report.spec.ts#10	keep	no	Every report from a phone would show the menu instead of the faulty page.	-
+tests/ui-contracts/problem-report.spec.ts#11	keep	yes	Customer names in button labels or numbers in addresses would travel in the report context.	-
+tests/ui-contracts/problem-report.spec.ts#12	keep	no	A second send or leaving during the send would lose or double the report; proving title in coverage-map.json.	-
+tests/ui-contracts/problem-report.spec.ts#13	delete	no	Column widths of a skeleton at three widths.	nothing, accepted
+tests/ui-contracts/problem-report.spec.ts#14	keep	no	F2 is the only way to report from the keyboard while a page is stuck; proving title in coverage-map.json.	-
+tests/ui-contracts/problem-report.spec.ts#15	keep	no	A failed attachment must not send the report twice or lose it; proving title in coverage-map.json.	-
+tests/ui-contracts/problem-report.spec.ts#16	keep	yes	A lost answer must not store the picture twice or accept a new cover that storage lacks.	-
+tests/ui-contracts/problem-report.spec.ts#17	keep	no	A lost save must repeat under the same id; otherwise the report is doubled or lost.	-
+tests/ui-contracts/problem-report.spec.ts#18	keep	no	A too large screenshot must leave a way to send the report without it.	-
+tests/ui-contracts/problem-report.spec.ts#19	delete	no	Two faults in a row on one upload; the report is saved, and the single fault is in #16.	problem-report.spec.ts#16; the double fault: nothing, accepted. Remove its title from coverage-map.json
+tests/ui-contracts/problem-report.spec.ts#20	rows	no	Keep the touch row: closing the menu must not press what lies below. Drop the mouse row: no phone uses it, same handler.	problem-report.spec.ts#20, touch row
+tests/ui-contracts/profile-settings.spec.ts#1	keep	no	A refused name must say so and stay in the field, and be sent once and trimmed.	-
+tests/ui-contracts/profile-settings.spec.ts#2	keep	no	A failed read must not offer empty names that overwrite the real ones when saved.	-
+tests/ui-contracts/profile-settings.spec.ts#3	keep	no	A failed refresh must keep the typed name and lock the page until the retry.	-
+tests/ui-contracts/profile-settings.spec.ts#4	delete	no	Drop checks for wrong files; a good drop opens the crop in #3, and a wrong file only fails in the crop.	profile-settings.spec.ts#3; refusal of wrong files: nothing, accepted
+tests/ui-contracts/profile-settings.spec.ts#5	keep	yes	A refused picture must not stay in storage, and refusals of save and removal must show.	-
+tests/ui-contracts/profile-settings.spec.ts#6	delete	no	Pointer-only target and tab order of one drop area.	nothing, accepted
+tests/ui-contracts/profile-settings.spec.ts#7	keep	yes	An identity check that cannot complete is a failure, never a sign-out that empties the profile.	-
+tests/ui-contracts/profile-settings.spec.ts#8	keep	yes	A refused session must not leave the previous person's data on screen.	-
+tests/ui-contracts/profile-settings.spec.ts#9	delete	no	Two retries sharing one request saves a read only.	nothing, accepted
+tests/ui-contracts/profile-settings.spec.ts#10	delete	no	Order of two retries after two failures; the newest name wins on the next read.	nothing, accepted
+tests/ui-contracts/profile-settings.spec.ts#11	delete	no	Older read after a newer failure, twice; the draft and the retry are in #3.	profile-settings.spec.ts#3
+tests/ui-contracts/profile-settings.spec.ts#12	delete	no	Save in the crop waits for a retry after a failed refresh; without the lock the picture would only be saved earlier.	profile-settings.spec.ts#3 for the stale group; open crop: nothing, accepted
+tests/ui-contracts/profile-settings.spec.ts#13	keep	yes	A personal photo that was refused and not cleaned up must stay deletable.	-
+tests/ui-contracts/profile-settings.spec.ts#14	delete	no	Leaving and returning with an open crop; the person can choose the picture again.	nothing, accepted
+tests/ui-contracts/profile-settings.spec.ts#15	keep	yes	Another person on the same browser would save the previous person's name or photo.	-
+tests/ui-contracts/receiver-navigation.spec.ts#1	keep	no	A guard that misses a reload would let a reload pass as a live update and fake the proof of the calendar and freshness journeys.	-
