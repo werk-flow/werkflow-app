@@ -16,6 +16,7 @@ import {
   type ReportStore,
   type StoredReport,
 } from '@/reports/report-store';
+import { watchLosses } from '@/session/losses';
 import type { AppSession, Binding } from '@/session/session';
 import type { Owner } from '@/store/day-store';
 
@@ -28,6 +29,8 @@ export type OpenReport = {
   unsaved?: boolean;
   /** In memory only. An editor opened before a store replacement cannot repopulate it. */
   generation?: number;
+  /** The sign-in that opened it. A lost membership voids it (session/losses.ts). */
+  signIn?: number | undefined;
 };
 /** The job a report is started for, and since when the person's clock runs on it, if it does. */
 type ReportStart = {
@@ -125,18 +128,20 @@ export function createReports({
     const arrived = state.arrived.filter((item) => !hidden.has(item.reportId));
     set(list ? { ...list, failed: false, arrived } : { failed: true, waiting: [], arrived });
   }
-  let previous = session.binding();
+  // The rows are stopped, and what only the open app holds goes. A queued write asks `editable` in its turn.
+  const isLost = watchLosses(session, (loss, isIn) => {
+    void store.revoke(loss).catch(() => set({ failed: true }));
+    for (const [id, { owner }] of failedEdits) if (isIn(owner)) failedEdits.delete(id);
+    const sources: string[] = [];
+    for (const [id, { owner, left }] of imports)
+      if (isIn(owner)) {
+        sources.push(...left.map((photo) => photo.source));
+        imports.delete(id);
+      }
+    if (sources.length) void store.queueSourceCleanup(sources).then(photos.tidy, () => undefined);
+  });
   session.subscribe(() => {
     const owner = ownerNow();
-    const now = session.state();
-    if (previous && now.status === 'signedOut') {
-      const lost =
-        now.reason === 'no_membership'
-          ? { userId: previous.userId, organizationId: null }
-          : now.reason === 'forbidden' && ownerOf(previous);
-      if (lost) void store.revoke(lost).catch(() => set({ failed: true }));
-    }
-    previous = session.binding();
     const key = keyOf(owner);
     if (key === state.person) return;
     set({ ...NOTHING, person: key });
@@ -258,7 +263,10 @@ export function createReports({
   const failedEdits = new Map<string, OpenReport>();
   let generation = 0;
   const editable = (report: OpenReport) =>
-    (report.generation ?? 0) === generation && !deleted.has(report.reportId);
+    (report.generation ?? 0) === generation &&
+    !deleted.has(report.reportId) &&
+    !isLost(report.owner, report.signIn);
+  const opened = () => ({ generation, signIn: session.binding()?.signIn });
   store.onDiscard(() => {
     generation++;
     unwritten.clear();
@@ -340,7 +348,7 @@ export function createReports({
       keyOf(edit.owner) === keyOf(report.owner) &&
       edit.form.revisionId === report.form.revisionId
       ? edit
-      : { ...report, generation };
+      : { ...report, ...opened() };
   }
 
   /** Changes something, shows it and sends what may go now. Answers whether the phone's store did it. */
@@ -361,6 +369,7 @@ export function createReports({
   // The editor can unmount while a photo is being converted. Keep its outstanding
   // files with the draft until they are stored or its owner deletes the draft.
   type PhotoImport = {
+    owner: Owner;
     reportId: string;
     pending: number;
     left: readonly TakenPhoto[];
@@ -393,6 +402,7 @@ export function createReports({
     if (deleted.has(first.reportId) || (report && !editable(report)))
       return { problem: 'not_saved', left: [] };
     const batch: PhotoImport = imports.get(key) ?? {
+      owner: first.owner,
       reportId: first.reportId,
       pending: 0,
       left: [],
@@ -447,7 +457,7 @@ export function createReports({
     const now = new Date();
     const visit = visitWindow(jobId, owner.userId, ownTime, startedAt, now);
     const form = newReportForm(createId(), jobLabel, now, visit.startedAt, visit.endedAt);
-    return { owner, reportId: createId(), jobId, form, generation };
+    return { owner, reportId: createId(), jobId, form, ...opened() };
   }
 
   return {

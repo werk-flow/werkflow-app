@@ -30,15 +30,16 @@ const bookingSchema = z.object({
  * - `waiting`: it lies in the box.
  * - `recorded`: the server has it, and the job's pack was not read since.
  * - `refused`: it needs its person. `reason` is the server's code. With `lost_at` its person lost the
- *   organization: it is never sent, and goes from the phone after its time.
+ *   organization: it is never sent, holds no other booking, and goes from the phone after its time.
  */
 type BookingState = 'held' | 'waiting' | 'recorded' | 'refused';
 
 export type NewBooking = z.output<typeof bookingSchema> & { operationId: string; lineId: string };
-export type StoredBooking = NewBooking & { state: string; reason: string | null };
+export type StoredBooking = NewBooking & { state: string; reason: string | null; lost: boolean };
 type PlacedBooking = StoredBooking & { position: number };
 
-const COLUMNS = 'SELECT position, operation_id, line_id, booking, state, reason FROM material_bookings';
+const COLUMNS =
+  'SELECT position, operation_id, line_id, booking, state, reason, lost_at FROM material_bookings';
 const OWN = 'user_id = ? AND organization_id = ?';
 const rowsSchema = z.array(
   z
@@ -49,22 +50,33 @@ const rowsSchema = z.array(
       booking: z.string(),
       state: z.string(),
       reason: z.string().nullable(),
+      lost_at: z.string().nullable(),
     })
     .transform(
-      ({ position, operation_id: operationId, line_id: lineId, booking, state, reason }): PlacedBooking => ({
+      ({
+        position,
+        operation_id: operationId,
+        line_id: lineId,
+        booking,
+        state,
+        reason,
+        lost_at,
+      }): PlacedBooking => ({
         ...bookingSchema.parse(JSON.parse(booking)),
         position,
         operationId,
         lineId,
         state,
         reason,
+        lost: lost_at !== null,
       }),
     ),
 );
 
 /**
  * Whether `booking` stands on `earlier`: a take on the same line the server has not accepted. A use and a
- * return need what it takes. Another take needs it only where it makes the line.
+ * return need what it takes. Another take needs it only where it makes the line. A lost take holds nothing:
+ * what stood on it was lost with it, and the server may have booked it, so it decides about later ones.
  */
 const standsOn = (booking: PlacedBooking, earlier: PlacedBooking): boolean =>
   earlier.position < booking.position &&
@@ -73,6 +85,7 @@ const standsOn = (booking: PlacedBooking, earlier: PlacedBooking): boolean =>
   earlier.jobId === booking.jobId &&
   earlier.action === 'take' &&
   earlier.state !== 'recorded' &&
+  !earlier.lost &&
   (booking.action !== 'take' || earlier.newLine);
 
 /** The payload as the contract has it. A Lager is missing only on a use, which names none. */
@@ -85,14 +98,7 @@ function payloadOf(booking: NewBooking): MaterialBookingPayload {
     : { action, lineId, itemId, locationId: location.id, quantity, note };
 }
 
-const lostSchema = z.array(
-  z.object({
-    operation_id: z.string(),
-    user_id: z.string(),
-    organization_id: z.string(),
-    lost_at: z.string(),
-  }),
-);
+const lostSchema = z.array(z.object({ operation_id: z.string(), lost_at: z.string() }));
 
 const recordOf = (booking: NewBooking): string => JSON.stringify(bookingSchema.parse(booking));
 
@@ -125,20 +131,6 @@ export function createBookingStore(device: DeviceStore) {
         payload: payloadOf(booking),
       });
     }
-  }
-
-  /**
-   * Deletes a refused booking. With a take that would have made its line, everything that stands on it
-   * goes too: the line will never exist. On a line of the job the rest goes out, and the server decides.
-   */
-  async function discard(database: Database, owner: Owner, operationId: string): Promise<void> {
-    const rows = await readBookings(database, owner);
-    const booking = rows.find((row) => row.operationId === operationId && row.state === 'refused');
-    if (!booking) return;
-    for (const row of rows)
-      if (row === booking || (booking.newLine && standsOn(row, booking)))
-        await drop(database, row.operationId);
-    await release(database, owner);
   }
 
   /** Gives a refused booking its new content at its old place. What stands on it follows it to its line. */
@@ -185,27 +177,35 @@ export function createBookingStore(device: DeviceStore) {
           await release(database, owner);
         }),
       ),
+    /**
+     * Deletes a refused booking. With a take that would have made its line, everything that stands on it
+     * goes too: the line will never exist. On a line of the job the rest goes out, and the server decides.
+     */
     remove: (owner: Owner, operationId: string): Promise<void> =>
       device.useAfterRefusals((database) =>
-        inTransaction(database, () => discard(database, owner, operationId)),
+        inTransaction(database, async () => {
+          const rows = await readBookings(database, owner);
+          const booking = rows.find((row) => row.operationId === operationId && row.state === 'refused');
+          if (!booking) return;
+          for (const row of rows)
+            if (row === booking || (booking.newLine && standsOn(row, booking)))
+              await drop(database, row.operationId);
+          await release(database, owner);
+        }),
       ),
     /** Deletes what a lost membership stopped once its time is over, whoever uses the phone. */
     forgetLost: (now: Date): Promise<boolean> =>
       device.useAfterRefusals(async (database) => {
         const rows = lostSchema.parse(
           await database.all(
-            `SELECT operation_id, user_id, organization_id, lost_at FROM material_bookings
-             WHERE state = 'refused' AND lost_at IS NOT NULL`,
+            'SELECT operation_id, lost_at FROM material_bookings WHERE lost_at IS NOT NULL',
             [],
           ),
         );
         const expired = rows.filter(({ lost_at: at }) =>
           noAccessTimeOver({ refusal: { kind: 'no_access', at } }, now),
         );
-        await inTransaction(database, async () => {
-          for (const { operation_id: id, user_id: userId, organization_id: organizationId } of expired)
-            await discard(database, { userId, organizationId }, id);
-        });
+        for (const { operation_id: id } of expired) await drop(database, id);
         return expired.length > 0;
       }),
     /** What the server's answer changes, inside the transaction that settles its operation. */

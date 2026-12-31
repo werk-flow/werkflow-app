@@ -44,8 +44,8 @@ const config = {
   extraSources: [
     // The previous sender would upload a draft's photos before its author released them.
     { type: 'contents', id: 'reportPhotoStore', contents: '1', reasons: ['storeCompatibility'] },
-    // The older sender drops an accepted take without releasing the use or return it holds.
-    { type: 'contents', id: 'materialBookingStore', contents: '1', reasons: ['storeCompatibility'] },
+    // Version 1 takes a waiting lost membership without stopping the bookings, and would send them.
+    { type: 'contents', id: 'materialBookingStore', contents: '2', reasons: ['storeCompatibility'] },
     // Older senders cannot settle an outcome or recover its refusal.
     { type: 'contents', id: 'visitOutcomeStore', contents: '1', reasons: ['storeCompatibility'] },
     // Version 1 reads a decision refusal as lost membership and would expire unrelated work.
