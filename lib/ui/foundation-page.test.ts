@@ -37,7 +37,6 @@ const NOT_ON_THE_PAGE: Readonly<Record<string, string>> = {
   'shared/intent-link': 'ListFigures draws it, which the page shows',
   'shared/lazy-dialog': `${DRAWS_NOTHING} it downloads a dialog`,
   'shared/list-selection': 'ListPage uses it to swap the phone action with BulkBar in the selection example',
-  'shared/list-subpage': 'it is SubpageHeader with one button, which the page shows',
   'shared/live-route-refresh': `${DRAWS_NOTHING} it reads a route again`,
   'shared/logo-image': 'it is the fixed logo picture of the shell and the standalone screens',
   'shared/metadata-discard-question':
