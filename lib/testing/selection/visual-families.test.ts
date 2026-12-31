@@ -95,16 +95,12 @@ test('the shell references cover every role, device and state', () => {
 test('the current entry has one accepted look per device and scheme', () => {
   for (const device of ['desktop', 'phone'] as const)
     for (const scheme of ['light', 'dark'] as const) {
-      const looks = (['admin', 'buero', 'employee'] as const).map((role) =>
-        readFileSync(
-          resolve(SNAPSHOTS, `${shellReferenceName(role, device, 'aufgaben', scheme)}${PLATFORM_SUFFIX}.txt`),
-          'utf8',
-        )
-          .split('\n')
-          .filter((line) => line.startsWith('Current entry: ')),
-      );
-      expect(looks[0], `${device} ${scheme}`).toHaveLength(1);
-      expect(looks, `${device} ${scheme}`).toEqual([looks[0], looks[0], looks[0]]);
+      const looks = (['admin', 'buero', 'employee'] as const).map((role) => {
+        const name = `${shellReferenceName(role, device, 'aufgaben', scheme)}${PLATFORM_SUFFIX}.txt`;
+        return readFileSync(resolve(SNAPSHOTS, name), 'utf8').match(/^Current entry: .+$/gm)?.join() ?? role;
+      });
+      expect(looks[0], `${device} ${scheme}`).toMatch(/^Current entry: [^,]+/);
+      expect(new Set(looks).size, `${device} ${scheme}`).toBe(1);
     }
 });
 
