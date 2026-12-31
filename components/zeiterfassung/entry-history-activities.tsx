@@ -1,6 +1,7 @@
 'use client';
 
 import { StatusPill } from '@/components/ui/badge';
+import { ListDayTitle } from '@/components/shared/section-title';
 import { ListRow } from '@/components/ui/list-row';
 import type { ActivityDay } from '@/lib/time-tracking/activity-days';
 import { intervalActionEntry } from '@werkflow/domain/activity-intervals';
@@ -11,6 +12,7 @@ import { isEntryInClosedPeriod } from '@/lib/time-tracking/closed-period-dates';
 import { activityCorrectsTimeOnly, type SplitInterval } from '@/lib/time-corrections/entry-source';
 import { formatBerlin } from '@/lib/utils';
 import { EntryHistoryRowAction, type EntryHistoryRowActionProps } from './entry-history-row-action';
+import { ACTIVITY_ROW } from './entry-history-skeleton';
 
 // An employee's Verlauf: their days, newest first, each with one row per
 // activity in time order (from, to, duration, job). The office keeps the
@@ -57,27 +59,28 @@ function ActivityRow({
   const jobLabel = interval.jobId ? jobLabels[interval.jobId] : undefined;
   const isManual = interval.start?.isManual === true || interval.end?.isManual === true;
   return (
-    <ListRow className="flex-wrap" data-time-entry={entry.id} data-time-entry-status={interval.status}>
+    <ListRow
+      variant="result"
+      className={ACTIVITY_ROW}
+      data-time-entry={entry.id}
+      data-time-entry-status={interval.status}
+    >
       {/* A phone puts the action below the activity, so the job keeps the row's width. */}
-      <div className="min-w-0 flex-1 basis-64 space-y-0.5">
-        <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-          <span className="font-medium">{TIME_ACTIVITY_LABELS[interval.kind]}</span>
-          <span className="tabular-nums">{intervalSpanLabel(interval)}</span>
-          <span className="tabular-nums text-muted-foreground">{intervalDurationLabel(interval)}</span>
-        </p>
-        {jobLabel ? <p className="break-words text-sm text-muted-foreground">{jobLabel}</p> : null}
-        {interval.status !== 'approved' || isManual ? (
-          <p className="flex flex-wrap gap-1.5">
-            {interval.status !== 'approved' ? (
-              <StatusPill domain="timeEntry" state={interval.status} size="sm">
-                {TIME_ENTRY_STATUS_LABELS[interval.status]}
-              </StatusPill>
-            ) : null}
-            {isManual ? (
-              <span className="rounded-sm bg-muted px-1.5 py-0.5 text-xs">Nachgetragen</span>
-            ) : null}
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <div className="flex items-start justify-between gap-2">
+          <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm">
+            <span className="font-semibold">{TIME_ACTIVITY_LABELS[interval.kind]}</span>
+            <span className="tabular-nums">{intervalSpanLabel(interval)}</span>
+            <span className="tabular-nums text-muted-foreground">{intervalDurationLabel(interval)}</span>
+            {isManual && <span className="text-action text-muted-foreground">Nachgetragen</span>}
           </p>
-        ) : null}
+          {interval.status !== 'approved' && (
+            <StatusPill domain="timeEntry" state={interval.status} size="sm">
+              {TIME_ENTRY_STATUS_LABELS[interval.status]}
+            </StatusPill>
+          )}
+        </div>
+        {jobLabel && <p className="text-action wrap-anywhere text-muted-foreground">{jobLabel}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-1">
         <EntryHistoryRowAction
@@ -99,13 +102,13 @@ export function EntryHistoryActivities({ days, ...rowProps }: EntryHistoryActivi
   return (
     <div className="space-y-5">
       {days.map((day) => (
-        <section key={day.date} aria-labelledby={`history-day-${day.date}`} className="space-y-2">
-          <h3 id={`history-day-${day.date}`} className="text-sm font-medium text-muted-foreground">
-            {formatBerlin(day.date, 'longWeekdayDate')}
-          </h3>
-          {day.intervals.map((interval) => (
-            <ActivityRow key={interval.id} interval={interval} {...rowProps} />
-          ))}
+        <section key={day.date} aria-labelledby={`history-day-${day.date}`}>
+          <ListDayTitle id={`history-day-${day.date}`}>{formatBerlin(day.date, 'fullDate')}</ListDayTitle>
+          <div className="divide-y">
+            {day.intervals.map((interval) => (
+              <ActivityRow key={interval.id} interval={interval} {...rowProps} />
+            ))}
+          </div>
         </section>
       ))}
     </div>
