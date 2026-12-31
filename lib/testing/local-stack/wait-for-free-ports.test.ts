@@ -40,3 +40,12 @@ test('the wait ends as soon as the last holder is gone, and names each holder on
     /^Holds a port of the stack: TIME-WAIT 127\.0\.0\.1:54322 no process\nHolds a port of the stack: TIME-WAIT 127\.0\.0\.1:54321 no process\nPorts 54321 to 54327 are free after \d+ s\.\n$/,
   );
 });
+
+test('a holder is named with its process, never with its peer: the log is public', () => {
+  const { output } = runWait(
+    ['ESTAB 0 0 127.0.0.1:54322 203.0.113.7:40000 users:(("some tool",pid=7,fd=4))\n', ''],
+    75,
+  );
+  expect(output).toContain('ESTAB 127.0.0.1:54322 users:(("some tool",pid=7,fd=4))');
+  expect(output).not.toContain('203.0.113.7');
+});

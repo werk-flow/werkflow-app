@@ -81,6 +81,9 @@ test('a schema change committed outside the sync refuses the sync, naming its ob
   expect(lines).toContain('Reset the shared stack');
   // Pending migrations never hide it: applying them restores nothing the record names.
   expect(syncDecision({ ...none, treeOnly: ['merged_one'] }, [pasted]).kind).toBe('ahead');
+  // Postgres reports some changes without an identity.
+  const defaults = { ...pasted, commandTag: 'ALTER DEFAULT PRIVILEGES', objectIdentity: null };
+  expect(syncDecision(none, [defaults]).kind).toBe('ahead');
   const unreadable = syncDecision(none, undefined);
   expect(unreadable.kind === 'unreadable' && unreadable.lines.join('\n')).toContain(
     'its record of schema changes outside the sync could not be read',

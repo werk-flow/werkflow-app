@@ -105,7 +105,7 @@ test("an asset's redirect is followed hop by hop, and the bypass stays on stagin
   expect(route.outcome.aborted).toBe(false);
 });
 
-test('a form post redirected to another host never carries its body there, nor on the hop after it', async () => {
+test('a form post redirected to another host with 301, 302 or 303 never carries its body there, nor on the hop after it', async () => {
   const start = `${STAGING_ORIGIN}/api/form`;
   const host = `https://${DEV}.supabase.co/storage`;
   for (const status of [301, 302, 303]) {

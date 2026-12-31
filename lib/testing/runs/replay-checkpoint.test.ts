@@ -2,39 +2,73 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
+import { failedTestsWroteWorld } from '../runner/group-recovery';
 import { repeatedReplayProblem, retainedTestStages } from './replay-checkpoint';
 import { temporaryDirectory } from '../temporary-directory';
 
 const TEST_ID = 'tests/audit/wave-1/a5.spec.ts › A5 @AUDIT-W1-A5 › A5-07: Abdeckung';
 
-/** A deflated `test.trace` alone in an archive, in the layout Playwright writes. */
-function traceZip(text: string): Buffer {
-  const name = Buffer.from('test.trace');
-  const data = deflateRawSync(text);
-  const local = Buffer.alloc(30);
-  local.writeUInt32LE(0x04034b50, 0);
-  local.writeUInt16LE(name.length, 26);
-  const central = Buffer.alloc(46);
-  central.writeUInt32LE(0x02014b50, 0);
-  central.writeUInt16LE(8, 10);
-  central.writeUInt32LE(data.length, 20);
-  central.writeUInt16LE(name.length, 28);
+/** A minimal archive in the layout Playwright writes: local headers, central directory, end record. */
+function zipOf(entries: { name: string; text: string; deflate: boolean }[]): Buffer {
+  const locals: Buffer[] = [];
+  const centrals: Buffer[] = [];
+  let offset = 0;
+  for (const entry of entries) {
+    const name = Buffer.from(entry.name);
+    const raw = Buffer.from(entry.text);
+    const data = entry.deflate ? deflateRawSync(raw) : raw;
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(entry.deflate ? 8 : 0, 8);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(raw.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(entry.deflate ? 8 : 0, 10);
+    central.writeUInt32LE(data.length, 20);
+    central.writeUInt32LE(raw.length, 24);
+    central.writeUInt16LE(name.length, 28);
+    central.writeUInt32LE(offset, 42);
+    locals.push(local, name, data);
+    centrals.push(central, name);
+    offset += local.length + name.length + data.length;
+  }
+  const directory = Buffer.concat(centrals);
   const end = Buffer.alloc(22);
   end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(1, 10);
-  end.writeUInt32LE(local.length + name.length + data.length, 16);
-  return Buffer.concat([local, name, data, central, name, end]);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, directory, end]);
 }
 
-function retainedStages(...events: object[]) {
+/** Results of failed tests as Playwright leaves them: a trace each, and a name where its error context has one. */
+function resultsWith(traces: { events: object[]; name?: string }[]): string {
   const resultsDirectory = temporaryDirectory('replay-checkpoint-');
-  mkdirSync(join(resultsDirectory, 'only'));
-  writeFileSync(
-    join(resultsDirectory, 'only/trace.zip'),
-    traceZip(events.map((event) => JSON.stringify(event)).join('\n')),
-  );
-  return retainedTestStages({ resultsDirectory, testId: TEST_ID, failedTestIds: [TEST_ID] });
+  traces.forEach(({ events, name }, index) => {
+    const directory = join(resultsDirectory, `test-${index}`);
+    mkdirSync(directory);
+    const text = events.map((event) => JSON.stringify(event)).join('\n');
+    writeFileSync(
+      join(directory, 'trace.zip'),
+      zipOf([
+        { name: 'resources/a.txt', text: 'stored', deflate: false },
+        { name: 'test.trace', text, deflate: true },
+      ]),
+    );
+    if (name) writeFileSync(join(directory, 'error-context.md'), `# Test info\n\n- Name: ${name}\n`);
+  });
+  return resultsDirectory;
 }
+
+const retainedStages = (...events: object[]) =>
+  retainedTestStages({
+    resultsDirectory: resultsWith([{ events }]),
+    testId: TEST_ID,
+    failedTestIds: [TEST_ID],
+  });
 
 test('a retained trace shows whether the test body started: hooks, their fixtures and attachments are no body', () => {
   const hooks = [
@@ -47,6 +81,23 @@ test('a retained trace shows whether the test body started: hooks, their fixture
   expect(retainedStages(...hooks)?.bodyStarted).toBe(false);
   const action = { type: 'before', callId: 'click@4', method: 'click', title: 'Click' };
   expect(retainedStages(...hooks, action)?.bodyStarted).toBe(true);
+});
+
+test('of several failed tests each finds its own trace by name, so a failure in the hooks wrote nothing', () => {
+  const hook = { type: 'before', callId: 'hook@1', method: 'hook', title: 'Before Hooks' };
+  const click = { type: 'before', callId: 'click@2', method: 'click', title: 'Click' };
+  const other = 'tests/audit/wave-1/a5.spec.ts › A5 @AUDIT-W1-A5 › A5-08: Andere';
+  const path = 'wave-1/a5.spec.ts >> A5 @AUDIT-W1-A5 >> ';
+  const resultsDirectory = resultsWith([
+    { name: `${path}A5-08: Andere`, events: [hook, click] },
+    { name: `${path}A5-07: Abdeckung`, events: [hook] },
+  ]);
+  const wrote = (testId: string) =>
+    failedTestsWroteWorld([
+      retainedTestStages({ resultsDirectory, testId, failedTestIds: [TEST_ID, other] }),
+    ]);
+  expect(wrote(TEST_ID)).toBe(false);
+  expect(wrote(other)).toBe(true);
 });
 
 const replay = (runKey: string, outcomeStatus: string | null, extra: object = {}) => ({

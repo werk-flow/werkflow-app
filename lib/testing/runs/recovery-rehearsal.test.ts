@@ -352,3 +352,16 @@ test('an object the backup lacks is skipped by the restore, and reconciliation n
   expect(reconciliation.missingDocumentIds).toEqual([lost.documentId]);
   expect(() => assertFilesReconciled(reconciliation, [])).toThrow(lost.documentId);
 });
+
+test('every personnel file belongs to the employee record its membership created, never a separate record', () => {
+  const { seedSql } = planRepresentativeOrganization();
+  expect(seedSql).not.toContain('insert into public.employee_records');
+  const personnel = seedSql
+    .split('\n')
+    .filter((line) => line.includes('finalize_personnel_document_metadata('));
+  expect(personnel.length).toBeGreaterThan(0);
+  for (const line of personnel)
+    expect(line).toMatch(
+      /\(select record\.id from public\.employee_records record where .* and record\.user_id = '[0-9a-f-]{36}'\)/,
+    );
+});

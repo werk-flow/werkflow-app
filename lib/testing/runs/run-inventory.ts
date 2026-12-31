@@ -1,4 +1,4 @@
-export type RunInventoryEntry = {
+type RunInventoryEntry = {
   runKey: string;
   status: string;
   lane: string;

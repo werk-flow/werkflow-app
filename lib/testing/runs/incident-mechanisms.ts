@@ -9,7 +9,7 @@ import { getTestGroups } from '../selection/test-groups';
  * a one-hook code repair "Tier 1" without any mechanism behind it. `bun run test:runs classify`
  * refuses such a prevention.
  */
-export type MechanismIndex = {
+type MechanismIndex = {
   fileExists: (path: string) => boolean;
   /** Lint rule ids configured in eslint.config.mjs, for example `playwright-spec/no-raw-key-press`. */
   lintRules: ReadonlySet<string>;
