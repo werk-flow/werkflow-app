@@ -31430,6 +31430,21 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      update_shown_instruction_item_details: {
+        Args: {
+          p_actor_id: string;
+          p_evidence: Json;
+          p_group_label: string;
+          p_instruction_item_id: string;
+          p_item_kind: string;
+          p_notes: string;
+          p_organization_id: string;
+          p_predecessor_item_ids: string[];
+          p_requirement_state: string;
+          p_shown: Json;
+        };
+        Returns: undefined;
+      };
       update_team: {
         Args: {
           p_actor_id: string;

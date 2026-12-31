@@ -301,6 +301,11 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ['payroll-export-recovery', sql.PAYROLL_EXPORT_SQL_FILES, ['time']],
   ['time-settings-atomic-writes', ['time_settings_atomic_writes.sql'], ['time']],
   ['work-atomic-writes', ['work_atomic_writes.sql'], ['work']],
+  [
+    'instruction-item-details',
+    ['instruction_item_details.sql', 'instruction_item_details_concurrency.sql'],
+    ['work'],
+  ],
   ['work-creation-writes', ['work_creation_writes.sql'], ['work', 'customers', 'documents', 'service']],
   ['unpark-into-schedule', ['unpark_into_schedule.sql'], ['work', 'planning']],
   ['job-plan-bridge', ['job_plan_bridge.sql', 'job_plan_projection_concurrency.sql'], ['work', 'planning']],

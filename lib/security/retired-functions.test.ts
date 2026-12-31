@@ -98,6 +98,8 @@ const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
     'the deployed production build deletes recorded entries through it; save_time_entry_block replaced it (werk-flow/werkflow-planning#1354), so drop it in the first migration after the next production release',
   update_time_entry:
     'the deployed production build edits a recorded entry through it; save_time_entry_block replaced it (werk-flow/werkflow-planning#1354), so drop it in the first migration after the next production release',
+  update_instruction_item_details:
+    'the deployed production build saves a step’s details through it, without the values the dialog opened with; update_shown_instruction_item_details replaced it and still calls it (werk-flow/werkflow-planning#1538), so move its body in there and drop it in the first migration after the next production release',
   save_inventory_supplier_connection:
     'the deployed production build saves wholesaler logins through it, always with a password; save_wholesaler_connection replaced it (werk-flow/werkflow-planning#904), so drop it in the first migration after the next production release',
   issue_final_invoice_with_allowances:
