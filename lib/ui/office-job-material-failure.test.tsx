@@ -5,9 +5,19 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { jobSideParts } from '@/components/auftraege/job-detail/job-detail-columns';
 import { useJobReads, type JobServerReads } from '@/components/auftraege/job-detail/use-job-reads';
 import { BannerProvider } from '@/components/ui/banner';
-import type { JobMaterialLine } from '@/lib/inventory/types';
+import type { InventoryLocation, JobMaterialLine } from '@/lib/inventory/types';
 import { inertRouter } from '@/lib/testing/inert-router';
 import { job } from '../../tests/ui-contracts/edit-job-boundaries';
+
+const stockedPlace: InventoryLocation = {
+  id: 'location',
+  parentLocationId: null,
+  name: 'Hauptlager',
+  description: null,
+  locationType: 'storage',
+  sortOrder: 0,
+  isActive: true,
+};
 
 const reservedLine: JobMaterialLine = {
   id: 'line',
@@ -32,7 +42,7 @@ const reservedLine: JobMaterialLine = {
   availableQuantity: 5,
   reservations: [{ locationId: 'location', quantity: 2 }],
   reservationShortened: false,
-  stockByPlace: [],
+  stockByPlace: [{ locationId: stockedPlace.id, onHand: 7, reservedByOthers: 0 }],
 };
 
 function Material({ reads }: { reads: JobServerReads }): ReactNode {
@@ -58,7 +68,7 @@ function renderMaterial(failed: Partial<JobServerReads>) {
     documents: [],
     materialLines: [reservedLine],
     inventoryItems: [],
-    inventoryLocations: [],
+    inventoryLocations: [stockedPlace],
     members: [],
     ...failed,
   };
@@ -90,7 +100,8 @@ for (const missing of ['inventoryItems', 'inventoryLocations'] as const) {
     expect(html).not.toMatch(/role="alert"|konnten? nicht geladen werden|Erneut versuchen|data-stale/);
     // An unread place is unknown, not archived.
     expect(html).not.toContain('Archiviertes Lager');
-    for (const action of ['Material planen', 'Entnahme buchen'])
-      expect(html).toMatch(new RegExp(`<button(?![^>]*\\sdisabled="")[^>]*>(?:(?!</button>).)*${action}`));
+    expect(html).toMatch(/<button(?![^>]*\sdisabled="")[^>]*>(?:(?!<\/button>).)*Material planen/);
+    // The row's next booking is an icon button, so its label carries the name.
+    expect(html).toMatch(/<button(?![^>]*\sdisabled="")[^>]*\saria-label="Entnahme buchen"/);
   });
 }
