@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { mayBeReplaced } from './binding-writes';
 
 // Where an organization value comes from, traced inside its source file
 // (lib/conventions/tenant-scope.test.ts). A value is trusted when it derives
@@ -91,6 +92,9 @@ type Declaration =
   | { kind: 'parameter'; owner: FunctionNode; index: number; path: string[] }
   | { kind: 'variable'; source: ts.Expression | undefined; path: string[] };
 
+/** A declaration and the function body or file it belongs to. */
+type ScopedDeclaration = Declaration & { within: ts.Node };
+
 function enclosingFunctions(node: ts.Node): FunctionNode[] {
   const functions: FunctionNode[] = [];
   for (let current = node.parent; current; current = current.parent) {
@@ -150,18 +154,20 @@ function variableSource(declaration: ts.VariableDeclaration, text: string): Decl
   return { kind: 'variable', source: element ?? initializer, path };
 }
 
-function findDeclaration(identifier: ts.Identifier): Declaration | undefined {
+function findDeclaration(identifier: ts.Identifier): ScopedDeclaration | undefined {
   for (const owner of enclosingFunctions(identifier)) {
     const index = owner.parameters.findIndex((parameter) => bindingPath(parameter.name, identifier.text));
     const parameter = owner.parameters[index];
     if (parameter) {
-      return { kind: 'parameter', owner, index, path: bindingPath(parameter.name, identifier.text) ?? [] };
+      const path = bindingPath(parameter.name, identifier.text) ?? [];
+      return { kind: 'parameter', owner, index, path, within: owner };
     }
     const declaration = owner.body && variableDeclaration(owner.body, identifier.text);
-    if (declaration) return variableSource(declaration, identifier.text);
+    if (declaration) return { ...variableSource(declaration, identifier.text), within: owner };
   }
-  const moduleDeclaration = variableDeclaration(identifier.getSourceFile(), identifier.text);
-  return moduleDeclaration ? variableSource(moduleDeclaration, identifier.text) : undefined;
+  const file = identifier.getSourceFile();
+  const moduleDeclaration = variableDeclaration(file, identifier.text);
+  return moduleDeclaration && { ...variableSource(moduleDeclaration, identifier.text), within: file };
 }
 
 function calleeName(call: ts.CallExpression): string | undefined {
@@ -238,14 +244,17 @@ function callsBefore(owner: ts.Node, position: number): ts.CallExpression[] {
  * `resolveActionContextFor(organizationId)` verifies `organizationId` there,
  * and the order rule of lib/security/server-action-authorization.test.ts
  * checks that call's result first. A shadowing or rebound name is a
- * different symbol and does not count.
+ * different symbol and does not count, nor does a binding that is written again.
  */
 function wasResolved(value: ts.Expression, verifiers: ReadonlySet<string>): boolean {
   const checker = checkerFor(value.getSourceFile());
   const reference = referenceOf(value, checker);
   if (!reference) return false;
   const position = value.getStart();
-  return enclosingFunctions(value).some((owner) =>
+  const owners = enclosingFunctions(value);
+  const outermost = owners.at(-1);
+  if (outermost && mayBeReplaced(outermost, reference.symbol.name, reference.path.slice(0, 1))) return false;
+  return owners.some((owner) =>
     callsBefore(owner, position).some((call) => {
       const [argument] = call.arguments;
       return (
@@ -392,6 +401,8 @@ function identifierOrigin(
 ): Origin {
   const declaration = findDeclaration(node);
   if (!declaration) return { kind: 'unknown', text: node.text };
+  if (mayBeReplaced(declaration.within, node.text, path.slice(0, 1)))
+    return { kind: 'unknown', text: `${node.text}, which is written again` };
   if (declaration.kind === 'variable') {
     if (!declaration.source) return { kind: 'unknown', text: node.text };
     return pathOrigin(declaration.source, [...declaration.path, ...path], scope, depth + 1);

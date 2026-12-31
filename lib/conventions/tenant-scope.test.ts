@@ -9,7 +9,7 @@ import {
   type OriginScope,
 } from './organization-origin';
 import { listProductSources, repositoryRoot } from './product-sources';
-import { shownOrganization } from './rpc-arguments';
+import { heldValue, shownOrganization } from './rpc-arguments';
 import { commentsAbove, lineComments, type LineComment } from './source-comments';
 import {
   bindingInitializer,
@@ -97,31 +97,21 @@ function propertyNames(node: ts.Expression): string[] {
 }
 
 /** True when every row of an insert payload names `organization_id`, after anything that could replace it. */
-function payloadNamesOrganization(payload: ts.Expression, scope: ts.Node, depth = 0): boolean {
+function payloadNamesOrganization(payload: ts.Expression, depth = 0): boolean {
   const node = unwrap(payload);
   if (depth > 4) return false;
-  if (ts.isObjectLiteralExpression(node)) {
-    // The last part that can name the organization decides: a spread after it may replace it.
-    const last = node.properties.findLast(
-      (property) => ts.isSpreadAssignment(property) || property.name?.getText() === 'organization_id',
-    );
-    if (!last) return false;
-    return !ts.isSpreadAssignment(last) || payloadNamesOrganization(last.expression, scope, depth + 1);
-  }
   if (ts.isArrayLiteralExpression(node)) {
     return (
       node.elements.length > 0 &&
       node.elements.every((element) =>
-        ts.isSpreadElement(element)
-          ? payloadNamesOrganization(element.expression, scope, depth + 1)
-          : payloadNamesOrganization(element, scope, depth + 1),
+        payloadNamesOrganization(ts.isSpreadElement(element) ? element.expression : element, depth + 1),
       )
     );
   }
   if (ts.isConditionalExpression(node)) {
     return (
-      payloadNamesOrganization(node.whenTrue, scope, depth + 1) &&
-      payloadNamesOrganization(node.whenFalse, scope, depth + 1)
+      payloadNamesOrganization(node.whenTrue, depth + 1) &&
+      payloadNamesOrganization(node.whenFalse, depth + 1)
     );
   }
   if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
@@ -132,19 +122,17 @@ function payloadNamesOrganization(payload: ts.Expression, scope: ts.Node, depth 
       callback &&
       (ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))
     ) {
-      return returnedExpressions(callback).every((returned) =>
-        payloadNamesOrganization(returned, callback, depth + 1),
-      );
+      return returnedExpressions(callback).every((returned) => payloadNamesOrganization(returned, depth + 1));
     }
     if (method === 'filter' || method === 'slice' || method === 'concat') {
-      return payloadNamesOrganization(node.expression.expression, scope, depth + 1);
+      return payloadNamesOrganization(node.expression.expression, depth + 1);
     }
   }
   if (ts.isIdentifier(node)) {
-    const initializer = bindingInitializer(enclosingFunction(scope) ?? scope.getSourceFile(), node.text);
-    return initializer !== undefined && payloadNamesOrganization(initializer, scope, depth + 1);
+    const held = heldValue(node, ['organization_id']);
+    return held !== undefined && payloadNamesOrganization(held, depth + 1);
   }
-  return false;
+  return shownOrganization(node, ['organization_id']).passed === 'always';
 }
 
 function returnedExpressions(callback: ts.ArrowFunction | ts.FunctionExpression): ts.Expression[] {
@@ -363,7 +351,7 @@ function scanTenantScope(
         ({ method, call }) =>
           (method === 'insert' || method === 'upsert') &&
           call.arguments[0] !== undefined &&
-          payloadNamesOrganization(call.arguments[0], call),
+          payloadNamesOrganization(call.arguments[0]),
       );
     for (const value of allCalls.flatMap(organizationFilterValues)) {
       const problem = untrustedOrigin(value, originScope);
@@ -658,20 +646,57 @@ test('planted replacements: the organization is the last word of its arguments',
     `const args = { ${own} }; args.p_organization_id = rawInput; await admin.rpc('close_job', args);`,
     `const args = { ${own} }; args[key] = rawInput; await admin.rpc('close_job', args);`,
     `let args = { ${own} }; if (rawInput) args = rawInput; await admin.rpc('close_job', args);`,
+    `const args = { ${own} }; ({ id: args.p_organization_id } = rawInput); await admin.rpc('close_job', args);`,
+    `let args = { ${own} }; [args] = [rawInput]; await admin.rpc('close_job', rpcArgs('close_job', args));`,
+    `let args = { ${own} }; for (args of rawInput) await admin.rpc('close_job', args);`,
+    `let args = { ${own} }; const change = () => { ({ args, ...args } = rawInput); }; await admin.rpc('close_job', args);`,
   ])
     expect(problems(body)).toEqual([unread]);
   for (const body of [
     `await admin.rpc('close_job', { ...rawInput, [key]: rawInput, ${own} });`,
     `const args = { ...rawInput, ${own} }; await admin.rpc('close_job', { ...args, p_job_id: rawInput });`,
     `await admin.rpc('close_job', { ${own}, ...(after ? { p_after: after } : {}) });`,
+    `await admin.rpc('close_job', { 'p_organization_id': auth.context.orgId, p_job_id: rawInput });`,
+    `const args = { ${own}, p_job_id: 1 }; args.p_job_id = rawInput; await admin.rpc('close_job', args);`,
+    `await admin.rpc('close_job', rawInput ? { ${own}, p_job_id: rawInput } : { ${own} });`,
   ])
     expect(problems(body)).toEqual([]);
+  // A write that cannot supply the organization leaves its absence visible: no comment excuses it.
+  expect(
+    problems(
+      `const args = { p_job_id: 1 }; args.p_job_id = 2;\n// tenant-scope: built-from-context — the helper sets the organization of the resolved context\nawait admin.rpc('close_job', args);`,
+    ),
+  ).toEqual([HAS_NO_ORGANIZATION]);
+  // The organization itself is no longer the trusted value once its binding is written again.
+  const replaced = (name: string): string =>
+    `rpc close_job: organization value \`${name}\` does not derive from a resolved context or a loaded row (${name}, which is written again)`;
+  expect(
+    problems(
+      `let p_organization_id = auth.context.orgId; p_organization_id = rawInput; await admin.rpc('close_job', { p_organization_id });`,
+    ),
+  ).toEqual([replaced('p_organization_id')]);
+  expect(
+    problems(
+      `let id = rawInput; const own = await resolveActionContextFor(id); if (!own.success) return own; id = rawInput.other; await admin.rpc('close_job', { p_organization_id: id });`,
+    ),
+  ).toEqual([replaced('id')]);
   // An insert's row is read the same way.
   const row = 'organization_id: auth.context.orgId';
-  expect(problems(`await admin.from('jobs').insert({ ${row}, ...rawInput });`)).toEqual([
-    'jobs: no organization filter and no tenant-scope annotation',
-  ]);
-  expect(problems(`await admin.from('jobs').insert({ ...rawInput, ${row} });`)).toEqual([]);
+  for (const body of [
+    `await admin.from('jobs').insert({ ${row}, ...rawInput });`,
+    `await admin.from('jobs').insert({ ${row}, [String('organization_id')]: rawInput });`,
+    `await admin.from('jobs').insert({ organization_id() {} });`,
+    `await admin.from('jobs').upsert({ set organization_id(value) {} });`,
+    `let row = { ${row} }; row = { title: 'x' }; await admin.from('jobs').insert(row);`,
+    `const rows = [{ ${row} }]; const change = () => { rows[0].organization_id = rawInput; }; await admin.from('jobs').insert(rows);`,
+  ])
+    expect(problems(body)).toEqual(['jobs: no organization filter and no tenant-scope annotation']);
+  for (const body of [
+    `await admin.from('jobs').insert({ ...rawInput, ${row} });`,
+    `await admin.from('jobs').insert({ ...rawInput, 'organization_id': auth.context.orgId });`,
+    `const base = { ${row} }; await admin.from('jobs').insert(rawInput.map((title) => ({ title, ...base })));`,
+  ])
+    expect(problems(body)).toEqual([]);
 });
 
 test('planted callees: a wrapped or quoted call is still a call', () => {

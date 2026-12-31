@@ -1,5 +1,6 @@
 import ts from 'typescript';
-import { enclosingFunction, isAssignmentOperator, unwrap } from './query-chains';
+import { mayBeReplaced } from './binding-writes';
+import { enclosingFunction, unwrap } from './query-chains';
 
 /** What arguments show of the organization: its values on any path, and whether one of them is always passed. */
 type ShownOrganization = { values: ts.Expression[]; passed: 'always' | 'never' | 'unknown' };
@@ -24,40 +25,44 @@ function declaredValues(scope: ts.Node, name: string): (ts.Expression | undefine
   return values;
 }
 
-/** Whether the function assigns to the name or to a property of it, so its declaration does not show what it holds. */
-function isWrittenLater(scope: ts.Node, name: string): boolean {
-  return (
-    ts.forEachChild(scope, function visit(node): true | undefined {
-      if (ts.isBinaryExpression(node) && isAssignmentOperator(node.operatorToken.kind)) {
-        let target = unwrap(node.left);
-        while (ts.isPropertyAccessExpression(target) || ts.isElementAccessExpression(target))
-          target = unwrap(target.expression);
-        if (ts.isIdentifier(target) && target.text === name) return true;
-      }
-      return ts.forEachChild(node, visit);
-    }) ?? false
-  );
+/** The innermost function around a name that declares it, or the file, with every value declared there. */
+function declarationsOf(node: ts.Identifier): { scope: ts.Node; values: (ts.Expression | undefined)[] } {
+  for (let scope = enclosingFunction(node); scope; scope = enclosingFunction(scope)) {
+    const values = declaredValues(scope, node.text);
+    if (values.length > 0) return { scope, values };
+  }
+  const file = node.getSourceFile();
+  return { scope: file, values: declaredValues(file, node.text) };
 }
 
-/** Values that may be passed: never the organization when none can name it, and otherwise not known. */
+/** The value a name holds: that of its only declaration, when nothing can replace it or one of these members. */
+export function heldValue(node: ts.Identifier, members: readonly string[]): ts.Expression | undefined {
+  const { scope, values } = declarationsOf(node);
+  return values.length === 1 && !mayBeReplaced(scope, node.text, members) ? values[0] : undefined;
+}
+
+const NOTHING: ShownOrganization = { values: [], passed: 'never' };
+
+/** Values of which one is passed: known only when all of them agree. */
 function anyOf(shown: readonly ShownOrganization[]): ShownOrganization {
-  const never = shown.length > 0 && shown.every(({ passed }) => passed === 'never');
-  return { values: shown.flatMap(({ values }) => values), passed: never ? 'never' : 'unknown' };
+  const [first] = shown;
+  const agreed = first && shown.every(({ passed }) => passed === first.passed);
+  return { values: shown.flatMap(({ values }) => values), passed: agreed ? first.passed : 'unknown' };
 }
 
 /**
  * Reads an object literal, `rpcArgs(name, {...})`, a condition, a binding of the
- * same function and spreads of these. Anything else is unreadable, a helper's
+ * file and spreads of these. Anything else is unreadable, a helper's
  * answer included: what it returns depends on code this scan does not run. So
- * is a cycle, and a name the function declares twice, whose values are all
- * still shown.
+ * is a cycle, and a name that is declared twice or written later, whose
+ * declared values are all still shown.
  */
 export function shownOrganization(
   argument: ts.Expression | undefined,
   names: readonly string[],
   visited: ReadonlySet<ts.Node> = new Set(),
 ): ShownOrganization {
-  if (!argument) return { values: [], passed: 'never' };
+  if (!argument) return NOTHING;
   const node = unwrap(argument);
   if (visited.has(node)) return UNREADABLE;
   const path = new Set(visited).add(node);
@@ -74,16 +79,13 @@ export function shownOrganization(
   if (ts.isConditionalExpression(node)) return anyOf([read(node.whenTrue), read(node.whenFalse)]);
   // `condition && { … }` spreads nothing when the condition fails.
   if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken)
-    return anyOf([read(node.right)]);
+    return anyOf([read(node.right), NOTHING]);
   if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'rpcArgs')
     return shownOrganization(node.arguments[1], names, path);
   if (!ts.isIdentifier(node)) return UNREADABLE;
-  const scope = enclosingFunction(node) ?? node.getSourceFile();
-  const declared = declaredValues(scope, node.text).map(read);
-  const [only] = declared;
-  return only && declared.length === 1 && !isWrittenLater(scope, node.text)
-    ? only
-    : { ...anyOf(declared), passed: 'unknown' };
+  const held = heldValue(node, names);
+  if (held) return read(held);
+  return { ...anyOf(declarationsOf(node).values.map(read)), passed: 'unknown' };
 }
 
 function shownByProperty(
@@ -91,7 +93,7 @@ function shownByProperty(
   names: readonly string[],
 ): ShownOrganization {
   if (!property.name || ts.isComputedPropertyName(property.name)) return UNREADABLE;
-  if (!names.includes(property.name.text)) return { values: [], passed: 'never' };
+  if (!names.includes(property.name.text)) return NOTHING;
   if (ts.isShorthandPropertyAssignment(property)) return { values: [property.name], passed: 'always' };
   return ts.isPropertyAssignment(property)
     ? { values: [property.initializer], passed: 'always' }
