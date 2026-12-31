@@ -4,7 +4,13 @@ import { readFile } from 'node:fs/promises';
 import { expect, type Page } from '@playwright/test';
 
 import { readOriginal } from '../../lib/testing/staging/original';
-import { MEMBER_ROLES, StagingFailure, newRunId, type MemberRole } from '../../lib/testing/staging/runs';
+import {
+  MEMBER_ROLES,
+  StagingFailure,
+  namedStep,
+  newRunId,
+  type MemberRole,
+} from '../../lib/testing/staging/runs';
 import { DEFAULT_SETTINGS_SECTION_SLUG, getSettingsHref } from '../../lib/settings/sections';
 import { hydrated } from '../../tests/golden/support/steps/interaction';
 import {
@@ -229,10 +235,12 @@ async function billingPageAndOriginal(page: Page, method: CheckoutMethod, issued
 async function memberRefused(member: Actor, role: MemberRole, organization: RunOrganization): Promise<void> {
   begin(`${role}: refused`, 'readSettingsSectionMembership');
   await withStagingBrowser(kit, async (page) => {
-    await joinOrganization(kit, page, member, role, organization);
+    await namedStep('joins', () => joinOrganization(kit, page, member, role, organization));
     await page.goto(BILLING_PATH);
     // The server sends a role the section is closed to to its profile (lib/settings/section-access.ts).
-    await expect(page).toHaveURL(getSettingsHref(DEFAULT_SETTINGS_SECTION_SLUG));
+    await namedStep('sent to the profile', () =>
+      expect(page).toHaveURL(getSettingsHref(DEFAULT_SETTINGS_SECTION_SLUG)),
+    );
     await hydrated(page);
     await expect(page.getByRole('button', { name: /als PDF herunterladen$/ })).toHaveCount(0);
     kit.log(`${role}: refused the billing page`, {
