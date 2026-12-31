@@ -21,6 +21,20 @@ async function receipt(page: Page, mode: NonNullable<Window['comparisonMode']>) 
   }, mode);
 }
 for (const width of [375, 1280]) {
+  test('the comparison holds its place while it loads at ' + width, async ({ page }) => {
+    const region = await mountComparison(page, width, 'loading');
+    await expect(region.getByRole('status')).toBeVisible();
+    const height = async () => (await region.boundingBox())?.height ?? 0;
+    const held = await height();
+    await page.evaluate(() => window.dispatchEvent(new Event('comparison-failed')));
+    await page.evaluate(() => {
+      window.comparisonMode = 'reference';
+    });
+    await region.getByRole('button', { name: 'Erneut versuchen' }).click();
+    await expect(region).toContainText('Die Bestellung AB 999 gibt es in WerkFlow nicht.');
+    // The skeleton audit allows the same 8 px.
+    expect(Math.abs((await height()) - held)).toBeLessThanOrEqual(8);
+  });
   test('incompatible units keep each invoice quantity separate at ' + width, async ({ page }) => {
     const region = await mountComparison(page, width, 'incompatible');
     await expect(region).toContainText('2 Dutzend');

@@ -1,10 +1,11 @@
-import { Fragment, Suspense, use } from 'react';
+import { Fragment, Suspense, use, type ReactNode } from 'react';
 import { ExternalLink, Link2 } from 'lucide-react';
 import { ListResultRow } from '@/components/shared/list-rows';
 import { Section } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { Marker } from '@/components/ui/marker';
-import { TableCell, TableRow } from '@/components/ui/table';
+import { ColumnsTableHeader, type SkeletonColumn } from '@/components/ui/skeleton-table';
+import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { TextLink } from '@/components/ui/text-link';
 import { useGroupRead } from '@/hooks/use-group-read';
 import { useMediaQuery } from '@/hooks/use-media-query';
@@ -19,10 +20,27 @@ import type { SupplierInvoiceComparison } from '@/lib/incoming-invoices/comparis
 import { incomingRecordHref } from '@/lib/incoming-invoices/list';
 import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
 import { tradeUnitOf } from '@/lib/inventory/trade-unit-codes';
-import { ComparisonSkeleton, ComparisonTable } from './comparison-skeleton';
+import { ComparisonSkeleton } from './comparison-skeleton';
 
 export type ComparisonRead = Promise<SupplierInvoiceComparison | null>;
 type Props = { record: InvoiceRecord; read: ComparisonRead | null; linkOrder: (() => void) | null };
+const columns: SkeletonColumn[] = [
+  { id: 'line', header: 'Position' },
+  { id: 'ordered', header: 'Bestellt', numeric: true },
+  { id: 'received', header: 'Geliefert', numeric: true },
+  { id: 'invoiced', header: 'Berechnet', numeric: true },
+  { id: 'price', header: 'Preis netto', numeric: true },
+];
+
+function ComparisonTable({ children }: { children: ReactNode }) {
+  return (
+    <Table className="hidden md:table" scrollLabel="Vergleich der Positionen">
+      <ColumnsTableHeader columns={columns} />
+      <TableBody>{children}</TableBody>
+    </Table>
+  );
+}
+
 type ComparedRow = ReturnType<typeof describeComparison>['rows'][number];
 const title = 'Bestellung und Lieferung';
 
