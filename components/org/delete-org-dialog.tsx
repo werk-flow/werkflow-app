@@ -288,7 +288,9 @@ export function DeleteOrgDialog({ orgName, scope }: DeleteOrgDialogProps) {
   const { run: runDelete, isPending: isLoading } = useServerAction(deleteOrganization);
   const refusals = scope?.retentionRefusals ?? [];
   const retained = refusals.length > 0;
-  const notice = subscriptionEnded ? <SubscriptionEndedNotice onLeave={() => setOpen(false)} /> : null;
+  // Hidden while a further attempt runs: its link would leave the page before the answer.
+  const notice =
+    subscriptionEnded && !isLoading ? <SubscriptionEndedNotice onLeave={() => setOpen(false)} /> : null;
 
   const handleOpenChange = (next: boolean) => {
     // A new subscription may run since the dialog was last open.

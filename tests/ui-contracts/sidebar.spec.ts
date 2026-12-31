@@ -957,6 +957,8 @@ test('a deletion that failed after the subscription ended says so and leads to a
   });
   await dialog.getByRole('button', { name: 'Endgültig löschen' }).click();
   await expectHeldWrite(page, 'organization-deletion', 'organization-deletion', 'organization-deletion');
+  // No link leaves the page while the deletion runs.
+  await expect(dialog.getByRole('link')).toHaveCount(0);
   await answerHeldWrite(page, 'load_failed');
   await expect(failure).toContainText(SUBSCRIPTION_ENDED);
 
