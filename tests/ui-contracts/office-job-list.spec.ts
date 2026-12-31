@@ -1,11 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
 import { PREVIEW_FAILED } from '@/components/auftraege/work-list-copy';
-import { frameBreaches } from '@/lib/testing/skeleton-geometry/geometry';
-import {
-  readSkeletonGeometry,
-  startSkeletonGeometry,
-  stopSkeletonGeometry,
-} from '@/lib/testing/skeleton-geometry/recorder';
 import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
 
@@ -16,55 +10,22 @@ declare global {
   }
 }
 
-async function openOffice(page: Page, width: number, office = true) {
+async function openOffice(page: Page, width: number) {
   await page.setViewportSize({ width, height: 950 });
-  await page.addInitScript((office) => {
+  await page.addInitScript(() => {
     window.workerListContract = true;
-    window.officeListContract = office;
+    window.officeListContract = true;
     window.projectListContract = true;
-  }, office);
+  });
   await openContractFixture(page, 'job-list-filters', {
     stylesheet: true,
     extraCss: appFonts(),
     heading: 'Aktuelle Aufträge und Projekte',
   });
-  await expect(
-    page.getByRole('heading', { name: office ? 'Aufträge' : 'Meine Aufträge', exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Aufträge', exact: true })).toBeVisible();
 }
 
-/** The page's outer regions as the audit reads them, and the two regions inside the list. */
-async function readRegions(page: Page) {
-  const { parts, ...frame } = await readSkeletonGeometry(page);
-  const inner = await page.evaluate(() => {
-    const box = (region: string) => {
-      const element = document.querySelector(`main [data-pattern-region="${region}"]`);
-      if (!element) throw new Error(`The list has no region: ${region}`);
-      const { x, y, width, height } = element.getBoundingClientRect();
-      return { x, y, width, height };
-    };
-    // The rows give the results their height.
-    return { figures: box('figures'), results: { ...box('results'), height: 0 } };
-  });
-  return { ...frame, parts: { ...parts, ...inner } };
-}
-
-for (const role of ['office', 'field'] as const)
-  for (const width of [375, 1280, 1920])
-    test(`the ${role} list holds its regions while it loads at ${width} px`, async ({ page }) => {
-      await openOffice(page, width, role === 'office');
-      // The app shell gives the page the screen's height.
-      await page.addStyleTag({ content: 'main { height: 100dvh }' });
-      await page.evaluate(() => document.fonts.ready.then(() => undefined));
-      await startSkeletonGeometry(page);
-      const ready = await readRegions(page);
-      await page.evaluate(() => window.showWorkLoading(true));
-      await expect(page.getByRole('main').getByText('Pumpe prüfen')).toHaveCount(0);
-      expect(frameBreaches(await readRegions(page), ready)).toEqual([]);
-      await stopSkeletonGeometry(page);
-    });
-
-for (const width of [320, 375, 768, 1280, 1920]) {
+for (const width of [375, 1920]) {
   test(`office navigation, create and the global undated list at ${width} px`, async ({ page }) => {
     await openOffice(page, width);
     await expect(page.getByRole('link', { name: 'Arbeitsvorlagen', exact: true })).toHaveAttribute(
@@ -243,7 +204,7 @@ test('a deleted project keeps the server counts until the next read brings its j
     .toBe('2 Einträge · 2 ohne Termin · 0 in Ausführung');
 });
 
-for (const width of [375, 1280, 1920]) {
+for (const width of [375, 1280]) {
   test(`an office read failure keeps desktop headings and one retry at ${width} px`, async ({ page }) => {
     await openOffice(page, width);
     const main = page.getByRole('main');

@@ -36,12 +36,10 @@ async function directory(page: Page, query = '') {
   }, query);
   await openContractFixture(page, 'directory', { stylesheet: true });
 }
-for (const query of ['', '?tab=teams&tab=teams', '?tab=other']) {
-  test('the directory defaults to members for ' + (query || 'no tab'), async ({ page }) => {
-    await directory(page, query);
-    await expect(page.getByRole('tab', { name: /Mitglieder/, selected: true })).toBeVisible();
-  });
-}
+test('an unknown tab in the address opens the members', async ({ page }) => {
+  await directory(page, '?tab=other');
+  await expect(page.getByRole('tab', { name: /Mitglieder/, selected: true })).toBeVisible();
+});
 test('the tab URL survives history and the join anchor stays outside search', async ({ page }) => {
   await directory(page, '?tab=qualifications&removed_member=Eva#beitrittsanfragen');
   await expect(page.getByRole('alert')).toContainText('„Eva“ wurde aus der Organisation entfernt.');

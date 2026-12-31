@@ -5,7 +5,7 @@ import { loadContractBundle } from './open-fixture';
 // A live-view read that only a Realtime join catch-up asked for sends `x-werkflow-read:
 // join-catch-up` (lib/realtime/read-cause.ts), so the lab's duplicate-read guard can tell it
 // from a repeat. The tag changes no read: the same reads start at the same moments with it as
-// without it. The first test holds on the source before the tag as well.
+// without it.
 
 type Reads = { tags: string[]; held: Route[] };
 

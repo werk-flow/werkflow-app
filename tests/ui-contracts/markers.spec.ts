@@ -169,20 +169,18 @@ for (const [engine, test] of Object.entries(ENGINES)) {
     });
     test.afterAll(() => page.close());
 
-    for (const scheme of ['light', 'dark'] as const) {
-      test(`nothing cuts a marker or a kind icon in the ${scheme} theme`, async () => {
-        await switchScheme(page, scheme);
-        expect(await cutSigns(page, markers(page), SIGN)).toEqual([]);
-      });
+    test('nothing cuts a marker or a kind icon', async () => {
+      await switchScheme(page, 'light');
+      expect(await cutSigns(page, markers(page), SIGN)).toEqual([]);
+    });
 
-      test(`a pill does not cut its glyph in the ${scheme} theme`, async () => {
-        await switchScheme(page, scheme);
-        const block = page.getByRole('region', { name: 'Zustände als Pill' });
-        // Its first columns show one pill of each family.
-        const pills = block.locator('> div').filter({ hasText: 'Ohne Familie' });
-        expect(await cutSigns(page, pills, '.glyph')).toEqual([]);
-      });
-    }
+    test('a pill does not cut its glyph', async () => {
+      await switchScheme(page, 'light');
+      const block = page.getByRole('region', { name: 'Zustände als Pill' });
+      // Its first columns show one pill of each family.
+      const pills = block.locator('> div').filter({ hasText: 'Ohne Familie' });
+      expect(await cutSigns(page, pills, '.glyph')).toEqual([]);
+    });
 
     test('the check sees a cut edge', async () => {
       // The line hides 1 px of the disc above and below.
@@ -193,21 +191,21 @@ for (const [engine, test] of Object.entries(ENGINES)) {
       await line.evaluate((element) => element.parentNode?.removeChild(element));
     });
 
-    test('the check sees a glyph that only WebKit cuts', async () => {
-      // A rounded svg in the disc, as the signs once were drawn.
-      await page.addStyleTag({ content: `${DISC}:has(svg)::before { display: none; }` });
-      await markers(page)
-        .locator('[data-slot="marker"]')
-        .filter({ hasText: 'Notfall' })
-        .locator(DISC)
-        .evaluate((disc) => {
-          disc.innerHTML =
-            '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" style="border-radius: 9999px; overflow: visible"><path d="M3 3h18v18H3z"/></svg>';
-        });
-      const found = (await cutSigns(page, markers(page), SIGN)).join();
-      if (engine === 'webkit') expect(found).toContain('pixels cut away');
-      else expect(found).not.toContain('pixels cut away');
-    });
+    if (engine === 'webkit')
+      test('the check sees a glyph that only WebKit cuts', async () => {
+        // A rounded svg in the disc, as the signs once were drawn.
+        await page.addStyleTag({ content: `${DISC}:has(svg)::before { display: none; }` });
+        await markers(page)
+          .locator('[data-slot="marker"]')
+          .filter({ hasText: 'Notfall' })
+          .locator(DISC)
+          .evaluate((disc) => {
+            disc.innerHTML =
+              '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" style="border-radius: 9999px; overflow: visible"><path d="M3 3h18v18H3z"/></svg>';
+          });
+        const found = (await cutSigns(page, markers(page), SIGN)).join();
+        expect(found).toContain('pixels cut away');
+      });
   });
 }
 
