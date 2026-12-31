@@ -4,7 +4,8 @@ import type { BunPlugin } from 'bun';
 const repository = resolve(import.meta.dir, '../..');
 
 /**
- * The modules the contract bundle takes from a stand-in instead of the app.
+ * The modules the contract bundle takes from a stand-in instead of the app. The build's module graph
+ * names the stand-ins, so contract-comparison.ts (lib/testing/selection) needs no list of them.
  */
 export const contractReplacements: BunPlugin = {
   name: 'isolated-service-boundaries',
