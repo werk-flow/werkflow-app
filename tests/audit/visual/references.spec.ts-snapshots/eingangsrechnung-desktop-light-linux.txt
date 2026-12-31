@@ -2,6 +2,11 @@ Eingangsrechnungen
 RE-2026-0417
 Haustechnik Sonnenberg und Partner GmbH
 Zu prüfen
+Lieferant zuordnen
+Auf der Rechnung steht Haustechnik Sonnenberg und Partner GmbH. Danach kannst du sie freigeben.
+Lieferant zuordnen
+Als strittig markieren
+Ablehnen
 Prüfung
 Die Prüfung der E-Rechnung hat keinen Fehler ergeben. Vergleiche die Angaben mit dem Original.
 Ob es die Rechnung schon gibt, prüft WerkFlow, sobald der Lieferant zugeordnet ist.

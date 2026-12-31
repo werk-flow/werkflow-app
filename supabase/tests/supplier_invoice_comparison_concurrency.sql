@@ -76,7 +76,7 @@ declare
       'name', 'Sonderteil', 'article_number', 'SO-1', 'quantity', quantity, 'unit', 'Kolli')));
 begin
   if corrected is not null then
-    return app_private.review_supplier_invoice(actor, org, corrected, 1, gen_random_uuid(), 'typed', stated);
+    return public.review_supplier_invoice(actor, org, corrected, 1, gen_random_uuid(), 'typed', stated);
   end if;
   return register_supplier_invoice(actor, org, gen_random_uuid(), ('10662000-0000-4000-8000-000000000' || n)::uuid,
     org || '/' || n, encode(sha256(n::text::bytea), 'hex'), 'typed', stated);
