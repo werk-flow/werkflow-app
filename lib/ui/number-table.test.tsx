@@ -60,6 +60,7 @@ test('only the running period says so, and the phone explains each group once', 
   const { panels, table } = layouts(render());
   expect(count(panels, 'Bis jetzt')).toBe(1);
   expect(count(table, 'bis jetzt')).toBe(1);
+  expect(words(table)).toContain('KW 10 bis jetzt 01.03.–02.03. KW 9 02.03.–03.03.');
   for (const { hint } of groups) {
     expect(count(panels, hint)).toBe(1);
     expect(count(table, hint)).toBe(1);
@@ -86,9 +87,8 @@ test('while it loads, every text is an unseen bar and the frame stays', () => {
   expect(words(seen)).toBe('Kennzahl');
 });
 
-test('the page keeps its title and scope while the twelve weeks load', () => {
+test('the page keeps its title while the twelve weeks load', () => {
   const html = renderToStaticMarkup(<KennzahlenPageSkeleton />);
   expect(html).toContain('Wochenzahlen</h1>');
-  expect(html).toContain('Die Zahlen der ganzen Firma aus den letzten 12 Wochen');
   expect(count(layouts(html).table, 'KW ')).toBe(12);
 });

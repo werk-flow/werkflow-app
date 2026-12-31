@@ -46,7 +46,7 @@ describe('weekly numbers', () => {
         { weekStart: '2026-10-19', lastDay: '2026-10-25' },
         { weekStart: '2027-01-04', lastDay: '2027-01-06' },
       ]),
-    ).toBe('Die ganze Firma, KW 43 bis KW 1, 04.01.–06.01. bis jetzt · nie für einzelne Personen');
+    ).toBe('Die ganze Firma, KW 43 bis KW 1 · nie für einzelne Personen');
     expect(weeksScope([])).toBeNull();
   });
 

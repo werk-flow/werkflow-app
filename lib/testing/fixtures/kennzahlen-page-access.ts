@@ -41,6 +41,7 @@ world.rpc = ({ name }) =>
 const { default: KennzahlenPage } = await import('@/app/(app)/kennzahlen/page');
 const { readWeeklyOutcomeNumbers } = await import('@/lib/weekly-numbers/reads');
 const { ListPage, ListPageContent } = await import('@/components/shared/list-page');
+const { WeeklyNumbersPage } = await import('@/components/kennzahlen/weekly-numbers-page');
 const { WeeklyNumbersView } = await import('@/components/kennzahlen/weekly-numbers-view');
 const { navItemsFor } = await import('@/components/sidebar/sidebar-nav-items');
 const { GET } = await import('@/app/api/background-read/route');
@@ -93,7 +94,7 @@ world.activeOrganizationCookie = ORGANIZATION_B;
 world.rpcCalls.length = 0;
 /** What the page shows: its title, the sentence below it and the region of the numbers. */
 async function shownPage() {
-  const elements = await renderTree(page);
+  const elements = await renderTree(page, new Set([WeeklyNumbersPage]));
   const find = (type: unknown) => elements.find((element) => element.type === type);
   return {
     title: field(find(ListPage), 'props', 'title'),
@@ -110,10 +111,7 @@ assert.deepEqual(
 const view = field(loaded.results, 'content');
 assert.ok(isValidElement(view) && view.type === WeeklyNumbersView, 'the numbers are not in the results');
 assert.deepEqual(field(view, 'props', 'weeks'), [WEEK]);
-assert.equal(
-  loaded.summary,
-  'Die ganze Firma, KW 46 bis KW 46, 09.11.–15.11. bis jetzt · nie für einzelne Personen',
-);
+assert.equal(loaded.summary, 'Die ganze Firma, KW 46 bis KW 46 · nie für einzelne Personen');
 assert.ok(navItemsFor('admin').some((item) => item.href === '/kennzahlen'));
 
 assert.deepEqual(await backgroundRead(ORGANIZATION_B), refused(403, 'organization_changed'));

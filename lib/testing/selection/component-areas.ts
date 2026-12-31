@@ -130,6 +130,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'presentation',
       'record-compare-facts',
       'table-columns',
+      'weekly-numbers',
     ],
     ['*'],
   ],

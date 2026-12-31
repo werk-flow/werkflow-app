@@ -1,9 +1,10 @@
 import { WeeklyNumbersTable } from '@/components/kennzahlen/weekly-numbers-view';
 import { ListContentFrame, ListPageSkeleton } from '@/components/shared/list-page-frame';
-import type { WeeklyNumbers } from '@/lib/weekly-numbers/format';
+import { Skeleton } from '@/components/ui/skeleton';
+import { weeksScope, type WeeklyNumbers } from '@/lib/weekly-numbers/format';
 
 export const KENNZAHLEN_TITLE = 'Wochenzahlen';
-/** What the page counts while its weeks are not known: before the read answers, and after it failed. */
+/** What the page counts while its weeks are not known, after a failed read. */
 export const KENNZAHLEN_SUBTITLE =
   'Die Zahlen der ganzen Firma aus den letzten 12 Wochen, nie für einzelne Personen.';
 
@@ -26,7 +27,15 @@ const USUAL_WEEKS: readonly WeeklyNumbers[] = Array.from({ length: 12 }, (_, ind
 
 export function KennzahlenPageSkeleton() {
   return (
-    <ListPageSkeleton title={KENNZAHLEN_TITLE} summary={KENNZAHLEN_SUBTITLE}>
+    <ListPageSkeleton
+      title={KENNZAHLEN_TITLE}
+      // As long as the real line, so it takes as many lines at every width.
+      summary={
+        <Skeleton>
+          <span className="invisible">{weeksScope(USUAL_WEEKS)}</span>
+        </Skeleton>
+      }
+    >
       <ListContentFrame
         results={{ kind: 'loading', skeleton: <WeeklyNumbersTable weeks={USUAL_WEEKS} loading /> }}
       />

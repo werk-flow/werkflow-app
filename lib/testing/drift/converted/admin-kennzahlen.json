@@ -3,6 +3,7 @@
   "files": [
     "app/(app)/kennzahlen/page.tsx",
     "app/(app)/kennzahlen/loading.tsx",
+    "components/kennzahlen/weekly-numbers-page.tsx",
     "components/kennzahlen/weekly-numbers-view.tsx",
     "components/loading-states/kennzahlen-page-skeleton.tsx"
   ],

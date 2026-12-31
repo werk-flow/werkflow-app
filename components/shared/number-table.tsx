@@ -23,6 +23,10 @@ type NumberGroup = { id: string; title: string; hint: string; rows: readonly Num
 
 /** The label stays in view while the periods scroll sideways inside the table's region. */
 const LABEL_CLASS = 'sticky left-0 min-w-56 bg-background px-0 pr-3';
+/** A label stays on one line where the table has room for it, and wraps on a narrow tablet. */
+const LABEL_LINE = { width: 'max-content', maxWidth: '30vw' };
+/** Every period takes the same width, the running one with its „bis jetzt“ too. */
+const PERIOD_WIDTH = { minWidth: 'calc(var(--spacing) * 26)' };
 /** As many panels as fill a phone while the numbers load. */
 const LOADING_PANELS = 2;
 
@@ -136,7 +140,7 @@ function groupBody(group: NumberGroup, periods: readonly NumberPeriod[], loading
                 total ? 'font-semibold' : 'font-normal',
               )}
             >
-              {shown(loading, rowLabel)}
+              <div style={LABEL_LINE}>{shown(loading, rowLabel)}</div>
             </TableHead>
             {periods.map((period, index) => {
               const cell = cells[index];
@@ -201,12 +205,17 @@ export function NumberTable({
             <TableRow>
               <TableHead className={LABEL_CLASS}>{rowHeader}</TableHead>
               {periods.map(({ id, title, range, running }) => (
-                <TableHead key={id} numeric className="h-auto py-2">
+                <TableHead key={id} numeric className="h-auto py-2" style={PERIOD_WIDTH}>
                   {shown(
                     loading,
                     <>
-                      <div className={cn(running && 'font-semibold text-foreground')}>{title}</div>
-                      <div className="font-normal">{running ? `${range} bis jetzt` : range}</div>
+                      <div className="font-normal">
+                        <span className={running ? 'font-semibold text-foreground' : 'font-medium'}>
+                          {title}
+                        </span>
+                        {running && ' bis jetzt'}
+                      </div>
+                      <div className="font-normal">{range}</div>
                     </>,
                     'ml-auto',
                   )}

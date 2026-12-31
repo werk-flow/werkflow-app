@@ -104,13 +104,12 @@ test('the week labels of the Wochenzahlen read alike for every week and every da
       const { title, range } = weekLabel(running);
       const scope = weeksScope([{ weekStart: addLocalDays(weekStart, -77), lastDay: weekStart }, running]);
       // The text nodes the desktop table, the phone's panels and the line below the page title render.
-      for (const text of [title, range, `${range} bis jetzt`, scope ?? '']) shown.add(standIn(text, false));
+      for (const text of [title, range, scope ?? '']) shown.add(standIn(text, false));
     }
   }
   expect([...shown].toSorted()).toEqual([
     week.range,
-    `${week.range} bis jetzt`,
-    `Die ganze Firma, ${week.title} bis ${week.title}, ${week.range} bis jetzt · nie für einzelne Personen`,
+    `Die ganze Firma, ${week.title} bis ${week.title} · nie für einzelne Personen`,
     week.title,
   ]);
 });
