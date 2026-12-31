@@ -21,7 +21,6 @@ test('a job cost counts a shard server start as setup, and no gate step', () => 
     groups: [],
     planReason: 'Selection by diff',
     reusedFrom: null,
-    listGrowthApproved: false,
     producer: 'github-actions',
     runUrl: 'https://ci.example/runs/1',
     startedAt: at(10),

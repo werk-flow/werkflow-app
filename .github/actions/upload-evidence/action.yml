@@ -12,7 +12,10 @@ runs:
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: evidence-${{ inputs.name }}
-        path: .agent-logs/
+        # The designs of a screen comparison are private, and this repository's artifacts are public.
+        path: |
+          .agent-logs/
+          !.agent-logs/screen-comparison/
         retention-days: 14
         if-no-files-found: ignore
         include-hidden-files: true

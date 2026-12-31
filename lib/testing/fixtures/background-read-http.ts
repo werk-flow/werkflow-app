@@ -129,6 +129,9 @@ mock.module('@/lib/jobs/instruction-items-actions', () => ({
   getProjectInstructionItems: seam('instruction-items'),
 }));
 mock.module('@/lib/jobs/list-actions', () => ({ getProjectJobPage: seam('project-job-page') }));
+mock.module('@/lib/jobs/work-list-read', () => ({
+  readWorkListPreview: seam('work-list-preview'),
+}));
 mock.module('@/lib/projects/actions', () => ({
   getNextProjectNumber: seam('next-project-number'),
   getProjectDetails: seam('project-details'),
@@ -574,6 +577,7 @@ const inputs: Record<string, unknown> = {
     dayPortion: 'full',
   },
   'project-job-page': { projectId: jobId, page: 2 },
+  'work-list-preview': { organizationId, targetType: 'job', targetId: jobId },
   'job-details': { jobId },
   'project-details': { projectId: jobId },
   'project-capability-requirements': { projectId: jobId },
@@ -715,6 +719,7 @@ for (const kind of [
   'responsibility-substitute-absences',
   'vacation-days-preview',
   'work-predecessor-search',
+  'work-list-preview',
   'time-correction-planned-visits',
   'global-search',
 ]) {

@@ -3586,11 +3586,29 @@
               },
               "runKeys": ["2026-12-28T172404944Z-f9c2a8"],
               "reason": "The list's frame depends on the role, so the first document streams the list's loading view twice: as the layout's fallback until the role is known and as the route's loading view. Encoded this adds 3 to 4 KB to the first document, while the encoded route payload shrinks by 2 KB (field) and 6 KB (office)."
+            },
+            {
+              "kind": "ceiling-accept",
+              "target": "document:/auftraege",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 29757, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 431893, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": { "reference": 50, "tolerance": 1 }
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 32006, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 446407, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": { "reference": 50, "tolerance": 1 }
+              },
+              "runKeys": ["2026-12-31T084600431Z-10318e"],
+              "reason": "The office job list has the accepted design of werk-flow/werkflow-app#1917. Measured against a recording of the old page with the same rows (+14,436 bytes): row menus on the registry button 4,400, figures and list section 1,970, loading view of the route 3,435, loading view of the list 4,488, scripts 143."
             }
           ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 29757, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 431893, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 32006, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 446407, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": { "reference": 50, "tolerance": 1 }
         },
         "font": {
