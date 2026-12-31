@@ -76,6 +76,9 @@ test('every package script that builds, tests or resets goes through the workspa
 
 test('a workspace package runs no tests, build or stack reset outside the workspace lock', () => {
   expect(rawCommandFindings(workspaceScripts)).toEqual([]);
+  expect(rawCommandFindings({ 'apps/mobile/package.json:test': 'bun test' })).toEqual([
+    '"apps/mobile/package.json:test" runs "bun test" without the workspace lock. Call it from a script under scripts/ that wraps it in withWorkspaceTestLock.',
+  ]);
 });
 
 test('a planted raw command or an unlocked runner is named with the way out', () => {

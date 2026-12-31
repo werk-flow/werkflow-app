@@ -30,8 +30,10 @@ const refusal = (command: string, cwd: string) => secondStackRefusal(command, cw
 test('a start of another stack is refused in every form an agent types', () => {
   const refused: [string, string][] = [
     ['supabase start', scratch],
+    ['bunx supabase@2.48.3 start', scratch],
     ['supabase db start', scratch],
     [`bunx supabase start --workdir ${scratch}`, repositoryRoot],
+    [`bunx supabase --workdir ${scratch} start`, repositoryRoot],
     [`bunx supabase --workdir=${scratch} start`, repositoryRoot],
     [`bunx supabase start --workdir ${scratch}/supabase/migrations`, repositoryRoot],
     [`SUPABASE_WORKDIR=${scratch} bunx supabase start`, repositoryRoot],
@@ -39,7 +41,11 @@ test('a start of another stack is refused in every form an agent types', () => {
     [`SUPABASE_WORKDIR=${scratch} bash -lc 'supabase start'`, repositoryRoot],
     [`export SUPABASE_WORKDIR=${scratch}; bunx supabase start`, repositoryRoot],
     // A global flag's value is no subcommand: `json` does not hide `start`.
+    [`supabase --output json start --workdir ${scratch}`, repositoryRoot],
     ['supabase -o json start', scratch],
+    ['bunx supabase --profile supabase --debug start', scratch],
+    ['supabase --network-id scratch-net db start', scratch],
+    ['supabase --dns-resolver https db --output yaml start', scratch],
     ['supabase start', unnamed],
   ];
   for (const [command, cwd] of refused) {

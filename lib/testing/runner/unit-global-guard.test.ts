@@ -70,3 +70,26 @@ test('runs with the leaked replacement', () => expect(globalThis.fetch).toBe(rep
   expect(last.code, last.output).toBe(1);
   expect(last.output).toContain(`[unit-globals] ${leaking} left changed properties:`);
 });
+
+test('an unrestorable global stops the runner before the next file loads', async () => {
+  const folder = temporaryDirectory('unit-global-unrestorable-probe-');
+  const leaking = join(folder, 'unrestorable.test.ts');
+  const following = join(folder, 'following.test.ts');
+  writeFileSync(
+    leaking,
+    `
+import { test } from 'bun:test';
+test('leaves a non-configurable locks property', () => {
+  Object.defineProperty(navigator, 'locks', { configurable: false, value: {} });
+});
+`,
+  );
+  writeFileSync(following, "throw new Error('The next file loaded');\n");
+
+  const { code, output } = await runGlobalProbes(leaking, following);
+  expect(code, output).toBe(1);
+  expect(output).toContain(
+    `[unit-globals] ${leaking} left changed properties: globalThis.navigator.locks (could not restore)`,
+  );
+  expect(output).not.toContain('The next file loaded');
+});

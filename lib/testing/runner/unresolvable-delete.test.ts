@@ -13,6 +13,7 @@ test('rm on a variable or a relative wildcard is refused, with any flags and wit
     'rm -i -v -- logs/?',
     'ls && rm -f ./build-[0-9]',
     'if [ -d logs ]; then rm -f logs/*; fi',
+    'if false; then :; else rm -f logs/*; fi',
     'for f in a b; do rm -f "$f"; done',
     '{ rm -f logs/*; }',
     '! rm -f logs/*',
