@@ -1,0 +1,224 @@
+lib/testing/spec-support/visual-reference-text.test.ts#1	27	22	1	the weekday and every date stand-in name the same Monday
+lib/testing/spec-support/visual-reference-text.test.ts#2	50	4	1	segmented date fields show the same Monday as a single date string
+lib/testing/spec-support/visual-reference-text.test.ts#3	55	8	1	every board heading shows its day of the week, with no public holiday in any region
+lib/testing/spec-support/visual-reference-text.test.ts#4	64	9	1	the week label of the calendar header reads alike for every week
+lib/testing/spec-support/visual-reference-text.test.ts#5	74	8	1	the compact week range of the phone header reads alike for every Monday of a year
+lib/testing/spec-support/visual-reference-text.test.ts#6	83	6	1	probe: without the week patterns the clock text splits a range, so the stand-in moves with the run day
+lib/testing/spec-support/visual-reference-text.test.ts#7	90	3	1	the observer and the second theme keep both ends of a normalized week
+lib/testing/spec-support/visual-reference-text.test.ts#8	97	18	1	the week labels of the Wochenzahlen read alike for every week and every day of the running week
+lib/testing/spec-support/visual-reference-text.test.ts#9	116	8	1	the Zeiterfassung week reads alike for every week, inside one month and across two
+lib/testing/spec-support/visual-reference-text.test.ts#10	127	16	1	the week target of the Zeiterfassung reads alike on every run day
+lib/testing/spec-support/visual-reference-text.test.ts#11	144	4	1	a year alone in its text reads alike in every year, and a number beside words stays
+lib/testing/spec-support/visual-reference-text.test.ts#12	151	12	1	a record number the database issues reads alike in every year
+lib/testing/spec-support/work-artifact-locators.test.ts#1	361	13	1	artifact locator guard rejects positive raw selectors and filtered privacy assertions
+lib/testing/spec-support/work-artifact-locators.test.ts#2	375	15	1	artifact locator guard preserves explicit whole-DOM privacy absence and shared positive ownership
+lib/testing/spec-support/work-artifact-locators.test.ts#3	391	16	1	page test-id ownership follows Page parameters, fixture aliases and local page aliases
+lib/testing/spec-support/work-artifact-locators.test.ts#4	408	16	1	page test-id ownership accepts semantic owners and respects lexical shadowing
+lib/testing/spec-support/work-artifact-locators.test.ts#5	425	22	1	whole-DOM absence permits identity chains and timeouts but refuses visibility or positional narrowing
+lib/testing/spec-support/work-artifact-locators.test.ts#6	448	24	1	shared work section owners scope their sections to semantic main
+lib/testing/spec-support/work-artifact-locators.test.ts#7	473	20	1	browser suites use the artifact owner except for whole-DOM privacy absence
+lib/testing/local-stack/browser-world-finalization.test.ts#1	4	16	1	Playwright cannot delete a world before parent evidence qualification; failed qualification and cleanup preserve ownership
+lib/testing/local-stack/local-stack-startup.test.ts#1	4	15	1	cold startup waits for actual service health, fails missing containers and honors cancellation
+lib/testing/local-stack/migration-compatibility.test.ts#1	15	10	1	new migration compatibility > a foreign key from an offending migration fails even with its release marker
+lib/testing/local-stack/migration-compatibility.test.ts#2	26	34	1	new migration compatibility > every CHECK and foreign key in a multi-action ALTER needs NOT VALID
+lib/testing/local-stack/migration-compatibility.test.ts#3	61	22	1	new migration compatibility > changing a function input type, arity or name needs a release marker
+lib/testing/local-stack/migration-compatibility.test.ts#4	84	33	1	new migration compatibility > OUT parameters do not count as inputs; changing an input to OUT needs a release marker
+lib/testing/local-stack/migration-compatibility.test.ts#5	118	25	1	new migration compatibility > destructive operations need a reasoned release marker, including the final unterminated statement
+lib/testing/local-stack/migration-drift.test.ts#1	45	7	1	recorded statements have the shape of the file they came from, whatever its comments, layout or line endings
+lib/testing/local-stack/migration-drift.test.ts#2	53	12	1	a change inside a literal, an identifier or a function body changes the shape
+lib/testing/local-stack/migration-drift.test.ts#3	66	13	1	statement boundaries and escape modes count, so different SQL never shares a shape
+lib/testing/local-stack/migration-drift.test.ts#4	80	39	1	drift compares by name and statements, never by version
+lib/testing/local-stack/migration-drift.test.ts#5	120	13	1	the line names at most three migrations per part
+lib/testing/local-stack/migration-drift.test.ts#6	134	5	1	SQL groups and local browser groups read the shared stack; unit, static, contract and canary groups do not
+lib/testing/local-stack/migration-drift.test.ts#7	140	8	1	a local run notes drift only when it reads the shared stack, outside CI and the Boat machine
+lib/testing/local-stack/migration-history.test.ts#1	7	5	1	migration history parity > extracts only committed SQL migration versions
+lib/testing/local-stack/migration-history.test.ts#2	13	12	1	migration history parity > reports missing, unexpected, and duplicate remote versions
+lib/testing/local-stack/migration-history.test.ts#3	26	8	1	migration history parity > accepts exact parity regardless of input order
+lib/testing/local-stack/migration-history.test.ts#4	35	9	1	migration history parity > rejects a production-linked Supabase CLI before migration checks
+lib/testing/local-stack/migration-order.test.ts#1	47	5	1	a migration older than main newest that changes other objects passes without a rename
+lib/testing/local-stack/migration-order.test.ts#2	53	7	1	a migration older than a main migration that changes the same object fails, names both, and the rename clears the newest conflict
+lib/testing/local-stack/migration-order.test.ts#3	61	24	1	a migration that main has is never edited, renamed or deleted, committed or not
+lib/testing/local-stack/migration-order.test.ts#4	86	7	1	a branch behind main that holds another text of a newer main migration fails
+lib/testing/local-stack/migration-order.test.ts#5	94	10	1	an opaque statement conflicts with every newer main migration
+lib/testing/local-stack/migration-order.test.ts#6	105	7	1	a version main already holds fails, and the rename skips every taken version
+lib/testing/local-stack/migration-order.test.ts#7	113	13	1	a version another open pull request holds fails; the same file in an open pull request is this one
+lib/testing/local-stack/migration-order.test.ts#8	127	9	1	a branch migration that main already holds, as after a squash merge, passes
+lib/testing/local-stack/migration-order.test.ts#9	137	22	1	a queue entry is checked against the entry ahead of it: a lower version after a higher one on the same object fails
+lib/testing/local-stack/migration-order.test.ts#10	161	18	1	new files are checked even at older versions; applied history is left unchanged
+lib/testing/local-stack/migration-order.test.ts#11	180	20	1	the gate compares new function declarations with the base catalog
+lib/testing/local-stack/migration-targets.test.ts#1	14	25	1	a table, its columns, constraints, indexes and comments name the table
+lib/testing/local-stack/migration-targets.test.ts#2	40	16	1	a data statement names what it writes, what it reads and what it calls
+lib/testing/local-stack/migration-targets.test.ts#3	57	23	1	a function names itself, never what its body writes
+lib/testing/local-stack/migration-targets.test.ts#4	81	20	1	policies and triggers are named with their table
+lib/testing/local-stack/migration-targets.test.ts#5	102	26	1	types, schemas, extensions, roles, publications and cron jobs are named
+lib/testing/local-stack/migration-targets.test.ts#6	129	21	1	an unqualified name matches the name in every schema, whatever the search path
+lib/testing/local-stack/migration-targets.test.ts#7	151	16	1	a table, view, function and type of one name are one target
+lib/testing/local-stack/migration-targets.test.ts#8	168	23	1	SELECT INTO, SET SCHEMA and RENAME TO name the object under its new identity
+lib/testing/local-stack/migration-targets.test.ts#9	192	8	1	a non-ASCII name is read whole, and an unquoted one folds only ASCII letters
+lib/testing/local-stack/migration-targets.test.ts#10	201	14	1	a statement the reader cannot name a target for is opaque
+lib/testing/local-stack/migration-targets.test.ts#11	216	10	1	comments and quoted semicolons never split a statement
+lib/testing/local-stack/migration-targets.test.ts#12	227	34	1	two migrations conflict on one object, a schema-wide grant or an opaque statement, and not on separate objects
+lib/testing/local-stack/migration-targets.test.ts#13	262	16	1	a view, CREATE TABLE AS and a data copy conflict with a newer change to what they read
+lib/testing/local-stack/migration-targets.test.ts#14	279	25	1	a table definition conflicts with a change to the table or type it takes its shape from
+lib/testing/local-stack/migration-targets.test.ts#15	305	27	1	a statement with CASCADE is opaque, but a foreign key rule is not
+lib/testing/local-stack/migration-targets.test.ts#16	333	29	1	a policy, trigger or publication member conflicts with any change to its table, and not with another one beside it
+lib/testing/local-stack/owned-world-lifecycle.test.ts#1	8	20	1	an unreadable world remains retained after green tests and cannot reach the sweep
+lib/testing/local-stack/owned-world-lifecycle.test.ts#2	29	22	1	failed owned cleanup retains evidence without recording success
+lib/testing/local-stack/owned-world-lifecycle.test.ts#3	52	23	1	archive failure preserves ownership and the cleanup error without sweeping
+lib/testing/local-stack/owned-world-lifecycle.test.ts#4	76	21	1	a failed cleanup journal stops before sweeping and does not claim a retained live world
+lib/testing/local-stack/owned-world-lifecycle.test.ts#5	98	18	1	successful owned cleanup records completion and returns without other cleanup
+lib/testing/local-stack/owned-world-lifecycle.test.ts#6	117	9	1	Golden and canary cleanup closes retention even without an audit group
+lib/testing/local-stack/owned-world-lifecycle.test.ts#7	127	25	1	audit cleanup records the final group without losing earlier cleanup history
+lib/testing/local-stack/realtime-health.test.ts#1	16	13	1	a fast readiness answer needs no restart
+lib/testing/local-stack/realtime-health.test.ts#2	30	32	1	a slow or failed answer restarts the service once and accepts a fast second answer
+lib/testing/local-stack/realtime-health.test.ts#3	63	6	1	a failure after the restart stops the run with the remedy
+lib/testing/local-stack/realtime-health.test.ts#4	70	9	1	a slow second answer cannot qualify timing evidence
+lib/testing/local-stack/realtime-probe.test.ts#1	4	12	1	readiness excludes authentication and all cleanup paths attempt user deletion
+lib/testing/local-stack/shared-stack-migration.test.ts#1	14	25	1	the Supabase CLI never applies a tree migration to the local stack
+lib/testing/local-stack/shared-stack-migration.test.ts#2	40	9	1	a raw reset is refused, because it replays this tree, and names the sanctioned reset
+lib/testing/local-stack/shared-stack-migration.test.ts#3	50	26	1	a migration file never reaches psql on this machine
+lib/testing/local-stack/shared-stack-migration.test.ts#4	77	32	1	reads, mentions, other targets and the sanctioned commands pass
+lib/testing/local-stack/shared-stack-migration.test.ts#5	110	3	1	a call the guard cannot read passes: the ledger trigger refuses the write below it
+lib/testing/local-stack/shared-stack-migration.test.ts#6	124	14	1	the hook refuses a shell call from either agent tool and passes the rest
+lib/testing/local-stack/stack-sync.test.ts#1	38	7	1	a stack that matches main is current, and one that lacks merged migrations takes them
+lib/testing/local-stack/stack-sync.test.ts#2	46	22	1	a stack that holds anything main lacks is refused, pending migrations or not
+lib/testing/local-stack/stack-sync.test.ts#3	71	13	1	a pending main migration older than the ledger newest is applied with --include-all
+lib/testing/local-stack/stack-sync.test.ts#4	87	15	1	a ledger version main has no file for still refuses, with the reset
+lib/testing/local-stack/stack-sync.test.ts#5	104	7	1	a ledger the sync cannot read is a finding, not a stack at main
+lib/testing/local-stack/stack-sync.test.ts#6	113	30	1	a schema change committed outside the sync refuses the sync, naming its object, session, time and the reset
+lib/testing/local-stack/stack-sync.test.ts#7	145	16	1	a change of Supabase's own service role is no finding, and never hides a session's change
+lib/testing/local-stack/stack-sync.test.ts#8	162	17	1	a local plan that reads the shared stack is refused while the record holds a change, and only then
+lib/testing/local-stack/stack-sync.test.ts#9	180	12	1	the ledger trigger refuses every write but the sync session and names the sanctioned commands
+lib/testing/local-stack/stack-sync.test.ts#10	195	23	1	the record trigger skips the sync session and keeps firing, and the sync installs it in that session
+lib/testing/local-stack/stack-sync.test.ts#11	221	6	1	the rolled-back SQL test installs exactly the trigger the sync installs
+lib/testing/local-stack/stack-sync.test.ts#12	228	8	1	a reset names what it destroys and whom it would hit
+lib/testing/local-stack/stack-sync.test.ts#13	239	17	1	check:changed and the worktree setup run the sync without waiting
+lib/testing/local-stack/supabase-cli-cache.test.ts#1	16	8	1	CI and staging install the Supabase CLI through the cached action
+lib/testing/local-stack/supabase-cli-cache.test.ts#2	25	9	1	the cached action restores first and downloads only on a miss
+lib/testing/local-stack/test-session.test.ts#1	17	20	1	cancellation between commands prevents the next process from starting
+lib/testing/local-stack/test-session.test.ts#2	38	36	1	cancellation terminates an owned descendant, not only its launcher
+lib/testing/local-stack/test-session.test.ts#3	75	26	1	a launcher killed alone is named and ends what it started, also while that holds its output open
+lib/testing/local-stack/test-session.test.ts#4	102	10	1	a command that failed by itself adds no line about a signal
+lib/testing/local-stack/test-session.test.ts#5	113	10	1	a session restores signal listeners, also when its operation fails
+lib/testing/local-stack/test-session.test.ts#6	124	12	1	a closed terminal (SIGHUP) cancels the session and stops its owned command
+lib/testing/local-stack/test-session.test.ts#7	137	20	1	a start callback that throws leaves the command stoppable through its signal
+lib/testing/local-stack/test-session.test.ts#8	158	10	1	a command spawn error removes its abort listener
+lib/testing/local-stack/test-session.test.ts#9	169	11	1	command output is completely drained before returning
+lib/testing/local-stack/wait-for-edge-runtime.test.ts#1	58	10	1	a stopped runtime is started once and the wait then answers 204
+lib/testing/local-stack/wait-for-edge-runtime.test.ts#2	69	12	1	a start that fails ends the wait at once with its own error, the state and both logs
+lib/testing/local-stack/wait-for-free-ports.test.ts#1	35	8	1	the wait ends as soon as the last holder is gone, and names each holder once
+lib/testing/local-stack/wait-for-free-ports.test.ts#2	44	5	1	a port still held at the end of the wait is a warning, and the start decides
+lib/testing/local-stack/wait-for-free-ports.test.ts#3	50	18	1	a holder on loopback or on every address is named with its process, never with its peer
+lib/testing/local-stack/wait-for-free-ports.test.ts#4	69	6	1	free ports pass in silence, and holders that cannot be read are said to be unknown
+lib/testing/local-stack/world-mail-cleanup.test.ts#1	4	13	1	an unowned mail recipient is refused without skipping the rest of world cleanup
+lib/testing/staging/boundary.test.ts#1	23	4	1	origin refusal > staging loads, as a page or an asset
+lib/testing/staging/boundary.test.ts#2	28	14	1	origin refusal > a page anywhere else is refused: production, another preview, a look-alike host
+lib/testing/staging/boundary.test.ts#3	43	7	1	origin refusal > a sandbox Checkout page loads, a live one never does
+lib/testing/staging/boundary.test.ts#4	51	36	1	origin refusal > a signed download of a WerkFlow invoice original loads as a page, from R2's signed URL only
+lib/testing/staging/boundary.test.ts#5	88	12	1	origin refusal > staging's Supabase project and sandbox Checkout hosts load as assets and frames
+lib/testing/staging/boundary.test.ts#6	101	13	1	origin refusal > any other asset or frame is refused: PROD, another project, a look-alike, plain http
+lib/testing/staging/boundary.test.ts#7	117	8	1	header scoping > a request to staging carries the bypass, and never asks for a cookie that would keep it
+lib/testing/staging/boundary.test.ts#8	126	13	1	header scoping > no other origin ever sees the bypass: Stripe, Supabase, production or a look-alike
+lib/testing/staging/boundary.test.ts#9	141	6	1	a refused request is named by its origin, never by its path's tokens
+lib/testing/staging/boundary.test.ts#10	149	3	1	what a refusal does > a page refused in the journey's own page fails the journey
+lib/testing/staging/boundary.test.ts#11	153	4	1	what a refusal does > a page refused in a popup Stripe opens closes that popup and fails nothing
+lib/testing/staging/boundary.test.ts#12	158	6	1	what a refusal does > a refused asset or frame is blocked in any page
+lib/testing/staging/boundary.test.ts#13	179	8	1	closing a stray page > a refused popup closes, and only that popup: other pages stay open
+lib/testing/staging/boundary.test.ts#14	188	13	1	closing a stray page > a popup's first page, refused before its page is reported, closes that page once it is
+lib/testing/staging/boundary.test.ts#15	202	7	1	closing a stray page > the journey's own page never closes
+lib/testing/staging/boundary.test.ts#16	220	16	1	signed photo requests for one run organization > photo pages cannot reach live Checkout, another project or a direct database write
+lib/testing/staging/boundary.test.ts#17	241	33	1	signed photo requests for one run organization > `${method} admits only its signed staging key as an asset and sends no bypass`
+lib/testing/staging/checkout.test.ts#1	7	17	1	Checkout failure diagnostics > prints only known invalid field names and state booleans, never typed values or page text
+lib/testing/staging/checkout.test.ts#2	25	19	1	Checkout failure diagnostics > keeps the failed step and browser action with Checkout state on the printed failure line
+lib/testing/staging/checkout.test.ts#3	45	16	1	Checkout failure diagnostics > a failed diagnostic read preserves the original failure, and a passing step never reads it
+lib/testing/staging/original.test.ts#1	16	14	1	an original names its number and type, passes the EN 16931 rules and is a ZUGFeRD container
+lib/testing/staging/original.test.ts#2	31	5	1	intact XML in a bare PDF lacks the PDF/A-3 and Factur-X container marks
+lib/testing/staging/original.test.ts#3	37	11	1	an AF that is empty or names another attachment is a missing container mark
+lib/testing/staging/original.test.ts#4	49	7	1	a number in a comment never stands in for the document number
+lib/testing/staging/original.test.ts#5	57	6	1	XML changed after embedding names the rule it breaks
+lib/testing/staging/original.test.ts#6	64	6	1	a PDF without the embedded invoice, or XML without a document number, is a finding
+lib/testing/staging/photo-link.test.ts#1	18	14	1	a case adds every call per photo, including cached input and fractions of a US cent
+lib/testing/staging/photo-link.test.ts#2	33	7	1	missing, repeated or unrelated photo runs and invalid charges cannot yield a case total
+lib/testing/staging/photo-link.test.ts#3	41	20	1	one customer moves through all five chart positions, without skipping, repeating or going back
+lib/testing/staging/photo-link.test.ts#4	62	27	1	release and progress reads stay in the organization and exclude text, keys and customer data
+lib/testing/staging/photo-link.test.ts#5	90	16	1	ledger calls belong to the initial files of one case and organization
+lib/testing/staging/photo-run.test.ts#1	33	9	1	a copied organization id opens neither the photo browser nor its readers
+lib/testing/staging/photo-run.test.ts#2	128	8	1	an occupied run id stops before creation, re-key or cleanup
+lib/testing/staging/photo-run.test.ts#3	137	13	1	a concurrent creation, replaced actor or changed Admin address cannot be re-keyed with the same run mark
+lib/testing/staging/photo-run.test.ts#4	151	7	1	an unmarked creation is reported by run and actor without trusting its id for cleanup
+lib/testing/staging/photo-run.test.ts#5	159	22	1	a lost creation reply still cleans only this run and reports the actor and organization left
+lib/testing/staging/readers.test.ts#1	9	16	1	a read is one table of one organization, with the organization as a parameter
+lib/testing/staging/readers.test.ts#2	26	23	1	a column outside the allowlist, another table, or SQL in an id refuses the read
+lib/testing/staging/readers.test.ts#3	50	11	1	an invite code is read for one role of the run's organization, pending only
+lib/testing/staging/readers.test.ts#4	62	41	1	Stripe objects and lists pass only with livemode false on each, as their allowed fields
+lib/testing/staging/route.test.ts#1	70	11	1	a staging redirect to a refused origin never reaches it, whether page or asset
+lib/testing/staging/route.test.ts#2	82	10	1	a page's redirect becomes a new navigation, so the browser's next request passes the route
+lib/testing/staging/route.test.ts#3	93	21	1	an asset's redirect is followed hop by hop, and the bypass stays on staging's hops
+lib/testing/staging/route.test.ts#4	115	9	1	a redirect changes the method as a browser does, and only a changed method drops the body
+lib/testing/staging/route.test.ts#5	125	13	1	a 307 after a 303 repeats the GET the 303 made, not the original POST
+lib/testing/staging/route.test.ts#6	139	8	1	a JSON POST redirected by 303 sends its GET with an empty byte body, which Playwright never JSON-encodes
+lib/testing/staging/route.test.ts#7	148	9	1	a PUT redirected by 302 keeps its method and body
+lib/testing/staging/route.test.ts#8	158	7	1	a redirect loop ends refused
+lib/testing/staging/route.test.ts#9	166	8	1	a redirect target resolves against its request, and the refresh page escapes it
+lib/testing/staging/route.test.ts#10	175	8	1	an empty photo organization id still blocks direct database writes
+lib/testing/staging/route.test.ts#11	184	9	1	outside photo mode a redirect cannot replay an authorization header
+lib/testing/staging/route.test.ts#12	194	21	1	a photo redirect fails with only the origin and never replays credentials or the link
+lib/testing/staging/route.test.ts#13	216	7	1	photo sign-in opens the dashboard as a fresh navigation without replaying the request
+lib/testing/staging/route.test.ts#14	224	18	1	a signed-out prefetch of the login page's logo link is dropped without failing the photo journey
+lib/testing/staging/route.test.ts#15	243	14	1	a prefetch that carries credentials fails the journey on a redirect, in and outside photo mode
+lib/testing/staging/runs.test.ts#1	44	6	1	a run id names its UTC minute and six hex digits, and refuses less randomness
+lib/testing/staging/runs.test.ts#2	52	7	1	actor addresses > billing mail goes to a simulated Admin address unique to the run
+lib/testing/staging/runs.test.ts#3	60	8	1	actor addresses > an invited member gets Resend's simulated delivery address, one per run and role
+lib/testing/staging/runs.test.ts#4	69	18	1	actor addresses > no other address names a run: plain simulated addresses, other labels, other roles or domains
+lib/testing/staging/runs.test.ts#5	88	15	1	actor addresses > staging cleanup reads only users whose run address matches their own marker
+lib/testing/staging/runs.test.ts#6	104	9	1	actor addresses > solo cleanup requires the exact new Admin address and its own valid marker
+lib/testing/staging/runs.test.ts#7	145	5	1	cleanup selection > the stale sweep takes runs whose actor is older than a day, with their own organizations
+lib/testing/staging/runs.test.ts#8	151	6	1	cleanup selection > a run's own cleanup takes that run at any age, and nothing else
+lib/testing/staging/runs.test.ts#9	158	16	1	cleanup selection > only an exact Admin address with its own marker qualifies for normal cleanup, including older runs
+lib/testing/staging/runs.test.ts#10	175	13	1	cleanup selection > a run's member is selected by its simulated address and marker, never without the marker
+lib/testing/staging/runs.test.ts#11	189	3	1	cleanup selection > an actor with an unreadable creation time stays
+lib/testing/staging/runs.test.ts#12	195	3	1	retirement > the app's one refusal for recorded working time retires the run
+lib/testing/staging/runs.test.ts#13	199	10	1	retirement > any other refusal, alone or beside it, fails the cleanup instead
+lib/testing/staging/runs.test.ts#14	210	5	1	retirement > a dialog that names no refusal retires nothing
+lib/testing/staging/runs.test.ts#15	225	11	1	retirement > a retired run is skipped by the sweep and by its own cleanup, and every other run is cleaned
+lib/testing/staging/runs.test.ts#16	237	6	1	retirement > an actor's metadata without a retired marker leaves its run unretired
+lib/testing/staging/runs.test.ts#17	244	6	1	retirement > a retired marker of any other value still keeps the run retired, printed as unknown
+lib/testing/staging/runs.test.ts#18	251	9	1	retirement > the sweep cleans an Admin's run before its members'
+lib/testing/staging/runs.test.ts#19	263	12	1	printing > refused origins print as one bounded fact, however long or key-shaped a host is
+lib/testing/staging/runs.test.ts#20	276	8	1	printing > a failure line loses every secret, key-shaped word and address
+lib/testing/staging/runs.test.ts#21	285	10	1	printing > a failure line is one short line without a URL's query, and redacting it again changes nothing
+lib/testing/staging/runs.test.ts#22	296	25	1	printing > a browser's or provider's error prints as its action and kind only, the kit's own words redacted
+lib/testing/staging/runs.test.ts#23	322	14	1	printing > a named step fails with its name and the browser action, never the error text
+lib/testing/staging/runs.test.ts#24	337	7	1	printing > a fact line refuses a value that holds one of the run secrets
+lib/testing/staging/runs.test.ts#25	345	11	1	printing > a fact line holds ids and states, and refuses an address or a key
+lib/testing/staging/runs.test.ts#26	358	16	1	photo link fragments, raw tokens and passwords cannot enter printed facts or failures
+lib/testing/runs/archive-state.test.ts#1	14	20	1	retained state archive ownership > restores exact workload inputs without inheriting acceptance results or stale workloads
+lib/testing/runs/archive-state.test.ts#2	34	10	1	retained state archive ownership > missing archived state still blocks cleanup
+lib/testing/runs/archive-state.test.ts#3	44	28	1	retained state archive ownership > a retained world older than the current shape keeps its protection and every key
+lib/testing/runs/archive-state.test.ts#4	72	13	1	retained state archive ownership > removes a retired world file instead of leaving prior-group credentials in its archive
+lib/testing/runs/archive-state.test.ts#5	85	16	1	retained state archive ownership > rejects an archive from a different or already-retired world
+lib/testing/runs/incident-mechanisms.test.ts#1	18	23	1	a Tier 1 or Tier 2 claim names a mechanism that exists
+lib/testing/runs/incident-mechanisms.test.ts#2	42	9	1	only a claim is checked: Tier 3, no claim, and "Tier 1 and 2 cannot reach it" pass
+lib/testing/runs/incident-mechanisms.test.ts#3	52	6	1	paths are cut out before rule ids are read, so a path segment is no lint rule
+lib/testing/runs/incident-mechanisms.test.ts#4	59	9	1	the repository index knows the configured rules, selector sets and groups
+lib/testing/runs/incident-record.test.ts#1	6	7	1	incident record > records failed acceptance runs of proven behavior only
+lib/testing/runs/incident-record.test.ts#2	14	6	1	incident record > refuses a prevention that names no tier
+lib/testing/runs/recovery-rehearsal.test.ts#1	23	15	1	recovery rejects shared, foreign-run and injected resource identities
+lib/testing/runs/recovery-rehearsal.test.ts#2	39	12	1	recovery endpoint cannot redirect to cloud, an arbitrary local service or userinfo
+lib/testing/runs/recovery-rehearsal.test.ts#3	52	27	1	recovery accepts only complete private IPv4 addresses and the exact loopback address
+lib/testing/runs/recovery-rehearsal.test.ts#4	81	23	1	`failure at ${failedStage} stops later operations, cleans resources and redacts provider errors`
+lib/testing/runs/recovery-rehearsal.test.ts#5	106	18	1	a cleanup failure prevents successful acceptance
+lib/testing/runs/recovery-rehearsal.test.ts#6	125	22	1	journal failure still invokes cleanup
+lib/testing/runs/recovery-rehearsal.test.ts#7	148	22	1	even an unavailable journal during cleanup cannot skip cleanup
+lib/testing/runs/recovery-rehearsal.test.ts#8	171	32	1	ambiguous creations are reconciled and cleanup continues after a failed resource
+lib/testing/runs/recovery-rehearsal.test.ts#9	204	14	1	recovery talks only to the Linux socket or the default Colima socket of the current user
+lib/testing/runs/recovery-rehearsal.test.ts#10	219	29	1	each finished stage reports its duration, the restore included
+lib/testing/runs/recovery-rehearsal.test.ts#11	258	31	1	a deliberately removed object in the restored bucket fails acceptance and names its document id
+lib/testing/runs/recovery-rehearsal.test.ts#12	290	11	1	a complete restored bucket reconciles, and an object of another size counts as missing
+lib/testing/runs/recovery-rehearsal.test.ts#13	302	17	1	an orphan object is reported by the ids in its key, never by its file name, and only the expected orphan passes
+lib/testing/runs/recovery-rehearsal.test.ts#14	320	25	1	the representative organization holds every kind of file link the restore must keep
+lib/testing/runs/recovery-rehearsal.test.ts#15	346	9	1	restored document paths parse only from the expected JSON shape
+lib/testing/runs/recovery-rehearsal.test.ts#16	356	11	1	a reader whose visible rows change, appear or vanish fails the access comparison
+lib/testing/runs/recovery-rehearsal.test.ts#17	368	6	1	two dumps of one schema match despite their random restrict keys, and any other change differs
+lib/testing/runs/recovery-rehearsal.test.ts#18	375	21	1	an object the backup lacks is skipped by the restore, and reconciliation names its document
+lib/testing/runs/recovery-rehearsal.test.ts#19	397	12	1	every personnel file belongs to the employee record its membership created, never a separate record

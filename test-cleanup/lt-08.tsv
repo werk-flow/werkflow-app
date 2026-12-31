@@ -1,0 +1,218 @@
+lib/testing/runs/replay-checkpoint.test.ts#1	80	10	1	a stored and a deflated entry read back; a missing entry or a foreign file reads as null
+lib/testing/runs/replay-checkpoint.test.ts#2	91	12	1	only top-level stages count, a retried inner check does not fail its stage, and the failed stage is named
+lib/testing/runs/replay-checkpoint.test.ts#3	119	16	1	the retained trace is found by the error context name, or as the only trace of the only failure
+lib/testing/runs/replay-checkpoint.test.ts#4	136	9	1	a retained trace without a test body shows that the body never started
+lib/testing/runs/replay-checkpoint.test.ts#5	163	20	1	a recorded network change is named once after the failure, also beside a damaged trace
+lib/testing/runs/replay-checkpoint.test.ts#6	184	19	1	only the failure text of a network resource counts as a network change
+lib/testing/runs/replay-checkpoint.test.ts#7	204	16	1	the notice names the last completed stage and the failed one
+lib/testing/runs/replay-checkpoint.test.ts#8	232	19	1	the first replay of a test on a retained world always starts
+lib/testing/runs/replay-checkpoint.test.ts#9	252	18	1	a second replay of the same test on the same world is refused with the exact cleanup commands
+lib/testing/runs/run-inventory.test.ts#1	22	20	1	Playwright run inventory > distinguishes open, cleaned, and never-retained worlds
+lib/testing/runs/run-inventory.test.ts#2	43	24	1	Playwright run inventory > reports open run keys from the full archive and ends with the total
+lib/testing/runs/run-paths.test.ts#1	9	15	1	browser run ownership > world paths resolve ownership after import and follow only the selected run
+lib/testing/runs/run-paths.test.ts#2	25	12	1	browser run ownership > uses the requested owner for current recovery and only explicit history uses legacy state
+lib/testing/runs/run-paths.test.ts#3	38	5	1	browser run ownership > rejects traversal, absolute paths, and empty owners
+lib/testing/runs/run-paths.test.ts#4	44	20	1	browser run ownership > clearing one failed group cannot remove another group state or results
+lib/testing/runs/run-retention.test.ts#1	31	47	1	current proofs and reviewed references keep their runs; superseded results do not
+lib/testing/runs/run-retention.test.ts#2	79	11	1	only completed, cleaned, uncited runs older than a day are prunable
+lib/testing/runs/run-retention.test.ts#3	91	29	1	a failed run is prunable only once its failure is classified and its world cleaned
+lib/testing/runs/run-retention.test.ts#4	121	14	1	pruning weighs the directories of the named runs; the run guard checks free space
+lib/testing/runs/run-retention.test.ts#5	136	6	1	a file that vanishes between listing and stat weighs nothing
+lib/testing/evidence/advisory-freshness.test.ts#1	21	9	1	probe: a plan copies an advisory pass under 24 hours old and asks the registry again after
+lib/testing/evidence/browser-group-evidence.test.ts#1	50	3	1	a complete referenced group pass remains reusable
+lib/testing/evidence/browser-group-evidence.test.ts#2	54	25	1	a direct failed group stays required with no changed files or verifier failure report
+lib/testing/evidence/browser-group-evidence.test.ts#3	80	12	1	a missing, ambiguous, or changed referenced run cannot be reused
+lib/testing/evidence/browser-group-evidence.test.ts#4	93	15	1	incomplete, failed, skipped, and retained references invalidate the report pass
+lib/testing/evidence/browser-group-evidence.test.ts#5	109	14	1	a later direct group failure defeats an older verification report pass
+lib/testing/evidence/browser-group-evidence.test.ts#6	124	17	1	a later running or interrupted group cannot leave an older report green
+lib/testing/evidence/browser-group-evidence.test.ts#7	142	11	1	other groups, targets, and failures preceding the qualified pass do not invalidate it
+lib/testing/evidence/browser-group-evidence.test.ts#8	154	6	1	invalid dates or a result without browser identity fail closed
+lib/testing/evidence/browser-group-evidence.test.ts#9	161	35	1	verification refuses to start while the latest failed run of a group it would run is unclassified
+lib/testing/evidence/browser-group-evidence.test.ts#10	197	28	1	authoring needs test inputs that never passed; accepted-change belongs to the visual references
+lib/testing/evidence/build-identity.test.ts#1	70	3	1	application runtime cannot import command-only modules excluded from build identity
+lib/testing/evidence/build-identity.test.ts#2	74	7	1	root runtime entries receive the same tooling import protection as app files
+lib/testing/evidence/build-identity.test.ts#3	93	13	1	app edits invalidate builds while docs and test-only edits do not
+lib/testing/evidence/build-identity.test.ts#4	107	10	1	a workspace package edit invalidates builds; its linked dependencies are no source
+lib/testing/evidence/build-identity.test.ts#5	118	13	1	a changed font or dependency patch invalidates builds
+lib/testing/evidence/build-identity.test.ts#6	132	7	1	a changed install section of bunfig.toml invalidates builds
+lib/testing/evidence/build-identity.test.ts#7	140	11	1	environment file and inherited backend changes invalidate without revealing secrets
+lib/testing/evidence/build-identity.test.ts#8	152	29	1	certification rejects a different served build, checkout, source, or backend
+lib/testing/evidence/campaign-summary.test.ts#1	113	10	1	the summary counts fresh and reused groups, failures by classification and the wall clock since the given time; a drift-voided attempt is not a failure
+lib/testing/evidence/campaign-summary.test.ts#2	124	8	1	the campaign line is one informational line without a budget verdict
+lib/testing/evidence/campaign-summary.test.ts#3	133	8	1	a diagnosed failure without a run counts under its classification
+lib/testing/evidence/campaign-summary.test.ts#4	142	15	1	the false-failure rate counts harness and unclassified failures over browser groups run; authoring and accepted-change stay apart
+lib/testing/evidence/candidate-identity.test.ts#1	8	39	1	browser candidate identity > ignores documentation and retained worlds but includes assertions, migrations and routing
+lib/testing/evidence/group-diagnosis.test.ts#1	42	18	1	a diagnosis names the latest executed failure of a group without a browser run
+lib/testing/evidence/group-diagnosis.test.ts#2	61	16	1	probe: a failed attempt named by its report stays classifiable after a later pass
+lib/testing/evidence/group-diagnosis.test.ts#3	78	50	1	the diagnosis is stored beside its report, replaces an earlier one of the attempt, and only environment recovers
+lib/testing/evidence/group-diagnosis.test.ts#4	129	28	1	verification waits for the diagnosis of a failed unit, SQL or component attempt
+lib/testing/evidence/group-evidence.test.ts#1	53	36	1	runtime Markdown remains qualified while agent guidance uses current static checks
+lib/testing/evidence/group-evidence.test.ts#2	91	20	1	independent group proof > unrelated owned changes preserve a group's proof; shared and imported changes invalidate it
+lib/testing/evidence/group-evidence.test.ts#3	111	22	1	independent group proof > unknown additions, deletion, environment and group definition changes invalidate evidence
+lib/testing/evidence/group-evidence.test.ts#4	133	18	1	independent group proof > never reuses a failed or blocked result, or an older pass hidden by a later failure
+lib/testing/evidence/group-evidence.test.ts#5	151	41	1	independent group proof > a recorded environment diagnosis allows one retry of an attempt without a run; product or harness does not
+lib/testing/evidence/group-evidence.test.ts#6	192	26	1	independent group proof > an attempt voided by an input change neither proves nor blocks the group
+lib/testing/evidence/group-evidence.test.ts#7	220	17	1	global entries invalidate consumers through owned transitive imports
+lib/testing/evidence/group-evidence.test.ts#8	238	11	1	already-selected shared imports are traversed and cycles terminate
+lib/testing/evidence/group-evidence.test.ts#9	263	20	1	computed and unresolved local imports invalidate all group inputs
+lib/testing/evidence/group-evidence.test.ts#10	284	16	1	static relative and root imports follow source files including emitted extensions
+lib/testing/evidence/group-evidence.test.ts#11	301	12	1	a static import header retains type dependencies and ignores commented-out imports
+lib/testing/evidence/group-evidence.test.ts#12	314	21	1	an entry-limited import graph parses only the modules its entries reach
+lib/testing/evidence/group-evidence.test.ts#13	336	29	1	a workspace package import follows the package export to its source file
+lib/testing/evidence/group-evidence.test.ts#14	366	28	1	a conditional export qualifies broadly, and the package keeps its manifest and plain exports
+lib/testing/evidence/group-evidence.test.ts#15	395	11	1	ordinary calls and static external packages do not create false import dependencies
+lib/testing/evidence/group-evidence.test.ts#16	407	14	1	additional TypeScript aliases fail broad rather than pretending to be external packages
+lib/testing/evidence/group-evidence.test.ts#17	422	17	1	an unresolved import in an unrelated owned test does not select it
+lib/testing/evidence/group-evidence.test.ts#18	440	12	1	a remapped root alias cannot preserve the former import graph
+lib/testing/evidence/group-evidence.test.ts#19	453	22	1	harness support modules qualify only the groups that import them; config-loaded helpers stay shared
+lib/testing/evidence/group-evidence.test.ts#20	476	21	1	a domain support module qualifies only the groups whose specs import it
+lib/testing/evidence/group-evidence.test.ts#21	498	54	1	a pass recorded under a wider input set is reused when every current input is unchanged
+lib/testing/evidence/group-evidence.test.ts#22	553	16	1	removing a file invalidates whole-repository unit proof and allows a repaired failure to run
+lib/testing/evidence/group-qualification.test.ts#1	54	49	1	real freshness helper imports stay independent of scenario references
+lib/testing/evidence/group-qualification.test.ts#2	104	72	1	a browser proof covers its spec, the test support it imports and the dependency manifests, never product code
+lib/testing/evidence/group-qualification.test.ts#3	177	23	1	an unresolved import in test support widens a browser proof to all test code, not to product code
+lib/testing/evidence/group-qualification.test.ts#4	201	11	1	a failed group may run again after any source change; a repeat on the identical tree needs a diagnosis
+lib/testing/evidence/group-qualification.test.ts#5	213	51	1	editing a registered browser spec invalidates convention-unit proof without coupling another browser group
+lib/testing/evidence/group-qualification.test.ts#6	265	78	1	suite configuration, the component runner and lint rule modules qualify only the kind that executes them
+lib/testing/evidence/group-qualification.test.ts#7	344	38	1	canary support changes qualify providers and actual importers without invalidating unrelated browser groups
+lib/testing/evidence/group-qualification.test.ts#8	383	12	1	one matching diagnosed environment recovery permits one further attempt
+lib/testing/evidence/group-qualification.test.ts#9	396	7	1	a recovered interruption without a failed test is no attempt on its tree
+lib/testing/evidence/group-qualification.test.ts#10	404	16	1	a cancelled session without a failed test is no attempt on its tree
+lib/testing/evidence/group-qualification.test.ts#11	421	7	1	a run voided by an input change is no attempt on its tree
+lib/testing/evidence/group-qualification.test.ts#12	429	15	1	unfinished or retained ownership blocks a new attempt even after source changes
+lib/testing/evidence/group-qualification.test.ts#13	445	11	1	other group and target failures do not block an independent group
+lib/testing/evidence/group-qualification.test.ts#14	457	17	1	returning to a failed tree cannot hide that failure behind a pass on another tree
+lib/testing/evidence/group-qualification.test.ts#15	475	41	1	performance contract, reference, profile and validator edits invalidate prior evidence
+lib/testing/evidence/group-qualification.test.ts#16	517	37	1	reference edits spare ordinary freshness journeys but still qualify measured groups
+lib/testing/evidence/group-qualification.test.ts#17	555	33	1	pilot evidence changes with orchestration even without a test import; unchanged pilot evidence stays reusable
+lib/testing/evidence/proof-environment.test.ts#1	27	11	1	a WSL address change keeps the proof environment digest and the backend identity
+lib/testing/evidence/proof-environment.test.ts#2	39	23	1	a different backend, bucket, key or added variable changes the digest without revealing values
+lib/testing/evidence/proof-environment.test.ts#3	63	14	1	only the private local API origin is replaced; public and non-stack origins stay literal
+lib/testing/evidence/proof-environment.test.ts#4	78	7	1	the file parser accepts the same lines as the harness env loader
+lib/testing/evidence/report-history.test.ts#1	60	16	1	the history holds every report in start order with its snapshot and results, without the bulk
+lib/testing/evidence/report-history.test.ts#2	77	20	1	a pass of some specs of a group is no result of the group, while their failure is
+lib/testing/evidence/report-history.test.ts#3	98	21	1	probe: a rewritten, removed or added report and a damaged cache never serve stale history
+lib/testing/evidence/source-content.test.ts#1	6	19	1	comment, JSDoc and indentation edits keep a code file's content identity
+lib/testing/evidence/source-content.test.ts#2	26	15	1	token text and statement-separating line breaks still change the identity
+lib/testing/evidence/source-content.test.ts#3	42	5	1	non-code files keep their raw identity and the normalized form is readable
+lib/testing/evidence/ui-contract-report.test.ts#1	7	25	1	missing or malformed reports preserve failed child evidence but reject claimed success
+lib/testing/skeleton-geometry/comparison.test.ts#1	19	5	1	key order and repeated keys do not create a stability difference
+lib/testing/skeleton-geometry/comparison.test.ts#2	25	7	1	a known key changing between passing runs is reported
+lib/testing/skeleton-geometry/comparison.test.ts#3	33	20	1	a missing clean capture and duplicate capture both refuse a clean comparison
+lib/testing/skeleton-geometry/exclusions.test.ts#1	10	21	1	Zeiterfassung and every route below it are excluded for every inventoried role and tab
+lib/testing/skeleton-geometry/exclusions.test.ts#2	32	11	1	the actual exclusion registry refuses another route and permits only removal
+lib/testing/skeleton-geometry/geometry.test.ts#1	8	11	1	the same frame and an 8 px change pass; a larger move or a missing part fails
+lib/testing/skeleton-geometry/geometry.test.ts#2	20	11	1	only a region with varying list rows ignores height; its position and width stay bounded
+lib/testing/skeleton-geometry/geometry.test.ts#3	32	14	1	a single late skeleton is compared with its settled region; unrelated ready regions are ignored
+lib/testing/interaction-audit/baseline.test.ts#1	6	6	1	interaction exceptions name one source owner and control, never a page instance
+lib/testing/interaction-audit/baseline.test.ts#2	13	11	1	a planted interaction breach is rejected by the publication gate
+lib/testing/fixtures/document-replica/replica-set.test.ts#1	42	11	1	replica document set > the same seed and row count give the same bytes; another seed gives other documents
+lib/testing/fixtures/document-replica/replica-set.test.ts#2	54	9	1	replica document set > the manifest names every file with the hash of its bytes
+lib/testing/fixtures/document-replica/replica-set.test.ts#3	64	7	1	replica document set > every person, email and account is invented
+lib/testing/fixtures/document-replica/replica-set.test.ts#4	74	12	1	replica address list > mixes customers, a supplier that reuses a customer number, and employees never to import
+lib/testing/fixtures/document-replica/replica-set.test.ts#5	87	12	1	replica address list > a relation in the remark points at an existing customer row by its number
+lib/testing/fixtures/document-replica/replica-set.test.ts#6	100	11	1	replica address list > the export has one Windows-1252 row per address under every printed column
+lib/testing/fixtures/document-replica/replica-set.test.ts#7	112	7	1	replica address list > the print repeats every row in each column band, its header on every page
+lib/testing/fixtures/document-replica/replica-set.test.ts#8	122	16	1	replica offer > each Titel sums its positions and the totals add up with 19 % VAT
+lib/testing/fixtures/document-replica/replica-set.test.ts#9	139	14	1	replica offer > every page carries the header grid and „Blatt n von m“; the recap prints the totals
+lib/testing/fixtures/document-replica/replica-set.test.ts#10	154	19	1	replica offer > a Titel that crosses a page carries its running sum as Übertrag to the next page
+lib/testing/fixtures/document-replica/replica-set.test.ts#11	176	7	1	replica contract and job sheet > the contract prints its fee, interval, renewal and notice period
+lib/testing/fixtures/document-replica/replica-set.test.ts#12	184	7	1	replica contract and job sheet > the job sheet lists several workers on one day and every entry
+lib/testing/fixtures/document-replica/replica-set.test.ts#13	194	9	1	writing a replica set > writes every file and the manifest into an empty folder, and refuses a folder that holds anything
+lib/testing/ci-cost/summary.test.ts#1	171	48	1	the summary sums each merged PR, a cancelled job, a never-started job and a rerun included
+lib/testing/ci-cost/summary.test.ts#2	220	18	1	a cancelled attempt ends with its own attempt, a rerun is a process of its own, and a receipt read twice counts once
+lib/testing/ci-cost/summary.test.ts#3	239	15	1	a push lands only an integration pass that came before it
+lib/testing/ci-cost/summary.test.ts#4	255	4	1	the summary is the same in any input order
+lib/testing/ci-cost/summary.test.ts#5	260	40	1	a push that names the PRs it landed merges each of them, a queue entry ahead of the last included
+lib/testing/ci-cost/summary.test.ts#6	301	18	1	ties in time resolve by run, so tied integration passes credit the same push in any order
+lib/testing/ci-cost/summary.test.ts#7	320	16	1	a push that reused a tree counts every job its integration run ran
+lib/testing/ci-cost/summary.test.ts#8	337	6	1	a push that reused a tree the input lacks counts one reuse hit, and lands no PR
+lib/testing/ci-cost/summary.test.ts#9	344	42	1	the script reads folders of results, one per run or nested, and refuses an unreadable input
+lib/testing/ci-cost/summary.test.ts#10	387	9	1	before Android split, its one receipt covers the job and a failed Check counts on its own
+lib/testing/ci-cost/summary.test.ts#11	397	14	1	a later change in the Android part count cannot change how many parts never started
+lib/testing/ci-cost/summary.test.ts#12	412	8	1	a first-attempt Check that fails while every job passed counts as a failure of its own
+lib/testing/ci-cost/summary.test.ts#13	421	15	1	a run that names a PR twice splits its cost evenly across its distinct PRs
+lib/testing/ci-cost/summary.test.ts#14	437	9	1	a first-attempt Check after a job that started only in the rerun counts no failure of its own
+lib/testing/ci-cost/summary.test.ts#15	447	18	1	a first-attempt Check answers to the first attempt’s Plan, not to a rerun’s Plan without the missing job
+lib/testing/ci-cost/summary.test.ts#16	466	8	1	a failed job of an unknown attempt counts as no first-attempt failure
+lib/testing/ci-cost/summary.test.ts#17	475	31	1	Boat runs count beside CI to the merged PR whose run tested their commit, and elsewhere otherwise
+lib/testing/ci/actions-reuse.test.ts#1	14	13	1	the Actions adapter uses compatible gh flags and requests only the landing commit
+lib/testing/ci/actions-reuse.test.ts#2	28	17	1	a newer failure or pending run on page one withdraws the older success on page two
+lib/testing/ci/actions-reuse.test.ts#3	46	4	1	an unreadable or malformed list grants no reuse
+lib/testing/ci/browser-disk.test.ts#1	36	4	1	a runner short of disk space loses its unused toolchains before the shard starts
+lib/testing/ci/browser-disk.test.ts#2	41	5	1	a runner whose free space cannot be read counts as short of it
+lib/testing/ci/browser-disk.test.ts#3	47	4	1	a runner with room keeps them and starts at once
+lib/testing/ci/check.test.ts#1	103	6	1	every planned job passed and every skip has its reason: Check passes
+lib/testing/ci/check.test.ts#2	110	12	1	a missing job result fails Check, a missing shard included
+lib/testing/ci/check.test.ts#3	123	13	1	a failed or incomplete job fails Check
+lib/testing/ci/check.test.ts#4	137	8	1	a cancelled or failed job by the scheduler's account fails Check, even beside a passed result
+lib/testing/ci/check.test.ts#5	146	12	1	an unexplained skip fails Check: a planned job the scheduler skipped, or a skip the plan gives no reason for
+lib/testing/ci/check.test.ts#6	159	28	1	a missing or failed plan, an unreadable result and another tree's result fail Check
+lib/testing/ci/check.test.ts#7	188	12	1	a browser or component job planned without a shard fails Check instead of passing on nothing
+lib/testing/ci/check.test.ts#8	201	6	1	a missing component shard fails Check
+lib/testing/ci/check.test.ts#9	208	13	1	a job skipped for an empty selection passes Check only with the reason the plan gives
+lib/testing/ci/check.test.ts#10	222	25	1	a push whose tree already passed checks only its plan, and says which run stands for it
+lib/testing/ci/check.test.ts#11	248	14	1	a plan the scheduler cancelled, or the plan of another tree or event, fails Check
+lib/testing/ci/check.test.ts#12	263	12	1	a passed result that lacks a planned group, or holds it unpassed, fails Check
+lib/testing/ci/check.test.ts#13	276	6	1	another event's result of the same tree fails Check
+lib/testing/ci/check.test.ts#14	283	6	1	an earlier run's leftover result of the same tree and event fails Check
+lib/testing/ci/check.test.ts#15	290	12	1	a CI runner's Check fails on a plan or job result without a producer, which a changed checkout leaves
+lib/testing/ci/check.test.ts#16	303	18	1	Check requires the scheduler's success for this run's Plan, so a rerun whose Plan failed cannot use an earlier attempt's plan
+lib/testing/ci/check.test.ts#17	330	36	1	a job takes a plan only of its own run and event, completed, passed and with a producer on a CI runner
+lib/testing/ci/check.test.ts#18	367	9	1	Check refuses a stale plan of the same tree from another run
+lib/testing/ci/check.test.ts#19	380	24	1	a planned e-invoice check holds Check until its step passed, so a red Mustang or veraPDF result cannot merge
+lib/testing/ci/check.test.ts#20	405	18	1	a result of another Plan of the run fails Check, whatever differs, and so does a result that names no Plan
+lib/testing/ci/check.test.ts#21	424	8	1	a rerun of failed jobs keeps its Plan, so Check passes on the first attempt's results beside the rerun's
+lib/testing/ci/check.test.ts#22	433	51	1	a missing, failed or skipped Android part fails Check once the plan selects it
+lib/testing/ci/component-specs.test.ts#1	62	11	1	the base builds with its own workspace packages, beside an untouched checkout
+lib/testing/ci/component-specs.test.ts#2	74	8	1	a base or a change that does not build answers nothing, so its areas run whole
+lib/testing/ci/component-specs.test.ts#3	83	13	1	a temporary folder that cannot be made answers nothing, so its areas run whole
+lib/testing/ci/dag.test.ts#1	22	22	1	only the queue stop jobs may write, each after its own failure and only to cancel this run
+lib/testing/ci/dag.test.ts#2	45	10	1	ci.yml holds exactly the planned jobs and their queue stop jobs
+lib/testing/ci/dag.test.ts#3	56	11	1	only selected jobs run scripts/ci/job.ts, once each
+lib/testing/ci/dag.test.ts#4	68	10	1	Check always judges the planned jobs without waiting for cancellation
+lib/testing/ci/dag.test.ts#5	79	21	1	a failed SQL job and the browser it stops both fail Check
+lib/testing/ci/dag.test.ts#6	101	15	1	the events map to the DAG events, and a draft becoming ready starts no second run (D1)
+lib/testing/ci/dag.test.ts#7	117	8	1	a browser shard waits for the build by its need on Fast, never by polling the jobs API
+lib/testing/ci/dag.test.ts#8	128	5	1	a browser shard runs the plan's groups untimed, one worker
+lib/testing/ci/dag.test.ts#9	136	7	1	a failed shard cancels the other shards only in the merge queue's run
+lib/testing/ci/dag.test.ts#10	144	17	1	the workflow runs one job per shard of the plan, each passing its shard's number
+lib/testing/ci/dag.test.ts#11	169	24	1	only ci.yml reports Check, and only a new head on any base starts its pull request run
+lib/testing/ci/dag.test.ts#12	236	6	1	every planned job calls exactly its prepare steps of the DAG, in order, through its actions
+lib/testing/ci/dag.test.ts#13	245	10	1	the local-stack action keeps connections off the stack ports before it loads the images
+lib/testing/ci/dag.test.ts#14	256	10	1	each planned job gets its DAG timeout and token access
+lib/testing/ci/dag.test.ts#15	267	9	1	prepare.ts pins the tools the actions install and key their caches by
+lib/testing/ci/dag.test.ts#16	281	20	1	on Actions the sibling token reaches only an inline clone step that runs before the checkout's code
+lib/testing/ci/design-comparison.test.ts#1	88	7	1	a pull request that takes no screen off the list needs no body, a reordered list included
+lib/testing/ci/design-comparison.test.ts#2	96	6	1	a screen another pull request converted on main is not this one’s
+lib/testing/ci/design-comparison.test.ts#3	103	5	1	a converted screen passes with a current comparison, its sha short or whole, in a CRLF body
+lib/testing/ci/design-comparison.test.ts#4	109	9	1	a converted screen without a visible line fails and names the screen, the line and the next step
+lib/testing/ci/design-comparison.test.ts#5	119	10	1	zero elements, open elements and another form fail, and no message repeats the body
+lib/testing/ci/design-comparison.test.ts#6	130	6	1	main's commit, an unknown one and GitHub's own merge are no commits of the pull request
+lib/testing/ci/design-comparison.test.ts#7	137	17	1	app code changed after the comparison makes it old; tests, docs, lint records and drift records do not
+lib/testing/ci/design-comparison.test.ts#8	155	11	1	a merge of main keeps the comparison; a conflict the pull request resolved in app code does not
+lib/testing/ci/design-comparison.test.ts#9	167	6	1	two screens in one pull request are both named, and one current line covers them
+lib/testing/ci/design-comparison.test.ts#10	174	23	1	two pull requests that convert neighbouring screens merge without a conflict, each with its own comparison
+lib/testing/ci/design-comparison.test.ts#11	198	24	1	a page file that leaves takes its screens back to the unconverted ones, which the ratchet refuses
+lib/testing/ci/design-comparison.test.ts#12	223	8	1	a renamed entry and a deleted list count as screens that left
+lib/testing/ci/design-comparison.test.ts#13	232	5	1	a body that cannot be read, or a run that names no single pull request, fails
+lib/testing/ci/design-comparison.test.ts#14	270	16	1	only counted, distinct polish references can accompany zero open elements
+lib/testing/ci/design-comparison.test.ts#15	287	24	1	each converted screen needs an initial comparison and every numbered element and page file needs coverage
+lib/testing/ci/design-comparison.test.ts#16	312	13	1	an unrelated page edit costs no comparisons, and a direct edit needs only its own rows
+lib/testing/ci/design-comparison.test.ts#17	326	13	1	every consumer of an unlisted shared input needs a fresh comparison, including through a re-export
+lib/testing/ci/design-comparison.test.ts#18	340	22	1	an action behind a shared navigation fetch stays a screen input even when another page imports it
+lib/testing/ci/design-comparison.test.ts#19	363	9	1	an unresolved handler import prevents reuse even for a file another page imports
+lib/testing/ci/design-comparison.test.ts#20	373	17	1	implicit layout dependencies and unknown files invalidate even the rows with no direct import
+lib/testing/ci/design-comparison.test.ts#21	391	9	1	unresolved imports and missing records never prove an unrelated edit safe
+lib/testing/ci/design-comparison.test.ts#22	401	10	1	a later conversion or a narrowed page record cannot inherit the earlier comparison
+lib/testing/ci/design-comparison.test.ts#23	412	13	1	a clean merge keeps row evidence, a shared conflict resolution needs another comparison
+lib/testing/ci/design-comparison.test.ts#24	426	15	1	adding a role to the same page still needs a full comparison with both screens
+lib/testing/ci/design-comparison.test.ts#25	442	5	1	rows cannot predate the full comparison even when no app file changed
+lib/testing/ci/design-comparison.test.ts#26	448	15	1	a stale full line still fails among unrelated files after a merge, as in #1917
+lib/testing/ci/full-run.test.ts#1	27	29	1	requests for a commit that has a full run, or while the newest one runs, start none
+lib/testing/ci/full-run.test.ts#2	57	9	1	a slot starts no full run when only documentation, or nothing, landed since the newest full run
+lib/testing/ci/full-run.test.ts#3	67	14	1	a daytime slot starts a full run 6 hours after the last one, and never at night
+lib/testing/ci/full-run.test.ts#4	82	12	1	a daytime landing waits for the nightly when the next interval is outside the window
+lib/testing/ci/full-run.test.ts#5	95	10	1	a slot follows Berlin's clock in winter and in summer
+lib/testing/ci/full-run.test.ts#6	106	22	1	two tooling landings inside one slot share its next full run
+lib/testing/ci/full-run.test.ts#7	129	8	1	tooling and unreadable diffs wait for the next daytime slot, with no immediate run at night

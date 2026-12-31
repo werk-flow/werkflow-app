@@ -1,0 +1,224 @@
+lib/testing/ci/job.test.ts#1	21	27	1	Fast's migration gate sees the plan's base, and no child of the job sees its producer
+lib/testing/ci/job.test.ts#2	49	37	1	a job records its cost and the runner measurement inputs, and an unreadable input warns without failing it
+lib/testing/ci/job.test.ts#3	87	21	1	a job whose checkout changed while it ran, by an edit or a new commit, fails, and its receipt has no producer
+lib/testing/ci/job.test.ts#4	109	43	1	a job whose commit moves right after it reads its tree fails, and its receipt names one commit and its tree
+lib/testing/ci/job.test.ts#5	153	27	1	a job refuses a stale same-tree plan of another run, event or a plan without a producer, and fails
+lib/testing/ci/job.test.ts#6	211	33	1	a push reuses the green merge-queue run of its commit, and runs its jobs from a changed checkout or without a readable answer
+lib/testing/ci/job.test.ts#7	245	13	1	Plan records the commit its base names, so the planner and the result agree on one commit
+lib/testing/ci/job.test.ts#8	290	21	1	an attempt that plans again never passes Check on an earlier Plan's result
+lib/testing/ci/job.test.ts#9	312	29	1	a rerun of the failed jobs keeps its Plan, so Check passes on the first attempt's results
+lib/testing/ci/job.test.ts#10	342	29	1	a component shard runs the specs its plan names, and only a run with component contracts asks for them
+lib/testing/ci/job.test.ts#11	372	19	1	Check fails without a scheduler report when this run's Plan is missing, or failed beside an earlier attempt's passed plan
+lib/testing/ci/job.test.ts#12	392	51	1	a pull request's Check needs the comparison of a converted screen, and the merge queue's Check never asks for it
+lib/testing/ci/job.test.ts#13	446	8	1	a process that preloads the fixed clock reads noon in Berlin on 26 November
+lib/testing/ci/job.test.ts#14	457	56	?	a failed shard near midnight: %s, and the result's times are real
+lib/testing/ci/job.test.ts#15	514	22	?	a midnight proof on %s: its Plan ends %i, and one that ships never plans
+lib/testing/ci/measurement.test.ts#1	11	35	1	a job cost counts a shard server start as setup, and no gate step
+lib/testing/ci/measurement.test.ts#2	47	15	1	a pull request list is numbers or a merge-queue ref; anything else is unreadable
+lib/testing/ci/measurement.test.ts#3	63	15	1	an unreadable measurement input warns and records unknown, so it never fails a job
+lib/testing/ci/midnight-clock.test.ts#1	12	10	1	only a GitHub-hosted runner moves its clock, and only near midnight or in a proof run
+lib/testing/ci/midnight-clock.test.ts#2	23	9	1	a midnight proof never runs on a branch that ships
+lib/testing/ci/midnight-clock.test.ts#3	53	3	1	a shard away from midnight runs its groups on the real clock
+lib/testing/ci/midnight-clock.test.ts#4	57	16	1	the real clock comes back however the groups end, and a clock that failed to move or return fails the shard
+lib/testing/ci/mobile-modules.test.ts#1	62	3	1	`${job}: the whole phone run tests both modules`
+lib/testing/ci/mobile-modules.test.ts#2	66	5	1	`${job}: a run of one platform tests only the module that changed`
+lib/testing/ci/mobile-modules.test.ts#3	72	4	1	`${job}: a comparison that fails tests both, and a failed test fails the job`
+lib/testing/ci/mobile-modules.test.ts#4	77	5	1	`${job}: the step gets the platform the caller named and runs behind a failed flow too`
+lib/testing/ci/plans.test.ts#1	163	17	1	a pull request runs the fast tier, the queue the browser groups once, the landing nothing
+lib/testing/ci/plans.test.ts#2	181	26	1	every plan is well formed: its event runs each job, each other job says why not, shards count from 1
+lib/testing/ci/plans.test.ts#3	208	20	1	a full run holds every registered test group in the job of its kind, and nothing else
+lib/testing/ci/prepare.test.ts#1	100	9	1	a stack that already runs fails the step, so no job tests another's schema
+lib/testing/ci/prepare.test.ts#2	110	12	1	the stack waits for a port a closed connection still holds, then starts once
+lib/testing/ci/prepare.test.ts#3	123	11	1	a migration that fails ends the step at the first start, with its own error
+lib/testing/ci/prepare.test.ts#4	135	10	1	a stack port published beyond loopback fails the start
+lib/testing/ci/prepare.test.ts#5	146	15	1	the stack's environment is recorded, and a job that finds the record starts no second stack
+lib/testing/ci/prepare.test.ts#6	162	21	1	the siblings step clones both repositories beside the checkout, and the token is in no argument
+lib/testing/ci/prepare.test.ts#7	184	13	1	each sibling clone in place is kept and each missing one made; without the token business is marked unreadable
+lib/testing/ci/queue-pr-cli.test.ts#1	92	16	1	ordinary entry pins the head read from GitHub
+lib/testing/ci/queue-pr-cli.test.ts#2	112	9	1	a stacked PR takes its ordinary place at the read head once GitHub confirms it
+lib/testing/ci/queue-pr-cli.test.ts#3	122	7	1	a stacked PR that GitHub cannot queue fails with the reason
+lib/testing/ci/queue-pr-cli.test.ts#4	130	7	1	text waiting behind another PR moves to the front without a comment
+lib/testing/ci/queue-pr-cli.test.ts#5	138	5	1	text enters a long queue at the front and a short one at its end
+lib/testing/ci/queue-pr-cli.test.ts#6	144	6	1	queued code keeps its place without any write
+lib/testing/ci/queue-pr-cli.test.ts#7	151	8	1	a jump posts its reason, then leaves the queue and enters it with the read head
+lib/testing/ci/queue-pr-cli.test.ts#8	160	8	2	a failed %s says that the place may be lost
+lib/testing/ci/queue-pr-cli.test.ts#9	169	5	1	a reason that GitHub refuses moves nothing
+lib/testing/ci/queue-pr-cli.test.ts#10	175	14	1	a jump that waits for a cheap moment has written nothing yet
+lib/testing/ci/queue-pr.test.ts#1	21	19	15	%s takes the expected queue position
+lib/testing/ci/queue-pr.test.ts#2	41	3	1	an unknown Tailwind scan gives text the ordinary place
+lib/testing/ci/queue-pr.test.ts#3	45	11	1	only a stated reason moves code to the front, and only if it is not first
+lib/testing/ci/queue-pr.test.ts#4	57	17	4	%s is refused even with a reason
+lib/testing/ci/queue-pr.test.ts#5	75	6	2	a reason never takes a stacked PR out of place %p
+lib/testing/ci/queue-pr.test.ts#6	103	7	3	%s starts no wait
+lib/testing/ci/queue-pr.test.ts#7	111	4	1	a jump waits for a young build and acts on the last reading
+lib/testing/ci/queue-pr.test.ts#8	116	4	1	a PR that changes during the wait gets its new decision at once
+lib/testing/ci/queue-pr.test.ts#9	121	4	1	a push during the wait stops the command
+lib/testing/ci/queue-pr.test.ts#10	126	3	1	a jump goes ahead after 20 minutes without a young build
+lib/testing/ci/results.test.ts#1	40	24	2	measurements omit retired job %s and Check refuses it
+lib/testing/ci/results.test.ts#2	65	12	1	a folder of artifacts yields every result at any depth, oldest first, and an unreadable one stops the reader
+lib/testing/ci/run-plan.test.ts#1	35	7	1	a pull request's run plans no browser shard, and says why
+lib/testing/ci/run-plan.test.ts#2	43	17	1	a PR defers component contracts to integration without changing the selected areas
+lib/testing/ci/run-plan.test.ts#3	61	6	1	an area runs the specs the plan names, and whole without an entry or without the output
+lib/testing/ci/run-plan.test.ts#4	68	13	1	a plan that names specs of an area it does not select, or something that is no spec, plans nothing
+lib/testing/ci/run-plan.test.ts#5	82	7	1	the integration, main and full runs run the selected shards
+lib/testing/ci/run-plan.test.ts#6	90	5	1	an empty browser selection skips the shards with the reason
+lib/testing/ci/run-plan.test.ts#7	96	28	1	a push to main whose tree an integration run passed runs no job and cites that run
+lib/testing/ci/run-plan.test.ts#8	125	23	1	a planner answer without a required key plans nothing, so no gate goes missing as an empty selection
+lib/testing/ci/run-plan.test.ts#9	149	46	1	shards that do not hold each selected group exactly once, under unique numbers, plan nothing
+lib/testing/ci/run-plan.test.ts#10	196	9	1	Lint runs alone, and Fast exactly the plan's selected static gates and unit groups, then the build
+lib/testing/ci/run-plan.test.ts#11	206	12	1	SQL runs the selected SQL groups and its steps, and an empty selection skips it with the plan's reason
+lib/testing/ci/run-plan.test.ts#12	219	14	1	Components runs one job per component shard of the plan, and an empty selection skips it with the reason
+lib/testing/ci/run-plan.test.ts#13	234	28	1	a text-only plan runs its gates and the unit tests that read the change, with no Lint and no build
+lib/testing/ci/run-plan.test.ts#14	263	9	1	the e-invoice check runs as its own job when the plan selects it, and is skipped with the reason otherwise
+lib/testing/ci/run-plan.test.ts#15	273	18	1	only integration and main run Android when selected
+lib/testing/ci/stop-at-failure.test.ts#1	66	40	?	after a failed group of a %s run the later one is %s, and the shard and Check fail
+lib/testing/ci/test-server-stop.test.ts#1	70	12	1	a stopped test server takes the commands it started in their own groups with it, and frees its port
+lib/testing/ci/test-server-stop.test.ts#2	83	11	1	a stop waits for a descendant that releases the port shortly after the server group ended
+lib/testing/ci/test-server-stop.test.ts#3	95	14	1	a stop that leaves the port held fails and names the port
+lib/testing/ci/test-server-stop.test.ts#4	110	13	1	a server that missed its own cancellation loses the listener group recorded at readiness
+lib/testing/ci/test-server-stop.test.ts#5	124	23	1	a recorded listener group whose leader started at another time is never signalled
+lib/testing/ci/test-server-stop.test.ts#6	148	19	1	a server whose group already ended is never signalled
+lib/testing/ci/vercel-budget.test.ts#1	31	5	1	staging builds while the credit covers two builds and the other costs on every day left
+lib/testing/ci/vercel-budget.test.ts#2	37	12	1	staging pauses when two builds a day no longer fit, and builds again once they do
+lib/testing/ci/vercel-budget.test.ts#3	50	10	1	an answer of a million charges still gives a verdict
+lib/testing/ci/vercel-budget.test.ts#4	61	6	1	other costs that grow leave less for builds
+lib/testing/ci/vercel-budget.test.ts#5	68	11	1	the first day of a period counts from the full credit, with the last period’s averages
+lib/testing/ci/vercel-budget.test.ts#6	80	7	1	the last day of a period needs credit for one more day
+lib/testing/ci/vercel-budget.test.ts#7	88	7	1	a day that just ended still needs its credit until its charges arrive
+lib/testing/ci/vercel-budget.test.ts#8	96	8	1	the day with 25 hours in Los Angeles counts as one of the days left
+lib/testing/ci/vercel-budget.test.ts#9	105	18	1	the averages cover exactly seven charge days, also when one has 25 hours in Los Angeles
+lib/testing/ci/vercel-budget.test.ts#10	124	18	1	missing, late or incomplete numbers give no verdict
+lib/testing/ci/vercel-budget.test.ts#11	155	19	1	a charge counts its cost before the credit, and only the app’s build minutes as builds
+lib/testing/ci/vercel-budget.test.ts#12	175	17	1	a charge or a deployment that Vercel changed the shape of is an error, never a zero
+lib/testing/ci/workflows.test.ts#1	114	18	1	each workflow has exactly its listed events and jobs
+lib/testing/ci/workflows.test.ts#2	133	31	1	closing PR 12 removes only its assets from both releases and reports GitHub errors
+lib/testing/ci/workflows.test.ts#3	165	16	1	every workflow that calls the CI asks for the full tier
+lib/testing/ci/workflows.test.ts#4	184	53	1	every checkout of the whole history has a time limit and one fresh try
+lib/testing/ci/workflows.test.ts#5	238	12	1	component shards get one fresh shallow checkout only if the first fails, and both are bounded
+lib/testing/ci/workflows.test.ts#6	284	22	1	each health check can be proven, runs in its job, and reads a secret when it checks one
+lib/testing/ci/workflows.test.ts#7	307	5	1	the queue's health check reads the runs of the CI workflow
+lib/testing/ci/workflows.test.ts#8	346	14	10	an upload of %j takes the private designs: %p
+lib/testing/ci/workflows.test.ts#9	361	15	1	no artifact takes the private designs of a screen comparison
+lib/testing/selection/branch-changes.test.ts#1	27	19	1	a clean tree's committed changes since the merge base with origin/main are selected
+lib/testing/selection/branch-changes.test.ts#2	47	17	1	without origin/main it says so and selects from the changes since HEAD
+lib/testing/selection/branch-changes.test.ts#3	65	8	1	only a report that names the current merge base ran on it; without one every report stays
+lib/testing/selection/change-triggers.test.ts#1	18	15	1	change triggers > each critical journey is a golden group, and every role has one
+lib/testing/selection/change-triggers.test.ts#2	34	10	1	change triggers > a browser group that drives a denial keeps a trigger beyond its own test code
+lib/testing/selection/change-triggers.test.ts#3	45	21	1	change triggers > each role denial row names a permission group, tests its spec declares, and the issue that moves them
+lib/testing/selection/check-format-script.test.ts#1	6	15	1	the format command checks the requested file and propagates a formatting failure
+lib/testing/selection/ci-plan.test.ts#1	91	30	1	an unreadable diff and an every-group input run every browser group except the wall-clock ones
+lib/testing/selection/ci-plan.test.ts#2	153	49	1	a tooling change runs its affected groups, the runner pilots and the shortest group of every shard kind
+lib/testing/selection/ci-plan.test.ts#3	208	38	1	an action change runs what the CI jobs that use it run
+lib/testing/selection/ci-plan.test.ts#4	247	13	1	a dependency change that moves only lint and type packages selects no group, and a development tool's the dependency set
+lib/testing/selection/ci-plan.test.ts#5	261	26	1	the registered groups hold the runner pilots and a group of every sampled shard kind
+lib/testing/selection/ci-plan.test.ts#6	288	21	1	the CI jobs of ci.yml that use each action, directly or through another action
+lib/testing/selection/ci-plan.test.ts#7	310	4	1	the CI logic's own unit tests are no tooling input
+lib/testing/selection/ci-plan.test.ts#8	315	9	1	the nightly run and the release gate add each wall-clock group's steps, untimed
+lib/testing/selection/ci-plan.test.ts#9	325	8	1	a pull request or a push to main runs the critical journeys and the groups its changed files select
+lib/testing/selection/ci-plan.test.ts#10	334	18	1	the runner modules are what the runner entry points import, directly or through other modules
+lib/testing/selection/ci-plan.test.ts#11	353	20	1	the scripts CI runs and the planner's evidence modules are runner modules too
+lib/testing/selection/ci-plan.test.ts#12	374	44	1	the scripts CI runs are those its workflow and actions name, directly or through package scripts
+lib/testing/selection/ci-plan.test.ts#13	427	25	1	a registry change inside its rows plans by diff, and one in the runner's logic runs every group
+lib/testing/selection/ci-plan.test.ts#14	455	25	1	a row-only registry change selects no browser group that merely imports the registry
+lib/testing/selection/ci-plan.test.ts#15	481	16	1	files that cannot change how every group installs, builds or runs plan by diff
+lib/testing/selection/ci-plan.test.ts#16	498	38	1	layout groups and captures run in a pull request only when their own test code changed, lab groups and the visual references also on product code
+lib/testing/selection/ci-plan.test.ts#17	537	17	1	the visual groups share shards of their own, the other groups always keep one, and both stay within the budget
+lib/testing/selection/ci-plan.test.ts#18	566	16	1	a full run of the registered groups fills the job budget by their recorded durations, the visual groups in shards of their own
+lib/testing/selection/ci-plan.test.ts#19	591	10	1	every shard of a full run ends inside the Browser timeout on a slow runner
+lib/testing/selection/ci-plan.test.ts#20	602	20	1	a capped plan takes the split of the shards whose longest shard is shortest, among every feasible split
+lib/testing/selection/ci-plan.test.ts#21	623	17	1	shards hold every selected group once and never exceed the job budget
+lib/testing/selection/ci-plan.test.ts#22	641	13	1	a selection takes as few shards as hold its recorded seconds at the target, and an unknown group counts the default
+lib/testing/selection/ci-plan.test.ts#23	655	33	1	a pool never takes more shards than it has groups, so no shard is empty
+lib/testing/selection/ci-plan.test.ts#24	689	23	1	when the shard budget binds, the visual and other shards split it by the shortest longest shard
+lib/testing/selection/ci-plan.test.ts#25	713	25	1	the planner log prints every reason and file name as one JSON string, so a path cannot forge a line or a workflow command
+lib/testing/selection/ci-plan.test.ts#26	739	15	1	support only a wall-clock group imports still runs the critical journeys, never the wall-clock group
+lib/testing/selection/ci-plan.test.ts#27	755	19	1	the critical journeys and both lab groups of a product change fill two shards by their recorded durations
+lib/testing/selection/ci-plan.test.ts#28	777	21	1	every workflow runs the plan's browser shards untimed
+lib/testing/selection/component-shards.test.ts#1	12	21	1	packing puts the longest group first onto the lightest shard, and packs a selection alike in any order
+lib/testing/selection/component-shards.test.ts#2	42	22	1	every shard of a full component set ends inside the Components timeout on the slowest runner
+lib/testing/selection/component-shards.test.ts#3	65	23	1	component areas take the fewest jobs whose longest holds a job, at most one per area
+lib/testing/selection/component-specs.test.ts#1	25	11	1	a change to components, fixtures, styles or the replacement rules can be narrowed
+lib/testing/selection/component-specs.test.ts#2	37	19	1	a change the two builds cannot show keeps every area whole
+lib/testing/selection/component-specs.test.ts#3	57	3	1	a dependency file that moved only lint or type packages keeps the areas narrow
+lib/testing/selection/component-specs.test.ts#4	68	22	1	an area runs its affected specs, whole when that is all of them, and not at all without one
+lib/testing/selection/component-specs.test.ts#5	91	12	1	an area runs whole when --specs cannot carry the name of an affected spec
+lib/testing/selection/component-specs.test.ts#6	104	7	1	--specs narrows the component groups that hold a named spec, and refuses an unknown one
+lib/testing/selection/contract-comparison.test.ts#1	113	6	1	the same tree affects no spec, nor does an edit to types, comments or a file no fixture bundles
+lib/testing/selection/contract-comparison.test.ts#2	120	4	1	a shared primitive affects every spec that shows it, and a component of one fixture that one
+lib/testing/selection/contract-comparison.test.ts#3	125	7	1	a stand-in and the rule that names it affect the specs that reach the module it replaces
+lib/testing/selection/contract-comparison.test.ts#4	133	8	1	a fixture affects its own specs, its removal and a class it spells itself included
+lib/testing/selection/contract-comparison.test.ts#5	142	5	1	a token or a rule affects the specs whose page can show it
+lib/testing/selection/contract-comparison.test.ts#6	148	9	1	a spec, its data and a data file it lost affect that spec
+lib/testing/selection/contract-comparison.test.ts#7	158	27	1	a file a spec reads counts with every byte, and a folder with every file in it
+lib/testing/selection/contract-comparison.test.ts#8	186	18	1	a font a spec serves by a path the run completes counts, and so does one it deletes
+lib/testing/selection/contract-comparison.test.ts#9	205	14	1	a spec that loads a path only its run knows always runs, and one that writes there does not
+lib/testing/selection/contract-comparison.test.ts#10	220	12	1	a rule that leads an import to another file of an installed package affects its specs
+lib/testing/selection/contract-comparison.test.ts#11	233	12	1	a module a fixture loads lazily counts with what it imports
+lib/testing/selection/contract-comparison.test.ts#12	246	10	1	a module a spec runs by its path counts with what that module imports
+lib/testing/selection/contract-comparison.test.ts#13	257	25	1	an import that leads to another module affects its specs, however the change moves it
+lib/testing/selection/contract-comparison.test.ts#14	283	4	1	a module that acts when it loads affects the specs whose fixture bundles it, and no other
+lib/testing/selection/contract-comparison.test.ts#15	288	12	1	a spec runs when its imports do not resolve, or when it opens a fixture under no name of its own
+lib/testing/selection/contract-styles.test.ts#1	26	5	1	a changed utility counts for the pages that spell its classes
+lib/testing/selection/contract-styles.test.ts#2	32	5	1	a rule that needs two classes counts only where both are spelled
+lib/testing/selection/contract-styles.test.ts#3	38	9	1	a changed token counts where an applying rule or the code reads it, through other tokens too
+lib/testing/selection/contract-styles.test.ts#4	48	4	1	a rule without a class, or with one Tailwind did not find in the source, counts for every page
+lib/testing/selection/contract-styles.test.ts#5	53	6	1	common rules in another order count for the pages they apply to
+lib/testing/selection/contract-styles.test.ts#6	60	8	1	a property defined beside a nested rule that defines it too counts in the order the two stand
+lib/testing/selection/contract-styles.test.ts#7	69	12	1	a property defined beside a nested rule still counts only for the pages that read it
+lib/testing/selection/contract-styles.test.ts#8	82	5	1	a layer that a rule names inside itself counts in the order of the layers
+lib/testing/selection/contract-styles.test.ts#9	88	10	1	the order in which different custom properties are defined counts for no page
+lib/testing/selection/contract-styles.test.ts#10	99	8	1	a cascade layer named earlier counts for every page, for unchanged rules then win in another order
+lib/testing/selection/contract-styles.test.ts#11	108	8	1	a file spells a class as a word, inside a string and inside an arbitrary value
+lib/testing/selection/coverage-map.test.ts#1	77	3	1	catalog coverage traceability > one reviewed mapping can prove several flows without test-count equivalence
+lib/testing/selection/coverage-map.test.ts#2	80	15	1	catalog coverage traceability > changing a second observable clause reopens the whole bullet
+lib/testing/selection/coverage-map.test.ts#3	95	19	1	catalog coverage traceability > deleting a mapping, adding an unknown ID, and deleting its executable file fail
+lib/testing/selection/coverage-map.test.ts#4	114	11	1	catalog coverage traceability > an inspection cannot silently replace executable coverage
+lib/testing/selection/coverage-map.test.ts#5	125	6	1	catalog coverage traceability > unsafe references and unregistered tests fail even when the file exists
+lib/testing/selection/coverage-map.test.ts#6	131	9	1	catalog coverage traceability > whole bullets, lowercase immutable IDs, and wrapped lines are hashed
+lib/testing/selection/coverage-map.test.ts#7	143	3	1	coverage evidence names its proving tests > a version 1 map that names files only is refused
+lib/testing/selection/coverage-map.test.ts#8	146	5	1	coverage evidence names its proving tests > a missing title fails
+lib/testing/selection/coverage-map.test.ts#9	151	5	1	coverage evidence names its proving tests > a renamed test fails under its old full title
+lib/testing/selection/coverage-map.test.ts#10	156	6	1	coverage evidence names its proving tests > a tag carried by two tests is ambiguous; the full title resolves it
+lib/testing/selection/coverage-map.test.ts#11	162	5	1	coverage evidence names its proving tests > a tag only matches as a whole tag, not as a prefix
+lib/testing/selection/coverage-map.test.ts#12	167	6	1	coverage evidence names its proving tests > a title declared in another file does not prove this reference
+lib/testing/selection/coverage-map.test.ts#13	173	10	1	coverage evidence names its proving tests > an executable reference names titles or a reason, never neither or both
+lib/testing/selection/coverage-map.test.ts#14	183	16	1	coverage evidence names its proving tests > a reasoned reference cannot be the only evidence of a mapping
+lib/testing/selection/coverage-map.test.ts#15	199	12	1	coverage evidence names its proving tests > an inspection names no test
+lib/testing/selection/dependency-change.test.ts#1	54	63	1	a moved package counts by the strongest root package that installs it, nested versions included
+lib/testing/selection/dependency-change.test.ts#2	118	35	1	a lock that cannot be read, a changed other workspace or an orphan package runs every group
+lib/testing/selection/dependency-change.test.ts#3	204	33	1	a package only the phone app installs runs no web group and always the phone jobs
+lib/testing/selection/dependency-change.test.ts#4	238	62	1	a phone change that moves what another workspace installs, or changes more than the phone, keeps the other rules
+lib/testing/selection/dependency-change.test.ts#5	301	72	1	a root package's range counts by its section, and a package moved into the runtime dependencies runs every group
+lib/testing/selection/dependency-change.test.ts#6	374	43	1	the repository's own lock classifies a moved package by its real installers
+lib/testing/selection/dependency-change.test.ts#7	418	39	1	a lint or type package is loaded only by the lint configuration, its rules, the knip configuration, the static gate scripts and unit tests
+lib/testing/selection/device-selection.test.ts#1	24	12	1	a change to the app or to a workspace package it imports selects Android
+lib/testing/selection/device-selection.test.ts#2	37	12	1	a migration with its generated types, a web-only change and a docs change select nothing
+lib/testing/selection/device-selection.test.ts#3	50	17	1	changes to Android tooling and unreadable diffs or imports select Android
+lib/testing/selection/device-selection.test.ts#4	68	19	1	a moved package selects Android only when the app's own tree installs it
+lib/testing/selection/dialog-inventory.test.ts#1	73	5	1	every discovered dialog is audited or names why it cannot be opened in the audit world
+lib/testing/selection/dialog-inventory.test.ts#2	79	7	1	the field worker's own dialogs are audited with the employee session
+lib/testing/selection/dialog-inventory.test.ts#3	93	8	1	a new dialog without an entry is reported by its key
+lib/testing/selection/dialog-inventory.test.ts#4	102	19	1	a create dialog cannot be skipped, and an alert dialog is discovered too
+lib/testing/selection/dialog-inventory.test.ts#5	122	23	1	a stale entry, a route of another role and a shared opener are reported
+lib/testing/selection/e-invoice-selection.test.ts#1	20	12	1	a change to what the check imports, to the invoice core or renderer, or to the dependencies selects it
+lib/testing/selection/e-invoice-selection.test.ts#2	33	7	1	a change the check cannot reach, and documentation, select nothing
+lib/testing/selection/e-invoice-selection.test.ts#3	41	20	1	an unreadable diff, a full run, a tooling change and an unresolved import select it
+lib/testing/selection/e-invoice-selection.test.ts#4	62	15	1	a dependency change that moves only lint and type packages selects it only through a full run or a tooling input
+lib/testing/selection/e-invoice-selection.test.ts#5	78	16	1	the repository's import graph carries the check to the invoice core and the renderer, with every import resolved
+lib/testing/selection/fast-tier.test.ts#1	87	8	1	an unreadable diff, a full run and an every-group input take every group of every kind
+lib/testing/selection/fast-tier.test.ts#2	96	12	1	a tooling input takes every group of the kinds its CI jobs run, and selects the rest by diff
+lib/testing/selection/fast-tier.test.ts#3	109	45	1	a diff of text alone runs only the gates that read text, and leaves the unit suite, Lint and the build out
+lib/testing/selection/fast-tier.test.ts#4	155	8	1	every other plan keeps every static gate, Lint and the unit suite
+lib/testing/selection/fast-tier.test.ts#5	164	14	1	only a full run, an unreadable diff and a change to its inputs run the dependency audit
+lib/testing/selection/fast-tier.test.ts#6	179	11	1	a change the contract bundle, its runner or support reaches runs every component area
+lib/testing/selection/fast-tier.test.ts#7	191	10	1	a file Tailwind scans for class names runs every component area, as does any file when the scan is unknown
+lib/testing/selection/fast-tier.test.ts#8	210	34	1	a file counts as scanned exactly when Tailwind's own scanner reads it, an explicit file inside an excluded directory included
+lib/testing/selection/fast-tier.test.ts#9	245	10	1	a file the change deleted counts as scanned when a source would reach it, whatever its exclusions
+lib/testing/selection/fast-tier.test.ts#10	256	10	1	automatic detection, or a stylesheet that does not compile, counts every file as scanned
+lib/testing/selection/fast-tier.test.ts#11	267	6	1	a component area runs for its own spec and what only that spec imports, and for no other file
+lib/testing/selection/fast-tier.test.ts#12	274	12	1	a component area runs for a file its spec loads by its path, and for any code when only the run knows the path
+lib/testing/selection/fast-tier.test.ts#13	287	15	1	an unresolved import takes every component area when the bundle reaches it, and its own area when a spec does
+lib/testing/selection/fast-tier.test.ts#14	303	12	1	a SQL group runs for its own assertions, and every SQL group for the schema, the generated types or the SQL job's scripts
+lib/testing/selection/fast-tier.test.ts#15	316	11	1	a change inside the rows of a group registry runs every component area and every SQL group
+lib/testing/selection/fast-tier.test.ts#16	329	6	1	a change inside the SQL file lists runs every SQL group and no component area
+lib/testing/selection/fast-tier.test.ts#17	336	20	1	the one unresolved import of each untracked importer is its gitignored private code

@@ -1,0 +1,225 @@
+lib/testing/runner/app-port.test.ts#1	60	16	?	`a build is refused while an application serves the port on ${host}, naming the holders and the way out`
+lib/testing/runner/app-port.test.ts#2	88	15	?	a build is refused while an application serves the port on one outer address only
+lib/testing/runner/app-port.test.ts#3	104	11	1	a free port reads as free even when a stall lets every clock run out before the kernel answers
+lib/testing/runner/app-port.test.ts#4	116	23	1	the main checkout keeps the default port and a linked worktree derives its pair from its path
+lib/testing/runner/backend-health.test.ts#1	48	12	1	a healthy path probes the application and the three backend services once each
+lib/testing/runner/backend-health.test.ts#2	61	22	1	a refused connection, a server error and a timeout each mark the path unhealthy with the cause
+lib/testing/runner/backend-health.test.ts#3	94	16	1	a healthy backend before a group costs one check and no wait
+lib/testing/runner/backend-health.test.ts#4	111	16	1	an unhealthy first answer gets exactly one bounded recheck, which decides
+lib/testing/runner/browser-server-contract.test.ts#1	18	11	1	business browser configurations cannot start a fallback server
+lib/testing/runner/browser-server-contract.test.ts#2	30	21	1	preflight requires the recorded app server for every lane before backend probes
+lib/testing/runner/browser-server-contract.test.ts#3	52	13	1	a group runner skips the preflight only with a prepared plan from the verification run
+lib/testing/runner/browser-server-contract.test.ts#4	66	6	1	provider-only bootstrap cannot be selected as a business browser lane
+lib/testing/runner/browser-server-contract.test.ts#5	73	8	1	a prebuilt test server proves the recorded build belongs to this checkout instead of building
+lib/testing/runner/browser-server-contract.test.ts#6	82	18	1	the Playwright configs keep one worker, no retries, no failure caps and the measured timeouts
+lib/testing/runner/browser-server-contract.test.ts#7	101	5	1	standalone cleanup holds the workspace lock
+lib/testing/runner/business-date.test.ts#1	4	4	1	a retained anchor survives Berlin midnight and month boundaries
+lib/testing/runner/business-date.test.ts#2	8	5	1	rejects malformed and impossible anchors instead of rolling them forward
+lib/testing/runner/business-date.test.ts#3	14	7	1	restore requires the same recorded and active date before replacing working state
+lib/testing/runner/changed-check-run.test.ts#1	41	20	1	dispatch uses every Fast gate script with only the changed paths for format and lint
+lib/testing/runner/changed-check-run.test.ts#2	62	14	1	a unit selection too large for this machine runs the whole suite through test:verify, which sends it to Boat
+lib/testing/runner/changed-check-run.test.ts#3	77	18	1	a failed unused-code gate fails check:changed
+lib/testing/runner/changed-check-run.test.ts#4	161	4	1	without measured room the large steps take turns beside the small ones
+lib/testing/runner/changed-check-run.test.ts#5	168	3	1	inside another command's heavy slot the large steps take turns
+lib/testing/runner/changed-check-run.test.ts#6	172	3	1	with measured room every step runs at once
+lib/testing/runner/changed-check-run.test.ts#7	177	21	1	a spawn error keeps the workspace locked until sibling commands finish
+lib/testing/runner/changed-check-run.test.ts#8	199	38	1	Ctrl-C in check:changed lets the verification step delete its Boat machine
+lib/testing/runner/changed-check-run.test.ts#9	238	26	1	SIGTERM drains nested commands and releases the workspace lock
+lib/testing/runner/changed-check-run.test.ts#10	265	13	1	a second SIGTERM during cancellation still releases the workspace lock
+lib/testing/runner/changed-check.test.ts#1	15	23	1	formats and lints changed sources and runs the unit tests beside changed modules
+lib/testing/runner/changed-check.test.ts#2	39	13	1	a file outside lib/ runs the unit tests that name it or its folder by path
+lib/testing/runner/changed-check.test.ts#3	53	14	1	a changed file selects the unit tests that replace it with mock.module
+lib/testing/runner/changed-check.test.ts#4	68	12	1	a changed file selects the unit tests whose spawned fixture replaces it with mock.module
+lib/testing/runner/changed-check.test.ts#5	81	12	1	a tracked unit test deleted before it is staged is not read
+lib/testing/runner/changed-check.test.ts#6	94	18	1	a directory replacing a tracked test is omitted from source reads and command arguments
+lib/testing/runner/changed-check.test.ts#7	113	29	1	a changed offer component selects the EmptyState copy test that scans its source
+lib/testing/runner/changed-check.test.ts#8	143	8	1	a change without sources runs no unit test
+lib/testing/runner/changed-check.test.ts#9	152	6	1	a change to the dependency inputs audits them, also a file no formatter reads
+lib/testing/runner/changed-check.test.ts#10	166	14	1	a change to Leistungspakete selects the scanners that check its action failures and markers
+lib/testing/runner/changed-check.test.ts#11	181	5	1	a changed order reader selects the duplicate-helper scanner
+lib/testing/runner/changed-check.test.ts#12	187	9	1	a convention test inherits the inputs of its scanner helper
+lib/testing/runner/changed-check.test.ts#13	197	9	1	a declared scan runs only on the inputs its globs match
+lib/testing/runner/changed-check.test.ts#14	207	11	1	a unit test outside lib/conventions runs for the inputs it declares
+lib/testing/runner/changed-check.test.ts#15	219	17	3	a test inherits the declaration of a helper it reaches through %s and other modules
+lib/testing/runner/changed-check.test.ts#16	237	13	1	a test inherits the declaration of a helper outside lib and through an import cycle
+lib/testing/runner/changed-check.test.ts#17	251	11	1	a glob created in a scanner helper declares the inputs its importing test inherits
+lib/testing/runner/changed-check.test.ts#18	263	11	1	a change to ci.yml or the job script selects the test that reads both, through its helper and itself
+lib/testing/runner/changed-check.test.ts#19	275	10	1	a change to a ratchet the lint config reads selects every lint probe, through the probe linter
+lib/testing/runner/changed-check.test.ts#20	286	4	1	a change to the assertion ratchet selects the test of its recorded counts
+lib/testing/runner/changed-check.test.ts#21	291	12	1	the product walker does not select its scanners for generated and harness files
+lib/testing/runner/changed-check.test.ts#22	304	46	1	a change in a workspace package or a test fixture runs the unit tests that reach it, through an import or a fixture they spawn
+lib/testing/runner/changed-check.test.ts#23	351	8	1	every source extension a package may hold is formatted and linted
+lib/testing/runner/changed-check.test.ts#24	360	12	1	a test that reaches a package through an export the graph cannot follow runs for any change in that package
+lib/testing/runner/changed-check.test.ts#25	373	5	1	a changed package module selects its adjacent package test
+lib/testing/runner/child-start.test.ts#1	55	24	1	a thread starts on this machine unless the call names an environment for it
+lib/testing/runner/child-start.test.ts#2	96	19	1	a local start without room is refused with the numbers and the two ways on
+lib/testing/runner/child-start.test.ts#3	116	23	1	a local start above the load line is refused however much memory is free, and passes below it
+lib/testing/runner/child-start.test.ts#4	140	15	1	a start with room passes, and so does every thread placed on another machine
+lib/testing/runner/child-start.test.ts#5	157	15	1	a call naming this machine's environment is measured, another machine's passes, and an unknown identity measures every one
+lib/testing/runner/child-start.test.ts#6	173	16	1	several threads in one call each cost an agent
+lib/testing/runner/child-start.test.ts#7	191	22	1	a payload that names no tool is refused, whatever the machine has
+lib/testing/runner/child-start.test.ts#8	214	13	1	a machine without the load watch starts no local thread and names the install
+lib/testing/runner/child-start.test.ts#9	230	11	1	this machine's environment id is the T3 data directory's environment-id file, and a missing or empty one is unknown
+lib/testing/runner/child-start.test.ts#10	242	64	1	the hook refuses a local start without room or without a reading, and passes one with room or placed elsewhere
+lib/testing/runner/codex-limit.test.ts#1	23	7	1	an account at its limit refuses with the reset of the window that is used up
+lib/testing/runner/codex-limit.test.ts#2	31	4	1	an account with room passes, and so does a missing or unknown answer
+lib/testing/runner/codex-limit.test.ts#3	36	22	1	only a start on this machine's Codex account asks for its limit
+lib/testing/runner/codex-limit.test.ts#4	75	5	1	the reader speaks the app server's protocol, and a server that is missing or ends gives no answer
+lib/testing/runner/codex-limit.test.ts#5	81	17	1	the hook refuses a review on the used-up account with exit code 2
+lib/testing/runner/command-log.test.ts#1	4	19	1	a failed log flush cannot replace the original command failure
+lib/testing/runner/command-log.test.ts#2	24	14	1	a standalone log flush failure still fails an otherwise successful command
+lib/testing/runner/command-log.test.ts#3	39	15	1	successful cleanup preserves the command result
+lib/testing/runner/dependency-stamp.test.ts#1	23	9	1	a changed install section of bunfig.toml stops the check with the command, and the install clears it
+lib/testing/runner/dependency-stamp.test.ts#2	33	10	1	a lockfile that changed after the install stops the check with the command, and the install clears it
+lib/testing/runner/dependency-stamp.test.ts#3	44	9	1	a moved wholesaler-reader pin stops the check with the command, and the install clears it
+lib/testing/runner/dependency-stamp.test.ts#4	54	5	1	node_modules without a stamp stops the check with the command
+lib/testing/runner/dependency-stamp.test.ts#5	60	20	1	every install fetches the reader, then stamps, and the checks load the stamp test before any package
+lib/testing/runner/device-room.test.ts#1	40	9	1	a boot on a machine without room is refused with the reason and the wait command
+lib/testing/runner/device-room.test.ts#2	50	3	1	a boot with room passes
+lib/testing/runner/device-room.test.ts#3	54	15	1	opening a booted simulator or a running emulator boots nothing and passes
+lib/testing/runner/device-room.test.ts#4	70	3	1	a device on another device host costs this machine nothing
+lib/testing/runner/edit-guard.test.ts#1	18	25	1	a file tool names one path and a patch names every file in its headers
+lib/testing/runner/edit-guard.test.ts#2	44	17	1	only proof inputs inside the repository are guarded
+lib/testing/runner/edit-guard.test.ts#3	65	12	1	the documented Codex payloads are guarded: Bash for exec_command, apply_patch for an edit
+lib/testing/runner/edit-guard.test.ts#4	78	17	1	shell commands that rewrite source files are named, checks and plain commands are not
+lib/testing/runner/edit-guard.test.ts#5	96	27	1	commands that reset the stack or replace the build are named with their effect, mentions are not
+lib/testing/runner/edit-guard.test.ts#6	124	13	1	the refusal names the run, the files and the way out
+lib/testing/runner/edit-guard.test.ts#7	138	21	1	a stack reset or stop is refused while another worktree holds the shared local stack
+lib/testing/runner/edit-guard.test.ts#8	160	12	1	the hook lets a call through whose stdin is JSON but no object
+lib/testing/runner/failed-step-path.test.ts#1	13	13	1	the path runs from the failed test step down to the action that broke
+lib/testing/runner/failed-step-path.test.ts#2	27	10	1	a step that failed and was caught earlier, a hook and a fixture never name the break
+lib/testing/runner/file-lock.test.ts#1	9	26	1	cross-process file lock > serializes concurrent atomic JSON updates
+lib/testing/runner/file-lock.test.ts#2	36	13	1	cross-process file lock > never steals an old lock from another operation
+lib/testing/runner/gateway-client-preload.test.ts#1	39	14	1	every fetch of the server appends the token to the user agent it would send
+lib/testing/runner/gateway-client-preload.test.ts#2	54	6	1	a server started without the token refuses to run instead of counting nothing
+lib/testing/runner/group-recovery.test.ts#1	41	34	1	environment recovery requires a passed retained diagnosis on the same build and target, after cleanup
+lib/testing/runner/group-recovery.test.ts#2	76	21	1	a fresh-world diagnosis of the whole group on the same build qualifies, also after cleanup
+lib/testing/runner/group-recovery.test.ts#3	101	8	1	a failed test wrote its world unless its trace shows a failure before the body
+lib/testing/runner/group-recovery.test.ts#4	110	33	1	a fresh-world diagnosis starts only for an environment failure of a group that wrote its world, once
+lib/testing/runner/group-recovery.test.ts#5	147	23	1	a fresh-world replay on another build of equal inputs qualifies; other inputs or a retained replay do not
+lib/testing/runner/group-recovery.test.ts#6	171	18	1	a fresh-world replay may start on another build only when its application inputs are equal
+lib/testing/runner/group-schedule.test.ts#1	27	5	1	a browser group starts at once outside the midnight window
+lib/testing/runner/group-schedule.test.ts#2	33	8	1	inside the window a group waits until ten minutes after Berlin midnight, never longer than the window
+lib/testing/runner/group-schedule.test.ts#3	42	15	1	Berlin midnight is found on the days around both daylight-saving changes
+lib/testing/runner/group-schedule.test.ts#4	58	30	1	locally the wait logs its reason and resume time, and the run signal cancels it
+lib/testing/runner/group-schedule.test.ts#5	89	24	1	in CI a group inside the window is blocked at once as a harness result, and starts outside it
+lib/testing/runner/group-schedule.test.ts#6	114	24	1	a Browser job may start when it ends, stop grace included, before the window opens, else once it closes
+lib/testing/runner/group-schedule.test.ts#7	140	19	4	in %s a shard that could reach midnight takes the next midday, and one before or after keeps its clock
+lib/testing/runner/group-schedule.test.ts#8	160	15	1	no shard of a GitHub-hosted runner sees its business date change, whatever minute it starts, and its moved clock is never behind the run's
+lib/testing/runner/group-schedule.test.ts#9	176	18	1	the next midnight window opens at 23:40 Berlin, in winter, in summer and across both clock changes
+lib/testing/runner/group-schedule.test.ts#10	195	6	1	ci.yml keeps the Browser timeout the start rule is built on
+lib/testing/runner/group-schedule.test.ts#11	202	13	1	a single worker keeps plan order across exclusive groups and duration differences
+lib/testing/runner/group-schedule.test.ts#12	216	26	1	workers take the longest eligible group across exclusive entries and leave each exclusive group alone
+lib/testing/runner/group-schedule.test.ts#13	243	16	1	KI and support can run together but a visual group needs both fixtures free
+lib/testing/runner/group-schedule.test.ts#14	260	18	1	releasing the company fixtures starts standalone and E5 together on idle workers
+lib/testing/runner/group-schedule.test.ts#15	279	28	1	workers are bounded below by one and above by the requested count
+lib/testing/runner/group-schedule.test.ts#16	308	41	1	a failed result does not suppress unrelated entries; unexpected runner errors wait for active work
+lib/testing/runner/group-schedule.test.ts#17	350	18	1	changed-spec-first: a lower tier finishes on every worker before the next tier starts
+lib/testing/runner/group-schedule.test.ts#18	369	6	1	a failed changed-spec group blocks the later tier for this attempt and names the failed groups
+lib/testing/runner/group-schedule.test.ts#19	376	29	1	component contracts run beside the first browser tier with work, after SQL
+lib/testing/runner/group-schedule.test.ts#20	406	6	1	static gates, the unit suite and component contracts overlap; SQL and exclusive browser groups run alone
+lib/testing/runner/guard-wiring.test.ts#1	46	4	1	Claude runs the edit guard before every file and shell tool
+lib/testing/runner/guard-wiring.test.ts#2	57	4	1	Codex runs the edit guard before every file and shell tool
+lib/testing/runner/guard-wiring.test.ts#3	64	3	1	`AGENTS.md "Ways to hurt yourself": ${file} runs the delete guard before every shell call`
+lib/testing/runner/guard-wiring.test.ts#4	71	9	1	both agent tools run the production MCP guard before every MCP tool
+lib/testing/runner/guard-wiring.test.ts#5	81	8	1	both agents check only T3 thread sends for queue mode and still run the production guard
+lib/testing/runner/guard-wiring.test.ts#6	92	4	1	both agent tools run the sign-in guard before every shell call
+lib/testing/runner/guard-wiring.test.ts#7	100	8	1	both agent tools run the Boat key guard before every call that can read or list a file
+lib/testing/runner/guard-wiring.test.ts#8	111	4	1	both agent tools run the heavy command guard before every shell call
+lib/testing/runner/guard-wiring.test.ts#9	118	4	1	both agent tools run the second-stack guard before every shell call
+lib/testing/runner/guard-wiring.test.ts#10	126	16	1	both agent tools run the child-start guard before each tool that starts a thread, and before no other
+lib/testing/runner/guard-wiring.test.ts#11	145	4	1	both agent tools run the shared stack migration guard before every shell call
+lib/testing/runner/guard-wiring.test.ts#12	152	5	1	both agent tools run the device guard before every device_open
+lib/testing/runner/guard-wiring.test.ts#13	158	22	1	Claude denies its file tools every workstation secret file and Willert's documents in the home folder
+lib/testing/runner/guard-wiring.test.ts#14	182	4	1	both agent tools run the pattern-kill guard before every shell call
+lib/testing/runner/heavy-command.test.ts#1	27	48	1	a whole-repository type check is refused through every launcher, prefix and chain
+lib/testing/runner/heavy-command.test.ts#2	76	47	1	a direct type-aware lint is refused in a checkout, whether it names the repository or one file
+lib/testing/runner/heavy-command.test.ts#3	124	12	1	a direct Next build is refused, with the recorded build in its place
+lib/testing/runner/heavy-command.test.ts#4	137	17	1	the package scripts, check:changed, test:verify and the heavy wrapper take a slot and pass
+lib/testing/runner/heavy-command.test.ts#5	155	18	1	targeted type checks, information flags and mentions as data pass
+lib/testing/runner/heavy-command.test.ts#6	174	9	1	outside a WerkFlow checkout a plain tsc and eslint pass
+lib/testing/runner/heavy-command.test.ts#7	184	11	1	the hook refuses with exit 2 and the reason, and passes a sanctioned call
+lib/testing/runner/heavy-command.test.ts#8	197	17	1	bun run typecheck, lint, build and a broad test:unit take a heavy slot
+lib/testing/runner/heavy-command.test.ts#9	215	10	1	scripts/heavy.ts knows the type check of the whole repository among its commands
+lib/testing/runner/heavy-command.test.ts#10	228	11	1	lint and build fix their Node heap instead of inheriting the machine default
+lib/testing/runner/heavy-command.test.ts#11	241	13	1	next build runs under its own heap, above the lint heap and inside a heavy slot
+lib/testing/runner/heavy-command.test.ts#12	256	10	1	a whole-repository lint runs in parts under a lower heap ceiling; any other lint runs once
+lib/testing/runner/heavy-command.test.ts#13	267	4	1	CI lints two parts at a time, a shared machine one
+lib/testing/runner/heavy-command.test.ts#14	272	53	1	every path falls into exactly one part of a whole-repository lint
+lib/testing/runner/heavy-slot-leftovers.test.ts#1	64	73	?	after SIGKILL on %s alone %s registration its command ends before the slot frees
+lib/testing/runner/heavy-slot-leftovers.test.ts#2	140	17	1	the command of a killed owner ends before its slot frees
+lib/testing/runner/heavy-slot-leftovers.test.ts#3	160	13	1	the command of a nested gate ends before a cancelled owner frees the slot
+lib/testing/runner/heavy-slot-leftovers.test.ts#4	174	11	1	what a killed launcher started ends before the slot frees
+lib/testing/runner/heavy-slot-leftovers.test.ts#5	186	12	1	a command whose record cannot be written keeps its exit code
+lib/testing/runner/heavy-slot-leftovers.test.ts#6	199	8	1	a holder that cannot clear the old records takes no lock
+lib/testing/runner/heavy-slot-leftovers.test.ts#7	208	13	1	a release never ends the command of a gate that still runs
+lib/testing/runner/heavy-slot-leftovers.test.ts#8	222	22	1	an ended command leaves no record, and a new owner of the slot never ends what an old record names
+lib/testing/runner/heavy-slot.test.ts#1	45	7	1	CI and a command already inside a slot take no slot; a machine without flock is told apart
+lib/testing/runner/heavy-slot.test.ts#2	54	28	1	two lanes run two commands at the same time, every command runs, and the first failure in order is the result
+lib/testing/runner/heavy-slot.test.ts#3	83	15	1	a command that cannot start ends the run only after the commands beside it ended
+lib/testing/runner/heavy-slot.test.ts#4	117	11	1	a machine holds as many heavy slots as its memory fits: one on the 16 GB PC and the 18 GB Mac, three on the watched VM, never none
+lib/testing/runner/heavy-slot.test.ts#5	130	12	1	a machine offers heavy slots by its measured room, up to its count
+lib/testing/runner/heavy-slot.test.ts#6	143	6	1	the only heavy command without measured room may take slot 0 alone
+lib/testing/runner/heavy-slot.test.ts#7	150	17	1	above the normal load line the only heavy command takes slot 0 alone, however much memory is free
+lib/testing/runner/heavy-slot.test.ts#8	168	5	1	a machine without the load watch keeps the count from total memory as its only limit
+lib/testing/runner/heavy-slot.test.ts#9	177	81	1	the overload of 2026-12-04 replayed: one further heavy command starts on a reading, the others wait
+lib/testing/runner/heavy-slot.test.ts#10	291	29	1	the gate admits no more heavy commands than their measured peak fits: two on the VM, one on the PC
+lib/testing/runner/heavy-slot.test.ts#11	322	24	1	a third check joins two in their unit phase only where all three peaks fit above the floor
+lib/testing/runner/heavy-slot.test.ts#12	357	31	1	a heavy command on a machine without flock is refused with the install command
+lib/testing/runner/heavy-slot.test.ts#13	391	6	1	a held slot is refused to another owner and the other slots stay free
+lib/testing/runner/heavy-slot.test.ts#14	398	18	1	a slot in its unit phase keeps its owner and its start, and reserves less until it is released
+lib/testing/runner/heavy-slot.test.ts#15	417	15	1	a slot frees on release and when its owner is killed
+lib/testing/runner/heavy-slot.test.ts#16	434	17	1	a script in a slot keeps its exit code, also 197, and runs its own SIGTERM cleanup
+lib/testing/runner/heavy-slot.test.ts#17	474	31	1	the older waiter takes a freed slot even when the newer waiter polls first
+lib/testing/runner/heavy-slot.test.ts#18	507	16	1	a command waits while its machine is full, although slot 0 is free
+lib/testing/runner/heavy-slot.test.ts#19	525	35	1	a type check of the whole repository is refused at once where the agents can never hold it
+lib/testing/runner/heavy-slot.test.ts#20	562	27	1	bun run lint of one file waits for the slot of a heavy command where the machine has no room for both
+lib/testing/runner/heavy-slot.test.ts#21	590	10	1	a stale slot file that names the waiter itself does not block it
+lib/testing/runner/heavy-slot.test.ts#22	601	31	2	a %s waiter does not block the next waiter and its ticket is removed
+lib/testing/runner/heavy-slot.test.ts#23	633	28	1	a waiter can abort while ticket registration is locked
+lib/testing/runner/heavy-slot.test.ts#24	662	15	1	an aborted waiter removes its ticket while every slot is busy
+lib/testing/runner/interrupted-run-recovery.test.ts#1	68	17	1	explicit interrupted-run recovery > preserves real outcomes and historical grant fields without inventing a failed stage
+lib/testing/runner/interrupted-run-recovery.test.ts#2	86	16	1	explicit interrupted-run recovery > rejects completed runs, weak explanations and invalid completion times
+lib/testing/runner/interrupted-run-recovery.test.ts#3	103	8	1	explicit interrupted-run recovery > does not resurrect ownership already confirmed cleaned
+lib/testing/runner/interrupted-run-recovery.test.ts#4	112	24	1	explicit interrupted-run recovery > archives active files only when both manifests and the world agree
+lib/testing/runner/interrupted-run-recovery.test.ts#5	137	16	1	explicit interrupted-run recovery > requires a separately acquired recovery lock and refuses a live runner lock
+lib/testing/runner/interrupted-run-recovery.test.ts#6	154	34	3	explicit interrupted-run recovery > durably retains ownership before evidence failure: %s
+lib/testing/runner/interrupted-run-recovery.test.ts#7	189	36	1	explicit interrupted-run recovery > named archive repair preserves the original completion time, outcomes and consumed grant
+lib/testing/runner/interrupted-run-recovery.test.ts#8	226	16	1	explicit interrupted-run recovery > no archive operation starts when durable ownership recording fails
+lib/testing/runner/interrupted-run-recovery.test.ts#9	243	24	1	explicit interrupted-run recovery > failure-record write failure preserves the earlier pending ownership and both errors
+lib/testing/runner/machine-room.test.ts#1	51	19	1	each machine admits a start exactly when its cost fits above the floor
+lib/testing/runner/machine-room.test.ts#2	71	17	1	a thread on the Mac needs 2.8 GiB free now, and 4.6 while the alert raises the floor
+lib/testing/runner/machine-room.test.ts#3	89	18	1	only a reading taken on macOS uses the numbers of the Mac
+lib/testing/runner/machine-room.test.ts#4	108	18	1	the overload of 2026-11-11 replayed: one heavy command at a time, and no setup once the room is at the floor
+lib/testing/runner/machine-room.test.ts#5	127	8	1	the only heavy command runs whenever the machine is not blocked, and says when it has no measured room
+lib/testing/runner/machine-room.test.ts#6	136	15	1	a running heavy command reserves only what it has not used yet, and a thread counts what it holds
+lib/testing/runner/machine-room.test.ts#7	152	7	1	a check:changed with only its unit tests left reserves their cost, not the static gates again
+lib/testing/runner/machine-room.test.ts#8	160	15	1	the overload of 2026-12-25 replayed: a lint of a few files beside a build on the PC waits for a slot
+lib/testing/runner/machine-room.test.ts#9	176	9	1	the overload of 2026-11-13 replayed: no simulator boot on the Mac with 3.1 GB available
+lib/testing/runner/machine-room.test.ts#10	186	10	1	a blocked machine takes no start of any kind
+lib/testing/runner/machine-room.test.ts#11	198	16	1	a thread waits for a 15-minute load under the normal line, however much memory is free
+lib/testing/runner/machine-room.test.ts#12	215	19	1	the overload of 2026-11-17 replayed: above the normal line a further heavy command waits, however much memory is free
+lib/testing/runner/machine-room.test.ts#13	235	16	1	a macOS memory pressure of warn alone refuses nothing; the measured numbers decide
+lib/testing/runner/machine-room.test.ts#14	252	37	1	a wait for room returns once memory and load both hold
+lib/testing/runner/machine-room.test.ts#15	291	20	1	the room wait on a machine without the watch admits a heavy command, a setup and a device, and fails a thread
+lib/testing/runner/machine-room.test.ts#16	312	18	1	a machine without the watch keeps a heavy command, a setup and a device going and refuses a thread with the install command
+lib/testing/runner/machine-room.test.ts#17	360	17	3	a stopped timer still blocks every start and small lint for "%s"
+lib/testing/runner/machine-room.test.ts#18	378	12	1	a stopped timer without a hard refusal keeps the unwatched rules
+lib/testing/runner/machine-room.test.ts#19	392	22	1	a type check of the whole repository is refused where the agents' limit never holds a heavy command
+lib/testing/runner/machine-room.test.ts#20	421	40	1	the room is the answer of the load watch
+lib/testing/runner/machine-room.test.ts#21	466	21	1	the normal load line is read from the watch, and without one only a thread is refused
+lib/testing/runner/machine-room.test.ts#22	488	33	1	a missing, stopped, failing or unreadable watch is no reading, never an empty room
+lib/testing/runner/machine-room.test.ts#23	524	16	1	a watch that gives no answer in time blocks every start
+lib/testing/runner/machine-room.test.ts#24	542	19	1	a ps that gives no answer in time blocks every start, and never reads as no heavy command
+lib/testing/runner/machine-room.test.ts#25	562	14	1	a machine without python3, or without ps, is an unwatched machine and never a crash
+lib/testing/runner/machine-room.test.ts#26	577	12	1	the fix names the install of the machine it runs on
+lib/testing/runner/machine-room.test.ts#27	590	11	1	the process table is every pid with its parent, resident bytes and state
+lib/testing/runner/machine-room.test.ts#28	602	28	1	a running heavy command is the whole process tree of the pid its slot file names
+lib/testing/runner/machine-room.test.ts#29	631	4	1	a start is one of the four kinds
+lib/testing/runner/pattern-kill.test.ts#1	95	3	1	process discovery and unrecorded kill targets are refused
+lib/testing/runner/pattern-kill.test.ts#2	99	3	1	literal targets, recorded background PIDs and quoted mentions pass
+lib/testing/runner/pattern-kill.test.ts#3	103	21	1	the Bash hook enforces refusals with exit 2 and accepts other input
+lib/testing/runner/prepared-plan.test.ts#1	14	26	1	discovery includes only selected files, without inherited setup journeys
+lib/testing/runner/prepared-plan.test.ts#2	65	10	1	a prepared plan round-trips through its file and the environment names it
+lib/testing/runner/prepared-plan.test.ts#3	76	15	1	a group run takes its identity and discovery from the plan and refuses a mismatch
+lib/testing/runner/prepared-plan.test.ts#4	92	10	1	a spec file filter matches exactly that spec, whatever characters its name holds

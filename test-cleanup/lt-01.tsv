@@ -1,0 +1,222 @@
+lib/testing/publication/coderabbit-review-command.test.ts#1	10	10	1	CodeRabbit review command > uses the repository defaults for an uncommitted agent review
+lib/testing/publication/coderabbit-review-command.test.ts#2	21	13	1	CodeRabbit review command > accepts explicit local scope under the owner's standing authorization
+lib/testing/publication/coderabbit-review-command.test.ts#3	35	23	1	CodeRabbit review command > keeps an explicit scope and config file beside the default context
+lib/testing/publication/coderabbit-review-command.test.ts#4	60	4	1	CodeRabbit review command > names no config file of its own
+lib/testing/publication/coderabbit-review-command.test.ts#5	65	8	1	CodeRabbit review command > keeps current committed and base scopes without adding local changes
+lib/testing/publication/coderabbit-review-command.test.ts#6	74	33	1	CodeRabbit review command > includes new files for current and legacy local scopes without duplicating flags
+lib/testing/publication/coderabbit-review-command.test.ts#7	108	11	1	CodeRabbit review command > rejects missing or unsupported legacy scopes before sending code
+lib/testing/publication/coderabbit-review-command.test.ts#8	120	9	1	CodeRabbit review command > refuses a second --dir, because CodeRabbit reviews only the last one
+lib/testing/publication/coderabbit-review-command.test.ts#9	130	4	1	CodeRabbit review command > passes help through without configuring a review
+lib/testing/publication/coderabbit-review-command.test.ts#10	135	3	1	CodeRabbit review command > replays stored findings without review-only defaults
+lib/testing/publication/coderabbit-review-command.test.ts#11	139	3	1	CodeRabbit review command > runs the CLI the installer put into the developer's own account
+lib/testing/publication/coderabbit-review-command.test.ts#12	143	13	1	CodeRabbit review command > a review starts only after the agent status line reports an authenticated CLI
+lib/testing/publication/coderabbit-review-command.test.ts#13	158	12	1	only a new review leaves a review record; reading stored findings or help does not
+lib/testing/publication/release-breaker.test.ts#1	62	13	1	a passing or absent release history allows a release plan
+lib/testing/publication/release-breaker.test.ts#2	76	70	1	a failed group needs a later focused pass on the current inputs; blocked groups do not
+lib/testing/publication/release-breaker.test.ts#3	147	23	1	a content-unchanged pass under another fingerprint counts, and a removed group is not required
+lib/testing/publication/release-breaker.test.ts#4	171	36	1	two consecutive failed releases require a diagnosis beside the latest report
+lib/testing/publication/shrink-only-lists.test.ts#1	42	4	1	every registered shrink-only list is found in the working tree
+lib/testing/publication/shrink-only-lists.test.ts#2	47	10	1	the files that say which screens may leave are where the registry looks for them
+lib/testing/publication/shrink-only-lists.test.ts#3	58	9	1	each critical journey is read, and its spec is the file that it may leave with
+lib/testing/publication/shrink-only-lists.test.ts#4	68	10	1	no shrink-only list grew since the merge base with main
+lib/testing/publication/shrink-only-lists.test.ts#5	100	24	1	a raised ceiling and a new entry are refused; a lowered ceiling and a removed entry pass
+lib/testing/publication/shrink-only-lists.test.ts#6	125	17	1	array lists key by their identifying strings, and a setter added to an entry is growth
+lib/testing/publication/shrink-only-lists.test.ts#7	143	31	1	a grow-only list refuses a lost entry and a list that is gone, and lets entries join
+lib/testing/publication/shrink-only-lists.test.ts#8	175	36	1	a list absent at the base starts its own baseline, and a list gone from the tree is a problem
+lib/testing/publication/shrink-only-lists.test.ts#9	212	16	1	a spread into a record list and a computed or opaque ceiling are growth
+lib/testing/publication/shrink-only-lists.test.ts#10	229	13	1	a JSON array keys by its items, so replacing one is growth
+lib/testing/publication/shrink-only-lists.test.ts#11	243	17	1	a pending write that should be optimistic is growth, new or relabelled; one that waits for another reason joins
+lib/testing/publication/shrink-only-lists.test.ts#12	261	17	1	a SQL object list keys by its literal keys, so a new or computed key is growth
+lib/testing/publication/shrink-only-lists.test.ts#13	333	53	1	a debt follows its code into a new file, for the same thing in the same amount
+lib/testing/publication/shrink-only-lists.test.ts#14	387	24	1	only an entry that counts each case moves: a name or a whole file can hold two
+lib/testing/publication/shrink-only-lists.test.ts#15	412	28	1	a list whose keys are no real path, or hold several cases, never moves
+lib/testing/publication/shrink-only-lists.test.ts#16	441	45	1	a critical journey joins freely and leaves only together with its golden group
+lib/testing/publication/shrink-only-lists.test.ts#17	487	24	1	a new or longer browser wait is growth, also as the second constant of a statement
+lib/testing/publication/shrink-only-lists.test.ts#18	512	18	1	a raised KI transfer ceiling and one for a new flow are growth
+lib/testing/publication/shrink-only-lists.test.ts#19	531	20	1	no list that guards the database, a permission or money lets an entry move
+lib/testing/publication/shrink-only-lists.test.ts#20	552	39	1	a converted file leaves its screen only when it is gone, and its new name takes its place
+lib/testing/publication/shrink-only-lists.test.ts#21	595	21	1	a page that stays keeps the screen of every role and state
+lib/testing/publication/shrink-only-lists.test.ts#22	617	37	1	a view leaves a page that stays only with a reason, which holds while the view is absent
+lib/testing/publication/shrink-only-lists.test.ts#23	655	12	1	each refusal says how to repair it, and only a list whose entries move tells to move one
+lib/testing/publication/shrink-only-lists.test.ts#24	668	39	1	a converted screen leaves with its page once the unconverted list no longer names it
+lib/testing/publication/shrink-only-lists.test.ts#25	708	41	1	a shape that a parser cannot read is refused where it joins, or its route is unknown
+lib/testing/publication/shrink-only-lists.test.ts#26	750	19	1	a renamed file is known by its old name, a new and a deleted one are not
+lib/testing/boat/boat-api.test.ts#1	32	75	1	over the budget, no method of the client sends a start, and a create says why
+lib/testing/boat/boat-api.test.ts#2	108	22	1	a retry of an accepted start learns its machine after the budget closed; a new start is refused
+lib/testing/boat/boat-api.test.ts#3	131	8	1	within the budget, a create reaches Boat and bills the budget's organization
+lib/testing/boat/boat-api.test.ts#4	140	16	1	each snapshot upload has a fresh ten-minute deadline and shares session cancellation
+lib/testing/boat/boat-api.test.ts#5	157	12	1	when the connection drops inside a refusal, a read counts by its status and a start stays a lost answer
+lib/testing/boat/boat-api.test.ts#6	170	33	1	a download whose file cannot be written, or whose request is refused, ends at once and lets go of its body
+lib/testing/boat/boat-budget.test.ts#1	41	7	1	more than the reserve left starts a machine, and the line names the spend, the money left and the period end
+lib/testing/boat/boat-budget.test.ts#2	49	7	1	at the reserve or less left of the plan Boat starts nothing, whatever the wallet holds and the run is for
+lib/testing/boat/boat-budget.test.ts#3	57	15	1	from the day's share on Boat takes only finished PRs and production problems, from the stop on only the latter
+lib/testing/boat/boat-budget.test.ts#4	73	10	1	a refusal for the day says what Boat still takes and where the run goes instead
+lib/testing/boat/boat-budget.test.ts#5	84	5	1	only the number of an alert makes a run one for a production problem
+lib/testing/boat/boat-budget.test.ts#6	90	12	1	a spend read over 20 minutes ago counts as over the budget, with the last spend and read failure
+lib/testing/boat/boat-budget.test.ts#7	103	10	1	a reading from beyond the clock or from an ended billing period counts as over the budget
+lib/testing/boat/boat-budget.test.ts#8	114	20	1	a budget never read, or a lease without one, counts as over the budget
+lib/testing/boat/boat-budget.test.ts#9	157	5	1	the lease is fetched from its ref without a clone or a key
+lib/testing/boat/boat-budget.test.ts#10	163	26	1	a lease it cannot fetch is a budget it cannot read, and one process reads it once a minute
+lib/testing/boat/boat-budget.test.ts#11	190	16	1	a fetched lease is judged at each ask, so a reading turns stale inside the minute it is kept
+lib/testing/boat/boat-budget.test.ts#12	207	9	1	a repository the remote reads as JSON it cannot parse is no budget
+lib/testing/boat/boat-budget.test.ts#13	217	8	1	the published member cap changes capacity without making a good budget unreadable
+lib/testing/boat/boat-machine.test.ts#1	10	37	1	Ctrl-C aborts command and usage requests but leaves machine deletion live
+lib/testing/boat/boat-machine.test.ts#2	50	32	1	a script that printed its whole done line ends the wait, though Boat keeps reporting it running
+lib/testing/boat/boat-machine.test.ts#3	115	8	1	a run waits out a Boat outage of 14 minutes, and each outage counts from its own start
+lib/testing/boat/boat-machine.test.ts#4	124	5	1	a run gives up once an outage has lasted 15 minutes, however many reads failed
+lib/testing/boat/boat-machine.test.ts#5	130	9	3	a %i answer ends the run at its first read
+lib/testing/boat/boat-machine.test.ts#6	140	16	1	Ctrl-C during an outage ends the wait at once and deletes the machine
+lib/testing/boat/boat-machine.test.ts#7	157	12	1	an interrupted lost start gets a fresh deletion deadline after a 9 s lookup
+lib/testing/boat/boat-machine.test.ts#8	171	2	1	a start whose answer was lost deletes the machine Boat started for it, and only that one
+lib/testing/boat/boat-plan.test.ts#1	20	14	1	a single SQL or static group other than lint stays local; lint, the unit suite and browser groups go to Boat
+lib/testing/boat/boat-plan.test.ts#2	35	6	1	a machine that refuses the whole type check sends every plan with one to Boat
+lib/testing/boat/boat-plan.test.ts#3	42	10	1	SQL groups with at most one other cheap group stay local, and a plan that runs nothing never starts a machine
+lib/testing/boat/boat-plan.test.ts#4	53	45	1	a cheap plan that reads the drifted shared stack goes to Boat with one line naming the drift
+lib/testing/boat/boat-plan.test.ts#5	99	26	1	a cheap plan prints its reason and runs locally before anything is packed or a machine starts
+lib/testing/boat/boat-plan.test.ts#6	163	8	1	a missing or unusable key leaves Boat-only SQL unavailable before planning
+lib/testing/boat/boat-plan.test.ts#7	172	18	1	Boat-only SQL sends the fresh group without the workstation flag at ordinary priority and returns the remote status
+lib/testing/boat/boat-plan.test.ts#8	191	25	1	Boat-only SQL stops on a failed, refused, missing, reused, extra or mismatched plan without replanning
+lib/testing/boat/boat-plan.test.ts#9	217	12	1	a valid Boat-only SQL plan still needs a committed tree
+lib/testing/boat/boat-plan.test.ts#10	230	11	1	Boat-only SQL refuses a document added between planning and packing
+lib/testing/boat/boat-plan.test.ts#11	242	28	1	a plan refused for its evidence ends as a refusal: no machine, no group run here, the plan read once
+lib/testing/boat/boat-plan.test.ts#12	272	23	1	a plan too long for one Boat machine is refused before a machine starts
+lib/testing/boat/boat-plan.test.ts#13	296	22	1	a full disk on this workstation refuses only here, so the plan still goes to Boat
+lib/testing/boat/boat-plan.test.ts#14	319	26	1	a tree that differs from HEAD goes to no Boat machine: Boat runs only committed trees
+lib/testing/boat/boat-plan.test.ts#15	346	10	1	a workstation's worker count reaches the Boat machine, which reads none of its environment
+lib/testing/boat/boat-runs.test.ts#1	40	22	1	a run is recorded with the commit it packed and the report folders it returned, and read back
+lib/testing/boat/boat-runs.test.ts#2	63	5	1	a run on uncommitted work counts to no commit
+lib/testing/boat/boat-runs.test.ts#3	69	13	1	a record that cannot be written only warns, and one without a usable machine id is never written
+lib/testing/boat/boat-runs.test.ts#4	83	5	1	a checkout whose reports cannot be read records no start, and its run goes on
+lib/testing/boat/boat-runs.test.ts#5	89	7	1	one unreadable line makes the whole file unreadable, so no run is silently left out
+lib/testing/boat/boat-runs.test.ts#6	97	23	1	a historical running total splits into each run's own dollars; a missing total leaves them unknown
+lib/testing/boat/boat-transfer.test.ts#1	72	29	1	a connection reset while the results come back retries on a fresh request and imports the run's results
+lib/testing/boat/boat-transfer.test.ts#2	102	24	1	a results download that fails on every attempt falls back after four fresh requests and writes nothing
+lib/testing/boat/boat-transfer.test.ts#3	127	15	1	a refused signed URL is signed afresh, and the run keeps its results
+lib/testing/boat/boat-transfer.test.ts#4	144	23	1	the archive is written while it arrives, never held whole in memory
+lib/testing/boat/boat-transfer.test.ts#5	168	14	1	an archive without evidence is refused, so a run that passed there does not pass here
+lib/testing/boat/boat-transfer.test.ts#6	183	34	1	a download that ends short, or brings no byte for a minute, is repeated whole
+lib/testing/boat/boat-transfer.test.ts#7	218	37	1	a refusal of Boat's API, or an interruption, ends the download without a retry
+lib/testing/boat/boat-transfer.test.ts#8	256	34	1	a stalled upload gives way to one fresh request at its deadline, and a second stall fails the upload
+lib/testing/boat/boat-transfer.test.ts#9	311	29	1	only the files that differ from HEAD travel, and the checkout they rebuild reads as changed where the workstation does
+lib/testing/boat/boat-transfer.test.ts#10	341	41	1	a file git reads as unchanged although it differs from HEAD keeps the run off Boat
+lib/testing/boat/boat-transfer.test.ts#11	383	32	1	a stalled signing request ends at the attempt deadline and the interruption, not after 60 s
+lib/testing/boat/boat-unavailable.test.ts#1	71	15	1	a refused connection before a machine exists gets a fresh attempt with the same idempotency key
+lib/testing/boat/boat-unavailable.test.ts#2	87	10	1	a start Boat is still creating gets a fresh attempt with the same key and learns its machine
+lib/testing/boat/boat-unavailable.test.ts#3	98	12	1	a network that stays down ends after three attempts over 30 s with the connection failure as the reason
+lib/testing/boat/boat-unavailable.test.ts#4	111	15	1	a permanent or unknown refusal ends the start immediately
+lib/testing/boat/boat-unavailable.test.ts#5	127	16	1	no key and an unusable key make Boat unavailable instead of a silent local run
+lib/testing/boat/boat-unavailable.test.ts#6	158	10	1	without Boat only the cheap and the wall-clock groups run here; lint, the unit suite and every browser group are held back
+lib/testing/boat/boat-unavailable.test.ts#7	169	4	1	an untimed wall-clock group is a browser group like any other and stays held back
+lib/testing/boat/boat-unavailable.test.ts#8	174	7	1	a group that reads the shared stack is held back while the stack lacks a migration of this tree
+lib/testing/boat/boat-unavailable.test.ts#9	182	21	1	every unavailability names its reason, the held-back groups and their cost, and the deliberate local run
+lib/testing/boat/boat-unavailable.test.ts#10	204	11	1	a refusal after a lost response looks up the original key and never starts another machine
+lib/testing/boat/boat-unavailable.test.ts#11	216	15	1	a connection failure at 29:59 allows recovery but no POST past the queue deadline
+lib/testing/boat/finished-groups.test.ts#1	161	41	2	after %s only the finished groups come back, and the run stays unavailable
+lib/testing/boat/finished-groups.test.ts#2	203	6	1	a run without a finished group fetches nothing and keeps its own failure
+lib/testing/boat/finished-groups.test.ts#3	210	9	1	packing waits out no second outage, and ends though Boat still reports it running
+lib/testing/boat/finished-groups.test.ts#4	220	13	1	packing that cannot run or fails ends too, though Boat still reports it running
+lib/testing/boat/finished-groups.test.ts#5	234	13	1	a machine that is gone, a rejected key and Ctrl-C ask the machine for nothing more
+lib/testing/boat/focused-on-boat.test.ts#1	31	20	1	a capture, a reference update and any other focused audit or golden run are focused kinds
+lib/testing/boat/focused-on-boat.test.ts#2	52	10	1	a focused run may run on Boat unless asked local or bound to this workstation
+lib/testing/boat/focused-on-boat.test.ts#3	63	33	1	a capture or update always asks Boat; without a usable key it reports Boat unavailable
+lib/testing/boat/focused-on-boat.test.ts#4	97	17	1	an ordinary focused run goes to Boat only under migration drift, and stays here silently otherwise
+lib/testing/boat/focused-on-boat.test.ts#5	115	26	1	the unavailable notice names the reason and the deliberate local command, the update variable included
+lib/testing/boat/focused-on-boat.test.ts#6	142	9	1	a fresh-world replay goes to Boat only under migration drift, like any focused run
+lib/testing/boat/focused-on-boat.test.ts#7	152	63	1	only a passed update run places its references, and a reference changed here meanwhile fails the command
+lib/testing/boat/machine-speed.test.ts#1	10	13	1	a run's shares count only the time between its two readings, and steal is not the run's own work
+lib/testing/boat/machine-speed.test.ts#2	24	9	1	counters the machine does not show read as unknown or zero, never as a failure
+lib/testing/boat/machine-speed.test.ts#3	34	9	1	early readings and setup times that are missing read as such, never as a failure
+lib/testing/boat/reference-updates.test.ts#1	39	23	1	only a .png or .txt file directly in an audit snapshot folder is a reference
+lib/testing/boat/reference-updates.test.ts#2	63	18	1	the machine collects only the references the update rewrote or wrote
+lib/testing/boat/reference-updates.test.ts#3	82	7	1	an update that rewrote nothing collects nothing and succeeds
+lib/testing/boat/reference-updates.test.ts#4	90	10	1	a collection that fails leaves no folder to come back, not even part of one
+lib/testing/boat/reference-updates.test.ts#5	101	57	1	rewritten references are placed in the checkout, and any bad entry refuses the whole set
+lib/testing/boat/reference-updates.test.ts#6	159	26	1	a reference changed in the checkout during the run keeps its local version; the others are placed
+lib/testing/boat/reference-updates.test.ts#7	186	27	1	a reference changed here while the update is placed keeps its local version
+lib/testing/boat/reference-updates.test.ts#8	214	7	1	a failed update run publishes its references in the folder the workstation named, marked
+lib/testing/boat/reference-updates.test.ts#9	222	21	1	a write through a descriptor opened before the replacement is recoverable
+lib/testing/boat/reference-updates.test.ts#10	244	26	1	a recovery folder that exists or is reached through a symbolic link refuses the set before anything moves
+lib/testing/boat/remote-verify.test.ts#1	35	24	2	a hung install leaves no running child when the parent runs %s
+lib/testing/boat/remote-verify.test.ts#2	60	23	1	new network interfaces get no address before the first container can start
+lib/testing/boat/remote-verify.test.ts#3	84	5	1	a silent install timeout says that no log was available
+lib/testing/boat/remote-verify.test.ts#4	93	12	5	an early install failure with exit %i keeps the original diagnosis
+lib/testing/boat/remote-verify.test.ts#5	106	17	1	a run whose results cannot be packed fails, whatever its groups did
+lib/testing/boat/remote-verify.test.ts#6	137	46	4	the check before the checkout %s: the run goes on, and its report's file says so
+lib/testing/boat/result-files.test.ts#1	75	26	1	a passed run returns its evidence without per-test output, a failed run with it
+lib/testing/boat/result-files.test.ts#2	102	8	1	a run whose Playwright passed but whose group failed returns its per-test output
+lib/testing/boat/result-files.test.ts#3	111	7	1	a run without a readable manifest returns its per-test output
+lib/testing/boat/result-files.test.ts#4	119	7	1	a symbolic link is listed, so the import still refuses it
+lib/testing/boat/result-files.test.ts#5	127	4	1	an unreadable report stops the choice, so the machine returns every new folder whole
+lib/testing/boat/run-life.test.ts#1	7	15	1	a run's life adds setup and results to its groups at Boat's pace, and one longer than a new machine's is refused
+lib/testing/boat/run-life.test.ts#2	25	4	1	a plan of two recorded hours fits one machine that runs four groups at once
+lib/testing/boat/run-life.test.ts#3	31	8	1	SQL groups count seconds, so a plan of all of them beside 28 other groups fits one machine
+lib/testing/boat/run-machine.test.ts#1	72	15	1	a fresh start deletes only matching leftovers and runs no setup command to record the machine
+lib/testing/boat/run-machine.test.ts#2	88	32	1	Ctrl-C during the checkout listing stops pagination and cleanup before a start
+lib/testing/boat/run-machine.test.ts#3	121	11	1	a closed budget or a failed checkout listing prevents a start
+lib/testing/boat/run-machine.test.ts#4	133	19	4	the run returns %j after recording usage and confirming deletion
+lib/testing/boat/run-machine.test.ts#5	153	27	1	a failed or interrupted run deletes the machine and reports the reason
+lib/testing/boat/run-machine.test.ts#6	181	8	1	a synchronous usage error cannot skip deletion
+lib/testing/boat/run-machine.test.ts#7	190	7	1	a failed deletion leaves the result intact and the failure visible
+lib/testing/boat/run-machine.test.ts#8	198	11	1	older branches can start and take the deletion path at the end
+lib/testing/boat/run-machine.test.ts#9	210	11	1	an uninterrupted run confirms deletion when DELETE answers after 16 s
+lib/testing/boat/run-machine.test.ts#10	222	23	1	a run waits only briefly for confirmation and records nothing without a checkout
+lib/testing/boat/run-machine.test.ts#11	246	21	1	a run's cost record names the commit packing read, though HEAD moved or the checkout changed since
+lib/testing/boat/run-machine.test.ts#12	268	16	1	a setup that ran out of time gets one more machine, and any other end none
+lib/testing/boat/start-queue.test.ts#1	91	23	1	a later run makes no Boat request until the first leaves, even after 30 minutes in line
+lib/testing/boat/start-queue.test.ts#2	115	9	1	a killed waiter leaves no obstacle to a start
+lib/testing/boat/start-queue.test.ts#3	125	13	1	a failed ticket release deletes the machine Boat already accepted
+lib/testing/boat/start-queue.test.ts#4	139	16	1	a full house waits without starting until a place frees, counting only this member across all labels
+lib/testing/boat/start-queue.test.ts#5	156	9	1	a published cap of 20 allows ten machines and waits at twenty
+lib/testing/boat/start-queue.test.ts#6	166	14	1	a start the wallet would pay for waits until one is free, also before the window that Boat names
+lib/testing/boat/start-queue.test.ts#7	181	24	?	Boat %i %s holds the head before a fresh capacity and price check
+lib/testing/boat/start-queue.test.ts#8	206	8	1	three member and plan refusals combined end the run
+lib/testing/boat/start-queue.test.ts#9	215	8	1	a full house for 30 minutes ends without a create or repeated status lines
+lib/testing/boat/start-queue.test.ts#10	224	9	1	an abort while waiting frees the ticket and asks for no start
+lib/testing/boat/start-queue.test.ts#11	234	9	1	a budget that closes during the price read refuses the create before it reaches Boat
+lib/testing/boat/start-queue.test.ts#12	244	10	?	a rate limit on %s defers the start by the requested delay
+lib/testing/boat/start-queue.test.ts#13	255	22	?	a lower cap at %s blocks admission until a place frees
+lib/testing/boat/start-queue.test.ts#14	278	11	1	a repeated shortage prints its reason once
+lib/testing/boat/start-queue.test.ts#15	290	11	1	cancellation during the final readiness read deletes the snapshot machine
+lib/testing/boat/types-on-boat.test.ts#1	23	7	1	CI and a Boat machine read their own stack without asking the shared stack's ledger
+lib/testing/boat/types-on-boat.test.ts#2	31	10	1	a workstation reads the shared stack only while its ledger matches the tree's migrations
+lib/testing/boat/types-on-boat.test.ts#3	42	7	1	without a usable key the types come back as Boat unavailable, never from the shared stack
+lib/testing/boat/types-on-boat.test.ts#4	51	46	1	CI's file is accepted only for the tree it was generated from
+lib/testing/boat/types-on-boat.test.ts#5	98	12	1	Staging types match when only a view column's nullability or a blank line differs, never a table's column
+lib/testing/boat/types-on-boat.test.ts#6	111	6	1	the notice says nothing was written and names the way through CI
+lib/testing/boat/types-on-boat.test.ts#7	119	9	1	the machine and CI leave the generated file where the workstation reads it
+lib/testing/boat/verify-on-boat.test.ts#1	47	12	1	change plans and ordinary groups may run on Boat
+lib/testing/boat/verify-on-boat.test.ts#2	60	9	1	workstation measurements, staging runs and explicit local runs stay local
+lib/testing/boat/verify-on-boat.test.ts#3	80	3	1	a workstation without a key runs locally without a line
+lib/testing/boat/verify-on-boat.test.ts#4	84	12	1	a usable key reminds the owner within 14 days of its expiry
+lib/testing/boat/verify-on-boat.test.ts#5	97	20	1	an expired, malformed or exposed key falls back to local with the reason
+lib/testing/boat/verify-on-boat.test.ts#6	118	17	1	a Boat refusal keeps its status and code, and the key never appears in a message
+lib/testing/boat/verify-on-boat.test.ts#7	136	38	1	a command streams its output in order and reports its exit and a memory kill
+lib/testing/boat/verify-on-boat.test.ts#8	175	10	1	each Boat refusal becomes one reason, and a rejected key says how to renew
+lib/testing/boat/verify-on-boat.test.ts#9	186	16	1	an untracked credential or local setting stays on the workstation
+lib/testing/boat/verify-on-boat.test.ts#10	203	14	1	a plan that runs a wall-clock group stays local, whatever selected it
+lib/testing/boat/verify-on-boat.test.ts#11	218	25	1	the backend comparison covers every source the proof digest reads, but no workstation credential
+lib/testing/boat/verify-on-boat.test.ts#12	244	29	1	only planning metadata of local runs goes to Boat, never a world and never a cloud run
+lib/testing/boat/verify-on-boat.test.ts#13	274	16	1	a Boat proof stands for a workstation only where its code-hash secret is usable
+lib/testing/boat/verify-on-boat.test.ts#14	291	9	1	results never unpack through a symbolic link that already exists in the checkout
+lib/testing/boat/verify-on-boat.test.ts#15	301	22	1	results are copied from outside the checkout and never through a symbolic link
+lib/testing/boat/verify-on-boat.test.ts#16	325	49	1	a crafted results archive is refused whole and writes nothing into the checkout
+lib/testing/boat/verify-on-boat.test.ts#17	375	13	1	an existing destination link whose name holds a backslash or a newline is never written through
+lib/testing/boat/verify-on-boat.test.ts#18	389	31	1	a Ctrl-C while a machine starts deletes it and never falls back to a local run
+lib/testing/boat/verify-on-boat.test.ts#19	421	37	1	a run machine keeps no snapshot and no monitoring; only the snapshot build keeps both
+lib/testing/boat/verify-on-boat.test.ts#20	459	21	1	a crafted archive imported over an existing link with a backslash or newline name writes nothing
+lib/testing/boat/verify-on-boat.test.ts#21	489	12	1	a Ctrl-C during planning stops the run instead of falling back
+lib/testing/boat/verify-on-boat.test.ts#22	502	20	1	a Ctrl-C during packing stops the run instead of falling back
+lib/testing/boat/verify-on-boat.test.ts#23	523	32	1	a Ctrl-C during the cleanup after a failed setup never falls back
+lib/testing/boat/verify-on-boat.test.ts#24	556	26	1	an import never writes through a destination hard link and writes nothing when one file conflicts
+lib/testing/boat/verify-on-boat.test.ts#25	586	24	1	a link member followed by a file through it writes nothing outside staging
+lib/testing/boat/verify-on-boat.test.ts#26	624	8	1	a real SIGINT during planning stops the run instead of falling back
+lib/testing/boat/verify-on-boat.test.ts#27	633	24	1	a real SIGINT during packing stops the run instead of falling back
+lib/testing/boat/verify-on-boat.test.ts#28	658	18	1	a failed rename puts the checkout back as it was
+lib/testing/boat/verify-on-boat.test.ts#29	677	13	1	a destination longer than the system allows is refused before any write
+lib/testing/boat/verify-on-boat.test.ts#30	691	20	1	macOS bsdtar packs without extended attributes or AppleDouble members, GNU tar as before
+lib/testing/boat/verify-on-boat.test.ts#31	742	12	1	git reads a checkout rebuilt with this host's tar as changed exactly where the workstation is
+lib/testing/boat/verify-on-boat.test.ts#32	755	6	1	a mismatch names its first five paths on each side and the count
+lib/testing/boat/verify-on-boat.test.ts#33	763	15	?	a file with an extended attribute packs on macOS without an AppleDouble member or the attribute
+lib/testing/runner/app-listener.test.ts#1	5	6	1	reads the listening process ids of ss output
+lib/testing/runner/app-listener.test.ts#2	12	5	1	reads one field of lsof output
+lib/testing/runner/app-listener.test.ts#3	18	18	1	names the process, working directory and start of a real listener, and null for a free port

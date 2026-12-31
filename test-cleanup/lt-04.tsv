@@ -1,0 +1,224 @@
+lib/testing/dependency-advisories-workflow.test.ts#1	33	15	1	every release audits exactly the commit it ships, whether or not it reuses a full run
+lib/testing/dependency-advisories-workflow.test.ts#2	49	11	1	only a passed audit lets the release ship, and a refused one opens the release alert
+lib/testing/dependency-advisories-workflow.test.ts#3	64	9	1	only the release audit asks to carry advisories
+lib/testing/dependency-advisories-workflow.test.ts#4	74	43	1	the audit step fails with the audit and records when and against which commit it asked
+lib/testing/dependency-advisories-workflow.test.ts#5	118	38	1	even a manual rerun carries only from the same branch and live build, outside rollback
+lib/testing/dependency-advisories-workflow.test.ts#6	157	16	1	a rerun of the release job alone refuses an audit a day old, before it holds the deploy key
+lib/testing/dependency-advisories-workflow.test.ts#7	174	5	1	a rollback waits for no audit: it is the way out of an incident and serves a build that shipped
+lib/testing/dependency-advisories-workflow.test.ts#8	180	22	1	the nightly and the look-ahead audit main on every run there, also when the full run is skipped
+lib/testing/dependency-advisories-workflow.test.ts#9	203	13	1	the job that runs installed packages holds no secret and no token that can write
+lib/testing/dependency-advisories-workflow.test.ts#10	245	17	1	a red audit opens one issue, the next red one updates it, and the next green one closes it
+lib/testing/dependency-advisories-workflow.test.ts#11	263	14	1	the report runs after a red audit, one at a time across both callers, and alone may write issues
+lib/testing/fails-first.test.ts#1	52	34	1	a test that passes without the fix is named; one that fails without it proves the fix
+lib/testing/fails-first.test.ts#2	87	16	1	a PR without a source change or a unit test is not checked, never passed
+lib/testing/fails-first.test.ts#3	104	28	1	only a complete summary with a named failure is proof; a file that does not load is not
+lib/testing/fixture-publication.test.ts#1	4	36	1	fixture publication waits for the joined receiver, one write and its exact receipt
+lib/testing/fixture-publication.test.ts#2	41	24	1	a receipt before the write response cannot finish setup early
+lib/testing/fixture-publication.test.ts#3	66	21	1	a failed subscription cannot start the fixture write
+lib/testing/fixture-publication.test.ts#4	88	15	1	a failed write stays failed even when a receipt was observed
+lib/testing/fixture-publication.test.ts#5	104	17	1	subscription failure immediately after readiness cancels a write not yet started
+lib/testing/fixture-publication.test.ts#6	122	14	1	missing publication has a bounded setup failure and closes its subscription
+lib/testing/gateway-clients.test.ts#1	51	25	1	the gateway requests of one checkout > counts its own server, storage client, browser and socket, and no other client
+lib/testing/gateway-clients.test.ts#2	77	6	1	the gateway requests of one checkout > a buffered-body warning that quotes a request again is no second request
+lib/testing/gateway-clients.test.ts#3	84	4	1	the gateway requests of one checkout > a port that starts with this one is another checkout
+lib/testing/gateway-clients.test.ts#4	89	5	1	the gateway requests of one checkout > each client proves its token reached the gateway
+lib/testing/gateway-clients.test.ts#5	95	4	1	the gateway requests of one checkout > a token names the client and the port, and an origin without a port has none
+lib/testing/health-check.test.ts#1	74	12	1	psql gets the URL without its password, and the decoded password through PGPASSWORD
+lib/testing/health-check.test.ts#2	87	15	1	a connection string that could carry a credential elsewhere fails before psql runs
+lib/testing/health-check.test.ts#3	103	10	1	a bearer token and an endpoint token reach curl in its config, never in its arguments
+lib/testing/health-check.test.ts#4	114	9	1	a read-only query token posts select 1 with the token in its config only
+lib/testing/health-check.test.ts#5	143	15	1	a GitHub token passes only when GitHub reports the recorded expiry date
+lib/testing/health-check.test.ts#6	159	18	1	each Vercel token passes only when Vercel reports its recorded expiry date
+lib/testing/in-memory-admin.test.ts#1	27	15	1	range and referenced-table or filters keep only the embedded items of the day
+lib/testing/in-memory-admin.test.ts#2	43	10	1	an embedded filter leaves the seeded rows untouched
+lib/testing/in-memory-admin.test.ts#3	54	18	1	a !inner embed keeps its parent only while an embedded row passes every filter
+lib/testing/in-memory-admin.test.ts#4	73	19	1	an or filter of and-groups keeps a row when every comparison of one group holds
+lib/testing/in-memory-admin.test.ts#5	93	12	1	a limit keeps the first selected rows in table order, and a limit on an embed keeps every row
+lib/testing/in-memory-admin.test.ts#6	106	25	1	embedded order uses each key before the limit and preserves the seed and parent order
+lib/testing/in-memory-admin.test.ts#7	132	12	1	an exact-count range beyond the selected rows answers PGRST103; page one remains valid when empty
+lib/testing/in-memory-admin.test.ts#8	145	23	1	a ->> filter compares the text of a top-level JSON key: a missing key or JSON null never matches, a number matches as text
+lib/testing/in-memory-admin.test.ts#9	169	9	1	a ->> filter on a nested value is refused instead of answered differently from Postgres
+lib/testing/in-memory-admin.test.ts#10	179	38	1	a filter below a single embed empties only the inner embed; `!inner` on the way takes the outer one along
+lib/testing/in-memory-admin.test.ts#11	218	38	1	a filter on an embed the select names never drops its parent; an embedded ->> filter tests each item; an embed limit keeps its first items, [] when unseeded
+lib/testing/in-memory-admin.test.ts#12	257	16	1	an ilike filter on an embedded ->> text keeps a !inner parent only while an item holds the pattern, any case
+lib/testing/in-memory-admin.test.ts#13	274	28	1	a null column passes no comparison and no negated list, and `not is null` drops it
+lib/testing/journeys.test.ts#1	24	8	1	journey ids are unique slugs, and both the field and the office have journeys
+lib/testing/journeys.test.ts#2	33	12	1	every journey has a lab step, and every named instrument exists
+lib/testing/journeys.test.ts#3	46	8	1	every journey names flows of the user-flow catalog
+lib/testing/journeys.test.ts#4	55	10	1	every lab step belongs to exactly one journey of its role
+lib/testing/journeys.test.ts#5	66	15	1	lab step ids are unique slugs, recorded by a test of a lab spec
+lib/testing/journeys.test.ts#6	82	15	1	a save step budgets one route render, and the idle step budgets no work at all
+lib/testing/journeys.test.ts#7	98	6	1	every journey has one click reference, a count of at least one click
+lib/testing/journeys.test.ts#8	105	18	1	every journey's clicks are counted by the lab test that records its steps
+lib/testing/journeys.test.ts#9	124	15	1	a click reference only falls, and a new journey joins with its first count
+lib/testing/journeys.test.ts#10	149	15	1	no flow that a role measures on main loses its journey or needs more clicks
+lib/testing/journeys.test.ts#11	175	109	1	a flow stays measured, and its lowest count never rises, through each state on main
+lib/testing/journeys.test.ts#12	285	13	1	journeys are read by property name, and ones that cannot be read fail instead of measuring nothing
+lib/testing/lab-count-reference-carryover.test.ts#1	28	27	1	`a change to ${counter}, which decides lab counts, orphans the lab references`
+lib/testing/lab-count-reference-carryover.test.ts#2	57	13	1	every carry-over entry names a recorded reference and the current digest of its step
+lib/testing/lab-count-reference-carryover.test.ts#3	71	68	1	carry-over re-keys only the matching step and digest, keeps every reviewed value and records the entry
+lib/testing/lab-count-references.test.ts#1	15	4	1	the reference file has its shape and passes the structural rules
+lib/testing/lab-count-references.test.ts#2	22	5	1	every required lab step has a reference at its current measurement and workload digest
+lib/testing/lab-count-references.test.ts#3	28	14	1	a gated metric carries its stability and relevance evidence, and a rejected one gates nothing
+lib/testing/lab-count-references.test.ts#4	43	9	1	every history entry but a lowering ratchet names its reason, and every entry from a run names the run
+lib/testing/lab-counts.test.ts#1	102	3	1	lab counts > every metric is listed once
+lib/testing/lab-counts.test.ts#2	106	16	1	lab counts > a count above its reference regressed; one below it fails until the ratchet lowers the reference
+lib/testing/lab-counts.test.ts#3	123	8	1	lab counts > a count above the absolute budget fails even when the metric has no reference
+lib/testing/lab-counts.test.ts#4	132	10	1	lab counts > an ungated metric prints and never fails
+lib/testing/lab-counts.test.ts#5	143	26	1	lab counts > a payload above its ceiling grew, one below its floor shrank, and an added or missing shape fails
+lib/testing/lab-counts.test.ts#6	170	20	1	lab counts > a bound whose observation is missing fails as a missing measurement, never as within
+lib/testing/lab-counts.test.ts#7	191	16	1	lab counts > the ratchet only lowers counts and records each lowering
+lib/testing/lab-counts.test.ts#8	208	31	1	lab counts > accepting a raise or a smaller payload needs a reason and records it
+lib/testing/lab-counts.test.ts#9	240	51	1	lab counts > accepting a requests count refreshes every gated shape whose request count the same run changed, so no shape is left ungated by its count
+lib/testing/lab-counts.test.ts#10	292	22	1	lab counts > a reference needs five runs, and an unstable metric stays ungated
+lib/testing/lab-counts.test.ts#11	315	10	1	lab counts > a count may vary by one or 2 %, and one of ten or more keeps that much room; bytes by twice their relative spread, at least 1 %, plus 512 bytes
+lib/testing/lab-counts.test.ts#12	326	52	1	lab counts > the committed references refuse a reference above its budget, an ungated reference and a raising ratchet
+lib/testing/lab-counts.test.ts#13	379	10	1	lab counts > the table shows absolute numbers first and the change as a signed number beside its percentage
+lib/testing/lab-counts.test.ts#14	392	17	1	lab payload rules > a prefetch shape, a shape request count and the encoded size of a text response print and never fail
+lib/testing/lab-counts.test.ts#15	410	18	1	lab payload rules > a shape's bytes are judged only at its reference request count: they sum a count that follows echo timing
+lib/testing/lab-counts.test.ts#16	430	20	1	with fewer requests than its reference a shape still fails on bytes past the ceiling, and prints otherwise
+lib/testing/lab-counts.test.ts#17	451	19	1	ungating removes one count from one step and records why
+lib/testing/lab-counts.test.ts#18	471	14	1	a shape that only some runs carried is reported as unstable
+lib/testing/lab-counts.test.ts#19	501	15	1	lab reference history > calibrate records every count and payload bound it sets in the initial entry
+lib/testing/lab-counts.test.ts#20	517	88	1	lab reference history > ratchet, accept, ungate, reject, gate and carry-over each record the full bound they wrote, and the result replays
+lib/testing/lab-counts.test.ts#21	629	10	1	lab reference history > a recalibration keeps the step ungate > a count the step ungated stays ungated through every later calibration
+lib/testing/lab-counts.test.ts#22	640	19	1	lab reference history > a recalibration keeps the step ungate > a gate that names the step after its ungate returns the count at the next calibration; a gate without the step does not
+lib/testing/lab-counts.test.ts#23	660	20	1	lab reference history > a recalibration keeps the step ungate > a reference that bounds a count its step keeps ungated fails
+lib/testing/lab-counts.test.ts#24	682	38	1	lab reference history > the one-time migration snapshots the stored bounds and keeps the entries it replaced
+lib/testing/lab-counts.test.ts#25	721	26	1	lab reference history > a raised count, a widened tolerance, a widened payload ceiling and a dropped entry are each named by step and field
+lib/testing/lab-counts.test.ts#26	748	40	1	lab reference history > a forged ratchet that widens the tolerance and an entry that does not start from the replayed bound fail
+lib/testing/lab-evidence.test.ts#1	98	5	1	lab evidence > a record within its reference passes and prints its table
+lib/testing/lab-evidence.test.ts#2	104	10	1	lab evidence > a missing, duplicated, malformed or foreign record fails in every mode
+lib/testing/lab-evidence.test.ts#3	115	6	1	lab evidence > a regression fails when ceilings are enforced and is a note otherwise
+lib/testing/lab-evidence.test.ts#4	129	8	1	lab evidence > against a reference of 50 requests with a tolerance of one > a fall beyond the tolerance fails where ceilings count and names the step, metric and ratchet
+lib/testing/lab-evidence.test.ts#5	138	4	1	lab evidence > against a reference of 50 requests with a tolerance of one > a fall or rise within the tolerance passes, as a machine that measures one off must
+lib/testing/lab-evidence.test.ts#6	143	5	1	lab evidence > against a reference of 50 requests with a tolerance of one > a rise beyond the tolerance still fails as a regression
+lib/testing/lab-evidence.test.ts#7	166	6	1	lab evidence > against a reference of 14 requests and 36 script files of 668,600 bytes > the same code in up to three files more, or in fewer files, passes
+lib/testing/lab-evidence.test.ts#8	173	5	1	lab evidence > against a reference of 14 requests and 36 script files of 668,600 bytes > a fourth extra file fails
+lib/testing/lab-evidence.test.ts#9	179	4	1	lab evidence > against a reference of 14 requests and 36 script files of 668,600 bytes > more code fails at any number of files
+lib/testing/lab-evidence.test.ts#10	184	4	1	lab evidence > against a reference of 14 requests and 36 script files of 668,600 bytes > two requests more or fewer beside the files still fail, also when the total stays the same
+lib/testing/lab-evidence.test.ts#11	215	7	1	lab evidence > against a reference of one action answer > more script files leave the judged size as it was, and the full size is printed
+lib/testing/lab-evidence.test.ts#12	223	4	1	lab evidence > against a reference of one action answer > the same number of bytes of data more still fails
+lib/testing/lab-evidence.test.ts#13	229	13	1	lab evidence > a payload that shrank below its floor asks to confirm nothing is missing
+lib/testing/lab-evidence.test.ts#14	245	19	1	lab evidence > a record without a reference fails a required step wherever ceilings count
+lib/testing/lab-evidence.test.ts#15	266	11	1	a required step that the registry does not know fails every mode
+lib/testing/lab-evidence.test.ts#16	325	9	1	the live channel in a failed lab step > a cold load names only the second confirmation and keeps the count failure
+lib/testing/lab-evidence.test.ts#17	335	8	1	the live channel in a failed lab step > a settled page starts confirmed, and recorded regressions stay notes
+lib/testing/lab-evidence.test.ts#18	344	9	1	the live channel in a failed lab step > without a data change a missing background read still fails every short count without advice to lower it
+lib/testing/lab-evidence.test.ts#19	354	7	1	the live channel in a failed lab step > one of two reads is missing despite a data change and the usual advice stays
+lib/testing/lab-evidence.test.ts#20	362	5	1	the live channel in a failed lab step > a different background read can mask the missing one in the total
+lib/testing/lab-evidence.test.ts#21	368	5	1	the live channel in a failed lab step > a missing channel record cannot establish that no change arrived
+lib/testing/lab-evidence.test.ts#22	374	9	1	the live channel in a failed lab step > unrelated failures and passing counts ignore the channel
+lib/testing/lab-reference-file.test.ts#1	107	4	1	the committed file is what the writer writes, so its layout keeps neighbouring bounds apart
+lib/testing/lab-reference-file.test.ts#2	112	48	2	one branch per bound of a step %s all merge and replay; a second branch for a bound conflicts
+lib/testing/lab-reference-file.test.ts#3	161	12	1	a missing, changed or reordered entry of a bound does not replay
+lib/testing/lab-reference-file.test.ts#4	174	14	1	a removed bound keeps its entry, and a recalibrated step starts a new list from its snapshot
+lib/testing/lab-shapes.test.ts#1	16	7	1	lab request shapes > a pathname maps to its inventory route; ids and numbers never enter a shape
+lib/testing/lab-shapes.test.ts#2	24	19	1	lab request shapes > a request is named by its kind and route, a background read by its kind only
+lib/testing/lab-shapes.test.ts#3	44	11	1	lab request shapes > the browser's own Supabase calls are named by their path without ids
+lib/testing/lab-shapes.test.ts#4	56	6	1	lab request shapes > the row count of a JSON read is its longest array within three levels
+lib/testing/lab-shapes.test.ts#5	70	9	1	lab request shapes > two clock reads that differ only in the digits of their elapsed minutes count the same bytes
+lib/testing/lab-shapes.test.ts#6	80	11	1	lab request shapes > two clock reads whose timestamps differ only in the digits of their second fraction count the same bytes
+lib/testing/lab-shapes.test.ts#7	92	18	1	lab request shapes > a clock read counts every other byte of its body
+lib/testing/lab-shapes.test.ts#8	111	13	1	lab request shapes > a read that brings the same answer to the same request again is a duplicate
+lib/testing/lab-shapes.test.ts#9	125	13	1	lab request shapes > only a join catch-up may repeat the answer of the read before it
+lib/testing/lab-shapes.test.ts#10	153	4	1	the script file names of an answer > its name rows, the file lists of its components and its script elements are counted, nothing else
+lib/testing/lab-shapes.test.ts#11	158	14	1	the script file names of an answer > a document also counts its script tags, and its payload as escaped and cut anywhere
+lib/testing/lab-shapes.test.ts#12	173	6	1	the script file names of an answer > an answer cut inside a file list or a name keeps every byte of the cut row and of the data around it
+lib/testing/lab-shapes.test.ts#13	180	4	1	the script file names of an answer > a file list that holds anything else counts as sent
+lib/testing/latency-evidence.test.ts#1	24	10	1	valid measurements qualify without requiring unrelated timing kinds
+lib/testing/latency-evidence.test.ts#2	35	7	1	a caught slow failure cannot be erased by a later fast pass
+lib/testing/latency-evidence.test.ts#3	43	26	1	a slow correct task finishes its remaining work but its archived timing rejects acceptance
+lib/testing/latency-evidence.test.ts#4	70	4	1	a lying within-target flag or enlarged deadline cannot certify slow evidence
+lib/testing/latency-evidence.test.ts#5	75	7	1	failed and uncertain observations remain unqualified
+lib/testing/latency-evidence.test.ts#6	83	6	1	required evidence cannot silently disappear
+lib/testing/latency-evidence.test.ts#7	90	5	1	malformed and old warning-only archives fail closed
+lib/testing/latency-evidence.test.ts#8	96	14	1	readiness validates its separate opening-to-usable deadline
+lib/testing/latency-evidence.test.ts#9	111	7	1	a readiness record taken after shell readiness has the wrong timing boundary
+lib/testing/latency-evidence.test.ts#10	172	14	1	a registered scenario record within budget qualifies and reports its comparison
+lib/testing/latency-evidence.test.ts#11	187	14	1	an observed removal keeps the same hard deadline and cannot hide a slow disappearance
+lib/testing/latency-evidence.test.ts#12	202	21	1	unbaselined Golden calendar readiness retains its five-second navigation deadline
+lib/testing/latency-evidence.test.ts#13	224	9	1	a regression below the budget still fails against the reviewed baseline
+lib/testing/latency-evidence.test.ts#14	234	60	1	a cross-session comparison leaves out the provider's delivery but its budget judges the whole interval
+lib/testing/latency-evidence.test.ts#15	295	32	1	a missing baseline is unverified, never a pass, and blocks a required comparison
+lib/testing/latency-evidence.test.ts#16	328	25	1	widened budgets, obsolete versions, wrong boundaries, unknown ids, and surplus samples fail
+lib/testing/latency-evidence.test.ts#17	354	11	1	a required scenario that stopped recording fails the group
+lib/testing/latency-evidence.test.ts#18	366	10	1	an over-budget scenario fails even when it beats its baseline
+lib/testing/latency-evidence.test.ts#19	377	25	1	median comparison retains an isolated delay but rejects a repeatable slowdown
+lib/testing/latency-evidence.test.ts#20	403	23	1	median comparison fails closed for missing, duplicate, mixed and failed samples
+lib/testing/latency-evidence.test.ts#21	427	11	1	a freshness sample over the target but inside the tolerance is recorded and does not fail
+lib/testing/latency-evidence.test.ts#22	439	44	1	outside release mode deadline verdicts are recorded and do not fail; missing or incorrect evidence still fails
+lib/testing/live-observation.test.ts#1	10	34	1	observes from submission while a delayed producer is still settling
+lib/testing/live-observation.test.ts#2	45	28	1	archives observer failure and preserves its error
+lib/testing/live-observation.test.ts#3	74	10	1	refuses a measurement started after the mutation
+lib/testing/live-observation.test.ts#4	85	29	1	archives an uncertain submit failure without losing the producer error
+lib/testing/live-observation.test.ts#5	115	13	1	rejects multiple submissions in one measurement
+lib/testing/live-observation.test.ts#6	129	33	1	a correct result after ten seconds fails responsiveness and keeps correctness evidence
+lib/testing/live-observation.test.ts#7	163	24	1	the responsiveness deadline includes producer response time and cannot reset afterwards
+lib/testing/live-observation.test.ts#8	188	18	1	the exact deadline passes but one millisecond over fails
+lib/testing/live-observation.test.ts#9	207	16	1	invalid timing contracts fail before any mutation
+lib/testing/live-observation.test.ts#10	224	20	1	synchronous observer failures stay observation failures
+lib/testing/live-observation.test.ts#11	245	21	1	a receiver reload cannot manufacture a successful live result
+lib/testing/live-observation.test.ts#12	267	30	1	same-URL history updates preserve observation but document reloads and route changes reject it
+lib/testing/live-observation.test.ts#13	298	10	1	successful observation releases its navigation listener
+lib/testing/live-observation.test.ts#14	309	15	1	observer failure releases its navigation listener and preserves the cause
+lib/testing/live-observation.test.ts#15	325	42	1	a five-second opening contract cannot pass a five-second shell plus ten-second options wait
+lib/testing/local-mailpit.test.ts#1	4	4	1	Mailpit follows the local stack host, loopback or private
+lib/testing/local-mailpit.test.ts#2	9	10	1	cloud targets, other ports and private-looking DNS names never select Mailpit
+lib/testing/main-full-run.test.ts#1	140	8	1	the decision passes main's newest full run, ended or running, to the repository's rule
+lib/testing/main-full-run.test.ts#2	149	6	1	a red newest full run counts like a green one, and the head's own run is the newest
+lib/testing/main-full-run.test.ts#3	156	16	1	a cancelled or timed-out full run tested nothing, so an older one decides
+lib/testing/main-full-run.test.ts#4	173	8	1	an older full run still running reaches the rule beside the newest ended one
+lib/testing/main-full-run.test.ts#5	182	5	1	main without a full run on its last 100 commits, or with only another app's, passes none
+lib/testing/main-full-run.test.ts#6	188	8	1	the former publisher's green check counts for neither the decision nor the last green commit
+lib/testing/main-full-run.test.ts#7	197	14	1	a completed Actions Check cannot hide a full-run job still running
+lib/testing/main-full-run.test.ts#8	212	10	1	a failed request or a failed rule fails the decision instead of guessing
+lib/testing/main-full-run.test.ts#9	223	48	1	the alert detail names the failed groups and the commits since the last green full run
+lib/testing/main-full-run.test.ts#10	272	30	1	a commit whose green full run a later red attempt replaced is still the last green one
+lib/testing/main-full-run.test.ts#11	303	15	1	the alert detail says so when no green full run is in reach
+lib/testing/main-full-run.test.ts#12	319	9	1	the alert speaks for a full run or a failed decision, never for a skipped one
+lib/testing/main-green-notice.test.ts#1	93	9	1	only a successful push run of CI on main starts it
+lib/testing/main-green-notice.test.ts#2	103	15	1	it holds the least permissions, checks nothing out and reads every event field as data
+lib/testing/main-green-notice.test.ts#3	119	24	1	a red-to-green turn comments once on each open PR whose latest Check failed, and on no other
+lib/testing/main-green-notice.test.ts#4	144	11	1	a green-to-green run, or one after no earlier run, comments nowhere
+lib/testing/main-green-notice.test.ts#5	156	15	1	an unreadable Check or comment list skips that PR, lets the others hear of it, then fails the run
+lib/testing/main-green-notice.test.ts#6	172	11	1	every page of open PRs is read, so a PR past the first hundred hears of it
+lib/testing/main-green-notice.test.ts#7	184	20	1	an unreadable previous run, or an event without a commit, fails and comments on nothing
+lib/testing/main-green-notice.test.ts#8	205	9	1	a comment that fails still lets the other PRs hear of it, then fails the run
+lib/testing/measured-test-source.test.ts#1	38	3	1	measuredTestSource > an edit to another test of the file keeps the measured source
+lib/testing/measured-test-source.test.ts#2	42	3	1	measuredTestSource > an edit inside the measured test changes the measured source
+lib/testing/measured-test-source.test.ts#3	46	3	1	measuredTestSource > a module-level declaration the measured test reaches is part of it, even through a helper
+lib/testing/measured-test-source.test.ts#4	50	3	1	measuredTestSource > a module-level declaration no measured test reaches is not part of it
+lib/testing/measured-test-source.test.ts#5	54	5	1	measuredTestSource > a hook of the file is part of every measured test
+lib/testing/measured-test-source.test.ts#6	60	6	1	measuredTestSource > comments do not change it
+lib/testing/measured-test-source.test.ts#7	67	5	1	measuredTestSource > a scenario that no test of its file records fails loudly
+lib/testing/merge-queue-cleanup.test.ts#1	84	6	1	only the start of a merge queue run starts it, one pass at a time
+lib/testing/merge-queue-cleanup.test.ts#2	91	8	1	it holds the least permissions, checks nothing out and reads every event field as data
+lib/testing/merge-queue-cleanup.test.ts#3	100	7	1	a run whose queue branch is gone is cancelled, whether main moved on or not
+lib/testing/merge-queue-cleanup.test.ts#4	108	9	1	a live, a landed and an ended run are never cancelled
+lib/testing/merge-queue-cleanup.test.ts#5	118	10	1	a run GitHub gives no clear answer for goes on, and the others are still judged
+lib/testing/merge-queue-cleanup.test.ts#6	129	10	1	a refused cancel does not stop the pass
+lib/testing/merge-queue-cleanup.test.ts#7	140	6	1	another base's queue is left alone, since the comparison is with main
+lib/testing/merge-queue-cleanup.test.ts#8	147	7	1	an unreadable run list fails the pass and cancels nothing
+lib/testing/merge-queue-notice.test.ts#1	80	14	1	the notice inspects failed, timed out and cancelled queue runs
+lib/testing/merge-queue-notice.test.ts#2	95	10	1	it holds the least permissions, checks nothing out and reads every event field as data
+lib/testing/merge-queue-notice.test.ts#3	106	21	1	a failed run comments on the PR named by the queue's branch, with the run and its failed jobs
+lib/testing/merge-queue-notice.test.ts#4	129	21	4	a cancelled run comments only on a successful cancel step, got job %s and step %s
+lib/testing/merge-queue-notice.test.ts#5	151	4	1	a cancelled run with unreadable jobs fails the notice without guessing who cancelled it
+lib/testing/merge-queue-notice.test.ts#6	156	6	1	a PR still queued on the failed commit hears of it, since the queue is about to take it out
+lib/testing/merge-queue-notice.test.ts#7	163	8	1	a PR behind a failed entry gets no comment, since the queue tests it again without that entry
+lib/testing/merge-queue-notice.test.ts#8	172	14	1	a PR the queue tests again on another commit, or that merged or closed, gets no comment
+lib/testing/merge-queue-notice.test.ts#9	187	6	1	an unreadable PR state or job list still comments, so no thread sleeps
+lib/testing/merge-queue-notice.test.ts#10	194	9	1	a run on no merge queue branch fails and comments on nothing
+lib/testing/native-fingerprint-workflows.test.ts#1	15	7	1	the check starts on every head of a pull request and may only read
+lib/testing/native-fingerprint-workflows.test.ts#2	23	11	1	the jobs that run the pull request's code keep no token in their checkout
+lib/testing/native-fingerprint-workflows.test.ts#3	35	11	1	the label workflow follows the check and holds one write permission
+lib/testing/native-fingerprint-workflows.test.ts#4	47	11	1	the label workflow checks out main, installs nothing and hands no event field to a step
+lib/testing/native-fingerprint-workflows.test.ts#5	59	7	1	one label job at a time writes a branch's labels, and none is cut off
+lib/testing/native-fingerprint-workflows.test.ts#6	83	11	1	a patch of a package that builds the app counts, though its version stays
+lib/testing/native-fingerprint-workflows.test.ts#7	95	16	1	the result step writes a result the label workflow accepts, and fails without both fingerprints
+lib/testing/native-fingerprint-workflows.test.ts#8	112	8	1	a rerun replaces its own artifact, so one result is left
+lib/testing/native-fingerprint-workflows.test.ts#9	121	3	1	a rollback cannot run the pre-report photo sender against held report photos
+lib/testing/native-fingerprint-workflows.test.ts#10	125	7	1	a rollback cannot send a take without releasing the material bookings it holds
+lib/testing/native-fingerprint-workflows.test.ts#11	133	3	1	a rollback cannot take over a queue with visit outcomes
+lib/testing/native-fingerprint-workflows.test.ts#12	137	7	1	a rollback cannot edit frozen reports, bypass decisions or mistake a decision refusal for lost membership

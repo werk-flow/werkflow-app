@@ -1,0 +1,222 @@
+lib/testing/nightly-skip.test.ts#1	83	23	1	only a green full run of an approved workflow on main at exactly the head lets the nightly skip
+lib/testing/nightly-skip.test.ts#2	107	19	1	a green check from the former publisher cannot skip the nightly
+lib/testing/nightly-skip.test.ts#3	127	11	1	the newest full run decides, and a failure wins a tie
+lib/testing/nightly-skip.test.ts#4	139	5	1	a failed read fails the decision, so the full run starts
+lib/testing/nightly-skip.test.ts#5	160	17	1	a night that skipped the full run closes no alert, but its failed quarantine job still opens one
+lib/testing/nightly-skip.test.ts#6	178	6	1	the nightly cannot reuse a pass when the job list has no declared count
+lib/testing/notified-run-launch.test.ts#1	11	19	1	a Linux user service keeps the command arguments literal
+lib/testing/notified-run-launch.test.ts#2	31	70	3	launches the supervisor with systemd-run %s
+lib/testing/notified-run-launch.test.ts#3	103	40	1	resends no unheard run to a thread with an open question, and keeps it on the list
+lib/testing/notified-run.test.ts#1	60	8	1	a command gets its flags, and the thread falls back to the environment
+lib/testing/notified-run.test.ts#2	69	31	10	a run with %s is refused before it starts
+lib/testing/notified-run.test.ts#3	101	5	1	a shell script is a command, only a shell line is refused
+lib/testing/notified-run.test.ts#4	107	6	1	a signal death reports the shell exit code
+lib/testing/notified-run.test.ts#5	114	9	1	the notice names the exit code, the signal and the log
+lib/testing/notified-run.test.ts#6	124	6	1	a run without an outcome never claims an exit code
+lib/testing/notified-run.test.ts#7	131	15	1	a wake stops at the first attempt that goes through
+lib/testing/notified-run.test.ts#8	147	9	1	a wake that never goes through returns its failure and writes each attempt to the log
+lib/testing/notified-run.test.ts#9	157	12	1	an unheard entry exists until a wake went through
+lib/testing/notified-run.test.ts#10	170	18	1	the next run resends an unheard run, which then leaves the list
+lib/testing/notified-run.test.ts#11	189	15	1	a run that stays unheard is printed with its log and stays on the list
+lib/testing/notified-run.test.ts#12	205	15	1	a killed supervisor leaves a run that the next run reports as unknown
+lib/testing/notified-run.test.ts#13	221	15	1	a run still under its supervisor is left alone
+lib/testing/notified-run.test.ts#14	237	15	1	an unreadable entry is reported and stops no other run
+lib/testing/notified-run.test.ts#15	253	13	1	a failed wake is resent even when another process took the supervisor pid
+lib/testing/notified-run.test.ts#16	267	23	1	a record whose supervisor has not saved its pid yet is starting, not dead, for a minute
+lib/testing/notified-run.test.ts#17	291	26	1	the next run drops a run its thread heard, and resends the rest as one wake per thread
+lib/testing/notified-run.test.ts#18	318	3	1	no unheard directory means nothing to resend
+lib/testing/notified-run.test.ts#19	356	10	1	an idle thread is woken at once
+lib/testing/notified-run.test.ts#20	367	10	1	a run its own thread heard in the foreground wakes nobody
+lib/testing/notified-run.test.ts#21	378	9	1	a run heard by another thread or outside T3 still wakes its own thread
+lib/testing/notified-run.test.ts#22	388	33	1	runs that end one after another during one turn give one wake once the turn ended
+lib/testing/notified-run.test.ts#23	422	12	1	the one wake after a turn leaves out the runs the thread heard
+lib/testing/notified-run.test.ts#24	436	15	1	a run the thread hears while its wake waits for the turn to end wakes nobody
+lib/testing/notified-run.test.ts#25	452	15	1	a thread busy past the longest wait still gets its wake
+lib/testing/notified-run.test.ts#26	468	20	1	a run the thread hears while a failed wake waits for its retry gets no wake
+lib/testing/notified-run.test.ts#27	507	11	1	the send lock of a killed supervisor holds no wake back
+lib/testing/notified-run.test.ts#28	519	10	1	a send lock left empty by a crash holds no wake back
+lib/testing/notified-run.test.ts#29	531	18	1	a send lock that cannot be read is not taken over, so a live holder keeps its single wake
+lib/testing/notified-run.test.ts#30	550	46	1	a resend leaves a thread to the supervisor that holds its send lock, whose wake carries every orphaned run once
+lib/testing/notified-run.test.ts#31	704	30	1	the real script keeps its supervisor out of the process tree and wakes an idle thread with the exit code
+lib/testing/notified-run.test.ts#32	737	16	1	the real script sends no wake for a refusal its foreground reported
+lib/testing/notified-run.test.ts#33	755	26	1	the real script sends no wake for a run its busy thread heard through --wait
+lib/testing/notified-run.test.ts#34	782	9	1	a wait on a run whose supervisor died fails instead of waiting on
+lib/testing/performance-baselines.test.ts#1	27	14	1	the committed registry and baseline file are internally consistent
+lib/testing/performance-baselines.test.ts#2	42	18	1	the frozen comparison rule needs both tolerances to call a regression or an improvement
+lib/testing/performance-baselines.test.ts#3	61	14	1	a changed measurement version or missing baseline is unverified, not within
+lib/testing/performance-baselines.test.ts#4	76	16	1	a baseline slower than the budget, for an unknown scenario, or duplicated is rejected
+lib/testing/performance-baselines.test.ts#5	93	35	1	workload, cache protocol, role, browser and machine mismatches cannot compare
+lib/testing/performance-baselines.test.ts#6	129	18	1	manual baseline activation cannot bypass sample, provenance or tolerance policy
+lib/testing/performance-baselines.test.ts#7	148	17	1	malformed baseline input returns validation findings without dereferencing missing fields
+lib/testing/performance-calibration.test.ts#1	49	8	1	calibration retains all samples and creates a reviewable median without altering tolerance
+lib/testing/performance-calibration.test.ts#2	58	18	1	failed, diagnostic, uncleaned, stale, duplicate or undersampled runs cannot create a baseline
+lib/testing/performance-calibration.test.ts#3	77	6	1	calibration cannot automatically replace an existing reviewed reference
+lib/testing/performance-context.test.ts#1	9	16	1	local WSL transport changes preserve provider comparison identity while different stacks do not
+lib/testing/performance-context.test.ts#2	26	26	1	different hosted Supabase projects and local versus cloud remain incompatible
+lib/testing/performance-context.test.ts#3	53	25	1	logical local identity never accepts a hosted, spoofed or differently routed provider origin
+lib/testing/performance-context.test.ts#4	79	37	1	repeated fixed-date workloads have stable identity while changed dates or counts cannot compare
+lib/testing/performance-reference-carryover.test.ts#1	14	9	1	every carry-over entry re-keys a reviewed reference; a stale entry is deleted
+lib/testing/performance-reference-carryover.test.ts#2	24	35	1	carry-over re-keys only the matching scenario and digest and keeps every reviewed value
+lib/testing/performance-references.test.ts#1	18	9	1	every required scenario has a reviewed reference at its current measurement and workload digest
+lib/testing/phone-device-run.test.ts#1	9	24	1	a permission off the list fails, and so does a listed one the app no longer holds
+lib/testing/phone-device-run.test.ts#2	34	12	1	iOS names a usage description per Info.plist key, and an unreadable plist fails
+lib/testing/playwright-system-packages.test.ts#1	114	6	1	an image that holds every package needs no install and no mirror
+lib/testing/playwright-system-packages.test.ts#2	121	7	1	the missing packages and their cache key come from the offline simulation
+lib/testing/playwright-system-packages.test.ts#3	129	7	1	cached packages install without reaching the mirror
+lib/testing/playwright-system-packages.test.ts#4	137	9	1	a mirror that stalls every time ends the step after two bounded attempts, naming the mirror
+lib/testing/playwright-system-packages.test.ts#5	147	10	1	one stall gets a fresh attempt, and the download fills the cache folder
+lib/testing/playwright-system-packages.test.ts#6	158	6	1	a library the mirror offers in a newer version does not fail the install
+lib/testing/playwright-system-packages.test.ts#7	165	6	1	an apt failure that is not a stall ends the step at once
+lib/testing/pr-assets.test.ts#1	23	9	1	a committed raster image lives only under a root that uses it, never as a PR-only image
+lib/testing/pr-assets.test.ts#2	80	9	1	the PR asset branch check > passes when no pr-assets branch exists, as a dev check
+lib/testing/pr-assets.test.ts#3	90	6	1	the PR asset branch check > fails and names every pr-assets branch
+lib/testing/pr-assets.test.ts#4	97	4	1	the PR asset branch check > fails when GitHub cannot list the branches
+lib/testing/pr-assets.test.ts#5	102	7	1	the PR asset branch check > BREAK_CHECK proves that a found branch fails the step
+lib/testing/prod-inspect-workflow.test.ts#1	27	12	1	it runs daily and by hand, with the auth sync only by hand
+lib/testing/prod-inspect-workflow.test.ts#2	40	27	1	the tokens stay in the production environment, on main, in the steps that run a script
+lib/testing/prod-inspect-workflow.test.ts#3	68	22	1	the auth input picks a compare with the read token, or an apply with the write token
+lib/testing/prod-inspect-workflow.test.ts#4	91	27	1	each check opens its own alert for the owner, and only a run of that check closes it
+lib/testing/prod-inspect-workflow.test.ts#5	119	19	1	on a workstation both PROD scripts fail and name the job, before any call
+lib/testing/prod-watch-workflow.test.ts#1	25	6	1	it runs every 10 minutes and by hand, on main only, one pass at a time
+lib/testing/prod-watch-workflow.test.ts#2	32	17	1	the token stays in the environment production and reaches only the pass
+lib/testing/prod-watch-workflow.test.ts#3	50	12	1	each pass restores the newest saved state and saves its own, a failed pass too
+lib/testing/prod-watch-workflow.test.ts#4	92	19	1	without its token a pass from the sparse checkout fails with a fixed verdict, counts the failure and writes no alert
+lib/testing/prod-watch-workflow.test.ts#5	112	12	1	a failed pass without a saved state opens the watcher alert at once
+lib/testing/prod-watch-workflow.test.ts#6	125	9	1	a state the pass cannot save fails the run with a fixed verdict, never a path or a stack
+lib/testing/property-runs.test.ts#1	13	16	1	property run settings > the replay command preserves the random seed and a run count above the manual default
+lib/testing/property-runs.test.ts#2	30	6	1	property run settings > pin the seed and run count when nothing is set, so a pull request run never flakes
+lib/testing/property-runs.test.ts#3	37	5	1	property run settings > replay a reported seed and take a raised run count
+lib/testing/property-runs.test.ts#4	43	4	1	property run settings > replay any seed fast-check reports, zero and negatives included
+lib/testing/property-runs.test.ts#5	48	3	1	property run settings > draw a fresh seed only when asked for one
+lib/testing/property-runs.test.ts#6	52	8	1	property run settings > refuse a malformed value instead of falling back to the pinned run
+lib/testing/reference-digests.test.ts#1	61	3	1	the reviewed archive holds the typical profile the tree seeds
+lib/testing/reference-digests.test.ts#2	65	8	1	a lab reference on a moved workload digest names the re-key and the recalibration
+lib/testing/reference-digests.test.ts#3	74	10	1	a wall-clock reference on a moved workload digest never demands another machine
+lib/testing/reference-digests.test.ts#4	85	11	1	a reference from any machine satisfies its scenario
+lib/testing/reference-digests.test.ts#5	97	25	1	a moved measurement digest prints the carry-over entry to add
+lib/testing/reference-digests.test.ts#6	125	43	1	after an earlier carry-over, the printed entry starts at the stored digest and clears the failure
+lib/testing/reference-digests.test.ts#7	169	6	1	a required step without any reference says so
+lib/testing/reference-digests.test.ts#8	176	19	1	a lab re-key changes only the workload key, and the history still replays
+lib/testing/reference-digests.test.ts#9	196	23	1	an edit to a workload file moves the reviewed digest, and the re-keyed history replays
+lib/testing/reference-digests.test.ts#10	220	22	1	a wall-clock re-key keeps every value and records the reason beside the reference
+lib/testing/release-gate.test.ts#1	111	14	1	a green Actions full run on the commit releases, read without a token or gh
+lib/testing/release-gate.test.ts#2	126	27	1	the former publisher, another app and a matching commit status cannot verify a release
+lib/testing/release-gate.test.ts#3	154	4	1	a matching Actions job outside the three full-run workflows cannot verify a release
+lib/testing/release-gate.test.ts#4	159	8	1	another commit's run or job cannot verify a release
+lib/testing/release-gate.test.ts#5	168	32	1	a later failure replaces a pass, on a page the Link header names
+lib/testing/release-gate.test.ts#6	201	10	1	an unfinished rerun displaces a failure and requires the release to test its starting commit
+lib/testing/release-gate.test.ts#7	212	12	1	a non-success that ends in the same second as a pass wins the tie, whatever its name sorts as
+lib/testing/release-gate.test.ts#8	225	7	1	a pass one second after a failure verifies the release
+lib/testing/release-gate.test.ts#9	233	15	1	a rate-limited, refused or failed read fails the gate closed in every mode
+lib/testing/release-gate.test.ts#10	249	6	1	an answer that is not one list fails the gate closed
+lib/testing/release-gate.test.ts#11	256	11	1	a decoder that fails after part of a page fails the gate closed
+lib/testing/release-gate.test.ts#12	268	22	1	a check without a status, a real end time, a conclusion or a URL stops the gate instead of sorting
+lib/testing/release-gate.test.ts#13	291	12	1	the gate reads only api.github.com and this repository, whatever the environment names
+lib/testing/release-gate.test.ts#14	304	14	1	a GH_TOKEN, where set, reaches only api.github.com, and only as a curl config, never as an argument
+lib/testing/release-gate.test.ts#15	319	11	1	a scheduled run holds while a rollback is in place, and a release by hand goes on
+lib/testing/release-gate.test.ts#16	331	10	1	an unfinished check or a rerun still on Plan displaces an earlier green attempt
+lib/testing/release-gate.test.ts#17	342	12	1	an incomplete list stops the gate even after a short intermediate page
+lib/testing/release-gate.test.ts#18	355	12	1	a valid final workflow row cannot mask an earlier decoding error
+lib/testing/release-gate.test.ts#19	368	9	1	missing or invalid attempt numbers stop the gate before grouping jobs
+lib/testing/release-gate.test.ts#20	378	7	1	a cancelled attempt without Check blocks an older pass but yields to a later green
+lib/testing/release-gate.test.ts#21	386	13	1	a repeated page cannot supply a missing job or workflow even with the declared count
+lib/testing/release-promote.test.ts#1	92	10	1	the token reaches curl only as a config, never in a program argument, and no Vercel CLI runs
+lib/testing/release-promote.test.ts#2	103	7	1	a ready build that production does not serve is promoted, and its id is the last line
+lib/testing/release-promote.test.ts#3	111	8	1	a build production serves already is not promoted again, and its id is the last line
+lib/testing/release-promote.test.ts#4	120	11	1	a failed build is redeployed once to production, and the redeploy is promoted and named last
+lib/testing/release-promote.test.ts#5	132	7	1	a redeploy that fails too stops the release without a promote
+lib/testing/release-promote.test.ts#6	140	11	1	a refused promote fails the step instead of naming a deployment
+lib/testing/release-promote.test.ts#7	152	19	1	a promote refused because production already serves the build passes when the alias, asked again, names it
+lib/testing/release-selection.test.ts#1	101	11	1	green at dispatch or in the release itself selects the starting commit even after main moves
+lib/testing/release-selection.test.ts#2	113	21	1	both kinds of red select by first-parent order, excluding side branches and later main
+lib/testing/release-selection.test.ts#3	135	7	3	a later %s defeats a green check even when its run is listed last
+lib/testing/release-selection.test.ts#4	143	11	1	the migration attempt is eligible but an earlier green is held and names the red run
+lib/testing/release-selection.test.ts#5	155	10	1	manual red and an unverified skipped suite never select a commit
+lib/testing/release-selection.test.ts#6	166	11	1	unreadable index or malformed evidence never falls through to an older pass
+lib/testing/release-selection.test.ts#7	178	28	1	only selection can rescue a failed suite, and all later jobs use the selected source or deployment
+lib/testing/release-selection.test.ts#8	207	18	1	a renamed or removed fallback function stops the release before the migration attempt
+lib/testing/release-selection.test.ts#9	226	10	1	only a fallback can omit functions added after the selected commit
+lib/testing/release-selection.test.ts#10	237	23	1	rollback reads the selected migration attempt even when the run started on a newer commit
+lib/testing/release-smoke.test.ts#1	87	7	1	a build that answered only without server errors passes
+lib/testing/release-smoke.test.ts#2	95	7	1	server errors of the build fail the check with their count
+lib/testing/release-smoke.test.ts#3	103	13	1	a response without counts fails the check, never as zero errors
+lib/testing/release-smoke.test.ts#4	117	8	1	a failed metrics request fails the check
+lib/testing/release-smoke.test.ts#5	128	13	1	the query counts the served build per status
+lib/testing/release-smoke.test.ts#6	144	7	1	the query counts the last 15 minutes to the minute
+lib/testing/release-smoke.test.ts#7	152	5	1	the wait and the counted window are named as they run
+lib/testing/release-smoke.test.ts#8	160	12	1	the tokens reach curl in its config, never in its arguments
+lib/testing/responsiveness-tolerance.test.ts#1	14	5	1	the tolerance limit is the larger of 25 percent and 250 ms above the target
+lib/testing/responsiveness-tolerance.test.ts#2	20	18	1	a recorded slow result permits remaining checks; correctness failures still stop the task
+lib/testing/retarget-notice.test.ts#1	22	8	1	only a base change comments, and the workflow reports no Check
+lib/testing/retarget-notice.test.ts#2	31	18	1	it holds the least permissions, checks nothing out and reads every event field as data
+lib/testing/retarget-notice.test.ts#3	50	22	1	the comment names the new base and how to give the PR a new head on it
+lib/testing/rollback-switch.test.ts#1	71	11	1	a ready build is switched to with an Instant Rollback, never a promote or a rebuild
+lib/testing/rollback-switch.test.ts#2	83	5	1	after a recorded rollback to it, a build that serves already is left alone, so a retry resumes
+lib/testing/rollback-switch.test.ts#3	89	5	1	without a recorded rollback to it, a build that serves still gets the Instant Rollback that stops newer builds
+lib/testing/rollback-switch.test.ts#4	95	6	1	a build that is not ready is refused before any switch
+lib/testing/rollback-target.test.ts#1	118	10	1	without a target it goes back to the nearest released ancestor with a build that served
+lib/testing/rollback-target.test.ts#2	129	6	1	a second rollback steps back from the build that serves after the first
+lib/testing/rollback-target.test.ts#3	136	6	1	a named target that production contains goes back to that commit’s build that served
+lib/testing/rollback-target.test.ts#4	143	7	1	a named target whose build serves already resumes the rollback on the same build
+lib/testing/rollback-target.test.ts#5	151	7	1	a commit production never held is refused before any Vercel call
+lib/testing/rollback-target.test.ts#6	159	8	1	a short sha, or no older build that served, is refused
+lib/testing/rollback-target.test.ts#7	168	14	1	a target older than a destructive migration’s named release is refused, on main whether applied or not
+lib/testing/rollback-target.test.ts#8	183	6	1	a rebuild of an older release that serves steps back from its own commit, never forward
+lib/testing/rollback-target.test.ts#9	190	6	1	a named commit with two builds that served resumes on the one that serves
+lib/testing/rollback-target.test.ts#10	197	6	1	without the commit whose migrations reached PROD no target is chosen
+lib/testing/rollback-target.test.ts#11	204	14	1	a marker spaced as the migration lint allows still guards, and one only on a later main does not
+lib/testing/route-render-count.test.ts#1	10	32	1	a refresh GET and a revalidating action render the route; a prefetch and a plain action do not
+lib/testing/route-render-count.test.ts#2	43	9	1	the ratchet file is valid and no save renders more than once without a reviewed reason
+lib/testing/route-render-count.test.ts#3	53	19	1	a save above its entry fails with its requests, and one below asks to lower the entry
+lib/testing/ruleset-check.test.ts#1	91	5	1	today’s rulesets hold
+lib/testing/ruleset-check.test.ts#2	97	17	1	the merge queue off, Check no longer required, or a merge other than squash is drift
+lib/testing/ruleset-check.test.ts#3	115	14	1	an exclusion that takes the branch out of its ruleset is drift, for main and production
+lib/testing/ruleset-check.test.ts#4	130	14	1	GitHub Actions allowed to bypass, or a production ruleset that stops refusing updates, is drift
+lib/testing/ruleset-check.test.ts#5	145	6	1	an unreadable ruleset proves nothing and says so with its own exit code
+lib/testing/ruleset-check.test.ts#6	152	9	1	an answer without the caller’s bypass, or one that is no JSON, proves nothing (exit 2), never drift
+lib/testing/ruleset-check.test.ts#7	162	25	1	a rule whose value has an unexpected shape proves nothing (exit 2), never drift
+lib/testing/seed-world-plan.test.ts#1	6	20	1	owned seed initialization > reserves collision-resistant identities with bounded test email lengths
+lib/testing/seed-world-plan.test.ts#2	27	4	1	owned seed initialization > no run id starts like a phone number or an IBAN, which the report scrubber would replace
+lib/testing/seed-world-plan.test.ts#3	32	27	1	owned seed initialization > every world name ends in the same worst-case unbroken part and its own run id
+lib/testing/seed-world-plan.test.ts#4	60	17	1	owned seed initialization > failed ownership recording prevents the first resource write
+lib/testing/seed-world-plan.test.ts#5	78	22	1	owned seed initialization > failure after a resource write leaves every reserved cleanup identity recorded
+lib/testing/seed-world-plan.test.ts#6	101	10	1	owned seed initialization > only completed initialization permits diagnostic reuse, while legacy complete worlds remain readable
+lib/testing/shift-clock.test.ts#1	72	10	1	a shift holds only when the shell, Bun and Postgres all show it
+lib/testing/shift-clock.test.ts#2	83	8	1	a clock the kernel did not take fails the leg instead of proving the real date
+lib/testing/shift-clock.test.ts#3	92	8	1	a database on the real clock fails the leg instead of testing a mismatch
+lib/testing/shift-clock.test.ts#4	101	8	1	a runtime on another clock fails the leg
+lib/testing/shift-clock.test.ts#5	110	8	1	a clock that cannot be read fails the leg
+lib/testing/shift-clock.test.ts#6	119	9	1	a Postgres still restarting is waited for, so the proof reads its clock
+lib/testing/shift-clock.test.ts#7	129	15	1	the other services restart only once Postgres is back, so none pools a connection to the stopping one
+lib/testing/shift-clock.test.ts#8	145	9	1	a Postgres that never comes back fails the leg within its bound
+lib/testing/shift-clock.test.ts#9	155	9	1	restore puts the real clock back, moved on by the time the leg took
+lib/testing/shift-clock.test.ts#10	165	9	1	a clock that left its shift during the leg is restored and still fails the leg
+lib/testing/shift-clock.test.ts#11	175	6	1	a job that failed before its shift has nothing to restore
+lib/testing/staging-budget.test.ts#1	109	14	1	within budget staging builds, and the log says no more than that
+lib/testing/staging-budget.test.ts#2	124	9	1	over budget staging pauses, also for the nightly, with a notice in the run
+lib/testing/staging-budget.test.ts#3	134	20	1	unreadable charges stop a dispatch by hand and let the nightly build
+lib/testing/staging-budget.test.ts#4	155	11	1	a runner without Bun counts as unreadable, so the nightly still builds
+lib/testing/staging-budget.test.ts#5	167	6	1	before 5 January 2027, 08:00 UTC, every build passes unread, and the check starts then
+lib/testing/staging-budget.test.ts#6	174	6	1	a build while production is broken goes ahead over budget and unread
+lib/testing/staging-budget.test.ts#7	181	11	1	the dispatch names a broken production, and only the nightly’s own token counts as the nightly
+lib/testing/staging-budget.test.ts#8	193	10	1	only a build the budget allows deploys
+lib/testing/staging-budget.test.ts#9	204	11	1	unreadable charges have their own alert, which a pause closes and an unchecked build leaves alone
+lib/testing/staging-budget.test.ts#10	258	27	1	the deployed commit is the newest whose Deploy staging succeeded, and a newer pause is named
+lib/testing/staging-deploy.test.ts#1	112	12	1	the deploy creates a preview of main and annotates its id, never a production deployment
+lib/testing/staging-deploy.test.ts#2	125	10	1	a created deployment is polled by its id until it is ready
+lib/testing/staging-deploy.test.ts#3	136	10	1	a refused create fails at once with Vercel’s error code and message, and polls nothing
+lib/testing/staging-deploy.test.ts#4	163	30	1	Vercel's words never start a log line or a runner command, so they cannot name a staging build
+lib/testing/staging-deploy.test.ts#5	194	8	1	a rate-limited create waits the retry-after seconds, says why, and goes on
+lib/testing/staging-deploy.test.ts#6	203	9	1	a create still rate-limited after about 20 minutes of backoff fails with the reason
+lib/testing/staging-deploy.test.ts#7	214	7	1	a zero retry budget fails the first 429 without waiting
+lib/testing/staging-deploy.test.ts#8	222	8	1	the retry budget counts the time requests take, not only the waits
+lib/testing/staging-deploy.test.ts#9	231	6	1	an answer that did not arrive whole fails, even with a 2xx status
+lib/testing/staging-deploy.test.ts#10	238	10	1	an answer without an id fails instead of polling an empty one
+lib/testing/staging-deploy.test.ts#11	249	18	1	a refused or unreachable poll stops the deploy at once
+lib/testing/staging-deploy.test.ts#12	268	5	1	a build that ends in an error fails the deploy
+lib/testing/staging-deploy.test.ts#13	277	12	1	only the scheduled nightly on main can dispatch staging, independently of the full run
+lib/testing/staging-deploy.test.ts#14	328	3	1	the newest deployed dispatch already built main
+lib/testing/staging-deploy.test.ts#15	332	7	1	a green dispatch of main that the build budget paused is no deploy, so the nightly dispatches
+lib/testing/staging-deploy.test.ts#16	340	4	1	a moved head or no successful dispatch yet starts staging
+lib/testing/staging-deploy.test.ts#17	345	8	1	a failed or malformed read fails the nightly job without dispatching
+lib/testing/staging-deploy.test.ts#18	354	3	1	a refused staging dispatch fails the nightly job

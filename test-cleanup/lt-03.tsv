@@ -1,0 +1,223 @@
+lib/testing/runner/queue-coordinator.test.ts#1	26	30	1	`${agent} requires explicit queue mode for the coordinator, including on another machine`
+lib/testing/runner/queue-coordinator.test.ts#2	58	22	1	the standalone hook passes other tools and sends without a usable coordinator ID
+lib/testing/runner/repository-listing-guard.test.ts#1	17	5	1	a file declares the globs of each of its scan lines
+lib/testing/runner/repository-listing-guard.test.ts#2	23	9	1	braces spell out every pattern, also nested and across folders
+lib/testing/runner/repository-listing-guard.test.ts#3	33	10	6	a glob covers a listing of %s
+lib/testing/runner/repository-listing-guard.test.ts#4	44	12	4	a glob does not cover a listing of %s
+lib/testing/runner/repository-listing-guard.test.ts#5	57	6	1	a git pathspec may name a file the glob matches
+lib/testing/runner/repository-listing-guard.test.ts#6	64	19	9	git lists the paths of %s, and the folders below them
+lib/testing/runner/repository-listing-guard.test.ts#7	84	5	1	ls-tree without -r lists only the first level
+lib/testing/runner/repository-listing-guard.test.ts#8	90	6	1	pathspecs with top magic start at the repository top, not the folder git runs in
+lib/testing/runner/repository-listing-guard.test.ts#9	97	10	1	exclusions leave their folders out of the other pathspecs, and alone list the rest
+lib/testing/runner/repository-listing-guard.test.ts#10	108	18	8	%s lists like git itself
+lib/testing/runner/repository-listing-guard.test.ts#11	159	58	1	a listing its own or a helper’s globs cover passes, as does one of a temporary or ignored folder
+lib/testing/runner/repository-listing-guard.test.ts#12	218	173	1	an undeclared directory read, git listing, Glob scan and shell listing fail, naming the file, the path and a glob
+lib/testing/runner/repository-listing-guard.test.ts#13	392	46	1	a read its globs, imports, walked roots or spelled path select passes, as does one of a temporary or ignored file
+lib/testing/runner/repository-listing-guard.test.ts#14	439	17	1	a read of the source of a workspace package import passes
+lib/testing/runner/repository-listing-guard.test.ts#15	457	128	1	an undeclared readFileSync, Bun.file read and promise read fail, naming the file, the path and a glob
+lib/testing/runner/repository-listing-guard.test.ts#16	586	13	1	a read fails its file when git cannot list the repository files, instead of passing unchecked
+lib/testing/runner/repository-listing-guard.test.ts#17	600	16	1	a failed file list leaves the same read unchecked so it still throws
+lib/testing/runner/run-policy.test.ts#1	13	47	1	Playwright run policy > keeps iteration and diagnostic runs focused
+lib/testing/runner/run-policy.test.ts#2	61	15	1	Playwright run policy > a fresh-world diagnostic names its failed run and nothing else
+lib/testing/runner/run-policy.test.ts#3	77	23	1	Playwright run policy > pins the canary suite to the cloud target
+lib/testing/runner/run-policy.test.ts#4	101	18	1	Playwright run policy > rejects a suite-wide grep in focused lanes
+lib/testing/runner/run-policy.test.ts#5	120	31	1	Playwright run policy > classifies focused failures and stops two same-class fresh-world attempts
+lib/testing/runner/run-policy.test.ts#6	153	7	1	audit file ownership is checked before creating or rotating any world
+lib/testing/runner/run-policy.test.ts#7	161	11	1	lab-only group traces survive a payload failure after the journeys pass
+lib/testing/runner/run-sql-assertions.test.ts#1	29	9	1	a Docker connection failure exits nonzero and reports the SQL file without a pass
+lib/testing/runner/run-sql-assertions.test.ts#2	39	17	1	a working SQL target receives the assertion file on stdin and reports its pass
+lib/testing/runner/run-temporary-folder.test.ts#1	11	13	1	withRunTemporaryFolder fails a run that leaves an entry, restores TMPDIR and removes its folder
+lib/testing/runner/run-temporary-folder.test.ts#2	25	9	1	withRunTemporaryFolder keeps the exit code of a run that removed its folders
+lib/testing/runner/run-temporary-folder.test.ts#3	35	18	1	withRunTemporaryFolder names the resolved folder when the system temporary folder is a link
+lib/testing/runner/run-temporary-folder.test.ts#4	56	29	1	the unit runner removes temporaryDirectory folders and fails on a raw mkdtempSync, naming it
+lib/testing/runner/runner-arguments.test.ts#1	14	6	1	runner argument and evidence boundaries > distinguishes missing and invalid URLs without accepting either as provenance
+lib/testing/runner/runner-arguments.test.ts#2	35	3	1	runner argument and evidence boundaries > `rejects runner bypass ${argument}`
+lib/testing/runner/runner-arguments.test.ts#3	39	10	1	runner argument and evidence boundaries > accepts only an explicit focused selection and rejects ambiguous repeated flags
+lib/testing/runner/runner-arguments.test.ts#4	49	8	1	runner argument and evidence boundaries > takes a compared screen alone, and no group has one
+lib/testing/runner/runner-arguments.test.ts#5	57	17	2	runner argument and evidence boundaries > %s is refused before Boat is asked
+lib/testing/runner/runner-arguments.test.ts#6	74	26	1	runner argument and evidence boundaries > requires exact execution once per selected identity
+lib/testing/runner/runner-arguments.test.ts#7	100	26	1	runner argument and evidence boundaries > rejects retained backend, suite, bucket and endpoint mismatches before restore
+lib/testing/runner/screen-comparison-run.test.ts#1	21	8	1	only the recorded command of a focused audit iteration marks a comparison
+lib/testing/runner/screen-comparison-run.test.ts#2	32	9	5	a comparison takes no %s beside it
+lib/testing/runner/screen-comparison-run.test.ts#3	42	24	4	the runner refuses "%s" before Boat is asked
+lib/testing/runner/screen-comparison-run.test.ts#4	67	8	1	where the run starts, the same refusals hold
+lib/testing/runner/screen-comparison-run.test.ts#5	76	6	1	a comparison runs on Boat as a capture, with its mode among the arguments the machine gets
+lib/testing/runner/screen-comparison-run.test.ts#6	83	18	1	a passed comparison between two failures of one class does not reopen the repeat rule
+lib/testing/runner/second-stack.test.ts#1	33	9	1	the repository starts the shared stack, and a stack is named by its config
+lib/testing/runner/second-stack.test.ts#2	44	46	1	a start of another stack is refused in every form an agent types
+lib/testing/runner/second-stack.test.ts#3	91	24	1	the variable in the environment of the agent counts, and the flag wins over it
+lib/testing/runner/second-stack.test.ts#4	116	25	1	a start that reaches the shared stack, and every other Supabase command, passes
+lib/testing/runner/second-stack.test.ts#5	142	21	1	the hook refuses a second stack and passes the shared one, a non-shell call and an unreadable call
+lib/testing/runner/setup-turn.test.ts#1	55	10	1	a setup on a machine with room installs at once and announces nothing
+lib/testing/runner/setup-turn.test.ts#2	66	17	1	a waiting setup says why at once and every five minutes, always with the moment its wait began
+lib/testing/runner/setup-turn.test.ts#3	84	11	1	one setup at a time: a second setup waits for the turn, and asks for room only once it holds it
+lib/testing/runner/setup-turn.test.ts#4	96	7	1	a machine without flock has no setup turns: every setup installs
+lib/testing/runner/setup-turn.test.ts#5	114	12	1	the turn is held by one setup, and freed on release
+lib/testing/runner/setup-turn.test.ts#6	129	14	1	a killed setup frees the turn by itself, and of two waiters exactly one gets it
+lib/testing/runner/spawn-result.test.ts#1	6	5	1	spawn failure diagnostics > preserves stderr from a failed child process
+lib/testing/runner/spawn-result.test.ts#2	12	12	1	spawn failure diagnostics > reports a process-creation error when stderr is null
+lib/testing/runner/spawn-result.test.ts#3	25	3	1	spawn failure diagnostics > uses the caller fallback when the host supplies no detail
+lib/testing/runner/stack-lock.test.ts#1	30	12	1	shared holders run together; an exclusive holder waits for all of them and for earlier exclusive ones
+lib/testing/runner/stack-lock.test.ts#2	43	25	1	support groups across worktrees wait for one another but allow ordinary shared work
+lib/testing/runner/stack-lock.test.ts#3	69	27	1	a support group released inside the midnight window cannot launch until 00:10 Berlin
+lib/testing/runner/stack-lock.test.ts#4	97	9	1	support waiters break timestamp ties by token and yield to an exclusive hold
+lib/testing/runner/stack-lock.test.ts#5	107	21	1	two support groups queued together enter in order and release the stack
+lib/testing/runner/stack-lock.test.ts#6	129	12	1	the holders of every worktree live in the shared git directory, and a dead holder is removed
+lib/testing/runner/stack-lock.test.ts#7	142	22	1	a hold is visible while its operation runs, passes to its children and is released afterwards
+lib/testing/runner/stack-lock.test.ts#8	165	26	1	a shared holder waits behind a live exclusive holder until it leaves
+lib/testing/runner/stack-lock.test.ts#9	193	20	1	a hold asked not to wait names the holders in its way and leaves no registration
+lib/testing/runner/unclosed-run-report.test.ts#1	13	16	1	the report is due once, at the second minute tick after every test has its result
+lib/testing/runner/unclosed-run-report.test.ts#2	30	10	6	a line names a known program with its known script or type: %s
+lib/testing/runner/unclosed-run-report.test.ts#3	41	20	14	nothing else of a command line is printed: %s
+lib/testing/runner/unclosed-run-report.test.ts#4	62	36	1	it names a process that outlived its launcher and holds the output open
+lib/testing/runner/unclosed-run-report.test.ts#5	99	14	1	without /proc it still lists the processes and says what it cannot know
+lib/testing/runner/unclosed-run-report.test.ts#6	114	16	1	one closed output does not hide the other
+lib/testing/runner/unclosed-run-report.test.ts#7	131	21	1	it looks at each process once, and at none without an output to look for
+lib/testing/runner/unit-global-guard.test.ts#1	28	45	1	the unit runner names the leaking file and properties after its teardown
+lib/testing/runner/unit-global-guard.test.ts#2	74	33	1	a failed import or teardown cannot leak a fake into the next file
+lib/testing/runner/unit-global-guard.test.ts#3	108	10	1	a name filter leaves a neighboring fixture uninstalled
+lib/testing/runner/unit-global-guard.test.ts#4	119	22	1	an unrestorable global stops the runner before the next file loads
+lib/testing/runner/unit-run-watchdog.test.ts#1	15	10	1	unit run watchdog > a run within both deadlines goes on; a path split across chunks counts once it is whole
+lib/testing/runner/unit-run-watchdog.test.ts#2	26	7	1	unit run watchdog > a run without any progress is stopped and says no test started
+lib/testing/runner/unit-run-watchdog.test.ts#3	34	9	1	unit run watchdog > a run past its deadline is stopped even while tests keep starting
+lib/testing/runner/unit-run-watchdog.test.ts#4	44	6	1	unit run watchdog > the second part of a run gets the time the first one left, and its own time to a first test
+lib/testing/runner/unit-run-watchdog.test.ts#5	54	12	1	a test that blocks its event loop is stopped by the watchdog, which names its file
+lib/testing/runner/unit-run-weight.test.ts#1	25	14	1	the whole suite runs in two processes, each file once and in order, and a single file in one
+lib/testing/runner/unit-run-weight.test.ts#2	40	20	1	the whole suite and the whole convention folder are broad, in every form Bun reads a path
+lib/testing/runner/unit-run-weight.test.ts#3	61	11	1	a few named convention tests and any number of other tests run at once
+lib/testing/runner/unit-run-weight.test.ts#4	73	6	1	only CI and a heavy slot admit a broad run
+lib/testing/runner/unit-run-weight.test.ts#5	108	23	1	a bare bun test stops at the first convention test too many and names the runner
+lib/testing/runner/unresolvable-delete.test.ts#1	6	62	1	rm on a variable or a relative wildcard is refused, with any flags and with or without a cd
+lib/testing/runner/unresolvable-delete.test.ts#2	69	32	1	explicit absolute deletes and literal relative deletes pass
+lib/testing/runner/unresolvable-delete.test.ts#3	103	7	1	a heredoc delimiter the reader cannot place is refused
+lib/testing/runner/unresolvable-delete.test.ts#4	112	12	1	an rm next to ANSI-C or locale quoting is refused
+lib/testing/runner/unresolvable-delete.test.ts#5	126	14	1	an rm in a heredoc an unknown program reads is refused, and data-only heredocs pass
+lib/testing/runner/unresolvable-delete.test.ts#6	141	31	1	the agent hook refuses the delete with the reason and lets other calls through
+lib/testing/runner/verification-lifecycle.test.ts#1	12	82	1	`${phase} failure finalizes the published report, blocked scope, cost and process cleanup`
+lib/testing/runner/verification-lifecycle.test.ts#2	96	31	1	a successful run remains passed and restores an enclosing prepared plan
+lib/testing/runner/verification-lifecycle.test.ts#3	128	21	1	interruption during setup records terminal failure and the unfinished group
+lib/testing/runner/verification-lifecycle.test.ts#4	150	52	1	a finalization failure never replaces the verification error, and every step is attempted
+lib/testing/runner/verification-lifecycle.test.ts#5	203	33	1	a pruning failure is logged after the final report and never fails a passed run
+lib/testing/runner/verify-start.test.ts#1	24	6	1	verify refuses an unknown option before asking Boat or requesting a slot
+lib/testing/runner/verify-start.test.ts#2	31	11	1	verify help lists the options without asking Boat or requesting a slot
+lib/testing/runner/verify-start.test.ts#3	45	7	1	a Boat-only SQL run stops at unavailability before the workstation slot or local planning
+lib/testing/runner/verify-start.test.ts#4	53	19	1	Boat-only SQL requires one fresh registered group and normal local-target proof
+lib/testing/runner/verify-start.test.ts#5	73	13	1	a local override, CI, a remote machine or alert priority refuses Boat-only SQL before dispatch
+lib/testing/runner/verify-start.test.ts#6	87	9	1	verify explains a Boat refusal once before waiting for a local slot
+lib/testing/runner/visual-browser.test.ts#1	17	12	1	visual captures render in the official image of the installed Playwright version
+lib/testing/runner/visual-browser.test.ts#2	32	18	1	a contract run starts WebKit only when its arguments select the spec that needs it
+lib/testing/runner/visual-browser.test.ts#3	51	12	1	a trailing title filter cannot add the WebKit spec to an explicit file selection
+lib/testing/runner/visual-browser.test.ts#4	64	13	1	only a run of visual specs uses the image, and a mixed run is refused
+lib/testing/runner/visual-browser.test.ts#5	78	23	1	acceptance captures smooth text in grayscale, the references keep subpixels, and a mixed run is refused
+lib/testing/runner/visual-browser.test.ts#6	102	12	1	the browser server takes no client launch arguments or executable, and is published on the loopback only
+lib/testing/runner/visual-browser.test.ts#7	115	4	1	a WebKit that does not start is named in the failure
+lib/testing/runner/visual-reference-updates.test.ts#1	14	14	1	only an explicit focused iteration rewrites visual references
+lib/testing/runner/visual-reference-updates.test.ts#2	29	4	1	the audit suite takes its snapshot mode from the update policy
+lib/testing/runner/visual-reference-updates.test.ts#3	49	18	1	a reference update run is no attempt of the repeat rule, so repeated updates never block the update command
+lib/testing/runner/visual-reference-updates.test.ts#4	68	24	1	an update cannot turn a failed verification green: the verification must pass on its own as a separate attempt
+lib/testing/runner/workspace-lock-coverage.test.ts#1	73	3	1	every package script that builds, tests or resets goes through the workspace lock
+lib/testing/runner/workspace-lock-coverage.test.ts#2	77	6	1	a workspace package runs no tests, build or stack reset outside the workspace lock
+lib/testing/runner/workspace-lock-coverage.test.ts#3	84	17	1	a planted raw command or an unlocked runner is named with the way out
+lib/testing/runner/workspace-lock-coverage.test.ts#4	102	4	1	the hosted build stays outside the local build receipt and lock
+lib/testing/runner/workspace-lock-coverage.test.ts#5	107	11	1	every bun test process loads the shared hang guard
+lib/testing/runner/workspace-lock-coverage.test.ts#6	119	4	1	the suite deadlines give the per-test hang guard time to report first
+lib/testing/runner/workspace-lock-release.test.ts#1	14	25	1	releases only the lock of an owner that no longer runs, one recovery at a time
+lib/testing/runner/workspace-test-lock.test.ts#1	10	27	1	workspace test operation ownership > preserves the operation failure while reporting a secondary release failure
+lib/testing/runner/workspace-test-lock.test.ts#2	38	31	1	workspace test operation ownership > never reacquires missing or corrupt declared inherited ownership
+lib/testing/runner/workspace-test-lock.test.ts#3	69	31	1	workspace test operation ownership > loads the shared lock through the actual Playwright CommonJS test loader
+lib/testing/runner/workspace-test-lock.test.ts#4	100	20	1	workspace test operation ownership > allows an inherited child without releasing its parent operation lock
+lib/testing/runner/workspace-test-lock.test.ts#5	120	18	1	workspace test operation ownership > holds the lock while an async battery is pending and releases after failure
+lib/testing/runner/workspace-test-lock.test.ts#6	140	17	1	workspace test operation ownership > a killed owner's lock is never taken over, and the refusal names the command that releases it
+lib/testing/browser-service-workers.test.ts#1	32	3	?	browser tests and the service worker > %s blocks service workers for every context
+lib/testing/browser-service-workers.test.ts#2	36	6	1	browser tests and the service worker > only the offline audits let the service worker run
+lib/testing/bun-package-cache.test.ts#1	34	8	?	only main saves %s
+lib/testing/bun-package-cache.test.ts#2	43	19	1	the scan refuses every step that saves the cache off main
+lib/testing/ci-alert.test.ts#1	88	22	1	a red run opens one issue that names the failed job, its step and the run
+lib/testing/ci-alert.test.ts#2	111	7	1	a second red run updates the open issue instead of opening another
+lib/testing/ci-alert.test.ts#3	119	7	1	a run that tested nothing leaves the open issue body to the last run that did
+lib/testing/ci-alert.test.ts#4	127	6	1	a run that tested nothing still opens an issue when none is open
+lib/testing/ci-alert.test.ts#5	134	3	1	a job a timeout cancelled counts as red
+lib/testing/ci-alert.test.ts#6	138	10	1	a green run closes the open issue of its own title only
+lib/testing/ci-alert.test.ts#7	149	10	1	a green run closes a duplicate a race left behind
+lib/testing/ci-alert.test.ts#8	161	6	1	a close with a note says why, with the run
+lib/testing/ci-alert.test.ts#9	169	25	1	repeated handled failures keep one assigned issue open until the watcher closes it
+lib/testing/ci-alert.test.ts#10	197	13	1	the production alert workflow offers exactly the titles the release, Boat key and agent login checks raise
+lib/testing/ci-alert.test.ts#11	212	25	1	a caller outside GitHub Actions names its own run in the issue
+lib/testing/ci-alert.test.ts#12	238	8	1	a failed issue lookup fails the job instead of passing without a report
+lib/testing/ci-alert.test.ts#13	247	3	1	a green run with no open issue writes nothing
+lib/testing/ci-alert.test.ts#14	251	12	1	a release stopped by a red full run is reported though every job passed
+lib/testing/ci-alert.test.ts#15	264	5	1	a release with nothing to ship neither reports nor closes an open issue
+lib/testing/ci-alert.test.ts#16	272	12	1	an alert that does not affect production opens without an assignee
+lib/testing/ci-alert.test.ts#17	285	6	1	a production failure opens its alert with the owner assigned
+lib/testing/ci-alert.test.ts#18	292	8	1	an open alert that turns into a production failure gains the owner
+lib/testing/ci-alert.test.ts#19	301	8	1	an update that does not affect production changes no assignee
+lib/testing/ci-alert.test.ts#20	310	5	1	an unreadable production flag fails the job instead of guessing
+lib/testing/ci-alert.test.ts#21	316	16	1	only the release, the rollback, the missed-run alert, the ruleset watch, the health check and the PROD inspection can assign the owner
+lib/testing/ci-alert.test.ts#22	333	18	1	every caller of the health check names its environment first
+lib/testing/ci-alert.test.ts#23	352	22	1	a health check step reports its environment even when it fails
+lib/testing/ci-alert.test.ts#24	415	18	1	an expiring production key opens an issue of its own on a passing run and assigns the owner
+lib/testing/ci-alert.test.ts#25	434	19	1	an expired key is no failed check, while another failed check keeps its own issue
+lib/testing/ci-alert.test.ts#26	454	15	1	the expiry issue closes once no key is due, never because the dates were unreadable
+lib/testing/ci-alert.test.ts#27	470	15	1	an expiry issue behind 30 newer alerts still closes, and an open one is never opened twice
+lib/testing/ci-alert.test.ts#28	486	12	1	a proof run touches proof issues only
+lib/testing/ci-alert.test.ts#29	563	10	1	a red starting commit names the failed run for fallback and the main alert
+lib/testing/ci-alert.test.ts#30	574	9	1	a suite still on Plan triggers a full run without supplying a failed run to the main alert
+lib/testing/ci-alert.test.ts#31	584	9	1	a scheduled release with main equal to production skips quietly
+lib/testing/ci-alert.test.ts#32	594	16	1	a dry run stops where a scheduled run stops and marks nothing to ship
+lib/testing/ci-alert.test.ts#33	611	9	1	the skip output changes no decision: a green or manual release still goes on
+lib/testing/ci-alert.test.ts#34	621	11	1	a green full run on main from main-full-run.yml counts for the release
+lib/testing/ci-alert.test.ts#35	633	14	1	a red run report ends with the caller's detail
+lib/testing/ci-alert.test.ts#36	648	69	1	the release reports a red suite on main independently of shipping and links the run that failed
+lib/testing/ci-caps.test.ts#1	14	14	1	only a newer push to a pull request cancels its older run through concurrency
+lib/testing/ci-caps.test.ts#2	29	7	1	a run starts at most the planned browser shards at once, and the date look-ahead at most four legs
+lib/testing/ci-caps.test.ts#3	37	6	1	scheduled=true on a branch leaves the nightly on the manual path
+lib/testing/ci-caps.test.ts#4	44	19	1	release and nightly read Actions runs and jobs, while main still reads check runs
+lib/testing/ci-caps.test.ts#5	64	14	1	a scheduled nightly skips only on a successful decision that found a green full run
+lib/testing/ci-caps.test.ts#6	80	13	1	nightly properties fail the existing alert dependency without adding a job or timeout
+lib/testing/ci-caps.test.ts#7	94	14	1	every job of every workflow (.yml or .yaml) that runs on a runner has its own timeout, so a hung job never runs for 6 hours unnoticed
+lib/testing/ci-queue.test.ts#1	138	10	1	a week's queue reports p50 and p90 per kind, without the jobs that never got a runner
+lib/testing/ci-queue.test.ts#2	149	8	1	a p90 above the ceiling fails the check and names the kind that waited
+lib/testing/ci-queue.test.ts#3	158	9	1	a failed jobs request fails the check instead of measuring fewer jobs
+lib/testing/ci-queue.test.ts#4	168	8	1	a failed request is asked again, so a passing GitHub error measures the whole week
+lib/testing/ci-queue.test.ts#5	177	7	1	a week without runs passes and says so
+lib/testing/ci-queue.test.ts#6	185	11	1	the proof run lowers the component and merge queue ceilings too
+lib/testing/ci-queue.test.ts#7	197	18	1	only full runs count toward the component limit, including cancelled jobs one second over
+lib/testing/ci-queue.test.ts#8	216	18	1	merge p90 uses the first queue entry across pages and excludes PRs without an entry
+lib/testing/ci-queue.test.ts#9	235	8	1	a week of direct merges reports the omissions without inventing a queue wait
+lib/testing/ci-queue.test.ts#10	244	10	1	a truncated search fails instead of passing on the first 1,000 merges
+lib/testing/ci-queue.test.ts#11	255	19	1	Fast's median above its ceiling fails the check once for the week, whatever single runs took
+lib/testing/ci-queue.test.ts#12	275	22	1	a browser shard of main's full runs above its ceiling fails the check by name, even when its timeout ended it
+lib/testing/ci-queue.test.ts#13	298	10	1	the full runs of the nightly and the release count, because they run main's every shard too
+lib/testing/ci-queue.test.ts#14	309	16	1	one second over a ceiling fails, and the ceiling itself passes
+lib/testing/ci-queue.test.ts#15	326	7	1	an even number of Fast jobs is judged by the mean of the middle two
+lib/testing/ci-queue.test.ts#16	334	11	1	a week over the runner, Fast and browser ceilings names each of them
+lib/testing/ci-queue.test.ts#17	346	13	1	a busy week is read as a random sample, which leaves requests for the other workflows and still sees slow jobs that recur
+lib/testing/ci-schedule.test.ts#1	42	6	1	a release the ci-alert timer dispatches on time at 03:30 is live by 05:00, even with its own slowest full run
+lib/testing/ci-schedule.test.ts#2	49	15	1	no cron and no hold job: the release waits for a dispatch, and the timer finds its own by name
+lib/testing/ci-schedule.test.ts#3	65	32	1	the nightly's critical path fits before the next release throughout its dispatch and catch-up windows
+lib/testing/ci-schedule.test.ts#4	98	27	2	%s names only a scheduled dispatch on main with a slot and token as the timer run
+lib/testing/ci-schedule.test.ts#5	126	19	1	main gets a full run for landed changes every 6 hours from 06:00 to 20:00 Berlin, and no job waits for it
+lib/testing/ci-schedule.test.ts#6	146	54	1	a scheduled run whose commit production already passed ends quietly with nothing to do
+lib/testing/contract-bundle-minify.test.ts#1	9	27	1	the contract bundle keeps the name of a memo component
+lib/testing/credential-expiry-workflow.test.ts#1	50	28	1	expiry warnings start at 30 days, with the first date in the title and the steps for each key
+lib/testing/credential-expiry-workflow.test.ts#2	79	13	1	missing access sends the owner to the old key even when the name is known
+lib/testing/credential-expiry-workflow.test.ts#3	93	11	1	the expiry date still warns and the day after fails with the steps
+lib/testing/credential-expiry-workflow.test.ts#4	105	17	1	every tracked expiry has its steps and matches exactly one row of the credential tables
+lib/testing/credential-expiry-workflow.test.ts#5	128	8	1	`a tracked expiry without ${field} fails even before the warning window`
+lib/testing/date-lookahead.test.ts#1	33	11	1	a run day checks only offsets 1, 2, 3, 7 and 14, then the next month end and year end
+lib/testing/date-lookahead.test.ts#2	45	6	1	a month end or a year end inside the window is replaced by the next one past it
+lib/testing/date-lookahead.test.ts#3	52	6	1	a month end that is the year end is one date, and February ends on its leap day
+lib/testing/date-lookahead.test.ts#4	59	8	1	the year turn is the new year in Berlin while UTC still shows the old year
+lib/testing/date-lookahead.test.ts#5	68	8	1	browser groups run on day 14, and on a Sunday also on the month end and the year end
+lib/testing/date-lookahead.test.ts#6	77	9	1	a date whose browser leg failed keeps it until it arrives, so a green run cannot skip it
+lib/testing/date-lookahead.test.ts#7	87	22	1	a failed suite date stays between checkpoints without adding browser work until it passes or arrives
+lib/testing/date-lookahead.test.ts#8	110	19	1	the open alert separates failed suite dates from failed browser dates
+lib/testing/date-lookahead.test.ts#9	130	22	1	every run day through 2037 keeps the plan whole
+lib/testing/date-lookahead.test.ts#10	153	6	1	every leg starts away from the midnight window, except the year turn, which runs no browser
+lib/testing/date-lookahead.test.ts#11	160	68	1	a day runs the suite and every component shard, and a browser day also every browser shard, each named for its date
+lib/testing/date-lookahead.test.ts#12	229	15	1	a date gets legs only when it ends a day before the runner agent's certificate expires
+lib/testing/date-lookahead.test.ts#13	245	8	1	a date keeps a whole day between its leg start and the expiry
+lib/testing/date-lookahead.test.ts#14	254	14	1	the runner agent's hosts are read from its journal, each once
+lib/testing/date-lookahead.test.ts#15	269	27	1	the look-ahead builds the app once, and each browser leg serves that build on its shifted clock
+lib/testing/date-lookahead.test.ts#16	297	12	1	the scheduled look-ahead uses the whole plan and its canonical alert, while a date repro stays quiet
+lib/testing/date-lookahead.test.ts#17	310	12	1	the plan takes the full run’s component shards, so no suite leg runs the component contracts
