@@ -175,12 +175,14 @@ export async function startWebkit(endpoint: string): Promise<Browser> {
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(
-      () => reject(new Error(`WebKit did not open a page within ${READY_TIMEOUT_MS / 1000} s.`)),
+      () => reject(new Error(`It opened no page within ${READY_TIMEOUT_MS / 1000} s.`)),
       READY_TIMEOUT_MS,
     );
   });
   try {
     return await Promise.race([start(), late]);
+  } catch (cause) {
+    throw new Error('WebKit did not start in the pinned browser server.', { cause });
   } finally {
     clearTimeout(timer);
   }

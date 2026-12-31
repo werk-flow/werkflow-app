@@ -6,6 +6,7 @@ import { exactFileFilter } from './playwright-discovery';
 import {
   selectsSpec,
   selectsVisualBrowser,
+  startWebkit,
   visualBrowserImage,
   visualBrowserRunArguments,
   visualTextSmoothing,
@@ -109,4 +110,9 @@ test('the browser server takes no client launch arguments or executable, and is 
     expect(published).toEqual(['127.0.0.1::3333']);
     expect(args.filter((arg) => /^--(network|net)\b|^-P$|^--publish-all/.test(arg))).toEqual([]);
   }
+});
+
+test('a WebKit that does not start is named in the failure', async () => {
+  // Nothing listens on port 1, so the connection is refused at once.
+  await expect(startWebkit('ws://127.0.0.1:1/')).rejects.toThrow('WebKit did not start');
 });
