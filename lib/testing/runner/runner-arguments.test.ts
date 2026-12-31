@@ -46,6 +46,14 @@ describe('runner argument and evidence boundaries', () => {
       'Group acceptance requires --group',
     );
   });
+  test('takes a compared screen alone, and no group has one', () => {
+    expect(() => parseRunnerArguments('iteration', ['--grep=x', '--compare=admin-kunden'])).toThrow(
+      'no other option',
+    );
+    expect(() => parseRunnerArguments('group', ['--group=audit:x', '--compare=admin-kunden'])).toThrow(
+      'Group acceptance requires --group',
+    );
+  });
   test.each([
     ['scripts/run-playwright.ts iteration audit --grep @ACCEPT --help', 'Unsupported runner argument --help'],
     ['scripts/boat/build-snapshot.ts --help', 'boat:snapshot takes no arguments'],

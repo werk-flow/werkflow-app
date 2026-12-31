@@ -54,7 +54,7 @@ Start a notified run:
 bun scripts/run-notified.ts --began "[verify] starting " -- bun run test:verify --mode release
 ```
 
-Use a reachable thread. A systemd user service, else a detached launcher, keeps the supervisor outside the agent's scope. One wake reports unheard exits after your turn.
+Use a reachable thread. One wake reports unheard exits after your turn.
 
 - For `--began`, use log text only real work prints. The script returns on that text or with the command's exit code. Exit 75 means work is unproven.
 - A lead may end its turn after `began work`. A delegated child stays and polls with the printed command.
@@ -62,7 +62,9 @@ Use a reachable thread. A systemd user service, else a detached launcher, keeps 
 
 ### Grow a shrink-only list
 
-CI refuses a new entry or raised ceiling in a `SHRINK_ONLY_LISTS` list (`lib/testing/publication/shrink-only-lists.ts`). Fix the code, or ask the owner for `approved: list growth` (agent context budget: `approved: context growth`). Never add one yourself: it waives the whole PR's growth. Changing one reruns Fast (`list-growth.yml`); if that fails, push.
+CI refuses new debt or a raised ceiling in a `SHRINK_ONLY_LISTS` list (`lib/testing/publication/shrink-only-lists.ts`). Nothing waives it: fix the code. Lists marked `grow` and a new journey's first click counts take entries freely.
+
+In lists marked `movesWithFile`, a counted case follows its code into a new file: move the entry in the same PR.
 
 Other exception registers take cases with reasons (`lib/conventions/register-reasons.ts`); review judges them.
 
@@ -105,12 +107,12 @@ After a failed release run, pass every failed group with `--group` before the ne
 `.github/workflows/ci.yml` runs on new PR heads, queue entries and pushes; `Check` is required ([decision 0012](../decisions/0012-pull-requests-ci-and-releases.md#ci)). Jobs: `lib/testing/ci/dag.ts`, `scripts/ci/job.ts`.
 
 - **Tiers.** A PR runs the fast tier: Lint, Fast, SQL and E-invoices, skipped on empty selections. Text alone (`isTextOnly`) runs two gates and its readers' unit tests. Integration adds Component contracts, browser shards and the [phone app](architecture.md#run-the-app-on-a-device).
-- **Selection.** `lib/testing/selection/ci-plan.ts` picks browser groups by change-mode rules against the run's base. A full run takes every group; an unreadable diff or an every-group input (`toolingClass`) all but the wall-clock ones; a tooling change a sample.
-- **Reuse and Check.** A push of a commit the merge queue passed runs no job again (`lib/testing/ci/actions-reuse.ts`). `Check` fails closed (`lib/testing/ci/check.ts`). In the merge queue, a failed component, SQL, Android, or E-invoice job cancels the run so `Check` can report failure sooner.
+- **Selection.** `lib/testing/selection/ci-plan.ts` picks browser groups by change-mode rules against its base. A full run takes every group; an unreadable diff or `toolingClass` input all but the wall-clock ones; a tooling change a sample. Component areas run the specs a change can affect (`contract-comparison.ts`), else whole.
+- **Reuse and Check.** A push of a commit the merge queue passed runs no job again (`lib/testing/ci/actions-reuse.ts`). `Check` fails closed (`lib/testing/ci/check.ts`). A failed component, SQL, Android, or E-invoice job cancels its merge-queue run so `Check` fails sooner.
 - **Full run and release gate.** A full run (`ci.yml` with `full`) runs [nightly](recovery-and-incidents.md#monitoring), at release, and by day when `bun scripts/ci/full-run.ts due` finds work. The [release](environments.md#release-and-rollback) requires the selected commit's newest `Full run / Check` to pass. An unfinished run or a tie with a failure defeats an earlier pass.
 - **Date look-ahead:** [cadence](recovery-and-incidents.md#monitoring).
 - **Caps.** `lib/testing/ci-caps.test.ts` checks PR cancelling, `max-parallel`, nightly skips, timeouts.
-- **CI queue.** Weekly, `health.yml` checks runner waits, time from first queue entry to merge into `main`, `Fast`'s median and the longest browser and component jobs (`.github/scripts/ci-queue.sh`).
+- **CI queue.** Weekly, `health.yml` checks runner waits, first queue entry to merge, `Fast`'s median and the longest browser and component jobs (`.github/scripts/ci-queue.sh`).
 - **Not in CI.** Timing ([only the steps run](performance.md#what-each-instrument-proves)) and the [full](security.md#verify-your-work) cloud canary stay local release checks. [Staging journeys](../../.claude/skills/staging-journey/SKILL.md) gate nothing.
 - **Evidence.** A failed job uploads `.agent-logs/` as `evidence-<job>`: `gh run download <run-id> -n evidence-<job>`.
 
@@ -155,7 +157,7 @@ Lint (`eslint-rules/test-hygiene-rules.mjs`, unit tests too) and `spec-conventio
 - **Independent.** Each test seeds its own preconditions and passes alone and in any order. A count or "latest row" check covers only the test's own records. A measured test prepares the typical profile through `ensureTypicalProfile`.
 - **One proof per behavior.** The golden file holds the journey a user walks, including second-session and live checks. The audit file holds edge cases, denials and role variants. A second browser proof needs a distinct risk or role.
 - **Denials below the browser.** Prove a new role or organization denial with an SQL assertion or a boundary fixture. `test-groups.test.ts` refuses a browser denial helper in a group without a permission trigger.
-- **Critical journeys.** Changing the critical set, or adding a `ROLE_DENIAL_GROUPS` row, needs the owner ([shrink-only lists](#grow-a-shrink-only-list)).
+- **Critical journeys.** A journey may join the critical set, and leaves only with its golden group. `ROLE_DENIAL_GROUPS` takes no new row ([shrink-only lists](#grow-a-shrink-only-list)).
 - **Bounded group.** A group runs about four minutes, setup included. Split a growing file by catalog area.
 - **Persisted outcome.** A step submits once, waits on the app's busy signals, and checks both the visible confirmation and the persisted row (`Persisted<Row>`, built only by a reader in `tests/golden/support/db/`).
 - **Confirmed records.** An outcome assertion reads through `confirmed`, which skips `data-unconfirmed` content. An absence after a change goes through `expectGone`.

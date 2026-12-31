@@ -49,7 +49,7 @@ export const ABSENCE_FILL =
 
 export function VisitLegend() {
   return (
-    <div className="flex flex-wrap gap-x-4 gap-y-1 pb-2.5 text-xs text-muted-foreground">
+    <div className="sticky left-0 flex flex-wrap gap-4.5 pb-2.5 text-xs text-muted-foreground">
       {[
         VISITS.planned,
         VISITS.running,
@@ -58,7 +58,7 @@ export function VisitLegend() {
         VISITS.problem,
       ].map(({ label, frame }) => (
         <span key={label} className="inline-flex items-center gap-1.5">
-          <span aria-hidden className={cn('h-3 w-4.5 rounded-xs border', frame)} />
+          <span aria-hidden className={cn('size-4.5 h-3 rounded-xs border', frame)} />
           {label}
         </span>
       ))}

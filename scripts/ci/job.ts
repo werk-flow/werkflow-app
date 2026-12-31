@@ -15,9 +15,9 @@ import { type CiRun, checkRun, parseScheduler, runPlanOf } from '../../lib/testi
 import { verifyDesignComparison } from '../../lib/testing/ci/design-comparison';
 import { jobCost, measurementInputs } from '../../lib/testing/ci/measurement';
 import { isMidnightProof, onShardClock, shardClock } from '../../lib/testing/ci/midnight-clock';
-import { ANDROID_STEP, CI_EVENTS, CI_JOBS, type CiJob } from '../../lib/testing/ci/dag';
+import { ANDROID_STEP, CI_DAG, CI_EVENTS, CI_JOBS, type CiJob } from '../../lib/testing/ci/dag';
 import { type CiResult, readResult, resultFileName, type RunPlan } from '../../lib/testing/ci/results';
-import { isStep, jobShards, plannedGroups, planRun } from '../../lib/testing/ci/run-plan';
+import { isStep, jobShards, plannedGroups, plannedSpecs, planRun } from '../../lib/testing/ci/run-plan';
 import { committedFileText } from '../../lib/testing/publication/shrink-only-lists';
 import { workspaceAppOrigin, workspacePorts } from '../../lib/testing/runner/app-port';
 import { guardTestServer } from '../../lib/testing/ci/test-server-stop';
@@ -47,7 +47,6 @@ import { repository, run, step, verify } from './run';
 //   CI_NEEDS        check: the scheduler's job results, as ci.yml's `toJSON(needs)`. Optional.
 //   CI_PR_HEAD_SHA  pr: the head commit this run tests, when the checkout is a merge commit on top
 //                   of it. Defaults to the checkout's commit.
-//   SHRINK_ONLY_GROWTH_APPROVED  `true` with the owner's `approved: list growth` label.
 //   CI_MIDNIGHT_PROOF  `true`: every browser shard acts as if it started inside the midnight start
 //                   window (lib/testing/ci/midnight-clock.ts). Plan refuses it on a branch that ships.
 // Measurement inputs (lib/testing/ci/measurement.ts). An unreadable input warns and never fails a job:
@@ -79,7 +78,6 @@ mkdirSync(ci.directory, { recursive: true });
 
 const git = (...args: string[]): string =>
   execFileSync('git', args, { cwd: repository, encoding: 'utf8' }).trim();
-const listGrowthApproved = environment.SHRINK_ONLY_GROWTH_APPROVED === 'true';
 // A result proves the commit's tree only when the checkout holds exactly that tree.
 const clean = git('status', '--porcelain') === '';
 if (!clean)
@@ -110,7 +108,6 @@ const result: CiResult = {
   groups: [],
   planReason: '',
   reusedFrom: null,
-  listGrowthApproved,
   producer: clean ? producer : null,
   runUrl: environment.CI_RUN_URL || null,
   startedAt: new Date().toISOString(),
@@ -153,7 +150,9 @@ async function plannerOutputs(): Promise<Record<string, string>> {
     ci.event === 'full' ? ['--full', environment.CI_FULL_REASON] : ['--base', environment.CI_BASE_SHA];
   if (!value)
     throw new Error(ci.event === 'full' ? 'A full run needs CI_FULL_REASON.' : 'The plan needs CI_BASE_SHA.');
-  const { code } = await run(process.execPath, ['scripts/ci-plan.ts', flag, value], {
+  // Only a run that runs the contracts pays for the comparison of their builds.
+  const narrows = CI_DAG.components.events.includes(ci.event) ? ['--component-specs'] : [];
+  const { code } = await run(process.execPath, ['scripts/ci-plan.ts', flag, value, ...narrows], {
     GITHUB_OUTPUT: outputFile,
   });
   if (code !== 0) throw new Error(`scripts/ci-plan.ts ended with ${code}.`);
@@ -307,7 +306,14 @@ async function sql(): Promise<boolean> {
 }
 
 async function components(): Promise<boolean> {
-  recordVerify(await verify(verificationGroups(), stopAtFailure));
+  const planned = plannedSpecs(runPlan().outputs);
+  const specs = verificationGroups().flatMap((area) => planned[area] ?? []);
+  recordVerify(
+    await verify(verificationGroups(), [
+      ...stopAtFailure,
+      ...(specs.length ? ['--specs', specs.join()] : []),
+    ]),
+  );
   return everyGroupPassed();
 }
 

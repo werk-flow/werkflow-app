@@ -1,10 +1,12 @@
 import { WORK_OPENERS } from '../dialog-openers/work';
 import { customerRowActionsButton, customerRowEditItem } from '../../../golden/support/steps/customers';
 import { openMenuItem } from '../../../golden/support/steps/shared';
+import { maintenanceTab } from '../../../golden/support/steps/service';
 import { payrollExportText } from '../../../golden/support/steps/time-periods';
 import { CUSTOMERS_OPENERS } from '../dialog-openers/customers';
+import { comparisonGrep } from '../../../../lib/testing/drift/compare-run';
 import { prepareClosedMonth } from './month';
-import type { CompanyScreen } from './screens';
+import { COMPANY_SCREENS, type CompanyScreen } from './screens';
 
 // A second account or record of the same screen uses its existing layout and drift rules.
 const examples: readonly (CompanyScreen & { screenId: string })[] = [
@@ -71,6 +73,22 @@ const examples: readonly (CompanyScreen & { screenId: string })[] = [
     reveal: 'Schritt 3',
   },
   {
+    id: 'admin-wartung-plaene',
+    screenId: 'admin-wartung',
+    role: 'admin',
+    route: '/service/wartung',
+    prepare: (page) => maintenanceTab(page, 'plans').click(),
+    shows: ['Jährliche Wartung Wärmeerzeuger', 'Lüftungsgerät Werkstatthalle'],
+  },
+  {
+    id: 'admin-wartung-vertraege',
+    screenId: 'admin-wartung',
+    role: 'admin',
+    route: '/service/wartung',
+    prepare: (page) => maintenanceTab(page, 'coverages').click(),
+    shows: ['W-0187'],
+  },
+  {
     id: 'admin-periode-abgeschlossen',
     screenId: 'admin-periode',
     role: 'admin',
@@ -92,3 +110,15 @@ export function companyExamples(
     ...examples.map((screen) => ({ screen, screenId: screen.screenId })),
   ];
 }
+
+/** Every company capture of a screen: its own and each second account or record. */
+export function capturesOf(screenId: string): CompanyScreen[] {
+  const captures = companyExamples(COMPANY_SCREENS).filter((example) => example.screenId === screenId);
+  if (captures.length === 0)
+    throw new Error(`The made-up company has no capture of the screen ${JSON.stringify(screenId)}.`);
+  return captures.map(({ screen }) => screen);
+}
+
+/** Selects the captures a comparison of the screen takes, and nothing else. */
+export const screenGrep = (screenId: string): string =>
+  comparisonGrep(capturesOf(screenId).map(({ id }) => id));

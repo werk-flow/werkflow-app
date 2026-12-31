@@ -151,6 +151,7 @@ async function replayFinalIssue(
  * original filed for ten years. A draft that fails the check stays a draft
  * and the answer names what is wrong.
  */
+// separate-writes: outside-system — queue_storage_purge queues the original's new key before its bytes are stored; issue_invoice or issue_final_invoice_with_work_skonto then issues and files in one call, and a call that never commits leaves the file to the purge.
 export async function issueInvoice(rawInput: IssueInvoiceInput): Promise<IssueInvoiceResult> {
   const parsed = issueInvoiceSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
@@ -256,7 +257,11 @@ async function issueChecked(
     }),
   };
   const { data, error } = issue.final
-    ? await admin.rpc('issue_final_invoice_with_work_skonto', { ...args, ...issue.final })
+    ? await admin.rpc('issue_final_invoice_with_work_skonto', {
+        ...args,
+        ...issue.final,
+        p_organization_id: context.orgId,
+      })
     : await admin.rpc('issue_invoice', args);
   const issued = issuedSchema.safeParse(data);
   const registeredOther = issued.success && issued.data.originalDocumentId !== stored?.documentId;
@@ -306,6 +311,7 @@ async function fileOriginal(
 }
 
 /** „Beleg erstellen“: renders, registers and files the original an issued invoice still lacks. */
+// separate-writes: outside-system — queue_storage_purge queues the original's new key before its bytes are stored; register_invoice_original then files it in one call, and a call that never commits leaves the file to the purge.
 export async function fileInvoiceOriginal(rawInput: FileInvoiceOriginalInput): Promise<ActionResult> {
   const parsed = fileInvoiceOriginalSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };

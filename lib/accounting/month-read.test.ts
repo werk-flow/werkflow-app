@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-test('only office members can preview an ended month of their own organization', async () => {
+test('only office members repair their own customers and close the exact supported preview, including a replay without an open month', async () => {
   const child = Bun.spawn([process.execPath, 'lib/testing/fixtures/accounting-month-page.ts'], {
     stdout: 'pipe',
     stderr: 'pipe',

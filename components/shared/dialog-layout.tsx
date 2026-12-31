@@ -24,10 +24,20 @@ type DialogState =
       tabs?: ReactElement;
       secondaryAction?: Action & { variant?: 'ghost' };
     }
-  | (Extract<RegionState, { kind: 'ready' }> & {
-      action?: Action & { cancel?: boolean };
-      secondaryActions?: readonly Action[];
-    })
+  | (Extract<RegionState, { kind: 'ready' }> &
+      (
+        | {
+            action?: Action & { cancel?: boolean };
+            secondaryActions?: readonly Action[];
+            footer?: never;
+          }
+        /** Buttons of a view that decides, edits and deletes, such as one that opens its own confirmation. */
+        | {
+            footer: { buttons: ReactElement; pending: boolean } | undefined;
+            action?: never;
+            secondaryActions?: never;
+          }
+      ))
   | Exclude<RegionState, { kind: 'ready' }>;
 
 /** The form owns its own scroll body, feedback and footer. A dialog never adds a second title or submit. */
@@ -52,10 +62,11 @@ export function DialogLayout({
   const close = () => onOpenChange(false);
   const action = state.kind === 'ready' ? state.action : undefined;
   const secondary = state.kind === 'ready' ? state.secondaryActions : undefined;
+  const footer = state.kind === 'ready' ? state.footer : undefined;
   const pending =
     state.kind === 'form' && state.form.kind === 'ready'
       ? state.form.submit.pending
-      : Boolean(action?.pending || secondary?.some((item) => item.pending));
+      : Boolean(footer?.pending || action?.pending || secondary?.some((item) => item.pending));
   return (
     <Dialog open={open} onOpenChange={onOpenChange} pending={pending}>
       <DialogContent data-pattern="dialog" size={size} workspace={workspace}>
@@ -91,8 +102,9 @@ export function DialogLayout({
             <RegionContent state={state} />
           </DialogBody>
         )}
-        {(action || Boolean(secondary?.length)) && (
+        {(footer || action || Boolean(secondary?.length)) && (
           <DialogFooter data-pattern-region="actions" className="border-t pt-4">
+            {footer?.buttons}
             {action?.cancel && (
               <Button type="button" size="dialog-action" variant="ghost" disabled={pending} onClick={close}>
                 Abbrechen

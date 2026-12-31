@@ -1,44 +1,47 @@
 'use client';
 
-import { Briefcase, Clock, ExternalLink, User } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowUpRight } from 'lucide-react';
 
-import { PlainButton } from '@/components/ui/plain-button';
+import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { EntryFact } from '@/components/zeiterfassung/entry-facts';
 import { cn } from '@/lib/utils';
 import { formatDuration } from '@/lib/time-tracking/helpers';
 import type { EntryDetailsResolvedJob } from './use-entry-details-resolved-job';
 
-function DetailCard({
-  icon,
-  label,
-  value,
-  onClick,
-  disabled,
+/** A name that opens its page and closes the dialog. Without a page it is plain text. */
+function LinkedName({
+  href,
+  isPending,
+  onNavigate,
+  children,
 }: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-  onClick?: (() => void) | undefined;
-  disabled?: boolean;
+  href: string | null;
+  isPending: boolean;
+  onNavigate: () => void;
+  children: string;
 }) {
-  const interactive = !!onClick && !disabled;
-
+  if (!href) return children;
   return (
-    <PlainButton
-      type="button"
-      onClick={onClick}
-      disabled={!interactive}
+    <Link
+      href={href}
+      prefetch={false}
+      onNavigate={(event) => {
+        // The dialog stays until the answer, as for its cross: a refusal would show nowhere else.
+        if (isPending) event.preventDefault();
+        else onNavigate();
+      }}
       className={cn(
-        'flex w-full items-center gap-2 rounded-md bg-panel px-3 py-2 text-left text-sm transition-colors',
-        interactive && 'cursor-pointer hover:bg-hover-ghost',
+        'press-link field-worker-link rounded-sm font-medium text-primary-text hover:underline focus-control',
+        PRESS_FEEDBACK_CLASS,
+        FIELD_WORKER_TARGET_CLASS,
       )}
     >
-      <span className="text-muted-foreground">{icon}</span>
-      <div className="min-w-0 flex-1">
-        <p className="text-xs text-muted-foreground">{label}</p>
-        <p className="truncate font-medium">{value}</p>
-      </div>
-      {interactive && <ExternalLink className="size-3.5 shrink-0 text-muted-foreground" />}
-    </PlainButton>
+      <span>
+        {children} <ArrowUpRight aria-hidden className="inline size-3.5" />
+      </span>
+    </Link>
   );
 }
 
@@ -50,8 +53,9 @@ type EntryDetailsSummaryProps = {
   isOrphan: boolean;
   isActiveBlock: boolean;
   totalWorkMinutes: number | null;
-  /** Closes the dialog and opens the linked detail page. */
-  onNavigate: (url: string) => void;
+  isPending: boolean;
+  /** A link of the summary opens its page: the dialog closes. */
+  onNavigate: () => void;
 };
 
 /** Who worked on what, and the net work time of the opened block. */
@@ -63,54 +67,35 @@ export function EntryDetailsSummary({
   isOrphan,
   isActiveBlock,
   totalWorkMinutes,
+  isPending,
   onNavigate,
 }: EntryDetailsSummaryProps) {
-  const showBlockScopedTotalHint = !isOrphan;
-
   return (
     <>
       {employeeName && (
-        <DetailCard
-          icon={<User className="size-4" />}
-          label="Mitarbeiter"
-          value={employeeName}
-          onClick={employeeDetailUrl ? () => onNavigate(employeeDetailUrl) : undefined}
-          disabled={!employeeDetailUrl}
-        />
+        <EntryFact label="Mitarbeiter">
+          <LinkedName href={employeeDetailUrl} isPending={isPending} onNavigate={onNavigate}>
+            {employeeName}
+          </LinkedName>
+        </EntryFact>
       )}
-
       {resolvedJob && (
-        <DetailCard
-          icon={<Briefcase className="size-4" />}
-          label="Auftrag"
-          value={resolvedJob.title}
-          onClick={jobDetailUrl ? () => onNavigate(jobDetailUrl) : undefined}
-          disabled={!jobDetailUrl}
-        />
+        <EntryFact label="Auftrag">
+          <LinkedName href={jobDetailUrl} isPending={isPending} onNavigate={onNavigate}>
+            {resolvedJob.title}
+          </LinkedName>
+        </EntryFact>
       )}
-
       {!isOrphan && totalWorkMinutes !== null && (
-        <div
-          className={cn(
-            'rounded-md border border-success-line bg-success-soft px-3 py-3',
-            isActiveBlock && 'animate-live',
-          )}
+        <EntryFact
+          label="Arbeitszeit gesamt"
+          strong
+          notes={['Bezieht sich nur auf diesen geöffneten Arbeitsblock, nicht auf den gesamten Tag.']}
         >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Clock className="h-4 w-4 text-success-soft-foreground" />
-              <span className="text-sm font-medium">Arbeitszeit gesamt</span>
-            </div>
-            <span className="text-base font-semibold text-success-soft-foreground">
-              {formatDuration(totalWorkMinutes)}
-            </span>
-          </div>
-          {showBlockScopedTotalHint && (
-            <p className="mt-2 text-xs text-muted-foreground">
-              Bezieht sich nur auf diesen geöffneten Arbeitsblock, nicht auf den gesamten Tag.
-            </p>
-          )}
-        </div>
+          <span className={isActiveBlock ? 'animate-live' : undefined}>
+            {formatDuration(totalWorkMinutes)}
+          </span>
+        </EntryFact>
       )}
     </>
   );

@@ -22,8 +22,7 @@ name: CI
 # (lib/testing/ci/midnight-clock.ts).
 on:
   # No label event starts a run: a relabel on the same commit cancelled the run in progress and
-  # left the required `Check` failed or "Expected". The Fast job reads the PR's labels at run
-  # time, and list-growth.yml reruns it when a growth label changes.
+  # left the required `Check` failed or "Expected".
   # Marking a draft ready starts no run: the draft's run already is the PR's whole run.
   # Only a new head starts a run: GitHub counts only the newest run of this workflow on a commit, so
   # a title or body edit's run displaced the head's green Check and left it "Expected" (2026-11-23,
@@ -49,9 +48,8 @@ on:
 permissions:
   contents: read
 
-# A new commit's run cancels the PR's older run. A rerun takes a group of its own commit:
-# list-growth.yml may rerun a commit the PR has just left, and that rerun must neither cancel nor
-# replace the new head's run.
+# A new commit's run cancels the PR's older run. A rerun takes a group of its own commit: it may
+# rerun a commit the PR has just left, and must neither cancel nor replace the new head's run.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}-${{ inputs.full && 'full' || 'diff' }}${{ github.run_attempt != '1' && format('-rerun-{0}', github.event.pull_request.head.sha || github.sha) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -138,7 +136,7 @@ jobs:
     runs-on: ubuntu-24.04
     # The former Static gates, Unit and Build jobs had 20 min each; the build follows the rest.
     timeout-minutes: 30
-    # migrations:order reads the open pull requests' migrations; the approval reads the PR's labels.
+    # migrations:order reads the open pull requests' migrations.
     permissions:
       contents: read
       pull-requests: read
@@ -180,11 +178,6 @@ jobs:
       # Without the token the business clone is missing: docs:check then says it cannot read it.
       - name: Mark a missing sibling clone
         run: bun scripts/ci/prepare.ts siblings
-      # The owner's approval for a shrink-only list to grow, read at run time from the labels of the
-      # run's PRs (scripts/ci/prepare.ts approval).
-      - name: Read the list growth approval
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
-        run: bun scripts/ci/prepare.ts approval
       # The stack's URL and keys are the CLI's fixed defaults, so the build needs no stack. The job
       # writes .env.local only after the static gates and Unit, which run without it as before.
       - uses: ./.github/actions/local-stack
@@ -356,13 +349,18 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.shards || '[]') }}
     steps:
       # The stack's images, the pinned Playwright image, the build and a capture group's screenshots
-      # filled a runner's disk (2026-10-31: 98 MB left, then Chromium crashed). The image's unused
-      # toolchains hold far more than the shard needs.
+      # filled a runner's disk (2026-10-31: 98 MB left, then Chromium crashed). Removing the image's
+      # unused toolchains frees 19 GB and takes 1 to 2 minutes, so only a runner with less than
+      # 60 GB free, or one whose free space can't be read, does it.
       - name: Free the runner's disk
+        shell: bash
         run: |
-          df --human-readable /
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          df --human-readable /
+          df --human-readable / || true
+          free=$(df --output=avail --block-size=1 / | tail -n 1 | tr -cd '0-9') || free=0
+          if [ "${free:-0}" -lt $((60 * 1024 ** 3)) ]; then
+            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+            df --human-readable / || true
+          fi
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/local-stack
@@ -377,6 +375,10 @@ jobs:
         with:
           job: browser
           shard: ${{ matrix.shard }}
+      # What the shard used: the 60 GB above must stay well over it.
+      - name: Show the disk space left
+        if: always()
+        run: df --human-readable / || true
 
   # One job with four needs would wait for the slowest. Check the direct result too because
   # failure() includes Plan. always() lets the cancel step finish so the notice can read its result.

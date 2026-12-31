@@ -16,7 +16,7 @@ import {
   type LayoutWidth,
 } from '../../lib/testing/drift/layouts';
 import { SCOPE_ROOT, inScope, outermostPatterns, type Scope } from '../../lib/testing/drift/patterns';
-import { captureTarget } from '../audit/support/drift/check';
+import { captureTarget } from '../audit/support/drift/capture-target';
 import { KI_PANEL_LAYOUT } from '../../lib/testing/drift/ki-layouts';
 import { grundlagenReference, placeGrundlagenProbes } from '../audit/support/drift/registry';
 import type { LayoutFault, LayoutPage } from './drift-layout-fixture';

@@ -28,22 +28,6 @@ import { UnifiedAuftraegeTable } from './unified-auftraege-table';
 import type { AuftraegeSectionQuery } from './use-auftraege-section-query';
 import { useJobListFilters } from './use-job-list-filters';
 
-/** The active entries per status, over the whole section and not only the shown page. */
-export function activeStatusCounts(
-  rawActive: UnifiedListEntry[],
-  pagination: JobListPagination | undefined,
-): Record<AuftraegeActiveStatusFilter, number> {
-  if (pagination) return pagination.pages.active.statusCounts;
-  const statuses = rawActive.map(getEntryUnifiedStatus);
-  const count = (status: AuftraegeActiveStatusFilter) => statuses.filter((entry) => entry === status).length;
-  return {
-    alle: rawActive.length,
-    not_started: count('not_started'),
-    in_progress: count('in_progress'),
-    interrupted: count('interrupted'),
-  };
-}
-
 type AuftraegeCollapsibleSectionProps = {
   title: string;
   count: number;

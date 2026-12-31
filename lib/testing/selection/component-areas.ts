@@ -4,8 +4,8 @@ import type { TestGroup } from './test-groups';
  * The component contracts by area: `ui:contracts:<area>` takes each spec under tests/ui-contracts/
  * that an entry names, `<entry>.spec.ts` exactly or, for an entry ending in `-`, every spec whose
  * name starts with it. Every spec belongs to exactly one area (test-groups.test.ts). A CI plan
- * selects areas by their own specs; a change the contract bundle reaches runs every area
- * (fast-tier.ts).
+ * selects areas by their own specs; a change the contract bundle reaches selects every area
+ * (fast-tier.ts), each narrowed to the specs it can affect (component-specs.ts).
  */
 const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly string[]])[] = [
   ['calendar', ['calendar', 'calendar-', 'planning-options'], ['planning']],
@@ -40,6 +40,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'service-lists',
       'service-report-delivery',
       'maintenance-billing',
+      'maintenance-lists',
       'maintenance-settings',
       'site-access',
       'work-',
@@ -151,6 +152,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'journey-clicks',
       'job-list-filters',
       'worker-job-list',
+      'office-job-list',
       'list-navigation',
       'locator-observation',
       'markers',

@@ -4,18 +4,16 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { CI_TOOLS, PREPARE_STEPS, type PrepareStep } from '../../lib/testing/ci/dag';
-import type { Binding } from '../../lib/testing/ci/list-growth-approval';
 
 // The environment a CI job takes before its body (lib/testing/ci/dag.ts names each job's steps). The
 // composites of .github/actions call one step at a time between GitHub's caches.
 // It acts on the checkout in the current directory, and imports nothing outside Node's modules and
-// lib/testing/ci/dag.ts but erased types, so `install` runs before the dependencies exist.
-// Usage: bun scripts/ci/prepare.ts <install|siblings|approval|stack-ports|stack-environment|stack|env|playwright|playwright-packages>
+// lib/testing/ci/dag.ts, so `install` runs before the dependencies exist.
+// Usage: bun scripts/ci/prepare.ts <install|siblings|stack-ports|stack-environment|stack|env|playwright|playwright-packages>
 // It reads plain environment variables only:
 //   GITHUB_ENV     A file. A step that sets a variable for the job body appends `KEY=value` to it.
 //                  Without it, nothing is passed on.
 //   GITHUB_OUTPUT  playwright: `missing` and `key` of Chromium's system packages, for the cache.
-//   CI_EVENT, CI_PRS, GITHUB_REPOSITORY  approval (scripts/ci/job.ts names them).
 //   SIBLING_REPOSITORIES_TOKEN  siblings: reads the private werkflow-business. Without it the clone
 //                  is left out and docs:check says so. Only the clone sees it, never the job body.
 //   MISSING, DEBS  playwright-packages: the packages `playwright` found missing,
@@ -119,144 +117,6 @@ function siblings(): void {
     },
     parent,
   );
-}
-
-/**
- * The owner's approval for shrink-only lists to grow (docs/technical/testing.md, "Grow a shrink-only
- * list"), read now, so a rerun after a label change sees it. Each list names the label its growth
- * needs (`approval` in lib/testing/publication/shrink-only-lists.ts): `approved: list growth`, or
- * `approved: context growth` for the agent context budget. A run is approved when its growth carries
- * every label it needs. A pull request run takes its own PR's labels; a PR with a growth label is
- * measured against the merge base with origin/main, the gate's base. An integration run tests main
- * plus every PR it serves, and the gate measures their growth from main, so an approval may cover
- * only its own PR: the run is approved only when every commit above that merge base that grows a
- * list against its parent belongs to a PR with the labels its growth needs. A commit grows a list
- * as the gate counts growth, except that a list its parent lacks counts each entry as added, and a
- * list it removes counts as growth too: a rename is a delete plus an add, so moving a list aside or
- * back is growth. A list that merge base lacks is new, as the gate counts it, so no commit grows it.
- * A commit that only shrinks a list, or edits its file elsewhere, needs no approval. GitHub's
- * records name each growing commit's PR (lib/testing/ci/list-growth-approval.ts); a growing commit
- * they do not bind keeps the gate strict unless main has taken it since the checkout, and an
- * unreadable answer fails the step.
- */
-async function approval(): Promise<void> {
-  const event = process.env.CI_EVENT;
-  if (event !== 'pr' && event !== 'integration') return;
-  const repository = process.env.GITHUB_REPOSITORY;
-  if (!repository || !/^[^/\s]+\/[^/\s]+$/.test(repository))
-    fail('The approval needs GITHUB_REPOSITORY as owner/name.');
-  // After `install`: the parser needs the dependencies.
-  const {
-    approvalLabel,
-    committedFileText,
-    GROWTH_APPROVAL_LABELS,
-    listEntries,
-    SHRINK_ONLY_LISTS,
-    shrinkOnlyProblems,
-    touchesList,
-  } = await import('../../lib/testing/publication/shrink-only-lists');
-  /** The labels the change from `base` to `head` needs: one per list it grows. */
-  const neededLabels = (
-    base: string,
-    head: string,
-    lists: typeof SHRINK_ONLY_LISTS,
-    againstParent: boolean,
-  ): Set<string> =>
-    new Set(
-      lists
-        .filter(
-          (list) =>
-            shrinkOnlyProblems(
-              (file) => committedFileText(checkout, base, file),
-              (file) => committedFileText(checkout, head, file),
-              [list],
-              { againstParent },
-            ).length > 0,
-        )
-        .map(approvalLabel),
-    );
-  const mergeBase = (): string =>
-    read('git', ['merge-base', 'HEAD', 'origin/main']) ??
-    fail('The merge base with origin/main cannot be read.');
-  /** The labels the PR's change from `base` needs, measured in the lists its files touch. */
-  const pullRequestNeeds = (base: string): Set<string> => {
-    const changed = new Set(
-      (
-        read('git', ['diff', '--name-only', '--no-renames', base, 'HEAD']) ??
-        fail(`The files changed since ${base} cannot be read.`)
-      ).split('\n'),
-    );
-    const touched = SHRINK_ONLY_LISTS.filter((list) => touchesList(list, changed));
-    return neededLabels(base, 'HEAD', touched, false);
-  };
-  let result: boolean;
-  if (event === 'pr') {
-    const { pullRequestsOf } = await import('../../lib/testing/ci/measurement');
-    const named = pullRequestsOf(process.env.CI_PRS);
-    if ('unreadable' in named) fail(named.unreadable);
-    const labelled = named.flatMap((pr) => {
-      const labels = read('gh', [
-        'api',
-        '--paginate',
-        `repos/${repository}/issues/${pr}/labels`,
-        '--jq',
-        '.[].name',
-      ]);
-      if (labels === undefined) fail(`The labels of #${pr} cannot be read.`);
-      const names = labels.split('\n');
-      return GROWTH_APPROVAL_LABELS.some((label) => names.includes(label)) ? [names] : [];
-    });
-    // Only a PR that carries a growth label needs its growth measured, and only in the lists it touches.
-    const needed = labelled.length ? pullRequestNeeds(mergeBase()) : new Set<string>();
-    result = labelled.some((names) => [...needed].every((label) => names.includes(label)));
-  } else {
-    const { readCommitBinding, readQueueBindings, readQueueRange } = await import(
-      '../../lib/testing/ci/list-growth-approval'
-    );
-    const base = mergeBase();
-    const line = readQueueRange(base, (...args) => read('git', args));
-    if ('unreadable' in line) fail(line.unreadable);
-    // A list main lacks is new to the gate, which starts its baseline at the run's tip: no commit
-    // grows it. A list main holds is measured per commit, so one moved aside and restored is growth.
-    const held = SHRINK_ONLY_LISTS.filter(
-      (list) => listEntries(list, committedFileText(checkout, base, list.file)) !== null,
-    );
-    // Without rename detection a moved file lists its old and its new path: both touch the list.
-    const growing = line.flatMap(({ head: commit, base: parent }) => {
-      const changed = new Set(
-        (
-          read('git', ['diff', '--name-only', '--no-renames', parent, commit]) ??
-          fail(`The files ${commit} changed cannot be read.`)
-        ).split('\n'),
-      );
-      if (!SHRINK_ONLY_LISTS.some((list) => touchesList(list, changed))) return [];
-      const touched = held.filter((list) => touchesList(list, changed));
-      const needed = neededLabels(parent, commit, touched, true);
-      if (!needed.size) console.info(`${commit.slice(0, 9)} touches a shrink-only list and grows none`);
-      return needed.size ? [{ commit, needed }] : [];
-    });
-    const api = (...args: string[]): string | undefined => read('gh', ['api', ...args]);
-    const queue = growing.length ? readQueueBindings(repository, api) : new Map<string, Binding>();
-    if ('unreadable' in queue) fail(queue.unreadable);
-    result = growing.length > 0;
-    for (const { commit, needed } of growing) {
-      const binding = readCommitBinding(repository, commit, queue, api);
-      if (binding && 'unreadable' in binding) fail(binding.unreadable);
-      if (!binding) {
-        // An entry that lands leaves the queue seconds before GitHub names its PR (run 51834175828).
-        // Main holds it by then, so measure again from there; the gate takes the same new base.
-        read('git', ['fetch', '--quiet', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main']);
-        if (mergeBase() !== base) return approval();
-      }
-      const approved = binding !== undefined && [...needed].every((label) => binding.labels.includes(label));
-      console.info(
-        `${commit.slice(0, 9)} grows a shrink-only list: ${binding ? `#${binding.pr}, ${approved ? 'approved' : 'not approved'}` : 'no pull request binds it'}`,
-      );
-      if (!approved) result = false;
-    }
-  }
-  exportVariable('SHRINK_ONLY_GROWTH_APPROVED', String(result));
-  console.info(`growth approved = ${result}`);
 }
 
 /** The stack's environment file; the stack starts only when the checkout lacks it. */
@@ -397,10 +257,9 @@ function playwrightPackages(): void {
   });
 }
 
-const steps: Record<PrepareStep, () => void | Promise<void>> = {
+const steps: Record<PrepareStep, () => void> = {
   install,
   siblings,
-  approval,
   // On a workstation the stack step moves the range itself, once it knows no other stack runs.
   'stack-ports': () => {
     if (actions) stackPorts(0);
@@ -414,5 +273,5 @@ const steps: Record<PrepareStep, () => void | Promise<void>> = {
 
 const [command, argument] = process.argv.slice(2);
 const step = PREPARE_STEPS.find((candidate) => candidate === command);
-if (step && argument === undefined) await steps[step]();
+if (step && argument === undefined) steps[step]();
 else fail(`Usage: bun scripts/ci/prepare.ts <${PREPARE_STEPS.join('|')}>`);

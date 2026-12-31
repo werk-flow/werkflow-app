@@ -13,18 +13,20 @@ async function JobListFrame({ children }: { children: ReactNode }) {
   if (!membership) return <ListPage title={ROLE_NAMES['/auftraege'].office}>{children}</ListPage>;
   if (!canDoOfficeWork(membership.role))
     return (
-      <PageHeaderSlotProvider key={membership.orgId}>
-        <ListPage
-          title={ROLE_NAMES['/auftraege'].field}
-          summary={<PageHeaderSlot />}
-          phoneRefresh={{ label: JOB_LIST_REFRESH }}
-        >
-          {children}
-        </ListPage>
-      </PageHeaderSlotProvider>
+      <PageActionProvider>
+        <PageHeaderSlotProvider key={membership.orgId}>
+          <ListPage
+            title={ROLE_NAMES['/auftraege'].field}
+            summary={<PageHeaderSlot />}
+            phoneRefresh={{ label: JOB_LIST_REFRESH }}
+          >
+            {children}
+          </ListPage>
+        </PageHeaderSlotProvider>
+      </PageActionProvider>
     );
   return (
-    <>
+    <PageHeaderSlotProvider key={membership.orgId}>
       <Suspense fallback={null}>
         <UrlFlashBanner
           paramKey="deleted_job"
@@ -36,7 +38,7 @@ async function JobListFrame({ children }: { children: ReactNode }) {
         />
       </Suspense>
       <OfficeJobList>{children}</OfficeJobList>
-    </>
+    </PageHeaderSlotProvider>
   );
 }
 
@@ -44,10 +46,8 @@ async function JobListFrame({ children }: { children: ReactNode }) {
 // can then keep one copy of the table in place until the page has its rows.
 export default function JobListLayout({ children }: { children: ReactNode }) {
   return (
-    <PageActionProvider>
-      <Suspense fallback={<AuftraegePageSkeleton />}>
-        <JobListFrame>{children}</JobListFrame>
-      </Suspense>
-    </PageActionProvider>
+    <Suspense fallback={<AuftraegePageSkeleton />}>
+      <JobListFrame>{children}</JobListFrame>
+    </Suspense>
   );
 }

@@ -66,6 +66,20 @@ jobs:
         with:
           path: ${{ steps.mobile.outputs.cache-paths }}
           key: ${{ steps.mobile.outputs.cache-key }}
+      # A run of one platform tests only a module that differs from main. A failed comparison tests it too.
+      - name: Test the native modules on the host
+        if: (!cancelled()) && matrix.part == 1
+        env:
+          PLATFORM: ${{ inputs.platform }}
+        run: |
+          export ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar"
+          cd apps/mobile/modules
+          [ -z "$PLATFORM" ] || git fetch --quiet --depth=1 origin main
+          due() { [ -z "$PLATFORM" ] || ! git diff --quiet FETCH_HEAD HEAD -- "$1"; }
+          if due dictation; then dictation/tests/check-android.sh; fi
+          # Robolectric needs Java 21 for Android 16. The app and the check above use the runner's 17.
+          export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH"
+          if due text-insertion; then python3 text-insertion/tests/check-android.py; fi
 
   ios:
     name: iOS app ${{ matrix.part }}
@@ -112,3 +126,13 @@ jobs:
         run: bun apps/mobile/e2e/run.ts ios-device
       - name: Check privacy reasons and list encryption
         run: bun apps/mobile/e2e/ios-release.ts apps/mobile/ios/build/Build/Products/Release-iphoneos/*.app
+      - name: Test the native modules on the host
+        if: (!cancelled())
+        env:
+          PLATFORM: ${{ inputs.platform }}
+        run: |
+          cd apps/mobile/modules
+          [ -z "$PLATFORM" ] || git fetch --quiet --depth=1 origin main
+          due() { [ -z "$PLATFORM" ] || ! git diff --quiet FETCH_HEAD HEAD -- "$1"; }
+          if due dictation; then dictation/tests/check-ios.sh; fi
+          if due text-insertion; then text-insertion/tests/check-ios.sh; fi

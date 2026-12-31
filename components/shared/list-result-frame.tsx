@@ -19,6 +19,8 @@ type Row = {
   link?: Omit<ComponentProps<typeof Link>, 'children'>;
   /** A row without a link opens and closes what stands below it; its disclosure does the same. */
   onToggle?: (() => void) | undefined;
+  /** An action or its placeholder below the summary, before the divider. */
+  below?: ReactNode;
   /** Further information and controls outside the link. */
   children?: ReactNode;
 };
@@ -32,23 +34,14 @@ export function ListEndControl({ children }: { children: ReactNode }) {
   );
 }
 
-/** A disclosure, the record and its actions have independent hit areas. */
-export function ListResultFrame({
+function ResultSummary({
   title,
   status,
   subtitle,
   meta,
-  leading,
-  actions,
-  indented,
-  loading = false,
-  pending,
-  selected,
-  link,
-  onToggle,
-  children,
-}: Row) {
-  const summary = (
+  loading,
+}: Pick<Row, 'title' | 'status' | 'meta' | 'loading'> & { subtitle: string | undefined }) {
+  return (
     <>
       <div className="flex items-center gap-3">
         {loading ? (
@@ -89,6 +82,28 @@ export function ListResultFrame({
       )}
     </>
   );
+}
+
+/** A disclosure, the record and its actions have independent hit areas. */
+export function ListResultFrame({
+  title,
+  status,
+  subtitle,
+  meta,
+  leading,
+  actions,
+  indented,
+  loading = false,
+  pending,
+  selected,
+  link,
+  onToggle,
+  below,
+  children,
+}: Row) {
+  const summary = (
+    <ResultSummary title={title} status={status} subtitle={subtitle} meta={meta} loading={loading} />
+  );
   return (
     <div {...unconfirmedMarker(pending)} className={cn(selected && '-mx-4 bg-accent px-4 sm:-mx-6 sm:px-6')}>
       <div className={cn(indented && 'pl-4')}>
@@ -96,7 +111,7 @@ export function ListResultFrame({
           {loading && leading ? <div className="invisible">{leading}</div> : leading}
           <ListRow
             variant="result"
-            className="min-w-0 flex-1"
+            className={cn('min-w-0 flex-1', below && 'pb-2')}
             interactive={Boolean(link || onToggle)}
             onClick={onToggle}
             skeleton={loading}
@@ -108,6 +123,7 @@ export function ListResultFrame({
             <ListEndControl>{loading ? <Skeleton className="size-4" /> : actions}</ListEndControl>
           )}
         </div>
+        {below && <div className="pb-3">{below}</div>}
         {!loading && children}
       </div>
     </div>

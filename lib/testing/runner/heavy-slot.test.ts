@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
@@ -40,6 +40,7 @@ import {
 const GIB = 1024 ** 3;
 
 afterEach(endAll);
+afterEach(() => mock.restore());
 
 test('CI and a command already inside a slot take no slot; a machine without flock is told apart', () => {
   const available = () => true;
@@ -51,6 +52,7 @@ test('CI and a command already inside a slot take no slot; a machine without flo
 
 // CI lints two parts of the repository at a time (lintLanes in heavy-command.ts).
 test('two lanes run two commands at the same time, every command runs, and the first failure in order is the result', async () => {
+  const reported = spyOn(console, 'error').mockImplementation(() => {});
   const folder = temporaryDirectory('werkflow-lanes-');
   const asked = join(folder, 'asked');
   const answered = join(folder, 'answered');
@@ -69,6 +71,13 @@ test('two lanes run two commands at the same time, every command runs, and the f
   );
   expect(await run).toBe(3);
   expect(readdirSync(folder).toSorted()).toEqual(['answered', 'asked', 'last']);
+  // Each failed command is named, the one that passed is not.
+  expect(
+    reported.mock.calls
+      .flat()
+      .map((line) => String(line).slice(0, 28))
+      .toSorted(),
+  ).toEqual(['[heavy-slot] exit 3: sh -c e', '[heavy-slot] exit 4: sh -c r']);
 });
 
 test('a command that cannot start ends the run only after the commands beside it ended', async () => {

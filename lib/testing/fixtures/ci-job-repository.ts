@@ -45,7 +45,8 @@ export const git = (root: string, ...args: string[]): string =>
 
 /**
  * A clean repository with this checkout's job.ts and run.ts and its lib, whose verify.ts is a fake
- * gate: it writes the environment it sees to $ENV_DUMP_DIR/<group list>.json and passes every group.
+ * gate: it writes the environment and the arguments it sees to $ENV_DUMP_DIR/<group list>.json and
+ * .arguments.json, and passes every group.
  * The build's package scripts call it too. Its ci-plan.ts selects the migration-order gate in Fast,
  * one SQL group and one component area, unless PLAN_OUTPUT replaces that selection.
  */
@@ -67,6 +68,7 @@ if (process.env.CHANGE_CHECKOUT === 'commit')
   execFileSync('git', ['-c', 'user.name=ci', '-c', 'user.email=ci@example.invalid', 'commit', '--quiet', '--all', '--message', 'moved']);
 const groups = process.argv.includes('--group') ? process.argv[process.argv.indexOf('--group') + 1] : process.argv[2];
 writeFileSync(join(process.env.ENV_DUMP_DIR, groups + '.json'), JSON.stringify(process.env));
+writeFileSync(join(process.env.ENV_DUMP_DIR, groups + '.arguments.json'), JSON.stringify(process.argv.slice(2)));
 const report = join(process.env.ENV_DUMP_DIR, 'report.json');
 writeFileSync(report, JSON.stringify({ results: groups.split(',').map((groupId) => ({ groupId, status: 'passed', durationMs: 1 })) }));
 console.info('[verify] passed in 0.1 min (fake): ' + report);
@@ -74,7 +76,9 @@ console.info('[verify] passed in 0.1 min (fake): ' + report);
   );
   writeFileSync(
     join(root, 'scripts/ci-plan.ts'),
-    `import { appendFileSync } from 'node:fs';
+    `import { appendFileSync, writeFileSync } from 'node:fs';
+if (process.env.ENV_DUMP_DIR)
+  writeFileSync(process.env.ENV_DUMP_DIR + '/plan.arguments.json', JSON.stringify(process.argv.slice(2)));
 // PLAN_OUTPUT replaces the selection below.
 appendFileSync(process.env.GITHUB_OUTPUT, process.env.PLAN_OUTPUT ?? 'browser=false\\nfull=false\\nfull_reason=\\nshards=[]\\nstatic=static:migration-order\\nsql=sql:grants\\nselected_lint=\\nselected_static=static:migration-order\\nselected_unit=\\nselected_sql=sql:grants\\nselected_components=ui:contracts:work\\ncomponent_shards=[{"shard":1,"groups":"ui:contracts:work"}]\\nselected_invoices=\\nselected_devices=\\ntext_only=false\\n');
 `,
@@ -124,7 +128,6 @@ export function planOf(root: string, overrides: Partial<CiResult> = {}): CiResul
     groups: [],
     planReason: 'Selection by diff',
     reusedFrom: null,
-    listGrowthApproved: false,
     producer: 'github-actions',
     runUrl: RUN_URL,
     startedAt: '2026-11-20T20:00:00.000Z',

@@ -102,7 +102,7 @@ create function pg_temp.causes(month date, replaces uuid default null, org integ
 $$;
 create function pg_temp.close(month date, shown text, replaces uuid default null, key uuid default gen_random_uuid(),
   org integer default 10) returns uuid language sql as $$
-  select app_private.close_accounting_export(pg_temp.id(1), pg_temp.id(org), key, month,
+  select public.close_accounting_export(pg_temp.id(1), pg_temp.id(org), key, month,
     (month + interval '1 month - 1 day')::date, shown, replaces);
 $$;
 create function pg_temp.fingerprint(month date, replaces uuid default null, org integer default 10) returns text language sql as $$
@@ -369,7 +369,7 @@ begin
     format('select public.list_accounting_months(%L, %L)', pg_temp.id(1), pg_temp.id(11)), 'not_authorized');
   foreach actor in array array[3, 4] loop
     foreach call in array array['public.list_accounting_months(%L, %L)', 'public.preview_accounting_export(%L, %L, ''2026-01-01'', ''2026-01-31'')',
-      'app_private.close_accounting_export(%L, %L, gen_random_uuid(), ''2026-01-01'', ''2026-01-31'', '''')'] loop
+      'public.close_accounting_export(%L, %L, gen_random_uuid(), ''2026-01-01'', ''2026-01-31'', '''')'] loop
       perform pg_temp.refused(format('%s by actor %s', call, actor), format('select ' || call, pg_temp.id(actor),
         pg_temp.id(10)), 'not_authorized');
     end loop;

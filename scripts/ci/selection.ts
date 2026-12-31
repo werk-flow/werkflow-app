@@ -26,6 +26,8 @@ export function changedSince(
   head: string,
 ):
   | {
+      /** The commit the change starts from. */
+      mergeBase: string;
       files: string[];
       rowChanges: string[];
       dependencies: Record<string, DependencyChange>;
@@ -39,6 +41,7 @@ export function changedSince(
       .split('\0')
       .filter(Boolean);
     return {
+      mergeBase,
       files,
       rowChanges: registryRowChanges(files, {
         before: (file) => git('show', `${mergeBase}:${file}`),
@@ -104,18 +107,23 @@ export async function prepareSelection(repository: string) {
     .filter(Boolean);
   const planner = await prepareRepositoryPlan(repository, groups, paths);
   return (diff: SelectionDiff) => {
-    const change = diff.kind === 'change' ? changedSince(git, diff.base, diff.head) : { files: [] };
+    const change =
+      diff.kind === 'change' ? changedSince(git, diff.base, diff.head) : { files: [], mergeBase: undefined };
     const plan = planner(change, diff.kind === 'full' ? diff.reason : undefined);
     return {
       groups,
       plan: plan.plan,
       fast: plan.fast,
       durations: plan.durations,
+      mergeBase: change?.mergeBase,
       get invoices() {
         return plan.invoices;
       },
       get devices() {
         return plan.devices;
+      },
+      get wholeAreas() {
+        return plan.wholeAreas;
       },
     };
   };

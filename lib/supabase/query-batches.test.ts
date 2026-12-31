@@ -6,6 +6,7 @@ import {
   readCompleteRows,
   BATCH_CONCURRENCY,
   ID_BATCH_SIZE,
+  LIST_ROW_CAP,
   readAllRows,
   readInBatches,
   inFilterLength,
@@ -215,6 +216,46 @@ test('a complete read reports overflow instead of silently truncating, and keeps
   const failed = await readAllRows(async () => ({ data: null, error: { message: 'boom' } }), { cap: 10 });
   expect(failed).toEqual({ data: [], error: { message: 'boom' }, overflow: false });
   await expect(readAllRows(async () => ({ data: [], error: null }), { cap: 0 })).rejects.toThrow();
+});
+
+test('a page without rows and without an error fails the read, and an empty list does not', async () => {
+  const full = Array.from({ length: ROW_PAGE_SIZE }, (_, id) => ({ id }));
+  const missingFrom = (first: number) => async (from: number) => ({
+    data: from >= first ? null : full,
+    error: null,
+  });
+  for (const first of [0, ROW_PAGE_SIZE]) {
+    const read = await readAllRows(missingFrom(first), { cap: LIST_ROW_CAP });
+    expect(read).toMatchObject({ data: [], error: { code: 'missing_page' }, overflow: false });
+    const complete = await readCompleteRows(missingFrom(first), LIST_ROW_CAP);
+    expect(complete).toMatchObject({ data: [], error: { code: 'missing_page' } });
+  }
+  expect(await readCompleteRows(async () => ({ data: [], error: null }), LIST_ROW_CAP)).toEqual({
+    data: [],
+    error: null,
+    complete: true,
+  });
+  const batched = await readInBatches(
+    ['a', 'b'],
+    async ([id = '']) => ({ data: id === 'b' ? null : [{ id }], error: null }),
+    1,
+  );
+  expect(batched).toMatchObject({ data: [], error: { code: 'missing_page' } });
+});
+
+test('supabase-js answers an empty 404 with neither rows nor an error', async () => {
+  const request: typeof fetch = Object.assign(async () => new Response('', { status: 404 }), {
+    preconnect: () => {},
+  });
+  const client = createClient<Database, 'public'>('http://127.0.0.1:54321', 'isolated-test-key', {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: request },
+  });
+  const read = await readCompleteRows(
+    (from, to) => client.from('jobs').select('id').order('id').range(from, to),
+    LIST_ROW_CAP,
+  );
+  expect(read).toMatchObject({ data: [], error: { code: 'missing_page' } });
 });
 
 test('complete readers expose overflow as failure instead of returning a partial set', async () => {
