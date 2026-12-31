@@ -1,6 +1,12 @@
 // Rule test: the numbers that compare two Boat machines come from the machine's own counters.
+// check:changed scans scripts/boat/machine-speed.ts
 import { expect, test } from 'bun:test';
-import { machineReading, machineSpeed } from './machine-speed';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { temporaryDirectory } from '../temporary-directory';
+import { isSlow, machineReading, machineSpeed } from './machine-speed';
 
 const cpuinfo =
   'processor\t: 0\nmodel name\t: Example CPU @ 2.00GHz\n\nprocessor\t: 1\nmodel name\t: Example CPU @ 2.00GHz\n';
@@ -30,3 +36,36 @@ test('counters the machine does not show read as unknown or zero, never as a fai
     stealPercent: 0,
   });
 });
+
+test('a machine is slow over 32 ms, and one without a reading is not', () => {
+  expect([null, 31, 32, 33].map(isSlow)).toEqual([false, false, false, true]);
+});
+
+// Linux only, as every Boat machine: the script reads /proc.
+test.skipIf(process.platform !== 'linux')(
+  "a report's machine-speed.json holds the readings the workstation took before the checkout",
+  () => {
+    const checkout = temporaryDirectory('boat-speed-');
+    const report = '.agent-logs/verification/report';
+    mkdirSync(join(checkout, report), { recursive: true });
+    writeFileSync(join(checkout, 'samples'), '900 2.5\n');
+    writeFileSync(join(checkout, 'folders'), `${report}\n`);
+    const startChecks = [
+      { probeMs: 41, outcome: 'swapped' },
+      { probeMs: null, outcome: 'kept' },
+    ];
+    const script = join(import.meta.dir, '../../../scripts/boat/machine-speed.ts');
+    for (const args of [
+      ['begin', 'speed'],
+      ['end', 'speed', 'samples', 'folders'],
+    ])
+      expect(
+        spawnSync(process.execPath, [script, ...args], {
+          cwd: checkout,
+          env: { ...process.env, WERKFLOW_BOAT_START_CHECKS: JSON.stringify(startChecks) },
+        }).status,
+      ).toBe(0);
+    const speed: unknown = JSON.parse(readFileSync(join(checkout, report, 'machine-speed.json'), 'utf8'));
+    expect(speed).toMatchObject({ meanLoad: 2.5, startChecks });
+  },
+);

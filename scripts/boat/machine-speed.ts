@@ -1,14 +1,16 @@
 // Runs on a Boat machine for scripts/boat/remote-verify.sh. `begin <file>` writes the machine's first
 // reading. `end <file> <samples> <folders>` prints how fast the machine was since then and writes it
-// as machine-speed.json into each new report folder (lib/testing/boat/machine-speed.ts).
+// as machine-speed.json into each new report folder (lib/testing/boat/machine-speed.ts), with the
+// readings the workstation took before the checkout (WERKFLOW_BOAT_START_CHECKS).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { probe } from '../../lib/testing/boat/machine-probe';
 import {
   machineReading,
   machineReadingSchema,
   machineSpeed,
-  probe,
+  startChecksSchema,
 } from '../../lib/testing/boat/machine-speed';
 
 const [mode, file = '', samples = '', folders = ''] = process.argv.slice(2);
@@ -22,7 +24,8 @@ else {
     .split('\n')
     .filter(Boolean)
     .map((line) => Number(line.split(' ')[1]));
-  const speed = machineSpeed(before, read(0), loads);
+  const startChecks = startChecksSchema.parse(JSON.parse(process.env.WERKFLOW_BOAT_START_CHECKS ?? '[]'));
+  const speed = { ...machineSpeed(before, read(0), loads), startChecks };
   console.log(
     `[boat] ${speed.model}, ${speed.cores} cores: speed check ${speed.probeMs} ms, busy ${speed.busyPercent}%, disk wait ${speed.diskWaitPercent}%, steal ${speed.stealPercent}%, mean load ${speed.meanLoad}`,
   );

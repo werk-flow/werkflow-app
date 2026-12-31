@@ -36,7 +36,9 @@ import { boatArguments, BOAT_SQL_ONLY } from './boat-arguments';
 import { cheapLocalReason, singleSqlRun, WALL_CLOCK_GROUP, wallClockGroup } from './boat-plan';
 import { runOrFetchFinished } from './finished-groups';
 import { gitEnvironment } from './git-environment';
-import { acquireMachine, runLife, withMachine, withSecondMachine } from './run-machine';
+import type { StartCheck } from './machine-speed';
+import { acquireMachine, runLife, startRunMachine, withMachine, withSecondMachine } from './run-machine';
+import { checkedMachine } from './start-check';
 import { groupSecondsOf, readGroupDurations } from '../selection/group-durations';
 
 // `bun run test:verify` runs on a short-lived Boat machine when this workstation has a Boat key
@@ -664,25 +666,34 @@ export async function importResults(
   }
 }
 
-/** A fresh machine, announced, or Boat's unavailability. */
+/**
+ * A fresh machine, announced and checked for its speed, or Boat's unavailability. `run` holds the
+ * readings of the whole run, so a second attempt swaps no second time, and the commit it tests.
+ */
 async function startMachine(
   client: BoatClient,
   repository: string,
   signal: AbortSignal,
+  run: { checks: StartCheck[]; head: string | null },
 ): Promise<Machine | BoatUnavailable> {
-  const started = Date.now();
-  try {
-    const machine = await acquireMachine(client, {
-      repository,
-      from: SNAPSHOT_NAME,
-      name: `verify-${repository.split('/').at(-1) ?? 'checkout'}`,
-      log: say,
-      signal,
-    });
+  const announced = async (start: typeof acquireMachine, stop: AbortSignal) => {
+    const started = Date.now();
+    const name = `verify-${repository.split('/').at(-1) ?? 'checkout'}`;
+    const machine = await start(client, { repository, from: SNAPSHOT_NAME, name, log: say, signal: stop });
     say(
       `Running on Boat machine ${machine.id} (large), ready in ${((Date.now() - started) / 1000).toFixed(1)} s.`,
     );
     return machine;
+  };
+  try {
+    const first = await announced(acquireMachine, signal);
+    return await checkedMachine(
+      first,
+      signal,
+      run.checks,
+      (stop) => announced(startRunMachine, stop),
+      run.head,
+    );
   } catch (error) {
     return unavailable(error, signal);
   }
@@ -711,8 +722,9 @@ export async function runOnBoat(input: {
   // packRun read the repository with git, so its .git entry exists.
   const form = lstatSync(join(repository, '.git')).isFile() ? 'linked' : 'main';
   const client = retryingStart(boatClient(input.key, boatBudget(input.use)), { signal, log: say });
+  const checks: StartCheck[] = [];
   return withSecondMachine(say, async () => {
-    const machine = await startMachine(client, repository, signal);
+    const machine = await startMachine(client, repository, signal, { checks, head: packed.tested });
     if ('unavailable' in machine) return machine;
     return withMachine(
       machine,
@@ -728,7 +740,8 @@ export async function runOnBoat(input: {
           );
           const result = await runOrFetchFinished(
             { ...machine, repository },
-            command.join(' '),
+            // machine-speed.json keeps the readings (scripts/boat/machine-speed.ts).
+            `WERKFLOW_BOAT_START_CHECKS=${shellQuote(JSON.stringify(checks))} ${command.join(' ')}`,
             { stdout: (text) => process.stdout.write(text), stderr: (text) => process.stderr.write(text) },
             signal,
             (name) => importResults(machine, { folder, repository }, { signal, log: say }, name),

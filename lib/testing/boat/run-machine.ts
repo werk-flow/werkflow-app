@@ -48,15 +48,27 @@ export function runLife(
   };
 }
 
+type RunMachine = StartQueue & { repository: string; from: string; name: string };
+
+/** The label by which a later run of the same checkout finds this one's leftovers. */
+function checkoutLabel(repository: string): string {
+  return createHash('sha256').update(`${hostname()}\0${repository}`).digest('hex').slice(0, 16);
+}
+
+/** A machine for a run of the checkout. It deletes no leftover, so a run can hold a first machine beside it. */
+export async function startRunMachine(client: BoatClient, input: RunMachine): Promise<Machine> {
+  const machine = await createMachine(client, {
+    ...input,
+    ttlSeconds: MACHINE_TTL_SECONDS,
+    purpose: 'run',
+    labels: { checkout: checkoutLabel(input.repository) },
+  });
+  return { ...machine, repository: input.repository };
+}
+
 /** The workspace lock excludes another run here. Only this checkout's leftovers may be deleted. */
-export async function acquireMachine(
-  client: BoatClient,
-  input: StartQueue & { repository: string; from: string; name: string },
-): Promise<Machine> {
-  const checkout = createHash('sha256')
-    .update(`${hostname()}\0${input.repository}`)
-    .digest('hex')
-    .slice(0, 16);
+export async function acquireMachine(client: BoatClient, input: RunMachine): Promise<Machine> {
+  const checkout = checkoutLabel(input.repository);
   input.signal.throwIfAborted();
   input.log(client.withinBudget().line);
   for (const { id, labels } of await client.list({ purpose: 'werkflow-verify', checkout }, input.signal)) {
@@ -71,13 +83,7 @@ export async function acquireMachine(
     });
   }
   input.signal.throwIfAborted();
-  const machine = await createMachine(client, {
-    ...input,
-    ttlSeconds: MACHINE_TTL_SECONDS,
-    purpose: 'run',
-    labels: { checkout },
-  });
-  return { ...machine, repository: input.repository };
+  return startRunMachine(client, input);
 }
 
 /** A Ctrl-C during deletion must still prevent a local fallback. */

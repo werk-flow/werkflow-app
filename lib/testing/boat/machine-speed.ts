@@ -1,9 +1,29 @@
-import { createHash } from 'node:crypto';
-
 import { z } from '../../zod';
 
 // How fast the Boat machine of a run was, to find out why one `large` machine takes twice as long as
-// another for the same groups (werk-flow/werkflow-planning#1126). It measures and gates nothing.
+// another for the same groups (werk-flow/werkflow-planning#1126). The reading before the checkout also
+// decides whether the run swaps its machine once (start-check.ts). No reading fails a run.
+
+/**
+ * A machine that takes longer for the fixed hash is slow. Of 253 runs from 2026-12-20 to 30, 43 % of
+ * those over this limit took more than 1.25 times the usual time, and 9 % of the others.
+ */
+const SLOW_PROBE_MS = 32;
+
+/** Whether a reading of machine-probe.ts says slow. A machine without a reading does not count as slow. */
+export function isSlow(probeMs: number | null): boolean {
+  return probeMs !== null && probeMs > SLOW_PROBE_MS;
+}
+
+/** The readings a run took before its checkout, in order, each with what the run did then. */
+export const startChecksSchema = z.array(
+  z.object({
+    /** Null when the check gave no reading. */
+    probeMs: z.number().nullable(),
+    outcome: z.enum(['kept', 'swapped', 'swap failed']),
+  }),
+);
+export type StartCheck = z.infer<typeof startChecksSchema>[number];
 
 /** What the machine's counters say at one moment. */
 export const machineReadingSchema = z.object({
@@ -15,16 +35,6 @@ export const machineReadingSchema = z.object({
   ticks: z.array(z.number()),
 });
 type MachineReading = z.infer<typeof machineReadingSchema>;
-
-/** Hashes 64 MiB on one core, the same work on every machine. */
-export function probe(): number {
-  const block = Buffer.alloc(1024 * 1024);
-  const hash = createHash('sha256');
-  const started = performance.now();
-  for (let index = 0; index < 64; index++) hash.update(block);
-  hash.digest();
-  return Math.round(performance.now() - started);
-}
 
 /** The reading of a machine from its `/proc/cpuinfo` and `/proc/stat`. */
 export function machineReading(cpuinfo: string, stat: string, probeMs: number): MachineReading {
