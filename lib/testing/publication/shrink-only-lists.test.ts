@@ -1,6 +1,6 @@
 // check:changed scans lib/testing/{interaction-audit/baseline,journey-clicks,lab-shift-baseline}.json
 // check:changed scans lib/testing/skeleton-geometry/*.json
-// check:changed scans lib/testing/drift/{converted-files,unconverted-screens}.json lib/testing/drift/converted/*.json
+// check:changed scans lib/testing/drift/{converted-files,removed-views,unconverted-screens}.json lib/testing/drift/converted/*.json
 // Rule test: a shrink-only list never gains an entry or raises a ceiling against the publication base.
 // check:changed scans lib/ui/{forbidden-action,primary-actions,status-map}-baseline.json
 // check:changed scans eslint-rules/*-ratchet.json lib/{conventions,security}/*.json lib/testing/selection/change-triggers.ts
@@ -272,12 +272,24 @@ function refused(
     now,
     renamed = {},
     waiting = [],
-  }: { held: string[]; now: string[]; renamed?: Record<string, string>; waiting?: string[] },
+    reasons = [{}, {}],
+  }: {
+    held: string[];
+    now: string[];
+    renamed?: Record<string, string>;
+    waiting?: string[];
+    /** The reasons for removed views, on main and now. */
+    reasons?: readonly [Record<string, string>, Record<string, string>];
+  },
 ): string[] {
   const list = registered(id);
   return shrinkOnlyProblems(
-    (path) => (path === list.file ? JSON.stringify(base) : held.includes(path) ? '' : null),
     (path) => {
+      if (path === list.removedViews) return JSON.stringify(reasons[0]);
+      return path === list.file ? JSON.stringify(base) : held.includes(path) ? '' : null;
+    },
+    (path) => {
+      if (path === list.removedViews) return JSON.stringify(reasons[1]);
       if (path === list.file) return JSON.stringify(current);
       if (path === list.startedOn) return JSON.stringify(waiting);
       if (path === list.folder) return null;
@@ -530,10 +542,13 @@ test('a converted file leaves its screen only when it is gone, and its new name 
   ).toEqual([`lost "admin-ki#${chat}", which was not deleted`]);
 });
 
+const STAYS =
+  'whose page was not deleted: restore it, or say in lib/testing/drift/removed-views.json why this role or state is gone';
+
 test('a page that stays keeps the screen of every role and state', () => {
   const months = ['app/buchhaltung/page.tsx', 'components/months.tsx', 'components/filter.tsx'];
   const base = { 'admin-buchhaltung': months, 'buero-buchhaltung': months };
-  const lost = 'lost "buero-buchhaltung", whose page was not deleted';
+  const lost = `lost "buero-buchhaltung", ${STAYS}`;
   const change = (now: string[], renamed: Record<string, string> = {}) =>
     refused('converted screen files', [base, { 'admin-buchhaltung': now }], { held: months, now, renamed });
   expect(change(months)).toEqual([lost]);
@@ -549,7 +564,54 @@ test('a page that stays keeps the screen of every role and state', () => {
       now,
     });
   expect(close(['components/fields.tsx'])).toEqual([]);
-  expect(close(dialog['dialog-auftrag'])).toContain('lost "dialog-auftrag", whose page was not deleted');
+  expect(close(dialog['dialog-auftrag'])).toContain(`lost "dialog-auftrag", ${STAYS}`);
+});
+
+test('a view leaves a page that stays only with a reason, which excuses that view once', () => {
+  const component = 'components/months.tsx';
+  const months = ['app/buchhaltung/page.tsx', component];
+  const both = { 'admin-buchhaltung': months, 'buero-buchhaltung': months };
+  const admin = { 'admin-buchhaltung': months };
+  const why = 'The office opens the same view as the admin since both hold the same rights.';
+  const stated = { 'buero-buchhaltung': why };
+  type Reasons = Record<string, string>;
+  const change = (
+    lists: readonly [Tree, Tree],
+    reasons: readonly [Reasons, Reasons],
+    files: { now?: string[]; waiting?: string[] } = {},
+  ) => refused('converted screen files', lists, { held: months, now: months, reasons, ...files });
+  const lost = `lost "buero-buchhaltung", ${STAYS}`;
+  const nothing = (view: string): string =>
+    `explains "${view}", but this change removes no such view from a page that stays`;
+
+  expect(change([both, admin], [{}, stated])).toEqual([]);
+  expect(change([both, admin], [{}, {}])).toEqual([lost]);
+  expect(change([both, admin], [{}, { 'buero-buchhaltung': ' gone ' }])).toEqual([
+    'does not say why "buero-buchhaltung" is gone',
+  ]);
+  // A reason for another view, a misspelled one or a file leaves the loss refused, and matches nothing itself.
+  for (const other of ['buero-kunden', 'buero-buchhaltun', `buero-buchhaltung#${component}`])
+    expect(change([both, admin], [{}, { [other]: why }])).toEqual([lost, nothing(other)]);
+  // One reason excuses one view.
+  expect(change([both, { 'admin-start': months }], [{}, stated])).toEqual([
+    `lost "admin-buchhaltung", ${STAYS}`,
+  ]);
+  // A view that leaves with its page needs none.
+  expect(change([both, { 'admin-start': [component] }], [{}, {}], { now: [component] })).toEqual([]);
+  expect(change([both, { 'admin-start': [component] }], [{}, stated], { now: [component] })).toEqual([
+    nothing('buero-buchhaltung'),
+  ]);
+
+  // On main the reason stays as a record. It may go, and must go once the view is back, converted or not.
+  const back = 'calls "buero-buchhaltung" gone, which is still a screen';
+  expect(change([admin, admin], [stated, stated])).toEqual([]);
+  expect(change([admin, admin], [stated, {}])).toEqual([]);
+  expect(change([admin, both], [stated, stated])).toEqual([back]);
+  expect(change([admin, admin], [stated, stated], { waiting: ['buero-buchhaltung'] })).toEqual([back]);
+  // An old reason excuses no new loss, and none is written ahead of one.
+  expect(change([both, admin], [stated, stated])).toEqual([lost]);
+  expect(change([both, both], [{}, stated])).toEqual([back]);
+  expect(change([admin, admin], [{}, stated])).toEqual([nothing('buero-buchhaltung')]);
 });
 
 test('a converted screen leaves with its page once the unconverted list no longer names it', () => {

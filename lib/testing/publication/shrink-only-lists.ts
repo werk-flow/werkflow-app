@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import ts from 'typescript';
 import { z } from 'zod';
+import { casesWithoutReason } from '../../conventions/register-reasons';
 
 // The ratchet behind every list the repository calls shrink-only: debt,
 // assertion ceilings, and registries whose entries may leave but never join.
@@ -19,8 +20,8 @@ import { z } from 'zod';
 // `direction: 'grow'` ratchets the other way: entries may join, never leave,
 // as the converted screen files of the drift guard (docs/technical/drift-guard.md).
 // Code that moves takes its entries along: `movesWithFile` for debt that counts each case, `heldBack` for a
-// converted file that is renamed or deleted, or a screen that is gone, and `heldBy` for an entry that lives as
-// long as one file.
+// converted file that is renamed or deleted, or a screen that is gone (`removedViews` says why when its page
+// stays), and `heldBy` for an entry that lives as long as one file.
 
 /** A list's entries: a key, with its ceiling where the entry carries one. */
 export type ListEntries = ReadonlyMap<string, number | null>;
@@ -44,6 +45,8 @@ export type ShrinkOnlyList = {
   readonly heldBy?: (key: string) => string;
   /** The file whose list a grow-only entry started on: an entry that still stands there may not leave. */
   readonly startedOn?: string;
+  /** The file that says, by its screen, why a view is gone although its page stays (`removedViewProblems`). */
+  readonly removedViews?: string;
   /**
    * An entry may follow its code into a new file (`movedEntries`) only where the check counts every case, as a
    * number per file or a numbered fingerprint: an entry that excuses a whole file, or a name however often it
@@ -113,6 +116,7 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     extract: { kind: 'json', path: [] },
     direction: 'grow',
     startedOn: 'lib/testing/drift/unconverted-screens.json',
+    removedViews: 'lib/testing/drift/removed-views.json',
   },
   {
     id: 'pattern parts exceptions',
@@ -540,33 +544,41 @@ type Changes = {
   readonly renamed: ReadonlyMap<string, string>;
   /** The entries that still stand on the list they started on; null for a list whose entries never leave. */
   readonly waiting: ListEntries | null;
+  /** The views whose removal this change gives a reason for. */
+  readonly explained: ReadonlySet<string>;
 };
+
+/** Whether a page of the screen was deleted, or for a screen without a page any file of it. */
+function leftWithItsPage(screen: string, base: ListEntries, { isGone, renamed }: Changes): boolean {
+  const files = [...base.keys()].flatMap((key) =>
+    key.startsWith(`${screen}#`) ? [key.slice(screen.length + 1)] : [],
+  );
+  const pages = files.filter((path) => path.endsWith('/page.tsx'));
+  return (pages.length > 0 ? pages : files).some((path) => isGone(path) && !renamed.has(path));
+}
 
 /**
  * Why an entry may not leave a grow-only list, or null when it may. A screen leaves once it is off the list it
- * started on too and a page of it was deleted; one without a page needs any file of it deleted. A page that
- * stays keeps all its screens, because another role or state of it hides the missing one from every other
- * check. `<screen>#<file>` leaves when the file is gone and git names no successor; any other file stays with
- * its screen, or with another one when its screen is gone.
+ * started on too and its page was deleted (`leftWithItsPage`). A page that stays keeps all its screens, because
+ * another role or state of it hides the missing one from every other check: a view that is really gone leaves
+ * with a reason in the list's `removedViews`. `<screen>#<file>` leaves when the file is gone and git names no
+ * successor; any other file stays with its screen, or with another one when its screen is gone.
  */
 function heldBack(
   key: string,
   base: ListEntries,
   current: ListEntries,
-  { isGone, renamed, waiting }: Changes,
-  startedOn = '',
+  changes: Changes,
+  { startedOn, removedViews }: ShrinkOnlyList,
 ): string | null {
+  const { isGone, renamed, waiting, explained } = changes;
   const [screen = '', file] = key.split('#');
   if (!waiting) return '';
   if (file === undefined) {
     if (waiting.has(screen)) return `, which ${startedOn} still names: a screen leaves both when it is gone`;
-    const files = [...base.keys()].flatMap((other) =>
-      other.startsWith(`${screen}#`) ? [other.slice(screen.length + 1)] : [],
-    );
-    const pages = files.filter((path) => path.endsWith('/page.tsx'));
-    return (pages.length > 0 ? pages : files).some((path) => isGone(path) && !renamed.has(path))
+    return leftWithItsPage(screen, base, changes) || explained.has(screen)
       ? null
-      : ', whose page was not deleted';
+      : `, whose page was not deleted: restore it, or say in ${removedViews} why this role or state is gone`;
   }
   const successor = isGone(file) ? renamed.get(file) : file;
   if (successor === undefined) return null;
@@ -596,15 +608,46 @@ function lossProblems(
   changes: Changes,
 ): string[] {
   if (base === null) return [];
-  const { heldBy, startedOn } = list;
+  const { heldBy } = list;
   const held = new Set(heldBy && [...current.keys()].map(heldBy));
   return [...base.keys()].flatMap((key) => {
     if (current.has(key) || (heldBy && leftWithItsFile(heldBy(key), held, changes))) return [];
     const why = heldBy
       ? `: restore it, or list it under the new name when ${heldBy(key)} was renamed`
-      : heldBack(key, base, current, changes, startedOn);
+      : heldBack(key, base, current, changes, list);
     return why === null ? [] : [`${list.id} (${list.file}) lost "${key}"${why}`];
   });
+}
+
+/** The reasons for removed views, by the view's screen; a tree without the file holds none. */
+const viewReasons = (text: string | null): Readonly<Record<string, string>> =>
+  z.record(z.string(), z.string()).parse(JSON.parse(text ?? '{}'));
+
+/**
+ * What is wrong with the reasons for removed views. A new one excuses a view that this change takes off the
+ * list while its page stays, and nothing else. It then stays as a record, and goes once the view is back, so
+ * it never excuses a second loss.
+ */
+function removedViewProblems(
+  { id, removedViews }: ShrinkOnlyList,
+  reasons: Readonly<Record<string, string>>,
+  base: ListEntries,
+  current: ListEntries,
+  changes: Changes,
+): string[] {
+  const exists = (view: string): boolean => current.has(view) || changes.waiting?.has(view) === true;
+  const isExcused = (view: string): boolean =>
+    base.has(view) && !view.includes('#') && !leftWithItsPage(view, base, changes);
+  const problems = [
+    ...casesWithoutReason(reasons).map((view) => `does not say why "${view}" is gone`),
+    ...Object.keys(reasons)
+      .filter(exists)
+      .map((view) => `calls "${view}" gone, which is still a screen`),
+    ...[...changes.explained]
+      .filter((view) => !exists(view) && !isExcused(view))
+      .map((view) => `explains "${view}", but this change removes no such view from a page that stays`),
+  ];
+  return problems.map((problem) => `${id} (${removedViews}) ${problem}`);
 }
 
 /** The merge base with main, the branch every pull request merges into: what the change adds to. */
@@ -708,12 +751,21 @@ export function shrinkOnlyProblems(
     const current = entriesAt(list, readCurrent);
     if (current === null)
       return [`${list.id}: ${list.file} no longer holds the list; update SHRINK_ONLY_LISTS`];
-    if (list.direction === 'grow')
-      return lossProblems(list, base, current, {
-        isGone: (file) => readBase(file) !== null && !exists(file),
+    if (list.direction === 'grow') {
+      const { startedOn, removedViews } = list;
+      const reasons = viewReasons(removedViews ? readCurrent(removedViews) : null);
+      const before = viewReasons(removedViews ? readBase(removedViews) : null);
+      const changes = {
+        isGone: (file: string) => readBase(file) !== null && !exists(file),
         renamed,
-        waiting: list.startedOn ? jsonEntries(readCurrent(list.startedOn) ?? '[]', []) : null,
-      });
+        waiting: startedOn ? jsonEntries(readCurrent(startedOn) ?? '[]', []) : null,
+        explained: new Set(Object.keys(reasons).filter((view) => !Object.hasOwn(before, view))),
+      };
+      return [
+        ...lossProblems(list, base, current, changes),
+        ...removedViewProblems(list, reasons, base ?? new Map(), current, changes),
+      ];
+    }
     const moved =
       base && list.movesWithFile
         ? movedEntries(base, current, (file) => readBase(file) === null && exists(file))
