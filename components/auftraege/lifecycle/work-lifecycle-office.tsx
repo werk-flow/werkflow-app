@@ -286,7 +286,7 @@ function officeCheck(check: ReadinessDimension, onRetry: () => Promise<unknown>,
   const details = showState ? [state] : checkDetails(check);
   const detailClass = cn(
     'font-normal',
-    record ? 'ml-2 text-right' : 'block',
+    record ? 'ml-1.75 text-right' : 'block',
     (!record || check.state !== 'warning') && 'text-muted-foreground',
   );
   const words = (

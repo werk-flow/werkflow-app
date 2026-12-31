@@ -66,7 +66,7 @@ export const officeWorkLoading = (
                   <span {...skeletonProps('font-medium wrap-normal')}>
                     <span className="invisible">{name}</span>
                   </span>
-                  <span {...skeletonProps('ml-2 text-right')}>
+                  <span {...skeletonProps('ml-1.75 text-right')}>
                     <span className="invisible">{value}</span>
                   </span>
                 </div>

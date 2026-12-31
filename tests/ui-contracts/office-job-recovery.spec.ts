@@ -29,6 +29,8 @@ async function openJob(page: Page, answer: Answer = { failed: [] }) {
     { first: answer, readiness: { dimensions, unplannedReason, snapshot: [] } },
   );
   await openContractFixture(page, 'office-job-page');
+  // The page's code arrives after the first frame. A refresh before that has no earlier rows to keep.
+  await expect(page.getByRole('heading', { name: 'Heizkörper entlüften' })).toBeVisible();
 }
 
 /** What the server answers from now on; a retry reads it. */
