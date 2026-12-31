@@ -4,11 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { temporaryDirectory } from '../temporary-directory';
 import { parseRunnerArguments } from './runner-arguments';
-import {
-  backendOriginFromUrl,
-  validateDiagnosticProvenance,
-  validateExecutedSelection,
-} from '../evidence/test-evidence';
+import { validateDiagnosticProvenance, validateExecutedSelection } from '../evidence/test-evidence';
 
 describe('runner argument and evidence boundaries', () => {
   for (const argument of [

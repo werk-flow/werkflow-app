@@ -57,3 +57,13 @@ test('Boat-only SQL requires one fresh registered group and normal local-target 
     expect(status).toBe(1);
   }
 });
+
+test('verify explains a Boat refusal once before waiting for a local slot', () => {
+  const { status, stdout } = verify();
+  expect(stdout.trim().split('\n')).toEqual([
+    'Boat requested',
+    '[verify] BOAT IS UNAVAILABLE: Daily budget exhausted.',
+    'Slot requested',
+  ]);
+  expect(status).toBe(77);
+});

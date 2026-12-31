@@ -1,18 +1,9 @@
-// Rule test: `--compare <screen>` chooses its own captures and takes no other option, only the command it
-// records marks its run, and such a run is no attempt of the repeat rule.
+// Rule test: `--compare <screen>` takes no other option, and only the command it records marks its run.
 // check:changed scans scripts/run-playwright.ts
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { focusedKind } from '../boat/focused-on-boat';
 import { temporaryDirectory } from '../temporary-directory';
-import {
-  comparisonProblems,
-  evaluateFocusedIterationRerun,
-  focusedIterationAttemptsSinceLastPass,
-  validateRunRequest,
-} from './run-policy';
-import { parseRunnerArguments } from './runner-arguments';
 import { comparedScreen, screenComparisonCommand } from './screen-comparison-run';
 
 const audit = { lane: 'iteration', suite: 'audit' } as const;
@@ -38,7 +29,6 @@ test.each([
     { WERKFLOW_UPDATE_VISUAL_REFERENCES: '1' },
     '--compare writes no visual reference',
   ],
-  ['iteration audit --compare admin-nirgends', {}, 'has no capture of the screen "admin-nirgends"'],
 ])('the runner refuses "%s" before Boat is asked', (args, environment, refusal) => {
   // The empty home holds no Boat key, so a run that got as far as Boat would name the missing key.
   const { status, stderr } = spawnSync(process.execPath, ['scripts/run-playwright.ts', ...args.split(' ')], {

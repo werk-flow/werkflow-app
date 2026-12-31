@@ -1,15 +1,9 @@
-// Rule test: only a focused update run rewrites a visual reference, and an update run is no attempt.
+// Rule test: only a focused update run rewrites a visual reference, and an update passes no verification.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { directGroupRetryProblem } from '../evidence/group-qualification';
-import { focusedIterationAttemptsSinceLastPass } from './run-policy';
-import {
-  isVisualReferenceUpdateRun,
-  VISUAL_REFERENCE_UPDATE_ENV,
-  visualReferenceUpdateCommand,
-  visualReferenceUpdateMode,
-} from './visual-reference-updates';
+import { VISUAL_REFERENCE_UPDATE_ENV, visualReferenceUpdateMode } from './visual-reference-updates';
 
 test('only an explicit focused iteration rewrites visual references', () => {
   expect(
@@ -31,17 +25,27 @@ test('the audit suite takes its snapshot mode from the update policy', () => {
   expect(config).toContain('updateSnapshots: visualReferenceUpdateMode(process.env)');
 });
 
-const visualTitles = ['@AUDIT-VISUAL rendered references of every page family › dashboard'];
-function iterationRun(runKey: string, command: string, status: string) {
-  return {
-    runKey,
-    lane: 'iteration' as const,
-    suite: 'audit' as const,
+test('an update cannot turn a failed verification green: the verification must pass on its own as a separate attempt', () => {
+  const failedVerification = {
+    runKey: 'verify-1',
+    groupId: 'audit:visual',
+    candidateFingerprint: 'references-before',
     target: 'local' as const,
-    command,
-    status,
-    selectedTestIds: visualTitles,
-    classification: 'harness' as const,
-    classifiedAt: '2026-10-03T15:00:00.000Z',
+    status: 'failed' as const,
+    startedAt: '2026-10-03T15:00:00.000Z',
+    retainedAt: '2026-10-03T15:05:00.000Z',
+    cleanedAt: '2026-10-03T15:06:00.000Z',
   };
-}
+  const retry = (candidateFingerprint: string) =>
+    directGroupRetryProblem({
+      groupId: 'audit:visual',
+      target: 'local',
+      candidateFingerprint,
+      runs: [failedVerification],
+      recoveredRunKeys: [],
+    });
+  // An update that rewrote nothing leaves the inputs unchanged: the repeat stays refused.
+  expect(retry('references-before')).toContain('an unchanged repeat is not a repair');
+  // Accepted references are new inputs: the next verification is a first attempt that must pass by itself.
+  expect(retry('references-after')).toBeUndefined();
+});

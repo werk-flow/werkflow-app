@@ -583,6 +583,20 @@ test('reads a module only a fixture string imports', () => {
   expect(run.output).toContain(`[unit-reads] ${walked} reads components/ui/button.tsx (readFileSync)`);
 });
 
+test('a read fails its file when git cannot list the repository files, instead of passing unchecked', async () => {
+  const folder = temporaryDirectory('read-guard-git-');
+  const reading = probe(
+    folder,
+    'reading.test.ts',
+    `import { test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+test('reads', () => { readFileSync(root + '/package.json', 'utf8'); });`,
+  );
+  const run = await runProbesWith({ GIT_DIR: join(folder, 'no-repository') }, reading);
+  expect(run.code, run.output).toBe(1);
+  expect(run.output).toContain('[unit-listings] git ls-files failed');
+});
+
 test('a failed file list leaves the same read unchecked so it still throws', async () => {
   const folder = temporaryDirectory('read-guard-git-repeat-');
   const reading = probe(

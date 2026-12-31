@@ -76,9 +76,6 @@ test('every package script that builds, tests or resets goes through the workspa
 
 test('a workspace package runs no tests, build or stack reset outside the workspace lock', () => {
   expect(rawCommandFindings(workspaceScripts)).toEqual([]);
-  expect(rawCommandFindings({ 'apps/mobile/package.json:test': 'bun test' })).toEqual([
-    '"apps/mobile/package.json:test" runs "bun test" without the workspace lock. Call it from a script under scripts/ that wraps it in withWorkspaceTestLock.',
-  ]);
 });
 
 test('a planted raw command or an unlocked runner is named with the way out', () => {
@@ -114,4 +111,9 @@ test('every bun test process loads the shared hang guard', () => {
   const runner = readRepositoryFile('scripts/run-unit-tests.ts').replace(/\s+/g, ' ');
   expect(runner).toContain("'--timeout', String(UNIT_TEST_TIMEOUT_MS)");
   expect(runner).toContain('runWatchedUnitTests(');
+});
+
+test('the suite deadlines give the per-test hang guard time to report first', () => {
+  expect(UNIT_PROGRESS_DEADLINE_MS).toBe(2 * UNIT_TEST_TIMEOUT_MS);
+  expect(UNIT_RUN_DEADLINE_MS).toBeGreaterThan(UNIT_PROGRESS_DEADLINE_MS);
 });

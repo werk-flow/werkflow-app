@@ -7,20 +7,8 @@ import {
   BROAD_CONVENTION_FILES,
   BROAD_RUN_REFUSAL,
   HEAVY_SLOT_VARIABLE,
-  isBroadUnitRun,
-  mayRunBroadly,
-  selectedUnitFiles,
   unitRunParts,
 } from './unit-run-weight';
-
-const ROOT = '/repo';
-const conventions = Array.from(
-  { length: BROAD_CONVENTION_FILES + 1 },
-  (_, n) => `lib/conventions/rule-${n}.test.ts`,
-);
-const others = Array.from({ length: 200 }, (_, n) => `lib/time-tracking/entry-${n}.test.ts`);
-const files = [...conventions, ...others, 'packages/domain/src/berlin.test.ts'];
-const broad = (...args: string[]): boolean => isBroadUnitRun(selectedUnitFiles(args, files, ROOT));
 
 test('the whole suite runs in two processes, each file once and in order, and a single file in one', () => {
   const suite = [

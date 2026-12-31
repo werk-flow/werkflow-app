@@ -1,9 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import type { GroupTimingRequirements } from '../selection/test-groups';
 
 import {
   defaultTargetForSuite,
-  retainPerformanceTrace,
   evaluateFocusedIterationRerun,
   validateFocusedSelection,
   validateRunRequest,

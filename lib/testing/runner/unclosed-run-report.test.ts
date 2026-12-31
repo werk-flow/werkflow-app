@@ -1,14 +1,7 @@
 import { expect, test } from 'bun:test';
-import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { runSessionCommand } from '../local-stack/test-session';
-import {
-  createUnclosedRunWatch,
-  programName,
-  startedCommand,
-  unclosedRunReport,
-  type StartedCommand,
-} from './unclosed-run-report';
+import { programName, startedCommand, unclosedRunReport, type StartedCommand } from './unclosed-run-report';
 
 test.each([
   // A process can set its own title.
