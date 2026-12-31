@@ -4,7 +4,6 @@ import { RecordNextStep, type RecordStep } from '@/components/shared/record-grou
 import type { RecordAction } from '@/components/shared/record-actions';
 import { useBanner } from '@/components/ui/banner';
 import type { usePendingTask } from '@/hooks/use-server-action';
-import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { writeInvoiceCredit, type CreditIntent } from '@/lib/incoming-invoices/credit-actions';
 import { creditEffect, creditError, creditProposal } from '@/lib/incoming-invoices/credit-copy';
@@ -14,6 +13,7 @@ import { formatGermanDate } from '@/lib/utils';
 import type { ComparisonRead } from './comparison';
 import { CreditDialog, useCreditOpening } from './credit-dialogs';
 import { ExpectedCredits } from './expected-credits';
+import { approvedVersion, useCreditSettlement } from './use-credit-settlement';
 
 export type CreditSource = {
   comparison?: ComparisonRead;
@@ -56,11 +56,11 @@ export function useInvoiceCredits(
   organizationId: string,
   task: ReturnType<typeof usePendingTask>,
   locked: boolean,
-  approved: (version: number) => void,
+  credits: CreditSource['credits'],
+  beginApproval: () => (approved: { decision: 'approve'; version: number }) => boolean,
 ) {
   const { showBanner } = useBanner();
-  // Approval changes the version. Settling an existing expectation only refreshes the record.
-  const settle = useSettleOnChange(record.state === 'approved' ? record : record.version);
+  const settle = useCreditSettlement(record.version, credits);
   const { opened, open, dismiss, retry } = useCreditOpening(organizationId);
   const [previous, retain] = useState<CreditIntent | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -82,7 +82,8 @@ export function useInvoiceCredits(
       if (review) freeze(review);
       const body = JSON.stringify(intent);
       const attemptKey = keys.get(body) ?? crypto.randomUUID();
-      const since = settle.markChange();
+      const since = settle.mark();
+      const showApproved = beginApproval();
       const result = await writeInvoiceCredit({ ...intent, organizationId, attemptKey }).catch(() => null);
 
       const code = result?.success ? null : (result?.error ?? 'unconfirmed');
@@ -106,9 +107,9 @@ export function useInvoiceCredits(
         return;
       }
       close();
-      if (intent.kind === 'expect' || (intent.kind === 'assign' && intent.approve))
-        approved(intent.version + 1);
-      if (await settle.confirmChange(since))
+      const version = approvedVersion(intent);
+      const shown = version === null || showApproved({ decision: 'approve', version });
+      if (shown && (await settle.confirm(intent, since)))
         showBanner({ variant: 'success', message: successMessage(intent) });
       setActive(null);
     });
@@ -142,7 +143,6 @@ type Props = {
 function ProposedStep({ source, record, approve, secondary, control, step }: Props) {
   const comparison = source.comparison ? use(source.comparison) : null;
   const data = source.credits ? use(source.credits) : null;
-  const proposal = creditProposal(comparison);
   const day = record.values?.skonto_until;
   const fallback = <RecordNextStep step={step} />;
   const match =
@@ -154,6 +154,7 @@ function ProposedStep({ source, record, approve, secondary, control, step }: Pro
   const version = control.reviewed?.version ?? record.version;
   const gross = control.reviewed?.gross ?? record.values?.gross_cents;
   if (gross == null) return fallback;
+  const proposal = creditProposal(comparison, gross, version);
   // A dispute keeps its reason in view. The comparison below still names the amount.
   const dispute = record.state === 'disputed' && step.kind !== 'loading' ? step : null;
   const common = { id: 'credit', disabled: 'disabled' in approve && Boolean(approve.disabled) };

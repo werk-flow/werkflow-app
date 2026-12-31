@@ -474,11 +474,12 @@ function paymentAnswer(invoice: InvoiceRecord): Promise<SupplierPayments | null>
   const entryId = window.entryRead === 'unrelated' ? id : other;
   const paid = mode === 'paid' ? 148750 : mode === 'partial' ? 10000 : 0;
   const amount = credit ? -(invoice.values?.gross_cents ?? 0) : 148750;
+  const setOffCents = mode === 'offset' ? 21420 : mode || credit ? 0 : (window.creditSetOff ?? 0);
   const balance: SupplierPayments = {
     dueDate: invoice.values?.due_date ?? null,
     daysOverdue: 0,
     agreedSkonto: credit ? null : { until: '2027-01-01', basisPoints: null, amountCents: null },
-    openCents: credit ? 0 : amount - paid - (mode === 'offset' ? 21420 : 0),
+    openCents: credit ? 0 : amount - paid - setOffCents,
     creditCents: credit && mode !== 'refunded' ? -amount : 0,
     owedCents: amount,
     reducibleCents: credit ? 0 : amount,
@@ -504,7 +505,7 @@ function paymentAnswer(invoice: InvoiceRecord): Promise<SupplierPayments | null>
             },
           ]
         : [],
-    setOffCents: mode === 'offset' ? 21420 : 0,
+    setOffCents,
     offsets:
       mode === 'offset' || mode === 'offset-undone'
         ? [

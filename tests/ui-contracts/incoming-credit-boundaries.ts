@@ -9,6 +9,8 @@ declare global {
     unknownCredit?: boolean;
     changedCredit?: boolean;
     deferCredit?: boolean;
+    /** What the assigned credits set off against the invoice, for the payment fixture's balance. */
+    creditSetOff?: number;
     creditMode?:
       | 'full'
       | 'partial'
@@ -20,6 +22,7 @@ declare global {
       | 'two'
       | 'closed'
       | 'part_received'
+      | 'part_closed'
       | 'assigned'
       | 'assigned_failed'
       | 'released'
@@ -55,10 +58,17 @@ export function creditSnapshot(invoice: InvoiceRecord): {
       credits: Promise.resolve(mode === 'assigned_failed' ? null : []),
     };
   }
-  if (mode === 'one' || mode === 'two' || mode === 'closed' || mode === 'part_received') {
+  if (
+    mode === 'one' ||
+    mode === 'two' ||
+    mode === 'closed' ||
+    mode === 'part_received' ||
+    mode === 'part_closed'
+  ) {
     invoice.state = 'approved';
     invoice.approval_refusal = 'decision_not_allowed';
-    const rows = ['first', 'second'].slice(0, mode === 'two' ? 2 : mode === 'closed' ? 0 : 1);
+    const closed = mode === 'closed' || mode === 'part_closed';
+    const rows = ['first', 'second'].slice(0, mode === 'two' ? 2 : closed ? 0 : 1);
     const received_cents = mode === 'part_received' ? 11900 : 0;
     const open_cents = window.changedCredit ? 11900 : item.open_cents - received_cents;
     return {
@@ -125,7 +135,10 @@ export async function writeInvoiceCredit(input: CreditIntent) {
   if (!error) {
     window.invoiceRevision = 3;
     window.invoiceState = 'approved';
-    if (input.kind === 'assign') window.creditMode = input.approve ? 'assigned' : 'part_received';
+    if (input.kind === 'assign') {
+      window.creditMode = input.approve ? 'assigned' : 'part_received';
+      window.creditSetOff = input.setOff;
+    } else if (window.creditMode === 'part_received') window.creditMode = 'part_closed';
     else window.creditMode = input.kind === 'expect' || window.creditMode === 'two' ? 'one' : 'closed';
   }
   if (!window.deferCredit) window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));

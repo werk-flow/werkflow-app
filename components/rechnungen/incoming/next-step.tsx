@@ -104,7 +104,11 @@ function unconfirmedAfter(code: string, tried: Attempt, attempts: Attempt[]) {
 type OpenReason = { decision: InvoiceReason; record: InvoiceRecord; reason: string };
 type Saved = { version: number; decision: keyof typeof outcomes; at: number };
 
-function useInvoiceWrite(record: InvoiceRecord, organizationId: string, savingDay: boolean) {
+function useInvoiceWrite(
+  { record, credits }: IncomingSnapshot & CreditSource,
+  organizationId: string,
+  savingDay: boolean,
+) {
   const { showBanner } = useBanner();
   const task = usePendingTask();
   const { run, isPending } = task;
@@ -114,15 +118,13 @@ function useInvoiceWrite(record: InvoiceRecord, organizationId: string, savingDa
   const [draft, setDraft] = useState<OpenReason | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [unconfirmed, setUnconfirmed] = useState<Attempt[]>([]);
-  const { saved, setSaved, visit } = useDecisionVisit();
+  const { saved, begin } = useDecisionVisit();
   const locked = isPending || savingDay;
-  const credit = useInvoiceCredits(record, organizationId, task, locked, (version) =>
-    setSaved({ version, decision: 'approve', at: performance.now() }),
-  );
+  const credit = useInvoiceCredits(record, organizationId, task, locked, credits, begin);
   function decide(decision: keyof typeof outcomes, snapshot: InvoiceRecord, reason?: string) {
     if (locked) return;
     void run(async () => {
-      const started = visit.current;
+      const show = begin();
       setError(null);
       const payload = { organizationId, invoiceId: snapshot.id, version: snapshot.version, decision, reason };
       const body = JSON.stringify(payload);
@@ -141,8 +143,7 @@ function useInvoiceWrite(record: InvoiceRecord, organizationId: string, savingDa
       attempt.settle();
       setOpened(null);
       setDraft(null);
-      if (started !== visit.current) return;
-      setSaved({ decision, version: result.version, at: performance.now() });
+      if (!show({ decision, version: result.version })) return;
       const number = snapshot.values?.invoice_number;
       if (record.version >= result.version || (await settle.confirmChange(since)))
         showBanner({
@@ -225,7 +226,7 @@ export function useInvoiceDecision(
     unconfirmed,
     approve: submit,
     dialog,
-  } = useInvoiceWrite(record, organizationId, savingDay || linking || payments.locked);
+  } = useInvoiceWrite(shown, organizationId, savingDay || linking || payments.locked);
   const review = useInvoiceReview(shown, organizationId, locked || stale.stale);
   const advance = useNextInvoice(record, saved, locked);
   const canReopen = useReopening(record, shown.canReopen);
@@ -300,5 +301,14 @@ function useDecisionVisit() {
     },
     [],
   );
-  return { saved, setSaved, visit };
+  /** Taken when a write starts. Its answer shows the saved decision only while that visit lasts. */
+  function begin() {
+    const started = visit.current;
+    return (decided: Omit<Saved, 'at'>) => {
+      if (started !== visit.current) return false;
+      setSaved({ ...decided, at: performance.now() });
+      return true;
+    };
+  }
+  return { saved, begin };
 }

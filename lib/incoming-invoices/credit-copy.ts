@@ -1,5 +1,5 @@
 import { formatEuroCents as euro, formatTaxRate } from '@/lib/document-rendering/format';
-import { describeComparison } from './comparison-findings';
+import { currentComparison, describeComparison } from './comparison-findings';
 import type { SupplierInvoiceComparison } from './comparison-read';
 import type { NoteMatches } from './credit-reads';
 import { invoiceRefusalText } from './write-refusals';
@@ -48,10 +48,15 @@ function breakdown({ taxes, left_out, net_cents }: SupplierInvoiceComparison) {
     .join(' ');
 }
 
+/** The database expects a credit only up to the total of the invoice, so none without an amount to pay. */
 export function creditProposal(
-  comparison: SupplierInvoiceComparison | null,
+  answer: SupplierInvoiceComparison | null,
+  total: number,
+  version: number,
 ): { gross: number | null; reason: string; description: string; title: string } | null {
-  if (!comparison || (comparison.gross_cents !== null && comparison.gross_cents <= 0)) return null;
+  const comparison = currentComparison(answer, version);
+  if (total <= 0 || !comparison || (comparison.gross_cents !== null && comparison.gross_cents <= 0))
+    return null;
   const { rows, deviationCount } = describeComparison(comparison, null);
   const gross = comparison.gross_cents;
   if (gross === null && !deviationCount) return null;

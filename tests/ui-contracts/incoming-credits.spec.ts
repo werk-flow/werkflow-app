@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { appFonts } from './app-fonts';
 import { answerHeldWrite, expectHeldWrite, openContractFixture, nextStepPanel } from './open-fixture';
 
@@ -21,6 +22,11 @@ async function open(page: Page, mode: Window['creditMode'] | Extra) {
     heading: 'Handel Nord',
   });
 }
+/** Lets a wrong confirmation reach the screen before its absence is checked. */
+const twoFrames = (page: Page) =>
+  page.evaluate(
+    () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+  );
 const expectLabel = 'Mit Gutschrift freigeben';
 const assign = 'Freigeben und zuordnen';
 test('approval keeps the reviewed draft and key across a lost answer and another amount', async ({
@@ -142,6 +148,14 @@ test('each expectation stays until individually closed with a reason', async ({ 
   await expect(main.getByText('27,37 €', { exact: true })).toBeVisible();
   await expect(menu).toHaveCount(1);
   await expect(button(page, 'Weitere Aktionen')).toHaveCount(0);
+  // Giving the rest up leaves the received part assigned, so the invoice still cannot be reopened.
+  await menu.click();
+  await page.getByRole('menuitem', { name: 'Nicht mehr erwarten' }).click();
+  await page.getByLabel('Grund').fill('Rest erlassen');
+  await button(page, 'Nicht mehr erwarten').click();
+  await answerHeldWrite(page, null);
+  await expect(menu).toHaveCount(0);
+  await expect(button(page, 'Weitere Aktionen')).toHaveCount(0);
 });
 test('a closed expectation shows its save on its row until the new balance arrives', async ({ page }) => {
   await open(page, 'two');
@@ -160,6 +174,77 @@ test('a closed expectation shows its save on its row until the new balance arriv
   await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:route-refresh')));
   await expect(part).toHaveCount(0);
   await expect(page.getByRole('status', { name: 'Wird gespeichert' })).toHaveCount(0);
+});
+test('another refresh during a save neither confirms it nor unlocks the credits', async ({ page }) => {
+  await open(page, 'two');
+  const part = page.getByRole('group', { name: 'Ersatzteil' });
+  const rest = page.getByRole('group', { name: 'Rohr nicht geliefert' });
+  const refreshWith = (mode: 'one' | 'two') =>
+    page.evaluate((value) => {
+      window.creditMode = value;
+      window.dispatchEvent(new Event('ui-contract:route-refresh'));
+    }, mode);
+  await page.evaluate(() => {
+    window.deferCredit = true;
+  });
+  await part.getByRole('button').click();
+  await page.getByRole('menuitem', { name: 'Nicht mehr erwarten' }).click();
+  await page.getByLabel('Grund').fill('Ersatzlieferung');
+  await button(page, 'Nicht mehr erwarten').click();
+  await expectHeldWrite(page, 'giveUp');
+  // Both reads answer with the balances from before the save.
+  await refreshWith('two');
+  await answerHeldWrite(page, null);
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await refreshWith('two');
+  await twoFrames(page);
+  await expect(part.getByRole('status', { name: 'Wird gespeichert' })).toBeVisible();
+  await expect(rest.getByRole('button')).toBeDisabled();
+  await expect(textInDom(page, 'Die Gutschrift wird nicht mehr erwartet.')).toHaveCount(0);
+  await refreshWith('one');
+  await expect(part).toHaveCount(0);
+  await expect(rest.getByRole('button')).toBeEnabled();
+  await expect(visibleText(page, 'Die Gutschrift wird nicht mehr erwartet.')).toBeVisible();
+});
+test('a repeated approval is confirmed at once when its first save is already on screen', async ({
+  page,
+}) => {
+  await open(page, 'invoice');
+  await button(page, expectLabel).click();
+  await button(page, 'Freigeben').click();
+  await answerHeldWrite(page, 'lost');
+  await expect(page.getByRole('dialog')).toContainText('nicht bestätigen');
+  await page.evaluate(() => {
+    window.deferCredit = true;
+    window.invoiceRevision = 3;
+    window.invoiceState = 'approved';
+    window.creditMode = 'one';
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  // The modal hides the page behind it from the roles.
+  await expect(textInDom(page, 'Noch nicht eingegangen')).toBeAttached();
+  await button(page, 'Freigeben').click();
+  await expectHeldWrite(page, 'expect', 'expect');
+  await answerHeldWrite(page, null);
+  await expect(visibleText(page, 'Rechnung freigegeben, Gutschrift über')).toBeVisible();
+  await expect(button(page, 'Nächste prüfen')).toBeEnabled();
+});
+test('an approval confirmed after leaving offers the payment on return', async ({ page }) => {
+  await open(page, 'invoice');
+  await button(page, expectLabel).click();
+  await button(page, 'Freigeben').click();
+  await expectHeldWrite(page, 'expect');
+  const hide = (hidden: boolean) =>
+    page.evaluate((value) => {
+      window.invoiceHidden = value;
+      window.dispatchEvent(new Event('ui-contract:route-refresh'));
+    }, hidden);
+  await hide(true);
+  await expect(nextStepPanel(page)).toBeHidden();
+  await answerHeldWrite(page, null);
+  await hide(false);
+  await expect(button(page, 'Zahlung erfassen')).toBeEnabled();
+  await expect(button(page, 'Nächste prüfen')).toHaveCount(0);
 });
 test('reopening is offered only once no credit is expected any more', async ({ page }) => {
   await open(page, 'one');
