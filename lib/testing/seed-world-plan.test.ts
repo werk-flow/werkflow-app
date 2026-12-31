@@ -8,6 +8,24 @@ describe('owned seed initialization', () => {
     expect(runIds.filter((runId) => !/^[a-f]\d/.test(runId))).toEqual([]);
   });
 
+  test('failed ownership recording prevents the first resource write', async () => {
+    let writes = 0;
+    const world = planTestWorld();
+    await expect(
+      seedOwnedWorld({
+        world,
+        recordOwnership: async () => {
+          throw new Error('archive unavailable');
+        },
+        createResources: async () => {
+          writes += 1;
+        },
+      }),
+    ).rejects.toThrow('archive unavailable');
+    expect(writes).toBe(0);
+    expect(world.seedStatus).toBe('seeding');
+  });
+
   test('failure after a resource write leaves every reserved cleanup identity recorded', async () => {
     const world = planTestWorld();
     let recorded = '';
