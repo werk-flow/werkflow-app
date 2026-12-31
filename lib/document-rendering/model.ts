@@ -88,6 +88,8 @@ export type BusinessDocument = {
     logo: DocumentImage | null;
   };
   recipientLines: string[];
+  /** A report without an address window. Each illustration keeps its caption. */
+  blocks?: DocumentBlock[];
   title: string;
   metaRows: Array<{ label: string; value: string }>;
   /** Printed in one line at the head of every page after the first, such as the number, the Kunden-Nr. and the date. */
@@ -107,3 +109,6 @@ export type BusinessDocument = {
   footerColumns: string[][];
   stationery: DocumentStationery | null;
 };
+
+/** Text in reading order, optionally illustrated with the original JPEG. */
+export type DocumentBlock = { heading?: string; text: string; jpeg?: Uint8Array };

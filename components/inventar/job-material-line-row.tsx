@@ -20,16 +20,22 @@ import { openMaterialQuantity } from './job-material-dialog-model';
 import { ARCHIVED_PLACE } from './job-material-reservation-model';
 import { officeBookedQuantities, materialQuantityPills } from './material-movement-pill';
 
+/** The Lager a hold is named by; without their read, no hold may be called archived. */
+type KnownPlaces = InventoryLocation[] | 'unknown';
+
 type MaterialRow = {
   line: JobMaterialLine;
   isAdminOrManager: boolean;
   pending: ReactElement | null;
   locations: InventoryLocation[];
+  /** The Lager could not be read: no Lager is no answer, and the dialog says why. */
+  locationsUnknown?: boolean;
 } & ({ readOnly: true } | ({ readOnly?: boolean } & MaterialCommands));
 
 export function materialLineRow(props: MaterialRow) {
-  const { line, isAdminOrManager, pending, locations } = props;
+  const { line, isAdminOrManager, pending, locations, locationsUnknown = false } = props;
   const controls = props.readOnly ? null : props;
+  const places = locationsUnknown ? 'unknown' : locations;
   if (isAdminOrManager) {
     const supply = materialSupply(line);
     return (
@@ -49,10 +55,16 @@ export function materialLineRow(props: MaterialRow) {
           </div>
           {pending}
           {controls && (
-            <OfficeMaterialActions line={line} locations={locations} commands={controls} isBusy={!!pending} />
+            <OfficeMaterialActions
+              line={line}
+              locations={locations}
+              locationsUnknown={locationsUnknown}
+              commands={controls}
+              isBusy={!!pending}
+            />
           )}
         </div>
-        {officeMaterialDetails(line, locations, !!supply)}
+        {officeMaterialDetails(line, places, !!supply)}
       </div>
     );
   }
@@ -67,7 +79,7 @@ export function materialLineRow(props: MaterialRow) {
             {materialExceptions(line)}
           </div>
           {materialQuantityPills(line)}
-          {materialOrigin(line, locations)}
+          {materialOrigin(line, places)}
         </div>
         {controls && fieldMaterialActions(controls, !!pending, openMaterialQuantity(line))}
       </div>
@@ -98,7 +110,7 @@ function officeQuantity(line: JobMaterialLine) {
   );
 }
 
-function officeMaterialDetails(line: JobMaterialLine, locations: InventoryLocation[], showMovement: boolean) {
+function officeMaterialDetails(line: JobMaterialLine, places: KnownPlaces, showMovement: boolean) {
   const plan =
     line.plannedQuantity > 0 &&
     line.takenQuantity > 0 &&
@@ -110,7 +122,7 @@ function officeMaterialDetails(line: JobMaterialLine, locations: InventoryLocati
         <div className="flex flex-wrap gap-2">{materialExceptions(line)}</div>
       )}
       {details && <p className="tabular-nums">{details}</p>}
-      {materialOrigin(line, locations, { showMovement })}
+      {materialOrigin(line, places, { showMovement })}
     </div>
   );
 }
@@ -132,11 +144,7 @@ function materialExceptions(line: JobMaterialLine) {
   );
 }
 
-function materialOrigin(
-  line: JobMaterialLine,
-  locations: InventoryLocation[],
-  office?: { showMovement: boolean },
-) {
+function materialOrigin(line: JobMaterialLine, places: KnownPlaces, office?: { showMovement: boolean }) {
   return (
     <>
       <p className={office ? undefined : 'mt-2 text-xs text-muted-foreground'}>
@@ -157,12 +165,12 @@ function materialOrigin(
         <p className="mt-1 text-xs text-muted-foreground">
           Reserviert:{' '}
           {line.reservations
-            .map(
-              (reservation) =>
-                `${formatInventoryQuantity(reservation.quantity, line.unit, 3)} in ${
-                  locations.find((location) => location.id === reservation.locationId)?.name ?? ARCHIVED_PLACE
-                }`,
-            )
+            .map((reservation) => {
+              const quantity = formatInventoryQuantity(reservation.quantity, line.unit, 3);
+              if (places === 'unknown') return quantity;
+              const place = places.find((location) => location.id === reservation.locationId);
+              return `${quantity} in ${place?.name ?? ARCHIVED_PLACE}`;
+            })
             .join(', ')}
         </p>
       )}

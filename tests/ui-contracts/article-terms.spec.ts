@@ -150,10 +150,12 @@ test('an edit made while a price saves keeps the form as the user sees it', asyn
   await page.getByRole('option', { name: '100 m', exact: true }).click();
   await dialog.getByRole('button', { name: 'Preis speichern', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.uiContractArticleTermsReleasePrice !== null)).toBe(true);
+  await expect(dialog.getByRole('tab', { disabled: true })).toHaveCount(3);
   await dialog.locator('#article-price-amount').fill('420,00');
   await page.evaluate(() => window.uiContractArticleTermsReleasePrice?.());
   // The write's success handler has run once the button is no longer busy.
   await expect(dialog.getByRole('button', { name: 'Preis speichern', exact: true })).toBeEnabled();
+  await expect(dialog.getByRole('tab', { disabled: false })).toHaveCount(3);
   await expect(dialog.locator('#article-price-amount')).toHaveValue('420,00');
   await expect(dialog.locator('#article-price-quantity')).toHaveText('100 m');
   expect(await writes(page)).toHaveLength(1);

@@ -53,7 +53,7 @@ returns uuid language sql as $$
   from (select nextval('pg_temp.next_document') as n) document;
 $$;
 create function pg_temp.decide(invoice uuid, decision text) returns void language sql as $$
-  select app_private.decide_supplier_invoice('13334000-0000-4000-8000-000000000002',
+  select public.decide_supplier_invoice('13334000-0000-4000-8000-000000000002',
     '13334000-0000-4000-8000-000000000010', invoice, (select version from public.supplier_invoices where id = invoice),
     gen_random_uuid(), decision, 'Prüfung');
 $$;
@@ -127,7 +127,7 @@ begin
 end $$;
 -- What the accountant's next batch of this month would book.
 create function pg_temp.batch() returns jsonb language sql as $$
-  select app_private.preview_accounting_export('13334000-0000-4000-8000-000000000002',
+  select public.preview_accounting_export('13334000-0000-4000-8000-000000000002',
     '13334000-0000-4000-8000-000000000010', date_trunc('month', pg_temp.today())::date,
     (date_trunc('month', pg_temp.today()) + interval '1 month - 1 day')::date) -> 'documents';
 $$;

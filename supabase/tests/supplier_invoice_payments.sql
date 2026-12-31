@@ -52,7 +52,7 @@ create function pg_temp.register(n integer, supplier integer, changed jsonb defa
     encode(sha256(n::text::bytea), 'hex'), 'structured', pg_temp.values_of(n, supplier, changed));
 $$;
 create function pg_temp.decide(invoice uuid, decision text) returns void language sql as $$
-  select app_private.decide_supplier_invoice('10650000-0000-4000-8000-000000000001',
+  select public.decide_supplier_invoice('10650000-0000-4000-8000-000000000001',
     '10650000-0000-4000-8000-000000000010', invoice, (select version from public.supplier_invoices where id = invoice),
     gen_random_uuid(), decision, 'Prüfung');
 $$;
@@ -198,7 +198,7 @@ begin
 
   -- A correction counts its own prepaid amount; the version before keeps what was stated.
   perform pg_temp.decide(invoice, 'reopen');
-  perform app_private.review_supplier_invoice('10650000-0000-4000-8000-000000000002', '10650000-0000-4000-8000-000000000010',
+  perform public.review_supplier_invoice('10650000-0000-4000-8000-000000000002', '10650000-0000-4000-8000-000000000010',
     invoice, 3, gen_random_uuid(), 'typed', pg_temp.values_of(102, 1, '{"prepaid_cents":4000}'));
   perform pg_temp.decide(invoice, 'approve');
   perform pg_temp.expect('a corrected prepaid amount', invoice, '{"prepaid_cents":4000,"open_cents":7900}');

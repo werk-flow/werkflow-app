@@ -36,6 +36,13 @@ const record: EmployeeCapabilityRecord = {
 };
 
 describe('qualification validity dates', () => {
+  test('Verwalten opens the qualifications tab even without entries', () => {
+    const markup = renderToStaticMarkup(
+      <PersonnelQualificationSummary data={{ teamNames: [], entries: [] }} />,
+    );
+    expect(markup).toContain('href="/mitarbeiter?tab=qualifications"');
+  });
+
   test('the Mitarbeiter detail pads day and month', () => {
     const markup = renderToStaticMarkup(
       <PersonnelQualificationSummary data={{ teamNames: [], entries: [{ definition, record }] }} />,

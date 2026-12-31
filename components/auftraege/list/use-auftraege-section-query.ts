@@ -9,7 +9,7 @@ import { EMPTY_FILTER_STATE, type FilterState, type SortColumn } from '@/lib/job
 type AuftraegeSectionQueryOptions = {
   section: JobListSection;
   /** Server-paged lists keep search, filters and sort in the URL; the local state bridges a pending navigation. */
-  pagination: JobListPagination | undefined;
+  pagination: Pick<JobListPagination, 'queries'> | undefined;
   navigation: ReturnType<typeof useListNavigation>;
   /** The direction a newly chosen sort column starts with. */
   firstSortDirection: 'asc' | 'desc';
@@ -137,7 +137,7 @@ function useAuftraegeSectionQuery({
 
 /** The three sections of the list, with the active list's status tab and the archive, which starts closed. */
 export function useAuftraegeSections(
-  pagination: JobListPagination | undefined,
+  pagination: Pick<JobListPagination, 'queries'> | undefined,
   navigation: ReturnType<typeof useListNavigation>,
 ) {
   const shared = { pagination, navigation };

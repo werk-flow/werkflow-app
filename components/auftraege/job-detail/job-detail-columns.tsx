@@ -10,10 +10,11 @@ import { MetadataFieldEditor } from '@/components/shared/metadata-field-editor';
 import { MetadataSection, type MetadataField } from '@/components/shared/metadata-section';
 import { EntityLinkCard } from '@/components/shared/entity-link-card';
 import { RegionLoadError } from '@/components/shared/region-load-error';
+import { Section } from '@/components/shared/section';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { ContextualDocumentsSection } from '@/components/dokumente/contextual-documents-section';
 import { JobMaterialsSection } from '@/components/inventar/job-materials-section';
 import { ApplyWorkTemplateCard } from '@/components/arbeitsvorlagen/apply-work-template-card';
-import type { WorkArtifactSummary } from '@/lib/work-artifacts/types';
 import type { WorkBillingParties } from '@/lib/billing-parties/types';
 // Static here: the office job page is a daily journey, and its own chunk group
 // would cost a request and the section's script on every open (lab.office.job-open).
@@ -28,8 +29,6 @@ import {
   CLIENT_TYPE_LABELS,
 } from '@/lib/jobs/types';
 import type { OrganizationDocument } from '@/lib/documents/types';
-import type { InventoryLocation, InventoryPickerOption, JobMaterialLine } from '@/lib/inventory/types';
-import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { JobInstructionItemsCard } from '../instructions/job-instruction-items-card';
 import { JobQualificationSection } from './job-qualification-section';
 import { JobDispatchSection } from './job-dispatch-section';
@@ -37,6 +36,7 @@ import { WorkArtifactsSection } from '../artifacts/work-artifacts-section';
 import { JobDetailAssigneesCard } from './job-detail-assignees-card';
 import { JobDetailTimeCard } from './job-detail-time-card';
 import type { JobDetailTimeSummary } from './use-job-detail-time-summary';
+import type { JobReads } from './use-job-reads';
 import { workArtifactTimeOptions } from '@/lib/work-artifacts/time-options';
 import type { IdsWaitingBasketLink } from '@/lib/ids/basket-schemas';
 
@@ -44,13 +44,9 @@ type JobDetailMainColumnProps = {
   liveJob: JobWithDetails;
   isAdminOrManager: boolean;
   currentUserId: string;
-  members: OrgMemberOption[];
+  reads: Pick<JobReads, 'instructions' | 'artifacts' | 'documents' | 'documentsFailure' | 'members'>;
   metadataFields: MetadataField[];
   record: boolean;
-  // Null: the server read failed, and the region shows the failure.
-  instructionItems: JobInstructionItemWithDetails[] | null;
-  initialArtifacts: WorkArtifactSummary[] | null;
-  documents: OrganizationDocument[] | null;
   timeEntries: TimeEntry[];
   setShowClientDialog: (open: boolean) => void;
   billingParties: WorkBillingParties | undefined;
@@ -62,8 +58,11 @@ type JobDetailMainColumnProps = {
 
 type JobDetailMainColumnOptionsInput = Pick<
   JobDetailMainColumnProps,
-  'liveJob' | 'currentUserId' | 'members' | 'instructionItems' | 'timeEntries'
->;
+  'liveJob' | 'currentUserId' | 'timeEntries'
+> & {
+  members: JobReads['members'];
+  instructionItems: JobInstructionItemWithDetails[] | null;
+};
 
 /** The acting user and the instruction, evidence and time options the work evidence section offers. */
 function useJobDetailMainColumnOptions({
@@ -173,16 +172,15 @@ function jobBillingSection(liveJob: JobWithDetails, billingParties: WorkBillingP
   );
 }
 
+const NO_DOCUMENTS: OrganizationDocument[] = [];
+
 export function useJobMainParts({
   record,
   liveJob,
   isAdminOrManager,
   currentUserId,
-  members,
+  reads,
   metadataFields,
-  instructionItems,
-  initialArtifacts,
-  documents,
   timeEntries,
   setShowClientDialog,
   billingParties,
@@ -191,6 +189,8 @@ export function useJobMainParts({
   isUnassigning,
   handleUnassign,
 }: JobDetailMainColumnProps) {
+  const { instructions, artifacts, documents, members } = reads;
+  const instructionItems = instructions.shown;
   const {
     currentUserActor,
     artifactEvidenceRequirements,
@@ -202,31 +202,36 @@ export function useJobMainParts({
   const work = (
     <>
       {instructionItems ? (
-        <JobInstructionItemsCard
-          jobId={liveJob.id}
-          initialItems={instructionItems}
-          isAdminOrManager={isAdminOrManager}
-          currentUserActor={currentUserActor}
-        />
+        <StaleRegion {...instructions.stale}>
+          <JobInstructionItemsCard
+            jobId={liveJob.id}
+            initialItems={instructionItems}
+            isAdminOrManager={isAdminOrManager}
+            currentUserActor={currentUserActor}
+          />
+        </StaleRegion>
       ) : (
         <RegionLoadError title="Arbeitsschritte konnten nicht geladen werden" />
       )}
 
-      {initialArtifacts ? (
-        <WorkArtifactsSection
-          bare={record}
-          targetType="job"
-          targetId={liveJob.id}
-          initialArtifacts={initialArtifacts}
-          isManager={isAdminOrManager}
-          currentUserId={currentUserId}
-          documents={documents ?? []}
-          evidenceRequirements={artifactEvidenceRequirements}
-          instructionOptions={artifactInstructionOptions}
-          defaultSiteId={liveJob.site?.id}
-          timeEntryOptions={artifactTimeEntryOptions}
-          recordedVisit={artifactRecordedVisit}
-        />
+      {artifacts.shown ? (
+        <StaleRegion {...artifacts.stale}>
+          <WorkArtifactsSection
+            bare={record}
+            targetType="job"
+            targetId={liveJob.id}
+            initialArtifacts={artifacts.shown}
+            isManager={isAdminOrManager}
+            currentUserId={currentUserId}
+            documents={documents.shown ?? NO_DOCUMENTS}
+            documentsFailure={reads.documentsFailure}
+            evidenceRequirements={artifactEvidenceRequirements}
+            instructionOptions={artifactInstructionOptions}
+            defaultSiteId={liveJob.site?.id}
+            timeEntryOptions={artifactTimeEntryOptions}
+            recordedVisit={artifactRecordedVisit}
+          />
+        </StaleRegion>
       ) : (
         <RegionLoadError title="Arbeitsnachweise konnten nicht geladen werden" />
       )}
@@ -290,11 +295,7 @@ type JobDetailSideColumnProps = {
   projectInfo: JobWithDetails['project'];
   record: boolean;
   isAdminOrManager: boolean;
-  // Null: the server read failed, and the region shows the failure.
-  documents: OrganizationDocument[] | null;
-  materialLines: JobMaterialLine[] | null;
-  inventoryItems: InventoryPickerOption[] | null;
-  inventoryLocations: InventoryLocation[] | null;
+  reads: Pick<JobReads, 'documents' | 'lines' | 'catalog'>;
   waitingIdsBaskets?: readonly IdsWaitingBasketLink[] | undefined;
   isLoadingTime: boolean;
   isTimeStale: boolean;
@@ -305,15 +306,18 @@ type JobDetailSideColumnProps = {
   workLeadSection: ReactNode;
 };
 
+const recordMaterialFailure = {
+  kind: 'failed',
+  message: 'Material konnte nicht geladen werden',
+  detail: 'Du kannst den Auftrag weiter ansehen.',
+} as const;
+
 export function jobSideParts({
   record,
   liveJob,
   projectInfo,
   isAdminOrManager,
-  documents,
-  materialLines,
-  inventoryItems,
-  inventoryLocations,
+  reads,
   waitingIdsBaskets,
   isLoadingTime,
   isTimeStale,
@@ -322,6 +326,7 @@ export function jobSideParts({
   setShowProjectDialog,
   workLeadSection,
 }: JobDetailSideColumnProps) {
+  const { lines, catalog } = reads;
   const project = record ? (
     <JobProjectFact project={projectInfo} onProject={() => setShowProjectDialog(true)} />
   ) : (
@@ -355,24 +360,28 @@ export function jobSideParts({
     project,
     lead: workLeadSection,
     dispatch: <JobDispatchSection jobId={liveJob.id} />,
-    stock:
-      materialLines && inventoryItems && inventoryLocations ? (
+    stock: lines.shown ? (
+      <StaleRegion {...lines.stale}>
         <JobMaterialsSection
           jobId={liveJob.id}
-          initialLines={materialLines}
-          inventoryItems={inventoryItems}
-          locations={inventoryLocations}
+          initialLines={lines.shown}
+          inventoryItems={catalog.items}
+          locations={catalog.locations}
+          catalogFailure={catalog.failure}
           isAdminOrManager={isAdminOrManager}
           workCancelled={liveJob.executionState === 'cancelled'}
           waitingIdsBaskets={waitingIdsBaskets}
         />
-      ) : (
-        <RegionLoadError title="Material und Inventar konnten nicht geladen werden" />
-      ),
+      </StaleRegion>
+    ) : record ? (
+      <Section title="Material" state={recordMaterialFailure} />
+    ) : (
+      <RegionLoadError title="Material und Inventar konnten nicht geladen werden" />
+    ),
     qualification: isAdminOrManager && (
       <JobQualificationSection jobId={liveJob.id} canEdit={isAdminOrManager} />
     ),
-    files: jobDocuments({ documents, liveJob, isAdminOrManager }),
+    files: jobDocuments({ documents: reads.documents, liveJob, isAdminOrManager }),
     time: (
       <JobDetailTimeCard
         isLoadingTime={isLoadingTime}
@@ -389,20 +398,22 @@ function jobDocuments({
   documents,
   liveJob,
   isAdminOrManager,
-}: Pick<JobDetailSideColumnProps, 'documents' | 'liveJob' | 'isAdminOrManager'>) {
-  return documents ? (
-    <ContextualDocumentsSection
-      bare
-      showCount
-      emphasizeUpload={false}
-      title="Dokumente & Bilder"
-      description="Lade Dateien zu diesem Auftrag hoch oder verknüpfe vorhandene Dokumente."
-      documents={documents}
-      documentTarget={{ kind: 'job', jobId: liveJob.id }}
-      contextLabel={liveJob.title}
-      canUpload
-      canManage={isAdminOrManager}
-    />
+}: Pick<JobDetailSideColumnProps, 'liveJob' | 'isAdminOrManager'> & Pick<JobReads, 'documents'>) {
+  return documents.shown ? (
+    <StaleRegion {...documents.stale}>
+      <ContextualDocumentsSection
+        bare
+        showCount
+        emphasizeUpload={false}
+        title="Dokumente & Bilder"
+        description="Lade Dateien zu diesem Auftrag hoch oder verknüpfe vorhandene Dokumente."
+        documents={documents.shown}
+        documentTarget={{ kind: 'job', jobId: liveJob.id }}
+        contextLabel={liveJob.title}
+        canUpload
+        canManage={isAdminOrManager}
+      />
+    </StaleRegion>
   ) : (
     <RegionLoadError title="Dokumente und Bilder konnten nicht geladen werden" />
   );

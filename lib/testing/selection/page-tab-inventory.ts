@@ -18,6 +18,12 @@ export type PageTabSet = {
 
 export const PAGE_TAB_SETS = [
   {
+    component: 'components/arbeitsvorlagen/template-list-frame.tsx',
+    route: '/arbeitsvorlagen',
+    role: 'admin',
+    tabs: ['active', 'draft', 'published', 'archived'],
+  },
+  {
     // The customer page shows the same tabs; its own entry below opens the history's.
     component: 'components/auftraege/list/work-status-tabs.tsx',
     route: '/mitarbeiter/[userId]',
@@ -89,12 +95,6 @@ export const PAGE_TAB_SETS = [
     route: '/mitarbeiter',
     role: 'admin',
     tabs: ['members', 'invitations', 'teams', 'qualifications'],
-  },
-  {
-    component: 'components/rechnungen/invoices-columns.tsx',
-    route: '/rechnungen',
-    role: 'admin',
-    tabs: ['alle', 'entwurf', 'zur_freigabe', 'ausgestellt', 'storniert'],
   },
   {
     component: 'components/service/maintenance-tabs-shell.tsx',

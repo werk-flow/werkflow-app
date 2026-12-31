@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, type ComponentProps, type ReactNode, type Ref } from 'react';
+import { StaleWorkList } from '../shared/stale-work-list';
+import { useContext, useMemo, type ComponentProps, type ReactNode, type Ref } from 'react';
 import { ChevronRight } from 'lucide-react';
 
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
@@ -48,7 +49,7 @@ type AuftraegeCollapsibleSectionProps = {
   count: number;
   expanded: boolean;
   onToggle: () => void;
-  headingRef?: Ref<HTMLButtonElement>;
+  headingRef?: Ref<HTMLButtonElement> | undefined;
   children: ReactNode;
 };
 
@@ -80,7 +81,7 @@ export function AuftraegeCollapsibleSection({
           <span className="text-base font-semibold sm:text-lg text-muted-foreground group-hover:text-foreground transition-colors">
             {title}
           </span>
-          <span className="text-xs tabular-nums text-muted-foreground">({count})</span>
+          <span className="text-xs font-semibold tabular-nums text-muted-foreground">({count})</span>
         </PlainButton>
       </h2>
 
@@ -95,6 +96,7 @@ export function useJobListFilterSlots(
   members: OrgMemberOption[],
   offersUndated = false,
 ) {
+  const key = useContext(StaleWorkList) ? 'stale' : 'current';
   const filters = useJobListFilters({
     filters: query.filters,
     onChange: query.changeFilters,
@@ -102,8 +104,8 @@ export function useJobListFilterSlots(
     offersUndated,
   });
   return {
-    phoneFilter: <ListFilterSheet filters={filters} />,
-    filters: <ListFilters filters={filters} />,
+    phoneFilter: <ListFilterSheet key={key} filters={filters} />,
+    filters: <ListFilters key={key} filters={filters} />,
     chips: <ListFilterChips filters={filters} onReset={() => query.changeFilters(EMPTY_FILTER_STATE)} />,
   };
 }
@@ -120,7 +122,7 @@ export function SecondaryJobListToolbar({
 }) {
   return (
     <ListPageToolbar
-      filtersBelowSearch
+      secondary
       search={{
         label: `${title} durchsuchen`,
         placeholder: JOB_SEARCH_PLACEHOLDER,
@@ -134,6 +136,7 @@ export function SecondaryJobListToolbar({
 
 type AuftraegeSectionTableProps = Pick<
   ComponentProps<typeof UnifiedAuftraegeTable>,
+  | 'preview'
   | 'clientMap'
   | 'isAdminOrManager'
   | 'members'
@@ -177,7 +180,7 @@ type AuftraegeSectionEntriesInput = Pick<
 };
 
 /** The section's shown entries: the server page, or status pills -> search -> dropdown filters -> sort. */
-function useAuftraegeSectionEntries({
+export function useAuftraegeSectionEntries({
   section,
   rawEntries,
   query,
@@ -241,51 +244,65 @@ function pagedProjectAssignmentMap(pagination: JobListPagination | undefined) {
   );
 }
 
-/** One section's table: status pills -> search -> dropdown filters -> sort, then paging. */
-export function AuftraegeSectionTable({
-  section,
-  paginationLabel,
-  rawEntries,
-  query,
-  statusFilter = 'alle',
-  onResetFilters,
-  isArchive = false,
-  jobAssignmentMap,
-  pagination,
-  navigationBusy,
-  initialIds,
-  localPendingIds,
-  clientMap,
-  isAdminOrManager,
-  members,
-  visibleColumns,
-  rowFeedback,
-  onJobUpdated,
-  onJobDeleteRequested,
-  onProjectUpdated,
-  onProjectDeleteRequested,
-}: AuftraegeSectionTableProps) {
-  const { search, filters, sortColumn, sortDirection } = query;
+type SectionProps = Pick<
+  AuftraegeSectionTableProps,
+  'section' | 'paginationLabel' | 'rawEntries' | 'query' | 'statusFilter' | 'onResetFilters' | 'isArchive'
+>;
 
-  const filteredEntries = useAuftraegeSectionEntries({
+export function AuftraegeSectionTable({
+  table,
+  ...props
+}: SectionProps & { table: Omit<AuftraegeSectionTableProps, keyof SectionProps> }) {
+  const values = { ...table, ...props, statusFilter: props.statusFilter ?? 'alle' };
+  const entries = useAuftraegeSectionEntries(values);
+  return (
+    <FilteredTable
+      table={values}
+      entries={entries}
+      paginationLabel={props.paginationLabel}
+      onResetFilters={props.onResetFilters}
+    />
+  );
+}
+
+/** The preview and the active table share exactly the entries that made it through the filters. */
+export function FilteredTable({
+  entries,
+  preview,
+  table,
+  paginationLabel,
+  onResetFilters,
+}: Pick<AuftraegeSectionTableProps, 'paginationLabel' | 'onResetFilters' | 'preview'> & {
+  table: Omit<AuftraegeSectionTableProps, 'paginationLabel' | 'onResetFilters'>;
+  entries: UnifiedListEntry[];
+}) {
+  const {
     section,
-    rawEntries,
     query,
-    statusFilter,
+    statusFilter = 'alle',
+    isArchive = false,
     jobAssignmentMap,
     pagination,
-    initialIds,
-    localPendingIds,
+    navigationBusy,
     clientMap,
+    isAdminOrManager,
+    members,
     visibleColumns,
-  });
+    rowFeedback,
+    onJobUpdated,
+    onJobDeleteRequested,
+    onProjectUpdated,
+    onProjectDeleteRequested,
+  } = table;
+  const { search, filters, sortColumn, sortDirection } = query;
 
   return (
     <>
       <UnifiedAuftraegeTable
         pagedChildren={Boolean(pagination)}
         projectAssignmentMap={pagedProjectAssignmentMap(pagination)}
-        entries={filteredEntries}
+        entries={entries}
+        preview={preview}
         resetFilters={
           statusFilter !== 'alle' || Boolean(search) || countActiveFilters(filters) > 0
             ? onResetFilters

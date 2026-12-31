@@ -4,6 +4,7 @@ import { expect, test } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { repositoryRoot } from './product-sources';
+import { casesWithoutReason } from './register-reasons';
 import { logicalLines } from './shell-lines';
 
 // Tier 2 for portable script dates (werk-flow/werkflow-planning#303). Unit tests run these
@@ -83,4 +84,5 @@ test('every Linux-runner-only script still needs its place on the list', () => {
   const findings = scriptFindings();
   const stale = Object.keys(LINUX_RUNNER_ONLY).filter((name) => (findings[name] ?? []).length === 0);
   expect(stale).toEqual([]);
+  expect(casesWithoutReason(LINUX_RUNNER_ONLY)).toEqual([]);
 });

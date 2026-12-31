@@ -1,8 +1,6 @@
 'use client';
 
-import { PlainButton } from '@/components/ui/plain-button';
-import { Clock } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { CalendarMonthVisit, CalendarMonthWorkBlock } from '@/components/shared/calendar-month';
 import { isStartedOccurrence } from '@/lib/calendar/board';
 import { formatMinutesOfDay } from '@/lib/calendar/drag-math';
 import type { MonthCellItem } from '@/lib/calendar/month-cell-items';
@@ -17,9 +15,7 @@ import type { InteractiveCalendarSession } from '@/lib/time-tracking/types';
 import type { CalendarSurfaceActions } from '../board/types';
 import type { DragSession } from '../drag-engine/drag-engine';
 import { buildEditableBreaks, getBlockWorkMinutes } from '../entry-details-timeline';
-import { CalendarCard } from '../surface/calendar-card';
 import { useClock } from '../surface/use-now-tick';
-import { figureClass } from '@/components/ui/figure';
 
 type MonthCellEntryProps = {
   item: MonthCellItem;
@@ -45,15 +41,13 @@ function monthVisitCard(
 ): React.JSX.Element {
   const sourceUserId = job.assignedUserIds[0] ?? null;
   return (
-    <CalendarCard
+    <CalendarMonthVisit
       job={job}
       conflict={conflict}
-      style={{ gridRow: lane === undefined ? undefined : lane + 1 }}
-      size="month"
-      compact={!full}
+      lane={lane}
+      full={full}
       draggable={draggable}
       locked={isStartedOccurrence(job, nowTick)}
-      className={cn('w-full', full ? 'h-7' : 'h-6')}
       onOpen={(element) => actions.onOpenCard(job, element, null)}
       onPointerDown={(event) => {
         const rect = event.currentTarget.getBoundingClientRect();
@@ -113,32 +107,27 @@ function monthBlockLine(
   item: Extract<MonthCellItem, { kind: 'block' }>,
   clock: () => number,
 ): React.JSX.Element {
-  const pending = pendingBlock(item.block);
+  const movable = draggable && canManage && !item.block.isOpen;
   const what = isAdminOrManager ? item.name : 'Arbeitszeit';
   const time = `${formatMinutesOfDay(item.startMinutes)}–${item.block.isOpen ? 'jetzt' : formatMinutesOfDay(item.endMinutes)}`;
   const label = `${what} ${time}`;
   const workTime = blockWorkTime(item.block, nowTick, organizationSettings);
   return (
-    <PlainButton
-      type="button"
-      focusAppearance="surface"
-      style={{ gridRow: lane === undefined ? undefined : lane + 1 }}
-      data-time-block={item.block.id}
-      data-focus-key={timeBlockFocusKey(item.block)}
-      className={cn(
-        'flex h-6 w-full min-w-0 items-center gap-1 rounded-sm border px-1.5 text-left text-xs',
-        pending
-          ? 'border-warning-line bg-warning-soft text-warning-soft-foreground'
-          : 'border-calendar-actual-border bg-calendar-actual text-calendar-actual-foreground',
-        draggable && canManage && !item.block.isOpen && 'cursor-grab active:cursor-grabbing',
-      )}
-      title={`${label}, ${workTime}`}
-      aria-label={`${label}, ${workTime}`}
+    <CalendarMonthWorkBlock
+      lane={lane}
+      full={full}
+      blockId={item.block.id}
+      focusKey={timeBlockFocusKey(item.block)}
+      pending={pendingBlock(item.block)}
+      movable={movable}
+      what={what}
+      time={time}
+      workTime={workTime}
       onClick={() =>
         onSessionClick(createSessionFromCalendarBlock(item.block, new Date(clock()), organizationSettings))
       }
       onPointerDown={(event) => {
-        if (!draggable || !canManage || item.block.isOpen) return;
+        if (!movable) return;
         const rect = event.currentTarget.getBoundingClientRect();
         startDrag(event, {
           payload: {
@@ -152,21 +141,7 @@ function monthBlockLine(
           pointerOffset: { x: Math.min(event.clientX - rect.left, 200), y: event.clientY - rect.top },
         });
       }}
-    >
-      <Clock className="size-3 shrink-0 opacity-70" aria-hidden="true" />
-      <span
-        className={cn('flex min-w-0 flex-1 items-center gap-1', !full && 'h-4 flex-wrap overflow-hidden')}
-      >
-        <span className="min-w-5 flex-1 truncate">{what}</span>{' '}
-        <span className={figureClass('entry', cn('shrink-0 whitespace-nowrap', !full && 'hidden xl:block'))}>
-          {time}
-        </span>
-        <span className={figureClass('entry', cn('truncate', !full && 'hidden 2xl:block'))}>
-          {' '}
-          · {workTime}
-        </span>
-      </span>
-    </PlainButton>
+    />
   );
 }
 

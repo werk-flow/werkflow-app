@@ -447,7 +447,7 @@
     "pending": "dialog",
     "reason": "baseline"
   },
-  "components/automationen/automations-content.tsx::deletePhotoCase": {
+  "components/automationen/delete-photo-case-dialog.tsx::deletePhotoCase": {
     "pending": "dialog",
     "reason": "irreversible"
   },
@@ -1111,6 +1111,14 @@
     "pending": "dialog",
     "reason": "money"
   },
+  "components/rechnungen/incoming/next-step.tsx::decideIncomingInvoice": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/rechnungen/incoming/values-form.tsx::reviewIncomingInvoice": {
+    "pending": "dialog",
+    "reason": "money"
+  },
   "components/rechnungen/invoice-cancel.tsx::cancelInvoice": {
     "pending": "dialog",
     "reason": "money"
@@ -1556,11 +1564,11 @@
     "reason": "money"
   },
   "components/zeiterfassung/time-period-prepare-form.tsx::prepareTimePeriod": {
-    "pending": "dialog",
+    "pending": "inline",
     "reason": "recorded-time"
   },
   "components/zeiterfassung/time-period-reopen-form.tsx::reopenTimePeriod": {
-    "pending": "inline",
+    "pending": "dialog",
     "reason": "recorded-time"
   },
   "components/zeiterfassung/use-time-correction-dialog.ts::submitTimeCorrection": {

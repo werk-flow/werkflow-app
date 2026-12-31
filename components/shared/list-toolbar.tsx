@@ -4,47 +4,11 @@ import { PageTabs, type PageTabsProps } from '@/components/ui/page-tabs';
 import { SearchInput } from '@/components/ui/search-input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { RefreshButton } from '@/components/ui/refresh-button';
-import type { ComponentProps, ReactElement, ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
 import { cn } from '@/lib/utils';
 
 const COUNT = 'flex min-h-5 flex-wrap items-center gap-2 text-sm text-muted-foreground';
-
-/**
- * The block above a searchable list: its filters, its search with the refresh, and the count line.
- * The list and its skeleton fill the same slots, so a new arrangement here moves both. One filter
- * stands beside the search from `sm`, two need the width of `lg`.
- */
-export function ListToolbar({
-  filters,
-  search,
-  count,
-  children,
-}: {
-  filters: readonly ReactElement[];
-  search: ReactNode;
-  count: ReactNode;
-  /** A notice below the count line. */
-  children?: ReactNode;
-}) {
-  return (
-    <div className="mb-4 flex flex-col gap-3">
-      <div
-        className={cn(
-          'flex flex-col gap-3',
-          filters.length > 1
-            ? 'lg:flex-row lg:items-center lg:justify-between'
-            : 'sm:flex-row sm:items-center sm:justify-between',
-        )}
-      >
-        <div className="flex flex-col gap-3 sm:flex-row">{filters}</div>
-        <div className="flex min-w-0 items-center gap-2 sm:flex-1 sm:justify-end">{search}</div>
-      </div>
-      <div className={COUNT}>{count}</div>
-      {children}
-    </div>
-  );
-}
 
 type Search = {
   label: string;
@@ -69,8 +33,11 @@ export type ListPageToolbarProps<Value extends string> = {
   search?: Search;
   phoneFilter?: ReactNode;
   filters?: ReactNode;
-  /** Keep a full row for a section's filters even when it has no tabs. */
-  filtersBelowSearch?: boolean;
+  /**
+   * The toolbar of a further section below the page's own list: its filters keep a full row without tabs,
+   * and it marks no page region, because a list page has one of each.
+   */
+  secondary?: boolean;
   chips?: ReactNode;
   count?: ReactNode;
   notice?: ReactNode;
@@ -197,14 +164,15 @@ export function ListPageToolbar<Value extends string>({
   search,
   phoneFilter,
   filters,
-  filtersBelowSearch,
+  secondary,
   chips,
   count,
   notice,
   refresh,
 }: ListPageToolbarProps<Value>) {
   // Tabs fill the search row, so only a list without them has room for its filters there.
-  const besideSearch = Boolean(filters && search && !tabs && !filtersBelowSearch);
+  const besideSearch = Boolean(filters && search && !tabs && !secondary);
+  const region = (name: 'tools' | 'filters') => (secondary ? undefined : name);
   const ownRefresh = search ? undefined : refresh;
   // With the sidebar at tablet width, a search and the jump can leave less than one tab.
   // Reserve the same row for the loading strip, before the jump and counts are known.
@@ -222,7 +190,7 @@ export function ListPageToolbar<Value extends string>({
         >
           {(search || phoneFilter || ownRefresh) && (
             <div
-              data-pattern-region="tools"
+              data-pattern-region={region('tools')}
               className={cn(
                 'min-w-0 items-center gap-2',
                 search || ownRefresh ? 'flex' : 'flex md:hidden',
@@ -241,7 +209,7 @@ export function ListPageToolbar<Value extends string>({
           {(tabs || jump) && <ListViews tabs={tabs} jump={jump} stacked={stacked} />}
           {besideSearch && (
             <div
-              data-pattern-region="filters"
+              data-pattern-region={region('filters')}
               className={cn(
                 'min-w-0 flex-wrap items-center gap-2.5',
                 phoneFilter ? 'hidden md:flex' : FILTERS_UNDER_SEARCH,
@@ -254,7 +222,7 @@ export function ListPageToolbar<Value extends string>({
       )}
       {filters && !besideSearch && (
         <div
-          data-pattern-region="filters"
+          data-pattern-region={region('filters')}
           className={cn('mb-3.5 flex-wrap items-center gap-2.5', phoneFilter ? 'hidden md:flex' : 'flex')}
         >
           {filters}

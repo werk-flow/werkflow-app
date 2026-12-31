@@ -374,7 +374,7 @@ test('ordinary work in a checkout that holds .env.live-backup passes', () => {
     'ls -la',
     // The shell's wildcard skips dot files.
     'wc -l *',
-    'bun run env:dev',
+    'bun run env:staging',
     'find . -name "*.ts"',
   ])
     expect(refusedInCheckout(command), command).toBeUndefined();

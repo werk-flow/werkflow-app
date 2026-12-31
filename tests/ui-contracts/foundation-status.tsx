@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from 'react';
 import type { StatusDomain, StatusRef, StatusStates } from '@/components/auftraege/status-classes';
 import { StatusPill } from '@/components/ui/badge';
+import { ACCOUNTING_HANDOVER_LABELS } from '@/lib/accounting/months';
 import { JOB_PRIORITY_LABELS, JOB_STATUS_LABELS, PROJECT_STATUS_LABELS } from '@/lib/jobs/types';
 import {
   MAINTENANCE_COVERAGE_STATUS_LABELS,
@@ -110,7 +111,7 @@ const DOMAINS: { readonly [D in StatusDomain]: Words<D> } = {
   maintenanceOutcome: { title: 'Ergebnis eines Wartungsbesuchs', words: MAINTENANCE_SCOPE_OUTCOME_LABELS },
   shopBasket: {
     title: 'Empfangener Warenkorb',
-    words: { bestellt: 'Im Shop bestellt', warenkorb: 'Nur Warenkorb' },
+    words: { bestellt: 'Im Shop bestellt', warenkorb: 'Nur Warenkorb', unklar: 'Bestellung unklar' },
   },
   request: { title: 'Anfrage', words: REQUEST_STATUS_LABELS },
   requestUrgency: {
@@ -135,6 +136,7 @@ const DOMAINS: { readonly [D in StatusDomain]: Words<D> } = {
     title: 'Arbeitsvorlage',
     words: { draft: 'Entwurf', published: 'Veröffentlicht', archived: 'Archiviert' },
   },
+  accountingHandover: { title: 'DATEV-Übergabe', words: ACCOUNTING_HANDOVER_LABELS },
   invoice: {
     title: 'Rechnung',
     words: {

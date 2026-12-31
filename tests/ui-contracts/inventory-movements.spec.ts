@@ -91,12 +91,23 @@ test('movement history keeps ten ordered cells and distinguishes stock from use 
     'Korrektur/Ausgang',
     'Ausgang',
     '5',
-    '-2 Meter',
+    '−2 Meter',
     '3',
     'Karla Kirsch',
     'Bruch beim Abladen',
   ]);
+  const destination = history.getByRole('link', { name: /AUF-2026-125/ });
+  expect(await destination.innerText()).toBe('Auftrag AUF-2026-125\nProjekt PRJ-2026-0042');
+  const lines = await destination.evaluate((link) =>
+    Array.from(link.children)
+      .filter((el) => el.tagName !== 'BR')
+      .map((el) =>
+        Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)),
+      ),
+  );
+  expect(lines).toEqual([1, 1]);
   await page.setViewportSize({ width: 375, height: 812 });
+  await expect(history.getByRole('listitem').filter({ hasText: 'Kupferrohr' })).toContainText('−2 Meter');
   const use = history.getByRole('listitem').filter({ hasText: 'Kugelhahn' });
   await expect(use.getByRole('link')).toHaveText('Auftrag AUF-2026-125 · Projekt PRJ-2026-0042');
   await expect(use).toContainText('Bestand bleibt gleich');
@@ -119,6 +130,7 @@ test('the phone keeps the basket in reach and shows the order number on one line
     '/inventar/warenkoerbe/basket',
   );
   await expect(orders.getByText('Lager Nord', { exact: true })).toBeVisible();
+  await expect(orders.getByText('Bestellung unklar', { exact: true })).toBeVisible();
   await orders.getByRole('button', { name: 'Filter 1', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'Filter' });
   await expect(sheet.getByRole('radio', { name: 'Storniert' })).toBeChecked();
@@ -251,7 +263,7 @@ test('a failed refresh keeps the open transfer with its entries and the last pla
   await expect(bus).toHaveCount(0);
 });
 
-for (const width of [375, 1280, 1920])
+for (const width of [320, 375, 768, 1280, 1920])
   test(`the field worker's „Lager“ keeps its loading geometry at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 812 });
     await openContractFixture(page, 'inventory-employee-loading', {

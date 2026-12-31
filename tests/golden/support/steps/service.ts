@@ -28,7 +28,13 @@ import {
   typeIntoDatePickerById,
   visibleText,
 } from './shared';
-import { EQUIPMENT_FORM_COPY, MAINTENANCE_FORM_COPY, SERVICE_CASE_CREATE } from './service-area';
+import { dismissDialog } from './interaction';
+import {
+  EQUIPMENT_FORM_COPY,
+  MAINTENANCE_FORM_COPY,
+  SERVICE_CASE_CREATE,
+  serviceCaseCaptureButton,
+} from './service-area';
 import {
   getInstalledEquipmentByNumber,
   getServiceCaseByNumber,
@@ -51,8 +57,9 @@ const SERVICE_COPY = {
 } as const;
 
 const EQUIPMENT_COPY = {
-  search: 'Anlagen durchsuchen',
   categoryFilter: 'Anlagen nach Kategorie filtern',
+  categoryButton: /^Kategorie: /,
+  categoryDialog: 'Kategorie',
   field: {
     location: 'Position am Einsatzort',
     manufacturer: 'Hersteller',
@@ -97,7 +104,7 @@ const EQUIPMENT_RELATION_PREFIXES = {
 } as const;
 
 const SERVICE_CASE_COPY = {
-  search: 'Servicefälle durchsuchen',
+  search: 'Servicefälle nach Nummer, Kunde, Einsatzort oder Anlage durchsuchen',
   convert: 'Als Servicefall übernehmen',
   convertDialog: 'Anfrage als Servicefall übernehmen?',
   convertConfirm: 'Übernehmen',
@@ -190,14 +197,14 @@ type EditDialogBeforeSave = {
 // ---------------------------------------------------------------------------
 // Installed equipment (P1-18)
 
-export function equipmentListSearch(page: Page): Locator {
-  return page.getByLabel(EQUIPMENT_COPY.search);
-}
-
 /** Filters the equipment list by one category through its picker. */
 export async function filterEquipmentListByCategory(page: Page, category: EquipmentCategory): Promise<void> {
+  const filter = page.getByRole('button', { name: EQUIPMENT_COPY.categoryButton });
+  await filter.click();
   await page.getByRole('combobox', { name: EQUIPMENT_COPY.categoryFilter }).click();
   await page.getByRole('option', { name: EQUIPMENT_CATEGORY_LABELS[category] }).click();
+  await expect(page.getByRole('listbox')).toBeHidden();
+  await dismissDialog(page.getByRole('dialog', { name: EQUIPMENT_COPY.categoryDialog, exact: true }));
 }
 
 /** A history entry of the equipment detail. */
@@ -275,9 +282,9 @@ export async function createInstalledEquipment(
   },
 ): Promise<PersistedEquipment> {
   await page.goto('/service/anlagen');
-  await page.getByRole('button', { name: EQUIPMENT_FORM_COPY.create, exact: true }).first().click();
+  await equipmentCreateButton(page).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('heading', { name: EQUIPMENT_FORM_COPY.create })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: EQUIPMENT_FORM_COPY.create, exact: true })).toBeVisible();
   await selectFromSearchable(page, dialog.locator('#equipment-client'), options.customerName);
   await selectFromSearchable(page, dialog.locator('#equipment-site'), options.siteName);
   await dialog.getByLabel(SHARED_COPY.field.name).fill(options.name);
@@ -507,7 +514,7 @@ export async function expectDuplicateInstalledEquipmentRejected(
   },
 ): Promise<void> {
   await page.goto('/service/anlagen');
-  await page.getByRole('button', { name: EQUIPMENT_FORM_COPY.create, exact: true }).first().click();
+  await equipmentCreateButton(page).click();
   const dialog = page.getByRole('dialog');
   await selectFromSearchable(page, dialog.locator('#equipment-client'), options.customerName);
   await selectFromSearchable(page, dialog.locator('#equipment-site'), options.siteName);
@@ -590,9 +597,9 @@ export async function createDirectServiceCase(
   },
 ): Promise<PersistedServiceCase> {
   await page.goto('/service/faelle');
-  await page.getByRole('button', { name: SERVICE_CASE_CREATE, exact: true }).click();
+  await serviceCaseCaptureButton(page).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('heading', { name: SERVICE_CASE_CREATE })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: SERVICE_CASE_CREATE, exact: true })).toBeVisible();
   await selectFromSearchable(page, dialog.locator('#service-client'), options.customerName);
   await selectFromSearchable(page, dialog.locator('#service-site'), options.siteName);
   await dialog.locator('#service-statement').fill(options.statement);
@@ -1094,9 +1101,9 @@ export function serviceDialog(page: Page, dialog: keyof typeof SERVICE_DIALOG_TI
   return page.getByRole('dialog', { name: SERVICE_DIALOG_TITLES[dialog], exact: true });
 }
 
-/** The „Anlage erfassen“ action of the equipment list. */
+/** The create button in the equipment list header. */
 export function equipmentCreateButton(page: Page): Locator {
-  return page.getByRole('button', { name: EQUIPMENT_FORM_COPY.create, exact: true });
+  return page.getByRole('button', { name: EQUIPMENT_FORM_COPY.action, exact: true });
 }
 
 export function equipmentMenuButton(page: Page): Locator {

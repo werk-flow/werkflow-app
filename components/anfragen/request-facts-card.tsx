@@ -3,6 +3,8 @@
 import { MetadataSection } from '@/components/shared/metadata-section';
 import { TextLink } from '@/components/ui/text-link';
 import type { WorkBillingParties } from '@/lib/billing-parties/types';
+import { photoCaseHref } from '@/lib/photo-cases/list-page';
+import type { RequestPhotoCase } from '@/lib/requests/photo-case';
 import { REQUEST_CATEGORY_LABELS, REQUEST_SOURCE_LABELS, type ClientRequest } from '@/lib/requests/types';
 import { formatBerlinDateTime as formatDateTime } from '@/lib/utils';
 import { CallbackOverdueBadge } from './request-badges';
@@ -80,7 +82,24 @@ export function RequestFactsCard({
   );
 }
 
-/** The description keeps the lines the office wrote. */
-export function RequestDescription({ children }: { children: string }) {
-  return <p className="max-w-prose text-sm whitespace-pre-wrap wrap-anywhere">{children}</p>;
+/** Keep the office's line breaks. The link can stand on its own when the customer sent no text. */
+export function RequestDescription({
+  details,
+  photoCase,
+}: {
+  details: ClientRequest['details'];
+  photoCase: RequestPhotoCase | null;
+}) {
+  return (
+    <>
+      {details && <p className="max-w-prose text-sm whitespace-pre-wrap wrap-anywhere">{details}</p>}
+      {photoCase && (
+        <p className="text-sm">
+          <TextLink href={photoCaseHref(photoCase.id)} prefetch={false}>
+            {photoCase.hasPhotos ? 'Fotos und Angaben ansehen' : 'Angaben ansehen'}
+          </TextLink>
+        </p>
+      )}
+    </>
+  );
 }

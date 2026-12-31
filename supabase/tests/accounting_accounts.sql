@@ -110,7 +110,7 @@ $$;
 -- Closes what the preview shows.
 create function pg_temp.close(replaces uuid default null) returns uuid language sql as $$
   select app_private.close_accounting_export(pg_temp.id(2), pg_temp.id(10), gen_random_uuid(), '2037-01-01', '2037-01-31',
-    app_private.preview_accounting_export(pg_temp.id(2), pg_temp.id(10), '2037-01-01', '2037-01-31', replaces) ->> 'fingerprint',
+    public.preview_accounting_export(pg_temp.id(2), pg_temp.id(10), '2037-01-01', '2037-01-31', replaces) ->> 'fingerprint',
     replaces);
 $$;
 grant execute on all functions in schema pg_temp to service_role;

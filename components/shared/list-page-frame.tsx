@@ -108,7 +108,9 @@ interface ListPageFrameProps {
   icon: ReactElement;
   /** The list this one belongs to: its path above the title. */
   back?: PageBreadcrumb;
-  title: string;
+  title: ReactNode;
+  /** A short header action that keeps its place beside the phone title. */
+  compactAction?: ReactNode;
   /** The area above the title, for a list outside the app shell. */
   eyebrow?: string;
   /** The area's one `AreaNav`. The page passes it, so a list outside an area does not load it. */
@@ -123,12 +125,15 @@ interface ListPageFrameProps {
   menu?: ReactElement;
   /** Null while the list offers no action: the rows keep their place and their scroll position. */
   primary?: Primary | null;
+  /** Keep area links mounted across lists, including those without a create action. */
+  createScope?: string;
   children: ReactNode;
 }
 
 /** One create dialog and one visible trigger. On phones the trigger follows the scroll region. */
 export function ListPageFrame({
   icon,
+  compactAction,
   back,
   title,
   eyebrow,
@@ -138,6 +143,7 @@ export function ListPageFrame({
   phoneRefresh,
   menu,
   primary,
+  createScope,
   children,
 }: ListPageFrameProps) {
   const placeholder = <Skeleton className="h-5 w-24" />;
@@ -152,7 +158,7 @@ export function ListPageFrame({
   const frame = (
     <PageShell pattern="list-page">
       <PageHeader
-        pattern="list-page"
+        {...(!compactAction && { pattern: 'list-page' as const })}
         title={title}
         {...(back && { breadcrumbs: [back] })}
         {...(eyebrow && { eyebrow })}
@@ -175,12 +181,13 @@ export function ListPageFrame({
           )
         }
         actions={
-          (menu || primary) && (
+          compactAction ||
+          ((menu || primary) && (
             <>
               {menu}
               {primary && <ListAction icon={icon} primary={primary} phone={false} />}
             </>
-          )
+          ))
         }
       />
       {primary !== undefined ? (
@@ -195,7 +202,22 @@ export function ListPageFrame({
       )}
     </PageShell>
   );
-  return primary?.kind === 'create' ? <PageActionProvider>{frame}</PageActionProvider> : frame;
+  return primary?.kind === 'create' || createScope !== undefined ? (
+    <PageActionProvider createScope={createScope}>{frame}</PageActionProvider>
+  ) : (
+    frame
+  );
+}
+
+/** Before the organization has access, even the page title stays hidden. */
+export function UnreleasedPageSkeleton() {
+  return (
+    <PageShell>
+      <PageBody>
+        <Skeleton className="h-64 w-full" />
+      </PageBody>
+    </PageShell>
+  );
 }
 
 /** Import this frame in route skeletons so switching organizations skips the live action and pager icons. */

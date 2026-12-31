@@ -12,8 +12,12 @@ import { readCurrentWorkLeadName } from '@/lib/projects/work-lead-reads';
 import { getProjectByNumber } from '@/lib/projects/actions';
 import { getOrgMembersForUser } from '@/lib/members/queries';
 import type { OrgMemberInfo } from '@/lib/members/actions';
-import { JobDetailContent } from '@/components/auftraege/job-detail/job-detail-content';
-import { WorkOrdersSection } from '@/components/auftraege/job-detail/work-orders-section';
+import {
+  JobDetailContentDownload,
+  OfficeJobPage,
+  WorkChargingBasisSection,
+  WorkOrdersSection,
+} from '@/components/auftraege/job-detail/job-detail-content-loader';
 import { FieldWorkPackPage } from '@/components/auftraege/work-pack/field-work-pack-page';
 import { kiPanelProps } from '@/components/ki/ki-panel-entry';
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
@@ -28,7 +32,6 @@ import { extraOfferWork } from '@/lib/orders/extra-types';
 import type { JobByNumber } from '@/lib/jobs/job-detail-reads';
 import { readJobChargingBases } from '@/lib/orders/charging-basis-reads';
 import { readWorkSkontoTerms } from '@/lib/offers/reads';
-import { WorkChargingBasisSection } from '@/components/auftraege/job-detail/work-charging-basis-section';
 import { workSkontoTermsState } from '@/components/auftraege/job-detail/work-skonto-terms';
 import NestedJobDetailLoading from './loading';
 
@@ -166,17 +169,11 @@ function nestedJobDetailRegions(
     chargingResult,
     skontoResult,
   }: Awaited<ReturnType<typeof loadNestedJobDetailReads>>,
-  memberRows: readonly OrgMemberInfo[],
+  memberRows: readonly OrgMemberInfo[] | null,
   // The job read: its order presence and billing parties sit beside the job.
   { job, orders, billingParties }: Pick<JobByNumber, 'orders' | 'billingParties'> & { job: { id: string } },
 ) {
-  const members: OrgMemberOption[] = memberRows.map((member) => ({
-    userId: member.user_id,
-    firstName: member.first_name,
-    lastName: member.last_name,
-    role: member.role,
-  }));
-  // A failed read stays null so that its region shows the failure instead of an empty list.
+  // A failed read stays null so that its region or picker shows the failure instead of an empty list.
   const instructionItems = instructionItemsResult?.success ? instructionItemsResult.items : null;
   const documents = documentsResult?.success ? documentsResult.documents : null;
   const materialLines = materialLinesResult?.success ? materialLinesResult.lines : null;
@@ -188,6 +185,14 @@ function nestedJobDetailRegions(
     : handoverWorkspaceResult?.error === 'work_handover_not_authorized'
       ? 'not_reviewer'
       : null;
+
+  const members: OrgMemberOption[] | null =
+    memberRows?.map((member) => ({
+      userId: member.user_id,
+      firstName: member.first_name,
+      lastName: member.last_name,
+      role: member.role,
+    })) ?? null;
 
   return {
     members,
@@ -203,6 +208,7 @@ function nestedJobDetailRegions(
     ordersSection: (
       <>
         <WorkOrdersSection
+          key={`orders:${job.id}`}
           orders={ordersResult?.success ? ordersResult.orders : 'failed'}
           extras={ordersResult?.success ? ordersResult.extras : 'failed'}
           offerWork={extraOfferWork({
@@ -213,13 +219,14 @@ function nestedJobDetailRegions(
           skontoTerms={skontoResult && workSkontoTermsState(skontoResult)}
         />
         <WorkChargingBasisSection
+          key={`basis:${job.id}`}
           target={{ targetType: 'job', targetId: job.id }}
           bases={chargingResult?.success ? { versions: chargingResult.versions } : 'failed'}
           order={orders?.job ? 'present' : orders?.project ? 'project' : 'none'}
         />
       </>
     ),
-  } satisfies Partial<ComponentProps<typeof JobDetailContent>>;
+  } satisfies Partial<ComponentProps<typeof OfficeJobPage>>;
 }
 
 async function NestedJobDetailData({
@@ -247,12 +254,23 @@ async function NestedJobDetailData({
   const { projectResult, jobResult, membersResult } = reads;
 
   // A missing or forbidden job leaves the page; a failed read must not look like one.
+  const readKey = `${activeOrgId}/${user.id}/${projectNumber}/${jobNumber}`;
   if (!jobResult.success && !isWorkAbsent(jobResult.error)) {
-    return <RegionLoadError title="Der Auftrag konnte nicht geladen werden" />;
+    return (
+      <OfficeJobPage
+        readKey={readKey}
+        failure={<RegionLoadError title="Der Auftrag konnte nicht geladen werden" />}
+      />
+    );
   }
 
   if (!projectResult.success && !isWorkAbsent(projectResult.error)) {
-    return <RegionLoadError title="Das Projekt konnte nicht geladen werden" />;
+    return (
+      <OfficeJobPage
+        readKey={readKey}
+        failure={<RegionLoadError title="Das Projekt konnte nicht geladen werden" />}
+      />
+    );
   }
 
   if (!projectResult.success || !jobResult.success) {
@@ -263,13 +281,13 @@ async function NestedJobDetailData({
     );
   }
 
-  if (!membersResult.success) {
-    return <RegionLoadError title="Der Auftrag konnte nicht geladen werden" />;
-  }
-
   const { project } = projectResult.details;
   const { job } = jobResult;
-  const regions = nestedJobDetailRegions(reads, membersResult.members, jobResult);
+  const regions = nestedJobDetailRegions(
+    reads,
+    membersResult.success ? membersResult.members : null,
+    jobResult,
+  );
   if (job.project?.id !== project.id) {
     return (
       <RouteRedirect href="/auftraege">
@@ -279,7 +297,8 @@ async function NestedJobDetailData({
   }
 
   return (
-    <JobDetailContent
+    <OfficeJobPage
+      readKey={readKey}
       job={job}
       projectLead={reads.projectLead?.success ? { name: reads.projectLead.name } : 'failed'}
       parentProject={{
@@ -300,5 +319,10 @@ async function NestedJobDetailData({
 export default async function NestedJobDetailPage({ params }: NestedJobDetailPageProps) {
   const { projectNumber, jobNumber } = await params;
 
-  return <NestedJobDetailData projectNumber={projectNumber} jobNumber={jobNumber} />;
+  return (
+    <>
+      <JobDetailContentDownload />
+      <NestedJobDetailData projectNumber={projectNumber} jobNumber={jobNumber} />
+    </>
+  );
 }

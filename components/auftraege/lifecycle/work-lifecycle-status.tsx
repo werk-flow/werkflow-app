@@ -1,13 +1,7 @@
 'use client';
 
-import { PROJECT_READINESS } from '../project-detail/project-detail-status';
+import { useId, type ReactElement } from 'react';
 
-import { useId } from 'react';
-
-import type { JobStatus } from '@/lib/jobs/types';
-import { jobStatusPill } from '../job-status';
-import { Marker } from '@/components/ui/marker';
-import { ReadinessStrip } from '@/components/shared/record-rows';
 import { SectionTitle, sectionTitleProps } from '@/components/shared/section-title';
 import { Badge, StatusPill, type StatusPillProps } from '@/components/ui/badge';
 import { SectionError } from '@/components/ui/section-error';
@@ -15,11 +9,11 @@ import { InlinePending } from '@/components/ui/inline-pending';
 import type { ReadinessDimension, UnplannedReason } from '@/lib/dispatch/types';
 import {
   WORK_EXECUTION_LABELS,
-  isTerminalWorkExecutionState,
   type WorkBlocker,
   type WorkExecutionState,
   type WorkLifecycleSnapshot,
 } from '@/lib/work-lifecycle/types';
+import type { OfficeWork } from './work-lifecycle-office';
 
 /** What unstarted work lacks before it can start: nothing blocks it, but nobody is planned on it. */
 const UNPLANNED_START_LABELS: Record<UnplannedReason, string> = {
@@ -27,7 +21,7 @@ const UNPLANNED_START_LABELS: Record<UnplannedReason, string> = {
   no_assignees: 'Niemand zugewiesen',
 };
 
-const READINESS_CHECK_LABELS: Record<ReadinessDimension['state'], string> = {
+export const READINESS_CHECK_LABELS: Record<ReadinessDimension['state'], string> = {
   ok: 'Erfüllt',
   warning: 'Prüfen',
   unknown: 'Nicht bewertet',
@@ -86,14 +80,11 @@ export function workStatusBadges({
   blockingCount,
   record,
 }: Pick<WorkLifecycleStatusHeaderProps, 'snapshot' | 'canStart' | 'parking' | 'blockingCount'> & {
-  record?: { status: JobStatus; pendingState: WorkExecutionState | null };
+  record?: ReactElement;
 }) {
-  const active = !isTerminalWorkExecutionState(snapshot.executionState);
   return (
     <div className="flex flex-wrap gap-2">
-      {record && snapshot.isLegacy && !record.pendingState ? (
-        <StatusPill {...jobStatusPill({ status: record.status, executionState: null })} />
-      ) : (
+      {record ?? (
         <StatusPill domain="work" state={snapshot.executionState}>
           {WORK_EXECUTION_LABELS[snapshot.executionState]}
         </StatusPill>
@@ -101,15 +92,15 @@ export function workStatusBadges({
       <StatusPill domain="planning" state={snapshot.isPlanned ? 'planned' : 'unplanned'}>
         {snapshot.isPlanned ? 'Geplant' : 'Nicht geplant'}
       </StatusPill>
-      {active && (!record || snapshot.readinessLoadFailed) && (
+      {(!record || snapshot.readinessLoadFailed) && (
         <StatusPill {...startReadinessPill(snapshot, canStart)} />
       )}
-      {active && parking && (
+      {parking && (
         <StatusPill domain="blocker" state="parking">
           Geparkt
         </StatusPill>
       )}
-      {active && blockingCount > 0 && (
+      {blockingCount > 0 && (
         <StatusPill domain="blocker" state="blocker">
           {blockingCount} Blocker
         </StatusPill>
@@ -127,9 +118,10 @@ export function workStatusBadges({
 export function WorkLifecycleReadinessSection({
   snapshot,
   onRetry,
-  office = false,
+  officeChecks,
 }: {
-  office?: boolean;
+  /** The office page's own grid of checks. */
+  officeChecks?: OfficeWork['checks'] | undefined;
   snapshot: WorkLifecycleSnapshot;
   /** The awaited retry, such as a live view's `replace`: the button stays pending until it settles. */
   onRetry: () => Promise<unknown>;
@@ -137,7 +129,7 @@ export function WorkLifecycleReadinessSection({
   const titleId = useId();
   return (
     <section className="space-y-2" aria-labelledby={titleId}>
-      {office ? (
+      {officeChecks ? (
         <SectionTitle as="h2" id={titleId} className="text-foreground">
           Einsatzbereitschaft
         </SectionTitle>
@@ -150,7 +142,7 @@ export function WorkLifecycleReadinessSection({
         <SectionError title="Die Einsatzbereitschaft konnte nicht geladen werden" onRetry={onRetry}>
           Es wird nichts als erfüllt angenommen.
         </SectionError>
-      ) : office && snapshot.readiness ? (
+      ) : officeChecks && snapshot.readiness ? (
         officeChecks(snapshot.readiness.dimensions, onRetry)
       ) : snapshot.readiness ? (
         <div className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -172,68 +164,14 @@ export function WorkLifecycleReadinessSection({
           ))}
         </div>
       ) : (
-        <p className="text-sm text-muted-foreground">{PROJECT_READINESS}</p>
+        <p className="text-sm text-muted-foreground">
+          Projektweite Einsatzbereitschaft wird aus den einzelnen Aufträgen beurteilt.
+        </p>
       )}
     </section>
   );
 }
 
-function checkDetails(dimension: ReadinessDimension) {
+export function checkDetails(dimension: ReadinessDimension) {
   return [...new Set(dimension.state === 'warning' ? dimension.details : dimension.details.slice(0, 1))];
-}
-
-function officeChecks(dimensions: ReadinessDimension[], onRetry: () => Promise<unknown>) {
-  const fulfilled = dimensions.filter((check) => check.state === 'ok').length;
-  return (
-    <div>
-      <ReadinessStrip
-        families={dimensions.map((check) =>
-          check.state === 'ok' ? 'done' : check.state === 'warning' ? 'waiting' : 'open',
-        )}
-      >
-        {fulfilled} von {dimensions.length} erfüllt
-      </ReadinessStrip>
-      <div className="grid gap-2.5 gap-x-5 lg:grid-cols-3">
-        {dimensions.map((check) => officeCheck(check, onRetry))}
-      </div>
-    </div>
-  );
-}
-
-function officeCheck(check: ReadinessDimension, onRetry: () => Promise<unknown>) {
-  if (check.loadFailed) {
-    return <SectionError key={check.key} title={check.details[0] ?? check.label} onRetry={onRetry} />;
-  }
-  const unknown = check.state === 'unknown';
-  // Travel and tools have no further fact when unassessed. Other checks can name a missing plan or site.
-  const unassessed = unknown && (check.key === 'travel' || check.key === 'tools');
-  const state = READINESS_CHECK_LABELS[check.state];
-  const details = unassessed ? [state] : checkDetails(check);
-  const words = (
-    <span>
-      {check.label}
-      {!unassessed && <span className="sr-only">{state}</span>}
-      {details.map((detail) => (
-        <span key={detail} className="block font-normal text-muted-foreground">
-          {detail}
-        </span>
-      ))}
-    </span>
-  );
-  return (
-    <div key={check.key} className="min-w-0 wrap-anywhere">
-      {unknown ? (
-        <Marker family="open" wrap>
-          {words}
-        </Marker>
-      ) : (
-        <Marker
-          name={check.state === 'ok' ? 'fulfilled' : check.key === 'material' ? 'material' : 'review'}
-          wrap
-        >
-          {words}
-        </Marker>
-      )}
-    </div>
-  );
 }

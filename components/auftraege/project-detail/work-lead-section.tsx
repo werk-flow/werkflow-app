@@ -20,6 +20,7 @@ import { Field } from '@/components/ui/field';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
+import type { ReadFailure } from '@/hooks/use-client-read';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { useServerAction } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
@@ -44,6 +45,8 @@ type WorkLeadSectionProps = WorkLeadTarget & {
   panel: WorkLeadPanel | null;
   /** Null when the member read failed: the dialog shows the failure instead of the choice. */
   members: OrgMemberOption[] | null;
+  /** The member read failed while `members` holds the last ones; the person choice shows it. */
+  membersFailure?: ReadFailure | null;
 };
 
 /**
@@ -57,6 +60,7 @@ export function WorkLeadSection({
   targetId,
   panel,
   members,
+  membersFailure = null,
 }: WorkLeadSectionProps): ReactElement {
   useRealtimeRouterRefresh({ tables: ['work_leads'] });
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -78,6 +82,7 @@ export function WorkLeadSection({
           target={target}
           panel={panel}
           members={members}
+          membersFailure={membersFailure}
           onClose={() => setDialogOpen(false)}
         />
       )}
@@ -196,11 +201,13 @@ function WorkLeadDialog({
   target,
   panel,
   members,
+  membersFailure,
   onClose,
 }: {
   target: WorkLeadTarget;
   panel: WorkLeadPanel;
   members: OrgMemberOption[];
+  membersFailure: ReadFailure | null;
   onClose: () => void;
 }) {
   const writes = useWorkLeadWrites(target, panel, onClose);
@@ -249,6 +256,7 @@ function WorkLeadDialog({
                 onChange={setUserId}
                 placeholder="Person wählen"
                 searchPlaceholder="Person suchen …"
+                loadFailure={membersFailure}
                 disabled={isPending}
               />
             </Field>

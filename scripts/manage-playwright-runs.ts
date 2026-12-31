@@ -56,7 +56,7 @@ async function cleanupRun(runKey: string): Promise<void> {
   );
   if (manifest.projectRef && manifest.projectRef !== currentProjectRef) {
     throw new Error(
-      `Run ${runKey} was recorded against project ${manifest.projectRef}, but .env.local points at ${currentProjectRef}. Switch env (bun run env:local / env:dev) before cleanup.`,
+      `Run ${runKey} used ${manifest.projectRef}. .env.local points at ${currentProjectRef}. Before cleanup, switch back with \`bun run env:local\` or \`bun run env:staging\`.`,
     );
   }
   const retainedWorld = readRetainedWorldState(manifest, worldPath);

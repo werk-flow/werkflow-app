@@ -1,10 +1,11 @@
 import { lazy, Suspense, type ComponentType, type ReactElement } from 'react';
 
-// What the app shell imports from Next.js and the organization switch, outside a Next.js app:
+// What the app shell and the office job page import from Next.js, outside a Next.js app:
 // the current route, and each lazy part loaded behind its loading state, as
 // `next/dynamic` does in the browser. The spec measures once the organization switcher settled.
 
 export function usePathname(): string {
+  if (window.monthView) return window.location.pathname;
   return window.sidebarTasksOpen ? '/aufgaben' : '/dashboard';
 }
 
@@ -18,7 +19,7 @@ export function useRouter(): { push: (path: string) => void; prefetch: () => voi
 
 export default function dynamic<Props extends object>(
   load: () => Promise<ComponentType<Props>>,
-  options: { loading?: () => ReactElement | null },
+  options: { loading?: () => ReactElement | null } = {},
 ): ComponentType<Props> {
   const Loaded = lazy(() => load().then((component) => ({ default: component })));
   const Loading = options.loading ?? (() => null);

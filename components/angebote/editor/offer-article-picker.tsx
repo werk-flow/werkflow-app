@@ -5,6 +5,7 @@ import { useState } from 'react';
 import type { OfferPickHandler } from './offer-content-editor';
 
 import { Button } from '@/components/ui/button';
+import { Field } from '@/components/ui/field';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
@@ -120,25 +121,27 @@ export function OfferCatalogPicker({
   };
 
   return (
-    <div className="min-w-0 space-y-1 sm:w-80">
-      <div className="flex items-center gap-2">
-        <SearchableSelect
-          id={id}
-          ariaLabel={label}
-          value={picked}
-          onChange={add}
-          options={search.options}
-          onSearchChange={search.onSearchChange}
-          loading={search.loading}
-          loadFailure={search.loadFailure}
-          onLoadMore={search.onLoadMore}
-          disabled={disabled || isPending}
-          placeholder={catalog.placeholder}
-          searchPlaceholder="Nummer oder Name…"
-          emptyMessage={catalog.empty}
-        />
-        <InlinePending active={isPending} label="Preis wird übernommen" />
-      </div>
+    <div className="min-w-0 space-y-1">
+      <Field density="form" label={label} htmlFor={id} hideLabel>
+        <div className="flex items-center gap-2">
+          <SearchableSelect
+            id={id}
+            ariaLabel={label}
+            value={picked}
+            onChange={add}
+            options={search.options}
+            onSearchChange={search.onSearchChange}
+            loading={search.loading}
+            loadFailure={search.loadFailure}
+            onLoadMore={search.onLoadMore}
+            disabled={disabled || isPending}
+            placeholder={catalog.placeholder}
+            searchPlaceholder="Nummer oder Name…"
+            emptyMessage={catalog.empty}
+          />
+          <InlinePending active={isPending} label="Preis wird übernommen" />
+        </div>
+      </Field>
       {retryId && (
         <Button type="button" variant="outline" size="sm" onClick={() => add(retryId)} disabled={disabled}>
           Erneut versuchen

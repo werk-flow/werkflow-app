@@ -100,7 +100,9 @@ async function expectHistoryAttribution(page: Page, eventLabel: string, actorNam
   const event = firstPersonnelHistoryEvent(page, eventLabel);
   await expect(event).toBeVisible();
   await expect(event).toContainText(actorName);
-  await expect(event).toContainText(/\d{2}\.\d{2}\.\d{4},? \d{2}:\d{2}/);
+  const timestamp = event.getByRole('time');
+  await expect(timestamp).toContainText(/^\d{2}\.\d{2}\.\d{4}/);
+  await expect(timestamp).toContainText(/\d{2}:\d{2}$/);
 }
 
 async function navigateMonthViewTo(page: Page, dateIso: string): Promise<void> {

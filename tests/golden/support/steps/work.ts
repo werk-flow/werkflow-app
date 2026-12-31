@@ -1598,10 +1598,7 @@ export async function createAndPublishWorkTemplate(
   },
 ): Promise<void> {
   await page.goto('/arbeitsvorlagen');
-  await page
-    .getByRole('button', { name: /Vorlage erstellen|Erste Vorlage erstellen/ })
-    .first()
-    .click();
+  await workTemplateCreateButton(page).click();
   const createDialog = workTemplateCreateDialog(page);
   await createDialog.locator('#new-template-name').fill(options.name);
   if (options.targetType === 'project') {
@@ -1624,10 +1621,9 @@ export async function createAndPublishWorkTemplate(
   }
   if (options.secondItem) {
     await workTemplateEditorAction(editor, 'addItem', { exact: true }).click();
-    const labels = workTemplateItemNames(editor);
-    await labels.last().fill(options.secondItem);
-    const secondCard = labels.last().locator('xpath=ancestor::*[@data-slot="card"][1]');
-    await secondCard
+    const secondItem = confirmed(editor.getByTestId('work-template-item').nth(1));
+    await workTemplateItemField(secondItem, 'name').fill(options.secondItem);
+    await secondItem
       .getByRole('combobox', {
         name: `Verbindlichkeit für ${options.secondItem}`,
       })
@@ -1635,7 +1631,7 @@ export async function createAndPublishWorkTemplate(
     await page.getByRole('option', { name: 'Optional', exact: true }).click();
     await toggleInSearchableMulti(
       page,
-      secondCard.getByRole('combobox', {
+      secondItem.getByRole('combobox', {
         name: `Voraussetzungen für ${options.secondItem}`,
       }),
       [options.firstItem],
@@ -1648,8 +1644,7 @@ export async function createAndPublishWorkTemplate(
 // P1-13: the work template list and editor.
 const TEMPLATE_COPY = {
   search: 'Arbeitsvorlagen suchen',
-  open: 'Öffnen',
-  create: 'Vorlage erstellen',
+  create: 'Vorlage',
   createDialog: 'Arbeitsvorlage erstellen',
   /** The create dialog's required field. */
   createName: 'Name',
@@ -1677,9 +1672,8 @@ export function workTemplateSearch(page: Page): Locator {
   return page.getByRole('textbox', { name: TEMPLATE_COPY.search });
 }
 
-/** The list's open button; the spec searches first so that exactly one template is listed. */
-export function workTemplateOpenButton(page: Page): Locator {
-  return page.getByRole('button', { name: TEMPLATE_COPY.open, exact: true });
+export function workTemplateOpenButton(page: Page, name: string): Locator {
+  return page.getByRole('button', { name, exact: true });
 }
 
 /** The list's create button (not the empty state's „Erste Vorlage erstellen“). */
@@ -1689,7 +1683,7 @@ export function workTemplateCreateButton(page: Page): Locator {
 
 export function workTemplateCreateDialog(page: Page): Locator {
   return page.getByRole('dialog').filter({
-    has: page.getByRole('heading', { name: TEMPLATE_COPY.createDialog }),
+    has: page.getByRole('heading', { name: TEMPLATE_COPY.createDialog, exact: true }),
   });
 }
 

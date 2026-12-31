@@ -13,17 +13,19 @@ import { auftraegeColumns } from './unified-auftraege-columns';
 // The org switch renders this on every page. Keep row menus and dialogs out of its imports.
 export function AuftraegeTableSkeleton({
   count,
+  standalone = false,
   showActions,
   visibleColumns = DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS,
 }: {
   count: number;
+  standalone?: boolean;
   showActions: boolean;
   visibleColumns?: AuftraegeColumnId[] | undefined;
 }) {
   const columns = auftraegeColumns(visibleColumns, showActions);
   return (
-    <>
-      <div className="divide-y md:hidden">
+    <div className={standalone ? '@container' : undefined}>
+      <div className={standalone ? 'divide-y @3xl:hidden' : 'divide-y md:hidden'}>
         {Array.from({ length: count }, (_, index) => (
           <ListResultSkeleton
             key={index}
@@ -35,7 +37,7 @@ export function AuftraegeTableSkeleton({
           />
         ))}
       </div>
-      <div className="hidden md:block">
+      <div className={standalone ? 'hidden @3xl:block' : 'hidden md:block'}>
         <Table list>
           <ColumnsTableHeader columns={columns} />
           <TableBody>
@@ -43,6 +45,6 @@ export function AuftraegeTableSkeleton({
           </TableBody>
         </Table>
       </div>
-    </>
+    </div>
   );
 }

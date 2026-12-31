@@ -75,13 +75,9 @@ export async function raiseBillingAlarm(alarm: Alarm, environment: Environment =
     await recordUnsentBillingMail(alarmRow(alarm, null), 'billing_alarm_address_missing');
     throw billingFailure('billing_alarm_address_missing');
   }
-  const outcome = await deliverBillingMail(
-    {
-      ...alarmRow(alarm, recipient),
-      mail: renderAlarmMail(alarm.kind, [['Stripe-Objekt', alarm.stripeObjectId], ...(alarm.facts ?? [])]),
-    },
-    environment,
-  );
+  const mail = renderAlarmMail(alarm.kind, [['Stripe-Objekt', alarm.stripeObjectId], ...(alarm.facts ?? [])]);
+  if (environment.VERCEL_ENV === 'preview') mail.subject = `[Staging] ${mail.subject}`;
+  const outcome = await deliverBillingMail({ ...alarmRow(alarm, recipient), mail }, environment);
   if (outcome.status === 'retryable' || outcome.status === 'permanent') throw billingFailure(outcome.code);
 }
 

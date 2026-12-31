@@ -33,6 +33,8 @@ export type RecordGroups = {
   side?: { afterMain?: Group; afterFacts?: Group };
   continuation?: Group;
   history?: Group;
+  /** Keep the history with the folded sections that follow a variable-length work list. */
+  groupHistory?: boolean;
 } & (
   | { facts?: Group; compareFacts?: never }
   | { facts: Group; compareFacts: ComparisonMode & { mode: 'read' } }
@@ -44,6 +46,14 @@ export type RecordGroups = {
     }
 ) &
   ({ kind: 'ready'; next?: RecordStep | Region } | { kind: 'loading'; next?: LoadingStep });
+
+/** A section of a record whose content is there. */
+export const section = (
+  id: string,
+  title: string,
+  content: ReactNode,
+  more: { count?: number; note?: string } = {},
+) => ({ id, title, ...more, state: { kind: 'ready', content } }) satisfies Group[number];
 
 type LoadingStep = {
   /** Keep the action below the scroll area on a phone. */
@@ -72,7 +82,7 @@ export type RecordStep =
       docked?: boolean;
     };
 
-function TextPlaceholder({ width }: { width: 'w-56' | 'w-3/4' }) {
+export function TextPlaceholder({ width }: { width: 'w-56' | 'w-3/4' }) {
   return (
     <div className="flex h-5 items-center">
       <Skeleton className={cn('h-3.5 max-w-full', width)} />
@@ -100,8 +110,10 @@ export function RecordNextStep({ step }: { step: RecordStep }) {
               {step.title}
             </SectionTitle>
           ) : step.title ? (
-            <Skeleton className="w-fit text-base leading-5 font-semibold">
-              <span className="invisible">{step.title}</span>
+            <Skeleton className="w-fit">
+              <SectionTitle as="h2" className="invisible">
+                {step.title}
+              </SectionTitle>
             </Skeleton>
           ) : (
             <TextPlaceholder width="w-56" />
@@ -191,6 +203,16 @@ function sections(group?: Group, density?: 'fact' | 'form') {
   });
 }
 
+type StackProps = {
+  request?: true;
+  main: ReactNode;
+  facts?: ReactNode;
+  afterMain?: ReactNode;
+  afterFacts?: ReactNode;
+  tail?: ReactNode;
+  groupHistory?: boolean | undefined;
+};
+
 /** Leave work, documents and history in source order. The facts track folds
  * under documents on a phone. Its secondary group shares the right column
  * with documents only when there is room for three columns. */
@@ -201,14 +223,8 @@ export function RecordStacks({
   afterMain,
   afterFacts,
   tail,
-}: {
-  request?: true;
-  main: ReactNode;
-  facts?: ReactNode;
-  afterMain?: ReactNode;
-  afterFacts?: ReactNode;
-  tail?: ReactNode;
-}) {
+  groupHistory,
+}: StackProps) {
   const documents = afterMain && (
     <aside
       data-pattern-region="side"
@@ -240,11 +256,8 @@ export function RecordStacks({
   ) : (
     files
   );
-  return (
+  const rest = (
     <>
-      <div data-pattern-region="main" className={cn('record-stack relative', afterFacts && 'record-split')}>
-        {main}
-      </div>
       {afterFacts ? (
         <div className="record-sides record-stack contents self-stretch">
           {documents}
@@ -255,6 +268,25 @@ export function RecordStacks({
       )}
       {!request && !afterFacts && track}
       {tail && <div className="record-stack relative order-last">{tail}</div>}
+    </>
+  );
+  return (
+    <>
+      <div data-pattern-region="main" className={cn('record-stack relative', afterFacts && 'record-split')}>
+        {main}
+      </div>
+      {groupHistory && afterFacts ? (
+        // On wide records the two side columns have independent rows. The history shares the
+        // main column's second row, so a tall side column cannot push it down.
+        <div
+          className="record-sides record-stack contents self-stretch"
+          style={{ gridTemplateRows: 'subgrid', rowGap: 'inherit' }}
+        >
+          {rest}
+        </div>
+      ) : (
+        rest
+      )}
       {/* Keep the request’s existing source order. Its read-only history precedes the customer. */}
       {request && !afterFacts && track}
     </>
@@ -318,6 +350,7 @@ export function RecordContent({ groups }: { groups: RecordGroups }) {
   return (
     <RecordStacks
       main={work}
+      groupHistory={groups.groupHistory}
       facts={facts?.length ? sections(facts, 'fact') : null}
       afterMain={side?.afterMain?.length ? sections(side.afterMain) : null}
       afterFacts={side?.afterFacts?.length ? sections(side.afterFacts) : null}

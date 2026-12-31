@@ -104,3 +104,11 @@ test('the calendar families run after every family that shows a visual job, and 
     'handwerker-kalender',
   ]);
 });
+
+test('the retained invoice is uploaded after the inbox and the account deletion choices are captured', () => {
+  const order = APP_FAMILY_RUN_ORDER.map((family) => family.id);
+  for (const id of ['rechnungen-eingang', 'einstellungen-konto-sicherheit']) {
+    expect(order).toContain(id);
+    expect(order.indexOf('eingangsrechnung')).toBeGreaterThan(order.indexOf(id));
+  }
+});

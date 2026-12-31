@@ -32,6 +32,11 @@ type DetailPage = {
 
 const DETAIL_PAGES: readonly DetailPage[] = [
   {
+    route: '/rechnungen/buchhaltung/[monat]',
+    pages: ['components/rechnungen/month-record.tsx'],
+    skeleton: 'components/rechnungen/month-skeleton.tsx',
+  },
+  {
     route: '/auftraege/[jobNumber]',
     pages: ['components/auftraege/job-detail/job-record.tsx'],
     skeleton: 'components/auftraege/job-detail/job-record-loading.tsx',
@@ -65,6 +70,11 @@ const DETAIL_PAGES: readonly DetailPage[] = [
     skeleton: 'app/(app)/mitarbeiter/[userId]/loading.tsx',
   },
   {
+    route: '/automationen/[caseId]',
+    pages: ['components/automationen/case-content.tsx'],
+    skeleton: 'components/automationen/case-skeleton.tsx',
+  },
+  {
     route: '/anfragen/[requestId]',
     pages: ['components/anfragen/request-detail-content.tsx'],
     skeleton: 'app/(app)/anfragen/[requestId]/loading.tsx',
@@ -80,11 +90,21 @@ const DETAIL_PAGES: readonly DetailPage[] = [
     skeleton: 'components/loading-states/equipment-detail-skeleton.tsx',
   },
   {
+    route: '/rechnungen/eingang/[supplierInvoiceId]',
+    pages: ['components/rechnungen/incoming/record.tsx'],
+    skeleton: 'components/rechnungen/incoming/record-skeleton.tsx',
+  },
+  {
     // The status is known only once the invoice is read, so the skeleton mirrors an issued one. A draft's
     // form is one column (invoice-draft.tsx).
     route: '/rechnungen/[invoiceId]',
     pages: ['components/rechnungen/invoice-record.tsx'],
     skeleton: 'components/rechnungen/invoices-skeleton.tsx',
+  },
+  {
+    route: '/zeiterfassung/perioden/[periodId]',
+    pages: ['components/zeiterfassung/time-period-record.tsx'],
+    skeleton: 'components/zeiterfassung/time-period-record-frame.tsx',
   },
   {
     route: '/inventar/bestellungen/[orderId]',
@@ -98,6 +118,14 @@ const DETAIL_PAGES: readonly DetailPage[] = [
     route: '/inventar/zaehlung/[countId]',
     pages: ['components/inventar/stock-count-record.tsx', 'app/(app)/inventar/zaehlung/[countId]/page.tsx'],
     skeleton: 'components/loading-states/stock-count-page-skeleton.tsx',
+  },
+  {
+    route: '/inventar/warenkoerbe/[basketId]',
+    pages: [
+      'components/inventar/ids-basket-record.tsx',
+      'app/(app)/inventar/warenkoerbe/[basketId]/page.tsx',
+    ],
+    skeleton: 'components/loading-states/ids-basket-page-skeleton.tsx',
   },
 ];
 
@@ -148,8 +176,6 @@ const SINGLE_COLUMN_DETAILS: Readonly<Partial<Record<(typeof DYNAMIC_PHONE_ROUTE
   '/auftraege/projekt/[projectNumber]/uebergabe': 'the handover workspace is one column',
   '/auftraege/projekt/[projectNumber]/[jobNumber]/uebergabe': 'the handover workspace is one column',
   '/auftraege/uebergaben/[targetType]/[targetId]': 'the handover workspace is one column',
-  '/zeiterfassung/perioden/[periodId]': 'the period result is one column of cards and lists',
-  '/inventar/warenkoerbe/[basketId]': 'a basket is its facts above one list of lines to decide',
 };
 
 /** The `DetailColumns` layouts a source renders, in order. */

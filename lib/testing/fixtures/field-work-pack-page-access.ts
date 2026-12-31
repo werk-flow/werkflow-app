@@ -385,7 +385,7 @@ const { default: JobDetailPage } = await import('@/app/(app)/auftraege/[jobNumbe
 const { default: ProjectJobPage } = await import(
   '@/app/(app)/auftraege/projekt/[projectNumber]/[jobNumber]/page'
 );
-const { JobDetailContent } = await import('@/components/auftraege/job-detail/job-detail-content');
+const { OfficeJobPage } = await import('@/components/auftraege/job-detail/job-detail-content-loader');
 const { FieldWorkPackEquipmentSource } = await import(
   '@/components/auftraege/work-pack/field-work-pack-context-sources'
 );
@@ -480,7 +480,7 @@ for (const [label, page] of Object.entries(pages)) {
   const { elements, values } = await renderPage(page);
   assert.ok(elements.some(isFieldWorkPack), `${label}: the field worker gets no field work pack`);
   assert.ok(
-    !elements.some((element) => element.type === JobDetailContent),
+    !elements.some((element) => element.type === OfficeJobPage),
     `${label}: the field worker gets the office view with its assignment controls`,
   );
   for (const fact of [fieldFacts.customer, fieldFacts.site, fieldFacts.accessNotes, fieldFacts.contact])
@@ -580,10 +580,10 @@ for (const role of ['buero', 'admin'] as const) {
   for (const [label, page] of Object.entries(pages)) {
     const { elements, values } = await renderPage(page);
     assert.ok(
-      elements.some((element) => element.type === JobDetailContent),
+      elements.some((element) => element.type === OfficeJobPage),
       `${role} on ${label}: no office view`,
     );
-    const office = elements.find((element) => element.type === JobDetailContent);
+    const office = elements.find((element) => element.type === OfficeJobPage);
     assert.deepEqual(
       field(office, 'props', 'projectLead'),
       label === 'projectJob' ? { name: officeOnly.leadName } : undefined,
@@ -609,12 +609,12 @@ world.readAnswers.set('work_leads', () => {
 assert.equal(await refusal(mismatched), 'route-redirect:/auftraege');
 assert.equal(leadReads, 0, 'a mismatched route read the project lead');
 const failedLead = (await renderPage(pages.projectJob)).elements.find(
-  (entry) => entry.type === JobDetailContent,
+  (entry) => entry.type === OfficeJobPage,
 );
 assert.equal(field(failedLead, 'props', 'projectLead'), 'failed', 'a failed lead read looks like a vacancy');
 world.readAnswers.delete('work_leads');
 world.tables.work_leads = [];
-const vacant = (await renderPage(pages.projectJob)).elements.find((entry) => entry.type === JobDetailContent);
+const vacant = (await renderPage(pages.projectJob)).elements.find((entry) => entry.type === OfficeJobPage);
 assert.deepEqual(field(vacant, 'props', 'projectLead'), { name: null }, 'a vacancy lost its empty state');
 const officeEquipment = renderedValues(await getInstalledEquipmentDetailByNumber('ANL-0118'));
 for (const secret of [officeOnly.serialNumber, officeOnly.warrantyProvider])

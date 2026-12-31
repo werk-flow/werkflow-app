@@ -1,5 +1,7 @@
 'use client';
 
+import { useEmptyQueue } from './use-empty-queue';
+
 import { Check, MessageSquare, X } from 'lucide-react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -27,6 +29,7 @@ import { useTimeCorrectionRequestActions } from './use-time-correction-requests'
 type TimeCorrectionRequestsProps = {
   organizationId: string;
   mode: CorrectionMode;
+  onEmptyChange?: (empty: boolean) => void;
   barSlot?: HTMLDivElement | null;
 };
 
@@ -117,16 +120,17 @@ function toggleRequest(selected: Set<string>, key: string) {
  */
 function useCorrectionOverlay(mode: TimeCorrectionRequestsProps['mode'], data: CorrectionList | undefined) {
   const visibleRequests = useMemo(() => visibleCorrectionRequests(mode, data), [mode, data]);
-  return useOptimisticList({
+  const list = useOptimisticList({
     items: visibleRequests,
     getId: getCorrectionRequestId,
     placement: { strategy: 'no-inserts' },
   });
+  return { list, empty: data !== undefined && visibleRequests.length === 0 };
 }
 
 function useCorrectionRows(
   view: LiveViewState<CorrectionList>,
-  list: ReturnType<typeof useCorrectionOverlay>,
+  list: ReturnType<typeof useCorrectionOverlay>['list'],
   mode: CorrectionMode,
 ) {
   const [comments, setComments] = useState<Record<string, string>>({});
@@ -184,7 +188,12 @@ function useCorrectionRows(
   return { rows, bar, dialog };
 }
 
-export function TimeCorrectionRequests({ organizationId, mode, barSlot }: TimeCorrectionRequestsProps) {
+export function TimeCorrectionRequests({
+  organizationId,
+  mode,
+  barSlot,
+  onEmptyChange,
+}: TimeCorrectionRequestsProps) {
   // The history pages on the server, newest first; the approval queue reads
   // only submitted requests and stays one list.
   const [page, setPage] = useState(1);
@@ -195,7 +204,8 @@ export function TimeCorrectionRequests({ organizationId, mode, barSlot }: TimeCo
     eventFilter: reader.eventFilter,
     resetKey: `${organizationId}:${mode}:${page}`,
   });
-  const list = useCorrectionOverlay(mode, view.data);
+  const { list, empty } = useCorrectionOverlay(mode, view.data);
+  useEmptyQueue(empty && !view.isStale, onEmptyChange);
   const { rows, bar, dialog } = useCorrectionRows(view, list, mode);
 
   if (view.isLoading) return <TimeCorrectionRequestsSkeleton mode={mode} />;

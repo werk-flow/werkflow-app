@@ -142,6 +142,3 @@ export const WORK_ARTIFACT_STATUS_LABELS: Record<WorkArtifactStatus, string> = {
   correction_requested: 'Korrektur angefordert',
   voided: 'Ungültig',
 };
-
-export const WORK_ARTIFACT_LEGAL_NOTICE =
-  'Die erfasste Bestätigung oder Unterschrift dokumentiert den Vorgang zu genau dieser Version. WerkFlow bestätigt damit keine besondere Rechtswirksamkeit und keine qualifizierte elektronische Signatur.';

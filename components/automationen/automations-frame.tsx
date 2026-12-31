@@ -1,31 +1,51 @@
-import type { ReactElement, ReactNode } from 'react';
+import { CircleCheck, Eye, Images, ScanSearch, Send, type LucideIcon } from 'lucide-react';
 
-import { ListContentFrame } from '@/components/shared/list-page-frame';
-import { Section, type RegionState } from '@/components/shared/section';
+import { StageChart } from '@/components/shared/stage-chart';
+import { Section } from '@/components/shared/section';
+import type { PhotoCasePage } from '@/lib/photo-cases/list-page';
+import { PHOTO_CASE_STAGE_LABELS, PHOTO_CASE_STAGES, type PhotoCaseStage } from '@/lib/photo-cases/stages';
 
 export const NEW_PHOTO_LINK = { label: 'Neuer Link', docked: true } as const;
 
-/** The automation above the customers of its chosen stage; the page and its skeleton fill the same places. */
-export function PhotoCasesFrame({
-  chart,
-  results,
-  pagination,
+const STAGE_ICONS: Record<PhotoCaseStage, LucideIcon> = {
+  gesendet: Send,
+  geoeffnet: Eye,
+  fotos: Images,
+  geprueft: ScanSearch,
+  bereit: CircleCheck,
+};
+
+export function PhotoCaseFigures({
+  counts,
+  selected,
+  onSelect,
 }: {
-  chart: ReactElement;
-  results: RegionState;
-  pagination?: ReactNode;
+  counts: PhotoCasePage['counts'] | null;
+  selected: PhotoCaseStage;
+  onSelect: (stage: PhotoCaseStage) => void;
 }) {
+  const steps = PHOTO_CASE_STAGES.map((id) => ({
+    id,
+    name: PHOTO_CASE_STAGE_LABELS[id],
+    icon: STAGE_ICONS[id],
+    count: counts?.[id] ?? null,
+  }));
   return (
-    <ListContentFrame
-      figures={
-        <Section
-          title="Fotos vor der Fahrt"
-          note="Der Kunde schickt Fotos über einen Link, bevor jemand hinfährt. Wähle einen Schritt, um die Kunden darin zu sehen."
-          state={{ kind: 'ready', content: chart }}
-        />
-      }
-      results={results}
-      pagination={pagination}
+    <Section
+      title="Fotos vor der Fahrt"
+      note="Der Kunde schickt Fotos über einen Link, bevor jemand hinfährt. Wähle einen Schritt, um die Kunden darin zu sehen."
+      state={{
+        kind: 'ready',
+        content: (
+          <StageChart
+            steps={steps}
+            selected={selected}
+            onSelect={onSelect}
+            singular="Kunde"
+            plural="Kunden"
+          />
+        ),
+      }}
     />
   );
 }

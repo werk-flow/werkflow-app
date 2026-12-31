@@ -1,14 +1,17 @@
 'use client';
 
+import type { CatalogSkeletonProps } from '@/components/angebote/catalog-skeleton';
 import { ANGEBOTE_NAV_ITEMS } from '@/components/angebote/angebote-navigation';
 
 import { useEffect, useState, type ComponentType, type ReactElement, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 
+import { SERVICE_NAV_ITEMS } from '@/components/service/service-navigation';
 import { SwitchTargetScope, useOrganization } from '@/components/organization/organization-context';
 import { AreaPageSkeleton } from '@/components/loading-states/area-page-skeleton';
+import { WorkTemplatesSwitchPlaceholder } from '@/components/loading-states/work-templates-switch-placeholder';
 import { PageHeader } from '@/components/shared/page-header';
-import { PageShell } from '@/components/shared/page-shell';
+import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RoleName } from '@/components/sidebar/role-name';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
@@ -128,18 +131,18 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
   ],
   [
     '/service/anlagen',
-    service(),
+    ServiceListSwitchPlaceholder,
     () =>
       import('@/components/loading-states/equipment-page-skeleton').then((m) =>
-        service(m.EquipmentPageSkeleton),
+        page(m.EquipmentSwitchSkeleton),
       ),
   ],
   [
     '/service',
-    service(),
+    ServiceListSwitchPlaceholder,
     () =>
       import('@/components/loading-states/service-cases-page-skeleton').then((m) =>
-        service(m.ServiceCasesPageSkeleton),
+        page(m.ServiceCasesSwitchSkeleton),
       ),
   ],
   [
@@ -166,7 +169,7 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
   ],
   [
     '/arbeitsvorlagen',
-    titled('Arbeitsvorlagen'),
+    page(WorkTemplatesSwitchPlaceholder),
     () =>
       import('@/components/loading-states/work-templates-page-skeleton').then((m) =>
         page(m.WorkTemplatesPageSkeleton),
@@ -211,7 +214,7 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
     angebote(),
     () =>
       import('@/components/angebote/textbausteine/textbausteine-skeleton').then((m) =>
-        angebote(m.TextBlockPageSkeleton),
+        angebotePage(m.TextBlockPageSkeleton),
       ),
   ],
   [
@@ -219,27 +222,28 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
     angebote(),
     () =>
       import('@/components/angebote/leistungspakete/leistungspakete-skeleton').then((m) =>
-        angebote(m.PackagePageSkeleton),
+        angebotePage(m.PackagePageSkeleton),
       ),
   ],
   [
     '/angebote/leistungen',
     angebote(),
     () =>
-      import('@/components/angebote/leistungen/leistungen-skeleton').then(({ LeistungenPageSkeleton }) =>
-        page(function LeistungenSwitchSkeleton() {
-          return <LeistungenPageSkeleton nav={<TabStripSkeleton count={ANGEBOTE_NAV_ITEMS.length} />} />;
-        }),
+      import('@/components/angebote/leistungen/leistungen-skeleton').then((m) =>
+        angebotePage(m.LeistungenPageSkeleton),
       ),
   ],
   [
     '/angebote',
     angebote(),
+    () => import('@/components/angebote/offer-list-skeleton').then((m) => angebotePage(m.OffersPageSkeleton)),
+  ],
+  [
+    '/rechnungen/buchhaltung',
+    titled('Rechnungen'),
     () =>
-      import('@/components/angebote/offer-list-skeleton').then(({ OffersPageSkeleton }) =>
-        page(function OffersSwitchSkeleton() {
-          return <OffersPageSkeleton nav={<TabStripSkeleton count={ANGEBOTE_NAV_ITEMS.length} />} />;
-        }),
+      import('@/components/rechnungen/accounting-months-skeleton').then((m) =>
+        page(m.AccountingMonthsPageSkeleton),
       ),
   ],
   [
@@ -298,11 +302,35 @@ function zeiterfassung(Content?: ComponentType): Shape {
 }
 
 function service(Content?: ComponentType): Shape {
-  return inArea('Service', 3, Content);
+  return inArea('Service', SERVICE_NAV_ITEMS.length, Content);
 }
 
-function angebote(Content?: ComponentType): Shape {
-  return inArea('Angebote', ANGEBOTE_NAV_ITEMS.length, Content);
+/** Reserve the list summary before the route skeleton arrives, without loading list code in the shell. */
+export function ServiceListSwitchPlaceholder() {
+  return (
+    <PageShell pattern="list-page">
+      <PageHeader
+        pattern="list-page"
+        title="Service"
+        subtitle={<Skeleton className="h-5 w-24" />}
+        nav={<TabStripSkeleton count={SERVICE_NAV_ITEMS.length} />}
+      />
+      <PageBody>
+        <Skeleton className="h-64 w-full" />
+      </PageBody>
+    </PageShell>
+  );
+}
+
+function angebote(): Shape {
+  return inArea('Angebote', ANGEBOTE_NAV_ITEMS.length);
+}
+
+/** A list of the area that brings its own title: its page's skeleton with the strip's placeholder. */
+function angebotePage(PageSkeleton: ComponentType<CatalogSkeletonProps>): Shape {
+  return page(function AngeboteSwitchSkeleton() {
+    return <PageSkeleton nav={<TabStripSkeleton count={ANGEBOTE_NAV_ITEMS.length} />} />;
+  });
 }
 
 function inPrefix(pathname: string, prefix: string): boolean {

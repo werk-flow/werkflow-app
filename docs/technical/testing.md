@@ -62,7 +62,9 @@ Use a reachable thread. A systemd user service, else a detached launcher, keeps 
 
 ### Grow a shrink-only list
 
-CI refuses a new entry or raised ceiling in a `SHRINK_ONLY_LISTS` list (`lib/testing/publication/shrink-only-lists.ts`). Fix the code. For a right exception, open a PR naming added entries and ask the owner for `approved: list growth` (agent context budget: `approved: context growth`). Never add one yourself: it waives the whole PR's growth. Changing one reruns Fast (`list-growth.yml`); if that fails, push a commit.
+CI refuses a new entry or raised ceiling in a `SHRINK_ONLY_LISTS` list (`lib/testing/publication/shrink-only-lists.ts`). Fix the code, or ask the owner for `approved: list growth` (agent context budget: `approved: context growth`). Never add one yourself: it waives the whole PR's growth. Changing one reruns Fast (`list-growth.yml`); if that fails, push.
+
+Other exception registers take cases with reasons (`lib/conventions/register-reasons.ts`); review judges them.
 
 ## When a proof is valid
 
@@ -117,7 +119,7 @@ After a failed release run, pass every failed group with `--group` before the ne
 ```bash
 bun run test:verify --group <ids> --fresh      # run groups even with a proof
 bun run test:runs list|classify|cleanup|prune|recover-interrupted|compare-skeletons
-bun run test:verify --target cloud             # staging canary (after env:dev and test:server cloud)
+bun run test:verify --target cloud             # staging canary (after env:staging and test:server cloud)
 bun run test:diagnostic --grep "<title>" --reuse-run <run-key>   # replay on a retained world
 bun run test:diagnostic:audit --fresh-for <run-key>              # the failed group on a fresh world
 WERKFLOW_UPDATE_VISUAL_REFERENCES=1 bun run test:audit:focused --grep "@AUDIT-VISUAL rendered references"
@@ -134,9 +136,9 @@ bun run test:audit:focused --grep "@ACCEPT <set>"                # acceptance ca
 
 Failed static gates, changed-spec tiers or merge-queue groups, input drift, or interruption block later groups.
 
-One worker keeps plan order. Multiple workers start each tier's longest groups first. SQL and measurements run alone afterward. Freshness, readiness, scenarios, and lab steps lock the stack. Groups sharing the KI organization or support queue never overlap.
+One worker keeps plan order. Multiple workers start each tier's longest groups first. Component contracts fill the first browser tier. SQL and measurements run alone. Freshness, readiness, scenarios, and lab steps lock the stack. Groups sharing the KI organization or support queue never overlap.
 
-Browsers use the recorded production build on the checkout's [port](environments.md#work-in-a-worktree). To preserve business dates, browser starts wait from 23:40 to 00:10 Berlin. A CI shard that could reach 23:40 moves its GitHub-hosted runner's clock to midday (`lib/testing/ci/midnight-clock.ts`). Rerun a group blocked by `midnight start window` (harness).
+Browsers use the recorded production build on the checkout's [port](environments.md#work-in-a-worktree). Browser starts wait from 23:40 to 00:10 Berlin. A CI shard that could reach 23:40 moves its runner's clock to midday (`lib/testing/ci/midnight-clock.ts`). Rerun a group blocked by `midnight start window` (harness).
 
 ## Specs
 

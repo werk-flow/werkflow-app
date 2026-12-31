@@ -3,10 +3,11 @@
 import type { ReactElement, ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { useRetryFocus } from '@/components/ui/retry-focus';
 import { useServerAction } from '@/hooks/use-server-action';
 import { cn } from '@/lib/utils';
 
-const DEFAULT_NOTICE =
+export const DEFAULT_STALE_NOTICE =
   'Diese Angaben konnten nicht aktualisiert werden und sind eventuell nicht mehr aktuell.';
 
 /**
@@ -23,7 +24,8 @@ export function StaleRegion({
   stale,
   onRetry,
   retryPending = false,
-  notice = DEFAULT_NOTICE,
+  notice = DEFAULT_STALE_NOTICE,
+  fill = false,
   className,
   children,
 }: {
@@ -36,16 +38,20 @@ export function StaleRegion({
   notice?: string | null;
   /** Layout of the content block, such as `space-y-3` when it holds several siblings. */
   className?: string;
+  /** Keep a full-height record scrollable below a stale notice. */
+  fill?: boolean;
   children: ReactNode;
 }): ReactElement {
   const retry = useServerAction(async () => {
     await onRetry();
   });
   const pending = retry.isPending || retryPending;
+  const { ref: noticeRef, onRetry: keepFocus } = useRetryFocus(pending);
   return (
-    <div data-stale={stale || undefined}>
+    <div className={fill ? 'flex h-full min-h-0 flex-col' : undefined} data-stale={stale || undefined}>
       {stale && notice !== null && (
         <div
+          ref={noticeRef}
           role="status"
           className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-panel px-3 py-2 text-sm text-muted-foreground"
         >
@@ -54,7 +60,10 @@ export function StaleRegion({
             type="button"
             size="sm"
             variant="outline"
-            onClick={() => void retry.run()}
+            onClick={() => {
+              keepFocus();
+              void retry.run();
+            }}
             disabled={pending}
             pending={pending}
             className="shrink-0"
@@ -65,7 +74,7 @@ export function StaleRegion({
       )}
       <div
         data-slot={stale ? 'stale-content' : undefined}
-        className={cn(className, stale && 'opacity-60')}
+        className={cn(className, fill && 'min-h-0 flex-1', stale && 'opacity-60')}
         inert={stale || undefined}
       >
         {children}

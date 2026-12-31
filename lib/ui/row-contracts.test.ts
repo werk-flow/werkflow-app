@@ -17,20 +17,24 @@ const productFiles = ['app', 'components']
 const sources = new Map(productFiles.map((file) => [file, readFileSync(join(ROOT, file), 'utf8')]));
 
 const PAIRS = [
+  ['components/arbeitsvorlagen/template-list-frame.tsx'],
   [
     'components/angebote/leistungen/leistungen-table.tsx',
     'components/angebote/leistungen/leistungen-skeleton.tsx',
-    'components/angebote/leistungen/leistungen-columns.tsx',
+    'components/angebote/catalog-skeleton.tsx',
+    'components/angebote/catalog-rows.tsx',
   ],
   [
     'components/angebote/leistungspakete/leistungspakete-table.tsx',
     'components/angebote/leistungspakete/leistungspakete-skeleton.tsx',
-    'components/shared/searchable-list-skeleton.tsx',
+    'components/angebote/catalog-skeleton.tsx',
+    'components/angebote/catalog-rows.tsx',
   ],
   [
     'components/angebote/textbausteine/textbausteine-table.tsx',
     'components/angebote/textbausteine/textbausteine-skeleton.tsx',
-    'components/shared/searchable-list-skeleton.tsx',
+    'components/angebote/catalog-skeleton.tsx',
+    'components/angebote/catalog-rows.tsx',
   ],
   [
     'components/angebote/offers-rows.tsx',
@@ -47,6 +51,10 @@ const PAIRS = [
   ['components/anfragen/request-list-rows.tsx', 'components/anfragen/request-list-frame.tsx'],
   ['components/rechnungen/open-items-list.tsx', 'components/rechnungen/open-items-parts.tsx'],
   ['components/rechnungen/incoming-list.tsx', 'components/rechnungen/incoming-parts.tsx'],
+  [
+    'components/rechnungen/accounting-months-list.tsx',
+    'components/rechnungen/accounting-months-skeleton.tsx',
+  ],
   [
     'components/auftraege/list/unified-auftraege-table.tsx',
     'components/auftraege/list/unified-auftraege-table-skeleton.tsx',
@@ -80,15 +88,20 @@ const PAIRS = [
     'components/problem-reports/own-problem-report-list.tsx',
     'components/problem-reports/own-problem-report-columns.tsx',
   ],
-  ['components/service/equipment-list-content.tsx', 'components/loading-states/equipment-page-skeleton.tsx'],
+  [
+    'components/service/equipment-list-content.tsx',
+    'components/service/service-list-rows.tsx',
+    'components/service/service-list-frame.tsx',
+  ],
   ['components/support/support-queue.tsx', 'components/support/support-queue-columns.tsx'],
   [
     'components/service/service-case-list-content.tsx',
-    'components/loading-states/service-cases-page-skeleton.tsx',
+    'components/service/service-list-rows.tsx',
+    'components/service/service-list-frame.tsx',
   ],
   ['components/service/maintenance-lists.tsx'],
   ['components/zeiterfassung/entry-history.tsx', 'components/zeiterfassung/entry-history-skeleton.tsx'],
-  ['components/zeiterfassung/time-period-results.tsx'],
+  ['components/zeiterfassung/time-period-results.tsx', 'components/zeiterfassung/time-list-frame.tsx'],
   ['components/zeiterfassung/time-period-list.tsx', 'components/zeiterfassung/time-list-frame.tsx'],
   [
     'components/zeiterfassung/time-account-overview-lists.tsx',
@@ -139,8 +152,6 @@ function interaction(node: Opening): string {
   const source = expression.getText();
   // A committed row is interactive; a temporary optimistic ID cannot open.
   if (source === '!isPending') return 'true';
-  // An open item of a customer opens its invoice; a supplier's opens nothing, live and as a skeleton.
-  if (source === "side === 'customer'") return source;
   // A library row at rest selects; only a running drag that dims or targets it takes that away.
   if (source === "drag ? undefined : 'select'") return 'select';
   if (source === 'true' || source === 'false') return source;

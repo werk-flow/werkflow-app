@@ -30,6 +30,8 @@ export type MaterialCommands = {
 type OfficeActions = {
   line: JobMaterialLine;
   locations: InventoryLocation[];
+  /** The Lager could not be read: the actions stay, and their dialog names the failure and retries. */
+  locationsUnknown: boolean;
   commands: MaterialCommands;
   isBusy: boolean;
 };
@@ -42,11 +44,11 @@ function canTakeMaterial(line: JobMaterialLine, locations: InventoryLocation[]) 
   );
 }
 
-function ReservationCommand({ line, locations, commands: { onReserve } }: OfficeActions) {
+function ReservationCommand({ line, locations, locationsUnknown, commands: { onReserve } }: OfficeActions) {
   const held = line.reservations.length > 0;
   // Hidden while empty: without a hold or an open plan there is nothing to reserve or release.
   if (!onReserve || (!held && openPlannedQuantity(line) === 0)) return null;
-  const missing = !held && reservationPlaces(line, locations).length === 0;
+  const missing = !held && !locationsUnknown && reservationPlaces(line, locations).length === 0;
   const label = held ? 'Reservierung ändern' : 'Reservieren';
   return (
     <DropdownMenuItem
@@ -61,9 +63,9 @@ function ReservationCommand({ line, locations, commands: { onReserve } }: Office
 }
 
 export function OfficeMaterialActions(props: OfficeActions) {
-  const { line, locations, commands, isBusy } = props;
+  const { line, locations, locationsUnknown, commands, isBusy } = props;
   const open = openMaterialQuantity(line) > 0;
-  const take = canTakeMaterial(line, locations);
+  const take = locationsUnknown || canTakeMaterial(line, locations);
   return (
     <div className="flex shrink-0">
       {(open || take) && (
@@ -96,7 +98,7 @@ export function OfficeMaterialActions(props: OfficeActions) {
               <CheckCircle2 /> Entnahme buchen
             </DropdownMenuItem>
           )}
-          {open && locations.some((place) => place.isActive) && (
+          {open && (locationsUnknown || locations.some((place) => place.isActive)) && (
             <DropdownMenuItem onSelect={commands.onReturn}>
               <RotateCcw /> Zurücklegen
             </DropdownMenuItem>

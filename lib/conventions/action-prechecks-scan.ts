@@ -1,5 +1,6 @@
 import ts from 'typescript';
 import { resolveSpecifier } from './module-specifier';
+import { MINIMUM_REASON_LENGTH } from './register-reasons';
 import type { ActionPrecheck, ExportReference } from '@/lib/ui/action-prechecks';
 
 // The pure scanner behind lib/conventions/action-prechecks.test.ts. It reads
@@ -45,7 +46,6 @@ const LAZY_IMPORT = '*';
 
 const SOURCE_FILE = /\.tsx?$/;
 const DEFAULT_VIEW_ROOTS: readonly string[] = ['app/', 'components/', 'hooks/'];
-const MINIMUM_REASON_LENGTH = 30;
 
 /** A repository path without its source extension, as `resolveSpecifier` names a module. */
 export function withoutExtension(path: string): string {

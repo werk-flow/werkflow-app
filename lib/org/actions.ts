@@ -14,6 +14,16 @@ import { resolveActionContextFor } from '@/lib/org/action-context';
 import { getOrganizationNameValidationError, normalizeOrganizationName } from '@/lib/org/schemas';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 
+async function rememberActiveOrganization(organizationId: string): Promise<void> {
+  const cookieStore = await cookies();
+  cookieStore.set(CURRENT_ORG_COOKIE, organizationId, {
+    httpOnly: true,
+    sameSite: 'lax',
+    maxAge: CURRENT_ORG_MAX_AGE,
+    path: '/',
+  });
+}
+
 /**
  * Sets the active organization cookie. `resolveActiveOrgId` re-checks
  * membership on every read, so this only refuses obviously wrong input early
@@ -27,13 +37,7 @@ export async function setActiveOrgCookie(
   const caller = await resolveActionContextFor(parsedOrgId.data);
   if (!caller.success) return caller;
 
-  const cookieStore = await cookies();
-  cookieStore.set(CURRENT_ORG_COOKIE, parsedOrgId.data, {
-    httpOnly: true,
-    sameSite: 'lax',
-    maxAge: CURRENT_ORG_MAX_AGE,
-    path: '/',
-  });
+  await rememberActiveOrganization(parsedOrgId.data);
   return { success: true };
 }
 
@@ -123,15 +127,23 @@ export async function createOrganization(name: string): Promise<CreateOrganizati
       await runSignalsWaitingForOrganization(organizationId);
     });
 
-    // Set the org cookie to the new organization
-    const cookieStore = await cookies();
-    cookieStore.set(CURRENT_ORG_COOKIE, organizationId, {
-      httpOnly: true,
-      sameSite: 'lax',
-      maxAge: CURRENT_ORG_MAX_AGE,
-      path: '/',
-    });
+    await rememberActiveOrganization(organizationId);
 
+    // Load the test setup only for a photo run on Preview. Signup and billing finish independently of it.
+    if (
+      process.env.VERCEL_ENV === 'preview' &&
+      existingOrganizations?.length === 0 &&
+      user.app_metadata?.werkflow_agent_journey === 'photo-link'
+    ) {
+      after(async () => {
+        const { provisionPhotoJourneyRelease } = await import('./photo-journey-release');
+        await provisionPhotoJourneyRelease(admin, user, {
+          organizationId,
+          name: parsedName.data,
+          uniqueCode,
+        });
+      });
+    }
     return { success: true, organizationId };
   } catch (error) {
     logError('createOrganization: unexpected failure', error);

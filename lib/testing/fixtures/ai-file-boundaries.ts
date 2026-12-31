@@ -33,6 +33,7 @@ const raise = (message: string) => ({ data: null, error: { message, code: 'P0001
 // The three file functions over the stand-in rows; everything else answers as the turn world does.
 const turnRpc = world.rpc;
 world.rpc = (call) => {
+  if (call.name === 'queue_storage_purge') return { data: null, error: null };
   const args = call.args;
   if (call.name === 'register_ai_thread_file') {
     if (files().some((file) => file.id === args.p_file_id)) return raise('already_finalized');

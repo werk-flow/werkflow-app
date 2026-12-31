@@ -1,11 +1,12 @@
 'use client';
 
-import { ActiveJobListFrame, JOB_LIST_FILTERS } from '@/components/auftraege/list/job-list-frame';
+import { ActiveJobListFrame, JOB_LIST_FILTERS, ParkedJump } from '@/components/auftraege/list/job-list-frame';
 import { AuftraegeTableSkeleton } from '@/components/auftraege/list/unified-auftraege-table-skeleton';
+import { ListPreviewSkeleton } from '@/components/shared/list-result-frame';
+import { WorkListFigures } from '@/components/auftraege/work-list-figures';
 import { useOrganization } from '@/components/organization/organization-context';
 import { ListFiltersSkeleton, ListFilterSheetSkeleton } from '@/components/shared/list-filter-buttons';
 import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
-import { Skeleton } from '@/components/ui/skeleton';
 import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
@@ -21,9 +22,13 @@ export function AuftraegeContentSkeleton({
   visibleColumns?: AuftraegeColumnId[] | undefined;
 }) {
   const { activeOrg } = useOrganization();
+  const office = activeOrg !== null && canDoOfficeWork(activeOrg.role);
+  const assigned = activeOrg && !office;
   return (
     <ActiveJobListFrame
-      title={<Skeleton className="h-6 w-64 max-w-full" />}
+      figures={assigned ? <WorkListFigures loading /> : undefined}
+      jump={assigned && <ParkedJump count={0} />}
+      detail={assigned ? <ListPreviewSkeleton /> : undefined}
       refresh={<IconButtonSkeleton />}
       // A one-digit count gives each tab its width.
       counts={{ alle: 0, not_started: 0, in_progress: 0, interrupted: 0 }}
@@ -35,8 +40,9 @@ export function AuftraegeContentSkeleton({
         kind: 'loading',
         skeleton: (
           <AuftraegeTableSkeleton
-            count={5}
-            showActions={!activeOrg || canDoOfficeWork(activeOrg.role)}
+            standalone
+            count={assigned ? 9 : 5}
+            showActions={office}
             visibleColumns={visibleColumns}
           />
         ),

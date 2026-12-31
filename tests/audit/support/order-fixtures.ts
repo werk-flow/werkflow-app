@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { getInventoryUnitLabel } from '../../../lib/inventory/types';
 import { rpcArgs } from '../../../lib/supabase/rpc-args';
 import { getWaitingIdsBasket } from '../../golden/support/db/ids-baskets';
-import { getPurchaseOrderByNumber } from '../../golden/support/db/inventory-orders';
+import { auditSupplierId, getPurchaseOrderByNumber } from '../../golden/support/db/inventory-orders';
 import { createAdminClient, type Persisted } from '../../golden/support/db/shared';
 import type { TestWorld } from '../../golden/support/world';
 
@@ -11,6 +11,7 @@ const AUDIT_ORDER_NUMBER = 'NR-4711';
 // Not „Großhandel Nordrohr“: the Großhändler settings reference shows that wholesaler with no supplier of its name yet.
 const AUDIT_SUPPLIER = 'Rohrhandel Weserland';
 export const AUDIT_ORDER_TITLE = `Bestellung bei ${AUDIT_SUPPLIER}`;
+export const AUDIT_BASKET_TITLE = `Warenkorb von ${AUDIT_SUPPLIER}`;
 
 /**
  * One order of the audit world for its Lager, recorded once per world through
@@ -29,7 +30,7 @@ export async function ensureAuditOrder(world: TestWorld): Promise<Persisted<{ id
 async function recordAuditOrder(world: TestWorld): Promise<void> {
   const admin = createAdminClient();
   // A world may already hold this wholesaler, whose name is unique in it.
-  const supplierId = await auditSupplierId(world);
+  const supplierId = await auditSupplierId(world.orgId, AUDIT_SUPPLIER);
   const { data: item, error: itemError } = await admin
     .from('inventory_items')
     .select('unit')
@@ -64,25 +65,6 @@ async function recordAuditOrder(world: TestWorld): Promise<void> {
     }),
   );
   if (error || !orderId) throw new Error(`Failed to record the audit order: ${error?.message ?? 'no id'}`);
-}
-
-async function auditSupplierId(world: TestWorld): Promise<string> {
-  const admin = createAdminClient();
-  const { data: existing, error: readError } = await admin
-    .from('inventory_suppliers')
-    .select('id')
-    .eq('organization_id', world.orgId)
-    .eq('name', AUDIT_SUPPLIER)
-    .maybeSingle();
-  if (readError) throw new Error(`Failed to read the order's supplier: ${readError.message}`);
-  if (existing) return existing.id;
-  const { data, error } = await admin
-    .from('inventory_suppliers')
-    .insert({ organization_id: world.orgId, name: AUDIT_SUPPLIER })
-    .select('id')
-    .single();
-  if (error) throw new Error(`Failed to seed the order's supplier: ${error.message}`);
-  return data.id;
 }
 
 // A wholesaler key no deployment offers: the Großhändler settings and the shop dialog list only
@@ -191,7 +173,7 @@ async function ensureBasketFor(world: TestWorld, target: BasketTarget): Promise<
 /** The audit shop's login for „Rohrhandel Weserland“, stored once per world through the one save function. */
 async function connectAuditShop(world: TestWorld): Promise<string> {
   const admin = createAdminClient();
-  const supplierId = await auditSupplierId(world);
+  const supplierId = await auditSupplierId(world.orgId, AUDIT_SUPPLIER);
   const stored = await admin
     .from('inventory_supplier_connections')
     .select('id')

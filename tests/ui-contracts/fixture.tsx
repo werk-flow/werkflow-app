@@ -11,6 +11,7 @@ import { ForgivingFieldContractFixture } from './forgiving-field-boundaries';
 import { PhotoViewerContractFixture } from './photo-viewer-boundaries';
 import { TableColumnsContractFixture } from './table-columns-boundaries';
 import { PackagesContractFixture } from './leistungen-packages-boundaries';
+import { AutomationCaseContractFixture } from './automation-case-boundaries';
 import { AutomationsContractFixture } from './automations-boundaries';
 import { TextBlocksContractFixture } from './textbausteine-boundaries';
 import { PlanningOptionContractFixture } from './planning-option-boundaries';
@@ -35,6 +36,7 @@ import {
   CustomerWorkContractFixture,
   EmployeeWorkContractFixture,
 } from './customer-boundaries';
+import { ServiceListContractFixture } from './service-list-boundaries';
 import { RequestCaptureContractFixture } from './request-capture-boundaries';
 import { RequestAttachContractFixture } from './request-attach-boundaries';
 import { RequestRecordContractFixture } from './request-record-boundaries';
@@ -104,8 +106,11 @@ import { OfflineTodayContractFixture } from './offline-today-boundaries';
 import { ReturnOnSignal } from '@/app/offline/return-on-signal';
 import { RetryButton } from '@/app/offline/retry-button';
 import { WorkerStartContractFixture } from './worker-start-boundaries';
+import { WorkTemplatesFixture } from './work-templates-boundaries';
+import { WorkTemplatesSwitchFixture } from './work-templates-switch-boundaries';
 import { WorkHandoverContractFixture } from './work-handover-boundaries';
 import { EditJobContractFixture } from './edit-job-boundaries';
+import { OfficeJobPageFixture } from './office-job-page-boundaries';
 import { SiteAccessProposalContractFixture, SiteAccessReviewContractFixture } from './site-access-boundaries';
 import { CalendarContractFixture } from './calendar-boundaries';
 import { CalendarParkContractFixture } from './calendar-park-boundaries';
@@ -118,6 +123,8 @@ import {
 } from './problem-report-boundaries';
 import { SupportFilingContractFixture } from './support-filing-boundaries';
 import { SupportQueueContractFixture } from './support-queue-boundaries';
+import { AccountingMonthsFixture } from './accounting-months-fixture';
+import { IncomingRecordFixture } from './incoming-record-boundaries';
 import { IncomingFixture } from './incoming-boundaries';
 import { OpenItemsContractFixture } from './open-items-boundaries';
 import { SupportTriageContractFixture } from './support-triage-boundaries';
@@ -228,6 +235,7 @@ import { OnboardingContractFixture } from './onboarding-boundaries';
 import { SignOutAndRedirectButton } from '@/app/invite-error/sign-out-redirect-button';
 import { initializeServiceBoundaries } from './service-boundaries';
 import { WorkLifecycleCard } from '@/components/auftraege/lifecycle/work-lifecycle-card';
+import { OFFICE_WORK } from '@/components/auftraege/lifecycle/work-lifecycle-office';
 import { jobStatusPill } from '@/components/auftraege/job-status';
 import {
   contractDispatchCards,
@@ -300,6 +308,7 @@ function LifecycleRouteFixture({ fieldMode = false }: { fieldMode?: boolean }): 
         targetLabel="Prüfauftrag"
         isManager={!fieldMode}
         fieldMode={fieldMode}
+        office={fieldMode ? undefined : { work: OFFICE_WORK }}
       />
     </section>
   );
@@ -828,7 +837,8 @@ else if (hydrationRoot)
     hydrationRoot,
     hydrationRoot.dataset.fixture === 'instruction-hydration' ||
       hydrationRoot.dataset.fixture === 'request-list-hydration' ||
-      hydrationRoot.dataset.fixture === 'offer-list-hydration'
+      hydrationRoot.dataset.fixture === 'offer-list-hydration' ||
+      hydrationRoot.dataset.fixture === 'late-code-hydration'
       ? hydrationRoot.dataset.fixture
       : 'auftraege-hydration',
   );
@@ -852,6 +862,10 @@ createRoot(root).render(
     <SupportTriageContractFixture />
   ) : window.uiContractFixture === 'support-queue' ? (
     <SupportQueueContractFixture />
+  ) : window.uiContractFixture === 'accounting-months' ? (
+    <AccountingMonthsFixture />
+  ) : window.uiContractFixture === 'incoming-record' ? (
+    <IncomingRecordFixture />
   ) : window.uiContractFixture === 'incoming-invoices' ? (
     <IncomingFixture />
   ) : window.uiContractFixture === 'open-items' ? (
@@ -903,19 +917,19 @@ createRoot(root).render(
   ) : window.uiContractFixture === 'inventory-movements' ? (
     <InventoryMovementsContractFixture />
   ) : window.uiContractFixture === 'leistungen-packages' ? (
-    <BannerProvider>
-      <PackagesContractFixture />
-    </BannerProvider>
+    <PackagesContractFixture />
   ) : window.uiContractFixture === 'customer-photos' ? (
     <CustomerPhotosContractFixture />
+  ) : window.uiContractFixture === 'automation-case' ? (
+    <BannerProvider>
+      <AutomationCaseContractFixture />
+    </BannerProvider>
   ) : window.uiContractFixture === 'automations' ? (
     <BannerProvider>
       <AutomationsContractFixture />
     </BannerProvider>
   ) : window.uiContractFixture === 'textbausteine' ? (
-    <BannerProvider>
-      <TextBlocksContractFixture />
-    </BannerProvider>
+    <TextBlocksContractFixture />
   ) : window.uiContractFixture === 'leistungen' ? (
     <LeistungenContractFixture />
   ) : window.uiContractFixture === 'customer-conditions' ? (
@@ -986,6 +1000,10 @@ createRoot(root).render(
     <PresentationFixture />
   ) : window.uiContractFixture === 'customer' ? (
     <CustomerContractFixture />
+  ) : window.uiContractFixture === 'service-case-list' ? (
+    <ServiceListContractFixture list="cases" />
+  ) : window.uiContractFixture === 'equipment-list' ? (
+    <ServiceListContractFixture list="equipment" />
   ) : window.uiContractFixture === 'customer-create' ? (
     <CreateClientContractFixture />
   ) : window.uiContractFixture === 'customer-work' ? (
@@ -1077,6 +1095,12 @@ createRoot(root).render(
     <ScheduleParkedPickerContractFixture />
   ) : window.uiContractFixture === 'route-refresh' ? (
     <RouteRefreshFixture />
+  ) : window.uiContractFixture === 'office-job-page' ? (
+    <OfficeJobPageFixture />
+  ) : window.uiContractFixture === 'office-job-transition' ? (
+    <OfficeJobRefreshFixture>
+      <LifecycleRouteFixture />
+    </OfficeJobRefreshFixture>
   ) : window.uiContractFixture === 'office-job-refresh' ? (
     <OfficeJobRefreshFixture />
   ) : window.uiContractFixture === 'live-read-cause' ? (
@@ -1159,6 +1183,10 @@ createRoot(root).render(
     <OfflineClockContractFixture />
   ) : window.uiContractFixture === 'unsent-time-landing' ? (
     <UnsentTimeLandingContractFixture />
+  ) : window.uiContractFixture === 'work-templates-switch' ? (
+    <WorkTemplatesSwitchFixture />
+  ) : window.uiContractFixture === 'work-templates' ? (
+    <WorkTemplatesFixture />
   ) : window.uiContractFixture === 'work-handover' ? (
     <WorkHandoverContractFixture />
   ) : window.uiContractFixture === 'edit-job' ? (

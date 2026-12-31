@@ -52,7 +52,7 @@ set search_path = app_private, public, pg_temp as $$
   from (select nextval('pg_temp.next_document') as n) document;
 $$;
 create function pg_temp.decide(invoice uuid, version integer, decision text) returns integer language sql as $$
-  select app_private.decide_supplier_invoice('10661000-0000-4000-8000-000000000001',
+  select public.decide_supplier_invoice('10661000-0000-4000-8000-000000000001',
     '10661000-0000-4000-8000-000000000010', invoice, version, gen_random_uuid(), decision, 'Grund');
 $$;
 -- Registered and approved, so at version 2.
@@ -250,7 +250,7 @@ begin
   perform pg_temp.decide(invoice, 2, 'reopen');
   perform pg_temp.refused('expected again for an open invoice', format('select pg_temp.take_back(%L)', entry),
     'supplier_invoice_not_approved');
-  perform app_private.review_supplier_invoice('10661000-0000-4000-8000-000000000002', org, invoice, 3, gen_random_uuid(),
+  perform public.review_supplier_invoice('10661000-0000-4000-8000-000000000002', org, invoice, 3, gen_random_uuid(),
     'typed', pg_temp.stated('invoice', 700, 'R korrigiert'));
   perform pg_temp.decide(invoice, 4, 'approve');
   perform pg_temp.refused('expected again beyond the corrected invoice', format('select pg_temp.take_back(%L)', entry),

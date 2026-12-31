@@ -1,3 +1,6 @@
+import { formatBerlinLocalDateTime, resolveBerlinWallTime } from '@werkflow/domain/berlin';
+import { toLocalDateString } from '@/lib/utils';
+import { minutesOfDay } from './board-layout';
 import type { CalendarJob } from '@/lib/jobs/types';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 
@@ -67,44 +70,31 @@ export function packTimeLanes<Item extends TimedItem>(
   return { lanes, laneCount: laneEnds.length };
 }
 
-/** The first instant of the local day after `dayStart`'s day: 23 or 25 hours later on a DST day. */
-function nextDayStart(dayStart: Date): number {
-  return new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate() + 1).getTime();
-}
-
 /**
- * The wall-clock minute of the local day for an instant (`dayStart` is the day's local midnight).
- * The day grid has 24 hours on every day, so a DST day maps its wall times, not its elapsed
- * time: on the fall-back day the repeated hour shares its minutes, and an instant after the day
- * continues past 1440. On any other day this is the elapsed time since midnight.
+ * The day view passes the selected date as device-local midnight. Its axis
+ * shows Berlin wall minutes, so both occurrences of an autumn hour coincide.
+ * Outside the day, labels continue by elapsed time from the nearer boundary.
  */
 export function wallMinutesFrom(dayStart: Date, instantMs: number): number {
-  const end = nextDayStart(dayStart);
-  if (instantMs < dayStart.getTime()) return (instantMs - dayStart.getTime()) / 60_000;
-  if (instantMs >= end) return 24 * 60 + (instantMs - end) / 60_000;
+  const date = toLocalDateString(dayStart);
   const instant = new Date(instantMs);
-  return (
-    instant.getHours() * 60 +
-    instant.getMinutes() +
-    instant.getSeconds() / 60 +
-    instant.getMilliseconds() / 60_000
-  );
+  const wall = formatBerlinLocalDateTime(instant);
+  const day = wall.slice(0, 10);
+  if (day < date) return (instantMs - instantAtMinutes(dayStart, 0)) / 60_000;
+  if (day > date) return 1440 + (instantMs - instantAtMinutes(dayStart, 1440)) / 60_000;
+  return minutesOfDay(wall.slice(11)) + instant.getUTCSeconds() / 60 + instant.getUTCMilliseconds() / 60_000;
 }
 
-/** The instant of a wall-clock minute of the day: the inverse of `wallMinutesFrom` inside the day. */
+/** Resolve a grid position in Berlin, advancing 24:00 to the next date before applying the zone. */
 export function instantAtMinutes(dayStart: Date, minutes: number): number {
-  return new Date(
-    dayStart.getFullYear(),
-    dayStart.getMonth(),
-    dayStart.getDate(),
-    0,
-    0,
-    0,
-    Math.round(minutes * 60_000),
-  ).getTime();
+  const wall = new Date(`${toLocalDateString(dayStart)}T00:00:00Z`);
+  wall.setUTCMilliseconds(Math.round(minutes * 60_000));
+  const resolved = resolveBerlinWallTime(wall.toISOString().slice(0, 16));
+  if (!resolved) throw new Error('invalid_calendar_time');
+  return resolved.instant.getTime() + wall.getUTCSeconds() * 1000 + wall.getUTCMilliseconds();
 }
 
-/** Minutes of the local day for an instant; an instant before the day clamps to 0, after it to 1440. */
+/** A position on the Berlin day grid, clipped to its edges. */
 export function minutesIntoDay(instant: Date, dayStart: Date): number {
   return Math.max(0, Math.min(24 * 60, wallMinutesFrom(dayStart, instant.getTime())));
 }

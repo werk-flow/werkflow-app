@@ -1,7 +1,6 @@
 'use client';
 
 import { jobSectionHeading } from '@/components/auftraege/shared/job-section-heading';
-import { RegionLoadError } from '@/components/shared/region-load-error';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SectionError } from '@/components/ui/section-error';
@@ -15,6 +14,7 @@ import { KindIcon } from '@/components/ui/kind-icon';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { useLiveView } from '@/hooks/use-live-view';
 import { isLeadSignal, withLeadSignal } from '@/lib/projects/work-lead-signal';
+import type { ReadFailure } from '@/hooks/use-client-read';
 import type { OrganizationDocument } from '@/lib/documents/types';
 import { readInBackground } from '@/lib/data/background-read-client';
 import {
@@ -28,6 +28,7 @@ import {
 import {
   noteDraftsOnDevice,
   useArtifactCode,
+  type ArtifactCode,
   type DraftDevice,
   type RestoredDraft,
 } from './use-device-drafts';
@@ -38,7 +39,9 @@ type WorkArtifactsSectionProps = WorkArtifactTarget & {
   initialArtifacts: WorkArtifactSummary[];
   isManager: boolean;
   currentUserId: string;
-  documents: OrganizationDocument[] | null;
+  documents: OrganizationDocument[];
+  /** The document read failed; only the document choice shows it. */
+  documentsFailure?: ReadFailure | null;
   evidenceRequirements?: WorkArtifactEvidenceRequirement[];
   timeEntryOptions?: WorkArtifactTimeSourceOption[];
   /** The viewer's recorded time of today on the job: a new work report's Beginn and Ende. */
@@ -52,12 +55,10 @@ type WorkArtifactsSectionProps = WorkArtifactTarget & {
    * their lead holding is touched.
    */
   refreshOnLeadSignal?: boolean;
+  /** The dialog's code when the page brings it along; otherwise the section downloads it. */
+  ownCode?: ArtifactCode;
   bare?: boolean;
 };
-
-const documentFailure = (
-  <RegionLoadError title="Dokumente für Arbeitsnachweise konnten nicht geladen werden" />
-);
 
 export function WorkArtifactsSection({
   targetType,
@@ -65,15 +66,15 @@ export function WorkArtifactsSection({
   initialArtifacts,
   isManager,
   currentUserId,
-  documents,
   evidenceRequirements = [],
   timeEntryOptions = [],
   recordedVisit = NO_RECORDED_VISIT,
   instructionOptions = [],
-  defaultSiteId,
   readOnly = false,
   bare = false,
   refreshOnLeadSignal = false,
+  ownCode,
+  ...dialogOptions
 }: WorkArtifactsSectionProps): ReactElement {
   const { selectedId, editing, restoredDraft, draftDevice, ...open } = useOpenArtifact(initialArtifacts);
   // Newest version seen per artifact while the dialog is open. The dialog
@@ -81,16 +82,15 @@ export function WorkArtifactsSection({
   // raise the remote-change hint.
   const [remoteVersions, setRemoteVersions] = useState<Record<string, number>>({});
 
-  // The dialog and everything only it needs load apart from the job page's own code: the job list
-  // prefetches that code, so a dialog in it would count toward the field cold start. A field
-  // worker's page loads it once idle, so a first open without signal finds it.
-  const { code, failure } = useArtifactCode(currentUserId, editing, !isManager && !readOnly);
+  // The dialog and everything only it needs load apart from the office pages' own code. A field
+  // worker's page brings it along (`FieldWorkArtifactsSection`) and takes it up once idle.
+  const { code, failure } = useArtifactCode(currentUserId, editing, !isManager && !readOnly, ownCode);
   const view = useWorkArtifactsLiveView(
     { targetType, targetId, initialArtifacts, editing, setRemoteVersions },
     refreshOnLeadSignal,
   );
-
   const artifacts = view.data ?? initialArtifacts;
+
   return (
     <div
       id="arbeitsnachweise"
@@ -98,7 +98,6 @@ export function WorkArtifactsSection({
       className={bare ? undefined : 'rounded-lg border bg-card p-4 sm:p-5'}
     >
       <WorkArtifactList
-        documentsFailed={documents === null}
         artifacts={artifacts}
         readOnly={readOnly}
         isStale={view.isStale}
@@ -125,12 +124,11 @@ export function WorkArtifactsSection({
           initialSummary={artifacts.find((artifact) => artifact.id === selectedId) ?? null}
           isManager={isManager}
           currentUserId={currentUserId}
-          documents={documents ?? []}
+          {...dialogOptions}
           evidenceRequirements={evidenceRequirements}
           timeEntryOptions={timeEntryOptions}
           recordedVisit={recordedVisit}
           instructionOptions={instructionOptions}
-          defaultSiteId={defaultSiteId}
           readOnly={readOnly}
           draftDevice={targetType === 'job' ? draftDevice : null}
           restoredDraft={restoredDraft}
@@ -240,7 +238,6 @@ function useWorkArtifactsLiveView(
 
 /** Loading the draft and dialog code in the background does not change the saved proofs. */
 const WorkArtifactList = memo(function WorkArtifactList({
-  documentsFailed,
   artifacts,
   readOnly,
   isStale,
@@ -249,7 +246,6 @@ const WorkArtifactList = memo(function WorkArtifactList({
   onCreate,
   onSelect,
 }: {
-  documentsFailed: boolean;
   artifacts: WorkArtifactSummary[];
   readOnly: boolean;
   isStale: boolean;
@@ -307,7 +303,6 @@ const WorkArtifactList = memo(function WorkArtifactList({
         refreshing: isRefreshing && 'Arbeitsnachweise werden aktualisiert',
         action: readOnly ? undefined : { label: 'Neu', icon: Plus, disabled: !hydrated, onClick: onCreate },
       })}
-      {documentsFailed && documentFailure}
       <StaleRegion stale={isStale} onRetry={onRetry}>
         {list}
       </StaleRegion>

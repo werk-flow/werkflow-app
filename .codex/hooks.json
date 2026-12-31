@@ -41,6 +41,17 @@
         ]
       },
       {
+        "matcher": "^mcp__t3[-_]code__t3_thread_send$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=\"$(git rev-parse --show-toplevel)\" || exit 0; bun --no-env-file \"$root/.claude/hooks/queue-coordinator.ts\"",
+            "timeout": 20,
+            "statusMessage": "Checking that messages to the coordinator are queued"
+          }
+        ]
+      },
+      {
         "matcher": "^Bash$",
         "hooks": [
           {

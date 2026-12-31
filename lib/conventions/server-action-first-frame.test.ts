@@ -70,7 +70,7 @@ const MAX_DEPTH = 4;
 /**
  * Why a write waits for the server's answer (realtime-and-caching.md,
  * "Feedback and stability"). `baseline` marks a write that should become
- * optimistic: the UI overhaul's screen waves empty it.
+ * optimistic: those entries only shrink. A write with another reason may join.
  */
 const PENDING_REASONS: ReadonlySet<string> = new Set([
   'money',
@@ -80,7 +80,7 @@ const PENDING_REASONS: ReadonlySet<string> = new Set([
   'baseline',
 ]);
 
-/** `file::action` -> where the write shows that it waits, and why it waits. Shrink-only. */
+/** `file::action` -> where the write shows that it waits, and why it waits. */
 const PENDING_ONLY_WRITES: Readonly<Record<string, { pending: string; reason: string }>> = pendingOnlyWrites;
 
 /** "file::actionName" -> why this write needs no owner hook in this file. */
@@ -662,7 +662,7 @@ test('every pending-only write is on the pending-only list with its reason', () 
   );
   expect(
     Object.keys(pending).filter((key) => !(key in listed)),
-    'Make these writes optimistic: change the screen before the await and revert with a message on failure (realtime-and-caching.md, "Feedback and stability"). A write that must wait for the server (money, recorded time, irreversible, a server-only check) joins pending-only-writes.json with its reason, which needs the owner\'s growth label.',
+    'Make these writes optimistic: change the screen before the await and revert with a message on failure (realtime-and-caching.md, "Feedback and stability"). A write that must wait for the server (money, recorded time, irreversible, a server-only check) joins pending-only-writes.json with that reason. Only a `baseline` entry needs the owner\'s growth label.',
   ).toEqual([]);
   expect(
     Object.keys(listed).filter((key) => !(key in pending)),

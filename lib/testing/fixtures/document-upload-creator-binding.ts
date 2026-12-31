@@ -58,6 +58,7 @@ const world = installActionWorld({
   profiles: [],
 });
 world.rpc = ({ name, args }) => {
+  if (name === 'queue_storage_purge') return { data: null, error: null };
   if (name === 'list_profile_references') return listProfileReferencesInWorld(world, args);
   if (name === 'finalize_document_upload') {
     return {

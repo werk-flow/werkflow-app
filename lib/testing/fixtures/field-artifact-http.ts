@@ -38,6 +38,8 @@ const revision = {
   captured_at: capturedAt,
   summary: 'Heizraum',
   customer_statement: 'Geprüft',
+  requires_customer_response: true,
+  requires_signature: false,
   measurement_date: '2026-12-10',
   measurement_location: 'Keller',
   measurement_notes: 'Leitung',
@@ -65,6 +67,7 @@ const action = {
   signer_name: 'internal reviewer',
   reason: 'internal reason',
 };
+const hiddenId = crypto.randomUUID();
 const documentId = crypto.randomUUID();
 const photo = {
   ...tenant,
@@ -107,7 +110,7 @@ const world = installActionWorld({
     { ...link, relation: 'signature_mark' },
     { ...link, relation: 'rendered_export' },
     { ...link, ordinary_documents: null },
-    { ...link, ordinary_documents: { ...photo, category: 'offer' } },
+    { ...link, document_id: hiddenId, ordinary_documents: { ...photo, id: hiddenId, category: 'offer' } },
     { ...link, ordinary_documents: { ...photo, organization_id: ORGANIZATION_B } },
     { ...link, ordinary_documents: { ...photo, deleted_at: capturedAt } },
   ],
@@ -150,8 +153,10 @@ const expected = {
   capturedAt,
   summary: 'Heizraum',
   customerStatement: 'Geprüft',
+  requiresCustomerResponse: true,
+  requiresSignature: false,
   decision: null,
-  attachments: [{ name: 'Leitung.jpg', kind: 'supporting_evidence' }],
+  attachments: [{ documentId, name: 'Leitung.jpg', kind: 'supporting_evidence' }],
   content: {
     kind: 'measurement',
     measurementDate: '2026-12-10',
@@ -240,24 +245,23 @@ async function checkDefectAndChange() {
       resolutionSummary: null,
     },
   );
-  world.tables.work_artifact_change_details = [
-    {
-      ...current,
-      change_description: 'Rohr',
-      change_reason: 'Undicht',
-      requested_by_context: 'Kunde',
-      expected_labor_minutes: 20,
-      actual_labor_minutes: 0,
-      expected_material_summary: null,
-      actual_material_summary: null,
-      authorization_state: 'requested',
-      authorized_by: null,
-      authorization_channel: null,
-      authorized_on: null,
-      price_basis: 'agreed_price',
-      schedule_impact: null,
-    },
-  ];
+  const change = {
+    ...current,
+    change_description: 'Rohr',
+    change_reason: 'Undicht',
+    requested_by_context: 'Kunde',
+    expected_labor_minutes: 20,
+    actual_labor_minutes: 0,
+    expected_material_summary: null,
+    actual_material_summary: null,
+    authorization_state: 'requested',
+    authorized_by: null,
+    authorization_channel: null,
+    authorized_on: null,
+    price_basis: 'agreed_price',
+    schedule_impact: null,
+  };
+  world.tables.work_artifact_change_details = [change];
   await checkKind(
     'change_work',
     {},
@@ -273,9 +277,53 @@ async function checkDefectAndChange() {
       authorizedBy: null,
       authorizationChannel: null,
       authorizedOn: null,
+      priceBasis: 'agreed_price',
       scheduleImpact: null,
     },
   );
+  for (const priceBasis of ['time_and_material', null]) {
+    const changed = await changeOnly(() => {
+      world.tables.work_artifact_change_details = [{ ...change, price_basis: priceBasis }];
+    });
+    assert.ok(changed.content.kind === 'change_work');
+    assert.equal(changed.content.priceBasis, priceBasis);
+  }
+}
+
+async function changeOnly(update: () => void) {
+  const before = await requestArtifact(artifactId, jobId);
+  const etag = before.headers.get('etag');
+  assert.ok(etag);
+  update();
+  const after = await requestArtifact(artifactId, jobId, { 'If-None-Match': etag });
+  assert.equal(after.status, 200);
+  assert.ok(after.headers.get('etag'));
+  assert.notEqual(after.headers.get('etag'), etag);
+  return fieldArtifactSchema.parse(await after.json());
+}
+
+async function checkRequirementsAndPhoto() {
+  const signature = await changeOnly(() => {
+    revision.requires_signature = true;
+  });
+  assert.deepEqual(signature, { ...expected, requiresSignature: true });
+  revision.requires_signature = false;
+  const response = await changeOnly(() => {
+    revision.requires_customer_response = false;
+  });
+  assert.deepEqual(response, { ...expected, requiresCustomerResponse: false });
+  revision.requires_customer_response = true;
+  const replacement = crypto.randomUUID();
+  const changed = await changeOnly(() => {
+    link.document_id = replacement;
+    link.ordinary_documents = { ...photo, id: replacement };
+  });
+  assert.deepEqual(changed.attachments, [
+    { documentId: replacement, name: photo.display_name, kind: link.relation },
+  ]);
+  assert.ok(!JSON.stringify(changed).includes(hiddenId));
+  link.document_id = documentId;
+  link.ordinary_documents = photo;
 }
 
 switch (process.argv[2] ?? '') {
@@ -292,6 +340,7 @@ switch (process.argv[2] ?? '') {
     }
     world.tables.work_artifact_actions = [];
 
+    await checkRequirementsAndPhoto();
     await checkVisitAndDiary();
     await checkDefectAndChange();
     break;

@@ -132,8 +132,9 @@ const unanswered = (): Promise<never> => new Promise(() => {});
 export const updateJob = unanswered;
 export const createProject = unanswered;
 export const deleteProject = unanswered;
-export const updateProject = unanswered;
-export const nameWorkLead = unanswered;
-export const endWorkLead = unanswered;
-export const setProjectCapabilityRequirements = unanswered;
-export const applyWorkTemplate = unanswered;
+
+// The customer record shows an existing follow-up without loading older entries or saving a draft.
+export const getCustomerRelationshipBundle = unexpectedWrite;
+export const createCustomerFollowUp = unexpectedWrite;
+export const transitionCustomerFollowUp = unexpectedWrite;
+export const updateCustomerFollowUp = unexpectedWrite;

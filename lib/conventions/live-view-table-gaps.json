@@ -401,15 +401,11 @@
     "client_contacts",
     "client_sites",
     "clients",
-    "employee_records",
     "installed_equipment",
     "job_assignments",
     "jobs",
     "maintenance_coverages",
     "offers",
-    "organization_members",
-    "personnel_access_lifecycles",
-    "personnel_onboarding_requirements",
     "profiles",
     "projects",
     "service_cases"
@@ -928,18 +924,12 @@
   ],
   "app/(app)/zeiterfassung/perioden/[periodId]/page.tsx": [
     "organization_members",
-    "organization_responsibility_assignments",
-    "organization_responsibility_configurations",
-    "organization_responsibility_delegations",
     "personnel_access_lifecycles",
     "personnel_onboarding_requirements",
     "profiles"
   ],
   "app/(app)/zeiterfassung/perioden/page.tsx": [
     "organization_members",
-    "organization_responsibility_assignments",
-    "organization_responsibility_configurations",
-    "organization_responsibility_delegations",
     "personnel_access_lifecycles",
     "personnel_onboarding_requirements"
   ],

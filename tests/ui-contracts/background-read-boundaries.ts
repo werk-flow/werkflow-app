@@ -44,6 +44,7 @@ import { readOnCallOverviewContract } from './worker-start-service-boundaries';
 import { readKiThreadWindowContract, readKiToolDetailContract } from './ki-chat-boundaries';
 import { readKiFileUrlContract } from './ki-files-boundaries';
 import { instructionSteps } from './instruction-service-boundaries';
+import { readServiceListContract } from './service-list-boundaries';
 import { readServiceReportDeliveryContract } from './service-report-delivery-boundaries';
 import { getInvoiceDeliveryDefaults } from './invoice-editor-service-boundaries';
 import { readOfferRevisionDeliveryContract } from './offer-delivery-boundaries';
@@ -110,7 +111,7 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'job-details' && (window.uiContractSavedRelations || window.uiContractWarnings))
     return { success: true, job: { assignments: [] }, visits: { total: 0, upcomingTotal: 0, upcoming: [] } };
   if (kind === 'planning-options') return readPlanningOptionContract(input, signal);
-  if (kind === 'entity-options') return readEntityOptionContract(input);
+  if (kind === 'entity-options' || kind === 'supplier-options') return readEntityOptionContract(input);
   if (kind === 'next-job-number') return { success: true, jobNumber: 'AUF-2026-156' };
   if (kind === 'published-work-templates') return { success: true, data: [] };
   if (kind === 'next-request-number') return { success: true, requestNumber: 'ANF-2026-0001' };
@@ -126,6 +127,7 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
       ? { success: false, error: 'load_failed' }
       : { success: true, cards: contractDispatchCards() };
   }
+  if (kind === 'time-entries-for-job') return { success: true, entries: [], participants: [] };
   if (kind === 'work-lifecycle-snapshot') return getWorkLifecycleSnapshot();
   if (kind === 'work-predecessor-search') return readPredecessorsContract(input);
   if (kind === 'pending-vacation-for-approver' || kind === 'decidable-approved-vacation')
@@ -174,6 +176,7 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'ki-tool-detail') return readKiToolDetailContract(input);
   if (kind === 'ki-file-url') return readKiFileUrlContract(input);
   if (kind === 'on-call-overview') return readOnCallOverviewContract();
+  if (kind === 'service-case-page' || kind === 'equipment-page') return readServiceListContract(kind);
   if (kind === 'service-report-delivery') return readServiceReportDeliveryContract();
   if (kind === 'invoice-delivery-defaults' && input && typeof input === 'object' && 'invoiceId' in input)
     return getInvoiceDeliveryDefaults(String(input.invoiceId));

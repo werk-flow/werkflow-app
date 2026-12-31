@@ -19,7 +19,7 @@ export function jobMaterialsHeader({
   isAdminOrManager,
   readOnly,
   isPickerLoading,
-  inventoryItemCount,
+  hasPickerItems,
   onPlan,
   onTake,
 }: {
@@ -36,7 +36,8 @@ export function jobMaterialsHeader({
   isAdminOrManager: boolean;
   readOnly: boolean;
   isPickerLoading: boolean;
-  inventoryItemCount: number;
+  /** The stock holds an item, or its read failed and the dialog says so. */
+  hasPickerItems: boolean;
   onPlan: () => void;
   onTake: () => void;
 }) {
@@ -59,14 +60,7 @@ export function jobMaterialsHeader({
           <>
             {isUpdating && <InlinePending active label="Material wird aktualisiert" />}
             {isAdminOrManager && (
-              <Button
-                variant="ghost"
-                size="sm"
-                flushStart
-                onClick={onPlan}
-                // eslint-disable-next-line ui/action-disabled-only-while-pending -- availability: the stock holds no item to plan
-                disabled={inventoryItemCount === 0}
-              >
+              <Button variant="ghost" size="sm" flushStart onClick={onPlan} disabled={!hasPickerItems}>
                 <Plus />
                 Material planen
               </Button>
@@ -74,7 +68,7 @@ export function jobMaterialsHeader({
             {isAdminOrManager && !readOnly && (
               <IdsShopAction
                 target={shopTarget ?? undefined}
-                take={{ onClick: onTake, disabled: inventoryItemCount === 0, pending: isPickerLoading }}
+                take={{ onClick: onTake, disabled: !hasPickerItems, pending: isPickerLoading }}
               />
             )}
           </>

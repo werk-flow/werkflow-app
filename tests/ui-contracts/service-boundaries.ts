@@ -128,6 +128,9 @@ export function initializeServiceBoundaries(): void {
       ) {
         return browserFetch(input, init);
       }
+      // The privacy page of the photo link asks for its business at Playwright's network boundary.
+      if (window.uiContractFixture === 'customer-photos' && input === '/api/fotos/oeffnen')
+        return browserFetch(input, init);
       // The report dialog's contract answers its storage PUTs at Playwright's network boundary.
       if (
         window.uiContractFixture === 'problem-report' &&
@@ -136,6 +139,13 @@ export function initializeServiceBoundaries(): void {
       ) {
         return browserFetch(input, init);
       }
+      if (
+        window.uiContractFixture === 'automation-case' &&
+        typeof input === 'string' &&
+        input.startsWith('/api/automationen/') &&
+        (init?.method ?? 'GET') === 'GET'
+      )
+        return browserFetch(input, init);
       // The company letterhead contract answers the Musterangebot at Playwright's network boundary.
       if (
         window.uiContractFixture === 'company-letterhead' &&

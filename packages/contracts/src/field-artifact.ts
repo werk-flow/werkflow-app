@@ -1,7 +1,7 @@
 import { CUSTOMER_DECISION_TYPES } from './customer-decision-types';
 import { uuidSchema } from './uuid';
 import { saveWorkArtifactFields } from './work-artifact-draft';
-import { WORK_ARTIFACT_MEASUREMENT_UNITS } from './work-artifact-types';
+import { WORK_ARTIFACT_MEASUREMENT_UNITS, WORK_ARTIFACT_PRICE_BASES } from './work-artifact-types';
 import { z } from './zod';
 
 const text = z.string().nullable();
@@ -18,9 +18,12 @@ export const fieldArtifactSchema = z.strictObject({
   capturedAt: instant,
   summary: text,
   customerStatement: text,
+  requiresCustomerResponse: z.boolean(),
+  requiresSignature: z.boolean(),
   decision: z.enum(CUSTOMER_DECISION_TYPES).nullable(),
   attachments: z.array(
     z.strictObject({
+      documentId: uuidSchema,
       name: z.string(),
       kind: z.enum(['supporting_evidence', 'closure_proof']),
     }),
@@ -86,6 +89,7 @@ export const fieldArtifactSchema = z.strictObject({
       authorizedBy: text,
       authorizationChannel: fields.authorizationChannel.unwrap().nullable(),
       authorizedOn: date,
+      priceBasis: z.enum(WORK_ARTIFACT_PRICE_BASES).nullable(),
       scheduleImpact: text,
     }),
   ]),

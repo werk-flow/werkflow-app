@@ -291,6 +291,7 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     coveredBy: [{ module: 'lib/document-structure/probe.ts', test: 'lib/document-structure/probe.test.ts' }],
   },
 
+  { path: 'scripts/ops/create-upload-keys.sh', tests: ['lib/mobile/create-upload-keys.test.ts'] },
   {
     path: 'scripts/phone-production.ts',
     tests: ['lib/security/production-access.test.ts'],
@@ -399,6 +400,16 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   {
+    path: 'scripts/staging/onboarding.ts',
+    coveredBy: [{ module: 'lib/testing/staging/runs.ts', test: 'lib/testing/staging/runs.test.ts' }],
+  },
+  {
+    path: 'scripts/staging/photo-link.ts',
+    coveredBy: [
+      { module: 'lib/testing/staging/photo-link.ts', test: 'lib/testing/staging/photo-link.test.ts' },
+    ],
+  },
+  {
     path: 'scripts/unit-test-preload.ts',
     coveredBy: [
       { module: 'lib/testing/property-runs.ts', test: 'lib/testing/property-runs.test.ts' },
@@ -413,6 +424,7 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   { path: 'scripts/unit-test-timeout.ts', tests: ['lib/testing/runner/workspace-lock-coverage.test.ts'] },
+  { path: '.claude/hooks/queue-coordinator.ts', tests: ['lib/testing/runner/queue-coordinator.test.ts'] },
   { path: '.claude/hooks/refuse-account-sign-in.ts', tests: ['lib/security/account-sign-in.test.ts'] },
   { path: '.claude/hooks/refuse-boat-key-reads.ts', tests: ['lib/security/boat-key-access.test.ts'] },
   {
@@ -464,12 +476,17 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     tests: ['lib/testing/ci/queue-pr-cli.test.ts'],
   },
   {
+    path: 'scripts/ci/vercel-budget.ts',
+    coveredBy: [{ module: 'lib/testing/ci/vercel-budget.ts', test: 'lib/testing/ci/vercel-budget.test.ts' }],
+  },
+  {
     path: 'scripts/ci/text-tests.ts',
     coveredBy: [
       { module: 'lib/testing/runner/changed-check.ts', test: 'lib/testing/runner/changed-check.test.ts' },
     ],
   },
   { path: '.github/scripts/health-check.sh', tests: ['lib/testing/health-check.test.ts'] },
+  { path: '.github/scripts/staging-deployed.sh', tests: ['lib/testing/staging-budget.test.ts'] },
   {
     path: '.github/scripts/credential-expiry.py',
     tests: ['lib/testing/credential-expiry-workflow.test.ts'],

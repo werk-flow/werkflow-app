@@ -1,5 +1,5 @@
 import { LEISTUNG_FAILURE_MESSAGES } from '@/components/angebote/leistungen/leistung-form-state';
-import { packageUnconfirmedLayer, packageUnconfirmedRows } from './leistungspakete-markers';
+import { catalogRow, packageUnconfirmedLayer, packageUnconfirmedRows } from './leistungspakete-markers';
 import { expect, test, type Page } from '@playwright/test';
 import { visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
@@ -219,19 +219,25 @@ test('a wide list previews a row with its recorded prices, and the name still op
   await expect(opener).toBeFocused();
 });
 
+async function archiveRow(page: Page, name: string) {
+  await catalogRow(page, name).getByRole('button', { name: 'Aktionen öffnen' }).click();
+  await page.getByRole('menuitem', { name: 'Archivieren', exact: true }).click();
+}
+
+const openPackages = (page: Page) =>
+  openContractFixture(page, 'leistungen-packages', { stylesheet: true, heading: 'Leistungspakete' });
+
 for (const width of [375, 1280]) {
   test(`package archive projects immediately and rolls back a refusal at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await openContractFixture(page, 'leistungen-packages', { stylesheet: true });
-    await page
-      .getByRole('button', { name: 'Aktionen öffnen', exact: true })
-      .filter({ visible: true })
-      .click();
-    await page.getByRole('menuitem', { name: 'Archivieren', exact: true }).click();
+    await openPackages(page);
+    await archiveRow(page, 'Wartung');
     await expectHeldWrite(page, 'archive-package');
     await expect(page.getByRole('button', { name: 'Wartung', exact: true })).toHaveCount(0);
+    await expect(visibleText(page, '0 Leistungspakete', true)).toBeVisible();
     await expect(packageUnconfirmedLayer(page)).toHaveAttribute('data-unconfirmed-layer', '');
     await answerHeldWrite(page, 'save_failed');
+    await expect(visibleText(page, '1 Leistungspaket', true)).toBeVisible();
     await expect(
       page.getByRole('button', { name: 'Wartung', exact: true }).filter({ visible: true }),
     ).toBeVisible();
@@ -241,7 +247,7 @@ for (const width of [375, 1280]) {
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
-    await openContractFixture(page, 'leistungen-packages', { stylesheet: true });
+    await openPackages(page);
     await page.getByRole('button', { name: 'Wartung', exact: true }).filter({ visible: true }).click();
     const dialog = page.getByRole('dialog');
     const name = dialog.getByRole('textbox', { name: 'Name', exact: false });
@@ -268,7 +274,7 @@ for (const width of [375, 1280]) {
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
-    await openContractFixture(page, 'leistungen-packages', { stylesheet: true });
+    await openPackages(page);
     await page.getByRole('button', { name: 'Wartung', exact: true }).filter({ visible: true }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('textbox', { name: 'Name', exact: false }).fill('Neue Wartung');
@@ -282,14 +288,16 @@ for (const width of [375, 1280]) {
     await answerHeldWrite(page, null);
     await expect(dialog).toHaveCount(0);
     await expect(packageUnconfirmedRows(page).filter({ visible: true })).toHaveCount(1);
+    await expect(row).toBeDisabled();
     await page.getByRole('button', { name: 'Gespeicherten Stand lesen' }).click();
+    await expect(row).toBeEnabled();
     await expect(row).toBeVisible();
     await expect(packageUnconfirmedRows(page)).toHaveCount(0);
   });
 }
 
 test('an edited package leaving the current page clears its unconfirmed layer', async ({ page }) => {
-  await openContractFixture(page, 'leistungen-packages', { stylesheet: true });
+  await openPackages(page);
   await page.getByRole('button', { name: 'Wartung', exact: true }).filter({ visible: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox', { name: 'Name', exact: false }).fill('Neue Wartung');
@@ -346,6 +354,12 @@ test('a failed refresh keeps the price draft but waits for fresh data before sav
   await expect(retry).toBeFocused();
   expect(await savedWrites(page)).toEqual([]);
   await retry.click();
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?leer=1'));
+  await expect(sale).toHaveValue('72,50');
+  await submit.click();
+  await expect(retry).toBeFocused();
+  expect(await savedWrites(page)).toEqual([]);
+  await retry.click();
   await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts'));
   await expect(retry).toHaveCount(0);
   await expect(sale).toHaveValue('72,50');
@@ -361,40 +375,246 @@ test('the first service can be created from the empty list', async ({ page }) =>
   await expect(page.getByRole('dialog', { name: 'Leistung anlegen' })).toBeVisible();
 });
 
-test('the service header, search and results keep their positions after loading', async ({ page }) => {
-  await openLeistungen(page);
-  const positions = () =>
-    page.getByRole('heading', { name: 'Leistungen', exact: true }).evaluate((heading) => {
-      const frame = heading.closest('[data-pattern="list-page"]');
-      return ['header', 'tools', 'filters', 'results', 'primary', 'detail'].flatMap((region) =>
-        Array.from(frame?.querySelectorAll('[data-pattern-region="' + region + '"]') ?? [])
-          .filter((el) => el.getClientRects().length)
-          .map((el) => {
-            const { x, y } = el.getBoundingClientRect();
-            return { region, x, y };
-          }),
+for (const [fixture, title] of [
+  ['leistungen', 'Leistungen'],
+  ['leistungen-packages', 'Leistungspakete'],
+  ['textbausteine', 'Textbausteine'],
+] as const) {
+  test(`the ${title} header, search and results keep their positions after loading`, async ({ page }) => {
+    await openContractFixture(page, fixture, { stylesheet: true, heading: title });
+    const positions = () =>
+      page.getByRole('heading', { name: title, exact: true }).evaluate((heading) => {
+        const frame = heading.closest('[data-pattern="list-page"]');
+        return ['header', 'tools', 'filters', 'results', 'primary', 'detail'].flatMap((region) =>
+          Array.from(frame?.querySelectorAll('[data-pattern-region="' + region + '"]') ?? [])
+            .filter((el) => el.getClientRects().length)
+            .map((el) => {
+              const { x, y } = el.getBoundingClientRect();
+              return { region, x, y };
+            }),
+        );
+      });
+    for (const width of [320, 375, 768, 1280, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?laedt=1'));
+      const search = page.getByRole('textbox', { name: `${title} durchsuchen` });
+      await expect(search).toHaveCount(0);
+      const loading = await positions();
+      expect(loading.map((item) => item.region)).toEqual(
+        expect.arrayContaining(['header', 'tools', 'results', 'primary']),
       );
-    });
-  for (const width of [320, 375, 768, 1280, 1920]) {
-    await page.setViewportSize({ width, height: 900 });
-    await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?laedt=1'));
-    const search = page.getByRole('textbox', { name: 'Leistungen durchsuchen' });
-    await expect(search).toHaveCount(0);
-    const loading = await positions();
-    expect(loading.map((item) => item.region)).toEqual(
-      expect.arrayContaining(['header', 'tools', 'results', 'primary']),
-    );
-    await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts'));
-    await expect(search).toBeEditable();
-    const ready = await positions();
-    expect(ready.map((item) => item.region)).toEqual(loading.map((item) => item.region));
-    for (const [index, item] of ready.entries()) {
-      const before = loading[index];
-      if (!before) throw new Error('Missing loading region');
-      expect(
-        Math.max(Math.abs(item.x - before.x), Math.abs(item.y - before.y)),
-        width + 'px ' + item.region,
-      ).toBeLessThanOrEqual(8);
+      await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts'));
+      await expect(search).toBeEditable();
+      const ready = await positions();
+      expect(ready.map((item) => item.region)).toEqual(loading.map((item) => item.region));
+      for (const [index, item] of ready.entries()) {
+        const before = loading[index];
+        if (!before) throw new Error('Missing loading region');
+        expect(
+          Math.max(Math.abs(item.x - before.x), Math.abs(item.y - before.y)),
+          width + 'px ' + item.region,
+        ).toBeLessThanOrEqual(8);
+      }
     }
-  }
+  });
+}
+
+test('from 1536 px the preview lists every line of a package, names what an insert leaves out and opens the dialog', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openPackages(page);
+  await page.getByRole('button', { name: 'Zwei Pakete lesen' }).click();
+  const pane = page.getByRole('complementary');
+  const opener = page.getByRole('button', { name: 'Vorschau: Austausch Gastherme, Fassung 3' });
+  await opener.click();
+  await expect(opener).toHaveAttribute('aria-pressed', 'true');
+  await expect(pane.getByRole('heading', { name: 'Austausch Gastherme' })).toBeVisible();
+  await expect(pane.getByRole('listitem')).toHaveText([
+    /^Brennwertgerät1\sStk$/,
+    /^Altgerät entsorgenArchiviert2,5\sStd$/,
+    /^Einweisung1\sStd$/,
+  ]);
+  await expect(
+    pane.getByText('1 Zeile ist archiviert und wird beim Einfügen ausgelassen.', { exact: true }),
+  ).toBeVisible();
+
+  await pane.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Leistungspaket bearbeiten' });
+  await expect(dialog.getByText('Fassung 3.', { exact: false })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  await pane.getByRole('button', { name: 'Vorschau schließen' }).click();
+  await expect(pane).toHaveCount(0);
+  await expect(opener).toBeFocused();
 });
+
+test('a package saves its lines in the order shown and a free description with its line breaks', async ({
+  page,
+}) => {
+  await openPackages(page);
+  await page.getByRole('button', { name: 'Wartung', exact: true }).filter({ visible: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Freie Position', exact: true }).click();
+  const added = dialog.getByRole('listitem', { name: 'Zeile 2', exact: true });
+  await added.getByRole('textbox', { name: 'Bezeichnung' }).fill('Kleinmaterial');
+  await added.getByRole('textbox', { name: 'Beschreibung' }).fill('Dichtungen\nHanf');
+  await added.getByRole('textbox', { name: 'Einzelpreis netto' }).fill('12,50');
+  await added.getByRole('combobox', { name: 'Einheit' }).click();
+  await page.getByRole('option', { name: 'Stunde', exact: true }).click();
+  await added.getByRole('button', { name: 'Zeile 2 nach oben' }).click();
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'save-package');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    expectedVersion: 1,
+    lines: [
+      { kind: 'free', name: 'Kleinmaterial', description: 'Dichtungen\nHanf', unitPriceCents: 1250 },
+      { kind: 'free', name: 'Reinigung', unitPriceCents: 100 },
+    ],
+  });
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+});
+
+test('„Leistungspaket anlegen“ is hidden while the list failed to load', async ({ page }) => {
+  await openPackages(page);
+  const create = page.getByRole('button', { name: 'Leistungspaket anlegen', exact: true });
+  await expect(create).toBeVisible();
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?q=neue&fehler=1'));
+  await expect(
+    page.getByRole('alert').getByText('Leistungspakete konnten nicht geladen werden'),
+  ).toBeVisible();
+  await expect(create).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Leistungspakete durchsuchen' })).toBeEditable();
+});
+
+for (const [fixture, title, entry] of [
+  ['leistungen-packages', 'Leistungspakete', 'Wartung'],
+  ['textbausteine', 'Textbausteine', 'Schluss Standard'],
+] as const) {
+  test(`${title} drops archive undo when the list goes stale`, async ({ page }) => {
+    await openContractFixture(page, fixture, { stylesheet: true, heading: title });
+    await archiveRow(page, entry);
+    await expectHeldWrite(page, fixture === 'leistungen-packages' ? 'archive-package' : 'archive-text-block');
+    await answerHeldWrite(page, null);
+    const undo = nameButton(page, 'Rückgängig');
+    await expect(undo).toBeVisible();
+    await nameButton(page, 'Fehler lesen').dispatchEvent('click');
+    await expect(nameButton(page, 'Erneut versuchen')).toBeVisible();
+    await expect(undo).toHaveCount(0);
+    await expect(visibleText(page, `„${entry}“ archiviert.`, true)).toBeVisible();
+  });
+
+  test(`${title} keeps the edit draft and requires a retry after a stale read`, async ({ page }) => {
+    await openContractFixture(page, fixture, { stylesheet: true, heading: title });
+    await nameButton(page, entry).click();
+    const dialog = page.getByRole('dialog');
+    const name = dialog.getByRole('textbox', { name: 'Name' });
+    await name.fill('Neuer Name');
+    await page.getByRole('button', { name: 'Fehler lesen', includeHidden: true }).dispatchEvent('click');
+    const retry = dialog.getByRole('button', { name: 'Erneut versuchen' });
+    await expect(retry).toBeVisible();
+    await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expect(retry).toBeFocused();
+    await retry.click();
+    // Another session archived the record before the retry returned.
+    await page
+      .getByRole('button', { name: 'Archivierten Stand lesen', includeHidden: true })
+      .dispatchEvent('click');
+    await expect(name).toHaveValue('Neuer Name');
+    await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expect(retry).toBeFocused();
+    expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+    await retry.click();
+    await page
+      .getByRole('button', { name: 'Gespeicherten Stand lesen', includeHidden: true })
+      .dispatchEvent('click');
+    await expect(retry).toHaveCount(0);
+    await expect(name).toHaveValue('Neuer Name');
+  });
+}
+
+test('Leistungen drops archive undo when the list goes stale', async ({ page }) => {
+  await openLeistungen(page);
+  await archiveRow(page, 'Arbeitszeit Monteur');
+  const undo = nameButton(page, 'Rückgängig');
+  await expect(undo).toBeVisible();
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?fehler=1'));
+  await expect(nameButton(page, 'Erneut versuchen')).toBeVisible();
+  await expect(undo).toHaveCount(0);
+});
+
+test('the package preview waits for the saved version before editing again', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openPackages(page);
+  const edit = page.getByRole('complementary').getByRole('button', { name: 'Bearbeiten' });
+  await edit.click();
+  const dialog = page.getByRole('dialog');
+  const name = dialog.getByRole('textbox', { name: 'Name' });
+  await name.fill('Neue Wartung');
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'save-package');
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+  await expect(edit).toBeDisabled();
+  await expect(nameButton(page, 'Neue Wartung')).toBeDisabled();
+  await nameButton(page, 'Gespeicherten Stand lesen').dispatchEvent('click');
+  await edit.click();
+  await expect(name).toHaveValue('Neue Wartung');
+  await expect(dialog).toContainText('Fassung 2.');
+});
+
+test('an archive that answers after the refresh failed confirms without undo', async ({ page }) => {
+  await openPackages(page);
+  await archiveRow(page, 'Wartung');
+  await expectHeldWrite(page, 'archive-package');
+  await nameButton(page, 'Fehler lesen').dispatchEvent('click');
+  await expect(nameButton(page, 'Erneut versuchen')).toBeVisible();
+  await answerHeldWrite(page, null);
+  await expect(visibleText(page, '„Wartung“ archiviert.', true)).toBeVisible();
+  await expect(nameButton(page, 'Rückgängig')).toHaveCount(0);
+});
+
+test('the package is editable when the saved page arrives before the answer', async ({ page }) => {
+  await openPackages(page);
+  await nameButton(page, 'Wartung').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('Neue Wartung');
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'save-package');
+  await page
+    .getByRole('button', { name: 'Gespeicherten Stand lesen', includeHidden: true })
+    .dispatchEvent('click');
+  await expectHeldWrite(page, 'save-package');
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+  await expect(packageUnconfirmedRows(page)).toHaveCount(0);
+  await nameButton(page, 'Neue Wartung').click();
+  await expect(dialog).toContainText('Fassung 2.');
+});
+
+for (const [fixture, title, action] of [
+  ['leistungen', 'Leistungen', 'Leistung anlegen'],
+  ['leistungen-packages', 'Leistungspakete', 'Leistungspaket anlegen'],
+  ['textbausteine', 'Textbausteine', 'Textbaustein anlegen'],
+] as const) {
+  test(`${title} keeps the create draft when a new search fails`, async ({ page }) => {
+    await openContractFixture(page, fixture, { stylesheet: true, heading: title });
+    await page.getByRole('textbox', { name: `${title} durchsuchen` }).fill('neue');
+    await nameButton(page, action).click();
+    const dialog = page.getByRole('dialog', { name: action });
+    const name = dialog.getByRole('textbox', { name: 'Name' });
+    await name.fill('Neuer Entwurf');
+    await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?q=neue&fehler=1'));
+    const retry = dialog.getByRole('button', { name: 'Erneut versuchen' });
+    await expect(retry).toBeVisible();
+    await expect(name).toHaveValue('Neuer Entwurf');
+    await dialog.getByRole('button', { name: action, exact: true }).click();
+    await expect(retry).toBeFocused();
+    await retry.click();
+    await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?q=neue'));
+    await expect(retry).toHaveCount(0);
+    await expect(name).toHaveValue('Neuer Entwurf');
+  });
+}

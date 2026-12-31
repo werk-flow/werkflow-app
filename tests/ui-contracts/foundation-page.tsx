@@ -1,4 +1,7 @@
-import { useSyncExternalStore } from 'react';
+import { StageChart } from '@/components/shared/stage-chart';
+import { CircleCheck, Eye, Images, ScanSearch, Send } from 'lucide-react';
+import { Block, Group, ignore } from './foundation-parts';
+import { useState, useSyncExternalStore } from 'react';
 import { PageBody } from '@/components/shared/page-shell';
 import { BannerProvider } from '@/components/ui/banner';
 import { ListBlock, MessageBlock, PageBlock, PageTitle, RegionBlock } from './foundation-content';
@@ -46,6 +49,7 @@ export function FoundationPage(): React.JSX.Element {
           <ControlBlock />
           <FieldBlock />
           <ListBlock />
+          <StageBlock />
           <RegionBlock />
           <MessageBlock />
           <PageBlock />
@@ -53,5 +57,31 @@ export function FoundationPage(): React.JSX.Element {
         </PageBody>
       </main>
     </BannerProvider>
+  );
+}
+
+const steps = [
+  { id: 'sent', name: 'Link gesendet', icon: Send, count: 4 },
+  { id: 'opened', name: 'Geöffnet', icon: Eye, count: 1 },
+  { id: 'photos', name: 'Fotos da', icon: Images, count: 2 },
+  { id: 'checked', name: 'KI hat geprüft', icon: ScanSearch, count: 0 },
+  { id: 'ready', name: 'Bereit', icon: CircleCheck, count: 7 },
+];
+
+function StageBlock() {
+  const [selected, select] = useState('ready');
+  return (
+    <Block title="Ablauf" purpose="Wähle einen Schritt, um die Kunden darin zu sehen.">
+      <StageChart steps={steps} selected={selected} onSelect={select} singular="Kunde" plural="Kunden" />
+      <Group title="Wird geladen">
+        <StageChart
+          steps={steps.map((step) => ({ ...step, count: null }))}
+          selected={selected}
+          onSelect={ignore}
+          singular="Kunde"
+          plural="Kunden"
+        />
+      </Group>
+    </Block>
   );
 }

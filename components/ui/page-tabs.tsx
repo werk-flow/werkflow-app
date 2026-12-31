@@ -18,7 +18,7 @@ export type PageTabsProps<Value extends string> = {
   /** Counts that change while the page is open, beside the fixed list of views. */
   counts?: Readonly<Partial<Record<NoInfer<Value>, number>>>;
 } & (
-  | { loading: true }
+  | { loading: true; reserveCountGap?: boolean }
   | {
       loading?: false;
       value: NoInfer<Value>;
@@ -59,7 +59,11 @@ export function PageTabs<Value extends string>(props: PageTabsProps<Value>): Rea
   if (props.loading) {
     return (
       <div data-pattern="page-tabs" aria-busy="true">
-        <TabStripSkeleton items={items} viewSwitch={Boolean(props.viewSwitch)} />
+        <TabStripSkeleton
+          items={items}
+          viewSwitch={Boolean(props.viewSwitch)}
+          reserveCountGap={Boolean(props.reserveCountGap)}
+        />
       </div>
     );
   }

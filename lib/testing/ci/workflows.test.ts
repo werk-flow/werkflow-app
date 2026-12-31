@@ -73,9 +73,11 @@ const WORKFLOWS: Readonly<Record<string, { on: Record<string, unknown>; jobs: re
   },
   'nightly.yml': {
     on: { workflow_dispatch: ANY },
-    jobs: ['decide', 'full', 'quarantine', 'mobile', 'dependencies', 'staging', 'proof', 'alert'],
+    jobs: ['decide', 'full', 'quarantine', 'mobile', 'updates', 'dependencies', 'staging', 'proof', 'alert'],
   },
+  'phone-apk.yml': { on: { workflow_dispatch: ANY }, jobs: ['build', 'sign'] },
   'phone-store.yml': { on: { workflow_dispatch: ANY }, jobs: ['build'] },
+  'phone-update-proof.yml': { on: { workflow_call: ANY, workflow_dispatch: ANY }, jobs: ['updates'] },
   'phone-update.yml': {
     on: { workflow_call: ANY, workflow_dispatch: ANY },
     jobs: ['export', 'publish', 'alert'],
@@ -102,7 +104,7 @@ const WORKFLOWS: Readonly<Record<string, { on: Record<string, unknown>; jobs: re
   },
   'staging.yml': {
     on: { push: { branches: ['main'] }, workflow_dispatch: ANY },
-    jobs: ['migrate', 'deploy', 'phone', 'security', 'alert'],
+    jobs: ['migrate', 'budget', 'deploy', 'phone', 'security', 'alert'],
   },
 };
 
@@ -178,25 +180,72 @@ test('every workflow that calls the CI asks for the full tier', () => {
 });
 
 // GitHub now and then leaves a fetch of the whole history unanswered until the job's limit, which
-// failed main and threw pull requests out of the merge queue (#1791).
-test('a CI checkout of the whole history has a time limit and one fresh try', () => {
-  const jobsSchema = z.record(z.string(), z.object({ steps: z.array(recordSchema) }));
-  const historySchema = z.object({ with: z.object({ 'fetch-depth': z.literal(0) }) });
-  const whole = Object.entries(jobsSchema.parse(readWorkflow('ci.yml').at('jobs'))).flatMap(
-    ([job, { steps }]) => {
-      const checkouts = steps.filter((step) => historySchema.safeParse(step).success);
-      return checkouts.length > 0 ? [{ job, steps, checkouts }] : [];
-    },
+// failed main, threw pull requests out of the merge queue (#1791) and failed the look-ahead (#1471).
+test('every checkout of the whole history has a time limit and one fresh try', () => {
+  const jobSchema = z.object({ 'timeout-minutes': z.number().optional(), steps: z.array(recordSchema) });
+  const historySchema = z.object({
+    uses: z.string(),
+    with: z.looseObject({ 'fetch-depth': z.union([z.literal(0), z.literal('0')]) }),
+  });
+  const isWhole = (step: unknown) => historySchema.safeParse(step).success;
+  const whole = Object.keys(WORKFLOWS).flatMap((file) =>
+    Object.entries(recordSchema.parse(readWorkflow(file).at('jobs'))).flatMap(([job, value]) => {
+      // A job that calls another workflow has no steps.
+      if (!('steps' in recordSchema.parse(value))) return [];
+      const { steps, 'timeout-minutes': limit } = jobSchema.parse(value);
+      const first = steps.findIndex(isWhole);
+      return first === -1 ? [] : [{ name: `${file}#${job}`, limit, steps, first }];
+    }),
   );
-  expect(whole.map(({ job }) => job)).toEqual(['plan', 'fast', 'check']);
-  for (const { job, steps, checkouts } of whole) {
-    const checkout = { uses: checkouts[0]?.uses, with: { 'fetch-depth': 0 } };
-    expect(checkouts, job).toEqual([
-      { id: 'checkout', ...checkout, 'timeout-minutes': 2, 'continue-on-error': true },
-      { if: "steps.checkout.outcome != 'success'", ...checkout, 'timeout-minutes': 4 },
-    ]);
-    expect(steps.slice(0, 2), job).toEqual(checkouts);
+  // The first try comes before every step that needs the files.
+  expect(whole.map(({ name, first }) => `${name} ${first}`)).toEqual([
+    'ci.yml#plan 0',
+    'ci.yml#fast 0',
+    'ci.yml#check 0',
+    'date-lookahead.yml#build 0',
+    'date-lookahead.yml#leg 1',
+    'main-full-run.yml#decide 0',
+    'phone-store.yml#build 1',
+    'phone-update.yml#export 0',
+    'release.yml#candidate 0',
+    'release.yml#select 0',
+    'release.yml#release 1',
+    'rollback.yml#plan 0',
+    'rollback.yml#rollback 0',
+  ]);
+  const cutOff = "steps.checkout.outcome != 'success'";
+  for (const { name, limit, steps, first } of whole) {
+    const { uses, with: inputs } = historySchema.parse(steps[first]);
+    // Both tries fit into the job's own limit.
+    if (limit === undefined) throw new Error(`${name} has no time limit`);
+    const fresh = limit > 6 ? 4 : 2;
+    expect(2 + fresh, name).toBeLessThan(limit);
+    // A job that must not keep the token also removes the one a cut-off try left behind.
+    const cleanup =
+      String(inputs['persist-credentials']) === 'false'
+        ? [{ if: cutOff, run: 'rm -f "$RUNNER_TEMP"/git-credentials-*.config' }]
+        : [];
+    const pair = [
+      { id: 'checkout', uses, with: inputs, 'timeout-minutes': 2, 'continue-on-error': true },
+      ...cleanup,
+      { if: cutOff, uses, with: inputs, 'timeout-minutes': fresh },
+    ];
+    expect(steps.slice(first, first + pair.length), name).toEqual(pair);
+    expect(steps.filter(isWhole), name).toHaveLength(2);
   }
+});
+
+test('component shards get one fresh shallow checkout only if the first fails, and both are bounded', () => {
+  const ci = readWorkflow('ci.yml');
+  const steps = z.array(recordSchema).parse(ci.at('jobs', 'components', 'steps'));
+  const uses = ci.text('jobs', 'components', 'steps', 0, 'uses');
+  expect(uses).toMatch(/^actions\/checkout@[0-9a-f]{40}$/);
+  expect(steps.slice(0, 2)).toEqual([
+    { id: 'checkout', uses, 'timeout-minutes': 2, 'continue-on-error': true },
+    { if: "steps.checkout.outcome != 'success'", uses, 'timeout-minutes': 4 },
+  ]);
+  expect(steps.filter((step) => String(step.uses).startsWith('actions/checkout@'))).toHaveLength(2);
+  expect(ci.at('jobs', 'components', 'continue-on-error')).toBeUndefined();
 });
 
 /** Each check of health.yml by its job; a keyed one must read a secret, or it passes without a login. */

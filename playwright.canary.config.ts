@@ -13,12 +13,8 @@ const runPaths = browserRunPaths(__dirname, currentRunKey());
 const quietReporter = process.env.WERKFLOW_QUIET_REPORTER === '1';
 const listingTests = process.argv.includes('--list');
 
-// Cloud canary suite (ADR docs/decisions/0006-testing-architecture.md). A deliberately small battery; current execution and acceptance rules: decision 0007 (docs/decisions/0007-independent-test-groups.md)
-// against cloud DEV Supabase and real R2 that proves the behavior only the
-// cloud can prove: real provider auth, R2 round trips, cloud Realtime
-// delivery, real Resend mail, HIBP password rejection, migration parity.
-// Application logic is certified by the local golden/audit batteries; keep
-// this suite short (growth rule in docs/technical/testing.md).
+// The cloud canary checks provider behavior on staging (Supabase and R2).
+// Keep application logic in local golden and audit tests (decisions 0006 and 0007).
 //
 // Files belong to this run. The workspace lock still serializes app/backend use.
 export default defineConfig({

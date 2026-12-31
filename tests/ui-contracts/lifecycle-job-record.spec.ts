@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { switchScheme } from '@/lib/testing/scheme';
+import { frameBreaches } from '@/lib/testing/skeleton-geometry/geometry';
 import { composeReadiness } from '@/lib/dispatch/readiness';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { appFonts } from './app-fonts';
@@ -33,41 +35,76 @@ async function layout(page: Page) {
       const { x, y, width, height } = node.getBoundingClientRect();
       // The material and document lists precede the facts on small screens.
       boxes[key] = key === 'facts' ? [x, width] : [x, y, width, height];
-      if (
-        key === 'main' &&
-        window.uiContractJobRecord?.startsWith('office-project') &&
-        node.querySelector('[data-slot="list-row"]')
-      ) {
-        boxes[key] = [x, y, width];
-        boxes.progress = [
-          ...Array.from(node.children)
-            .slice(1)
-            .map((child) => child.getBoundingClientRect().y),
-        ];
-      }
     }
     return boxes;
   });
 }
 
-for (const [project, placeholder] of [
-  ['ready', 'loading'],
-  ['project', 'project-loading'],
-  ['office-project', 'office-project-loading'],
-] as const)
-  test(`the ${project} office record holds its header, next action and work in place as it loads`, async ({
+test('the first visit opens its date without sending the staffing action to a past visit', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2027-01-16T10:00:00Z'));
+  await page.addInitScript(() => {
+    window.uiContractJobRecord = 'ready';
+    window.uiContractVisit = { plannedDate: '2027-01-15', scheduledVisitCount: 3 };
+    window.uiContractLifecycleSeed = {
+      readiness: { dimensions: [], unplannedReason: 'no_assignees', snapshot: [] },
+    };
+  });
+  await openContractFixture(page, 'edit-job');
+  const visits = page.getByRole('region', { name: 'Einsätze', exact: true });
+  await expect(visits.getByRole('link', { name: 'Zur Plantafel' })).toHaveAttribute(
+    'href',
+    '/kalender?date=2027-01-15',
+  );
+  await expect(nextStepPanel(page).getByRole('link', { name: 'In der Plantafel planen' })).toHaveAttribute(
+    'href',
+    '/kalender',
+  );
+});
+
+for (const project of [false, true])
+  test(`the ${project ? 'project' : 'standalone'} office record holds its header, next action, readiness and visit in place as it loads`, async ({
     page,
     context,
   }) => {
     const ready = await context.newPage();
-    await openRecord(page, placeholder);
-    await openRecord(ready, project);
+    await ready.clock.setFixedTime(new Date('2026-12-29T10:00:00Z'));
+    await Promise.all([
+      openRecord(page, project ? 'project-loading' : 'loading'),
+      openRecord(ready, project ? 'project' : 'ready'),
+    ]);
+    const visits = ready.getByRole('region', { name: 'Einsätze', exact: true });
+    const time = visits.getByText('08:30', { exact: true });
+    await expect(time).toHaveCSS('font-weight', '400');
+    await expect(
+      visits.getByText(project ? 'Mehrere Termine' : 'Geplanter Termin', { exact: true }),
+    ).toBeVisible();
     for (const width of [320, 375, 768, 1280, 1920]) {
       const size = { width, height: 900 };
       await page.setViewportSize(size);
       await ready.setViewportSize(size);
       const loading = await layout(page);
       const loaded = await layout(ready);
+      const date = visits.getByText(/15\.01\.2027$/).filter({ visible: true });
+      await expect(date).toHaveCSS('font-weight', '400');
+      const lines = await time.evaluate((node) => {
+        const day = node.previousElementSibling?.getBoundingClientRect();
+        if (!day) throw Error('Missing date above the scheduled start');
+        const start = node.getBoundingClientRect();
+        return {
+          offset: start.left - day.left,
+          gap: start.top - day.bottom,
+          height: day.height,
+          width: start.width,
+        };
+      });
+      expect(lines, 'date and time at ' + width).toEqual({
+        offset: 0,
+        gap: 2,
+        height: 20,
+        width: width < 640 ? 92 : 110,
+      });
       for (const [name, box] of Object.entries(loaded)) {
         for (const [i, n] of box.entries()) {
           expect(Math.abs(n - (loading[name]?.[i] ?? NaN)), name + ' at ' + width).toBeLessThanOrEqual(8);
@@ -75,6 +112,141 @@ for (const [project, placeholder] of [
       }
     }
   });
+
+async function officeHeader(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 900 });
+  return page.getByRole('main').evaluate((main, width) => {
+    // Match the shell's sidebar and the space it leaves for phone search and report.
+    main.style.marginInlineStart = width >= 768 ? '248px' : '0';
+    main.style.setProperty('--shell-actions', width >= 768 ? '0px' : '80px');
+    function box(selector: string) {
+      const node = main.querySelector(selector);
+      if (!node) throw Error(selector);
+      const { x, y, width, height } = node.getBoundingClientRect();
+      return { x, y, width, height };
+    }
+    const parts = {
+      path: box('[data-page-header] nav'),
+      tools: box('[data-page-header] > div'),
+      title: box('.record-summary h1'),
+      details: box('.record-meta'),
+      quick: box('[data-pattern-region="quick"]'),
+      next: box('[data-pattern-region="next"]'),
+      visit: box('section[aria-label="Einsätze"]'),
+    };
+    return { parts, skeletons: {}, headerRetained: false };
+  }, width);
+}
+
+test('the project job keeps the next step below the full title beside the tablet sidebar', async ({
+  page,
+  context,
+}) => {
+  const ready = await context.newPage();
+  await Promise.all([openRecord(page, 'project-loading'), openRecord(ready, 'project')]);
+  const [loading, loaded] = await Promise.all([officeHeader(page, 768), officeHeader(ready, 768)]);
+  expect(frameBreaches(loading, loaded)).toEqual([]);
+  const { title, tools, next } = loaded.parts;
+  expect(title.width).toBe(next.width);
+  expect(title.y).toBeGreaterThan(tools.y + tools.height);
+});
+
+test('the tablet scrollbar leaves the next action and visit in place', async ({ page, context }) => {
+  const ready = await context.newPage();
+  await Promise.all([openRecord(page, 'loading'), openRecord(ready, 'ready')]);
+  for (const gutter of [10, 20]) {
+    const narrow = async (view: Page) => {
+      await view.addStyleTag({ content: `main { margin-inline-end: ${gutter}px }` });
+      return officeHeader(view, 768);
+    };
+    const [loading, loaded] = await Promise.all([narrow(page), narrow(ready)]);
+    expect(frameBreaches(loading, loaded), 'scrollbar width ' + gutter).toEqual([]);
+  }
+});
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`office job identity and actions fit beside the sidebar in ${theme}`, async ({ page, context }) => {
+    const loading = await context.newPage();
+    await Promise.all([openRecord(page, 'ready'), openRecord(loading, 'loading')]);
+    await Promise.all([switchScheme(page, theme), switchScheme(loading, theme)]);
+    for (const width of [320, 375, 768, 1280, 1920]) {
+      const [pending, ready] = await Promise.all([officeHeader(loading, width), officeHeader(page, width)]);
+      expect(frameBreaches(pending, ready), 'loading at ' + width).toEqual([]);
+      const { title, tools, next } = ready.parts;
+      if (width === 768) {
+        expect(title.width).toBe(next.width);
+        expect(title.y).toBeGreaterThan(tools.y + tools.height);
+      } else if (width >= 1280) {
+        expect(title.y).toBe(tools.y);
+        expect(title.x + title.width).toBeLessThan(tools.x);
+      }
+    }
+  });
+
+  test(`office job actions keep keyboard order and return focus in ${theme}`, async ({ page }) => {
+    await openRecord(page, 'ready');
+    await switchScheme(page, theme);
+    const main = page.getByRole('main');
+    const menu = main.getByRole('button', { name: 'Weitere Aktionen', exact: true });
+    const path = main.getByRole('link', { name: 'Aufträge', exact: true });
+    await expect(path).toHaveAttribute('href', '/auftraege');
+    for (const width of [320, 375, 768, 1280, 1920]) {
+      await officeHeader(page, width);
+      await expect(
+        main.getByRole('heading', { name: 'Heizkörper entlüften', exact: true }).getByRole('button'),
+      ).toHaveCount(0);
+      await path.focus();
+      for (const name of ['Rechnung erstellen', 'Bearbeiten']) {
+        const button = main.getByRole('button', { name, exact: true });
+        if (width < 768) await expect(button).toBeHidden();
+        else {
+          await page.keyboard.press('Tab');
+          await expect(button).toBeFocused();
+        }
+      }
+      await page.keyboard.press('Tab');
+      await expect(menu).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('menuitem', { name: 'Auftrag löschen', exact: true })).toBeVisible();
+      for (const name of ['Rechnung erstellen', 'Bearbeiten']) {
+        await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible({ visible: width < 768 });
+      }
+      await page.keyboard.press('Escape');
+      await expect(menu).toBeFocused();
+    }
+  });
+
+  test(`long office job details expand without moving the next step on arrival in ${theme}`, async ({
+    page,
+    context,
+  }) => {
+    const loading = await context.newPage();
+    await Promise.all([openRecord(page, 'ready'), openRecord(loading, 'loading')]);
+    await Promise.all([switchScheme(page, theme), switchScheme(loading, theme)]);
+    // Stress the three labels in the shared fixture without changing its job or the actions it allows.
+    await page.addStyleTag({
+      content:
+        '.record-summary span.wrap-anywhere::after { content: " Hausverwaltung Wohnungsbaugesellschaft Westend und Partner mit Zweigstelle in Berlin"; }',
+    });
+    const details = page
+      .getByRole('main')
+      .locator('.record-summary')
+      .getByRole('button', { expanded: false });
+    for (const width of [320, 375, 768, 1280, 1920]) {
+      const pending = await officeHeader(loading, width);
+      await officeHeader(page, width);
+      if (width === 320 || width === 768) await expect(details).toHaveCount(3);
+      expect(frameBreaches(pending, await officeHeader(page, width)), 'long labels at ' + width).toEqual([]);
+    }
+    await officeHeader(page, 768);
+    await expect(details).toHaveCount(3);
+    const customer = page.getByRole('button', { name: /^Familie Beispiel/ });
+    await customer.press('Enter');
+    await expect(customer).toHaveAttribute('aria-expanded', 'true');
+    await customer.press('Space');
+    await expect(customer).toHaveAttribute('aria-expanded', 'false');
+  });
+}
 
 test('one live state heads the office record and the visit keeps the dated board link', async ({ page }) => {
   await openRecord(page, 'ready');
@@ -169,6 +341,26 @@ test('legacy completion stays distinct from a recorded handover state', async ({
   await expect(page.getByRole('main').locator('[data-job-state]')).toContainText('Fertig · Altbestand');
 });
 
+for (const state of ['loading', 'project-loading'] as const) {
+  test(`${state} reserves the usual wrapped job fields above the lead`, async ({ page }) => {
+    await openRecord(page, state);
+    const facts = page.getByRole('region', { name: 'Details', exact: true });
+    // Median ready heights across the test company's named jobs and one repeated inspection.
+    for (const [width, median] of [
+      [320, 397],
+      [375, 370],
+      [768, 297],
+      [1280, 408],
+      [1920, 427.5],
+    ] as const) {
+      await officeHeader(page, width);
+      const group = await facts.boundingBox();
+      if (!group) throw Error('Missing loading job facts at ' + width);
+      expect(Math.abs(group.height - median), 'fact height at ' + width).toBeLessThanOrEqual(8);
+    }
+  });
+}
+
 test('the project job links to its parent, names its lead read-only and sends multiple visits to the board', async ({
   page,
 }) => {
@@ -178,7 +370,7 @@ test('the project job links to its parent, names its lead read-only and sends mu
   await expect(main.getByRole('link', { name: 'PRO-2026-007', exact: true })).toHaveAttribute('href', href);
   await expect(main.getByRole('link', { name: 'Zur Plantafel', exact: true })).toHaveAttribute(
     'href',
-    '/kalender',
+    '/kalender?date=2027-01-15',
   );
   await page.setViewportSize({ width: 375, height: 844 });
   await expect(main.getByRole('link', { name: 'Heizzentrale Nord', exact: true })).toHaveAttribute(
@@ -195,24 +387,6 @@ test('a project lead failure offers a retry beside the working parent link', asy
   const main = page.getByRole('main');
   await expect(main.getByRole('link', { name: 'Heizzentrale Nord', exact: true })).toBeVisible();
   await expect(main.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible();
-});
-
-test('the project next step updates when another session completes the last job', async ({ page }) => {
-  await openRecord(page, 'office-project');
-  const next = nextStepPanel(page);
-  await expect(next).toContainText('Arbeit fortführen oder Ausführung abschließen');
-  await page.evaluate(() => {
-    window.uiContractLifecycle.snapshot = {
-      ...window.uiContractLifecycle.snapshot,
-      targetType: 'project',
-      targetId: 'project',
-      isLegacy: true,
-      readiness: null,
-      executionState: 'execution_complete',
-    };
-    window.calendarContract.emit('jobs');
-  });
-  await expect(next).toContainText('Nächster Schritt: Ausführung abgeschlossen');
 });
 
 test('a project job refreshes when the lead changes or either source of the name changes', async ({

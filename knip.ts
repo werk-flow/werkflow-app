@@ -24,7 +24,7 @@ const TOOLING = [
   'lib/conventions/**',
   'lib/ui/{action-prechecks,dialog-discovery,role-prechecks}.ts',
   'lib/security/supabase-project-checks.ts',
-  // Read by scripts/inspect-production.ts and scripts/sync-dev-auth-from-prod.ts only.
+  // Only the production inspector and staging Auth sync use this.
   'lib/security/production-inspection.ts',
   // Read by scripts/prod-watch.ts only, which .github/workflows/prod-watch.yml runs.
   'lib/production-watch/**',
@@ -50,10 +50,18 @@ const TOOLING = [
   'apps/mobile/src/**/*.fixture.ts',
   // The app with a server that keeps uploads, for the tests of its photos and its operations.
   'apps/mobile/src/photos/fixtures.ts',
+  // The app with a server that books material, for the tests of its bookings.
+  'apps/mobile/src/material/fixtures.ts',
   // The server's answer to a read of the clock, for the tests of the app's clock.
   'apps/mobile/src/clock/fixtures.ts',
   // The server's answer to a read of own time, for the tests of the app's own time.
   'apps/mobile/src/own-time/fixtures.ts',
+  // The unit tests' visit reports.
+  'apps/mobile/src/visit-outcome/fixtures.ts',
+  // Text host for mounted phone screens.
+  'apps/mobile/src/components/fixtures.ts',
+  // A report preview and test drawing for the decision store.
+  'apps/mobile/src/customer-decisions/fixtures.ts',
 ];
 
 const config: KnipConfig = {
@@ -74,11 +82,13 @@ const config: KnipConfig = {
         // The review-finding collector, run by the mistake-mining skill.
         'scripts/review-mining/*.ts!',
         // The staging journeys and their cleanup, run by package scripts (scripts/staging/kit.ts).
-        'scripts/staging/{smoke,invoice,cleanup}.ts!',
+        'scripts/staging/{smoke,invoice,photo-link,cleanup}.ts!',
         // MCP servers Claude Code and Codex start by path (docs/technical/machine-setup.md, step 4).
         'scripts/mcp/*.ts!',
         // Run by .github/scripts/main-full-run.sh.
         'scripts/ci/full-run.ts!',
+        // Run by .github/scripts/staging-budget.sh.
+        'scripts/ci/vercel-budget.ts!',
         // Run by scripts/ci/job.ts for a text-only diff.
         'scripts/ci/text-tests.ts!',
         // Run by hand to queue a PR (docs/technical/coderabbit.md, the merge gate).
@@ -96,6 +106,7 @@ const config: KnipConfig = {
         // Loaded by directory from tests/audit/support/acceptance-sets.ts, never imported.
         'tests/audit/support/acceptance-sets/*.ts!',
         'tests/ui-contracts/fixture.tsx!',
+        'tests/ui-contracts/next-queue.tsx!',
         'tests/ui-contracts/playwright.config.ts!',
         // Substituted for product modules by the component-contract bundler.
         'tests/ui-contracts/*boundar*.{ts,tsx}!',
@@ -132,7 +143,7 @@ const config: KnipConfig = {
   ignoreIssues: {
     // The shadcn registry keeps its full component API (owner decision, CL-D4).
     'components/ui/**': ['exports', 'types', 'duplicates'],
-    // Generated from the DEV schema; every table type is exported by design.
+    // Generated types cover every table.
     'packages/database-types/database.types.ts': ['exports', 'types'],
     // A boundary module mirrors the export surface of the module it replaces.
     'tests/ui-contracts/*boundar*.{ts,tsx}': ['exports', 'types'],
@@ -148,11 +159,23 @@ const config: KnipConfig = {
   // phone-update.yml installs the pinned eas CLI on the publishing runner.
   // util-linux's flock holds the machine-wide heavy slots (lib/testing/runner/heavy-slot.ts);
   // The Android runner's java reads the AAB with bundletool (scripts/ci/phone-binary-check.ts).
+  // The Android SDK supplies apkanalyzer for the compiled APK manifest (scripts/ci/phone-apk.ts).
   // T3 Code's CLI wakes the thread of a notified run (lib/testing/notified-run.ts);
   // POSIX mkfifo lets its test wait on the wake itself (lib/testing/notified-run.test.ts);
   // the runner's openssl reads its agent's certificate expiry (scripts/date-lookahead-plan.ts);
   // macOS xattr marks a file the Boat pack must strip (lib/testing/boat/verify-on-boat.test.ts).
-  ignoreBinaries: ['eas', 'flock', 'java', 'jq', 'mkfifo', 'openssl', 'systemd-run', 't3', 'xattr'],
+  ignoreBinaries: [
+    'apkanalyzer',
+    'eas',
+    'flock',
+    'java',
+    'jq',
+    'mkfifo',
+    'openssl',
+    'systemd-run',
+    't3',
+    'xattr',
+  ],
 };
 
 export default config;

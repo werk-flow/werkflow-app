@@ -1,5 +1,7 @@
 'use client';
 
+import { useKiReleased } from '@/components/loading-states/ki-release';
+import { AI_SUBJECT_TASKS } from '@/lib/ai/subject';
 import type { RegionState } from '@/components/shared/section';
 import type { ReactElement, ReactNode } from 'react';
 import { officeWorkLoading, workPlaceholder } from '../lifecycle/work-lifecycle-loading';
@@ -9,7 +11,8 @@ import { RecordPageFrame, type StandardRecord } from '@/components/shared/record
 import { JOB_DISPATCH_CARD_SKELETON } from './job-dispatch-card';
 import { RecordRow } from '@/components/shared/record-rows';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
-import { Skeleton } from '@/components/ui/skeleton';
+import { ListRow } from '@/components/ui/list-row';
+import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
 import { MetadataFacts } from '@/components/shared/metadata-value-row';
 import * as labels from './job-record-labels';
 
@@ -32,14 +35,57 @@ function fileRow(key: number) {
   return <RecordRow key={key} kind="file" loading title="" meta=" " icon="document" actions />;
 }
 const files = Array.from({ length: 3 }, (_, index) => fileRow(index));
-const history = Array.from({ length: 4 }, (_, index) => (
-  <RecordRow key={index} kind="history" loading date="">
-    {null}
-  </RecordRow>
-));
-const jobLabels = ['Auftragsnr.', 'Titel', 'Beschreibung', 'Priorität'];
-const scheduleLabels = ['Datum', 'Uhrzeit', 'Dauer', 'Aufwand', 'Ort', 'Erstellt am'];
-const facts = [...jobLabels, ...scheduleLabels].map((label) => ({ label, value: '' }));
+const history = (
+  <div className="divide-y">
+    {['70%', '54%', '62%', '48%'].map((width) => (
+      <ListRow
+        key={width}
+        variant="record"
+        skeleton
+        className="grid gap-4"
+        style={{ gridTemplateColumns: '110px minmax(0, 1fr)' }}
+      >
+        <Skeleton className="h-3 w-18" />
+        <Skeleton className="h-3" style={{ width }} />
+      </ListRow>
+    ))}
+  </div>
+);
+
+// Let ordinary text wrap in the space left by the edit button, even in the narrow desktop column.
+function wrappedValue(words: string) {
+  return (
+    <span className="min-w-0 flex-1">
+      <span {...skeletonProps('box-decoration-clone')}>
+        <span className="invisible">{words}</span>
+      </span>
+    </span>
+  );
+}
+
+function editableFact(label: string, value = <Skeleton className="h-3 w-1/2 self-center" />) {
+  const skeleton = (
+    <>
+      {value}
+      <span className="-my-px ml-auto flex size-5 shrink-0 items-center justify-center">
+        <span {...skeletonProps('size-3.5')} />
+      </span>
+    </>
+  );
+  return { label, value: '', skeleton };
+}
+
+const facts = [
+  { label: 'Auftragsnr.', value: '' },
+  editableFact('Titel', wrappedValue('Heizkörper im Obergeschoss austauschen')),
+  editableFact(
+    'Beschreibung',
+    wrappedValue('Die alten Heizkörper austauschen und den Betriebsdruck der Anlage kontrollieren.'),
+  ),
+  editableFact('Priorität', <Skeleton className="h-5.5 w-16" />),
+  ...['Datum', 'Uhrzeit', 'Dauer', 'Aufwand', 'Ort'].map((label) => editableFact(label)),
+  { label: 'Erstellt am', value: '' },
+];
 
 function jobPlaceholder(id: string, title: string, skeleton: ReactElement) {
   return { id, title, state: { kind: 'loading', skeleton } satisfies RegionState };
@@ -55,18 +101,18 @@ function jobFactPlaceholder(id: string, title: string, children: ReactNode) {
   return { id, region };
 }
 
-export function jobLoadingFacts(nested: boolean, project = false) {
-  const fields = project
-    ? [
-        'Projektnummer',
-        'Titel',
-        'Beschreibung',
-        'Status',
-        'Geplanter Beginn',
-        'Geplantes Ende',
-        'Erstellt am',
-      ].map((label) => ({ label, value: '' }))
-    : facts;
+function JobKiPlaceholder() {
+  const released = useKiReleased();
+  if (!released) return null;
+  return (
+    <ButtonSkeleton variant="outline" className="mt-2">
+      <span className="size-4" />
+      {AI_SUBJECT_TASKS.auftrag.button}
+    </ButtonSkeleton>
+  );
+}
+
+function jobLoadingFacts(nested: boolean) {
   return [
     jobFactPlaceholder(
       'client',
@@ -100,11 +146,11 @@ export function jobLoadingFacts(nested: boolean, project = false) {
         <ButtonSkeleton variant="outline">{labels.NO_PROJECT}</ButtonSkeleton>
       ),
     ),
-    jobPlaceholder('details', project ? 'Projekt' : 'Details', <MetadataFacts fields={fields} loading />),
+    jobPlaceholder('details', 'Details', <MetadataFacts fields={facts} loading />),
     jobPlaceholder(
       'lead',
       'Projektleitung',
-      nested && !project ? (
+      nested ? (
         workPlaceholder('Alex Beispiel', 'w-fit text-action')
       ) : (
         <div className="space-y-3">
@@ -119,14 +165,14 @@ export function jobLoadingFacts(nested: boolean, project = false) {
   ];
 }
 
-export const workRecordLoading = {
+const loading = {
   kind: 'loading',
   action: labels.JOB_EDIT,
   menu: true,
-  shortTitle: true,
   badges: 'pair',
   customer: true,
   address: true,
+  utility: <JobKiPlaceholder />,
   quick: [labels.JOB_CALL, labels.JOB_ROUTE],
   companion: labels.JOB_INVOICE,
   main: [
@@ -138,7 +184,7 @@ export const workRecordLoading = {
       action: { ...labels.JOB_BOARD, loading: true },
       state: {
         kind: 'loading',
-        skeleton: <RecordRow kind="dated" loading date="" title="" meta=" " status={null} />,
+        skeleton: <RecordRow kind="dated" visit loading date="" time=" " title="" status={null} />,
       },
     },
   ],
@@ -215,7 +261,7 @@ export const workRecordLoading = {
       <ButtonSkeleton variant="outline">Vorlage anwenden</ButtonSkeleton>,
     ),
   ],
-  history: [jobPlaceholder('history', 'Verlauf', <>{history}</>)],
+  history: [jobPlaceholder('history', 'Verlauf', history)],
 } satisfies StandardRecord['state'];
 
 export function JobRecordLoading({ nested = false }: { nested?: boolean }) {
@@ -224,7 +270,7 @@ export function JobRecordLoading({ nested = false }: { nested?: boolean }) {
       variant="standard"
       back={labels.JOB_BACK}
       number="Auftrag"
-      state={{ ...workRecordLoading, facts: jobLoadingFacts(nested) }}
+      state={{ ...loading, facts: jobLoadingFacts(nested) }}
     />
   );
 }

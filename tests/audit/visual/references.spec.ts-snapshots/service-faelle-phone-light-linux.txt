@@ -1,22 +1,17 @@
 Service
+1
+Servicefall
 Servicefälle
 Anlagen & Geräte
 Wartung
 Bereitschaft
-Servicefälle
-Störungen, Reparaturen und vermutete Gewährleistungsfälle vom Eingang bis zur Nacharbeit.
-Servicefall erfassen
-Offene Servicefälle
-Therme zeigt Störung F.28
-SRV-2026-001
-·
-Familie Hoffmann
-·
-Einfamilienhaus
-Neu
-1–1
-von
+Filter
 1
+Therme zeigt Störung F.28
+Neu
+Familie Hoffmann · Einfamilienhaus
+SRV-2026-001 · 1 Anlage · Normal
+Servicefall
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen

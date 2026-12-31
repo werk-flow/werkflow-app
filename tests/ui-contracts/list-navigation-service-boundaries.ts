@@ -1,4 +1,4 @@
-import { startTransition, useEffect, useMemo, useState } from 'react';
+import { startTransition, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 
 const listeners = new Set<() => void>();
 // Next.js commits a navigation as a transition, so a commit's passive effects
@@ -31,12 +31,15 @@ declare global {
   interface Window {
     listNavigationContract: {
       requests: string[];
+      /** The search React last drew. It draws two quick commits as one, so the first may never show. */
+      drawn: string;
       commit: (href: string, historyNavigation?: boolean) => void;
     };
   }
 }
 window.listNavigationContract = {
   requests: [],
+  drawn: window.location.search,
   commit(href, historyNavigation = false): void {
     window.history.replaceState({}, '', href);
     if (historyNavigation) window.dispatchEvent(new PopStateEvent('popstate'));
@@ -57,5 +60,8 @@ export function useSearchParams(): URLSearchParams {
     read();
     return subscribe(read);
   }, []);
+  useLayoutEffect(() => {
+    window.listNavigationContract.drawn = search;
+  }, [search]);
   return useMemo(() => new URLSearchParams(search), [search]);
 }
