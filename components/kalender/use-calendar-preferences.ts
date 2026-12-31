@@ -1,7 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { shownCalendarPreferences, type CalendarPreferences } from '@/lib/calendar/preferences';
+import {
+  changedCalendarPreferences,
+  shownCalendarPreferences,
+  type CalendarPreferences,
+} from '@/lib/calendar/preferences';
 import { saveCalendarPreferences } from '@/lib/calendar/preferences-actions';
 
 const PREFERENCE_SAVE_DELAY_MS = 600;
@@ -33,7 +37,7 @@ export function useCalendarPreferences(
   }, [organizationId]);
   const updatePreferences = useCallback(
     (update: Partial<CalendarPreferences>) => {
-      const next = { ...preferencesRef.current, ...update };
+      const next = changedCalendarPreferences(preferencesRef.current, update, isAdminOrManager);
       preferencesRef.current = next;
       setPreferences(next);
       pendingPreferencesRef.current = next;
@@ -45,7 +49,7 @@ export function useCalendarPreferences(
       }
       flushPreferences();
     },
-    [flushPreferences],
+    [flushPreferences, isAdminOrManager],
   );
   useEffect(() => flushPreferences, [flushPreferences]);
   const preferences = useMemo(

@@ -229,8 +229,20 @@ function usePlantafelView(props: PlantafelProps) {
   };
 }
 
-/** No person and no visit is left for the board's filters and search, on either layout. */
-function NoBoardRows({ onReset }: { onReset: () => void }): React.JSX.Element {
+/**
+ * No person and no visit is left for the board's filters and search, on either layout. An employee has no filters:
+ * their own row is missing in a week outside their employment.
+ */
+function NoBoardRows({ office, onReset }: { office: boolean; onReset: () => void }): React.JSX.Element {
+  if (!office)
+    return (
+      <EmptyState
+        className="px-4"
+        title="Keine Wochenansicht für dich"
+        reason="Für diese Woche kann der Kalender dich nicht zuordnen."
+        nextStep="Wechsle oben mit den Pfeilen zu einer anderen Woche oder frag im Büro nach."
+      />
+    );
   return (
     <EmptyState
       className="px-4"
@@ -272,7 +284,8 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
   const conflictLabel = conflicts ? `${conflicts} ${conflicts === 1 ? 'Konflikt' : 'Konflikte'}` : null;
   if (phone) {
     // Without rows the phone list would call every day free; it shows what the filters hid instead.
-    if (rowModels.length === 0) return <NoBoardRows onReset={props.onResetFilters} />;
+    if (rowModels.length === 0)
+      return <NoBoardRows office={actions.isManager} onReset={props.onResetFilters} />;
     // The day list stays, so its absences stay visible; the reset sits above it.
     return (
       <>
@@ -336,7 +349,7 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
       {preview}
       <div className={firstFrame ? 'hidden sm:block' : 'contents'}>{grid}</div>
       {!embedded && reset}
-      {empty && <NoBoardRows onReset={props.onResetFilters} />}
+      {empty && <NoBoardRows office={actions.isManager} onReset={props.onResetFilters} />}
     </>
   );
   // In the standalone week one reset follows the desktop grid but precedes the phone list.

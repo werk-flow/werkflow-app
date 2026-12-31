@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  CALENDAR_FILTER_RESET,
+  changedCalendarPreferences,
   DEFAULT_CALENDAR_PREFERENCES,
   readCalendarPreferences,
   resolveShowActualTime,
@@ -54,6 +56,25 @@ describe('calendar preferences', () => {
     expect(shownCalendarPreferences(office, false)).toEqual({
       ...DEFAULT_CALENDAR_PREFERENCES,
       view: 'week',
+      showJobs: false,
+    });
+  });
+
+  test('an employee never overwrites the filters kept for a return to the office', () => {
+    const office: CalendarPreferences = {
+      ...DEFAULT_CALENDAR_PREFERENCES,
+      memberUserIds: ['colleague'],
+      search: 'Heizung',
+    };
+    const update = { ...CALENDAR_FILTER_RESET, view: 'day', showJobs: false } as const;
+    expect(changedCalendarPreferences(office, update, false)).toEqual({
+      ...office,
+      view: 'day',
+      showJobs: false,
+    });
+    expect(changedCalendarPreferences(office, update, true)).toEqual({
+      ...DEFAULT_CALENDAR_PREFERENCES,
+      view: 'day',
       showJobs: false,
     });
   });

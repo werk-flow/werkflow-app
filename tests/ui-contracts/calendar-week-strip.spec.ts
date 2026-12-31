@@ -71,6 +71,20 @@ for (const width of [320, 375]) {
     const section = calendar.getByRole('region', { name: 'So 13.9.', exact: true });
     await expect(section).toBeFocused();
     await expect(sunday).toHaveAttribute('aria-pressed', 'true');
+    // A turned phone or a resized window keeps the selected date, with room for its outline.
+    for (const next of [width + 55, width]) {
+      await page.setViewportSize({ width: next, height: 812 });
+      await expect(sunday).toBeInViewport({ ratio: 1 });
+      await expect
+        .poll(() =>
+          sunday.evaluate((button) => {
+            const strip = button.closest('[data-scroll-region]');
+            if (!strip) throw new Error('Missing date strip');
+            return strip.getBoundingClientRect().right - button.getBoundingClientRect().right;
+          }),
+        )
+        .toBeGreaterThanOrEqual(4);
+    }
     await expect(sunday).toHaveCSS('font-weight', '400');
     await expect(sunday.getByText('13', { exact: true })).toHaveCSS('font-weight', '700');
     const labels = main.getByText('So 13.9.', { exact: true });

@@ -274,7 +274,7 @@ export function phoneWeekPreview(props: PhoneProps) {
   const rows: PhoneRow[] = [];
   const days = [];
   let remaining = PREVIEW_BLOCKS;
-  // Count both headings and cards. A search reset takes the space of three parts.
+  // In the office, count both headings and cards. A search reset takes the space of three parts.
   let partsLeft = model.searchHidesVisits ? 4 : 7;
   for (const column of model.columns) {
     const groups = [];
@@ -287,10 +287,10 @@ export function phoneWeekPreview(props: PhoneProps) {
         .slice(0, remaining - away)
         .map(({ job }) => previewVisit(props, person.key, job, column.date));
       const blocks = Math.max(1, away + visits.length);
-      partsLeft -= blocks + (isManager ? 1 : 0);
+      partsLeft -= isManager ? blocks + 1 : 0;
       remaining -= blocks;
       let style: CSSProperties | undefined;
-      if (!remaining && isManager) {
+      if (!remaining) {
         const space = phonePreviewSpace(items.away.length - away);
         for (let i = visits.length; i < items.jobs.length; i++) {
           const item = items.jobs[i];

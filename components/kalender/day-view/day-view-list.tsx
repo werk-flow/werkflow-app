@@ -83,29 +83,19 @@ function dayListBlock(
   );
 }
 
-/** Only hidden layers have an action to reveal them. */
-export type HiddenDayLayers = Partial<Record<DayRowItem['kind'], () => void>>;
+/** Hiding visits is a filter, so it comes with its reset. Working hours are hidden by default. */
+export type HiddenDayLayers = { job?: () => void; block?: boolean };
 
 function emptyDay(row: DayRow, context: string | null, hidden: HiddenDayLayers) {
-  const layers: Array<{ label: string; show: () => void }> = [];
   if (hidden.job && (row.untimed.length || row.items.some((item) => item.kind === 'job')))
-    layers.push({ label: 'Termine', show: hidden.job });
-  if (hidden.block && row.items.some((item) => item.kind === 'block'))
-    layers.push({ label: 'Arbeitszeiten', show: hidden.block });
-  if (layers.length)
-    return (
-      <EmptyState
-        title="Keine Einträge gefunden"
-        reason={`${layers.map((layer) => layer.label).join(' und ')} ausgeblendet`}
-        onReset={() => layers.forEach((layer) => layer.show())}
-      />
-    );
+    return <EmptyState title="Keine Einträge gefunden" reason="Termine ausgeblendet" onReset={hidden.job} />;
+  const hiddenHours = hidden.block && row.items.some((item) => item.kind === 'block');
   return (
     <EmptyState
       size="compact"
       className="min-h-11"
       title="Keine Einträge für diesen Tag."
-      reason={context ? '' : 'Der Tag ist frei.'}
+      reason={hiddenHours ? 'Arbeitszeiten ausgeblendet.' : context ? '' : 'Der Tag ist frei.'}
       done
     />
   );

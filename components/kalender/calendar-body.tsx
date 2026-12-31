@@ -382,7 +382,7 @@ function dayContent({
     entries: hideHours ? scopedEntries(data.range.entries, true, scope) : filteredEntries,
     hiddenLayers: {
       ...(hideJobs && { job: () => viewState.updatePreferences({ showJobs: true }) }),
-      ...(hideHours && { block: () => viewState.setShowWorkingHours(true) }),
+      block: hideHours,
     },
   };
 }

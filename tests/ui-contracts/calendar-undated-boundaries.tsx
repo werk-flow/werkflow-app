@@ -25,14 +25,27 @@ if (server) document.body.innerHTML = renderToString(loading);
 const filtered = location.search.includes('filtered');
 const hasWeek = filtered || location.search.includes('populated');
 const root = hasWeek ? null : createRoot(document.body);
-const initialDate = '2026-09-08';
+const query = new URLSearchParams(location.search);
+const initialDate = query.get('date') ?? '2026-09-08';
 const busy = location.search.includes('busy');
-const overflow = new URLSearchParams(location.search).get('overflow');
+const overflow = query.get('overflow');
 const personal = role === 'employee';
-const people = overflow === 'large' ? 16 : overflow === 'mixed' ? 13 : busy || overflow || personal ? 1 : 0;
+// A week outside the person's employment has no row for them.
+const people = location.search.includes('outside')
+  ? 0
+  : overflow === 'large'
+    ? 16
+    : overflow === 'mixed'
+      ? 13
+      : busy || overflow || personal
+        ? 1
+        : 0;
 const monday = busy
   ? ['Wartung', 'Prüfung', 'Einbau']
-  : Array.from({ length: overflow === 'stack' || overflow === 'mixed' ? 14 : 0 }, (_, i) => 'Wartung ' + i);
+  : Array.from(
+      { length: overflow === 'stack' || overflow === 'mixed' ? Number(query.get('visits') ?? 14) : 0 },
+      (_, i) => 'Wartung ' + i,
+    );
 const prefetched = {
   initialDate,
   holidayCalendar: {
@@ -53,6 +66,7 @@ const prefetched = {
       })),
       {
         ...contractJob('Rohrprüfung'),
+        plannedDate: initialDate,
         ...(personal && { assignedUserIds: ['contract-caller'], assignedEmployeeRecordIds: ['r1'] }),
       },
     ],

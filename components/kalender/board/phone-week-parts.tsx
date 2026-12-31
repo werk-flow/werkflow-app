@@ -80,8 +80,14 @@ type DatesProps = { columns: readonly BoardColumn[] } & (
 export function revealSelectedPhoneDate(root: HTMLElement | null) {
   const tab = root?.querySelector<HTMLElement>('[data-week-date][aria-pressed=true]');
   const strip = tab?.parentElement;
-  if (strip && tab)
-    strip.scrollLeft += inlineScrollDelta(strip.getBoundingClientRect(), tab.getBoundingClientRect());
+  if (!strip || !tab) return;
+  const view = strip.getBoundingClientRect();
+  // The strip's own padding: a focused date keeps room for its outline.
+  const inset = 4;
+  strip.scrollLeft += inlineScrollDelta(
+    { left: view.left + inset, right: view.right - inset },
+    tab.getBoundingClientRect(),
+  );
 }
 
 /** Only the strip scrolls sideways. With a loaded list, focus its day. Without one, the caller opens that day directly. */
@@ -92,8 +98,14 @@ export function PhoneDates(props: DatesProps) {
   const strip = useRef<HTMLDivElement>(null);
   // Retry replaces the strip without changing the selection. Measure when the queue
   // reattaches, since reading layout before then can clamp the calendar's scrollTop.
+  // A turned phone or a resized pane then moves the date again.
   useLayoutEffect(() => {
-    revealSelectedPhoneDate(strip.current);
+    const node = strip.current;
+    if (!node) return;
+    revealSelectedPhoneDate(node);
+    const observer = new ResizeObserver(() => revealSelectedPhoneDate(node));
+    observer.observe(node);
+    return () => observer.disconnect();
   }, [selected, columns, queue?.target]);
   if (queue?.inert && !loading) return null;
   // A prefetched week opens on Monday. Only the live strip needs the rest of the horizon.
