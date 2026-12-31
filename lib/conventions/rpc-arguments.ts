@@ -4,8 +4,8 @@ import { enclosingFunction, unwrap } from './query-chains';
 
 /**
  * What arguments show of the organization: its values on any path, and whether
- * one of them is always passed. `not-shown` is a declaration without it that
- * is written again: no reason to excuse the call, but a spread of it may
+ * one of them is always passed. `not-shown` is a declaration without it whose
+ * value may have changed: no reason to excuse the call, but a spread of it may
  * replace an organization that stands before it.
  */
 type ShownOrganization = { values: ts.Expression[]; passed: 'always' | 'never' | 'not-shown' | 'unknown' };
@@ -51,8 +51,8 @@ function anyOf(shown: readonly ShownOrganization[]): ShownOrganization {
  * Reads an object literal, `rpcArgs(name, {...})`, a condition, a binding of the
  * same function and spreads of these. Anything else is unreadable, a helper's
  * answer included: what it returns depends on code this scan does not run. So
- * is a cycle, and a name that is declared twice or written later, whose
- * declared values are all still shown.
+ * is a cycle, and a name that is declared twice, written later or declared
+ * outside the function, whose declared values are all still shown.
  */
 export function shownOrganization(
   argument: ts.Expression | undefined,
@@ -80,9 +80,9 @@ export function shownOrganization(
     return anyOf([read(node.right), NOTHING]);
   if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'rpcArgs')
     return shownOrganization(node.arguments[1], names, path);
-  if (!ts.isIdentifier(node) || !isOwnBinding(node)) return UNREADABLE;
+  if (!ts.isIdentifier(node)) return UNREADABLE;
   const declared = anyOf(declaredValues(node).map(read));
-  if (heldValue(node, names)) return declared;
+  if (isOwnBinding(node) && heldValue(node, names)) return declared;
   return { ...declared, passed: leavesOut(declared) ? 'not-shown' : 'unknown' };
 }
 

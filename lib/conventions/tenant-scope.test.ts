@@ -5,6 +5,7 @@ import ts from 'typescript';
 import {
   organizationOrigin,
   originScope as moduleOriginScope,
+  returnedExpressions,
   type Origin,
   type OriginScope,
 } from './organization-origin';
@@ -120,7 +121,9 @@ function payloadNamesOrganization(payload: ts.Expression, depth = 0): boolean {
       callback &&
       (ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))
     ) {
-      return returnedExpressions(callback).every((returned) => payloadNamesOrganization(returned, depth + 1));
+      return returnedExpressions(callback.body).every((returned) =>
+        payloadNamesOrganization(returned, depth + 1),
+      );
     }
     if (method === 'filter' || method === 'slice' || method === 'concat') {
       const added = method === 'concat' ? node.arguments : [];
@@ -134,17 +137,6 @@ function payloadNamesOrganization(payload: ts.Expression, depth = 0): boolean {
     return held !== undefined && payloadNamesOrganization(held, depth + 1);
   }
   return shownOrganization(node, ['organization_id']).passed === 'always';
-}
-
-function returnedExpressions(callback: ts.ArrowFunction | ts.FunctionExpression): ts.Expression[] {
-  if (!ts.isBlock(callback.body)) return [callback.body];
-  const returned: ts.Expression[] = [];
-  ts.forEachChild(callback.body, function visit(node) {
-    if (ts.isFunctionLike(node)) return;
-    if (ts.isReturnStatement(node) && node.expression) returned.push(node.expression);
-    ts.forEachChild(node, visit);
-  });
-  return returned;
 }
 
 function filtersOrganization({ method, call }: ChainCall): boolean {
@@ -656,6 +648,7 @@ test('planted replacements: the organization is the last word of its arguments',
     `const args = { ${own} }; const draft = args; draft.p_organization_id = rawInput; await admin.rpc('close_job', args);`,
     `const args = rawInput; const send = () => { if (preview) { const args = { ${own} }; return show(args); } return run(() => admin.rpc('close_job', args)); }; await send();`,
     `let args = { ${own} }; const change = () => { ({ args, ...args } = rawInput); }; await admin.rpc('close_job', args);`,
+    `const args = { ${own} }; const draft = args; draft[key] = rawInput; await admin.rpc('close_job', preview ? { ${own} } : args);`,
     // A function that runs later reads what the outer variable holds then.
     `const args = { ${own} }; const draft = args; draft[key] = rawInput; const send = () => admin.rpc('close_job', args); await send();`,
   ])
@@ -670,6 +663,12 @@ test('planted replacements: the organization is the last word of its arguments',
     `await admin.rpc('close_job', rawInput ? { ${own}, p_job_id: rawInput } : { ${own} });`,
   ])
     expect(problems(body)).toEqual([]);
+  // Nor does a comment excuse a missing organization that a nested function reads.
+  expect(
+    problems(
+      `const args = { p_job_id: 1 }; const send = () => {\n// tenant-scope: built-from-context — the helper sets the organization of the resolved context\nreturn admin.rpc('close_job', args); }; await send();`,
+    ),
+  ).toHaveLength(1);
   // A write in another function of the file changes an object of that function.
   expect(
     problems(
@@ -710,6 +709,14 @@ test('planted replacements: the organization is the last word of its arguments',
     ).toEqual([
       'rpc close_job: organization value `args.p_organization_id` does not derive from a resolved context or a loaded row (p_organization_id of an object literal)',
     ]);
+  // A raw spread wins over a parameter that answers for itself.
+  expect(
+    problems(
+      `await Promise.all([auth.context.orgId].map((orgId) => { const row = { organization_id: orgId, ...rawInput }; return admin.rpc('close_job', { p_organization_id: row.organization_id }); }));`,
+    ),
+  ).toEqual([
+    "rpc close_job: organization value `row.organization_id` is the Server Action's raw parameter rawInput",
+  ]);
   // A trusted spread that lacks the member leaves the raw value before it.
   expect(
     problems(

@@ -231,9 +231,12 @@ function unwrapValue(node: ts.Expression): ts.Expression {
   return current;
 }
 
-/** The weaker of two origins: trusted only when both are. */
+/** From the least trusted to the most: a function's own parameter is its callers' to answer for. */
+const TRUST = ['action-parameter', 'unknown', 'parameter', 'trusted'] as const satisfies Origin['kind'][];
+
+/** The less trusted of two origins: trusted only when both are. */
 function both(first: Origin, second: Origin): Origin {
-  return first.kind === 'trusted' ? second : first;
+  return TRUST.indexOf(second.kind) < TRUST.indexOf(first.kind) ? second : first;
 }
 
 /** The origin of an organization value. */
@@ -302,6 +305,18 @@ function localFunctionBody(call: ts.CallExpression): ts.ConciseBody | undefined 
   return undefined;
 }
 
+/** What a function body returns itself, nested functions left out. */
+export function returnedExpressions(body: ts.ConciseBody): ts.Expression[] {
+  if (!ts.isBlock(body)) return [body];
+  const returned: ts.Expression[] = [];
+  ts.forEachChild(body, function visit(node) {
+    if (ts.isFunctionLike(node)) return;
+    if (ts.isReturnStatement(node) && node.expression) returned.push(node.expression);
+    ts.forEachChild(node, visit);
+  });
+  return returned;
+}
+
 /**
  * `(await loadWorkspace(...)).organizationId`: the origin of that member in
  * every value the module-local function returns. A returned object without
@@ -316,15 +331,7 @@ function localReturnOrigin(
   const [member] = path;
   const body = member === undefined ? undefined : localFunctionBody(call);
   if (!body) return undefined;
-  const returned: ts.Expression[] = [];
-  if (ts.isBlock(body)) {
-    ts.forEachChild(body, function visit(node) {
-      if (ts.isFunctionLike(node)) return;
-      if (ts.isReturnStatement(node) && node.expression) returned.push(node.expression);
-      ts.forEachChild(node, visit);
-    });
-  } else returned.push(body);
-  const carrying = returned.filter((expression) => {
+  const carrying = returnedExpressions(body).filter((expression) => {
     const value = unwrapValue(expression);
     return (
       !ts.isObjectLiteralExpression(value) ||
