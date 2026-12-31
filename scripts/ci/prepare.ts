@@ -146,6 +146,7 @@ async function approval(): Promise<void> {
     committedFileText,
     GROWTH_APPROVAL_LABEL,
     listEntries,
+    renamedFiles,
     SHRINK_ONLY_LISTS,
     shrinkOnlyProblems,
     touchesList,
@@ -155,8 +156,8 @@ async function approval(): Promise<void> {
     shrinkOnlyProblems(
       (file) => committedFileText(checkout, parent, file),
       (file) => committedFileText(checkout, commit, file),
+      { renamed: renamedFiles(checkout, parent, commit), againstParent: true },
       lists,
-      { againstParent: true },
     ).length > 0;
   const mergeBase = (): string =>
     read('git', ['merge-base', 'HEAD', 'origin/main']) ??
