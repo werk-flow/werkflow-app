@@ -150,7 +150,15 @@ export function retiredAs(marker: unknown): RetireReason | 'unknown' | null {
   return marker === RETIRE_REASON || marker === OWNER_TEST ? marker : 'unknown';
 }
 
-/** Whether a cleanup leaves a run with this mark. `named`: the cleanup names the run. */
+/**
+ * Whether a cleanup names one actor's run. Each actor has a run of its own, so an id that selects several
+ * was drawn twice: it does not say whose run to remove, and an owner's test business among them stays.
+ */
+export function namesOneRun(runId: string | null, selected: readonly RunRows[]): boolean {
+  return runId !== null && selected.length === 1;
+}
+
+/** Whether a cleanup leaves a run with this mark. `named`: the cleanup names it (`namesOneRun`). */
 export function keepsRetired(retired: RunRows['retired'], named: boolean): boolean {
   return retired !== null && !(named && retired === OWNER_TEST);
 }

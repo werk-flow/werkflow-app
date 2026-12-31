@@ -11,6 +11,7 @@ import {
   failureText,
   isMemberRole,
   namedStep,
+  namesOneRun,
   newRunId,
   originsFact,
   redact,
@@ -193,6 +194,21 @@ describe('cleanup selection', () => {
     const own = { ...actor('own-member', RUN, OLD), email: runMemberEmail(RUN, 'buero') };
     const selected = selectRuns([kept, own], [], RUN, NOW, 'own-member');
     expect(selected.map((run) => run.actorId)).toEqual(['own-member']);
+  });
+
+  test("a cleanup by a run id two actors drew leaves the owner's test business", () => {
+    const kept = { ...actor('owner-member', RUN, OLD), email: runMemberEmail(RUN, 'buero') };
+    const selected = selectRuns(
+      [actor('admin', RUN, OLD), { ...kept, retiredMarker: 'owner_test' }],
+      [],
+      RUN,
+      NOW,
+    );
+    const plan = sweepPlan(selected, namesOneRun(RUN, selected));
+    expect(plan.clean.map((run) => run.actorId)).toEqual(['admin']);
+    expect(plan.retired.map((run) => run.actorId)).toEqual(['owner-member']);
+    expect(namesOneRun(RUN, selected.slice(0, 1))).toBe(true);
+    expect(namesOneRun(null, selected.slice(0, 1))).toBe(false);
   });
 
   test('an actor with an unreadable creation time stays', () => {

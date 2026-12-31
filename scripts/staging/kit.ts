@@ -38,6 +38,7 @@ import {
   keepsRetired,
   mayMark,
   namedStep,
+  namesOneRun,
   retentionRefusals,
   retireReason,
   retiredAs,
@@ -892,10 +893,9 @@ export async function cleanUp(
   const solo = kit.photoClaim ? runId : null;
   try {
     const before = await readRunRows(kit, solo);
-    const plan = sweepPlan(
-      selectRuns(before.actors, before.organizations, runId, new Date(), actorId),
-      runId !== null,
-    );
+    const selected = selectRuns(before.actors, before.organizations, runId, new Date(), actorId);
+    const named = namesOneRun(runId, selected);
+    const plan = sweepPlan(selected, named);
     for (const run of plan.retired)
       kit.log('retired', { run: run.runId, actor: run.actorId, reason: run.retired });
     const names = new Map(before.organizations.map((row) => [row.id, row.name]));
@@ -903,7 +903,7 @@ export async function cleanUp(
     for (const run of plan.clean) {
       try {
         if (solo !== null) await requireSoloActor(kit, run.actorId, run.organizationIds, solo);
-        await cleanUpRun(kit, run, names, before.actors, runId !== null);
+        await cleanUpRun(kit, run, names, before.actors, named);
       } catch (error) {
         passed = false;
         kit.log('cleanup failed', { run: run.runId, actor: run.actorId, reason: failureLine(kit, error) });
@@ -912,7 +912,7 @@ export async function cleanUp(
     const after = await readRunRows(kit, solo);
     const { clean: left, retired } = sweepPlan(
       selectRuns(after.actors, after.organizations, runId, new Date(), actorId),
-      runId !== null,
+      named,
     );
     const missing = solo !== null && !before.actors.length && !after.actors.length;
     if (
