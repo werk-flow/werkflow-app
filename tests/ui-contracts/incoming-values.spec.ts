@@ -323,6 +323,28 @@ for (const [result, exit] of [
     expect(await writes(page)).toHaveLength(1);
   });
 
+test('an approval from elsewhere keeps the pending assignment open and then offers the payment', async ({
+  page,
+}) => {
+  await mount(page, 'standard');
+  await page.getByRole('button', { name: 'Lieferant zuordnen' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Zuordnen', exact: true }).click();
+  await expectHeldWrite(page, 'review');
+  await page.evaluate(() => {
+    window.invoiceState = 'approved';
+    window.paymentMode = 'open';
+  });
+  await refreshInvoice(page);
+  await expect(page.getByRole('region', { name: 'Zahlungen', includeHidden: true })).toHaveCount(1);
+  await expect(dialog).toBeVisible();
+  await answerHeldWrite(page, 'stale_version');
+  await dialog.getByRole('button', { name: 'Neue Fassung öffnen' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Zahlung erfassen' })).toBeEnabled();
+  expect(await writes(page)).toHaveLength(1);
+});
+
 test('assignment names every duplicate and needs a reason before sending all ids', async ({ page }) => {
   await mount(page, 'standard');
   await page.getByRole('button', { name: 'Lieferant zuordnen' }).click();

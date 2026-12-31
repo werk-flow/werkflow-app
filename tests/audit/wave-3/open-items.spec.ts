@@ -1,6 +1,7 @@
 import { seedOpenPair } from '../../golden/support/db/open-items';
 import { freezeLiveUpdates } from '../../golden/support/live';
 import { hydrated, settled } from '../../golden/support/steps/interaction';
+import { expectGone } from '../../golden/support/steps/shared';
 import { expect, test } from '../support/fixtures';
 import { paymentCopy as copy, supplierPaymentCopy as supplier } from '../support/invoice-steps';
 
@@ -27,8 +28,10 @@ test('Skonto and its payment reverse separately before a set-off closes and link
   await dialog.getByLabel(copy.amount).fill('210');
   await expect(dialog.getByRole('radio', { name: supplier.skonto })).toBeChecked();
   await dialog.getByRole('button', { name: copy.payment }).click();
-  await expect(invoice).toHaveCount(0);
+  // An open dialog hides the list from role queries, so absence counts only after it closes.
+  await expect(dialog).toHaveCount(0);
   await expect(credit).toBeVisible();
+  await expectGone(invoice);
   await page.goto(link);
   await hydrated(page);
   await settled(page);

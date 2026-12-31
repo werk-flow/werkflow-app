@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { buildDocumentStoragePath } from '../../../../lib/documents/storage-path';
+import { berlinDateAtOffset } from '../date-ownership';
 import { seedStoredImageDocument } from './documents';
 import { createAdminClient } from './shared';
 
@@ -34,7 +34,7 @@ export async function seedOpenPair(orgId: string, actorId: string): Promise<stri
           kind,
           supplier_id: supplier,
           invoice_number: number,
-          skonto_until: getBusinessTodayIso(),
+          skonto_until: berlinDateAtOffset(1),
           net_cents: 18000,
           tax_cents: 3420,
           gross_cents: 21420,
