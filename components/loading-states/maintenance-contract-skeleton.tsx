@@ -34,8 +34,12 @@ const facts = contractFacts({
 });
 const site = (
   <div className="space-y-1">
-    {textPlaceholder('Wohnhaus', 'w-fit text-action')}
-    {textPlaceholder('Musterstraße 125, 10115 Berlin', 'w-fit text-action')}
+    <div>
+      {textPlaceholder('Wohnhaus', 'w-fit text-action')}
+      {textPlaceholder('Musterstraße 125, 10115 Berlin', 'w-fit text-action')}
+    </div>
+    {textPlaceholder('Kim Beispiel', 'w-fit text-action')}
+    {textPlaceholder('030 5550100', 'w-fit text-action')}
   </div>
 );
 
@@ -92,7 +96,7 @@ export function MaintenanceContractSkeleton() {
 /** One plan of one site: most contracts have no more. */
 export function MaintenanceContractPlansSkeleton() {
   return (
-    <>
+    <div>
       <Section
         title={plansTitle}
         count={null}
@@ -113,7 +117,7 @@ export function MaintenanceContractPlansSkeleton() {
         )}
       />
       <ListPaginationSkeleton />
-    </>
+    </div>
   );
 }
 

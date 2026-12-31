@@ -1,4 +1,4 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import type { OrgRole } from '@/lib/roles';
 import { switchScheme } from '@/lib/testing/scheme';
 import { frameBreaches } from '@/lib/testing/skeleton-geometry/geometry';
@@ -76,6 +76,16 @@ async function recordShot(page: Page, info: TestInfo, name: string) {
   await page.setViewportSize(size);
 }
 
+/** Where each group of the record starts: the shared recorder measures only the first ones. */
+async function groupTops(main: Locator) {
+  const tops: Record<string, number> = {};
+  for (const name of ['Beschreibung', 'Interne Notiz', 'Kunde', 'Einsatzort', 'Vertrag'])
+    tops[name] = await main
+      .getByRole('heading', { name, exact: true })
+      .evaluate((heading) => heading.getBoundingClientRect().top);
+  return tops;
+}
+
 for (const width of [320, 375, 768, 1280, 1920])
   test(`the record keeps its places when it, its plans and its files arrive at ${width} px`, async ({
     page,
@@ -90,10 +100,14 @@ for (const width of [320, 375, 768, 1280, 1920])
     await page.evaluate(() => window.maintenanceContract?.releaseFiles?.());
     await expect(files).toHaveCount(0);
     const ready = await readSkeletonGeometry(page);
+    const places = await groupTops(main);
     await answer(page, { record: 'loading' });
     await expect(main.getByRole('status', { name: 'Wartungsvertrag wird geladen' })).toBeAttached();
     const loading = await readSkeletonGeometry(page);
+    const placesLoading = await groupTops(main);
     await stopSkeletonGeometry(page);
+    for (const [name, top] of Object.entries(places))
+      expect(Math.abs((placesLoading[name] ?? 0) - top), `${name} moves`).toBeLessThanOrEqual(8);
     for (const frame of [loading, waiting])
       expect(
         frameBreaches(frame, ready).map((key) => ({ key, was: frame.parts[key], is: ready.parts[key] })),
