@@ -187,15 +187,20 @@ test('a reference edited since the merge and a checkout without a merge are refu
   await expect(world.redraw(START)).rejects.toThrow('Merge main first');
 });
 
-test('a reference edited after the merge is refused, staged or committed with it', async () => {
+test('a reference edited or deleted after the merge is refused, staged or committed with it', async () => {
   const own = { blocks: { 6: 'red' }, text: 'Inventar\n' } as const;
-  for (const amend of [false, true]) {
+  for (const [amend, inventar] of [
+    [false, own],
+    [true, own],
+    [false, null],
+    [true, null],
+  ] as const) {
     const world = merged({ ours: { kunde: PAGE }, theirs: { shell: SHELL } });
-    put(world.repository, { inventar: own });
+    put(world.repository, { inventar });
     world.git('add', '-A');
     if (amend) world.git('commit', '-q', '--amend', '--no-edit');
     const before = world.files();
-    await expect(world.redraw({ ...START, kunde: PAGE, shell: SHELL, inventar: own })).rejects.toThrow(
+    await expect(world.redraw({ ...START, kunde: PAGE, shell: SHELL, inventar })).rejects.toThrow(
       /Neither side of the merge.*inventar-linux\.png/,
     );
     expect(world.files()).toEqual(before);

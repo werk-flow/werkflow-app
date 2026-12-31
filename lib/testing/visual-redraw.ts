@@ -195,7 +195,9 @@ function requireMergedReferences(git: Git, plan: Plan): ReadonlySet<string> {
   const strangers = [...new Set(known)].filter((file) => {
     const blob = staged.get(file);
     if (open.has(file) || plan.accepted.some((side) => side.get(file) === blob)) return false;
-    return !same(blob ? git('cat-file', 'blob', blob) : undefined, plan.files.get(file));
+    return !(
+      plan.files.has(file) && same(blob ? git('cat-file', 'blob', blob) : undefined, plan.files.get(file))
+    );
   });
   if (strangers.length)
     throw new Error(
