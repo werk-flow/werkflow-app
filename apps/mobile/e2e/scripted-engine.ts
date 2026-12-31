@@ -48,7 +48,9 @@ function scripted(native: NativeDictation): NativeDictation {
     },
     async state() {
       const script = await readScript();
-      return script ? { model: script.model } : native.state();
+      if (!script) return native.state();
+      const { model } = script;
+      return model === 'unclear' ? { model, reason: 'capabilityOnly' } : { model };
     },
     async install() {
       if (!(await readScript())) return native.install();
@@ -61,9 +63,15 @@ function scripted(native: NativeDictation): NativeDictation {
     },
     askPermission: () => native.askPermission(),
     async start(attempt) {
-      if (!(await readScript())) return native.start(attempt);
-      running = { attempt, over: false };
-      void play(running);
+      // Known before the script is read, so that an end that comes meanwhile counts.
+      const mine = { attempt, over: false };
+      running = mine;
+      const script = await readScript();
+      if (running !== mine) return;
+      // A stand-in that stops answering ends the attempt, as a phone's failed start does.
+      if (script) return play(mine);
+      running = undefined;
+      await Promise.all([native.start(attempt), mine.over && native.finish(attempt)]);
     },
     async finish(attempt) {
       if (running?.attempt !== attempt) return native.finish(attempt);

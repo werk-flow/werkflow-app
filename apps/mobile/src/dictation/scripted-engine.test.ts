@@ -70,7 +70,12 @@ if (!VARIANT) {
   let answer = createStandInDictation();
   const script = (query: string) => answer(new URLSearchParams(query));
   const { fetch } = globalThis;
-  globalThis.fetch = Object.assign(async () => Response.json(script('')), { preconnect: fetch.preconnect });
+  let connected = true;
+  const read = async () => {
+    if (!connected) throw new Error('disconnected');
+    return Response.json(script(''));
+  };
+  globalThis.fetch = Object.assign(read, { preconnect: fetch.preconnect });
   afterAll(() => {
     globalThis.fetch = fetch;
   });
@@ -129,9 +134,37 @@ if (!VARIANT) {
     expect(calls).toEqual([]);
   });
 
+  test('an end that comes while the script is still being read counts for the phone too', async () => {
+    attempt().cancel();
+    await settled();
+    expect(calls).toEqual([]);
+    const { finish, cancel } = attempt();
+    finish();
+    await settled();
+    expect(calls.map((call) => call.split(' ')[0])).toEqual(['start', 'finish']);
+    cancel();
+    await settled();
+  });
+
   test('a scripted fault ends the attempt with its reason', async () => {
     script('fault=dictationOff');
     expect(await attempt().until('error')).toMatchObject({ reason: 'dictationOff' });
+    // An iPhone before iOS 26, which finds out only now that German is missing.
+    script('model=unclear&fault=modelMissing');
+    expect(await phoneDictation.state()).toEqual({ model: 'unclear', reason: 'capabilityOnly' });
+    expect(await attempt().until('error')).toMatchObject({ reason: 'modelMissing' });
+  });
+
+  test('a stand-in that stops answering ends the attempt', async () => {
+    script('until=listening');
+    const { until } = attempt();
+    await until('listening');
+    connected = false;
+    try {
+      expect(await until('error')).toMatchObject({ reason: 'failed' });
+    } finally {
+      connected = true;
+    }
   });
 
   test('a start waits before the microphone, and a download until German is there', async () => {
@@ -146,6 +179,8 @@ if (!VARIANT) {
     script('model=installed');
     await installed;
     expect(order).toEqual(['permission', 'installed']);
+    script('model=error');
+    expect(await phoneDictation.install()).toEqual({ failed: false, state: { model: 'error' } });
     expect(calls).toEqual([]);
   });
 }

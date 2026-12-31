@@ -29,12 +29,16 @@ type TypedField = { whole: Measured; text: Measured };
 const Typing = createContext<(field: TypedField | null) => void>(() => undefined);
 export const useTyping = () => useContext(Typing);
 
+/** The height of the microphone, which stands right under the text. */
+const MICROPHONE = 48;
+
 const frameOf = (part: Measured): Promise<{ top: number; height: number }> =>
   new Promise((found) => part.measureInWindow((_x, top, _width, height) => found({ top, height })));
 
 /**
  * Keeps what stands under the text of the typed field, such as its microphone, above the open keyboard. The
- * phone itself brings only the text there. A text too long to show whole is left to it, for the cursor's sake.
+ * phone itself brings only the text there. A text too long to show with its microphone is left to it, for the
+ * cursor's sake.
  */
 async function showWhole(
   field: TypedField,
@@ -52,11 +56,12 @@ async function showWhole(
   // Android's keyboard shrinks the page, an iPhone's lies over it.
   const bottom = Math.min(view.top + view.height, keyboard.screenY);
   const room = bottom - view.top;
-  const isCovered = whole.top + whole.height > bottom;
-  if (!isCovered || text.top + text.height - whole.top > room) return;
-  // Its end stands a gap above the keyboard. A field taller than the room starts at the top.
-  const end = whole.top - all.top + Math.min(whole.height + GAP, room);
-  page.scrollTo({ y: end - room, animated: false });
+  const end = whole.top + whole.height;
+  if (end <= bottom || text.height + MICROPHONE > room) return;
+  // Its end stands a gap above the keyboard. A field taller than the room starts at the top, unless its label
+  // would then push the microphone behind the keyboard: that ends a running dictation.
+  const last = Math.min(end + GAP, Math.max(whole.top + room, text.top + text.height + MICROPHONE));
+  page.scrollTo({ y: last - all.top - room, animated: false });
 }
 
 /** Measure against the whole content, including its padding and anything above the form. */

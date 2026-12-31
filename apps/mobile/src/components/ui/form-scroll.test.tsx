@@ -237,6 +237,9 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
       expect(await opened('lines', [600, 200], [630, 60])).toBe(316);
       // It speaks and grows past the room of 400: the text stays in view, from the label on.
       expect(await opened('lines', [600, 450], [630, 60])).toBe(500);
+      // Its label wraps, so the page starts below it: the microphone ends right at the keyboard.
+      expect(await opened('lines', [600, 500], [900, 90])).toBe(538);
+      expect(await opened('lines', [600, 600], [760, 300])).toBe(608);
       // Android's keyboard ends the page itself, here at 450.
       frames.page = [100, 350];
       expect(await opened('lines', [600, 200], [630, 60])).toBe(366);
@@ -261,6 +264,30 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
       expect(scrollTo).not.toHaveBeenCalled();
     } finally {
       keyboardTop = undefined;
+      host.close();
+    }
+  });
+
+  test('a marked field holds the page until the person types a text that can grow', async () => {
+    const { TextField } = await import('./text-field');
+    const host = textHost();
+    const marked = createRef<{ focus: () => void }>();
+    try {
+      await act(async () =>
+        host.root.render(
+          <Screen testID="report">
+            <TextField ref={marked} label="Notiz" kind="lines" onChange={mock()} />
+          </Screen>,
+        ),
+      );
+      act(() => marked.current?.focus());
+      scrollTo.mockClear();
+      await act(async () => grow());
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+      act(() => onInput.onChangeText?.('Dichtung'));
+      await act(async () => grow());
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+    } finally {
       host.close();
     }
   });

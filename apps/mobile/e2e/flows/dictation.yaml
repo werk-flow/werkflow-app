@@ -60,7 +60,7 @@ env:
 - takeScreenshot: "pic-${output.pic}-blocked"
 - assertVisible: Einstellungen öffnen
 - assertVisible: Keller 12\sDichtung fehlt noch
-# German is missing, loads and is there.
+# German is missing, fails to load, loads and is there.
 - evalScript: ${http.get(output.script + 'model=missing')}
 - runFlow:
     file: ../steps/dictation-field.yaml
@@ -72,10 +72,25 @@ env:
 - tapOn: Deutsch herunterladen
 - assertVisible: Deutsch wird heruntergeladen\. .*
 - takeScreenshot: "pic-${output.pic}-downloading"
+- evalScript: ${http.get(output.script + 'model=error')}
+- assertVisible: Deutsch konnte nicht heruntergeladen werden\. .*
+- takeScreenshot: "pic-${output.pic}-download-failed"
+- evalScript: ${http.get(output.script + 'model=missing')}
+- tapOn: Erneut versuchen
+- assertVisible: Deutsch wird heruntergeladen\. .*
 - evalScript: ${http.get(output.script + 'until=listening')}
 - assertVisible: Du kannst jetzt auf Deutsch diktieren\.
 - takeScreenshot: "pic-${output.pic}-downloaded"
 - assertVisible: Keller 12\sDichtung fehlt noch
+# Before iOS 26 an iPhone learns only from a try that German is missing, and the app cannot load it.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - evalScript: ${http.get(output.script + 'model=unclear&fault=modelMissing')}
+      - tapOn: Für „Was ist noch offen\?“ diktieren
+      - assertVisible: Deutsch fehlt\. Füge unter .*
+      - takeScreenshot: "pic-${output.pic}-add-keyboard"
 # A dictation that fails costs nothing typed and offers another try.
 - evalScript: ${http.get(output.script + 'fault=failed')}
 - tapOn: Für „Was ist noch offen\?“ diktieren
