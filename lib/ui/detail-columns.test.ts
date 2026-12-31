@@ -141,6 +141,11 @@ const FIELD_RECORD = 'components/shared/field-record-frame.tsx';
 const ALL_DETAIL_PAGES = [
   ...DETAIL_PAGES,
   ...OUTSIDE_SHELL_DETAIL_PAGES,
+  // Both job routes show the office this light frame until the code of its page has arrived.
+  {
+    pages: ['components/auftraege/job-detail/job-record.tsx'],
+    skeleton: 'components/shared/record-loading-frame.tsx',
+  },
   // Temporary layout check for the two remaining halves templates. Neither route
   // serves JobDetailContent to employees. Retire this pair with the field layout.
   {
