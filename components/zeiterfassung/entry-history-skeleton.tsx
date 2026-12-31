@@ -45,14 +45,15 @@ const ENTRY_HISTORY_COLUMNS: readonly (SkeletonColumn & { width?: string })[] = 
 ];
 
 /**
- * The office entries: the table where its seven columns fit (952 px), else the same entries as stacked rows,
- * so no column is cut off. The shared header sizes the columns, even without review dates or long actions.
+ * The office entries: the table from `xl` on, where its seven columns (952 px) fit beside the sidebar, else
+ * the same entries as stacked rows, so no column is cut off. The shared header sizes the columns, even
+ * without review dates or long actions.
  */
 export function OfficeHistory({ stacked, children }: { stacked: ReactNode; children: ReactNode }) {
   return (
-    <div className="@container/history">
-      <div className="divide-y @min-[59.5rem]/history:hidden">{stacked}</div>
-      <div className="hidden @min-[59.5rem]/history:block">
+    <div>
+      <div className="divide-y xl:hidden">{stacked}</div>
+      <div className="hidden xl:block">
         <Table list className="table-fixed">
           <TableHeader>
             <TableRow>
@@ -84,7 +85,7 @@ export const STATUS_FILTER = { inline: true, label: 'Status', icon: Clock, value
 
 /**
  * The corrections stand beside the entries, or above them. Above, their height is unknown until they are
- * read, so the entries wait for it (`data-corrections-loading`) and never move.
+ * read, so the entries wait for it (`data-unread`) and never move.
  */
 export function HistoryColumns({
   office,
@@ -99,13 +100,13 @@ export function HistoryColumns({
     return (
       <div className="space-y-6">
         <div className="peer min-w-0">{corrections}</div>
-        <div className="min-w-0 peer-has-[[data-corrections-loading]]:hidden">{children}</div>
+        <div className="min-w-0 peer-has-data-unread:hidden">{children}</div>
       </div>
     );
   return (
     <DetailColumns layout="main-and-aside">
       <div className="peer min-w-0 @4xl/detail:order-last">{corrections}</div>
-      <div className="min-w-0 @max-4xl/detail:peer-has-[[data-corrections-loading]]:hidden">{children}</div>
+      <div className="min-w-0 @max-4xl/detail:peer-has-data-unread:hidden">{children}</div>
     </DetailColumns>
   );
 }

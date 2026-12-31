@@ -59,8 +59,8 @@ export function DirectEntryChanges({ events }: { events: readonly TimeEntryAudit
           Stand davor und danach.
         </p>
       </div>
-      <div className="@container/history">
-        <div className="divide-y @min-[59.5rem]/history:hidden">
+      <div>
+        <div className="divide-y xl:hidden">
           {changes.map((event) => (
             <ListRow
               key={event.id}
@@ -77,7 +77,7 @@ export function DirectEntryChanges({ events }: { events: readonly TimeEntryAudit
             </ListRow>
           ))}
         </div>
-        <div className="hidden @min-[59.5rem]/history:block">
+        <div className="hidden xl:block">
           <Table list scrollLabel="Direkte Änderungen">
             <TableHeader>
               <TableRow>

@@ -140,7 +140,7 @@ export function TimeCorrectionRequestsSkeleton({ mode }: { mode: CorrectionMode 
     </>
   );
   const skeleton = (
-    <div role="status" aria-busy="true" data-corrections-loading={approvals ? undefined : ''}>
+    <div role="status" aria-busy="true" data-unread={approvals ? undefined : ''}>
       <span className="sr-only">Zeitkorrekturen werden geladen.</span>
       <ul className="divide-y">
         {rows.map((index) => (
