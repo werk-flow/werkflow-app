@@ -26,9 +26,12 @@ const world = installActionWorld({
   maintenance_plans: [],
   clients: [{ id: ownId, organization_id: ORGANIZATION_A, name: 'Hausverwaltung Lindenhof GmbH' }],
 });
-const { getMaintenanceContractDetail, getMaintenanceContractPlans, findMaintenanceContracts } = await import(
-  '@/lib/maintenance/contract-reads'
-);
+const {
+  getMaintenanceContractDetail,
+  getMaintenanceContractFiles,
+  getMaintenanceContractPlans,
+  findMaintenanceContracts,
+} = await import('@/lib/maintenance/contract-reads');
 
 signInAs(world, 'employee');
 for (const coverageNumber of ['WDV-2026-1', 'WDV-2026-2']) {
@@ -145,6 +148,114 @@ assert.deepEqual(await getMaintenanceContractPlans({ coverageNumber: 'WDV-2026-1
   error: 'maintenance_load_failed',
 });
 world.failingTables.clear();
+
+// Only the primary contact of the contract's own site can be called, and only its address leads there.
+const contractSite = {
+  id: siteId,
+  organization_id: ORGANIZATION_A,
+  client_id: ownId,
+  name: 'Lindenhof 1',
+  street: 'Testweg 1',
+  city: 'Kassel',
+  primary_contact_id: 'chosen',
+};
+const primary = {
+  id: 'chosen',
+  organization_id: ORGANIZATION_A,
+  client_id: ownId,
+  site_id: siteId,
+  is_active: true,
+  name: 'Kim Beispiel',
+  phone: '030 5550100',
+};
+const siteCoverage = { ...world.tables.maintenance_coverages?.[0], id: 'site', site_id: siteId };
+world.tables.maintenance_coverages?.push({ ...siteCoverage, coverage_number: 'WDV-2026-3' });
+
+async function readSite(contact: Record<string, unknown> = {}, site: Record<string, unknown> = {}) {
+  world.tables.client_sites = [{ ...contractSite, ...site }];
+  world.tables.client_contacts = [
+    { ...primary, id: 'fallback', phone: '030 5550199', is_primary: true },
+    { ...primary, ...contact },
+  ];
+  const result = await getMaintenanceContractDetail({ coverageNumber: 'WDV-2026-3', page: 1 });
+  assert.ok(result.success, JSON.stringify(result));
+  assert.ok(result.detail.site, 'a contract for one site names it');
+  return result.detail.site;
+}
+
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  assert.deepEqual(await readSite(), {
+    siteName: 'Lindenhof 1',
+    siteAddress: 'Testweg 1, Kassel',
+    contactName: primary.name,
+    contactPhone: primary.phone,
+    routeAddress: 'Testweg 1, Kassel',
+  });
+  assert.equal((await readSite({ site_id: null })).contactPhone, primary.phone);
+  for (const mismatch of [
+    { organization_id: ORGANIZATION_B },
+    { client_id: foreignId },
+    { site_id: foreignId },
+    { is_active: false },
+    { phone: ' ' },
+    { id: 'other' },
+  ]) {
+    const { contactName, contactPhone, routeAddress } = await readSite(mismatch);
+    assert.deepEqual([contactName, contactPhone], [null, null], JSON.stringify(mismatch));
+    assert.equal(routeAddress, 'Testweg 1, Kassel', 'directions do not depend on the contact');
+  }
+  const withoutStreet = await readSite({}, { street: ' ' });
+  assert.deepEqual([withoutStreet.routeAddress, withoutStreet.contactPhone], [null, primary.phone]);
+  assert.equal((await readSite({}, { primary_contact_id: null })).contactPhone, null);
+  const everySite = await getMaintenanceContractDetail({ coverageNumber: 'WDV-2026-1', page: 1 });
+  assert.ok(everySite.success && everySite.detail.site === null, 'no single site, so no call and no route');
+}
+for (const foreign of [{ client_id: foreignId }, { organization_id: ORGANIZATION_B }]) {
+  world.tables.client_sites = [{ ...contractSite, ...foreign }];
+  const result = await getMaintenanceContractDetail({ coverageNumber: 'WDV-2026-3', page: 1 });
+  assert.ok(result.success && result.detail.site === null, 'a foreign site gives no address and no contact');
+}
+// The contact fails alone: the contract keeps its facts, and with them its plans and files.
+world.tables.client_sites = [contractSite];
+world.failingTables.add('client_contacts');
+const unread = await getMaintenanceContractDetail({ coverageNumber: 'WDV-2026-3', page: 1 });
+assert.ok(unread.success, 'a failed contact read never fails the contract');
+assert.deepEqual([unread.detail.site, unread.detail.coverage.siteName], [null, 'Lindenhof 1']);
+world.failingTables.clear();
+
+// The record's files: the office of the contract's own organization, nobody else.
+const { getMaintenanceCoverageDocuments } = await import('@/lib/documents/actions');
+world.tables.document_links = [];
+signInAs(world, 'employee');
+assert.deepEqual(await getMaintenanceCoverageDocuments(ownId), { success: false, error: 'not_authorized' });
+assert.deepEqual(await getMaintenanceContractFiles({ coverageNumber: 'WDV-2026-1' }), {
+  success: false,
+  error: 'not_authorized',
+});
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  assert.deepEqual(await getMaintenanceCoverageDocuments(foreignId), {
+    success: false,
+    error: 'maintenance_coverage_not_found',
+  });
+  assert.deepEqual(await getMaintenanceCoverageDocuments(ownId), { success: true, documents: [] });
+  // The page asks by number: another organization's number finds nothing.
+  assert.deepEqual(await getMaintenanceContractFiles({ coverageNumber: 'WDV-2026-2' }), {
+    success: false,
+    error: 'maintenance_coverage_not_found',
+  });
+  assert.deepEqual(await getMaintenanceContractFiles({ coverageNumber: 'WDV-2026-1' }), {
+    success: true,
+    files: { coverageId: ownId, documents: [] },
+  });
+  // The page shows a contract of another organization with the same number: these are not its files or plans.
+  const shown = { coverageNumber: 'WDV-2026-1', contractId: foreignId };
+  const notFound = { success: false, error: 'maintenance_coverage_not_found' };
+  assert.deepEqual(await getMaintenanceContractFiles(shown), notFound);
+  assert.deepEqual(await getMaintenanceContractPlans({ ...shown, page: 1 }), notFound);
+  assert.ok((await getMaintenanceContractFiles({ ...shown, contractId: ownId })).success);
+}
 
 const { searchEverywhere } = await import('@/lib/search/global-search-server');
 world.rpc = ({ name, args }) => {

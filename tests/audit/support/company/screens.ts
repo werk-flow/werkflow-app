@@ -755,6 +755,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/service/wartung/vertraege/[coverageNumber]',
     at: ({ records }) => `/service/wartung/vertraege/${records.id('coverage number', 'nowak')}`,
     shows: ['Termin immer vormittags.'],
+    empty: ['Noch keine Dokumente vorhanden'],
   },
   {
     id: 'admin-bereitschaft',
