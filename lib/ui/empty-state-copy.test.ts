@@ -106,8 +106,6 @@ const REVIEWED_SENTENCES: Readonly<Record<string, string>> = {
     'a hint inside one planned visit',
   'components/mitarbeiter/personnel-lifecycle-onboarding-dialogs.tsx: Keine veröffentlichte Vorlage. Der Plan startet leer.':
     'a hint below the template field: the plan can start without a template',
-  'components/service/maintenance-lists.tsx: Keine Referenz':
-    'a field value placeholder inside one coverage row',
   'components/zeiterfassung/vacation-section-balance.tsx: Keine offenen Anträge':
     'one figure of the vacation balance, in place of the requested days',
   'components/zeiterfassung/vacation-section-balance.tsx: Kein Urlaubsanspruch hinterlegt. Der Anspruch wird vom Büro in den Beschäftigungs&shy;konditionen gepflegt; Anträge sind trotzdem möglich.':
