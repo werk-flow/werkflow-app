@@ -44,7 +44,11 @@ export function ManualEntryDialog({
         onClick={() =>
           void Promise.resolve(
             // An employee's own earlier day answers no entries until the office approves it.
-            onSuccess?.([], { userId: preselectedUserId ?? COLLEAGUE_ID, day: filedDay(preselectedDate) }),
+            onSuccess?.([], {
+              userId: preselectedUserId ?? COLLEAGUE_ID,
+              day: filedDay(preselectedDate),
+              hasStart: true,
+            }),
           ).then(() => onOpenChange(false))
         }
       >
@@ -54,11 +58,25 @@ export function ManualEntryDialog({
         type="button"
         onClick={() =>
           void Promise.resolve(
-            onSuccess?.([], { userId: COLLEAGUE_ID, day: filedDay(preselectedDate) }),
+            onSuccess?.([], { userId: COLLEAGUE_ID, day: filedDay(preselectedDate), hasStart: true }),
           ).then(() => onOpenChange(false))
         }
       >
         Für Kollegin einreichen
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          void Promise.resolve(
+            onSuccess?.([], {
+              userId: preselectedUserId ?? COLLEAGUE_ID,
+              day: filedDay(preselectedDate),
+              hasStart: false,
+            }),
+          ).then(() => onOpenChange(false))
+        }
+      >
+        Nur das Ende einreichen
       </button>
       <button type="button" onClick={() => onOpenChange(false)}>
         Formular schließen

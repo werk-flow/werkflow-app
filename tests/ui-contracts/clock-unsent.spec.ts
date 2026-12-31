@@ -249,6 +249,13 @@ test('a late event shows „Korrektur nötig“, opens the correction with its c
   await correction.getByRole('button', { name: 'Formular schließen', exact: true }).click();
   expect(await unsentOnDevice(page)).toHaveLength(1);
 
+  // An end alone may close another session of that day: the kept start is still missing, so it stays.
+  await section.getByRole('button', { name: 'Korrektur beantragen', exact: true }).click();
+  await correction.getByRole('button', { name: 'Nur das Ende einreichen', exact: true }).click();
+  await expect(correction).toHaveCount(0);
+  await expect(section).toContainText('älter als 24 Stunden');
+  expect(await unsentOnDevice(page)).toHaveLength(1);
+
   await section.getByRole('button', { name: 'Korrektur beantragen', exact: true }).click();
   await correction.getByRole('button', { name: 'Korrektur einreichen', exact: true }).click();
   await expect(section).toHaveCount(0);

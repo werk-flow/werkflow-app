@@ -28,6 +28,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
+import type { FiledManualTime } from '@/components/use-manual-entry-form-submit';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { clockHolder } from '@/lib/field-sync/device/clock-device';
 import {
@@ -126,14 +127,18 @@ function correctionPrefill(day: ClockDeviceView['events'], noteDay: string | und
   };
 }
 
-/** Whether the filed request records the person's own time on the day of the kept session it replaces. */
+/**
+ * Whether the filed request records the person's own time on the day of the kept session it replaces.
+ * An end filed alone closes another session of that day, so it never covers a kept start.
+ */
 function coversSession(
-  filed: { userId: string; day: string },
+  filed: FiledManualTime,
   userId: string | undefined,
   session: ClockDeviceView['events'],
 ): boolean {
-  const day = session[0] && formatBerlinLocalDate(session[0].capturedAt);
-  return filed.userId === userId && filed.day === day;
+  const first = session[0];
+  if (!first || (first.action === 'start' && !filed.hasStart)) return false;
+  return filed.userId === userId && filed.day === formatBerlinLocalDate(first.capturedAt);
 }
 
 /** The order that keeps the captured times and counts them once, where the phone cannot replace the session's end itself. */
