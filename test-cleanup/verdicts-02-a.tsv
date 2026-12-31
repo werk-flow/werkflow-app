@@ -1,0 +1,225 @@
+lib/testing/runner/app-port.test.ts#1	rows	no	One address proves a build never replaces the served .next. Keep the 127.0.0.1 row; drop ::1, 0.0.0.0 and :: and the two wording assertions.	preflight's x-werkflow-build and server-start checks (scripts/playwright-preflight.ts) refuse a server whose build was replaced
+lib/testing/runner/app-port.test.ts#2	delete	no	A server bound to one outer address only never happens here: next start binds the wildcard.	app-port.test.ts#1; preflight build identity check
+lib/testing/runner/app-port.test.ts#3	delete	no	Guards one past flake of a removed connect timeout; the bind probe has no clock left to run out.	a false refusal is loud and a rerun clears it
+lib/testing/runner/app-port.test.ts#4	delete	no	A wrong port pair collides loudly at the port check; nothing passes or gets lost.	assertAppPortFree and the preflight's listener check refuse loudly
+lib/testing/runner/backend-health.test.ts#1	delete	no	Copies the four probe URLs; a wrong probe blocks the first browser group loudly.	first verify run is blocked with the probe's cause
+lib/testing/runner/backend-health.test.ts#2	delete	no	Only wording and diagnosis of an environment failure; a group on a dead backend fails anyway.	nothing, accepted
+lib/testing/runner/backend-health.test.ts#3	delete	no	Trivial early return; the fault is a two second wait.	nothing, accepted
+lib/testing/runner/backend-health.test.ts#4	delete	no	A missing recheck blocks one group on a blip, visibly; it never lets a bad change pass.	nothing, accepted
+lib/testing/runner/browser-server-contract.test.ts#1	delete	no	A fallback server would start only after the preflight, which already demands the recorded server.	browser-server-contract.test.ts#2 and assertRecordedAppServer
+lib/testing/runner/browser-server-contract.test.ts#2	keep	yes	Dropping the recorded-server check from the preflight lets browser groups prove another build or checkout.	-
+lib/testing/runner/browser-server-contract.test.ts#3	rows	yes	Keep verify's preflight call and run-playwright's `if (!preparedRun)` call; drop the readPreparedPlan and PREPARED_PLAN_ENV strings, whose loss only makes groups preflight themselves.	prepared-plan.test.ts#3; without a plan each group runs its own preflight
+lib/testing/runner/browser-server-contract.test.ts#4	delete	no	Text pins; an `iteration` preflight before the server starts fails at once, and the lane list is typed.	loud failure of bun run test:server
+lib/testing/runner/browser-server-contract.test.ts#5	delete	yes	Text pin of an early check; the browser run's own preflight repeats the same build identity check before any group.	browser-server-contract.test.ts#2 and #3
+lib/testing/runner/browser-server-contract.test.ts#6	rows	yes	Keep workers, retries, maxFailures and fullyParallel, whose change hides failures; drop the three timeout assertions, which copy config values.	nothing, accepted for the timeouts
+lib/testing/runner/browser-server-contract.test.ts#7	delete	no	A source text check that the import alone satisfies; cleanup beside a run fails that run loudly.	nothing, accepted
+lib/testing/runner/business-date.test.ts#1	delete	no	Trivial anchor passthrough; the Berlin date has its own domain tests.	group-schedule.test.ts#7 and #8 resolve anchors
+lib/testing/runner/business-date.test.ts#2	delete	no	Only our own runner writes the anchor, never in these forms.	nothing, accepted
+lib/testing/runner/business-date.test.ts#3	delete	no	Trivial equality guard of a local diagnostic restore; a wrong date shows up as a failed diagnosis.	nothing, accepted
+lib/testing/runner/changed-check-run.test.ts#1	delete	no	check:changed is a local convenience used only while GitHub is down; the PR's Check runs every gate.	Check in CI runs every static gate
+lib/testing/runner/changed-check-run.test.ts#2	delete	no	A wrong threshold makes a local run slow, nothing more.	nothing, accepted
+lib/testing/runner/changed-check-run.test.ts#3	delete	no	A falsely green local run is caught by the same gate in Check.	Check in CI; unused:check gate
+lib/testing/runner/changed-check-run.test.ts#4	keep	no	Three large steps at once without measured room stalled the PC and all agents for 43 minutes.	-
+lib/testing/runner/changed-check-run.test.ts#5	delete	no	A rare nesting of a rarely used command; the turn-taking itself stays proven.	changed-check-run.test.ts#4
+lib/testing/runner/changed-check-run.test.ts#6	delete	no	A fault only makes a local run slower.	nothing, accepted
+lib/testing/runner/changed-check-run.test.ts#7	delete	no	Local command bookkeeping; a stuck or early lock is loud and has a release command.	workspace-test-lock.test.ts "holds the lock while an async battery is pending and releases after failure"
+lib/testing/runner/changed-check-run.test.ts#8	delete	no	Machine deletion after Ctrl-C is proven at the Boat boundary, and each machine stops itself after three hours.	boat/run-machine.test.ts "a failed or interrupted run deletes the machine and reports the reason"; boat/verify-on-boat.test.ts
+lib/testing/runner/changed-check-run.test.ts#9	delete	no	Repeats the shared session's cancellation rule through a second caller.	local-stack/test-session.test.ts "cancellation terminates an owned descendant, not only its launcher"
+lib/testing/runner/changed-check-run.test.ts#10	delete	no	Second signal during local cancellation; a lock left behind is loud and has a release command.	workspace-lock-release.test.ts
+lib/testing/runner/changed-check.test.ts#1	delete	no	Only the local check selects by code file; CI runs all unit tests, format and lint for any code diff.	Check in CI
+lib/testing/runner/changed-check.test.ts#2	keep	yes	CI's text-only diffs run only selected tests: losing this skips tests that read a changed document by path.	-
+lib/testing/runner/changed-check.test.ts#3	delete	no	Code diffs run the whole unit suite in CI; this selection serves only the local check.	Check in CI runs the full unit suite
+lib/testing/runner/changed-check.test.ts#4	delete	no	Code diffs run the whole unit suite in CI; this selection serves only the local check.	Check in CI runs the full unit suite
+lib/testing/runner/changed-check.test.ts#5	delete	no	Reading a deleted file fails loudly with ENOENT.	loud failure
+lib/testing/runner/changed-check.test.ts#6	delete	no	A directory in place of a test file is a freak state, and reading it fails loudly.	loud failure
+lib/testing/runner/changed-check.test.ts#7	delete	no	Pins two real tests' globs for component files, which matter only to the local check.	Check in CI runs the full unit suite
+lib/testing/runner/changed-check.test.ts#8	delete	no	An extra selected test costs seconds and loses nothing.	nothing, accepted
+lib/testing/runner/changed-check.test.ts#9	delete	yes	The CI plan decides the audit through the same function and proves it there.	selection/fast-tier.test.ts "only a full run, an unreadable diff and a change to its inputs run the dependency audit"
+lib/testing/runner/changed-check.test.ts#10	delete	no	A component change is never a text-only diff, so CI runs these scanners always.	Check in CI runs the full unit suite
+lib/testing/runner/changed-check.test.ts#11	delete	no	A code change is never a text-only diff, so CI runs the scanner always.	Check in CI runs the full unit suite
+lib/testing/runner/changed-check.test.ts#12	delete	no	The inheritance rule is proven with a small sample; this pins real scanner names.	changed-check.test.ts#15
+lib/testing/runner/changed-check.test.ts#13	delete	yes	Same branch as the declared glob case next to it.	changed-check.test.ts#14
+lib/testing/runner/changed-check.test.ts#14	keep	yes	Text-only diffs in CI would skip tests that declare a scan of documents by glob, wherever the test lies.	-
+lib/testing/runner/changed-check.test.ts#15	rows	yes	Keep the import row: it proves text-only CI selection through helpers. Drop the dynamic import and require rows, which repeat the parser's list.	changed-check.test.ts#15 import row; full unit suite for code diffs
+lib/testing/runner/changed-check.test.ts#16	delete	yes	A cycle would hang loudly and a helper outside lib takes the same path.	changed-check.test.ts#15
+lib/testing/runner/changed-check.test.ts#17	delete	yes	The declaration line decides, not the Glob object, so this repeats the helper case.	changed-check.test.ts#15
+lib/testing/runner/changed-check.test.ts#18	delete	no	ci.yml and job.ts are code to the CI plan, so dag.test.ts always runs.	Check in CI runs the full unit suite
+lib/testing/runner/changed-check.test.ts#19	delete	no	A ratchet file is code to the CI plan, so every lint probe always runs.	Check in CI runs the full unit suite
+lib/testing/runner/changed-check.test.ts#20	delete	no	A ratchet file is code to the CI plan, so its test always runs.	Check in CI runs the full unit suite
+lib/testing/runner/changed-check.test.ts#21	delete	no	A superfluous selection costs seconds of a local run.	nothing, accepted
+lib/testing/runner/changed-check.test.ts#22	delete	no	Only the local check builds this import graph; CI runs all unit tests for package and fixture changes.	Check in CI runs the full unit suite
+lib/testing/runner/changed-check.test.ts#23	delete	no	Local extension list; the CI format and lint gates read the whole repository.	static:format and static:lint in Check
+lib/testing/runner/changed-check.test.ts#24	delete	no	Only the local check builds this import graph.	Check in CI runs the full unit suite
+lib/testing/runner/changed-check.test.ts#25	delete	no	Same adjacency branch, local only.	Check in CI runs the full unit suite
+lib/testing/runner/child-start.test.ts#1	delete	no	The hook case drives all three tools, local and remote; the rest repeats the parser.	child-start.test.ts#10
+lib/testing/runner/child-start.test.ts#2	delete	no	Mostly message wording; the refusal itself runs through the real hook.	child-start.test.ts#10
+lib/testing/runner/child-start.test.ts#3	delete	no	The load refusal runs through the real hook; the rule lives in machine-room.	child-start.test.ts#10
+lib/testing/runner/child-start.test.ts#4	delete	no	Room and remote starts pass in the hook case too.	child-start.test.ts#10
+lib/testing/runner/child-start.test.ts#5	delete	no	Own, foreign and unknown identity are each driven through the real hook.	child-start.test.ts#10
+lib/testing/runner/child-start.test.ts#6	delete	no	A wrong count per call starts a few threads too many, seen in the load watch.	nothing, accepted
+lib/testing/runner/child-start.test.ts#7	delete	no	Unreadable payloads are refused in the hook case too.	child-start.test.ts#10
+lib/testing/runner/child-start.test.ts#8	delete	no	The unwatched machine is refused in the hook case; the rest is wording.	child-start.test.ts#10
+lib/testing/runner/child-start.test.ts#9	delete	no	The hook case reads the real file and covers the missing one.	child-start.test.ts#10
+lib/testing/runner/child-start.test.ts#10	keep	no	A guard that silently passes lets a lead start threads on a full machine, which overloaded and stopped all agents before.	-
+lib/testing/runner/codex-limit.test.ts#1	delete	no	Reset time in a message; the refusal itself is proven through the hook.	codex-limit.test.ts#5
+lib/testing/runner/codex-limit.test.ts#2	delete	no	Refusing every unknown answer would block starts loudly.	nothing, accepted
+lib/testing/runner/codex-limit.test.ts#3	delete	no	Rows of one placement rule; a wrong one refuses visibly or misses one start.	codex-limit.test.ts#5
+lib/testing/runner/codex-limit.test.ts#4	delete	no	The hook case speaks the same protocol to a fake server.	codex-limit.test.ts#5
+lib/testing/runner/codex-limit.test.ts#5	keep	no	Without the refusal T3 holds review threads silently until the limit resets, which cost about 22 hours in three days.	-
+lib/testing/runner/command-log.test.ts#1	delete	no	The command fails either way; only which error is shown changes.	nothing, accepted
+lib/testing/runner/command-log.test.ts#2	delete	no	A lost log flush after a passed command harms nothing.	nothing, accepted
+lib/testing/runner/command-log.test.ts#3	delete	no	Trivial return value; every verify run would show it at once.	loud failure of every run
+lib/testing/runner/dependency-stamp.test.ts#1	delete	no	A second input to the same digest.	dependency-stamp.test.ts#2
+lib/testing/runner/dependency-stamp.test.ts#2	keep	no	One breach and one accepted case of the rule that a check refuses modules installed from another lockfile.	-
+lib/testing/runner/dependency-stamp.test.ts#3	delete	no	A third input to the same digest; a missing reader fails loudly.	dependency-stamp.test.ts#2
+lib/testing/runner/dependency-stamp.test.ts#4	delete	no	Without a stamp the digest comparison differs too; the rest is wording.	dependency-stamp.test.ts#2
+lib/testing/runner/dependency-stamp.test.ts#5	keep	no	Rule over the real package.json: a check script without the preload, or an install without the stamp, loses the guard silently.	-
+lib/testing/runner/device-room.test.ts#1	keep	no	A guard that silently passes boots a simulator on the full 18 GB Mac, which took its load to 122.	-
+lib/testing/runner/device-room.test.ts#2	delete	no	A guard that always refuses is noticed at the first device check.	loud refusal
+lib/testing/runner/device-room.test.ts#3	delete	no	A running device refused on a full machine is a visible annoyance with a wait command.	loud refusal
+lib/testing/runner/device-room.test.ts#4	delete	no	A remote device refused or measured here is visible at once.	loud refusal
+lib/testing/runner/edit-guard.test.ts#1	delete	no	A missed edit only voids the running verification, whose own drift check reports it.	the runner's input snapshot check (scripts/verify.ts)
+lib/testing/runner/edit-guard.test.ts#2	delete	no	A missed or extra path voids a run or refuses an edit, both visibly.	the runner's input snapshot check
+lib/testing/runner/edit-guard.test.ts#3	delete	no	Repeats the payload parser; every other Bash guard's hook test drives the same shellCommand.	heavy-command.test.ts#7; pattern-kill.test.ts#3
+lib/testing/runner/edit-guard.test.ts#4	delete	no	A missed rewrite is reported by the runner's drift check; nothing false passes.	the runner's input snapshot check
+lib/testing/runner/edit-guard.test.ts#5	rows	no	Keep the `bash -lc` reset, the `cd app && bunx` stop and one mention: a missed form wipes every worktree's stack. Drop the rest.	preflight build identity for next build; nothing, accepted for the wording
+lib/testing/runner/edit-guard.test.ts#6	delete	no	Only the wording of a refusal.	nothing, accepted
+lib/testing/runner/edit-guard.test.ts#7	keep	no	A reset or stop while another worktree holds the shared stack deletes that run's test world.	-
+lib/testing/runner/edit-guard.test.ts#8	delete	no	A guard that blocks every odd payload is loud at once, and agents never send null.	loud failure
+lib/testing/runner/failed-step-path.test.ts#1	delete	no	Only names the broken step in a failure record; the trace has it as well.	nothing, accepted
+lib/testing/runner/failed-step-path.test.ts#2	delete	no	Only names the broken step in a failure record; the trace has it as well.	nothing, accepted
+lib/testing/runner/file-lock.test.ts#1	keep	no	Lost updates of run manifests and the test world drop recorded results and cleanup ownership without an error.	-
+lib/testing/runner/file-lock.test.ts#2	keep	no	A convenient takeover of old locks would let two processes write one manifest and lose recorded results.	-
+lib/testing/runner/gateway-client-preload.test.ts#1	keep	no	Requests without the checkout's token leave the lab counts, so the performance budgets would pass on numbers too low.	-
+lib/testing/runner/gateway-client-preload.test.ts#2	delete	no	The test server always sets the token; only a new caller could forget it.	scripts/test-server.ts sets it beside the preload; nothing, accepted
+lib/testing/runner/group-recovery.test.ts#1	rows	yes	Keep the passing case, other build, failed status, replay after cleanup and product classification. Drop null, invalid-date, undefined-target, explicit-retained and other repeated rows.	group-recovery.test.ts#1 kept rows and #2; types
+lib/testing/runner/group-recovery.test.ts#2	rows	yes	Keep the passing case, the partial test selection and the second fresh replay: they stop a retry until green. Drop rows repeating the first case.	group-recovery.test.ts#1
+lib/testing/runner/group-recovery.test.ts#3	delete	yes	A one-line predicate whose both answers the next case drives.	group-recovery.test.ts#4
+lib/testing/runner/group-recovery.test.ts#4	rows	yes	Keep start allowed, harness classification, already diagnosed, hooks only and Boat. Drop no group run, did not fail, null build and duplicate rows.	group-recovery.test.ts#4 kept rows and #5
+lib/testing/runner/group-recovery.test.ts#5	keep	yes	A replay on a build of other inputs would count as proof for an environment retry.	-
+lib/testing/runner/group-recovery.test.ts#6	delete	yes	Decides only whether a replay may start; what counts as proof is checked again with the same comparison.	group-recovery.test.ts#5
+lib/testing/runner/group-schedule.test.ts#1	delete	no	The minute-by-minute sweep proves the same zero waits.	group-schedule.test.ts#8
+lib/testing/runner/group-schedule.test.ts#2	delete	no	Exact boundaries of a local wait; a late start only fails one group near midnight, visibly.	group-schedule.test.ts#8
+lib/testing/runner/group-schedule.test.ts#3	delete	no	The sweep runs over both clock changes and checks the business date itself.	group-schedule.test.ts#8
+lib/testing/runner/group-schedule.test.ts#4	delete	no	Log wording and cancellation of a local wait.	nothing, accepted
+lib/testing/runner/group-schedule.test.ts#5	delete	no	A last guard behind the moved clock; without it the shard waits or fails visibly.	group-schedule.test.ts#8
+lib/testing/runner/group-schedule.test.ts#6	delete	no	Same rule through the wait of self-hosted runners; the moved clock's sweep covers its result.	group-schedule.test.ts#8
+lib/testing/runner/group-schedule.test.ts#7	delete	no	Exact seconds and seasons of the rule the sweep proves for every start minute.	group-schedule.test.ts#8
+lib/testing/runner/group-schedule.test.ts#8	keep	no	A shard whose business date changes fails correct changes every night and holds up all merges.	-
+lib/testing/runner/group-schedule.test.ts#9	delete	no	Serves only the deliberate midnight proof run, which would show a wrong start itself.	nothing, accepted
+lib/testing/runner/group-schedule.test.ts#10	keep	no	Raising the job timeout in ci.yml without the constant lets shards run into midnight again.	-
+lib/testing/runner/group-schedule.test.ts#11	delete	no	A plain loop.	loud failure or a slower order, accepted
+lib/testing/runner/group-schedule.test.ts#12	keep	no	Exclusive or fixture-sharing groups that overlap disturb each other's data and timings and fail correct changes at random.	-
+lib/testing/runner/group-schedule.test.ts#13	delete	no	A second shape of the shared-fixture rule.	group-schedule.test.ts#12
+lib/testing/runner/group-schedule.test.ts#14	delete	no	A lost wake-up costs time only.	group-schedule.test.ts#12
+lib/testing/runner/group-schedule.test.ts#15	delete	no	A wrong worker bound only changes duration or load.	group-schedule.test.ts#12 (maximum of two)
+lib/testing/runner/group-schedule.test.ts#16	rows	yes	Keep both rejection assertions: a swallowed runner error would end a run with groups never started. Drop the first single-worker part and the peer timing.	group-schedule.test.ts#12
+lib/testing/runner/group-schedule.test.ts#17	delete	no	The tier order only saves time after a failed spec.	nothing, accepted
+lib/testing/runner/group-schedule.test.ts#18	delete	no	A blocked tier is a failed attempt either way; the rest is wording.	nothing, accepted
+lib/testing/runner/group-schedule.test.ts#19	delete	no	A slightly worse schedule.	nothing, accepted
+lib/testing/runner/group-schedule.test.ts#20	delete	no	Copies the kind list; a wrong overlap shows as a slow or failing group.	group-schedule.test.ts#12
+lib/testing/runner/guard-wiring.test.ts#1	keep	no	Rule over the real settings: a changed matcher silently switches the edit guard off for Claude.	-
+lib/testing/runner/guard-wiring.test.ts#2	keep	no	Rule over the real settings: a changed matcher silently switches the edit guard off for Codex.	-
+lib/testing/runner/guard-wiring.test.ts#3	keep	yes	Rule over both real hook files: without it a wrong delete removes work unhindered.	-
+lib/testing/runner/guard-wiring.test.ts#4	keep	yes	Rule over both real hook files: without it agents can read production data.	-
+lib/testing/runner/guard-wiring.test.ts#5	keep	no	Rule over both real hook files: queue mode check on sends, with the production guard still beside it.	-
+lib/testing/runner/guard-wiring.test.ts#6	keep	yes	Rule over both real hook files: without it an agent can start an account sign-in.	-
+lib/testing/runner/guard-wiring.test.ts#7	keep	yes	Rule over both real hook files: without it agents can read the Boat key and customer documents.	-
+lib/testing/runner/guard-wiring.test.ts#8	keep	no	Rule over both real hook files: without it direct type checks and builds overload the shared machine.	-
+lib/testing/runner/guard-wiring.test.ts#9	keep	no	Rule over both real hook files: a second stack breaks every worktree's tests.	-
+lib/testing/runner/guard-wiring.test.ts#10	keep	no	Rule over both real hook files: a renamed tool or matcher silently lets threads start on a full machine.	-
+lib/testing/runner/guard-wiring.test.ts#11	keep	yes	Rule over both real hook files: without it a branch migrates the stack every worktree shares.	-
+lib/testing/runner/guard-wiring.test.ts#12	keep	no	Rule over both real hook files: without it a simulator boots on a full Mac.	-
+lib/testing/runner/guard-wiring.test.ts#13	keep	yes	Rule over the real settings: a dropped deny line opens a secret file to Claude's file tools.	-
+lib/testing/runner/guard-wiring.test.ts#14	keep	no	Rule over both real hook files: without it an agent kills other agents' runs by pattern.	-
+lib/testing/runner/heavy-command.test.ts#1	rows	no	Keep `tsc --noEmit`, and one row each with bunx, the node path, timeout, `&&`, cd to a subfolder and `bash -lc`; the rest repeats them.	heavy-command.test.ts#7
+lib/testing/runner/heavy-command.test.ts#2	rows	no	Keep `eslint .`, one single file, one xargs form and the subshell cd; drop the other rows, the file count and the later duplicates.	heavy-command.test.ts#2 kept rows
+lib/testing/runner/heavy-command.test.ts#3	rows	no	Keep `bunx next build`; the other six rows repeat the launcher parser.	heavy-command.test.ts#1 launcher rows
+lib/testing/runner/heavy-command.test.ts#4	delete	no	A refusal of a sanctioned command is loud at its first use, and the hook case passes one.	heavy-command.test.ts#7
+lib/testing/runner/heavy-command.test.ts#5	delete	no	A false refusal names the way out and is noticed at once.	loud refusal
+lib/testing/runner/heavy-command.test.ts#6	delete	no	A false refusal in another folder is noticed at once.	loud refusal
+lib/testing/runner/heavy-command.test.ts#7	keep	no	Proves the real hook refuses with exit 2 and passes a sanctioned call; otherwise the guard is silently off.	-
+lib/testing/runner/heavy-command.test.ts#8	keep	no	Rule over the real scripts: a package script that loses its slot overloads the shared machine, and the guard lets it through.	-
+lib/testing/runner/heavy-command.test.ts#9	delete	no	The real heavy.ts run on a limited machine proves the main case.	heavy-slot.test.ts#19
+lib/testing/runner/heavy-command.test.ts#10	delete	no	A missing heap ends lint or build with an out-of-memory error.	loud failure in CI
+lib/testing/runner/heavy-command.test.ts#11	delete	no	A heap too small ends the build with an out-of-memory error, before anything ships.	loud failure of the build
+lib/testing/runner/heavy-command.test.ts#12	rows	yes	Keep parts count, paths and ignores of a run without arguments: a lost part skips lint silently. Drop heap numbers and five flag rows.	heavy-command.test.ts#14
+lib/testing/runner/heavy-command.test.ts#13	delete	no	Only the speed of the lint job.	nothing, accepted
+lib/testing/runner/heavy-command.test.ts#14	keep	yes	A folder that falls into no part is never linted again, and CI stays green.	-
+lib/testing/runner/heavy-slot-leftovers.test.ts#1	rows	no	Keep the two `after` rows: real launchers register commands so none outlives its slot. Drop both `during` rows, which stage a kill inside one write.	heavy-slot-leftovers.test.ts#2
+lib/testing/runner/heavy-slot-leftovers.test.ts#2	keep	no	A type check left behind without a slot held 5.7 GB for 19 minutes while the next one started beside it.	-
+lib/testing/runner/heavy-slot-leftovers.test.ts#3	delete	no	A rarer nesting of the same clean-up.	heavy-slot-leftovers.test.ts#2
+lib/testing/runner/heavy-slot-leftovers.test.ts#4	delete	no	Same group signal with the launcher killed instead of the owner.	heavy-slot-leftovers.test.ts#2
+lib/testing/runner/heavy-slot-leftovers.test.ts#5	delete	no	An unwritable cache folder is a freak state.	nothing, accepted
+lib/testing/runner/heavy-slot-leftovers.test.ts#6	delete	no	An unremovable folder is a freak state; the stale-record danger is proven separately.	heavy-slot-leftovers.test.ts#8
+lib/testing/runner/heavy-slot-leftovers.test.ts#7	delete	no	A wrongly ended command fails its run visibly.	loud failure
+lib/testing/runner/heavy-slot-leftovers.test.ts#8	keep	no	A stale record whose number was reused would make the slot kill an unrelated process, such as another agent's work.	-
+lib/testing/runner/heavy-slot.test.ts#1	delete	no	A nested command that waits for its own slot hangs at the first use.	loud failure; heavy-slot.test.ts#12 for the missing flock
+lib/testing/runner/heavy-slot.test.ts#2	keep	yes	CI's Lint runs its parts here: a lost exit code or a part never run turns a failed lint green.	-
+lib/testing/runner/heavy-slot.test.ts#3	delete	no	The run is rejected either way; only the moment differs.	heavy-slot.test.ts#2; loud rejection
+lib/testing/runner/heavy-slot.test.ts#4	delete	no	The replay from an idle machine derives the same counts and compares them with the measured peak.	heavy-slot.test.ts#10
+lib/testing/runner/heavy-slot.test.ts#5	delete	no	Pinned numbers of the room rule that the replay checks as a whole.	heavy-slot.test.ts#10
+lib/testing/runner/heavy-slot.test.ts#6	delete	no	The PC replay starts exactly one command, without measured room.	heavy-slot.test.ts#10
+lib/testing/runner/heavy-slot.test.ts#7	delete	no	The load line is the admission rule's own case.	machine-room.test.ts#12
+lib/testing/runner/heavy-slot.test.ts#8	delete	no	A machine without the watch is a setup fault with a printed warning.	heavy-slot.test.ts#10 (unwatched count)
+lib/testing/runner/heavy-slot.test.ts#9	rows	no	Keep the spacing refusal and both startedTogether orders: four starts on one reading took the load to 300. Drop tie, empty, unknown-slot and capacity assertions.	heavy-slot.test.ts#10
+lib/testing/runner/heavy-slot.test.ts#10	keep	no	A cost or count set too low lets more checks start than memory holds, which stalled all agents.	-
+lib/testing/runner/heavy-slot.test.ts#11	delete	no	Tuned numbers of the unit phase; the whole-command rule is proven.	heavy-slot.test.ts#10
+lib/testing/runner/heavy-slot.test.ts#12	keep	no	Without flock nothing limits heavy commands; the earlier version warned and ran, silently for agents.	-
+lib/testing/runner/heavy-slot.test.ts#13	keep	no	The lock itself: a slot that two owners can take removes the limit without any sign.	-
+lib/testing/runner/heavy-slot.test.ts#14	delete	no	A lost phase mark only makes the next command wait longer.	nothing, accepted
+lib/testing/runner/heavy-slot.test.ts#15	delete	no	The freed slot after a killed owner is proven with the command it started.	heavy-slot-leftovers.test.ts#2
+lib/testing/runner/heavy-slot.test.ts#16	delete	no	The slot no longer wraps the process, so exit code 197 cannot be misread.	heavy-slot.test.ts#2
+lib/testing/runner/heavy-slot.test.ts#17	delete	no	Fairness between waiters: a worse order, nothing lost.	nothing, accepted
+lib/testing/runner/heavy-slot.test.ts#18	delete	no	Needs a stopped watch, or a failed ps, at a full machine.	machine-room.test.ts#24
+lib/testing/runner/heavy-slot.test.ts#19	keep	no	A type check that starts on the PC took the memory of all agents in four overloads.	-
+lib/testing/runner/heavy-slot.test.ts#20	keep	no	A lint of few files beside a build stalled the PC; this proves the real lint script waits.	-
+lib/testing/runner/heavy-slot.test.ts#21	delete	no	A reused process number after a kill is rare, and the wait is printed.	nothing, accepted
+lib/testing/runner/heavy-slot.test.ts#22	rows	no	Keep `dead`: a killed waiter's ticket would block every heavy command on the machine. Drop `zombie`, a staged ps answer.	heavy-slot.test.ts#22 dead row
+lib/testing/runner/heavy-slot.test.ts#23	delete	no	Cancellation in a window of milliseconds; a ticket left behind is cleaned as a dead one.	heavy-slot.test.ts#22
+lib/testing/runner/heavy-slot.test.ts#24	delete	no	A ticket left behind by a cancelled waiter is cleaned as a dead one.	heavy-slot.test.ts#22
+lib/testing/runner/interrupted-run-recovery.test.ts#1	delete	no	A rarely used manual repair command; its status is typed and the result is printed.	types; nothing, accepted
+lib/testing/runner/interrupted-run-recovery.test.ts#2	delete	no	Input guards of a manual command.	nothing, accepted
+lib/testing/runner/interrupted-run-recovery.test.ts#3	delete	no	A clean-up of an already cleaned world finds nothing.	nothing, accepted
+lib/testing/runner/interrupted-run-recovery.test.ts#4	delete	no	The identity check has its own test; the rest is one comparison.	runs/archive-state.test.ts
+lib/testing/runner/interrupted-run-recovery.test.ts#5	delete	no	A running owner's lock already refuses a second operation.	workspace-test-lock.test.ts; workspace-lock-release.test.ts
+lib/testing/runner/interrupted-run-recovery.test.ts#6	rows	no	Keep one row: without the recorded ownership the interrupted run's test world is never cleaned. The three rows differ only in an error text.	interrupted-run-recovery.test.ts#6 kept row
+lib/testing/runner/interrupted-run-recovery.test.ts#7	delete	no	Repeating a manual repair; only recorded times are at stake.	nothing, accepted
+lib/testing/runner/interrupted-run-recovery.test.ts#8	delete	no	The order is proven by the retained-ownership case.	interrupted-run-recovery.test.ts#6
+lib/testing/runner/interrupted-run-recovery.test.ts#9	delete	no	Two write failures in a row in a manual command; it fails loudly.	nothing, accepted
+lib/testing/runner/machine-room.test.ts#1	rows	no	Keep the PC's four pairs: they catch a start cost dropped from the comparison. Drop the other three machines, which only change the floor.	machine-room.test.ts#1 PC row
+lib/testing/runner/machine-room.test.ts#2	delete	no	Tuned numbers of one machine; a wrong one refuses visibly or admits one thread more.	nothing, accepted
+lib/testing/runner/machine-room.test.ts#3	delete	no	The Mac numbers used elsewhere, or not at all, show at the first thread start.	nothing, accepted
+lib/testing/runner/machine-room.test.ts#4	delete	no	A replay with other numbers of the same comparison.	machine-room.test.ts#1; heavy-slot.test.ts#10
+lib/testing/runner/machine-room.test.ts#5	delete	no	The PC replay starts its only command without measured room.	heavy-slot.test.ts#10
+lib/testing/runner/machine-room.test.ts#6	delete	no	The replay lets each command grow to zero, half and all of its peak.	heavy-slot.test.ts#10
+lib/testing/runner/machine-room.test.ts#7	delete	no	Tuned reservation; losing it only makes a command wait longer.	nothing, accepted
+lib/testing/runner/machine-room.test.ts#8	delete	no	The real lint script waits under the same numbers.	heavy-slot.test.ts#20
+lib/testing/runner/machine-room.test.ts#9	delete	no	Same device cost against the floor.	machine-room.test.ts#1 device pair
+lib/testing/runner/machine-room.test.ts#10	delete	no	A blocked reading refuses all four kinds in the timeout case too.	machine-room.test.ts#23
+lib/testing/runner/machine-room.test.ts#11	delete	no	The real hook refuses a thread above the load line; the rest is wording.	child-start.test.ts#10
+lib/testing/runner/machine-room.test.ts#12	keep	no	Without the load line six checks started together and took the VM to load 74.	-
+lib/testing/runner/machine-room.test.ts#13	delete	no	A wrong refusal at memory pressure warn is visible and names the pressure.	loud refusal
+lib/testing/runner/machine-room.test.ts#14	delete	no	A short loop whose fault shows at the first wait.	nothing, accepted
+lib/testing/runner/machine-room.test.ts#15	delete	no	An unwatched machine is a setup fault that every message names.	child-start.test.ts#10
+lib/testing/runner/machine-room.test.ts#16	delete	no	The thread refusal runs through the real hook; the others only keep going.	child-start.test.ts#10
+lib/testing/runner/machine-room.test.ts#17	rows	no	Keep `too little free space`: a stopped timer must not turn a hard refusal into admission. Drop the two other texts.	machine-room.test.ts#17 kept row
+lib/testing/runner/machine-room.test.ts#18	delete	no	A refusal here is visible and names the stopped timer.	loud refusal
+lib/testing/runner/machine-room.test.ts#19	delete	no	The real commands are refused on such a machine.	heavy-slot.test.ts#19
+lib/testing/runner/machine-room.test.ts#20	delete	no	A parser of a small answer; the real scripts read one in other cases.	child-start.test.ts#10; heavy-slot.test.ts#19
+lib/testing/runner/machine-room.test.ts#21	delete	no	The hook case reads the line from a watch script; a missing line refuses threads visibly.	child-start.test.ts#10
+lib/testing/runner/machine-room.test.ts#22	delete	no	The absent watch refuses in the hook case; the rest is the wording of causes.	child-start.test.ts#10
+lib/testing/runner/machine-room.test.ts#23	keep	no	A stalled machine read as unwatched admitted further heavy commands at load 60.	-
+lib/testing/runner/machine-room.test.ts#24	keep	no	A silent ps read as no heavy command, so a second one started on a stalled machine.	-
+lib/testing/runner/machine-room.test.ts#25	delete	no	A machine without python3 or ps cannot run our tools at all.	nothing, accepted
+lib/testing/runner/machine-room.test.ts#26	delete	no	Only the text of an install hint.	nothing, accepted
+lib/testing/runner/machine-room.test.ts#27	delete	no	A parser whose fault makes the gates refuse or wait.	nothing, accepted
+lib/testing/runner/machine-room.test.ts#28	delete	no	Undercounting a process tree only reserves more memory.	nothing, accepted
+lib/testing/runner/machine-room.test.ts#29	delete	no	A list of four words.	the StartKind type
+lib/testing/runner/pattern-kill.test.ts#1	rows	no	Keep pkill, killall, a pgrep-xargs pipe, `kill $(pgrep)`, an unrecorded variable, `kill -- -1` and `command pkill`; the other forty forms are deliberate evasion.	pattern-kill.test.ts#1 kept rows
+lib/testing/runner/pattern-kill.test.ts#2	delete	no	A false refusal is loud, and the hook case passes allowed commands.	pattern-kill.test.ts#3
+lib/testing/runner/pattern-kill.test.ts#3	rows	no	Keep one refused form, `kill 123`, a recorded `$!` variable and the unreadable input; drop the loop that starts a process for all eighty forms.	pattern-kill.test.ts#1
+lib/testing/runner/prepared-plan.test.ts#1	keep	yes	A filter that misses a spec would leave its tests out of a run that still passes.	-
+lib/testing/runner/prepared-plan.test.ts#2	delete	no	A plan that cannot be read or found stops every browser group at once.	loud failure (schema parse, missing file); prepared-plan.test.ts#3
+lib/testing/runner/prepared-plan.test.ts#3	keep	yes	A group run under another target's or group's plan would record proof for tests it did not run.	-
+lib/testing/runner/prepared-plan.test.ts#4	delete	yes	Escaping and exact match are proven for the discovery that uses the same filter.	prepared-plan.test.ts#1
