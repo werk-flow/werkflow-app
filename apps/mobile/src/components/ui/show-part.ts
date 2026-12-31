@@ -5,7 +5,7 @@ type Scrolls = { scrollTo: (to: { y: number; animated: boolean }) => void };
 type Part<Content> = { measureLayout: (content: Content, found: (x: number, y: number) => void) => void };
 
 /** What stays free above the part: as much as between two sections of a page. */
-const GAP = 16;
+export const GAP = 16;
 
 /**
  * For a screen: its `view` that scrolls, the `content` in it, and what brings a part of that to the top, without
@@ -16,19 +16,21 @@ export function useParts<View extends Scrolls, Content>() {
   const content = useRef<Content>(null);
   const shown = useRef<Part<Content>>(null);
   const latest = useRef(0);
-  const contentChanged = useCallback((): void => {
+  /** Returns the part that holds the page. */
+  const contentChanged = useCallback((): Part<Content> | null => {
     const request = ++latest.current;
-    if (!content.current) return;
     const part = shown.current;
+    if (!content.current) return part;
     part?.measureLayout(content.current, (_x, y) => {
       if (request === latest.current && shown.current === part)
         view.current?.scrollTo({ y: Math.max(0, y - GAP), animated: false });
     });
+    return part;
   }, []);
   const show = useCallback(
-    (part: Part<Content> | null): void => {
+    (part: Part<Content> | null): Part<Content> | null => {
       shown.current = part;
-      contentChanged();
+      return contentChanged();
     },
     [contentChanged],
   );
