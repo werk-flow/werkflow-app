@@ -1,0 +1,173 @@
+tests/ui-contracts/absences.spec.ts#1	keep	yes	The office no longer sees which planned visits a saved sickness hits, or a Plantafel link leads to the wrong day.	-
+tests/ui-contracts/absences.spec.ts#2	keep	yes	A failed read of the visits looks like a failed report, so the sickness is entered twice.	-
+tests/ui-contracts/absences.spec.ts#3	rows	yes	Drop the three-month entry of OFFICE_NOTES: same wording function as the approvals. Keep all seven dialogs, OWN_NOTES and the other two office entries.	approvals.spec.ts#3 proves the office wording for several months
+tests/ui-contracts/absences.spec.ts#4	keep	yes	An unread vacation overlap is shown as no overlap, so approved leave stays booked beside the sickness.	-
+tests/ui-contracts/absences.spec.ts#5	keep	yes	When neither check could be read, a saved sickness names only one of them or looks failed.	-
+tests/ui-contracts/absences.spec.ts#6	delete	yes	Both notes together in the own report; the same two notes are already shown together and each one alone.	absences.spec.ts#5 (both notes, by the person); #3 and #4 (each sentence, by the person)
+tests/ui-contracts/absences.spec.ts#7	keep	yes	After a failed refresh an outdated empty section invites the person to report the same sickness again.	-
+tests/ui-contracts/absences.spec.ts#8	keep	no	A refused period loses its explanation on an unrelated edit, or keeps it after the dates changed.	-
+tests/ui-contracts/absences.spec.ts#9	move	no	Move only this: after evidence.click() in #8, expect the evidence checkbox to be focused while the refusal stays. The rest repeats #8.	absences.spec.ts#8
+tests/ui-contracts/absences.spec.ts#10	delete	no	Same field-error rules in the Berufsschule form; a stale error there corrects itself on the next submit.	absences.spec.ts#8 (focus on the refused dates, cleared by a date change)
+tests/ui-contracts/absences.spec.ts#11	delete	no	Positions and widths of the absence rows; no action or value depends on them.	nothing, accepted
+tests/ui-contracts/absences.spec.ts#12	delete	no	Exact pixels of a registry checkbox in the field-worker size; a smaller box still works.	axe target-size (24 px) in the employee surface audit, opener field.sickness-report; 24 to 44 px: nothing, accepted
+tests/ui-contracts/absences.spec.ts#13	keep	yes	A dialog stops marking days on which the person is already away, so leave or sickness is entered over it.	-
+tests/ui-contracts/absences.spec.ts#14	keep	yes	The second dialog loses its away marks or shows unread absences as free days.	-
+tests/ui-contracts/acceptance-in-flight.spec.ts#1	delete	no	Tests a capture helper; a broken wait stops the loading captures and skeleton specs with a timeout.	loud failure: acceptance-states and the skeleton specs that call watchInFlight
+tests/ui-contracts/account-deletion.spec.ts#1	keep	yes	A request or its withdrawal gives no answer, unlocks before the server confirmed, or names the wrong organization.	-
+tests/ui-contracts/account-deletion.spec.ts#2	keep	yes	A refused deletion request still shows as requested, so the person waits for nothing.	-
+tests/ui-contracts/account-deletion.spec.ts#3	keep	yes	An Admin is offered a personal request, or a way to delete an organization that cannot be deleted.	-
+tests/ui-contracts/account-deletion.spec.ts#4	keep	yes	A failed read offers a new request although one may already be running.	-
+tests/ui-contracts/account-security.spec.ts#1	rows	yes	Drop the 52 px height, the bounding-rect order and every primary() assertion. Keep autocomplete, the marked wrong password and the cleared password after Zurück.	primary-actions audit (expectPrimaryActions) for the filled button; layout: nothing, accepted
+tests/ui-contracts/account-security.spec.ts#2	delete	no	Spacing and box positions of the account cards.	nothing, accepted
+tests/ui-contracts/account-security.spec.ts#3	keep	yes	Leaving the page or a failed mail read drops the typed code or blocks the password change.	-
+tests/ui-contracts/account-security.spec.ts#4	keep	yes	A code or error of the previous recipient stays in the field for the new recipient.	-
+tests/ui-contracts/account-security.spec.ts#5	keep	yes	A replaced code for the same inbox leaves the dead one in the field; only the expiry comparison catches this.	-
+tests/ui-contracts/account-security.spec.ts#6	keep	yes	A refusal for the previous recipient marks the empty field of the new one.	-
+tests/ui-contracts/account-security.spec.ts#7	keep	yes	A late refusal reopens an email change that was cancelled elsewhere.	-
+tests/ui-contracts/account-security.spec.ts#8	keep	yes	A failed first mail read offers to start a second change, or blocks the password change.	-
+tests/ui-contracts/account-security.spec.ts#9	keep	yes	A refresh or a failed save deletes the typed address, or the page shows another address than the saved one.	-
+tests/ui-contracts/account-security.spec.ts#10	rows	yes	Drop the row "too many wrong codes"; its end and message are proven elsewhere and the reset is shared. Keep the other three rows.	auth-url-session.spec.ts#10 (end and message); the kept rows (blank new start)
+tests/ui-contracts/accounting-settings.spec.ts#1	rows	yes	Drop both boundingBox assertions (44 px, same line). Keep open and folded cases, the count, and focus on the folded invalid row.	layout: nothing, accepted
+tests/ui-contracts/accounting-settings.spec.ts#2	keep	yes	A first save proposes example accounts, or an invalid account is not marked beside its field.	-
+tests/ui-contracts/accounting-settings.spec.ts#3	keep	yes	An unreadable mapping opens as a blank form, and saving it overwrites the real accounts.	-
+tests/ui-contracts/accounting-settings.spec.ts#4	keep	yes	A lost answer saves twice, a later edit is overwritten, or a stale save wins silently.	-
+tests/ui-contracts/accounting-settings.spec.ts#5	rows	yes	Drop the page.screenshot calls; nobody compares them. Keep edits kept, saving blocked, and retry.	nothing, accepted (uncompared pictures)
+tests/ui-contracts/accounting-settings.spec.ts#6	keep	yes	A reverted edit saves an old account over the fresh version.	-
+tests/ui-contracts/accounting-settings.spec.ts#7	delete	no	Only where the row stands after saving; the value itself is safe.	accounting-settings.spec.ts#5 (kept edits and open form)
+tests/ui-contracts/accounting-settings.spec.ts#8	delete	no	Order of focus between visible and folded invalid rows; both ways reach the error.	accounting-settings.spec.ts#1 (focus on the invalid folded row)
+tests/ui-contracts/accounting-settings.spec.ts#9	delete	no	Position of the first field after loading.	skeleton geometry audit for /einstellungen/buchhaltung
+tests/ui-contracts/accounting-settings.spec.ts#10	delete	no	Height of the customer numbers after loading.	skeleton geometry audit for /einstellungen/buchhaltung
+tests/ui-contracts/accounting-settings.spec.ts#11	delete	yes	Takes uncompared pictures; its few assertions repeat other cases.	accounting-settings.spec.ts#1 and #2 (both roles, invalid focus)
+tests/ui-contracts/accounting-settings.spec.ts#12	delete	no	Opens the registry month picker for a picture.	the registry select and its own contracts
+tests/ui-contracts/accounting-settings.spec.ts#13	delete	yes	Takes uncompared pictures of the loading, failed and first-save states.	accounting-settings.spec.ts#2 and #3; skeleton geometry audit
+tests/ui-contracts/accounting-settings.spec.ts#14	rows	yes	Keep only buero at 375; the other three role and width rows run identical steps. Drop capture() and all its calls.	accounting-settings.spec.ts#2 (admin page); lib/settings/accounting-actions.test.ts#1 (role rule)
+tests/ui-contracts/accounting-settings.spec.ts#15	rows	yes	Drop captureNumberReview. Keep search readable and editing refused while the saved range is unknown.	nothing, accepted (uncompared pictures)
+tests/ui-contracts/accounting-settings.spec.ts#16	keep	no	A failed count takes the focus from the search while the office types.	-
+tests/ui-contracts/accounting-settings.spec.ts#17	rows	yes	Drop captureNumberReview. Keep the rows and the blocked second edit until retry.	nothing, accepted (uncompared pictures)
+tests/ui-contracts/accounting-settings.spec.ts#18	keep	no	A background read disables the row or drops keyboard focus just before the press.	-
+tests/ui-contracts/accounting-settings.spec.ts#19	delete	yes	The signal is proven in SQL; here the fixture itself emits it.	supabase/tests/accounting_accounts.sql "the customer number must signal other office sessions"; live-view table convention tests
+tests/ui-contracts/accounting-settings.spec.ts#20	rows	yes	Drop captureNumberReview. Keep the identifying detail from row to dialog: a number must not reach the wrong namesake.	nothing, accepted (uncompared pictures)
+tests/ui-contracts/accounting-settings.spec.ts#21	delete	yes	The fixture implements this search itself, so the case proves the fixture.	supabase/tests/accounting_accounts.sql (limit, total, exact number); accounting-settings.spec.ts#20 (description)
+tests/ui-contracts/accounting-settings.spec.ts#22	rows	yes	Drop captureNumberReview. Keep the refusal to assign between customers nobody can tell apart.	nothing, accepted (uncompared pictures)
+tests/ui-contracts/accounting-settings.spec.ts#23	rows	yes	Drop captureNumberReview. Keep the typed number and the blocked save until recovery.	nothing, accepted (uncompared pictures)
+tests/ui-contracts/accounting-settings.spec.ts#24	rows	yes	Drop captureNumberReview. Keep that overlong DATEV values are refused, never cut and saved.	nothing, accepted (uncompared pictures)
+tests/ui-contracts/accounting-settings.spec.ts#25	rows	yes	Drop captureNumberReview. Keep that switching to a surname neither cuts the value nor hides its 30-character limit.	nothing, accepted (uncompared pictures)
+tests/ui-contracts/accounting-settings.spec.ts#26	delete	no	Which field is marked on blur; submitting still refuses and focuses the first error.	accounting-settings.spec.ts#14 and #24 (refusal and focus on submit)
+tests/ui-contracts/accounting-settings.spec.ts#27	keep	no	The link from a month with a missing account opens a page where that account stays folded away.	-
+tests/ui-contracts/accounting-settings.spec.ts#28	delete	no	Second month link while the settings are already open; rare, and the office can unfold the row.	accounting-settings.spec.ts#27 (the link opens and focuses the account)
+tests/ui-contracts/ai-settings.spec.ts#1	keep	yes	The switch gives no answer at once, or unlocks before the server state confirms it.	-
+tests/ui-contracts/ai-settings.spec.ts#2	delete	no	Two admins switch the same setting within one save; the next read corrects the display.	nothing, accepted
+tests/ui-contracts/ai-settings.spec.ts#3	delete	no	Another order of the same race between two admins; the next read corrects the display.	nothing, accepted
+tests/ui-contracts/ai-settings.spec.ts#4	keep	yes	A refused switch still shows the AI as on, or gives no reason.	-
+tests/ui-contracts/approvals.spec.ts#1	keep	yes	A refused approval still counts as approved, or the card disappears without a reason.	-
+tests/ui-contracts/approvals.spec.ts#2	keep	yes	The office reads "approved" before the server accepted the leave.	-
+tests/ui-contracts/approvals.spec.ts#3	rows	yes	Drop the entry closedMonths: undefined. Keep one month, several months, unread and none.	approvals.spec.ts#5 (an approver who may not learn of closed months reads nothing)
+tests/ui-contracts/approvals.spec.ts#4	keep	yes	A person who became Büro meanwhile misses the closed-month note.	-
+tests/ui-contracts/approvals.spec.ts#5	keep	yes	An approver without office rights learns about closed months or visits.	-
+tests/ui-contracts/approvals.spec.ts#6	keep	yes	The remaining leave is missing in the preview, or a role without the calendar is offered its link.	-
+tests/ui-contracts/approvals.spec.ts#7	keep	yes	A rejection goes out without a reason, or a refusal deletes the typed reason.	-
+tests/ui-contracts/approvals.spec.ts#8	keep	yes	A failed first read looks like no open approvals.	-
+tests/ui-contracts/approvals.spec.ts#9	keep	yes	Stale requests can be decided after a failed refresh.	-
+tests/ui-contracts/approvals.spec.ts#10	delete	no	Placeholders and positions while lazy sections download.	skeleton geometry and layout audits for /zeiterfassung
+tests/ui-contracts/approvals.spec.ts#11	delete	no	Footer buttons in view on a phone, measured again.	expectDialogFits in the surface audit, opener time.vacation-reason
+tests/ui-contracts/audit-measures.spec.ts#1	keep	no	The dialog measure stops failing on wide, too tall or clipped dialogs, so every dialog audit passes silently.	-
+tests/ui-contracts/audit-measures.spec.ts#2	keep	no	The dialog measure accepts a confirmation whose footer scrolls out of reach.	-
+tests/ui-contracts/audit-measures.spec.ts#3	keep	no	The page measure accepts sideways scrolling without a declared region, or a wide table on a phone.	-
+tests/ui-contracts/audit-measures.spec.ts#4	delete	no	Marker size of a cosmetic check.	nothing, accepted
+tests/ui-contracts/audit-measures.spec.ts#5	keep	no	The axe pass stops reporting violations, so every accessibility audit passes silently.	-
+tests/ui-contracts/audit-measures.spec.ts#6	delete	no	The wait only prevents false alarms, which show up loudly; axe itself also reports a missing title.	loud failure: the surface audits; axe rule document-title
+tests/ui-contracts/audit-measures.spec.ts#7	keep	no	The keyboard path accepts focus outside the dialog or a missing focus trap.	-
+tests/ui-contracts/audit-measures.spec.ts#8	keep	no	The keyboard path accepts focus on any control, so a broken declared start passes silently.	-
+tests/ui-contracts/audit-measures.spec.ts#9	keep	no	Rows of a read that replaced an aborted one are not counted, so the lab budget passes silently.	-
+tests/ui-contracts/audit-measures.spec.ts#10	delete	no	Counts script names; a wrong count turns the lab budgets red.	lib/testing/lab-shapes.test.ts and lab-evidence.test.ts; loud failure of the lab budgets
+tests/ui-contracts/audit-measures.spec.ts#11	delete	no	Fallback for an unknown script; it counts more, so a fault turns the budget red.	loud failure: the lab budgets
+tests/ui-contracts/audit-measures.spec.ts#12	keep	no	A saving step ends before the reads of its own live change, so the budgets miss them silently.	-
+tests/ui-contracts/audit-measures.spec.ts#13	keep	no	A lost live change records a cheaper step instead of failing, or the diagnosis prints row values.	-
+tests/ui-contracts/audit-measures.spec.ts#14	rows	no	Keep "slow start mark", drop "start mark": the slow mark is the stricter form of the same boundary.	the kept row "slow start mark"
+tests/ui-contracts/audit-measures.spec.ts#15	rows	no	Keep "slow end mark", drop "end engine counts": the slow mark is the stricter form of the same boundary.	the kept row "slow end mark"
+tests/ui-contracts/audit-measures.spec.ts#16	keep	no	The page audit stops rejecting nested Cards, a hard design rule nothing else checks.	-
+tests/ui-contracts/audit-measures.spec.ts#17	delete	no	Same Card rule inside dialogs; a miss is cosmetic.	audit-measures.spec.ts#16 covers the page rule; dialogs: nothing, accepted
+tests/ui-contracts/audit-measures.spec.ts#18	rows	no	Keep: two fills fail; view and dialog counted apart with baseline limits; clock dock and toggles exempt. Drop primaryView strings, hover/active, opacity, hidden, class-form, inline-colour.	drift-measures.spec.ts cases on filledPrimaryActions; dropped probes: nothing, accepted
+tests/ui-contracts/aufgaben.spec.ts#1	keep	yes	The own personnel section mounts twice while tasks load, which drops an open upload and reads twice.	-
+tests/ui-contracts/aufgaben.spec.ts#2	delete	no	Header height while loading, in two themes.	skeleton geometry audit for /aufgaben
+tests/ui-contracts/aufgaben.spec.ts#3	rows	no	Keep 375 and 1280, drop 320, 768 and 1920. Drop the top() comparison and checkWorkerTargets.	skeleton geometry audit and expectTouchTargets for /aufgaben as employee
+tests/ui-contracts/aufgaben.spec.ts#4	keep	no	A refresh removes the chosen area and leaves the worker on an empty list without a switch.	-
+tests/ui-contracts/aufgaben.spec.ts#5	rows	no	Drop the scrollWidth check. Keep the direct link to the returned report and its correction text.	layout: nothing, accepted
+tests/ui-contracts/aufgaben.spec.ts#6	keep	no	A failed first read tells the worker that nothing is due.	-
+tests/ui-contracts/aufgaben.spec.ts#7	delete	no	Clipping and column alignment of the visit number.	nothing, accepted
+tests/ui-contracts/aufgaben.spec.ts#8	delete	no	Alignment of notice buttons and the unread marker.	nothing, accepted
+tests/ui-contracts/aufgaben.spec.ts#9	delete	no	Row and preview print the same target label; the opened report names its work again.	aufgaben.spec.ts#11 (the preview follows the row and shows its target)
+tests/ui-contracts/aufgaben.spec.ts#10	keep	no	Back and forward lose the tab, or a filter without matches cannot be reset.	-
+tests/ui-contracts/aufgaben.spec.ts#11	rows	no	Keep 1280, drop 1920: both widths use the same split view.	the kept row 1280
+tests/ui-contracts/aufgaben.spec.ts#12	delete	no	Opens the notices by URL and counts read and unread rows.	aufgaben.spec.ts#10 (tab in the URL); a5-aufgaben-qualifikationen.spec.ts A5-01 to A5-04 (unread rows)
+tests/ui-contracts/aufgaben.spec.ts#13	delete	no	Button width during a write that is safe to repeat.	a5-aufgaben-qualifikationen.spec.ts A5-01 to A5-04 ("Alle als gelesen markieren" clears every row)
+tests/ui-contracts/aufgaben.spec.ts#14	keep	no	After a failed refresh the office decides on outdated tasks.	-
+tests/ui-contracts/aufgaben.spec.ts#15	keep	yes	The previous company's task stays visible after a switch.	-
+tests/ui-contracts/aufgaben.spec.ts#16	keep	yes	A failed read of the personnel tasks looks like none, or its retry reloads the whole page.	-
+tests/ui-contracts/aufgaben.spec.ts#17	delete	no	Wrapping of a long name, the button below it and the button style.	nothing, accepted
+tests/ui-contracts/aufgaben.spec.ts#18	delete	no	A corrected field keeps its old error until the next submit; nothing is lost.	nothing, accepted
+tests/ui-contracts/aufgaben.spec.ts#19	keep	yes	The error of one confirmation shows at another row, so the person thinks the wrong one failed.	-
+tests/ui-contracts/aufgaben.spec.ts#20	keep	yes	A refused confirmation vanishes with its row, so the person believes it was saved.	-
+tests/ui-contracts/aufgaben.spec.ts#21	delete	yes	The refusal also has to go when the upload opens in the next case.	aufgaben.spec.ts#22
+tests/ui-contracts/aufgaben.spec.ts#22	keep	yes	The empty section disappears together with a refusal or an open evidence upload.	-
+tests/ui-contracts/aufgaben.spec.ts#23	delete	no	Wrapping of a long file name.	nothing, accepted
+tests/ui-contracts/aufgaben.spec.ts#24	delete	no	Exact 44 px reach of registry field labels; a tap on the field itself still works.	axe target-size (24 px) in the employee surface audit, opener field.evidence-upload; labels: nothing, accepted
+tests/ui-contracts/auth-url-session.spec.ts#1	keep	yes	A crafted link signs a person in to a foreign account or signs them out.	-
+tests/ui-contracts/auth-url-session.spec.ts#2	keep	yes	A crafted link to the reset page creates a session from its tokens.	-
+tests/ui-contracts/auth-url-session.spec.ts#3	keep	yes	The reset sets a password for the account in the link, not for the confirmed one.	-
+tests/ui-contracts/auth-url-session.spec.ts#4	keep	yes	A refused sign-in code is not marked, so the person cannot see what to correct.	-
+tests/ui-contracts/auth-url-session.spec.ts#5	keep	yes	A late refusal marks the newly typed code as wrong and stops the sign-in.	-
+tests/ui-contracts/auth-url-session.spec.ts#6	rows	yes	Drop the row "a fault of Auth": same sentence and same branch as "no connection to Auth". Keep the others.	the kept row "no connection to Auth"
+tests/ui-contracts/auth-url-session.spec.ts#7	delete	no	Digit boxes, step list and countdown positions on a phone.	nothing, accepted
+tests/ui-contracts/auth-url-session.spec.ts#8	keep	yes	In the email change a server fault is shown as a wrong code.	-
+tests/ui-contracts/auth-url-session.spec.ts#9	rows	yes	Keep auth-url-email-new, drop auth-url-email-current: both steps run the same wizard and useCodeFailure hook.	the kept row; auth-url-session.spec.ts#5 (the same hook at sign-in)
+tests/ui-contracts/auth-url-session.spec.ts#10	keep	yes	After too many codes the person stays in a dead step without a way to start again.	-
+tests/ui-contracts/auth-url-session.spec.ts#11	keep	yes	The pending email change loses its status button, or a refresh leaves the old sentence standing.	-
+tests/ui-contracts/automation-case-pdf.spec.ts#1	keep	yes	The office saves or sends a PDF with an outdated phone number, or every refresh rebuilds it.	-
+tests/ui-contracts/automation-case-pdf.spec.ts#2	delete	no	One more field of the same printed-photo list that decides when the PDF is rebuilt.	automation-case-pdf.spec.ts#3 (a changed reading rebuilds, a new URL does not)
+tests/ui-contracts/automation-case-pdf.spec.ts#3	keep	yes	A renewed photo address rebuilds the PDF each time, or a new reading leaves the old PDF.	-
+tests/ui-contracts/automation-case-pdf.spec.ts#4	delete	no	The page hides the action by the nullable "sent" type; the PDF route answers 404 for an unsent case.	loud failure: 404 in app/api/automationen/[caseId]/pdf/route.ts
+tests/ui-contracts/automation-case-pdf.spec.ts#5	rows	no	Drop capture(), toBeInViewport and convertTop. Keep both widths (menu on the phone, button on desktop), retry, same bytes and file name.	layout and pictures: nothing, accepted
+tests/ui-contracts/automation-case.spec.ts#1	keep	no	An unsent case offers Umwandeln, or the reminder does not lead to the link for the customer.	-
+tests/ui-contracts/automation-case.spec.ts#2	rows	yes	Drop scrollWidth, toBeInViewport and both boundingBox checks. Keep text without markup or link, tel and geo links, and focus after the viewer.	layout: nothing, accepted
+tests/ui-contracts/automation-case.spec.ts#3	rows	yes	Keep 375, drop 1280. Drop the top comparison and the width checks. Keep values as plain text without links.	the kept row 375; layout: nothing, accepted
+tests/ui-contracts/automation-case.spec.ts#4	delete	no	The same failed photo and retry in the tile.	automation-case.spec.ts#5 (failure in the tile and the next try)
+tests/ui-contracts/automation-case.spec.ts#5	keep	no	A broken photo leaves the viewer open and empty, with the focus lost.	-
+tests/ui-contracts/automation-case.spec.ts#6	keep	yes	A photo the office replaced stays visible.	-
+tests/ui-contracts/automation-case.spec.ts#7	delete	no	Route and call links again, with one of them missing.	automation-case.spec.ts#2 (both links) and #8 (no link for an uncallable number)
+tests/ui-contracts/automation-case.spec.ts#8	keep	yes	A case that became work can be deleted, or a number nobody can be reached at becomes a call link.	-
+tests/ui-contracts/automation-case.spec.ts#9	keep	yes	The office deletes a case that the customer sent while the confirmation was open.	-
+tests/ui-contracts/automation-case.spec.ts#10	keep	no	After a failed refresh the office acts on an outdated case, or a failed first read has no retry.	-
+tests/ui-contracts/automation-case.spec.ts#11	keep	no	The request for more photos is saved, but the office never gets the link for the customer.	-
+tests/ui-contracts/automation-case.spec.ts#12	keep	yes	One person silently replaces a colleague's request that they never saw.	-
+tests/ui-contracts/automation-case.spec.ts#13	keep	no	The typed text is lost when somebody else ended the Anfrage, or a link nobody can use is offered.	-
+tests/ui-contracts/automation-case.spec.ts#14	delete	no	Rare order of a refresh before the refusal.	automation-case.spec.ts#16 (the refused withdrawal comes back with its reason)
+tests/ui-contracts/automation-case.spec.ts#15	rows	no	Keep 375, drop 1280. Drop scrollWidth and the filled-button check. Keep order, text without a link, and Erinnern.	the kept row 375; primary-actions audit
+tests/ui-contracts/automation-case.spec.ts#16	keep	yes	A withdrawal looks done although it was refused, or its warning about deleted photos is missing.	-
+tests/ui-contracts/automation-case.spec.ts#17	delete	yes	Asserts the same warning on the same read as the case before it.	automation-case.spec.ts#16
+tests/ui-contracts/automation-case.spec.ts#18	keep	yes	A confirmation opened for one request withdraws a newer one and deletes its photos.	-
+tests/ui-contracts/automation-case.spec.ts#19	delete	no	Contradictory wording beside a photo that is visible.	nothing, accepted
+tests/ui-contracts/automation-case.spec.ts#20	keep	yes	The answers to a further request are mixed up, or deleting the case ignores the customer's new photos.	-
+tests/ui-contracts/automations.spec.ts#1	keep	no	A press on a stage lists the wrong customers or gives no answer at once, on phone or desktop.	-
+tests/ui-contracts/automations.spec.ts#2	delete	no	Truncation of one line in the customer row.	nothing, accepted
+tests/ui-contracts/automations.spec.ts#3	delete	no	Spacing of the count for screen readers.	automations.spec.ts#1 (finds the stages as "Bereit 3 Kunden" and "Link gesendet 2 Kunden")
+tests/ui-contracts/automations.spec.ts#4	keep	no	Dragging the chart chooses a stage by accident, or the keyboard cannot move it.	-
+tests/ui-contracts/automations.spec.ts#5	keep	no	A keyboard user focuses a stage that stays out of sight.	-
+tests/ui-contracts/automations.spec.ts#6	keep	no	A failed refresh empties the list or closes an open dialog with typed text.	-
+tests/ui-contracts/automations.spec.ts#7	keep	no	An empty last page leaves the office without a way back to its customers.	-
+tests/ui-contracts/automations.spec.ts#8	keep	no	After creating a link the keyboard focus is lost, so sending needs a search.	-
+tests/ui-contracts/automations.spec.ts#9	rows	yes	Drop the button boundingBox block and the firstLine width check. Keep kept input, same repeat, addresses and copied text.	layout: nothing, accepted
+tests/ui-contracts/automations.spec.ts#10	keep	no	A reminder is offered to customers who are not due, or a failure cannot be tried again.	-
+tests/ui-contracts/automations.spec.ts#11	keep	no	An expired link offers no new one, or opens the dialog for another customer.	-
+tests/ui-contracts/automations.spec.ts#12	keep	yes	A refused deletion looks done, or the row leaves before the server answered.	-
+tests/ui-contracts/billing-parties.spec.ts#1	keep	yes	Parties can be saved on a stale service case, or its retry is out of reach and drops the choice.	-
+tests/ui-contracts/billing-parties.spec.ts#2	delete	yes	The same refusal and notice, without the newer read.	billing-parties.spec.ts#3
+tests/ui-contracts/billing-parties.spec.ts#3	keep	yes	A newer read silently replaces the chosen invoice recipient.	-
+tests/ui-contracts/billing-parties.spec.ts#4	keep	yes	A failed reread throws the choice away or leaves no way to go on.	-
+tests/ui-contracts/billing-parties.spec.ts#5	keep	yes	A recipient chosen during the reread is overwritten.	-
+tests/ui-contracts/billing-parties.spec.ts#6	keep	yes	The notice claims current data before it has arrived, so the office saves on old data.	-
+tests/ui-contracts/billing-parties.spec.ts#7	keep	yes	Saving after a failed reread sends an outdated version or fails without an explanation.	-
+tests/ui-contracts/billing-parties.spec.ts#8	keep	yes	Escape during the retry closes the dialog and loses the chosen recipient.	-
+tests/ui-contracts/billing-parties.spec.ts#9	keep	yes	A newer version before a failed reread replaces the kept recipient.	-
+tests/ui-contracts/billing-parties.spec.ts#10	delete	no	Footer in view and columns at two widths.	expectDialogFits in the surface audit, opener requests.billing-parties
+tests/ui-contracts/billing-parties.spec.ts#11	keep	yes	The Einsatzort's recipient is not sent, so the invoice goes to the wrong party.	-
