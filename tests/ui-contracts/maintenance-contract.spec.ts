@@ -15,6 +15,9 @@ const READY: World = { record: 'ready', plans: 'ready', files: 'ready', example:
 const PLANS_FAILED = 'Die Wartungspläne konnten nicht geladen werden';
 const FILES_FAILED = 'Die Dokumente dieses Wartungsvertrags konnten nicht geladen werden';
 const STALE = 'Diese Angaben konnten nicht aktualisiert werden und sind eventuell nicht mehr aktuell.';
+const PLANS_STALE =
+  'Die Wartungspläne konnten nicht aktualisiert werden und sind eventuell nicht mehr aktuell.';
+const FILES_STALE = 'Die Dokumente konnten nicht aktualisiert werden und sind eventuell nicht mehr aktuell.';
 
 /** Opens the record inside the real app shell. */
 async function openContract(
@@ -82,6 +85,8 @@ for (const width of [320, 375, 768, 1280, 1920])
     await expect(files).toBeAttached();
     await startSkeletonGeometry(page);
     const waiting = await readSkeletonGeometry(page);
+    // Nobody has counted the files yet.
+    await expect(files.getByText(/Dokumente & Bilder/)).toHaveText('Dokumente & Bilder');
     await page.evaluate(() => window.maintenanceContract?.releaseFiles?.());
     await expect(files).toHaveCount(0);
     const ready = await readSkeletonGeometry(page);
@@ -111,7 +116,8 @@ for (const role of ['admin', 'buero'] as const)
         await expect(main.getByText('Wartungsvertrag unterschrieben.pdf')).toBeVisible();
         await recordShot(page, info, name('long'));
         await answer(page, { record: 'failed', plans: 'failed' });
-        await expect(main.getByText(STALE)).toHaveCount(2);
+        await expect(main.getByText(STALE)).toHaveCount(1);
+        await expect(main.getByText(PLANS_STALE)).toBeVisible();
         await recordShot(page, info, name('stale'));
         await answer(page, { record: 'loading' });
         await answer(page, { record: 'failed' });
@@ -153,7 +159,7 @@ test('the record names its contract, its site and each plan, and leads on from t
   await expect(overdue).toContainText(
     'ANL-2026-001 · Gasbrennwertkessel, ANL-2026-002 · Kaskade aus drei Brennwertgeräten im Dachgeschoss',
   );
-  await expect(overdue).toHaveAttribute('href', /suche=WP-2026-1|WP-2026-1/);
+  await expect(overdue).toHaveAttribute('href', '/service/wartung?q=WP-2026-1');
   await main.getByRole('button', { name: 'Weiter' }).click();
   expect(await page.evaluate(() => window.listNavigationContract.requests)).toEqual([
     '/service/wartung/vertraege/WDV-2026-007?page=2',
@@ -188,6 +194,25 @@ test('a failed refresh keeps the contract without its links, and the retry bring
   await expect(call).toHaveCount(2);
 });
 
+test('a contact that cannot be read hides neither the contract nor its plans and files', async ({ page }) => {
+  const main = await openContract(page, { contact: 'failed', example: 'long' }, { width: 375 });
+  const site = main.getByRole('region', { name: 'Einsatzort', exact: true });
+  await expect(site.getByText('Einsatzort konnte nicht geladen werden')).toBeVisible();
+  await expect(main.getByRole('link', { name: /WP-2026-1/ })).toBeVisible();
+  await expect(main.getByText('Wartungsvertrag unterschrieben.pdf')).toBeVisible();
+  await page.evaluate(() => {
+    if (window.maintenanceContract) window.maintenanceContract.contact = 'ready';
+  });
+  await site.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(site.getByRole('link', { name: '030 5550100' })).toBeVisible();
+  // A later failure keeps the last address, without a way to act on it.
+  await answer(page, { contact: 'failed' });
+  await expect(site.getByText(STALE)).toBeVisible();
+  await expect(site.getByText('030 5550100')).toBeVisible();
+  await expect(main.locator('a[href^="tel:"]')).toHaveCount(0);
+  await expect(main.getByText(STALE)).toHaveCount(1);
+});
+
 test('the files load, fail and refresh without the record', async ({ page }) => {
   const main = await openContract(page, { files: 'failed', example: 'long' });
   await expect(main.getByText(FILES_FAILED)).toBeVisible();
@@ -203,7 +228,7 @@ test('the files load, fail and refresh without the record', async ({ page }) => 
     window.calendarContract.emit('document_links');
   });
   // The last known files stay, and nobody changes them until they are current again.
-  await expect(main.getByText(STALE)).toBeVisible();
+  await expect(main.getByText(FILES_STALE)).toBeVisible();
   await expect(main.getByText('Wartungsvertrag unterschrieben.pdf')).toBeVisible();
   await expect(main.getByRole('button', { name: 'Hochladen' })).toHaveCount(0);
 });

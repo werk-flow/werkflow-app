@@ -119,11 +119,9 @@ export function MaintenanceContractPlansSkeleton() {
 
 /** Most contracts have no files yet, so the sentence of an empty list holds the place. */
 export function MaintenanceContractDocumentsSkeleton() {
-  const { title, ...files } = contractFiles;
   return (
     <ContextualDocumentsSkeleton
-      {...files}
-      title={`${title} (0)`}
+      {...contractFiles}
       canUpload
       canAttach
       placeholder={

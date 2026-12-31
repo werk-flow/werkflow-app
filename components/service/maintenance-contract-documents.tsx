@@ -63,7 +63,11 @@ export function MaintenanceContractDocuments({
       />
     );
   return (
-    <StaleRegion stale={view.isStale} onRetry={view.replace}>
+    <StaleRegion
+      stale={view.isStale}
+      onRetry={view.replace}
+      notice="Die Dokumente konnten nicht aktualisiert werden und sind eventuell nicht mehr aktuell."
+    >
       <ContextualDocumentsSection
         {...contractFiles}
         showCount

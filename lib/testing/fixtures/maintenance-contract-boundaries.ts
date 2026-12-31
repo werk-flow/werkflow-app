@@ -210,17 +210,15 @@ for (const role of ['admin', 'buero'] as const) {
 }
 for (const foreign of [{ client_id: foreignId }, { organization_id: ORGANIZATION_B }]) {
   world.tables.client_sites = [{ ...contractSite, ...foreign }];
-  assert.deepEqual(await getMaintenanceContractDetail({ coverageNumber: 'WDV-2026-3', page: 1 }), {
-    success: false,
-    error: 'maintenance_load_failed',
-  });
+  const result = await getMaintenanceContractDetail({ coverageNumber: 'WDV-2026-3', page: 1 });
+  assert.ok(result.success && result.detail.site === null, 'a foreign site gives no address and no contact');
 }
+// The contact fails alone: the contract keeps its facts, and with them its plans and files.
 world.tables.client_sites = [contractSite];
 world.failingTables.add('client_contacts');
-assert.deepEqual(await getMaintenanceContractDetail({ coverageNumber: 'WDV-2026-3', page: 1 }), {
-  success: false,
-  error: 'maintenance_load_failed',
-});
+const unread = await getMaintenanceContractDetail({ coverageNumber: 'WDV-2026-3', page: 1 });
+assert.ok(unread.success, 'a failed contact read never fails the contract');
+assert.deepEqual([unread.detail.site, unread.detail.coverage.siteName], [null, 'Lindenhof 1']);
 world.failingTables.clear();
 
 // The record's files: the office of the contract's own organization, nobody else.

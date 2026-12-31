@@ -39,7 +39,7 @@ async function contractScope(
   return { success: true, context, coverage: coverage.data };
 }
 
-/** Office-only facts stay independent of the plan region's reads. No cross-request cache. */
+/** Office-only facts stay independent of the plan region's reads and of the site's contact. No cross-request cache. */
 export async function getMaintenanceContractDetail(
   input: unknown,
 ): Promise<ActionResult<{ detail: MaintenanceContractDetail }>> {
@@ -62,7 +62,7 @@ export async function getMaintenanceContractDetail(
     ),
     coverage.site_id ? readSiteContact(context, coverage.client_id, coverage.site_id) : null,
   ]);
-  if (!lookups || (coverage.site_id && !site)) return FAILED;
+  if (!lookups) return FAILED;
   return {
     success: true,
     detail: { coverage: toMaintenanceCoverageFacts(coverage, lookups, getBusinessTodayIso()), site },

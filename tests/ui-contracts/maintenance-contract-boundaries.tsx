@@ -22,6 +22,8 @@ type ContractWorld = {
   record: Read;
   plans: Read;
   files: 'ready' | 'failed';
+  /** The one site's address and contact, read with the record. */
+  contact?: 'ready' | 'failed';
   /** `usual`: one site, one plan. `long`: every field filled. `every-site`: no single site and no plan. */
   example: 'usual' | 'long' | 'every-site';
   /** Holds the files' read until the spec calls it. */
@@ -41,7 +43,7 @@ const CONTRACT_NUMBER = 'WDV-2026-007';
 // `next/navigation`
 export const useParams = () => ({ coverageNumber: CONTRACT_NUMBER });
 
-function contractDetail(example: ContractWorld['example']): MaintenanceContractDetail {
+function contractDetail({ example, contact }: ContractWorld): MaintenanceContractDetail {
   const long = example === 'long';
   const everySite = example === 'every-site';
   const site = long ? 'Seniorenwohnanlage am Musterpark, Haus C mit Heizzentrale' : 'Wohnhaus';
@@ -70,15 +72,16 @@ function contractDetail(example: ContractWorld['example']): MaintenanceContractD
       renewalSignal: 'unknown',
       version: 1,
     },
-    site: everySite
-      ? null
-      : {
-          siteName: site,
-          siteAddress: address,
-          routeAddress: address,
-          contactName: 'Kim Beispiel',
-          contactPhone: '030 5550100',
-        },
+    site:
+      everySite || contact === 'failed'
+        ? null
+        : {
+            siteName: site,
+            siteAddress: address,
+            routeAddress: address,
+            contactName: 'Kim Beispiel',
+            contactPhone: '030 5550100',
+          },
   };
 }
 
@@ -190,7 +193,7 @@ export function MaintenanceContractFixture({ world: first }: { world: ContractWo
     <RealtimeProvider>
       <MaintenanceContractContent
         coverageNumber={CONTRACT_NUMBER}
-        detail={world.record === 'failed' ? null : contractDetail(world.example)}
+        detail={world.record === 'failed' ? null : contractDetail(world)}
         plans={
           world.plans === 'loading' ? (
             <MaintenanceContractPlansSkeleton />

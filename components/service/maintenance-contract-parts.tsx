@@ -20,8 +20,8 @@ import { isMaintenanceDueOverdue } from '@/lib/maintenance/overdue';
 import { MAINTENANCE_PLAN_STATUS_LABELS } from '@/lib/maintenance/types';
 import { maintenancePlanSearchHref } from '@/lib/maintenance/workspace-page';
 import { caseContactLinks } from '@/lib/service-cases/contact-links';
+import type { SiteContact } from '@/lib/service-cases/site-contact';
 import { formatGermanDate } from '@/lib/utils';
-import { EVERY_SITE } from './maintenance-contract-record';
 
 /** The notice and the retry below the header when the contract itself could not be read again. */
 export function ContractStaleNotice({ onRetry }: { onRetry: () => Promise<unknown> }) {
@@ -43,13 +43,12 @@ export function ContractCustomer({ coverage }: Pick<MaintenanceContractDetail, '
 }
 
 /** The one site of the contract, its address and its own contact. Each link hides on its own. */
-export function ContractSite({ site, stale }: Pick<MaintenanceContractDetail, 'site'> & { stale: boolean }) {
-  if (!site) return <FactLine icon={MapPin}>{EVERY_SITE}</FactLine>;
+export function ContractSite({ name, site, stale }: { name: string; site: SiteContact; stale: boolean }) {
   const { phone, route } = caseContactLinks(site, stale);
   return (
     <div className="space-y-1">
       <FactLine icon={MapPin}>
-        {site.siteName}
+        {name}
         <br />
         {route ? <TextLink href={route}>{site.siteAddress}</TextLink> : site.siteAddress}
       </FactLine>

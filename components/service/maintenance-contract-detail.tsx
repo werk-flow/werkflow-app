@@ -1,19 +1,22 @@
 'use client';
 
 import type { ReactElement, ReactNode } from 'react';
+import { MapPin } from 'lucide-react';
 
+import { FactLine } from '@/components/shared/fact-line';
 import type { RecordAction } from '@/components/shared/record-actions';
 import { section } from '@/components/shared/record-groups';
 import { RecordPage } from '@/components/shared/record-page';
 import type { StandardRecord } from '@/components/shared/record-page-frame';
 import { Section, type RegionState } from '@/components/shared/section';
-import { StaleRegion } from '@/components/shared/stale-region';
+import { DEFAULT_STALE_NOTICE, StaleRegion } from '@/components/shared/stale-region';
 import { StatusPill } from '@/components/ui/badge';
 import { useGroupRead } from '@/hooks/use-group-read';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { MaintenanceContractDetail, MaintenanceContractPlanPage } from '@/lib/maintenance/contract-page';
 import { MAINTENANCE_COVERAGE_STATUS_LABELS } from '@/lib/maintenance/types';
 import { caseContactLinks } from '@/lib/service-cases/contact-links';
+import type { SiteContact } from '@/lib/service-cases/site-contact';
 import { MaintenanceContractDocuments } from './maintenance-contract-documents';
 import { MaintenanceContractPagination } from './maintenance-contract-pagination';
 import {
@@ -35,16 +38,30 @@ import {
 } from './maintenance-contract-record';
 import { callContact, routeToSite } from './service-case-record';
 
-type Stale = ReturnType<typeof useGroupRead>['stale'];
+type Read<T> = ReturnType<typeof useGroupRead<T>>;
+
+/** The one site's address and contact have a read of their own, so its failure hides nothing else. */
+function siteState(name: string | null, { shown, stale }: Read<SiteContact>, noticed: boolean): RegionState {
+  if (name === null) return { kind: 'ready', content: <FactLine icon={MapPin}>{EVERY_SITE}</FactLine> };
+  if (!shown) return { kind: 'failed', message: 'Einsatzort konnte nicht geladen werden' };
+  return {
+    kind: 'ready',
+    content: (
+      <StaleRegion stale={stale.stale} onRetry={stale.onRetry} notice={noticed ? null : DEFAULT_STALE_NOTICE}>
+        <ContractSite name={name} site={shown} stale={stale.stale} />
+      </StaleRegion>
+    ),
+  };
+}
 
 /** The header owns the notice and the retry of the contract's own read. */
 function contractState(
-  detail: MaintenanceContractDetail,
-  stale: Stale,
+  { coverage }: MaintenanceContractDetail,
+  stale: Read<MaintenanceContractDetail>['stale'],
+  site: Read<SiteContact>,
   plans: ReactElement,
 ): StandardRecord['state'] {
-  const { coverage, site } = detail;
-  const links = site && caseContactLinks(site, stale.stale);
+  const links = site.shown && caseContactLinks(site.shown, site.stale.stale);
   const quick: RecordAction[] = [];
   if (links?.phone) quick.push({ ...callContact, href: links.phone });
   if (links?.route) quick.push({ ...routeToSite, href: links.route });
@@ -68,7 +85,7 @@ function contractState(
     main: [{ id: 'plaene', region: plans }],
     facts: [
       section('kunde', 'Kunde', guarded(<ContractCustomer coverage={coverage} />)),
-      section('einsatzort', 'Einsatzort', guarded(<ContractSite site={site} stale={stale.stale} />)),
+      { id: 'einsatzort', title: 'Einsatzort', state: siteState(coverage.siteName, site, stale.stale) },
       section('vertrag', 'Vertrag', guarded(<ContractFacts facts={contractFacts(coverage)} />)),
     ],
     side: {
@@ -104,6 +121,8 @@ export function MaintenanceContractContent({
     ],
   });
   const { shown, stale } = useGroupRead(detail, coverageNumber);
+  // A contract that moves to another site never keeps the old one's address or contact.
+  const site = useGroupRead(detail?.site ?? null, shown?.coverage.siteId ?? undefined);
   return (
     <RecordPage
       variant="standard"
@@ -112,7 +131,7 @@ export function MaintenanceContractContent({
       fallback={contractTitle(coverageNumber)}
       state={
         shown
-          ? contractState(shown, stale, plans)
+          ? contractState(shown, stale, site, plans)
           : { kind: 'failed', message: 'Der Wartungsvertrag konnte nicht geladen werden' }
       }
     />
@@ -134,7 +153,11 @@ export function MaintenanceContractPlans({ planPage }: { planPage: MaintenanceCo
       />
     );
   return (
-    <StaleRegion stale={stale.stale} onRetry={stale.onRetry}>
+    <StaleRegion
+      stale={stale.stale}
+      onRetry={stale.onRetry}
+      notice="Die Wartungspläne konnten nicht aktualisiert werden und sind eventuell nicht mehr aktuell."
+    >
       <Section title={plansTitle} count={shown.total} state={plansState(shown)} />
       <MaintenanceContractPagination page={shown.page} total={shown.total} />
     </StaleRegion>
