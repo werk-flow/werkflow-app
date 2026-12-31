@@ -95,6 +95,7 @@ for (const [mode, effect] of [
     });
     await answerHeldWrite(page, null);
     await expect(button(page, 'Nächste prüfen')).toBeVisible();
+    await expect(button(page, 'Weitere Aktionen')).toHaveCount(0);
   });
 for (const [code, text] of [
   ['expected_credit_changed', 'Jemand hat die erwartete Gutschrift'],
@@ -134,7 +135,12 @@ test('each expectation stays until individually closed with a reason', async ({ 
   await expectHeldWrite(page, 'giveUp', 'assign');
   expect((await calls(page))[1]?.input).toMatchObject({ approve: false, covered: 11900, setOff: 10000 });
   await answerHeldWrite(page, null);
-  await expect(menu).toHaveCount(0);
+  // 119,00 € of 146,37 € have come, so the rest stays expected and the invoice stays approved.
+  const main = page.getByRole('main');
+  await expect(main.getByText('Teilweise eingegangen')).toBeVisible();
+  await expect(main.getByText('27,37 €', { exact: true })).toBeVisible();
+  await expect(menu).toHaveCount(1);
+  await expect(button(page, 'Weitere Aktionen')).toHaveCount(0);
 });
 test('reopening is offered only once no credit is expected any more', async ({ page }) => {
   await open(page, 'one');
@@ -173,6 +179,20 @@ test('a failed credit read retries independently', async ({ page }) => {
   });
   await button(page, 'Erneut versuchen').click();
   await expect(button(page, 'Gutschrift zuordnen')).toBeVisible();
+});
+test('an approved note says when its credits are unknown and offers reopening after the retry', async ({
+  page,
+}) => {
+  await open(page, 'assigned_failed');
+  await expect(page.getByRole('main')).toContainText('Gutschriften konnten nicht geladen werden');
+  await expect(button(page, 'Weitere Aktionen')).toHaveCount(0);
+  await page.evaluate(() => {
+    window.creditMode = 'closed';
+  });
+  await button(page, 'Erneut versuchen').click();
+  await button(page, 'Weitere Aktionen').click();
+  await expect(page.getByRole('menuitem', { name: 'Wieder öffnen' })).toBeEnabled();
+  await expect(page.getByRole('region', { name: 'Erwartete Gutschrift' })).toHaveCount(0);
 });
 
 test('a late answer replays the displayed note amounts even after trying another decision', async ({

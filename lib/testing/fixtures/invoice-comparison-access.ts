@@ -244,7 +244,17 @@ for (const [unassigned_cents, allowed] of [
   };
   assert.equal(await reopens('credit_note'), allowed);
   assert.equal(await reopens('invoice', -100), allowed);
+  assert.deepEqual(await creditReads(ORGANIZATION_A, invoiceId, 'credit_note', 'approved').credits, []);
 }
+world.rpc = () => ({
+  data: { credit_cents: null, unassigned_cents: null, expected_credits: [] },
+  error: null,
+});
+assert.equal(await reopens('credit_note', 0), true);
+assert.equal(await reopens('credit_note'), false);
 world.rpc = () => refused('unavailable');
 assert.equal(await reopens('invoice'), false);
-assert.equal(await reopens('credit_note'), false);
+for (const gross of [0, 100]) {
+  assert.equal(await reopens('credit_note', gross), false);
+  assert.equal(await creditReads(ORGANIZATION_A, invoiceId, 'credit_note', 'approved', gross).credits, null);
+}

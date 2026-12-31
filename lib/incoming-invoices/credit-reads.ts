@@ -60,11 +60,12 @@ export function invoiceCreditReads(
   // The rule of guard_supplier_invoice_credits. An unanswered read offers nothing the database could refuse.
   const canReopen = read.then((answer) => {
     if (Array.isArray(answer)) return answer.every((row) => row.open_cents + row.received_cents === 0);
-    return answer?.unassigned_cents === Math.abs(gross);
+    // The amount is null for a total of zero, which leaves nothing to assign.
+    return !!answer && (answer.unassigned_cents ?? 0) === Math.abs(gross);
   });
-  if (note) return { canReopen };
-  const credits = read.then((rows) =>
-    Array.isArray(rows) ? rows.filter((row) => row.open_cents > 0) : rows,
+  // An approved credit note expects no credit itself. Its failed read still has to offer a retry.
+  const credits = read.then(
+    (answer) => answer && (Array.isArray(answer) ? answer.filter((row) => row.open_cents > 0) : []),
   );
   return { canReopen, credits };
 }

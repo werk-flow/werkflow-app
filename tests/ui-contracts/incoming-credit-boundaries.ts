@@ -19,6 +19,9 @@ declare global {
       | 'one'
       | 'two'
       | 'closed'
+      | 'part_received'
+      | 'assigned'
+      | 'assigned_failed'
       | 'owed';
   }
 }
@@ -42,18 +45,26 @@ export function creditSnapshot(invoice: InvoiceRecord): {
     if (invoice.values) invoice.values = { ...invoice.values, kind: 'credit_note', gross_cents: -14637 };
     return {};
   }
-  if (mode === 'one' || mode === 'two' || mode === 'closed') {
+  if (mode === 'assigned' || mode === 'assigned_failed') {
     invoice.state = 'approved';
     invoice.approval_refusal = 'decision_not_allowed';
-    const rows = ['first', 'second'].slice(0, mode === 'two' ? 2 : mode === 'one' ? 1 : 0);
+    if (invoice.values) invoice.values = { ...invoice.values, kind: 'credit_note' };
+    return { canReopen: Promise.resolve(false), credits: Promise.resolve(mode === 'assigned' ? [] : null) };
+  }
+  if (mode === 'one' || mode === 'two' || mode === 'closed' || mode === 'part_received') {
+    invoice.state = 'approved';
+    invoice.approval_refusal = 'decision_not_allowed';
+    const rows = ['first', 'second'].slice(0, mode === 'two' ? 2 : mode === 'closed' ? 0 : 1);
+    const received_cents = mode === 'part_received' ? 11900 : 0;
+    const open_cents = window.changedCredit ? 11900 : item.open_cents - received_cents;
     return {
       canReopen: Promise.resolve(mode === 'closed'),
       credits: Promise.resolve(
         rows.map((expected_credit_id) => ({
           ...item,
           reason: expected_credit_id === 'second' ? 'Ersatzteil' : item.reason,
-          open_cents: window.changedCredit ? 11900 : item.open_cents,
-          received_cents: 0,
+          open_cents,
+          received_cents,
           expected_credit_id,
         })),
       ),
@@ -110,7 +121,8 @@ export async function writeInvoiceCredit(input: CreditIntent) {
   if (!error) {
     window.invoiceRevision = 3;
     window.invoiceState = 'approved';
-    window.creditMode = input.kind === 'expect' || window.creditMode === 'two' ? 'one' : 'closed';
+    if (input.kind === 'assign') window.creditMode = input.approve ? 'assigned' : 'part_received';
+    else window.creditMode = input.kind === 'expect' || window.creditMode === 'two' ? 'one' : 'closed';
   }
   if (!window.deferCredit) window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
   return error ? { success: false, error } : { success: true, id: 'saved' };
