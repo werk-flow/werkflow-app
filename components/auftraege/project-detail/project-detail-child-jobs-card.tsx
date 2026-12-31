@@ -1,18 +1,7 @@
-'use client';
-import Link from 'next/link';
-import { SectionTitle } from '@/components/shared/section-title';
-import { StatusPill } from '@/components/ui/badge';
-import { LiveDot } from '@/components/ui/live-dot';
 import { EmptyState } from '@/components/ui/empty-state';
-import { ListRow } from '@/components/ui/list-row';
-import { useActiveJobs } from '@/hooks/use-active-jobs';
-import { getJobDisplayTitle, type Job, type Project } from '@/lib/jobs/types';
-import { jobDetailHref } from '@/lib/jobs/routes';
-import { formatGermanDate } from '@/lib/utils';
-import { jobPriorityMark } from '@/components/auftraege/job-priority';
-import { jobStatusPill } from '@/components/auftraege/job-status';
-
-type ProjectJobRowProps = { job: Job; project: Pick<Project, 'id' | 'projectNumber'> };
+import type { Job, Project } from '@/lib/jobs/types';
+import { jobSectionHeading } from '../shared/job-section-heading';
+import { ProjectJobRows } from './project-job-rows';
 
 /** The jobs of the project an employee works on. */
 export function ProjectDetailChildJobsCard({
@@ -20,14 +9,11 @@ export function ProjectDetailChildJobsCard({
   project,
 }: {
   jobs: Job[];
-  project: ProjectJobRowProps['project'];
+  project: Pick<Project, 'id' | 'projectNumber'>;
 }) {
-  const { activeJobIds } = useActiveJobs();
   return (
-    <section className="space-y-2.5">
-      <SectionTitle className="text-foreground">
-        Deine Aufträge in diesem Projekt <span className="text-muted-foreground">({jobs.length})</span>
-      </SectionTitle>
+    <section>
+      {jobSectionHeading({ title: 'Deine Aufträge in diesem Projekt', count: jobs.length })}
       {jobs.length === 0 ? (
         <EmptyState
           size="compact"
@@ -36,43 +22,8 @@ export function ProjectDetailChildJobsCard({
           nextStep="Das Büro ordnet die Aufträge zu."
         />
       ) : (
-        <div className="space-y-2">
-          {jobs.map((job) => (
-            <ChildJobRow key={job.id} job={job} project={project} active={activeJobIds.has(job.id)} />
-          ))}
-        </div>
+        <ProjectJobRows jobs={jobs} project={project} />
       )}
     </section>
-  );
-}
-
-function ChildJobRow({ job, project, active }: ProjectJobRowProps & { active: boolean }) {
-  const href = jobDetailHref(job, project);
-
-  return (
-    <ListRow asChild interactive>
-      <Link href={href}>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="shrink-0 tabular-nums text-xs text-muted-foreground">{job.jobNumber}</span>
-            <span className="text-sm font-medium inline-flex items-center min-w-0">
-              <span className="line-clamp-2 break-words" title={getJobDisplayTitle(job)}>
-                {getJobDisplayTitle(job)}
-              </span>
-              {active && <LiveDot className="ml-2" />}
-            </span>
-          </div>
-          <div className="mt-0.5 flex items-center gap-2">
-            <StatusPill {...jobStatusPill(job)} />
-            {jobPriorityMark(job.priority)}
-            {job.plannedDate && (
-              <span className="text-xs text-muted-foreground">
-                {formatGermanDate(job.plannedDate, { empty: '—' })}
-              </span>
-            )}
-          </div>
-        </div>
-      </Link>
-    </ListRow>
   );
 }

@@ -2,22 +2,15 @@
 
 import { Plus } from 'lucide-react';
 
-import { jobPriorityMark } from '@/components/auftraege/job-priority';
-import { jobStatusPill } from '@/components/auftraege/job-status';
-import { RecordRow } from '@/components/shared/record-rows';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { StaleRegion } from '@/components/shared/stale-region';
-import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { LiveDot } from '@/components/ui/live-dot';
-import { useActiveJobs } from '@/hooks/use-active-jobs';
 import { useGroupRead } from '@/hooks/use-group-read';
-import { jobDetailHref } from '@/lib/jobs/routes';
-import { getJobDisplayTitle, type Job, type Project } from '@/lib/jobs/types';
+import type { Job, Project } from '@/lib/jobs/types';
 import type { ProjectOfficeFacts } from '@/lib/projects/project-office-facts';
-import { formatGermanDate } from '@/lib/utils';
 import { jobSectionHeading } from '../shared/job-section-heading';
+import { ProjectJobRows } from './project-job-rows';
 
 type OfficeProjectJobsProps = {
   jobs: Job[];
@@ -41,7 +34,6 @@ export function OfficeProjectJobs({
   membersFailed,
 }: OfficeProjectJobsProps) {
   const team = useGroupRead(names, project.id);
-  const { activeJobIds } = useActiveJobs();
   return (
     <div>
       {jobSectionHeading({
@@ -78,47 +70,9 @@ export function OfficeProjectJobs({
           {!team.shown && (
             <RegionLoadError title="Die Zuweisungen konnten nicht geladen werden" className="mb-3" />
           )}
-          <div className="divide-y">
-            {jobs.map((job) => (
-              <ProjectJobRow
-                key={job.id}
-                job={job}
-                project={project}
-                active={activeJobIds.has(job.id)}
-                team={team.shown?.[job.id]}
-              />
-            ))}
-          </div>
+          <ProjectJobRows jobs={jobs} project={project} names={team.shown} />
         </StaleRegion>
       )}
     </div>
-  );
-}
-
-function ProjectJobRow({
-  job,
-  project,
-  active,
-  team,
-}: Pick<OfficeProjectJobsProps, 'project'> & { job: Job; active: boolean; team: string[] | undefined }) {
-  const names = team?.join(', ');
-  return (
-    <RecordRow
-      kind="dated"
-      visit
-      longTitle
-      link={{ href: jobDetailHref(job, project) }}
-      date={formatGermanDate(job.plannedDate, { empty: 'Ohne Termin' })}
-      {...(job.plannedDate && { time: job.plannedTime?.slice(0, 5) ?? 'Ganztägig' })}
-      title={[job.jobNumber, getJobDisplayTitle(job)].filter(Boolean).join(' · ')}
-      {...(names && { meta: names })}
-      status={
-        <div className="flex flex-wrap items-center gap-2">
-          <StatusPill {...jobStatusPill(job)} />
-          {jobPriorityMark(job.priority)}
-          {active && <LiveDot />}
-        </div>
-      }
-    />
   );
 }

@@ -4,8 +4,8 @@ import type { ReactElement, ReactNode } from 'react';
 
 import { RecordPage } from '@/components/shared/record-page';
 import type { LedProjectOverview } from '@/lib/projects/work-lead-types';
+import { FIELD_JOBS_BACK } from '@/lib/ui/nav-names';
 import { WorkArtifactsSection } from '../artifacts/work-artifacts-section';
-import { JOB_BACK } from '../job-detail/job-record-labels';
 import { LedJobsSection } from './led-project-overview';
 
 /**
@@ -25,7 +25,7 @@ export function LedProjectPage({
   return (
     <RecordPage
       variant="standard"
-      back={JOB_BACK}
+      back={FIELD_JOBS_BACK}
       number={overview.projectNumber ?? 'Projekt'}
       state={{
         kind: 'ready',

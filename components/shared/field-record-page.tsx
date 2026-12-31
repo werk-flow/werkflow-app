@@ -5,6 +5,7 @@ import { PageTabs } from '@/components/ui/page-tabs';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { fieldEquipmentAnchor } from '@/lib/installed-equipment/types';
+import { FIELD_JOBS_BACK } from '@/lib/ui/nav-names';
 import { cn } from '@/lib/utils';
 import {
   FieldActionSlot,
@@ -139,7 +140,7 @@ export function FieldRecordPage({
         <div className="record-body mx-auto px-4 wrap-anywhere sm:px-6 md:px-8 md:pt-7 2xl:px-10 2xl:pt-8">
           <StandardRecordHeader
             breadcrumbs={[
-              { label: 'Aufträge', href: '/auftraege' },
+              FIELD_JOBS_BACK,
               ...(parts.project ? [{ label: parts.project.name, href: parts.project.href }] : []),
               { label: 'Einsatz' },
             ]}

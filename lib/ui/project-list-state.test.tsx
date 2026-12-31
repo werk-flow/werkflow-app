@@ -202,7 +202,8 @@ describe('a project in the list of Aufträge', () => {
     const project = shownProject(example);
     const listPill = projectStatusPill(project);
     const { header, field } = pageOf(project, jobsOf(example));
-    expect(field).toBe(renderToStaticMarkup(<StatusPill {...listPill} />));
+    // The narrow facts column may break the words onto a second line.
+    expect(field).toBe(renderToStaticMarkup(<StatusPill wrap {...listPill} />));
     const { word, origin, withOrigin } = projectStatusPills(project, projectStatusByJobs(project));
     const badge = renderToStaticMarkup(<StatusPill {...word} />);
     expect(header).toContain(badge);

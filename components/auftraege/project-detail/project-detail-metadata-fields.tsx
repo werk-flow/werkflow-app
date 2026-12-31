@@ -34,7 +34,7 @@ export function buildProjectDetailMetadataFields(options: ProjectDetailMetadataO
             <StatusPill {...word} /> <span className="text-xs text-muted-foreground">{origin}</span>
           </span>
         ) : (
-          <StatusPill {...withOrigin} />
+          <StatusPill wrap {...withOrigin} />
         ),
     },
     ...projectPlannedDateFields(options),

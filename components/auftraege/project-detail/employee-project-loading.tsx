@@ -1,11 +1,12 @@
 import type { ReactElement } from 'react';
 import { RoleLoading } from '@/components/organization/organization-context';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
+import { RecordRow } from '@/components/shared/record-rows';
 import type { RegionState } from '@/components/shared/section';
 import { MetadataFacts } from '@/components/shared/metadata-value-row';
 import { Skeleton } from '@/components/ui/skeleton';
-import { SkeletonList } from '@/components/ui/skeleton-table';
-import { JOB_BACK } from '../job-detail/job-record-labels';
+import { FIELD_JOBS_BACK } from '@/lib/ui/nav-names';
+import { EMPLOYEE_FILES_NOTE } from './project-detail-status';
 
 const pending = (skeleton: ReactElement) => ({ kind: 'loading', skeleton }) satisfies RegionState;
 const DETAILS = [
@@ -14,20 +15,20 @@ const DETAILS = [
   { label: 'Status', value: '', skeleton: <Skeleton className="h-5.5 w-16" /> },
   ...['Geplanter Beginn', 'Geplantes Ende', 'Erstellt am'].map((label) => ({ label, value: '' })),
 ];
+const status = <span className="h-5.5 w-20" />;
 const jobs = (
-  <SkeletonList count={4} interactive>
-    <div className="min-w-0 flex-1">
-      <div className="flex items-center gap-2">
-        <Skeleton className="h-3 w-16" />
-        <Skeleton className="h-4 w-40" />
-      </div>
-      <div className="mt-1.5 flex items-center gap-2">
-        <Skeleton className="h-5 w-24" />
-        <Skeleton className="h-5 w-14" />
-        <Skeleton className="h-3 w-20" />
-      </div>
-    </div>
-  </SkeletonList>
+  <div className="divide-y">
+    {[0, 1].map((key) => (
+      <RecordRow key={key} kind="dated" visit loading date="" time=" " title="" status={status} />
+    ))}
+  </div>
+);
+const files = (
+  <div className="divide-y">
+    {[0, 1, 2].map((key) => (
+      <RecordRow key={key} kind="file" loading title="" meta=" " icon="document" actions />
+    ))}
+  </div>
 );
 
 /** The page of an assigned employee while its reads run. */
@@ -35,11 +36,12 @@ function EmployeeProjectLoading() {
   return (
     <RecordPageFrame
       variant="standard"
-      back={JOB_BACK}
+      back={FIELD_JOBS_BACK}
       number="Projekt"
       state={{
         kind: 'loading',
         badges: true,
+        customer: true,
         main: [
           { id: 'lifecycle', region: <Skeleton className="h-48 rounded-lg" /> },
           { id: 'progress', title: 'Fortschritt', state: pending(<Skeleton className="h-2" />) },
@@ -49,7 +51,18 @@ function EmployeeProjectLoading() {
           { id: 'details', title: 'Details', state: pending(<MetadataFacts fields={DETAILS} loading />) },
           { id: 'client', title: 'Kunde', state: pending(<Skeleton className="h-16" />) },
         ],
-        continuation: ['Arbeitsnachweise', 'Dokumente', 'Gesamte Zeiterfassung'].map((title) => ({
+        side: {
+          afterFacts: [
+            {
+              id: 'files',
+              title: 'Dokumente',
+              count: null,
+              note: EMPLOYEE_FILES_NOTE,
+              state: pending(files),
+            },
+          ],
+        },
+        continuation: ['Arbeitsnachweise', 'Gesamte Zeiterfassung'].map((title) => ({
           id: title,
           title,
           state: pending(<Skeleton className="h-16" />),

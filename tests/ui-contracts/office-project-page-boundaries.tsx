@@ -15,6 +15,7 @@ import { OrganizationProvider } from '@/components/organization/organization-con
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
 import { BannerProvider } from '@/components/ui/banner';
+import { ActiveJobsContext } from '@/hooks/use-active-jobs';
 import type { Job, Project } from '@/lib/jobs/types';
 import { extraOfferWork } from '@/lib/orders/extra-types';
 import { initialParties } from './billing-parties-service-boundaries';
@@ -67,6 +68,9 @@ declare global {
 
 const LONG =
   'Erneuerung der Heizzentrale mit Warmwasserbereitung und Donaudampfschifffahrtsverwaltungsgebäude';
+
+/** Someone works on the second job right now. */
+const running = { activeJobIds: new Set(['job-2']), activeProjectIds: new Set<string>(), isLoading: false };
 
 /** The frame the office's route shows when the project's own read failed. */
 const projectFailure = (
@@ -303,7 +307,7 @@ function ProjectPage({ answer }: { answer: ReturnType<typeof serverAnswer> }) {
     <ProjectDetailContent
       content={{
         ...page,
-        jobs: page.jobs.slice(1, 2),
+        jobs: page.jobs.slice(1),
         jobDocumentGroups: page.jobDocumentGroups?.slice(1) ?? null,
         members: [],
         materialSummary: null,
@@ -331,7 +335,9 @@ export function OfficeProjectPageFixture(): React.JSX.Element {
           initialActiveOrgCookieNeedsSync={false}
         >
           <RealtimeProvider>
-            <ProjectPage answer={answer} />
+            <ActiveJobsContext value={running}>
+              <ProjectPage answer={answer} />
+            </ActiveJobsContext>
           </RealtimeProvider>
         </OrganizationProvider>
       </main>

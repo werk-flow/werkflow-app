@@ -2,9 +2,10 @@
 
 import { RecordPage } from '@/components/shared/record-page';
 import { MetadataSection } from '@/components/shared/metadata-section';
+import { RecordTitle } from '@/components/shared/record-title';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import type { LedProjectOverview } from '@/lib/projects/work-lead-types';
-import { JOB_BACK } from '../job-detail/job-record-labels';
+import { FIELD_JOBS_BACK } from '@/lib/ui/nav-names';
 import { WorkLifecycleCard, WorkLifecycleLoadError } from '../lifecycle/work-lifecycle-card';
 import { LedJobsSection } from './led-project-overview';
 import { ProjectDetailChildJobsCard } from './project-detail-child-jobs-card';
@@ -22,6 +23,17 @@ type ProjectDetailContentProps = {
   ledOverview: LedProjectOverview | 'failed' | null;
 };
 
+/** The Übergabe as an employee reads it, its failure, or nothing while the project has none. */
+function handoverSections(
+  workspace: ProjectDetailContentProps['content']['handoverWorkspace'],
+  project: Parameters<typeof projectHandover>[1],
+) {
+  if (workspace === null)
+    return [{ id: 'handover', region: <RegionLoadError title="Die Übergabe konnte nicht geladen werden" /> }];
+  const handover = projectHandover(workspace, project);
+  return handover ? [{ id: 'handover', region: handover.summary() }] : [];
+}
+
 /** The project's page for an assigned employee. The office's is a download of its own (`office-project-content.tsx`). */
 export function ProjectDetailContent({ content, ledOverview }: ProjectDetailContentProps) {
   const { project, currentUserId, lifecycleSnapshot, handoverWorkspace } = content;
@@ -34,7 +46,6 @@ export function ProjectDetailContent({ content, ledOverview }: ProjectDetailCont
     isAdminOrManager: false,
     setLiveProject,
   });
-  const handover = projectHandover(handoverWorkspace, liveProject);
   const lifecycle = lifecycleSnapshot ? (
     <WorkLifecycleCard
       initialSnapshot={lifecycleSnapshot}
@@ -49,24 +60,16 @@ export function ProjectDetailContent({ content, ledOverview }: ProjectDetailCont
   return (
     <RecordPage
       variant="standard"
-      back={JOB_BACK}
+      back={FIELD_JOBS_BACK}
       number={liveProject.projectNumber ?? 'Projekt'}
       state={{
         kind: 'ready',
         title: liveProject.name,
+        customer: liveClient && <RecordTitle title={liveClient.name} />,
         badges: projectBadges({ liveProject, liveDerivedStatus }),
         main: [
           { id: 'lifecycle', region: lifecycle },
-          ...(handoverWorkspace === null
-            ? [
-                {
-                  id: 'handover',
-                  region: <RegionLoadError title="Die Übergabe konnte nicht geladen werden" />,
-                },
-              ]
-            : handover
-              ? [{ id: 'handover', region: handover.summary() }]
-              : []),
+          ...handoverSections(handoverWorkspace, liveProject),
           {
             id: 'progress',
             region: <ProjectDetailProgressCard liveDerivedStatus={liveDerivedStatus} jobCounts={null} />,
@@ -88,6 +91,14 @@ export function ProjectDetailContent({ content, ledOverview }: ProjectDetailCont
             state: { kind: 'ready', content: <ProjectDetailClient client={liveClient} /> },
           },
         ],
+        side: {
+          afterFacts: [
+            {
+              id: 'files',
+              state: { kind: 'ready', content: <ProjectFiles state={state} office={false} /> },
+            },
+          ],
+        },
         continuation: [
           { id: 'scope', region: <>{content.scopeSection}</> },
           ...(ledOverview
@@ -97,7 +108,6 @@ export function ProjectDetailContent({ content, ledOverview }: ProjectDetailCont
             id: 'evidence',
             region: <ProjectEvidence state={state} currentUserId={currentUserId} office={false} />,
           },
-          { id: 'files', region: <ProjectFiles state={state} office={false} /> },
           { id: 'time', region: <ProjectTime state={state} /> },
         ],
       }}

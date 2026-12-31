@@ -4,6 +4,7 @@ import { ContextualDocumentsSection } from '@/components/dokumente/contextual-do
 import type { OrganizationDocument, ProjectJobDocumentGroup } from '@/lib/documents/types';
 import { WorkArtifactsSection } from '../artifacts/work-artifacts-section';
 import { ProjectDetailTimeSummaryCard } from './project-detail-time-summary-card';
+import { EMPLOYEE_FILES_NOTE } from './project-detail-status';
 import type { ProjectDetailState } from './use-project-detail-state';
 
 const NO_DOCUMENTS: OrganizationDocument[] = [];
@@ -43,11 +44,11 @@ export function ProjectFiles({ state, office }: ProjectRegionProps) {
   return (
     <StaleRegion {...documents.stale}>
       <ContextualDocumentsSection
-        showCount={office}
+        showCount
         groupPhotos={office}
         bare
         title="Dokumente"
-        {...(!office && { description: 'Projektdateien und verknüpfte Auftragsdokumente an einem Ort.' })}
+        {...(!office && { description: EMPLOYEE_FILES_NOTE })}
         documents={documents.shown}
         jobDocumentGroups={documentGroups.shown ?? NO_DOCUMENT_GROUPS}
         documentTarget={{ kind: 'project', projectId: liveProject.id }}

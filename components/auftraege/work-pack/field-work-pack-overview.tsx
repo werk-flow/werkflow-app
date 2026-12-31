@@ -7,7 +7,6 @@ import { formatDuration } from '@/lib/time-tracking/helpers';
 import { KeyRound, MapPin, Navigation, Phone } from 'lucide-react';
 
 import { jobPriorityMark } from '@/components/auftraege/job-priority';
-import { figureClass } from '@/components/ui/figure';
 import { Button } from '@/components/ui/button';
 import { TextLink } from '@/components/ui/text-link';
 import type { FieldWorkPackJob } from '@/lib/jobs/field-work-pack';
@@ -140,7 +139,7 @@ function fieldSchedule(job: FieldWorkPackJob, cards: readonly EmployeeDispatchCa
       {today ? 'Heute' : formatBerlin(date, 'weekdayDate')}
       {visit?.startDate && !visit.startAt && ' (ganztägig)'}
       {start && (
-        <span className={figureClass('entry')}>
+        <span className="tabular-nums">
           {start}
           {visit?.endAt && `–${formatBerlinTime(visit.endAt)}`}
         </span>

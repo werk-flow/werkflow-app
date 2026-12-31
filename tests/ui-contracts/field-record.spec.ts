@@ -26,6 +26,9 @@ test('the long job number fits beside the sidebar at 1280 px', async ({ page }) 
   await page.evaluate(() => document.fonts.ready);
   const link = page.getByRole('link', { name: /^AUF-.*-LAYOUT$/ });
   await expect(link).toBeVisible();
+  await expect(
+    page.getByRole('main').getByRole('link', { name: 'Meine Aufträge', exact: true }),
+  ).toHaveAttribute('href', '/auftraege');
   await expectNoSidewaysOverflow(page, 'field work with a long job number');
   const facts = page.getByRole('main').locator('[data-pattern-region="facts"]');
   expect(await facts.evaluate((column) => column.scrollWidth - column.clientWidth)).toBe(0);
