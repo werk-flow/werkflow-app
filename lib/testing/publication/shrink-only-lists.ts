@@ -2,9 +2,11 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import ts from 'typescript';
 import { z } from 'zod';
 
-// The ratchet behind every list the repository calls shrink-only: reviewed
-// exceptions, assertion ceilings, and registries whose entries may leave but
-// never join. Each list's own test compares it with the current code only, so
+// The ratchet behind every list the repository calls shrink-only: debt,
+// assertion ceilings, and registries whose entries may leave but never join.
+// An exception that is right for good is no debt: its register stays out of
+// here, and its own test demands a reason (lib/conventions/register-reasons.ts).
+// Each list's own test compares it with the current code only, so
 // raising a file's assertions and its ceiling together, or adding a
 // finding and its exception together, would pass it. This module compares
 // each list with its version at the publication base instead: a new entry or
@@ -23,7 +25,8 @@ import { z } from 'zod';
 export type ListEntries = ReadonlyMap<string, number | null>;
 
 type Extractor =
-  | { readonly kind: 'json'; readonly path: readonly string[] }
+  /** `reason`: only the entries that carry this reason; the file's others are no debt. */
+  | { readonly kind: 'json'; readonly path: readonly string[]; readonly reason?: string }
   | { readonly kind: 'variable'; readonly name: string }
   | { readonly kind: 'numeric-exports' }
   | { readonly kind: 'sql-object'; readonly name: string };
@@ -118,10 +121,11 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
   },
   // Clicks per daily journey (lib/testing/journey-clicks.ts): a reference may only fall.
   { id: 'journey clicks', file: 'lib/testing/journey-clicks.json', extract: { kind: 'json', path: [] } },
+  // Only the writes that should become optimistic are debt; one that waits for another reason may join.
   {
-    id: 'pending-only writes',
+    id: 'pending-only writes that should be optimistic',
     file: 'lib/conventions/pending-only-writes.json',
-    extract: { kind: 'json', path: [] },
+    extract: { kind: 'json', path: [], reason: 'baseline' },
   },
   {
     id: 'create placement breaches',
@@ -205,16 +209,6 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
   ),
   variable('reads without a body', 'lib/conventions/read-error-visibility.test.ts', 'BODYLESS_READS'),
   variable(
-    'effect-started Server Actions',
-    'lib/conventions/live-view-reads.test.ts',
-    'EFFECT_STARTED_ACTIONS',
-  ),
-  variable(
-    'live views without dependent actions',
-    'lib/conventions/live-view-stale.test.ts',
-    'NO_DEPENDENT_ACTIONS',
-  ),
-  variable(
     'legacy SQL business dates',
     'lib/conventions/database-business-dates.test.ts',
     'LEGACY_BUSINESS_DATES',
@@ -230,53 +224,14 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     'lib/conventions/action-failure-shape.test.ts',
     'REVIEWED_RESULT_EXCEPTIONS',
   ),
-  variable('form focus exceptions', 'lib/conventions/form-validation-focus.test.ts', 'REVIEWED_EXCEPTIONS'),
-  variable(
-    'covering loading boundaries',
-    'lib/conventions/route-loading.test.ts',
-    'COVERING_LOADING_FOLDERS',
-  ),
-  variable('double renders', 'lib/conventions/route-render-owner.test.ts', 'REVIEWED_DOUBLE_RENDERS'),
-  variable(
-    'navigation refreshes',
-    'lib/conventions/navigation-refresh.test.ts',
-    'REVIEWED_NAVIGATION_REFRESHES',
-  ),
-  variable(
-    'Linux-runner-only script dates',
-    'lib/conventions/portable-script-dates.test.ts',
-    'LINUX_RUNNER_ONLY',
-  ),
-  variable(
-    'hand-built pending state',
-    'lib/conventions/server-action-feedback.test.ts',
-    'HAND_PENDING_STATE',
-  ),
   variable('delayed refresh sites', 'lib/realtime/debounce-ownership.test.ts', 'DELAYED_REFRESH_SITES'),
-  variable('delayed close sites', 'lib/realtime/debounce-ownership.test.ts', 'DELAYED_CLOSE_SITES'),
   variable('unlimited rate-limit sites', 'lib/security/rate-limit-inventory.test.ts', 'REVIEWED_UNLIMITED'),
   variable('closed-history count reads', 'lib/attention/count-volume.test.ts', 'HISTORY_READS'),
-  {
-    id: 'closed-history hot reads',
-    file: 'supabase/tests/hot_read_volume.sql',
-    extract: { kind: 'sql-object', name: 'history_reads' },
-  },
   {
     id: 'legacy definer breaches',
     file: 'supabase/tests/security_boundaries.sql',
     extract: { kind: 'sql-object', name: 'legacy_definer_breaches' },
   },
-  variable('empty-state sentences', 'lib/ui/empty-state-copy.test.ts', 'REVIEWED_SENTENCES'),
-  variable(
-    'pending-state locators',
-    'lib/testing/spec-support/confirmed-locators.test.ts',
-    'PENDING_STATE_LOCATORS',
-  ),
-  variable(
-    'non-persisted returns',
-    'lib/testing/spec-support/persisted-returns.test.ts',
-    'NON_PERSISTED_RETURNS',
-  ),
   variable('critical journeys', 'lib/testing/selection/change-triggers.ts', 'CRITICAL_JOURNEYS'),
   variable('role denial groups', 'lib/testing/selection/change-triggers.ts', 'ROLE_DENIAL_GROUPS'),
   variable('interval files', 'eslint.config.mjs', 'intervalAllowList'),
@@ -405,7 +360,10 @@ function numericExports(file: string, text: string): Entries {
   return entries;
 }
 
-function jsonEntries(text: string, path: readonly string[]): Entries | null {
+const reasonOf = (entry: unknown): unknown =>
+  typeof entry === 'object' && entry !== null && 'reason' in entry ? entry.reason : undefined;
+
+function jsonEntries(text: string, path: readonly string[], reason?: string): Entries | null {
   let value: unknown = JSON.parse(text);
   for (const key of path) {
     if (value === null || typeof value !== 'object' || !(key in value)) return null;
@@ -414,7 +372,9 @@ function jsonEntries(text: string, path: readonly string[]): Entries | null {
   if (value === null || typeof value !== 'object') return null;
   const entries: Entries = new Map();
   if (Array.isArray(value)) for (const item of value) addValue(entries, itemKey(item), item);
-  else for (const [key, inner] of Object.entries(value)) addValue(entries, key, inner);
+  else
+    for (const [key, inner] of Object.entries(value))
+      if (reason === undefined || reasonOf(inner) === reason) addValue(entries, key, inner);
   return entries;
 }
 
@@ -464,7 +424,7 @@ function sqlObjectKeys(text: string, name: string): Entries | null {
 /** The list's entries in one version of its file, or `null` when the file or the list is absent. */
 export function listEntries(list: ShrinkOnlyList, text: string | null): ListEntries | null {
   if (text === null) return null;
-  if (list.extract.kind === 'json') return jsonEntries(text, list.extract.path);
+  if (list.extract.kind === 'json') return jsonEntries(text, list.extract.path, list.extract.reason);
   if (list.extract.kind === 'numeric-exports') return numericExports(list.file, text);
   if (list.extract.kind === 'sql-object') return sqlObjectKeys(text, list.extract.name);
   return variableEntries(list.file, text, list.extract.name);
