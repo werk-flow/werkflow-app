@@ -1,0 +1,191 @@
+tests/ui-contracts/record-compare-facts.spec.ts#1	delete	no	Pictures nobody compares; the order and the patterns are proven on the real incoming invoice page.	tests/ui-contracts/incoming-record.spec.ts "an invoice keeps the facts through a failed refresh at <width>" and "a first failure retries the page"; tests/ui-contracts/incoming-values.spec.ts "a scan waits for refreshed values after …" (original before facts in the form)
+tests/ui-contracts/record-compare-facts.spec.ts#2	rows	no	The form adds the sticky footer, and the track is laid out differently at the two widths. The read mode shows nothing the form does not.	Keep both `form` runs (1280 and 1920). Drop both `read` runs.
+tests/ui-contracts/record-compare-facts.spec.ts#3	rows	no	Only case that presses the embedded form’s own „Abbrechen“ on a phone, where the docked actions would hide it.	Keep only the run at width 375, drop the other widths. In it drop the geometry of the buttons: the constants `box` and `submit` and the expect that uses them (`expect(box && submit && …)`). Keep the press on „Abbrechen“ and what follows from it.
+tests/ui-contracts/record-compare-facts.spec.ts#4	delete	no	A 14 px gap between heading and form is spacing.	nothing, accepted || nothing, accepted
+tests/ui-contracts/record-compare-facts.spec.ts#5	rows	no	The phone and the desktop layout differ; 1920 repeats the desktop.	Keep the runs at 375 and 1280. Drop the run at 1920.
+tests/ui-contracts/record-compare-facts.spec.ts#6	delete	no	The real page proves that edits stay across a resize.	tests/ui-contracts/incoming-values.spec.ts "a retry keeps edits, version and key across resizes and shows the new version"
+tests/ui-contracts/record-compare-facts.spec.ts#7	delete	no	A squeezed pane still scrolls and no work is lost.	nothing, accepted
+tests/ui-contracts/record-compare-facts.spec.ts#8	delete	no	The retry state belongs to the fixture; the real page proves its own retry.	tests/ui-contracts/incoming-record.spec.ts "a failed preview gets a new signature without losing the checks"
+tests/ui-contracts/record-compare-facts.spec.ts#9	keep	no	Phone keyboard order follows CSS reading order; no audit checks that values come before the original.	- || -
+tests/ui-contracts/record-compare-facts.spec.ts#10	keep	no	With the form open the original comes first; a changed layout order would send Tab past the first field.	- || -
+tests/ui-contracts/record-compare-facts.spec.ts#11	delete	no	The real loading frame of the incoming invoice is measured next door.	tests/ui-contracts/incoming-record.spec.ts "the incoming loading frame holds an approvable structured PDF at <width>" (375 and 1280); 1920: nothing, accepted
+tests/ui-contracts/record-compare-facts.spec.ts#12	delete	no	Pictures of the former layout without a comparison; the flag exists only for them.	nothing, accepted || nothing, accepted
+tests/ui-contracts/refused-phone-work.spec.ts#1	keep	yes	Office must see whose Stempelzeit is missing, why, and the ways to add it.	- || -
+tests/ui-contracts/refused-phone-work.spec.ts#2	keep	yes	Settling a refused time sends the right id once, leaves at once and keeps the keyboard place.	- || -
+tests/ui-contracts/refused-phone-work.spec.ts#3	keep	yes	A failed settlement must bring the missing time back with its reason, not hide it.	- || -
+tests/ui-contracts/refused-phone-work.spec.ts#4	keep	yes	The list must say that more missing entries are hidden and move the next one up.	- || -
+tests/ui-contracts/refused-phone-work.spec.ts#5	delete	no	The step to the row before runs the same line in the kept case.	refused-phone-work.spec.ts#7
+tests/ui-contracts/refused-phone-work.spec.ts#6	keep	yes	A failed settlement outside the closed list must still be visible, else missing time is believed settled.	- || -
+tests/ui-contracts/refused-phone-work.spec.ts#7	keep	no	Only proof that a row settled from the closed list hands the focus to a row that is shown.	-
+tests/ui-contracts/refused-phone-work.spec.ts#8	keep	yes	Working time: an open entry that changes under the dialog would settle somebody else’s missing hours.	-
+tests/ui-contracts/refused-phone-work.spec.ts#9	delete	no	Line wrapping of a job number.	nothing, accepted || nothing, accepted
+tests/ui-contracts/refused-phone-work.spec.ts#10	keep	yes	After the last entry the page must show the finished state and keep the focus.	- || -
+tests/ui-contracts/refused-phone-work.spec.ts#11	keep	yes	A failed read must not look like nothing refused; the office would believe all recorded time arrived.	- || -
+tests/ui-contracts/refused-phone-work.spec.ts#12	delete	no	Pictures and fit of a dialog the surface audit opens.	refused-phone-work.spec.ts#3 and #4; the dialog audit of /aufgaben (opener settings.refused-phone-work)
+tests/ui-contracts/refused-phone-work.spec.ts#13	delete	no	Pictures without a comparison of loading and empty.	tests/ui-contracts/aufgaben.spec.ts "a worker sees the empty count only after a failed first read succeeds on retry" || nothing, accepted
+tests/ui-contracts/refused-phone-work.spec.ts#14	delete	no	Pictures without a comparison of the failed read.	refused-phone-work.spec.ts#11 || tests/ui-contracts/refused-phone-work.spec.ts#11 (failed read and retry)
+tests/ui-contracts/request-attach.spec.ts#1	keep	yes	Attaching is final; a hidden selection would attach the request to work the user cannot see.	- || -
+tests/ui-contracts/request-attach.spec.ts#2	keep	yes	A retry after a lost answer must reuse its key, a new opening must not.	- || -
+tests/ui-contracts/request-attach.spec.ts#3	keep	yes	Changing the work during the save would pair one key with other work.	- || -
+tests/ui-contracts/request-attach.spec.ts#4	keep	yes	A retried conversion with changed input or key could create a second job.	- || -
+tests/ui-contracts/request-attach.spec.ts#5	keep	yes	Switching the target or a failed customer read must not lose or swap the chosen customer.	- || -
+tests/ui-contracts/request-attach.spec.ts#6	delete	no	The server refuses both missing values (client_required, job_number_required), so nothing wrong is saved.	the server’s refusal; which field gets the focus first: nothing, accepted
+tests/ui-contracts/request-attach.spec.ts#7	delete	no	A comfort detail of one dialog; no request and no input is lost.	nothing, accepted
+tests/ui-contracts/request-attach.spec.ts#8	keep	yes	A Servicefall retried with a new key would be created twice.	- || -
+tests/ui-contracts/request-attach.spec.ts#9	keep	yes	Reason and note typed for closing must survive a lost answer.	- || -
+tests/ui-contracts/request-attach.spec.ts#10	delete	no	Footer and overflow of the request dialogs at three widths are measured by the surface audit.	tests/audit/layout/surfaces-requests.spec.ts, openers requests.convert, edit, close and convert-to-service at 1280, 768 and 375
+tests/ui-contracts/request-list.spec.ts#1	keep	no	A tab must answer at once while the old rows stay until the new page arrives.	- || -
+tests/ui-contracts/request-list.spec.ts#2	delete	no	Same shared preview: choose, link, close, focus, new scope.	service-lists.spec.ts#3; tests/ui-contracts/offers.spec.ts "a wide list previews one offer, reads only that offer and keeps the direct link"; request-list.spec.ts#8 (the kept request runs)
+tests/ui-contracts/request-list.spec.ts#3	delete	no	A new row beside an open preview is the start of the kept case.	request-list.spec.ts#4; tests/ui-contracts/offers.spec.ts "an open preview keeps its offer…"
+tests/ui-contracts/request-list.spec.ts#4	keep	no	Only proof that a row leaving the list hands the preview to its successor, and the last row to its predecessor.	-
+tests/ui-contracts/request-list.spec.ts#5	delete	no	Same shared preview state over a resize.	tests/ui-contracts/offers.spec.ts "a closed offer preview stays closed when the window narrows and widens"
+tests/ui-contracts/request-list.spec.ts#6	delete	no	Same shared preview state over a failed read.	tests/ui-contracts/offers.spec.ts "a failed offer list read keeps the chosen offer for the next good one"
+tests/ui-contracts/request-list.spec.ts#7	delete	no	A closed preview stays closed over a refresh in the kept case; the empty or failed read adds an edge of comfort.	request-list.spec.ts#4; the empty or failed read: nothing, accepted
+tests/ui-contracts/request-list.spec.ts#8	rows	no	The offer rows and the request rows each have their own click handler, so one offer run stays.	Keep four runs: request 1440 `row`, request 1440 `Vorschau`, request 1920 `row`, offer 1440 `row`. Drop the other four.
+tests/ui-contracts/request-list.spec.ts#9	delete	no	A comfort detail; the request still opens.	nothing, accepted
+tests/ui-contracts/request-list.spec.ts#10	rows	no	Both runs press the same button.	Keep the `caller` run. Drop the `request number` run.
+tests/ui-contracts/request-list.spec.ts#11	delete	no	Column width in pixels before and after hydration.	nothing, accepted || nothing, accepted
+tests/ui-contracts/request-list.spec.ts#12	keep	no	The phone draws its own row; without caller, link and overdue callback the office misses a call.	- || -
+tests/ui-contracts/request-list.spec.ts#13	keep	no	A callback must turn overdue while the page is open, and never on a closed request.	- || -
+tests/ui-contracts/return-focus-month.spec.ts#1	delete	no	The kept case skips the same day number, which only the pointer reaches.	return-focus-month.spec.ts#3
+tests/ui-contracts/return-focus-month.spec.ts#2	keep	yes	The popover and its button both go; only the opening chain finds the next control.	- || -
+tests/ui-contracts/return-focus-month.spec.ts#3	keep	yes	A card on a virtual anchor is found by its key only; else focus falls to the page.	- || -
+tests/ui-contracts/return-focus.spec.ts#1	keep	yes	Every dialog that deletes its opener relies on this; focus must go to a neighbour, never a text field.	- || -
+tests/ui-contracts/return-focus.spec.ts#2	keep	yes	The opener is gone before the close: another branch, which waits and then takes the neighbour.	- || -
+tests/ui-contracts/return-focus.spec.ts#3	keep	yes	A moved entry is found by its focus key, not by its old element.	- || -
+tests/ui-contracts/return-focus.spec.ts#4	keep	yes	A late refresh must not pull focus away from where the person went.	- || -
+tests/ui-contracts/return-focus.spec.ts#5	keep	yes	After a tap elsewhere the focus must not jump; the two rows run two different waits.	- || -
+tests/ui-contracts/return-focus.spec.ts#6	delete	no	Same rule as the neighbour, only at the same millisecond.	return-focus.spec.ts#5; the same millisecond: nothing, accepted
+tests/ui-contracts/return-focus.spec.ts#7	delete	no	A rare order of events; the next Tab still works.	nothing, accepted
+tests/ui-contracts/return-focus.spec.ts#8	keep	no	Hidden twins of a control stay in the document; focus must go to the shown one.	- || -
+tests/ui-contracts/return-focus.spec.ts#9	rows	no	Both containers take the same path to the control that owns them.	Keep the run `a tab panel`. Drop the run `an expanded section`.
+tests/ui-contracts/return-focus.spec.ts#10	delete	no	That text fields are passed over is proven by the second row of the first case.	return-focus.spec.ts#1 (second row); the locked field: nothing, accepted
+tests/ui-contracts/return-focus.spec.ts#11	keep	no	A dialog opened from a picker popup must return to the picker, whose popup is gone.	- || -
+tests/ui-contracts/return-focus.spec.ts#12	keep	yes	A page that jumps back after a wheel scroll hits every mouse user after a deletion.	- || -
+tests/ui-contracts/return-focus.spec.ts#13	keep	yes	A keyboard user must see the control that got the focus.	- || -
+tests/ui-contracts/return-focus.spec.ts#14	delete	no	The same pointer counter runs in the first row of the kept case.	return-focus.spec.ts#5 (first row)
+tests/ui-contracts/route-refresh.spec.ts#1	keep	no	A change that arrives during a route render or a pause must not get lost.	- || -
+tests/ui-contracts/route-refresh.spec.ts#2	keep	no	A colleague's change must not redraw the page while someone types, and must arrive afterwards.	- || -
+tests/ui-contracts/route-refresh.spec.ts#3	keep	no	Own echo reads nothing, another writer and a save without an answer still refresh the page.	- || -
+tests/ui-contracts/route-refresh.spec.ts#4	delete	no	The unit test proves the bound of the newest save, and the kept case proves the wiring.	lib/realtime/own-writes.test.ts "an event waits until the bound of the newest save running when it arrived, not an earlier save’s"; route-refresh.spec.ts#3
+tests/ui-contracts/route-refresh.spec.ts#5	keep	no	A refresh due under an open dialog waits, then runs once; else the dialog is torn down or stale.	- || -
+tests/ui-contracts/route-refresh.spec.ts#6	keep	yes	The job page must follow its own customer, site and contact, and no other row.	- || -
+tests/ui-contracts/route-refresh.spec.ts#7	delete	no	At worst one read too many; what a save covers is proven in the unit test.	lib/realtime/own-writes.test.ts "a plan waits only for inserts of this job and item, and covers only its own new line", "a tick covers its own step only, at the stamp of its own transaction"; route-refresh.spec.ts#9
+tests/ui-contracts/route-refresh.spec.ts#8	delete	no	The unit test and a browser case already prove that another change passes a running tick.	lib/realtime/own-writes.test.ts "a running tick holds only its own row and a lead’s holding, never another change"; route-refresh.spec.ts#10; tick-without-page.spec.ts "a colleague’s change to another step shows while a tick is still being saved"
+tests/ui-contracts/route-refresh.spec.ts#9	keep	yes	Starting a job shows the new state once, and an earlier-stamped change still refreshes.	- || -
+tests/ui-contracts/route-refresh.spec.ts#10	keep	no	Only proof that a hung save with a target releases its events; the unit test runs only a save without one.	-
+tests/ui-contracts/route-refresh.spec.ts#11	keep	yes	After a version conflict the page must show the other person's state at once.	- || -
+tests/ui-contracts/route-refresh.spec.ts#12	delete	no	A refused save already proves release and refresh; the unit test proves the failed one.	route-refresh.spec.ts#11; lib/realtime/own-writes.test.ts "a failed save releases the events it held, and only a stamped event waits"
+tests/ui-contracts/route-refresh.spec.ts#13	rows	no	Another job and a reconnect are separate branches; another stamp is proven by its neighbours.	Keep the runs `another job` and `a reconnect`. Drop the run `another stamp on the same row` (cover: route-refresh.spec.ts#9, last part, and #10).
+tests/ui-contracts/service-evidence-link.spec.ts#1	keep	yes	A refused link must leave the list again, say why and keep the choice.	- || -
+tests/ui-contracts/service-evidence-link.spec.ts#2	delete	no	The links are built by a tested function, and the page shows them in a kept case.	lib/service-cases/contact-links.test.ts; service-evidence-link.spec.ts#5
+tests/ui-contracts/service-evidence-link.spec.ts#3	keep	yes	A read during the edit must not raise the version, else a colleague's change is overwritten.	- || -
+tests/ui-contracts/service-evidence-link.spec.ts#4	keep	yes	A failed read of open Mängel must not look like no Mängel.	- || -
+tests/ui-contracts/service-evidence-link.spec.ts#5	keep	yes	After an organization change the old organization's links must be locked until a good read.	- || -
+tests/ui-contracts/service-evidence-link.spec.ts#6	delete	no	Which actions an archived device offers is proven by the unit test, and the database refuses the same changes.	lib/ui/equipment-record.test.ts "archived equipment offers only restoration, voided equipment no lifecycle actions"; the database raises installed_equipment_archived
+tests/ui-contracts/service-evidence-link.spec.ts#7	keep	yes	Archiving needs a reason, sends the read version and keeps the reason after a refusal.	- || -
+tests/ui-contracts/service-evidence-link.spec.ts#8	keep	yes	An error inside a closed section would leave the person stuck without a visible reason.	- || -
+tests/ui-contracts/service-evidence-link.spec.ts#9	keep	yes	A refusal stands at its field; a stale record must keep warning although another job is chosen.	- || -
+tests/ui-contracts/service-evidence-link.spec.ts#10	keep	yes	The refusal must name the field that was sent: the exact evidence or the job itself.	- || -
+tests/ui-contracts/service-evidence-link.spec.ts#11	keep	yes	The source is linked for good; document and version sent must be the chosen ones.	- || -
+tests/ui-contracts/service-evidence-link.spec.ts#12	keep	no	Guards a refusal that names no revision, the first half of a two-part condition no other case runs.	-
+tests/ui-contracts/service-evidence-link.spec.ts#13	delete	no	Refusal, kept choice and the locked dialog are each proven in kept cases.	service-evidence-link.spec.ts#1 and #7; focus.spec.ts#9, #11 and #13; the message leaving with another choice: nothing, accepted
+tests/ui-contracts/service-evidence-link.spec.ts#14	keep	yes	A search must not hide running shifts from the handover.	- || -
+tests/ui-contracts/service-evidence-link.spec.ts#15	delete	no	Every action of a row is proven in its own kept case.	service-evidence-link.spec.ts#17 (closed row, history), #20 (end), #21 (change)
+tests/ui-contracts/service-evidence-link.spec.ts#16	delete	no	A comfort detail; a handover also starts from the running week.	nothing, accepted
+tests/ui-contracts/service-evidence-link.spec.ts#17	keep	yes	The history pane is reached and left by keyboard from two openers.	- || -
+tests/ui-contracts/service-evidence-link.spec.ts#18	delete	no	A comfort detail of the week view; nothing wrong is saved.	nothing, accepted
+tests/ui-contracts/service-evidence-link.spec.ts#19	delete	no	A comfort detail of the week view; nothing wrong is saved.	nothing, accepted
+tests/ui-contracts/service-evidence-link.spec.ts#20	keep	yes	Ending a shift decides the Pauschale; no end on stale data, and the right version is sent.	- || -
+tests/ui-contracts/service-evidence-link.spec.ts#21	keep	yes	No change or handover on stale data, and the draft survives the retry.	- || -
+tests/ui-contracts/service-evidence-link.spec.ts#22	keep	yes	A handover of a shift that ended meanwhile must ask again and send nothing.	- || -
+tests/ui-contracts/service-evidence-link.spec.ts#23	keep	yes	The handover must send the version the person saw, then the new one after choosing again.	- || -
+tests/ui-contracts/service-evidence-link.spec.ts#24	keep	yes	A failed week keeps the way to other weeks and a retry, and offers no command.	- || -
+tests/ui-contracts/service-evidence-link.spec.ts#25	keep	yes	No plan is saved over a stale week; the draft is saved after the retry.	- || -
+tests/ui-contracts/service-evidence-link.spec.ts#26	keep	no	The plan form opens through its own path; no other case shows that a press while the week loads opens it.	-
+tests/ui-contracts/service-evidence-link.spec.ts#27	keep	yes	The plan form must not stay open over another week, nor open later by itself.	- || -
+tests/ui-contracts/service-evidence-link.spec.ts#28	delete	no	The skeleton audit measures this route.	tests/audit/layout/skeletons-service*.spec.ts, route /service/bereitschaft
+tests/ui-contracts/service-evidence-link.spec.ts#29	delete	no	Overflow at each width is measured by the surface audit.	tests/audit/layout/surfaces-service.spec.ts; overlapping parts: nothing, accepted
+tests/ui-contracts/service-evidence-link.spec.ts#30	delete	no	Looks only; every value stays readable.	nothing, accepted
+tests/ui-contracts/service-evidence-link.spec.ts#31	keep	yes	A missing person is named, an overlap is asked for each time and area, the draft survives a lost answer.	- || -
+tests/ui-contracts/service-evidence-link.spec.ts#32	delete	no	The link of the number is proven in a unit test; the rest is a press colour.	lib/ui/contact-links.test.ts; the press colour: nothing, accepted
+tests/ui-contracts/service-evidence-link.spec.ts#33	keep	yes	A running shift keeps its start, and the handover takes over the chosen shift.	- || -
+tests/ui-contracts/service-evidence-link.spec.ts#34	keep	yes	A second Enter must not confirm an overlapping shift; button, text and date fields keep focus differently.	- || -
+tests/ui-contracts/service-evidence-link.spec.ts#35	keep	yes	A held Enter must not confirm an overlapping shift nobody has read.	- || -
+tests/ui-contracts/service-evidence-link.spec.ts#36	rows	no	Only the second half is new: focus moved on meanwhile must stay where it is. The first half is focus.spec.ts#11.	After the first `area.press('Enter')` and `expectHeldWrite(page, SHIFT_CHANGE.write)` drop: `answerHeldWrite(page, 'save_failed')`, the expect on the alert, `expect(area).toBeFocused()`, the second `area.press('Enter')` and the `expectHeldWrite` with two entries. Keep everything from `page.keyboard.press('Tab')` on. New title: "an overlap keeps the focus in a field reached meanwhile".
+tests/ui-contracts/service-evidence-link.spec.ts#37	delete	no	The real journey links the evidence and reads exactly one link in the database.	tests/golden/p1-19.spec.ts @P1-19-journey
+tests/ui-contracts/service-lists.spec.ts#1	delete	no	Focus on one navigation link after the area changed; the next Tab still works.	nothing, accepted
+tests/ui-contracts/service-lists.spec.ts#2	keep	no	Browser Back must not turn an open equipment form into another area's form.	- || -
+tests/ui-contracts/service-lists.spec.ts#3	keep	yes	One full proof of the shared preview: choose, close, focus, new search, narrow list opens the record.	- || -
+tests/ui-contracts/service-lists.spec.ts#4	delete	no	Both lists take the stale state from useServiceList; an old row only links to a record that is read fresh.	service-lists.spec.ts#5; the same wiring in the equipment list: nothing, accepted
+tests/ui-contracts/service-lists.spec.ts#5	keep	yes	A new case leads the list, stale rows are locked, and a late route answer cannot remove it.	- || -
+tests/ui-contracts/service-lists.spec.ts#6	keep	no	On the phone the filter sheet and its chip are the only way to filter.	- || -
+tests/ui-contracts/service-lists.spec.ts#7	keep	yes	Filters survive a failed first read, creating still works, a refused create leaves the list.	- || -
+tests/ui-contracts/service-lists.spec.ts#8	keep	no	The service list decides this in its own line: with no list listening, a failed creation would vanish. The kept case runs only the equipment list.	-
+tests/ui-contracts/service-lists.spec.ts#9	delete	no	Focus after the only chip is removed; the next Tab still works.	nothing, accepted
+tests/ui-contracts/service-lists.spec.ts#10	rows	no	Both lists take the answer for a page past the end from useServiceList.	Keep the `service-case-list` run. Drop the `equipment-list` run.
+tests/ui-contracts/service-lists.spec.ts#11	delete	no	The skeleton audit measures both routes.	tests/audit/layout/skeletons-service*.spec.ts, routes /service/faelle and /service/anlagen; the loading text: nothing, accepted
+tests/ui-contracts/service-lists.spec.ts#12	rows	no	A press while the list loads must open the form later; both lists use the same page action.	Keep both `service-case-list` runs (succeeds and fails). Drop both `equipment-list` runs.
+tests/ui-contracts/service-lists.spec.ts#13	delete	no	Pixel places at six widths; the skeleton audit measures the same routes.	tests/audit/layout/skeletons-service*.spec.ts, routes /service/faelle and /service/anlagen; other widths and the badge height: nothing, accepted
+tests/ui-contracts/service-lists.spec.ts#14	delete	no	Header height before hydration; a jump of one line for a moment.	nothing, accepted
+tests/ui-contracts/service-lists.spec.ts#15	delete	no	Header height and search position in pixels; the retry itself is proven by the equipment case.	service-lists.spec.ts#7 (failed read and retry); tests/audit/layout/skeletons-service*.spec.ts; the height after a failed read: nothing, accepted
+tests/ui-contracts/service-lists.spec.ts#16	delete	no	Every row on a narrow screen is one shared link, proven at phone width.	service-lists.spec.ts#6; the tablet width: nothing, accepted
+tests/ui-contracts/service-report-delivery.spec.ts#1	keep	yes	A lost answer must not send the same email twice; a changed one must not be swallowed.	- || -
+tests/ui-contracts/service-report-delivery.spec.ts#2	keep	yes	No double send, no text typed into a running send, and a wrong address sends nothing.	- || -
+tests/ui-contracts/service-report-delivery.spec.ts#3	delete	no	A comfort detail of the send dialog; nothing is sent wrongly.	nothing, accepted
+tests/ui-contracts/service-report-delivery.spec.ts#4	delete	no	Which button gets the focus on a phone; nothing is sent wrongly.	nothing, accepted
+tests/ui-contracts/service-report-delivery.spec.ts#5	keep	yes	A manual record keeps its key and note, so it is recorded once.	- || -
+tests/ui-contracts/service-report-delivery.spec.ts#6	rows	no	The warning about an unclear earlier email must be in view before sending; the low screen is the hardest case.	Keep the run `a phone held sideways`. Drop the run `a small upright phone`.
+tests/ui-contracts/service-report-delivery.spec.ts#7	delete	no	The note and the wrong address are each proven in a kept case.	service-report-delivery.spec.ts#6 and #2; both at once: nothing, accepted
+tests/ui-contracts/site-access.spec.ts#1	keep	yes	A decision must belong to the revision that was reviewed; the old choice must not be sent.	- || -
+tests/ui-contracts/site-access.spec.ts#2	keep	yes	A lost answer keeps the review open with its choice.	- || -
+tests/ui-contracts/site-access.spec.ts#3	keep	yes	A rejection needs a reason, and nothing else can be pressed while it is saved.	- || -
+tests/ui-contracts/site-access.spec.ts#4	keep	yes	An unread proposal must not be acceptable, and the retry must show it.	- || -
+tests/ui-contracts/site-access.spec.ts#5	keep	yes	A field worker's typed access note must survive a lost answer.	- || -
+tests/ui-contracts/site-access.spec.ts#6	keep	yes	A saved note must not later claim that the page is outdated.	- || -
+tests/ui-contracts/skeleton-geometry.spec.ts#1	keep	no	The sweep would pass silently if the recorder no longer saw moved columns or a replaced header.	- || -
+tests/ui-contracts/skeleton-geometry.spec.ts#2	keep	no	Late or moved navigation entries are measured by a reader of their own.	- || -
+tests/ui-contracts/skeleton-geometry.spec.ts#3	delete	no	A wrong height rule fails the skeleton audit loudly, and the unit test holds the rule.	lib/testing/skeleton-geometry/geometry.test.ts "only a region with varying list rows ignores height; its position and width stay bounded"
+tests/ui-contracts/skeleton-geometry.spec.ts#4	delete	no	Place and width of the detail columns are measured in the first case; a stricter height fails the audit loudly.	skeleton-geometry.spec.ts#1; the audit itself
+tests/ui-contracts/skeleton-geometry.spec.ts#5	delete	no	A held navigation is proven next door; one that never continues fails every loading capture loudly.	skeleton-geometry.spec.ts#13; the loud failure of the loading captures
+tests/ui-contracts/skeleton-geometry.spec.ts#6	keep	no	Chromium loses reads when interception ends; captures would then hang at random and block runs.	- || -
+tests/ui-contracts/skeleton-geometry.spec.ts#7	keep	no	A page with one leaf region would go unmeasured without notice.	- || -
+tests/ui-contracts/skeleton-geometry.spec.ts#8	keep	no	The comparison reads only regions the skeleton names, so a wrong name would let the audit pass silently over a moved column.	-
+tests/ui-contracts/skeleton-geometry.spec.ts#9	keep	no	A header that vanishes for some frames must count, else the sweep misses a flicker.	- || -
+tests/ui-contracts/skeleton-geometry.spec.ts#10	delete	no	Two recordings share nothing; a mix would fail every dark round loudly.	loud failure of tests/audit/layout/skeletons-*.spec.ts || nothing, accepted
+tests/ui-contracts/skeleton-geometry.spec.ts#11	keep	no	Recording a tab that is already open would measure nothing and still pass.	- || -
+tests/ui-contracts/skeleton-geometry.spec.ts#12	keep	no	Skeletons that appear only for some frames must be compared, else the sweep passes wrongly.	- || -
+tests/ui-contracts/skeleton-geometry.spec.ts#13	keep	no	Reads must be held and released one by one, else the capture shows no loading state.	- || -
+tests/ui-contracts/streamed-content.spec.ts#1	delete	no	Shows the browser problem without our helper; no code of ours can break it.	nothing, accepted || nothing, accepted
+tests/ui-contracts/streamed-content.spec.ts#2	delete	no	Dropping the visibility filter raises the counted lookups of customers.ts, and the rule test refuses that. A double match also fails loudly.	lib/testing/spec-support/visible-page-lookup.test.mjs "every listed support module holds exactly its recorded number of whole-page lookups"
+tests/ui-contracts/streamed-content.spec.ts#3	keep	no	Without this wait the browser tests fail at random and block merges.	- || -
+tests/ui-contracts/streamed-content.spec.ts#4	delete	no	The same wait on the same container as the case before.	streamed-content.spec.ts#3
+tests/ui-contracts/streamed-content.spec.ts#5	delete	no	A wait that breaks on a redirect fails every redirected journey loudly.	the loud failure of the browser journeys
+tests/ui-contracts/streamed-content.spec.ts#6	keep	no	A page whose content is never revealed must fail, not pass after the wait.	- || -
+tests/ui-contracts/streamed-content.spec.ts#7	keep	no	Reload has its own wrapper; without it the wait is skipped silently, and the other cases run only goto.	-
+tests/ui-contracts/streamed-content.spec.ts#8	delete	no	A wrong address after a redirect fails the next step loudly.	loud failure of the journey's next step || nothing, accepted
+tests/ui-contracts/supplier-catalog.spec.ts#1	keep	yes	A running adoption and its refusal must stay visible, else the office presses again or misses it.	- || -
+tests/ui-contracts/support-filing.spec.ts#1	keep	yes	The kept page must start a new report with a new id, not send the last one again.	- || -
+tests/ui-contracts/support-filing.spec.ts#2	keep	yes	A filing that ends on the hidden page must not leave a locked form with the last caller.	- || -
+tests/ui-contracts/support-filing.spec.ts#3	keep	no	Completion and hiding in one render is the case the refs exist for; a rewrite with state would freeze the next caller’s form and pass #1 and #2.	-
+tests/ui-contracts/support-filing.spec.ts#4	keep	yes	A person chosen in one organization must never be filed under another.	- || -
+tests/ui-contracts/support-triage.spec.ts#1	keep	yes	A save sends only the changed field with its expected value and confirms after the answer.	- || -
+tests/ui-contracts/support-triage.spec.ts#2	delete	no	A button free a moment too early; the server refuses a save based on an old value, and the input stays.	support-triage.spec.ts#12
+tests/ui-contracts/support-triage.spec.ts#3	delete	no	A refusal takes the same branch as the conflict: message, kept input, no confirmation, save again. Only the sentence differs.	support-triage.spec.ts#12. By hand: in lib/testing/selection/coverage-map.json, mapping e6-support-queue, replace this title with the title of #12
+tests/ui-contracts/support-triage.spec.ts#4	keep	yes	A request that breaks off takes another branch and must keep the typed answer.	- || -
+tests/ui-contracts/support-triage.spec.ts#5	keep	yes	Opening the original refreshes the page and must not delete the typed answer.	- || -
+tests/ui-contracts/support-triage.spec.ts#6	keep	yes	An original that arrives must not pull the focus out of the answer being typed.	- || -
+tests/ui-contracts/support-triage.spec.ts#7	keep	yes	Personal data of the original may reach the page only after the recorded opening.	- || -
+tests/ui-contracts/support-triage.spec.ts#8	delete	no	The loading page takes no data, so it cannot show a report’s text.	nothing, accepted
+tests/ui-contracts/support-triage.spec.ts#9	keep	yes	A failed opening must show nothing of the original.	- || -
+tests/ui-contracts/support-triage.spec.ts#10	keep	yes	A field set back must not overwrite a colleague's later change.	- || -
+tests/ui-contracts/support-triage.spec.ts#11	keep	yes	The page shows the cleaned text, and says so when text and original are deleted.	- || -
+tests/ui-contracts/support-triage.spec.ts#12	keep	yes	A conflict must show the saved answer before it may be replaced.	- || -
+tests/ui-contracts/support-triage.spec.ts#13	delete	no	Filters of a page only we use, on the shared list navigation.	request-list.spec.ts#1; list-navigation.spec.ts; two choices at once on this page: nothing, accepted
+tests/ui-contracts/support-triage.spec.ts#14	delete	no	Tools beside a failed read on a page only we use.	nothing, accepted
+tests/ui-contracts/support-triage.spec.ts#15	delete	no	Shared answer for a page past the end; the page is only ours.	service-lists.spec.ts#10
+tests/ui-contracts/support-triage.spec.ts#16	delete	no	Pixel places at three widths on a page only we use.	nothing, accepted
+tests/ui-contracts/support-triage.spec.ts#17	delete	no	A long name on a page only we use.	nothing, accepted
+tests/ui-contracts/support-triage.spec.ts#18	keep	yes	A failed read after a conflict must not delete the typed answer.	- || -
+tests/ui-contracts/table-columns.spec.ts#1	keep	yes	A missing value shown as zero, or zero as missing, misleads in every table of hours and amounts.	- || -
+tests/ui-contracts/table-columns.spec.ts#2	delete	no	The unit test already proves one arrow for two sortable columns and the announced direction.	lib/ui/list-page.test.tsx "grouped headings announce only the active sort and selected wins over open"
