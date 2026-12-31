@@ -89,6 +89,7 @@ export function WorkArtifactsSection({
     { targetType, targetId, initialArtifacts, editing, setRemoteVersions },
     refreshOnLeadSignal,
   );
+  useLaterRouteArtifacts(view, initialArtifacts, editing);
   const artifacts = view.data ?? initialArtifacts;
 
   return (
@@ -210,15 +211,12 @@ function withNewerReports(route: WorkArtifactSummary[], live: WorkArtifactSummar
   });
 }
 
-/**
- * The section's live artifact list; while the dialog is open it records the newest remote versions
- * instead. A later answer of the route, such as a retried read, replaces the list once no dialog is open.
- */
+/** The section's live artifact list; while the dialog is open it records the newest remote versions instead. */
 function useWorkArtifactsLiveView(
   { targetType, targetId, initialArtifacts, editing, setRemoteVersions }: WorkArtifactsLiveViewOptions,
   refreshOnLeadSignal: boolean,
 ) {
-  const view = useLiveView<WorkArtifactSummary[]>({
+  return useLiveView<WorkArtifactSummary[]>({
     tables: withLeadSignal(['work_artifacts'], refreshOnLeadSignal),
     read: async ({ signal }) => {
       const result = await readInBackground('work-artifacts', { targetType, targetId }, signal);
@@ -245,12 +243,18 @@ function useWorkArtifactsLiveView(
       return true;
     },
   });
+}
+
+/** A later answer of the route, such as a retried read, replaces the list once no dialog is open. */
+function useLaterRouteArtifacts(
+  view: ReturnType<typeof useWorkArtifactsLiveView>,
+  initialArtifacts: WorkArtifactSummary[],
+  editing: boolean,
+) {
   const [routeArtifacts, setRouteArtifacts] = useState(initialArtifacts);
-  if (initialArtifacts !== routeArtifacts && !editing) {
-    setRouteArtifacts(initialArtifacts);
-    view.setData((live) => withNewerReports(initialArtifacts, live));
-  }
-  return view;
+  if (initialArtifacts === routeArtifacts || editing) return;
+  setRouteArtifacts(initialArtifacts);
+  view.setData((live) => withNewerReports(initialArtifacts, live));
 }
 
 /** Loading the draft and dialog code in the background does not change the saved proofs. */

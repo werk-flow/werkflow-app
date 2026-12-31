@@ -255,9 +255,15 @@ async function NestedJobDetailData({
 
   // Missing or forbidden work leaves the page, also while the other read fails; a failed read alone must
   // not look like it, and keeps the last page of the job.
-  const absent = [jobResult, projectResult].some((read) => !read.success && isWorkAbsent(read.error));
+  const leave = (
+    <RouteRedirect href="/auftraege">
+      <NestedJobDetailLoading />
+    </RouteRedirect>
+  );
+  if (!jobResult.success && isWorkAbsent(jobResult.error)) return leave;
+  if (!projectResult.success && isWorkAbsent(projectResult.error)) return leave;
   const readKey = `${activeOrgId}/${user.id}/${projectNumber}/${jobNumber}`;
-  if (!absent && !jobResult.success) {
+  if (!jobResult.success) {
     return (
       <OfficeJobPage
         readKey={readKey}
@@ -266,20 +272,12 @@ async function NestedJobDetailData({
     );
   }
 
-  if (!absent && !projectResult.success) {
+  if (!projectResult.success) {
     return (
       <OfficeJobPage
         readKey={readKey}
         failure={<RegionLoadError title="Das Projekt konnte nicht geladen werden" />}
       />
-    );
-  }
-
-  if (!projectResult.success || !jobResult.success) {
-    return (
-      <RouteRedirect href="/auftraege">
-        <NestedJobDetailLoading />
-      </RouteRedirect>
     );
   }
 
@@ -290,13 +288,7 @@ async function NestedJobDetailData({
     membersResult.success ? membersResult.members : null,
     jobResult,
   );
-  if (job.project?.id !== project.id) {
-    return (
-      <RouteRedirect href="/auftraege">
-        <NestedJobDetailLoading />
-      </RouteRedirect>
-    );
-  }
+  if (job.project?.id !== project.id) return leave;
 
   return (
     <OfficeJobPage
