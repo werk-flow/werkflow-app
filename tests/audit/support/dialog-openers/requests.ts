@@ -33,7 +33,7 @@ import {
   workTemplateEditorAction,
   workTemplateOpenButton,
   workTemplateSearch,
-} from '../../../golden/support/steps/work';
+} from '../../../golden/support/steps/work-templates';
 import type { DialogOpener } from '../dialog-opener';
 import {
   applyTemplateButton,

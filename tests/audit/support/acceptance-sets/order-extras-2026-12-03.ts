@@ -10,7 +10,7 @@ import {
   openWorkArtifact,
   workArtifactDialog,
 } from '../../../golden/support/spec-helpers/work-artifact-dialog';
-import { fieldPackTab } from '../../../golden/support/steps/work';
+import { fieldPackTab } from '../../../golden/support/steps/work-field-pack';
 import type { TestWorld } from '../../../golden/support/world';
 import { stateCaptureId } from '../acceptance-state-plan';
 import { acceptanceSet, type SetCapture } from '../acceptance-sets';

@@ -34,7 +34,7 @@ declare global {
   }
 }
 
-export function initializeLazyDialogBoundary(): void {
+function initializeLazyDialogBoundary(): void {
   window.uiContractLazyDialog = {
     loads: 0,
     menuLoads: 0,
@@ -164,3 +164,5 @@ export function LazyDialogContractFixture(): ReactElement {
     </BannerProvider>
   );
 }
+
+initializeLazyDialogBoundary();

@@ -11,6 +11,7 @@ import type {
   MaintenanceEvidenceOption,
 } from '@/lib/maintenance/types';
 import { holdWrite } from './held-write-boundary';
+import { answerReads } from './background-read-boundaries';
 
 type Owners = MaintenanceCatalogs['followUpOwners'];
 
@@ -97,7 +98,7 @@ function subscribeOwners(listener: () => void) {
 }
 
 /** The `maintenance-evidence-options` background read, held until the spec answers it. */
-export async function readMaintenanceEvidenceContract() {
+async function readMaintenanceEvidenceContract() {
   const answer = await new Promise<EvidenceAnswer>((resolve) => {
     window.maintenanceDialogs.answerEvidence = resolve;
   });
@@ -164,3 +165,7 @@ export function MaintenanceDialogContractFixture() {
     </BannerProvider>
   );
 }
+
+answerReads({
+  'maintenance-evidence-options': () => readMaintenanceEvidenceContract(),
+});

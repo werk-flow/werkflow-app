@@ -366,7 +366,7 @@ const EXAMPLES = {
 export type RecordExample = keyof typeof EXAMPLES | 'loading';
 
 /** The record a fixture name stands for, „invoice-record-unsent“, or null for another fixture. */
-export function recordExampleOf(fixture: string): RecordExample | null {
+function recordExampleOf(fixture: string): RecordExample | null {
   const name = fixture.replace('invoice-record-', '');
   if (name === fixture) return null;
   return name === 'loading' || isExample(name) ? name : null;

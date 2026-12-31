@@ -86,6 +86,8 @@ export function DocumentArchiveContractFixture(): React.JSX.Element {
   );
 }
 
-export function initializeDocumentArchiveBoundary(): void {
+function initializeDocumentArchiveBoundary(): void {
   window.documentArchiveContract = { writes: [], originWrites: [], filings: [], refuseNext: false };
 }
+
+initializeDocumentArchiveBoundary();

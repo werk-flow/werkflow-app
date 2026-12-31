@@ -25,7 +25,7 @@ function subscribeToScheme(onChange: () => void): () => void {
   return () => darkScheme.removeEventListener('change', onChange);
 }
 
-export function initializeFoundationPage(): void {
+function initializeFoundationPage(): void {
   if (window.uiContractFixture === 'foundation') exposeInteractionStates();
 }
 
@@ -85,3 +85,5 @@ function StageBlock() {
     </Block>
   );
 }
+
+initializeFoundationPage();

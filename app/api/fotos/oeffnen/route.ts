@@ -16,6 +16,7 @@ async function openLink(admin: AdminClient, link: CustomerLink) {
     return admin
       .rpc('open_photo_case_round', { p_organization_id: link.organizationId, p_link_hash: link.hash })
       .single();
+  // tenant-scope: cross-organization-by-design — the photo link's token row names the organization and the case; the caller has no account
   const { data: isSent, error } = await admin.rpc('open_photo_case', { p_link_hash: link.hash });
   if (error) return { data: null, error };
   return { data: { state: isSent ? 'received' : 'ready' }, error };

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { TimePeriodAction } from '@/components/zeiterfassung/time-period-action';
 import { TimePeriodList, TimePeriodsSkeleton } from '@/components/zeiterfassung/time-period-list';
 import { TimeListFrame } from '@/components/zeiterfassung/time-list-frame';
