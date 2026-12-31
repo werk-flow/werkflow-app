@@ -153,6 +153,7 @@ function useOffsetForm({ item, onClose, openingKey, choices: data, retry }: Offs
                 kind={AMOUNT_KIND}
                 value={text}
                 disabled={pending}
+                onBlur={() => attempt(true)}
                 onChange={(event) =>
                   edit({ invoiceId: invoice.supplier_invoice_id, amount: event.target.value })
                 }

@@ -446,6 +446,7 @@ function paymentAnswer(invoice: InvoiceRecord): Promise<SupplierPayments | null>
       due_date: null,
       skonto_until: null,
     };
+  const entryId = window.entryRead === 'unrelated' ? id : other;
   const paid = mode === 'paid' ? 148750 : mode === 'partial' ? 10000 : 0;
   const amount = credit ? -21420 : 148750;
   const balance: SupplierPayments = {
@@ -465,12 +466,15 @@ function paymentAnswer(invoice: InvoiceRecord): Promise<SupplierPayments | null>
       paid || mode === 'refunded'
         ? [
             {
-              id: other,
+              id: entryId,
               kind: paid ? 'payment' : 'refund',
               day: '2026-12-28',
               author: 'Mara Muster',
               note: null,
-              reversal: null,
+              reversal:
+                window.entryRead === 'reversed'
+                  ? { day: '2026-12-29', author: 'Mara Muster', note: 'Falscher Betrag' }
+                  : null,
               amountCents: paid || 21420,
             },
           ]
@@ -480,7 +484,7 @@ function paymentAnswer(invoice: InvoiceRecord): Promise<SupplierPayments | null>
       mode === 'offset' || mode === 'offset-undone'
         ? [
             {
-              id: other,
+              id: entryId,
               amount_cents: 21420,
               other_document_id: other,
               other_document_number: 'GS-30131',

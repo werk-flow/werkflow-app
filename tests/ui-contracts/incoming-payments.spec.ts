@@ -22,11 +22,15 @@ async function mount(page: Page, mode: Mode, offsetCount = 2, today = '2027-01-0
   });
   return page.getByRole('region', { name: 'Zahlungen', exact: true });
 }
-async function refresh(page: Page, mode: Mode) {
-  await page.evaluate((value) => {
-    window.paymentMode = value;
-    window.dispatchEvent(new CustomEvent('ui-contract:realtime', { detail: 'open_item_signals' }));
-  }, mode);
+async function refresh(page: Page, mode: Mode, entryRead?: Window['entryRead']) {
+  await page.evaluate(
+    ([value, entry]) => {
+      window.paymentMode = value;
+      window.entryRead = entry;
+      window.dispatchEvent(new CustomEvent('ui-contract:realtime', { detail: 'open_item_signals' }));
+    },
+    [mode, entryRead] as const,
+  );
 }
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const pay = 'Zahlung erfassen';
@@ -100,6 +104,11 @@ for (const [mode, label, operation, next] of [
     await refresh(page, 'loading');
     await expect(history.locator('[data-slot="skeleton"]')).not.toHaveCount(0);
     await expect(menu).toHaveCount(0);
+    // An entry of somebody else also changes the balance. It confirms nothing about this one.
+    await refresh(page, mode === 'open' ? 'partial' : next, 'unrelated');
+    await expect(history.locator('[data-slot="skeleton"]')).toHaveCount(0);
+    for (const name of [label, 'Weitere Aktionen', 'Bestellung zuordnen'])
+      await expect(button(page, name)).toHaveCount(0);
     await refresh(page, next);
     if (next === 'paid') {
       await expect(history).toContainText('1.487,50 €');
@@ -315,4 +324,28 @@ test('taking back a supplier entry keeps its reason and retry key', async ({ pag
   expect(first?.input).toMatchObject({ side: 'supplier', reason: 'Falscher Betrag' });
   expect(retry).toEqual(first);
   await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+  const menu = button(page, 'Weitere Aktionen');
+  await refresh(page, 'paid');
+  await expect(history).toContainText('1.487,50 €');
+  await expect(menu).toHaveCount(0);
+  await refresh(page, 'paid', 'reversed');
+  await expect(history).toContainText('Falscher Betrag');
+  await expect(menu).toBeVisible();
 });
+for (const [mode, action, amount, message] of [
+  ['credit', offset, '500', 'Der Betrag ist höher'],
+  ['open', pay, '', 'Gib einen Betrag über'],
+] as const)
+  test(action + ' checks the amount when the field is left', async ({ page }) => {
+    await mount(page, mode);
+    await button(page, action).click();
+    const dialog = page.getByRole('dialog');
+    const field = dialog.getByLabel('Betrag');
+    await field.fill(amount);
+    await expect(dialog).not.toContainText(message);
+    await field.blur();
+    await expect(dialog).toContainText(message);
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(await calls(page)).toEqual([]);
+  });

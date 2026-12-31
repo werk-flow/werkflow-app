@@ -4,6 +4,8 @@ declare global {
   interface Window {
     offsetCount?: number;
     holdChoices?: boolean;
+    /** What a balance read holds instead of the entry each write returns, untouched. */
+    entryRead?: 'unrelated' | 'reversed' | undefined;
     paymentMode?:
       | 'loading'
       | 'failed'

@@ -83,6 +83,23 @@ function invoiceNextStep(
   };
 }
 
+// These answers come before the attempt key is checked, so they say nothing about an earlier attempt.
+const beforeAttempt = new Set([
+  'not_authenticated',
+  'no_active_org',
+  'not_a_member',
+  'not_authorized',
+  'unexpected_error',
+]);
+
+type Attempt = { version: number; body: string; key: string };
+
+function unconfirmedAfter(code: string, tried: Attempt, attempts: Attempt[]) {
+  const earlier = attempts.some((item) => item.body === tried.body);
+  const others = attempts.filter((item) => item.version === tried.version && item.body !== tried.body);
+  return code === 'unconfirmed' || (earlier && beforeAttempt.has(code)) ? [...others, tried] : others;
+}
+
 type OpenReason = { decision: InvoiceReason; record: InvoiceRecord; reason: string };
 type Saved = { version: number; decision: keyof typeof outcomes; at: number };
 
@@ -94,7 +111,7 @@ function useInvoiceWrite(record: InvoiceRecord, organizationId: string, savingDa
   const [opened, setOpened] = useState<OpenReason | null>(null);
   const [draft, setDraft] = useState<OpenReason | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [unconfirmed, setUnconfirmed] = useState<{ version: number; body: string; key: string }[]>([]);
+  const [unconfirmed, setUnconfirmed] = useState<Attempt[]>([]);
   const [saved, setSaved] = useState<Saved | null>(null);
   // A hidden Activity can receive the answer before or after Back reveals it.
   const visit = useRef(0);
@@ -118,9 +135,8 @@ function useInvoiceWrite(record: InvoiceRecord, organizationId: string, savingDa
       const result = await decideIncomingInvoice({ ...payload, attemptKey }).catch(() => null);
       if (!result?.success) {
         const code = result?.error ?? 'unconfirmed';
-        const remaining = unconfirmed.filter((a) => a.version === snapshot.version && a.body !== body);
-        if (code === 'unconfirmed') remaining.push({ version: snapshot.version, body, key: attemptKey });
-        setUnconfirmed(remaining);
+        const tried = { version: snapshot.version, body, key: attemptKey };
+        setUnconfirmed(unconfirmedAfter(code, tried, unconfirmed));
         if (opened) setError(code);
         else showBanner({ variant: 'error', message: invoiceRefusalText(code) });
         return;

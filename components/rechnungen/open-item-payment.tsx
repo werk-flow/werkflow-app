@@ -194,13 +194,21 @@ function usePayment(props: PaymentProps) {
 
 function OpenItemPaymentFields({ payment }: { payment: ReturnType<typeof usePayment> }) {
   const { draft, edit, attempted, errors, pending, canReduce, rest, terms, kind, reduction } = payment;
+  const [left, leave] = useState(false);
   return (
     <>
-      <Field density="form" label="Betrag" required htmlFor="amount" error={attempted && errors.amount}>
+      <Field
+        density="form"
+        label="Betrag"
+        required
+        htmlFor="amount"
+        error={(attempted || left) && errors.amount}
+      >
         <Input
           kind={AMOUNT_KIND}
           value={draft.amount}
           disabled={pending}
+          onBlur={() => leave(true)}
           onChange={(event) => edit({ amount: event.target.value })}
         />
       </Field>

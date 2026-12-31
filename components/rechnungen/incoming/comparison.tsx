@@ -120,8 +120,8 @@ function ComparisonPosition({
         <span>Berechnet {total ?? '–'}</span>
         {(price || previous) && (
           <span>
-            {price}
-            {previous && (price ? ' statt ' : 'bestellt ')}
+            Preis netto {price ?? '–'}
+            {previous && (price ? ' statt ' : ', bestellt ')}
             {previous}
           </span>
         )}
@@ -163,7 +163,11 @@ function orderLabels(shown: SupplierInvoiceComparison) {
 }
 
 function ComparisonSection({ record, read, linkOrder }: Props) {
-  const current = read ? use(read) : null;
+  const answer = read ? use(read) : null;
+  // A decision raises the record's version and keeps its values, so only a later revision proves that
+  // the comparison describes other values than the ones on screen.
+  const newer = answer?.lines.some((line) => line.invoice_version > record.version);
+  const current = newer ? null : answer;
   const { shown, stale } = useGroupRead(current, record.id + record.version);
   const wide = useMediaQuery('(min-width: 48rem)');
   if (!shown)
