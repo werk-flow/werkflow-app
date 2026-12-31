@@ -211,7 +211,8 @@ function Microphone({
       className={off ? 'opacity-50' : ''}
       style={styles.microphone}
     >
-      <View className={`rounded-md ${pressed || runs ? 'bg-muted' : ''}`} style={styles.ground}>
+      {/* On Android a ground that comes later has square corners, so the field's own is there from the start. */}
+      <View className={`rounded-md ${pressed || runs ? 'bg-muted' : 'bg-background'}`} style={styles.ground}>
         <Icon symbol={listens ? 'square' : 'mic'} size={20} role={runs ? 'primary-text' : 'foreground'} />
       </View>
     </View>
