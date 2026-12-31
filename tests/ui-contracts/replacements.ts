@@ -1109,6 +1109,11 @@ export const contractReplacements: BunPlugin = {
         path: join(import.meta.dir, 'service-boundaries.ts'),
       }),
     );
+    // Next's own link reads the build's environment as it loads, so one import of it leaves the whole
+    // fixture white. Every link without a stand-in above is a plain anchor; it needs no entry there.
+    builder.onResolve({ filter: /^next\/link$/ }, () => ({
+      path: join(import.meta.dir, 'day-view-link-boundary.tsx'),
+    }));
     builder.onResolve(
       {
         filter: /(^server-only$|supabase\/(admin|server|service-role))/,
