@@ -29,8 +29,7 @@ const budget = {
   day_stop: 2,
 };
 
-function queue() {
-  const records = temporaryDirectory('boat-start-');
+function queue(records = temporaryDirectory('boat-start-')) {
   const calls: string[] = [];
   const lines: string[] = [];
   const waits: number[] = [];
@@ -38,6 +37,7 @@ function queue() {
   const state = {
     listings: new Array<Awaited<ReturnType<BoatClient['list']>>>(),
     prices: new Array<Awaited<ReturnType<BoatClient['limits']>>>(),
+    refusals: new Array<Response>(),
     elapsed: 0,
   };
   const client = boatClient(
@@ -58,18 +58,23 @@ function queue() {
       }
       if (method === 'DELETE') return Response.json({ operation: { id: 'op', status: 'pending' } });
       if (method === 'POST') expect(JSON.parse(String(init?.body))).toMatchObject({ noEnv: true });
+      const refusal = method === 'POST' && state.refusals.shift();
+      if (refusal) return refusal;
       return Response.json({ sandbox: { id: 'bx_created', state: 'ready' } });
     },
   );
-  const start = (purpose: 'run' | 'snapshot' = 'run') =>
+  const start = (
+    purpose: 'run' | 'snapshot' = 'run',
+    wait = async (ms: number) => {
+      waits.push(ms);
+      state.elapsed += ms;
+    },
+  ) =>
     createMachine(client, {
       records,
       signal: controller.signal,
       now: () => epoch + state.elapsed,
-      wait: async (ms) => {
-        waits.push(ms);
-        state.elapsed += ms;
-      },
+      wait,
       log: (line) => lines.push(line),
       name: 'test',
       from: undefined,
@@ -79,6 +84,26 @@ function queue() {
   const starts = () => calls.filter((call) => call === 'POST sandboxes').length;
   return { state, records, calls, lines, waits, starts, start, controller, client };
 }
+
+test('a later run makes no Boat request until the first leaves, so two runs never share the last free start', async () => {
+  const first = queue();
+  const next = queue(first.records);
+  const held = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  first.state.listings.push(full);
+  const earlier = first.start('run', async () => {
+    held.resolve();
+    await release.promise;
+  });
+  await Promise.race([held.promise, earlier]);
+  await next.start('run', async () => {
+    expect(next.calls).toEqual([]);
+    release.resolve();
+    await earlier;
+  });
+  expect(first.starts()).toBe(1);
+  expect(next.starts()).toBe(1);
+});
 
 test('a full house waits without starting until a place frees, counting only this member across all labels', async () => {
   const run = queue();
@@ -110,6 +135,15 @@ test('a start the wallet would pay for waits until one is free, also before the 
   expect(run.waits).toEqual([5000, 5000]);
   expect(run.lines[0]).toContain(freesAt);
   expect(run.lines[0]).toContain('$0.03 from the wallet');
+});
+
+test('after a refused start the price is read again, so the retry never spends from the wallet', async () => {
+  const run = queue();
+  run.state.prices.push(free, { nextStartDollars: 0.03 }, free);
+  run.state.refusals.push(Response.json({ code: 'member_limit_reached' }, { status: 429 }));
+  await run.start();
+  expect(run.starts()).toBe(2);
+  expect(run.waits).toEqual([60_000, 5000]);
 });
 
 test('a failed ticket release deletes the machine Boat already accepted', async () => {

@@ -45,8 +45,10 @@ test('a cheap plan that reads the drifted shared stack goes to Boat', () => {
  * before any Boat call. The first read adds `firstOnly`, later
  * reads do not, as when another agent classifies a failed run between two reads. `reads` counts them.
  */
-function refusingRepository(firstOnly: string) {
-  const output = 'RUN   golden:gg-00 | Explicit selection | 58 proof inputs | no pass since selection';
+function refusingRepository(
+  firstOnly: string,
+  output = 'RUN   golden:gg-00 | Explicit selection | 58 proof inputs | no pass since selection',
+) {
   const repository = temporaryDirectory('boat-refused-');
   const git = (...args: string[]) => execFileSync('git', args, { cwd: repository });
   git('init', '-q');
@@ -97,6 +99,50 @@ test('a plan refused for its evidence ends as a refusal: no machine, no group ru
     `[verify] refused: ${classify}`,
     '[verify] Nothing ran: test:verify refuses this plan, here as on Boat. This is not a pass.',
   ]);
+});
+
+test('a Boat-only SQL measurement starts at ordinary priority, so it stops at the share of the day', async () => {
+  const { repository } = refusingRepository(
+    '',
+    'RUN   sql:security | Explicit selection | 9 proof inputs | missing or changed proof',
+  );
+  const sent: unknown[] = [];
+  await prepareAndRun(
+    ['--group', 'sql:security', '--fresh', '--boat-sql-only'],
+    repository,
+    'fake',
+    new AbortController().signal,
+    async ({ args, use }) => {
+      sent.push({ args, use });
+      return 0;
+    },
+  );
+  expect(sent).toEqual([{ args: ['--group', 'sql:security', '--fresh'], use: 'other' }]);
+});
+
+// A 55-group verify outlived its machine on 2026-12-18 and brought no results back.
+test('a plan too long for one Boat machine is refused before a machine starts', async () => {
+  const run = (index: number) => `RUN   audit:visual-${index} | Explicit selection | 788 proof inputs | x`;
+  const { repository } = refusingRepository(Array.from({ length: 100 }, (_, index) => run(index)).join('\n'));
+  const info = spyOn(console, 'info').mockImplementation(() => undefined);
+  let starts = 0;
+  try {
+    expect(
+      await prepareAndRun(
+        ['--group', 'audit:visual'],
+        repository,
+        'fake',
+        new AbortController().signal,
+        async () => {
+          starts += 1;
+          return 0;
+        },
+      ),
+    ).toBe(1);
+  } finally {
+    info.mockRestore();
+  }
+  expect(starts).toBe(0);
 });
 
 test('a tree that differs from HEAD goes to no Boat machine: Boat runs only committed trees', async () => {

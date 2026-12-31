@@ -128,3 +128,17 @@ test('a fetched lease is judged at each ask, so a reading turns stale inside the
   expect(budget().within).toBe(false);
   expect(fetches).toBe(1);
 });
+
+test('a budget that reached its reserve since the last fetch refuses after a minute', () => {
+  let now = NOW;
+  let spent = 2;
+  const budget = readingBoatBudget(
+    'finished',
+    () => lease(reading(spent)),
+    () => now,
+  );
+  expect(budget().within).toBe(true);
+  spent = 19;
+  now = new Date(NOW.getTime() + 60_000);
+  expect(budget().within).toBe(false);
+});

@@ -73,6 +73,8 @@ test('only a passed update run places its references, and a reference changed he
   expect(readFileSync(join(passed.repository, REPLACED_REFERENCES, NAME, SNAPSHOTS, 'a.png'), 'utf8')).toBe(
     'old',
   );
+  // A refusal on the workstation after a passed run (changed inputs) keeps its exit and places.
+  expect(run({ remote: 0, code: 1 })).toMatchObject({ exit: 1, a: 'boat', b: 'boat' });
   // A failed update run places nothing and fails.
   expect(run({ remote: 1, code: 1 })).toMatchObject({ exit: 1, a: 'old', b: 'old' });
   // The run's exit decides, not the folder's name: a failed run's unmarked folder stays evidence.
