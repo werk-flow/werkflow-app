@@ -71,9 +71,14 @@ const initialDatabase = databaseSnapshot(world);
 const notAuthorized = { success: false, error: 'not_authorized' };
 const condition = { validFrom: '2026-11-01', employmentType: 'vollzeit' as const, weeklyHours: 40 };
 const schedule = { validFrom: '2026-11-01', dayMinutes: [480, 480, 480, 480, 480, 0, 0] };
-// The values a correction's form opened with.
-const shownCondition = { ...condition, weeklyHours: 38.5, vacationDaysPerYear: 28, note: 'Alt' };
-const shownSchedule = { validFrom: '2026-10-01', dayMinutes: [480, 480, 480, 480, 360, 0, 0], note: null };
+// The values a correction's form opened with. A note from before today's limit is longer than a new one may be.
+const longNote = 'Alt'.repeat(1000);
+const shownCondition = { ...condition, weeklyHours: 38.5, vacationDaysPerYear: 28, note: longNote };
+const shownSchedule = {
+  validFrom: '2026-10-01',
+  dayMinutes: [480, 480, 480, 480, 360, 0, 0],
+  note: longNote,
+};
 const calls = (recordId: string, conditionId: string, scheduleId: string) =>
   [
     () => updatePersonnelMasterData(recordId, { phone: '0711 123456' }),
@@ -138,9 +143,9 @@ assert.deepEqual(
       employment_type: 'vollzeit',
       weekly_hours: 38.5,
       vacation_days_per_year: 28,
-      note: 'Alt',
+      note: longNote,
     },
-    { valid_from: '2026-10-01', day_minutes: [480, 480, 480, 480, 360, 0, 0], note: null },
+    { valid_from: '2026-10-01', day_minutes: [480, 480, 480, 480, 360, 0, 0], note: longNote },
   ],
 );
 world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'stale_version' } });

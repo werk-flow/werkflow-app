@@ -37,5 +37,9 @@ export const workScheduleSchema = z.object({
   dayMinutes: z.array(z.number()).max(7),
   note: boundedText(2000).nullable().default(null),
 });
+/** What a form opened with. A stored note can be longer than a new one may be, and the server only compares it. */
+const shownNote = { note: z.string().nullable().default(null) };
+export const shownEmploymentConditionSchema = employmentConditionSchema.extend(shownNote);
+export const shownWorkScheduleSchema = workScheduleSchema.extend(shownNote);
 export const inviteEmailSchema = z.string().trim().toLowerCase().pipe(z.email().max(320));
 export const inviteRoleInputSchema = z.enum(['buero', 'employee']);

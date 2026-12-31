@@ -31,6 +31,8 @@ import {
   createPersonnelRecordSchema,
   masterDataPatchSchema,
   employmentConditionSchema,
+  shownEmploymentConditionSchema,
+  shownWorkScheduleSchema,
   workScheduleSchema,
   inviteEmailSchema,
   inviteRoleInputSchema,
@@ -485,7 +487,7 @@ export async function updateEmploymentCondition(
   shownInput: EmploymentConditionInput,
   rawInput: EmploymentConditionInput,
 ): Promise<UpdatePersonnelResult> {
-  const parsedShown = employmentConditionSchema.safeParse(shownInput);
+  const parsedShown = shownEmploymentConditionSchema.safeParse(shownInput);
   const parsedInput = employmentConditionSchema.safeParse(rawInput);
   if (!parsedShown.success || !parsedInput.success) return { success: false, error: 'invalid_input' };
   const shown = parsedShown.data;
@@ -636,7 +638,7 @@ export async function updateWorkSchedule(
   shownInput: WorkScheduleInput,
   rawInput: WorkScheduleInput,
 ): Promise<UpdatePersonnelResult> {
-  const parsedShown = workScheduleSchema.safeParse(shownInput);
+  const parsedShown = shownWorkScheduleSchema.safeParse(shownInput);
   const parsedInput = workScheduleSchema.safeParse(rawInput);
   if (!parsedShown.success || !parsedInput.success) return { success: false, error: 'invalid_input' };
   const shown = parsedShown.data;
