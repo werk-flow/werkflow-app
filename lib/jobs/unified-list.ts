@@ -1,4 +1,4 @@
-import { WORK_EXECUTION_LABELS, type WorkExecutionState } from '@/lib/work-lifecycle/types';
+import type { WorkExecutionState } from '@/lib/work-lifecycle/types';
 import {
   effectiveProjectStatus,
   getJobDisplayTitle,
@@ -21,11 +21,6 @@ export type UnifiedListEntry =
   | { type: 'project'; project: ProjectWithDetails; childJobs: Job[] };
 
 export type UnifiedStatus = WorkExecutionState | 'parked';
-
-export const UNIFIED_STATUS_LABELS: Record<UnifiedStatus, string> = {
-  ...WORK_EXECUTION_LABELS,
-  parked: 'Geparkt',
-};
 
 /**
  * Map a Job's status to the abstract unified status used for filtering.

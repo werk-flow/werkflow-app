@@ -9,7 +9,7 @@ import { ListContentFrame } from '@/components/shared/list-page-frame';
 import { PAGE_TAB } from '@/components/ui/page-tab-classes';
 import { PageTabLabel } from '@/components/ui/page-tab-label';
 import { PlainButton } from '@/components/ui/plain-button';
-import { UNIFIED_STATUS_LABELS } from '@/lib/jobs/unified-list';
+import { UNIFIED_STATUS_LABELS } from '@/lib/work-lifecycle/status-labels';
 import { cn } from '@/lib/utils';
 import type { AuftraegeActiveStatusFilter } from './auftraege-list-filters';
 
