@@ -1,82 +1,119 @@
-// Rule test: the agent context budget (check 2 of werk-flow/werkflow-planning#20) holds the measured
-// byte sizes of what every turn sends before the thread. Growth over the merge base with main fails
-// the shrink-only gate unless the owner adds `approved: context growth` (docs/technical/testing.md).
-// check:changed scans lib/ai/agent-context-budget.json
+// Rule test: what every WerkFlow KI turn sends before the thread stays under one ceiling per role
+// (check 2 of werk-flow/werkflow-planning#20). Below it a change is free. At it, something goes.
 import { expect, mock, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 
-import { buildAiContext } from '@/lib/ai/context';
+import { type AiContext, type AiThreadMessage, buildAiContext, serializedInput } from '@/lib/ai/context';
+import { AI_TURN_LIMITS, inputTokenCeiling } from '@/lib/ai/limits';
 import { ORGANIZATION_MEMORY_CAP_BYTES, PERSON_MEMORY_CAP_BYTES } from '@/lib/ai/memory/note';
-import { AI_SYSTEM_PROMPT } from '@/lib/ai/prompt/system-prompt';
-import { ROLE_LABELS, isOrgRole } from '@/lib/roles';
-import { growthProblems, listEntries, SHRINK_ONLY_LISTS } from '@/lib/testing/publication/shrink-only-lists';
+import { ROLE_LABELS, isOrgRole, type OrgRole } from '@/lib/roles';
 
 // The registry's readers are server-only; the stub lets the unit tier load them.
 mock.module('server-only', () => ({}));
 const { aiToolsFor } = await import('@/lib/ai/tools/registry');
 
-const BUDGET_FILE = 'lib/ai/agent-context-budget.json';
-const budgetText = readFileSync(resolve(import.meta.dir, '../..', BUDGET_FILE), 'utf8');
+/** The bytes a turn has for its prompt, tools, memory and thread (lib/ai/turn.ts); its tool results keep the rest. */
+const { maxInputTokens, maxToolResultBytes, toolFramingBytes, maxMessageCharacters } = AI_TURN_LIMITS.chat;
+const TURN_BYTES = maxInputTokens - maxToolResultBytes - toolFramingBytes;
 
-async function measuredBudget(): Promise<unknown> {
-  const roles = Object.keys(ROLE_LABELS).filter(isOrgRole).toSorted();
-  const toolDefinitions = await Promise.all(
-    roles.map(async (role) => {
-      const context = await buildAiContext({ tools: aiToolsFor(role), thread: [], inputTokenCap: 0 });
-      return [role, Buffer.byteLength(context.toolDefinitions, 'utf8')] as const;
-    }),
+/**
+ * The bytes that stay for the thread when every memory is full. The thread drops its oldest
+ * messages past them, so a larger context makes WerkFlow KI forget the conversation sooner.
+ */
+const THREAD_BYTES: Readonly<Record<OrgRole, { bytes: number; reason: string }>> = {
+  admin: { bytes: 4_000, reason: 'the last question and its answer stay beside the office’s many tools' },
+  buero: { bytes: 4_000, reason: 'the last question and its answer stay beside the office’s many tools' },
+  employee: {
+    bytes: 9_000,
+    reason: 'a message of ordinary sentences fits at the longest length, umlauts included',
+  },
+};
+const ROLES = Object.keys(ROLE_LABELS).filter(isOrgRole);
+
+/**
+ * A note longer than each memory's cap, so the builder cuts it there. The input escapes a note twice,
+ * so its line breaks and quotes count more than their bytes: three in each 50 bytes here. No ceiling
+ * holds for a note with more of them: older messages drop earlier, and next to a message near the
+ * turn's cap the input can be too large.
+ */
+const NOTE = '- "Haus 10": Heizung im Keller, Zugang über Hof.\n'.repeat(100);
+
+type Turn = { padding?: number; thread?: readonly AiThreadMessage[]; inputTokenCap?: number };
+/** The role's context with every memory full. `padding` adds that many bytes to a tool's description. */
+function contextOf(
+  role: OrgRole,
+  { padding = 0, thread = [], inputTokenCap = Infinity }: Turn = {},
+): Promise<AiContext> {
+  const tools = aiToolsFor(role).map((tool, index) =>
+    index === 0 ? { ...tool, description: tool.description + 'x'.repeat(padding) } : tool,
   );
-  const thread = [{ role: 'user', text: 'Hallo' }] as const;
-  // The most a memory adds before the thread, as the model reads it: notes at the cap of plain
-  // text, line breaks, quotes and backslashes (JSON escapes them) and a character NFC expands.
-  const notesAt = (cap: number) =>
-    ['x', 'x\n', '"', '\\', '\uFB2C'].map((unit) =>
-      unit.repeat(Math.floor(cap / Buffer.byteLength(unit, 'utf8'))),
-    );
-  const largest = async (memories: Partial<Parameters<typeof buildAiContext>[0]>[]) => {
-    const contexts = await Promise.all(
-      memories.map((memory) => buildAiContext({ tools: [], thread, inputTokenCap: Infinity, ...memory })),
-    );
-    return Math.max(
-      ...contexts.map(({ messages: [first] }) =>
-        typeof first?.content === 'string' ? Buffer.byteLength(first.content, 'utf8') : 0,
-      ),
-    );
-  };
-  return {
-    systemPrompt: Buffer.byteLength(AI_SYSTEM_PROMPT, 'utf8'),
-    toolDefinitions: Object.fromEntries(toolDefinitions),
-    // Both organization documents at their cap.
-    organizationMemoryAtCap: await largest(
-      notesAt(ORGANIZATION_MEMORY_CAP_BYTES).map((note) => ({
-        organizationMemory: { betrieb: note, regeln: note },
-      })),
-    ),
-    personMemoryAtCap: await largest(
-      notesAt(PERSON_MEMORY_CAP_BYTES).map((personMemory) => ({ personMemory })),
-    ),
-  };
+  return buildAiContext({
+    tools,
+    thread,
+    inputTokenCap,
+    organizationMemory: { betrieb: NOTE, regeln: NOTE },
+    personMemory: NOTE,
+  });
 }
 
-test('the agent context budget holds the measured sizes of the system prompt, each role’s tools and the organization and person memory at their caps', async () => {
-  expect(
-    JSON.parse(budgetText),
-    `Write the measured sizes into ${BUDGET_FILE}. More bytes than main needs the owner's \`approved: context growth\`.`,
-  ).toEqual(await measuredBudget());
+/** The input as the builder counts it against the turn's cap. */
+const sizeOf = (context: AiContext): number => inputTokenCeiling(serializedInput(context, context.messages));
+
+/** What is wrong with a role's context; null when it stays under the ceiling. */
+function ceilingProblem(role: OrgRole, context: AiContext): string | null {
+  const { bytes: thread, reason } = THREAD_BYTES[role];
+  const ceiling = TURN_BYTES - thread;
+  const total = sizeOf(context);
+  if (total <= ceiling) return null;
+  const prompt = Buffer.byteLength(context.instructions, 'utf8');
+  const tools = Buffer.byteLength(context.toolDefinitions, 'utf8');
+  return (
+    `The ${role} context has ${total} bytes (prompt ${prompt}, tools ${tools}, memory ${total - prompt - tools}), ` +
+    `${total - ceiling} over its ceiling of ${ceiling}. The thread keeps ${thread} bytes so that ${reason}. ` +
+    `Shorten or remove a tool or a text.`
+  );
+}
+
+test.each(ROLES)('the context of %s leaves the thread its room', async (role) => {
+  const context = await contextOf(role);
+  // A context measured without its tools or memories would pass unseen.
+  expect(context.tools.length).toBeGreaterThan(0);
+  const memory = context.messages.map(({ content }) => inputTokenCeiling(JSON.stringify(content)));
+  expect(memory).toHaveLength(2);
+  expect(memory[0]).toBeGreaterThan(2 * ORGANIZATION_MEMORY_CAP_BYTES);
+  expect(memory[1]).toBeGreaterThan(PERSON_MEMORY_CAP_BYTES);
+  expect(ceilingProblem(role, context)).toBeNull();
 });
 
-test('one more byte in the agent context is growth the shrink-only gate refuses without the owner’s label', () => {
-  const list = SHRINK_ONLY_LISTS.find((candidate) => candidate.file === BUDGET_FILE);
-  if (!list) throw new Error(`${BUDGET_FILE} is no shrink-only list`);
-  expect(list.approval).toBe('approved: context growth');
-  const base = listEntries(list, budgetText);
-  if (!base) throw new Error(`${BUDGET_FILE} holds no budget`);
-  const grown: unknown = JSON.parse(budgetText, (key, value: unknown) =>
-    key === 'systemPrompt' && typeof value === 'number' ? value + 1 : value,
-  );
-  const current = listEntries(list, JSON.stringify(grown));
-  if (!current) throw new Error('the grown budget holds no entries');
-  expect(growthProblems(list, base, current)).toEqual([expect.stringContaining('raised "systemPrompt"')]);
-  expect(growthProblems(list, base, current, { growthApproved: true })).toEqual([]);
+test.each(ROLES)(
+  'at the ceiling of %s a full thread keeps its last question and answer, and one byte more drops them',
+  async (role) => {
+    const fixed = sizeOf(await contextOf(role));
+    const padding = TURN_BYTES - THREAD_BYTES[role].bytes - fixed;
+    const threadOf = (answer: string): AiThreadMessage[] => [
+      { role: 'user', text: 'Welche Aufträge sind morgen fällig?' },
+      { role: 'assistant', text: answer },
+      { role: 'user', text: 'Und wer fährt hin?' },
+    ];
+    const shortest = sizeOf(await contextOf(role, { thread: threadOf('x') })) - fixed;
+    const thread = threadOf('x'.repeat(THREAD_BYTES[role].bytes - shortest + 1));
+    const messagesAt = async (extra: number) => {
+      const context = await contextOf(role, { padding: padding + extra, thread, inputTokenCap: TURN_BYTES });
+      return context.messages.slice(2).map(({ content }) => content);
+    };
+    const texts = thread.map(({ text }) => text);
+    expect(await messagesAt(0)).toEqual(texts);
+    expect(await messagesAt(1)).toEqual(texts.slice(2));
+    expect(ceilingProblem(role, await contextOf(role, { padding }))).toBeNull();
+    expect(ceilingProblem(role, await contextOf(role, { padding: padding + 1 }))).toContain(
+      '1 over its ceiling',
+    );
+  },
+);
+
+test('a message of ordinary sentences at the longest length fits the field worker’s thread', async () => {
+  const sentence =
+    '- Für Müller & Söhne gilt: Rückruf vor 9 Uhr, Schlüssel für die Heizungsräume beim Hausmeister.\n';
+  const text = sentence.repeat(maxMessageCharacters).slice(0, maxMessageCharacters);
+  const withMessage = sizeOf(await contextOf('employee', { thread: [{ role: 'user', text }] }));
+  expect(withMessage - sizeOf(await contextOf('employee'))).toBeLessThanOrEqual(THREAD_BYTES.employee.bytes);
 });

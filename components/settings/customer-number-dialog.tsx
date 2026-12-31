@@ -1,5 +1,6 @@
 'use client';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
+import type { EmbeddedFormState } from '@/components/shared/form-body';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { FormPair } from '@/components/shared/form-pair';
@@ -14,6 +15,7 @@ import type { AccountingCustomer } from '@/lib/settings/customer-number-read';
 import {
   accountHolderLabel,
   numberDraft,
+  countryError,
   numberProblem,
   numberHint,
   detailErrors,
@@ -28,14 +30,16 @@ function DatevInput({ maxLength, ...props }: ComponentProps<typeof Input>) {
   return <Input {...props} />;
 }
 
+type Repair = { kind: 'name' | 'address'; title: string; description: string; initial: Partial<NumberDraft> };
 type Editor = {
+  repair?: Repair | undefined;
   draft: NumberDraft;
   edit: (change: Partial<NumberDraft>) => void;
   errors: Record<string, string>;
   pending: boolean;
   onInvalid: (key: string, message: string) => void;
 };
-function DatevFields({ draft, edit, errors, pending, onInvalid }: Editor) {
+function DatevFields({ repair, draft, edit, errors, pending, onInvalid }: Editor) {
   const person = draft.holder_kind === 'person';
   const limits = detailLimits(draft.holder_kind);
   function field(key: DetailField, label: string) {
@@ -44,7 +48,11 @@ function DatevFields({ draft, edit, errors, pending, onInvalid }: Editor) {
         density="form"
         label={label}
         htmlFor={key}
-        required={key === 'name' && person}
+        required={
+          key === 'name'
+            ? person || repair?.kind === 'name'
+            : key === 'country_code' && repair?.kind === 'address'
+        }
         error={errors[key]}
       >
         <DatevInput
@@ -60,26 +68,31 @@ function DatevFields({ draft, edit, errors, pending, onInvalid }: Editor) {
       </Field>
     );
   }
+  if (repair?.kind === 'name') return field('name', 'Name für DATEV');
   return (
     <div className="grid gap-4">
-      <Field density="form" label="Name für DATEV">
-        <RadioGroup
-          value={draft.holder_kind}
-          disabled={pending}
-          options={[
-            { value: 'company', label: 'Name in einem Feld' },
-            { value: 'person', label: 'Nachname und Vorname' },
-          ]}
-          onChange={(holder_kind) => edit({ holder_kind })}
-        />
-      </Field>
-      {person ? (
-        <FormPair>
-          {field('name', 'Nachname')}
-          {field('first_name', 'Vorname')}
-        </FormPair>
-      ) : (
-        field('name', 'Name')
+      {!repair && (
+        <>
+          <Field density="form" label="Name für DATEV">
+            <RadioGroup
+              value={draft.holder_kind}
+              disabled={pending}
+              options={[
+                { value: 'company', label: 'Name in einem Feld' },
+                { value: 'person', label: 'Nachname und Vorname' },
+              ]}
+              onChange={(holder_kind) => edit({ holder_kind })}
+            />
+          </Field>
+          {person ? (
+            <FormPair>
+              {field('name', 'Nachname')}
+              {field('first_name', 'Vorname')}
+            </FormPair>
+          ) : (
+            field('name', 'Name')
+          )}
+        </>
       )}
       {field('street', 'Straße und Hausnummer')}
       {field('address_addition', 'Adresszusatz')}
@@ -103,6 +116,7 @@ function NumberFields({
   expanded: number;
 }) {
   const { draft, edit, errors, pending, onInvalid } = editor;
+  if (editor.repair) return <DatevFields {...editor} />;
   const previous = customer.account?.account_number;
   const number = draft.number.trim();
   const problem = numberProblem(number, length);
@@ -148,6 +162,7 @@ function NumberFields({
 }
 
 type DialogProps = {
+  repair?: Repair | undefined;
   mappingFailed: boolean;
   customer: AccountingCustomer;
   length: number;
@@ -162,8 +177,9 @@ const mappingFailure = (
   </RegionLoadError>
 );
 
-export function CustomerNumberDialog({ customer, length, pending, close, save, mappingFailed }: DialogProps) {
-  const form = useFormDraft(() => numberDraft(customer));
+export function CustomerNumberDialog(props: DialogProps) {
+  const { customer, length, pending, close, save, mappingFailed, repair } = props;
+  const form = useFormDraft(() => ({ ...numberDraft(customer), ...repair?.initial }));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(0);
@@ -175,8 +191,8 @@ export function CustomerNumberDialog({ customer, length, pending, close, save, m
     focusFirstInvalidField(errors);
   }, [errors, pending]);
   const { draft } = form;
-  const title = customer.account ? 'Debitorennummer ändern' : 'Debitorennummer eintragen';
-  const problem = numberProblem(draft.number.trim(), length);
+  const title = repair?.title ?? (customer.account ? 'Debitorennummer ändern' : 'Debitorennummer eintragen');
+  const problem = repair ? undefined : numberProblem(draft.number.trim(), length);
   function invalid(messages: Record<string, string>) {
     setErrors(messages);
     if (Object.keys(messages).some((key) => key !== 'number')) setExpanded((value) => value + 1);
@@ -185,6 +201,8 @@ export function CustomerNumberDialog({ customer, length, pending, close, save, m
   function submit() {
     setError(null);
     const messages = detailErrors(draft);
+    if (repair?.kind === 'name' && !draft.name.trim()) messages.name = 'Gib einen Namen ein.';
+    if (repair?.kind === 'address' && !draft.country_code.trim()) messages.country_code = countryError;
     if (problem || Object.keys(messages).length) {
       invalid({ ...(problem && { number: problem }), ...messages });
       return;
@@ -211,6 +229,7 @@ export function CustomerNumberDialog({ customer, length, pending, close, save, m
       customer={customer}
       length={length}
       expanded={expanded}
+      repair={repair}
       draft={draft}
       edit={edit}
       errors={errors}
@@ -219,24 +238,42 @@ export function CustomerNumberDialog({ customer, length, pending, close, save, m
     />
   );
   return (
+    <CustomerNumberForm
+      title={title}
+      description={repair?.description ?? accountHolderLabel(customer)}
+      close={close}
+      form={{
+        kind: 'ready',
+        sections: [{ fields }],
+        error,
+        onSubmit: submit,
+        feedback: mappingFailed && mappingFailure,
+        submit: { label: 'Speichern', pending, disabled: mappingFailed, pendingLabel: 'Speichert…' },
+      }}
+    />
+  );
+}
+
+export function CustomerNumberForm({
+  title,
+  description,
+  close,
+  form,
+}: {
+  title: string;
+  description: string;
+  close: () => void;
+  form: EmbeddedFormState;
+}) {
+  return (
     <DialogLayout
       open
       onOpenChange={(open) => {
         if (!open) close();
       }}
       title={title}
-      description={accountHolderLabel(customer)}
-      state={{
-        kind: 'form',
-        form: {
-          kind: 'ready',
-          sections: [{ fields }],
-          error,
-          onSubmit: submit,
-          feedback: mappingFailed && mappingFailure,
-          submit: { label: 'Speichern', pending, disabled: mappingFailed, pendingLabel: 'Speichert…' },
-        },
-      }}
+      description={description}
+      state={{ kind: 'form', form }}
     />
   );
 }

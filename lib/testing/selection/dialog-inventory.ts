@@ -33,7 +33,7 @@ export type DialogInventoryEntry =
   | { skip: DialogSkipReason; note: string };
 
 export const DIALOG_INVENTORY = {
-  'components/settings/customer-number-dialog.tsx#CustomerNumberDialog|{title}': {
+  'components/settings/customer-number-dialog.tsx#CustomerNumberForm|{title}': {
     audits: [{ route: '/einstellungen/buchhaltung', role: 'admin', opener: 'settings.customer-number' }],
   },
   'components/shared/dialog-loading-shell.tsx#DialogLoadingShell|Formular wird geladen': {

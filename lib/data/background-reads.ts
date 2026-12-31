@@ -12,6 +12,7 @@ import { aiThreadPageInput, aiThreadWindowInput, aiToolDetailInput } from '@/lib
 import { getAttentionOverview } from '@/lib/attention/actions';
 import { getAbsenceAffectedVisits } from '@/lib/calendar/actions';
 import { absenceAffectedVisitsInputSchema } from '@/lib/calendar/absence-visits-types';
+import { readCalendarQueues } from '@/lib/calendar/calendar-undated-read';
 import { getClientRelations } from '@/lib/clients/actions';
 import { getDispatchOverview, getJobDispatchCards, previewDispatchReadiness } from '@/lib/dispatch/actions';
 import { attachableDocumentsInputSchema } from '@/lib/documents/action-schemas';
@@ -46,7 +47,7 @@ import {
 } from '@/lib/installed-equipment/open-findings-reads';
 import { getEquipmentSourceOptions } from '@/lib/installed-equipment/source-options-server';
 import { getOrgMembersAction, getProfilesByIds } from '@/lib/members/actions';
-import { getJobDetails, getNextJobNumber, getParkedJobs } from '@/lib/jobs/actions';
+import { getJobDetails, getNextJobNumber } from '@/lib/jobs/actions';
 import { getJobInstructionItems, getProjectInstructionItems } from '@/lib/jobs/instruction-items-actions';
 import { workLeadTargetSchema } from '@/lib/projects/work-lead-types';
 import { readWorkListPreview } from '@/lib/jobs/work-list-read';
@@ -170,7 +171,8 @@ export const BACKGROUND_READS = {
   // of the selected ids.
   'entity-options': defineRead(jobOptionRequestSchema, (input) => readEntityOptions(input)),
   'supplier-options': defineRead(supplierOptionSchema, (input) => readSupplierOptions(input)),
-  'parked-jobs': defineRead(noInput, () => getParkedJobs()),
+  // The Parkplatz alone for `{}`, as a tab from before a deployment asks for it.
+  'parked-jobs': defineRead(organizationInput.partial(), readCalendarQueues),
   'job-parking-contexts': defineRead(noInput, () => getJobParkingContexts()),
   'organization-member-options': defineRead(organizationInput, (input) =>
     getOrgMembersAction(input.organizationId),

@@ -41,6 +41,15 @@ async function openFoundation(page: Page, width: number, fonts = appFonts()): Pr
   return failures;
 }
 
+/** The ready and the loading example of the group "Listenseite"; other groups show list pages too. */
+function exampleLists(page: Page): Locator {
+  return page
+    .getByRole('region', { name: 'Seitenaufbau' })
+    .locator(
+      'div:has(> div > p:text-is("Listenseite")) [data-pattern="list-page"]:has([data-pattern-region="filters"])',
+    );
+}
+
 for (const width of [375, 1280]) {
   test.describe(`the Grundlagen page at ${width} px`, () => {
     // Opening the page is most of the work, so both themes read the one opened page.
@@ -96,19 +105,14 @@ for (const width of [375, 1280]) {
         { ...expected, height: width === 375 ? '44px' : '38px' },
         { ...expected, divider: '0px', gap: '16px', height: width === 375 ? '44px' : '36px' },
       ]);
-      const loading = page
-        .getByRole('region', { name: 'Seitenaufbau' })
-        .locator('[data-pattern="list-page"]')
-        .locator('[data-pattern="page-tabs"][aria-busy="true"] [data-pattern-region="strip"]');
+      const loading = exampleLists(page).locator(
+        '[data-pattern="page-tabs"][aria-busy="true"] [data-pattern-region="strip"]',
+      );
       await expect(loading).toHaveCSS('height', width === 375 ? '45px' : '39px');
     });
 
     test('the loading list action keeps the ready button width and padding', async () => {
-      const primary = page
-        .getByRole('region', { name: 'Seitenaufbau' })
-        .locator(
-          '[data-pattern="list-page"]:has([data-pattern-region="filters"]) [data-pattern-region="primary"]:visible',
-        );
+      const primary = exampleLists(page).locator('[data-pattern-region="primary"]:visible');
       const measure = (control: Locator) =>
         control.evaluate((element) => ({
           width: element.getBoundingClientRect().width,
@@ -120,9 +124,7 @@ for (const width of [375, 1280]) {
     });
 
     test('filter placeholders fit on the same line as the ready controls', async () => {
-      const lists = page
-        .getByRole('region', { name: 'Seitenaufbau' })
-        .locator('[data-pattern="list-page"]:has([data-pattern-region="filters"])');
+      const lists = exampleLists(page);
       const controls =
         width === 375 ? '[data-pattern-region="tools"] > :last-child' : '[data-pattern-region="filters"]';
       const sizes = await lists

@@ -48,6 +48,7 @@ export async function setJobParkingContext(rawInput: unknown): Promise<ActionRes
     return { success: false, error: 'load_failed' };
   }
   if (!existing) return { success: false, error: 'job_not_parked' };
+  // unpaged-read: one-row — the function saves one blocker and answers with its id and new version.
   const { error } = await admin.rpc(
     'upsert_work_blocker',
     rpcArgs('upsert_work_blocker', {

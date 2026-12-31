@@ -6,7 +6,7 @@
 // check:changed scans eslint-rules/*-ratchet.json lib/{ai,conventions,security}/*.json lib/testing/selection/change-triggers.ts
 // check:changed scans supabase/tests/security_boundaries.sql tests/golden/support/timeouts.ts
 // check:changed scans lib/conventions/{action-failure-shape,database-business-dates,database-function-races,duplicate-helpers,effective-member-checks}.test.ts
-// check:changed scans lib/conventions/{read-error-visibility,related-writes,reviewed-set-actions,unpaged-reads}.test.ts
+// check:changed scans lib/conventions/{read-error-visibility,reviewed-set-actions}.test.ts
 // check:changed scans lib/{ai/live/transfer-budget,attention/count-volume,realtime/debounce-ownership}.test.ts
 // check:changed scans lib/security/rate-limit-inventory.test.ts
 import { expect, test } from 'bun:test';
@@ -282,20 +282,6 @@ test('a pending write that should be optimistic is growth, new or relabelled; on
   expect(gained({ ...held, 'b.tsx::archive': 'baseline' })).toBe(true);
   expect(gained({ ...held, 'a.tsx::issueInvoice': 'baseline' })).toBe(true);
   expect(gained({ 'a.tsx::issueInvoice': 'money' })).toBe(false);
-});
-
-test('the reviewed separate writes refuse a new action and let a removed one pass', () => {
-  const list = SHRINK_ONLY_LISTS.find((entry) => entry.id === 'reviewed separate writes');
-  if (!list) throw new Error('reviewed separate writes is not registered in SHRINK_ONLY_LISTS');
-  const current = workingTreeText(list.file);
-  if (current === null) throw new Error(`${list.file} is missing`);
-  const opening = /(const ALLOWED_SEPARATE_WRITES: [^=]+= \{\n)/;
-  expect(current).toMatch(opening);
-  const planted = current.replace(opening, `$1  'lib/probe/actions.ts::saveTwice': 'planted reason',\n`);
-  expect(growth(list, current, planted)).toEqual([
-    'reviewed separate writes (lib/conventions/related-writes.test.ts) gained "lib/probe/actions.ts::saveTwice"',
-  ]);
-  expect(growth(list, planted, current)).toEqual([]);
 });
 
 test('the browser wait registry ratchets each exported wait', () => {

@@ -103,6 +103,8 @@ export async function runSessionCommand(
     /** A launcher waits for its slot record before exec. Only bun test shares the foreground group. */
     processGroup?: 'inherit-if-contained' | 'contain-subcommands' | 'record-group' | 'record-process';
     stdio?: 'inherit' | 'ignore';
+    /** Called with the command's pid as soon as it runs. */
+    onStarted?: (pid: number) => void;
     onStdout?: (chunk: Buffer) => void;
     onStderr?: (chunk: Buffer) => void;
   },
@@ -153,6 +155,8 @@ export async function runSessionCommand(
   };
   options.signal.addEventListener('abort', onAbort, { once: true });
   if (options.signal.aborted) onAbort();
+  // After the abort listener and before the cleanup: if it throws, the signal and the slot record still stop the child.
+  if (child.pid !== undefined) options.onStarted?.(child.pid);
   try {
     const code = await new Promise<number>((resolveExit, reject) => {
       child.once('error', reject);
