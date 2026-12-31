@@ -22,7 +22,7 @@ function openPoint(title: string, hint: string) {
         <Skeleton>
           <SectionTitle className="invisible">{title}</SectionTitle>
         </Skeleton>
-        <ButtonSkeleton variant="ghost" size="sm" className="-ml-2.5" buttonClassName="px-2.5">
+        <ButtonSkeleton variant="ghost" size="sm" className="-ml-3" buttonClassName="px-3">
           <span className="size-4" />
           Hinzufügen
         </ButtonSkeleton>
@@ -66,7 +66,7 @@ export const officeWorkLoading = (
                   <span {...skeletonProps('font-medium wrap-normal')}>
                     <span className="invisible">{name}</span>
                   </span>
-                  <span {...skeletonProps('ml-1.75 text-right')}>
+                  <span {...skeletonProps('ml-2 text-right')}>
                     <span className="invisible">{value}</span>
                   </span>
                 </div>

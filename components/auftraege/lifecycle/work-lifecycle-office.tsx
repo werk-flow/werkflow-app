@@ -172,9 +172,9 @@ function officeWorkStep(
         step={{
           title: 'Nächster Schritt: ' + label,
           detail: jobSteps && (
-            <div className="grid *:col-start-1 *:row-start-1">
-              <span className="invisible">{SCHEDULE_PLACEHOLDER}</span>
-              <span>{jobSteps.details}</span>
+            <div className="grid">
+              <span className="invisible col-start-1 row-start-1">{SCHEDULE_PLACEHOLDER}</span>
+              <span className="col-start-1 row-start-1">{jobSteps.details}</span>
             </div>
           ),
           ...(action && { action }),
@@ -286,7 +286,7 @@ function officeCheck(check: ReadinessDimension, onRetry: () => Promise<unknown>,
   const details = showState ? [state] : checkDetails(check);
   const detailClass = cn(
     'font-normal',
-    record ? 'ml-1.75 text-right' : 'block',
+    record ? 'ml-2 text-right' : 'block',
     (!record || check.state !== 'warning') && 'text-muted-foreground',
   );
   const words = (

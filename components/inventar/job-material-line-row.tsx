@@ -2,14 +2,11 @@
 
 import { CheckCircle2, Hammer, RotateCcw } from 'lucide-react';
 
-import { MaterialMarker, RecordRow } from '@/components/shared/record-rows';
-import { OfficeMaterialActions, type MaterialCommands } from './office-material-actions';
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { ReactElement } from 'react';
 import { TextLink } from '@/components/ui/text-link';
-import { unitShortLabelOrStored } from '@/lib/inventory/article-terms-format';
-import { canReceivePurchaseOrder, PURCHASE_ORDER_STATE_LABELS } from '@/lib/inventory/order-schemas';
+import { PURCHASE_ORDER_STATE_LABELS } from '@/lib/inventory/order-schemas';
 import type { InventoryLocation, JobMaterialLine } from '@/lib/inventory/types';
 import {
   formatInventoryQuantity,
@@ -18,53 +15,30 @@ import {
 } from '@/lib/inventory/types';
 import { openMaterialQuantity } from './job-material-dialog-model';
 import { ARCHIVED_PLACE } from './job-material-reservation-model';
-import { officeBookedQuantities, materialQuantityPills } from './material-movement-pill';
+import { materialQuantityPills } from './material-movement-pill';
 
-type MaterialRow = {
+export type MaterialCommands = {
+  onTake: () => void;
+  onUse: () => void;
+  onReturn: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+  onReserve?: (() => void) | undefined;
+};
+
+export type MaterialRow = {
   line: JobMaterialLine;
-  isAdminOrManager: boolean;
   pending: ReactElement | null;
   locations: InventoryLocation[];
   /** The last Lager read failed: a Lager missing here is unknown, not archived, and the dialog says why. */
   locationsUnknown?: boolean;
 } & ({ readOnly: true } | ({ readOnly?: boolean } & MaterialCommands));
 
-export function materialLineRow(props: MaterialRow) {
-  const { line, isAdminOrManager, pending, locations, locationsUnknown = false } = props;
+/** A field worker's line. The office's stands in `office-material-line.tsx`, which no field worker downloads. */
+export function fieldMaterialLine(props: MaterialRow) {
+  const { line, pending, locations, locationsUnknown = false } = props;
   const controls = props.readOnly ? null : props;
   const holds = heldQuantities(line, locations, locationsUnknown);
-  if (isAdminOrManager) {
-    const supply = materialSupply(line);
-    return (
-      <div
-        key={line.id}
-        data-testid="job-material-line"
-        className="border-b pb-2 wrap-anywhere last:border-b-0"
-      >
-        <div className="flex items-center gap-2">
-          <div className="min-w-0 flex-1">
-            <RecordRow
-              kind="quantity"
-              title={line.itemName}
-              quantity={officeQuantity(line)}
-              status={supply ?? movementStatus(line, true)}
-            />
-          </div>
-          {pending}
-          {controls && (
-            <OfficeMaterialActions
-              line={line}
-              locations={locations}
-              locationsUnknown={locationsUnknown}
-              commands={controls}
-              isBusy={!!pending}
-            />
-          )}
-        </div>
-        {officeMaterialDetails(line, holds, !!supply)}
-      </div>
-    );
-  }
   return (
     <div key={line.id} className="border-b py-3 last:border-b-0" data-testid="job-material-line">
       <div className="flex flex-col gap-3">
@@ -84,7 +58,7 @@ export function materialLineRow(props: MaterialRow) {
   );
 }
 
-function movementStatus(line: JobMaterialLine, wrap = false) {
+export function movementStatus(line: JobMaterialLine, wrap = false) {
   return (
     <StatusPill domain="jobMaterial" state={line.status} wrap={wrap}>
       {JOB_MATERIAL_STATUS_LABELS[line.status]}
@@ -92,39 +66,7 @@ function movementStatus(line: JobMaterialLine, wrap = false) {
   );
 }
 
-function materialSupply(line: JobMaterialLine) {
-  if (line.reservations.length) return <MaterialMarker name="reserved">Reserviert</MaterialMarker>;
-  if (line.order && canReceivePurchaseOrder(line.order.state))
-    return <MaterialMarker name="ordered">{PURCHASE_ORDER_STATE_LABELS[line.order.state]}</MaterialMarker>;
-  return null;
-}
-
-function officeQuantity(line: JobMaterialLine) {
-  return formatInventoryQuantity(
-    line.plannedQuantity || line.takenQuantity,
-    unitShortLabelOrStored(line.unit),
-    3,
-  );
-}
-
-function officeMaterialDetails(line: JobMaterialLine, holds: string, showMovement: boolean) {
-  const plan =
-    line.plannedQuantity > 0 &&
-    line.takenQuantity > 0 &&
-    'Bedarf ' + formatInventoryQuantity(line.plannedQuantity, line.unit, 3);
-  const details = [plan, officeBookedQuantities(line)].filter(Boolean).join(' · ');
-  return (
-    <div className="text-xs text-muted-foreground">
-      {(line.isUnplanned || line.reservationShortened) && (
-        <div className="flex flex-wrap gap-2">{materialExceptions(line)}</div>
-      )}
-      {details && <p className="tabular-nums">{details}</p>}
-      {materialOrigin(line, holds, { showMovement })}
-    </div>
-  );
-}
-
-function materialExceptions(line: JobMaterialLine) {
+export function materialExceptions(line: JobMaterialLine) {
   return (
     <>
       {line.isUnplanned && (
@@ -142,7 +84,11 @@ function materialExceptions(line: JobMaterialLine) {
 }
 
 /** What the line holds and in which Lager; a Lager no read names shows only its quantity. */
-function heldQuantities(line: JobMaterialLine, locations: InventoryLocation[], locationsUnknown: boolean) {
+export function heldQuantities(
+  line: JobMaterialLine,
+  locations: InventoryLocation[],
+  locationsUnknown: boolean,
+) {
   return line.reservations
     .map((reservation) => {
       const quantity = formatInventoryQuantity(reservation.quantity, line.unit, 3);
@@ -152,7 +98,7 @@ function heldQuantities(line: JobMaterialLine, locations: InventoryLocation[], l
     .join(', ');
 }
 
-function materialOrigin(line: JobMaterialLine, holds: string, office?: { showMovement: boolean }) {
+export function materialOrigin(line: JobMaterialLine, holds: string, office?: { showMovement: boolean }) {
   return (
     <>
       <p className={office ? undefined : 'mt-2 text-xs text-muted-foreground'}>

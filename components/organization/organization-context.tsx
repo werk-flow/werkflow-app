@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  Suspense,
   createContext,
   startTransition,
   useCallback,
@@ -457,7 +458,11 @@ export function useOrganization() {
   return context;
 }
 
-/** The shell already knows which skeleton to show, including during an organization switch. */
+/**
+ * The shell already knows which skeleton to show, including during an organization switch. While the
+ * office's skeleton is still a download, the light one for the field stands in for it.
+ */
 export function RoleLoading({ office, field }: { office: ReactNode; field: ReactNode }) {
-  return useOrganization().activeOrg?.role === 'employee' ? field : office;
+  if (useOrganization().activeOrg?.role === 'employee') return field;
+  return <Suspense fallback={field}>{office}</Suspense>;
 }

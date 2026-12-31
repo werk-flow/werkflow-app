@@ -1,6 +1,6 @@
 'use client';
 
-import type { ComponentProps, ReactElement } from 'react';
+import { lazy, type ComponentProps, type ReactElement } from 'react';
 import dynamic from 'next/dynamic';
 
 import { useOrganization } from '@/components/organization/organization-context';
@@ -46,6 +46,12 @@ export const WorkOrdersSection = dynamic(() =>
 );
 export const WorkChargingBasisSection = dynamic(() =>
   import('./job-detail-content').then((mod) => mod.WorkChargingBasisSection),
+);
+
+// The office's loading view waits for the same download, so no field worker carries it either.
+// `RoleLoading` shows the light frame until it is there.
+export const OfficeJobLoading = lazy(() =>
+  loadJobDetailContent().then((mod) => ({ default: mod.JobRecordLoading })),
 );
 
 /**

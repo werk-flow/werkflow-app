@@ -45,7 +45,7 @@ const history = (
         className="grid gap-4"
         style={{ gridTemplateColumns: '110px minmax(0, 1fr)' }}
       >
-        <Skeleton className="h-3 w-18" />
+        <Skeleton className="h-3 w-16" />
         <Skeleton className="h-3" style={{ width }} />
       </ListRow>
     ))}
@@ -56,7 +56,7 @@ const history = (
 function wrappedValue(words: string) {
   return (
     <span className="min-w-0 flex-1">
-      <span {...skeletonProps('box-decoration-clone')}>
+      <span {...skeletonProps()} style={{ boxDecorationBreak: 'clone', WebkitBoxDecorationBreak: 'clone' }}>
         <span className="invisible">{words}</span>
       </span>
     </span>

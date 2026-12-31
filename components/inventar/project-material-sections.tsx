@@ -6,8 +6,9 @@ import { RecordRow } from '@/components/shared/record-rows';
 import { formatInventoryQuantity } from '@/lib/inventory/types';
 import { Badge } from '@/components/ui/badge';
 import type { InventoryLocation, ProjectMaterialSummary } from '@/lib/inventory/types';
-import { materialLineRow } from './job-material-line-row';
+import { fieldMaterialLine } from './job-material-line-row';
 import { officeBookedQuantities, materialQuantityPills } from './material-movement-pill';
+import { officeMaterialLine } from './office-material-line';
 
 /** The read-only material lines a project inherits from its jobs. */
 export function InheritedJobMaterialGroups({
@@ -19,6 +20,7 @@ export function InheritedJobMaterialGroups({
   locations: InventoryLocation[];
   isAdminOrManager: boolean;
 }) {
+  const materialLine = isAdminOrManager ? officeMaterialLine : fieldMaterialLine;
   return (
     <div className="mt-5 space-y-3 border-t pt-4">
       <div>
@@ -34,15 +36,7 @@ export function InheritedJobMaterialGroups({
             <span className="text-sm font-medium">{group.jobTitle}</span>
           </div>
           <div className="space-y-2">
-            {group.lines.map((line) =>
-              materialLineRow({
-                line,
-                isAdminOrManager,
-                pending: null,
-                locations,
-                readOnly: true,
-              }),
-            )}
+            {group.lines.map((line) => materialLine({ line, pending: null, locations, readOnly: true }))}
           </div>
         </div>
       ))}

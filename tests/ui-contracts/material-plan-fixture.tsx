@@ -1,4 +1,4 @@
-import { JobMaterialsSection } from '@/components/inventar/job-materials-section';
+import { OfficeMaterialsSection } from '@/components/inventar/office-materials-section';
 import { materialContractItem, materialContractLocation } from './material-boundaries';
 import { useRouteProps } from './route-props';
 
@@ -21,14 +21,13 @@ export function MaterialPlanHost({
 }): React.JSX.Element {
   const lines = useRouteProps(readMaterialLines);
   return (
-    <JobMaterialsSection
+    <OfficeMaterialsSection
       {...(cancelledProject
         ? { projectId: 'contract-project', workCancelled: true }
         : { jobId: 'contract-job' })}
       initialLines={lines}
       inventoryItems={items}
       locations={MATERIAL_LOCATIONS}
-      isAdminOrManager
     />
   );
 }
