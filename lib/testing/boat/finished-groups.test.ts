@@ -93,8 +93,8 @@ afterEach(() => {
   setSystemTime();
 });
 
-/** Runs a command on `machine` whose status reads answer 502; every later command really runs there. */
-async function giveUp(machine: ReturnType<typeof busyMachine>) {
+/** Runs a command on `machine` whose status reads answer `failure`; every later command really runs there. */
+async function giveUp(machine: ReturnType<typeof busyMachine>, failure: () => Response) {
   const { signal } = new AbortController();
   let clock = Date.parse('2026-12-22T19:47:08Z');
   setSystemTime(clock);
@@ -116,7 +116,7 @@ async function giveUp(machine: ReturnType<typeof busyMachine>) {
       }
       if (url.includes('/commands/1?')) {
         setSystemTime((clock += 60_000));
-        return new Response('', { status: 502 });
+        return failure();
       }
       if (url.includes('/commands/2?')) {
         setSystemTime((clock += 60_000));
@@ -144,40 +144,47 @@ async function giveUp(machine: ReturnType<typeof busyMachine>) {
   return { checkout, error, output };
 }
 
-test('after an outage that outlasts the wait only the finished groups come back, and the run stays unavailable', async () => {
-  const { checkout, error, output } = await giveUp(busyMachine());
-  expect(unavailable(error, new AbortController().signal)).toEqual({
-    unavailable: 'Boat answered 502 unknown.',
-  });
+const badGateway = () => new Response('', { status: 502 });
+const lost = () => Response.json({ status: 'lost', running: false, exitCode: null, stdout: '', stderr: '' });
 
-  const [report] = readReportHistory(
-    join(checkout, '.agent-logs/verification'),
-    join(checkout, '.agent-logs/history.json'),
-  );
-  expect(report?.status).toBe('failed');
-  expect(report?.completedAt).toBeString();
-  // The group the run still waited for is blocked, so a repair plan selects it again.
-  expect(report?.results.map(({ groupId, status }) => `${groupId} ${status}`)).toEqual([
-    'unit:all passed',
-    'golden:passed passed',
-    'golden:failed failed',
-    'golden:running blocked',
-  ]);
-  const proof = (groupId: string) =>
-    reusableGroupResult({ groupId, fingerprint: digest, results: report?.results ?? [] })?.status;
-  expect(['unit:all', 'golden:passed', 'golden:failed', 'golden:running'].map(proof)).toEqual([
-    'passed',
-    'passed',
-    undefined,
-    undefined,
-  ]);
-  const came = (path: string) => existsSync(join(checkout, path));
-  expect(came(`${RUNS}/ok/manifest.json`)).toBe(true);
-  expect(came(`${RUNS}/bad/playwright/results/trace.zip`)).toBe(true);
-  expect(came(`${RUNS}/unfinished`)).toBe(false);
-  expect(came(`${REPORT}/unit-all.log`)).toBe(true);
-  expect(came(`${REPORT}/golden-running.log`)).toBe(false);
-  expect(came(`${REPORT}/report.json.7.a1b2c3.tmp`)).toBe(false);
-  expect(output).toContain('Run bun run test:runs cleanup bad on the workstation.');
-  expect(output).toContain('[boat] 3 finished groups come back.');
-});
+test.each([
+  ['an outage that outlasts the wait', badGateway, 'Boat answered 502 unknown.'],
+  ['a command Boat lost', lost, 'Boat lost the command on machine bx_test.'],
+])(
+  'after %s only the finished groups come back, and the run stays unavailable',
+  async (_case, failure, reason) => {
+    const { checkout, error, output } = await giveUp(busyMachine(), failure);
+    expect(unavailable(error, new AbortController().signal)).toEqual({ unavailable: reason });
+
+    const [report] = readReportHistory(
+      join(checkout, '.agent-logs/verification'),
+      join(checkout, '.agent-logs/history.json'),
+    );
+    expect(report?.status).toBe('failed');
+    expect(report?.completedAt).toBeString();
+    // The group the run still waited for is blocked, so a repair plan selects it again.
+    expect(report?.results.map(({ groupId, status }) => `${groupId} ${status}`)).toEqual([
+      'unit:all passed',
+      'golden:passed passed',
+      'golden:failed failed',
+      'golden:running blocked',
+    ]);
+    const proof = (groupId: string) =>
+      reusableGroupResult({ groupId, fingerprint: digest, results: report?.results ?? [] })?.status;
+    expect(['unit:all', 'golden:passed', 'golden:failed', 'golden:running'].map(proof)).toEqual([
+      'passed',
+      'passed',
+      undefined,
+      undefined,
+    ]);
+    const came = (path: string) => existsSync(join(checkout, path));
+    expect(came(`${RUNS}/ok/manifest.json`)).toBe(true);
+    expect(came(`${RUNS}/bad/playwright/results/trace.zip`)).toBe(true);
+    expect(came(`${RUNS}/unfinished`)).toBe(false);
+    expect(came(`${REPORT}/unit-all.log`)).toBe(true);
+    expect(came(`${REPORT}/golden-running.log`)).toBe(false);
+    expect(came(`${REPORT}/report.json.7.a1b2c3.tmp`)).toBe(false);
+    expect(output).toContain('Run bun run test:runs cleanup bad on the workstation.');
+    expect(output).toContain('[boat] 3 finished groups come back.');
+  },
+);

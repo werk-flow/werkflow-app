@@ -44,6 +44,7 @@ test('rewritten references are placed in the checkout, and any bad entry refuses
   expect(readFileSync(join(good.repository, SNAPSHOTS, 'kept.png'), 'utf8')).toBe('new');
 
   expect(placed((update) => write(update, 'lib/planted.ts', 'x')).error).toContain('"lib/planted.ts" is no');
+  expect(placed((update) => write(update, `${SNAPSHOTS}/run.sh`, 'x')).error).toContain('is no .png');
   expect(
     placed((update) => symlinkSync('/etc/hostname', join(update, SNAPSHOTS, 'link.png'))).error,
   ).toContain('is not a regular file');

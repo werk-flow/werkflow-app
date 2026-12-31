@@ -48,7 +48,14 @@ function keyFolder(files: Record<string, string>, folderMode = 0o700, keyMode = 
 }
 const now = new Date('2026-11-08T07:00:00Z');
 
-test('an exposed key falls back to local with the reason', () => {
+test('an expired, malformed or exposed key falls back to local with the reason', () => {
+  const expired = readBoatKey(
+    keyFolder({ 'boat-api-key': 'boat_abc', 'boat-api-key.expires': '2026-11-08' }),
+    now,
+  );
+  expect(expired.kind === 'unusable' && expired.reason).toContain('expired on 2026-11-08');
+  const malformed = readBoatKey(keyFolder({ 'boat-api-key': 'boat_abc\nsecond line' }), now);
+  expect(malformed.kind).toBe('unusable');
   const exposed = readBoatKey(keyFolder({ 'boat-api-key': 'boat_abc' }, 0o700, 0o644), now);
   expect(exposed.kind === 'unusable' && exposed.reason).toContain('chmod');
 });
