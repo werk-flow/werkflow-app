@@ -22,13 +22,8 @@ function handoverStep(
   batch: HandoverRead,
   answer: ReturnType<typeof useHandoverAnswer>,
   files: ReturnType<typeof useHandoverDownload>,
+  feedback: ReactElement,
 ): RecordStep | null {
-  const feedback = (
-    <>
-      <ErrorText>{answer.error}</ErrorText>
-      <ErrorText>{files.error}</ErrorText>
-    </>
-  );
   if (batch.state === 'draft' && !batch.canDownload)
     return { title: 'Dateien an die Steuerberatung geben', secondary: [answer.handover], feedback };
   if (batch.state === 'draft')
@@ -87,7 +82,13 @@ function SavedHandover(props: {
   const answer = useHandoverAnswer(organizationId, batch, title, read);
   const stale = { ...read, stale: read.stale || answer.unseen };
   const correction = useHandoverCorrection(batch, title, stale.stale);
-  const step = correction.step ?? handoverStep(batch, answer, files);
+  const feedback = (
+    <>
+      <ErrorText>{answer.error}</ErrorText>
+      <ErrorText>{files.error}</ErrorText>
+    </>
+  );
+  const step = correction.step ?? handoverStep(batch, answer, files, feedback);
   const menu = [];
   if (batch.canDownload && batch.state !== 'draft' && batch.state !== 'handed_over') menu.push(files.action);
   if (batch.state !== 'handed_over' && answer.canReject) menu.push(answer.reject);
@@ -120,12 +121,12 @@ function SavedHandover(props: {
             ),
             menu: stale.stale ? [] : menu,
             ...savedGroups(batch, stale),
-            ...((step || stale.stale || files.error) && {
+            ...((step || stale.stale || answer.error || files.error) && {
               next: {
                 region: (
                   <StaleRegion stale={stale.stale} onRetry={stale.onRetry}>
                     {step && <RecordNextStep step={step} />}
-                    {(!step || batch.state === 'rejected') && <ErrorText>{files.error}</ErrorText>}
+                    {(!step || batch.state === 'rejected') && feedback}
                   </StaleRegion>
                 ),
               },

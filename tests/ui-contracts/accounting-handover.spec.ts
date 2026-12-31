@@ -275,6 +275,13 @@ for (const width of [375, 1280, 1920])
         await finish.click();
         await expectHeldWrite(page, 'close', 'close');
         await answerHeldWrite(page, 'update_failed');
+        const outdated = main.getByText(/eventuell nicht mehr aktuell/);
+        for (const state of ['failed', 'rejected'] as const) {
+          await view(page, state);
+          await expect(outdated).toHaveCount(state === 'failed' ? 1 : 0);
+          await expect(button('Erneut versuchen')).toHaveCount(state === 'failed' ? 1 : 0);
+          await expect(finish).toBeEnabled();
+        }
         await view(page, 'replaced');
         await expect(main.getByText(/Es kam keine Antwort/)).toBeVisible();
         await capture('retry');
@@ -426,6 +433,29 @@ test('a stale or already rejected handover keeps the reason but blocks submissio
     else await expect(submit).toBeDisabled();
     await expect(field).toHaveValue('Konto falsch');
   }
+});
+test('a failed acceptance stays explained after a colleague rejects, until it is recorded', async ({
+  page,
+}) => {
+  await open(page, 375, 'buero');
+  await view(page, 'handed_over');
+  const main = page.getByRole('main');
+  await main.getByRole('button', { name: 'Angenommen', exact: true }).click();
+  await expectHeldWrite(page, 'accepted');
+  await page.evaluate(() => {
+    window.handoverAccepted = false;
+  });
+  await view(page, 'rejected');
+  await expect(main.getByRole('link', { name: 'Konten öffnen' })).toBeVisible();
+  await answerHeldWrite(page, 'state_not_allowed');
+  const failure = main
+    .getByRole('alert')
+    .filter({ hasText: 'Jemand hat diese Übergabe inzwischen geändert' });
+  await expect(failure).toHaveCount(1);
+  await expect(failure).toBeVisible();
+  await view(page, 'accepted');
+  await expect(main.locator('[data-slot="badge"]').filter({ hasText: 'Angenommen' })).toBeVisible();
+  await expect(failure).toHaveCount(0);
 });
 test('a concurrent acceptance cannot confirm a pending rejection', async ({ page }) => {
   await page.clock.install();

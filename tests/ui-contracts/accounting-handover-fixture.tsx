@@ -13,6 +13,8 @@ declare global {
     comparison?: 'failed' | 'changed' | 'blocked' | 'settings' | 'entries';
     deferHandoverRefresh?: boolean;
     handoverReason?: string;
+    /** False for a handover that was rejected without an acceptance before it. */
+    handoverAccepted?: boolean;
   }
 }
 function comparisonExample(mode: Window['comparison']) {
@@ -92,7 +94,8 @@ export function AccountingHandoverFixture() {
   const state = view === 'unsupported' || view === 'replacement' || view === 'failed' ? 'draft' : view;
   const events = [...batch.events];
   if (state !== 'draft') events.push(event('handed_over', 'Max Test'));
-  if (state !== 'draft' && state !== 'handed_over') events.push(event('accepted'));
+  const accepted = state === 'accepted' || window.handoverAccepted !== false;
+  if (state !== 'draft' && state !== 'handed_over' && accepted) events.push(event('accepted'));
   if (state === 'rejected' || state === 'replaced')
     events.push({
       ...event('rejected', 'Bea Test'),

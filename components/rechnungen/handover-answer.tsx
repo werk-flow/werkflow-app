@@ -126,7 +126,7 @@ function useAnswerWrite(batch: HandoverRead) {
     return result;
   }
   const busy = isPending || isSettling;
-  return { write, isPending, busy, unseen: !busy && saved !== undefined && !recorded(saved) };
+  return { write, recorded, isPending, busy, unseen: !busy && saved !== undefined && !recorded(saved) };
 }
 
 export function useHandoverAnswer(
@@ -135,22 +135,24 @@ export function useHandoverAnswer(
   title: string,
   stale: ReadStatus,
 ) {
-  const { write, isPending, busy, unseen } = useAnswerWrite(batch);
+  const { write, recorded, isPending, busy, unseen } = useAnswerWrite(batch);
   const canReject = batch.allowedAnswers.some((state) => state === 'rejected');
   const attempt = usePayloadAttemptKey();
   const { showBanner } = useBanner();
   const [dialog, setDialog] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ state: Answer; message: string } | null>(null);
+  const error = failure?.message ?? null;
   function close() {
     setDialog(null);
-    setError(null);
+    setFailure(null);
   }
   async function save(state: Answer, reason?: string) {
-    setError(null);
+    setFailure(null);
     const payload = { organizationId, exportId: batch.id, state, ...(reason && { reason }) };
     const result = await write({ ...payload, attemptKey: attempt.keyFor(JSON.stringify(payload)) });
     if (!result?.success) {
-      setError(result ? describeFailure(result.error, errors, ANSWER_LOST) : ANSWER_LOST);
+      const message = result ? describeFailure(result.error, errors, ANSWER_LOST) : ANSWER_LOST;
+      setFailure({ state, message });
       return;
     }
     attempt.settle();
@@ -163,7 +165,7 @@ export function useHandoverAnswer(
     label: batch.state === 'accepted' ? 'Doch abgelehnt' : 'Abgelehnt',
     disabled: busy,
     onClick: () => {
-      setError(null);
+      setFailure(null);
       setDialog(
         `Übergabe ${batch.number}, ${title}. Danach kannst du eine korrigierte Übergabe erstellen. Kein Beleg geht verloren oder doppelt raus.`,
       );
@@ -180,7 +182,8 @@ export function useHandoverAnswer(
   return {
     unseen,
     canReject,
-    error: dialog ? null : error,
+    // Once the answer is recorded, by this save or a colleague's, its failure no longer matters.
+    error: dialog || recorded(failure?.state) ? null : error,
     reject,
     handover: action('handed_over', 'Als übergeben eintragen', Send),
     accept: action('accepted', 'Angenommen', Check),
