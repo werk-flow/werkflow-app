@@ -240,6 +240,8 @@ export function OffersContractFixture(): React.JSX.Element {
     ? { kind: window.uiContractOfferWork, id: 'contract-work', label: 'Heizung Hofweg' }
     : null;
   const [movedOn, setMovedOn] = useState(false);
+  // Only a send moves the draft on; from then on the page shows its revision.
+  const shown = movedOn && initial === 'entwurf' ? 'gesendet' : initial;
   useEffect(() => {
     const moveOn = (next: number) => {
       setVersion(next);
@@ -263,9 +265,9 @@ export function OffersContractFixture(): React.JSX.Element {
             ...content,
             version,
             work,
-            status: initial === 'revidiert' ? 'entwurf' : initial,
+            status: shown === 'revidiert' ? 'entwurf' : shown,
           }}
-          newest={initial === 'entwurf' ? undefined : REVISION}
+          newest={shown === 'entwurf' ? undefined : REVISION}
         >
           <OfferControls
             state={movedOn ? 'fertig' : initial}

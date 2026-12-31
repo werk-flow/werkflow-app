@@ -204,9 +204,10 @@ for (const { name, from, to, hold, next } of STATUS_CHANGES) {
         .getByRole('main', { includeHidden: true })
         .getByRole('button', { name: next, exact: true, includeHidden: true }),
     ).toHaveCount(1);
-    await expect(page.locator('[role="dialog"], [role="alertdialog"]')).toBeVisible();
+    const layer = page.getByRole('dialog').or(page.getByRole('alertdialog'));
+    await expect(layer).toBeVisible();
     await answerHeldWrite(page, null);
-    await expect(page.locator('[role="dialog"], [role="alertdialog"]')).toHaveCount(0);
+    await expect(layer).toHaveCount(0);
     await expect(page.getByRole('main').getByRole('button', { name: next, exact: true })).toBeFocused();
     await expect(
       page.getByRole('navigation', { name: 'Pfad' }).getByRole('link', { name: 'Angebote', exact: true }),
