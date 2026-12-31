@@ -71,11 +71,11 @@ export function InvoiceWaitingForm({
   return (
     <div data-pattern="form">
       <div data-pattern-region="fields">
-        {sections.map(({ fields, ...heading }, index) => (
+        {sections.map(({ title, fields, ...heading }, index) => (
           <Section
-            key={heading.title ?? index}
+            key={title ?? index}
             density="form"
-            {...heading}
+            {...(title && { title, ...heading })}
             state={{
               kind: 'ready',
               content: <div className="grid min-w-0 grid-cols-1 gap-4 md:gap-4.5">{fields}</div>,
