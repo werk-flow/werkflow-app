@@ -5,23 +5,26 @@ import { Trash2 } from 'lucide-react';
 import { lazyCreateInvoiceDialog } from '@/components/rechnungen/create-invoice-button';
 import { RecordPage } from '@/components/shared/record-page';
 import { RecordTitle } from '@/components/shared/record-title';
-import { RegionLoadError } from '@/components/shared/region-load-error';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useGroupRead } from '@/hooks/use-group-read';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { formatSiteAddress } from '@/lib/clients/types';
 import { phoneHref, routeHref } from '@/lib/ui/contact-links';
 import { resolveProjectHandoverExecutionState } from '@/lib/work-handover/project-state';
-import { JobRelations } from '../job-detail/job-record-facts';
 import { JOB_BACK, JOB_CALL, JOB_EDIT, JOB_INVOICE, JOB_ROUTE } from '../job-detail/job-record-labels';
 import type { ProjectSteps } from '../lifecycle/work-lifecycle-office';
 import { useOriginRequest } from '../shared/origin-request-line';
 import { BareWorkBillingPartiesSection } from '../shared/work-billing-parties-bare-loader';
 import { lazyProjectDialogs } from './lazy-project-dialogs';
 import type { OfficeProjectProps } from './office-project-content';
+import type { ProjectDetailState } from './use-project-detail-state';
 import { ProjectFiles } from './project-regions';
 import { projectBadges } from './project-detail-badges';
-import { ProjectDetailManagerSections, ProjectMaterials } from './project-detail-manager-sections';
+import {
+  ProjectDetailManagerSections,
+  ProjectMaterials,
+  ProjectRelations,
+} from './project-detail-manager-sections';
 import { ProjectDetailProgressCard } from './project-detail-progress-card';
 import { WorkLeadSection } from './work-lead-section';
 
@@ -86,17 +89,12 @@ function useProjectLocation({ content, state, dialogState }: OfficeProjectProps)
   const site = shown?.site?.id === liveProject.siteId ? shown.site : null;
   const contact = shown?.contact?.id === liveProject.contactId ? shown.contact : null;
   const relations = (
-    <>
-      {((!site && liveProject.siteId) || (!contact && liveProject.contactId)) && (
-        <RegionLoadError title="Einsatzort und Kontakt konnten nicht geladen werden" />
-      )}
-      <StaleRegion {...stale} className="space-y-6">
-        <JobRelations
-          job={{ client: liveClient, site, contact }}
-          onClient={() => dialogState.setShowClientDialog(true)}
-        />
-      </StaleRegion>
-    </>
+    <ProjectRelations
+      job={{ client: liveClient, site, contact }}
+      onClient={() => dialogState.setShowClientDialog(true)}
+      failed={Boolean((!site && liveProject.siteId) || (!contact && liveProject.contactId))}
+      stale={stale}
+    />
   );
   const phone = (!stale.stale && contact?.phone) || liveClient?.phone;
   const address = !stale.stale && site ? formatSiteAddress(site) : null;
@@ -112,7 +110,7 @@ function projectParties({ state: { reads, liveProject, liveClient } }: OfficePro
   const { id } = liveProject;
   return {
     lead: (
-      <StaleRegion {...reads.lead.stale}>
+      <StaleRegion stale={reads.lead.stale.stale} onRetry={reads.lead.stale.onRetry}>
         <WorkLeadSection
           targetType="project"
           targetId={id}
@@ -128,20 +126,34 @@ function projectParties({ state: { reads, liveProject, liveClient } }: OfficePro
   };
 }
 
+/** The sections that read the project's Arbeitsstand: a cancelled or finished project plans no more. */
+function projectPlanning({ liveProject, liveJobs, reads }: ProjectDetailState) {
+  const executionState = resolveProjectHandoverExecutionState(
+    liveProject.executionStateOverride,
+    liveProject.statusOverride,
+    liveJobs,
+  );
+  return {
+    material: <ProjectMaterials projectId={liveProject.id} executionState={executionState} reads={reads} />,
+    planning: (
+      <ProjectDetailManagerSections
+        projectId={liveProject.id}
+        executionState={executionState}
+        reads={reads}
+      />
+    ),
+  };
+}
+
 export function ProjectRecord(props: ProjectRecordProps) {
   const { content, state, work } = props;
-  const { liveClient, liveProject, liveDerivedStatus, counts, reads } = state;
+  const { liveClient, liveProject, liveDerivedStatus, counts } = state;
   const { workLeadPanel, materialSummary } = content;
   const { tools, dialog } = useProjectTools(props);
   const { relations, quick, address, place } = useProjectLocation(props);
   const { lead, billing } = projectParties(props);
   const origin = useOriginRequest(content.originRequest, liveProject.id);
-  const executionState = resolveProjectHandoverExecutionState(
-    liveProject.executionStateOverride,
-    liveProject.statusOverride,
-    state.liveJobs,
-  );
-  const section = { projectId: liveProject.id, executionState, reads };
+  const { material, planning } = projectPlanning(state);
   const progress = (
     <ProjectDetailProgressCard
       liveDerivedStatus={liveDerivedStatus}
@@ -176,9 +188,7 @@ export function ProjectRecord(props: ProjectRecordProps) {
             { id: 'parties', state: { kind: 'ready', content: billing } },
           ],
           side: {
-            afterMain: [
-              { id: 'projektmaterial', state: { kind: 'ready', content: <ProjectMaterials {...section} /> } },
-            ],
+            afterMain: [{ id: 'projektmaterial', state: { kind: 'ready', content: material } }],
             afterFacts: [
               {
                 id: 'files',
@@ -191,7 +201,7 @@ export function ProjectRecord(props: ProjectRecordProps) {
           },
           continuation: [
             { id: 'controls', region: <>{work.controls}</> },
-            { id: 'planning', region: <ProjectDetailManagerSections {...section} /> },
+            { id: 'planning', region: planning },
             { id: 'rest', region: <>{props.children}</> },
           ],
           ...(work.history && { history: [{ id: 'history', region: work.history }] }),

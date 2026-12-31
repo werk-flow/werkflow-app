@@ -1,5 +1,6 @@
-import { CalendarClock, Siren, Wrench } from 'lucide-react';
+import type { ReactNode } from 'react';
 
+import { jobSectionHeading } from '@/components/auftraege/shared/job-section-heading';
 import { FieldWorkPackSource } from '@/components/auftraege/work-pack/field-work-pack-source';
 import { FieldEquipmentRecordButton } from './field-equipment-record-button';
 import {
@@ -16,6 +17,16 @@ type FieldWorkPackContextProps = {
   job: JobWithDetails;
   data: FieldWorkPackData;
 };
+
+/** One flat list under its heading. The rules between the entries are the only lines. */
+function ContextSection({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="min-w-0">
+      {jobSectionHeading({ title, count: 0, ...(note && { note }) })}
+      <div className="divide-y">{children}</div>
+    </section>
+  );
+}
 
 /** Service and maintenance context released for this job. */
 export function FieldWorkPackContextSources({ job, data }: FieldWorkPackContextProps) {
@@ -40,35 +51,29 @@ function FieldWorkPackServiceContext({ job, data }: FieldWorkPackContextProps) {
       description="Die für diesen Auftrag freigegebenen Servicehinweise konnten nicht geladen werden."
     >
       {serviceContextResult.success ? (
-        <section className="rounded-lg border bg-card p-4 sm:p-5">
-          <h2 className="flex items-center gap-2 text-base font-semibold">
-            <Siren className="size-4" />
-            Serviceeinsatz
-          </h2>
-          <div className="mt-3 space-y-3">
-            {serviceContextResult.contexts.map((context) => (
-              <div key={context.caseNumber} className="rounded-md border p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-medium">{context.summary}</p>
-                  <span className="text-xs text-muted-foreground">
-                    {context.caseNumber} · {SERVICE_CASE_URGENCY_LABELS[context.urgency]}
-                  </span>
-                </div>
-                {context.accessInstructions && (
-                  <p className="mt-2 text-sm">
-                    <span className="font-medium">Zugang:</span> {context.accessInstructions}
-                  </p>
-                )}
-                {context.equipment.length > 0 && (
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    Betroffene Anlagen:{' '}
-                    {context.equipment.map((item) => `${item.equipmentNumber} · ${item.name}`).join(', ')}
-                  </p>
-                )}
+        <ContextSection title="Serviceeinsatz">
+          {serviceContextResult.contexts.map((context) => (
+            <div key={context.caseNumber} className="py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-medium">{context.summary}</p>
+                <span className="text-xs text-muted-foreground">
+                  {context.caseNumber} · {SERVICE_CASE_URGENCY_LABELS[context.urgency]}
+                </span>
               </div>
-            ))}
-          </div>
-        </section>
+              {context.accessInstructions && (
+                <p className="mt-2 text-sm">
+                  <span className="font-medium">Zugang:</span> {context.accessInstructions}
+                </p>
+              )}
+              {context.equipment.length > 0 && (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Betroffene Anlagen:{' '}
+                  {context.equipment.map((item) => `${item.equipmentNumber} · ${item.name}`).join(', ')}
+                </p>
+              )}
+            </div>
+          ))}
+        </ContextSection>
       ) : null}
     </FieldWorkPackSource>
   );
@@ -87,33 +92,27 @@ function FieldWorkPackMaintenanceContext({ job, data }: FieldWorkPackContextProp
       description="Die für diesen Auftrag freigegebenen Wartungshinweise konnten nicht geladen werden."
     >
       {maintenanceContextResult.success ? (
-        <section className="rounded-lg border bg-card p-4 sm:p-5">
-          <h2 className="flex items-center gap-2 text-base font-semibold">
-            <CalendarClock className="size-4" />
-            Wartung
-          </h2>
-          <div className="mt-3 space-y-3">
-            {maintenanceContextResult.contexts.map((context) => (
-              <div key={`${context.planNumber}:${context.dueDate}`} className="rounded-md border p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-medium">
-                    {context.templateName} · Version {context.templateVersionNumber}
-                  </p>
-                  <span className="text-xs text-muted-foreground">
-                    {context.planNumber} · fällig {formatGermanDate(context.dueDate)}
-                  </span>
-                </div>
-                {context.operationalInstructions && (
-                  <p className="mt-2 text-sm">{context.operationalInstructions}</p>
-                )}
-                <p className="mt-2 text-sm text-muted-foreground">
-                  Anlagen:{' '}
-                  {context.equipment.map((item) => `${item.equipmentNumber} · ${item.name}`).join(', ')}
+        <ContextSection title="Wartung">
+          {maintenanceContextResult.contexts.map((context) => (
+            <div key={`${context.planNumber}:${context.dueDate}`} className="py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-medium">
+                  {context.templateName} · Version {context.templateVersionNumber}
                 </p>
+                <span className="text-xs text-muted-foreground">
+                  {context.planNumber} · fällig {formatGermanDate(context.dueDate)}
+                </span>
               </div>
-            ))}
-          </div>
-        </section>
+              {context.operationalInstructions && (
+                <p className="mt-2 text-sm">{context.operationalInstructions}</p>
+              )}
+              <p className="mt-2 text-sm text-muted-foreground">
+                Anlagen:{' '}
+                {context.equipment.map((item) => `${item.equipmentNumber} · ${item.name}`).join(', ')}
+              </p>
+            </div>
+          ))}
+        </ContextSection>
       ) : null}
     </FieldWorkPackSource>
   );
@@ -125,27 +124,24 @@ export function FieldWorkPackEquipmentSource({ job, data }: FieldWorkPackContext
   // Hidden while empty: the job is linked to no Anlage.
   if (equipmentResult.success && equipmentResult.equipment.length === 0) return null;
   return (
-    <FieldWorkPackSource
-      sourceId={`${job.id}:equipment`}
-      success={equipmentResult.success}
-      title="Anlagendaten nicht verfügbar"
-      description="Die ausdrücklich mit diesem Auftrag verknüpften Anlagen konnten nicht geladen werden."
-    >
-      {equipmentResult.success ? (
-        <section className="rounded-lg border bg-card p-4 sm:p-5">
-          <h2 className="flex items-center gap-2 text-base font-semibold">
-            <Wrench className="size-4" />
-            Anlagen am Einsatzort
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Nur Anlagen, die ausdrücklich mit diesem Auftrag verknüpft sind.
-          </p>
-          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+    // The page looks here for the Anlage a search hit names, and for the notice when the read failed.
+    <div id="anlagen">
+      <FieldWorkPackSource
+        sourceId={`${job.id}:equipment`}
+        success={equipmentResult.success}
+        title="Anlagendaten nicht verfügbar"
+        description="Die ausdrücklich mit diesem Auftrag verknüpften Anlagen konnten nicht geladen werden."
+      >
+        {equipmentResult.success ? (
+          <ContextSection
+            title="Anlagen am Einsatzort"
+            note="Nur Anlagen, die ausdrücklich mit diesem Auftrag verknüpft sind."
+          >
             {equipmentResult.equipment.map((item) => (
               <div
                 key={item.id}
                 id={fieldEquipmentAnchor(item.id)}
-                className="scroll-mt-4 rounded-md border p-3 wrap-anywhere"
+                className="scroll-mt-4 py-3 wrap-anywhere"
               >
                 <p className="font-medium">{item.name}</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
@@ -173,9 +169,9 @@ export function FieldWorkPackEquipmentSource({ job, data }: FieldWorkPackContext
                 />
               </div>
             ))}
-          </div>
-        </section>
-      ) : null}
-    </FieldWorkPackSource>
+          </ContextSection>
+        ) : null}
+      </FieldWorkPackSource>
+    </div>
   );
 }

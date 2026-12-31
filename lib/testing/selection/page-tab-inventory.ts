@@ -49,7 +49,7 @@ export const PAGE_TAB_SETS = [
     tabs: ['alle', 'not_started', 'in_progress', 'interrupted'],
   },
   {
-    component: 'components/shared/field-record-frame.tsx',
+    component: 'components/shared/field-record-page.tsx',
     route: '/auftraege/[jobNumber]',
     role: 'employee',
     tabs: ['work', 'details', 'order'],

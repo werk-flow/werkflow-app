@@ -5,10 +5,9 @@ import { RegionLoadError } from '@/components/shared/region-load-error';
 import { kiPanelProps } from '@/components/ki/ki-panel-entry';
 import { StatusPill } from '@/components/ui/badge';
 import { UrlFlashBanner } from '@/components/ui/banner';
-import { TextLink } from '@/components/ui/text-link';
 import { FieldWorkPackExecutionSection } from '@/components/auftraege/work-pack/field-work-pack-execution-section';
 import { FieldRecordPage } from '@/components/shared/field-record-page';
-import { fieldVisit } from '@/components/auftraege/work-pack/field-work-pack-overview';
+import { fieldJobReference, fieldVisit } from '@/components/auftraege/work-pack/field-work-pack-overview';
 import { FieldScopeSection } from '@/components/auftraege/work-pack/field-scope-section';
 import { readJobScope } from '@/lib/orders/reads';
 import { jobDispatchDetails } from '../job-detail/job-dispatch-details';
@@ -18,7 +17,6 @@ import { WORK_EXECUTION_LABELS } from '@/lib/work-lifecycle/types';
 import { FieldWorkPackContextSources, FieldWorkPackEquipmentSource } from './field-work-pack-context-sources';
 import { loadFieldWorkPackData, type FieldWorkPackData } from './field-work-pack-data';
 import type { JobWithDetails } from '@/lib/jobs/types';
-import type { FieldWorkPackJob } from '@/lib/jobs/field-work-pack';
 import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
 import { isWorkAbsent } from '@/lib/jobs/work-absence';
 import { fieldSiteAccess } from '@/lib/site-access-proposals/types';
@@ -67,55 +65,53 @@ function fieldRecord(
   sections: ReturnType<typeof jobSections>,
 ) {
   const { parts, execution, flash, scope, context, equipment, kiPanel, access } = sections;
-  const { handover, ...work } = parts;
-
   const { schedule, place, quick, contact, planning } = fieldVisit(fieldJob, dispatchCards, access);
   const state = lifecycleResult.success ? lifecycleResult.snapshot.executionState : null;
   return (
-    <div data-testid="field-work-pack" className="h-full min-w-0">
-      {flash}
-      <FieldRecordPage
-        key={jobId}
-        title={fieldJob.title}
-        project={
-          fieldJob.project && { name: fieldJob.project.name, href: projectDetailHref(fieldJob.project) }
-        }
-        status={
-          <>
-            <StatusPill domain="work" state={state ?? 'unknown'}>
-              {state ? WORK_EXECUTION_LABELS[state] : 'Arbeitsstand unbekannt'}
-            </StatusPill>
-            {schedule}
-          </>
-        }
-        goal={fieldJob.requestedOutcome}
-        tools={kiPanel.kiPanel}
-        place={place}
-        quick={quick}
-        contact={contact}
-        {...work}
-        execution={execution}
-        details={
-          <>
-            {planning}
-            {context}
-            <div id="anlagen" className="empty:hidden">
-              {equipment}
-            </div>
-          </>
-        }
-        order={
-          <>
-            <div id="auftrag" className="scroll-mt-28 space-y-2 text-sm">
-              <p>Auftrag {fieldJob.jobNumber ?? 'Ohne Nummer'}</p>
-              {jobReference(fieldJob)}
-            </div>
-            {scope}
-            {handover}
-          </>
-        }
-      />
-    </div>
+    <FieldRecordPage
+      data-testid="field-work-pack"
+      key={jobId}
+      title={fieldJob.title}
+      project={fieldJob.project && { name: fieldJob.project.name, href: projectDetailHref(fieldJob.project) }}
+      status={
+        <>
+          <StatusPill domain="work" state={state ?? 'unknown'}>
+            {state ? WORK_EXECUTION_LABELS[state] : 'Arbeitsstand unbekannt'}
+          </StatusPill>
+          {schedule}
+        </>
+      }
+      goal={fieldJob.requestedOutcome}
+      tools={kiPanel.kiPanel}
+      place={place}
+      quick={quick}
+      contact={contact}
+      steps={parts.steps}
+      photos={parts.photos}
+      material={parts.material}
+      proofs={parts.proofs}
+      time={parts.time}
+      execution={
+        <>
+          {flash}
+          {execution}
+        </>
+      }
+      details={
+        <>
+          {planning}
+          {context}
+          {equipment}
+        </>
+      }
+      order={
+        <>
+          {fieldJobReference(fieldJob)}
+          {scope}
+          {parts.handover}
+        </>
+      }
+    />
   );
 }
 
@@ -167,29 +163,4 @@ function jobSections(
   const equipment = <FieldWorkPackEquipmentSource job={job} data={data} />;
 
   return { parts, execution, flash, scope, context, equipment, kiPanel, access };
-}
-
-function jobReference(fieldJob: FieldWorkPackJob) {
-  return (
-    <>
-      {fieldJob.sourceNumber && (
-        <p>
-          <span className="text-muted-foreground">Nummer im Altsystem:</span> {fieldJob.sourceNumber}
-        </p>
-      )}
-      {fieldJob.project ? (
-        <p>
-          <span className="text-muted-foreground">Projekt:</span>{' '}
-          <TextLink href={projectDetailHref(fieldJob.project)}>
-            {fieldJob.project.name} · {fieldJob.project.projectNumber}
-          </TextLink>
-        </p>
-      ) : (
-        <p className="text-muted-foreground">Dieser Auftrag gehört zu keinem Projekt.</p>
-      )}
-      <p className="text-muted-foreground">
-        Planung, Zeiterfassung, Material, Dokumente und Nachweise bleiben getrennte verbindliche Bereiche.
-      </p>
-    </>
-  );
 }

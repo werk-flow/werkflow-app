@@ -4,6 +4,7 @@ import { useState, type ReactElement } from 'react';
 import Link from 'next/link';
 import { Download } from 'lucide-react';
 
+import { jobSectionHeading } from '@/components/auftraege/shared/job-section-heading';
 import { SectionTitle } from '@/components/shared/section-title';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -60,14 +61,10 @@ export function FieldWorkHandoverStatus({ status }: { status: WorkHandoverFieldS
   const [error, setError] = useState<string | null>(null);
   const { run: runDocumentTask, isPending: pending } = usePendingTask();
   return (
-    <section className="rounded-lg border bg-card p-4 sm:p-5" aria-labelledby="field-handover-heading">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 id="field-handover-heading" className="font-semibold">
-            Übergabestand
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">{WORK_HANDOVER_STATE_LABELS[status.state]}</p>
-        </div>
+    <section aria-label="Übergabestand" className="min-w-0">
+      {jobSectionHeading({ title: 'Übergabestand', count: 0 })}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm">{WORK_HANDOVER_STATE_LABELS[status.state]}</p>
         {status.releaseNumber && <Badge variant="secondary">Freigabe {status.releaseNumber}</Badge>}
       </div>
       {status.documentId && (

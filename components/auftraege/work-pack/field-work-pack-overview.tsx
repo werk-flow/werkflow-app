@@ -9,7 +9,9 @@ import { KeyRound, MapPin, Navigation, Phone } from 'lucide-react';
 import { jobPriorityMark } from '@/components/auftraege/job-priority';
 import { figureClass } from '@/components/ui/figure';
 import { Button } from '@/components/ui/button';
+import { TextLink } from '@/components/ui/text-link';
 import type { FieldWorkPackJob } from '@/lib/jobs/field-work-pack';
+import { projectDetailHref } from '@/lib/jobs/routes';
 import { contactCustomerLine } from './contact-customer-line';
 import type { FieldSiteAccessSlots } from './field-site-access';
 import { JOB_PRIORITY_LABELS } from '@/lib/jobs/types';
@@ -144,5 +146,32 @@ function fieldSchedule(job: FieldWorkPackJob, cards: readonly EmployeeDispatchCa
         </span>
       )}
     </>
+  );
+}
+
+/** What the job is called in the office, and the project it belongs to. */
+export function fieldJobReference(fieldJob: FieldWorkPackJob) {
+  return (
+    <div id="auftrag" className="scroll-mt-28 space-y-2 text-sm">
+      <p>Auftrag {fieldJob.jobNumber ?? 'Ohne Nummer'}</p>
+      {fieldJob.sourceNumber && (
+        <p>
+          <span className="text-muted-foreground">Nummer im Altsystem:</span> {fieldJob.sourceNumber}
+        </p>
+      )}
+      {fieldJob.project ? (
+        <p>
+          <span className="text-muted-foreground">Projekt:</span>{' '}
+          <TextLink href={projectDetailHref(fieldJob.project)}>
+            {fieldJob.project.name} · {fieldJob.project.projectNumber}
+          </TextLink>
+        </p>
+      ) : (
+        <p className="text-muted-foreground">Dieser Auftrag gehört zu keinem Projekt.</p>
+      )}
+      <p className="text-muted-foreground">
+        Planung, Zeiterfassung, Material, Dokumente und Nachweise bleiben getrennte verbindliche Bereiche.
+      </p>
+    </div>
   );
 }

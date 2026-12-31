@@ -16,14 +16,15 @@ import { ProjectDetailProgressCard } from './project-detail-progress-card';
 import { ProjectEvidence, ProjectFiles, ProjectTime } from './project-regions';
 import { useProjectDetailState, type ProjectPageProps } from './use-project-detail-state';
 
-type ProjectDetailContentProps = ProjectPageProps & {
+type ProjectDetailContentProps = {
+  content: ProjectPageProps;
   /** The jobs the viewer leads as the project's „Projektleitung“; null when they lead none. */
   ledOverview: LedProjectOverview | 'failed' | null;
 };
 
 /** The project's page for an assigned employee. The office's is a download of its own (`office-project-content.tsx`). */
-export function ProjectDetailContent(content: ProjectDetailContentProps) {
-  const { project, currentUserId, lifecycleSnapshot, handoverWorkspace, ledOverview } = content;
+export function ProjectDetailContent({ content, ledOverview }: ProjectDetailContentProps) {
+  const { project, currentUserId, lifecycleSnapshot, handoverWorkspace } = content;
   const state = useProjectDetailState(content, false);
   const { liveProject, setLiveProject, liveJobs, liveClient, liveDerivedStatus } = state;
   const metadataFields = buildProjectDetailMetadataFields({

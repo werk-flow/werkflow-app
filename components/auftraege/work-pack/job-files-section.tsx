@@ -4,13 +4,11 @@ import { Camera, Upload } from 'lucide-react';
 import { useRef, useState, type ReactElement } from 'react';
 
 import { jobSectionHeading } from '@/components/auftraege/shared/job-section-heading';
-import { useFieldTab } from '@/components/shared/field-record-slots';
 import { PhotoGrid } from '@/components/shared/photo-grid';
 import { EmptyState } from '@/components/ui/empty-state';
 import type { OrganizationDocument } from '@/lib/documents/types';
 import { cn } from '@/lib/utils';
 import { ContextualDocumentsEmptyState } from '@/components/dokumente/contextual-documents-empty-state';
-import { CONTEXTUAL_DOCUMENTS_FRAME_CLASS } from '@/components/dokumente/contextual-documents-layout';
 import {
   ContextualDocumentList,
   documentDialogIntent,
@@ -79,7 +77,6 @@ type JobFilesSectionProps = {
  * then every other file. Both buttons lead to the same upload dialog.
  */
 export function JobFilesSection({ jobId, documents, readOnly }: JobFilesSectionProps): ReactElement {
-  const field = useFieldTab();
   const canUpload = !readOnly;
   const documentTarget = { kind: 'job', jobId } as const;
   const section = useContextualDocumentsSectionState({
@@ -102,11 +99,7 @@ export function JobFilesSection({ jobId, documents, readOnly }: JobFilesSectionP
       role="region"
       aria-label="Dokumente & Bilder"
       data-testid="contextual-documents-section"
-      className={cn(
-        !field && CONTEXTUAL_DOCUMENTS_FRAME_CLASS,
-        'grid gap-6',
-        section.isDragActive && 'border-primary-text bg-panel',
-      )}
+      className={cn('grid min-w-0 gap-6 rounded-lg transition-colors', section.isDragActive && 'bg-panel')}
       onDragOver={section.handleDragOver}
       onDragLeave={() => section.setIsDragActive(false)}
       onDrop={section.handleDrop}

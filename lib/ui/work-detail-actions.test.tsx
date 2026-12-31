@@ -104,7 +104,7 @@ function projectPage(
     scopeSection: null,
     ...overrides,
   };
-  if (!manager) return <ProjectDetailContent {...page} ledOverview={null} />;
+  if (!manager) return <ProjectDetailContent content={page} ledOverview={null} />;
   return (
     <OfficeProjectContent
       officeFacts={{ location: { site: null, contact: null }, names: {} }}

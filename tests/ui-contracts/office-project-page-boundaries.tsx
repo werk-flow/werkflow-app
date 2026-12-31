@@ -288,16 +288,27 @@ function ProjectPage({ answer }: { answer: ReturnType<typeof serverAnswer> }) {
       <OfficeProjectPage readKey={answer.readKey} failure={answer.failure} />
     );
   const { readKey, page, office } = answer;
-  if (!employee) return <OfficeProjectPage {...page} {...office} readKey={readKey} />;
+  const { officeFacts, originRequest, ...regions } = office;
+  if (!employee)
+    return (
+      <OfficeProjectPage
+        content={{ ...page, ...regions }}
+        readKey={readKey}
+        officeFacts={officeFacts}
+        originRequest={originRequest}
+      />
+    );
   // The server gives an employee only their own jobs with their files, and neither the team nor the material.
   return (
     <ProjectDetailContent
-      {...page}
-      jobs={page.jobs.slice(1, 2)}
-      jobDocumentGroups={page.jobDocumentGroups?.slice(1) ?? null}
-      members={[]}
-      materialSummary={null}
-      scopeSection={null}
+      content={{
+        ...page,
+        jobs: page.jobs.slice(1, 2),
+        jobDocumentGroups: page.jobDocumentGroups?.slice(1) ?? null,
+        members: [],
+        materialSummary: null,
+        scopeSection: null,
+      }}
       ledOverview={null}
     />
   );

@@ -413,7 +413,7 @@ const { OfficeProjectDownload, OfficeProjectPage } = await import(
 );
 const { ProjectDetailContent } = await import('@/components/auftraege/project-detail/project-detail-content');
 const { RouteRedirect } = await import('@/components/shared/route-redirect');
-const { LedProjectPage } = await import('@/components/auftraege/project-detail/led-project-overview');
+const { LedProjectPage } = await import('@/components/auftraege/project-detail/led-project-page');
 type Shown = 'work' | 'lead page' | 'sent away' | 'failed';
 let readCount = 0;
 let failingRead = 0;
