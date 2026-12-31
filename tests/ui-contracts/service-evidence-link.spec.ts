@@ -444,7 +444,10 @@ async function openWeek(page: Page, width = 1280) {
 /** Changes what the week's read answers, then reads the route again. */
 async function refreshWeek(
   page: Page,
-  change: Pick<Window, 'onCallWeekFails' | 'onCallWeekLoads' | 'onCallWeekMonday' | 'onCallWeekQuiet'>,
+  change: Pick<
+    Window,
+    'onCallWeekContact' | 'onCallWeekFails' | 'onCallWeekLoads' | 'onCallWeekMonday' | 'onCallWeekQuiet'
+  >,
 ) {
   await page.evaluate(
     ({ event, change }) => {
@@ -906,6 +909,36 @@ test('week switch, handover and search stand clear of each other at every width'
         ).toBe(true);
     }
   }
+});
+
+test('an on-call number moves to the next line whole, and an entry wider than the phone wraps', async ({
+  page,
+}) => {
+  await openWeek(page, 375);
+  // `share` ends the list inside the number, as a narrow row beside a long name does.
+  const show = async (phone: string, share?: number) => {
+    await refreshWeek(page, { onCallWeekContact: { name: 'Mehmet Kaya', phone } });
+    return page.getByRole('link', { name: phone, exact: true }).evaluate((link, share) => {
+      const list = link.closest('ul');
+      if (!list) throw new Error('The number stands outside its list.');
+      list.style.width = '';
+      const { left, width } = link.getBoundingClientRect();
+      if (share) list.style.width = `${left + width * share - list.getBoundingClientRect().left}px`;
+      const box = link.getBoundingClientRect();
+      return {
+        pieces: link.getClientRects().length,
+        lines: Math.round(box.height / Number.parseFloat(getComputedStyle(link).lineHeight)),
+        overflow: Math.max(0, box.right - list.getBoundingClientRect().right),
+      };
+    }, share);
+  };
+  expect.soft(await show('0171 3920016', 0.7)).toEqual({ pieces: 1, lines: 1, overflow: 0 });
+  // The personnel record takes 100 characters.
+  expect(await show('Mobil: +49 170 1234567 oder Büro: +49 561 12345678')).toEqual({
+    pieces: 1,
+    lines: 2,
+    overflow: 0,
+  });
 });
 
 test('a Bereitschaft names its missing people first, asks about an overlap once per time and area, and keeps the draft', async ({

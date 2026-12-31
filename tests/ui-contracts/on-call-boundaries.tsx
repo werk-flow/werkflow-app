@@ -79,6 +79,8 @@ declare global {
     onCallWeekFails?: boolean;
     onCallWeekEmpty?: boolean;
     onCallWeekExtended?: boolean;
+    /** Who has the running shift, in place of Mehmet Kaya. */
+    onCallWeekContact?: { name: string; phone: string };
     /** Nobody is on call now. */
     onCallWeekQuiet?: boolean;
     onCallWeekLoads?: boolean;
@@ -92,7 +94,11 @@ const requestedMonday = () => window.onCallWeekMonday ?? '2026-11-09';
 function readWeek() {
   if (window.onCallWeekFails) return null;
   const heating = runningShift('contract-mehmet', 'Mehmet Kaya', 'Heizung', 24);
-  heating.members = heating.members.map((member) => ({ ...member, phone: '0561 1234' }));
+  heating.members = heating.members.map((member) => ({
+    ...member,
+    phone: '0561 1234',
+    ...window.onCallWeekContact,
+  }));
   if (window.onCallWeekExtended) {
     heating.version += 1;
     heating.endsAt = new Date(Date.parse(heating.endsAt) + 5 * 3_600_000).toISOString();

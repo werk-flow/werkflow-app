@@ -95,17 +95,17 @@ export function ShiftArea({ children }: { children: string }) {
   );
 }
 
-/** Each person keeps their number beside the name when the line wraps. */
+/** Each number stays with its name, and moves below it whole when the line is too short for both. */
 export function ShiftMembers({ members }: { members: readonly OnCallMember[] }) {
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
       {members.map(({ employeeRecordId, name, phone }) => (
-        <li key={employeeRecordId}>
+        <li key={employeeRecordId} className="flex flex-wrap gap-x-2">
           {name}
           {phone && (
             <a
               className={cn(
-                'ml-2 rounded-sm whitespace-nowrap text-primary-text tabular-nums hover:underline focus-control',
+                'rounded-sm text-primary-text tabular-nums hover:underline focus-control',
                 PRESS_FEEDBACK_CLASS,
               )}
               href={phoneHref(phone)}
