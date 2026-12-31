@@ -88,6 +88,7 @@ export const SCREEN_TABLE: Readonly<Record<string, Row>> = {
   'buero-offene-posten': list(),
   'buero-rechnung-entwurf': form,
   'admin-rechnung-gestellt': record(),
+  'admin-rechnung-wartet': record(),
   'admin-rechnungen-freigabe': list(),
   'buero-abrechnung-auftrag': record(),
   'admin-kunden': list(),

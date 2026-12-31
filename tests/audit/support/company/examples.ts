@@ -55,14 +55,6 @@ const examples: readonly (CompanyScreen & { screenId: string })[] = [
     holds: ['Familie Nowak'],
   },
   {
-    id: 'admin-rechnung-wartet',
-    screenId: 'buero-rechnung-entwurf',
-    role: 'admin',
-    route: '/rechnungen/[invoiceId]',
-    at: ({ records }) => `/rechnungen/${records.id('invoice', 'wartet')}`,
-    shows: ['Zur Freigabe vorgelegt', 'Kindertagesstätte Siebenschläferwiese'],
-  },
-  {
     id: 'admin-abrechnung-auftrag',
     screenId: 'buero-abrechnung-auftrag',
     role: 'admin',

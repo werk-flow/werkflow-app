@@ -316,6 +316,13 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     empty: ['Noch keine Zahlung'],
   },
   {
+    id: 'admin-rechnung-wartet',
+    role: 'admin',
+    route: '/rechnungen/[invoiceId]',
+    at: ({ records }) => `/rechnungen/${records.id('invoice', 'wartet')}`,
+    shows: ['Zur Freigabe vorgelegt', 'Kindertagesstätte Siebenschläferwiese'],
+  },
+  {
     id: 'admin-buchhaltung-monat',
     role: 'admin',
     route: '/rechnungen/buchhaltung/[monat]',

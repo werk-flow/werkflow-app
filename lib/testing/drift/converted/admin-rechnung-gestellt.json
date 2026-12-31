@@ -4,7 +4,6 @@
     "app/(app)/rechnungen/[invoiceId]/page.tsx",
     "components/rechnungen/invoice-record.tsx",
     "components/rechnungen/invoice-record-regions.tsx",
-    "components/rechnungen/invoice-waiting.tsx",
     "components/rechnungen/invoice-payments.tsx",
     "components/rechnungen/invoices-skeleton.tsx",
     "components/rechnungen/invoice-delivery.tsx"

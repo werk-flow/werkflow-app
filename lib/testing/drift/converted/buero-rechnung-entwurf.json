@@ -35,5 +35,5 @@
       }
     }
   },
-  "note": "The draft keeps the path and the title of its record above one form. An invoice that waits for its release is a record of its own (components/rechnungen/invoice-waiting.tsx)."
+  "note": "The draft keeps the path and the title of its record above one form. An invoice that waits for its release is a screen of its own (admin-rechnung-wartet)."
 }

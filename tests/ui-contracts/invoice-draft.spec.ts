@@ -1,4 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { layoutFindings } from '@/lib/testing/drift/layout-measure';
+import { arrangementAt, LAYOUTS, readLayout } from '@/lib/testing/drift/layouts';
+import { inScope } from '@/lib/testing/drift/patterns';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { expectNoAxeViolations } from '../audit/support/axe';
 import { appFonts } from './app-fonts';
@@ -546,6 +549,18 @@ for (const width of [375, 768, 1280, 1920]) {
       expect(Math.abs(place.y - (held?.y ?? Infinity)), `${name} moves down or up`).toBeLessThanOrEqual(8);
       expect(Math.abs(place.x - (held?.x ?? Infinity)), `${name} moves sideways`).toBeLessThanOrEqual(8);
     }
+  });
+}
+
+for (const width of [375, 1280, 1920] as const) {
+  test(`at ${width} px a waiting invoice stands in its picked layout`, async ({ page }) => {
+    await openDraft(page, 'waiting', { width });
+    const layout = readLayout(LAYOUTS['admin-rechnung-wartet']);
+    const { pattern } = layout;
+    const arrangement = arrangementAt(layout, width);
+    expect(
+      await inScope(page, 'main', () => layoutFindings(page, { pattern, arrangement, selected: false })),
+    ).toEqual([]);
   });
 }
 
