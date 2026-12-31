@@ -104,6 +104,7 @@ const CASES = [
   ['filled', read('current', { tasks: TASKS })],
   ['empty', read('current', { tasks: [] })],
   ['personnel-only', read('current', { tasks: [REFUSED_PHONE_WORK] })],
+  ['personnel-only-stale', read('stale', { tasks: [REFUSED_PHONE_WORK] })],
   ['attention-failed', read('failed', { tasks: [] })],
   ['attention-loading', read('loading', { tasks: [] })],
   ['attention-stale', read('stale', { tasks: TASKS })],

@@ -129,7 +129,7 @@ function SideRows({ children }: { children: ReactNode }) {
 /** A row of the side list, as wide as a task's: a link, or its placeholder. */
 export function SideRow({ skeleton = false, children }: { skeleton?: boolean; children: ReactNode }) {
   return (
-    <ListRow asChild={!skeleton} interactive={!skeleton} skeleton={skeleton} variant="plain">
+    <ListRow asChild={!skeleton} interactive skeleton={skeleton} variant="plain">
       {children}
     </ListRow>
   );

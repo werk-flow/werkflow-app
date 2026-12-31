@@ -110,6 +110,18 @@ test('with only personnel tasks open the office start leads to Aufgaben instead 
   await expect(start.getByText('Max Mustermann')).toHaveCount(0);
 });
 
+test('with only personnel tasks open a failed refresh keeps the way to Aufgaben explained, marked stale', async ({
+  page,
+}) => {
+  await openStart(page);
+  const start = page.getByTestId('office-start-personnel-only-stale');
+  await expect(start.getByRole('status')).toContainText('konnten nicht aktualisiert werden');
+  await expect(start.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(1);
+  const kept = start.locator('[data-stale] [inert]');
+  await expect(kept.getByText('Andere offene Aufgaben findest du unter „Aufgaben“.')).toBeVisible();
+  await expect(kept.getByText('Aufgaben öffnen')).toBeVisible();
+});
+
 test('a failed Aufgaben read shows its retry; a loading one its placeholder', async ({ page }) => {
   await openStart(page);
   const failed = page.getByTestId('office-start-attention-failed');
@@ -368,7 +380,9 @@ test("every task can be scrolled fully into view under Admin's figures on a low 
     { width: 1920, height: 320 },
   ]) {
     await page.setViewportSize(size);
-    for (const row of await tasks.getByRole('link', { name: /^(Auftrag|Wartung) / }).all()) {
+    const rows = tasks.getByRole('link', { name: /^(Auftrag|Wartung) / });
+    await expect(rows, `rows at ${size.width} px`).toHaveCount(6);
+    for (const row of await rows.all()) {
       await row.scrollIntoViewIfNeeded();
       await expect(row, `at ${size.width} px`).toBeInViewport({ ratio: 1 });
     }

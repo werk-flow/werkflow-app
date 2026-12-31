@@ -27,7 +27,8 @@ export type OfficeStartRead<T> = Pick<LiveViewState<T>, 'data' | 'isLoading' | '
 /**
  * What needs Büro and Admin now, from the Aufgaben overview, due maintenance
  * included. „Nothing open“ needs the read current and no task left out here:
- * with personnel tasks only, the page leads to Aufgaben without naming them.
+ * with personnel tasks only, the page leads to Aufgaben without naming them,
+ * also after a failed refresh.
  */
 export function OfficeStartView({
   attention,
@@ -56,18 +57,18 @@ function officeState(attention: OfficeStartRead<{ tasks: readonly AttentionTask[
     kind: 'ready',
     content: (
       <UsableContent name="office-start" count={tasks.length}>
-        {sections.length === 0 && !attention.isStale ? (
-          <NothingHere allDone={tasks.length === 0} />
-        ) : (
-          // A failed refresh keeps the last tasks, marked stale.
-          <StaleRegion stale={attention.isStale} onRetry={attention.replace}>
+        {/* A failed refresh keeps what the last read showed, marked stale, but no longer says that all is done. */}
+        <StaleRegion stale={attention.isStale} onRetry={attention.replace}>
+          {sections.length > 0 ? (
             <SideGroups>
               {sections.map((section) => (
                 <StartTaskSection key={section.key} section={section} testIdPrefix="office-start" />
               ))}
             </SideGroups>
-          </StaleRegion>
-        )}
+          ) : (
+            (tasks.length > 0 || !attention.isStale) && <NothingHere allDone={tasks.length === 0} />
+          )}
+        </StaleRegion>
       </UsableContent>
     ),
   };

@@ -187,7 +187,7 @@ export function listDaySummaryLines(status?: ReactNode, detail?: ReactNode) {
 export function listDaySummarySkeleton() {
   return (
     <div className="pt-0.5">
-      <ListRow skeleton className={SUMMARY_ROW}>
+      <ListRow interactive skeleton className={SUMMARY_ROW}>
         {listDaySummaryLines()}
       </ListRow>
     </div>
@@ -228,7 +228,7 @@ export function ListDayLink({
 export function listDayLinkSkeleton() {
   return (
     <div className="flex min-h-12">
-      <ListRow skeleton variant="plain" className={PERSONAL_ROW}>
+      <ListRow interactive skeleton variant="plain" className={PERSONAL_ROW}>
         <div className={PERSONAL_CONTENT}>
           <Skeleton className={PERSONAL_ICON} />
           <Skeleton className="h-5 w-24" />
