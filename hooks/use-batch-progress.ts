@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 
 /**
  * Determinate progress for an N-item operation (imports, batch reviews, bulk
@@ -38,17 +38,8 @@ export function useBatchProgress<Item>(): {
 } {
   const [rows, setRows] = useState<BatchRow<Item>[]>([]);
   const [isRunning, setIsRunning] = useState(false);
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
 
   const updateRow = useCallback((id: string, patch: Partial<BatchRow<Item>>) => {
-    if (!mountedRef.current) return;
     setRows((current) => current.map((row) => (row.id === id ? { ...row, ...patch } : row)));
   }, []);
 
@@ -73,7 +64,7 @@ export function useBatchProgress<Item>(): {
           }
         }
       } finally {
-        if (mountedRef.current) setIsRunning(false);
+        setIsRunning(false);
       }
       return { failures };
     },
