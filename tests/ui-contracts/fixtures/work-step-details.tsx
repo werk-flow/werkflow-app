@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { InstructionItemDetailsDialog } from '@/components/auftraege/instructions/job-instruction-item-details-dialog';
+import type { JobInstructionItemWithDetails } from '@/lib/jobs/types';
 import { instructionSteps } from '../instruction-service-boundaries';
 import { mountFixture } from '../mount-fixture';
 
@@ -12,7 +13,7 @@ declare global {
 
 const [firstStep, secondStep] = instructionSteps;
 if (!firstStep || !secondStep) throw new Error('The step details contract needs two steps.');
-const openedStep = {
+const openedStep: JobInstructionItemWithDetails = {
   ...firstStep,
   notes: 'Ventil langsam öffnen',
   evidenceRequirements: [
@@ -25,9 +26,10 @@ const openedStep = {
   ],
   predecessors: [{ id: secondStep.id, content: secondStep.content }],
 };
+const otherSteps = [secondStep];
 
 function StepDetails(): React.JSX.Element {
-  const [step, setStep] = useState<typeof firstStep>(openedStep);
+  const [step, setStep] = useState(openedStep);
   useEffect(() => {
     window.uiContractRefreshStep = () =>
       setStep({ ...openedStep, notes: 'Ventil ersetzen', evidenceRequirements: [], predecessors: [] });
@@ -37,7 +39,7 @@ function StepDetails(): React.JSX.Element {
       open
       onOpenChange={() => undefined}
       item={step}
-      allItems={[step, secondStep]}
+      allItems={[step, ...otherSteps]}
       onSaved={() => undefined}
     />
   );
