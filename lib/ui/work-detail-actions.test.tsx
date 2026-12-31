@@ -22,7 +22,7 @@ import { correctionFact, recordedEntry } from '@/lib/testing/time-correction-arb
 import { correctionFactToEntry } from '@/lib/time-corrections/types';
 import { jobTimePairs } from '@/lib/time-tracking/activity-intervals';
 import type { TimeEntry } from '@/lib/time-tracking/types';
-import { job } from '../../tests/ui-contracts/edit-job-boundaries';
+import { job } from '../../tests/ui-contracts/example-job';
 
 const details = {
   currentUserId: job.createdBy,

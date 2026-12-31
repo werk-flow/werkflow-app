@@ -3,16 +3,24 @@
 import { useEffect, useState } from 'react';
 
 import { OfficeJobPage } from '@/components/auftraege/job-detail/job-detail-content-loader';
+import {
+  JobChargingBasisSection,
+  JobOrdersSection,
+} from '@/components/auftraege/job-detail/job-order-sections';
 import type { JobServerReads } from '@/components/auftraege/job-detail/use-job-reads';
 import { RegionLoadError } from '@/components/shared/region-load-error';
+import { composeReadiness } from '@/lib/dispatch/readiness';
 import type { JobWithDetails } from '@/lib/jobs/types';
+import { extraOfferWork } from '@/lib/orders/extra-types';
+import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { BannerProvider } from '@/components/ui/banner';
 import { contractDocument } from './document-upload-boundaries';
-import { job as firstJob } from './edit-job-boundaries';
+import { job as firstJob } from './example-job';
 import { instructionSteps } from './instruction-service-boundaries';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { materialContractItem, materialContractLocation, takenContractLine } from './material-boundaries';
 import { approvedCustomerReport } from './work-artifact-boundaries';
 
@@ -20,7 +28,9 @@ declare global {
   interface Window {
     uiContractOfficeJob?: {
       /** The reads that fail in the next answer; `job` fails the whole page. */
-      failed: (keyof JobServerReads | 'job' | 'lifecycleSnapshot')[];
+      failed: (keyof JobServerReads | 'job' | 'lifecycleSnapshot' | 'orders')[];
+      /** The report has a newer version, which no Realtime event announced. */
+      revised?: boolean;
       /** The address names the second of two jobs. */
       other?: boolean;
       employee?: boolean;
@@ -30,8 +40,43 @@ declare global {
 
 const OTHER_JOB = '9a000000-0000-4000-8000-000000000156';
 
+/** The page reads the material lines once for its rows and for this check, so both fail together. */
+function withMaterialUnread(readiness: WorkLifecycleSnapshot['readiness']) {
+  const unread = composeReadiness({
+    planning: { state: 'no_visit' },
+    site: { known: false, reason: 'missing' },
+    travelNotes: [],
+    material: { state: 'unknown' },
+  }).dimensions.find(({ key }) => key === 'material');
+  if (!readiness || !unread) return readiness;
+  return {
+    ...readiness,
+    dimensions: readiness.dimensions.map((check) => (check.key === 'material' ? unread : check)),
+  };
+}
+
+function orderSections(jobId: string, failed: boolean) {
+  return (
+    <>
+      <JobOrdersSection
+        key={`orders:${jobId}`}
+        orders={failed ? 'failed' : []}
+        extras={failed ? 'failed' : null}
+        skontoTerms={null}
+        offerWork={extraOfferWork({ ordered: false, versions: null, customer: null })}
+      />
+      <JobChargingBasisSection
+        key={`basis:${jobId}`}
+        target={{ targetType: 'job', targetId: jobId }}
+        bases={failed ? 'failed' : { versions: [] }}
+        order="project"
+      />
+    </>
+  );
+}
+
 function serverAnswer() {
-  const { failed = [], other = false, employee = false } = window.uiContractOfficeJob ?? {};
+  const { failed = [], other = false, employee = false, revised = false } = window.uiContractOfficeJob ?? {};
   const readKey = other ? 'AUF-2026-156' : 'AUF-2026-155';
   if (failed.includes('job'))
     return { readKey, failure: <RegionLoadError title="Der Auftrag konnte nicht geladen werden" /> };
@@ -42,7 +87,11 @@ function serverAnswer() {
   const approved = approvedCustomerReport();
   const report = {
     ...approved,
-    revisions: approved.revisions.map((entry) => ({ ...entry, title: `${name} Bericht` })),
+    version: approved.version + Number(revised),
+    revisions: approved.revisions.map((entry) => ({
+      ...entry,
+      title: revised ? `${name} Bericht, geändert` : `${name} Bericht`,
+    })),
   };
   window.uiContractWorkArtifacts.detail = report;
   const revision = report.revisions[0];
@@ -67,7 +116,7 @@ function serverAnswer() {
   };
   for (const read of failed) {
     if (read === 'workLeadPanel') reads[read] = 'failed';
-    else if (read !== 'job' && read !== 'lifecycleSnapshot') reads[read] = null;
+    else if (read !== 'job' && read !== 'lifecycleSnapshot' && read !== 'orders') reads[read] = null;
   }
   const { snapshot } = window.uiContractLifecycle;
   return {
@@ -76,7 +125,16 @@ function serverAnswer() {
     ...reads,
     isAdminOrManager: !employee,
     currentUserId: firstJob.createdBy,
-    lifecycleSnapshot: failed.includes('lifecycleSnapshot') ? null : { ...snapshot, targetId: job.id },
+    lifecycleSnapshot: failed.includes('lifecycleSnapshot')
+      ? null
+      : {
+          ...snapshot,
+          targetId: job.id,
+          readiness: failed.includes('materialLines')
+            ? withMaterialUnread(snapshot.readiness)
+            : snapshot.readiness,
+        },
+    ordersSection: orderSections(job.id, failed.includes('orders')),
     handoverWorkspace: 'not_reviewer' as const,
     requestEntries: [],
   };

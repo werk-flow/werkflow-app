@@ -14,6 +14,7 @@ import { Section } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { ContextualDocumentsSection } from '@/components/dokumente/contextual-documents-section';
 import { JobMaterialsSection } from '@/components/inventar/job-materials-section';
+import { OfficeMaterialsSection } from '@/components/inventar/office-materials-section';
 import { ApplyWorkTemplateCard } from '@/components/arbeitsvorlagen/apply-work-template-card';
 import type { WorkBillingParties } from '@/lib/billing-parties/types';
 // Static here: the office job page is a daily journey, and its own chunk group
@@ -327,6 +328,7 @@ export function jobSideParts({
   workLeadSection,
 }: JobDetailSideColumnProps) {
   const { lines, catalog } = reads;
+  const MaterialsSection = isAdminOrManager ? OfficeMaterialsSection : JobMaterialsSection;
   const project = record ? (
     <JobProjectFact project={projectInfo} onProject={() => setShowProjectDialog(true)} />
   ) : (
@@ -362,13 +364,12 @@ export function jobSideParts({
     dispatch: <JobDispatchSection jobId={liveJob.id} />,
     stock: lines.shown ? (
       <StaleRegion {...lines.stale}>
-        <JobMaterialsSection
+        <MaterialsSection
           jobId={liveJob.id}
           initialLines={lines.shown}
           inventoryItems={catalog.items}
           locations={catalog.locations}
           catalogFailure={catalog.failure}
-          isAdminOrManager={isAdminOrManager}
           workCancelled={liveJob.executionState === 'cancelled'}
           waitingIdsBaskets={waitingIdsBaskets}
         />

@@ -31,12 +31,8 @@ type Extractor =
   | { readonly kind: 'numeric-exports' }
   | { readonly kind: 'sql-object'; readonly name: string };
 
-/**
- * The owner's labels that let a shrink-only list grow, each on its own lists
- * (docs/technical/testing.md, "Grow a shrink-only list").
- */
-export const GROWTH_APPROVAL_LABELS = ['approved: list growth', 'approved: context growth'] as const;
-type GrowthApprovalLabel = (typeof GROWTH_APPROVAL_LABELS)[number];
+/** The owner's label that lets a shrink-only list grow (docs/technical/testing.md, "Grow a shrink-only list"). */
+export const GROWTH_APPROVAL_LABEL = 'approved: list growth';
 
 export type ShrinkOnlyList = {
   readonly id: string;
@@ -44,15 +40,9 @@ export type ShrinkOnlyList = {
   /** A folder, with its closing slash, whose page files hold more of the list's entries (`pageEntries`). */
   readonly folder?: string;
   readonly extract: Extractor;
-  /** The owner's label that lets this list grow; `approved: list growth` when unnamed. */
-  readonly approval?: GrowthApprovalLabel;
   /** `grow`: entries may join and never leave; the owner's label waives a loss. Shrink-only when unnamed. */
   readonly direction?: 'grow';
 };
-
-/** The label a list's growth needs. */
-export const approvalLabel = (list: ShrinkOnlyList): GrowthApprovalLabel =>
-  list.approval ?? 'approved: list growth';
 
 /** Properties that explain an entry; editing them is not growth. */
 const EXPLANATION_KEYS = new Set(['reason', 'reasons', 'bound']);
@@ -218,19 +208,11 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     'FAILED_READS_ANSWERED_AS_ABSENCE',
   ),
   variable('reads without a body', 'lib/conventions/read-error-visibility.test.ts', 'BODYLESS_READS'),
-  variable('reviewed unpaged reads', 'lib/conventions/unpaged-reads.test.ts', 'REVIEWED_UNPAGED_READS'),
-  variable(
-    'reviewed unpaged function reads',
-    'lib/conventions/unpaged-reads.test.ts',
-    'REVIEWED_UNPAGED_RPC_READS',
-  ),
   variable(
     'legacy SQL business dates',
     'lib/conventions/database-business-dates.test.ts',
     'LEGACY_BUSINESS_DATES',
   ),
-  variable('unscoped functions', 'lib/conventions/tenant-scope.test.ts', 'UNSCOPED_FUNCTIONS'),
-  variable('reviewed separate writes', 'lib/conventions/related-writes.test.ts', 'ALLOWED_SEPARATE_WRITES'),
   variable('known duplicate helpers', 'lib/conventions/duplicate-helpers.test.ts', 'KNOWN_DUPLICATE_HELPERS'),
   variable('known renamed copies', 'lib/conventions/duplicate-helpers.test.ts', 'KNOWN_RENAMED_COPIES'),
   variable('known erased copies', 'lib/conventions/duplicate-helpers.test.ts', 'KNOWN_ERASED_COPIES'),
@@ -253,13 +235,6 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
   variable('role denial groups', 'lib/testing/selection/change-triggers.ts', 'ROLE_DENIAL_GROUPS'),
   variable('interval files', 'eslint.config.mjs', 'intervalAllowList'),
   variable('derived-state effects', 'eslint.config.mjs', 'derivedStateEffectExceptions'),
-  {
-    // What every WerkFlow KI turn sends before the thread (check 2 of werk-flow/werkflow-planning#20).
-    id: 'agent context budget',
-    file: 'lib/ai/agent-context-budget.json',
-    extract: { kind: 'json', path: [] },
-    approval: 'approved: context growth',
-  },
   // What WerkFlow KI's flows may send (check 1 of werk-flow/werkflow-planning#20).
   variable('KI transfer ceilings', 'lib/ai/live/transfer-budget.test.ts', 'TRANSFER_CEILINGS'),
   {

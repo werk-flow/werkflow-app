@@ -1,8 +1,6 @@
 Kalender
 Aufgaben
 Kalender
-Einsätze
-0 geparkt
 Tag
 Woche
 Monat
@@ -23,6 +21,15 @@ Do
 15
 Fr
 16
+Ohne Termin
+3
+Einsätze
+0 geparkt
+Waschtisch im Behandlungsraum tauschen
+Praxis Dr. Wolf
+Abluft der Backstube prüfen
+Bäckerei Sommer GmbH
+Alle 3 ansehen
 Mo
 12.1.
 JB
@@ -40,16 +47,6 @@ Martin Krämer
 0 von 56 Std.
 frei
 Ganzer Tag frei
-SV
-Sabine Vogel
-0 von 56 Std.
-frei
-Ganzer Tag frei
-Di
-13.1.
-JB
-Jonas Becker
-0 von 56 Std.
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen

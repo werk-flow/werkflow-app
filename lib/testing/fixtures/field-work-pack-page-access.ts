@@ -9,7 +9,7 @@
 // each absence answers the role, not a missing row.
 import assert from 'node:assert/strict';
 import { isValidElement, type ReactElement } from 'react';
-import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
+import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs, UNANSWERED_RPC } from './action-boundary-world';
 import { field, installPageWorld, refusal, renderTree, type Render } from './page-render';
 
 const clientId = '6c000000-0000-4000-8000-000000000001';
@@ -412,7 +412,7 @@ world.rpc = ({ name }) =>
         data: [{ user_id: colleagueId, first_name: 'Kora', last_name: 'Kollegin', role: 'employee' }],
         error: null,
       }
-    : { data: null, error: null };
+    : UNANSWERED_RPC;
 
 /** Signs in with the membership rows the responsibility resolution reads. */
 function signInAsMember(role: 'admin' | 'buero' | 'employee', organizationId = ORGANIZATION_A): void {

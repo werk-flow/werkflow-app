@@ -1,4 +1,6 @@
 // Which jobs a CI run executes, and why each other job does not (scripts/ci/job.ts plan).
+import { z } from 'zod';
+import { componentAreaGroups } from '../selection/component-areas';
 import { ANDROID_SHARDS, ANDROID_STEP, CI_DAG, CI_JOBS, type CiEvent, type CiJob } from './dag';
 import type { CiShard, RunPlan } from './results';
 
@@ -75,6 +77,25 @@ export function jobShards(job: CiJob, plan: RunPlan): CiShard[] | undefined {
   if (job === 'browser') return plan.shards;
   if (job === 'components') return parseShards(plan.outputs.component_shards, 'component_shards');
   return undefined;
+}
+
+/**
+ * The specs of each component area that does not run whole; an area without an entry does, and so
+ * does every area of a plan without the output.
+ */
+export function plannedSpecs(outputs: Readonly<Record<string, string>>): Record<string, string[]> {
+  const specs = z
+    .record(z.string(), z.array(z.string().regex(/^tests\/ui-contracts\/[^,]+\.spec\.ts$/)).min(1))
+    .parse(JSON.parse(outputs.component_specs ?? '{}'));
+  const selected = groupList(outputs.selected_components);
+  const stray = Object.keys(specs).find((area) => !selected.includes(area));
+  if (stray) throw new Error(`The plan output \`component_specs\` names ${stray}, which it does not select.`);
+  // A spec named under another area would leave that area's own specs out without a word.
+  for (const { id, files } of componentAreaGroups([...new Set(Object.values(specs).flat())])) {
+    const foreign = specs[id]?.find((spec) => !files.includes(spec));
+    if (foreign) throw new Error(`The plan output \`component_specs\` names ${foreign} under ${id}.`);
+  }
+  return specs;
 }
 
 /**
@@ -163,6 +184,7 @@ function plannedShards(outputs: Readonly<Record<string, string>>): {
   ];
   if (outputs.text_only === 'true' && (browser.length > 0 || beside.some((key) => outputs[key])))
     throw new Error('The planner calls the diff text only, but selects groups that only code can break.');
+  plannedSpecs(outputs);
   if ((outputs.browser === 'true') !== browser.length > 0)
     throw new Error('The plan output `browser` contradicts its `shards`.');
   return {

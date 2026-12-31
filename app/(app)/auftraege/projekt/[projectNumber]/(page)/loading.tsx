@@ -1,9 +1,7 @@
 'use client';
 
-import {
-  PROJECT_FACTS_GRID,
-  PROJECT_READINESS,
-} from '@/components/auftraege/project-detail/project-detail-status';
+import { PROJECT_FACTS_GRID } from '@/components/auftraege/project-detail/project-detail-status';
+import { PROJECT_READINESS } from '@/components/auftraege/lifecycle/work-lifecycle-empty';
 import { Check } from 'lucide-react';
 import { jobLoadingFacts, workRecordLoading } from '@/components/auftraege/job-detail/job-record-loading';
 import { JOB_BACK } from '@/components/auftraege/job-detail/job-record-labels';

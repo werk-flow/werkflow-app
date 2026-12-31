@@ -23193,6 +23193,19 @@ export type Database = {
         };
         Returns: number;
       };
+      close_accounting_export: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_organization_id: string;
+          p_period_from: string;
+          p_period_to: string;
+          p_replaces_export_id?: string;
+          p_shown_fingerprint: string;
+          p_tax_splits?: Json;
+        };
+        Returns: string;
+      };
       close_client_request: {
         Args: {
           p_actor_id: string;
@@ -27137,6 +27150,14 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      propose_accounting_numbers: {
+        Args: {
+          p_actor_id: string;
+          p_client_ids: string[];
+          p_organization_id: string;
+        };
+        Returns: Json;
+      };
       propose_organization_memory: {
         Args: {
           p_call_key: string;
@@ -28164,6 +28185,16 @@ export type Database = {
           p_file_id: string;
           p_link_hash: string;
           p_organization_id: string;
+        };
+        Returns: undefined;
+      };
+      remove_shown_inventory_item_supplier: {
+        Args: {
+          p_actor_id: string;
+          p_expected_supplier_article_number: string;
+          p_expected_supplier_id: string;
+          p_organization_id: string;
+          p_reference_id: string;
         };
         Returns: undefined;
       };

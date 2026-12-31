@@ -12,6 +12,7 @@ import { aiThreadPageInput, aiThreadWindowInput, aiToolDetailInput } from '@/lib
 import { getAttentionOverview } from '@/lib/attention/actions';
 import { getAbsenceAffectedVisits } from '@/lib/calendar/actions';
 import { absenceAffectedVisitsInputSchema } from '@/lib/calendar/absence-visits-types';
+import { readCalendarQueues } from '@/lib/calendar/calendar-undated-read';
 import { getClientRelations } from '@/lib/clients/actions';
 import { getDispatchOverview, getJobDispatchCards, previewDispatchReadiness } from '@/lib/dispatch/actions';
 import { attachableDocumentsInputSchema } from '@/lib/documents/action-schemas';
@@ -27,6 +28,7 @@ import {
   getInventoryPickerPage,
   getJobMaterialLines,
 } from '@/lib/inventory/actions';
+import { getArticleTerms } from '@/lib/inventory/catalog-actions';
 import { searchSupplierCatalog } from '@/lib/inventory/supplier-catalog-search';
 import { readShopChoices } from '@/lib/wholesaler-access/connection-read';
 import { supplierCatalogSearchInputSchema } from '@/lib/inventory/wholesaler-import-schemas';
@@ -45,7 +47,7 @@ import {
 } from '@/lib/installed-equipment/open-findings-reads';
 import { getEquipmentSourceOptions } from '@/lib/installed-equipment/source-options-server';
 import { getOrgMembersAction, getProfilesByIds } from '@/lib/members/actions';
-import { getJobDetails, getNextJobNumber, getParkedJobs } from '@/lib/jobs/actions';
+import { getJobDetails, getNextJobNumber } from '@/lib/jobs/actions';
 import { getJobInstructionItems, getProjectInstructionItems } from '@/lib/jobs/instruction-items-actions';
 import { getProjectJobPage } from '@/lib/jobs/list-actions';
 import { readEntityOptions, readSupplierOptions } from '@/lib/jobs/option-server';
@@ -167,7 +169,8 @@ export const BACKGROUND_READS = {
   // of the selected ids.
   'entity-options': defineRead(jobOptionRequestSchema, (input) => readEntityOptions(input)),
   'supplier-options': defineRead(supplierOptionSchema, (input) => readSupplierOptions(input)),
-  'parked-jobs': defineRead(noInput, () => getParkedJobs()),
+  // The Parkplatz alone for `{}`, as a tab from before a deployment asks for it.
+  'parked-jobs': defineRead(organizationInput.partial(), readCalendarQueues),
   'job-parking-contexts': defineRead(noInput, () => getJobParkingContexts()),
   'organization-member-options': defineRead(organizationInput, (input) =>
     getOrgMembersAction(input.organizationId),
@@ -379,6 +382,8 @@ export const BACKGROUND_READS = {
       .refine((input) => input.search !== '' || input.exactItemId !== undefined),
     (input) => getInventoryPickerPage(input.search, input.exactItemId),
   ),
+  // The office's open article once the listed page no longer holds it; a field worker is refused.
+  'article-terms': defineRead(z.object({ itemId: uuidSchema }), (input) => getArticleTerms(input.itemId)),
   // „Im Shop bestellen“ reads the wholesalers with a stored login when it opens; a field worker is refused.
   'shop-choices': defineRead(organizationInput, () => readShopChoices()),
   // The office's search of the imported wholesaler catalogs; a field worker is refused.

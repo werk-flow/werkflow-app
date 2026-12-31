@@ -15,10 +15,11 @@ import { WorkOrdersSection } from './work-orders-section';
 export function JobOrdersSection(props: ComponentProps<typeof WorkOrdersSection>) {
   const failed = props.orders === 'failed' || props.extras === 'failed' || props.skontoTerms === 'failed';
   const { shown, stale } = useGroupRead(failed ? null : props);
-  // Never read: the section names what failed and shows the rest.
-  if (!shown) return <WorkOrdersSection {...props} />;
+  const empty = shown?.orders.length === 0 && !shown.extras;
+  // Nothing kept to show as outdated: the section names what failed and shows the rest.
+  if (!shown || (stale.stale && empty)) return <WorkOrdersSection {...props} />;
   // Hidden while empty: a wrapper around nothing would still take the column's spacing.
-  if (shown.orders.length === 0 && !shown.extras) return null;
+  if (empty) return null;
   return (
     <StaleRegion {...stale} className="space-y-6">
       <WorkOrdersSection {...shown} />
@@ -29,9 +30,11 @@ export function JobOrdersSection(props: ComponentProps<typeof WorkOrdersSection>
 /** The job page's „Abrechnungsgrundlage“, held like the orders above it. */
 export function JobChargingBasisSection(props: ComponentProps<typeof WorkChargingBasisSection>) {
   const { shown, stale } = useGroupRead(props.bases === 'failed' ? null : props);
-  if (!shown) return <WorkChargingBasisSection {...props} />;
+  const empty =
+    shown && shown.bases !== 'failed' && shown.bases.versions.length === 0 && shown.order !== 'none';
+  if (!shown || (stale.stale && empty)) return <WorkChargingBasisSection {...props} />;
   // Hidden while empty: the section shows nothing for work billed by its order.
-  if (shown.bases !== 'failed' && shown.bases.versions.length === 0 && shown.order !== 'none') return null;
+  if (empty) return null;
   return (
     <StaleRegion {...stale}>
       <WorkChargingBasisSection {...shown} />

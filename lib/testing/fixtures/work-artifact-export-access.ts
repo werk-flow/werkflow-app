@@ -205,6 +205,20 @@ for (const role of ['employee', 'buero'] as const) {
   assert.ok(detail.artifact.documents.every((row) => !('ordinary_documents' in row)));
 }
 
+// Each save keeps its own lines, so six saves of a 200-line Aufmaß pass one response page. None may be missing.
+signInAs(world, 'buero');
+world.tables.work_artifact_measurement_lines = Array.from({ length: 1_200 }, (_, index) => ({
+  id: crypto.randomUUID(),
+  organization_id: ORGANIZATION_A,
+  revision_id: revisionRow(jobArtifactId).id,
+  'work_artifact_revisions.artifact_id': jobArtifactId,
+  line_number: index + 1,
+}));
+const longDetail = await getWorkArtifactDetail(jobArtifactId);
+assert.ok(longDetail.success);
+assert.equal(longDetail.artifact.measurementLines.length, 1_200);
+world.tables.work_artifact_measurement_lines = [];
+
 // The same field worker exports the assigned job's artifact in one call.
 signInAs(world, 'employee');
 const jobDocumentId = crypto.randomUUID();

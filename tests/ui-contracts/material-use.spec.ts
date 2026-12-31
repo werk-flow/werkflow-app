@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { isUuid } from '@/lib/validation/uuid';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 

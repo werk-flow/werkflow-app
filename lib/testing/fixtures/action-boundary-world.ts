@@ -13,7 +13,21 @@ import { createInMemoryAdmin, type BeforeWrite, type InMemoryTables } from './in
 type FixtureRole = 'admin' | 'buero' | 'employee';
 type FixtureRow = Record<string, unknown>;
 type FixtureError = { code?: string; message: string };
+/**
+ * Functions that return a set, and that a fixture may leave unanswered. Without
+ * a row PostgREST sends `[]`; `null` would be a missing page (readAllRows).
+ */
+const LIST_FUNCTIONS: ReadonlySet<string> = new Set([
+  'list_installed_equipment_replacement_plans',
+  'list_profile_references',
+  'list_shortened_material_lines',
+  'read_job_time_correction_applications',
+  'read_time_correction_applications',
+]);
+
 export type RpcOutcome = { data: unknown; error: FixtureError | null };
+/** A fixture returns this for a function it does not answer. Its own `{ data: null, error: null }` stays a missing page. */
+export const UNANSWERED_RPC: RpcOutcome = { data: null, error: null };
 type RpcCall = { name: string; args: FixtureRow };
 type FunctionCall = { name: string; body: FixtureRow };
 type InMemoryQuery = ReturnType<ReturnType<typeof createInMemoryAdmin>['from']>;
@@ -116,7 +130,8 @@ function createAdminStandIn(
           return world.fieldSyncVerdictAnswer;
         }
         world.rpcCalls.push({ name, args });
-        return world.rpc({ name, args });
+        const answer = await world.rpc({ name, args });
+        return answer === UNANSWERED_RPC && LIST_FUNCTIONS.has(name) ? { data: [], error: null } : answer;
       })();
       // A paged read (readCompleteRows) asks a set-returning function for one range of its rows.
       return Object.assign(outcome, {
@@ -394,7 +409,7 @@ export function installActionWorld(
     rejectedTokens: {},
     sessionToken: undefined,
     tables,
-    rpc: () => ({ data: null, error: null }),
+    rpc: () => UNANSWERED_RPC,
     rpcCalls: [],
     fieldSyncVerdictCalls: [],
     fieldSyncVerdictAnswer: { data: null, error: null },

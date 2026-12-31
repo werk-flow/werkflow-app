@@ -16,7 +16,9 @@ import {
 import type { DependencyChange } from './dependency-change';
 import { deviceGraphRoots, deviceReason } from './device-selection';
 import { E_INVOICE_GRAPH_ROOTS, eInvoiceReason } from './e-invoice-selection';
-import { browserPlannedFiles, FAST_TIER_GRAPH_ROOTS, prepareFastTier, tailwindScan } from './fast-tier';
+import { wholeAreasReason } from './component-specs';
+import { readSpecFiles } from './contract-inputs';
+import { browserPlannedFiles, fastTierGraphRoots, prepareFastTier, tailwindScan } from './fast-tier';
 import {
   declaredComponentTests,
   GROUP_DURATIONS_FILE,
@@ -42,6 +44,8 @@ type RepositoryPlan = {
   fast: ReturnType<ReturnType<typeof prepareFastTier>>;
   invoices: ReturnType<typeof eInvoiceReason>;
   devices: ReturnType<typeof deviceReason>;
+  /** Why the selected component areas run whole (component-specs.ts), or undefined. */
+  wholeAreas: string | undefined;
   durations: ReturnType<typeof readGroupDurations>;
 };
 
@@ -123,6 +127,28 @@ function declaredJobInputs(groups: readonly TestGroup[], files: ReadonlySet<stri
   ];
 }
 
+/** Reads what the contract specs of one tree load, once for every diff that deletes nothing. */
+function specFilesOf(
+  repository: string,
+  files: ReadonlySet<string>,
+): Parameters<typeof prepareFastTier>[0]['specFiles'] {
+  let present: ReturnType<typeof readSpecFiles> | undefined;
+  return (changed) => {
+    const deleted = changed.filter((file) => !files.has(file));
+    try {
+      return deleted.length
+        ? readSpecFiles(repository, [...files], deleted)
+        : (present ??= readSpecFiles(repository, [...files]));
+    } catch (error) {
+      // -- Undefined selects every component area and runs it whole, so an unreadable spec omits none.
+      console.warn(
+        `[ci-plan] The files the contract specs load could not be read: ${JSON.stringify(error instanceof Error ? error.message : String(error))}`,
+      );
+      return undefined;
+    }
+  };
+}
+
 /** Prepare one tree for the CI planner. Call the returned planner with the files in each diff. */
 export async function prepareRepositoryPlan(
   repository: string,
@@ -150,7 +176,7 @@ export async function prepareRepositoryPlan(
         Object.values(RUNTIME_LOADED_SUPPORT).some((folder) => file.startsWith(folder)),
       ),
       ...runnerGraphRoots([...files], [...ciScripts, ...workflowScripts, ...CI_JOB_BODIES]),
-      ...FAST_TIER_GRAPH_ROOTS,
+      ...fastTierGraphRoots(files),
       ...E_INVOICE_GRAPH_ROOTS,
       ...deviceGraphRoots([...files]),
     ],
@@ -174,13 +200,19 @@ export async function prepareRepositoryPlan(
     readFileSync(join(repository, 'app/globals.css'), 'utf8'),
     repository,
   );
-  const fastTier = prepareFastTier({ groups, graph, subprocessInputs, tailwindScans });
+  const fastTier = prepareFastTier({
+    groups,
+    graph,
+    subprocessInputs,
+    tailwindScans,
+    specFiles: specFilesOf(repository, files),
+  });
   const jobRoots = runnerGraphRoots(
     [],
     [
       ...CI_JOB_BODIES,
       ...workflowScripts,
-      ...FAST_TIER_GRAPH_ROOTS,
+      ...fastTierGraphRoots(files),
       ...E_INVOICE_GRAPH_ROOTS,
       ...declaredJobInputs(groups, files),
     ],
@@ -238,6 +270,18 @@ function repositoryDiffPlanner(
           dependency: change?.phoneDependency,
           actionJobs,
         });
+      },
+      get wholeAreas() {
+        return (
+          fast.wholeAreas ??
+          wholeAreasReason({
+            graph,
+            changedFiles,
+            lintOnly: plan.tooling.lintOnly,
+            fullReason: plan.fullReason,
+            toolingReason: plan.tooling.fast.ui,
+          })
+        );
       },
     };
   };

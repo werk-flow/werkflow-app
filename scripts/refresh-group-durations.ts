@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { readResults } from '../lib/testing/ci/results';
 import { groupResultSchema } from '../lib/testing/evidence/group-evidence';
+import { countsForGroup } from '../lib/testing/evidence/report-history';
 import {
   declaredComponentTests,
   fullRunGroupResults,
@@ -56,8 +57,8 @@ const reportSchema = z.object({ results: z.array(groupResultSchema) });
 const { results, source }: { results: Result[]; source: string } = values.results
   ? fromFullRuns(values.results)
   : {
-      results: reports.flatMap(
-        (path) => reportSchema.parse(JSON.parse(readFileSync(resolve(path), 'utf8'))).results,
+      results: reports.flatMap((path) =>
+        reportSchema.parse(JSON.parse(readFileSync(resolve(path), 'utf8'))).results.filter(countsForGroup),
       ),
       source: values.source ?? '',
     };

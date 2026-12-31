@@ -9,7 +9,7 @@
 // fails shows the job and project pages' failed state and decides no access.
 import assert from 'node:assert/strict';
 import type { ReactElement } from 'react';
-import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
+import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs, UNANSWERED_RPC } from './action-boundary-world';
 import { field, installPageWorld, refusal, renderTree, shownElement, type Render } from './page-render';
 
 const projectId = '6b000000-0000-4000-8000-000000000001';
@@ -234,7 +234,7 @@ world.rpc = ({ name }) => {
       },
       error: null,
     };
-  return { data: null, error: null };
+  return UNANSWERED_RPC;
 };
 
 /** The props of the first rendered element that carries `prop`. */
@@ -414,7 +414,8 @@ type Shown = 'work' | 'lead page' | 'sent away' | 'failed';
 let readCount = 0;
 let failingRead = 0;
 let viewedFrom = ORGANIZATION_A;
-const failsNow = () => ++readCount === failingRead;
+const EVERY_READ = -1;
+const failsNow = () => ++readCount === failingRead || failingRead === EVERY_READ;
 world.failingTables = new (class extends Set<string> {
   override has(): boolean {
     return failsNow();
@@ -428,7 +429,7 @@ world.rpc = (request) => {
     : workingRpc(request);
 };
 
-/** What the page shows while its read number `failing` fails; 0 fails none. */
+/** What the page shows while its read number `failing` fails; 0 fails none, EVERY_READ all of them. */
 async function shownWhile(page: Render, failing: number): Promise<Shown> {
   readCount = 0;
   failingRead = failing;
@@ -515,7 +516,27 @@ for (const { role, assigned = false, leading = false, organizationId, pages: vie
       if (shown === 'failed') failedStates += 1;
       else if (shown !== expected) wrongPages.push(`${viewer}, read ${failing} of ${reads}: ${shown}`);
     }
-    assert.ok(failedStates > 0, `${viewer}: no failed read reached the page`);
+    // An outsider has neither the project nor the job, and either answer alone sends them away.
+    const eitherReadDecides = organizationId !== undefined && page === ownProjectJobPage;
+    assert.ok(failedStates > 0 || eitherReadDecides, `${viewer}: no failed read reached the page`);
+    assert.equal(await shownWhile(page, EVERY_READ), 'failed', `${viewer}: every read fails`);
   }
 }
 assert.deepEqual(wrongPages, []);
+
+// A project job that is gone, or whose project is, leaves the page also while the other read fails:
+// the failed state would keep the last page of that job on screen.
+signInAsMember('buero');
+viewedFrom = ORGANIZATION_A;
+leads = false;
+for (const [missing, failing] of [
+  ['jobs', 'projects'],
+  ['projects', 'jobs'],
+] as const) {
+  const rows = world.tables[missing] ?? [];
+  world.failingTables = new Set([failing]);
+  assert.equal(await shownWhile(ownProjectJobPage, 0), 'failed', `${failing} fail`);
+  world.tables[missing] = [];
+  assert.equal(await shownWhile(ownProjectJobPage, 0), 'sent away', `no ${missing} while ${failing} fail`);
+  world.tables[missing] = rows;
+}

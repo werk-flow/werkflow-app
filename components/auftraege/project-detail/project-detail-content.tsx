@@ -6,6 +6,7 @@ import { BareWorkBillingPartiesSection } from '../shared/work-billing-parties-ba
 import { Plus } from 'lucide-react';
 import { ProjectRecord } from './project-record';
 import { WorkLifecycleCard } from '../lifecycle/work-lifecycle-card';
+import { OFFICE_WORK } from '../lifecycle/work-lifecycle-office';
 import type { OriginRequestLink } from '../shared/origin-request-line';
 import { useState, useMemo, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
@@ -300,26 +301,29 @@ export function ProjectDetailContent(content: ProjectDetailContentProps) {
         initialSnapshot={lifecycleSnapshot}
         targetLabel={liveProject.name}
         isManager
-        projectSteps={{
-          handover: overview.handover,
-          firstJob:
-            !liveJobs.length && members
-              ? { id: 'first-job', label: 'Auftrag hinzufügen', icon: Plus, onClick: createJob }
-              : null,
-          record: (work) => (
-            <ProjectRecord
-              {...shared}
-              work={work}
-              jobs={jobs(work.promotedAction === 'first-job')}
-              files={files}
-              lead={projectWorkLeadSection(content, liveProject.id)}
-              parties={projectBillingSection(liveProject.id, liveClient?.id ?? null)}
-              details={<MetadataSection fields={metadataFields} variant="compact" isEditable />}
-            >
-              {overview.render(work.promotedAction === 'handover')}
-              <ProjectDetailWorkColumn {...shared} />
-            </ProjectRecord>
-          ),
+        office={{
+          work: OFFICE_WORK,
+          projectSteps: {
+            handover: overview.handover,
+            firstJob:
+              !liveJobs.length && members
+                ? { id: 'first-job', label: 'Auftrag hinzufügen', icon: Plus, onClick: createJob }
+                : null,
+            record: (work) => (
+              <ProjectRecord
+                {...shared}
+                work={work}
+                jobs={jobs(work.promotedAction === 'first-job')}
+                files={files}
+                lead={projectWorkLeadSection(content, liveProject.id)}
+                parties={projectBillingSection(liveProject.id, liveClient?.id ?? null)}
+                details={<MetadataSection fields={metadataFields} variant="compact" isEditable />}
+              >
+                {overview.render(work.promotedAction === 'handover')}
+                <ProjectDetailWorkColumn {...shared} />
+              </ProjectRecord>
+            ),
+          },
         }}
       />
       {projectDialogs(shared)}
@@ -350,7 +354,7 @@ function ProjectDetailWorkColumn({
           initialArtifacts={initialArtifacts}
           isManager={isAdminOrManager}
           currentUserId={content.currentUserId}
-          documents={projectDocuments}
+          documents={projectDocuments ?? []}
           evidenceRequirements={state.artifactEvidenceRequirements}
           instructionOptions={state.artifactInstructionOptions}
           timeEntryOptions={state.artifactTimeEntryOptions}

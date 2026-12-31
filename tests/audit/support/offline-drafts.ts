@@ -213,14 +213,23 @@ async function countDraftsOnPage(page: Page): Promise<number> {
 }
 
 /**
- * Counts the page's script requests started from now on that have not ended yet; earlier ones never
- * count. Only scripts: the page's live reads may stay open, and the code it loads is what an
- * offline open needs.
+ * Counts the script requests that the next opened page started and that have not ended yet. Only
+ * scripts: the page's live reads may stay open, and the code it loads is what an offline open needs.
+ * The count starts over when that page arrives: a script the page before it still loaded is cut off
+ * without a `requestfailed`, so it would count forever.
  */
 export function trackRequestsInFlight(page: Page): () => number {
   const inFlight = new Set<Request>();
+  let opening = false;
   page.on('request', (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) opening = true;
     if (request.resourceType() === 'script') inFlight.add(request);
+  });
+  page.on('framenavigated', (frame) => {
+    // A change of the address within the page also arrives here, but requests no document.
+    if (!opening || frame !== page.mainFrame()) return;
+    opening = false;
+    inFlight.clear();
   });
   const ended = (request: Request): void => {
     inFlight.delete(request);

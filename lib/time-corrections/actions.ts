@@ -10,7 +10,7 @@ import { authorizeResponsibilityForTarget } from '@/lib/responsibilities/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { checkCorrectionReviewTimeline, correctionOperationExists } from './timeline-server';
-import { readInBatches } from '@/lib/supabase/query-batches';
+import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import type { Json, Tables } from '@werkflow/database-types';
 import { fileTimeCorrectionRequest, timeCorrectionFailureCode, toCorrectionResult } from './submission-write';
 
@@ -42,6 +42,18 @@ const reviewCorrectionsBatchSchema = z.object({
   decision: z.enum(['approve', 'reject']),
   comment: z.string().max(4000).nullable(),
 });
+
+/**
+ * The caller in the organization of a request they named by its id. A request of
+ * an organization they are no member of answers like one that does not exist, so
+ * nobody learns which ids exist.
+ */
+async function resolveRequestReviewer(organizationId: string) {
+  const caller = await resolveActionContextFor(organizationId);
+  if (!caller.success && caller.error === 'not_a_member')
+    return { success: false as const, error: 'request_not_found' as const };
+  return caller;
+}
 
 function revalidateCorrectionSurfaces(): void {
   revalidatePath('/zeiterfassung');
@@ -84,7 +96,7 @@ export async function reviewTimeCorrection(
   );
   if (requestError) return { success: false, error: 'load_failed' };
   if (!request) return { success: false, error: 'request_not_found' };
-  const caller = await resolveActionContextFor(request.organization_id);
+  const caller = await resolveRequestReviewer(request.organization_id);
   if (!caller.success) return caller;
   const { data: membership, error: membershipError } = await loggedRead(
     'reviewTimeCorrection: organization_members read failed',
@@ -123,6 +135,7 @@ export async function reviewTimeCorrection(
     configurationId: authorization.effective.configurationId,
     resolvedAt: new Date().toISOString(),
   };
+  // tenant-scope: by-id-then-verified — the caller's time-approval responsibility in the request's organization is authorized above
   const { data, error } = await admin.rpc(
     'decide_time_correction',
     rpcArgs('decide_time_correction', {
@@ -149,6 +162,7 @@ export async function withdrawTimeCorrection(rawInput: {
   const input = parsedInput.data;
   const user = await getAuthenticatedUser();
   if (!user) return { success: false, error: 'not_authenticated' };
+  // tenant-scope: own-user-row — the function refuses an actor who is not the request's author before it changes or answers anything, a repeated operation id included
   const { data, error } = await createSupabaseAdminClient().rpc('withdraw_time_correction', {
     p_request_id: input.requestId,
     p_actor_id: user.id,
@@ -157,6 +171,25 @@ export async function withdrawTimeCorrection(rawInput: {
   if (error) return { success: false, error: timeCorrectionFailureCode(error.message) };
   revalidateCorrectionSurfaces();
   return toCorrectionResult(data);
+}
+
+/** Every source link of one revision, in its order; one shift can have more than one page of them. */
+function readRevisionSources(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  request: { organizationId: string; id: string; revision: number },
+) {
+  return readCompleteRows(
+    (from, to) =>
+      admin
+        .from('time_correction_request_sources')
+        .select('*')
+        .eq('organization_id', request.organizationId)
+        .eq('request_id', request.id)
+        .eq('revision', request.revision)
+        .order('ordinal')
+        .range(from, to),
+    LIST_ROW_CAP,
+  );
 }
 
 export async function resubmitTimeCorrection(rawInput: {
@@ -177,14 +210,16 @@ export async function resubmitTimeCorrection(rawInput: {
   const { data: request, error: requestError } = await loggedRead(
     'resubmitTimeCorrection: time_correction_requests read failed',
     admin
-      // tenant-scope: by-id-then-verified — revise_time_correction_request refuses an actor who is not the request's author, and the rows read here only feed that call
+      // tenant-scope: by-id-then-verified — the request's author is compared with the signed-in person below, before anything else is answered
       .from('time_correction_requests')
-      .select('organization_id, source_scope_key, current_revision, kind, subject_user_id')
+      .select('organization_id, source_scope_key, current_revision, kind, subject_user_id, requested_by')
       .eq('id', input.requestId)
       .maybeSingle(),
   );
   if (requestError) return { success: false, error: 'load_failed' };
-  if (!request || request.current_revision !== input.expectedRevision) {
+  // Another person's request answers like one that does not exist.
+  if (!request || request.requested_by !== user.id) return { success: false, error: 'request_not_found' };
+  if (request.current_revision !== input.expectedRevision) {
     return { success: false, error: 'time_correction_stale_revision' };
   }
   const caller = await resolveActionContextFor(request.organization_id);
@@ -207,13 +242,11 @@ export async function resubmitTimeCorrection(rawInput: {
       ),
       loggedRead(
         'resubmitTimeCorrection: time_correction_request_sources read failed',
-        admin
-          .from('time_correction_request_sources')
-          .select('*')
-          .eq('organization_id', request.organization_id)
-          .eq('request_id', input.requestId)
-          .eq('revision', input.expectedRevision)
-          .order('ordinal'),
+        readRevisionSources(admin, {
+          organizationId: request.organization_id,
+          id: input.requestId,
+          revision: input.expectedRevision,
+        }),
       ),
     ]);
   // A failed source read must never submit a revision without its source links.
@@ -225,6 +258,7 @@ export async function resubmitTimeCorrection(rawInput: {
     const sourceId = correctionSourceId(source);
     return sourceId ? [{ kind: source.source_kind, id: sourceId, version: source.source_version }] : [];
   });
+  // tenant-scope: by-id-then-verified — the request's author and the caller's membership in its organization are checked above, and the function refuses any other actor before it changes or answers anything
   const { data, error } = await admin.rpc('revise_time_correction_request', {
     p_request_id: input.requestId,
     p_actor_id: user.id,
@@ -309,11 +343,11 @@ export async function reviewTimeCorrectionsBatch(rawInput: {
     return { success: false, error: 'fetch_failed' };
   }
   if (roots.length !== requestIds.length) return { success: false, error: 'request_not_found' };
-  const organizationIds = new Set(roots.map((request) => request.organization_id));
-  if (organizationIds.size !== 1) return { success: false, error: 'invalid_input' };
-  const organizationId = roots[0]?.organization_id;
-  if (!organizationId) return { success: false, error: 'invalid_input' };
-  const caller = await resolveActionContextFor(organizationId);
+  const [organizationId, ...otherOrganizationIds] = new Set(roots.map((request) => request.organization_id));
+  // One organization per batch. A second one answers like an unknown id: nobody learns which ids exist.
+  if (!organizationId || otherOrganizationIds.length > 0)
+    return { success: false, error: 'request_not_found' };
+  const caller = await resolveRequestReviewer(organizationId);
   if (!caller.success) return caller;
   const targets = await authorizeBatchTargets(organizationId, user.id, roots);
   if (!targets.success) return targets;
@@ -324,6 +358,7 @@ export async function reviewTimeCorrectionsBatch(rawInput: {
     timelineRevision = timelineError.revision;
   }
   const operationIds = input.requests.map(() => crypto.randomUUID());
+  // tenant-scope: by-id-then-verified — the requests share one organization, and the caller's time-approval responsibility in it is authorized above
   const { error } = await admin.rpc(
     'decide_time_correction_batch',
     rpcArgs('decide_time_correction_batch', {

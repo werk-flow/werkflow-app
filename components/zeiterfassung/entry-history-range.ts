@@ -30,6 +30,13 @@ export function historyRange(dateFrom: Date, dateTo: Date): { from: string; to: 
   };
 }
 
+export const REVERSED_HISTORY_RANGE = '„Von“ darf nicht später sein als „Bis“.';
+
+function rangeProblem(from: Date | undefined, to: Date | undefined): string | null {
+  if (!from || !to) return 'Ohne Von- und Bis-Datum zeigt die Liste keine Einträge.';
+  return toLocalDateString(from) > toLocalDateString(to) ? REVERSED_HISTORY_RANGE : null;
+}
+
 /**
  * The Verlauf's filters: status, person and the chosen dates. The default range
  * starts from the Berlin business date, which the server render and the browser
@@ -39,16 +46,22 @@ export function historyRange(dateFrom: Date, dateTo: Date): { from: string; to: 
 export function useHistoryFilters() {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [memberFilter, setMemberFilter] = useState<string>('all');
-  const [dateFrom, setDateFrom] = useState<Date | undefined>(defaultFrom);
-  const [dateTo, setDateTo] = useState<Date | undefined>(defaultTo);
+  const [initial, setInitial] = useState(defaultDates);
+  const [dateFrom, setDateFrom] = useState(initial.from);
+  const [dateTo, setDateTo] = useState(initial.to);
   /** Back to every status, every person and the default range: the last 30 days and the next 14. */
   function resetFilters(): void {
     setStatusFilter('all');
     setMemberFilter('all');
-    setDateFrom(defaultFrom());
-    setDateTo(defaultTo());
+    const dates = defaultDates();
+    setInitial(dates);
+    setDateFrom(dates.from);
+    setDateTo(dates.to);
   }
   return {
+    rangeProblem: rangeProblem(dateFrom, dateTo),
+    initialFrom: initial.from,
+    initialTo: initial.to,
     statusFilter,
     setStatusFilter,
     memberFilter,
@@ -61,10 +74,10 @@ export function useHistoryFilters() {
   };
 }
 
-function defaultFrom(): Date | undefined {
-  return parseIsoLocalDate(addLocalDays(getBusinessTodayIso(), -30));
-}
-
-function defaultTo(): Date | undefined {
-  return parseIsoLocalDate(addLocalDays(getBusinessTodayIso(), 14));
+function defaultDates() {
+  const today = getBusinessTodayIso();
+  return {
+    from: parseIsoLocalDate(addLocalDays(today, -30)),
+    to: parseIsoLocalDate(addLocalDays(today, 14)),
+  };
 }

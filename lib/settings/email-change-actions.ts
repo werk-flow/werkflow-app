@@ -90,6 +90,7 @@ async function sendEmailChangeOtpEmail(params: {
   return error ? emailChangeFailure('email_send_failed') : emailChangeSuccess();
 }
 
+// separate-writes: earlier-change — this action changes the challenge once; the wizard state it returns can only complete an earlier claim whose Auth update succeeded and whose answer was lost, and while such a claim is open the first change is refused.
 export async function requestCurrentEmailChangeOtp(): Promise<EmailChangeActionResult> {
   const user = await getAuthenticatedUser();
   if (!user) return emailChangeFailure('not_authenticated');
@@ -103,6 +104,7 @@ export async function requestCurrentEmailChangeOtp(): Promise<EmailChangeActionR
   return sendEmailChangeOtpEmail({ userId: user.id, email, code, kind: 'current' });
 }
 
+// separate-writes: earlier-change — this action changes the challenge once; the wizard state it returns can only complete an earlier claim whose Auth update succeeded and whose answer was lost, and while such a claim is open the first change is refused.
 export async function verifyCurrentEmailChangeOtp(code: string): Promise<EmailChangeActionResult> {
   const user = await getAuthenticatedUser();
   if (!user) return emailChangeFailure('not_authenticated');
@@ -132,6 +134,7 @@ async function sendNewEmailCode(
   return sendEmailChangeOtpEmail({ userId: user.id, email, code, kind: 'new' });
 }
 
+// separate-writes: earlier-change — this action changes the challenge once; the wizard state it returns can only complete an earlier claim whose Auth update succeeded and whose answer was lost, and while such a claim is open the first change is refused.
 export async function savePendingNewEmailVerification(newEmail: string): Promise<EmailChangeActionResult> {
   const user = await getAuthenticatedUser();
   if (!user) return emailChangeFailure('not_authenticated');
@@ -140,6 +143,7 @@ export async function savePendingNewEmailVerification(newEmail: string): Promise
   return sendNewEmailCode(user, parsed.data, 'save_new');
 }
 
+// separate-writes: earlier-change — this action changes the challenge once; the wizard state it returns can only complete an earlier claim whose Auth update succeeded and whose answer was lost, and while such a claim is open the first change is refused.
 export async function touchPendingNewEmailVerification(newEmail: string): Promise<EmailChangeActionResult> {
   const user = await getAuthenticatedUser();
   if (!user) return emailChangeFailure('not_authenticated');
@@ -148,6 +152,7 @@ export async function touchPendingNewEmailVerification(newEmail: string): Promis
   return sendNewEmailCode(user, parsed.data, 'resend_new');
 }
 
+// separate-writes: outside-system — verify_new locks the claim before the Auth update and complete ends it after; a definite rejection abandons the claim, and an unknown outcome stays completion_pending until a later call completes it.
 export async function verifyNewEmailChangeOtp(code: string): Promise<EmailChangeActionResult> {
   const user = await getAuthenticatedUser();
   if (!user) return emailChangeFailure('not_authenticated');
@@ -201,6 +206,7 @@ export async function verifyNewEmailChangeOtp(code: string): Promise<EmailChange
   };
 }
 
+// separate-writes: earlier-change — this action changes the challenge once; the wizard state it returns can only complete an earlier claim whose Auth update succeeded and whose answer was lost, and while such a claim is open the first change is refused.
 export async function resetEmailChangeWizard(): Promise<EmailChangeActionResult> {
   const user = await getAuthenticatedUser();
   if (!user) return emailChangeFailure('not_authenticated');

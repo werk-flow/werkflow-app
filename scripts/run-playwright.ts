@@ -67,6 +67,7 @@ import {
 } from '../tests/golden/support/run-state';
 import { browserRunPaths } from '../lib/testing/runs/run-paths';
 import {
+  browserFailureSummary,
   repeatedReplayProblem,
   replayStageNotice,
   retainedTestStages,
@@ -405,7 +406,13 @@ async function main(signal: AbortSignal): Promise<number> {
   console.log(
     `[werkflow-test] ${manifest.status}; ${manifest.passed}/${manifest.total} passed; run ${runKey}`,
   );
-  if (manifest.failures[0]) console.log(`[werkflow-test] failure: ${manifest.failures[0].message}`);
+  // Verification prints the summary itself. Its group subprocess writes only to the group log.
+  const message = manifest.failures[0]?.message;
+  const summary =
+    preparedRun || ['passed', 'diagnostic_passed'].includes(manifest.status)
+      ? message
+      : browserFailureSummary({ repositoryRoot, runKey, message: message ?? '' });
+  if (summary) console.log(`[werkflow-test] failure: ${summary}`);
   return ['passed', 'diagnostic_passed'].includes(manifest.status) ? exitCode : 1;
 }
 

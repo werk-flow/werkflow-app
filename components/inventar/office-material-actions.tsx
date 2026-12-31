@@ -1,7 +1,6 @@
 'use client';
 
 import { CheckCircle2, Ellipsis, Hammer, PackageCheck, Pencil, RotateCcw, Trash2 } from 'lucide-react';
-import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -12,20 +11,9 @@ import {
 } from '@/components/ui/dropdown-menu';
 import type { InventoryLocation, JobMaterialLine } from '@/lib/inventory/types';
 import { openMaterialQuantity } from './job-material-dialog-model';
+import type { MaterialCommands } from './job-material-line-row';
+import { lazyMaterialReservationDialog } from './lazy-material-reservation-dialog';
 import { openPlannedQuantity, reservationPlaces } from './job-material-reservation-model';
-
-export const lazyMaterialReservationDialog = lazyDialog(() =>
-  import('./job-material-reservation-dialog').then((mod) => mod.JobMaterialReservationDialog),
-);
-
-export type MaterialCommands = {
-  onTake: () => void;
-  onUse: () => void;
-  onReturn: () => void;
-  onEdit: () => void;
-  onDelete: () => void;
-  onReserve?: (() => void) | undefined;
-};
 
 type OfficeActions = {
   line: JobMaterialLine;

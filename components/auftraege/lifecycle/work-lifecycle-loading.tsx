@@ -5,7 +5,7 @@ import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { FormDisclosureSkeleton } from '@/components/ui/form-disclosure';
 import { SectionTitle } from '@/components/shared/section-title';
 import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
-import { NO_BLOCKERS, NO_DEPENDENCIES, pointHeader } from './work-lifecycle-empty';
+import { NO_BLOCKERS, NO_DEPENDENCIES, pointHeader, SCHEDULE_PLACEHOLDER } from './work-lifecycle-empty';
 
 export function workPlaceholder(words: string, className = 'text-action') {
   return (
@@ -22,7 +22,7 @@ function openPoint(title: string, hint: string) {
         <Skeleton>
           <SectionTitle className="invisible">{title}</SectionTitle>
         </Skeleton>
-        <ButtonSkeleton variant="ghost" size="sm" className="-ml-2.5" buttonClassName="px-2.5">
+        <ButtonSkeleton variant="ghost" size="sm" className="-ml-3" buttonClassName="px-3">
           <span className="size-4" />
           Hinzufügen
         </ButtonSkeleton>
@@ -48,7 +48,7 @@ export const officeWorkLoading = (
         step={{
           kind: 'loading',
           title: 'Nächster Schritt: Arbeit starten',
-          detail: 'Termin und eingeteiltes Team',
+          detail: SCHEDULE_PLACEHOLDER,
           action: { label: 'Ausführung starten', icon: Play },
         }}
       />

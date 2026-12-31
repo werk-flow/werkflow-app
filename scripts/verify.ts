@@ -24,6 +24,7 @@ import {
 import { ADVISORY_GROUP_ID, freshAdvisoryPass } from '../lib/testing/evidence/advisory-freshness';
 import { groupSecondsOf, readGroupDurations } from '../lib/testing/selection/group-durations';
 import { expandGroupAliases } from '../lib/testing/selection/component-areas';
+import { withSpecs } from '../lib/testing/selection/component-specs';
 import {
   getGroupTimingRequirements,
   getTestGroups,
@@ -82,6 +83,7 @@ import {
   unresolvedBrowserGroupIds,
 } from '../lib/testing/evidence/browser-group-evidence';
 import { RELEASE_DIAGNOSIS_FILE, releaseAttemptProblem } from '../lib/testing/publication/release-breaker';
+import { browserFailureSummary } from '../lib/testing/runs/replay-checkpoint';
 import { browserStorageProblem, pruneRunArchive } from '../lib/testing/runs/run-retention';
 import {
   discoverPlaywrightSelection,
@@ -162,6 +164,8 @@ function parseArguments(): {
   untimed: boolean;
   stopAtFailure: boolean;
   groupIds?: string[];
+  /** The only specs its component groups run; a group that holds none of them runs whole. */
+  specs?: string[];
 } {
   const args = process.argv.slice(2);
   const command = args.shift();
@@ -174,6 +178,7 @@ function parseArguments(): {
   --target local|cloud
   --group id[,id...]   Select groups in change mode
   --jobs 1..${MAX_JOBS}
+  --specs file[,file...]  Run only these specs of the selected component groups (requires --fresh)
   --fresh              Run selected groups without reusing results (requires --group)
   --boat-sql-only      Require Boat for one --fresh --group sql:<name> (no local fallback)
   --untimed            Record timings without enforcing deadlines (change mode only)
@@ -206,7 +211,7 @@ function parseArguments(): {
       stopAtFailure = true;
       continue;
     }
-    if (!['--mode', '--target', '--group', '--jobs'].includes(name) || values[name])
+    if (!['--mode', '--target', '--group', '--jobs', '--specs'].includes(name) || values[name])
       throw new Error(`Unknown or repeated argument: ${name}`);
     const value = args.shift();
     if (!value || value.startsWith('--')) throw new Error(`${name} requires a value.`);
@@ -226,6 +231,7 @@ function parseArguments(): {
       );
   }
   if (fresh && !values['--group']) throw new Error('--fresh applies to an explicit --group selection only.');
+  if (values['--specs'] && !fresh) throw new Error('--specs applies to a --fresh run only.');
   if (values['--mode'] === 'release' && values['--group'])
     throw new Error('Release verification cannot omit groups. Use change mode for focused work.');
   if (untimed && values['--mode'] === 'release')
@@ -249,6 +255,7 @@ function parseArguments(): {
     mode: z.enum(['change', 'release']).parse(values['--mode'] ?? 'change'),
     target: z.enum(['local', 'cloud']).parse(values['--target'] ?? 'local'),
     ...(values['--group'] ? { groupIds: values['--group'].split(',') } : {}),
+    ...(values['--specs'] ? { specs: values['--specs'].split(',') } : {}),
   };
 }
 
@@ -343,7 +350,12 @@ async function main(): Promise<void> {
   const planningStarted = performance.now();
   const planningTime = new Date();
   console.log('[verify] Reading current inputs and prior evidence...');
-  const groups = getTestGroups(repository);
+  const groups = withSpecs(getTestGroups(repository), options.specs ?? []);
+  // The specs a narrowed group runs, recorded with its result.
+  const specsOf = (group: TestGroup) => {
+    const specs = group.files.filter((file) => options.specs?.includes(file));
+    return specs.length ? { specs } : {};
+  };
   const snapshot = captureInputSnapshot(repository);
   const history = readReportHistory(archive, historyCache).filter(
     (report) => report.target === options.target,
@@ -795,6 +807,7 @@ async function main(): Promise<void> {
                 logPath,
                 reason,
                 ...(backendHealth ? { backendHealth } : {}),
+                ...specsOf(entry.group),
               });
               publish();
             };
@@ -965,10 +978,15 @@ async function main(): Promise<void> {
               logPath,
               reason,
               ...(backendHealth ? { backendHealth } : {}),
+              ...specsOf(entry.group),
             });
             publish();
+            const summary =
+              reason && browser && runKey
+                ? browserFailureSummary({ repositoryRoot: repository, runKey, message: reason })
+                : reason;
             console.log(
-              `[verify] ${entry.group.id}: ${passed ? 'passed' : 'failed'}${reason ? `; ${reason}` : ''}`,
+              `[verify] ${entry.group.id}: ${passed ? 'passed' : 'failed'}${summary ? `; ${summary}` : ''}`,
             );
             if (!passed && browser && entry.tier === 0) failedFirstTier.push(entry.group.id);
             if (!passed && (entry.group.kind === 'static' || drift.length || signal.aborted)) {

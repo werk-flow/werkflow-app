@@ -91,7 +91,7 @@ test('every capture of an inventory round runs in exactly one group, and no titl
 });
 
 test('the group without openers reaches only the step modules every page needs', () => {
-  // A step module added here reaches every group again, as `steps/work.ts` did through time-tracking and personnel.
+  // A step module added here reaches every group again, as the former `steps/work.ts` did through time-tracking and personnel.
   const steps = 'tests/golden/support/steps/';
   expect(
     [...executionInputs(specOf('pages'))]

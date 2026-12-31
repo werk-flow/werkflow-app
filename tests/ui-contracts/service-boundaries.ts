@@ -1,6 +1,6 @@
 export type FailureMode = 'returned' | 'thrown' | 'none';
 import { createContext, useContext } from 'react';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { holdWrite, unexpectedWrite } from './held-write-boundary';
 import {
   deleteEntryBlockContract,
@@ -32,7 +32,7 @@ declare global {
   }
 }
 
-export function initializeServiceBoundaries(): void {
+function initializeServiceBoundaries(): void {
   const browserFetch = window.fetch.bind(window);
   window.uiContractServices = {
     authFailure: 'returned',
@@ -272,7 +272,6 @@ export async function transferInventoryStock(input: unknown) {
   const error = await holdWrite('transfer', input);
   return error ? { success: false, error } : { success: true };
 }
-export { setJobMaterialReservation } from './material-boundaries';
 export function useRouter(): {
   replace: (path: string) => void;
   refresh: () => void;
@@ -298,3 +297,5 @@ export function useSearchParams(): URLSearchParams {
     typeof window !== 'undefined' && window.uiContractFixture === 'directory' ? window.location.search : '',
   );
 }
+
+initializeServiceBoundaries();

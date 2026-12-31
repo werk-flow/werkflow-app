@@ -165,6 +165,47 @@ begin
   if (v_result->>'revision')::bigint is distinct from 2
     or (select count(*) from public.time_correction_request_revisions where request_id = v_request_id) <> 2
   then raise exception 'clarification revision was not appended'; end if;
+  -- A colleague who knows the operation id learns nothing; the author's own repeat gets its first answer.
+  begin
+    perform public.revise_time_correction_request(
+      v_request_id, '22000000-0000-0000-0000-000000000002',
+      '22000000-0000-0000-0000-000000000033', 1,
+      'Eintrag wurde versehentlich doppelt erfasst.', repeat('a', 64), repeat('b', 64),
+      v_before, v_proposed, jsonb_build_array(jsonb_build_object(
+        'kind', 'legacy_entry', 'id', '22000000-0000-0000-0000-000000000020',
+        'version', v_source_version
+      ))
+    );
+    raise exception 'a colleague was answered with the resubmission of another person';
+  exception when others then
+    if sqlerrm not like '%time_correction_not_requester%' then raise; end if;
+  end;
+  v_result := public.revise_time_correction_request(
+    v_request_id, '22000000-0000-0000-0000-000000000003',
+    '22000000-0000-0000-0000-000000000033', 1,
+    'Eintrag wurde versehentlich doppelt erfasst.', repeat('a', 64), repeat('b', 64),
+    v_before, v_proposed, jsonb_build_array(jsonb_build_object(
+      'kind', 'legacy_entry', 'id', '22000000-0000-0000-0000-000000000020',
+      'version', v_source_version
+    ))
+  );
+  if (v_result->>'replayed')::boolean is not true
+    or (v_result->>'requestId')::uuid is distinct from v_request_id
+    or v_result->>'status' is distinct from 'submitted'
+    or (v_result->>'revision')::bigint is distinct from 2
+    or (select count(*) from public.time_correction_request_revisions where request_id = v_request_id) <> 2
+    or (select count(*) from public.time_correction_events
+      where request_id = v_request_id and event_type = 'resubmitted') <> 1
+  then raise exception 'the author did not get the first answer of the resubmission again'; end if;
+  begin
+    perform public.withdraw_time_correction(
+      v_request_id, '22000000-0000-0000-0000-000000000003',
+      '22000000-0000-0000-0000-000000000033'
+    );
+    raise exception 'a resubmission was answered as a withdrawal';
+  exception when others then
+    if sqlerrm not like '%time_correction_idempotency_conflict%' then raise; end if;
+  end;
   if (
     select reason from public.time_correction_request_revisions
     where request_id = v_request_id and revision = 1
@@ -379,7 +420,32 @@ begin
     '22000000-0000-0000-0000-000000000040'
   );
   if (v_result->>'replayed')::boolean is not true
+    or (v_result->>'requestId')::uuid is distinct from v_request_two_id
+    or v_result->>'status' is distinct from 'withdrawn'
   then raise exception 'withdrawal replay failed'; end if;
+  begin
+    perform public.withdraw_time_correction(
+      v_request_two_id, '22000000-0000-0000-0000-000000000002',
+      '22000000-0000-0000-0000-000000000040'
+    );
+    raise exception 'a colleague was answered with the withdrawal of another person';
+  exception when others then
+    if sqlerrm not like '%time_correction_not_requester%' then raise; end if;
+  end;
+  begin
+    perform public.revise_time_correction_request(
+      v_request_two_id, '22000000-0000-0000-0000-000000000003',
+      '22000000-0000-0000-0000-000000000040', 1,
+      'Eintrag wurde versehentlich doppelt erfasst.', repeat('a', 64), repeat('b', 64),
+      v_before, v_proposed, jsonb_build_array(jsonb_build_object(
+        'kind', 'legacy_entry', 'id', '22000000-0000-0000-0000-000000000020',
+        'version', v_source_version
+      ))
+    );
+    raise exception 'a withdrawal was answered as a resubmission';
+  exception when others then
+    if sqlerrm not like '%time_correction_idempotency_conflict%' then raise; end if;
+  end;
   begin
     perform public.withdraw_time_correction(
       v_request_three_id, '22000000-0000-0000-0000-000000000003',
@@ -394,6 +460,43 @@ begin
     where id = v_request_two_id and status = 'withdrawn'
   ) then raise exception 'withdrawal deleted its request'; end if;
 
+  -- A suspended author withdraws nothing and gets no earlier answer.
+  insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
+  values ('22000000-0000-0000-0000-000000000010', v_employee_record_id, 'suspended', now());
+  begin
+    perform public.withdraw_time_correction(
+      v_request_three_id, '22000000-0000-0000-0000-000000000003',
+      '22000000-0000-0000-0000-000000000046'
+    );
+    raise exception 'a suspended author withdrew a request';
+  exception when others then
+    if sqlerrm not like '%time_correction_not_a_member%' then raise; end if;
+  end;
+  begin
+    perform public.withdraw_time_correction(
+      v_request_two_id, '22000000-0000-0000-0000-000000000003',
+      '22000000-0000-0000-0000-000000000040'
+    );
+    raise exception 'a suspended author was answered with their withdrawal';
+  exception when others then
+    if sqlerrm not like '%time_correction_not_a_member%' then raise; end if;
+  end;
+  begin
+    perform public.revise_time_correction_request(
+      v_request_id, '22000000-0000-0000-0000-000000000003',
+      '22000000-0000-0000-0000-000000000033', 1,
+      'Eintrag wurde versehentlich doppelt erfasst.', repeat('a', 64), repeat('b', 64),
+      v_before, v_proposed, jsonb_build_array(jsonb_build_object(
+        'kind', 'legacy_entry', 'id', '22000000-0000-0000-0000-000000000020',
+        'version', v_source_version
+      ))
+    );
+    raise exception 'a suspended author was answered with their resubmission';
+  exception when others then
+    if sqlerrm not like '%time_correction_not_a_member%' then raise; end if;
+  end;
+  delete from public.personnel_access_lifecycles where employee_record_id = v_employee_record_id;
+
   begin
     perform public.create_time_correction_request(
       '22000000-0000-0000-0000-000000000010', v_employee_record_id,
@@ -407,6 +510,138 @@ begin
   exception when others then
     if sqlerrm not like '%time_correction_not_a_member%' then raise; end if;
   end;
+end;
+$$;
+
+-- A repeated decision answers only its approver, while they may still approve, and only
+-- for the same request, revision and decision (werk-flow/werkflow-planning#1518). The
+-- single and the batch function get the same calls.
+create function pg_temp.decision_answer(
+  p_batch boolean, p_request uuid, p_actor uuid, p_operation uuid, p_revision bigint, p_decision text
+) returns text language plpgsql as $$
+declare
+  v_result jsonb;
+begin
+  if p_batch then
+    v_result := public.decide_time_correction_batch(
+      array[p_request], p_actor, array[p_operation], array[p_revision], p_decision, 'Bitte prüfen',
+      pg_temp.timeline_fence()
+    )->'results'->0;
+  else
+    v_result := public.decide_time_correction(
+      p_request, p_actor, p_operation, p_revision, p_decision, 'Bitte prüfen', pg_temp.timeline_fence()
+    );
+  end if;
+  if (v_result->>'requestId')::uuid is distinct from p_request then return 'answered another request'; end if;
+  return (v_result->>'status') || case when (v_result->>'replayed')::boolean then ' again' else '' end;
+exception when raise_exception then
+  return sqlerrm;
+end;
+$$;
+grant execute on all functions in schema pg_temp to service_role;
+
+do $$
+declare
+  v_admin constant uuid := '22000000-0000-0000-0000-000000000001';
+  v_buero constant uuid := '22000000-0000-0000-0000-000000000002';
+  v_employee constant uuid := '22000000-0000-0000-0000-000000000003';
+  v_outsider constant uuid := '22000000-0000-0000-0000-000000000004';
+  v_organization constant uuid := '22000000-0000-0000-0000-000000000010';
+  v_employee_record uuid;
+  v_buero_record uuid;
+  v_batch boolean;
+  v_kind text;
+  v_decision text;
+  v_status text;
+  v_requests uuid[];
+  v_request uuid;
+  v_operation uuid;
+  v_withdrawal uuid;
+  v_answer text;
+  v_case record;
+begin
+  select id into v_employee_record from public.employee_records
+  where organization_id = v_organization and user_id = v_employee;
+  select id into v_buero_record from public.employee_records
+  where organization_id = v_organization and user_id = v_buero;
+
+  foreach v_batch in array array[false, true] loop
+    v_kind := case when v_batch then 'batch' else 'single' end;
+    v_requests := '{}';
+    for v_index in 1..4 loop
+      v_requests := v_requests || (public.create_time_correction_request(
+        v_organization, v_employee_record, v_employee, gen_random_uuid(), 'add', 'Wiederholte Entscheidung',
+        repeat(md5(v_kind || v_index), 2), repeat('f', 64),
+        '{"schemaVersion":1,"facts":[]}', '{"schemaVersion":1,"facts":[]}', '[]', pg_temp.timeline_fence()
+      )->>'requestId')::uuid;
+    end loop;
+
+    for v_case in
+      select * from (values
+        (1, 'approve', 'approved', 'reject'),
+        (2, 'reject', 'rejected', 'clarify'),
+        (3, 'clarify', 'clarification_required', 'approve')
+      ) as decided(index, decision, status, other)
+    loop
+      v_request := v_requests[v_case.index];
+      v_operation := gen_random_uuid();
+      v_answer := pg_temp.decision_answer(v_batch, v_request, v_buero, v_operation, 1, v_case.decision);
+      if v_answer is distinct from v_case.status
+      then raise exception '% %: the first decision failed: %', v_kind, v_case.decision, v_answer; end if;
+
+      v_answer := pg_temp.decision_answer(v_batch, v_request, v_outsider, v_operation, 1, v_case.decision);
+      if v_answer is distinct from 'time_correction_not_responsible'
+      then raise exception '% %: an outsider was answered with the decision of another person: %', v_kind, v_case.decision, v_answer; end if;
+      v_answer := pg_temp.decision_answer(v_batch, v_request, v_employee, v_operation, 1, v_case.decision);
+      if v_answer is distinct from 'time_correction_self_approval_forbidden'
+      then raise exception '% %: the subject was answered with the decision of another person: %', v_kind, v_case.decision, v_answer; end if;
+      v_answer := pg_temp.decision_answer(v_batch, v_request, v_admin, v_operation, 1, v_case.decision);
+      if v_answer is distinct from 'time_correction_idempotency_conflict'
+      then raise exception '% %: another approver was answered with the decision of a colleague: %', v_kind, v_case.decision, v_answer; end if;
+      v_answer := pg_temp.decision_answer(v_batch, v_request, v_buero, v_operation, 1, v_case.other);
+      if v_answer is distinct from 'time_correction_idempotency_conflict'
+      then raise exception '% %: a different decision was answered with the first one: %', v_kind, v_case.decision, v_answer; end if;
+      v_answer := pg_temp.decision_answer(v_batch, v_request, v_buero, v_operation, 2, v_case.decision);
+      if v_answer is distinct from 'time_correction_idempotency_conflict'
+      then raise exception '% %: a different revision was answered with the first one: %', v_kind, v_case.decision, v_answer; end if;
+
+      insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
+      values (v_organization, v_buero_record, 'suspended', now());
+      v_answer := pg_temp.decision_answer(v_batch, v_request, v_buero, v_operation, 1, v_case.decision);
+      if v_answer is distinct from 'time_correction_not_responsible'
+      then raise exception '% %: a suspended approver was answered with their decision: %', v_kind, v_case.decision, v_answer; end if;
+      delete from public.personnel_access_lifecycles where employee_record_id = v_buero_record;
+
+      v_answer := pg_temp.decision_answer(v_batch, v_request, v_buero, v_operation, 1, v_case.decision);
+      if v_answer is distinct from v_case.status || ' again'
+      then raise exception '% %: the approver did not get the first answer again: %', v_kind, v_case.decision, v_answer; end if;
+      if (select status::text from public.time_correction_requests where id = v_request) is distinct from v_case.status
+        or (select count(*) from public.time_correction_events where request_id = v_request) is distinct from 2
+        or (select count(*) from public.time_correction_applications where request_id = v_request)
+          is distinct from (case when v_case.decision = 'approve' then 1 else 0 end)::bigint
+      then raise exception '% %: a repeated decision was recorded again', v_kind, v_case.decision; end if;
+    end loop;
+
+    v_request := v_requests[4];
+    -- The id of the clarification above: only the request differs from that call.
+    v_answer := pg_temp.decision_answer(v_batch, v_request, v_buero, v_operation, 1, 'clarify');
+    if v_answer is distinct from 'time_correction_idempotency_conflict'
+    then raise exception '%: the decision on another request was answered: %', v_kind, v_answer; end if;
+    v_answer := pg_temp.decision_answer(v_batch, v_request, v_buero, gen_random_uuid(), 1, null);
+    if v_answer is distinct from 'time_correction_invalid_input'
+    then raise exception '%: a missing decision was accepted: %', v_kind, v_answer; end if;
+
+    v_withdrawal := gen_random_uuid();
+    perform public.withdraw_time_correction(v_request, v_employee, v_withdrawal);
+    foreach v_decision in array array['approve', 'reject', 'clarify'] loop
+      v_answer := pg_temp.decision_answer(v_batch, v_request, v_buero, v_withdrawal, 1, v_decision);
+      if v_answer is distinct from 'time_correction_idempotency_conflict'
+      then raise exception '% %: a withdrawal was answered as a decision: %', v_kind, v_decision, v_answer; end if;
+    end loop;
+    select status::text into v_status from public.time_correction_requests where id = v_request;
+    if v_status is distinct from 'withdrawn'
+    then raise exception '%: a refused decision changed the withdrawn request to %', v_kind, v_status; end if;
+  end loop;
 end;
 $$;
 

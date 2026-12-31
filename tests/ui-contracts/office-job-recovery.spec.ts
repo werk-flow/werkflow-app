@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { composeReadiness } from '@/lib/dispatch/readiness';
 import { DEFAULT_STALE_NOTICE } from '@/components/shared/stale-region';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { nextStepPanel, openContractFixture } from './open-fixture';
 
 type Answer = NonNullable<Window['uiContractOfficeJob']>;
@@ -29,6 +29,8 @@ async function openJob(page: Page, answer: Answer = { failed: [] }) {
     { first: answer, readiness: { dimensions, unplannedReason, snapshot: [] } },
   );
   await openContractFixture(page, 'office-job-page');
+  // The page's code arrives after the first frame. A refresh before that has no earlier rows to keep.
+  await expect(page.getByRole('heading', { name: 'Heizkörper entlüften' })).toBeVisible();
 }
 
 /** What the server answers from now on; a retry reads it. */
@@ -154,6 +156,51 @@ test('an outdated Arbeitsstand advises no start until its retry succeeds', async
   await expect(nextStep(page, 'Arbeit starten')).toBeVisible();
   await expect(startWork(page)).toBeEnabled();
   await expect(main(page).locator('[inert]')).toHaveCount(0);
+  expect(await routeReads(page)).toBe(1);
+});
+
+test('a retry at the unread material check also recovers the material rows', async ({ page }) => {
+  await openJob(page);
+  await refreshWith(page, { failed: ['materialLines'] });
+  await expectHeld(row(page, 'Erster', 'Heizkörper'));
+  await expect(startWork(page)).toHaveCount(0);
+
+  await answerWith(page, { failed: [] });
+  const checks = page.getByRole('region', { name: 'Einsatzbereitschaft', exact: true });
+  await checks.getByRole('button', RETRY).click();
+  await expect(main(page).locator('[inert]')).toHaveCount(0);
+  await expect(checks.getByRole('button', RETRY)).toHaveCount(0);
+  await expect(startWork(page)).toBeEnabled();
+  expect(await routeReads(page)).toBe(1);
+});
+
+test('a recovered report read shows the report’s newer version', async ({ page }) => {
+  await openJob(page);
+  await refreshWith(page, { failed: ['initialArtifacts'] });
+  await expectHeld(row(page, 'Erster', 'Bericht'));
+
+  await answerWith(page, { failed: [], revised: true });
+  await staleRegions(page, 'Erster Bericht').getByRole('button', RETRY).click();
+  await expect(row(page, 'Erster', 'Bericht, geändert')).toBeVisible();
+  await expect(row(page, 'Erster', 'Bericht')).toHaveCount(0);
+  await expect(main(page).locator('[inert]')).toHaveCount(0);
+});
+
+test('a failed refresh of an empty Auftragsumfang and Abrechnungsgrundlage names both and retries', async ({
+  page,
+}) => {
+  await openJob(page);
+  const alerts = main(page).getByRole('alert');
+  const orders = alerts.filter({ hasText: 'Der Auftragsumfang konnte nicht geladen werden' });
+  const basis = alerts.filter({ hasText: 'Die Abrechnungsgrundlage konnte nicht geladen werden' });
+  await refreshWith(page, { failed: ['orders'] });
+  await expect(orders).toBeVisible();
+  await expect(basis).toBeVisible();
+
+  await answerWith(page, { failed: [] });
+  await orders.getByRole('button', RETRY).click();
+  await expect(orders).toHaveCount(0);
+  await expect(basis).toHaveCount(0);
   expect(await routeReads(page)).toBe(1);
 });
 

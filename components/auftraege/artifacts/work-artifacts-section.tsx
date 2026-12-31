@@ -89,6 +89,7 @@ export function WorkArtifactsSection({
     { targetType, targetId, initialArtifacts, editing, setRemoteVersions },
     refreshOnLeadSignal,
   );
+  useLaterRouteArtifacts(view, initialArtifacts, editing);
   const artifacts = view.data ?? initialArtifacts;
 
   return (
@@ -202,6 +203,14 @@ type WorkArtifactsLiveViewOptions = WorkArtifactTarget & {
   setRemoteVersions: Dispatch<SetStateAction<Record<string, number>>>;
 };
 
+/** The route's list, with the reports the live view already read in a newer version. */
+function withNewerReports(route: WorkArtifactSummary[], live: WorkArtifactSummary[] = []) {
+  return route.map((artifact) => {
+    const known = live.find((entry) => entry.id === artifact.id);
+    return known && known.version > artifact.version ? known : artifact;
+  });
+}
+
 /** The section's live artifact list; while the dialog is open it records the newest remote versions instead. */
 function useWorkArtifactsLiveView(
   { targetType, targetId, initialArtifacts, editing, setRemoteVersions }: WorkArtifactsLiveViewOptions,
@@ -234,6 +243,18 @@ function useWorkArtifactsLiveView(
       return true;
     },
   });
+}
+
+/** A later answer of the route, such as a retried read, replaces the list once no dialog is open. */
+function useLaterRouteArtifacts(
+  view: ReturnType<typeof useWorkArtifactsLiveView>,
+  initialArtifacts: WorkArtifactSummary[],
+  editing: boolean,
+) {
+  const [routeArtifacts, setRouteArtifacts] = useState(initialArtifacts);
+  if (initialArtifacts === routeArtifacts || editing) return;
+  setRouteArtifacts(initialArtifacts);
+  view.setData((live) => withNewerReports(initialArtifacts, live));
 }
 
 /** Loading the draft and dialog code in the background does not change the saved proofs. */

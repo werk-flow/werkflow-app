@@ -27,6 +27,7 @@ import { JobDetailContentDialogs, useJobDetailDialogVisibility } from './job-det
 import { HeldUntilHydrated } from './held-until-hydrated';
 import { ProjectLeadFact, type ProjectLead } from './job-record-facts';
 import { JobRecord } from './job-record';
+import { JobRecordLoading } from './job-record-loading';
 import { JobDetailHeader } from './job-detail-header';
 import type { JobSteps } from '../lifecycle/work-lifecycle-office';
 import { JobDetailOverview } from './job-detail-overview';
@@ -38,7 +39,11 @@ import { useJobReads, type JobReads, type JobServerReads } from './use-job-reads
 import type { IdsWaitingBasketLink } from '@/lib/ids/basket-schemas';
 
 // Parts the page hands over finished. They travel in this download (`job-detail-content-loader.tsx`).
-export { JobChargingBasisSection as WorkChargingBasisSection, JobOrdersSection as WorkOrdersSection };
+export {
+  JobChargingBasisSection as WorkChargingBasisSection,
+  JobOrdersSection as WorkOrdersSection,
+  JobRecordLoading,
+};
 
 /** The shown job: the server prop, patched optimistically by saves until the next server read. */
 function useJobDetailLiveJob(job: JobWithDetails) {

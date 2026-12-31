@@ -1,7 +1,7 @@
 'use client';
 
 import { StaleRegion } from '@/components/shared/stale-region';
-import { FieldStale, useFieldTab } from '@/components/shared/field-record-slots';
+import { FieldStale, type useFieldTab } from '@/components/shared/field-record-slots';
 import { type ReactElement } from 'react';
 import { LockKeyhole } from 'lucide-react';
 
@@ -59,7 +59,7 @@ type WorkLifecycleCardSectionsProps = {
   office: (OfficeStep & { work: OfficeWork }) | null;
   snapshot: WorkLifecycleSnapshot;
   transitions: readonly WorkExecutionState[];
-  view: WorkLifecycleView & { staleNotice: string | null };
+  view: WorkLifecycleView & { staleNotice: string | null; retryReadiness: () => Promise<void> };
   refresh: LiveViewState<WorkLifecycleSnapshot>['refresh'];
   isManager: boolean;
   fieldMode: boolean;
@@ -126,28 +126,31 @@ function UnmetDependencies({ count }: { count: number }): ReactElement {
 }
 
 /** The live regions stay mounted as the field worker changes tabs. */
-export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps): ReactElement {
+export function workLifecycleCardSections(
+  props: WorkLifecycleCardSectionsProps,
+  tab: ReturnType<typeof useFieldTab>,
+) {
   const {
     snapshot,
     view,
     isManager,
-    readOnly,
+    openDialog,
     unmetDependencies,
+    readOnly,
     ownerNames,
     ownOwnerId,
     rowBusy,
-    openDialog,
   } = props;
-  const tab = useFieldTab();
-  if (props.failure) return props.failure;
+  if (props.failure) return { overview: props.failure };
   const readiness = (
     <WorkLifecycleReadinessSection
       officeChecks={props.office?.work.checks}
       snapshot={snapshot}
-      onRetry={view.replace}
+      onRetry={view.retryReadiness}
     />
   );
-  const record = !!props.office?.jobSteps?.record;
+  const project = props.office?.projectSteps;
+  const record = !!props.office?.jobSteps?.record || !!project;
   const next = props.office && props.office.work.step({ ...props, office: props.office }, readiness);
   const actions = transitionActions(
     next?.promoted
@@ -158,7 +161,7 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
   const region = { stale: view.isStale, onRetry: view.replace, notice: view.staleNotice };
   const lifecycle = (
     <StaleRegion {...region} className="flex flex-col gap-4">
-      {next?.panel}
+      {!project && next?.panel}
       {tab ? (
         <div data-field-tab="work" hidden={tab !== 'work'} className="space-y-4">
           <FieldStale.Provider value={view.isStale}>{actions}</FieldStale.Provider>
@@ -169,7 +172,7 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
       {tab ? (
         <div hidden={tab !== 'details' && !(tab === 'work' && snapshot.readinessLoadFailed)}>{readiness}</div>
       ) : (
-        !record && readiness
+        (!record || (project && (snapshot.readiness || snapshot.readinessLoadFailed))) && readiness
       )}
       <div
         data-field-tab="work"
@@ -191,6 +194,7 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
         })}
         {workLifecycleDependenciesSection({ record, snapshot, isManager, rowBusy, openDialog })}
       </div>
+
       {isManager && snapshot.resolvedBlockers.length > 0 && (
         <WorkLifecycleResolvedBlockers snapshot={snapshot} openDialog={openDialog} />
       )}
@@ -199,10 +203,20 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
       {next && history}
     </StaleRegion>
   );
-  return (
-    <>
-      {lifecycle}
-      {props.office?.jobSteps?.handover?.summary(!view.isStale && !!next?.handoverPromoted)}
-    </>
-  );
+  const promotedAction = view.isStale ? undefined : next?.actionId;
+  // The project record stands its next step above the jobs and the controls below them.
+  if (project && next)
+    return {
+      overview: <StaleRegion {...region}>{next.panel}</StaleRegion>,
+      controls: lifecycle,
+      promotedAction,
+    };
+  return {
+    overview: (
+      <>
+        {lifecycle}
+        {props.office?.jobSteps?.handover?.summary(promotedAction === 'handover')}
+      </>
+    ),
+  };
 }

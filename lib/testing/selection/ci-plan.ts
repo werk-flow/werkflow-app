@@ -651,6 +651,8 @@ export function plannerOutputs(input: {
   /** `step:android-app` when a change reaches the phone app, else empty. */
   selectedDevices: string;
   componentShards: readonly CiShard[];
+  /** The specs of each component area that does not run whole (component-specs.ts). */
+  componentSpecs: Readonly<Record<string, readonly string[]>>;
 }): Record<string, string> {
   const { groups, plan, fast } = input;
   const oneLine = (text: string): string => text.replace(/\s+/g, ' ');
@@ -670,6 +672,7 @@ export function plannerOutputs(input: {
       .join(),
     selected_components: fast.components.join(),
     component_shards: JSON.stringify(input.componentShards),
+    component_specs: JSON.stringify(input.componentSpecs),
     selected_unit: fast.unit.join(),
     selected_sql: fast.sql.join(),
     selected_static: fast.static.join(),

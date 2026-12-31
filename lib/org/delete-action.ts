@@ -93,6 +93,7 @@ async function organizationIsGone(admin: AdminClient, organizationId: string): P
  *   organization data in the same statement as the organization row
  * - Users who lose their only org will be redirected to onboarding on next login
  */
+// separate-writes: outside-system — Stripe ends the subscription, and its state is recorded, before delete_organization_with_files deletes the organization and queues its listed files in one call; if that call refuses, the organization stays without a subscription, which is better than Stripe charging a deleted one. queue_storage_purge then adds only a file that a second storage listing finds.
 export async function deleteOrganization(confirmationName: string): Promise<DeleteOrgResult> {
   const parsedConfirmation = confirmationNameSchema.safeParse(confirmationName);
   try {

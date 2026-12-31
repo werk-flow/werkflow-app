@@ -3,7 +3,7 @@
 import { useState } from 'react';
 
 import { ApplyWorkTemplateCard } from '@/components/arbeitsvorlagen/apply-work-template-card';
-import { JobMaterialsSection } from '@/components/inventar/job-materials-section';
+import { OfficeMaterialsSection } from '@/components/inventar/office-materials-section';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import type { InventoryLocation, InventoryPickerOption, ProjectMaterialSummary } from '@/lib/inventory/types';
 import type { JobInstructionItemWithDetails } from '@/lib/jobs/types';
@@ -67,14 +67,13 @@ export function ProjectMaterials({
   return (
     <>
       {materialSummary && inventoryItems && inventoryLocations ? (
-        <JobMaterialsSection
+        <OfficeMaterialsSection
           projectId={projectId}
           initialLines={materialSummary.directLines}
           inheritedJobGroups={materialSummary.jobGroups}
           totals={materialSummary.totals}
           inventoryItems={inventoryItems}
           locations={inventoryLocations}
-          isAdminOrManager
           workCancelled={executionState === 'cancelled'}
         />
       ) : (

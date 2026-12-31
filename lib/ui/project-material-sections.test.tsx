@@ -32,24 +32,17 @@ const line: JobMaterialLine = {
   stockByPlace: [],
 };
 
-test('a project inherits booked facts without job commands and keeps billing figures in the office', () => {
+test('a project inherits booked facts and billing figures without job commands', () => {
   const groups = [{ jobId: 'job', jobNumber: 'A-7', jobTitle: 'Heizkörper prüfen', lines: [line] }];
-  for (const isAdminOrManager of [true, false]) {
-    const inherited = renderToStaticMarkup(
-      <InheritedJobMaterialGroups groups={groups} locations={[]} isAdminOrManager={isAdminOrManager} />,
+  const inherited = renderToStaticMarkup(<InheritedJobMaterialGroups groups={groups} locations={[]} />);
+  const totals = renderToStaticMarkup(<ProjectMaterialTotals totals={[line]} />);
+  expect(inherited).toContain('Für das Bad');
+  expect(totals).toContain('Bedarf 4 Stück');
+  for (const section of [inherited, totals]) {
+    expect(section).not.toContain('<button');
+    expect(section).toContain(
+      '3 Stück entnommen · 1 Stück verbraucht · 1 Stück zurück · 1 Stück noch offen · Abrechenbar 1 Stück',
     );
-    const totals = renderToStaticMarkup(
-      <ProjectMaterialTotals totals={[line]} isAdminOrManager={isAdminOrManager} />,
-    );
-    expect(inherited).toContain('Für das Bad');
-    expect(totals).toContain('Bedarf 4 Stück');
-    for (const section of [inherited, totals]) {
-      expect(section).not.toContain('<button');
-      expect(section).toContain(
-        '3 Stück entnommen · 1 Stück verbraucht · 1 Stück zurück · 1 Stück noch offen',
-      );
-      expect(section.includes('Abrechenbar 1 Stück')).toBe(isAdminOrManager);
-    }
   }
 });
 
@@ -64,10 +57,8 @@ test('office lines and project totals show each thousandth of a metre', () => {
     billableQuantity: 0.001,
   };
   const groups = [{ jobId: 'job', jobNumber: null, jobTitle: 'Rohr ersetzen', lines: [pipe] }];
-  const inherited = renderToStaticMarkup(
-    <InheritedJobMaterialGroups groups={groups} locations={[]} isAdminOrManager />,
-  );
-  const totals = renderToStaticMarkup(<ProjectMaterialTotals totals={[pipe]} isAdminOrManager />);
+  const inherited = renderToStaticMarkup(<InheritedJobMaterialGroups groups={groups} locations={[]} />);
+  const totals = renderToStaticMarkup(<ProjectMaterialTotals totals={[pipe]} />);
   expect(inherited).toContain('>0,003 m<');
   expect(inherited).toContain('Bedarf 0,003 Meter · 0,003 Meter entnommen');
   expect(totals).toContain('Bedarf 0,003 Meter');

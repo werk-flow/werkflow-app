@@ -6,12 +6,8 @@ import { materialLineCount } from '@/components/inventar/job-materials-section';
 import { TextLink } from '@/components/ui/text-link';
 import { formatGermanDate } from '@/lib/utils';
 import type { ProjectDetailSectionProps } from './project-detail-content';
-import {
-  PROJECT_FACTS_GRID,
-  PROJECT_READINESS,
-  SCHEDULE_LABELS,
-  TrafficLight,
-} from './project-detail-status';
+import { PROJECT_READINESS } from '../lifecycle/work-lifecycle-empty';
+import { PROJECT_FACTS_GRID, SCHEDULE_LABELS, TrafficLight } from './project-detail-status';
 import { SectionTitle } from '@/components/shared/section-title';
 import { figureClass } from '@/components/ui/figure';
 

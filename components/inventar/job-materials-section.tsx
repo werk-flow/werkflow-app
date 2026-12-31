@@ -21,15 +21,23 @@ import type {
   JobMaterialLine,
   ProjectMaterialSummary,
 } from '@/lib/inventory/types';
-import { materialLineRow } from './job-material-line-row';
-import { lazyMaterialReservationDialog } from './office-material-actions';
+import { fieldMaterialLine } from './job-material-line-row';
 import { MaterialSelectionDialog } from './job-material-selection-dialog';
 import { jobMaterialsHeader } from './job-materials-header';
-import { InheritedJobMaterialGroups, ProjectMaterialTotals } from './project-material-sections';
+import { lazyMaterialReservationDialog } from './lazy-material-reservation-dialog';
+import type { officeMaterialLine } from './office-material-line';
+import type { InheritedJobMaterialGroups, ProjectMaterialTotals } from './project-material-sections';
 import { useJobMaterialDialog } from './use-job-material-dialog';
 import { useJobMaterialMutations } from './use-job-material-mutations';
 
-type JobMaterialsSectionProps = {
+/** What only the office's section renders. */
+type OfficeMaterialParts = {
+  materialLine: typeof officeMaterialLine;
+  JobGroups: typeof InheritedJobMaterialGroups;
+  ProjectTotals: typeof ProjectMaterialTotals;
+};
+
+export type JobMaterialsSectionProps = {
   jobId?: string;
   projectId?: string;
   initialLines: JobMaterialLine[];
@@ -37,7 +45,11 @@ type JobMaterialsSectionProps = {
   locations: InventoryLocation[];
   /** The office's catalog read failed; the dialogs that pick from it say so and retry. */
   catalogFailure?: ReadFailure | null;
-  isAdminOrManager: boolean;
+  /**
+   * Passed by `OfficeMaterialsSection` alone. Its parts come from outside, so a field worker's page, which
+   * imports this section, does not download them (`lab.field.cold-start`).
+   */
+  office?: OfficeMaterialParts;
   inheritedJobGroups?: ProjectMaterialSummary['jobGroups'];
   totals?: ProjectMaterialSummary['totals'];
   readOnly?: boolean;
@@ -140,13 +152,14 @@ export function JobMaterialsSection({
   inventoryItems,
   locations,
   catalogFailure = null,
-  isAdminOrManager,
+  office,
   inheritedJobGroups = [],
   totals = [],
   readOnly = false,
   workCancelled = false,
   waitingIdsBaskets,
 }: JobMaterialsSectionProps): ReactElement {
+  const isAdminOrManager = office !== undefined;
   const materialDialog = useJobMaterialDialog({
     jobId,
     isAdminOrManager,
@@ -157,8 +170,6 @@ export function JobMaterialsSection({
   const isProjectContext = Boolean(projectId && !jobId);
   const { fieldView, lines, busyLines, handleDialogSave, handleDelete, reserve, isSaving, isSettling } =
     useJobMaterialLines({ jobId, projectId, initialLines, isAdminOrManager, materialDialog });
-
-  const hasInheritedLines = inheritedJobGroups.length > 0;
 
   return (
     <section aria-label="Material" className="min-w-0">
@@ -185,7 +196,7 @@ export function JobMaterialsSection({
           lines={lines}
           busyLines={busyLines}
           isProjectContext={isProjectContext}
-          isAdminOrManager={isAdminOrManager}
+          materialLine={office?.materialLine ?? fieldMaterialLine}
           locations={materialDialog.pickerLocations}
           catalogFailure={catalogFailure}
           readOnly={readOnly}
@@ -196,17 +207,11 @@ export function JobMaterialsSection({
         />
       </StaleRegion>
 
-      {hasInheritedLines && (
-        <InheritedJobMaterialGroups
-          groups={inheritedJobGroups}
-          locations={locations}
-          isAdminOrManager={isAdminOrManager}
-        />
+      {office && inheritedJobGroups.length > 0 && (
+        <office.JobGroups groups={inheritedJobGroups} locations={locations} />
       )}
 
-      {isProjectContext && totals.length > 0 && (
-        <ProjectMaterialTotals totals={totals} isAdminOrManager={isAdminOrManager} />
-      )}
+      {office && isProjectContext && totals.length > 0 && <office.ProjectTotals totals={totals} />}
 
       <ErrorText className="mt-3">{materialDialog.sectionError}</ErrorText>
 
@@ -266,7 +271,7 @@ function JobMaterialLineList({
   lines,
   busyLines,
   isProjectContext,
-  isAdminOrManager,
+  materialLine,
   locations,
   catalogFailure,
   readOnly,
@@ -277,7 +282,7 @@ function JobMaterialLineList({
 }: Pick<JobMaterialLines, 'lines' | 'busyLines' | 'reserve'> & {
   isProjectContext: boolean;
   workCancelled: boolean;
-  isAdminOrManager: boolean;
+  materialLine: OfficeMaterialParts['materialLine'];
   locations: InventoryLocation[];
   catalogFailure: ReadFailure | null;
   readOnly: boolean;
@@ -292,15 +297,14 @@ function JobMaterialLineList({
   return (
     <div>
       {lines.items.map(({ item: line, isOptimistic }) =>
-        materialLineRow({
+        materialLine({
           line,
-          isAdminOrManager,
           pending:
             isOptimistic || busyLines.isBusy(line.id) || (loadingReservation && reservingLine === line) ? (
               <InlinePending active />
             ) : null,
           locations,
-          locationsUnknown: catalogFailure !== null && locations.length === 0,
+          locationsUnknown: catalogFailure !== null,
           readOnly,
           onTake: () => void busyLines.run(line.id, () => openDialog('take', line)),
           onUse: () => void busyLines.run(line.id, () => openDialog('use', line)),

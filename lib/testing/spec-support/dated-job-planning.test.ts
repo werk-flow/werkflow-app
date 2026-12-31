@@ -10,7 +10,7 @@ import ts from 'typescript';
 // schedules, so a weekend date, or a second job for the same person that day,
 // asks for a planning reason, and the create from the Aufträge list keeps its
 // pending row until the reason comes. createJob in
-// tests/golden/support/steps/work.ts answers it through `planningOverride`
+// tests/golden/support/steps/work-creation.ts answers it through `planningOverride`
 // and throws at run time without it. This check fails the same call before
 // any browser group runs: every literal createJob call that sets
 // `plannedDateDigits` and `assignEmployeeName` passes `planningOverride`.
