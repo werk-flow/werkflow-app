@@ -33,12 +33,13 @@ const sectionPageSchema = z.object({
     }),
   ),
   total: count,
-  sectionTotal: count,
   statusCounts: z.object({
     alle: z.number(),
     not_started: z.number(),
     in_progress: z.number(),
     interrupted: z.number(),
+    // Only the office's active section carries it.
+    undated: z.number().optional(),
   }),
 });
 const pagesSchema = z.object({

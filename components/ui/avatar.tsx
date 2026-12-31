@@ -55,7 +55,7 @@ export function InitialsStack({
     <span role="img" aria-label={full} title={full} className="inline-flex max-w-full items-center gap-2">
       <span className="flex -space-x-1">
         {people.slice(0, limit).map(({ initials, name }, index) => (
-          <span className={circle} key={name + index}>
+          <span data-slot="avatar" className={circle} key={name + index}>
             {initials}
           </span>
         ))}

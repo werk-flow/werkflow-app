@@ -29,6 +29,7 @@ type AuftraegeRowActionsOptions = Pick<
   initialJobs: Job[];
   initialProjects: ProjectWithDetails[];
   setJobs: ReturnType<typeof useLiveAuftraegeData>['setJobs'];
+  refreshList: ReturnType<typeof useLiveAuftraegeData>['refreshList'];
   showBanner: ReturnType<typeof useBanner>['showBanner'];
   removeJob: OptimisticListControls['remove'];
   revertJob: OptimisticListControls['revert'];
@@ -45,6 +46,7 @@ type AuftraegeRowDeletesOptions = Pick<
   | 'revertProject'
   | 'handleJobDelete'
   | 'handleProjectDelete'
+  | 'refreshList'
 >;
 
 /** The optimistic row deletes: the row leaves at once and returns when the server refuses. */
@@ -56,6 +58,7 @@ function useAuftraegeRowDeletes({
   revertProject,
   handleJobDelete,
   handleProjectDelete,
+  refreshList,
 }: AuftraegeRowDeletesOptions) {
   const showError = useCallback((message: string) => showBanner({ variant: 'error', message }), [showBanner]);
   const handleJobDeleteRequested = useCallback(
@@ -86,12 +89,14 @@ function useAuftraegeRowDeletes({
           return;
         }
         handleProjectDelete(projectId);
+        // Its jobs become entries of their own, on whatever page; the delete's response brings no list.
+        refreshList();
         showBanner({ variant: 'success', message: 'Projekt gelöscht.' });
       } catch {
         revertProject(projectId, PROJECT_DELETE_FAILED_MESSAGE, showError);
       }
     },
-    [handleProjectDelete, removeProject, revertProject, showBanner, showError],
+    [handleProjectDelete, refreshList, removeProject, revertProject, showBanner, showError],
   );
 
   return { handleJobDeleteRequested, handleProjectDeleteRequested };
@@ -102,6 +107,7 @@ export function useAuftraegeRowActions({
   initialJobs,
   initialProjects,
   setJobs,
+  refreshList,
   showBanner,
   removeJob,
   revertJob,
@@ -125,6 +131,7 @@ export function useAuftraegeRowActions({
     revertProject,
     handleJobDelete,
     handleProjectDelete,
+    refreshList,
   });
 
   const handleJobEdited = useCallback(

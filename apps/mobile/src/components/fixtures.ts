@@ -62,8 +62,9 @@ mock.module('react-native-safe-area-context', () => ({ SafeAreaView: words }));
 mock.module('@/components/questions', () => ({ confirmDeletion: confirm, tell }));
 mock.module('@/components/ui/text', () => ({ Text: words, Heading: words }));
 mock.module('@/components/ui/button', () => ({
-  Button: ({ label, onPress }: { label: string; onPress: () => void }) => {
-    buttons.set(label, onPress);
+  // As the real one: no tap counts while it is busy.
+  Button: ({ label, busy, onPress }: { label: string; busy?: boolean; onPress: () => void }) => {
+    buttons.set(label, busy ? () => {} : onPress);
     return label;
   },
 }));

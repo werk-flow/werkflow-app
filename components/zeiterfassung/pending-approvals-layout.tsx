@@ -13,16 +13,22 @@ const NOTES = [
 
 export function SubmissionHeading({ count, children }: { count: number | null; children: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center gap-1 md:gap-2">
+    <div className="mb-2.5 flex flex-wrap items-center gap-y-1">
       <SectionTitle as="h2" className="text-foreground">
         Zeiteinträge
       </SectionTitle>
-      {count === 0 ? (
-        <Skeleton className="h-4 w-2" />
-      ) : (
-        count !== null && <span className="text-action tabular-nums text-muted-foreground">{count}</span>
-      )}
-      <div className="ml-auto flex items-center gap-2">{children}</div>
+      <div className="mr-0.5 ml-2.5 grid items-center text-action tabular-nums text-muted-foreground">
+        {/* Measure four digits in the actual font before the queue size is known. */}
+        <span aria-hidden className="invisible col-start-1 row-start-1 md:hidden">
+          0000
+        </span>
+        {count === 0 ? (
+          <Skeleton className="col-start-1 row-start-1 h-4 w-2" />
+        ) : (
+          count !== null && <span className="col-start-1 row-start-1">{count}</span>
+        )}
+      </div>
+      <div className="ml-auto flex items-center gap-0.5 md:gap-2">{children}</div>
     </div>
   );
 }
@@ -80,7 +86,7 @@ export function PendingApprovalsSkeleton() {
   return (
     <div className="space-y-3" aria-hidden>
       <SubmissionHeading count={0}>
-        <ButtonSkeleton variant="outline" buttonClassName="px-3">
+        <ButtonSkeleton variant="outline" size="sm" buttonClassName="px-2.5">
           <span className="size-4" />
           {APPROVE_ALL}
         </ButtonSkeleton>
