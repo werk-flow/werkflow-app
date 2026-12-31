@@ -51,7 +51,7 @@ export const upsertInventoryItemSchema = z.object({
 });
 
 /** A quantity as `numeric(12,3)` holds it. */
-const conversionQuantity = z.number().finite().max(999_999_999);
+const conversionQuantity = z.number().finite().max(999_999_999.999);
 
 // Compare a stored number as read. Its outer spaces do not count towards the database limit.
 const shownArticleNumber = z

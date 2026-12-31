@@ -388,6 +388,24 @@ begin
 
   -- The office sees the entry it would add again, also when all its values match.
   v_opened := pg_temp.shown(v_item);
+  -- A save whose own values already stand still tells of another reference that changed meanwhile.
+  select jsonb_agg(case when ref ->> 'id' = v_id::text then ref else ref || '{"packQuantity": 99}' end)
+  into v_stale from jsonb_array_elements(v_opened) ref;
+  begin
+    perform public.save_shown_inventory_item_supplier(v_org, v_actor, v_item, 'meter', v_id,
+      v_nord, null, 'NR-4711', 'bundle', 1, 30, true, v_stale);
+    raise exception 'an unchanged edit over another changed reference must be refused';
+  exception when raise_exception then
+    if sqlerrm is distinct from 'supplier_reference_changed' then raise; end if;
+  end;
+  select jsonb_agg(ref) into v_stale from jsonb_array_elements(v_stale) ref where ref ->> 'id' <> v_id::text;
+  begin
+    perform public.save_shown_inventory_item_supplier(v_org, v_actor, v_item, 'meter', null,
+      v_nord, null, 'NR-4711', 'bundle', 1, 30, true, v_stale);
+    raise exception 'a matching addition over another changed reference must be refused';
+  exception when raise_exception then
+    if sqlerrm is distinct from 'supplier_reference_changed' then raise; end if;
+  end;
   begin
     perform public.save_shown_inventory_item_supplier(v_org, v_actor, v_item, 'meter', null,
       v_nord, null, 'NR-4711', 'bundle', 1, 30, true, v_opened);
@@ -428,7 +446,7 @@ begin
       raise exception 'a repeated first reference must return the preferred one';
     end if;
   end loop;
-  -- The unique index does not see a missing number, so the function refuses the second entry.
+  -- Two entries of a supplier without a number are the same entry.
   begin
     perform public.save_shown_inventory_item_supplier(v_org, v_actor, v_empty_item, 'piece', null,
       v_nord, null, null, null, 1, 1, false, pg_temp.shown(v_empty_item));

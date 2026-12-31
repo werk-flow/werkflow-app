@@ -27,6 +27,7 @@ declare
   v_unit text;
   v_current jsonb;
   v_shown jsonb;
+  v_expected jsonb;
   v_is_preferred boolean;
   v_saved_id uuid;
 begin
@@ -65,21 +66,24 @@ begin
   into v_shown from jsonb_array_elements(p_shown_references) ref;
 
   if v_current is distinct from v_shown then
-    -- A lost answer can leave this save in place. Its reference then holds the
-    -- requested values, with the mark an article's only reference gets anyway.
+    -- A lost answer can leave this save in place. The list then is the shown one
+    -- with this save applied and nothing else, with the mark an article's only
+    -- reference gets anyway.
     v_is_preferred := p_is_preferred or not exists (
       select 1 from jsonb_each(v_shown) ref
       where (ref.value ->> 'isPreferred')::boolean and ref.key is distinct from p_reference_id::text
     );
-    select ref.id into v_saved_id from public.inventory_item_suppliers ref
-    where ref.organization_id = p_organization_id and ref.item_id = p_item_id
-      and (ref.id = p_reference_id or (p_reference_id is null and not v_shown ? ref.id::text))
-      and row(ref.supplier_id, ref.supplier_article_number, ref.purchase_unit,
-              ref.pack_quantity, ref.base_quantity, ref.is_preferred)
-        is not distinct from row(v_supplier_id, v_number, p_purchase_unit,
-              p_pack_quantity, p_base_quantity, v_is_preferred)
-    limit 1;
-    if found then
+    v_saved_id := coalesce(p_reference_id, (
+      select ref.key::uuid from jsonb_each(v_current) ref where not v_shown ? ref.key limit 1
+    ));
+    select coalesce(jsonb_object_agg(ref.key, case when v_is_preferred
+      then ref.value || '{"isPreferred": false}' else ref.value end), '{}')
+      || jsonb_build_object(coalesce(v_saved_id::text, ''), jsonb_build_object(
+        'supplierId', v_supplier_id, 'supplierArticleNumber', v_number,
+        'purchaseUnit', p_purchase_unit, 'packQuantity', p_pack_quantity,
+        'baseQuantity', p_base_quantity, 'isPreferred', v_is_preferred))
+    into v_expected from jsonb_each(v_shown) ref;
+    if v_current = v_expected then
       return v_saved_id;
     end if;
     if p_reference_id is not null and not v_current ? p_reference_id::text then
@@ -87,15 +91,6 @@ begin
     end if;
     raise exception 'supplier_reference_changed';
   end if;
-  -- The unique index does not cover references without an article number.
-  if p_reference_id is null and exists (
-    select 1 from public.inventory_item_suppliers ref
-    where ref.organization_id = p_organization_id and ref.item_id = p_item_id
-      and ref.supplier_id = v_supplier_id and ref.supplier_article_number is not distinct from v_number
-  ) then
-    raise exception 'supplier_reference_taken';
-  end if;
-
   update public.inventory_items item set updated_at = now()
   where item.id = p_item_id and item.organization_id = p_organization_id;
   return app_private.write_inventory_item_supplier(
