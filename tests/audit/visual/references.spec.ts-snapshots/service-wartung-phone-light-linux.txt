@@ -1,12 +1,19 @@
 Service
+0
+Fälligkeiten
 Servicefälle
 Anlagen & Geräte
 Wartung
 Bereitschaft
-Wartung
-Wiederkehrende Wartung pro Einsatzort planen, fällige Arbeit in Aufträge überführen und mit versionierten Nachweisen abschließen.
-Wartungsvertrag erfassen
-Wartungsplan anlegen
+0
+Pläne
+Anzeigen
+0
+Verträge
+Anzeigen
+0
+Abrechnung offen
+Anzeigen
 Fälligkeiten
 0
 Pläne
@@ -20,6 +27,7 @@ Wartungspläne öffnen
 Abgeschlossene Wartungsbesuche
 Noch keine abgeschlossenen Wartungsbesuche
 Ein Servicebericht entsteht aus einem abgeschlossenen Wartungsbesuch. Schließe eine Fälligkeit mit ihrem Nachweis ab. Danach erstellst du hier den Bericht.
+Wartungsplan anlegen
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen
