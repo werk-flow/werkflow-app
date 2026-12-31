@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState, type SetStateAction } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type SetStateAction } from 'react';
 
 import { useLiveView } from '@/hooks/use-live-view';
 import { readInBackground } from '@/lib/data/background-read-client';
 import type { BackgroundReadInput } from '@/lib/data/background-reads';
 import type { InstructionListOwner, JobInstructionItemWithDetails } from '@/lib/jobs/types';
+import type { RealtimeChangeEvent } from '@/lib/realtime/events';
+import { ownWrites } from '@/lib/realtime/own-writes';
 import type { RealtimeTable } from '@/lib/realtime/tables';
 
 export type RenderedInstructionItem = JobInstructionItemWithDetails & {
@@ -77,6 +79,23 @@ function inShownOrder(
   return rows.toSorted((left, right) => placeOf(left) - placeOf(right));
 }
 
+/** Whether the event is a change to a step of this list that is not the echo of an own tick. */
+function isOthersStep(
+  event: RealtimeChangeEvent,
+  owner: InstructionListOwner,
+  tickingIds: ReadonlySet<string>,
+): boolean {
+  const { table, eventType, new: row } = event;
+  const listOwner = owner.projectId !== undefined ? row?.project_id : row?.job_id;
+  const isRunningTick = eventType === 'UPDATE' && typeof row?.id === 'string' && tickingIds.has(row.id);
+  return (
+    table === 'job_instruction_items' &&
+    !isRunningTick &&
+    !ownWrites.covers(event) &&
+    (listOwner === undefined || listOwner === (owner.projectId ?? owner.jobId))
+  );
+}
+
 /** The rendered instruction rows and their reconciliation with the server. */
 export function useJobInstructionItemList({
   owner,
@@ -84,7 +103,7 @@ export function useJobInstructionItemList({
   refreshSignal,
 }: JobInstructionItemListOptions) {
   const [items, setRows] = useState<RenderedInstructionItem[]>(() => withSavedTicks(initialItems));
-  const ownChangesRef = useRef(0);
+  const rowChangesRef = useRef(0);
   const tickingIdsRef = useRef(new Set<string>());
 
   // A new server list replaces the rows during render, never in an effect. A
@@ -97,6 +116,11 @@ export function useJobInstructionItemList({
     setRows((currentItems) => withUnsavedRows(initialItems, currentItems));
   }
 
+  // The page's list is newer than a list read that is still open.
+  useLayoutEffect(() => {
+    rowChangesRef.current += 1;
+  }, [initialItems]);
+
   // The project detail route renders these rows into `initialItems`, so the
   // list reads them again only when its owner raises the refresh signal.
   const syncedSignalRef = useRef(refreshSignal);
@@ -107,7 +131,7 @@ export function useJobInstructionItemList({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- syncItemsFromServer reads the current project; it runs once per raised refresh signal
   }, [owner.projectId, refreshSignal]);
 
-  /** The server's list, newer than the user's latest change to the rows; null after a failed read. */
+  /** The server's list, newer than the rows' latest change by the user or the page; null after a failed read. */
   async function readServerItems(signal?: AbortSignal): Promise<JobInstructionItemWithDetails[] | null> {
     // A background read, so the refresh never queues behind the user's next save.
     const target: BackgroundReadInput<'instruction-items'> =
@@ -115,11 +139,11 @@ export function useJobInstructionItemList({
         ? { targetType: 'project', targetId: owner.projectId }
         : { targetType: 'job', targetId: owner.jobId };
     for (;;) {
-      const ownChanges = ownChangesRef.current;
+      const rowChanges = rowChangesRef.current;
       const result = await readInBackground('instruction-items', target, signal);
       if (!result.success) return null;
       // A change made during the read makes its list older than the rows, so the list is read again.
-      if (ownChanges === ownChangesRef.current) return result.items;
+      if (rowChanges === rowChangesRef.current) return result.items;
     }
   }
 
@@ -136,17 +160,7 @@ export function useJobInstructionItemList({
   useLiveView<true>({
     tables: LIST_TABLES,
     initialData: true,
-    eventFilter: ({ table, eventType, new: row }) => {
-      const listOwner = owner.projectId !== undefined ? row?.project_id : row?.job_id;
-      const isOwnTick =
-        eventType === 'UPDATE' && typeof row?.id === 'string' && tickingIdsRef.current.has(row.id);
-      return (
-        table === 'job_instruction_items' &&
-        tickingIdsRef.current.size > 0 &&
-        !isOwnTick &&
-        (listOwner === undefined || listOwner === (owner.projectId ?? owner.jobId))
-      );
-    },
+    eventFilter: (event) => isOthersStep(event, owner, tickingIdsRef.current),
     read: async ({ signal }) => {
       if (tickingIdsRef.current.size === 0) return { ok: true, data: true };
       const serverItems = await readServerItems(signal);
@@ -162,7 +176,7 @@ export function useJobInstructionItemList({
 
   /** The user's own change to the rows, which a list read before it cannot know. */
   function setItems(change: SetStateAction<RenderedInstructionItem[]>) {
-    ownChangesRef.current += 1;
+    rowChangesRef.current += 1;
     setRows(change);
   }
 

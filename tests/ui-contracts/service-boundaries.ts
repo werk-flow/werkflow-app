@@ -1,5 +1,5 @@
 export type FailureMode = 'returned' | 'thrown' | 'none';
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useMemo } from 'react';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { holdWrite, unexpectedWrite } from './held-write-boundary';
 import {
@@ -281,14 +281,19 @@ export function useRouter(): {
   refresh: () => void;
   bfcacheId: string;
 } {
-  return {
-    bfcacheId: useContext(ContractVisit),
-    replace: (path) => window.uiContractServices.navigation.push(path),
-    refresh: () => {
-      window.uiContractServices.navigation.push('refresh');
-      window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
-    },
-  };
+  const bfcacheId = useContext(ContractVisit);
+  // One object for a visit, as in Next: hooks take it as a dependency.
+  return useMemo(
+    () => ({
+      bfcacheId,
+      replace: (path: string) => window.uiContractServices.navigation.push(path),
+      refresh: () => {
+        window.uiContractServices.navigation.push('refresh');
+        window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
+      },
+    }),
+    [bfcacheId],
+  );
 }
 
 /** A fixture that navigates publishes its path here, so hidden parts render with it too, as in Next. */

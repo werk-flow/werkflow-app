@@ -252,12 +252,17 @@ test('a saved tick covers the touch of a lead’s holding at its exact stamp, ne
   const touch = jobEvent('2026-10-22 11:16:00.123456+02', 'work_leads', 'lead');
 
   // The same stamp from a save that is no tick, or from a refused tick, covers no holding.
-  await ownWrites.track(Promise.resolve({ success: true, item: step }));
-  await ownWrites.track(Promise.resolve({ success: false, item: step }), target);
+  await ownWrites.track(Promise.resolve({ success: true, item: step, tickedAt: stamp }));
+  await ownWrites.track(Promise.resolve({ success: false, item: step, tickedAt: stamp }), target);
+  // The answered row carries a colleague’s later change, and the step already had the wanted state.
+  await ownWrites.track(Promise.resolve({ success: true, item: step, tickedAt: null }), target);
   expect(ownWrites.covers(touch)).toBe(false);
 
-  await ownWrites.track(Promise.resolve({ success: true, item: step }), target);
+  // The answer names its own transaction, also when a colleague changed the row before it was read.
+  const later = { ...step, updatedAt: '2026-10-22T09:16:01.5+00:00' };
+  await ownWrites.track(Promise.resolve({ success: true, item: later, tickedAt: stamp }), target);
   expect(ownWrites.covers(touch)).toBe(true);
+  expect(ownWrites.covers(jobEvent(later.updatedAt, 'work_leads', 'lead'))).toBe(false);
   expect(ownWrites.covers(jobEvent('2026-10-22T09:16:00.123457Z', 'work_leads', 'lead'))).toBe(false);
   expect(ownWrites.covers({ ...touch, eventType: 'INSERT' })).toBe(false);
   // Another row in the same microsecond stays another writer’s.

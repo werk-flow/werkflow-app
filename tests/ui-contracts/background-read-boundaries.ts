@@ -70,6 +70,7 @@ declare global {
     uiContractReleaseInstructionRead: (
       changes?: Record<string, Partial<JobInstructionItemWithDetails>>,
     ) => void;
+    uiContractFailInstructionRead: () => void;
     answerDispatchRead?: (result: unknown) => void;
   }
 }
@@ -91,6 +92,7 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'instruction-items') {
     window.uiContractInstructionReads += 1;
     return new Promise((resolve) => {
+      window.uiContractFailInstructionRead = () => resolve({ success: false, error: 'fetch_failed' });
       window.uiContractReleaseInstructionRead = (changes = {}) =>
         resolve({
           success: true,

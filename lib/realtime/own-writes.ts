@@ -105,10 +105,9 @@ function isLeadTouch(event: RealtimeChangeEvent): boolean {
   return event.table === 'work_leads' && event.eventType === 'UPDATE';
 }
 
+/** The answer names its own transaction, because the row it read may carry a colleague's later change. */
 function savedTickStamp(result: unknown): string | null {
-  return isJsonRecord(result) && result.success === true && isJsonRecord(result.item)
-    ? transactionStamp(result.item.updatedAt)
-    : null;
+  return isJsonRecord(result) && result.success === true ? transactionStamp(result.tickedAt) : null;
 }
 
 function matchesTarget(event: RealtimeChangeEvent, target: SaveTarget | undefined): boolean {

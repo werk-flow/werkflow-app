@@ -13,6 +13,8 @@ type TickPage = {
   ticksInData: number;
   /** The saved ticks when the page was last left; for a new visit, when the page before it was. */
   ticksWhenLeft: number;
+  /** The saved ticks when the page asked for the refresh it still owes; 0 when it owes none. */
+  ticksOwed: number;
 };
 
 const pages = new Map<string, TickPage>();
@@ -25,6 +27,7 @@ export function tickPage(visitId: string): TickPage {
     live: 0,
     ticksInData: ticksAtLastLeave,
     ticksWhenLeft: ticksAtLastLeave,
+    ticksOwed: 0,
   };
   pages.set(visitId, page);
   return page;
@@ -33,13 +36,19 @@ export function tickPage(visitId: string): TickPage {
 /** One live hook leaves with the page. */
 export function leaveTickPage(page: TickPage): void {
   page.live -= 1;
-  page.ticksWhenLeft = ownWrites.savedTicks();
-  ticksAtLastLeave = page.ticksWhenLeft;
+  ticksAtLastLeave = ownWrites.savedTicks();
+  // Leaving drops a refresh that has not finished, so the page still misses its ticks.
+  if (page.ticksOwed === 0) page.ticksWhenLeft = ticksAtLastLeave;
+}
+
+/** A refresh that started with this many saved ticks has reached the page. */
+export function refreshTickPage(page: TickPage, ticks: number): void {
+  if (ticks >= page.ticksOwed) page.ticksOwed = 0;
 }
 
 /** True when this tab saved a tick while the page was away; the page a tick was made on saw it. */
 export function missedOwnTick(page: TickPage): boolean {
-  return ownWrites.savedTicks() > page.ticksWhenLeft;
+  return page.ticksOwed > 0 || ownWrites.savedTicks() > page.ticksWhenLeft;
 }
 
 /** True when this tab saved a tick after the page's data was rendered, on the page or away from it. */

@@ -2,7 +2,7 @@
 // (cacheComponents), each under the id of its visit (`bfcacheId`), and shows Back from memory. An older
 // page mounts again from the data of its first render. A page here keeps those first props for good, so
 // only what the tab itself knows can show a tick on it.
-import { Activity, useState } from 'react';
+import { Activity, Suspense, use, useEffect, useState } from 'react';
 import { JobInstructionItemsCard } from '@/components/auftraege/instructions/job-instruction-items-card';
 import { useJobDetailRefreshGate } from '@/components/auftraege/job-detail/use-job-detail-refresh-gate';
 import { WorkLifecycleCard } from '@/components/auftraege/lifecycle/work-lifecycle-card';
@@ -15,6 +15,7 @@ import { useLiveView } from '@/hooks/use-live-view';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import { instructionSteps } from './instruction-service-boundaries';
+import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { ContractVisit } from './service-boundaries';
 
 declare global {
@@ -23,6 +24,8 @@ declare global {
     uiContractKeptPages?: number;
     /** The reads of a live view that follows no checklist step. */
     uiContractOtherViewReads?: number;
+    /** A page refresh then runs until the tab leaves the page. */
+    uiContractHoldRefresh?: boolean;
   }
 }
 
@@ -79,21 +82,44 @@ function HandoverPage() {
 
 const PAGES = { Auftrag: JobPage, Leitung: LeadPage, Übergabe: HandoverPage };
 
+function RunningRefresh({ answer }: { answer: Promise<void> | null }) {
+  if (answer) use(answer);
+  return null;
+}
+
 export function TickBackFixture() {
   const [visits, setVisits] = useState<Visit[]>(() => [visit(0, 'Übergabe')]);
   const [nextId, setNextId] = useState(1);
+  const [refresh, setRefresh] = useState<Promise<void> | null>(null);
+  useEffect(() => {
+    // Called inside the router's transition, which stays pending until the refresh has answered.
+    const start = () => {
+      if (window.uiContractHoldRefresh) setRefresh(new Promise(() => undefined));
+    };
+    window.addEventListener(ROUTE_REFRESH_EVENT, start);
+    return () => window.removeEventListener(ROUTE_REFRESH_EVENT, start);
+  }, []);
+  // As in Next, a navigation discards the refresh that is still running.
   const open = (page: PageName) => {
+    setRefresh(null);
     setVisits((current) => [...current, visit(nextId, page)]);
     setNextId(nextId + 1);
+  };
+  const back = () => {
+    setRefresh(null);
+    setVisits((current) => current.slice(0, -1));
   };
   return (
     <OpenDialogProvider>
       <RealtimeProvider>
         <BannerProvider>
+          <Suspense>
+            <RunningRefresh answer={refresh} />
+          </Suspense>
           <nav aria-label="Seiten">
             <Button onClick={() => open('Auftrag')}>Auftrag öffnen</Button>
             <Button onClick={() => open('Leitung')}>Leitung öffnen</Button>
-            <Button onClick={() => setVisits((current) => current.slice(0, -1))}>Zurück</Button>
+            <Button onClick={back}>Zurück</Button>
           </nav>
           {visits.slice(-(window.uiContractKeptPages ?? 3)).map(({ id, page, snapshot }) => {
             const Page = PAGES[page];

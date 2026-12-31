@@ -88,6 +88,72 @@ test('a colleague’s change to another step shows while a tick is still being s
   await expect(valve(page)).toBeChecked();
 });
 
+test('a colleague’s change just before a tick shows while the tick is being saved', async ({ page }) => {
+  await openJob(page);
+  await emitStep(page, 'item-2', OTHER_STAMP);
+  await page.clock.runFor(REALTIME_DEBOUNCE_MS - 50);
+  await valve(page).click();
+  await expectHeldWrite(page, TICK);
+  await page.clock.runFor(50);
+  expect(await stepReads(page)).toBe(1);
+  await page.evaluate(() =>
+    window.uiContractReleaseInstructionRead({ 'item-2': { isCompleted: true, completionVersion: 1 } }),
+  );
+  await expect(pipe(page)).toBeChecked();
+  await answerHeldWrite(page, null);
+});
+
+test('the echo of a saved tick reads no list for the next tick', async ({ page }) => {
+  await openJob(page);
+  await valve(page).click();
+  await expectHeldWrite(page, TICK);
+  await answerHeldWrite(page, null);
+  await expect(page.getByRole('status', { name: 'Wird gespeichert' })).toHaveCount(0);
+  await emitStep(page, 'item-1', OWN_STAMP);
+  await pipe(page).click();
+  await expectHeldWrite(page, TICK, TICK);
+  await page.clock.runFor(500);
+  expect(await stepReads(page)).toBe(0);
+  await answerHeldWrite(page, null);
+});
+
+test('a list read before the page rendered newer steps never brings the older ones back', async ({
+  page,
+}) => {
+  await openJob(page);
+  await valve(page).click();
+  await expectHeldWrite(page, TICK);
+  await emitStep(page, 'item-2', OTHER_STAMP);
+  await page.clock.runFor(REALTIME_DEBOUNCE_MS);
+  expect(await stepReads(page)).toBe(1);
+  await answerHeldWrite(page, null);
+  const newer = { 'item-2': { content: 'Leitung spülen' } };
+  await page.evaluate((steps) => window.uiContractRenderSteps?.(steps), newer);
+  await expect(page.getByRole('checkbox', { name: 'Leitung spülen' })).toBeVisible();
+  await page.evaluate(() => window.uiContractReleaseInstructionRead());
+  await expect.poll(() => stepReads(page)).toBe(2);
+  await expect(page.getByRole('checkbox', { name: 'Leitung spülen' })).toBeVisible();
+  await page.evaluate((steps) => window.uiContractReleaseInstructionRead(steps), newer);
+  await expect(page.getByRole('checkbox', { name: 'Leitung spülen' })).toBeVisible();
+  await expect(valve(page)).toBeChecked();
+});
+
+test('a failed list read keeps the rows, and the page refresh of the same event is already asked for', async ({
+  page,
+}) => {
+  await openJob(page);
+  await valve(page).click();
+  await expectHeldWrite(page, TICK);
+  await emitStep(page, 'item-2', OTHER_STAMP);
+  await page.clock.runFor(REALTIME_DEBOUNCE_MS);
+  expect(await stepReads(page)).toBe(1);
+  await page.evaluate(() => window.uiContractFailInstructionRead());
+  await expect(valve(page)).toBeChecked();
+  await expect(pipe(page)).toBeVisible();
+  expect(await pageReads(page)).toBe(1);
+  await answerHeldWrite(page, null);
+});
+
 test('a colleague’s change to the step being ticked refreshes the page once the tick is saved', async ({
   page,
 }) => {
@@ -185,6 +251,34 @@ test.describe('Back', () => {
       await go(page, 'Zurück', 'Übergabe');
       await settle(page);
       expect(await pageReads(page), 'and only once').toBe(2);
+    });
+
+    test(`a page ${how} still owes the refresh when it was left before the refresh was done`, async ({
+      page,
+    }) => {
+      await openPages(page);
+      await go(page, 'Auftrag öffnen', 'Auftrag');
+      await saveTick(page);
+      await go(page, 'Zurück', 'Übergabe');
+      await go(page, 'Leitung öffnen', 'Leitung');
+      await go(page, 'Zurück', 'Übergabe');
+      expect(await pageReads(page), 'left before the debounce ended').toBe(0);
+      await page.evaluate(() => {
+        window.uiContractHoldRefresh = true;
+      });
+      await settle(page);
+      expect(await pageReads(page)).toBe(1);
+      await go(page, 'Leitung öffnen', 'Leitung');
+      await page.evaluate(() => {
+        window.uiContractHoldRefresh = false;
+      });
+      await go(page, 'Zurück', 'Übergabe');
+      await settle(page);
+      expect(await pageReads(page), 'the refresh was discarded with the page').toBe(2);
+      await go(page, 'Leitung öffnen', 'Leitung');
+      await go(page, 'Zurück', 'Übergabe');
+      await settle(page);
+      expect(await pageReads(page), 'done once').toBe(2);
     });
 
     test(`the ticked page ${how} shows its tick and refreshes nothing`, async ({ page }) => {

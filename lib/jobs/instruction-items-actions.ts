@@ -456,7 +456,7 @@ export async function deleteJobInstructionItem(
 
 export async function toggleJobInstructionItemCompletion(
   rawInput: ToggleJobInstructionItemCompletionInput,
-): Promise<ToggleJobInstructionItemCompletionResult> {
+): Promise<ToggleJobInstructionItemCompletionResult & { tickedAt?: string | null }> {
   const parsedInput = toggleItemSchema.safeParse(rawInput);
   if (!parsedInput.success) return { success: false, error: 'invalid_input' };
   const input = parsedInput.data;
@@ -464,7 +464,7 @@ export async function toggleJobInstructionItemCompletion(
   if (!context.success) return context;
 
   const nextCompleted = input.isCompleted ?? !context.item.is_completed;
-  const { error } = await context.admin.rpc('set_instruction_item_completion', {
+  const { data: savedVersion, error } = await context.admin.rpc('set_instruction_item_completion', {
     p_organization_id: context.orgId,
     p_actor_id: context.userId,
     p_instruction_item_id: context.item.id,
@@ -493,8 +493,15 @@ export async function toggleJobInstructionItemCompletion(
     context.item.last_status_changed_by,
     context.userId,
   ]);
-  if (!saved.success || context.isManagerOrAbove) return saved;
-  return { success: true, item: sanitizeFieldInstructionItem(saved.item) };
+  if (!saved.success) return saved;
+  // The transaction of this tick; null when it changed nothing, or when somebody changed the state after it.
+  const isOwnState =
+    savedVersion > context.item.completion_version && savedVersion === saved.item.completionVersion;
+  return {
+    success: true,
+    item: context.isManagerOrAbove ? saved.item : sanitizeFieldInstructionItem(saved.item),
+    tickedAt: isOwnState ? saved.item.lastStatusChangedAt : null,
+  };
 }
 
 export async function reorderJobInstructionItems(

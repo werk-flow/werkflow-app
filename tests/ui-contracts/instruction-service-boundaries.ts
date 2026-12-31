@@ -44,8 +44,10 @@ async function saveStep(
   const { itemId, ...change } = input;
   const step = instructionSteps.find(({ id }) => id === itemId);
   // As the database counts it: every change of a step's state raises its version.
-  const completionVersion = (step?.completionVersion ?? 0) + (change.isCompleted === undefined ? 0 : 1);
-  return { success: true, item: { ...step, ...change, completionVersion } };
+  const isTick = change.isCompleted !== undefined;
+  const completionVersion = (step?.completionVersion ?? 0) + (isTick ? 1 : 0);
+  const item = { ...step, ...change, completionVersion };
+  return { success: true, item, ...(isTick && { tickedAt: step?.updatedAt }) };
 }
 
 // The instruction list's server actions. The hydration contracts only tick, edit and move a step,
