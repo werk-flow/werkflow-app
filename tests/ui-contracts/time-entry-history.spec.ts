@@ -1,6 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
+import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
+import type { PlannedCorrectionVisit } from '@/lib/time-corrections/types';
+import type {} from './correction-timeline-boundaries';
 
 const activityChanges = ['Zeit aufteilen', 'Tätigkeit ändern', 'Auftrag ändern'];
 const edgeChoices = ['Zeit ändern', 'Zeit entfernen', ...activityChanges];
@@ -85,7 +88,8 @@ for (const role of ['admin', 'buero', 'employee'] as const) {
       await drive.getByRole('button', { name: 'Korrigieren', exact: true }).click();
       await expect(reason).toBeVisible();
       await expect(kind).toHaveCount(0);
-      await page.getByRole('button', { name: 'Abbrechen' }).click();
+      // A phone closes the form with its X alone.
+      await page.getByRole('button', { name: role === 'admin' ? 'Abbrechen' : 'Schließen' }).click();
       await expect(page.getByRole('button', { name: 'Tätigkeit danach korrigieren' })).toHaveCount(2);
     }
     const name = role === 'employee' ? 'Korrigieren' : 'Tätigkeit danach korrigieren';
@@ -142,9 +146,11 @@ for (const role of ['admin', 'buero'] as const) {
     await expect(time('Neue Zeit')).toHaveText('12:00');
     await kind.click();
     await page.getByRole('option', { name: 'Zeit aufteilen' }).click();
-    await expect(time('Beginn')).toHaveText('10:00');
+    // The recorded start and end stand as facts: only „Zeit ändern“ moves them.
+    await expect(page.getByRole('definition')).toHaveText(['07.09.2026, 10:00', '07.09.2026, 12:00']);
+    await expect(time('Beginn')).toHaveCount(0);
+    await expect(time('Ende')).toHaveCount(0);
     await expect(time('Trennzeit')).toHaveText('11:00');
-    await expect(time('Ende')).toHaveText('12:00');
     await kind.click();
     await page.getByRole('option', { name: 'Zeit ändern' }).click();
     await expect(time('Neue Zeit')).toHaveText('12:00');
@@ -283,6 +289,25 @@ for (const timing of ['before', 'during']) {
   });
 }
 
+test('a refresh that already names the sent correction leaves its form until the answer', async ({
+  page,
+}) => {
+  await correctDuringRefresh(page, 'correction:day:drive', 'Tätigkeit danach korrigieren');
+  const dialog = page.getByRole('dialog');
+  await page.getByRole('combobox', { name: 'Art der Zeitkorrektur' }).click();
+  await page.getByRole('option', { name: 'Zeit aufteilen' }).click();
+  await dialog.getByRole('textbox', { name: /Grund/ }).fill('Fahrt aufteilen');
+  const save = dialog.getByRole('button', { name: 'Speichern' });
+  await save.click();
+  await expect.poll(() => page.evaluate(() => window.calendarWriteContract.calls.length)).toBe(1);
+  await page.evaluate(() => window.finishHistoryRefresh('pending'));
+  await expect(row(page, 'worker:0:0:clock_in')).toContainText('Ausstehend');
+  await expect(save).toHaveAttribute('aria-busy', 'true');
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await page.evaluate(() => window.calendarWriteContract.complete(0, 'success'));
+  await expect(dialog).toHaveCount(0);
+});
+
 /**
  * Measure both dates in the same frame. A date keeps the width of its digits, so a narrower
  * field pushes it over the gap towards the next one.
@@ -389,4 +414,113 @@ test('desktop history filters keep inline dates editable in the narrow office pa
   await expect(start).toContainText('10.08.2026');
   await expect(end).toContainText('23.09.2026');
   await expect(status).toHaveAccessibleName('Status: Alle');
+});
+
+async function answerVisits(page: Page, visits: PlannedCorrectionVisit[]): Promise<void> {
+  const timeline = page.getByRole('region', { name: 'Ablauf des Tages' });
+  await expect(timeline).toHaveAttribute('aria-busy', 'true');
+  await expect.poll(() => page.evaluate(() => window.uiContractPlannedVisits.answers.length)).toBe(1);
+  await page.evaluate((planned) => {
+    window.uiContractPlannedVisits.answers.pop()?.({ success: true, visits: planned });
+  }, visits);
+  await expect(timeline).toHaveAttribute('aria-busy', 'false');
+}
+
+/** Where every field label of the open form stands on the screen, by its words. */
+async function labelTops(page: Page, labels: readonly string[]): Promise<number[]> {
+  const dialog = page.getByRole('dialog', { name: 'Zeitkorrektur', exact: true });
+  return Promise.all(
+    labels.map(async (label) => {
+      const box = await dialog.getByText(new RegExp(`^${label}( \\*)?$`)).boundingBox();
+      if (!box) throw new Error(`No label „${label}“.`);
+      return box.y;
+    }),
+  );
+}
+
+for (const width of [320, 375, 768, 1280, 1920]) {
+  test(`the correction form at ${width} px shows its labels while it loads and keeps them in place`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 1100 });
+    await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
+    await openContractFixture(page, 'entry-history-buero', { stylesheet: true, extraCss: appFonts() });
+    await page.evaluate(() => {
+      window.holdCorrectionOptions = true;
+    });
+    const dialog = page.getByRole('dialog', { name: 'Zeitkorrektur', exact: true });
+    for (const { open, labels } of [
+      {
+        open: row(page, 'correction:day:start').getByRole('button', { name: 'Korrigieren', exact: true }),
+        labels: ['Korrektur', 'Neue Zeit', 'Grund'],
+      },
+      {
+        open: page.getByRole('button', { name: 'Zeit nachtragen', exact: true }),
+        labels: [
+          'Person',
+          'Datum',
+          'Ablauf des Tages',
+          'Tätigkeit 1',
+          'Art',
+          'Von',
+          'Bis',
+          'Auftrag',
+          'Grund',
+        ],
+      },
+    ]) {
+      await open.click();
+      await expect(dialog.getByRole('textbox')).toHaveCount(0);
+      const waiting = await labelTops(page, labels);
+      await page.evaluate(() => window.releaseCorrectionOptions());
+      await expect(dialog.getByRole('textbox', { name: /Grund/ })).toBeAttached();
+      const expectInPlace = async () => {
+        const ready = await labelTops(page, labels);
+        for (const [index, label] of labels.entries())
+          expect(Math.abs((ready[index] ?? 0) - (waiting[index] ?? 0)), label).toBeLessThanOrEqual(8);
+      };
+      await expectInPlace();
+      if (labels.includes('Ablauf des Tages')) {
+        await answerVisits(page, []);
+        await expectInPlace();
+      }
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+    }
+  });
+}
+
+test('a correction takes back an error with the next change of its field', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
+  await openContractFixture(page, 'entry-history-employee', { stylesheet: true });
+  await row(page, 'correction:day:drive').getByRole('button', { name: 'Korrigieren', exact: true }).click();
+  const reason = page.getByRole('textbox', { name: /Grund/ });
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Bitte gib einen Grund an.');
+  await expect(reason).toBeFocused();
+  await reason.fill('E');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('added time on a closed day takes its error back with the next change of an activity', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-09-09T18:00:00Z'));
+  await page.addInitScript(() => {
+    window.uiContractClosedPeriods = [{ startDate: '2026-09-01', endDate: '2026-09-30' }];
+  });
+  await openContractFixture(page, 'entry-history-buero', { stylesheet: true });
+  await page.getByRole('button', { name: 'Zeit nachtragen', exact: true }).click();
+  await answerVisits(page, [
+    { jobId: 'contract-job', startAt: '2026-09-09T06:00:00.000Z', endAt: '2026-09-09T10:00:00.000Z' },
+  ]);
+  const dialog = page.getByRole('dialog', { name: 'Zeitkorrektur', exact: true });
+  await dialog.getByRole('textbox', { name: /Grund/ }).fill('Vergessen');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  const closed = dialog.getByText(SHARED_FAILURE_MESSAGES.period_closed, { exact: true });
+  await expect(closed).toBeVisible();
+  await dialog.getByRole('group', { name: 'Bis', exact: true }).focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(closed).toHaveCount(0);
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
 });

@@ -53,7 +53,9 @@ export const contractReplacements: BunPlugin = {
       if (
         args.importer.endsWith('auth-url-boundaries.tsx') ||
         args.importer.endsWith('reset-password-form.tsx') ||
-        args.importer.endsWith('otp-form.tsx')
+        args.importer.endsWith('otp-form.tsx') ||
+        // „Eintrag Details“ reads the job it links to.
+        args.importer.endsWith('use-entry-details-resolved-job.ts')
       )
         return { path: join(repository, 'lib/supabase/client.ts') };
     });
@@ -484,8 +486,8 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('office-start-sections.tsx') ||
         args.importer.endsWith('owner-start.tsx') ||
         args.importer.endsWith('text-link.tsx') ||
+        args.importer.endsWith('entry-details-summary.tsx') ||
         args.importer.endsWith('delete-org-dialog.tsx') ||
-        args.importer.endsWith('shared/section.tsx') ||
         args.importer.endsWith('client-duplicate-matches.tsx') ||
         args.importer.endsWith('standalone-screen.tsx') ||
         args.importer.endsWith('cancelled-checkout.tsx') ||
@@ -866,10 +868,11 @@ export const contractReplacements: BunPlugin = {
     });
     builder.onResolve({ filter: /^next\/link$/ }, (args) => {
       if (
-        args.importer.endsWith('worker-start-sections.tsx') ||
-        args.importer.endsWith('worker-start-current.tsx')
+        args.importer.endsWith('shared/section.tsx') ||
+        args.importer.endsWith('shared/list-day.tsx') ||
+        args.importer.endsWith('shared/list-day-visit.tsx')
       )
-        return { path: join(import.meta.dir, 'sidebar-service-boundaries.tsx') };
+        return { path: join(import.meta.dir, 'prefetch-link-boundary.tsx') };
     });
     // The pathname of the `(auth)` layout's landing wipe, moved by the spec.
     builder.onResolve({ filter: /^next\/navigation$/ }, (args) => {

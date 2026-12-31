@@ -356,13 +356,18 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.shards || '[]') }}
     steps:
       # The stack's images, the pinned Playwright image, the build and a capture group's screenshots
-      # filled a runner's disk (2026-10-31: 98 MB left, then Chromium crashed). The image's unused
-      # toolchains hold far more than the shard needs.
+      # filled a runner's disk (2026-10-31: 98 MB left, then Chromium crashed). Removing the image's
+      # unused toolchains frees 19 GB and takes 1 to 2 minutes, so only a runner with less than
+      # 60 GB free, or one whose free space can't be read, does it.
       - name: Free the runner's disk
+        shell: bash
         run: |
-          df --human-readable /
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          df --human-readable /
+          df --human-readable / || true
+          free=$(df --output=avail --block-size=1 / | tail -n 1 | tr -cd '0-9') || free=0
+          if [ "${free:-0}" -lt $((60 * 1024 ** 3)) ]; then
+            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+            df --human-readable / || true
+          fi
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/local-stack
@@ -377,6 +382,10 @@ jobs:
         with:
           job: browser
           shard: ${{ matrix.shard }}
+      # What the shard used: the 60 GB above must stay well over it.
+      - name: Show the disk space left
+        if: always()
+        run: df --human-readable / || true
 
   # One job with four needs would wait for the slowest. Check the direct result too because
   # failure() includes Plan. always() lets the cancel step finish so the notice can read its result.

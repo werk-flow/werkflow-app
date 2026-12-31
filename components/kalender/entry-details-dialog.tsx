@@ -1,23 +1,14 @@
 'use client';
 
-import { useEffectEvent, useId, useLayoutEffect, useState } from 'react';
+import { useEffectEvent, useLayoutEffect, useState } from 'react';
 import { useBusyIds } from '@/hooks/use-busy-id';
-import { useRouter } from 'next/navigation';
-import {
-  Dialog,
-  DialogContent,
-  DialogBody,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
 import { useClosedTimePeriods } from '@/components/zeiterfassung/use-closed-time-periods';
 import { useTimeApprovalHolder } from '@/components/zeiterfassung/use-time-approval-holder';
-import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
+import { ErrorText } from '@/components/ui/error-text';
 import type { WorkSession } from '@/lib/time-tracking/types';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import type { OrgRole } from '@/lib/roles';
 import {
   deleteEntryDetailsBlock,
@@ -25,13 +16,14 @@ import {
   type EntryDetailsActionId,
   type EntryDetailsCommandContext,
 } from './entry-details-commands';
-import { EntryDetailsContent } from './entry-details-content';
-import { EntryDetailsManageActions, EntryDetailsReviewActions } from './entry-details-footer-actions';
+import { EntryDetailsFacts, EntryDetailsFields } from './entry-details-content';
+import { EntryDetailsManageActions } from './entry-details-footer-actions';
 import { getEntryDetailsDescription } from './entry-details-labels';
 import { getEntryDetailsPermissions } from './entry-details-permissions';
 import { saveEntryDetailsEdit } from './entry-details-save';
 import { useEntryDetailsDisplayedBreaks } from './use-entry-details-displayed-breaks';
 import { useEntryDetailsDraft } from './use-entry-details-draft';
+import { useEntryDetailsFocus } from './use-entry-details-focus';
 import { useEntryDetailsResolvedJob } from './use-entry-details-resolved-job';
 import { useEntryDetailsSession } from './use-entry-details-session';
 
@@ -66,10 +58,8 @@ function useEntryDetailsDialog({
   // the other footer buttons only lock (feedback canon: edit from a dialog).
   const { run: runAction, isBusy, anyBusy: isPending } = useBusyIds<EntryDetailsActionId>();
   const { showBanner } = useBanner();
-  const router = useRouter();
   const snapshot = useEntryDetailsSession(session);
   const { resolvedJob, jobDetailUrl } = useEntryDetailsResolvedJob({ open, session, jobName });
-  const editFormId = useId();
   const closedPeriods = useClosedTimePeriods(snapshot.entryOrganizationId, open);
   const approvalHolder = useTimeApprovalHolder(snapshot.entryOrganizationId, open && !reviewOnCard);
   const { canEdit, editsByCorrectionOnly, canApprove, pendingEntries, hasPendingEntry, inClosedPeriod } =
@@ -83,6 +73,7 @@ function useEntryDetailsDialog({
     });
   const draft = useEntryDetailsDraft({ open, startInEditMode: startInEditMode && canEdit, snapshot });
   const breaks = useEntryDetailsDisplayedBreaks(snapshot, draft);
+  useEntryDetailsFocus(draft);
 
   const commandContext: EntryDetailsCommandContext = {
     runAction,
@@ -102,20 +93,14 @@ function useEntryDetailsDialog({
   const handleDelete = () => deleteEntryDetailsBlock(commandContext, snapshot, draft);
   const handleReview = (decision: 'approved' | 'rejected') =>
     reviewEntryDetailsEntries(commandContext, pendingEntries, decision);
-  const handleNavigate = (url: string) => {
-    onOpenChange(false);
-    router.push(url);
-  };
 
   return {
     isBusy,
     isPending,
     snapshot,
-    editFormId,
     canEdit,
     canApprove: !reviewOnCard && canApprove,
     hasPendingEntry,
-    inClosedPeriod,
     draft,
     handleSaveEdit,
     handleDelete,
@@ -128,7 +113,14 @@ function useEntryDetailsDialog({
       jobDetailUrl,
       canEdit,
       editsByCorrectionOnly,
-      onNavigate: handleNavigate,
+      inClosedPeriod,
+      isPending,
+      // Only the office opens a person's page.
+      employeeDetailUrl:
+        snapshot.entryUserId && canDoOfficeWork(currentUserRole)
+          ? `/mitarbeiter/${snapshot.entryUserId}`
+          : null,
+      onNavigate: () => onOpenChange(false),
     },
   };
 }
@@ -158,86 +150,68 @@ export { EntryDetailsHost as EntryDetailsDialog };
 function EntryDetailsDialog(props: EntryDetailsDialogProps) {
   const { open, onOpenChange, session } = props;
   const details = useEntryDetailsDialog(props);
-  const { isBusy, isPending, snapshot, editFormId, canEdit, canApprove, draft, handleSaveEdit } = details;
-  const { isEditing, handleStartEdit, handleCancelEdit } = draft;
+  const { isBusy, isPending, snapshot, canEdit, canApprove, draft } = details;
+  const { isEditing, error } = draft;
   const reportEditing = useEffectEvent((editing: boolean) => props.onEditingChange?.(editing));
   useLayoutEffect(() => {
     reportEditing(open && isEditing);
   }, [open, isEditing]);
 
-  const { totalWorkMinutes } = details.contentProps.breaks;
-  const entryContent = <EntryDetailsContent session={session} {...details.contentProps} />;
-
+  const content = { session, ...details.contentProps };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} pending={isPending}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Eintrag Details</DialogTitle>
-          <DialogDescription>
-            {getEntryDetailsDescription(session, snapshot.isOrphan, totalWorkMinutes)}
-          </DialogDescription>
-        </DialogHeader>
-
-        <DialogBody className="space-y-4">
-          {details.inClosedPeriod && (
-            <p className="text-sm text-muted-foreground">{SHARED_FAILURE_MESSAGES.period_closed}</p>
-          )}
-          {isEditing ? (
-            <form
-              id={editFormId}
-              onSubmit={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                if (isPending || !isEditing) return;
-                handleSaveEdit();
-              }}
-              noValidate
-              className="space-y-4"
-            >
-              {entryContent}
-            </form>
-          ) : (
-            entryContent
-          )}
-        </DialogBody>
-
-        <DialogFooter className="flex-col gap-2 sm:flex-row">
-          {canApprove && !isEditing && (
-            <EntryDetailsReviewActions
-              isPending={isPending}
-              isBusy={isBusy}
-              onReview={details.handleReview}
-            />
-          )}
-
-          {canEdit && !isEditing && (
-            <EntryDetailsManageActions
-              isPending={isPending}
-              isBusy={isBusy}
-              hasPendingEntry={details.hasPendingEntry}
-              onStartEdit={handleStartEdit}
-              onDelete={details.handleDelete}
-            />
-          )}
-
-          {isEditing && (
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleCancelEdit}
-                disabled={isPending}
-              >
-                Abbrechen
-              </Button>
-              <Button pending={isBusy('save')} type="submit" form={editFormId} size="sm" disabled={isPending}>
-                Speichern
-              </Button>
-            </div>
-          )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Eintrag Details"
+      description={getEntryDetailsDescription(
+        session,
+        snapshot.isOrphan,
+        details.contentProps.breaks.totalWorkMinutes,
+      )}
+      showDescriptionOnPhone
+      state={
+        isEditing
+          ? {
+              kind: 'form',
+              // „Abbrechen“ leads back to the facts, so it stays on the phone too: the X closes the dialog.
+              cancel: false,
+              secondaryAction: { label: 'Abbrechen', onClick: draft.handleCancelEdit, variant: 'ghost' },
+              form: {
+                kind: 'ready',
+                sections: [{ fields: <EntryDetailsFields {...content} /> }],
+                onSubmit: details.handleSaveEdit,
+                submit: { label: 'Speichern', pending: isPending },
+                error,
+              },
+            }
+          : {
+              kind: 'ready',
+              content: (
+                <>
+                  <EntryDetailsFacts {...content} />
+                  <ErrorText className="mt-4">{error}</ErrorText>
+                </>
+              ),
+              footer:
+                canEdit || canApprove
+                  ? {
+                      pending: isPending,
+                      buttons: (
+                        <EntryDetailsManageActions
+                          isPending={isPending}
+                          isBusy={isBusy}
+                          canEdit={canEdit}
+                          canApprove={canApprove}
+                          hasPendingEntry={details.hasPendingEntry}
+                          onStartEdit={draft.handleStartEdit}
+                          onReview={details.handleReview}
+                          onDelete={details.handleDelete}
+                        />
+                      ),
+                    }
+                  : undefined,
+            }
+      }
+    />
   );
 }
