@@ -178,3 +178,31 @@ assert.deepEqual(await actions.toggleJobInstructionItemCompletion({ itemId: fore
   error: 'item_not_found',
 });
 assert.equal(world.rpcCalls.length, callsBeforeForeignToggle, 'a foreign item reaches no database function');
+
+// Each of these changes what the page around the list shows, so its answer renders the page. A tick
+// changes its own row alone and answers with it: the page it was made on is never rendered for it.
+signInAs(world, 'buero');
+const createdId = itemIds[1] ?? '';
+world.rpc = () => ({ data: createdId, error: null });
+const changes = {
+  reorderJobInstructionItems: () => actions.reorderJobInstructionItems({ jobId, itemIds: reversed }),
+  reorderProjectInstructionItems: () => actions.reorderProjectInstructionItems({ projectId, itemIds: [] }),
+  createJobInstructionItem: () => actions.createJobInstructionItem({ jobId, content: 'Neu' }),
+  createProjectInstructionItem: () => actions.createProjectInstructionItem({ projectId, content: 'Neu' }),
+  updateJobInstructionItemContent: () =>
+    actions.updateJobInstructionItemContent({ itemId: createdId, content: 'Neu' }),
+  updateInstructionItemDetails: () =>
+    actions.updateInstructionItemDetails({
+      itemId: createdId,
+      itemKind: 'checklist',
+      requirementState: 'required',
+      evidence: [],
+      predecessorItemIds: [],
+    }),
+  deleteJobInstructionItem: () => actions.deleteJobInstructionItem({ itemId: createdId }),
+};
+for (const [name, change] of Object.entries(changes)) {
+  world.revalidations.length = 0;
+  await change();
+  assert.deepEqual(world.revalidations, ['/auftraege', '/mitarbeiter'], name);
+}

@@ -30,13 +30,8 @@ import { MaintenanceCoverageDocumentsDialog } from './maintenance-coverage-docum
 import { MaintenanceCoverageFollowUpDialog } from './maintenance-coverage-follow-up-dialog';
 import { MaintenanceCreateDialogs, type MaintenanceCreation } from './maintenance-create';
 import { MaintenanceDueActionDialog } from './maintenance-due-action-dialog';
-import {
-  MaintenanceCoverageList,
-  MaintenanceDueFilter,
-  MaintenanceDueList,
-  type DueAction,
-  type MaintenanceCoverage,
-} from './maintenance-lists';
+import { MaintenanceDueFilter, MaintenanceDueList, type DueAction } from './maintenance-due-list';
+import { MaintenanceCoverageList, type MaintenanceCoverage } from './maintenance-lists';
 import { MaintenancePlanCards, type PlanAction } from './maintenance-plan-cards';
 import { MaintenancePlanDialogs } from './maintenance-plan-dialogs';
 import { useMaintenancePendingCreates } from './use-maintenance-pending-creates';

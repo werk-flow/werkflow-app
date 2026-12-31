@@ -21,7 +21,6 @@ function result(job: CiJob, overrides: Partial<CiResult> = {}): CiResult {
     groups: [],
     planReason: 'Selection by diff',
     reusedFrom: null,
-    listGrowthApproved: false,
     producer: 'github-actions',
     runUrl: null,
     startedAt: '2026-11-20T20:00:00.000Z',
