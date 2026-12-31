@@ -1,0 +1,197 @@
+tests/ui-contracts/inventory-list.spec.ts#1	rows	no	Drop the desktop cell height limit. Losing the transfer action when switching between skeleton and article rows would strand office users.	nothing, accepted
+tests/ui-contracts/inventory-list.spec.ts#2	keep	yes	Using all overview items instead of planned IDs leaks unrelated articles, and rounding hides a real shortage on either layout.	-
+tests/ui-contracts/inventory-list.spec.ts#3	rows	yes	Drop the exact Lagerübersicht sentence. A partial page can undercount articles or present reserved stock as available.	nothing, accepted
+tests/ui-contracts/inventory-list.spec.ts#4	keep	no	Replacing the retry region when the lazy order list resolves loses keyboard focus or hides a waiting basket.	-
+tests/ui-contracts/inventory-list.spec.ts#5	keep	no	The list can link to the wrong order or lose basket access while switching between phone, table and preview layouts.	-
+tests/ui-contracts/inventory-list.spec.ts#6	keep	no	A sidebar can push movement reasons offscreen or loading can lose the job link in the real office frame.	-
+tests/ui-contracts/inventory-list.spec.ts#7	rows	no	Drop the exact guidance sentence. Keep the absent article check because an empty ID list can mistakenly fall back to all articles.	nothing, accepted
+tests/ui-contracts/inventory-list.spec.ts#8	keep	no	A failed history refresh could discard movements, leave stale links actionable or keep the recovered list inert.	-
+tests/ui-contracts/inventory-list.spec.ts#9	rows	yes	Drop button edge equality and status offset. Keep numbered location separation, transfer count and the reservation breakdown to prevent misreading stock.	nothing, accepted
+tests/ui-contracts/inventory-list.spec.ts#10	keep	yes	Article creation can round thousandths in the confirmation, pending row or saved row independently, misleading users about the initial booking.	-
+tests/ui-contracts/inventory-list.spec.ts#11	keep	no	Closing a preview can lose keyboard focus, or changing tabs can leave the previous article selected after its row disappears.	-
+tests/ui-contracts/inventory-list.spec.ts#12	keep	yes	A refused adjustment can lose the entered quantity or a successful write can update the preview before confirmed stock reaches both views.	-
+tests/ui-contracts/inventory-list.spec.ts#13	keep	no	After the last basket disappears, an error can leave its retry without a named region or hide healthy orders.	-
+tests/ui-contracts/inventory-list.spec.ts#14	keep	no	An initial failure can suppress one of two retries or allow repeated keyboard submissions before the read returns.	-
+tests/ui-contracts/inventory-list.spec.ts#15	keep	no	Simultaneous failures can leave stale links focusable or put either retry inside inert content, preventing recovery.	-
+tests/ui-contracts/inventory-list.spec.ts#16	keep	no	A single failed read can disable the healthy region or leave the selected stale order actionable through the preview.	-
+tests/ui-contracts/inventory-movements.spec.ts#1	keep	no	Confusing no history with no matches can hide the reset action or leave date and page filters behind.	-
+tests/ui-contracts/inventory-movements.spec.ts#2	rows	no	Drop the half-screen minimum width. Keep date visibility, overflow, range reset and keyboard focus after closing the filter sheet.	nothing, accepted
+tests/ui-contracts/inventory-movements.spec.ts#3	keep	no	Vanished pages can present misleading empty results instead of the way back in either independently rendered list.	-
+tests/ui-contracts/inventory-movements.spec.ts#4	rows	yes	Drop the destination line-height calculation and [1,1] assertion. Stock corrections and job use must show different signed changes and balances.	nothing, accepted
+tests/ui-contracts/inventory-movements.spec.ts#5	rows	no	Drop the Range measurement and one-line assertion. Keep basket destination, uncertain order status and the filter change and reset navigation.	nothing, accepted
+tests/ui-contracts/inventory-movements.spec.ts#6	delete	no	Fixed heights and relative coordinates prescribe one stock row layout. A different arrangement still lets employees transfer stock.	tests/ui-contracts/inventory-movements.spec.ts#8 exercises the transfer
+tests/ui-contracts/inventory-movements.spec.ts#7	rows	no	Drop the trailer border assertion. A vanished article page must return to the last valid page of the correct location.	nothing, accepted
+tests/ui-contracts/inventory-movements.spec.ts#8	keep	yes	Submitting a stale transfer can move stock despite a failed read. Retry must preserve the note and isolate other pages.	-
+tests/ui-contracts/inventory-movements.spec.ts#9	rows	no	Drop 375 and 1280 widths already measured on the employee page. Keep 320, 768 and 1920 for narrower and breakpoint layouts.	tests/audit/layout/skeletons-field.spec.ts @AUDIT-LAYOUT-SKELETON field employee--inventar
+tests/ui-contracts/inventory-movements.spec.ts#10	delete	no	Four screenshots have no comparison. Empty history visibility is already asserted with the reset behavior.	tests/ui-contracts/inventory-movements.spec.ts#1
+tests/ui-contracts/inventory-omd-prices.spec.ts#1	keep	yes	A held quote can let the article dialog close or switch tabs mid-fetch, losing the result, focus or confirmation feedback.	-
+tests/ui-contracts/inventory-omd-prices.spec.ts#2	keep	yes	A late quote can steal focus so Enter discards the preview instead of saving the typed price in cents.	-
+tests/ui-contracts/inventory-omd-prices.spec.ts#3	keep	yes	Failed confirmation can clear the manual amount, submit the wrong form or leave no way to retry or discard the quote.	-
+tests/ui-contracts/inventory-omd-prices.spec.ts#4	keep	yes	Repeated Enter can accept an unseen revised article price when focus stays on the confirmation.	-
+tests/ui-contracts/inventory-omd-prices.spec.ts#5	keep	yes	Closing the article editor can leave the pending wholesaler price import active instead of abandoning its draft.	-
+tests/ui-contracts/inventory-omd-prices.spec.ts#6	keep	yes	A rapid second tap can accept the replacement price fingerprint through the article panel’s separate confirmation button.	-
+tests/ui-contracts/inventory-omd-prices.spec.ts#7	keep	yes	Bulk confirmation can mistake a repeated tap, held pointer or overlapping release for consent to the newly priced batch.	-
+tests/ui-contracts/inventory-omd-prices.spec.ts#8	keep	yes	The bulk dialog can submit changed prices on repeated Enter without requiring the user to focus confirmation again.	-
+tests/ui-contracts/inventory-omd-prices.spec.ts#9	keep	yes	Bulk refresh can lose the timeout cursor, dismiss a refused preview or report success before a retry actually succeeds.	-
+tests/ui-contracts/inventory-omd-prices.spec.ts#10	keep	yes	Partial price reads can report misleading progress, allow dismissal mid-fetch, omit refused articles or leave the discarded batch active.	-
+tests/ui-contracts/inventory-order-columns.spec.ts#1	rows	no	Drop the exact [84,22] size and six-header count. Retain keyboard scrolling at 768px, overflow and loading alignment checks.	nothing, accepted
+tests/ui-contracts/inventory-record-loading.spec.ts#1	keep	yes	A missing shop flag can look like an unplaced order, risking duplicate purchases. Loaded records must expose the correct next action.	-
+tests/ui-contracts/inventory-record-loading.spec.ts#2	keep	yes	An unconfirmed order or discarded local basket can wrongly imply that the wholesaler received no order, prompting a duplicate purchase.	-
+tests/ui-contracts/inventory-stock-count.spec.ts#1	keep	yes	Filtered invalid drafts can stay hidden or focus can jump to an unrelated invalid control instead of the first rendered count error.	-
+tests/ui-contracts/inventory-stock-count.spec.ts#2	rows	yes	Drop only the textbox height loop. Rejected quantities and their errors must survive stock refresh and resizing with one reachable review action.	nothing, accepted
+tests/ui-contracts/inventory-stock-count.spec.ts#3	keep	yes	A second mouse or touch release on the replacement button can book inventory without a distinct confirmation after review.	-
+tests/ui-contracts/inventory-stock-count.spec.ts#4	keep	yes	Rechecking changed stock can hide a now-matching item or still count it as a discrepancy.	-
+tests/ui-contracts/inventory-unit.spec.ts#1	keep	yes	A card or table row can hide an unsupported legacy unit or incorrectly flag valid units before users edit quantities.	-
+tests/ui-contracts/inventory-unit.spec.ts#2	keep	yes	A failed read can destroy an unsaved article or show the previous query’s inventory under different filters.	-
+tests/ui-contracts/inventory-unit.spec.ts#3	keep	no	A retry can reenable before the held read returns or remain disabled after another failure.	-
+tests/ui-contracts/inventory-unit.spec.ts#4	keep	no	Starting from an unfiltered list can announce the total as the new filtered count before any matching read.	-
+tests/ui-contracts/inventory-unit.spec.ts#5	keep	no	Switching between filters or clearing one can keep announcing a previous single-page result count during navigation.	-
+tests/ui-contracts/inventory-unit.spec.ts#6	rows	yes	Drop the seven and nine cell totals. Keep the compact type and reserved quantity checks and disappearance of duplicate reservation text.	nothing, accepted
+tests/ui-contracts/inventory-unit.spec.ts#7	rows	yes	Drop the amount line-count measurement. An inactive warehouse must remain visible without offering a stock count.	nothing, accepted
+tests/ui-contracts/inventory-unit.spec.ts#8	rows	yes	Drop the sameEdges measurement and assertion. Keep focus, keyboard direction, rejection of zero and the corrected withdrawal payload.	nothing, accepted
+tests/ui-contracts/inventory-unit.spec.ts#9	keep	no	A disabled decrement can pass the edge tap to the surrounding frame and summon the keyboard while the worker is stepping quantities.	-
+tests/ui-contracts/inventory-unit.spec.ts#10	keep	yes	The form can silently save an unknown unit, fail to focus the invalid selector or persist the label instead of the selected code.	-
+tests/ui-contracts/inventory-unit.spec.ts#11	delete	no	The unreviewed screenshots add no comparison. Both warning and validation are directly asserted in behavioral cases.	tests/ui-contracts/inventory-unit.spec.ts#1 and #10
+tests/ui-contracts/invoice-settings.spec.ts#1	keep	yes	Repeated Enter can duplicate a series update, lose a refused name or retry with the wrong version or numbering values.	-
+tests/ui-contracts/invoice-settings.spec.ts#2	keep	yes	A used series can become removable or allow format changes, or the lock can wrongly prevent renaming and reactivation.	-
+tests/ui-contracts/invoice-settings.spec.ts#3	keep	yes	An eligible series can be deleted during its pending update or stay locked after that update fails.	-
+tests/ui-contracts/invoice-settings.spec.ts#4	keep	yes	Deletion can target an assigned series, race a direct form submission or hide an in-use refusal when the editor collapses.	-
+tests/ui-contracts/invoice-settings.spec.ts#5	keep	yes	New series creation can submit invalid fields or wrong year and starting number, or lose the draft after a duplicate name.	-
+tests/ui-contracts/invoice-settings.spec.ts#6	keep	yes	Inactive series can become selectable or the wrong invoice kind can change. A refused selection must not survive permission loss.	-
+tests/ui-contracts/invoice-settings.spec.ts#7	keep	yes	Reconciling an inactive draft before applying refreshed assignments can overwrite another user’s saved invoice numbering on the next save.	-
+tests/ui-contracts/invoice-settings.spec.ts#8	keep	yes	A late assignment failure can vanish when refreshed values replace the form or permission loss removes its editor.	-
+tests/ui-contracts/invoice-settings.spec.ts#9	keep	yes	A deleted series ID can remain in the save payload or reconciliation can erase unrelated valid choices.	-
+tests/ui-contracts/invoice-settings.spec.ts#10	keep	yes	A role downgrade can leave admin drafts or editable invoice controls visible to office staff.	-
+tests/ui-contracts/invoice-settings.spec.ts#11	keep	yes	A discount can exceed the payment period, be converted to incorrect basis points or disappear after a stale version refusal.	-
+tests/ui-contracts/invoice-settings.spec.ts#12	keep	yes	A release-only refresh can erase payment edits or submit an old version. Changed saved terms must replace the draft.	-
+tests/ui-contracts/invoice-settings.spec.ts#13	keep	yes	The switch can imply approval is disabled before confirmation, hide a refusal or omit the impact on submitted invoices.	-
+tests/ui-contracts/invoice-settings.spec.ts#14	keep	yes	An open series picker can remain actionable during a failed refresh or lose its unsaved selection on recovery.	-
+tests/ui-contracts/invoice-settings.spec.ts#15	keep	yes	Stale invoice forms can still submit programmatically, lose unsaved terms and series, or remain inert after recovery.	-
+tests/ui-contracts/invoice-settings.spec.ts#16	keep	yes	An initial read failure can expose editable invoice defaults when no saved settings are available.	-
+tests/ui-contracts/job-list-filters.spec.ts#1	rows	no	Drop exact scrollHeight equality. A delayed download must keep keyboard focus inside the correct layer and return it to the trigger.	nothing, accepted
+tests/ui-contracts/job-list-filters.spec.ts#2	keep	no	A failed shared download can leave the phone sheet or desktop popover without an operable retry or focus after recovery.	-
+tests/ui-contracts/job-list-filters.spec.ts#3	keep	no	Hovering a second filter can remove the focused retry and strand keyboard users outside the still-open first popover.	-
+tests/ui-contracts/job-list-filters.spec.ts#4	keep	no	Delayed search navigation can eat a trailing space mid-query or reapply an obsolete query after reset.	-
+tests/ui-contracts/job-list-filters.spec.ts#5	keep	no	Calendar selection can close correctly but send the wrong local day or section key to the job list.	-
+tests/ui-contracts/job-list-filters.spec.ts#6	rows	no	Drop parked search and worker bounding-box comparisons. Keep mutually exclusive date modes, independent section queries, reset and focus recovery.	nothing, accepted
+tests/ui-contracts/job-list-filters.spec.ts#7	keep	no	A pending archive search can undo a linked tab and archive state or collapse the section while someone types.	-
+tests/ui-contracts/job-list-filters.spec.ts#8	rows	no	Drop all four search padding checks. Retain the single phone sheet, filter count, selected values, navigation and focus return.	nothing, accepted
+tests/ui-contracts/job-list-filters.spec.ts#9	keep	no	Removing a chip can strand keyboard focus on the document instead of a surviving chip or visible opener.	-
+tests/ui-contracts/job-list-filters.spec.ts#10	rows	no	Drop both hardcoded visual order comparisons. Keep arrow selection, viewport and focus checks on both layouts.	nothing, accepted
+tests/ui-contracts/job-list-filters.spec.ts#11	rows	no	Drop the wide-screen gap and search coordinates. Retain jump visibility and tablet scrolling so parked jobs and clipped statuses remain reachable.	nothing, accepted
+tests/ui-contracts/job-list-filters.spec.ts#12	rows	no	Drop fullWidth and positive gap assertions. Keep loading parity and keyboard traversal, which can select a tab outside the tablet viewport.	nothing, accepted
+tests/ui-contracts/job-list-filters.spec.ts#13	rows	no	Drop the required vertical order of request tabs and search. Keep visible active tabs, reachable filters and invoice control nonoverlap.	nothing, accepted
+tests/ui-contracts/join-requests.spec.ts#1	keep	yes	Approval can target the wrong request, disable unrelated decisions or announce membership and remove the row before server acceptance.	-
+tests/ui-contracts/join-requests.spec.ts#2	keep	yes	A rejected decline can remove a request or imply success instead of keeping its action available with the refusal reason.	-
+tests/ui-contracts/journey-clicks.spec.ts#1	keep	yes	Counting clicks instead of presses misses drags, and conflating application focus with test fills silently corrupts the gated journey total.	-
+tests/ui-contracts/journey-clicks.spec.ts#2	keep	yes	A lingering input event window can hide an extra field interaction from the journey gate when timers are paused.	-
+tests/ui-contracts/journey-clicks.spec.ts#3	keep	yes	Canceled taps or label defaults can disguise later scripted focus, while stopped propagation can double-count a real label action.	-
+tests/ui-contracts/journey-clicks.spec.ts#4	keep	yes	Scanning the underlying page or treating Close as progress can hide a dead-end dialog from the journey audit.	-
+tests/ui-contracts/journey-clicks.spec.ts#5	keep	yes	The final screen can escape inspection if disabled actions, hidden skeletons or breadcrumbs are mistaken for a way forward.	-
+tests/ui-contracts/journey-clicks.spec.ts#6	keep	yes	A visible skeleton during same-document traversal can falsely fail the journey gate or suppress a real back count.	-
+tests/ui-contracts/journey-clicks.spec.ts#7	keep	yes	Full document navigation can lose the back count or attribute a departed page’s dead end to the destination.	-
+tests/ui-contracts/journey-clicks.spec.ts#8	keep	yes	Ignoring native autofocus on a newly loaded document invents a field click and invalidates the journey reference.	-
+tests/ui-contracts/ki-approval.spec.ts#1	keep	yes	Proposal fields can turn untrusted Markdown into actionable links or appear already executed while still awaiting consent.	-
+tests/ui-contracts/ki-approval.spec.ts#2	rows	no	Drop the thread and disclaimer coordinate comparison. Retain one visible disclaimer and access to Hinweise when the composer changes layout.	nothing, accepted
+tests/ui-contracts/ki-approval.spec.ts#3	keep	no	Typing can leave two competing primary actions or disable approval entirely while a message is drafted.	-
+tests/ui-contracts/ki-approval.spec.ts#4	keep	yes	Grouping changes by turn can hide an expired change or make it actionable alongside the pending one.	-
+tests/ui-contracts/ki-approval.spec.ts#5	keep	yes	A flagged phone number can lose its warning in the named preconfirmation list even when the warning text exists elsewhere.	-
+tests/ui-contracts/ki-approval.spec.ts#6	keep	no	Editing a proposal can lose composer focus or overwrite the user’s existing correction draft.	-
+tests/ui-contracts/ki-approval.spec.ts#7	keep	yes	A new message can leave the preceding proposal actionable while the rejection is in flight or never display the denial.	-
+tests/ui-contracts/ki-approval.spec.ts#8	delete	no	All three samples use the same definition list. One-line labels and 150-pixel values prescribe layout without testing a decision or correction.	nothing, accepted
+tests/ui-contracts/ki-approval.spec.ts#9	keep	yes	Virtualizing a receipt can discard a quantity correction or submit the original value or wrong order line during approval.	-
+tests/ui-contracts/ki-approval.spec.ts#10	keep	yes	An approval can leave editing active while pending or fail to replace the proposal with the executed card.	-
+tests/ui-contracts/ki-approval.spec.ts#11	keep	yes	An interrupted decision can leave a permanently busy proposal without its failure reason or usable retry and edit actions.	-
+tests/ui-contracts/ki-approval.spec.ts#12	keep	yes	Expiry can remove a pending decision too early or swallow the eventual failure when the action disappears.	-
+tests/ui-contracts/ki-approval.spec.ts#13	keep	yes	A delayed failure can attach to a newer proposal, hide its actions or disappear instead of reaching the composer alert.	-
+tests/ui-contracts/ki-approval.spec.ts#14	keep	yes	A conflict response can discard updated approval rows or omit the refusal reason, inviting an already executed action.	-
+tests/ui-contracts/ki-approval.spec.ts#15	keep	yes	Switching threads can expose another chat’s pending approval or reenable a second decision before its answer returns.	-
+tests/ui-contracts/ki-approval.spec.ts#16	keep	no	A settled proposal can regain its waiting announcement after switching threads or reopening with a failed read.	-
+tests/ui-contracts/ki-approval.spec.ts#17	keep	no	Updating the running message preview can resurrect an obsolete waiting announcement for an already decided change.	-
+tests/ui-contracts/ki-approval.spec.ts#18	keep	no	A freshly discovered proposal can fail to update the chat link’s accessible description or vanish on navigation.	-
+tests/ui-contracts/ki-approval.spec.ts#19	delete	no	The unit case covers a waiting key beyond the returned rows. The adjacent browser case already checks the accessible waiting indicator.	lib/ui/ki-rows.test.ts#12 and tests/ui-contracts/ki-approval.spec.ts#18
+tests/ui-contracts/ki-approval.spec.ts#20	keep	yes	Settling one of two concurrent approvals can unlock the other thread or apply its executed rows to the wrong chat.	-
+tests/ui-contracts/ki-chat.spec.ts#1	keep	yes	The first message can look saved prematurely, redraw settled blocks on every token or lose its accessible preview after a failed reopen.	-
+tests/ui-contracts/ki-chat.spec.ts#2	keep	yes	The chat can expose partial answers for copying, silently fail clipboard writes or repeat the answer instead of its original question.	-
+tests/ui-contracts/ki-chat.spec.ts#3	keep	yes	Employees can gain planning actions, job ages can drift across Berlin clock changes or expansion can fetch matches beyond the saved answer.	-
+tests/ui-contracts/ki-chat.spec.ts#4	keep	yes	The phone can expose unsupported planning actions to admins or drop the accessible link to the selected job.	-
+tests/ui-contracts/ki-chat.spec.ts#5	keep	no	A job scheduled since the answer can open without an accessible warning, leading to an unintended second visit.	-
+tests/ui-contracts/ki-chat.spec.ts#6	keep	yes	A closed job can open an editable planning form or silently substitute another job from the options.	-
+tests/ui-contracts/ki-chat.spec.ts#7	keep	no	Successful planning removes its trigger and can leave keyboard focus outside the job instead of on its link.	-
+tests/ui-contracts/ki-chat.spec.ts#8	keep	yes	After virtualized rows remount, a booked job can appear plannable again or the user’s expanded matches can collapse.	-
+tests/ui-contracts/ki-chat.spec.ts#9	keep	yes	The planner can submit the initially clicked job after reselection or falsely confirm that row instead of the saved job.	-
+tests/ui-contracts/ki-chat.spec.ts#10	keep	yes	A repeated Enter can approve an updated conflict without deliberate confirmation of the new warning fingerprint in the chat planner.	-
+tests/ui-contracts/ki-chat.spec.ts#11	keep	yes	The answer footer can allow a second request while its proposal is already being approved.	-
+tests/ui-contracts/ki-chat.spec.ts#12	keep	no	Replying to a search result absent from history can replace its title and original timestamp with the new message’s details.	-
+tests/ui-contracts/ki-chat.spec.ts#13	keep	yes	An unsaved refusal can leave a phantom chat, lose text or reuse the wrong command identity after editing.	-
+tests/ui-contracts/ki-chat.spec.ts#14	keep	yes	A spent command can be retried indefinitely with the conflicting ID or be sent to a different thread.	-
+tests/ui-contracts/ki-chat.spec.ts#15	keep	no	Submitting blank text can start a turn or leave the keyboard user without focus and an announced reason.	-
+tests/ui-contracts/ki-chat.spec.ts#16	rows	yes	Drop the data-contract-mark setup and assertion. Keep draft isolation, address, back navigation and reload checks across both chats.	nothing, accepted
+tests/ui-contracts/ki-chat.spec.ts#17	keep	no	A failed reread can leave cached history looking confirmed or fail to restore a usable thread after retry.	-
+tests/ui-contracts/ki-chat.spec.ts#18	keep	yes	A refusal can overwrite a subsequent draft or show its budget error in a different chat.	-
+tests/ui-contracts/ki-chat.spec.ts#19	keep	yes	Losing access can leave private messages, a sidebar entry or a chat address visible after navigating back.	-
+tests/ui-contracts/ki-chat.spec.ts#20	keep	yes	An obsolete denial can evict a valid retried thread just before or after its first saved event.	-
+tests/ui-contracts/ki-chat.spec.ts#21	keep	yes	Reloading twice can lose an unsaved message, change its retry identity or restore it again after confirmation.	-
+tests/ui-contracts/ki-chat.spec.ts#22	keep	yes	Saving a new thread can drop the next draft or leave it in the blank composer for another chat.	-
+tests/ui-contracts/ki-chat.spec.ts#23	keep	yes	A slower read after back navigation can replace a newer partial answer with an older snapshot.	-
+tests/ui-contracts/ki-chat.spec.ts#24	keep	yes	Switching chats can retain a previous live subscription or fail to show another tab’s answer and stop control in the active thread.	-
+tests/ui-contracts/ki-chat.spec.ts#25	keep	yes	A stream gap can trigger premature reads, skip missing text or fail to replay held chunks after the saved cursor advances.	-
+tests/ui-contracts/ki-chat.spec.ts#26	keep	yes	A join or completion during an outstanding read can go unprocessed, leaving an already finished answer permanently busy.	-
+tests/ui-contracts/ki-chat.spec.ts#27	keep	yes	A broken sending stream can mark an answer failed and ignore the rest arriving on the live channel.	-
+tests/ui-contracts/ki-chat.spec.ts#28	keep	yes	A late sending failure can reopen or truncate an answer already completed by the live channel.	-
+tests/ui-contracts/ki-chat.spec.ts#29	keep	no	Requiring pointerdown for every activation can make the send button ignore click-only input.	-
+tests/ui-contracts/ki-chat.spec.ts#30	rows	yes	Drop button box, background and square icon assertions. Keep one send, zero stops, accessible busy state and continued streaming after double click.	nothing, accepted
+tests/ui-contracts/ki-chat.spec.ts#31	keep	yes	Releasing a held stop after completion can submit the next draft, especially when a keyboard action overlaps the pointer press.	-
+tests/ui-contracts/ki-chat.spec.ts#32	keep	yes	Enter autorepeat can submit an unfinished follow-up as soon as the preceding answer ends.	-
+tests/ui-contracts/ki-chat.spec.ts#33	keep	no	A held activation can immediately stop a new answer or lose keyboard focus as the button changes action.	-
+tests/ui-contracts/ki-chat.spec.ts#34	keep	yes	Stopping can target another command, continue showing unsaved text, ignore the saved cutoff or accidentally send the follow-up draft.	-
+tests/ui-contracts/ki-chat.spec.ts#35	keep	yes	A stop pressed before persistence can disappear or be sent before the server knows which answer to cancel.	-
+tests/ui-contracts/ki-chat.spec.ts#36	keep	yes	A stop racing successful completion can truncate a finished answer or falsely label it canceled.	-
+tests/ui-contracts/ki-chat.spec.ts#37	keep	no	A late stop refusal from a locally started turn can put an unrelated error or busy state on the next turn.	-
+tests/ui-contracts/ki-chat.spec.ts#38	keep	yes	An existing stream can show duplicate busy announcements, target the wrong command or fail to allow retry after a refused stop.	-
+tests/ui-contracts/ki-chat.spec.ts#39	keep	no	A deferred stop refusal for a rediscovered stream can appear on the next locally sent message after channel cancellation.	-
+tests/ui-contracts/ki-chat.spec.ts#40	keep	no	A refused stop answered offscreen can leave the original thread frozen when the user returns from a different chat.	-
+tests/ui-contracts/ki-chat.spec.ts#41	keep	yes	A refused stop can leave local streaming frozen, hide the error or ignore a subsequent authoritative cancellation.	-
+tests/ui-contracts/ki-chat.spec.ts#42	keep	yes	A remote stop can leave unsaved trailing text visible or the receiving tab stuck in its writing state.	-
+tests/ui-contracts/ki-files.spec.ts#1	keep	yes	The composer can upload inadmissible files, send prematurely, expose unconfirmed files or lose attachments after a failed send or removal.	-
+tests/ui-contracts/ki-files.spec.ts#2	keep	yes	A filename can render as active markup, a generated file can lose its draft warning or Open can navigate to the wrong file.	-
+tests/ui-contracts/ki-files.spec.ts#3	keep	yes	Reloading before confirmation can lose attachments, while a late upload can repopulate private storage after sign-out.	-
+tests/ui-contracts/ki-files.spec.ts#4	keep	yes	Reloading can change an unchanged retry’s identity or removing the file can incorrectly reuse a command for a different payload.	-
+tests/ui-contracts/ki-files.spec.ts#5	keep	yes	An edited retry in an existing thread can send removed documents or duplicate retained file cards when saved history arrives.	-
+tests/ui-contracts/ki-files.spec.ts#6	keep	yes	Removing one attachment without changing the new chat’s text can fork its thread or reuse the original command with different files.	-
+tests/ui-contracts/ki-files.spec.ts#7	keep	yes	Editing a restored draft can omit earlier saved messages or duplicate documents when rejoining the original thread after reload.	-
+tests/ui-contracts/ki-files.spec.ts#8	keep	yes	An outstanding deletion can free capacity prematurely or a canceled upload can reappear and be sent after late success.	-
+tests/ui-contracts/ki-files.spec.ts#9	keep	yes	Remounting the composer can forget a pending removal, permit a sixth attachment or lose the rejection and restored file.	-
+tests/ui-contracts/ki-files.spec.ts#10	keep	yes	A late discard refusal after draft migration can exceed the destination’s file count or byte limit without warning.	-
+tests/ui-contracts/ki-files.spec.ts#11	keep	yes	A previous session’s outstanding removal can consume a slot in the next session’s draft.	-
+tests/ui-contracts/ki-files.spec.ts#12	keep	yes	A refusal before thread creation can separate the restored attachment from its error or leak both into the next blank chat.	-
+tests/ui-contracts/ki-files.spec.ts#13	keep	yes	Thread creation can strand pending files or a late refusal can restore private text and attachments after sign-out.	-
+tests/ui-contracts/ki-files.spec.ts#14	keep	yes	Retrying an earlier failure can send the wrong question or attach private files from the current unfinished draft.	-
+tests/ui-contracts/ki-memory.spec.ts#1	keep	yes	A completed save can overwrite text typed during the write or misidentify that edit as a concurrent remote change.	-
+tests/ui-contracts/ki-memory.spec.ts#2	keep	yes	Another device’s update can overwrite an edited note or leave a stale version in the next save after loading the saved text.	-
+tests/ui-contracts/ki-memory.spec.ts#3	keep	yes	An early write acknowledgement can enable another save before the new version arrives or incorrectly flag the user’s own save as conflicting.	-
+tests/ui-contracts/ki-memory.spec.ts#4	keep	yes	Retyping the previous saved text while saving can look unedited and be overwritten when the new note arrives.	-
+tests/ui-contracts/ki-memory.spec.ts#5	keep	yes	A refusal can clear the edited flag when text matches the old version, letting the next remote change erase the draft.	-
+tests/ui-contracts/ki-memory.spec.ts#6	keep	yes	A failed refresh can discard a private draft, leave stale actions available or prevent normal editing after recovery.	-
+tests/ui-contracts/ki-memory.spec.ts#7	delete	no	The extra form structure and action count only exclude a redundant link. Back navigation and saving already have direct checks.	tests/ui-contracts/ki-memory.spec.ts#1, #6 and #10
+tests/ui-contracts/ki-memory.spec.ts#8	keep	yes	Restore can accidentally submit the unsaved draft, target the wrong version or discard edits instead of warning about the restored note.	-
+tests/ui-contracts/ki-memory.spec.ts#9	keep	yes	An empty version history can be mistaken for a failed read, blocking the first personal note or exposing an invalid restore.	-
+tests/ui-contracts/ki-memory.spec.ts#10	keep	yes	An initial failure can offer a blank note for overwriting existing memory or strand the user without working recovery.	-
+tests/ui-contracts/ki-navigation.spec.ts#1	keep	yes	Chat search can query unrelated sources, lose message matches or navigate to the wrong thread instead of opening the selected result.	-
+tests/ui-contracts/ki-navigation.spec.ts#2	keep	no	An unlisted result can lose its heading on Back or a modified click can replace the current thread instead of preserving browser navigation.	-
+tests/ui-contracts/ki-navigation.spec.ts#3	keep	no	Pointer release can create a duplicate history entry after pointerdown, or keyboard activation can stop working.	-
+tests/ui-contracts/ki-navigation.spec.ts#4	keep	no	Prefetching every chat concurrently can delay opening visible chats, and cached messages can appear confirmed before the fresh read.	-
+tests/ui-contracts/ki-navigation.spec.ts#5	delete	no	A minute refresh changing the order of queued background reads has little impact. Normal hover priority and the greeting transition are tested separately.	tests/ui-contracts/ki-navigation.spec.ts#4 and tests/ui-contracts/ki-start.spec.ts#1
+tests/ui-contracts/ki-navigation.spec.ts#6	keep	no	Loading older messages can jump the reader away, request the wrong boundary repeatedly or render the entire history at once.	-
+tests/ui-contracts/ki-navigation.spec.ts#7	keep	no	A resize racing a jump to the beginning can snap readers back down and prevent loading earlier history.	-
+tests/ui-contracts/ki-navigation.spec.ts#8	keep	no	Reflow can stop following a growing answer or drag a reader back to the end after they deliberately scroll into new text.	-
+tests/ui-contracts/ki-navigation.spec.ts#9	keep	no	A browser scroll clamp can lose the current reading anchor or prevent following new text after content below the reader shrinks.	-
+tests/ui-contracts/ki-navigation.spec.ts#10	keep	no	Treating fractional rounding as intent can stop following the answer, while ignoring accumulated small scrolls can pull readers away from earlier text.	-
+tests/ui-contracts/ki-navigation.spec.ts#11	keep	no	Prepending history can move a visible tool result offscreen when it becomes nested inside its answer or grouped with another check.	-
+tests/ui-contracts/ki-navigation.spec.ts#12	keep	no	Reprocessing earlier Markdown messages on every streamed token can make longer conversations lag even with individual answer blocks memoized.	-
+tests/ui-contracts/ki-navigation.spec.ts#13	keep	yes	An older history page arriving first can mark cached messages confirmed before the latest read verifies them.	-
+tests/ui-contracts/ki-navigation.spec.ts#14	keep	no	Older history arriving after a failed current read can hide the retry and make stale messages appear confirmed.	-
+tests/ui-contracts/ki-navigation.spec.ts#15	delete	no	One redundant background read after leaving a loading chat has no demonstrated effect on the selected thread or its contents.	nothing, accepted
+tests/ui-contracts/ki-navigation.spec.ts#16	keep	no	A successful live catch-up can mask a failed full read and remove the user’s only retry despite incomplete history.	-
+tests/ui-contracts/ki-navigation.spec.ts#17	delete	no	The company audit runs both helpers at phone width for all three roles with real clock and navigation bars. Simulated padding adds no coverage.	tests/audit/visual/acceptance-company.spec.ts @ACCEPT shk-betrieb admin-ki-start, buero-ki-start and employee-ki-start
+tests/ui-contracts/ki-navigation.spec.ts#18	keep	no	The suggestion audit could silently accept noninteractive text that looks tappable. This is its only deliberately failing example.	-
