@@ -72,11 +72,12 @@ test('cancellation terminates an owned descendant, not only its launcher', async
   }
 });
 
-test('a launcher killed alone ends what it started, also while that holds its output open', async () => {
+test('a launcher killed alone is named and ends what it started, also while that holds its output open', async () => {
   // The descendant ends by itself, so a session that waits for it fails the assertion instead of hanging.
   const descendant = `console.log(process.pid); setTimeout(() => console.log('finished'), 3000);`;
   const launcher = `require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(descendant)}], {stdio:['ignore','inherit','ignore']}).once('spawn', () => console.log('launcher ' + process.pid)); setInterval(() => {}, 1000);`;
   let output = '';
+  let log = '';
   let killed = false;
   const code = await runSessionCommand(command(launcher), {
     signal: new AbortController().signal,
@@ -87,27 +88,26 @@ test('a launcher killed alone ends what it started, also while that holds its ou
       killed = true;
       process.kill(Number(pid), 'SIGKILL');
     },
+    onStderr: (chunk) => {
+      log += chunk.toString();
+    },
   });
   expect(code).toBe(1);
+  // The program only: the rest of a command line can hold a secret.
+  expect(log).toBe('[werkflow-test] bun was ended by SIGKILL and reported no result.\n');
   expect(output).not.toContain('finished');
   expect(alive(Number(/^(\d+)\n/m.exec(output)?.[1]))).toBe(false);
 });
 
-test('a command ended by a signal names it, a failed one does not', async () => {
-  const run = async (source: string) => {
-    let log = '';
-    const code = await runSessionCommand(command(source), {
-      signal: new AbortController().signal,
-      onStderr: (chunk) => {
-        log += chunk.toString();
-      },
-    });
-    return { code, log };
-  };
-  const killed = await run("process.kill(process.pid, 'SIGKILL'); setInterval(() => {}, 1000);");
-  expect(killed.code).toBe(1);
-  expect(killed.log).toContain('was ended by SIGKILL and reported no result.');
-  expect(await run('process.exit(1)')).toEqual({ code: 1, log: '' });
+test('a command that failed by itself adds no line about a signal', async () => {
+  let log = '';
+  const code = await runSessionCommand(command('process.exit(1)'), {
+    signal: new AbortController().signal,
+    onStderr: (chunk) => {
+      log += chunk.toString();
+    },
+  });
+  expect({ code, log }).toEqual({ code: 1, log: '' });
 });
 
 test('a session restores signal listeners, also when its operation fails', async () => {
