@@ -1,5 +1,18 @@
 import type { JobInstructionItemWithDetails } from '@/lib/jobs/types';
 import { holdWrite } from './held-write-boundary';
+import { answerReads } from './background-read-boundaries';
+
+declare global {
+  interface Window {
+    /** How often the steps were read. */
+    uiContractInstructionReads: number;
+    /** Answers the held read of the steps with the list as it was before every write, but for `changes`. */
+    uiContractReleaseInstructionRead: (
+      changes?: Record<string, Partial<JobInstructionItemWithDetails>>,
+    ) => void;
+    uiContractFailInstructionRead: () => void;
+  }
+}
 
 const firstStep: JobInstructionItemWithDetails = {
   id: 'item-1',
@@ -71,3 +84,20 @@ export async function reorderJobInstructionItems(input: { jobId: string; itemIds
 }
 export const reorderProjectInstructionItems = (): never => unexpectedCall('reorderProjectInstructionItems');
 export const updateInstructionItemDetails = (): never => unexpectedCall('updateInstructionItemDetails');
+
+window.uiContractInstructionReads = 0;
+
+answerReads({
+  // Stays in flight until the spec releases it: a refused step shows its message before that.
+  'instruction-items': () => {
+    window.uiContractInstructionReads += 1;
+    return new Promise((resolve) => {
+      window.uiContractFailInstructionRead = () => resolve({ success: false, error: 'fetch_failed' });
+      window.uiContractReleaseInstructionRead = (changes = {}) =>
+        resolve({
+          success: true,
+          items: instructionSteps.map((step) => ({ ...step, ...changes[step.id] })),
+        });
+    });
+  },
+});

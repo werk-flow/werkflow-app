@@ -1,14 +1,11 @@
 import type { JobDispatchDetails } from '@/components/auftraege/job-detail/job-dispatch-details';
 import type { ActionResult } from '@/lib/action-result';
 import type { WorkEntityOption, WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
-import type { AuthUrlFixtureName } from './auth-url-boundaries';
-import type { FeedbackFixtureName } from './feedback-boundaries';
-import type { RecordExample } from './invoice-record-boundaries';
-import type { CheckoutFixtureName } from './organization-checkout-boundaries';
+import { answerReads } from './background-read-boundaries';
+import { holdWrite } from './held-write-boundary';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 type LifecycleActions = typeof import('@/lib/work-lifecycle/actions');
-
-export const ROUTE_REFRESH_EVENT = 'ui-contract:route-refresh';
 
 type LifecycleBoundaryState = {
   snapshot: WorkLifecycleSnapshot;
@@ -37,202 +34,14 @@ declare global {
       fault?: string;
       selected?: boolean;
     };
-    uiContractFixture:
-      | 'planning-options'
-      | 'presentation'
-      | 'interaction-registry'
-      | 'list-drafts'
-      | 'focus'
-      | 'return-focus'
-      | 'return-focus-month'
-      | 'foundation'
-      | 'drift-measures'
-      | 'drift-layouts'
-      | 'comparison'
-      | 'chat-page'
-      | 'entry-form'
-      | 'form-page'
-      | 'section'
-      | 'selection'
-      | 'selection-limit'
-      | 'list-page'
-      | 'service-case-list'
-      | 'equipment-list'
-      | 'form-read'
-      | 'default'
-      | 'dialog-pending'
-      | 'lifecycle'
-      | 'lifecycle-field'
-      | 'forgiving-field'
-      | 'photo-viewer'
-      | 'table-columns'
-      | 'approvals'
-      | 'approvals-earlier-role'
-      | 'wait-line'
-      | 'personnel'
-      | 'join-requests'
-      | 'onboarding'
-      | 'member-role'
-      | 'own-personnel'
-      | 'aufgaben'
-      | 'task-sections'
-      | 'office-start'
-      | 'owner-start'
-      | 'task-sections-anchor'
-      | 'calendar'
-      | 'options'
-      | 'list-navigation'
-      | 'other-list-toolbars'
-      | 'job-list-filters'
-      | 'document-rows'
-      | 'document-drop-targets'
-      | 'document-work-context'
-      | 'document-search'
-      | 'document-links'
-      | 'document-archive'
-      | 'document-viewer'
-      | 'document-upload'
-      | 'document-version-upload'
-      | 'job-files'
-      | 'office-files'
-      | 'project-files'
-      | 'calendar-board'
-      | 'calendar-day'
-      | 'calendar-day-loading'
-      | 'calendar-month'
-      | 'calendar-park'
-      | 'organization'
-      | 'organization-export'
-      | 'company-profile'
-      | 'company-letterhead'
-      | 'today-refresh'
-      | 'draft-landing'
-      | 'today-refresh-switch'
-      | 'today-refresh-profile'
-      | 'today-refresh-fallback'
-      | 'offline-today'
-      | 'offline-retry'
-      | 'worker-start'
-      | 'ki-chat'
-      | 'ki-panel'
-      | 'ki-loading'
-      | 'offline-clock'
-      | 'unsent-time-landing'
-      | 'work-templates'
-      | 'work-templates-switch'
-      | 'work-handover'
-      | 'edit-job'
-      | 'sidebar'
-      | 'sidebar-fit'
-      | 'app-shell-skeleton'
-      | 'lazy-dialog'
-      | 'warning-download'
-      | 'lazy-sections'
-      | 'clock'
-      | 'clock-overview'
-      | 'entry-history-admin'
-      | 'entry-history-buero'
-      | 'entry-history-pending'
-      | 'entry-history-final-break'
-      | 'entry-history-refresh'
-      | 'entry-history-employee'
-      | 'break-rule-week'
-      | 'live-view'
-      | 'route-refresh'
-      | 'office-job-refresh'
-      | 'tick-back'
-      | 'office-job-transition'
-      | 'live-read-cause'
-      | 'offer-work-link'
-      | 'customer'
-      | 'customer-create'
-      | 'customer-work'
-      | 'employee-work'
-      | 'customer-menu-edit'
-      | 'customer-communication'
-      | 'request-capture'
-      | 'request-attach'
-      | 'request-record'
-      | 'global-search'
-      | 'billing-parties'
-      | 'sickness-record'
-      | 'sickness-sections'
-      | 'own-vacation'
-      | 'absence-picker'
-      | 'schedule-parked-picker'
-      | 'problem-report'
-      | 'own-problem-reports'
-      | 'support-triage'
-      | 'support-queue'
-      | 'accounting-months'
-      | 'incoming-record'
-      | 'incoming-invoices'
-      | 'open-items'
-      | 'support-filing'
-      | 'inventory-refresh'
-      | 'inventory-unit'
-      | 'inventory-record-loading'
-      | 'inventory-stock-count'
-      | 'inventory-employee-stock'
-      | 'inventory-employee-loading'
-      | 'inventory-goods-receipt'
-      | 'article-terms'
-      | 'inventory-import'
-      | 'wholesaler-import'
-      | 'omd-refresh'
-      | 'ids-shop'
-      | 'ids-basket-takeover'
-      | 'ids-basket-omd'
-      | 'supplier-catalog'
-      | 'inventory-movements'
-      | 'leistungen'
-      | 'leistungen-packages'
-      | 'textbausteine'
-      | 'automation-case'
-      | 'automations'
-      | 'customer-photos'
-      | 'customer-conditions'
-      | 'customer-conditions-section'
-      | 'customer-payment-terms'
-      | 'billing-review'
-      | 'work-invoice-from-remaining'
-      | 'charging-basis'
-      | 'offers'
-      | 'offer-list'
-      | 'invoice-editor'
-      | 'invoice-settings'
-      | 'invoice-list'
-      | 'invoice-release'
-      | `invoice-record-${RecordExample}`
-      | 'invoice-deliveries-issued'
-      | 'invoice-deliveries-cancelled'
-      | 'invoice-deliveries-retry'
-      | 'invoice-deliveries-stale-retry'
-      | 'maintenance-billing'
-      | 'maintenance-billing-invoiced'
-      | 'maintenance-billing-access'
-      | 'maintenance-billing-workspace-error'
-      | 'maintenance-due-action'
-      | 'maintenance-follow-up'
-      | 'maintenance-create'
-      | 'maintenance-settings'
-      | 'profile-settings'
-      | 'time-settings'
-      | 'personnel-settings'
-      | 'service-report-delivery'
-      | 'offer-delivery'
-      | 'site-access-review'
-      | 'site-access-proposal'
-      | AuthUrlFixtureName
-      | CheckoutFixtureName
-      | FeedbackFixtureName;
+    uiContractFixture: string;
     uiContractLifecycle: LifecycleBoundaryState;
     /** Snapshot facts a spec sets before the bundle loads, so the card mounts with them. */
     uiContractLifecycleSeed?: Partial<WorkLifecycleSnapshot>;
   }
 }
 
-export function initializeLifecycleBoundary(): void {
+function initializeLifecycleBoundary(): void {
   window.uiContractLifecycle = {
     rejectTransition: false,
     transitions: 0,
@@ -300,7 +109,7 @@ const PREDECESSORS: Record<string, WorkEntityOption[]> = {
   'project:': [{ value: 'project-1', label: 'PRJ-2026-1 · Neubau Süd' }],
 };
 
-export async function readPredecessorsContract(
+async function readPredecessorsContract(
   input: unknown,
 ): Promise<ActionResult<{ options: WorkEntityOption[] }>> {
   if (!input || typeof input !== 'object' || !('type' in input) || !('query' in input))
@@ -319,8 +128,6 @@ export async function transitionWorkExecution(
   const state = window.uiContractLifecycle;
   const held = window.uiContractFixture === 'office-job-transition';
   if (held) {
-    // Playwright also imports ROUTE_REFRESH_EVENT in Node, where the write gate has no window.
-    const { holdWrite } = await import('./held-write-boundary');
     const error = await holdWrite('transitionWorkExecution', input);
     if (error) return { success: false, error };
   }
@@ -401,3 +208,17 @@ export function contractDispatchCards(): JobDispatchDetails[] {
       return [];
   }
 }
+
+initializeLifecycleBoundary();
+
+answerReads({
+  'job-dispatch-cards': async () => {
+    window.uiContractServices.navigation.push('read-dispatch');
+    await window.uiContractLifecycle.readsHeld;
+    return window.uiContractLifecycle.failDispatch
+      ? { success: false, error: 'load_failed' }
+      : { success: true, cards: contractDispatchCards() };
+  },
+  'work-lifecycle-snapshot': () => getWorkLifecycleSnapshot(),
+  'work-predecessor-search': (input) => readPredecessorsContract(input),
+});

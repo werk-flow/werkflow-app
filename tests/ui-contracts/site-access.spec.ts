@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { textInDom } from '../golden/support/steps/shared';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // The access proposal's form and its office review (werk-flow/werkflow-planning#329).

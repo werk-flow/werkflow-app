@@ -24,7 +24,7 @@ declare global {
   }
 }
 
-export function initializeOmdBoundary(): void {
+function initializeOmdBoundary(): void {
   window.uiContractOmd = { answers: false, held: false, release: null, parts: [], lookups: [] };
 }
 
@@ -109,3 +109,5 @@ export async function fetchOmdPriceRefreshPart(
     },
   };
 }
+
+initializeOmdBoundary();

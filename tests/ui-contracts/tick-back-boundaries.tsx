@@ -15,7 +15,7 @@ import { useLiveView } from '@/hooks/use-live-view';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import { instructionSteps } from './instruction-service-boundaries';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { ContractVisit } from './service-boundaries';
 
 declare global {

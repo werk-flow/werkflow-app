@@ -1,6 +1,6 @@
 export type FailureMode = 'returned' | 'thrown' | 'none';
 import { createContext, useContext, useMemo } from 'react';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { holdWrite, unexpectedWrite } from './held-write-boundary';
 import {
   deleteEntryBlockContract,
@@ -32,7 +32,7 @@ declare global {
   }
 }
 
-export function initializeServiceBoundaries(): void {
+function initializeServiceBoundaries(): void {
   const browserFetch = window.fetch.bind(window);
   window.uiContractServices = {
     authFailure: 'returned',
@@ -308,3 +308,5 @@ export function useSearchParams(): URLSearchParams {
     typeof window !== 'undefined' && window.uiContractFixture === 'directory' ? window.location.search : '',
   );
 }
+
+initializeServiceBoundaries();
