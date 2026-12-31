@@ -247,9 +247,13 @@ async function migrate(database: Database, from: number, migrations: readonly st
 export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS) {
   let opened: Database | null = null;
   const refusals = createRefusals(parts, inTransaction);
+  const stopListeners = new Set<() => void>();
   const timeStops = createRefusals(
     { readRefusals: () => parts.readTimeStops(), writeRefusals: (value) => parts.writeTimeStops(value) },
     inTransaction,
+    () => {
+      for (const listener of stopListeners) listener();
+    },
   );
   let damaged = false;
   const listeners = new Set<() => void>();
@@ -353,6 +357,10 @@ export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS)
           return work(database, timeStops.timeStops());
         }),
       ),
+    /** Calls `listener` once the phone knows the stops that waited since an earlier run. What was read before lacks them. */
+    onTimeStops(listener: () => void): void {
+      stopListeners.add(listener);
+    },
     /** A day read can succeed even when a page of the outbox is damaged. */
     damaged: () => damaged,
     onDiscard(listener: () => void): void {

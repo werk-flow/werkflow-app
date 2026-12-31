@@ -61,6 +61,12 @@ async function restart(phone: Phone) {
   await quiet();
   return running;
 }
+/** Lets a newer app version have written the event, so this one cannot read it. */
+const rewriteNewer = ({ database }: Phone, operationId?: string) =>
+  database.phone.file?.sqlite.run(
+    "UPDATE time_events SET record = json_set(record, '$.version', 2) WHERE operation_id = ?",
+    [String(operationId)],
+  );
 const HELD = ['held', null];
 
 describe('a stop the database could not take', () => {
@@ -117,6 +123,65 @@ describe('a stop the database could not take', () => {
     await next.outbox.send();
     expect(next.server.sent).toEqual([]);
     expect(storedVerdicts(phone)).toEqual(['device_clock_wrong', null, null]);
+  });
+
+  test('shows once the secure store can be read again, and then tells nobody twice', async () => {
+    const { phone } = await stoppedWhileFull();
+    empty(phone);
+    const unlock = lock(phone);
+    const next = await restart(phone);
+    // A send cannot help before that, so nobody is offered one when they leave.
+    expect(await next.store.isStopped(ANNA, null)).toBe(true);
+    expect(shown(next)).toEqual([
+      ['pending', null],
+      ['pending', null],
+    ]);
+    unlock();
+    await next.outbox.send();
+    await quiet();
+    expect(shown(next)).toEqual([['correction', 'device_clock_wrong'], HELD]);
+    let told = 0;
+    next.store.subscribe(() => void (told += 1));
+    await next.outbox.send();
+    await quiet();
+    expect(told).toBe(0);
+  });
+
+  test('keeps an event this version cannot read behind it while the secure store cannot be read', async () => {
+    const { phone, ids } = await stoppedWhileFull();
+    empty(phone);
+    rewriteNewer(phone, ids[1]);
+    lock(phone);
+    const next = await restart(phone);
+    const events = next.unsent.state().view?.events ?? [];
+    expect(await next.unsent.remove(events.filter(({ operationId }) => operationId === ids[0]))).toBe(false);
+    expect(storedVerdicts(phone)).toEqual([null, null]);
+    expect(await next.unsent.remove(events)).toBe(true);
+    expect(storedVerdicts(phone)).toEqual([]);
+  });
+
+  test('keeps an event this version cannot read, whose stop makes a note of the tap behind it', async () => {
+    const { phone, ids } = await stoppedWhileFull();
+    empty(phone);
+    rewriteNewer(phone, ids[0]);
+    const next = await restart(phone);
+    const events = next.unsent.state().view?.events ?? [];
+    expect(await next.unsent.remove(events.slice(0, 1))).toBe(false);
+    await next.outbox.send();
+    expect(next.server.sent).toEqual([]);
+    expect(storedVerdicts(phone)).toEqual([null, null]);
+    expect(await next.unsent.remove(events)).toBe(true);
+    expect(storedVerdicts(phone)).toEqual([]);
+  });
+
+  test('of another kind lets an event this version cannot read go, and the tap behind it out', async () => {
+    const { phone, ids } = await stoppedWhileFull({ outcome: 'rejected', code: 'closed_period' });
+    empty(phone);
+    rewriteNewer(phone, ids[0]);
+    const next = await restart(phone);
+    expect(await next.unsent.remove((next.unsent.state().view?.events ?? []).slice(0, 1))).toBe(true);
+    await next.outbox.send();
+    expect(next.server.sent.map(({ operationId }) => String(operationId))).toEqual(ids.slice(1));
   });
 
   test('leaves a deleted event deleted and holds nothing tapped after it', async () => {

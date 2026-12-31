@@ -85,6 +85,8 @@ export async function refusePhoto(
 export function createRefusals(
   parts: Pick<DatabaseParts, 'readRefusals' | 'writeRefusals'>,
   transact: typeof inTransaction,
+  /** Told once, when the secure store answers with refusals of an earlier run. */
+  onFound: () => void = () => undefined,
 ) {
   let loaded = false;
   /** Whether the secure store lacks a pending refusal, so a restart would lose it. */
@@ -212,5 +214,6 @@ export function createRefusals(
     const saved = await parts.readRefusals();
     if (saved) pending.unshift(...refusals.parse(JSON.parse(saved)));
     loaded = true;
+    if (saved) onFound();
   }
 }

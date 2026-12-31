@@ -1,5 +1,5 @@
 import { storedClockFacts } from '@werkflow/domain/stored-clock-facts';
-import { outboxWithoutEvents } from '@werkflow/domain/time-outbox';
+import { DEVICE_CLOCK_WRONG, outboxWithoutEvents } from '@werkflow/domain/time-outbox';
 import type { StoredTimeEvent, TimeOutbox } from '@werkflow/domain/time-outbox-record';
 import { storedHolderClockSchema, storedTimeEventSchema } from '@werkflow/domain/time-outbox-schema';
 import { z } from '@werkflow/contracts/zod';
@@ -49,6 +49,7 @@ export function createOutboxStore(device: DeviceStore) {
   function notify(): void {
     for (const listener of listeners) listener();
   }
+  device.onTimeStops(notify);
 
   async function readRows(
     database: Database,
@@ -144,8 +145,9 @@ export function createOutboxStore(device: DeviceStore) {
   /**
    * Deletes exactly the events `operationIds` names, at their person's wish, the ones this version cannot
    * read included. What stays goes on from `resume`, the clock the server confirmed, or from what the chain
-   * left since that was read; null when unknown. Fails when an event would stay and a stop that waits cannot
-   * be read: what stays behind a time of a wrong clock is a note, and would go out as a tap.
+   * left since that was read; null when unknown. What stays behind a time of a wrong clock is a note and must
+   * not go out as a tap. So this fails when an event would stay and a stop that waits cannot be read, or the
+   * stop belongs to a deleted event this version cannot read.
    */
   const remove = (owner: Owner, operationIds: readonly string[], resume: SeenClock): Promise<void> =>
     transact(owner, async (database, { unreadable }, waiting) => {
@@ -167,7 +169,14 @@ export function createOutboxStore(device: DeviceStore) {
           !held.unreadable[0]?.first &&
           held.outbox.events.length > 0,
       );
-      if (!waiting.known && next?.events.length) throw new Error('A stop that waits cannot be read.');
+      const stays = held.unreadable.length + (next ?? held.outbox).events.length > 0;
+      const leavesNotes = waiting.stops.some(
+        ({ timeEventId, code }) =>
+          code === DEVICE_CLOCK_WRONG &&
+          operationIds.includes(timeEventId) &&
+          unreadable.some(({ operationId }) => operationId === timeEventId),
+      );
+      if (stays && (!waiting.known || leavesNotes)) throw new Error('What stays may be a note.');
       if (next) await write(database, owner, held, next, true);
     });
 
@@ -228,8 +237,8 @@ export function createOutboxStore(device: DeviceStore) {
           )) !== null,
       ),
     /**
-     * Whether a send cannot help the person's events: the server refused the first one, or this version cannot
-     * read them. Asked for one organization, or with null for all of theirs.
+     * Whether a send cannot help the person's events: the server refused the first one, this version cannot
+     * read them, or a stop that waits cannot be read. Asked for one organization, or with null for all of theirs.
      */
     isStopped: (userId: string, organizationId: string | null): Promise<boolean> =>
       device.useWithTimeStops(async (database, stops) => {
@@ -239,7 +248,7 @@ export function createOutboxStore(device: DeviceStore) {
         for (const { organization_id: id } of waiting) {
           if (id !== (organizationId ?? id)) continue;
           const { readable, outbox } = await readRows(database, { userId, organizationId: id }, stops);
-          if (!readable || outbox.events[0]?.verdict) return true;
+          if (!stops.known || !readable || outbox.events[0]?.verdict) return true;
         }
         return false;
       }),
