@@ -1,0 +1,160 @@
+lib/conventions/server-action-feedback.test.ts#1	keep	no	Real-tree rule: a component raises its own pending flag around a write instead of using an owner hook.	-
+lib/conventions/server-action-feedback.test.ts#2	delete	no	Breaking the flag, subject, nested or continuation branch already fails #1, because its five recorded sites must still be found.	lib/conventions/server-action-feedback.test.ts#1 (stale HAND_PENDING_STATE entries); checked by mutation
+lib/conventions/server-action-feedback.test.ts#3	delete	no	Resolving a lazy dialog to the wrong module makes real dialog writes look unacknowledged, which fails loudly.	lib/conventions/server-action-first-frame.test.ts#1; checked by mutation
+lib/conventions/server-action-first-frame.test.ts#1	keep	no	Real-tree rule: a Server Action write waits for the network without any feedback in its first frame.	-
+lib/conventions/server-action-first-frame.test.ts#2	keep	no	Real-tree rule: a new write is only pending, not optimistic, without a listed reason.	-
+lib/conventions/server-action-first-frame.test.ts#3	rows	no	Keep the `renamed` sample and the staleReviewedReads assertion (real tree). Drop bare, late-flag, flag, owner, busy, helper and read: the tree covers them.	lib/conventions/server-action-first-frame.test.ts#1 and #2 (stale REVIEWED_USES, 419 recorded writes); late-flag checked by mutation
+lib/conventions/server-action-first-frame.test.ts#4	rows	no	Keep only the `mixed` row: one pending use beside an optimistic one passes the tree unnoticed. Drop the other nine rows.	lib/conventions/server-action-first-frame.test.ts#2; branch, deferred-change and shared-path mutations all failed it
+lib/conventions/server-action-input.test.ts#1	keep	yes	Real-tree rule: a public Server Action uses a client argument before any schema parsed it.	-
+lib/conventions/server-action-input.test.ts#2	rows	yes	Keep raw use, destructured signature, input.draft, log-before-parse and the schema.safeParse(id) accept. Drop the seven other accepting samples: a wrong refusal is loud.	lib/conventions/server-action-input.test.ts#1 for the forms in real actions; #3 for formData.get
+lib/conventions/server-action-input.test.ts#3	keep	yes	JSON.parse, a lookalike validator or an inline use-server function would silently count as validated input.	-
+lib/conventions/server-primitive-client-refs.test.ts#1	keep	no	Real-tree rule: a client component inside a page primitive adds its reference to every route payload.	-
+lib/conventions/server-primitive-client-refs.test.ts#2	rows	no	Keep the direct and the transitive breach. Drop the `clean` sample: the real primitives are the accepted case.	lib/conventions/server-primitive-client-refs.test.ts#1
+lib/conventions/sign-in-full-load.test.ts#1	keep	no	Real-tree rule with named entry points: a sign-in form goes back to a router navigation.	-
+lib/conventions/sign-in-full-load.test.ts#2	rows	no	Keep router.replace, the renamed `nav` router and the loadDocument accept. Drop router.push('/dashboard'), router.refresh, window.location.replace and steps.push: they repeat a branch or fail loudly.	lib/conventions/sign-in-full-load.test.ts#1 for the accepted forms; the replace and nav.push rows for push
+lib/conventions/sign-out-clears-tab-state.test.ts#1	keep	yes	Real-tree rule: a new sign-out leaves one person's day, drafts or caches on a shared device.	-
+lib/conventions/sign-out-clears-tab-state.test.ts#2	keep	yes	Real-tree rule: an organization switch keeps the old today snapshot or skips the unsent-work question.	-
+lib/conventions/sign-out-clears-tab-state.test.ts#3	rows	no	Keep the import list and the single import( count (startup script). Drop the try-block regex: the behaviour is tested elsewhere.	lib/ui/session-end-offline-check.test.ts, "without signal and without the question code, a session end with an unsent draft keeps the session"
+lib/conventions/sign-out-clears-tab-state.test.ts#4	keep	no	Real-tree rule: an import in a clear module adds a startup script to every page, as in app#232.	-
+lib/conventions/sign-out-clears-tab-state.test.ts#5	keep	no	Real-tree rule: the draft clear pulls the chat module into the startup chunk.	-
+lib/conventions/sign-out-clears-tab-state.test.ts#6	keep	no	Real-tree rule: a non-chat import of the draft module splits the layout script for every page.	-
+lib/conventions/sign-out-clears-tab-state.test.ts#7	rows	yes	Keep all but the `scope: 'local'` row, which takes the same branch as `scope: 'global'`. Nothing else proves the scan finds sign-outs.	lib/conventions/sign-out-clears-tab-state.test.ts#7, the `scope: 'global'` row
+lib/conventions/source-words.test.ts#1	delete	no	A helper for comparing phone and web words; a wrongly decoded entity makes those comparisons fail on correct text.	loud failure in lib/conventions/phone-*-words.test.ts
+lib/conventions/sql-reasons.test.ts#1	keep	yes	Real-tree rule: a reason comment outside every function looks reviewed and excuses nothing; also guards an empty migration list.	-
+lib/conventions/sql-reasons.test.ts#2	keep	yes	A quoted, upper-case, EXISTS or loop read of organization_members slips past the access rule.	-
+lib/conventions/sql-reasons.test.ts#3	keep	yes	An unchecked overload, helper or later redefinition is judged by its checked sibling and passes.	-
+lib/conventions/sql-reasons.test.ts#4	keep	yes	A function on the debt list gains a second unchecked read, or its debt number stays too high.	-
+lib/conventions/sql-reasons.test.ts#5	delete	no	It only pins a known blind spot (dynamic SQL, views); no fault can break it, and a better scan would.	nothing, accepted; the gap is recorded in docs/technical/enforcement-ladder-backlog.md
+lib/conventions/sql-reasons.test.ts#6	keep	yes	One reason comment silently excuses a second unchecked case in the same or the next statement.	-
+lib/conventions/sql-reasons.test.ts#7	keep	yes	A comment elsewhere, in a string or in a block comment excuses an unchecked read.	-
+lib/conventions/sql-reasons.test.ts#8	keep	yes	An invented reason, a missing explanation or another rule's reason excuses a case.	-
+lib/conventions/sql-reasons.test.ts#9	keep	yes	A redefined function or changed volatility inherits the old excuse without a new review.	-
+lib/conventions/sql-reasons.test.ts#10	keep	yes	A reviewed entry keeps excusing a function after a later migration redefines it.	-
+lib/conventions/sql-reasons.test.ts#11	keep	yes	A new migration escapes the comment rule through the reviewed list, or with no reason.	-
+lib/conventions/sql-reasons.test.ts#12	keep	yes	An empty function list, for example after a parser change, would pass as a clean scan.	-
+lib/conventions/sql-reasons.test.ts#13	keep	yes	An excused version bump covers a second bump or an overload, which loses a concurrent update.	-
+lib/conventions/sql-reasons.test.ts#14	keep	yes	A retry key without a claim passes through a misplaced reason, or a claim named only in a comment.	-
+lib/conventions/sql-reasons.test.ts#15	keep	yes	A common way to read a state (bare table, assignment, coalesce, EXISTS) escapes the lock rule.	-
+lib/conventions/sql-reasons.test.ts#16	keep	yes	A CASE before or around the condition hides an unlocked state read.	-
+lib/conventions/sql-reasons.test.ts#17	keep	yes	An unlocked state read inside a selecting loop goes unseen, or a reason above the loop excuses it.	-
+lib/conventions/sql-reasons.test.ts#18	keep	yes	An EXISTS over a union, nested or derived query hides the state read.	-
+lib/conventions/sql-reasons.test.ts#19	keep	yes	Deduplication swallows a second real read, so one reason covers two.	-
+lib/conventions/sql-reasons.test.ts#20	keep	yes	A later assignment or conditional select wrongly ends the tracking of an unlocked state.	-
+lib/conventions/sql-reasons.test.ts#21	keep	yes	A lock on one row counts for another after its id variable changes.	-
+lib/conventions/sql-reasons.test.ts#22	keep	yes	A lock whose handler may skip it still counts as held.	-
+lib/conventions/sql-reasons.test.ts#23	keep	yes	A lock on a sibling or joined row counts for the row that is decided on.	-
+lib/conventions/sql-reasons.test.ts#24	delete	yes	The refusing rows (id or whole record set again) repeat the v_job rows of #21; the accepted row only guards against a loud false refusal.	lib/conventions/sql-reasons.test.ts#21 (rows `v_job.id := p_id` and `for v_job in`)
+lib/conventions/sql-reasons.test.ts#25	keep	yes	A sibling subquery over the same table takes the alias, so the real state read is missed.	-
+lib/conventions/sql-reasons.test.ts#26	keep	yes	A lock or reason for one arm of a union covers the other arm.	-
+lib/conventions/sql-reasons.test.ts#27	rows	yes	Keep the last assertion: a query named like the table is no lock. Drop the three accepted reads: a wrong refusal is loud.	loud refusal in lib/conventions/database-function-races.test.ts, "a state-dependent write reads the state under a row lock or compares it on write"
+lib/conventions/sql-reasons.test.ts#28	keep	yes	A write compared with a coalesced value counts as a comparison with the stored state.	-
+lib/conventions/sql-reasons.test.ts#29	keep	yes	A comparing write counts as safe although the state or the row id was changed in between.	-
+lib/conventions/sql-reasons.test.ts#30	delete	yes	One reason above one read, and one per read, is the shared placement logic already tested for both member and state reads.	lib/conventions/sql-reasons.test.ts#6 (one case per reason) and #26 (state reads with one and two reasons)
+lib/conventions/sql-test-assertions.test.ts#1	rows	no	Keep the app#395 and app#422 pairs. Drop the app#410 pair: a nullable cast JSON field is the same branch as #4.	lib/conventions/sql-test-assertions.test.ts#4
+lib/conventions/sql-test-assertions.test.ts#2	keep	no	An SQL test compares a count that HAVING, LIMIT or arithmetic turns NULL, and passes without proving anything.	-
+lib/conventions/sql-test-assertions.test.ts#3	keep	no	A filter that restricts nothing counts as scoped, so another worktree's rows decide a permission test.	-
+lib/conventions/sql-test-assertions.test.ts#4	keep	no	An operator without spaces is split wrongly, and the unsafe comparison goes unseen.	-
+lib/conventions/sql-test-assertions.test.ts#5	rows	no	Keep the app#370 pair (count) and the app#379 breach (exists). Drop the app#379 fix and the app#406 and app#410 samples: same branch.	lib/conventions/sql-test-assertions.test.ts#8 for accepted forms; the kept rows for the breach
+lib/conventions/sql-test-assertions.test.ts#6	rows	no	Keep only the `group by` count, which passes the tree unnoticed. Drop the five spared samples: a wrong refusal is loud.	lib/conventions/sql-test-assertions.test.ts#8; the coalesce and subquery mutations failed it
+lib/conventions/sql-test-assertions.test.ts#7	rows	no	Keep the role change, the read under it, the reset and the last breach. Drop the storage-path literal and both join samples.	lib/conventions/sql-test-assertions.test.ts#8; the literal and join mutations failed it
+lib/conventions/sql-test-assertions.test.ts#8	keep	no	Real-tree rule: an SQL test passes on NULL or on another organization's rows and fakes its proof.	-
+lib/conventions/sql-test-dates.test.ts#1	rows	no	Keep the first assertion: a date in a timestamp (`T08:00`) goes unseen otherwise. Drop the 2037 and past assertion.	lib/conventions/sql-test-dates.test.ts#2; the 2037 mutation failed it
+lib/conventions/sql-test-dates.test.ts#2	keep	no	Real-tree rule: a fixed date the clock reaches turns every run red, as on 2026-11-01.	-
+lib/conventions/sql-test-dates.test.ts#3	keep	no	Real-tree rule: a stale count lets a new unreviewed date in, and it anchors that the scan still finds dates.	-
+lib/conventions/sql-test-stack-locks.test.ts#1	rows	no	Keep the rolled-back accept, drop trigger, bare policy, release and the two-savepoint sample. Drop the comment, repeated-name and outer-savepoint samples.	lib/conventions/sql-test-stack-locks.test.ts#2 for comments (mutation failed it); nothing, accepted for the rare savepoint nesting
+lib/conventions/sql-test-stack-locks.test.ts#2	keep	no	Real-tree rule: an SQL test takes stack-wide locks and deadlocks another worktree's session.	-
+lib/conventions/status-colors.test.ts#1	keep	no	Real-tree rule: a screen maps a state to its own color. The baseline is empty.	-
+lib/conventions/status-colors.test.ts#2	rows	no	Drop getBadgeVariant and `const STATUS` (repeat statusVariant and COLORS) and all accepting samples except deliveryClass. Keep the other seven breaches: the empty baseline anchors nothing.	the kept rows for the breaches; #1 fails loudly on a wrong refusal
+lib/conventions/status-colors.test.ts#3	rows	no	Keep the renamed DeliveryBadge import. Drop the plain Badge name: the first and fifth samples of #2 cover it.	lib/conventions/status-colors.test.ts#2
+lib/conventions/status-colors.test.ts#4	keep	no	Real-tree rule: a component reads a state color directly and chooses its own look.	-
+lib/conventions/status-colors.test.ts#5	keep	no	Real-tree rule: a state glyph, live dot or kind circle is rebuilt outside its owner.	-
+lib/conventions/status-colors.test.ts#6	keep	no	Real-tree rule: a job, project or work state gets a second local color map, which drifted before.	-
+lib/conventions/status-colors.test.ts#7	keep	no	The tree holds no breach, so a broken pattern would pass #6 silently.	-
+lib/conventions/status-guarded-writes.test.ts#1	keep	yes	Real-tree rule: a state check and its write are two steps, so a change in between is overwritten.	-
+lib/conventions/status-guarded-writes.test.ts#2	keep	yes	The tree holds no breach, so a scan that stops finding an unguarded or unread write passes silently.	-
+lib/conventions/target-live-tables.test.ts#1	keep	no	Real-tree rule: a view of target hours misses a source and shows stale day counts.	-
+lib/conventions/target-live-tables.test.ts#2	keep	no	A renamed read or hook makes the scan find nothing, and #1 passes empty.	-
+lib/conventions/target-live-tables.test.ts#3	keep	no	A partial or filtered table list would count as complete; the tree holds no such breach.	-
+lib/conventions/tenant-scope.test.ts#1	keep	yes	Real-tree rule: an admin query reads or writes another company's rows.	-
+lib/conventions/tenant-scope.test.ts#2	rows	yes	Keep the unfiltered delete, insert(rows), the joined-column filter and the filtered delete. Drop the five other accepting samples: a wrong refusal is loud.	lib/conventions/tenant-scope.test.ts#1
+lib/conventions/tenant-scope.test.ts#3	keep	yes	An admin client passed as a parameter counts as the caller's own client and hides an unfiltered read.	-
+lib/conventions/tenant-scope.test.ts#4	keep	yes	An invented or unexplained reason excuses an unfiltered query, or a stale one stays.	-
+lib/conventions/tenant-scope.test.ts#5	keep	yes	The organization comes from the client's input instead of the resolved context.	-
+lib/conventions/tenant-scope.test.ts#6	keep	yes	A second call without an organization is covered by the first call's reason.	-
+lib/conventions/tenant-scope.test.ts#7	keep	yes	A comment excuses a call that visibly leaves out its organization.	-
+lib/conventions/tenant-scope.test.ts#8	keep	yes	A helper, branch or changed object hides an organization taken from the client.	-
+lib/conventions/tenant-scope.test.ts#9	keep	yes	A later spread or assignment replaces the trusted organization with the client's value.	-
+lib/conventions/tenant-scope.test.ts#10	rows	yes	Drop `(admin["rpc"])`, the template-literal `rpc` and `(admin['from'])`: they combine the kept parenthesised and quoted forms.	lib/conventions/tenant-scope.test.ts#10, the kept callee rows
+lib/conventions/tenant-scope.test.ts#11	keep	yes	Text in a string, or a neighbour query's comment, counts as the reason for an unscoped call.	-
+lib/conventions/tenant-scope.test.ts#12	keep	yes	An organization read from an unscoped row, or passed through a local helper, counts as trusted.	-
+lib/conventions/tenant-scope.test.ts#13	keep	yes	A verifier called too late, or on another variable of the same name, counts as the check.	-
+lib/conventions/tenant-scope.test.ts#14	keep	yes	A user id from the client scopes a row that then decides the organization.	-
+lib/conventions/tenant-scope.test.ts#15	keep	yes	An overloaded function counts as taking no organization, so its calls go unchecked.	-
+lib/conventions/test-hygiene-lint.test.ts#1	rows	no	Keep all seven lines, in the unit file only. Drop the loop's other files: the scope case proves the rule there.	lib/conventions/test-hygiene-lint.test.ts#22
+lib/conventions/test-hygiene-lint.test.ts#2	delete	no	Accepting samples only; a wrong refusal fails the lint of real tests at once.	the lint step over the real tests
+lib/conventions/test-hygiene-lint.test.ts#3	keep	no	A polling loop in a common shape passes the lint and brings back flaky or slow tests.	-
+lib/conventions/test-hygiene-lint.test.ts#4	delete	no	Accepted loops, and one report instead of two for a nested poll; the breach itself is the same as in the case above.	lib/conventions/test-hygiene-lint.test.ts#3; the lint step over the real tests
+lib/conventions/test-hygiene-lint.test.ts#5	keep	no	A per-test timeout in one of the Bun or Playwright forms hides a slow or hanging test.	-
+lib/conventions/test-hygiene-lint.test.ts#6	delete	no	Accepting samples only; a wrong refusal fails the lint of real tests at once.	the lint step over the real tests
+lib/conventions/test-hygiene-lint.test.ts#7	rows	no	Keep all lines, in the unit file only. Drop the loop's other files: the scope case proves the rule there.	lib/conventions/test-hygiene-lint.test.ts#22
+lib/conventions/test-hygiene-lint.test.ts#8	delete	no	Fifty lines of accepted forms; a wrong refusal is a visible lint error on the test being written.	the lint step over the real tests
+lib/conventions/test-hygiene-lint.test.ts#9	keep	no	A fake clock anywhere in the test would excuse a real wall-clock limit.	-
+lib/conventions/test-hygiene-lint.test.ts#10	delete	no	The same plain limit as the refusal case; appending it to two real files adds nothing beyond rule and scope.	lib/conventions/test-hygiene-lint.test.ts#7 and #22
+lib/conventions/test-hygiene-lint.test.ts#11	keep	yes	A retry in a config, describe block or test option turns a flaky failure green.	-
+lib/conventions/test-hygiene-lint.test.ts#12	keep	yes	A runner script repeats or retries tests through a flag, so a failure turns green.	-
+lib/conventions/test-hygiene-lint.test.ts#13	keep	yes	Real-tree rule for files ESLint does not read: a workflow or package script retries tests.	-
+lib/conventions/test-hygiene-lint.test.ts#14	keep	no	A unit test reads the wall clock and turns red on some later day.	-
+lib/conventions/test-hygiene-lint.test.ts#15	rows	no	Keep the refused browser-spec read, a file family of its own. Drop the accepted fixed instants.	the lint step over the real tests
+lib/conventions/test-hygiene-lint.test.ts#16	keep	yes	A committed .only or .skip silently removes tests from the merge check.	-
+lib/conventions/test-hygiene-lint.test.ts#17	keep	yes	The only sample that a correct quarantine is admitted; the tree may hold none.	-
+lib/conventions/test-hygiene-lint.test.ts#18	keep	yes	A skip without an issue or reason counts as a quarantine and is forgotten.	-
+lib/conventions/test-hygiene-lint.test.ts#19	keep	yes	A security or action-boundary test is switched off through a quarantine.	-
+lib/conventions/test-hygiene-lint.test.ts#20	keep	yes	Real-tree rule for files ESLint does not read: an SQL permission test is quarantined.	-
+lib/conventions/test-hygiene-lint.test.ts#21	delete	no	Formats a list for the nightly summary; a wrong line there lets nothing merge. The lint judges the comments themselves.	lib/conventions/test-hygiene-lint.test.ts#16 and #18 for the quarantine itself; nothing, accepted for the list
+lib/conventions/test-hygiene-lint.test.ts#22	keep	yes	A config edit drops a whole test family from the hygiene rules, skips and retries included.	-
+lib/conventions/test-only-exports.test.ts#1	keep	no	Real-tree rule: an @internal tag hides dead production code from knip.	-
+lib/conventions/test-only-exports.test.ts#2	keep	no	Real-tree rule: a hidden export gives no reason for its exception.	-
+lib/conventions/test-only-exports.test.ts#3	rows	no	Keep `bare` and `separate`, which the tree does not anchor. Drop `tagged` and `untagged`: the exact list in #1 proves both.	lib/conventions/test-only-exports.test.ts#1; checked by mutation
+lib/conventions/text-encoding.test.ts#1	keep	no	Real-tree rule: a wrongly saved file shows broken umlauts to users and breaks locators.	-
+lib/conventions/time-entry-audit.test.ts#1	keep	yes	Real-tree rule: a function changes recorded time without saying who did it.	-
+lib/conventions/time-entry-audit.test.ts#2	keep	yes	Real-tree rule: app code changes a recorded entry directly, past the audited function.	-
+lib/conventions/time-entry-audit.test.ts#3	keep	yes	A record written before the last change would count, so the event misses the final state.	-
+lib/conventions/tooling-catch-lint.test.ts#1	rows	no	Keep values true, [], null and Promise.resolve(true), and all six bodies. Drop {}, undefined, void 0, the awaited resolve and the one-line process.exit(0) callback.	lib/conventions/tooling-catch-lint.test.ts#1, the kept rows
+lib/conventions/tooling-catch-lint.test.ts#2	rows	no	Keep only the concise `console.error(error)` callback. Drop the other five expressions and the satisfies return: shapes nobody writes in a catch.	lib/conventions/tooling-catch-lint.test.ts#1 and #6
+lib/conventions/tooling-catch-lint.test.ts#3	rows	no	Keep `optional ? [] : {}` and `fallback ?? []`. Drop the other five expressions and the awaited exit: repeats of logging and zero exits.	lib/conventions/tooling-catch-lint.test.ts#1 and #2
+lib/conventions/tooling-catch-lint.test.ts#4	delete	no	Constant operands such as `null ?? []` or `true && {}` do not occur in real code; the realistic fallback is covered.	lib/conventions/tooling-catch-lint.test.ts#3, the `fallback ?? []` row
+lib/conventions/tooling-catch-lint.test.ts#5	rows	no	Keep `if (verbose) console.error(error);`. Drop both exit expressions, the nested-if body and the accepted throw: rare shapes of kept branches.	lib/conventions/tooling-catch-lint.test.ts#1 and #3
+lib/conventions/tooling-catch-lint.test.ts#6	keep	no	The real incident: a catch that only calls `log` hid a failed supervision tick.	-
+lib/conventions/tooling-catch-lint.test.ts#7	rows	no	Keep `throw error;` and the `// -- A missing optional cache` row. Drop five bodies and the concise callback: a wrong refusal is loud.	the lint step over scripts/ and lib/testing/
+lib/conventions/tooling-catch-lint.test.ts#8	keep	no	A reason inside a nested callback, or an empty one, excuses the outer swallowed failure.	-
+lib/conventions/tooling-catch-lint.test.ts#9	keep	no	A reason for an optional cleanup excuses the outer catch that hides the real failure.	-
+lib/conventions/tooling-catch-lint.test.ts#10	keep	no	A config edit drops scripts, lib/testing or the hooks from the rule.	-
+lib/conventions/type-assertions.test.ts#1	keep	no	Real-tree rule: a second cast slips into a file where the lint rule is off.	-
+lib/conventions/type-assertions.test.ts#2	delete	no	Only two files use this count, each with one `as` cast; a counter that misses it fails the exact numbers.	lib/conventions/type-assertions.test.ts#1
+lib/conventions/type-assertions.test.ts#3	rows	no	Keep the grown and the kept entry. Drop shrunk, empty and gone: they only tidy a two-line list.	nothing, accepted
+lib/conventions/typed-lint.test.ts#1	rows	no	Keep the breach (a default stands in for a member) on all three paths. Drop both accepting samples.	the lint step over the real tree
+lib/conventions/typed-lint.test.ts#2	delete	no	Tests the probe helper; an untyped probe reports nothing, so any probe that expects a report fails loudly.	lib/conventions/typed-lint.test.ts#3
+lib/conventions/typed-lint.test.ts#3	rows	no	Keep the bare `load();` on all three paths. Drop the .then, await, void and mock.module samples: library behaviour or loud refusals.	the lint step over the real tree
+lib/conventions/typed-lint.test.ts#4	rows	no	Keep the refused `as number` on all five paths. Drop the `as const` accept.	the lint step over the real tree
+lib/conventions/typed-lint.test.ts#5	rows	no	Keep the JSON.parse breach on all nine paths. Drop the CustomEvent breach (same rule branch) and both accepting samples.	lib/conventions/typed-lint.test.ts#5, the kept row; the lint step over the real tree
+lib/conventions/typed-lint.test.ts#6	delete	no	If the exception were lost, the two listed files themselves would fail the lint.	the lint step over lib/data/background-read-client.ts and lib/supabase/rpc-args.ts
+lib/conventions/unconfirmed-marker.test.ts#1	keep	no	Real-tree rule: an unsaved row looks saved to the user.	-
+lib/conventions/unconfirmed-marker.test.ts#2	keep	no	The tree holds no breach, so a scan that misses either form passes silently.	-
+lib/conventions/unpaged-reads.test.ts#1	keep	no	Real-tree rule: a list silently loses rows beyond the 1,000-row cap.	-
+lib/conventions/unpaged-reads.test.ts#2	keep	no	Real-tree rule: a renamed table leaves a dead exception behind.	-
+lib/conventions/unpaged-reads.test.ts#3	rows	no	Keep the first breach, the readCompleteRows accept and the factory with one unbounded use. Drop the six other accepting samples: a wrong refusal is loud.	lib/conventions/unpaged-reads.test.ts#1
+lib/conventions/unpaged-reads.test.ts#4	keep	no	One comment excuses a second unbounded read in the same function or line.	-
+lib/conventions/unpaged-reads.test.ts#5	rows	no	Keep the breach and the readAllRows accept. Drop count_rows, readCompleteRows, .limit, p_limit and .single: a wrong refusal is loud.	lib/conventions/unpaged-reads.test.ts#1
+lib/conventions/unpaged-reads.test.ts#6	keep	no	An overloaded function with one array result is not seen as a set read, and its rows are cut silently.	-
+lib/conventions/unsent-work-hosts.test.ts#1	keep	yes	Real-tree rule: without the host in the shell, no sign-out inside the app can ask or finish.	-
+lib/conventions/unsent-work-hosts.test.ts#2	keep	yes	Real-tree rule: a flow outside the shell cannot show the question, and its sign-out always fails.	-
+lib/conventions/unsent-work-hosts.test.ts#3	keep	no	Real-tree rule: a host in a layout adds a client reference to every route payload.	-
+lib/conventions/unsent-work-hosts.test.ts#4	keep	yes	A missing host would let the session end unasked and lose unsent work.	-
+lib/conventions/vercel-api-calls.test.ts#1	keep	yes	Real-tree rule: a deploy script turns a refusal of Vercel into an empty id and polls it.	-
+lib/conventions/vercel-api-calls.test.ts#2	keep	yes	Real-tree rule: without pipefail a refused call passes through the pipe as success.	-
+lib/conventions/vercel-api-calls.test.ts#3	keep	yes	Real-tree rule: a stale exception would excuse a later curl; it also anchors the curl pattern.	-
+lib/conventions/zod-entry.test.ts#1	keep	yes	Real-tree rule: a direct Zod import builds a schema before jitless and violates the security policy on every page.	-
+lib/conventions/zod-entry.test.ts#2	keep	no	Real-tree rule: a direct members import splits the Zod chunk and slows the field cold start.	-
+lib/conventions/zod-entry.test.ts#3	keep	yes	A Zod upgrade or entry change brings the eval probe back, against the content security policy.	-
+lib/conventions/zod-entry.test.ts#4	keep	no	A namespace that re-exports everything silently puts all locales into the client bundle.	-
+lib/conventions/zod-entry.test.ts#5	keep	yes	Without it #3 could count nothing and pass, because the detection runs in a child process.	-
