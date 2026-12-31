@@ -53,7 +53,7 @@ lib/testing/runner/setup-turn.test.ts#2	delete	no	Checks announcement texts and 
 lib/testing/runner/setup-turn.test.ts#3	keep	no	Catches setups that install at the same time or without measured room, which overloaded the shared machine.	- || -
 lib/testing/runner/setup-turn.test.ts#4	delete	no	Without the fallback the first setup on a machine without flock fails or hangs visibly.	loud failure of that machine's first setup || loud failure of the first setup there
 lib/testing/runner/setup-turn.test.ts#5	delete	no	Tests the shared kernel lock again; setup-turn only adds a file name.	heavy-slot.test.ts "a held slot is refused to another owner and the other slots stay free" || lib/testing/runner/heavy-slot.test.ts "a held slot is refused to another owner..." and "a slot frees on release and when its owner is killed"
-lib/testing/runner/setup-turn.test.ts#6	delete	no	Tests the shared kernel lock again: a killed owner frees it.	heavy-slot.test.ts "a slot frees on release and when its owner is killed" || lib/testing/runner/heavy-slot.test.ts "a slot frees on release and when its owner is killed"
+lib/testing/runner/setup-turn.test.ts#6	keep	no	Tests the shared kernel lock again: a killed owner frees it.	-
 lib/testing/runner/spawn-result.test.ts#1	delete	no	One-line fallback chain for an error text.	nothing, accepted || nothing, accepted
 lib/testing/runner/spawn-result.test.ts#2	delete	no	One-line fallback chain for an error text; null stderr is typed.	types (stderr: string or null) || nothing, accepted
 lib/testing/runner/spawn-result.test.ts#3	delete	no	One-line fallback chain for an error text.	nothing, accepted || nothing, accepted
