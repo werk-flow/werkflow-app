@@ -10,7 +10,7 @@ import { authorizeResponsibilityForTarget } from '@/lib/responsibilities/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { checkCorrectionReviewTimeline, correctionOperationExists } from './timeline-server';
-import { readInBatches } from '@/lib/supabase/query-batches';
+import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import type { Json, Tables } from '@werkflow/database-types';
 import { fileTimeCorrectionRequest, timeCorrectionFailureCode, toCorrectionResult } from './submission-write';
 
@@ -42,6 +42,18 @@ const reviewCorrectionsBatchSchema = z.object({
   decision: z.enum(['approve', 'reject']),
   comment: z.string().max(4000).nullable(),
 });
+
+/**
+ * The caller in the organization of a request they named by its id. A request of
+ * an organization they are no member of answers like one that does not exist, so
+ * nobody learns which ids exist.
+ */
+async function resolveRequestReviewer(organizationId: string) {
+  const caller = await resolveActionContextFor(organizationId);
+  if (!caller.success && caller.error === 'not_a_member')
+    return { success: false as const, error: 'request_not_found' as const };
+  return caller;
+}
 
 function revalidateCorrectionSurfaces(): void {
   revalidatePath('/zeiterfassung');
@@ -84,7 +96,7 @@ export async function reviewTimeCorrection(
   );
   if (requestError) return { success: false, error: 'load_failed' };
   if (!request) return { success: false, error: 'request_not_found' };
-  const caller = await resolveActionContextFor(request.organization_id);
+  const caller = await resolveRequestReviewer(request.organization_id);
   if (!caller.success) return caller;
   const { data: membership, error: membershipError } = await loggedRead(
     'reviewTimeCorrection: organization_members read failed',
@@ -161,6 +173,25 @@ export async function withdrawTimeCorrection(rawInput: {
   return toCorrectionResult(data);
 }
 
+/** Every source link of one revision, in its order; one shift can have more than one page of them. */
+function readRevisionSources(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  request: { organizationId: string; id: string; revision: number },
+) {
+  return readCompleteRows(
+    (from, to) =>
+      admin
+        .from('time_correction_request_sources')
+        .select('*')
+        .eq('organization_id', request.organizationId)
+        .eq('request_id', request.id)
+        .eq('revision', request.revision)
+        .order('ordinal')
+        .range(from, to),
+    LIST_ROW_CAP,
+  );
+}
+
 export async function resubmitTimeCorrection(rawInput: {
   requestId: string;
   expectedRevision: number;
@@ -211,13 +242,11 @@ export async function resubmitTimeCorrection(rawInput: {
       ),
       loggedRead(
         'resubmitTimeCorrection: time_correction_request_sources read failed',
-        admin
-          .from('time_correction_request_sources')
-          .select('*')
-          .eq('organization_id', request.organization_id)
-          .eq('request_id', input.requestId)
-          .eq('revision', input.expectedRevision)
-          .order('ordinal'),
+        readRevisionSources(admin, {
+          organizationId: request.organization_id,
+          id: input.requestId,
+          revision: input.expectedRevision,
+        }),
       ),
     ]);
   // A failed source read must never submit a revision without its source links.
@@ -314,11 +343,11 @@ export async function reviewTimeCorrectionsBatch(rawInput: {
     return { success: false, error: 'fetch_failed' };
   }
   if (roots.length !== requestIds.length) return { success: false, error: 'request_not_found' };
-  const organizationIds = new Set(roots.map((request) => request.organization_id));
-  if (organizationIds.size !== 1) return { success: false, error: 'invalid_input' };
-  const organizationId = roots[0]?.organization_id;
-  if (!organizationId) return { success: false, error: 'invalid_input' };
-  const caller = await resolveActionContextFor(organizationId);
+  const [organizationId, ...otherOrganizationIds] = new Set(roots.map((request) => request.organization_id));
+  // One organization per batch. A second one answers like an unknown id: nobody learns which ids exist.
+  if (!organizationId || otherOrganizationIds.length > 0)
+    return { success: false, error: 'request_not_found' };
+  const caller = await resolveRequestReviewer(organizationId);
   if (!caller.success) return caller;
   const targets = await authorizeBatchTargets(organizationId, user.id, roots);
   if (!targets.success) return targets;

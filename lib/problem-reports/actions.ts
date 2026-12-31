@@ -29,6 +29,7 @@ const refusal = writeRefusalFor(new Set(['report_conflict']));
  * scrub runs after the answer, so the receipt never waits for it or fails
  * with it; the daily run scrubs a report whose scrub never ran.
  */
+// separate-writes: independent — submit_problem_report saves the whole report before the answer; record_problem_report_scrub adds the scrubbed copy after it, a failed scrub must leave the report as it is, and the daily run scrubs what is left.
 export async function submitProblemReport(
   rawInput: SubmitProblemReportInput,
 ): Promise<SubmitProblemReportResult> {

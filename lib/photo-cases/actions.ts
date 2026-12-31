@@ -135,6 +135,7 @@ async function issueLink(
 }
 
 /** Creates a customer's case with its first link. A repeat under the same key gives the same case a fresh link. */
+// separate-writes: independent — consume_rate_limit counts the attempt and must keep it when the link is refused; create_photo_case saves the case with its first link in one transaction.
 export async function createPhotoCase(
   rawInput: CreatePhotoCaseInput,
 ): Promise<ActionResult<{ link: IssuedPhotoLink }>> {
@@ -165,6 +166,7 @@ export async function createPhotoCase(
  * Gives a customer a further link for what is still open, or first asks the customer of a sent case for what is
  * missing. The earlier links stay valid.
  */
+// separate-writes: independent — consume_rate_limit counts the attempt and must keep it when the link is refused; ask_photo_case_customer or issue_photo_case_link saves the rest in one transaction.
 export async function issuePhotoCaseLink(
   rawInput: PhotoCaseLinkInput,
 ): Promise<ActionResult<{ link: IssuedPhotoLink }>> {

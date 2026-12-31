@@ -1,13 +1,13 @@
 // Actual time-correction actions over the in-memory database: an organization
 // id the caller is no member of is refused for every submission, list,
 // history, form-option and summary read, a request of another organization is
-// refused before any revision or decision is written, an employee reads no
-// colleague's summary, and a withdrawal acts as the session user, so another
-// person's request is refused by its one call. A proposed fact names only the
-// request's subject, except in a reassignment, which only Admin and Büro
-// submit: a fact for a coworker or for another organization's record, and an
-// employee's reassignment, are refused before any time of that person is read.
-// A refused call writes nothing.
+// refused like an unknown one before any revision or decision is written, an
+// employee reads no colleague's summary, and a withdrawal acts as the session
+// user, so another person's request is refused by its one call. A proposed
+// fact names only the request's subject, except in a reassignment, which only
+// Admin and Büro submit: a fact for a coworker or for another organization's
+// record, and an employee's reassignment, are refused before any time of that
+// person is read. A refused call writes nothing.
 import assert from 'node:assert/strict';
 import {
   CALLER_ID,
@@ -17,6 +17,7 @@ import {
   signInAs,
   tableRows,
 } from './action-boundary-world';
+import { LIST_ROW_CAP, ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
 import { databaseSnapshot } from './workforce-boundary-support';
 
 const ownRecordId = '85000000-0000-4000-8000-000000000001';
@@ -161,8 +162,13 @@ const {
   getTimeCorrectionHistoryPage,
   getTimeCorrectionRequests,
 } = await import('@/lib/time-corrections/read-actions');
-const { resubmitTimeCorrection, reviewTimeCorrectionsBatch, submitTimeCorrection, withdrawTimeCorrection } =
-  await import('@/lib/time-corrections/actions');
+const {
+  resubmitTimeCorrection,
+  reviewTimeCorrection,
+  reviewTimeCorrectionsBatch,
+  submitTimeCorrection,
+  withdrawTimeCorrection,
+} = await import('@/lib/time-corrections/actions');
 
 const initialDatabase = databaseSnapshot(world);
 const notAMember = { success: false, error: 'not_a_member' };
@@ -201,28 +207,36 @@ assert.deepEqual(await submission(ORGANIZATION_A, foreignRecordId), {
   error: 'subject_not_found',
 });
 
-// A request of another organization is refused before a decision is written.
-assert.deepEqual(
-  await reviewTimeCorrectionsBatch({
-    requests: [{ requestId: foreignRequestId, expectedRevision: 1 }],
-    decision: 'approve',
-    comment: null,
-  }),
-  notAMember,
-);
-assert.deepEqual(
-  await reviewTimeCorrectionsBatch({
-    requests: [{ requestId: unknownRequestId, expectedRevision: 1 }],
-    decision: 'approve',
-    comment: null,
-  }),
-  { success: false, error: 'request_not_found' },
-);
+// A review of another organization's request answers like one of an id that does not
+// exist, also beside a request of the own organization, and no decision is written.
+const missing = { success: false, error: 'request_not_found' };
+for (const [requestId, whose] of [
+  [unknownRequestId, 'unknown'],
+  [foreignRequestId, 'foreign'],
+] as const) {
+  for (const decision of ['approve', 'reject'] as const) {
+    const comment = decision === 'reject' ? 'Bitte prüfen' : null;
+    assert.deepEqual(
+      await reviewTimeCorrection({ requestId, expectedRevision: 1, decision, comment, operationId }),
+      missing,
+      `${decision}: ${whose}`,
+    );
+    for (const others of [[], [colleagueRequestId]])
+      assert.deepEqual(
+        await reviewTimeCorrectionsBatch({
+          requests: [...others, requestId].map((id) => ({ requestId: id, expectedRevision: 1 })),
+          decision,
+          comment,
+        }),
+        missing,
+        `${decision} in a batch with ${others.length} own: ${whose}`,
+      );
+  }
+}
 assert.equal(world.rpcCalls.length, 0);
 
 // Another person's request answers like an id that does not exist, in another
 // organization and in the own one, for an admin too: nobody learns which ids exist.
-const missing = { success: false, error: 'request_not_found' };
 for (const [requestId, whose] of [
   [unknownRequestId, 'unknown'],
   [foreignRequestId, 'foreign'],
@@ -373,3 +387,72 @@ assert.deepEqual(
   'no refused correction is written',
 );
 assert.equal(databaseSnapshot(world), initialDatabase, 'no refused call may write');
+
+// A resubmission carries every source link of the revision, past the first page
+// of rows, and submits nothing when it cannot read them all.
+const longRequestId = '85000000-0000-4000-8000-000000000012';
+tables.time_correction_requests?.push({
+  id: longRequestId,
+  organization_id: ORGANIZATION_A,
+  subject_user_id: CALLER_ID,
+  requested_by: CALLER_ID,
+  kind: 'delete',
+  status: 'clarification_required',
+  source_scope_key: 'long-scope',
+  current_revision: 1,
+});
+tables.time_correction_request_revisions?.push({
+  organization_id: ORGANIZATION_A,
+  request_id: longRequestId,
+  revision: 1,
+  source_fingerprint: 'long',
+  before_snapshot: { schemaVersion: 1, facts: [] },
+  proposed_snapshot: { schemaVersion: 1, facts: [] },
+});
+const sourceLinks = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    organization_id: ORGANIZATION_A,
+    request_id: longRequestId,
+    revision: 1,
+    ordinal: index + 1,
+    source_kind: 'canonical_segment',
+    source_version: '1',
+    time_entry_id: null,
+    time_segment_id: `86000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+    time_session_id: null,
+    correction_application_id: null,
+  }));
+const sentSources: unknown[] = [];
+world.rpc = ({ name, args }) => {
+  assert.equal(name, 'revise_time_correction_request');
+  sentSources.push(args.p_sources);
+  return { data: null, error: { code: 'P0001', message: 'time_correction_stale_revision' } };
+};
+const resubmitLongRequest = () =>
+  resubmitTimeCorrection({
+    requestId: longRequestId,
+    expectedRevision: 1,
+    reason: 'Neu eingereicht',
+    operationId,
+  });
+const links = sourceLinks(ROW_PAGE_SIZE + 1);
+tables.time_correction_request_sources = links;
+await resubmitLongRequest();
+assert.deepEqual(sentSources, [
+  links.map((link) => ({ kind: link.source_kind, id: link.time_segment_id, version: link.source_version })),
+]);
+tables.time_correction_request_sources = sourceLinks(LIST_ROW_CAP + 1);
+assert.deepEqual(await resubmitLongRequest(), { success: false, error: 'load_failed' });
+// An empty HTTP 404 answers neither rows nor an error, on the first page or the second.
+tables.time_correction_request_sources = links;
+for (const missing of [1, 2]) {
+  let page = 0;
+  world.readAnswers.set('time_correction_request_sources', () => {
+    page += 1;
+    return { data: page === missing ? null : links.slice(0, ROW_PAGE_SIZE), error: null };
+  });
+  assert.deepEqual(await resubmitLongRequest(), { success: false, error: 'load_failed' });
+  assert.equal(page, missing);
+}
+world.readAnswers.delete('time_correction_request_sources');
+assert.equal(sentSources.length, 1, 'an incomplete revision is submitted');

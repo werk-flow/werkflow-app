@@ -136,8 +136,22 @@ async function runFixture(): Promise<void> {
   mock.module('server-only', () => ({}));
   mock.module('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: organization }) }) }));
   mock.module('next/cache', () => ({ revalidatePath: () => {}, updateTag: () => {} }));
+  // The table whose read gets an empty HTTP 404: neither rows nor an error.
+  let missingTable = '';
   mock.module('@/lib/supabase/admin', () => ({
-    createSupabaseAdminClient: () => createInMemoryAdmin(tables),
+    createSupabaseAdminClient: () => {
+      const admin = createInMemoryAdmin(tables);
+      return {
+        ...admin,
+        from: (table: string) => {
+          const query = admin.from(table);
+          if (table === missingTable)
+            query.then = (onFulfilled, onRejected) =>
+              Promise.resolve({ data: null, error: null, count: null }).then(onFulfilled, onRejected);
+          return query;
+        },
+      };
+    },
   }));
   mock.module('@/lib/data/cached', () => ({
     CACHE_TAGS: {},
@@ -228,6 +242,17 @@ async function runFixture(): Promise<void> {
   assert.equal(second.todayMinutes, 15 + 3 + 10, 'the day counts every session and the manual entry');
   assert.equal(second.travelMinutes, 1);
   assert.equal(second.resumeActivity?.kind, 'work');
+
+  // A day whose rows did not arrive is unknown, never an empty one.
+  for (const table of ['time_sessions', 'time_entries']) {
+    missingTable = table;
+    assert.deepEqual(
+      await getCurrentClockState(organization),
+      { success: false, error: 'fetch_failed' },
+      table,
+    );
+  }
+  missingTable = '';
 
   // A break of more than a day: a second read, of the whole shift, tells what it interrupted. When that
   // read fails, the clock answers nothing, never a break with nothing to go on with.

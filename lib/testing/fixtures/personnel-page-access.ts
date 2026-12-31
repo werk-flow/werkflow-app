@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
 import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
-import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
+import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs, UNANSWERED_RPC } from './action-boundary-world';
 import { field, installPageWorld, refusal, render, renderTree, type Render } from './page-render';
 
 const colleagueId = '6c000000-0000-4000-8000-000000000001';
@@ -92,7 +92,7 @@ function signInAsMember(memberships: ReadonlyArray<{ orgId: string; role: Role }
 // given; the fake answers that organization's rows, so the list shows whose
 // members the page asked for.
 world.rpc = ({ name, args }) => {
-  if (name !== 'get_org_members_for_user') return { data: null, error: null };
+  if (name !== 'get_org_members_for_user') return UNANSWERED_RPC;
   const rows = world.tables.organization_members ?? [];
   // Like the function behind the session, it answers only the signed-in caller, and only for
   // an organization that caller belongs to.
