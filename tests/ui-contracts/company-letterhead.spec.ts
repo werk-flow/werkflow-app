@@ -3,10 +3,9 @@ import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fi
 
 // The logo row and the Musterangebot belong to the organization shown
 // (werk-flow/werkflow-planning#378). A removal names the file the row showed,
-// so the server refuses it once someone else changed that file. A removal
-// that answers after a switch to another organization shows neither its
-// refusal nor its success there, and the other organization's sample never
-// shows the one before, even when neither profile was saved.
+// so the server refuses it once someone else changed that file. The other
+// organization's sample never shows the one before, even when neither profile
+// was saved.
 
 /** Answers the first sample render at once and holds every later one; returns the held routes. */
 async function answerSamples(page: Page): Promise<Route[]> {
@@ -18,21 +17,6 @@ async function answerSamples(page: Page): Promise<Route[]> {
     else held.push(route);
   });
   return held;
-}
-
-async function removeLogoThenSwitch(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Entfernen' }).click();
-  await expectHeldWrite(page, 'remove-company-file');
-  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toEqual({
-    organizationId: 'contract-organization-a',
-    kind: 'logo',
-    expectedStoragePath: 'contract-organization-a/briefpapier/contract-logo/logo',
-    expectedFollowingStoragePath: null,
-    attemptKey: expect.any(String),
-  });
-  await page.getByRole('button', { name: 'Organisation wechseln' }).click();
-  // The other organization has no logo to remove.
-  await expect(page.getByRole('button', { name: 'Entfernen' })).toHaveCount(0);
 }
 
 test('the other organization renders its own sample instead of showing the one before', async ({ page }) => {

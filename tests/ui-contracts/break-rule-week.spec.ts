@@ -1,7 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { formatDuration } from '@/lib/time-tracking/helpers';
-import { appFonts } from './app-fonts';
 import { loadContractBundle } from './open-fixture';
 
 declare global {

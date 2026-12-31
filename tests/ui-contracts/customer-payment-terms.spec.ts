@@ -1,6 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
 import { visibleText } from '../golden/support/steps/shared';
-import { expectRow } from './form-row';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 const openDialog = async (page: Page) => {
@@ -36,6 +35,8 @@ test('a Skonto past the Zahlungsziel marks its field and sends nothing', async (
   expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
 });
 
+// A save holds the dialog; a refusal keeps the typed values and waits for no refresh; an accepted
+// save closes the dialog and the section settles once the page's render carries the new terms.
 test('a save holds the dialog, keeps its values after a refusal and settles once the page shows the terms', async ({
   page,
 }) => {

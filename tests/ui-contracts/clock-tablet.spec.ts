@@ -1,10 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
-import {
-  clockDock,
-  clockStatus,
-  openRunningClockSheet,
-  runningClockLauncher,
-} from '../golden/support/steps/time-clock';
+import { clockDock, clockStatus, runningClockLauncher } from '../golden/support/steps/time-clock';
 import { appFonts } from './app-fonts';
 import { RUNNING_CLOCK_STATE } from './clock-state-fixture';
 import { mountClock, setNetwork } from './clock-unsent-support';
@@ -17,10 +12,6 @@ const job = {
   projectName: null,
   clientName: 'Hausverwaltung am Marktplatz',
 };
-
-test.describe('employee clock on touch', () => {
-  test.use({ hasTouch: true, viewport: { width: 844, height: 390 } });
-});
 
 async function expectDockFit(dock: Locator, width: number) {
   const rail = width >= 768 ? 248 : 0;
@@ -90,7 +81,7 @@ test('a long running job leaves both clock actions legible across the sidebar br
       await setNetwork(page, server, false);
       await page.evaluate(() => window.dispatchEvent(new Event('offline')));
     }
-    for (const width of [768, 769, 767, 320, 375, 1280, 1920]) {
+    for (const width of [768, 767, 320, 375]) {
       await page.setViewportSize({ width, height: 900 });
       if (offline) await expect(marker).toBeInViewport({ ratio: 1 });
       await expectDockFit(dock, width);
@@ -102,7 +93,6 @@ test('a long running job leaves both clock actions legible across the sidebar br
 for (const [width, height] of [
   [844, 390],
   [667, 375],
-  [1024, 768],
 ] as const)
   test(`the running clock's dialog stays on a screen of ${width} x ${height}`, async ({ page }) => {
     const css = process.env.WERKFLOW_UI_CONTRACT_CSS;

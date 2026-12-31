@@ -16,7 +16,6 @@ import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { BannerProvider, useBanner } from '@/components/ui/banner';
 import { BoardAbsencesContext, useIndexedBoardAbsences } from '@/components/kalender/board-absences-context';
 import type { CalendarBoardContext, CalendarBoardRow } from '@/lib/calendar/board';
-import { boardColumns } from '@/lib/calendar/board-layout';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { CalendarColumn, CalendarPage } from '@/components/shared/calendar-page';
 import { usePhoneQuery } from '@/components/kalender/use-calendar-layout';
@@ -279,20 +278,10 @@ function ViewHarness({
 
 function CalendarFixtureNavigation({ children }: { children: React.ReactNode }): React.JSX.Element {
   const [visible, setVisible] = useState(true);
-  const { showBanner } = useBanner();
   return (
     <>
       <button type="button" onClick={() => setVisible(false)}>
         Kalender verlassen
-      </button>
-      <button
-        type="button"
-        onClick={() => {
-          showBanner({ variant: 'info', message: 'Neuer Bereich', autoDismissMs: null });
-          setVisible(false);
-        }}
-      >
-        Mit neuem Hinweis wechseln
       </button>
       {visible ? children : <p>Anderer Bereich</p>}
     </>
@@ -374,8 +363,8 @@ const boardSickness: SicknessCalendarEntry[] = [
   },
 ];
 
-// werk-flow/werkflow-planning#62: Erik Lindner leaves. In his exit week his row hatches the days after
-// 9.9.; in the week after, his row is gone and his visits name him as an assignee without a row.
+// werk-flow/werkflow-planning#62: Erik Lindner leaves. In the week after his exit
+// his row is gone and his visits name him as an assignee without a row.
 const leaver: CalendarBoardRow = {
   employeeRecordId: 'r-erik',
   userId: 'worker-erik',
@@ -409,7 +398,7 @@ const cardJobs = [
     ['worker'],
   ),
 ];
-type BoardScenario = 'overlap' | 'none' | 'cards' | 'exit-week' | 'after-exit';
+type BoardScenario = 'overlap' | 'none' | 'cards' | 'after-exit';
 const boardJobsFor: Record<BoardScenario, CalendarJob[]> = {
   none: boardJobs,
   overlap: [
@@ -456,7 +445,6 @@ const boardJobsFor: Record<BoardScenario, CalendarJob[]> = {
     },
   ],
   cards: cardJobs,
-  'exit-week': [...boardJobs, ...leaverJobs],
   'after-exit': [...boardJobs, ...leaverJobs],
 };
 
@@ -484,21 +472,7 @@ function boardForScenario(scenario: BoardScenario): CalendarBoardContext {
       ],
     };
   }
-  if (scenario === 'none') return board;
-  const leaverDays = weekDates.map((date) => {
-    const employed = date <= '2026-09-09';
-    return {
-      employeeRecordId: leaver.employeeRecordId,
-      date,
-      targetMinutes: employed ? 480 : 0,
-      baseTargetMinutes: employed ? 480 : 0,
-      reason: employed ? ('working' as const) : ('no_work_day' as const),
-      label: null,
-      absence: null,
-      pendingVacation: false,
-    };
-  });
-  return { ...board, rows: [...board.rows, leaver], days: [...board.days, ...leaverDays] };
+  return board;
 }
 
 /** The container's absence and people context, built from the harness's board. */
@@ -516,11 +490,9 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
   const [scenario, setScenario] = useState<BoardScenario>('none');
   const [compact, setCompact] = useState(false);
   const [search, setSearch] = useState('');
-  const [populated, setPopulated] = useState(false);
   const [absent, setAbsent] = useState(false);
   const [date, setDate] = useState('2026-09-07');
   const [phone, setPhone] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [horizonWeeks, setHorizonWeeks] = useState<1 | 4>(1);
   const entries: TimeEntry[] = [0, 1].map((index) => {
     const timestamp = `2026-09-08T0${5 + index}:00:00.000Z`;
@@ -545,17 +517,11 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
       <button type="button" onClick={() => setCompact(!compact)}>
         Kompakte Zeilen
       </button>
-      <button type="button" onClick={() => setPopulated(true)}>
-        Volle Zeile
-      </button>
       <button type="button" onClick={() => setAbsent(true)}>
         Abwesenheiten
       </button>
       <button type="button" onClick={() => setPhone(!phone)}>
         Telefonansicht
-      </button>
-      <button type="button" onClick={() => setLoading(!loading)}>
-        Ladeansicht
       </button>
       <button type="button" onClick={() => setHorizonWeeks(horizonWeeks === 1 ? 4 : 1)}>
         {horizonWeeks === 1 ? 'Vier Wochen' : 'Eine Woche'}
@@ -579,9 +545,6 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
       <button type="button" onClick={() => setScenario('overlap')}>
         Gleichzeitige Termine
       </button>
-      <button type="button" onClick={() => setScenario('exit-week')}>
-        Austrittswoche
-      </button>
       <button type="button" onClick={() => setScenario('after-exit')}>
         Woche nach dem Austritt
       </button>
@@ -599,19 +562,6 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
       >
         {({ jobs, board, mutations, actions, scroller }) => (
           <WithBoardAbsences board={board}>
-            {loading && (
-              <KalenderContentSkeleton
-                view="week"
-                isAdminOrManager
-                density={compact ? 'compact' : 'comfortable'}
-                columns={boardColumns({
-                  anchorIso: '2026-09-08',
-                  horizonWeeks: 1,
-                  hideWeekends: false,
-                  todayIso: '2026-09-08',
-                })}
-              />
-            )}
             <Plantafel
               phoneSelection={{ date, select: setDate }}
               anchorIso="2026-09-08"
@@ -622,19 +572,9 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
                 horizonWeeks,
                 search,
               }}
-              showActualTime={populated}
+              showActualTime={false}
               board={board}
-              jobs={
-                populated
-                  ? [
-                      ...jobs,
-                      {
-                        ...visit('Zweiter Auftrag', 'full-day', '2026-09-08', '10:00', ['r1'], ['worker']),
-                        estimatedDurationMinutes: 480,
-                      },
-                    ]
-                  : jobs
-              }
+              jobs={jobs}
               entries={
                 scenario === 'overlap'
                   ? entries.slice(0, 1).map((entry) => ({
@@ -882,15 +822,7 @@ export function CalendarMonthContractFixture(): React.JSX.Element {
             <ViewHarness
               cardsOpen={phone}
               jobs={[
-                ...monthJobs.map((job) => (job.id === 'm-0' ? { ...job, jobNumber: 'A-125' } : job)),
-                {
-                  ...visit('Solarthermie', 'locked', '2026-06-03', '09:00', ['r1'], ['worker']),
-                  jobNumber: 'A-126',
-                },
-                {
-                  ...visit('Heizkreis', 'numbered', '2026-06-04', '09:00', ['r1'], ['worker']),
-                  jobNumber: 'AUF-2026-001',
-                },
+                ...monthJobs,
                 {
                   ...visit('Badsanierung', 'span', '2026-06-09', null, ['r1'], ['worker']),
                   endDateExclusive: '2026-06-13',
@@ -985,16 +917,6 @@ function employeeBoard(date: string): CalendarBoardContext {
     ...board,
     rows: board.rows.slice(0, 1),
     days: board.days.slice(0, 1).map((day) => {
-      if (date === '2026-12-19')
-        return { ...day, targetMinutes: 0, baseTargetMinutes: 0, reason: 'no_work_day' };
-      if (date === '2026-12-26')
-        return {
-          ...day,
-          targetMinutes: 0,
-          reason: 'holiday',
-          label: '2. Weihnachtstag',
-          absence: { type: 'vacation', portion: 'full' },
-        };
       if (date === '2026-12-25')
         return { ...day, targetMinutes: 0, reason: 'holiday', label: '1. Weihnachtstag' };
       return day;

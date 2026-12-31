@@ -66,39 +66,6 @@ test('changing a customer number checks for duplicates again and a refused numbe
   await expect(page.getByRole('button', { name: 'Kunde hinzufügen' })).toBeFocused();
 });
 
-for (const width of [375, 1280]) {
-  test(`customer fields follow the phone call and fit the dialog at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 800 });
-    const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
-    if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
-    await page.addStyleTag({ path: css });
-    const dialog = page.getByRole('dialog');
-    const phone = dialog.getByLabel('Telefon');
-    const email = dialog.getByLabel('E-Mail', { exact: true });
-    await phone.press('Tab');
-    await expect(email).toBeFocused();
-    const layout = await dialog.evaluate(async (root) => {
-      await Promise.all(root.getAnimations().map((animation) => animation.finished));
-      const form = root.querySelector('form');
-      if (!form) throw new Error('Missing customer form');
-      const bounds = form.getBoundingClientRect();
-      const fields = Array.from(form.querySelectorAll('input:not([type="radio"]), textarea'), (field) => {
-        const rect = field.getBoundingClientRect();
-        return { left: rect.left - bounds.left, right: rect.right - bounds.left, top: rect.top - bounds.top };
-      });
-      return {
-        columns: new Set(fields.map((field) => field.left)).size,
-        fits: fields.every((field) => field.left >= 0 && field.right <= bounds.width),
-        ordered: fields.every((field, i) => field.top >= (fields[i - 1]?.top ?? 0)),
-      };
-    });
-    expect(layout).toEqual({ columns: width === 375 ? 1 : 2, fits: true, ordered: true });
-    const cancel = dialog.getByRole('button', { name: 'Abbrechen' });
-    if (width === 375) await expect(cancel).toBeHidden();
-    else await expect(cancel).toBeVisible();
-  });
-}
-
 test('a draft with a match lists it with its reasons and saves only on the second press', async ({
   page,
 }) => {

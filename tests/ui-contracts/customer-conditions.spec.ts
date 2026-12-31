@@ -1,6 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
 import { visibleText } from '../golden/support/steps/shared';
-import { expectRow } from './form-row';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 const openDialog = async (page: Page, fixture: 'customer-conditions' | 'customer-conditions-section') => {

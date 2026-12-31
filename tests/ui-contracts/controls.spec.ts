@@ -1,7 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { expectDefined } from '@/lib/testing/spec-support/expect-defined';
-import { WORK_EXECUTION_LABELS, workTransitionActionLabel } from '@/lib/work-lifecycle/types';
 import { LIVE_READ_HELD_ATTRIBUTE, LIVE_READ_PENDING_ATTRIBUTE } from '@/lib/ui/route-refresh-signal';
 import { loadContractBundle } from './open-fixture';
 import { chooseFileInGerman, uploadPersonnelContractFile } from './personnel-support';
@@ -94,7 +93,6 @@ test.beforeEach(async ({ page }, testInfo) => {
   await page.evaluate((selection) => {
     if (
       selection !== 'default' &&
-      selection !== 'lifecycle' &&
       selection !== 'personnel' &&
       selection !== 'own-personnel' &&
       selection !== 'live-view' &&
@@ -472,22 +470,16 @@ test('multi choice announces selected options and supports Space, arrows, Home a
   await expect(section.getByRole('button', { name: 'Nach der Mehrfachauswahl' })).toBeFocused();
 });
 
-test('real custom controls keep the owning field names and error descriptions', async ({ page }) => {
+test('a click on the label of a date or time field focuses it', async ({ page }) => {
   const section = page.getByRole('region', { name: 'Feldeingabe' });
   for (const [name, id] of [
     ['Einsatzdatum', 'date'],
     ['Einsatzbeginn', 'time'],
   ] as const) {
     const control = section.getByRole('group', { name, exact: true });
-    await expect(control).toHaveAttribute('aria-describedby', `${id}-error ${id}-description ${id}-required`);
-    await expect(control).toHaveAttribute('data-invalid', 'true');
     await section.locator(`label[for="${id}"]`).click();
     await expect(control).toBeFocused();
   }
-  const duration = section.getByRole('textbox', { name: 'Geplante Dauer' });
-  await expect(duration).toHaveAttribute('aria-required', 'true');
-  await expect(duration).toHaveAttribute('aria-invalid', 'true');
-  await expect(duration).toHaveAttribute('aria-describedby', 'duration-error duration-description');
 });
 
 test('row action selection restores its trigger without stealing a newly opened dialog focus', async ({

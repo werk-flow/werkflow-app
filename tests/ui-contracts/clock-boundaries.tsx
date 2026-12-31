@@ -9,7 +9,7 @@ import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
 import { CLOCK_ORGANIZATION_ID, OPENED_JOB_ID } from './clock-state-fixture';
 
 function ClockCallerProbe() {
-  const { clockIn, isReady, state, refresh, retry } = useClockState();
+  const { clockIn, isReady, state, retry } = useClockState();
   const [open, setOpen] = useState(false);
   const [jobPageOpen, setJobPageOpen] = useState(false);
   const [sessionEnd, setSessionEnd] = useState('');
@@ -55,10 +55,6 @@ function ClockCallerProbe() {
       </button>
       <button type="button" onClick={() => void retry()}>
         Zeitstatus aktualisieren
-      </button>
-      {/* A saved manual entry or session end refreshes the clock as manual-entry-button.tsx does. */}
-      <button type="button" onClick={() => void refresh()}>
-        Nach dem Speichern aktualisieren
       </button>
       <button type="button" onClick={() => setOpen(true)}>
         Aktivitätsdialog prüfen

@@ -20,6 +20,17 @@ test.beforeEach(async ({ page }) => {
   await openCalendarContract(page, 'calendar-board');
 });
 
+test('in the week after an exit, the leaver’s solo visit waits in „Ohne Zuweisung“ and the shared one stays with the other worker', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Woche nach dem Austritt', exact: true }).click();
+  await expect(boardCell(page, 'r-erik', '2026-09-10')).toHaveCount(0);
+  await expect(boardRowCard(page, 'unassigned', SOLO)).toContainText(LEFT);
+  await expect(boardRowCard(page, 'r2', SHARED)).toContainText(LEFT);
+  await expect(boardRowCard(page, 'unassigned', SHARED)).toHaveCount(0);
+  await expect(card(page, SOLO)).toHaveAccessibleName(new RegExp(`${LEFT}$`));
+});
+
 test('a card taken from „Ohne Zuweisung“ onto a person replaces the leaver', async ({ page }) => {
   await page.getByRole('button', { name: 'Woche nach dem Austritt', exact: true }).click();
   await dragPointer(page, boardRowCard(page, 'unassigned', SOLO), boardCell(page, 'r1', '2026-09-10'));

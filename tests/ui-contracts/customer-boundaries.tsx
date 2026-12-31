@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import KundenDetailLoading from '@/app/(app)/kunden/[clientId]/loading';
 import MitarbeiterDetailLoading from '@/app/(app)/mitarbeiter/[userId]/loading';
 import { KundenActions, KundenContent } from '@/components/kunden/kunden-content';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
@@ -341,9 +340,6 @@ export function CustomerWorkContractFixture(): React.JSX.Element {
           <Button onClick={() => setRecordFailed(!recordFailed)}>Kundendaten umschalten</Button>
           <Button onClick={() => setRequestsFailed(!requestsFailed)}>Anfragen umschalten</Button>
           <Button onClick={() => setStep(!step)}>Nächsten Schritt umschalten</Button>
-          <div role="group" aria-label="Kunde lädt">
-            <KundenDetailLoading />
-          </div>
           <div role="group" aria-label="Geladene Arbeit">
             <KundenDetailContent
               read={
