@@ -1,0 +1,190 @@
+tests/ui-contracts/billing-review.spec.ts#1	keep	yes	Office would bill without noticing that running or unapproved time is missing from the step.	-
+tests/ui-contracts/billing-review.spec.ts#2	keep	yes	A superseded job review would offer a save or claim no scope exists instead of pointing to the project.	-
+tests/ui-contracts/billing-review.spec.ts#3	keep	yes	An untouched form would save the old basis version and price after a refresh.	-
+tests/ui-contracts/billing-review.spec.ts#4	keep	yes	An edited form would silently adopt a price the office never reviewed.	-
+tests/ui-contracts/billing-review.spec.ts#5	keep	yes	A row added by a refresh would show an exclusion but save nothing or a charge.	-
+tests/ui-contracts/billing-review.spec.ts#6	keep	yes	A Nachtrag line would lose its agreed price or become editable; a credit would read as a time correction.	-
+tests/ui-contracts/billing-review.spec.ts#7	keep	yes	A correction could run beside a save, or a failed save would drop the typed quantity.	-
+tests/ui-contracts/billing-review.spec.ts#8	keep	yes	Opening or saving a correction would wipe the open step, or send the wrong hand-back.	-
+tests/ui-contracts/billing-review.spec.ts#9	keep	yes	Billing on outdated data after either failed read; both rows guard a different read.	-
+tests/ui-contracts/billing-review.spec.ts#10	keep	yes	A lost answer would bill the same metres twice; 8 m takes the repeat path, 4 m the normal one.	-
+tests/ui-contracts/billing-review.spec.ts#11	keep	yes	Changed entries after a lost answer would be billed beside the step already saved.	-
+tests/ui-contracts/billing-review.spec.ts#12	keep	yes	A changed press that saved itself would be billed a second time.	-
+tests/ui-contracts/billing-review.spec.ts#13	keep	yes	Changing entries back after a lost answer would bill them twice or claim they were saved.	-
+tests/ui-contracts/billing-review.spec.ts#14	keep	yes	A failed read before any write would falsely say the step may be saved.	-
+tests/ui-contracts/billing-review.spec.ts#15	keep	yes	A refused retry would drop the key while the first press may still save, so both bill.	-
+tests/ui-contracts/billing-review.spec.ts#16	keep	yes	A credit prefilled by a refresh would be reported as saved although it never was.	-
+tests/ui-contracts/billing-review.spec.ts#17	keep	yes	A plain retry would warn about a lost change because used-up rows left the form.	-
+tests/ui-contracts/billing-review.spec.ts#18	keep	yes	The office could bill again beside a saved step it cannot see yet.	-
+tests/ui-contracts/billing-review.spec.ts#19	keep	yes	A saved but unseen correction would let the open step save against old quantities, or drop its entries.	-
+tests/ui-contracts/billing-review.spec.ts#20	keep	yes	A correction would save on outdated data or lose its entry when a refresh fails.	-
+tests/ui-contracts/billing-review.spec.ts#21	keep	yes	An already open invoice menu would create an invoice from outdated data.	-
+tests/ui-contracts/billing-review.spec.ts#22	keep	yes	A reopened correction dialog would take a new key and hand the same amount back twice.	-
+tests/ui-contracts/billing-review.spec.ts#23	keep	yes	Steps would show wrong invoices or offer an invoice for a step already billed.	-
+tests/ui-contracts/billing-review.spec.ts#24	keep	yes	A repeated press after a lost answer would create a second invoice draft.	-
+tests/ui-contracts/billing-review.spec.ts#25	keep	yes	The office would not learn why the Abschlagsrechnung is refused; no other test covers this sentence.	-
+tests/ui-contracts/billing-review.spec.ts#26	delete	yes	The page only renders the kinds the pure function returns; the cancelled state is one of its rows.	lib/invoices/billing-step-lines.test.ts "a step saved after the Schlussrechnung was issued offers only a Rechnung until that is cancelled"; the menu itself: billing-review.spec.ts#23
+tests/ui-contracts/billing-review.spec.ts#27	delete	yes	Same single-kind button branch as #24; which kind is left is proven in the unit table.	billing-review.spec.ts#24 (button without menu sends its kind); lib/invoices/billing-step-lines.test.ts row "fully held by a Schlussrechnung’s draft, which still deducts an Abschlagsrechnung"; #32 shows the button
+tests/ui-contracts/billing-review.spec.ts#28	delete	yes	The submitted flag is proven in the unit test; the badge only maps it to its label.	lib/invoices/billing-step-lines.test.ts "a draft that waits for its release says so"; components/rechnungen/invoice-status-badge.tsx
+tests/ui-contracts/billing-review.spec.ts#29	keep	yes	The Schlussrechnung could be drafted while a step saves, or hide its refusal.	-
+tests/ui-contracts/billing-review.spec.ts#30	keep	yes	A retry key would survive its invoice, so the next press opens a deleted draft; both callers differ.	-
+tests/ui-contracts/billing-review.spec.ts#31	keep	yes	With another step open, a stale key would open the old draft instead of billing the new step.	-
+tests/ui-contracts/billing-review.spec.ts#32	keep	yes	Another step’s or an older invoice would be taken for this press and drop its key.	-
+tests/ui-contracts/billing-review.spec.ts#33	keep	yes	An invoice seen and deleted during its press would leave a key that points at the deleted draft.	-
+tests/ui-contracts/billing-review.spec.ts#34	keep	yes	Returning by Back would keep the button blocked or reuse the key of a deleted draft.	-
+tests/ui-contracts/billing-review.spec.ts#35	keep	yes	A fully returned step would still offer an invoice or an empty correction to save.	-
+tests/ui-contracts/billing-review.spec.ts#36	delete	no	Two plain links; a wrong target is seen at the first click and writes nothing.	nothing, accepted
+tests/ui-contracts/billing-review.spec.ts#37	keep	yes	Another person’s step would wipe the draft, or the own saved step would leave entries to bill again.	-
+tests/ui-contracts/billing-review.spec.ts#38	keep	yes	A time credit would save at a wrong price or sign, or a changed time would fail without telling.	-
+tests/ui-contracts/break-rule-week.spec.ts#1	delete	no	Measures 8 px of loading position at five widths; no hours are proven.	tests/audit/layout/skeletons-personnel.spec.ts for /mitarbeiter/[userId]; the 94 % figure: break-rule-week.spec.ts#3
+tests/ui-contracts/break-rule-week.spec.ts#2	keep	yes	A rule changed midweek would rewrite Monday’s hours; each row is its own page and hook.	-
+tests/ui-contracts/break-rule-week.spec.ts#3	keep	yes	The list and the detail would show different working time for a running shift.	-
+tests/ui-contracts/break-rule-week.spec.ts#4	keep	yes	An approved correction would not reach the open list or detail, so old hours stay on screen.	-
+tests/ui-contracts/break-rule-week.spec.ts#5	keep	yes	A rule that arrives with server data would not rebuild the open week.	-
+tests/ui-contracts/break-rule-week.spec.ts#6	keep	yes	An open week would keep the old break rule because its own read is missed.	-
+tests/ui-contracts/break-rule-week.spec.ts#7	keep	yes	A failed rule read would leave wrong hours marked as current.	-
+tests/ui-contracts/break-rule-week.spec.ts#8	keep	yes	An aborted read would leave wrong target hours as the fallback, and so wrong overtime.	-
+tests/ui-contracts/browser-observation.spec.ts#1	keep	no	Hidden streamed content or a loading calendar would count as visible and fake a speed proof.	-
+tests/ui-contracts/browser-observation.spec.ts#2	rows	no	Keep AUF-420, the hidden number, plain AUF-42 and the data-unconfirmed check; drop the other markup samples and the „AUF 42“ block.	nothing, accepted
+tests/ui-contracts/browser-observation.spec.ts#3	delete	no	The two callers use only index 0; hidden and zero-size content is the same visibility branch as #1.	browser-observation.spec.ts#1; the Locator assertion inside observeBrowserDuringMutation
+tests/ui-contracts/browser-observation.spec.ts#4	keep	no	A recurring visit or another date would count as the moved visit and fake the measured result.	-
+tests/ui-contracts/browser-observation.spec.ts#5	delete	no	The success path runs in #8, and a target that is not ready is refused in #7 and #10.	browser-observation.spec.ts#8 and #10
+tests/ui-contracts/browser-observation.spec.ts#6	keep	no	A failed save would be recorded as a valid measurement.	-
+tests/ui-contracts/browser-observation.spec.ts#7	keep	no	A page reload would pass as live delivery and fake the freshness proof.	-
+tests/ui-contracts/browser-observation.spec.ts#8	keep	no	A measurement across a page load would mix clocks and report a wrong duration.	-
+tests/ui-contracts/browser-observation.spec.ts#9	delete	no	Missing content takes the same observation_failed branch as the reload case, and every real scenario then fails loudly.	browser-observation.spec.ts#7
+tests/ui-contracts/browser-observation.spec.ts#10	keep	no	A result over the deadline would be recorded as within target, so slow pages pass.	-
+tests/ui-contracts/busy-elements.spec.ts#1	keep	no	A busy signal would be missed in the page, so captures and steps run on an unfinished screen.	-
+tests/ui-contracts/busy-elements.spec.ts#2	keep	no	A region that is busy itself would count as settled, or the whole page would be read instead.	-
+tests/ui-contracts/busy-elements.spec.ts#3	delete	no	Root and contents go through the same matchesIn helper as in #2; the calendar marker is in #1.	busy-elements.spec.ts#1 and #2
+tests/ui-contracts/busy-elements.spec.ts#4	delete	no	If a settled page looked busy, every browser journey would fail at once.	loud failure: settled() in tests/golden/support/steps/interaction.ts
+tests/ui-contracts/busy-elements.spec.ts#5	keep	no	A capture of a running answer would accept other loading parts or an unconfirmed page.	-
+tests/ui-contracts/calendar-board-exit.spec.ts#1	delete	no	Which row holds the visit and whom it names is a pure rule with its own unit cases.	lib/calendar/board-model.test.ts "a solo visit after the exit shows in „Ohne Zuweisung“ and names the leaver" and "a shared visit after the exit …"; board: calendar-board-exit.spec.ts#2
+tests/ui-contracts/calendar-board-exit.spec.ts#2	keep	no	Dragging a leaver’s visit to a person would keep the leaver assigned in the saved plan.	-
+tests/ui-contracts/calendar-board-exit.spec.ts#3	delete	no	Row, warning, state and sentence of the hatched day are unit cases of the pure functions.	lib/calendar/board-model.test.ts "in the exit week a visit on a hatched day stays in the leaver’s row …" and "a hatched day with planned work rates as overbooked …"
+tests/ui-contracts/calendar-board-exit.spec.ts#4	delete	no	The unit test proves that hidden all-day work still rates the day as overbooked.	lib/calendar/board-model.test.ts "a hatched day with planned work rates as overbooked, and an ended access is hatched too"
+tests/ui-contracts/calendar-board.spec.ts#1	keep	no	Cancelling a park would bring back only one of the job’s visits; the journey covers a single visit.	-
+tests/ui-contracts/calendar-board.spec.ts#2	keep	no	A refused move would stay on the board as if saved, or give no reason.	-
+tests/ui-contracts/calendar-board.spec.ts#3	delete	no	#4 proves the inverse write and a refused Undo; the failure sentence and release are proven for the day.	calendar-board.spec.ts#4; calendar-day.spec.ts#5; tests/golden/p1-24a.spec.ts first scenario. Remove its title from coverage-map.json
+tests/ui-contracts/calendar-board.spec.ts#4	keep	yes	A drag or Undo would overwrite a colleague’s newer change without being refused.	-
+tests/ui-contracts/calendar-board.spec.ts#5	rows	yes	Drop only the light/dark and 375/1280 screenshot loop: pictures without a comparison. Keep every input, write and re-read assertion.	the remaining assertions of the case; tests/audit/layout/surfaces-planning.spec.ts for dialog fit
+tests/ui-contracts/calendar-board.spec.ts#6	keep	yes	Cancelling a visit would hit a version the user never saw, or leave the outdated calendar open.	-
+tests/ui-contracts/calendar-board.spec.ts#7	keep	no	A second Enter would accept a new planning warning unread; button and field are separate focus paths.	-
+tests/ui-contracts/calendar-board.spec.ts#8	delete	no	Same owner as the day view: a rejected write names the connection there, and #2 proves the restored card.	calendar-board.spec.ts#2; calendar-day.spec.ts#1. Remove its title from coverage-map.json
+tests/ui-contracts/calendar-board.spec.ts#9	keep	no	A visit already started could be dragged to another day.	-
+tests/ui-contracts/calendar-board.spec.ts#10	keep	no	Escape would still move the card, or each pointer move would re-render the board.	-
+tests/ui-contracts/calendar-board.spec.ts#11	keep	no	A colleague’s change would move the board under the pointer during a drag, or be lost.	-
+tests/ui-contracts/calendar-board.spec.ts#12	keep	no	The board would lose its keyboard path: opening a card and moving between cells.	-
+tests/ui-contracts/calendar-board.spec.ts#13	delete	no	Only the ghost’s label is new here.	calendar-month.spec.ts#19 (long press starts a drag); calendar-board.spec.ts#10 (Escape writes nothing)
+tests/ui-contracts/calendar-board.spec.ts#14	delete	no	Position of two figures below the cards; a slip is cosmetic.	nothing, accepted
+tests/ui-contracts/calendar-board.spec.ts#15	delete	no	Wrapping of two figures at 125 % text size in one narrow width.	nothing, accepted
+tests/ui-contracts/calendar-board.spec.ts#16	delete	no	Exact equality of loading and ready boxes on the week page, which the skeleton audit measures.	tests/audit/layout/skeletons-planning.spec.ts for /kalender at 1280 px
+tests/ui-contracts/calendar-board.spec.ts#17	keep	no	A drop on the name column would plan the visit on the day hidden behind it.	-
+tests/ui-contracts/calendar-board.spec.ts#18	delete	no	Scroll offset after changing the horizon; one press on „Heute“ repairs it.	office-start.spec.ts "embedded calendar reveals today repeatedly and waits for an uncovered week"
+tests/ui-contracts/calendar-board.spec.ts#19	delete	no	Scroll comfort in a 360 px pane, and the exact line of a badge.	office-start.spec.ts "hiding the weekend on a Sunday leaves a manual scroll of the week alone"
+tests/ui-contracts/calendar-board.spec.ts#20	delete	no	The figure and its sentence are a pure function.	lib/calendar/board.test.ts "read as a short figure with its sentence" and "add the days shown …"
+tests/ui-contracts/calendar-board.spec.ts#21	rows	no	Keep only the hit test: a frame that takes the pointer blocks today’s cells. Drop the frame count, class and box positions.	nothing, accepted
+tests/ui-contracts/calendar-board.spec.ts#22	keep	no	Without the sticky head and names nobody can tell whose day a card is on.	-
+tests/ui-contracts/calendar-board.spec.ts#23	keep	no	Absences would again be hidden behind the day cells, so people away get planned.	-
+tests/ui-contracts/calendar-board.spec.ts#24	keep	no	The phone would show an absence only on its first day, so people away get planned.	-
+tests/ui-contracts/calendar-board.spec.ts#25	keep	no	„Wird gespeichert“ would stay on the next page for ever.	-
+tests/ui-contracts/calendar-board.spec.ts#26	delete	no	A new message closed too early while leaving a saving calendar is rare and harmless.	calendar-board.spec.ts#25 for the own progress; otherwise nothing, accepted
+tests/ui-contracts/calendar-board.spec.ts#27	delete	no	Pixel match of the loading phone week, measured by the skeleton audit and the first-frame contracts.	tests/audit/layout/skeletons-planning.spec.ts at 375 px; calendar-undated.spec.ts "the prefetched … px week reserves visible days through hydration"
+tests/ui-contracts/calendar-board.spec.ts#28	keep	no	A day with recorded work would be called free, so the office plans over it.	-
+tests/ui-contracts/calendar-board.spec.ts#29	keep	no	A search would make booked people look free on the phone.	-
+tests/ui-contracts/calendar-change-observation.spec.ts#1	keep	no	A live-update proof would pass before the calendar is ready; appearing and disappearing wait differently.	-
+tests/ui-contracts/calendar-change-observation.spec.ts#2	delete	no	The helper also asserts a count of zero after the wait, so a hidden record still cannot pass.	toHaveCount(0) in tests/golden/support/calendar-change-observation.ts
+tests/ui-contracts/calendar-day-filter.spec.ts#1	delete	no	Same rule and same reset as #2, for unassigned visits; the 44 px height is measured by the audits.	calendar-day-filter.spec.ts#2
+tests/ui-contracts/calendar-day-filter.spec.ts#2	keep	no	Hidden visits would make a booked person look free on the phone.	-
+tests/ui-contracts/calendar-day-loading.spec.ts#1	rows	no	Keep 2026-12-18 and 2026-12-25 in light: working day says free, holiday does not. Drop the dark rows and 2026-12-19; colour changes no geometry.	the two kept rows; lib/calendar/header-labels.test.ts for the labels
+tests/ui-contracts/calendar-day-loading.spec.ts#2	delete	no	Naming a holiday once and keeping the absence is a pure function.	lib/calendar/header-labels.test.ts "the day names a holiday once and keeps a distinct absence beside it"
+tests/ui-contracts/calendar-day-loading.spec.ts#3	rows	no	Keep 1280, drop 768 and 1920: the same grid with the same rail.	the kept row
+tests/ui-contracts/calendar-day-loading.spec.ts#4	delete	no	Exact alignment of a note under a name.	nothing, accepted
+tests/ui-contracts/calendar-day-visit-loading.spec.ts#1	delete	no	Exact position of one placeholder in four width and theme rows; proven at both widths elsewhere.	calendar-undated.spec.ts "the first … px frame of an own day holds the visit's place instead of the hours"
+tests/ui-contracts/calendar-day.spec.ts#1	keep	no	A rejected resize would keep the calendar locked or show a duration that was never saved.	-
+tests/ui-contracts/calendar-day.spec.ts#2	delete	no	Row heights and an uncompared screenshot.	nothing, accepted
+tests/ui-contracts/calendar-day.spec.ts#3	keep	no	An all-day visit would sit hidden behind the name column once the day opens at working hours.	-
+tests/ui-contracts/calendar-day.spec.ts#4	keep	no	With two running changes, a failure would be hidden or Undo would revert the wrong visit.	-
+tests/ui-contracts/calendar-day.spec.ts#5	keep	no	Undo of a resize would write a wrong duration, or fail in silence.	-
+tests/ui-contracts/calendar-day.spec.ts#6	delete	no	The audit journey drags past midnight and sees the refusal; the ghost’s box is cosmetic.	tests/audit/wave-3/p1-24a.spec.ts AUDIT-04 step "A drop that would end past midnight is refused at the pointer"; lib/calendar/drag-ghost.test.ts
+tests/ui-contracts/calendar-day.spec.ts#7	keep	no	Resizing a card drawn wider than its duration would save a wrong end time.	-
+tests/ui-contracts/calendar-day.spec.ts#8	keep	yes	Dragging recorded time would change it without a reason or outside a correction request.	-
+tests/ui-contracts/calendar-day.spec.ts#9	rows	no	Keep: travel and pending entries show, open on press, nothing is written. Drop the 390/375 height loop, width bounds and scrollWidth checks.	tests/audit/layout/surfaces-planning.spec.ts for fit and phone targets
+tests/ui-contracts/calendar-day.spec.ts#10	rows	no	Keep the leaver’s name on all three cards and on the phone. Drop the icon position and its hit test.	nothing, accepted
+tests/ui-contracts/calendar-day.spec.ts#11	delete	no	Pixel position and paint of the now dot.	nothing, accepted
+tests/ui-contracts/calendar-day.spec.ts#12	delete	no	CSS values of a two-minute card; opening by Enter is the shared card.	calendar-board.spec.ts#12; calendar-month-keyboard.spec.ts#3
+tests/ui-contracts/calendar-day.spec.ts#13	delete	no	Render count during a drag; Escape without a write is the shared engine.	calendar-board.spec.ts#10; the extra renders: nothing, accepted
+tests/ui-contracts/calendar-day.spec.ts#14	rows	no	Keep width 72 and that time, customer and address lie inside the card. Drop 86 and 129, the exact heights and the CSS values.	the kept row
+tests/ui-contracts/calendar-dialogs.spec.ts#1	keep	no	A failed people list would leave the entry dialog stuck, or two forms would submit at once.	-
+tests/ui-contracts/calendar-dialogs.spec.ts#2	keep	no	A refused series would lose the typed plan, the warning or its reason.	-
+tests/ui-contracts/calendar-dialogs.spec.ts#3	rows	no	Drop the position of the extend button below its text. Keep focus, the kept reason, the changed warning and the single-visit wording.	nothing, accepted
+tests/ui-contracts/calendar-dialogs.spec.ts#4	keep	no	A planning warning could be overridden without a reason or by Enter alone.	-
+tests/ui-contracts/calendar-dialogs.spec.ts#5	rows	no	Keep „Zusage“ and „Rückfrage“; the two withdraw rows mount the same DispatchReasonDialog as „Rückfrage“.	the kept „Rückfrage“ row; tests/audit/wave-1/a7-einsaetze.spec.ts A7-T5 and A7-T7 for both withdrawals
+tests/ui-contracts/calendar-month-keyboard.spec.ts#1	keep	no	The month would lose its single tab stop, its arrow keys or its visible focus.	-
+tests/ui-contracts/calendar-month-keyboard.spec.ts#2	delete	no	Repeats the 320 px fit of the last column that the month case measures for every day.	calendar-month.spec.ts#18 and #20
+tests/ui-contracts/calendar-month-keyboard.spec.ts#3	keep	no	A day or an entry could no longer be opened by keyboard.	-
+tests/ui-contracts/calendar-month.spec.ts#1	delete	no	Fill height of the grid and an uncompared screenshot.	nothing, accepted
+tests/ui-contracts/calendar-month.spec.ts#2	delete	no	#4 proves the restored card after a failure, the journey the optimistic move, the board the stale sentence.	calendar-month.spec.ts#4; tests/audit/wave-3/p1-24a.spec.ts AUDIT-05; calendar-board.spec.ts#4
+tests/ui-contracts/calendar-month.spec.ts#3	delete	no	Overflow and its full list are proven with an absence in #25 and in the journey.	calendar-month.spec.ts#25; tests/audit/wave-3/p1-24a.spec.ts AUDIT-05
+tests/ui-contracts/calendar-month.spec.ts#4	keep	no	After a failed first move a queued second one would still be written.	-
+tests/ui-contracts/calendar-month.spec.ts#5	keep	no	A second move would be refused as stale after the user’s own first one, or jump back too far.	-
+tests/ui-contracts/calendar-month.spec.ts#6	delete	no	A drop on the same day would at worst save the same date again.	lib/calendar/board-model.test.ts "replaces the source person … and reports no change"; otherwise nothing, accepted
+tests/ui-contracts/calendar-month.spec.ts#7	keep	no	A failed Undo would let a dependent move through and leave a wrong date on screen.	-
+tests/ui-contracts/calendar-month.spec.ts#8	delete	no	Render count of month cells during a drag.	calendar-board.spec.ts#10 for the shared engine; otherwise nothing, accepted
+tests/ui-contracts/calendar-month.spec.ts#9	delete	no	Title widths at 768 px.	nothing, accepted
+tests/ui-contracts/calendar-month.spec.ts#10	delete	no	Lane position and column span; started visits are locked by the same card rule.	calendar-board.spec.ts#9; lib/calendar/board-layout.test.ts "packs bars first …"
+tests/ui-contracts/calendar-month.spec.ts#11	delete	no	Title widths beside two panels at 1280 px.	nothing, accepted
+tests/ui-contracts/calendar-month.spec.ts#12	delete	no	Which text gives way in a narrow work block.	nothing, accepted
+tests/ui-contracts/calendar-month.spec.ts#13	delete	no	Which text gives way at 768 px.	nothing, accepted
+tests/ui-contracts/calendar-month.spec.ts#14	keep	no	The plan button would stay invisible on hover or keyboard focus.	-
+tests/ui-contracts/calendar-month.spec.ts#15	delete	no	One target height at a rare 14 px browser font.	nothing, accepted
+tests/ui-contracts/calendar-month.spec.ts#16	delete	no	Two pixels of a neighbour at the lower edge in phone landscape.	nothing, accepted
+tests/ui-contracts/calendar-month.spec.ts#17	delete	no	Tray height after turning the phone.	nothing, accepted
+tests/ui-contracts/calendar-month.spec.ts#18	rows	no	Keep 14 and 18: 44 px targets break at the small font, the fit at the large one. Drop 16.	calendar-month.spec.ts#20 row 320 at the default font
+tests/ui-contracts/calendar-month.spec.ts#19	keep	no	Letting go inside the open panel would plan a parked job on the day underneath; both widths open it.	-
+tests/ui-contracts/calendar-month.spec.ts#20	rows	no	Keep 320, the tightest width; drop 375 and 390.	the kept row
+tests/ui-contracts/calendar-month.spec.ts#21	delete	no	The label of a closure day and its hover text; a dead spot of a few pixels at worst.	nothing, accepted
+tests/ui-contracts/calendar-month.spec.ts#22	keep	no	On a tablet the office could not plan, or an employee would be offered planning.	-
+tests/ui-contracts/calendar-month.spec.ts#23	keep	no	On a phone a visit could no longer be moved, or the wrong date would be saved.	-
+tests/ui-contracts/calendar-month.spec.ts#24	rows	no	Keep 375 and 1280, one per layout; drop 320, 768 and 1920. Not measured by the skeleton audit, which opens the week.	the kept rows
+tests/ui-contracts/calendar-month.spec.ts#25	keep	no	With a closure and an absence, a visit would be missing from the day and its overflow list.	-
+tests/ui-contracts/calendar-park-dialog.spec.ts#1	keep	no	Closing the loading window would leave the visit off the calendar, or open the form later by itself.	-
+tests/ui-contracts/calendar-park-dialog.spec.ts#2	keep	no	A failed form download would swallow the visit instead of returning it.	-
+tests/ui-contracts/calendar-park-dialog.spec.ts#3	keep	no	The late read after a save would close a dialog opened meanwhile.	-
+tests/ui-contracts/calendar-park-dialog.spec.ts#4	delete	no	Loading a form on the pointer is a shared speed rule.	lazy-dialog.spec.ts "a lazy dialog downloads on intent only, and an early open shows pending until it lands"
+tests/ui-contracts/calendar-park-dialog.spec.ts#5	delete	no	Only the earlier download is new; without it the loading window appears first.	calendar-park-dialog.spec.ts#1 and #2; tests/golden/p1-24a.spec.ts "a park by drag opens the context dialog, cancelling restores the card …"
+tests/ui-contracts/calendar-park-dialog.spec.ts#6	keep	no	A double press would park twice, or a refused park would lose the typed context.	-
+tests/ui-contracts/calendar-personal-week.spec.ts#1	delete	no	One own row is a journey, the loading place a first-frame contract, the arrow keys a board case.	tests/golden/p1-24a.spec.ts "the employee sees the week as their own row only"; calendar-undated.spec.ts "the first … px frame of an own week …"; calendar-board.spec.ts#12
+tests/ui-contracts/calendar-personal-week.spec.ts#2	rows	no	Keep buero, drop admin: both take the same office branch.	the kept row
+tests/ui-contracts/calendar-phone-dates.spec.ts#1	keep	no	While the week loads or fails, focus would stick on dead dates, or the chosen day would be lost.	-
+tests/ui-contracts/calendar-visit.spec.ts#1	rows	no	Keep conflict marks, counts, names, details and focus return. Drop CSS values, box positions and the soft-hyphen text.	lib/calendar/visit-overlaps.test.ts for the overlap rule
+tests/ui-contracts/calendar-week-strip.spec.ts#1	rows	no	Keep 320, drop 375 and all font-size and font-weight checks. Focus, scrolling and „Heute“ stay.	the kept row
+tests/ui-contracts/calendar-week-visit-type.spec.ts#1	delete	no	Font sizes, line heights and pixel gaps in eight rows; every design change breaks it and no fault stops work.	tests/audit/visual/references.spec.ts family kalender; otherwise nothing, accepted
+tests/ui-contracts/calendar-weekdays.spec.ts#1	rows	no	Keep admin week 1280, buero Start 375 and employee week 375; drop the other twelve rows, which repeat the phone or desktop branch.	the kept rows; tests/audit/layout/skeletons-planning.spec.ts
+tests/ui-contracts/charging-basis.spec.ts#1	keep	yes	An incomplete price agreement would be sent, or refused without showing which field is missing.	-
+tests/ui-contracts/charging-basis.spec.ts#2	keep	yes	A refused save would lose the price and terms, or a retry would record the agreement twice.	-
+tests/ui-contracts/charging-basis.spec.ts#3	keep	yes	A change would silently drop the recorded Skonto tiers or send a wrong share.	-
+tests/ui-contracts/charging-basis.spec.ts#4	keep	yes	A changed agreement would lack its reason field error; the unit test proves only the server refusal.	-
+tests/ui-contracts/client-relations.spec.ts#1	keep	no	A refused archive would leave the contact missing without a reason.	-
+tests/ui-contracts/client-relations.spec.ts#2	keep	no	The customer’s work would filter or sort wrongly, or ask for the customer again.	-
+tests/ui-contracts/client-relations.spec.ts#3	delete	no	Pixel positions of the loading customer page at five widths.	tests/audit/layout/skeletons-customers.spec.ts and skeletons-customers-2.spec.ts for /kunden/[clientId]
+tests/ui-contracts/client-relations.spec.ts#4	keep	no	A failed refresh would close an open form or clear the list and its filter.	-
+tests/ui-contracts/client-relations.spec.ts#5	delete	no	Heading height while loading at four phone widths.	tests/audit/layout/skeletons-personnel.spec.ts for /mitarbeiter/[userId]; lib/ui/section.test.tsx "while it loads, each part of the heading keeps its place …"
+tests/ui-contracts/client-relations.spec.ts#6	keep	no	An archived site would come back after the refresh, or could be restored while it still saves.	-
+tests/ui-contracts/client-relations.spec.ts#7	keep	yes	Saving a record another person removed would create a duplicate; contact and site have separate save code.	-
+tests/ui-contracts/client-relations.spec.ts#8	rows	no	Keep contact „pressed after“ and site „pressed before“; both orders and both sections stay proven, the archive code is shared.	the kept rows
+tests/ui-contracts/client-relations.spec.ts#9	rows	no	Keep Ansprechpartner; the site editor holds its draft the same way and has its own save test in #7 and #14.	the kept row; client-relations.spec.ts#7 and #14
+tests/ui-contracts/client-relations.spec.ts#10	keep	no	An unusable address would be saved, or a blank one refused, without marking the field.	-
+tests/ui-contracts/client-relations.spec.ts#11	delete	no	Field columns and a 24 px gap from the shared form layout.	nothing, accepted
+tests/ui-contracts/client-relations.spec.ts#12	delete	no	Twelve open and close rounds of the shared dialog.	client-relations.spec.ts#14 (Escape returns to the opener); lazy-dialog.spec.ts "closing a form that replaced a loading window … focuses the button that opened it"
+tests/ui-contracts/client-relations.spec.ts#13	rows	no	Keep Hinterhaus, drop Keiner: the same change handler clears the error.	the kept row
+tests/ui-contracts/client-relations.spec.ts#14	keep	no	A taken site number would not be marked, or stay marked after it is corrected.	-
+tests/ui-contracts/client-relations.spec.ts#15	delete	no	Colour and border of a close button; the dialog checks own the form rule.	lib/ui/dialog-contracts.test.ts "each DialogLayout caller keeps its title and only an actual submitting form covers its controls"
+tests/ui-contracts/client-relations.spec.ts#16	rows	no	Drop only the border width of „Abbrechen“. Keep focus, the marked field and the return to the chosen role.	nothing, accepted
+tests/ui-contracts/client-relations.spec.ts#17	delete	no	Focus order between an old refusal and a new missing date is a rare corner.	lib/conventions/form-validation-focus.test.ts; client-relations.spec.ts#16; otherwise nothing, accepted
+tests/ui-contracts/client-relations.spec.ts#18	keep	no	Closing would drop a running role change, or its refusal would not be seen.	-
+tests/ui-contracts/client-relations.spec.ts#19	keep	yes	Ending a role after a handover would end the wrong owner’s role.	-
+tests/ui-contracts/client-relations.spec.ts#20	delete	no	The wording of a future role is a pure function; the row only prints it.	lib/clients/site-roles.test.ts "a role without a known start is current until it ends, a later start is upcoming" and "the period says since when …"
+tests/ui-contracts/client-relations.spec.ts#21	keep	no	After a role ends, keyboard and screen reader users would lose their place and hear nothing.	-
+tests/ui-contracts/client-relations.spec.ts#22	keep	no	A saved role whose refresh fails would look finished while the list shows the old state.	-
+tests/ui-contracts/client-relations.spec.ts#23	keep	no	Unread roles would look like none, so the office enters a second one.	-
