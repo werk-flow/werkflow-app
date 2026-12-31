@@ -1,5 +1,6 @@
 'use client';
 
+import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 
 import * as React from 'react';
@@ -257,6 +258,7 @@ const DialogContent = React.forwardRef<
             className={cn(
               'absolute right-1.5 top-1.5 inline-flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-hover hover:text-foreground focus-control disabled:pointer-events-none sm:right-3 sm:top-3 sm:size-8',
               size === 'form' && 'top-4 right-0.5 mt-3 sm:right-4 sm:mt-2',
+              FIELD_WORKER_TARGET_CLASS,
               PRESS_FEEDBACK_CLASS,
             )}
           >
@@ -294,7 +296,10 @@ const DialogBody = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement
 DialogBody.displayName = 'DialogBody';
 
 const DialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn('flex flex-col space-y-1.5 text-center sm:text-left', className)} {...props} />
+  <div
+    className={cn('touch-heading flex flex-col space-y-1.5 text-center sm:text-left', className)}
+    {...props}
+  />
 );
 DialogHeader.displayName = 'DialogHeader';
 
