@@ -149,7 +149,8 @@ function recommendation({
           },
         };
       const state = completing ? 'execution_complete' : 'in_progress';
-      if (!transitions.includes(state)) return { label };
+      // An outdated state may have moved on, so it recommends no change either.
+      if (view.isStale || !transitions.includes(state)) return { label };
       return {
         label,
         promoted: state,

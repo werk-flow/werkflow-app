@@ -201,7 +201,7 @@ function ContextualProjectDocumentGroups({
                 )}
               />
               <span className="min-w-0 flex-1">
-                <span className="block wrap-anywhere text-sm font-medium">{jobLabel}</span>
+                <span className="block wrap-anywhere text-sm font-medium">{jobLabel}</span>{' '}
                 <span className="block text-xs text-muted-foreground">
                   {group.documents.length} {group.documents.length === 1 ? 'Datei' : 'Dateien'}
                 </span>

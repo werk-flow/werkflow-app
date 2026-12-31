@@ -106,7 +106,7 @@ test('long names stay inside the page, and a job row opens the job through one l
     });
     expect(overflow, `outside the page at ${width}`).toEqual([]);
   }
-  const link = jobRow(page, 'AUF-2026-201').getByRole('link');
+  const link = main(page).getByRole('link', { name: 'AUF-2026-201' });
   await expect(link).toHaveCount(1);
   await expect(link).toHaveAttribute('href', '/auftraege/projekt/PRO-2026-007/AUF-2026-201');
 });
@@ -127,10 +127,6 @@ test('the next step updates when another session completes the last job', async 
   await page.evaluate(() => {
     window.uiContractLifecycle.snapshot = {
       ...window.uiContractLifecycle.snapshot,
-      targetType: 'project',
-      targetId: 'project',
-      isLegacy: true,
-      readiness: null,
       executionState: 'execution_complete',
     };
     window.calendarContract.emit('jobs');
@@ -180,11 +176,16 @@ test('a failed project read keeps the last page of this project below one notice
   const notice = page.getByRole('status').filter({ hasText: DEFAULT_STALE_NOTICE });
   await expect(notice).toHaveCount(1);
   for (const name of ROWS) await expect(row(page, 'Erster', name)).toBeVisible();
-  await expect(nextStepPanel(page).getByRole('button', { name: 'Ausführung abschließen' })).toHaveCount(0);
+  const complete = nextStepPanel(page).getByRole('button', {
+    name: 'Ausführung abschließen',
+    includeHidden: true,
+  });
+  await expect(complete).toHaveCount(0);
 
   await answerWith(page, { failed: [] });
   await notice.getByRole('button', RETRY).click();
   await expect(notice).toHaveCount(0);
+  await expect(complete).toBeEnabled();
   await expect(main(page).locator('[inert]')).toHaveCount(0);
 
   await refreshWith(page, { failed: ['project'], other: true });
@@ -274,10 +275,13 @@ test('the project and each job keep their photos in one group, and an employee t
   await expect(group).toHaveCount(0);
 });
 
-test('a cancelled project offers no next execution step and no material plan', async ({ page }) => {
+test('a cancelled project offers no next execution step and no order from a shop', async ({ page }) => {
   await openProject(page, { failed: [], cancelled: true });
-  for (const action of ['Ausführung starten', 'Ausführung abschließen', 'Material planen'])
+  for (const action of ['Ausführung starten', 'Ausführung abschließen'])
     await expect(main(page).getByRole('button', { name: action, exact: true })).toHaveCount(0);
+  await main(page).getByRole('button', { name: 'Weitere Materialaktionen', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: 'Aus Lager entnehmen', exact: true })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Im Shop bestellen', exact: true })).toHaveCount(0);
 });
 
 test('an assigned employee sees their own job and none of the office’s facts or actions', async ({

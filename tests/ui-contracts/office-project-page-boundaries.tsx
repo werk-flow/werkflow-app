@@ -12,6 +12,7 @@ import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
 import { BannerProvider } from '@/components/ui/banner';
 import type { Job, Project } from '@/lib/jobs/types';
+import { initialParties } from './billing-parties-service-boundaries';
 import { contractDocument } from './document-upload-boundaries';
 import { customerContractRow } from './customer-boundaries';
 import { job as exampleJob } from './example-job';
@@ -112,15 +113,25 @@ function serverAnswer() {
     ['Plan.pdf', 'Kessel.png', 'Pumpe.png'].map((file) =>
       contractDocument(`${owner}-${file}`, `${owner} ${file}`),
     );
-  const report = approvedCustomerReport();
+  const approved = approvedCustomerReport();
+  const report = {
+    ...approved,
+    revisions: approved.revisions.map((entry) => ({ ...entry, title: `${name} Bericht` })),
+  };
+  // The page's sections read these after it opens.
+  window.uiContractWorkArtifacts.detail = report;
+  window.uiContractBillingParties = {
+    hasClient: true,
+    versions: [{ ...initialParties, auftraggeber: client, recipient: client }],
+    site: null,
+    accessContacts: [],
+  };
   const revision = report.revisions[0];
   const reads: Omit<ProjectServerReads, 'workLeadPanel'> = {
     instructionItems: instructionSteps
       .slice(0, 1)
       .map((step) => ({ ...step, content: `${name} Arbeitsschritt` })),
-    initialArtifacts: revision
-      ? [{ ...report, currentRevision: { ...revision, title: `${name} Bericht` } }]
-      : [],
+    initialArtifacts: revision ? [{ ...report, currentRevision: revision }] : [],
     documents: files(name),
     jobDocumentGroups: ['201', '202'].map((number, index) => ({
       jobId: `job-${index + 1}`,
@@ -156,7 +167,16 @@ function serverAnswer() {
     name: 'Werkhalle Nord',
     accessNotes: 'Schlüssel beim Hausmeister',
   };
-  const { snapshot } = window.uiContractLifecycle;
+  // The page and the card's own read answer from one Arbeitsstand, so a spec changes it for both.
+  const lifecycle = window.uiContractLifecycle;
+  if (lifecycle.snapshot.targetId !== project.id)
+    lifecycle.snapshot = {
+      ...lifecycle.snapshot,
+      targetType: 'project',
+      targetId: project.id,
+      isLegacy: !cancelled,
+      executionState: cancelled ? 'cancelled' : empty ? 'not_started' : 'in_progress',
+    };
   const page = {
     project,
     client,
@@ -164,20 +184,7 @@ function serverAnswer() {
     derivedStatus: { statusByJobs: 'in_bearbeitung', progress: 40, trafficLight: 'green' } as const,
     currentUserId: exampleJob.createdBy,
     ...reads,
-    lifecycleSnapshot: failed.includes('lifecycleSnapshot')
-      ? null
-      : {
-          ...snapshot,
-          targetType: 'project' as const,
-          targetId: project.id,
-          isLegacy: !cancelled,
-          executionState: cancelled
-            ? ('cancelled' as const)
-            : empty
-              ? ('not_started' as const)
-              : ('in_progress' as const),
-          readiness: null,
-        },
+    lifecycleSnapshot: failed.includes('lifecycleSnapshot') ? null : { ...lifecycle.snapshot },
     handoverWorkspace: 'not_reviewer' as const,
     scopeSection: null,
   };
