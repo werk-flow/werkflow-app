@@ -180,8 +180,8 @@ export const UNCONVERTED_SCREENS: ReadonlySet<string> = new Set(
 ).difference(new Set(CONVERTED_PAGES.flatMap(({ screens }) => screens)));
 
 /**
- * The screens held to every rule. `audit:visual`, which every product change selects, checks each of them
- * (tests/audit/visual/references.spec.ts), so no change can let a converted screen drift.
+ * The screens held to every rule. `audit:visual:drift:*`, which every product change selects, checks each of
+ * them (tests/audit/support/drift/converted-screens.ts), so no change can let a converted screen drift.
  */
 export const CONVERTED_SCREENS: readonly string[] = Object.keys(SCREEN_TABLE).filter(
   (id) => !UNCONVERTED_SCREENS.has(id),
