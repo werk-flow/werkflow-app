@@ -1693,11 +1693,29 @@
               },
               "runKeys": ["2026-12-26T003013843Z-31a21c"],
               "reason": "werk-flow/werkflow-planning#1339: the 5895 bytes that name script files no longer count as this answer's size. Its full size in this run is 39379 bytes, inside the bounds of the old reference 39195."
+            },
+            {
+              "kind": "floor-accept",
+              "target": "action:/auftraege/[jobNumber]",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 14007, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 33484, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 7554, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 26815, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-31T062407285Z-afb2c1"],
+              "reason": "The office job page's loading skeleton no longer travels in a field worker's save answer; the answer names it by reference."
             }
           ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 14007, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 33484, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 7554, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 26815, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "background:work-lifecycle-snapshot": {
@@ -2105,11 +2123,29 @@
               },
               "runKeys": ["2026-12-26T003013843Z-31a21c"],
               "reason": "werk-flow/werkflow-planning#1339: the 5895 bytes that name script files no longer count as this answer's size. Its full size in this run is 41867 bytes, inside the bounds of the old reference 41687."
+            },
+            {
+              "kind": "floor-accept",
+              "target": "action:/auftraege/[jobNumber]",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 15158, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 35972, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 14593, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 29416, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-31T062407285Z-afb2c1"],
+              "reason": "The office job page's loading skeleton no longer travels in a field worker's save answer; the answer names it by reference."
             }
           ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 15158, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 35972, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 14593, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 29416, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "prefetch:/auftraege": {
