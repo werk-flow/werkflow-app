@@ -6,8 +6,9 @@
 -- The new function takes the values the dialog opened with, p_shown, and refuses with
 -- instruction_item_details_stale when the step holds others. It compares what a person sees:
 -- evidence by id, text, category and order, never by its sort_order number, and the
--- predecessors as a set. A tick, a move, a renamed predecessor and a fulfilled requirement
--- change none of these values.
+-- predecessors as a set. A tick, a move and a renamed predecessor change none of these values.
+-- A fulfilled requirement refuses only a save that removes it, because its fulfillment would go
+-- with it, and only when p_shown does not name that fulfillment.
 --
 -- Locks, until the write commits: the actor's current access (app_private.lock_office_actor),
 -- then the step's job or project, then the step, as app_private.lock_instruction_list orders
@@ -15,6 +16,8 @@
 -- list changes, so no predecessor goes between the comparison and the write; the step's lock
 -- holds off update_instruction_item_details, which takes it first. The job or project is
 -- locked `for update` at once, because that function, which does the write, takes it so.
+-- fulfill_instruction_evidence locks neither, only the requirement through its foreign key, so
+-- the requirements a save removes are locked before their fulfillments are read.
 -- A field worker's tick (set_instruction_item_completion) still locks the step before its job.
 --
 -- A step that already holds the new values is the same save again, after its answer was lost:
@@ -31,7 +34,8 @@
 
 -- p_shown: {"item_kind", "requirement_state", "group_label", "notes",
 --   "evidence": [{"id", "description", "document_category"}] in the shown order,
---   "predecessor_item_ids": [id] in any order}.
+--   "predecessor_item_ids": [id] in any order,
+--   "fulfillment_ids": [id] of the live fulfillments; without the key, none was seen}.
 create function public.update_shown_instruction_item_details(
   p_organization_id uuid,
   p_instruction_item_id uuid,
@@ -54,6 +58,8 @@ declare
   v_project_id uuid;
   v_item public.job_instruction_items;
   v_shown_evidence_ids uuid[];
+  v_shown_fulfillment_ids uuid[];
+  v_kept_evidence_ids uuid[];
   v_shown jsonb;
   v_current jsonb;
 begin
@@ -81,7 +87,10 @@ begin
   v_shown_evidence_ids := array(
     select (entry ->> 'id')::uuid from jsonb_array_elements(p_shown -> 'evidence') entry
   );
-  v_shown := p_shown || jsonb_build_object('predecessor_item_ids', (
+  v_shown_fulfillment_ids := array(
+    select entry::uuid from jsonb_array_elements_text(p_shown -> 'fulfillment_ids') entry
+  );
+  v_shown := (p_shown - 'fulfillment_ids') || jsonb_build_object('predecessor_item_ids', (
     select coalesce(jsonb_agg(shown.id order by shown.id), '[]')
     from (
       select entry::uuid as id from jsonb_array_elements_text(p_shown -> 'predecessor_item_ids') entry
@@ -134,6 +143,28 @@ begin
     return;
   end if;
   if v_current is distinct from v_shown then raise exception 'instruction_item_details_stale'; end if;
+
+  v_kept_evidence_ids := array(
+    select (entry ->> 'id')::uuid from jsonb_array_elements(p_evidence) entry where entry ->> 'id' is not null
+  );
+  perform 1 from public.job_instruction_item_evidence_requirements requirement
+  where requirement.organization_id = p_organization_id
+    and requirement.instruction_item_id = p_instruction_item_id
+    and requirement.id <> all (v_kept_evidence_ids)
+  for update;
+  -- Its own statement, so it sees a fulfillment that committed while the lock waited.
+  if exists (
+    select 1 from public.job_instruction_item_evidence_requirements requirement
+    join public.job_instruction_item_evidence_fulfillments fulfillment
+      on fulfillment.evidence_requirement_id = requirement.id
+    where requirement.organization_id = p_organization_id
+      and requirement.instruction_item_id = p_instruction_item_id
+      and requirement.id <> all (v_kept_evidence_ids)
+      and fulfillment.removed_at is null
+      and fulfillment.id <> all (v_shown_fulfillment_ids)
+  ) then
+    raise exception 'instruction_item_details_stale';
+  end if;
 
   perform public.update_instruction_item_details(
     p_organization_id, p_instruction_item_id, p_actor_id, p_item_kind, p_requirement_state,

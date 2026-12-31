@@ -191,6 +191,7 @@ const shown = {
   notes: null,
   evidence: [{ id: evidenceId, description: 'Foto ', documentCategory: 'photo', sortOrder: 0 }],
   predecessorItemIds: [itemIds[0] ?? ''],
+  fulfillmentIds: ['90000000-0000-4000-8000-000000000501'],
 };
 const saveDetails = () =>
   actions.updateInstructionItemDetails({ ...shown, itemId: createdId, shown, notes: 'Neu', evidence: [] });
@@ -228,6 +229,7 @@ assert.deepEqual(world.rpcCalls.at(-1), {
       notes: null,
       evidence: [{ id: evidenceId, description: 'Foto ', document_category: 'photo' }],
       predecessor_item_ids: [itemIds[0]],
+      fulfillment_ids: shown.fulfillmentIds,
     },
     p_item_kind: 'checklist',
     p_requirement_state: 'required',

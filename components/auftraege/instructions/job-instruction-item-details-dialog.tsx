@@ -120,6 +120,7 @@ function shownDetailsOf(item: JobInstructionItemWithDetails) {
     notes: item.notes,
     evidence: item.evidenceRequirements.map((entry, index) => ({ ...entry, sortOrder: index })),
     predecessorItemIds: item.predecessors.map((entry) => entry.id),
+    fulfillmentIds: item.evidenceRequirements.flatMap((entry) => entry.fulfillment?.id ?? []),
   };
 }
 

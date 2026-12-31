@@ -70,6 +70,16 @@ insert into public.job_instruction_item_dependencies
 ('15380000-0000-4000-8000-000000000010', '15380000-0000-4000-8000-000000000031',
  '15380000-0000-4000-8000-000000000030');
 
+insert into public.documents (
+  id, organization_id, storage_path, original_file_name, display_name, category, size_bytes, uploaded_by
+) values
+('15380000-0000-4000-8000-000000000050', '15380000-0000-4000-8000-000000000010',
+ '15380000-0000-4000-8000-000000000010/ventil.jpg', 'Ventil.jpg', 'Ventil.jpg', 'photo', 10,
+ '15380000-0000-4000-8000-000000000001');
+insert into public.document_links (organization_id, document_id, job_id, created_by) values
+('15380000-0000-4000-8000-000000000010', '15380000-0000-4000-8000-000000000050',
+ '15380000-0000-4000-8000-000000000020', '15380000-0000-4000-8000-000000000001');
+
 -- What the dialog of the step shows, the predecessors in the order of their labels.
 create function pg_temp.opened() returns jsonb language sql as $$
   select '{"item_kind": "checklist", "requirement_state": "required", "group_label": "Bad", "notes": "Langsam öffnen",
@@ -95,15 +105,16 @@ create function pg_temp.save(
   ) from (select pg_temp.opened() || p_changes as new) v
 $$;
 
--- Everything a save could write for the organization's steps.
+-- Every row a save could write for the organization's steps, with its place: an update moves it.
 create function pg_temp.stored() returns jsonb language sql as $$
   select jsonb_build_object(
-    'items', (select jsonb_agg(to_jsonb(item) order by item.id) from public.job_instruction_items item
+    'items', (select jsonb_agg(jsonb_build_array(item.ctid, to_jsonb(item)) order by item.id)
+      from public.job_instruction_items item
       where item.organization_id = '15380000-0000-4000-8000-000000000010'),
-    'evidence', (select jsonb_agg(to_jsonb(requirement) order by requirement.id)
+    'evidence', (select jsonb_agg(jsonb_build_array(requirement.ctid, to_jsonb(requirement)) order by requirement.id)
       from public.job_instruction_item_evidence_requirements requirement
       where requirement.organization_id = '15380000-0000-4000-8000-000000000010'),
-    'dependencies', (select jsonb_agg(to_jsonb(dependency) order by dependency.id)
+    'dependencies', (select jsonb_agg(jsonb_build_array(dependency.ctid, to_jsonb(dependency)) order by dependency.id)
       from public.job_instruction_item_dependencies dependency
       where dependency.organization_id = '15380000-0000-4000-8000-000000000010'))
 $$;
@@ -198,6 +209,31 @@ select pg_temp.expect_stale_after('a save over a removed group', $$
 select pg_temp.expect_stale_after('a save over another note', $$
   update public.job_instruction_items set notes = 'Schnell öffnen'
   where id = '15380000-0000-4000-8000-000000000030'$$);
+
+-- A requirement is fulfilled while the dialog is open. The block is undone afterwards.
+do $$
+declare
+  v_without_it constant jsonb := '{"evidence": [
+    {"id": "15380000-0000-4000-8000-000000000040", "description": "Bericht", "document_category": "report"}]}';
+begin
+  perform public.fulfill_instruction_evidence('15380000-0000-4000-8000-000000000010',
+    '15380000-0000-4000-8000-000000000001', '15380000-0000-4000-8000-000000000060',
+    '15380000-0000-4000-8000-000000000041', '15380000-0000-4000-8000-000000000050', null, null);
+  perform pg_temp.expect_refusal('the removal of a requirement fulfilled since',
+    format('select pg_temp.save(%L)', v_without_it), 'instruction_item_details_stale');
+  perform pg_temp.save('{"notes": "Neu"}');
+  if not exists (select 1 from public.job_instruction_item_evidence_fulfillments
+    where id = '15380000-0000-4000-8000-000000000060' and removed_at is null)
+  then raise exception 'an edit beside a new fulfillment lost it'; end if;
+  perform pg_temp.save(v_without_it || '{"notes": "Neu"}', pg_temp.opened()
+    || '{"notes": "Neu", "fulfillment_ids": ["15380000-0000-4000-8000-000000000060"]}');
+  if exists (select 1 from public.job_instruction_item_evidence_requirements
+    where id = '15380000-0000-4000-8000-000000000041')
+  then raise exception 'a requirement whose fulfillment was seen was not removed'; end if;
+  raise exception using errcode = 'WF001';
+exception when sqlstate 'WF001' then null;
+end;
+$$;
 
 -- A tick, a move, a renamed predecessor and other sort_order numbers refuse nobody.
 do $$

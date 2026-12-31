@@ -145,7 +145,8 @@ const details = {
   evidence: [],
   predecessorItemIds: [],
 };
-const itemDetails = (itemId: string) => updateInstructionItemDetails({ itemId, shown: details, ...details });
+const itemDetails = (itemId: string) =>
+  updateInstructionItemDetails({ itemId, shown: { ...details, fulfillmentIds: [] }, ...details });
 const relatedNothing = { success: true, jobs: [], projects: [], clientMap: {}, jobAssignmentMap: {} };
 
 // A caller without an organization gets no job number.

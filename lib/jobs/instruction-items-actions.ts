@@ -65,7 +65,10 @@ const itemDetailValuesSchema = z.object({
 const itemDetailsSchema = itemDetailValuesSchema.extend({
   itemId: uuidSchema,
   // A template can put this many on one step (workTemplateDraftSchema); such a step can still be reduced.
-  shown: itemDetailValuesSchema.extend({ evidence: itemEvidenceSchema.max(500) }),
+  shown: itemDetailValuesSchema.extend({
+    evidence: itemEvidenceSchema.max(500),
+    fulfillmentIds: z.array(uuidSchema).max(500),
+  }),
 });
 
 type AuthorizedJobContext =
@@ -538,7 +541,10 @@ type InstructionItemDetailValues = z.input<typeof itemDetailValuesSchema>;
 
 /** `shown` holds the values the dialog opened with: `instruction_item_details_stale` when the step holds others. */
 export async function updateInstructionItemDetails(
-  rawInput: InstructionItemDetailValues & { itemId: string; shown: InstructionItemDetailValues },
+  rawInput: InstructionItemDetailValues & {
+    itemId: string;
+    shown: InstructionItemDetailValues & { fulfillmentIds: string[] };
+  },
 ): Promise<UpdateJobInstructionItemResult> {
   const parsedInput = itemDetailsSchema.safeParse(rawInput);
   if (!parsedInput.success) return { success: false as const, error: 'instruction_item_details_invalid' };
@@ -563,6 +569,7 @@ export async function updateInstructionItemDetails(
           document_category: item.documentCategory,
         })),
         predecessor_item_ids: input.shown.predecessorItemIds,
+        fulfillment_ids: input.shown.fulfillmentIds,
       },
       p_item_kind: input.itemKind,
       p_requirement_state: input.requirementState,
