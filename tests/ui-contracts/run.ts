@@ -70,12 +70,13 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
   const directory = await mkdtemp(join(tmpdir(), 'werkflow-ui-contracts-'));
   let playwright: Bun.Subprocess | undefined;
   // A signal ends the process before any `finally`, and every fixture together is about 500 MB, in memory where /tmp
-  // is a tmpfs. Once Playwright runs, it is stopped first, and the run ends as a failed one.
+  // is a tmpfs. Once Playwright runs, it is stopped first, and the run ends as a failed one. The
+  // handler stays, so a second signal cannot end the run before that.
   for (const [signal, code] of [
     ['SIGINT', 130],
     ['SIGTERM', 143],
   ] as const)
-    process.once(signal, () => {
+    process.on(signal, () => {
       if (playwright) return playwright.kill('SIGINT');
       webkit?.stop();
       rmSync(directory, { recursive: true, force: true });
