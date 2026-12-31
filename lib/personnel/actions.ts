@@ -2,7 +2,7 @@
 
 import { readEmploymentConditions, readWorkSchedules } from './condition-reads';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
-import { boundedText, normalizeOptionalText, nullableBoundedText } from '@/lib/validation/text';
+import { normalizeOptionalText } from '@/lib/validation/text';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import type { InviteRole } from '@/lib/invites/actions';
 import { createAndMailOrganizationInvite } from '@/lib/invites/send-invite';
@@ -26,48 +26,16 @@ import { logError } from '@/lib/logging';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { recordEmployeeRecordEvent } from '@/lib/personnel/employee-record-events';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
-import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
+import {
+  createPersonnelRecordSchema,
+  masterDataPatchSchema,
+  employmentConditionSchema,
+  workScheduleSchema,
+  inviteEmailSchema,
+  inviteRoleInputSchema,
+} from './action-schemas';
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
-
-// Boundary schemas: types, ids and bounds. The value rules below keep their
-// own error codes for the forms.
-const createPersonnelRecordSchema = z.object({
-  firstName: boundedText(200).optional(),
-  lastName: boundedText(200),
-  employeeNumber: boundedText(100).optional(),
-  entryDate: boundedText(10).optional(),
-  notes: boundedText(5000).optional(),
-});
-const masterDataPatchSchema = z.strictObject({
-  employeeNumber: nullableBoundedText(100),
-  firstName: nullableBoundedText(200),
-  lastName: nullableBoundedText(200),
-  phone: nullableBoundedText(100),
-  privateEmail: nullableBoundedText(320),
-  street: nullableBoundedText(300),
-  postalCode: nullableBoundedText(20),
-  city: nullableBoundedText(200),
-  emergencyContactName: nullableBoundedText(200),
-  emergencyContactPhone: nullableBoundedText(100),
-  entryDate: nullableBoundedText(10),
-  exitDate: nullableBoundedText(10),
-  notes: nullableBoundedText(5000),
-});
-const employmentConditionSchema = z.object({
-  validFrom: boundedText(10),
-  employmentType: z.enum(['vollzeit', 'teilzeit', 'ausbildung', 'minijob', 'sonstiges']),
-  weeklyHours: z.number().nullable().default(null),
-  vacationDaysPerYear: z.number().nullable().default(null),
-  note: boundedText(2000).nullable().default(null),
-});
-const workScheduleSchema = z.object({
-  validFrom: boundedText(10),
-  dayMinutes: z.array(z.number()).max(7),
-  note: boundedText(2000).nullable().default(null),
-});
-const inviteEmailSchema = z.string().trim().toLowerCase().pipe(z.email().max(320));
-const inviteRoleInputSchema = z.enum(['buero', 'employee']);
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -75,9 +43,9 @@ function isParsableIsoDate(value: string): boolean {
   return ISO_DATE_PATTERN.test(value) && !Number.isNaN(Date.parse(value));
 }
 
-// The refusals of the personnel write functions (migration
-// 20261004190100_write_personnel_history_with_its_change.sql), each an action
-// failure code. Each function writes the change and its history row together
+// The refusals of the personnel write functions (migrations
+// 20261004190100_write_personnel_history_with_its_change.sql and
+// 20271222120152_save_the_shown_personnel_terms.sql), each an action failure code. Each function writes the change and its history row together
 // or refuses and changes nothing.
 const PERSONNEL_WRITE_REFUSALS: ReadonlySet<string> = new Set([
   'invalid_input',
@@ -89,6 +57,7 @@ const PERSONNEL_WRITE_REFUSALS: ReadonlySet<string> = new Set([
   'exit_before_entry',
   'name_managed_by_profile',
   'duplicate_valid_from',
+  'stale_version',
 ]);
 
 // The refusal raised under the lock, or the action's own failure code for
@@ -510,12 +479,16 @@ export async function addEmploymentCondition(
   }
 }
 
+/** `shownInput` holds the values the form opened with: `stale_version` when the condition holds others. */
 export async function updateEmploymentCondition(
   conditionIdInput: string,
+  shownInput: EmploymentConditionInput,
   rawInput: EmploymentConditionInput,
 ): Promise<UpdatePersonnelResult> {
+  const parsedShown = employmentConditionSchema.safeParse(shownInput);
   const parsedInput = employmentConditionSchema.safeParse(rawInput);
-  if (!parsedInput.success) return { success: false, error: 'invalid_input' };
+  if (!parsedShown.success || !parsedInput.success) return { success: false, error: 'invalid_input' };
+  const shown = parsedShown.data;
   const input = parsedInput.data;
   const parsedConditionId = uuidSchema.safeParse(conditionIdInput);
   if (!parsedConditionId.success) return { success: false, error: 'invalid_input' };
@@ -530,14 +503,21 @@ export async function updateEmploymentCondition(
       return { success: false, error: validationError };
     }
 
-    // Corrections stay traceable: one call corrects the condition under lock
-    // and records 'condition_updated' with the full before and after.
+    // Corrections stay traceable: one call compares the shown values under lock, corrects
+    // the condition and records 'condition_updated' with the full before and after.
     const { error } = await createSupabaseAdminClient().rpc(
-      'update_employment_condition',
-      rpcArgs('update_employment_condition', {
+      'update_shown_employment_condition',
+      rpcArgs('update_shown_employment_condition', {
         p_actor_id: userId,
         p_organization_id: orgId,
         p_condition_id: conditionId,
+        p_shown: {
+          valid_from: shown.validFrom,
+          employment_type: shown.employmentType,
+          weekly_hours: shown.weeklyHours,
+          vacation_days_per_year: shown.vacationDaysPerYear,
+          note: shown.note,
+        },
         p_valid_from: input.validFrom,
         p_employment_type: input.employmentType,
         p_weekly_hours: input.weeklyHours ?? null,
@@ -650,12 +630,16 @@ export async function addWorkSchedule(
   }
 }
 
+/** `shownInput` holds the values the form opened with: `stale_version` when the schedule holds others. */
 export async function updateWorkSchedule(
   scheduleIdInput: string,
+  shownInput: WorkScheduleInput,
   rawInput: WorkScheduleInput,
 ): Promise<UpdatePersonnelResult> {
+  const parsedShown = workScheduleSchema.safeParse(shownInput);
   const parsedInput = workScheduleSchema.safeParse(rawInput);
-  if (!parsedInput.success) return { success: false, error: 'invalid_input' };
+  if (!parsedShown.success || !parsedInput.success) return { success: false, error: 'invalid_input' };
+  const shown = parsedShown.data;
   const input = parsedInput.data;
   const parsedScheduleId = uuidSchema.safeParse(scheduleIdInput);
   if (!parsedScheduleId.success) return { success: false, error: 'invalid_input' };
@@ -670,14 +654,15 @@ export async function updateWorkSchedule(
       return { success: false, error: validationError };
     }
 
-    // Corrections stay traceable: one call corrects the schedule under lock
-    // and records 'schedule_updated' with the full before and after.
+    // Corrections stay traceable: one call compares the shown values under lock, corrects
+    // the schedule and records 'schedule_updated' with the full before and after.
     const { error } = await createSupabaseAdminClient().rpc(
-      'update_work_schedule',
-      rpcArgs('update_work_schedule', {
+      'update_shown_work_schedule',
+      rpcArgs('update_shown_work_schedule', {
         p_actor_id: userId,
         p_organization_id: orgId,
         p_schedule_id: scheduleId,
+        p_shown: { valid_from: shown.validFrom, day_minutes: shown.dayMinutes, note: shown.note },
         p_valid_from: input.validFrom,
         p_day_minutes: input.dayMinutes,
         p_note: normalizeOptionalText(input.note),

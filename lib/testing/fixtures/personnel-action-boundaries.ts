@@ -49,9 +49,9 @@ installScopedFunctions(world, {
   update_employee_master_data: recordScope,
   add_employment_condition: recordScope,
   add_work_schedule: recordScope,
-  update_employment_condition: conditionScope,
+  update_shown_employment_condition: conditionScope,
   delete_employment_condition: conditionScope,
-  update_work_schedule: scheduleScope,
+  update_shown_work_schedule: scheduleScope,
   delete_work_schedule: scheduleScope,
 });
 const {
@@ -71,14 +71,17 @@ const initialDatabase = databaseSnapshot(world);
 const notAuthorized = { success: false, error: 'not_authorized' };
 const condition = { validFrom: '2026-11-01', employmentType: 'vollzeit' as const, weeklyHours: 40 };
 const schedule = { validFrom: '2026-11-01', dayMinutes: [480, 480, 480, 480, 480, 0, 0] };
+// The values a correction's form opened with.
+const shownCondition = { ...condition, weeklyHours: 38.5, vacationDaysPerYear: 28, note: 'Alt' };
+const shownSchedule = { validFrom: '2026-10-01', dayMinutes: [480, 480, 480, 480, 360, 0, 0], note: null };
 const calls = (recordId: string, conditionId: string, scheduleId: string) =>
   [
     () => updatePersonnelMasterData(recordId, { phone: '0711 123456' }),
     () => addEmploymentCondition(recordId, condition),
-    () => updateEmploymentCondition(conditionId, condition),
+    () => updateEmploymentCondition(conditionId, shownCondition, condition),
     () => deleteEmploymentCondition(conditionId),
     () => addWorkSchedule(recordId, schedule),
-    () => updateWorkSchedule(scheduleId, schedule),
+    () => updateWorkSchedule(scheduleId, shownSchedule, schedule),
     () => deleteWorkSchedule(scheduleId),
   ] as const;
 
@@ -125,6 +128,25 @@ for (const call of calls(ownRecordId, ownConditionId, ownScheduleId)) {
 }
 assert.equal(world.rpcCalls.length, 7);
 assertCallerScopedCalls(world);
+
+// A correction names the values its form opened with, and the refusal over other values reaches the caller.
+assert.deepEqual(
+  world.rpcCalls.flatMap(({ args }) => ('p_shown' in args ? [args.p_shown] : [])),
+  [
+    {
+      valid_from: '2026-11-01',
+      employment_type: 'vollzeit',
+      weekly_hours: 38.5,
+      vacation_days_per_year: 28,
+      note: 'Alt',
+    },
+    { valid_from: '2026-10-01', day_minutes: [480, 480, 480, 480, 360, 0, 0], note: null },
+  ],
+);
+world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'stale_version' } });
+const staleVersion = { success: false, error: 'stale_version' };
+assert.deepEqual(await updateEmploymentCondition(ownConditionId, shownCondition, condition), staleVersion);
+assert.deepEqual(await updateWorkSchedule(ownScheduleId, shownSchedule, schedule), staleVersion);
 
 // The list knows a deleted login by the profile alone: the record still names the person, and an exit date is no condition.
 const [liveUserId, deletedUserId] = [

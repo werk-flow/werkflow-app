@@ -2,7 +2,9 @@
 -- or deleting an employment condition or a work schedule store the change and
 -- its employee record history row in one call or nothing, and refuse with the
 -- action's failure codes (migration
--- 20261004190100_write_personnel_history_with_its_change.sql).
+-- 20261004190100_write_personnel_history_with_its_change.sql). A correction is
+-- refused over values the person did not see (migration
+-- 20271222120152_save_the_shown_personnel_terms.sql).
 begin;
 
 insert into auth.users (
@@ -20,7 +22,10 @@ insert into auth.users (
  '{"first_name":"Employee","last_name":"Personal"}', now(), now()),
 ('c3000000-0000-4000-8000-000000000004', '00000000-0000-0000-0000-000000000000',
  'authenticated', 'authenticated', 'personnel-history-outsider@example.test', '', now(), '{}',
- '{"first_name":"Outsider","last_name":"Personal"}', now(), now());
+ '{"first_name":"Outsider","last_name":"Personal"}', now(), now()),
+('c3000000-0000-4000-8000-000000000005', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'personnel-history-suspended@example.test', '', now(), '{}',
+ '{"first_name":"Suspended","last_name":"Personal"}', now(), now());
 
 insert into public.organizations (id, name, admin_id, unique_code) values
 ('c3000000-0000-4000-8000-000000000010', 'Personnel history SQL',
@@ -29,7 +34,12 @@ insert into public.organizations (id, name, admin_id, unique_code) values
  'c3000000-0000-4000-8000-000000000004', 'PERSHISTO');
 insert into public.organization_members (organization_id, user_id, role) values
 ('c3000000-0000-4000-8000-000000000010', 'c3000000-0000-4000-8000-000000000002', 'buero'),
-('c3000000-0000-4000-8000-000000000010', 'c3000000-0000-4000-8000-000000000003', 'employee');
+('c3000000-0000-4000-8000-000000000010', 'c3000000-0000-4000-8000-000000000003', 'employee'),
+('c3000000-0000-4000-8000-000000000010', 'c3000000-0000-4000-8000-000000000005', 'buero');
+insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
+select record.organization_id, record.id, 'suspended', now() from public.employee_records record
+where record.organization_id = 'c3000000-0000-4000-8000-000000000010'
+  and record.user_id = 'c3000000-0000-4000-8000-000000000005';
 
 -- A membership brings its linked personnel record; the field worker's is the
 -- linked record of these tests.
@@ -207,6 +217,90 @@ select pg_temp.expect_refusal('deleting a schedule by a field worker', $sql$
     'c3000000-0000-4000-8000-000000000040')
 $sql$, 'not_authorized');
 
+
+-- The corrections the app sends name the values the form opened with. The actor is
+-- checked before the row's values, and one differing value refuses the correction.
+select pg_temp.expect_refusal('shown schedule of another organization', $sql$
+  select public.update_shown_work_schedule('c3000000-0000-4000-8000-000000000002', 'c3000000-0000-4000-8000-000000000010',
+    'c3000000-0000-4000-8000-000000000049', '{"valid_from": "2026-01-01", "day_minutes": [480, 480, 480, 480, 480, 0, 0], "note": null}',
+    '2026-01-01', array[480, 480, 480, 480, 480, 0, 0], 'Neu')
+$sql$, 'schedule_not_found');
+select pg_temp.expect_refusal('shown schedule corrected by a field worker', $sql$
+  select public.update_shown_work_schedule('c3000000-0000-4000-8000-000000000003', 'c3000000-0000-4000-8000-000000000010',
+    'c3000000-0000-4000-8000-000000000040', '{"valid_from": "2026-01-01", "day_minutes": [480, 480, 480, 480, 480, 0, 0], "note": null}',
+    '2026-01-01', array[480, 480, 480, 480, 480, 0, 0], 'Neu')
+$sql$, 'not_authorized');
+select pg_temp.expect_refusal('shown schedule corrected by a suspended Büro member', $sql$
+  select public.update_shown_work_schedule('c3000000-0000-4000-8000-000000000005', 'c3000000-0000-4000-8000-000000000010',
+    'c3000000-0000-4000-8000-000000000040', '{"valid_from": "2026-01-01", "day_minutes": [480, 480, 480, 480, 480, 0, 0], "note": null}',
+    '2026-01-01', array[480, 480, 480, 480, 480, 0, 0], 'Neu')
+$sql$, 'not_authorized');
+select pg_temp.expect_refusal('shown schedule without the opened values', $sql$
+  select public.update_shown_work_schedule('c3000000-0000-4000-8000-000000000002', 'c3000000-0000-4000-8000-000000000010',
+    'c3000000-0000-4000-8000-000000000040', null,
+    '2026-01-01', array[480, 480, 480, 480, 480, 0, 0], 'Neu')
+$sql$, 'stale_version');
+select pg_temp.expect_refusal('shown condition of another organization', $sql$
+  select public.update_shown_employment_condition('c3000000-0000-4000-8000-000000000002', 'c3000000-0000-4000-8000-000000000010',
+    'c3000000-0000-4000-8000-000000000039', '{"valid_from": "2026-01-01", "employment_type": "vollzeit", "weekly_hours": 40, "vacation_days_per_year": 30, "note": null}',
+    '2026-01-01', 'vollzeit', 40, 30, 'Neu')
+$sql$, 'condition_not_found');
+select pg_temp.expect_refusal('shown condition corrected by a field worker', $sql$
+  select public.update_shown_employment_condition('c3000000-0000-4000-8000-000000000003', 'c3000000-0000-4000-8000-000000000010',
+    'c3000000-0000-4000-8000-000000000030', '{"valid_from": "2026-01-01", "employment_type": "vollzeit", "weekly_hours": 40, "vacation_days_per_year": 30, "note": null}',
+    '2026-01-01', 'vollzeit', 40, 30, 'Neu')
+$sql$, 'not_authorized');
+select pg_temp.expect_refusal('shown condition corrected by a suspended Büro member', $sql$
+  select public.update_shown_employment_condition('c3000000-0000-4000-8000-000000000005', 'c3000000-0000-4000-8000-000000000010',
+    'c3000000-0000-4000-8000-000000000030', '{"valid_from": "2026-01-01", "employment_type": "vollzeit", "weekly_hours": 40, "vacation_days_per_year": 30, "note": null}',
+    '2026-01-01', 'vollzeit', 40, 30, 'Neu')
+$sql$, 'not_authorized');
+select pg_temp.expect_refusal('shown condition without the opened values', $sql$
+  select public.update_shown_employment_condition('c3000000-0000-4000-8000-000000000002', 'c3000000-0000-4000-8000-000000000010',
+    'c3000000-0000-4000-8000-000000000030', null,
+    '2026-01-01', 'vollzeit', 40, 30, 'Neu')
+$sql$, 'stale_version');
+select pg_temp.expect_refusal('schedule with another valid from than shown', $sql$
+  select public.update_shown_work_schedule('c3000000-0000-4000-8000-000000000002', 'c3000000-0000-4000-8000-000000000010',
+    'c3000000-0000-4000-8000-000000000040', '{"valid_from": "2026-01-02", "day_minutes": [480, 480, 480, 480, 480, 0, 0], "note": null}',
+    '2026-01-01', array[480, 480, 480, 480, 480, 0, 0], 'Neu')
+$sql$, 'stale_version');
+select pg_temp.expect_refusal('schedule with another Friday than shown', $sql$
+  select public.update_shown_work_schedule('c3000000-0000-4000-8000-000000000002', 'c3000000-0000-4000-8000-000000000010',
+    'c3000000-0000-4000-8000-000000000040', '{"valid_from": "2026-01-01", "day_minutes": [480, 480, 480, 480, 360, 0, 0], "note": null}',
+    '2026-01-01', array[480, 480, 480, 480, 480, 0, 0], 'Neu')
+$sql$, 'stale_version');
+select pg_temp.expect_refusal('schedule with another note than shown', $sql$
+  select public.update_shown_work_schedule('c3000000-0000-4000-8000-000000000002', 'c3000000-0000-4000-8000-000000000010',
+    'c3000000-0000-4000-8000-000000000040', '{"valid_from": "2026-01-01", "day_minutes": [480, 480, 480, 480, 480, 0, 0], "note": "Alt"}',
+    '2026-01-01', array[480, 480, 480, 480, 480, 0, 0], 'Neu')
+$sql$, 'stale_version');
+select pg_temp.expect_refusal('condition with another valid from than shown', $sql$
+  select public.update_shown_employment_condition('c3000000-0000-4000-8000-000000000002', 'c3000000-0000-4000-8000-000000000010',
+    'c3000000-0000-4000-8000-000000000030', '{"valid_from": "2026-01-02", "employment_type": "vollzeit", "weekly_hours": 40, "vacation_days_per_year": 30, "note": null}',
+    '2026-01-01', 'vollzeit', 40, 30, 'Neu')
+$sql$, 'stale_version');
+select pg_temp.expect_refusal('condition with another type than shown', $sql$
+  select public.update_shown_employment_condition('c3000000-0000-4000-8000-000000000002', 'c3000000-0000-4000-8000-000000000010',
+    'c3000000-0000-4000-8000-000000000030', '{"valid_from": "2026-01-01", "employment_type": "teilzeit", "weekly_hours": 40, "vacation_days_per_year": 30, "note": null}',
+    '2026-01-01', 'vollzeit', 40, 30, 'Neu')
+$sql$, 'stale_version');
+select pg_temp.expect_refusal('condition with another weekly hours than shown', $sql$
+  select public.update_shown_employment_condition('c3000000-0000-4000-8000-000000000002', 'c3000000-0000-4000-8000-000000000010',
+    'c3000000-0000-4000-8000-000000000030', '{"valid_from": "2026-01-01", "employment_type": "vollzeit", "weekly_hours": 38.5, "vacation_days_per_year": 30, "note": null}',
+    '2026-01-01', 'vollzeit', 40, 30, 'Neu')
+$sql$, 'stale_version');
+select pg_temp.expect_refusal('condition with another vacation days than shown', $sql$
+  select public.update_shown_employment_condition('c3000000-0000-4000-8000-000000000002', 'c3000000-0000-4000-8000-000000000010',
+    'c3000000-0000-4000-8000-000000000030', '{"valid_from": "2026-01-01", "employment_type": "vollzeit", "weekly_hours": 40, "vacation_days_per_year": 28, "note": null}',
+    '2026-01-01', 'vollzeit', 40, 30, 'Neu')
+$sql$, 'stale_version');
+select pg_temp.expect_refusal('condition with another note than shown', $sql$
+  select public.update_shown_employment_condition('c3000000-0000-4000-8000-000000000002', 'c3000000-0000-4000-8000-000000000010',
+    'c3000000-0000-4000-8000-000000000030', '{"valid_from": "2026-01-01", "employment_type": "vollzeit", "weekly_hours": 40, "vacation_days_per_year": 30, "note": "Alt"}',
+    '2026-01-01', 'vollzeit', 40, 30, 'Neu')
+$sql$, 'stale_version');
+
 reset role;
 
 -- The history row is the last step. When it is refused, the change is rolled
@@ -251,6 +345,16 @@ $sql$, 'history refused');
 select pg_temp.expect_refusal('schedule deletion whose history row is refused', $sql$
   select public.delete_work_schedule('c3000000-0000-4000-8000-000000000002', 'c3000000-0000-4000-8000-000000000010',
     'c3000000-0000-4000-8000-000000000041')
+$sql$, 'history refused');
+select pg_temp.expect_refusal('shown schedule correction whose history row is refused', $sql$
+  select public.update_shown_work_schedule('c3000000-0000-4000-8000-000000000002', 'c3000000-0000-4000-8000-000000000010',
+    'c3000000-0000-4000-8000-000000000040', '{"valid_from": "2026-01-01", "day_minutes": [480, 480, 480, 480, 480, 0, 0], "note": null}',
+    '2026-01-01', array[480, 480, 480, 480, 480, 0, 0], 'Neu')
+$sql$, 'history refused');
+select pg_temp.expect_refusal('shown condition correction whose history row is refused', $sql$
+  select public.update_shown_employment_condition('c3000000-0000-4000-8000-000000000002', 'c3000000-0000-4000-8000-000000000010',
+    'c3000000-0000-4000-8000-000000000030', '{"valid_from": "2026-01-01", "employment_type": "vollzeit", "weekly_hours": 40, "vacation_days_per_year": 30, "note": null}',
+    '2026-01-01', 'vollzeit', 40, 30, 'Neu')
 $sql$, 'history refused');
 reset role;
 
@@ -370,6 +474,49 @@ begin
 end;
 $$;
 
+-- A correction over the shown values, from the state the block above left: it writes
+-- once, the same correction again writes nothing, and the next one starts from it.
+do $$
+declare
+  v_org constant uuid := 'c3000000-0000-4000-8000-000000000010';
+  v_actor constant uuid := 'c3000000-0000-4000-8000-000000000002';
+  v_schedule constant uuid := 'c3000000-0000-4000-8000-000000000040';
+  v_condition constant uuid := 'c3000000-0000-4000-8000-000000000030';
+  v_opened jsonb := '{"valid_from": "2026-02-01", "day_minutes": [420, 420, 420, 420, 420, 0, 0], "note": "Korrektur"}';
+  v_events_before bigint := (select count(*) from public.employee_record_events where organization_id = v_org);
+begin
+  perform public.update_shown_work_schedule(v_actor, v_org, v_schedule, v_opened,
+    '2026-02-01', array[420, 420, 420, 420, 360, 0, 0], 'Freitag kurz');
+  perform public.update_shown_work_schedule(v_actor, v_org, v_schedule, v_opened,
+    '2026-02-01', array[420, 420, 420, 420, 360, 0, 0], 'Freitag kurz');
+  if (select count(*) from public.employee_record_events where organization_id = v_org) is distinct from v_events_before + 1 then
+    raise exception 'a schedule saved twice with the same values did not record one history row';
+  end if;
+  perform public.update_shown_work_schedule(v_actor, v_org, v_schedule,
+    '{"valid_from": "2026-02-01", "day_minutes": [420, 420, 420, 420, 360, 0, 0], "note": "Freitag kurz"}',
+    '2026-02-01', array[420, 420, 420, 420, 360, 0, 0], null);
+  if not exists (select 1 from public.work_schedules where id = v_schedule and friday_minutes = 360 and note is null)
+    or (select count(*) from public.employee_record_events where organization_id = v_org) is distinct from v_events_before + 2
+  then raise exception 'a second schedule correction over the first one was not stored with its history'; end if;
+
+  v_opened := '{"valid_from": "2026-02-01", "employment_type": "teilzeit", "weekly_hours": 30, "vacation_days_per_year": 25, "note": "Korrektur"}';
+  perform public.update_shown_employment_condition(v_actor, v_org, v_condition, v_opened,
+    '2026-02-01', 'teilzeit', 30.5, 24, 'Korrektur');
+  perform public.update_shown_employment_condition(v_actor, v_org, v_condition, v_opened,
+    '2026-02-01', 'teilzeit', 30.5, 24, 'Korrektur');
+  if (select count(*) from public.employee_record_events where organization_id = v_org) is distinct from v_events_before + 3 then
+    raise exception 'a condition saved twice with the same values did not record one history row';
+  end if;
+  perform public.update_shown_employment_condition(v_actor, v_org, v_condition,
+    '{"valid_from": "2026-02-01", "employment_type": "teilzeit", "weekly_hours": 30.5, "vacation_days_per_year": 24, "note": "Korrektur"}',
+    '2026-02-01', 'teilzeit', 30.5, 24, null);
+  if not exists (select 1 from public.employment_conditions
+      where id = v_condition and weekly_hours = 30.5 and vacation_days_per_year = 24 and note is null)
+    or (select count(*) from public.employee_record_events where organization_id = v_org) is distinct from v_events_before + 4
+  then raise exception 'a second condition correction over the first one was not stored with its history'; end if;
+end;
+$$;
+
 reset role;
 
 do $$
@@ -382,9 +529,11 @@ begin
     'public.update_employee_master_data(uuid, uuid, uuid, jsonb)',
     'public.add_employment_condition(uuid, uuid, uuid, date, text, numeric, numeric, text)',
     'public.update_employment_condition(uuid, uuid, uuid, date, text, numeric, numeric, text)',
+    'public.update_shown_employment_condition(uuid, uuid, uuid, jsonb, date, text, numeric, numeric, text)',
     'public.delete_employment_condition(uuid, uuid, uuid)',
     'public.add_work_schedule(uuid, uuid, uuid, date, integer[], text)',
     'public.update_work_schedule(uuid, uuid, uuid, date, integer[], text)',
+    'public.update_shown_work_schedule(uuid, uuid, uuid, jsonb, date, integer[], text)',
     'public.delete_work_schedule(uuid, uuid, uuid)'
   ] loop
     if not has_function_privilege('service_role', v_function, 'execute') then

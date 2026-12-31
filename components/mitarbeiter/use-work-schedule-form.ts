@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 
 import { useBanner } from '@/components/ui/banner';
 import { addWorkSchedule, updateWorkSchedule } from '@/lib/personnel/actions';
@@ -15,11 +16,13 @@ const DEFAULT_DAY_HOURS = ['8', '8', '8', '8', '8', '0', '0'];
 export type WorkScheduleFormInput = {
   recordId: string;
   schedule: WorkSchedule | null;
+  /** Receives a corrected version with its saved values, before the dialog closes. */
+  onCorrected: (saved: WorkSchedule) => void;
   onClose: (saved: boolean) => void;
 };
 
 /** Field state, validation and save of the weekly schedule dialog. */
-export function useWorkScheduleForm({ recordId, schedule, onClose }: WorkScheduleFormInput) {
+export function useWorkScheduleForm({ recordId, schedule, onCorrected, onClose }: WorkScheduleFormInput) {
   const [validFrom, setValidFrom] = useState<string>(schedule?.validFrom ?? getBusinessTodayIso());
   const [dayHours, setDayHours] = useState<string[]>(
     schedule
@@ -33,6 +36,7 @@ export function useWorkScheduleForm({ recordId, schedule, onClose }: WorkSchedul
   const [error, setError] = useState<string | null>(null);
   const [attempted, setAttempted] = useState(false);
   const { showBanner } = useBanner();
+  const router = useRouter();
 
   const parsedDayMinutes: (number | null)[] = dayHours.map((value) => {
     const trimmed = value.trim().replace(',', '.');
@@ -69,7 +73,7 @@ export function useWorkScheduleForm({ recordId, schedule, onClose }: WorkSchedul
     };
     // A rejected Server Action shows the fallback instead of a stuck spinner.
     const result = await (
-      schedule ? updateWorkSchedule(schedule.id, input) : addWorkSchedule(recordId, input)
+      schedule ? updateWorkSchedule(schedule.id, schedule, input) : addWorkSchedule(recordId, input)
     )
       .catch(() => ({ success: false as const, error: undefined }))
       .finally(() => setIsSaving(false));
@@ -79,8 +83,11 @@ export function useWorkScheduleForm({ recordId, schedule, onClose }: WorkSchedul
         variant: 'success',
         message: 'Der Wochenplan wurde gespeichert.',
       });
+      if (schedule) onCorrected({ ...schedule, ...input });
       onClose(true);
     } else {
+      // The list behind the dialog then holds the values the next opening starts from.
+      if (result.error === 'stale_version') router.refresh();
       setError(
         getScheduleErrorMessage(result.error ?? '', 'Der Wochenplan konnte nicht gespeichert werden.'),
       );
