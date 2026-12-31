@@ -101,6 +101,8 @@ type Plan = {
   deleted: ReadonlySet<string>;
   /** The references of each side and of git's merge, each with its blob. */
   accepted: readonly ReadonlyMap<string, string>[];
+  /** Git's merge alone, as it leaves the conflicts. */
+  joined: ReadonlyMap<string, string>;
   /** The references each side changed since the merge base. */
   ours: ReadonlySet<string>;
   theirs: ReadonlySet<string>;
@@ -167,12 +169,13 @@ function planReferences(git: Git, repository: string, merge: Merge): Plan {
     ours: new Set(own.map(nameOf)),
     theirs: new Set(main.map(nameOf)),
     accepted: [ours, theirs, joined],
+    joined,
   };
 }
 
-/** A text as git leaves it in conflict, without the names of the sides behind its markers. */
+/** A text as git leaves it in conflict, without the names behind its markers: each command writes others. */
 const unnamed = (text: File): string | undefined =>
-  text?.toString('utf8').replace(/^(<{7}|>{7}) .*$/gm, '$1');
+  text?.toString('utf8').replace(/^(<{7}|\|{7}|>{7}) .*$/gm, '$1');
 
 /**
  * Refuses a checkout with other conflicts, or with a reference that is neither a side's version nor the
@@ -203,10 +206,10 @@ function requireMergedReferences(
   const contentOf = (blob: string | undefined): File => (blob ? git('cat-file', 'blob', blob) : undefined);
   const resolved = [...open].filter((file) => {
     const found = checkout.get(file);
-    const versions = plan.accepted.map((side) => contentOf(side.get(file)));
-    if (versions.some((version) => same(version, found))) return false;
+    // One side's version, taken with the conflict still open, is somebody's choice too.
+    const left = contentOf(plan.joined.get(file));
     // Only a text carries git's markers.
-    return !file.endsWith('.txt') || !versions.some((version) => unnamed(version) === unnamed(found));
+    return file.endsWith('.txt') ? unnamed(left) !== unnamed(found) : !same(left, found);
   });
   if (resolved.length)
     throw new Error(

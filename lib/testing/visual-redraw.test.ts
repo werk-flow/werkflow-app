@@ -42,7 +42,7 @@ const START = {
 } as const;
 
 /** A branch and a main that each changed references, with main merged and any conflict left open. */
-function merged({ ours, theirs }: { ours: References; theirs: References }) {
+function merged({ ours, theirs, style = 'merge' }: { ours: References; theirs: References; style?: string }) {
   const repository = temporaryDirectory('visual-redraw-');
   const git = (...args: string[]): string =>
     execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@werkflow.local', ...args], {
@@ -58,6 +58,7 @@ function merged({ ours, theirs }: { ours: References; theirs: References }) {
     git('commit', '-q', '-m', message);
   };
   git('init', '-q', '-b', 'main');
+  git('config', 'merge.conflictStyle', style);
   commit(START, 'Start');
   git('switch', '-q', '-c', 'branch');
   commit(ours, 'Change on this branch');
@@ -280,6 +281,28 @@ test('a conflict somebody already edited by hand is refused, and the edit stays'
   // git's own conflict, untouched, is no edit.
   expect(world.files()).toEqual(untouched);
   expect(await world.redraw(START)).toMatchObject({ inspect: ['kunde'] });
+});
+
+test('a conflict put back as the message says is git’s own in every style, and a side taken by hand is not', async () => {
+  for (const style of ['merge', 'diff3', 'zdiff3']) {
+    const world = merged({
+      ours: { kunde: PAGE },
+      theirs: { kunde: RIVAL },
+      style,
+    });
+    const reference = (type: string): string => `${REFERENCE_FOLDER}/kunde-linux.${type}`;
+    for (const type of ['png', 'txt']) {
+      // Git keeps the conflict open; the picture it leaves is this branch's, so only main's shows a choice.
+      world.git('checkout', '--theirs', '--', reference(type));
+      expect(world.conflicts()).toContain(reference(type));
+      await expect(world.redraw(START)).rejects.toThrow(`already edited: kunde-linux.${type}`);
+      world.git('checkout', '--merge', '--', reference(type));
+    }
+    world.git('checkout', '--ours', '--', reference('txt'));
+    await expect(world.redraw(START)).rejects.toThrow('already edited: kunde-linux.txt');
+    world.git('checkout', '--merge', '--', reference('txt'));
+    expect(await world.redraw(START)).toMatchObject({ inspect: ['kunde'] });
+  }
 });
 
 test('references staged during a run stop the redraw before it stages its own', async () => {

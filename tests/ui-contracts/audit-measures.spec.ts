@@ -15,6 +15,7 @@ import {
   expectEntryLook,
   expectShellFit,
   navigationEntries,
+  withCurrentEntryAtRest,
 } from '../audit/support/shell-regions';
 import { trackLabNetwork, type LabNetwork } from '../audit/support/lab-network';
 import { installLabProbe } from '../audit/support/lab-probe';
@@ -185,6 +186,41 @@ test('the current entry fails when it is drawn otherwise than accepted, whatever
       await page.addStyleTag({ content: fault });
       await expect(expectEntryLook(page, looks, 'Probe'), fault).rejects.toThrow(/looks as accepted/);
     }
+  }
+});
+
+test('a current entry that leaves the place it has at rest fails before the shell is compared at rest', async ({
+  page,
+}) => {
+  for (const { viewport, shell } of [
+    { viewport: { width: 1440, height: 900 }, shell: shellAround({}) },
+    { viewport: { width: 375, height: 812 }, shell: phoneShellAround({}) },
+  ]) {
+    await page.setViewportSize(viewport);
+    let compared = 0;
+    const atRest = async (style: string) => {
+      await page.setContent(shell);
+      await page.addStyleTag({ content: `a{transition:transform 60s} ${style}` });
+      await withCurrentEntryAtRest(page, async () => {
+        compared += 1;
+        await expect(page.locator('a[aria-current]')).toHaveCount(0);
+      });
+    };
+    await atRest('a[aria-current]{color:gold}');
+    expect(compared).toBe(1);
+    for (const [fault, side] of [
+      ['transform:translateX(8px)', 'left'],
+      ['transform:translateY(-4px)', 'top'],
+      ['width:60px !important', 'width'],
+      ['height:40px !important', 'height'],
+    ] as const) {
+      await expect(atRest(`a[aria-current]{${fault}}`), fault).rejects.toThrow(
+        new RegExp(`the current entry’s ${side} is`),
+      );
+      // The page is as it was: the entry carries its mark again.
+      await expect(page.locator('a[aria-current]')).toHaveCount(1);
+    }
+    expect(compared).toBe(1);
   }
 });
 

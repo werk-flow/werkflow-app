@@ -107,10 +107,17 @@ export async function expectEntryLook(page: Page, accepted: readonly string[], o
 /**
  * Draws and marks the navigation's current entry like the entries beside it during `capture`, so the
  * shell of any page compares with the reference in which no entry is current. Its own look is held to
- * the accepted one before (`expectAcceptedCurrentEntry`).
+ * the accepted one before (`expectAcceptedCurrentEntry`), which measures inside its box; that the box
+ * itself keeps the place and size it has at rest is measured here, before the change hides it.
  */
 export async function withCurrentEntryAtRest(page: Page, capture: () => Promise<void>): Promise<void> {
   const undo = await page.evaluateHandle((selector) => {
+    // A transition on its way would show the old place.
+    const boxOf = (element: Element): DOMRect => {
+      for (const motion of document.getAnimations()) if (motion instanceof CSSTransition) motion.finish();
+      return element.getBoundingClientRect();
+    };
+    const boxes: (readonly [Element, DOMRect])[] = [];
     const changed: (readonly [Element, string])[] = [];
     const marked: Element[] = [];
     const wear = (element: Element | undefined, model: Element | undefined): void => {
@@ -121,6 +128,7 @@ export async function withCurrentEntryAtRest(page: Page, capture: () => Promise<
     for (const current of document.querySelectorAll(`${selector} a[aria-current="page"]`)) {
       const other = current.closest('nav')?.querySelector('a:not([aria-current])');
       if (!other) continue;
+      boxes.push([current, boxOf(current)]);
       wear(current, other);
       // The icon and the label; a count behind them belongs to its entry alone.
       wear(current.children[0], other.children[0]);
@@ -128,10 +136,19 @@ export async function withCurrentEntryAtRest(page: Page, capture: () => Promise<
       current.removeAttribute('aria-current');
       marked.push(current);
     }
-    return () => {
+    const restore = (): void => {
       for (const current of marked) current.setAttribute('aria-current', 'page');
       for (const [element, className] of changed) element.setAttribute('class', className);
     };
+    for (const [current, box] of boxes) {
+      const rest = boxOf(current);
+      for (const side of ['left', 'top', 'width', 'height'] as const) {
+        if (Math.abs(box[side] - rest[side]) <= 0.5) continue;
+        restore();
+        throw new Error(`the current entry’s ${side} is ${box[side]}, not ${rest[side]} as at rest`);
+      }
+    }
+    return restore;
   }, SHELL);
   await thenUndo(undo, capture);
 }
