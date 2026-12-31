@@ -340,7 +340,10 @@ function selectComponents(
   }
 }
 
-/** Selects the areas with a spec that loads a changed file by its path, or a path the code does not tell. */
+/**
+ * Selects the areas with a spec that loads a changed file by its path, or a path the code does not tell.
+ * Neither says that a test covers the file: some specs name a folder that holds most of the repository.
+ */
 function selectReaders(
   areas: readonly FastTierGroup[],
   taken: Readonly<Record<string, string>>,
@@ -356,7 +359,7 @@ function selectReaders(
     const file = changed.find((candidate) =>
       specs.some((spec) => spec?.modules.has(candidate) || spec?.data.has(candidate)),
     );
-    if (file) take([group], `Its specs load it by its path (${file})`);
+    if (file) take([group], `Its specs load it by its path (${file})`, false);
     else if (specs.some((spec) => !spec || spec.anything))
       take([group], 'One of its specs loads a path only its run knows', false);
   }

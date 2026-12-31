@@ -275,7 +275,10 @@ test('a component area runs for a file its spec loads by its path, and for any c
   const font = 'fonts/text.woff2';
   const clock = 'tests/ui-contracts/clock.spec.ts';
   expect(plan([font]).components).toEqual([]);
-  expect(plan([font], { loads: { [clock]: { data: [font] } } }).components).toEqual(['ui:contracts:time']);
+  const loaded = plan([font], { loads: { [clock]: { data: [font] } } });
+  expect(loaded.components).toEqual(['ui:contracts:time']);
+  // A spec can name a folder that holds most of the repository, which covers none of its files.
+  expect(loaded.pathSelections.has('ui:contracts:time')).toBe(false);
   const unknown = { loads: { [clock]: { anything: true } } };
   expect(plan([font], unknown).components).toEqual(['ui:contracts:time']);
   expect(plan(['docs/README.md'], unknown).components).toEqual([]);
